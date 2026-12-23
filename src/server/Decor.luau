@@ -51,7 +51,7 @@ BUILD.plant = function(m, tier)
 	return spots[1] + Vector3.new(0, 2.5, 0)
 end
 
--- Station decor sits on the left bench's free right half (tools use slots 1-3 on the left).
+-- Station decor sits on the right end of the left bench, clear of the tools (slots 1-5).
 local function leftBench(i)
 	return Config.benchCFrame(i, "left")
 end
@@ -78,7 +78,7 @@ end
 BUILD.luckycat = function(m)
 	local focus
 	for i in Config.CHAIRS do
-		local c = leftBench(i) * CFrame.new(1.4, 0, -0.45) * CFrame.Angles(0, 0.35, 0) -- +Z faces the stylist
+		local c = leftBench(i) * CFrame.new(2.15, 0, -0.55) * CFrame.Angles(0, 0.35, 0) -- +Z faces the stylist
 		local white, pink = C(252, 250, 245), C(255, 170, 180)
 		ball(m, "CatBody", Vector3.new(0.85, 0.9, 0.75), c * Vector3.new(0, 0.45, 0), white)
 		ball(m, "CatHead", 0.78, c * Vector3.new(0, 1.15, 0.05), white)

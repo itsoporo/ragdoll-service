@@ -579,6 +579,7 @@ local function onResult(chair, result)
 		Tools.silence()
 		view:setHairGuide(false)
 		view:setMakeupGuide(nil)
+		view:setBrowGuide(false)
 		view:apply({ t = "spin", angle = 0 }) -- face the camera for the reveal and the cover photo
 		view:express(if (result.stars or 1) >= 3 then "happy" else "annoyed", 3)
 		Sfx.play("whoosh", view:headPosition(), 0.8, 0.7)
@@ -671,7 +672,7 @@ end)
 -- Aim: camera ray -> customer (hover above, touch when using) -> plane at customer depth -> station tools
 local workingUntil = 0 -- a tool is on the customer: they hold still for it
 local lastAim, lastFlick, SWING = Vector2.zero, 0, 3.4 -- crossing the screen in under 0.3 s; reaching for things stays well below
-local FINE_TOOLS = { extractor = true, toothbrush = true, lipstick = true, blush = true, shadow = true }
+local FINE_TOOLS = { extractor = true, toothbrush = true, lipstick = true, blush = true, shadow = true, trimmer = true, browpencil = true }
 local function aimFrame(dt)
 	local camera = workspace.CurrentCamera
 	local chair = currentChair()
