@@ -243,7 +243,7 @@ end
 -- chest = the Chest joint's movement (bind-pose data point -> posed), expr = the face expression, cup = data-space point,
 -- spin = how far the chair is turned (radians): legs that stick out are pulled in while it points at the benches.
 -- rig.free (Motion): { R / L = { foot = ankle, pole, turn }, arms = { R, L }? } while they are not simply sitting: the legs follow it,
--- its arms stand in for the resting ones, and expressions still go on top.
+-- its arms (either may be missing) stand in for the resting ones, and expressions still go on top.
 function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: number?)
 	self.t += dt
 	local t, w = self.t, self.w
@@ -281,7 +281,7 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: 
 		for name, p in POSES do
 			local k = w[name] / total
 			if k > 0.002 then
-				local q = if p[s] == "rest" then rest[s] else p[s]
+				local q = if p[s] == "rest" then rest[s] or self.rest[s] else p[s]
 				local pt, pl, fi, pa = q.at, q.pole, q.fingers, q.palm
 				if q.on == "chest" then
 					pt, pl, fi, pa = chest * pt, rot * pl, rot * fi, rot * pa

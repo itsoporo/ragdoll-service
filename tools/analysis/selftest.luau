@@ -2161,7 +2161,7 @@ if GAIT_SOURCE and loaded["shared/Motion"] then
 		local view = customer()
 		Gait.wait(view, 1)
 		run(view, 20)
-		assert(view.motion.root and view.body.bare and not view.body.up and view.motion.sits == "wood", "sitting outside, no cape")
+		assert(view.motion.root and view.body.bare and not view.body.up and view.motion.sits == "high_wood", "sitting outside, no cape")
 		Gait.arrive(view, 0, 1)
 		run(view, 3)
 		assert(view.body.bare and view.body.up and view.motion.sits == "salon", "on the way")

@@ -80,7 +80,7 @@ local function startMoving(chair: number)
 	elseif info.setOff then
 		Gait.arrive(view, os.clock() - info.setOff, if info.queue then chair else nil)
 	else
-		Gait.wait(view, chair)
+		Gait.wait(view, chair, Intro.waits)
 	end
 end
 
