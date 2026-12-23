@@ -18,18 +18,26 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Regulars. {style} = their last haircut, {other} = another regular you have met.
--- look colours are RGB triples (converted in M.look); scale stays inside Orders.generate's range.
+-- look colours are RGB triples (converted in M.look); scale stays inside Orders.generate's range. seed (optional) picks a
+-- fitting face from Shared.Looks (glasses, beard, hair) instead of whatever the id hashes to.
+-- finale (optional): the last beat is a two-service event whose before/after cover is kept in the Book.
 M.REGULARS = {
 	{
-		id = "gertrude", name = "Granny Gertrude", personality = "chill", minServed = 2, style = "buzz",
+		id = "gertrude", name = "Granny Gertrude", personality = "chill", minServed = 2, style = "buzz", seed = 1605,
 		look = { skin = { 240, 195, 150 }, hair = { 150, 150, 155 }, eyes = { 60, 120, 200 }, shirt = { 255, 90, 90 }, scale = { 1.0, 0.95, 1.0 } },
 		intro = "Name's Gertrude. Ninety-one, retired stuntwoman. Don't fuss, I've been fired out of a cannon.",
 		beats = {
 			"Took up skydiving. The parachute was optional, apparently.",
 			"Wrestled a goose at the park. The goose wants a rematch.",
-			"Learned to skateboard. The ramp learned some things too.",
 			"My grandson says I'm too old for monster trucks. I won the race, so.",
 			"I'm entering the Iron Granny triathlon. You're my official stylist now.",
+			"RACE DAY! The cameras are outside. Fast on top, fierce down front. Go!",
+		},
+		finale = {
+			styles = { "mohawk", "burstfade", "highfade", "taper", "lowfade", "buzz" }, -- the boldest one the salon can do
+			good = "FIRST PLACE, nineties division! This cover is going over my fireplace.",
+			bad = "Fourth. The seagulls laughed at my hair. We race again, sweetie.",
+			head = "GERTRUDE\nWINS IRON\nGRANNY!",
 		},
 		back = { "Back again, sweetie. My hair grows faster than my patience.", "Make it quick, I've got a bungee jump at four." },
 		fond = "My favourite barber! I told the whole bingo hall about you.",
@@ -39,7 +47,7 @@ M.REGULARS = {
 		bad = { "I've had better cuts from a propeller.", "Hmph. Good thing I wear a helmet." },
 	},
 	{
-		id = "dolores", name = "Dolores the Gossip", personality = "chatty", minServed = 5, style = "curtains",
+		id = "dolores", name = "Dolores the Gossip", personality = "chatty", minServed = 5, style = "curtains", seed = 608,
 		look = { skin = { 255, 220, 185 }, hair = { 180, 60, 30 }, eyes = { 60, 150, 80 }, shirt = { 150, 110, 255 }, scale = { 1.05, 1.0, 1.02 } },
 		intro = "Oh, a new barber! I'm Dolores. I know everything about everyone. Now I'll know you.",
 		beats = {
@@ -93,7 +101,7 @@ M.REGULARS = {
 		bad = { "I shall wear a top hat. Indoors. Forever.", "Hmph. The pony stays with me." },
 	},
 	{
-		id = "zoltara", name = "Madame Zoltara", personality = "chatty", minServed = 16, style = "curtains",
+		id = "zoltara", name = "Madame Zoltara", personality = "chatty", minServed = 16, style = "curtains", seed = 155,
 		look = { skin = { 170, 115, 75 }, hair = { 150, 60, 200 }, eyes = { 40, 40, 40 }, shirt = { 255, 210, 60 }, scale = { 1.02, 1.0, 1.05 } },
 		intro = "Madame Zoltara sees all. I saw this haircut in a dream. You did it. Slightly better.",
 		beats = {
@@ -173,6 +181,9 @@ end
 
 -- Fixed look seed per regular (string hash of the id), so they look the same every visit.
 function M.lookSeed(reg): number
+	if reg.seed then
+		return reg.seed
+	end
 	local h = 7
 	for i = 1, #reg.id do
 		h = (h * 31 + string.byte(reg.id, i)) % 1000003
@@ -195,7 +206,7 @@ M.WALKED = {
 	"Round two. Last time the queue beat me.",
 }
 
--- What the regular remembers: "intro" | "slapped" | "walked" | "botched" | "beat" | "fond" | "back".
+-- What the regular remembers: "intro" | "slapped" | "walked" | "botched" | "beat" | "finale" | "fond" | "back".
 function M.visitKind(reg, rec)
 	if not rec or rec.visits == 0 then
 		return "intro"
@@ -206,7 +217,7 @@ function M.visitKind(reg, rec)
 	elseif rec.stars > 0 and rec.stars <= 2 then
 		return "botched"
 	elseif reg.beats[rec.beat + 1] then
-		return "beat"
+		return if reg.finale and rec.beat + 1 == #reg.beats then "finale" else "beat"
 	elseif rec.hearts >= M.BEST_FRIEND - 1 then
 		return "fond"
 	end
@@ -224,7 +235,7 @@ function M.arrivalLine(reg, rec, kind, rng, other)
 	local text
 	if kind == "intro" then
 		text = reg.intro
-	elseif kind == "beat" then
+	elseif kind == "beat" or kind == "finale" then
 		text = reg.beats[rec.beat + 1]
 	elseif kind == "back" then
 		text = pick(rng, reg.back)
@@ -242,6 +253,25 @@ function M.reactionLine(reg, stars: number, slaps: number, rng, other)
 		text ..= " But the slap? I'll remember that."
 	end
 	return fill(text, nil, other)
+end
+
+-- The big day: exactly two jobs, the boldest cut and one face job the salon can do. has = {[style or service kind] = true}.
+function M.finaleOrder(reg, order, has)
+	local style = "buzz"
+	for _, s in reg.finale.styles do
+		if has[s] then
+			style = s
+			break
+		end
+	end
+	local extra = if has.makeup
+		then { kind = "makeup", style = "lips", color = 1, label = "War Paint: Cherry" }
+		else { kind = if has.wash then "wash" else "massage" }
+	extra.label = extra.label or Orders.KIND_LABEL[extra.kind]
+	order.services = { { kind = "haircut", style = style, label = Orders.STYLES[style] }, extra }
+	order.price = 120 -- prize money: about two good customers
+	order.patience = math.max(order.patience or 0, 170)
+	order.finale = true
 end
 
 -- The spoken request: "Today: a proper Mohawk and Face Wash."
@@ -314,7 +344,7 @@ function M.nextBooking(meta, day: number)
 end
 
 -- Updates the regular's record after a visit; returns the heart change.
--- info = {stars, slaps, style = haircut style or nil, hair = encoded hair or nil, kind = visitKind}
+-- info = {stars, slaps, style = haircut style or nil, hair = encoded hair or nil, kind = visitKind, cover = finale photo data}
 -- or {walked = true, slaps} when they ran out of patience and left (no stars, no cut, last cut kept).
 function M.recordVisit(meta, reg, info)
 	local rec = meta.regs[reg.id]
@@ -337,9 +367,10 @@ function M.recordVisit(meta, reg, info)
 	if (info.kind == "slapped" or info.kind == "botched" or info.kind == "walked") and info.stars >= 4 and info.slaps == 0 then
 		delta += 1 -- forgiven
 	end
-	if info.kind == "beat" then
+	if info.kind == "beat" or (info.kind == "finale" and info.stars >= 3) then -- a lost race is run again
 		rec.beat += 1
 	end
+	rec.cover = info.cover or rec.cover
 	rec.hearts = math.clamp(rec.hearts + delta, 0, M.HEARTS_MAX)
 	rec.stars = info.stars
 	rec.best = math.max(rec.best, info.stars)
@@ -347,6 +378,17 @@ function M.recordVisit(meta, reg, info)
 	rec.appt = if info.day and info.stars >= 3 and info.slaps == 0 then info.day + 1 else nil -- booked for tomorrow
 	rec.hair = info.hair -- nil = no cut this time, so it has all grown back
 	return rec.hearts - before, first
+end
+
+-- A cover is kept as numbers (hair lengths before and after, style, lipstick, stars) and photographed again when looked at.
+function M.cleanCover(c)
+	local function digits(s)
+		return type(s) == "string" and #s > 0 and #s <= 8000 and not string.find(s, "%D")
+	end
+	if type(c) ~= "table" or not digits(c.before) or not digits(c.after) or type(c.style) ~= "string" or not Orders.STYLES[c.style] then
+		return nil
+	end
+	return { before = c.before, after = c.after, style = c.style, lips = c.lips == true, stars = if type(c.stars) == "number" and c.stars >= 3 and c.stars <= 5 then math.floor(c.stars) else 3 }
 end
 
 function M.friendBonus(price: number, hearts: number, reg): number
@@ -755,6 +797,7 @@ function M.sanitize(m)
 					style = if type(r.style) == "string" and Orders.STYLES[r.style] then r.style else nil,
 					hair = if type(r.hair) == "string" and #r.hair <= 8000 and not string.find(r.hair, "%D") then r.hair else nil,
 					walked = if r.walked == true then true else nil,
+					cover = M.cleanCover(r.cover),
 					appt = if type(r.appt) == "number" then int(r.appt, 0, 1e7, 0) else nil,
 				}
 			end
@@ -864,6 +907,29 @@ function M.selfTest()
 	assert(br == gert and bdays == 1, "booking shown on the title")
 	M.recordVisit(bk, gert, { stars = 1, slaps = 0, day = 11 })
 	assert(M.nextBooking(bk, 11) == nil, "a bad visit books nothing")
+
+	-- the finale: two jobs whatever the salon owns, one try is enough if it goes well, a flop is run again, the cover is saved
+	local fin = M.new()
+	M.recordVisit(fin, gert, { stars = 4, slaps = 0, kind = "intro" })
+	for _ = 1, #gert.beats - 1 do
+		assert(M.visitKind(gert, fin.regs.gertrude) == "beat", "story before the race")
+		M.recordVisit(fin, gert, { stars = 4, slaps = 0, kind = "beat" })
+	end
+	assert(M.visitKind(gert, fin.regs.gertrude) == "finale", "race day")
+	for _, has in { {}, { wash = true, taper = true }, { wash = true, makeup = true, mohawk = true, taper = true } } do
+		local o = { patience = 50, services = {} }
+		M.finaleOrder(gert, o, has)
+		assert(#o.services == 2 and o.finale and o.services[1].label and o.services[2].label and o.patience >= 170, "two jobs")
+		assert(not has.mohawk or (o.services[1].style == "mohawk" and o.services[2].kind == "makeup"), "boldest first")
+	end
+	local shot = { before = "9999", after = "0909", style = "mohawk", lips = true, stars = 5 }
+	M.recordVisit(fin, gert, { stars = 2, slaps = 0, kind = "finale" })
+	assert(fin.regs.gertrude.beat == #gert.beats - 1 and not fin.regs.gertrude.cover, "a lost race does not count")
+	M.recordVisit(fin, gert, { stars = 5, slaps = 0, kind = "finale", cover = shot })
+	M.recordVisit(fin, gert, { stars = 4, slaps = 0, kind = "fond" })
+	local kept = M.sanitize(fin).regs.gertrude
+	assert(kept.beat == #gert.beats and kept.cover.after == "0909" and kept.cover.lips and M.visitKind(gert, kept) ~= "finale", "cover kept in the book")
+	assert(M.cleanCover({ before = "9", after = "9x", style = "mohawk" }) == nil and M.cleanCover("x") == nil, "junk covers dropped")
 
 	-- hair evidence
 	local hair = { 0, 0.5, 1, 0.21 }

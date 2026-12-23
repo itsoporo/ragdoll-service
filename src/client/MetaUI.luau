@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local MC = require(Shared:WaitForChild("MetaConfig"))
 local Net = require(Shared:WaitForChild("Net"))
+local Orders = require(Shared:WaitForChild("Orders"))
 
 local MetaUI = {}
 
@@ -184,7 +185,87 @@ function render.regulars(m)
 	end
 end
 
+-- Cover wall: a finale's before and after, photographed again from the saved numbers (once per session, off to the side
+-- where no chair stands) and printed as a GLOSSIP spread.
+local STUDIO = 40 -- a "chair" 800 studs away
+local shots = {} -- [regular id] = {of = cover, before = {model, eye, focus}, after = ...}; false while developing
+
+local function develop(reg, cover)
+	local CustomerView = require(script.Parent:WaitForChild("CustomerView"))
+	local Cover = require(script.Parent:WaitForChild("HudCover"))
+	local State = require(Shared:WaitForChild("CustomerState"))
+	local head = require(Shared:WaitForChild("MeshData")).decode(require(Shared:WaitForChild("meshes"):WaitForChild("HeadData")))
+	local out = { of = cover }
+	for _, which in { "before", "after" } do
+		local order = { name = reg.name, look = MC.look(reg), personality = reg.personality, services = { { kind = "haircut", style = cover.style } } }
+		local s = State.new(head, order, MC.lookSeed(reg))
+		s.hair = MC.decodeHair(cover[which], #s.scalp) or s.hair
+		if which == "after" and cover.lips then
+			for _, cell in s.zones.lips do
+				s.makeup.lips[cell] = 1
+			end
+		end
+		local ok, view = pcall(CustomerView.new, STUDIO, { order = order, seed = MC.lookSeed(reg), state = State.snapshot(s) })
+		if ok and view then
+			view:express(if which == "after" then "happy" else "idle", 60)
+			for _ = 1, 40 do -- hair grows in and the face settles
+				view:_frame(1 / 30, 4, false)
+				task.wait()
+			end
+			out[which] = { model = Cover.snapshot(view.model), eye = view.seat * Config.EYE, focus = view:headPosition() }
+			view:destroy()
+		end -- out of mesh budget: the photo shows the paper silhouette
+	end
+	return out
+end
+
+local function coverWall(m)
+	heading("Cover wall")
+	local any = false
+	for _, reg in MC.REGULARS do
+		local rec = m.regs[reg.id]
+		local cover = rec and rec.cover
+		if cover then
+			any = true
+			local got = shots[reg.id]
+			if got == nil or (got and (got.of.after ~= cover.after or got.of.before ~= cover.before)) then
+				shots[reg.id] = false
+				task.spawn(function()
+					local ok, res = pcall(develop, reg, cover)
+					shots[reg.id] = if ok then res else { of = cover }
+					if not ok then
+						warn("[MetaUI] cover photo failed:", res)
+					end
+					if panel.Visible and state.tab == "book" then
+						MetaUI.refresh()
+					end
+				end)
+				got = false
+			end
+			local card = make("Frame", { Name = "Cover", Parent = content, BackgroundColor3 = Ui.C.teal, Size = UDim2.new(1, -6, 0, 270), LayoutOrder = nextOrder(), ClipsDescendants = true }, { corner(4), Ui.stroke(3) })
+			text({ Parent = card, Text = "GLOSSIP", FontFace = Ui.F.mast, TextSize = 58, TextColor3 = PAPER, Position = UDim2.fromOffset(16, 6), Size = UDim2.new(0.42, -16, 0, 56), TextWrapped = false })
+			text({ Parent = card, Text = reg.finale and reg.finale.head or reg.name, FontFace = Ui.F.print, TextSize = 27, TextColor3 = PAPER, Position = UDim2.fromOffset(18, 70), Size = UDim2.new(0.42, -20, 0, 100), TextYAlignment = Enum.TextYAlignment.Top })
+			text({ Parent = card, Text = string.rep("★", cover.stars) .. "\n" .. Orders.STYLES[cover.style] .. (if cover.lips then " and war paint" else ""), TextSize = 19, TextColor3 = PAPER, Position = UDim2.new(0, 18, 1, -62), Size = UDim2.new(0.42, -20, 0, 52) })
+			for i, which in { "before", "after" } do
+				local pol = make("Frame", { Parent = card, BackgroundColor3 = Ui.C.white, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(if i == 1 then 0.56 else 0.84, 0.5), Size = UDim2.new(0.27, 0, 0, 226), Rotation = if i == 1 then -4 else 3 }, { Ui.stroke(3) })
+				local box = make("Frame", { Parent = pol, BackgroundColor3 = if i == 1 then C(122, 136, 178) else C(44, 196, 180), Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -44), ClipsDescendants = true }, { Ui.stroke(2) })
+				text({ Parent = pol, Text = which, TextSize = 24, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -4), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center })
+				if got then
+					local s = got[which] or {}
+					require(script.Parent:WaitForChild("HudCover")).photo(box, s.model and s.model:Clone(), s.eye, s.focus, 2, i == 1, 5.4)
+				else
+					text({ Parent = box, Text = "developing...", TextSize = 18, TextColor3 = PAPER, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center })
+				end
+			end
+		end
+	end
+	if not any then
+		line("Empty frames. Follow a regular's story to the big day and the cover hangs here.", MUTED)
+	end
+end
+
 function render.book(m)
+	coverWall(m)
 	for _, page in MC.BOOK do
 		local got, gold = MC.bookCount(m, page, 1), MC.bookCount(m, page, 2)
 		heading(string.format("%s  %d/%d  (gold %d)", page.name, got, #page.entries, gold))
@@ -550,6 +631,11 @@ local function onVisit(s)
 			local d = tonumber(r.delta) or 0
 			note(string.format("%s  %s  (%s%d)", tostring(r.name), hearts(math.clamp(tonumber(r.hearts) or 0, 0, MC.HEARTS_MAX)), if d >= 0 then "+" else "", d), C(200, 60, 120))
 		end
+		if r.cover then
+			note("Your before and after is on the cover wall: open the BOOK!", GOLD)
+		elseif r.finaleNext then
+			note("Next visit is " .. tostring(r.name) .. "'s BIG DAY. Two jobs, one cover.", GOLD)
+		end
 		if r.booked then
 			note(tostring(r.name) .. " booked again: back tomorrow!", GOLD)
 		end
@@ -581,6 +667,8 @@ local function onArrival(info)
 	local rec = m.regs[reg.id]
 	if not rec then
 		note("A new face walks in: " .. reg.name .. ". Looks like the type to come back...", C(200, 60, 120))
+	elseif info.order.finale then
+		note("RACE DAY! " .. reg.name .. " needs two jobs and one great cover.", GOLD)
 	elseif info.order.booked then
 		note(reg.name .. " kept their appointment! +25% pay", GOLD)
 	elseif rec.slaps > 0 then

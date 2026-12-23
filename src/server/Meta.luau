@@ -66,7 +66,7 @@ local function setEquipAttribute(player: Player, meta)
 	player:SetAttribute("MetaEquip", MC.equipString(meta))
 end
 
-local function unionStyles()
+local function unionServices() -- haircut styles and service kinds anyone here has unlocked
 	local u = { starter = true }
 	for p in ctx.present do
 		local prof = ctx.profiles[p]
@@ -78,9 +78,7 @@ local function unionStyles()
 	for _, unlock in Config.UNLOCKS do
 		if u[unlock.id] then
 			for _, s in unlock.services do
-				if Orders.STYLES[s] then
-					styles[s] = true
-				end
+				styles[s] = true
 			end
 		end
 	end
@@ -272,10 +270,6 @@ function Meta.onSpawn(c, head)
 	local rec = meta.regs[reg.id]
 	local kind = MC.visitKind(reg, rec)
 	local order = c.order
-	-- same face every visit: the look (Shared.Looks) and starting hair come from the seed
-	c.seed = MC.lookSeed(reg)
-	c.state = State.new(head, order, c.seed)
-
 	order.name = reg.name
 	order.look = MC.look(reg)
 	if reg.personality == "vip" and order.personality ~= "vip" then
@@ -285,6 +279,12 @@ function Meta.onSpawn(c, head)
 	end
 	order.personality = reg.personality
 	order.regular = reg.id
+	if kind == "finale" then
+		MC.finaleOrder(reg, order, unionServices())
+	end
+	-- same face every visit: the look (Shared.Looks) and starting hair come from the seed
+	c.seed = MC.lookSeed(reg)
+	c.state = State.new(head, order, c.seed)
 	if booked and meta.regs[reg.id] then
 		order.booked = true -- the booking itself is settled by recordVisit: leaving mid-visit must not lose it
 		order.price = math.floor(order.price * 1.25) -- keeping an appointment pays
@@ -294,7 +294,7 @@ function Meta.onSpawn(c, head)
 	end
 
 	-- Fix-it visit: they want the botched style again. Evidence: last cut grown back (only if they get a cut).
-	local styles = unionStyles()
+	local styles = unionServices()
 	local cut
 	for _, s in order.services do
 		if s.kind == "haircut" then
@@ -332,7 +332,7 @@ function Meta.onSpawn(c, head)
 		end
 	end
 	order.line = MC.arrivalLine(reg, rec, kind, rng, other) .. " " .. MC.requestText(order, kind == "botched")
-	c.meta = { reg = reg.id, host = host, kind = kind, other = other }
+	c.meta = { reg = reg.id, host = host, kind = kind, other = other, before = if kind == "finale" then MC.encodeHair(c.state.hair) else nil }
 	visiting[c] = true
 end
 
@@ -372,11 +372,23 @@ function Meta.onFinish(c, result)
 		result.tip += bonus
 		result.friendBonus = bonus
 		result.line = MC.reactionLine(reg, result.stars, slaps, rng, c.meta.other)
+		if c.meta.kind == "finale" then
+			result.line = if result.stars >= 3 then reg.finale.good else reg.finale.bad
+			result.headline = if result.stars >= 3 then reg.finale.head else nil
+		end
 		result.regular = reg.id
 	end
 
 	local stats, stamps, cutStyle = MC.visitStats(order, state, result, reg ~= nil)
 	local hair = if cutStyle then MC.encodeHair(state.hair) else nil
+	local cover
+	if c.meta and c.meta.before and hair and result.stars >= 3 then
+		local n = 0
+		for _ in state.makeup.lips do
+			n += 1
+		end
+		cover = { before = c.meta.before, after = hair, style = cutStyle, lips = n > #state.zones.lips / 2, stars = result.stars }
+	end
 
 	local day = today()
 	for p in ctx.present do
@@ -386,10 +398,11 @@ function Meta.onFinish(c, result)
 			local summary = { name = order.name, goals = {}, stamps = {}, rewards = {} }
 			local pstats, pstamps = table.clone(stats), table.clone(stamps)
 			if reg then
-				local delta, first = MC.recordVisit(meta, reg, { stars = result.stars, slaps = slaps, style = cutStyle, hair = hair, kind = c.meta.kind, day = day })
+				local delta, first = MC.recordVisit(meta, reg, { stars = result.stars, slaps = slaps, style = cutStyle, hair = hair, kind = c.meta.kind, day = day, cover = cover })
 				local rec = meta.regs[reg.id]
 				pstats.hearts = math.max(delta, 0)
-				summary.regular = { id = reg.id, name = reg.name, hearts = rec.hearts, delta = delta, first = first, bonus = result.friendBonus, booked = rec.appt ~= nil }
+				summary.regular = { id = reg.id, name = reg.name, hearts = rec.hearts, delta = delta, first = first, bonus = result.friendBonus, booked = rec.appt ~= nil,
+					cover = cover ~= nil, finaleNext = MC.visitKind(reg, rec) == "finale" }
 				table.insert(pstamps, { "reg_" .. reg.id, if rec.hearts >= MC.BEST_FRIEND then 2 else 1 })
 			end
 			local newStamps = 0

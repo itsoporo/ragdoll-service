@@ -92,6 +92,8 @@ local function photo(parent: Instance, model: Model?, eye: CFrame?, focus: Vecto
 	return vf
 end
 
+Cover.photo = photo -- the Book reprints kept covers with it
+
 -- H: {gui, pocket, profile(), onNext()}
 function Cover.new(H)
 	local pocket = H.pocket
@@ -187,7 +189,7 @@ function Cover.new(H)
 		T({ Position = UDim2.fromOffset(0, 18 * K), Size = UDim2.new(1, 0, 0, 20 * K), Text = string.format("THE SALON EVERYONE'S TALKING ABOUT · No. %d", data.served or 0), FontFace = F.till, TextSize = 15, TextColor3 = C.ink })
 		T({ Position = UDim2.fromOffset(0, 36 * K), Size = UDim2.new(1, 0, 0, 150 * K), Text = "GLOSSIP", FontFace = F.mast, TextSize = 150, TextColor3 = C.paper, ZIndex = 54 }, { Ui.outline(3) })
 		-- headline
-		local headText = if scandal then "SALON\nDISASTER" elseif style then first .. "'S\nSHOCK\n" .. string.upper(style) else first .. "'S\nGLOW-UP"
+		local headText = if result.headline then result.headline elseif scandal then "SALON\nDISASTER" elseif style then first .. "'S\nSHOCK\n" .. string.upper(style) else first .. "'S\nGLOW-UP"
 		local headline = T({
 			Position = UDim2.fromOffset(28 * K, 200 * K), Size = UDim2.fromOffset(420 * K, 190 * K), Text = headText, FontFace = F.print, TextSize = 52,
 			TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.92, MaxVisibleGraphemes = 0,
@@ -197,7 +199,7 @@ function Cover.new(H)
 		local quoteBox = Ui.frame({ Parent = face, Position = UDim2.fromOffset(34 * K, (if scandal then 316 else 392) * K), Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.X, Rotation = -3, BackgroundColor3 = C.paper, ZIndex = 61 }, {
 			Ui.stroke(math.max(2, 3 * K)), Ui.pad(math.floor(12 * K), 0),
 		})
-		local lines = Orders.LINES[stars] or Orders.LINES[3]
+		local lines = if result.headline and result.line then { result.line } else Orders.LINES[stars] or Orders.LINES[3]
 		local quote = T({ Parent = quoteBox, Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.X, Text = "“" .. lines[math.random(1, #lines)] .. "”", FontFace = F.gloss, TextSize = 21, ZIndex = 62, MaxVisibleGraphemes = 0 })
 		-- cover lines (desktop only; phone puts them on the receipt)
 		local coverLines = {}
