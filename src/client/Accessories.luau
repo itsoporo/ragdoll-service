@@ -334,6 +334,31 @@ local function moustacheMesh(d, kind: string, hair: Color3)
 			table.insert(near, v)
 		end
 	end
+	local isNear, skin = {}, {}
+	for _, v in near do
+		isNear[v] = true
+	end
+	for _, t in d.tris do
+		if isNear[t[1]] and isNear[t[2]] and isNear[t[3]] then
+			table.insert(skin, t)
+		end
+	end
+	-- frontmost skin at (x, y): the averaged point below sank the middle of the roll into full lips and cheeks
+	local function front(x: number, y: number): number
+		local z = math.huge
+		for _, t in skin do
+			local a, b, c = d.positions[t[1]], d.positions[t[2]], d.positions[t[3]]
+			local det = (b.Y - c.Y) * (a.X - c.X) + (c.X - b.X) * (a.Y - c.Y)
+			if abs(det) > 1e-9 then
+				local i = ((b.Y - c.Y) * (x - c.X) + (c.X - b.X) * (y - c.Y)) / det
+				local j = ((c.Y - a.Y) * (x - c.X) + (a.X - c.X) * (y - c.Y)) / det
+				if i >= 0 and j >= 0 and i + j <= 1 then
+					z = min(z, a.Z * i + b.Z * j + c.Z * (1 - i - j))
+				end
+			end
+		end
+		return z
+	end
 	local pts, radii = {}, {}
 	local N = 8 -- rings each side
 	for i = -N, N do
@@ -350,7 +375,8 @@ local function moustacheMesh(d, kind: string, hair: Color3)
 			w += k
 		end
 		local r = 0.068 * (1 - u ^ 3) * (0.8 + min(0.2, u)) + 0.008
-		table.insert(pts, at / w + n.Unit * (r * 0.6 + 0.06 * curl))
+		local p = at / w + n.Unit * (r * 0.6 + 0.06 * curl)
+		table.insert(pts, V(p.X, p.Y, min(p.Z, front(p.X, p.Y) - r * 0.5, front(p.X, p.Y - r * 0.6) - r * 0.3)))
 		table.insert(radii, r)
 	end
 	local m = newMesh()
