@@ -105,3 +105,4 @@ other open places. One agent uses Studio at a time.
   iPhone 17 Pro emulator, top salon: 18 ms average, render CPU 5.8 ms. Round 3 council findings fixed and seen in play (hair, covers,
   third-place finale, eyeshadow, glasses, book, HUD overlaps, pimple pop). Launch kit written: `launch/launch.md`. Open: title screen says
   RAGDOLL SERVICE while the kit suggests Floppy Salon (owner decides), real phone, sound ids, save lock on live data stores.
+- 10:35 Performance (about 50 ms -> 16.7 ms desktop, 3 chairs), server fixes (d9e8e77) and launch kit (launch/) done at 153107a. Running final council on this state. Owner decision open: name (RAGDOLL SERVICE vs Floppy Salon).
