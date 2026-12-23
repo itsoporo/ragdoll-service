@@ -311,7 +311,7 @@ function Cover.new(H)
 			for i, s in steps do
 				local holder = Ui.frame({ Parent = rbody, LayoutOrder = 1 + i, Size = UDim2.new(1, 0, 0, if #steps > 6 then 21 else 25), Visible = false, ZIndex = 54 })
 				picture(holder, s, if #steps > 6 then 19 else 23, UDim2.new())
-				Ui.text({ Parent = holder, Position = UDim2.fromOffset(29, 0), Size = UDim2.new(1, -74, 1, 0), Text = s.label, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 54 })
+				Ui.text({ Parent = holder, Position = UDim2.fromOffset(29, 0), Size = UDim2.new(1, -74, 1, 0), Text = (string.gsub(s.label, ":.*", "")), TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 54 })
 				local label = Ui.text({ Parent = holder, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 46, 1, 0), Text = "0%", FontFace = F.key, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 54 })
 				table.insert(coverLines, { holder = holder, label = label, score = s.score })
 			end

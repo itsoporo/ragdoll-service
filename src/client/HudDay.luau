@@ -53,9 +53,9 @@ end
 ----------------------------------------------------------------------------------------------------
 -- The strip on the HUD. info = {n, open, size, done, target, cash} from the server.
 function Day.strip(parent: Instance, pocket: boolean)
-	-- desktop: top centre, over the chair rail. Phone: in the gap under the BOOK and settings keys, beside the bell.
+	-- desktop: top centre, over the chair rail. Phone: under the BOOK and settings keys, left of the till and the bell.
 	local holder, face = Ui.card({
-		Name = "DayStrip", Parent = parent, AnchorPoint = Vector2.new(if pocket then 1 else 0.5, 0), Position = if pocket then UDim2.new(1, -94, 0, 64) else UDim2.new(0.5, 0, 0, 12),
+		Name = "DayStrip", Parent = parent, AnchorPoint = Vector2.new(if pocket then 1 else 0.5, 0), Position = if pocket then UDim2.new(1, -156, 0, 64) else UDim2.new(0.5, 0, 0, 12),
 		Size = if pocket then UDim2.fromOffset(170, 34) else UDim2.fromOffset(400, 52), shadow = if pocket then 3 else 5, corner = 8, stroke = if pocket then 2 else 3, Visible = false, ZIndex = 3,
 	})
 	local x, w = if pocket then 38 else 62, if pocket then 124 else 322
@@ -217,7 +217,7 @@ function Day.card(H)
 		local gap = if pocket then 7 else 14
 		local size = math.min(if pocket then 52 else 104, width // math.max(#visits, 1) - gap)
 		local faces = Ui.frame({ Parent = body, Position = UDim2.fromOffset(x, if pocket then 4 else 8), Size = UDim2.fromOffset(width, if pocket then 54 else 108), ZIndex = 3 }, { Ui.list(gap, true) })
-		local money = Ui.text({ Parent = body, Position = UDim2.fromOffset(x, if pocket then 70 else 142), Size = UDim2.fromOffset(width, if pocket then 52 else 104), Text = "$0", FontFace = F.till, TextSize = if pocket then 50 else 96, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+		local money = Ui.text({ Parent = body, Position = UDim2.fromOffset(x, if pocket then 74 else 142), Size = UDim2.fromOffset(width, if pocket then 52 else 104), Text = "$0", FontFace = F.till, TextSize = if pocket then 50 else 96, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
 		local setGoal = goalBar(body, UDim2.new(1, 0, 0, if pocket then 30 else 56), UDim2.fromOffset(0, px + (if pocket then 26 else 54)), if pocket then 18 else 32)
 		setGoal(0, target)
 		nextKey("SUPPLIES", supplies)
