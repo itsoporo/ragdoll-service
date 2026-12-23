@@ -92,15 +92,14 @@ function Cash.new(H)
 		balance = Ui.text({ Parent = face, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, if pocket then -56 else -80, 0, if pocket then 16 else 52), Size = UDim2.fromOffset(300, 30), FontFace = F.till, TextSize = if pocket then 17 else 26, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
 		Ui.frame({ Parent = face, Position = UDim2.fromOffset(x, if pocket then 50 else 108), Size = UDim2.new(1, -2 * x, 0, 3), BackgroundColor3 = C.ink, ZIndex = 3 })
 
-		local n, gap = #Config.CASH_PACKS, if pocket then 10 else 20
-		local w = (W - 2 * x - (n - 1) * gap) / n
-		local top, h = if pocket then 62 else 132, if pocket then 194 else 344
+		local w, h = if pocket then 158 else 230, if pocket then 206 else 350 -- 24 k + 14: whole dashes (Ui.dashed)
+		local top, gap = if pocket then 60 else 130, (W - 2 * x - #Config.CASH_PACKS * w) / (#Config.CASH_PACKS - 1)
 		for i, pack in Config.CASH_PACKS do
 			local slot = Ui.frame({ Parent = face, Position = UDim2.fromOffset(x + (i - 1) * (w + gap), top), Size = UDim2.fromOffset(w, h), ZIndex = 3 })
 			Ui.dashed(slot, w, h, C.muted)
 			notes(Ui.frame({ Parent = slot, Position = UDim2.fromOffset(0, if pocket then 8 else 24), Size = UDim2.new(1, 0, 0, if pocket then 62 else 120) }), i, if pocket then 74 else 124, 3)
 			Ui.text({ Parent = slot, Position = UDim2.fromOffset(0, if pocket then 70 else 152), Size = UDim2.new(1, 0, 0, if pocket then 20 else 30), Text = pack.name, FontFace = F.print, TextSize = if pocket then 17 else 24, ZIndex = 3 })
-			Ui.text({ Parent = slot, Position = UDim2.fromOffset(0, if pocket then 90 else 186), Size = UDim2.new(1, 0, 0, if pocket then 34 else 60), Text = Ui.money(pack.cash), FontFace = F.till, TextSize = if pocket then 30 else 50, ZIndex = 3 })
+			Ui.text({ Parent = slot, Position = UDim2.fromOffset(0, if pocket then 93 else 188), Size = UDim2.new(1, 0, 0, if pocket then 34 else 60), Text = Ui.money(pack.cash), FontFace = F.till, TextSize = if pocket then 30 else 50, ZIndex = 3 })
 			keys[i] = Ui.key({
 				Name = "Buy" .. i, Parent = slot, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then -10 else -20), Size = UDim2.fromOffset(w - 36, if pocket then 52 else 62),
 				textSize = if pocket then 20 else 24, font = F.key, ZIndex = 4,
@@ -111,7 +110,7 @@ function Cash.new(H)
 		end
 		Ui.text({
 			Parent = face, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, x, 1, if pocket then -8 else -24), Size = UDim2.new(1, -2 * x, 0, if pocket then 46 else 66), TextWrapped = true,
-			Text = "You never need this: everything in the salon can be earned by playing. Cash does not skip days, so new kit still waits for its truck.",
+			Text = "You never need this: the whole salon can be earned by playing. Cash skips no days: new kit still waits for its truck.",
 			TextSize = if pocket then 14 else 21, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3,
 		})
 		local cs = if pocket then 48 else 64
