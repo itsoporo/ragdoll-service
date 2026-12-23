@@ -1,0 +1,53 @@
+# Roadmap and status (read this first when resuming)
+
+**Autonomous run:** started 2026-12-23 ~02:20 local, ends **2026-12-24 02:20 local**. A T3 scheduled task
+("Floppy salon heartbeat") wakes the thread; delete it when the run ends or the work is finished.
+Use **Opus subagents** for implementation. Commit after every finished piece on branch `salon-game`
+(never push). Do not publish the place, upload assets or change permissions without the user.
+
+## The brief (user's words, condensed; every item must end up in the game)
+- Two floppy ragdoll hands; skinned-mesh customers you can bump and slap, but they are customers to serve.
+- Orders like Papa's Sushiria: haircuts with interesting fades, skincare (suction pores, moisturizer, pop
+  pimples, mask), massage, makeup, water when thirsty. Better work = better rating; hitting them lowers it.
+- Modelled mouth with teeth that you can do something interesting with.
+- Complete makeovers, very satisfying ASMR (ElevenLabs sfx, in `audio/`).
+- Station around you; rotate to reach everything (Job Simulator style).
+- Upgrade the shop: haircuts first, then pimples, masks, and more services.
+- **The building itself progresses from a dirty, run-down shop to a clean, expensive, decorated one**
+  (decorations matter).
+- Online co-op. PC first, **must be playable on mobile**.
+- A technology showcase for Roblox: optimised and surprising.
+- References: cartoon-goo close-up skincare game; Job Simulator.
+- Process: all-side view, exploded view, key poses before meshes; lean on IK.
+- **UI matters. No slop. Make it unique.**
+- When it seems finished: **run a council with several AI models** on whether it is fun, repeatable,
+  intuitive and unique, and act on the verdict.
+
+## Decisions
+Mild maturity rating (cartoon goo, no blood/needles). Meshes built at runtime with EditableMesh from Blender
+exports (no uploads). Contract: `ARCHITECTURE.md`. Rig: `rig.json`. Glove has thumb + 3 fingers.
+
+## Phases
+- [x] 1. Research, design sheets, sfx, server/shared, customer view, player side (all committed, unplayed)
+- [ ] 2. Meshes: HeadData, HandData, MeshData, MeshBuilder (agent running)
+- [ ] 2b. Shop progression dirty -> luxury + buyable decor (agent running, code first, verify in Studio after 2)
+- [ ] 3. Integration playtest on PC: whole loop, every tool, every service; fix until clean
+- [ ] 4. UI redesign: own art direction, mockups first, then build; phone layout included
+- [ ] 5. Game feel: hands, wobble, camera, ASMR feedback, tool behaviour, first 60 seconds
+- [ ] 6. Depth and hooks: before/after reveal, teeth play, regulars who remember you, collection book,
+      daily goals, leaderboards, hand/tool cosmetics
+- [ ] 7. Mobile pass (Device Simulator) and performance (MicroProfiler), steady hands default on touch
+- [ ] 8. Code review: remote validation, co-op sync, data safety (2-client test)
+- [ ] 9. AI council (several providers): fun / repeatable / intuitive / unique, with screenshots
+- [ ] 10. Act on council findings, re-test, repeat 9 while time remains and findings are material
+
+## Blocked on the user
+Publish the place; allow Mesh/Image APIs; grant asset:read/write + upload folder (then upload `audio/` and
+fill `Config.SFX`); click Connect in the Rojo plugin if live sync is wanted (server: port 34878).
+
+## Studio
+Only the instance holding this project (local `ragdoll-service.rbxlx` or the user's new place). Never touch
+other open places. One agent uses Studio at a time.
+
+## Log
+- 02:20 Plan written; mesh agent resumed after a server restart.
