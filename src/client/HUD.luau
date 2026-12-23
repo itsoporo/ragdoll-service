@@ -625,10 +625,13 @@ function HUD.update(dt, ctx)
 	for i, s in slots do
 		if showGuard and i <= #Config.GUARDS then
 			s.Visible = true
-			s.Text = tostring(i)
+			-- length bars instead of digits; the guard that fits the hair under the cursor glows orange
+			s.Text = ({ "▁", "▂", "▄", "▆", "█" })[i] or tostring(i)
+			s.TextColor3 = if i == ctx.guardHint then C(235, 120, 0) else INK
 			s.BackgroundColor3 = if i == ctx.guard then C(255, 220, 90) else C(240, 240, 240)
 		elseif showColor and Orders.MAKEUP[i] then
 			s.Visible = true
+			s.TextColor3 = INK
 			s.Text = if i == ctx.color then "●" else ""
 			s.BackgroundColor3 = Orders.MAKEUP[i].color
 		else

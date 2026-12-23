@@ -23,7 +23,7 @@ local function bell(x: number, c: number, s: number): number
 end
 
 -- Landmarks of the base head (HeadData / rig.json, studs, data space).
-local NOSE_C, NOSE_PIVOT_Y = V(0, 2.8, -1.05), 2.62
+local NOSE_C, NOSE_PIVOT_Y = V(0, 2.8, -1.05), 2.64
 local EYE_C = { V(-0.36, 3.06, -0.83), V(0.36, 3.06, -0.83) }
 local EAR_R = { V(-0.98, 2.95, 0.1), V(0.98, 2.95, 0.1) }
 local CHEEK_C = { V(-0.62, 2.62, -0.55), V(0.62, 2.62, -0.55) }
@@ -32,7 +32,7 @@ local BROW_C = { V(-0.4, 3.545, 0), V(0.4, 3.545, 0) }
 
 local function makeMap(t, scale: Vector3)
 	local f, nose, eyes, ears, brows, body = t.face, t.nose, t.eyes, t.ears, t.brows, t.body
-	local nS, nW = nose.size - 1, nose.size * nose.width - 1
+	local nS, nW = nose.size - 1, min(nose.size * nose.width, 1.6) - 1
 	local eS = eyes.size - 1
 	local earS, earA = ears.size - 1, rad(ears.out)
 	local tilt = math.tan(rad(brows.tilt))
@@ -53,55 +53,56 @@ local function makeMap(t, scale: Vector3)
 			z += 0.5 * (nx * nx - x * x) + 0.69 * (ny - y) -- forehead curves back to the sides and upwards
 			x, y = nx, ny
 		end
-		-- nose: grow about its base (bottom stays above the lip), push the tip forward and down
+		-- Local features: displacements are summed from the same input point (no compounding, so no folds;
+		-- checked with every trait at its extreme: Jacobian determinant stays > 0.19 on every vertex).
+		local X, Y, Z = x, y, z
+		-- nose: grow forward and sideways about its base (bottom stays above the lip), tip forward and down
 		do
-			local dx, dy, dz = x / 0.34, (y - NOSE_C.Y) / 0.32, (z - NOSE_C.Z) / 0.4
-			local w = (1 - smooth(0.55, 1, sqrt(dx * dx + dy * dy + dz * dz))) * smooth(2.47, 2.6, y)
+			local dx, dy, dz = X / 0.34, (Y - NOSE_C.Y) / 0.42, (Z - NOSE_C.Z) / 0.4
+			local w = (1 - smooth(0.45, 1.05, sqrt(dx * dx + dy * dy + dz * dz))) * smooth(2.47, 2.6, Y)
 			if w > 0 then
-				local fwd = clamp((-0.97 - z) / 0.3, 0, 1)
-				x += x * nW * w
-				y += ((y - NOSE_PIVOT_Y) * nS - nose.droop * fwd) * w
-				z += ((z + 1.0) * nS - nose.len * fwd) * w
+				local fwd = clamp((-0.97 - Z) / 0.3, 0, 1)
+				x += X * nW * w
+				y += ((Y - NOSE_PIVOT_Y) * nS * 0.5 - nose.droop * fwd) * w
+				z += ((Z + 1.0) * nS - nose.len * fwd) * w
 			end
 		end
 		-- eyes: size about each eyeball centre plus spacing; sockets, lids and pupils move together
 		for i = 1, 2 do
 			local c = EYE_C[i]
-			local d = sqrt((x - c.X) ^ 2 + (y - c.Y) ^ 2 + (z - c.Z) ^ 2)
-			local w = 1 - smooth(0.3, 0.5, d)
+			local w = 1 - smooth(0.3, 0.62, sqrt((X - c.X) ^ 2 + (Y - c.Y) ^ 2 + (Z - c.Z) ^ 2))
 			if w > 0 then
-				x += ((x - c.X) * eS + eyes.spacing * (if i == 1 then -1 else 1)) * w
-				y += (y - c.Y) * eS * w
-				z += (z - c.Z) * eS * w
+				x += ((X - c.X) * eS + eyes.spacing * (if i == 1 then -1 else 1)) * w
+				y += (Y - c.Y) * eS * w
+				z += (Z - c.Z) * eS * w
 			end
 		end
-		-- ears: scale about the root, swing the front edge outwards
+		-- ears: scale about the root, swing the outer part (front edge) outwards
 		for i = 1, 2 do
 			local c, s = EAR_R[i], if i == 1 then -1 else 1
-			local d = sqrt((x - c.X) ^ 2 + (y - c.Y) ^ 2 + (z - c.Z) ^ 2)
-			local w = (1 - smooth(0.25, 0.45, d)) * smooth(0.86, 0.97, abs(x))
+			local fo = 1 - smooth(0.25, 0.5, sqrt((X - c.X) ^ 2 + (Y - c.Y) ^ 2 + (Z - c.Z) ^ 2))
+			local w = fo * smooth(0.86, 0.97, abs(X))
 			if w > 0 then
-				x += (x - c.X) * earS * w
-				y += (y - c.Y) * earS * w
-				z += (z - c.Z) * earS * w
-				local a = -earA * s * w
-				local rx, rz = x - c.X, z - 0.28
+				local k = 1 + earS * w
+				local rx, ry, rz = (X - c.X) * k, (Y - c.Y) * k, (Z - c.Z) * k + c.Z - 0.28
+				local a = -earA * s * fo * smooth(1.0, 1.12, abs(X))
 				local ca, sa = math.cos(a), math.sin(a)
-				x, z = c.X + rx * ca + rz * sa, 0.28 - rx * sa + rz * ca
+				x += c.X + rx * ca + rz * sa - X
+				y += c.Y + ry - Y
+				z += 0.28 - rx * sa + rz * ca - Z
 			end
 		end
 		-- mouth width (lips, teeth rows, corners)
 		do
-			local dx, dy, dz = x / 0.62, (y - 2.47) / 0.38, (z + 0.6) / 0.6
-			local w = 1 - smooth(0.7, 1.1, sqrt(dx * dx + dy * dy + dz * dz))
-			x += x * mouthK * w
+			local dx, dy, dz = X / 0.62, (Y - 2.47) / 0.38, (Z + 0.6) / 0.6
+			x += X * mouthK * (1 - smooth(0.7, 1.1, sqrt(dx * dx + dy * dy + dz * dz)))
 		end
 		-- chubby cheeks: bulge away from the head axis
 		if f.cheek > 0 then
 			for i = 1, 2 do
 				local c = CHEEK_C[i]
-				local g = exp(-((x - c.X) ^ 2 + (y - c.Y) ^ 2 + (z - c.Z) ^ 2) / 0.078)
-				local r = Vector2.new(x, z - 0.05)
+				local g = exp(-((X - c.X) ^ 2 + (Y - c.Y) ^ 2 + (Z - c.Z) ^ 2) / 0.078)
+				local r = Vector2.new(X, Z - 0.05)
 				if g > 0.01 and r.Magnitude > 1e-3 then
 					r = r.Unit * f.cheek * g
 					x, z = x + r.X, z + r.Y

@@ -15,6 +15,8 @@ local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
 local Hair = require(script.Parent:WaitForChild("Hair"))
 local SoftBody = require(script.Parent:WaitForChild("SoftBody"))
+local Variety = require(script.Parent:WaitForChild("Variety"))
+local Accessories = require(script.Parent:WaitForChild("Accessories"))
 
 local CustomerView = {}
 CustomerView.__index = CustomerView
@@ -145,6 +147,8 @@ function CustomerView.new(chairIndex: number, info)
 	local state = if info.state then State.restore(decoded, info.state) else State.new(decoded, order, info.seed)
 	local look = order.look
 	local rng = Random.new(info.seed or 1)
+	-- state stays on the base head (server-identical cells/scoring); visuals and raycasts use the morphed copy
+	decoded = Variety.morph(decoded, info.seed or 1, look)
 
 	local skin = Skin.new(decoded, state, look, rng)
 	local white = Color3.new(1, 1, 1)
@@ -163,6 +167,7 @@ function CustomerView.new(chairIndex: number, info)
 	end
 	if skin then
 		skin:attach(build.part)
+		Variety.paint(skin, decoded, state, look) -- shirt pattern, bald-patch skin, stubble
 	else
 		warn("[CustomerView] no EditableImage budget: customer drawn without paint layers")
 	end
@@ -199,6 +204,7 @@ function CustomerView.new(chairIndex: number, info)
 	self:_initBits()
 	self:_place()
 	self:_kinematics()
+	self.extras = Accessories.new(self) -- hat, glasses, earrings, beard (nil if none)
 	model.Parent = Workspace
 	self.conn = RunService.PreSimulation:Connect(function(dt)
 		self:_frame(dt)
@@ -765,6 +771,9 @@ function CustomerView:_frame(dt: number)
 	if self.hair then
 		self.hair:update(dt, self:_world(self.iHead))
 	end
+	if self.extras then
+		self.extras:update(dt)
+	end
 	self:_bits(dt)
 	if self.skin then
 		self.skin:update(dt)
@@ -829,6 +838,7 @@ function CustomerView:apply(op): boolean
 		self:express("happy", 1.2)
 	elseif t == "peel" then
 		local q = tonumber(st.peeled) or 1
+		task.delay(0.15, self.vocal, self, if q >= 0.9 then "ooh" elseif q < 0.5 then "ouch" else "happy", 0.8)
 		self:express("wince", 0.5, if q >= 0.9 then "happy" elseif q >= 0.5 then "relaxed" else "annoyed", if q >= 0.9 then 2.2 else 1)
 	elseif t == "paint" and op.layer == "mask" then
 		self.maskT = self.t
@@ -846,7 +856,7 @@ function CustomerView:apply(op): boolean
 			grill = grill and st.gems[n] == true
 		end
 		if grill then
-			Sfx.play(if self.personality == "vip" then "happy" else "gasp", self:headPosition(), 1)
+			self:vocal(if self.personality == "vip" then "happy" else "ooh", 1)
 			self:express(if self.personality == "vip" then "happy" else "surprised", 2, "bite", 1.5)
 		else
 			self:express("bite", 0.9, "happy", 1)
@@ -866,6 +876,9 @@ function CustomerView:apply(op): boolean
 		local at = if typeof(op.at) == "Vector3" then op.at else self.headC
 		local vel = if typeof(op.v) == "Vector3" then op.v else ZERO
 		self:_impulse(at, vel, if t == "slap" then 1.3 else 1)
+		if self.extras then
+			self.extras:hit(t, at, vel) -- hat and glasses fly off
+		end
 		if self.soft then -- shockwave through the jelly face (at/v are in the seat frame)
 			self.soft:shock(self.cf * at, self.cf:VectorToWorldSpace(vel) * (if t == "slap" then 1 else 0.4))
 		end
@@ -882,7 +895,7 @@ function CustomerView:apply(op): boolean
 		end
 	elseif t == "mistake" then
 		self:express("annoyed", 1.6)
-		Sfx.play("grumble", self:headPosition(), 0.7)
+		self:vocal(if op.kind == "hot" or op.kind == "pinch" or op.kind == "nick" then "ouch" else "grumble", 0.75)
 	end
 	return true
 end
@@ -1060,6 +1073,19 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Extras for Tools (not in the original contract; see ARCHITECTURE.md "Service feel")
 
+-- Customer voice: one of four voice sets (squeaky/bubbly/gruff/nasal) picked by the seed, at a fixed
+-- per-customer pitch (vocals are recognition cues, so no random jitter). kind = happy|grumble|ouch|ooh.
+local VOICES = { "squeaky", "bubbly", "gruff", "nasal" }
+function CustomerView:vocal(kind: string, volume: number?)
+	if self.dead then
+		return
+	end
+	if not self.voice then
+		self.voice, self.voicePitch = VOICES[self.rng:NextInteger(1, #VOICES)], self.rng:NextNumber(0.94, 1.06)
+	end
+	Sfx.play(self.voice .. "_" .. kind, self:headPosition(), volume or 0.8, self.voicePitch)
+end
+
 function CustomerView:_toothSparkle(n: number, count: number)
 	local c = self.toothC[n]
 	if c then
@@ -1154,6 +1180,13 @@ function CustomerView:wetAt(worldPos: Vector3, radiusScale: number, amount: numb
 	end
 end
 
+-- Temporary red mark (suction hickey) at a world point.
+function CustomerView:markAt(worldPos: Vector3, radiusScale: number, amount: number)
+	if self.skin then
+		self.skin:mark(self.skin:nearestCell(self:_invOf(self.iHead) * worldPos), radiusScale, amount)
+	end
+end
+
 function CustomerView:peelTo(frac: number?)
 	if self.skin then
 		self.skin:peelTo(frac)
@@ -1174,6 +1207,9 @@ function CustomerView:destroy()
 	end
 	if self.hair then
 		self.hair:destroy()
+	end
+	if self.extras then
+		self.extras:destroy()
 	end
 	self.model:Destroy()
 	self.mesh:Destroy()

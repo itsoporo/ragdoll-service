@@ -86,10 +86,19 @@ function Kit.strip(parent, name, w: number, t: number, a: Vector3, b: Vector3, c
 	return Kit.box(parent, name, Vector3.new(w, t, (b - a).Magnitude), look(a, b, up), color, mat, props)
 end
 
+-- Sphere, or an ellipsoid when d is a non-uniform Vector3 (Ball parts force a uniform size, so ellipsoids
+-- are a block with a sphere SpecialMesh that stretches to the part size).
 function Kit.ball(parent, name, d, pos: Vector3 | CFrame, color, mat, props)
 	local size = if typeof(d) == "Vector3" then d else Vector3.one * d
 	local cf = if typeof(pos) == "CFrame" then pos else CFrame.new(pos)
-	return shaped(Kit.box(parent, name, size, cf, color, mat, props), Enum.PartType.Ball)
+	local p = Kit.box(parent, name, size, cf, color, mat, props)
+	if size.X == size.Y and size.Y == size.Z then
+		return shaped(p, Enum.PartType.Ball)
+	end
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = p
+	return p
 end
 
 function Kit.wedge(parent, name, size: Vector3, cf: CFrame, color, mat, props)

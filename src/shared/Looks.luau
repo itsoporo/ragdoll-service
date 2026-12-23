@@ -57,9 +57,9 @@ function Looks.get(seed: number)
 		hair = hair,
 		face = { jaw = n(-0.18, 0.22), forehead = n(-0.12, 0.15), chinDrop = n(0, 1) ^ 2 * 0.14, chinJut = n(-0.04, 0.1),
 			cheek = if chance(0.35) then n(0.03, 0.1) else 0 },
-		nose = { size = 0.8 + n(0, 1) ^ 1.6 * 0.8, width = n(0.85, 1.4), len = n(0, 0.18), droop = n(0, 0.06) },
-		eyes = { size = n(0.88, 1.18), spacing = n(-0.03, 0.05) },
-		ears = { size = n(0.8, 1.45), out = if chance(0.3) then n(10, 28) else n(0, 6) },
+		nose = { size = 0.8 + n(0, 1) ^ 1.6 * 0.8, width = n(0.85, 1.4), len = n(0, 0.18), droop = n(0, 0.04) },
+		eyes = { size = n(0.88, 1.18), spacing = n(-0.03, 0.04) },
+		ears = { size = n(0.8, 1.45), out = if chance(0.3) then n(10, 24) else n(0, 6) },
 		mouth = n(0.93, 1.1),
 		body = { shoulders = n(0.88, 1.15), belly = if chance(0.3) then n(0.04, 0.15) else 0 },
 		brows = { thick = n(0.6, 1.9), len = n(0.85, 1.25), tilt = n(-18, 18), arch = n(0, 0.05), raise = n(-0.02, 0.05), uni = chance(0.08) },
@@ -100,7 +100,7 @@ function Looks.hairCell(style: string, _pos: Vector3, nrm: Vector3)
 	elseif style == "crown" then
 		return nrm:Dot(CROWN) > 0.9, 1, 0, 0, 0.55, nil
 	elseif style == "horseshoe" then
-		return top > 0.42 or (front > 0.3 and top > 0.1), 1.1, 0, 0, 0.4, nil
+		return top > 0.5 or (front > 0.3 and top > 0.1), 1.1, 0, 0, 0.4, nil
 	elseif style == "rattail" then
 		if back > 0.5 and top < 0.1 and side < 0.2 then
 			return false, 4, 0.15, 0, 0.2, Vector3.new(0, -1, 0.4)
@@ -132,6 +132,31 @@ function Looks.startHair(head, scalp: { number }, seed: number): { number }
 		end
 	end
 	return out
+end
+
+function Looks.selfTest()
+	local a, b = Looks.get(12345), Looks.get(12345)
+	assert(a == b and a.hair == Looks.get(12345).hair, "same seed, same look")
+	local seen = {}
+	for s = 1, 400 do
+		local t = Looks.get(s)
+		seen[t.hair] = true
+		assert(not (t.hat and (t.hair == "spiky" or t.hair == "curly" or t.hair == "quiff")), "no hats on tall hair")
+	end
+	for _, style in Looks.HAIR do
+		assert(seen[style], "style never picked: " .. style)
+		local bald, n = 0, 0
+		for i = 0, 199 do -- normals spread over a sphere
+			local y = 1 - 2 * (i + 0.5) / 200
+			local r, a = math.sqrt(1 - y * y), i * 2.39996
+			local isBald, S = Looks.hairCell(style, Vector3.zero, Vector3.new(r * math.cos(a), y, r * math.sin(a)))
+			bald += if isBald then 1 else 0
+			n += 1
+			assert(S >= 0.72, "short cuts must look the same in every style")
+		end
+		assert(bald / n < 0.5, "too bald: " .. style)
+	end
+	return true
 end
 
 return Looks

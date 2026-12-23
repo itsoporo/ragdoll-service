@@ -110,7 +110,19 @@ Ops (`cells` = arrays of cell indices, max 200 per op):
 {t="brush", tooth, amt}        {t="pick"}         {t="makeup", kind="lips"|"blush"|"shadow", color, cells}
 {t="massage", amt}             {t="water"}        {t="slap", at=Vector3, v=Vector3}   -- head-local
 {t="bump", at, v}              {t="mistake", kind}  {t="spin", angle}
+{t="peel", q=0..1}             {t="towel"}        {t="gem", tooth}
 ```
+Service feel (2026-12-23): `peel.q` = peel quality (`state.peeled` holds it; server caps q at 0.5 when the
+mask was painted less than 0.75 x `State.MASK_SET` s ago); `towel` sets `state.steamed` (unlock wash; +0.1 tip
+mood; client widens the pimple band and speeds suction); `gem` needs a clean tooth (stain <= 0.05), max
+`State.MAX_GEMS`, unlock teeth; 6 upper gems = gold grill; gems move tip mood (VIP likes many, others past 2
+dislike). Mistake kind `hot` = 5. `Orders.generate(rng, unlocked, first)` with `first` returns the scripted
+tutorial order (`order.tutorial`, buzz, guard 2; Shift uses it for chair 1 while any present player has
+served 0 and freezes its patience until the first cut). `Orders.guardFor(style)` = starting guard index.
+CustomerView extras for Tools: `setHairGuide(on)`, `hairTargetAt(v)`, `setSuck(i,p)`, `tongueTo(pos?)`,
+`tugFood(pos?)`, `toothPosition(n)`, `maskSetFraction()`, `wipe(layer,cells)`, `smear(cells)`,
+`wetAt(pos,r,amt)`, `markAt(pos,r,amt)`, `peelTo(frac?)`, `vocal(kind)`; `view.melt` (massage, drowsy).
+`Tools.guardHint` = guard index matching the scalp under the cursor (HUD orange bar).
 
 ## Orders
 `Orders.generate(rng: Random, unlocked: {[string]=true}) -> order`

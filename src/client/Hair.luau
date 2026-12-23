@@ -1,6 +1,7 @@
 -- Hair: one EditableMesh of tapered hair cards grown from the scalp vertices, rigidly following the
 -- head bone. Cutting rewrites only the touched cards with one BatchSetValues call. Private to CustomerView.
 local AssetService = game:GetService("AssetService")
+local Looks = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Looks"))
 
 local Hair = {}
 Hair.__index = Hair
@@ -46,14 +47,21 @@ function Hair.new(decoded, state, look, rng: Random)
 		vid = {}, scratchIds = {}, scratchPos = {}, debris = {}, debrisNext = 1, headCF = CFrame.identity,
 	}, Hair)
 
+	-- hairstyle from Shared.Looks (decoded.looks is set by Variety.morph); styles read the bind-pose normal
+	local looks = decoded.looks
+	local style, dye = looks and looks.hair or "classic", looks and looks.tips
+	local BN = if decoded.base then decoded.base.normals else N
+	self.vis, self.stiff, self.curl, self.curlAxis = {}, {}, {}, {}
+
 	local positions, normals, colors, alphas = {}, {}, {}, {}
 	local card = 0
 	for cell, v in scalp do
 		local n = (N[v] or Vector3.yAxis).Unit
 		local t1 = n:Cross(if math.abs(n.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis).Unit
 		local t2 = n:Cross(t1)
-		-- combed down and back along the scalp so long hair lies on the head instead of spiking out
-		local comb = COMB - n * n:Dot(COMB)
+		local _, S, stiff, curl, lift, comb0 = Looks.hairCell(style, P[v], BN[v] or n)
+		-- combed along the scalp (default down and back) so long hair lies on the head instead of spiking out
+		local comb = (comb0 or COMB) - n * n:Dot(comb0 or COMB)
 		comb = if comb.Magnitude > 1e-3 then comb.Unit else ZERO
 		local len = state.hair[cell] or 1
 		for _ = 1, perCell do
@@ -63,8 +71,11 @@ function Hair.new(decoded, state, look, rng: Random)
 			local b = rng:NextNumber() * math.pi
 			self.root[card] = P[v] + jitter
 			self.side[card] = (t1 * math.cos(b) + t2 * math.sin(b)) * spacing * 0.55
-			self.dir[card] = (n * 0.6 + comb * 0.5 + (t1 * (rng:NextNumber() - 0.5) + t2 * (rng:NextNumber() - 0.5)) * 0.35).Unit
+			self.dir[card] = (n * lift + comb * (1 - lift) + (t1 * (rng:NextNumber() - 0.5) + t2 * (rng:NextNumber() - 0.5)) * 0.35).Unit
 			self.len[card] = 0.85 + rng:NextNumber() * 0.3
+			self.vis[card], self.stiff[card], self.curl[card] = S, stiff, curl
+			local ca = rng:NextNumber() * math.pi * 2
+			self.curlAxis[card] = t1 * math.cos(ca) + t2 * math.sin(ca)
 			self:_cardPositions(card, len, positions, (card - 1) * VERTS_PER_CARD)
 			normals[card] = n
 			local shade = 0.82 + rng:NextNumber() * 0.28
@@ -73,7 +84,7 @@ function Hair.new(decoded, state, look, rng: Random)
 			local base = (card - 1) * VERTS_PER_CARD
 			for k = 1, VERTS_PER_CARD do
 				local s = if k <= 2 then root elseif k <= 4 then shade else tip
-				colors[base + k] = Color3.new(math.min(c.R * s, 1), math.min(c.G * s, 1), math.min(c.B * s, 1))
+				colors[base + k] = if k == 5 and dye then dye else Color3.new(math.min(c.R * s, 1), math.min(c.G * s, 1), math.min(c.B * s, 1))
 				alphas[base + k] = 1
 			end
 		end
@@ -132,40 +143,61 @@ function Hair.new(decoded, state, look, rng: Random)
 end
 
 -- Positions of one card at hair length `len` (0..1), written into out[base+1..base+5] (data space).
+-- Card shape at hair length `len` (0..1): visual length l, mid point, tip (data space). Lengths up to KNEE
+-- look the same in every style (every haircut target is <= 0.65); above it the uncut style shows (S at 1).
+local KNEE = 0.65
+local function sag(x: number): number
+	return math.min(x * x, 0.6 * x) -- quadratic droop, linear for long hair so rat tails don't hit the floor
+end
+
+function Hair:_shape(card, len)
+	local root, dir = self.root[card], self.dir[card]
+	local S = self.vis[card] or 1
+	local v = if len <= KNEE or S <= KNEE then len else KNEE + (len - KNEE) / (1 - KNEE) * (S - KNEE)
+	local l = v * self.len[card] * MAX_LEN
+	local g = GRAVITY * (1 - (self.stiff[card] or 0))
+	local curl = self.curl[card] or 0
+	local bend = if curl > 0 then self.curlAxis[card] * (curl * l * 0.4) else ZERO
+	local m = l * 0.55
+	return l, root + dir * m + g * sag(m) + bend, root + dir * (l * (1 - 0.35 * curl)) + g * sag(l) - bend * 0.3
+end
+
 function Hair:_cardPositions(card, len, out, base)
-	local root, side, dir = self.root[card], self.side[card], self.dir[card]
-	local l = len * self.len[card] * MAX_LEN
+	local root, side = self.root[card], self.side[card]
+	local l, pm, tip = self:_shape(card, len)
 	if l < 0.012 then -- shaved: collapse to an invisible point, stubble is painted by Skin
 		for k = 1, VERTS_PER_CARD do
 			out[base + k] = root
 		end
 		return
 	end
-	local m = l * 0.55
-	local pm = root + dir * m + GRAVITY * (m * m)
 	out[base + 1], out[base + 2] = root - side, root + side
 	out[base + 3], out[base + 4] = pm - side * 0.75, pm + side * 0.75
-	out[base + 5] = root + dir * l + GRAVITY * (l * l)
+	out[base + 5] = tip
 end
 
 -- Data-space tip of a cell's first card at its current length.
 function Hair:tip(cell: number): Vector3
-	local card = (cell - 1) * self.perCell + 1
-	local l = (self.state.hair[cell] or 0) * self.len[card] * MAX_LEN
-	return self.root[card] + self.dir[card] * l + GRAVITY * (l * l)
+	local _, _, tip = self:_shape((cell - 1) * self.perCell + 1, self.state.hair[cell] or 0)
+	return tip
 end
 
--- Cells whose hair (root to tip) passes within radius of a data-space point.
+local function segD2(p: Vector3, a: Vector3, b: Vector3): number
+	local ab = b - a
+	local t = math.clamp((p - a):Dot(ab) / math.max(ab:Dot(ab), 1e-9), 0, 1)
+	local d = p - (a + ab * t)
+	return d:Dot(d)
+end
+
+-- Cells whose hair (root - mid - tip, as drawn) passes within radius of a data-space point.
 function Hair:cellsNear(p: Vector3, radius: number): { number }
 	local out, r2, per = {}, radius * radius, self.perCell
 	local hair = self.state.hair
 	for cell = 1, #self.state.scalp do
 		local card = (cell - 1) * per + 1
-		local root, dir = self.root[card], self.dir[card]
-		local l = (hair[cell] or 0) * self.len[card] * MAX_LEN
-		local t = math.clamp((p - root):Dot(dir), 0, l) -- ignores droop: close enough for a brush radius
-		local d = p - (root + dir * t)
-		if d:Dot(d) <= r2 then
+		local _, pm, tip = self:_shape(card, hair[cell] or 0)
+		local root = self.root[card]
+		if segD2(p, root, pm) <= r2 or segD2(p, pm, tip) <= r2 then
 			table.insert(out, cell)
 		end
 	end
@@ -194,7 +226,7 @@ function Hair:refresh(cells: { number }, old: { [number]: number }?)
 		if was and was - len > 0.03 and spawned < 10 then
 			spawned += 1
 			local card = (cell - 1) * per + 1
-			local cutLen = (was - len) * self.len[card] * MAX_LEN
+			local cutLen = self:_shape(card, was) - self:_shape(card, len)
 			self:_spawnClipping(self:tip(cell) + self.dir[card] * cutLen * 0.5, cutLen)
 		end
 	end

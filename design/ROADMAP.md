@@ -59,6 +59,8 @@ Only the instance holding this project (local `ragdoll-service.rbxlx` or the use
 other open places. One agent uses Studio at a time.
 
 ## Log
+- Soft-body face built (client/SoftBody.luau), unplayed. Integration: run the probe at the end of the file
+  FIRST (do vertex edits show on a skinned mesh?); sync stretch/poke to co-op players.
 - Meta layer built (regulars, book, goals, boards, cosmetics), unplayed. Integration: show cosmetics on
   other players' hands (MetaEquip attribute); remember regulars who walk out.
 - Fight-back reactions built (unplayed). Integration: merge its grudge list with Meta regulars; add a sneeze sfx.

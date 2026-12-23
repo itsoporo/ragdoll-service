@@ -1,0 +1,546 @@
+-- HudShop: the mail-order beauty-supply catalogue (UI_SPEC 6.15). Desktop: an open two-page spread with index tabs.
+-- Phone: one item per page with tabs across the top, prev/next keys and swipe.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+
+local C, F = Ui.C, Ui.F
+local Shop = {}
+
+local SECTIONS = {
+	{ id = "cuts", name = "CUTS", line = "for the head that has everything", color = C.cuff },
+	{ id = "spa", name = "SPA", line = "the squishy section", color = C.glass },
+	{ id = "skin", name = "SKIN", line = "faces with a past", color = C.note },
+	{ id = "glam", name = "GLAM", line = "the sparkle counter", color = C.pink },
+}
+local SECTION_OF = {
+	starter = "cuts", taper = "cuts", highfade = "cuts", mohawk = "cuts", burstfade = "cuts", curtains = "cuts",
+	wash = "spa", cooler = "spa", massage = "spa", pores = "skin", pimples = "skin", mask = "skin", teeth = "skin", makeup = "glam",
+}
+-- Blurbs drawn from the order lines.
+local BLURB = {
+	starter = "Clippers, scissors, a spray bottle. A fuzzy tennis ball awaits.",
+	wash = "Foam, rinse, pat. For faces that fell asleep in a sandbox.",
+	taper = "A pencil that went to finishing school.",
+	pores = "Vacuums the polka dots off a nose. Very thwop.",
+	cooler = "Thirsty customers stop grumbling. Glug glug.",
+	highfade = "Daylight above the ears. Sharp enough to slice bread.",
+	pimples = "Gently. They have names.",
+	mohawk = "Tall. Majestic. Like a startled rooster. Bands love it.",
+	mask = "Slap on a mask. Not literally slap, please.",
+	teeth = "For people who had spinach. For a week.",
+	burstfade = "A sunrise over the ears.",
+	massage = "Finish with a head rub. They've earned it.",
+	makeup = "Cherry, Bubblegum, Plum, Gold. Make it pop!",
+	curtains = "It's 1997 and you're in a boy band.",
+}
+
+-- Items in catalogue order: by section, then unlock order. Each gets a catalogue number (section x 100 + n).
+local ITEMS = {}
+do
+	for si, sec in SECTIONS do
+		local n = 0
+		for _, u in Config.UNLOCKS do
+			if SECTION_OF[u.id] == sec.id then
+				n += 1
+				table.insert(ITEMS, { u = u, section = si, no = si * 100 + n })
+			end
+		end
+	end
+	for _, u in Config.UNLOCKS do
+		if not SECTION_OF[u.id] then
+			table.insert(ITEMS, { u = u, section = 1, no = 190 + u.index })
+		end
+	end
+end
+local NO_OF = {}
+for _, it in ITEMS do
+	NO_OF[it.u.id] = it.no
+end
+
+-- Item illustration (white box) built from frames.
+local CUT_HAIR = {
+	starter = { { 0.5, 0.2, 0.62, 0.1 } },
+	taper = { { 0.5, 0.2, 0.64, 0.18 } },
+	highfade = { { 0.5, 0.18, 0.5, 0.2 } },
+	mohawk = { { 0.5, 0.12, 0.14, 0.32 } },
+	burstfade = { { 0.5, 0.2, 0.6, 0.16 }, { 0.5, 0.62, 0.8, 0.14 } },
+	curtains = { { 0.34, 0.24, 0.32, 0.26 }, { 0.66, 0.24, 0.32, 0.26 } },
+}
+local function illustrate(parent: Instance, id: string, z: number)
+	local box = Ui.frame({ Name = "Art", Parent = parent, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.white, ZIndex = z }, { Ui.corner(4), Ui.stroke(2) })
+	local function blob(x, y, w, h, color, r, rot)
+		return Ui.frame({
+			Parent = box, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(x, y), Size = UDim2.fromScale(w, h), Rotation = rot or 0,
+			BackgroundColor3 = color, ZIndex = z + 2,
+		}, { Ui.corner(r or UDim.new(0.5, 0)), Ui.stroke(2) })
+	end
+	local skin, hair = Color3.fromRGB(245, 190, 150), Color3.fromRGB(140, 80, 45)
+	if CUT_HAIR[id] then
+		for _, sx in { 0.27, 0.73 } do
+			blob(sx, 0.56, 0.12, 0.16, skin).ZIndex = z + 1
+		end
+		blob(0.5, 0.58, 0.5, 0.72, skin)
+		for _, h in CUT_HAIR[id] do
+			blob(h[1], h[2] + (if id == "mohawk" then 0.06 else 0.06), h[3], h[4], hair, UDim.new(0.3, 0))
+		end
+		for _, ex in { 0.42, 0.58 } do
+			local eye = blob(ex, 0.54, 0.12, 0.12, C.white)
+			eye.ZIndex = z + 3
+			Ui.frame({ Parent = eye, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.45, 0.45), BackgroundColor3 = C.ink, ZIndex = z + 4 }, { Ui.corner(UDim.new(0.5, 0)) })
+		end
+		blob(0.5, 0.66, 0.12, 0.12, skin).ZIndex = z + 3
+		Ui.frame({ Parent = box, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.8), Size = UDim2.fromScale(0.18, 0.04), BackgroundColor3 = C.stamp, ZIndex = z + 3 }, { Ui.corner(UDim.new(0.5, 0)) })
+	elseif id == "cooler" then
+		blob(0.5, 0.3, 0.36, 0.34, C.glass)
+		blob(0.5, 0.68, 0.4, 0.42, C.steel, UDim.new(0.15, 0))
+		blob(0.5, 0.64, 0.08, 0.08, C.sore, UDim.new(0.2, 0)).ZIndex = z + 3
+	elseif id == "wash" then
+		blob(0.5, 0.58, 0.5, 0.56, C.glass, UDim.new(0.18, 0))
+		blob(0.5, 0.3, 0.56, 0.14, C.glass, UDim.new(0.3, 0)).ZIndex = z + 3
+	elseif id == "pores" then
+		blob(0.42, 0.6, 0.62, 0.14, C.steel, UDim.new(0.5, 0), -35)
+		blob(0.74, 0.34, 0.18, 0.2, C.glass).ZIndex = z + 3
+	elseif id == "pimples" then
+		blob(0.5, 0.55, 0.64, 0.46, skin)
+		blob(0.5, 0.55, 0.2, 0.22, C.note).ZIndex = z + 3
+	elseif id == "mask" then
+		blob(0.5, 0.55, 0.5, 0.66, Color3.fromRGB(150, 220, 160))
+		blob(0.76, 0.3, 0.2, 0.24, C.paper, UDim.new(0.2, 0)).ZIndex = z + 3
+	elseif id == "teeth" then
+		for i = 1, 4 do
+			blob(0.2 + i * 0.12, 0.55, 0.12, 0.24, C.white, UDim.new(0.25, 0))
+		end
+		blob(0.5, 0.3, 0.6, 0.1, C.glass, UDim.new(0.5, 0), 0)
+	elseif id == "massage" then
+		blob(0.38, 0.55, 0.34, 0.34, C.glove)
+		blob(0.62, 0.55, 0.34, 0.34, C.glove).ZIndex = z + 3
+	elseif id == "makeup" then
+		blob(0.5, 0.36, 0.2, 0.28, C.stamp, UDim.new(0.3, 0))
+		blob(0.5, 0.66, 0.26, 0.34, C.steel, UDim.new(0.12, 0)).ZIndex = z + 3
+	else
+		blob(0.5, 0.55, 0.5, 0.5, C.paper2, UDim.new(0.2, 0))
+	end
+	return box
+end
+
+local function addsLine(u)
+	local what = {}
+	for _, t in u.tools do
+		table.insert(what, string.upper((Config.TOOL_BY_ID[t] or { name = t }).name))
+	end
+	local svc = u.services[1]
+	if #what == 0 and svc then
+		table.insert(what, string.upper(u.name) .. " orders")
+	end
+	return "+ " .. table.concat(what, ", ")
+end
+
+----------------------------------------------------------------------------------------------------
+-- H: {gui, pocket, profile(), buy(id), onClose()}
+function Shop.new(H)
+	local pocket = H.pocket
+	local api = { open = false }
+	local root, page, flap
+	local pageIndex = 1
+	local lastOwned = {}
+	local conns = {}
+
+	local function nextIndex()
+		local p = H.profile()
+		for i, u in Config.UNLOCKS do
+			if not (p.unlocked and p.unlocked[u.id]) and u.price > 0 then
+				return i
+			end
+		end
+		return nil
+	end
+
+	-- one item row (desktop) or the whole page body (phone)
+	local function itemState(it)
+		local p = H.profile()
+		local owned = (p.unlocked and p.unlocked[it.u.id]) or it.u.price == 0
+		local ni = nextIndex()
+		local kind = if owned then "owned" elseif ni == it.u.index then "next" else "later"
+		return kind, p.cash or 0
+	end
+
+	local function stampMark(parent, pos, size, z, animate)
+		local box = Ui.frame({ Parent = parent, AnchorPoint = Vector2.new(0.5, 0.5), Position = pos, Size = UDim2.fromOffset(0, size + 10), AutomaticSize = Enum.AutomaticSize.X, Rotation = -9, ZIndex = z }, {
+			Ui.corner(4), Ui.stroke(3, C.tealLo), Ui.pad(10, 0),
+		})
+		Ui.text({ Parent = box, Size = UDim2.fromOffset(0, size + 10), AutomaticSize = Enum.AutomaticSize.X, Text = "IN YOUR SALON", FontFace = F.print, TextSize = size, TextColor3 = C.tealLo, ZIndex = z })
+		if animate then
+			local s = Ui.scaleOf(box)
+			s.Scale = 2.2
+			box.Rotation = -20
+			Ui.tw(s, 0.16, { Scale = 1 }, Ui.QUAD, Ui.IN)
+			Ui.tw(box, 0.16, { Rotation = -9 }, Ui.QUAD, Ui.IN)
+		end
+		return box
+	end
+
+	local function priceBurst(parent, it, kind, size, pos, z)
+		local col = if kind == "next" then C.cuff else C.paper2
+		local b = Ui.burst(parent, size, col, pos, Vector2.new(0.5, 0.5), z)
+		Ui.text({ Parent = b.frame, Size = UDim2.fromScale(1, 1), Text = Ui.money(it.u.price), FontFace = F.till, TextSize = math.floor(size * 0.24), ZIndex = z + 3 })
+		return b
+	end
+
+	local function orderKey(parent, it, cash, size, pos, anchor, z)
+		local short = it.u.price - cash
+		local k = Ui.key({
+			Parent = parent, Size = size, Position = pos, AnchorPoint = anchor, text = "ORDER", textSize = if pocket then 24 else 22,
+			variant = if short > 0 then "off" else "stamp", ZIndex = z,
+			onClick = function()
+				H.buy(it.u.id)
+			end,
+		})
+		return k, short
+	end
+
+	local function row(parent, it, y, w, z)
+		local kind, cash = itemState(it)
+		local r = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(w, 152), ZIndex = z })
+		if kind == "next" then
+			Ui.frame({ Parent = r, Position = UDim2.fromOffset(-10, 0), Size = UDim2.new(1, 20, 1, -6), BackgroundColor3 = C.note, BackgroundTransparency = 0.4, ZIndex = z }, { Ui.corner(4), Ui.stroke(3) })
+		end
+		local art = Ui.frame({ Parent = r, Position = UDim2.fromOffset(4, 12), Size = UDim2.fromOffset(124, 112), ZIndex = z + 1 })
+		illustrate(art, it.u.id, z + 1)
+		if kind == "later" then
+			Ui.frame({ Parent = art, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper, BackgroundTransparency = 0.4, ZIndex = z + 8 }, { Ui.corner(4) })
+		end
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 8), Size = UDim2.fromOffset(200, 18), Text = "No. " .. it.no, FontFace = F.till, TextSize = 15, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1 })
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 26), Size = UDim2.fromOffset(w - 330, 40), Text = it.u.name, FontFace = F.print, TextSize = 31, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - 330, 40), Text = BLURB[it.u.id] or "", FontFace = F.gloss, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 120), Size = UDim2.fromOffset(w - 330, 18), Text = addsLine(it.u), FontFace = F.till, TextSize = 15, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
+		Ui.frame({ Parent = r, Position = UDim2.new(0, 0, 1, -4), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.75, ZIndex = z })
+		if kind == "owned" then
+			stampMark(r, UDim2.new(1, -90, 0, 62), 22, z + 4, lastOwned[it.u.id] == false)
+		elseif kind == "next" then
+			priceBurst(r, it, kind, 96, UDim2.new(1, -90, 0, 50), z + 2)
+			local _, short = orderKey(r, it, cash, UDim2.fromOffset(138, 56), UDim2.new(1, -20, 1, -16), Vector2.new(1, 1), z + 4)
+			if short > 0 then
+				Ui.text({ Parent = r, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -168, 1, -18), Size = UDim2.fromOffset(140, 30), Text = Ui.money(short) .. " short", FontFace = F.marker, TextSize = 20, TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z + 4 })
+			end
+		else
+			priceBurst(r, it, kind, 86, UDim2.new(1, -90, 0, 50), z + 2)
+			local prev = Config.UNLOCKS[it.u.index - 1]
+			if prev then
+				Ui.text({ Parent = r, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -12), Size = UDim2.fromOffset(160, 22), Text = "after No. " .. (NO_OF[prev.id] or 0), TextSize = 18, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z + 1 })
+			end
+		end
+	end
+
+	-- Desktop pages: page n holds up to 4 items of one section (page 1 also carries the masthead).
+	local PAGES = {}
+	do
+		local cur = nil
+		for i, it in ITEMS do
+			if not cur or cur.section ~= it.section or #cur.items == 4 then
+				cur = { section = it.section, items = {}, first = i }
+				table.insert(PAGES, cur)
+			end
+			table.insert(cur.items, it)
+		end
+		if #PAGES % 2 == 1 then
+			table.insert(PAGES, { section = 0, items = {} })
+		end
+	end
+
+	local function coupon(parent, pos, z)
+		local p = H.profile()
+		local box = Ui.frame({ Parent = parent, Position = pos, Size = UDim2.fromOffset(690, 112), ZIndex = z })
+		Ui.dashed(box, 690, 112).ZIndex = z
+		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 12), Size = UDim2.fromOffset(300, 20), Text = "ORDER FORM · account", FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 34), Size = UDim2.fromOffset(220, 64), Text = Ui.money(p.cash or 0), FontFace = F.till, TextSize = 58, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+		local ni = nextIndex()
+		local nu = ni and Config.UNLOCKS[ni]
+		Ui.text({ Parent = box, Position = UDim2.fromOffset(260, 34), Size = UDim2.fromOffset(410, 64), Text = if nu then "next up: " .. nu.name .. ", " .. Ui.money(nu.price) else "every page is in your salon!", TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+	end
+
+	local function drawPage(parent, pg, isLeft, w, z)
+		parent:ClearAllChildren()
+		local y = 30
+		if isLeft and pg.first == 1 then
+			Ui.text({ Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(600, 20), Text = "FLOPPY & CO. PROFESSIONAL BEAUTY SUPPLY", FontFace = F.till, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+			Ui.text({ Parent = parent, Position = UDim2.fromOffset(36, y + 20), Size = UDim2.fromOffset(640, 96), Text = "The Catalogue", FontFace = F.mast, TextSize = 84, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+			Ui.text({ Parent = parent, Position = UDim2.fromOffset(40, y + 116), Size = UDim2.fromOffset(640, 24), Text = "Winter issue · Prices good while your hands are floppy", FontFace = F.gloss, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+			Ui.frame({ Parent = parent, Position = UDim2.fromOffset(40, y + 146), Size = UDim2.fromOffset(w - 80, 3), BackgroundColor3 = C.ink, ZIndex = z })
+			y += 160
+		end
+		local sec = SECTIONS[pg.section]
+		if sec then
+			Ui.text({
+				Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(w - 80, 32), Text = sec.name .. " — " .. sec.line, FontFace = F.print, TextSize = 24,
+				TextColor3 = if pg.section == 1 then C.cuffLo else C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z,
+			})
+			if not (isLeft and pg.first == 1) then
+				Ui.frame({ Parent = parent, Position = UDim2.fromOffset(40, y + 36), Size = UDim2.fromOffset(w - 80, 3), BackgroundColor3 = C.ink, ZIndex = z })
+			end
+			y += 46
+		end
+		local list = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(w - 80, 640), ZIndex = z })
+		for i, it in pg.items do
+			row(list, it, (i - 1) * 156, w - 80, z + 1)
+		end
+		if not isLeft then
+			coupon(parent, UDim2.fromOffset(36, 742), z + 1)
+			Ui.text({ Parent = parent, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -10), Size = UDim2.fromOffset(300, 20), Text = string.format("p. %d · turn the page", math.ceil(pageIndex / 2)), FontFace = F.till, TextSize = 15, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z })
+		end
+	end
+
+	-- Phone page: one item.
+	local function drawPhonePage(parent, z)
+		parent:ClearAllChildren()
+		local it = ITEMS[pageIndex]
+		local kind, cash = itemState(it)
+		local sec = SECTIONS[it.section]
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(18, 6), Size = UDim2.fromOffset(300, 40), Text = "The Catalogue", FontFace = F.mast, TextSize = 32, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(18, 44), Size = UDim2.fromOffset(300, 16), Text = "No. " .. it.no .. " · " .. sec.name, FontFace = F.till, TextSize = 13, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+		local art = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(18, 70), Size = UDim2.fromOffset(150, 136), ZIndex = z + 1 })
+		illustrate(art, it.u.id, z + 1)
+		if kind == "later" then
+			Ui.frame({ Parent = art, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper, BackgroundTransparency = 0.4, ZIndex = z + 8 }, { Ui.corner(4) })
+		end
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 74), Size = UDim2.fromOffset(330, 44), Text = it.u.name, FontFace = F.print, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 118), Size = UDim2.fromOffset(330, 40), Text = BLURB[it.u.id] or "", FontFace = F.gloss, TextSize = 14, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z })
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 166), Size = UDim2.fromOffset(330, 18), Text = addsLine(it.u), FontFace = F.till, TextSize = 13, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
+		if kind == "owned" then
+			stampMark(parent, UDim2.fromOffset(640, 120), 24, z + 4, lastOwned[it.u.id] == false)
+		else
+			priceBurst(parent, it, kind, 96, UDim2.fromOffset(640, 66), z + 1)
+			if kind == "next" then
+				local _, short = orderKey(parent, it, cash, UDim2.fromOffset(170, 60), UDim2.fromOffset(640, 150), Vector2.new(0.5, 0), z + 3)
+				Ui.text({
+					Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 214), Size = UDim2.fromOffset(200, 22),
+					Text = if short > 0 then Ui.money(short) .. " short" else "you have " .. Ui.money(cash), FontFace = if short > 0 then F.marker else F.pen,
+					TextSize = 17, TextColor3 = if short > 0 then C.stamp else C.ink, ZIndex = z + 3,
+				})
+			else
+				local prev = Config.UNLOCKS[it.u.index - 1]
+				Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 150), Size = UDim2.fromOffset(200, 22), Text = if prev then "after No. " .. (NO_OF[prev.id] or 0) else "", TextSize = 17, TextColor3 = C.muted, ZIndex = z + 3 })
+			end
+		end
+		Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(300, 18), Text = string.format("%d / %d · swipe the page", pageIndex, #ITEMS), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, ZIndex = z })
+	end
+
+	local pages, contents = {}, {}
+	local function redraw()
+		local p = H.profile()
+		if pocket then
+			drawPhonePage(contents[1], 43)
+		else
+			drawPage(contents[1], PAGES[pageIndex], true, 770, 43)
+			drawPage(contents[2], PAGES[pageIndex + 1] or { section = 0, items = {} }, false, 760, 43)
+		end
+		for _, it in ITEMS do
+			lastOwned[it.u.id] = (p.unlocked and p.unlocked[it.u.id]) == true or it.u.price == 0
+		end
+	end
+
+	-- Page turn: a paper flap closes to the spine, the page changes, the flap opens again.
+	local turning = false
+	local function turnTo(i)
+		local count = if pocket then #ITEMS else #PAGES
+		i = math.clamp(i, 1, count - (if pocket then 0 else 1))
+		if not pocket then
+			i = i - (i - 1) % 2
+		end
+		if i == pageIndex or turning then
+			return
+		end
+		turning = true
+		Ui.sfx("towel", 0.4, 1.6)
+		local forward = i > pageIndex
+		local target = pages[if pocket then 1 elseif forward then 2 else 1]
+		flap.Parent = target
+		flap.AnchorPoint = Vector2.new(if forward == (target == pages[1]) then 1 else 0, 0)
+		flap.Position = UDim2.fromScale(flap.AnchorPoint.X, 0)
+		flap.Size = UDim2.fromScale(0, 1)
+		flap.Visible = true
+		Ui.tw(flap, 0.12, { Size = UDim2.fromScale(1, 1) }, Ui.QUAD, Ui.IN)
+		task.delay(0.12, function()
+			pageIndex = i
+			redraw()
+			flap.Parent = target
+			Ui.tw(flap, 0.12, { Size = UDim2.fromScale(0, 1) }, Ui.QUAD, Ui.OUT)
+			task.delay(0.12, function()
+				flap.Visible = false
+				turning = false
+			end)
+		end)
+	end
+
+	local function sectionPage(si)
+		if pocket then
+			for i, it in ITEMS do
+				if it.section == si then
+					return i
+				end
+			end
+		else
+			for i, pg in PAGES do
+				if pg.section == si then
+					return i
+				end
+			end
+		end
+		return 1
+	end
+
+	local function close()
+		if not api.open then
+			return
+		end
+		api.open = false
+		for _, c in conns do
+			c:Disconnect()
+		end
+		conns = {}
+		local r = root
+		Ui.tw(r, 0.25, { Position = r.Position + UDim2.fromOffset(0, 900) }, Ui.QUAD, Ui.IN)
+		task.delay(0.25, function()
+			r:Destroy()
+		end)
+		H.onClose()
+	end
+	api.close = close
+
+	function api.show()
+		if api.open then
+			close()
+			return
+		end
+		api.open = true
+		local ni = nextIndex()
+		pageIndex = 1
+		if ni then
+			for i, it in ITEMS do
+				if it.u.index == ni then
+					pageIndex = if pocket then i else sectionPage(it.section)
+				end
+			end
+			if not pocket then
+				-- jump to the spread holding the next item
+				for i, pg in PAGES do
+					for _, it in pg.items do
+						if it.u.index == ni then
+							pageIndex = i - (i - 1) % 2
+						end
+					end
+				end
+			end
+		end
+		local W, Hh = if pocket then 780 else 1568, if pocket then 306 else 920
+		root = Ui.frame({ Name = "Catalogue", Parent = H.gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, if pocket then 24 else 10), Size = UDim2.fromOffset(W, Hh), Rotation = if pocket then 0 else -0.8, ZIndex = 40 })
+		Ui.frame({ Parent = root, Position = UDim2.fromOffset(if pocket then -12 else 0, if pocket then -12 else 0), Size = UDim2.new(1, if pocket then 24 else 0, 1, if pocket then 24 else 0), BackgroundColor3 = C.tealLo, ZIndex = 40 }, { Ui.corner(if pocket then 18 else 24), Ui.stroke(4) })
+		Ui.frame({ Parent = root, Position = UDim2.fromOffset(12, 12), Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.65, ZIndex = 39 }, { Ui.corner(24) })
+		pages, contents = {}, {}
+		if pocket then
+			pages[1] = Ui.frame({ Parent = root, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper, ZIndex = 41 }, { Ui.corner(10), Ui.stroke(3) })
+		else
+			pages[1] = Ui.frame({ Parent = root, Position = UDim2.fromOffset(18, 18), Size = UDim2.fromOffset(770, Hh - 36), BackgroundColor3 = C.paper, ZIndex = 41 }, { Ui.corner(6), Ui.stroke(3) })
+			pages[2] = Ui.frame({ Parent = root, Position = UDim2.fromOffset(790, 14), Size = UDim2.fromOffset(760, Hh - 36), BackgroundColor3 = C.paper, ZIndex = 41 }, { Ui.corner(6), Ui.stroke(3) })
+			Ui.frame({ Parent = root, Position = UDim2.fromOffset(760, 18), Size = UDim2.fromOffset(60, Hh - 36), BackgroundColor3 = C.ink, ZIndex = 42 }, {
+				Ui.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.7), NumberSequenceKeypoint.new(1, 1) }) }),
+			})
+		end
+		for i, pg in pages do
+			contents[i] = Ui.frame({ Name = "Content", Parent = pg, Size = UDim2.fromScale(1, 1), ZIndex = 42 })
+		end
+		flap = Ui.frame({ Name = "Flap", Parent = pages[1], Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.paper2, ZIndex = 80, Visible = false }, { Ui.corner(6), Ui.stroke(3) })
+
+		-- index tabs
+		for si, sec in SECTIONS do
+			local tab = Ui.new("TextButton", {
+				Parent = root, AutoButtonColor = false, Text = "", BackgroundColor3 = sec.color, BorderSizePixel = 0, ZIndex = if pocket then 39 else 38,
+				Size = if pocket then UDim2.fromOffset(96, 58) else UDim2.fromOffset(84, 108),
+				Position = if pocket then UDim2.fromOffset(110 + (si - 1) * 104, -60) else UDim2.new(1, -14, 0, 80 + (si - 1) * 120),
+			}, { Ui.corner(10), Ui.stroke(3) })
+			Ui.text({
+				Parent = tab, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, if pocket then 0 else 6, if pocket then 0.4 else 0.5, 0), Size = UDim2.fromOffset(96, 40),
+				Rotation = if pocket then 0 else 90, Text = sec.name, FontFace = F.print, TextSize = if pocket then 22 else 24, ZIndex = 39,
+			})
+			tab.Activated:Connect(function()
+				turnTo(sectionPage(si))
+			end)
+		end
+
+		-- close key + ESC keycap, prev/next keys
+		local cs = if pocket then 52 else 64
+		local closeKey = Ui.key({ Parent = root, Size = UDim2.fromOffset(cs, cs), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, if pocket then -10 else 0, 0, if pocket then -36 else -4), ZIndex = 60, onClick = close })
+		Ui.glyph(closeKey.face, "cross", math.floor(cs * 0.4), C.ink, nil, 66)
+		if not pocket then
+			Ui.keycap(root, "ESC", UDim2.new(1, 44, 0, -20), 54, nil, 60)
+		end
+		local kw, kh = if pocket then 56 else 64, if pocket then 52 else 58
+		local prev = Ui.key({ Parent = root, Size = UDim2.fromOffset(kw, kh), Position = if pocket then UDim2.new(0, 10, 1, -10) else UDim2.new(0, -40, 1, -20), AnchorPoint = Vector2.new(if pocket then 0 else 0.5, 1), ZIndex = 60, onClick = function()
+			turnTo(pageIndex - (if pocket then 1 else 2))
+		end })
+		Ui.glyph(prev.face, "left", 24, C.ink, nil, 66)
+		local nextK = Ui.key({ Parent = root, Size = UDim2.fromOffset(kw, kh), Position = if pocket then UDim2.new(1, -10, 1, -10) else UDim2.new(1, 40, 1, -20), AnchorPoint = Vector2.new(if pocket then 1 else 0.5, 1), ZIndex = 60, onClick = function()
+			turnTo(pageIndex + (if pocket then 1 else 2))
+		end })
+		Ui.glyph(nextK.face, "right", 24, C.ink, nil, 66)
+
+		-- swipe to turn (phone) and keys (desktop)
+		if pocket then
+			local start
+			table.insert(conns, pages[1].InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.Touch then
+					start = input.Position
+				end
+			end))
+			table.insert(conns, UserInputService.InputEnded:Connect(function(input)
+				if start and input.UserInputType == Enum.UserInputType.Touch then
+					local dx = input.Position.X - start.X
+					start = nil
+					if math.abs(dx) > 60 then
+						turnTo(pageIndex + (if dx < 0 then 1 else -1))
+					end
+				end
+			end))
+		end
+		table.insert(conns, UserInputService.InputBegan:Connect(function(input)
+			local kc = input.KeyCode
+			if kc == Enum.KeyCode.Escape or kc == Enum.KeyCode.ButtonB then
+				close()
+			elseif kc == Enum.KeyCode.PageDown or kc == Enum.KeyCode.DPadRight then
+				turnTo(pageIndex + (if pocket then 1 else 2))
+			elseif kc == Enum.KeyCode.PageUp or kc == Enum.KeyCode.DPadLeft then
+				turnTo(pageIndex - (if pocket then 1 else 2))
+			end
+		end))
+
+		redraw()
+		-- rises from below, rotation -6 to -0.8
+		local rest = root.Position
+		root.Position = rest + UDim2.fromOffset(0, 900)
+		root.Rotation = -6
+		Ui.tw(root, 0.4, { Position = rest, Rotation = if pocket then 0 else -0.8 }, Ui.BACK)
+		Ui.sfx("whoosh", 0.5, 0.8)
+	end
+
+	function api.refresh()
+		if api.open and not turning then
+			redraw()
+		end
+	end
+
+	function api.destroy()
+		if root then
+			root:Destroy()
+		end
+		for _, c in conns do
+			c:Disconnect()
+		end
+		api.open = false
+	end
+
+	return api
+end
+
+return Shop

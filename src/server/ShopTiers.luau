@@ -58,13 +58,14 @@ end
 -- Water stain: soft rings plus a drip streak.
 local function stain(parent, cf: CFrame, d, color, rng)
 	for k = 0, 2 do
-		disc(parent, "Stain", d * (1 - k * 0.28), 0.02, cf * CFrame.new(rng:NextNumber(-0.12, 0.12) * d, -k * 0.1 * d, -0.02 - k * 0.008), color:Lerp(C(70, 50, 25), k * 0.25), nil, { Transparency = 0.5 - k * 0.1 })
+		local sz = d * (1 - k * 0.22)
+		box(parent, "Stain", Vector3.new(sz, sz * rng:NextNumber(0.5, 0.8), 0.02), cf * CFrame.new(rng:NextNumber(-0.25, 0.25) * d, rng:NextNumber(-0.2, 0.1) * d, -0.02 - k * 0.008) * CFrame.Angles(0, 0, rng:NextNumber(-0.8, 0.8)), color:Lerp(C(90, 70, 35), k * 0.2), nil, { Transparency = 0.72 - k * 0.05 })
 	end
-	box(parent, "Streak", Vector3.new(0.18, d * 1.2, 0.02), cf * CFrame.new(0.1 * d, -d * 0.8, -0.03), color, nil, { Transparency = 0.6 })
+	box(parent, "Streak", Vector3.new(0.14, d * 1.1, 0.02), cf * CFrame.new(0.1 * d, -d * 0.75, -0.03), color, nil, { Transparency = 0.75 })
 end
 
 local function tape(parent, cf: CFrame, len)
-	return box(parent, "Tape", Vector3.new(len, 0.28, 0.03), cf, C(168, 168, 162), M.Fabric)
+	return box(parent, "Tape", Vector3.new(len, 0.28, 0.03), cf, C(178, 178, 172), M.Plastic)
 end
 
 local function cardboard(parent, cf: CFrame, w, h, text, rng)
@@ -171,7 +172,7 @@ local function dressDump(d, ctx)
 		-- the chair: duct-taped arm and stuffing poking out (on the swivel so it spins along)
 		local ch = ctx.chairs[i]
 		for _, z in { -0.1, 0.6 } do
-			box(ch.swivel, "Tape", Vector3.new(0.56, 0.41, 0.32), ch.floor * CFrame.new(-1.65, 2.9, z), C(168, 168, 162), M.Fabric)
+			box(ch.swivel, "Tape", Vector3.new(0.56, 0.41, 0.32), ch.floor * CFrame.new(-1.65, 2.9, z), C(178, 178, 172), M.Plastic)
 		end
 		ball(ch.swivel, "Stuffing", Vector3.new(0.45, 0.3, 0.35), ch.floor * CFrame.new(1.65, 3.1, -0.55), C(245, 240, 225), M.Fabric)
 		ball(ch.swivel, "Stuffing", Vector3.new(0.5, 0.25, 0.3), ch.floor * CFrame.new(0.6, 2.2, -1.05), C(245, 240, 225), M.Fabric)
@@ -242,7 +243,7 @@ local function dressDump(d, ctx)
 			end
 			peel(d, Kit.sideCF(s.i, s.dir, -2.6, 2.4, 0), 2, 1.6, S.lower[1], rng)
 			-- dusty sunbeam through the window
-			lightShaft(d, (w * CFrame.new(0, 0, -0.3)).Position, Vector3.new(Kit.side(s.i, s.dir).x - s.dir * 8, 0.3, 3), C(255, 240, 200), 0.93, true)
+			lightShaft(d, (w * CFrame.new(0, 0, -0.3)).Position, Vector3.new(Kit.side(s.i, s.dir).x - s.dir * 8, 0.3, 3), C(255, 240, 200), 0.95, true)
 		end
 	end
 
@@ -376,7 +377,7 @@ local function dressClean(d, ctx)
 				bottles(d, sh * CFrame.new(0, 0.075, 0), 2.4, 4, { MINT, RED, WHITE, C(250, 210, 90) }, rng, CHROME)
 			else
 				for k, p in { { -0.6, 0.3 }, { 0, 0.3 }, { -0.3, 0.78 } } do
-					rod(d, "Towel", 0.48, (sh * CFrame.new(p[1] - 0.45, p[2], 0)).Position, (sh * CFrame.new(p[1] + 0.45, p[2], 0)).Position, if k == 2 then MINT else WHITE, M.Fabric)
+					rod(d, "Towel", 0.48, (sh * CFrame.new(p[1] - 0.45, p[2], 0)).Position, (sh * CFrame.new(p[1] + 0.45, p[2], 0)).Position, if k == 2 then MINT else WHITE, M.SmoothPlastic)
 				end
 				Kit.plant(d, (sh * CFrame.new(0.85, 0.07, 0)).Position, 0.32, WHITE, nil, nil, C(80, 170, 90))
 			end
@@ -398,6 +399,14 @@ local function dressClean(d, ctx)
 		ceilingPanel(d, Vector3.new(cx, ROOM.h - 0.08, 5), Vector3.new(3.5, 0.1, 3.5), C(255, 252, 245), C(255, 248, 238), 18, 0.8)
 	end
 
+	-- two-tone partitions: mint lower band with a red rail
+	for _, px in Kit.PARTITIONS do
+		for _, s in { -1, 1 } do
+			local x = px + s * (Kit.PARTITION_T / 2 + 0.03)
+			box(d, "PartitionBand", Vector3.new(0.05, 3.4, 19), CFrame.new(x, 1.7, 0.5), MINT)
+			box(d, "PartitionRail", Vector3.new(0.12, 0.2, 19), CFrame.new(x + s * 0.04, 3.45, 0.5), RED)
+		end
+	end
 	-- side surfaces: style guide poster / towel hooks; blinds and sill plants on windows
 	local k = 0
 	for _, s in SIDES do
@@ -418,7 +427,7 @@ local function dressClean(d, ctx)
 					ball(d, "Hook", 0.2, (rcf * CFrame.new(-1.35 + n * 0.9, 0, -0.2)).Position, CHROME, M.Metal)
 				end
 				for n, c in { WHITE, MINT, RED } do
-					box(d, "Towel", Vector3.new(0.8, 1.7, 0.08), rcf * CFrame.new(-1.35 + n * 0.9, -0.9, -0.2) * CFrame.Angles(0, 0, (n - 2) * 0.05), c, M.Fabric)
+					box(d, "Towel", Vector3.new(0.8, 1.7, 0.08), rcf * CFrame.new(-1.35 + n * 0.9, -0.9, -0.2) * CFrame.Angles(0, 0, (n - 2) * 0.05), c, M.SmoothPlastic)
 				end
 			end
 		end
@@ -466,8 +475,8 @@ local function dressClean(d, ctx)
 		box(d, "BenchEnd", Vector3.new(0.4, 1.6, 2.2), wb * CFrame.new(sx * 3.3, 0.8, 0), WHITE)
 	end
 	for n = -1, 1 do
-		box(d, "Cushion", Vector3.new(2.2, 0.35, 2), wb * CFrame.new(n * 2.3, 1.97, 0.05), MINT, M.Fabric)
-		box(d, "Cushion", Vector3.new(2.2, 1.4, 0.4), wb * CFrame.new(n * 2.3, 2.9, -0.9) * CFrame.Angles(-0.1, 0, 0), MINT:Lerp(WHITE, 0.15), M.Fabric)
+		box(d, "Cushion", Vector3.new(2.2, 0.35, 2), wb * CFrame.new(n * 2.3, 1.97, 0.05), MINT, M.SmoothPlastic)
+		box(d, "Cushion", Vector3.new(2.2, 1.4, 0.4), wb * CFrame.new(n * 2.3, 2.9, -0.9) * CFrame.Angles(-0.1, 0, 0), MINT:Lerp(WHITE, 0.15), M.SmoothPlastic)
 	end
 	local st = wb * CFrame.new(5, 0, 0.2)
 	cyl(d, "SideTable", 1.6, 0.12, st * CFrame.new(0, 2, 0), OAK, M.Wood)
@@ -564,7 +573,7 @@ local function dressStylish(d, ctx)
 			if k % 2 == 1 then
 				local m = Kit.sideCF(s.i, s.dir, 2, 5.2, 0.3)
 				disc(d, "RoundMirrorFrame", 2.7, 0.12, m * CFrame.new(0, 0, 0.04), BRASS, M.Metal)
-				disc(d, "RoundMirror", 2.4, 0.08, m * CFrame.new(0, 0, -0.03), C(205, 222, 232), M.Glass, { Reflectance = 0.35 })
+				disc(d, "RoundMirror", 2.4, 0.08, m * CFrame.new(0, 0, -0.03), C(118, 142, 158), M.SmoothPlastic, { Reflectance = 0.25 })
 				local sh = Kit.sideCF(s.i, s.dir, 2, 3.4, 0.6)
 				box(d, "Shelf", Vector3.new(2.8, 0.15, 0.7), sh, WALNUT, M.Wood)
 				cyl(d, "Candle", 0.4, 0.5, sh * CFrame.new(-0.8, 0.32, 0), CREAM)
@@ -600,7 +609,7 @@ local function dressStylish(d, ctx)
 	Kit.text(neon, "floppy", { font = F.Kalam, color = C(255, 120, 175), light = 0, glow = 3, ppS = 30, pad = 0.05, stroke = C(255, 70, 140) })
 	Kit.light(Kit.anchor(d, "NeonGlow", Kit.frontCF(0, 12.7, 1).Position), "PointLight", C(255, 110, 170), 10, 1.2)
 	local sub = box(d, "SignSub", Vector3.new(5, 0.55, 0.05), Kit.frontCF(0, 11.25, 0.3), WHITE, nil, { Transparency = 1 })
-	Kit.text(sub, "S T U D I O   S A L O N", { font = F.JosefinSans, color = CREAM, light = 0.3, pad = 0.1 })
+	Kit.text(sub, "S T U D I O   S A L O N", { font = F.JosefinSans, color = C(150, 85, 60), light = 0.6, pad = 0.1 })
 	for _, x in { -4.6, 4.6 } do
 		Kit.plant(d, Vector3.new(x, 0, -18.8), 1, TERRA, M.Plaster, "snake", C(70, 120, 70))
 	end
@@ -678,15 +687,15 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Tier 4: Floppy Grand Spa
 
-local GOLD, MARBLE, EMERALD = C(212, 170, 80), C(236, 231, 223), C(30, 82, 62)
+local GOLD, MARBLE, EMERALD = C(212, 170, 80), C(236, 231, 223), C(22, 66, 50)
 
 local function chandelier(d, pos: Vector3, scale: number)
 	local s = scale
-	rod(d, "Chain", 0.1 * s, pos + Vector3.new(0, 1.2 * s, 0), Vector3.new(pos.X, ROOM.h, pos.Z), GOLD, M.Foil)
-	disc(d, "Medallion", 3.4 * s, 0.1, CFrame.new(pos.X, ROOM.h - 0.05, pos.Z) * CFrame.Angles(math.pi / 2, 0, 0), GOLD, M.Foil)
-	cyl(d, "Stem", 0.35 * s, 2.2 * s, CFrame.new(pos + Vector3.new(0, 0.2 * s, 0)), GOLD, M.Foil)
-	ball(d, "StemBall", 0.7 * s, pos + Vector3.new(0, 0.6 * s, 0), GOLD, M.Foil)
-	ball(d, "StemBall", 0.55 * s, pos - Vector3.new(0, 0.9 * s, 0), GOLD, M.Foil)
+	rod(d, "Chain", 0.1 * s, pos + Vector3.new(0, 1.2 * s, 0), Vector3.new(pos.X, ROOM.h, pos.Z), GOLD, M.Metal)
+	disc(d, "Medallion", 3.4 * s, 0.1, CFrame.new(pos.X, ROOM.h - 0.05, pos.Z) * CFrame.Angles(math.pi / 2, 0, 0), GOLD, M.Metal)
+	cyl(d, "Stem", 0.35 * s, 2.2 * s, CFrame.new(pos + Vector3.new(0, 0.2 * s, 0)), GOLD, M.Metal)
+	ball(d, "StemBall", 0.7 * s, pos + Vector3.new(0, 0.6 * s, 0), GOLD, M.Metal)
+	ball(d, "StemBall", 0.55 * s, pos - Vector3.new(0, 0.9 * s, 0), GOLD, M.Metal)
 	for tier, r in { 1.6, 1.0 } do
 		local y = (if tier == 1 then -0.5 else 0.5) * s
 		local n = if tier == 1 then 8 else 6
@@ -694,9 +703,9 @@ local function chandelier(d, pos: Vector3, scale: number)
 			local a = k / n * math.pi * 2 + tier * 0.3
 			local dir = Vector3.new(math.cos(a), 0, math.sin(a))
 			local cup = pos + dir * r * s + Vector3.new(0, y + 0.35 * s, 0)
-			rod(d, "Arm", 0.09 * s, pos + Vector3.new(0, y - 0.2 * s, 0), pos + dir * r * 0.6 * s + Vector3.new(0, y - 0.25 * s, 0), GOLD, M.Foil)
-			rod(d, "Arm", 0.09 * s, pos + dir * r * 0.6 * s + Vector3.new(0, y - 0.25 * s, 0), cup, GOLD, M.Foil)
-			cyl(d, "Cup", 0.3 * s, 0.12 * s, CFrame.new(cup), GOLD, M.Foil)
+			rod(d, "Arm", 0.09 * s, pos + Vector3.new(0, y - 0.2 * s, 0), pos + dir * r * 0.6 * s + Vector3.new(0, y - 0.25 * s, 0), GOLD, M.Metal)
+			rod(d, "Arm", 0.09 * s, pos + dir * r * 0.6 * s + Vector3.new(0, y - 0.25 * s, 0), cup, GOLD, M.Metal)
+			cyl(d, "Cup", 0.3 * s, 0.12 * s, CFrame.new(cup), GOLD, M.Metal)
 			cyl(d, "Candle", 0.16 * s, 0.45 * s, CFrame.new(cup + Vector3.new(0, 0.28 * s, 0)), C(252, 248, 238))
 			ball(d, "Flame", Vector3.new(0.13, 0.24, 0.13) * s, cup + Vector3.new(0, 0.62 * s, 0), C(255, 215, 150), M.Neon)
 			if tier == 1 then
@@ -719,14 +728,14 @@ local function aquarium(m, x, z0, z1, _S)
 	seg("Partition", tz1, z1, 0, h, MARBLE, M.Marble)
 	seg("Partition", tz0, tz1, 0, ty0, EMERALD, M.SmoothPlastic)
 	seg("Partition", tz0, tz1, ty1, h, MARBLE, M.Marble)
-	box(m, "PartitionCap", Vector3.new(T + 0.3, 0.3, z1 - z0 + 0.3), CFrame.new(x, h + 0.15, (z0 + z1) / 2), GOLD, M.Foil)
+	box(m, "PartitionCap", Vector3.new(T + 0.3, 0.3, z1 - z0 + 0.3), CFrame.new(x, h + 0.15, (z0 + z1) / 2), GOLD, M.Metal)
 	local cz, cy, L, H = (tz0 + tz1) / 2, (ty0 + ty1) / 2, tz1 - tz0, ty1 - ty0
 	for _, s in { -1, 1 } do
 		box(m, "TankGlass", Vector3.new(0.06, H, L), CFrame.new(x + s * (T / 2 - 0.03), cy, cz), C(220, 240, 250), M.Glass, { Transparency = 0.75, CastShadow = false })
-		Kit.frame(m, "TankFrame", Kit.facing(Vector3.new(x + s * (T / 2 + 0.05), cy, cz), Vector3.new(s, 0, 0)), L, H, 0.2, 0.12, GOLD, M.Foil)
-		box(m, "CabinetBand", Vector3.new(0.05, 0.15, L), CFrame.new(x + s * (T / 2 + 0.02), 1.0, cz), GOLD, M.Foil)
+		Kit.frame(m, "TankFrame", Kit.facing(Vector3.new(x + s * (T / 2 + 0.05), cy, cz), Vector3.new(s, 0, 0)), L, H, 0.2, 0.12, GOLD, M.Metal)
+		box(m, "CabinetBand", Vector3.new(0.05, 0.15, L), CFrame.new(x + s * (T / 2 + 0.02), 1.0, cz), GOLD, M.Metal)
 	end
-	box(m, "Water", Vector3.new(T - 0.14, H - 0.4, L - 0.06), CFrame.new(x, cy - 0.17, cz), C(70, 170, 205), M.SmoothPlastic, { Transparency = 0.78, CastShadow = false })
+	box(m, "Water", Vector3.new(T - 0.14, H - 0.4, L - 0.06), CFrame.new(x, cy - 0.17, cz), C(50, 140, 185), M.SmoothPlastic, { Transparency = 0.5, CastShadow = false })
 	box(m, "Sand", Vector3.new(T - 0.1, 0.3, L - 0.04), CFrame.new(x, ty0 + 0.15, cz), C(232, 212, 165), M.Sand)
 	local rng = Random.new(math.floor(x * 10) + 900)
 	for _ = 1, 4 do
@@ -744,14 +753,14 @@ local function aquarium(m, x, z0, z1, _S)
 		end
 	end
 	box(m, "Chest", Vector3.new(0.4, 0.3, 0.55), CFrame.new(x, ty0 + 0.45, tz1 - 0.8) * CFrame.Angles(0.2, 0, 0), C(120, 80, 45), M.Wood)
-	box(m, "ChestLid", Vector3.new(0.42, 0.08, 0.57), CFrame.new(x, ty0 + 0.66, tz1 - 0.8) * CFrame.Angles(0.2, 0, 0), GOLD, M.Foil)
+	box(m, "ChestLid", Vector3.new(0.42, 0.08, 0.57), CFrame.new(x, ty0 + 0.66, tz1 - 0.8) * CFrame.Angles(0.2, 0, 0), GOLD, M.Metal)
 	local fishColors = { C(255, 140, 40), C(255, 215, 60), C(60, 140, 255), C(255, 255, 255), C(255, 90, 90) }
 	for _ = 1, 7 do
 		local dir = if rng:NextNumber() > 0.5 then 1 else -1
 		local p = Vector3.new(x, rng:NextNumber(ty0 + 0.9, ty1 - 0.8), rng:NextNumber(tz0 + 0.6, tz1 - 0.6))
 		local c = fishColors[rng:NextInteger(1, #fishColors)]
-		ball(m, "Fish", Vector3.new(0.14, 0.34, 0.58), p, c)
-		box(m, "FishTail", Vector3.new(0.06, 0.32, 0.22), CFrame.new(p - Vector3.new(0, 0, dir * 0.36)) * CFrame.Angles(math.pi / 4, 0, 0), c:Lerp(C(0, 0, 0), 0.15))
+		ball(m, "Fish", Vector3.new(0.16, 0.42, 0.7), p, c)
+		Kit.wedge(m, "FishTail", Vector3.new(0.06, 0.4, 0.3), CFrame.new(p - Vector3.new(0, 0, dir * 0.4)) * CFrame.Angles(0, if dir > 0 then math.pi else 0, 0), c:Lerp(C(0, 0, 0), 0.15))
 	end
 	local bub = Kit.anchor(m, "Bubbles", Vector3.new(x, ty0 + 0.4, cz), Vector3.new(0.3, 0.1, L - 1))
 	Kit.emitter(bub, {
@@ -763,9 +772,9 @@ local function aquarium(m, x, z0, z1, _S)
 	Kit.light(Kit.anchor(m, "TankLight", Vector3.new(x, cy + 1, cz)), "PointLight", C(110, 210, 255), 9, 1.2)
 	-- marble column with gold capital at the open end
 	cyl(m, "Column", 1.4, h, CFrame.new(x, h / 2, z0 - 0.3), MARBLE, M.Marble)
-	cyl(m, "ColumnBase", 1.7, 0.4, CFrame.new(x, 0.2, z0 - 0.3), GOLD, M.Foil)
-	cyl(m, "ColumnCap", 1.8, 0.4, CFrame.new(x, h - 0.1, z0 - 0.3), GOLD, M.Foil)
-	ball(m, "Finial", 0.7, Vector3.new(x, h + 0.5, z0 - 0.3), GOLD, M.Foil)
+	cyl(m, "ColumnBase", 1.7, 0.4, CFrame.new(x, 0.2, z0 - 0.3), GOLD, M.Metal)
+	cyl(m, "ColumnCap", 1.8, 0.4, CFrame.new(x, h - 0.1, z0 - 0.3), GOLD, M.Metal)
+	ball(m, "Finial", 0.7, Vector3.new(x, h + 0.5, z0 - 0.3), GOLD, M.Metal)
 end
 
 local function dressLuxury(d, ctx)
@@ -775,7 +784,7 @@ local function dressLuxury(d, ctx)
 		for u = from, to, 4.5 do
 			local cf = cfAt(u)
 			if cf then
-				Kit.frame(d, "PanelMould", cf, 3.4, 2.4, 0.12, 0.06, GOLD, M.Foil)
+				Kit.frame(d, "PanelMould", cf, 3.4, 2.4, 0.12, 0.06, GOLD, M.Metal)
 			end
 		end
 	end
@@ -793,16 +802,16 @@ local function dressLuxury(d, ctx)
 
 	for i, cx in BAYS do
 		-- front view: velvet panel behind the mirror, marble pilasters with crystal sconces
-		box(d, "VelvetPanel", Vector3.new(6.6, 9.8, 0.08), Kit.mirrorCF(cx, 9.1, 0.04), EMERALD, M.Fabric)
-		Kit.frame(d, "PanelMould", Kit.mirrorCF(cx, 9.1, 0.08), 6.6, 9.8, 0.15, 0.1, GOLD, M.Foil)
+		box(d, "VelvetPanel", Vector3.new(6.6, 9.8, 0.08), Kit.mirrorCF(cx, 9.1, 0.04), EMERALD, M.SmoothPlastic)
+		Kit.frame(d, "PanelMould", Kit.mirrorCF(cx, 9.1, 0.08), 6.6, 9.8, 0.15, 0.1, GOLD, M.Metal)
 		for _, s in { -1, 1 } do
 			local px = cx + s * 4.1
 			box(d, "Pilaster", Vector3.new(1.1, 10, 0.45), Kit.mirrorCF(px, 9.3, 0.22), MARBLE, M.Marble)
-			box(d, "PilasterCap", Vector3.new(1.5, 0.5, 0.6), Kit.mirrorCF(px, 14.1, 0.3), GOLD, M.Foil)
-			box(d, "PilasterBase", Vector3.new(1.4, 0.35, 0.55), Kit.mirrorCF(px, 4.5, 0.28), GOLD, M.Foil)
+			box(d, "PilasterCap", Vector3.new(1.5, 0.5, 0.6), Kit.mirrorCF(px, 14.1, 0.3), GOLD, M.Metal)
+			box(d, "PilasterBase", Vector3.new(1.4, 0.35, 0.55), Kit.mirrorCF(px, 4.5, 0.28), GOLD, M.Metal)
 			local sc = Kit.mirrorCF(px, 8.2, 0.45)
-			rod(d, "SconceArm", 0.1, sc.Position, (sc * CFrame.new(0, 0.3, -0.7)).Position, GOLD, M.Foil)
-			cyl(d, "SconceCup", 0.4, 0.15, sc * CFrame.new(0, 0.35, -0.75), GOLD, M.Foil)
+			rod(d, "SconceArm", 0.1, sc.Position, (sc * CFrame.new(0, 0.3, -0.7)).Position, GOLD, M.Metal)
+			cyl(d, "SconceCup", 0.4, 0.15, sc * CFrame.new(0, 0.35, -0.75), GOLD, M.Metal)
 			cyl(d, "Candle", 0.22, 0.55, sc * CFrame.new(0, 0.7, -0.75), C(252, 248, 238))
 			local flame = ball(d, "Flame", Vector3.new(0.15, 0.28, 0.15), (sc * CFrame.new(0, 1.1, -0.75)).Position, C(255, 215, 150), M.Neon)
 			Kit.light(flame, "PointLight", C(255, 205, 150), 9, 0.8)
@@ -821,13 +830,13 @@ local function dressLuxury(d, ctx)
 		for _, z in { -12, 2 } do
 			local w = Kit.facing(Vector3.new(side * ROOM.x, 7.5, z), Vector3.new(-side, 0, 0))
 			box(d, "Valance", Vector3.new(8.4, 1.1, 0.5), w * CFrame.new(0, 3.4, -0.45), EMERALD, M.Fabric)
-			box(d, "ValanceTrim", Vector3.new(8.5, 0.14, 0.55), w * CFrame.new(0, 2.85, -0.45), GOLD, M.Foil)
+			box(d, "ValanceTrim", Vector3.new(8.5, 0.14, 0.55), w * CFrame.new(0, 2.85, -0.45), GOLD, M.Metal)
 			for _, sx in { -1, 1 } do
-				ball(d, "Finial", 0.45, (w * CFrame.new(sx * 4.4, 3.4, -0.45)).Position, GOLD, M.Foil)
+				ball(d, "Finial", 0.45, (w * CFrame.new(sx * 4.4, 3.4, -0.45)).Position, GOLD, M.Metal)
 				for n = 0, 1 do
 					box(d, "Drape", Vector3.new(1.3, 10.4, 0.3), w * CFrame.new(sx * (3.4 + n * 0.55), -2.2, -0.4 - n * 0.1) * CFrame.Angles(0, sx * (n - 0.5) * 0.35, 0), EMERALD:Lerp(C(0, 0, 0), n * 0.12), M.Fabric)
 				end
-				box(d, "Tieback", Vector3.new(1.6, 0.25, 0.5), w * CFrame.new(sx * 3.6, -3.4, -0.55), GOLD, M.Foil)
+				box(d, "Tieback", Vector3.new(1.6, 0.25, 0.5), w * CFrame.new(sx * 3.6, -3.4, -0.55), GOLD, M.Metal)
 			end
 			if z == 2 then
 				lightShaft(d, (w * CFrame.new(0, 0, -0.3)).Position, Vector3.new(side * (ROOM.x - 8), 0.3, 3), C(255, 225, 170), 0.94, false)
@@ -837,21 +846,21 @@ local function dressLuxury(d, ctx)
 
 	-- back view: gold plaque, red carpet with stanchions, chesterfield lounge, reception with sunburst mirror
 	local plaque = box(d, "Plaque", Vector3.new(11, 2.4, 0.3), Kit.frontCF(0, 12.6, 0.2), C(25, 25, 28), M.Marble)
-	Kit.frame(d, "PlaqueFrame", Kit.frontCF(0, 12.6, 0.3), 11, 2.4, 0.2, 0.12, GOLD, M.Foil)
+	Kit.frame(d, "PlaqueFrame", Kit.frontCF(0, 12.6, 0.3), 11, 2.4, 0.2, 0.12, GOLD, M.Metal)
 	Kit.text(plaque, "FLOPPY GRAND SPA", { font = F.Bodoni, color = C(235, 196, 108), light = 0.2, glow = 1.3, ppS = 30, pad = 0.14 })
 	for n = -1, 1 do
-		ball(d, "Crown", if n == 0 then 0.6 else 0.4, Kit.frontCF(n * 0.7, 14.15 + (if n == 0 then 0.2 else 0), 0.3).Position, GOLD, M.Foil)
+		ball(d, "Crown", if n == 0 then 0.6 else 0.4, Kit.frontCF(n * 0.7, 14.15 + (if n == 0 then 0.2 else 0), 0.3).Position, GOLD, M.Metal)
 	end
 	Kit.light(Kit.anchor(d, "PlaqueLight", Kit.frontCF(0, 10.9, 1.2).Position), "PointLight", C(255, 215, 160), 7, 1)
 	box(d, "Carpet", Vector3.new(6, 0.05, 5), CFrame.new(0, 0.025, -17.5), C(150, 25, 35), M.Carpet)
 	for _, sx in { -1, 1 } do
-		box(d, "CarpetEdge", Vector3.new(0.14, 0.06, 5), CFrame.new(sx * 2.95, 0.03, -17.5), GOLD, M.Foil)
+		box(d, "CarpetEdge", Vector3.new(0.14, 0.06, 5), CFrame.new(sx * 2.95, 0.03, -17.5), GOLD, M.Metal)
 		local posts = {}
 		for _, z in { -19.3, -17.3 } do
 			local p = Vector3.new(sx * 3.6, 0, z)
-			cyl(d, "PostBase", 0.9, 0.12, CFrame.new(p + Vector3.new(0, 0.06, 0)), GOLD, M.Foil)
-			cyl(d, "Post", 0.18, 3, CFrame.new(p + Vector3.new(0, 1.5, 0)), GOLD, M.Foil)
-			ball(d, "PostTop", 0.34, p + Vector3.new(0, 3.1, 0), GOLD, M.Foil)
+			cyl(d, "PostBase", 0.9, 0.12, CFrame.new(p + Vector3.new(0, 0.06, 0)), GOLD, M.Metal)
+			cyl(d, "Post", 0.18, 3, CFrame.new(p + Vector3.new(0, 1.5, 0)), GOLD, M.Metal)
+			ball(d, "PostTop", 0.34, p + Vector3.new(0, 3.1, 0), GOLD, M.Metal)
 			table.insert(posts, p + Vector3.new(0, 2.85, 0))
 		end
 		local mid = (posts[1] + posts[2]) / 2 - Vector3.new(0, 0.6, 0)
@@ -860,31 +869,31 @@ local function dressLuxury(d, ctx)
 	end
 	-- chesterfield
 	local sf = frontF(-10, -18.3)
-	box(d, "Sofa", Vector3.new(6.6, 1.2, 2.6), sf * CFrame.new(0, 1, 0), EMERALD, M.Fabric)
-	box(d, "SofaCushion", Vector3.new(6.4, 0.45, 2.3), sf * CFrame.new(0, 1.82, 0.1), EMERALD:Lerp(WHITE, 0.05), M.Fabric)
-	box(d, "SofaBack", Vector3.new(6.6, 1.6, 0.7), sf * CFrame.new(0, 2.6, -0.95), EMERALD, M.Fabric)
+	box(d, "Sofa", Vector3.new(6.6, 1.2, 2.6), sf * CFrame.new(0, 1, 0), EMERALD, M.Leather)
+	box(d, "SofaCushion", Vector3.new(6.4, 0.45, 2.3), sf * CFrame.new(0, 1.82, 0.1), EMERALD:Lerp(WHITE, 0.05), M.Leather)
+	box(d, "SofaBack", Vector3.new(6.6, 1.6, 0.7), sf * CFrame.new(0, 2.6, -0.95), EMERALD, M.Leather)
 	for row = 0, 1 do
 		for n = 0, 6 do
 			ball(d, "Tuft", 0.14, sf * Vector3.new(-2.7 + n * 0.9 + row * 0.45, 2.3 + row * 0.6, -0.59), EMERALD:Lerp(C(0, 0, 0), 0.35))
 		end
 	end
 	for _, sx in { -1, 1 } do
-		box(d, "SofaArm", Vector3.new(0.9, 1.3, 2.6), sf * CFrame.new(sx * 3.65, 1.25, 0), EMERALD, M.Fabric)
-		rod(d, "RolledArm", 1.2, sf * Vector3.new(sx * 3.7, 2.1, -1.3), sf * Vector3.new(sx * 3.7, 2.1, 1.3), EMERALD, M.Fabric)
+		box(d, "SofaArm", Vector3.new(0.9, 1.3, 2.6), sf * CFrame.new(sx * 3.65, 1.25, 0), EMERALD, M.Leather)
+		rod(d, "RolledArm", 1.2, sf * Vector3.new(sx * 3.7, 2.1, -1.3), sf * Vector3.new(sx * 3.7, 2.1, 1.3), EMERALD, M.Leather)
 		for _, sz in { -1, 1 } do
-			cyl(d, "SofaLeg", 0.25, 0.4, sf * CFrame.new(sx * 3.6, 0.2, sz * 1.1), GOLD, M.Foil)
+			cyl(d, "SofaLeg", 0.25, 0.4, sf * CFrame.new(sx * 3.6, 0.2, sz * 1.1), GOLD, M.Metal)
 		end
 	end
 	box(d, "Pillow", Vector3.new(1, 1, 0.3), sf * CFrame.new(2.2, 2.35, -0.4) * CFrame.Angles(-0.2, -0.2, -0.1), GOLD, M.Fabric)
 	local tbl = sf * CFrame.new(0, 0, 3)
 	box(d, "CoffeeTable", Vector3.new(3, 0.25, 1.6), tbl * CFrame.new(0, 1.5, 0), MARBLE, M.Marble)
 	for _, p in { { -1.3, -0.6 }, { 1.3, -0.6 }, { -1.3, 0.6 }, { 1.3, 0.6 } } do
-		rod(d, "TableLeg", 0.12, tbl * Vector3.new(p[1], 1.4, p[2]), tbl * Vector3.new(p[1] * 1.05, 0, p[2] * 1.05), GOLD, M.Foil)
+		rod(d, "TableLeg", 0.12, tbl * Vector3.new(p[1], 1.4, p[2]), tbl * Vector3.new(p[1] * 1.05, 0, p[2] * 1.05), GOLD, M.Metal)
 	end
 	cyl(d, "IceBucket", 0.65, 0.7, tbl * CFrame.new(-0.6, 1.98, 0), C(215, 220, 225), M.Metal)
 	local bottleTop = tbl * Vector3.new(-0.45, 3.1, 0.1)
 	rod(d, "Champagne", 0.28, tbl * Vector3.new(-0.62, 1.9, 0), bottleTop, C(30, 70, 40), M.Glass)
-	ball(d, "Foil", 0.2, bottleTop, GOLD, M.Foil)
+	ball(d, "Foil", 0.2, bottleTop, GOLD, M.Metal)
 	for _, x in { 0.5, 0.9 } do
 		cyl(d, "Flute", 0.16, 0.5, tbl * CFrame.new(x, 1.88, 0.2), C(240, 230, 190), M.Glass, { Transparency = 0.35 })
 		cyl(d, "FluteBase", 0.3, 0.04, tbl * CFrame.new(x, 1.64, 0.2), C(240, 240, 240), M.Glass, { Transparency = 0.35 })
@@ -893,8 +902,8 @@ local function dressLuxury(d, ctx)
 		Kit.plant(d, Vector3.new(x, 0, -18.5), 1.4, MARBLE, M.Marble, "palm", C(60, 140, 70))
 	end
 	-- portrait of a very satisfied customer
-	local port = picture(d, Kit.frontCF(-10, 8, 0.15), 4, 3.4, GOLD, M.Foil, C(55, 50, 40), nil)
-	Kit.frame(d, "PictureFrame", Kit.frontCF(-10, 8, 0.1), 4.4, 3.8, 0.12, 0.2, GOLD:Lerp(C(0, 0, 0), 0.2), M.Foil)
+	local port = picture(d, Kit.frontCF(-10, 8, 0.15), 4, 3.4, GOLD, M.Metal, C(55, 50, 40), nil)
+	Kit.frame(d, "PictureFrame", Kit.frontCF(-10, 8, 0.1), 4.4, 3.8, 0.12, 0.2, GOLD:Lerp(C(0, 0, 0), 0.2), M.Metal)
 	box(d, "PortraitCape", Vector3.new(2.4, 0.9, 0.02), port.CFrame * CFrame.new(0, -1.25, -0.04), C(35, 181, 166))
 	disc(d, "PortraitHead", 1.7, 0.02, port.CFrame * CFrame.new(0, 0, -0.045), C(245, 190, 150))
 	disc(d, "PortraitHair", 1.5, 0.02, port.CFrame * CFrame.new(0, 0.55, -0.05), C(138, 75, 45))
@@ -906,10 +915,10 @@ local function dressLuxury(d, ctx)
 	local rd = frontF(15, -17.2)
 	box(d, "Desk", Vector3.new(6.4, 3.2, 1.8), rd * CFrame.new(0, 1.6, 0), MARBLE, M.Marble)
 	for _, y in { 0.6, 2.8 } do
-		box(d, "DeskBand", Vector3.new(6.45, 0.15, 1.85), rd * CFrame.new(0, y, 0), GOLD, M.Foil)
+		box(d, "DeskBand", Vector3.new(6.45, 0.15, 1.85), rd * CFrame.new(0, y, 0), GOLD, M.Metal)
 	end
 	box(d, "DeskTop", Vector3.new(6.8, 0.25, 2.2), rd * CFrame.new(0, 3.32, 0), C(25, 25, 28), M.Marble)
-	ball(d, "Bell", Vector3.new(0.5, 0.35, 0.5), rd * Vector3.new(1.9, 3.5, 0.4), GOLD, M.Foil)
+	ball(d, "Bell", Vector3.new(0.5, 0.35, 0.5), rd * Vector3.new(1.9, 3.5, 0.4), GOLD, M.Metal)
 	box(d, "Tablet", Vector3.new(0.9, 0.05, 0.65), rd * CFrame.new(0.6, 3.47, 0.2) * CFrame.Angles(0, 0.15, 0), BLACK)
 	cyl(d, "OrchidPot", 0.65, 0.6, rd * CFrame.new(-2.2, 3.75, -0.2), WHITE, M.Marble)
 	for n = 0, 1 do
@@ -923,10 +932,10 @@ local function dressLuxury(d, ctx)
 	for n = 0, 15 do
 		local a = n / 16 * math.pi * 2
 		local dir = Vector3.new(math.cos(a), math.sin(a), 0)
-		strip(d, "Ray", 0.12, 0.06, (sb * CFrame.new(dir * 1.2)).Position, (sb * CFrame.new(dir * (if n % 2 == 0 then 2.4 else 1.9))).Position, GOLD, M.Foil, sb.LookVector)
+		strip(d, "Ray", 0.12, 0.06, (sb * CFrame.new(dir * 1.2)).Position, (sb * CFrame.new(dir * (if n % 2 == 0 then 2.4 else 1.9))).Position, GOLD, M.Metal, sb.LookVector)
 	end
-	disc(d, "SunburstFrame", 2.5, 0.12, sb * CFrame.new(0, 0, 0.02), GOLD, M.Foil)
-	disc(d, "SunburstMirror", 2.1, 0.08, sb * CFrame.new(0, 0, -0.05), C(205, 222, 232), M.Glass, { Reflectance = 0.4 })
+	disc(d, "SunburstFrame", 2.5, 0.12, sb * CFrame.new(0, 0, 0.02), GOLD, M.Metal)
+	disc(d, "SunburstMirror", 2.1, 0.08, sb * CFrame.new(0, 0, -0.05), C(118, 142, 158), M.SmoothPlastic, { Reflectance = 0.25 })
 	local _ = S
 end
 
@@ -959,9 +968,9 @@ local ShopTiers = {
 			}),
 		},
 		lighting = {
-			ambient = C(88, 92, 72), outdoor = C(110, 112, 92), exposure = -0.05, diffuse = 0.4, specular = 0.2,
+			ambient = C(112, 112, 92), outdoor = C(125, 125, 105), exposure = 0, diffuse = 0.4, specular = 0.2,
 			tint = C(232, 245, 205), saturation = -0.28, contrast = 0.12, brightness = -0.02,
-			bloom = { 0.2, 20, 2 }, haze = { 0.3, 1.2, C(190, 185, 150) },
+			bloom = { 0.2, 20, 2 }, haze = { 0.18, 1, C(190, 185, 150) },
 		},
 		dress = dressDump,
 	},
@@ -995,13 +1004,13 @@ local ShopTiers = {
 	{ -- 3 Studio Salon
 		style = {
 			dado = 4,
-			upper = { C(242, 232, 218), M.Plaster }, accent = { C(206, 112, 84), M.Plaster }, lower = { C(70, 46, 32), M.Wood },
+			upper = { C(242, 232, 218), M.Plaster }, accent = { C(192, 112, 90), M.Plaster }, lower = { C(70, 46, 32), M.Wood },
 			base = { C(40, 36, 34), M.SmoothPlastic }, rail = { C(196, 152, 86), M.Metal }, crown = { C(242, 232, 218), M.Plaster },
 			ceiling = { C(238, 228, 214), M.Plaster },
 			floor = { a = C(232, 222, 205), mat = M.Concrete },
 			trim = { C(40, 36, 34), M.Metal }, glass = C(210, 235, 240), handle = C(200, 160, 90), sky = C(255, 225, 190),
 			partition = { C(70, 46, 32), M.Wood }, partitionCap = { C(40, 36, 34), M.Metal },
-			chair = { seat = C(214, 150, 150), seatMat = M.Fabric, trim = C(40, 36, 34), trimMat = M.Leather, metal = C(196, 152, 86), metalMat = M.Metal },
+			chair = { seat = C(214, 150, 150), seatMat = M.Leather, trim = C(40, 36, 34), trimMat = M.Leather, metal = C(196, 152, 86), metalMat = M.Metal },
 			mirror = "arch", mirrorFrame = { C(196, 152, 86), M.Metal },
 			work = { kind = "cone", shade = { C(35, 33, 32), M.Metal }, rim = C(200, 160, 90), color = C(255, 214, 170), brightness = 1.5 },
 			bench = B({
@@ -1022,20 +1031,20 @@ local ShopTiers = {
 	{ -- 4 Floppy Grand Spa
 		style = {
 			dado = 4,
-			upper = { MARBLE, M.Marble }, lower = { EMERALD, M.Fabric },
-			base = { C(30, 30, 34), M.Marble }, rail = { GOLD, M.Foil }, crown = { GOLD, M.Foil },
+			upper = { MARBLE, M.Marble }, lower = { EMERALD, M.SmoothPlastic },
+			base = { C(30, 30, 34), M.Marble }, rail = { GOLD, M.Metal }, crown = { GOLD, M.Metal },
 			ceiling = { C(240, 236, 228), M.Plaster },
 			floor = { tile = 6, a = C(35, 35, 40), b = C(232, 226, 215), mat = M.Marble, inlay = GOLD },
-			trim = { GOLD, M.Foil }, glass = C(220, 240, 235), handle = GOLD, sky = C(255, 230, 200),
-			partition = { MARBLE, M.Marble }, partitionCap = { GOLD, M.Foil },
-			chair = { seat = C(240, 232, 215), seatMat = M.Leather, trim = GOLD, trimMat = M.Foil, metal = GOLD, metalMat = M.Foil },
-			mirror = "ornate", mirrorFrame = { GOLD, M.Foil },
+			trim = { GOLD, M.Metal }, glass = C(220, 240, 235), handle = GOLD, sky = C(255, 230, 200),
+			partition = { MARBLE, M.Marble }, partitionCap = { GOLD, M.Metal },
+			chair = { seat = C(240, 232, 215), seatMat = M.Leather, trim = GOLD, trimMat = M.Metal, metal = GOLD, metalMat = M.Metal },
+			mirror = "ornate", mirrorFrame = { GOLD, M.Metal },
 			work = { kind = "crystal", rim = GOLD, color = C(255, 220, 170), brightness = 1.6 },
 			bench = B({
 				body = { left = EMERALD, right = EMERALD, back = EMERALD }, bodyMat = M.SmoothPlastic,
-				top = C(238, 234, 226), topMat = M.Marble, kick = GOLD, knob = GOLD, knobMat = M.Foil,
+				top = C(238, 234, 226), topMat = M.Marble, kick = GOLD, knob = GOLD, knobMat = M.Metal,
 				riser = C(238, 234, 226), stand = C(200, 165, 90), mat = EMERALD,
-				cooler = C(240, 236, 228), register = GOLD, registerMat = M.Foil, screen = C(255, 230, 170),
+				cooler = C(240, 236, 228), register = GOLD, registerMat = M.Metal, screen = C(255, 230, 170),
 				signBg = EMERALD, signText = "Exquisite.", signFg = C(230, 195, 110), signFont = F.Bodoni,
 			}),
 		},

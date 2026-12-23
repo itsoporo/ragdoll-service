@@ -390,7 +390,7 @@ function Orders.score(state, order, waitSeconds: number)
 		damage = if had > 0 then 40 * lost / had else 0
 	end
 
-	local slaps = state.slaps - (if order.tutorial and state.slaps > 0 then 1 else 0) -- first slap is free
+	local slaps = state.slaps -- the client sends a session's first slap as a free bump (init.client send)
 	local slapCost = 10 * slaps - (if slaps > 0 and not order.tutorial then 4 else 0) -- first (often accidental) slap costs 6
 	local total = 0.8 * accuracy + 0.2 * waitScore - slapCost - state.penalty - damage
 	total = math.clamp(math.floor(total + 0.5), 0, 100)
@@ -572,9 +572,7 @@ function Orders.selfTest()
 		table.insert(allCells, c)
 	end
 	State.apply(tState, { t = "cut", cells = allCells, len = Config.GUARDS[Orders.guardFor("buzz")] })
-	local tGood = Orders.score(tState, tut, 10)
-	State.apply(tState, { t = "slap", at = Vector3.zero, v = Vector3.zero })
-	assert(tGood.stars == 5 and Orders.score(tState, tut, 10).total == tGood.total, "tutorial buzz / free slap")
+	assert(Orders.score(tState, tut, 10).stars == 5, "tutorial buzz on the picked guard should be 5 stars")
 
 	-- Mask: a set one-piece peel beats a torn one; gems need clean teeth and are capped.
 	local maskOrder = { { kind = "mask", label = "Face Mask" } }
@@ -593,7 +591,8 @@ function Orders.selfTest()
 	assert(masked(1).total > masked(0.2).total + 10, "peel quality should matter")
 	local gState = State.new(head, { services = {}, personality = "vip" }, 3)
 	local tooth = gState.toothIds[1]
-	assert(not State.apply(gState, { t = "gem", tooth = tooth }) or gState.teeth[tooth] <= 0.05, "gem needs a clean tooth")
+	gState.teeth[tooth] = 0.5
+	assert(not State.apply(gState, { t = "gem", tooth = tooth }), "gem needs a clean tooth")
 	gState.teeth[tooth] = 0
 	assert(State.apply(gState, { t = "gem", tooth = tooth }) and not State.apply(gState, { t = "gem", tooth = tooth }), "one gem per tooth")
 	local snap = State.restore(head, State.snapshot(gState))

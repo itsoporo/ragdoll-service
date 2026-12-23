@@ -7,6 +7,7 @@ local StarterGui = game:GetService("StarterGui")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
+local Orders = require(Shared:WaitForChild("Orders"))
 
 local Sfx = require(script:WaitForChild("Sfx"))
 local Input = require(script:WaitForChild("Input"))
@@ -190,6 +191,20 @@ local function makeupDefault()
 	end
 end
 
+-- Clippers/scissors start on the guard for the ordered style (buzz -> 2); 1-5 still changes it.
+local function guardDefault()
+	local info = infos[currentChair()]
+	local held = active.held
+	if not (info and held and (held.id == "clippers" or held.id == "scissors")) then
+		return
+	end
+	for _, s in info.order.services do
+		if s.kind == "haircut" and s.style then
+			guard = Orders.guardFor(s.style)
+		end
+	end
+end
+
 Tools.init({
 	send = send,
 	sendOnly = sendOnly,
@@ -205,6 +220,7 @@ Tools.init({
 		HUD.event(name)
 		if string.sub(name, 1, 5) == "grab:" then
 			makeupDefault()
+			guardDefault()
 			Input.haptic("grab")
 		end
 	end,
@@ -359,6 +375,7 @@ HUD.on("buy", function(id)
 			HUD.toast(tostring(message or (if success then "Unlocked!" else "Can't buy that yet")))
 			if success then
 				Sfx.play("register", nil, 0.9)
+				Sfx.play("jingle_unlock", nil, 0.8, 1)
 			end
 		else
 			HUD.toast("Shop is closed right now. Try again!")
@@ -404,6 +421,10 @@ local function onResult(chair, result)
 			HUD.showResult(result, order)
 			Sfx.play(if (result.stars or 1) >= 3 then "happy" else "grumble", nil, 0.8)
 			Sfx.play("register", nil, 0.8)
+			local stars = result.stars or 1
+			if stars >= 5 or stars <= 1 then
+				Sfx.play(if stars >= 5 then "jingle_five_star" else "jingle_one_star", nil, 0.8, 1)
+			end
 		end)
 		HUD.event("finish")
 	elseif chair == currentChair() then
@@ -686,6 +707,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		patience = mood and mood.patience,
 		held = active.held,
 		guard = guard,
+		guardHint = Tools.guardHint,
 		color = colorIndex,
 		chair = currentChair(),
 	})

@@ -18,7 +18,15 @@ local C, M = Kit.C, Kit.M
 local ROOM = Kit.ROOM
 local box, cyl, ball, disc = Kit.box, Kit.cyl, Kit.ball, Kit.disc
 local WHITE = C(255, 255, 255)
-local GLASS = { Material = M.Glass, Reflectance = 0.35, CastShadow = false }
+local GLASS = { Material = M.SmoothPlastic, Reflectance = 0.25, CastShadow = false } -- Glass renders blown-out white indoors
+local MIRROR = C(118, 142, 158)
+
+-- Cartoon mirror cue: two diagonal highlight streaks (front = -Z of cf).
+local function shine(m, cf: CFrame, s: number)
+	for _, k in { { -0.9, 0.7, 2.4, 0.32 }, { -0.1, 0.3, 1.3, 0.16 } } do
+		box(m, "MirrorShine", Vector3.new(k[4], k[3], 0.02) * Vector3.new(s, s, 1), cf * CFrame.new(k[1] * s, k[2] * s, -0.07) * CFrame.Angles(0, 0, -0.65), WHITE, nil, { Transparency = 0.45, CastShadow = false })
+	end
+end
 
 local root: Model
 local current = { tier = 0, decor = {} } -- what is built
@@ -57,10 +65,10 @@ local function buildFloor(m, S)
 	end
 	if f.inlay then -- thin strips on the tile seams
 		for ix = 1, math.ceil(w / f.tile) - 1 do
-			box(m, "Inlay", Vector3.new(0.14, 0.04, d), CFrame.new(-ROOM.x + ix * f.tile, 0.01, zMid), f.inlay, M.Foil)
+			box(m, "Inlay", Vector3.new(0.14, 0.04, d), CFrame.new(-ROOM.x + ix * f.tile, 0.01, zMid), f.inlay, M.Metal)
 		end
 		for iz = 1, math.ceil(d / f.tile) - 1 do
-			box(m, "Inlay", Vector3.new(w, 0.04, 0.14), CFrame.new(0, 0.01, ROOM.zMin + iz * f.tile), f.inlay, M.Foil)
+			box(m, "Inlay", Vector3.new(w, 0.04, 0.14), CFrame.new(0, 0.01, ROOM.zMin + iz * f.tile), f.inlay, M.Metal)
 		end
 	end
 end
@@ -146,11 +154,12 @@ local function buildMirror(m, S, cx: number)
 		local botC = base * CFrame.new(0, -rectH / 2, 0)
 		box(m, "MirrorFrame", Vector3.new(w + 0.6, rectH, 0.25), base * CFrame.new(0, 0, 0.15), frame, fmat)
 		disc(m, "MirrorFrame", w + 0.6, 0.25, topC * CFrame.new(0, 0, 0.15), frame, fmat)
-		box(m, "Mirror", Vector3.new(w, rectH, 0.1), base, C(200, 220, 235), nil, GLASS)
-		disc(m, "Mirror", w, 0.1, topC * CFrame.new(0, 0, -0.01), C(200, 220, 235), nil, GLASS)
+		box(m, "Mirror", Vector3.new(w, rectH, 0.1), base, MIRROR, nil, GLASS)
+		disc(m, "Mirror", w, 0.1, topC * CFrame.new(0, 0, -0.01), MIRROR, nil, GLASS)
+		shine(m, base * CFrame.new(0, 0.6, 0), 0.85)
 		if ornate then
 			disc(m, "MirrorFrame", w + 0.6, 0.25, botC * CFrame.new(0, 0, 0.15), frame, fmat)
-			disc(m, "Mirror", w, 0.1, botC * CFrame.new(0, 0, -0.01), C(200, 220, 235), nil, GLASS)
+			disc(m, "Mirror", w, 0.1, botC * CFrame.new(0, 0, -0.01), MIRROR, nil, GLASS)
 			-- crest: a fan peeking above the frame, beading and an orb; finial below
 			local crown = topC * CFrame.new(0, w / 2 + 0.2, 0.3)
 			disc(m, "Crest", 2.2, 0.15, crown, frame, fmat)
@@ -166,8 +175,10 @@ local function buildMirror(m, S, cx: number)
 	else
 		local w, h = 5.4, 6
 		box(m, "MirrorFrame", Vector3.new(w + 0.6, h + 0.6, 0.25), cf * CFrame.new(0, 0, 0.15), frame, fmat)
-		box(m, "Mirror", Vector3.new(w, h, 0.1), cf, if kind == "cracked" then C(175, 185, 170) else C(200, 225, 240), nil, GLASS)
-		if kind == "cracked" then
+		box(m, "Mirror", Vector3.new(w, h, 0.1), cf, if kind == "cracked" then C(160, 172, 160) else MIRROR, nil, GLASS)
+		if kind ~= "cracked" then
+			shine(m, cf, 1)
+		else
 			local hit = cf * CFrame.new(1.2, 1.1, -0.07)
 			local rng = Random.new(3)
 			for k = 0, 8 do
@@ -184,7 +195,7 @@ local function buildMirror(m, S, cx: number)
 			local shard = cf * CFrame.new(w / 2 - 0.6, h / 2 - 0.6, -0.06) * CFrame.Angles(0, 0, math.pi / 2) * CFrame.Angles(0, math.pi / 2, 0)
 			Kit.wedge(m, "MissingShard", Vector3.new(0.05, 1.2, 1.2), shard, C(105, 85, 65))
 			for _, a in { 0.7, -0.7 } do
-				box(m, "Tape", Vector3.new(2.2, 0.35, 0.03), cf * CFrame.new(-2.1, -2.3, -0.08) * CFrame.Angles(0, 0, a), C(165, 165, 160), M.Fabric)
+				box(m, "Tape", Vector3.new(2.2, 0.35, 0.03), cf * CFrame.new(-2.1, -2.3, -0.08) * CFrame.Angles(0, 0, a), C(178, 178, 172), M.Plastic)
 			end
 		end
 	end
@@ -204,20 +215,20 @@ local function buildWorkLight(m, S, i: number)
 		end
 		return
 	end
-	local shade, smat = W.shade[1], W.shade[2]
+	local shade, smat = (W.shade or {})[1], (W.shade or {})[2]
 	if W.kind == "dome" then
 		ball(m, "LampShade", Vector3.new(2.6, 1.4, 2.6), pos + Vector3.new(0, 0.2, 0), shade, smat)
 	elseif W.kind == "cone" then
 		for k = 0, 3 do -- stacked rings read as a cone
 			cyl(m, "LampShade", 1.0 + k * 0.55, 0.3, CFrame.new(pos + Vector3.new(0, 0.6 - k * 0.3, 0)), shade, smat)
 		end
-		cyl(m, "LampRim", 2.75, 0.08, CFrame.new(pos + Vector3.new(0, -0.35, 0)), W.rim, M.Foil)
+		cyl(m, "LampRim", 2.75, 0.08, CFrame.new(pos + Vector3.new(0, -0.35, 0)), W.rim, M.Metal)
 	else -- crystal: gold ring with hanging drops
-		cyl(m, "LampRing", 2.4, 0.15, CFrame.new(pos + Vector3.new(0, 0.3, 0)), W.rim, M.Foil)
+		cyl(m, "LampRing", 2.4, 0.15, CFrame.new(pos + Vector3.new(0, 0.3, 0)), W.rim, M.Metal)
 		for k = 0, 9 do
 			local a = k / 10 * math.pi * 2
 			local d = Vector3.new(math.cos(a), 0, math.sin(a)) * 1.1
-			Kit.rod(m, "Chain", 0.04, pos + d + Vector3.new(0, 0.3, 0), pos + Vector3.new(0, 1.3, 0), W.rim, M.Foil)
+			Kit.rod(m, "Chain", 0.04, pos + d + Vector3.new(0, 0.3, 0), pos + Vector3.new(0, 1.3, 0), W.rim, M.Metal)
 			ball(m, "Crystal", Vector3.new(0.2, 0.4, 0.2), pos + d + Vector3.new(0, -0.1 - (k % 2) * 0.25, 0), C(230, 240, 255), M.Glass, { Transparency = 0.25, Reflectance = 0.3 })
 		end
 	end
@@ -298,7 +309,8 @@ local function buildStation(parent, S, i: number)
 			Kit.text(sign, B.signText, { color = B.signFg, font = B.signFont })
 			local mcf = top * CFrame.new(0.2, 1.6, -1.0) * CFrame.Angles(0, math.pi, 0)
 			box(m, "MirrorFrame", Vector3.new(2.5, 2.9, 0.15), mcf * CFrame.new(0, 0, 0.08), B.top, B.topMat)
-			box(m, "Mirror", Vector3.new(2.0, 2.4, 0.1), mcf, C(200, 225, 240), nil, GLASS)
+			box(m, "Mirror", Vector3.new(2.0, 2.4, 0.1), mcf, MIRROR, nil, GLASS)
+			shine(m, mcf, 0.4)
 		end
 	end
 	for _, t in Config.TOOLS do
