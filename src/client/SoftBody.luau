@@ -578,6 +578,21 @@ function SoftBody.new(build, dom, headBone: number, toLocal, lowRes: boolean?)
 	end
 	swStart[M + 1] = #swNode + 1
 
+	-- pinchable: nose, lips, ears, and the cheeks (face skin near the Cheek bones); the rest of the face kneads
+	local grabbable, cheeks = {}, {}
+	for _, b in decoded.bones do
+		if b.name == "CheekL" or b.name == "CheekR" then
+			table.insert(cheeks, b.position)
+		end
+	end
+	for i in slotOf do
+		local ok = tags[i] ~= "face"
+		for _, c in cheeks do
+			ok = ok or (pos[i] - c).Magnitude < 0.42
+		end
+		grabbable[i] = ok or nil
+	end
+
 	if SoftBody.AUTO_NORMALS then
 		for m = 1, M do
 			if swStart[m + 1] > swStart[m] then
@@ -589,7 +604,7 @@ function SoftBody.new(build, dom, headBone: number, toLocal, lowRes: boolean?)
 	end
 
 	return setmetatable({
-		core = s, mesh = em, toLocal = toLocal, boneList = boneList, lowRes = lowRes == true,
+		core = s, mesh = em, toLocal = toLocal, boneList = boneList, lowRes = lowRes == true, grabbable = grabbable,
 		slotOf = slotOf, slotVid = slotVid, slotRest = slotRest, slotN0 = slotN0, slotN1 = slotN1,
 		nIds = nIdsAll, nRest = nRest, swStart = swStart, swNode = swNode, swW = swW, nodeSlots = nodeSlots,
 		stamp = table.create(M, 0), frame = 0,
@@ -654,6 +669,11 @@ end
 
 function SoftBody:isGrabbing(): boolean
 	return self.core.grabbing
+end
+
+-- Can the bare hand pinch at this decoded vertex (cheek, nose, lip, ear)?
+function SoftBody:canGrab(v: number?): boolean
+	return v ~= nil and self.grabbable[v] == true
 end
 
 -- Current bind-space displacement of decoded vertex v (pimples and blackheads ride the jelly).
@@ -943,12 +963,16 @@ function SoftBody.selfTest()
 		for f = 1, 120 do
 			frame(s, f)
 		end
-		collectgarbage("collect")
-		local before = collectgarbage("count")
+		-- full collect only under plain luau (Roblox allows collectgarbage("count") only; its _G is a plain table)
+		local collect = rawget(_G, "collectgarbage")
+		if collect then
+			collect("collect")
+		end
+		local before = gcinfo()
 		for f = 121, 1120 do
 			frame(s, f)
 		end
-		local grew = collectgarbage("count") - before
+		local grew = gcinfo() - before
 		assert(grew < 4, string.format("SoftBody: hot loop allocated %.1f KB", grew))
 	end
 	return true

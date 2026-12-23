@@ -41,6 +41,7 @@ local function fire(name)
 		task.spawn(fn)
 	end
 end
+Input.fire = fire -- run an action's handlers from UI (e.g. the touch "Hold head" button)
 
 local function action(name, kind, bindings)
 	local a = Instance.new("InputAction")

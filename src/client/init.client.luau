@@ -168,9 +168,11 @@ end
 -- Player state
 local hands = { right = Hands.new(false), left = Hands.new(true) }
 local active = hands.right
+local steadyAssist = false -- off hand parked on the customer's crown
 local guard = 3
 local colorIndex = 1
 local lastUse = false
+local lastPressAt = -10
 local lastFinishAt = 0
 local profile = { cash = 0, unlocked = { starter = true }, stars = 0, served = 0 }
 
@@ -207,6 +209,8 @@ Tools.init({
 		end
 	end,
 })
+
+Antics.init({ popText = Tools.popText })
 
 local function setGuard(i)
 	if active.held and (active.held.id == "lipstick" or active.held.id == "blush" or active.held.id == "shadow") then
@@ -265,9 +269,7 @@ Input.on("Steady", function()
 	ToolWheel.setSteadyLabel(steadyAssist)
 	local parked = if active == hands.right then hands.left else hands.right
 	Hands.calm(parked)
-	if not steadyAssist then
-		parked.initialized = false -- back to its resting spot
-	end
+	parked.goRest = not steadyAssist -- glide back to its resting spot
 end)
 -- Tool wheel (R, or the touch "Tools" button): the picked tool hops straight into the active hand.
 ToolWheel.init(function(id)
@@ -285,13 +287,11 @@ ToolWheel.init(function(id)
 	end
 	local at = Config.toolCFrame(chair, t).Position
 	local entry = Tools.pick(at + Vector3.new(0, 2, 0), Vector3.new(0, -3, 0), chair)
-	if entry and entry.id == id and entry.heldBy ~= active then
+	if entry and entry.id == id then -- pick skips tools already in a hand
 		Tools.grab(active, entry)
 	end
 end, function()
-	for _, fn in { "Steady" } do
-		Input.fire(fn)
-	end
+	Input.fire("Steady")
 end)
 Input.on("ToolWheel", ToolWheel.toggle)
 Input.on("Drop", function()
@@ -382,6 +382,7 @@ local function onProfile(p)
 	HUD.setProfile(profile)
 	require(script:WaitForChild("Music")).profile(profile) -- first call starts the music
 	Tools.setUnlocked(profile.unlocked)
+	ToolWheel.setUnlocked(profile.unlocked)
 	if (p.cash or 0) > (before or 0) then
 		Sfx.play("cash", nil, 0.8)
 	end
@@ -485,6 +486,12 @@ local function aimFrame(dt)
 	local using = Input.using
 	local pressed = using and not lastUse
 	lastUse = using
+	if pressed then
+		lastPressAt = os.clock()
+	end
+	if Input.jumped then
+		Hands.calm(active) -- touch-down far from the hand: glide there, never slap on the way
+	end
 
 	local def = active.held and Tools.def(active.held.id)
 	local point, normal
@@ -499,8 +506,10 @@ local function aimFrame(dt)
 		local t = depth / math.max(ray.Direction:Dot(camera.CFrame.LookVector), 0.2)
 		point, normal = origin + ray.Direction * t, Vector3.yAxis
 	end
-	if pressed and entry and not hit then
+	-- forgiving grab: a press that lands just off a tool and slides onto it within 0.4 s still grabs
+	if entry and not hit and using and entry.heldBy == nil and (pressed or (not active.held and os.clock() - lastPressAt < 0.4)) then
 		Tools.grab(active, entry)
+		lastPressAt = -10
 	end
 
 	-- hand frame: fingers along the reach, back of the hand along the surface normal (palm on the skin)
@@ -514,12 +523,10 @@ local function aimFrame(dt)
 	local rot = CFrame.lookAlong(Vector3.zero, fwd.Unit, n)
 
 	-- aim the working point (tool tip or fingertip), not the wrist
-	local work
-	if active.held and def then
-		work = active.cf:PointToObjectSpace((Hands.toolCFrame(active) * CFrame.new(def.tip)).Position)
-	else
-		work = active.cf:PointToObjectSpace(Hands.attachment(active, if active.pose == "massage_knead" or active.pose == "massage_flat" then "PalmContact" else "IndexTip"))
-	end
+	-- (from the goal pose, so the floppy wrist never feeds back into its own target)
+	local work = if active.held and def
+		then Hands.workOffset(active, nil, def.tip)
+		else Hands.workOffset(active, if active.pose == "massage_knead" or active.pose == "massage_flat" then "PalmContact" else "IndexTip")
 	local wristTarget = point - rot:VectorToWorldSpace(work)
 	-- keep the reach believable from the shoulder
 	local toWrist = wristTarget - shoulder
@@ -530,9 +537,19 @@ local function aimFrame(dt)
 
 	local tip = if active.held and def then (Hands.toolCFrame(active) * CFrame.new(def.tip)).Position else Hands.attachment(active, "IndexTip")
 
-	-- close-up zoom: hold over face detail (or RMB)
+	-- close-up: rest the aim on face detail (or hold RMB); CameraRig debounces and frames the whole face
 	local detail = hit and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
-	CameraRig.setZoom(if hit then hit.pos else point, if Input.zooming then 1 elseif using and detail then 0.45 else 0)
+	CameraRig.setZoom(if hit then hit.pos else point, if Input.zooming then 1 elseif detail then 0.45 else 0, view and view:headPosition())
+	Reticle.update(hit and hit.pos, hit and hit.normal, tip, using and hit ~= nil and (tip - hit.pos).Magnitude < 0.25)
+	Antics.step({
+		active = active,
+		parked = if active == hands.right then hands.left else hands.right,
+		view = view,
+		chair = chair,
+		hit = hit,
+		using = using,
+		pressed = pressed,
+	})
 
 	if view and view.lookAt and (tip - view:headPosition()).Magnitude < 3 then
 		view:lookAt(tip)
@@ -556,7 +573,17 @@ end
 
 -- Parked hand: stays put (its target was set last time it was active); relaxes or rests on the head.
 local function parkedFrame(view, parked)
-	if not parked.initialized then
+	if steadyAssist and view then
+		-- palm down on the crown, a little to its own side
+		local eye = CameraRig.eyeCFrame()
+		local head = view:headPosition()
+		local top = view:raycast(head + eye.RightVector * (if parked.left then -0.3 else 0.3) + Vector3.new(0, 3, 0), Vector3.new(0, -4, 0))
+		local crown = if top then top.pos + top.normal * 0.05 else head + Vector3.new(0, 1, 0)
+		local flat = eye.LookVector * Vector3.new(1, 0, 1)
+		local rot = CFrame.lookAlong(Vector3.zero, if flat.Magnitude > 1e-3 then flat.Unit else Vector3.zAxis, Vector3.yAxis)
+		Hands.setTarget(parked, CFrame.new(crown - rot:VectorToWorldSpace(Hands.workOffset(parked, "PalmContact"))) * rot, Hands.shoulderFor(eye, parked.left))
+	elseif not parked.initialized or parked.goRest then
+		parked.goRest = nil
 		local shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), parked.left)
 		local eye = CameraRig.eyeCFrame()
 		Hands.setTarget(parked, CFrame.new((eye * CFrame.new(if parked.left then -1.1 else 1.1, -1.2, -2)).Position) * eye.Rotation, shoulder)
@@ -567,6 +594,7 @@ local function parkedFrame(view, parked)
 	local onHead = view ~= nil and (Hands.palmPosition(parked) - view:headPosition()).Magnitude < 1.35
 	parked.pose = if onHead then "massage_flat" else "rest_open"
 	parked.squeeze = 0
+	Hands.follow(parked, if onHead and not steadyAssist then view:headPosition() else nil) -- ride the wobble
 	return onHead
 end
 
@@ -606,6 +634,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	local view, chair
 	if CameraRig.revealing() then
 		view, chair = views[currentChair()], currentChair()
+		Reticle.update(nil)
 	else
 		view, chair = aimFrame(dt)
 	end
@@ -617,6 +646,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	Reactions.frame(dt, { chair = chair, active = if CameraRig.revealing() then nil else active, parked = parked, steadied = steadied })
 
 	local steady = HUD.settings.steady
+	Hands.setObstacle(view and view:headPosition(), 0.72) -- hands never pass through the head
 	Hands.step(active, dt, steady)
 	Hands.step(parked, dt, steady)
 	Hands.updateRemotes(dt)

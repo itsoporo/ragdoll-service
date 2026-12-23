@@ -213,6 +213,15 @@ Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`
 Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
 u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags). Hand poses use design/rig.json `poses.hand`.
 The client also handles Shop `("say", chair, text)` and `("mood", chair, {patience, thirsty})` sent by Shift.
+Hands (2026-12-23): fixed 120 Hz sim in the `CameraRig.eyeCFrame()` body frame, interpolated. `hand.vel` is relative
+to the body (a turn is not a swing) and, on a frame that hits the head, the speed going in. `Hands.calm(h, s?)`
+(glide under slap speed; auto while `CameraRig.turning()`), `Hands.setObstacle(headPos, r)`, `Hands.follow(h, anchor?)`
+(pin a parked hand on the head), `Hands.workOffset(h, attach?, toolTip?)` (aim from the goal pose), `Hands.hitstop(ms)`,
+`Hands.remoteList()`. Input: touch finger on the scene aims + uses (56 px offset once it moves; holding HUD USE
+switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H),
+`ToolWheel` (R). `CameraRig.setZoom(point, amount, face?)` debounces and latches its focus. New client modules:
+`Reticle` (depth ring), `ToolWheel` (tool wheel + touch Tools/Hold head buttons), `Antics` (clap, high-five, boop,
+ear tug, bench clutter). The first slap per session is sent as a bump (init.client `send`).
 
 ## Reactions: customers fight back
 `Shared.ReactionRules` (tuning, pure, selfTest), `server/Reactions.luau`, `client/Reactions.luau`.

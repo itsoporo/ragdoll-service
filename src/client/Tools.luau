@@ -827,7 +827,6 @@ local squeeze = { i = nil, p = 0, center = 0.7, width = 0.09, vel = 0 }
 local massage = { last = nil, acc = 0 }
 local peel = { start = nil }
 local pinch = { soft = nil, view = nil } -- bare-hand pinch-and-stretch of the jelly face (view.soft)
-local PINCH_TAGS = { face = true, nose = true, lip = true, ear = true }
 local rinseTime = 0
 local brushAcc = {}
 local foodTime = 0
@@ -1096,7 +1095,7 @@ function Tools.use(ctx)
 			pinch.view:express("surprised", 0.6)
 			pinch.soft, pinch.view = nil, nil
 		end
-	elseif not id and ctx.pressed and view and view.soft and hit and state and PINCH_TAGS[hit.tag]
+	elseif not id and ctx.pressed and view and view.soft and hit and state and view.soft:canGrab(hit.vertex)
 		and not view:pimpleAt(hit.pos, 0.22) and not (next(state.mask) and not state.peeled)
 		and view.soft:grab(hit.pos, 0.3)
 	then

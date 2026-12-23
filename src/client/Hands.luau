@@ -359,10 +359,16 @@ function Hands.setObstacle(center: Vector3?, radius: number?)
 	obstacle, obstacleR = center, radius or obstacleR
 end
 
--- Ride along with a moving anchor (a parked hand resting on the wobbling head). nil stops following.
+-- Pin the target in the world and ride along with a moving anchor (a parked hand resting on the wobbling
+-- head stays on it even when the stylist turns away). Call every frame; nil goes back to body-carried.
 function Hands.follow(h, anchor: Vector3?)
-	if anchor and h.anchor and (anchor - h.anchor).Magnitude < 2 then
-		h.tp += carrier(h):VectorToObjectSpace(anchor - h.anchor)
+	if anchor then
+		local tgt = h.target -- world, as of the last step
+		if h.anchor and (anchor - h.anchor).Magnitude < 2 then
+			tgt += anchor - h.anchor
+		end
+		local l = carrier(h):ToObjectSpace(tgt)
+		h.tp, h.tq = l.Position, l.Rotation
 	end
 	h.anchor = anchor
 end
@@ -470,9 +476,10 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 		q = (CFrame.fromAxisAngle(w / wm, wm * STEP) * q):Orthonormalize()
 	end
 
-	-- never into the camera: in front of the eye and outside a small sphere around it
+	-- never into the camera: outside a small sphere around the eye, and in front of it near the view axis
+	-- (off to the side, e.g. still resting on the head after a turn, it may sit level with the eye)
 	if not h.remote then
-		if p.Z > -NEAR_Z then
+		if p.Z > -NEAR_Z and math.max(math.abs(p.X), math.abs(p.Y)) < 1.5 then
 			p = Vector3.new(p.X, p.Y, -NEAR_Z)
 			v = Vector3.new(v.X, v.Y, math.min(v.Z, 0))
 		end
