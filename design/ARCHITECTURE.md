@@ -41,6 +41,7 @@ src/client/CustomerView.luau Hair.luau Skin.luau Lumps.luau SoftBody.luau   [cus
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
 audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
+src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png
 ```
 Rojo: `src/shared` = `ReplicatedStorage.Shared`, `src/server/init.server.luau` = `ServerScriptService.Server`
 (siblings are its children), `src/client` likewise = `StarterPlayerScripts.Client`.
@@ -204,13 +205,22 @@ view:setSqueeze(i, pressure 0..1)                    view:update(dt)   view:dest
 CustomerView hooks sounds only through `Sfx`.
 
 Variety (2026-12-23): `Looks.get(seed)` (shared, pure, cached) picks every trait. `view.decoded` is
-`Variety.morph(baseHead, seed, order.look)`: a copy with deformed positions/normals/bones plus `.looks` and `.base`;
+`Variety.morph(baseHead, seed, order.look, order.name)`: a copy with deformed positions/normals/bones plus `.looks` and `.base`;
 MeshBuilder, Skin, Hair, SoftBody and raycasts use it, while `view.state.head` stays the undeformed head so
 cells, zones and scores match the server. `Variety.paint` writes shirt patterns, bald-patch skin and stubble into
 the Skin base after the bake. `view.extras` (Accessories) = hat/glasses/earrings/beard parts under `view.model`,
 moved after the kinematics each frame; slap (any) or bump (hat >= 10, glasses >= 20 studs/s) knocks hat and
 glasses off with local physics. Hair styles only change lengths above 0.65 (the knee), so every haircut target
 looks identical whatever the starting style.
+
+Faces (2026-12-23): `Faces.traits(looks, look, name)` (shared, pure) gives each customer a face: sex from the first name, age
+(grey hair = old), then one head, nose, eye, mouth and brow type each, plus jitter. The key is the name and the skin, hair and
+eye colours, so every client agrees and a returning customer keeps their face. `Variety.morph` runs `Faces.warp` before its own
+map; `Variety.paint` ends with moles, wrinkles and lash lines (`Faces.tint`); Skin reads `looks.freckles` and `looks.lipTone`.
+Vertices are picked by position and tag, never by index, so a rebuilt HeadData works while its landmarks stay put. Lids and
+eyeballs are only scaled, moved and turned about the eye centre: anything else leaves a gap when they shut.
+Brows: `view.decoded.looks.brows = { thick, len (factors), tilt (degrees, + = cross), arch, raise (studs), uni }`.
+Sheet without Studio: `python tools/blender/render_faces.py [--bald | --pose]` (`--pose` = eyes shut, jaw open).
 
 `view.soft` (SoftBody, or nil): jelly face, per-vertex sim on the soft tags `face nose lip ear` (borders with
 other tags and twins of non-soft vertices are pinned). Rest positions/normals are read from the built

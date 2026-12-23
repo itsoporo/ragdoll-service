@@ -103,6 +103,7 @@ Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
 foreach ($m in "Save", "Meta", "Shift") {
     [void]$sb.AppendLine("local $($m.ToUpper())_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/server/$m.luau") + "]==]")
 }
+[void]$sb.AppendLine("local VARIETY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Variety.luau") + "]==]")
 [void]$sb.Append([IO.File]::ReadAllText("$here/selftest.luau"))
 $runner = Join-Path $gen "selftest.gen.luau"
 [IO.File]::WriteAllText($runner, $sb.ToString())
