@@ -74,14 +74,14 @@ Config.UNLOCKS = {
 	{ id = "pores", name = "Pore Suction", price = 160, tools = { "suction", "extractor" }, services = { "pores" } },
 	{ id = "cooler", name = "Water Cooler", price = 200, tools = { "cup" }, services = { "thirst" } },
 	{ id = "highfade", name = "High Fade", price = 260, tools = {}, services = { "highfade" } },
-	{ id = "pimples", name = "Pimple Popping", price = 340, tools = {}, services = { "pimples" } },
-	{ id = "mohawk", name = "Mohawk", price = 420, tools = {}, services = { "mohawk" } },
-	{ id = "mask", name = "Mask + Moisturizer", price = 520, tools = { "maskbrush", "cream" }, services = { "mask", "moisturize" } },
-	{ id = "teeth", name = "Teeth Cleaning", price = 650, tools = { "toothbrush" }, services = { "teeth" } },
-	{ id = "burstfade", name = "Burst Fade", price = 780, tools = {}, services = { "burstfade" } },
-	{ id = "massage", name = "Head Massage", price = 920, tools = {}, services = { "massage" } },
-	{ id = "makeup", name = "Makeup", price = 1100, tools = { "lipstick", "blush", "shadow" }, services = { "makeup" } },
-	{ id = "curtains", name = "Curtains", price = 1300, tools = {}, services = { "curtains" } },
+	{ id = "pimples", name = "Pimple Popping", price = 380, tools = {}, services = { "pimples" } },
+	{ id = "mohawk", name = "Mohawk", price = 480, tools = {}, services = { "mohawk" } },
+	{ id = "mask", name = "Mask + Moisturizer", price = 640, tools = { "maskbrush", "cream" }, services = { "mask", "moisturize" } },
+	{ id = "teeth", name = "Teeth Cleaning", price = 850, tools = { "toothbrush" }, services = { "teeth" } },
+	{ id = "burstfade", name = "Burst Fade", price = 1050, tools = {}, services = { "burstfade" } },
+	{ id = "massage", name = "Head Massage", price = 1300, tools = {}, services = { "massage" } },
+	{ id = "makeup", name = "Makeup", price = 1600, tools = { "lipstick", "blush", "shadow" }, services = { "makeup" } },
+	{ id = "curtains", name = "Curtains", price = 1900, tools = {}, services = { "curtains" } },
 }
 Config.UNLOCK_BY_ID = {}
 for i, u in Config.UNLOCKS do

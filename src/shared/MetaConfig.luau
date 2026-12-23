@@ -407,10 +407,10 @@ do
 		table.insert(moods, { id = "mood_" .. p, name = M.PERSONALITY_LABEL[p] .. " customer" })
 	end
 	M.BOOK = {
-		{ id = "regulars", name = "Regulars", gold = "Best friends with", entries = regs, reward = { cash = 400, item = "glove_gold" }, goldReward = { cash = 1500, item = "ring_crown" } },
-		{ id = "styles", name = "Haircuts", gold = "90+ score", entries = styles, reward = { cash = 250, item = "pattern_rainbow" }, goldReward = { cash = 1000, item = "tool_golden" } },
-		{ id = "treatments", name = "Treatments", gold = "90+ score", entries = kinds, reward = { cash = 300, item = "nails_galaxy" }, goldReward = { cash = 1200, item = "tool_galaxy" } },
-		{ id = "customers", name = "Customer Types", gold = "5 stars", entries = moods, reward = { cash = 150, item = "glove_holo" }, goldReward = { cash = 600, item = "pattern_hearts" } },
+		{ id = "regulars", name = "Regulars", gold = "Best friends with", entries = regs, reward = { cash = 200, item = "glove_gold" }, goldReward = { cash = 600, item = "ring_crown" } },
+		{ id = "styles", name = "Haircuts", gold = "90+ score", entries = styles, reward = { cash = 120, item = "pattern_rainbow" }, goldReward = { cash = 500, item = "tool_golden" } },
+		{ id = "treatments", name = "Treatments", gold = "90+ score", entries = kinds, reward = { cash = 150, item = "nails_galaxy" }, goldReward = { cash = 600, item = "tool_galaxy" } },
+		{ id = "customers", name = "Customer Types", gold = "5 stars", entries = moods, reward = { cash = 60, item = "glove_holo" }, goldReward = { cash = 200, item = "pattern_hearts" } },
 	}
 end
 M.ENTRY = {}
@@ -472,9 +472,10 @@ M.DAILY = {
 }
 M.WEEKLY = {
 	{ "serve", 40, 300 }, { "stars", 120, 350 }, { "five", 15, 400 }, { "regular", 10, 350 }, { "hearts", 15, 350 },
-	{ "book", 4, 300 }, { "cash", 2000, 400 }, { "gentle", 30, 300 },
+	{ "book", 10, 300 }, { "cash", 2000, 400 }, { "gentle", 30, 300 },
 }
 M.DAILY_COUNT, M.WEEKLY_COUNT = 3, 3
+M.GOAL_PAY = { 0.25, 0.5, 0.75, 1 } -- by shop tier: a $300 weekly in the garage bought the next three unlocks at once
 M.STREAK_BONUS = 25 -- per streak day, capped at 7 days
 
 function M.dayOf(t: number): number
@@ -500,6 +501,7 @@ end
 -- Deterministic per period (same goals for everyone with the same unlocks).
 function M.makeGoals(pool, count: number, seed: number, unlocked)
 	local rng = Random.new(seed)
+	local pay = M.GOAL_PAY[Config.tierFor(unlocked)]
 	local styles, kinds = {}, {}
 	for _, u in Config.UNLOCKS do
 		if unlocked[u.id] or u.price == 0 then
@@ -522,7 +524,7 @@ function M.makeGoals(pool, count: number, seed: number, unlocked)
 	for _ = 1, math.min(count, #options) do
 		local d = table.remove(options, rng:NextInteger(1, #options))
 		local p = if d[1] == "style" then pick(rng, styles) elseif d[1] == "kind" then pick(rng, kinds) else ""
-		table.insert(out, { k = d[1], p = p, n = d[2], c = 0, r = d[3], done = false })
+		table.insert(out, { k = d[1], p = p, n = d[2], c = 0, r = math.max(5, math.floor(d[3] * pay / 5 + 0.5) * 5), done = false })
 	end
 	return out
 end

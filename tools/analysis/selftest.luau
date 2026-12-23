@@ -433,6 +433,131 @@ if MeshData and State and Orders and SOURCES["shared/meshes/HeadData"] then
 	end)
 end
 
+-- Economy pacing with everything that pays: orders, shift bonus, goals, streaks, book pages, friend tips. Player model from
+-- design/reviews/repeatable-r0.md ("average": cut 60 s, skin step 22 s, accuracy 76 +- 10, 13 s between customers), greedy
+-- buying, one evening of play per day. Goals once paid $340 around one good visit and bought four unlocks in minutes.
+local Config, MC = loaded["shared/Config"], loaded["shared/MetaConfig"]
+if Config and MC and Orders then
+	for _, who in { { name = "average", cut = 60, skin = 22, acc = 76 }, { name = "great", cut = 35, skin = 14, acc = 92 } } do
+	check("economy: the unlock ladder lasts, " .. who.name .. " player", function()
+		local great = who.name == "great"
+		local early = {}
+		local MOOD = { chill = 1.1, ticklish = 1.0, sleepy = 0.9, chatty = 1.0, vip = 1.35 }
+		local at, goalShare = {}, {}
+		local RUNS = 15
+		for run = 1, RUNS do
+			local rng = RandomShim.new(run * 101)
+			local cash, t, served, unlocked, day = 0, 0, 0, { starter = true }, 1000 + run
+			local meta = MC.new()
+			local nextU, shiftCash, inShift = 2, 0, 0
+			local earned, goals = 0, 0
+			while nextU <= #Config.UNLOCKS and t < 40 * 3600 do
+				MC.refresh(meta, day + math.floor(t / 5400), unlocked) -- 90 minutes a day
+				local order = Orders.generate(rng, unlocked, served == 0)
+				local acc = math.clamp(who.acc + (rng:NextNumber() - 0.5) * 35, 30, 100)
+				for _, s in order.services do
+					t += if s.kind == "haircut" then who.cut else who.skin
+				end
+				t += 13
+				local total = 0.8 * acc + 0.2 * 75 - 3
+				local stars = if total >= 88 then 5 elseif total >= 72 then 4 elseif total >= 55 then 3 elseif total >= 35 then 2 else 1
+				local pay = math.floor(order.price * acc / 100 + 0.5) + math.floor(order.price * (total / 100) ^ 2 * MOOD[order.personality]) + 2
+				local stats = { served = 1, serve = 1, stars = stars, five = if stars == 5 then 1 else 0, gentle = 1, cash = pay }
+				local isReg = served == 2 or (served > 2 and rng:NextNumber() < MC.REGULAR_CHANCE)
+				if isReg then
+					local reg = MC.pickRegular(rng, meta, served, {})
+					if reg then
+						local delta = MC.recordVisit(meta, reg, { stars = stars, slaps = 0 })
+						stats.regular, stats.hearts = 1, math.max(delta, 0)
+						pay += MC.friendBonus(order.price, meta.regs[reg.id].hearts, reg)
+						if MC.bookMark(meta, "reg_" .. reg.id, 1) then
+							stats.book = (stats.book or 0) + 1
+						end
+					end
+				end
+				for _, s in order.services do
+					local step = acc + (rng:NextNumber() - 0.5) * 20
+					local lv = if step >= 90 then 2 elseif step >= 60 then 1 else 0
+					if lv > 0 then
+						local key = if s.kind == "haircut" then "style:" .. s.style else "kind:" .. s.kind
+						stats[key] = (stats[key] or 0) + 1
+						if MC.bookMark(meta, if s.kind == "haircut" then "style_" .. s.style else "kind_" .. s.kind, lv) then
+							stats.book = (stats.book or 0) + 1
+						end
+					end
+				end
+				if stars >= 3 and MC.bookMark(meta, "mood_" .. order.personality, if stars == 5 then 2 else 1) then
+					stats.book = (stats.book or 0) + 1
+				end
+				local extra = 0
+				for _, d in MC.progress(meta, stats) do
+					extra += d.goal.r
+				end
+				extra += MC.updateStreak(meta, day + math.floor(t / 5400))
+				for _, r in MC.bookRewards(meta) do
+					extra += r.cash
+				end
+				served += 1
+				inShift += 1
+				shiftCash += pay
+				if inShift == Config.SHIFT.size then
+					local tier = Config.SHOP_TIERS[Config.tierFor(unlocked)]
+					if shiftCash >= tier.target then
+						extra += math.floor(shiftCash * Config.SHIFT.bonus)
+						goals -= math.floor(shiftCash * Config.SHIFT.bonus) -- the shift bonus is wages, not a goal
+					end
+					inShift, shiftCash = 0, 0
+					t += 10
+				end
+				cash += pay + extra
+				earned += pay + extra
+				goals += extra
+				if served == 3 then
+					table.insert(early, goals)
+				end
+				while nextU <= #Config.UNLOCKS and cash >= Config.UNLOCKS[nextU].price do
+					local u = Config.UNLOCKS[nextU]
+					cash -= u.price
+					unlocked[u.id] = true
+					at[u.id] = at[u.id] or {}
+					table.insert(at[u.id], t / 60)
+					nextU += 1
+				end
+			end
+			table.insert(goalShare, goals / math.max(earned, 1))
+		end
+		local function median(list)
+			table.sort(list)
+			return list[math.ceil(#list / 2)] or math.huge
+		end
+		local line = {}
+		for i = 2, #Config.UNLOCKS do
+			table.insert(line, string.format("%s %d", Config.UNLOCKS[i].id, math.floor(median(at[Config.UNLOCKS[i].id] or {}) + 0.5)))
+		end
+		local share = median(goalShare)
+		print("       median minutes: " .. table.concat(line, ", ") .. string.format(" | goals+book = %d%% of income", math.floor(share * 100 + 0.5)))
+		local function within(id, lo, hi)
+			local m = median(at[id] or {})
+			assert(m >= lo and m <= hi, string.format("%s unlocks at minute %.0f, want %d-%d", id, m, lo, hi))
+		end
+		if great then -- skill is faster, but it must not empty the shop in one sitting
+			within("wash", 1, 5)
+			within("mask", 28, 70)
+			within("curtains", 80, 200)
+		else
+			within("wash", 2, 7) -- the first purchase comes fast
+			within("pores", 9, 20) -- first new building
+			within("pimples", 28, 50)
+			within("mask", 45, 85)
+			within("makeup", 100, 200)
+			within("curtains", 125, 240)
+		end
+		assert(median(early) <= 60, "the first three customers complete goals worth $" .. median(early))
+		assert(share < 0.25, "goals should season the pay, not replace it: " .. share)
+	end)
+	end
+end
+
 print(if failures == 0 then "selftest: all passed" else "selftest: " .. failures .. " failed")
 if failures > 0 then
 	error("selftest failed", 0)
