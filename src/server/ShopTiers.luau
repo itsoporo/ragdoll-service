@@ -962,7 +962,7 @@ local ShopTiers = {
 			trim = { C(160, 150, 120), M.Wood }, glass = C(170, 180, 150), handle = C(120, 110, 90), sky = C(140, 150, 115),
 			partition = { C(184, 154, 106), M.WoodPlanks }, partitionCap = { C(140, 115, 80), M.Wood },
 			mirror = "cracked", mirrorFrame = { C(130, 120, 95), M.Plastic },
-			work = { kind = "bulb", color = C(255, 228, 170), brightness = 1.3, flicker = 1 },
+			work = { kind = "bulb", color = C(255, 232, 186), brightness = 1.7, flicker = 1 },
 			bench = B({
 				body = { left = C(170, 160, 125), right = C(158, 148, 116), back = C(176, 165, 130) }, bodyMat = M.Plastic,
 				top = C(205, 195, 160), topMat = M.Plastic, kick = C(80, 70, 60), knob = C(150, 140, 120), knobMat = M.Metal,
@@ -972,7 +972,7 @@ local ShopTiers = {
 			}),
 		},
 		lighting = {
-			ambient = C(128, 118, 104), outdoor = C(140, 130, 112), exposure = 0, diffuse = 0.4, specular = 0.2, -- grubby but warm
+			ambient = C(172, 162, 148), outdoor = C(176, 166, 148), exposure = 0, diffuse = 0.6, specular = 0.2, -- grubby but warm
 			tint = C(255, 246, 224), saturation = -0.04, contrast = 0.06,
 			bloom = { 0.2, 20, 2 }, haze = { 0.18, 1, C(190, 185, 150) },
 		},

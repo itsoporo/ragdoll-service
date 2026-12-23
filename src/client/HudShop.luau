@@ -225,7 +225,7 @@ end
 function Shop.new(H)
 	local pocket = H.pocket
 	local api = { open = false }
-	local root, page, flap
+	local root, shade, flap
 	local pageIndex = 1
 	local lastOwned = {}
 	local conns = {}
@@ -308,7 +308,7 @@ function Shop.new(H)
 	end
 
 	local function stampMark(parent, pos, size, z, animate)
-		local box = Ui.frame({ Parent = parent, AnchorPoint = Vector2.new(0.5, 0.5), Position = pos, Size = UDim2.fromOffset(0, size + 10), AutomaticSize = Enum.AutomaticSize.X, Rotation = -9, ZIndex = z }, {
+		local box = Ui.frame({ Parent = parent, AnchorPoint = Vector2.new(0.5, 0.5), Position = pos, Size = UDim2.fromOffset(0, size + 10), AutomaticSize = Enum.AutomaticSize.X, ZIndex = z }, {
 			Ui.corner(4), Ui.stroke(3, C.tealLo), Ui.pad(10, 0),
 		})
 		Ui.text({ Parent = box, Size = UDim2.fromOffset(0, size + 10), AutomaticSize = Enum.AutomaticSize.X, Text = "IN YOUR SALON", FontFace = F.print, TextSize = size, TextColor3 = C.tealLo, ZIndex = z })
@@ -317,7 +317,7 @@ function Shop.new(H)
 			s.Scale = 2.2
 			box.Rotation = -20
 			Ui.tw(s, 0.16, { Scale = 1 }, Ui.QUAD, Ui.IN)
-			Ui.tw(box, 0.16, { Rotation = -9 }, Ui.QUAD, Ui.IN)
+			Ui.tw(box, 0.16, { Rotation = 0 }, Ui.QUAD, Ui.IN)
 		end
 		return box
 	end
@@ -356,10 +356,10 @@ function Shop.new(H)
 		if kind == "later" then
 			Ui.frame({ Parent = art, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper, BackgroundTransparency = 0.4, ZIndex = z + 8 }, { Ui.corner(4) })
 		end
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 8), Size = UDim2.fromOffset(200, 18), Text = "No. " .. it.no, FontFace = F.till, TextSize = 15, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1 })
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 8), Size = UDim2.fromOffset(200, 18), Text = "No. " .. it.no, FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1 })
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 26), Size = UDim2.fromOffset(w - 330, 40), Text = it.u.name, FontFace = F.print, TextSize = 31, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - 330, 40), Text = blurb(it), FontFace = F.gloss, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 120), Size = UDim2.fromOffset(w - 330, 18), Text = addsLine(it.u), FontFace = F.till, TextSize = 15, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - 330, 48), Text = blurb(it), FontFace = F.body, TextSize = 18, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 120), Size = UDim2.fromOffset(w - 330, 18), Text = addsLine(it.u), FontFace = F.key, TextSize = 17, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
 		Ui.frame({ Parent = r, Position = UDim2.new(0, 0, 1, -4), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.75, ZIndex = z })
 		if kind == "owned" then
 			stampMark(r, UDim2.new(1, -90, 0, 62), 22, z + 4, lastOwned[it.u.id] == false)
@@ -395,8 +395,8 @@ function Shop.new(H)
 		local p = H.profile()
 		local box = Ui.frame({ Parent = parent, Position = pos, Size = UDim2.fromOffset(690, 112), ZIndex = z })
 		Ui.dashed(box, 690, 112).ZIndex = z
-		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 12), Size = UDim2.fromOffset(300, 20), Text = "ORDER FORM · account", FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
-		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 34), Size = UDim2.fromOffset(220, 64), Text = Ui.money(p.cash or 0), FontFace = F.till, TextSize = 58, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 10), Size = UDim2.fromOffset(300, 20), Text = "ORDER FORM · account", FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 42), Size = UDim2.fromOffset(230, 56), Text = Ui.money(p.cash or 0), FontFace = F.till, TextSize = 48, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 		local ni = nextIndex()
 		local nu = ni and Config.UNLOCKS[ni]
 		Ui.text({ Parent = box, Position = UDim2.fromOffset(260, 34), Size = UDim2.fromOffset(410, 64), Text = if nu then "next up: " .. nu.name .. ", " .. Ui.money(nu.price) else "every page is in your salon!", TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
@@ -408,7 +408,7 @@ function Shop.new(H)
 		if isLeft and pg.first == 1 then
 			Ui.text({ Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(600, 20), Text = "FLOPPY & CO. PROFESSIONAL BEAUTY SUPPLY", FontFace = F.till, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 			Ui.text({ Parent = parent, Position = UDim2.fromOffset(36, y + 20), Size = UDim2.fromOffset(640, 96), Text = "The Catalogue", FontFace = F.mast, TextSize = 84, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
-			Ui.text({ Parent = parent, Position = UDim2.fromOffset(40, y + 116), Size = UDim2.fromOffset(640, 24), Text = "Winter issue · Prices good while your hands are floppy", FontFace = F.gloss, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+			Ui.text({ Parent = parent, Position = UDim2.fromOffset(40, y + 116), Size = UDim2.fromOffset(640, 24), Text = "Winter issue · Prices good while your hands are floppy", FontFace = F.gloss, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 			Ui.frame({ Parent = parent, Position = UDim2.fromOffset(40, y + 146), Size = UDim2.fromOffset(w - 80, 3), BackgroundColor3 = C.ink, ZIndex = z })
 			y += 160
 		end
@@ -429,7 +429,7 @@ function Shop.new(H)
 		end
 		if not isLeft then
 			coupon(parent, UDim2.fromOffset(36, 742), z + 1)
-			Ui.text({ Parent = parent, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -10), Size = UDim2.fromOffset(300, 20), Text = string.format("p. %d · turn the page", math.ceil(pageIndex / 2)), FontFace = F.till, TextSize = 15, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z })
+			Ui.text({ Parent = parent, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -10), Size = UDim2.fromOffset(300, 20), Text = string.format("p. %d · turn the page", math.ceil(pageIndex / 2)), FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z })
 		end
 	end
 
@@ -447,8 +447,8 @@ function Shop.new(H)
 			Ui.frame({ Parent = art, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper, BackgroundTransparency = 0.4, ZIndex = z + 8 }, { Ui.corner(4) })
 		end
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 74), Size = UDim2.fromOffset(330, 44), Text = it.u.name, FontFace = F.print, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
-		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 118), Size = UDim2.fromOffset(330, 40), Text = blurb(it), FontFace = F.gloss, TextSize = 14, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z })
-		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 166), Size = UDim2.fromOffset(330, 18), Text = addsLine(it.u), FontFace = F.till, TextSize = 13, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 118), Size = UDim2.fromOffset(330, 40), Text = blurb(it), FontFace = F.body, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z })
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 166), Size = UDim2.fromOffset(330, 18), Text = addsLine(it.u), FontFace = F.key, TextSize = 13, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
 		if kind == "owned" then
 			stampMark(parent, UDim2.fromOffset(640, 120), 24, z + 4, lastOwned[it.u.id] == false)
 		else
@@ -541,6 +541,7 @@ function Shop.new(H)
 		end
 		conns = {}
 		local r = root
+		shade:Destroy()
 		Ui.tw(r, 0.25, { Position = r.Position + UDim2.fromOffset(0, 900) }, Ui.QUAD, Ui.IN)
 		task.delay(0.25, function()
 			r:Destroy()
@@ -575,9 +576,12 @@ function Shop.new(H)
 			end
 		end
 		local W, Hh = if pocket then 780 else 1568, if pocket then 306 else 920
-		root = Ui.frame({ Name = "Catalogue", Parent = H.gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, if pocket then 24 else 10), Size = UDim2.fromOffset(W, Hh), Rotation = if pocket then 0 else -0.8, ZIndex = 40 })
+		-- one paper at a time: the HUD under it goes dark, and a click there closes the book
+		shade = Ui.new("TextButton", { Name = "Shade", Parent = H.gui, Size = UDim2.new(1, 200, 1, 200), Position = UDim2.fromOffset(-100, -100), Text = "", AutoButtonColor = false, BorderSizePixel = 0, BackgroundColor3 = C.ink, BackgroundTransparency = 0.4, ZIndex = 37 })
+		shade.Activated:Connect(close)
+		root = Ui.frame({ Name = "Catalogue", Parent = H.gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, if pocket then 24 else 10), Size = UDim2.fromOffset(W, Hh), ZIndex = 40 })
 		root.Active = true -- blank paper must not pass clicks through to the HUD behind it
-		Ui.frame({ Parent = root, Position = UDim2.fromOffset(if pocket then -12 else 0, if pocket then -12 else 0), Size = UDim2.new(1, if pocket then 24 else 0, 1, if pocket then 24 else 0), BackgroundColor3 = C.tealLo, ZIndex = 40 }, { Ui.corner(if pocket then 18 else 24), Ui.stroke(4) })
+		Ui.frame({ Parent = root, Position = UDim2.fromOffset(if pocket then -12 else 0, if pocket then -12 else 0), Size = UDim2.new(1, if pocket then 24 else 0, 1, if pocket then 24 else 0), Rotation = if pocket then 0 else -0.8, BackgroundColor3 = C.tealLo, ZIndex = 40 }, { Ui.corner(if pocket then 18 else 24), Ui.stroke(4) })
 		Ui.frame({ Parent = root, Position = UDim2.fromOffset(12, 12), Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.65, ZIndex = 39 }, { Ui.corner(24) })
 		pages, contents = {}, {}
 		if pocket then
@@ -615,7 +619,7 @@ function Shop.new(H)
 		local closeKey = Ui.key({ Parent = root, Size = UDim2.fromOffset(cs, cs), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, if pocket then -10 else 0, 0, if pocket then -36 else -4), ZIndex = 60, onClick = close })
 		Ui.glyph(closeKey.face, "cross", math.floor(cs * 0.4), C.ink, nil, 66)
 		if not pocket then
-			Ui.keycap(root, "X", UDim2.new(1, 44, 0, -20), 34, nil, 60) -- ESC belongs to the Roblox menu
+			Ui.keycap(root, "X", UDim2.new(1, -42, 0, -21), 34, Vector2.new(1, 0), 60) -- ESC belongs to the Roblox menu
 		end
 		local kw, kh = if pocket then 56 else 64, if pocket then 52 else 58
 		local prev = Ui.key({ Parent = root, Size = UDim2.fromOffset(kw, kh), Position = if pocket then UDim2.new(0, 10, 1, -10) else UDim2.new(0, -40, 1, -20), AnchorPoint = Vector2.new(if pocket then 0 else 0.5, 1), ZIndex = 60, onClick = function()
@@ -657,11 +661,11 @@ function Shop.new(H)
 		end))
 
 		redraw()
-		-- rises from below, rotation -6 to -0.8
+		-- rises from below, swinging straight (only the cover under the pages stays crooked)
 		local rest = root.Position
 		root.Position = rest + UDim2.fromOffset(0, 900)
 		root.Rotation = -6
-		Ui.tw(root, 0.4, { Position = rest, Rotation = if pocket then 0 else -0.8 }, Ui.BACK)
+		Ui.tw(root, 0.4, { Position = rest, Rotation = 0 }, Ui.BACK)
 		Ui.sfx("whoosh", 0.5, 0.8)
 	end
 
@@ -674,6 +678,7 @@ function Shop.new(H)
 	function api.destroy()
 		if root then
 			root:Destroy()
+			shade:Destroy()
 		end
 		for _, c in conns do
 			c:Disconnect()

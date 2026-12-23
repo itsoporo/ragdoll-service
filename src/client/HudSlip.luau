@@ -15,13 +15,12 @@ local Slip = {}
 -- pocket: phone layout (196 wide, no quote/stamp, front views unless tapped open, then wider with the side views)
 function Slip.new(parent: Instance, pocket: boolean, topY: number)
 	local D = if pocket
-		then { w = 196, pad = 9, head = 15, no = 12, name = 22, nameH = 26, chartTitle = 13, panelH = 74, row = 28, box = 20, label = 16, combW = 46, combH = 20, teeth = 5, candleW = 14, candleH = 34, mark = 12, dot = 0.65, shadow = 4 }
-		else { w = 420, pad = 18, head = 19, no = 16, name = 38, nameH = 46, chartTitle = 17, panelH = 102, row = 38, box = 26, label = 23, combW = 136, combH = 26, teeth = 10, candleW = 26, candleH = 112, mark = 15, dot = 1, shadow = 7 }
-	local BASE_ROT = -1.5
+		then { w = 196, pad = 9, head = 15, no = 12, name = 22, nameH = 26, chartTitle = 13, panelH = 74, row = 28, box = 20, label = 15, combW = 46, combH = 20, teeth = 5, candleW = 14, candleH = 34, mark = 12, dot = 0.65, shadow = 4 }
+		else { w = 420, pad = 18, head = 19, no = 17, name = 38, nameH = 46, chartTitle = 17, panelH = 102, row = 38, box = 26, label = 21, combW = 136, combH = 26, teeth = 10, candleW = 26, candleH = 112, mark = 17, dot = 1, shadow = 7 }
 	local REST = UDim2.fromOffset(if pocket then 8 else 40, topY)
 
 	local holder, face = Ui.card({
-		Name = "Slip", Parent = parent, Size = UDim2.fromOffset(D.w, 0), Position = REST, Rotation = BASE_ROT, auto = true,
+		Name = "Slip", Parent = parent, Size = UDim2.fromOffset(D.w, 0), Position = REST, Rotation = -1.5, auto = true,
 		corner = 4, stroke = 3, shadow = D.shadow, Visible = false, ZIndex = 2,
 	})
 	-- duckbill clip: cuff bar with a glove spring, overhanging the top edge
@@ -61,21 +60,21 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 	local candle = Ui.candle(face, D.candleW, D.candleH, UDim2.new(1, -D.pad - D.candleW / 2 - 6, 0, if pocket then 38 else 56), Vector2.new(0.5, 0), 6)
 	local patienceWord = Ui.text({
 		Parent = face, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(1, -D.pad - D.candleW / 2 - 6, 0, (if pocket then 38 else 56) + D.candleH + 2),
-		Size = UDim2.fromOffset(70, 16), Text = "patience", TextSize = 15, TextColor3 = C.muted, ZIndex = 6, Visible = not pocket,
+		Size = UDim2.fromOffset(80, 18), Text = "patience", TextSize = 16, TextColor3 = C.muted, ZIndex = 6, Visible = not pocket,
 	})
 
 	-- personality stamp + price, quote (desktop only)
 	local stampRow, stampLabel, price, quote
 	if not pocket then
 		stampRow = Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 42), ZIndex = 3 }, { Ui.list(20, true), Ui.pad(4, 0) })
-		local stampBox = Ui.frame({ Parent = stampRow, LayoutOrder = 1, Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X, Rotation = -5, ZIndex = 3 }, {
+		local stampBox = Ui.frame({ Parent = stampRow, LayoutOrder = 1, Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 3 }, {
 			Ui.corner(4), Ui.stroke(3, C.stamp), Ui.pad(12, 0),
 		})
 		stampLabel = Ui.text({ Parent = stampBox, Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.print, TextSize = 18, TextColor3 = C.stamp, ZIndex = 3 })
 		price = Ui.text({ Parent = stampRow, LayoutOrder = 2, Size = UDim2.fromOffset(0, 40), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.till, TextSize = 26, TextColor3 = C.tealLo, ZIndex = 3 })
 		quote = Ui.text({
 			Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, -D.candleW - 34, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-			Text = "", TextSize = 19, TextColor3 = C.quote, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3,
+			Text = "", TextSize = 18, TextColor3 = C.quote, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3,
 		})
 	end
 
@@ -92,7 +91,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 	-- the lesson's stamp has a row of its own: across the heads it hid the haircut it is about
 	local stampH = if pocket then 20 else 34
 	local onHouse = Ui.frame({ Parent = chart, LayoutOrder = 3, Size = UDim2.new(1, 0, 0, stampH + 10), ZIndex = 3, Visible = false })
-	local onHouseBox = Ui.frame({ Parent = onHouse, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, stampH), AutomaticSize = Enum.AutomaticSize.X, Rotation = -3, ZIndex = 9 }, {
+	local onHouseBox = Ui.frame({ Parent = onHouse, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, stampH), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 9 }, {
 		Ui.corner(4), Ui.stroke(3, C.teal), Ui.pad(10, 0),
 	})
 	Ui.text({ Parent = onHouseBox, Size = UDim2.fromOffset(0, stampH), AutomaticSize = Enum.AutomaticSize.X, Text = "TAKE YOUR TIME", FontFace = F.print, TextSize = if pocket then 14 else 24, TextColor3 = C.teal, ZIndex = 9 })
@@ -125,14 +124,14 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		tap = Ui.new("TextButton", { Name = "Expand", Parent = holder, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 20 })
 	end
 
-	-- thirst note: a glass sticky slapped over the right edge
+	-- thirst note: a glass sticky hanging on the right edge, off the pictures
 	local thirst, thirstFace = Ui.note({
-		Name = "Thirst", Parent = holder, AnchorPoint = Vector2.new(0, 0.5), Position = if pocket then UDim2.new(1, -8, 0, 92) else UDim2.new(1, -46, 0, 250),
+		Name = "Thirst", Parent = holder, AnchorPoint = Vector2.new(0, 0.5), Position = if pocket then UDim2.new(1, -8, 0, 92) else UDim2.new(1, -30, 0, 250),
 		Size = if pocket then UDim2.fromOffset(120, 74) else UDim2.fromOffset(190, 108), color = C.glass, Rotation = 7, ZIndex = 12, tape = if pocket then 50 else 80,
 	})
 	thirst.Visible = false
 	Ui.text({ Parent = thirstFace, Position = UDim2.fromOffset(0, if pocket then 6 else 12), Size = UDim2.new(1, 0, 0, if pocket then 30 else 46), Text = "WATER!", FontFace = F.marker, TextSize = if pocket then 26 else 40, ZIndex = 14 })
-	Ui.text({ Parent = thirstFace, Position = UDim2.new(0, 0, 1, if pocket then -30 else -44), Size = UDim2.new(1, 0, 0, if pocket then 24 else 32), Text = "cooler behind you", TextSize = if pocket then 15 else 22, ZIndex = 14 })
+	Ui.text({ Parent = thirstFace, Position = UDim2.new(0, 0, 1, if pocket then -30 else -44), Size = UDim2.new(1, 0, 0, if pocket then 24 else 32), Text = "cooler behind you", TextSize = if pocket then 13 else 20, ZIndex = 14 })
 	local thirstScale = Ui.scaleOf(thirst)
 	local thirstOn = false
 
@@ -200,7 +199,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 			local labelText = if n == 4 then (if i == 1 then "GOAL" elseif i == 3 then "NOW" else "") else (if i == 1 then "GOAL" else "NOW")
 			if labelText ~= "" then
 				Ui.text({
-					Parent = panel, Position = UDim2.fromOffset(5, if pocket then 0 else 2), Size = UDim2.fromOffset(60, D.mark + 4), Text = labelText, FontFace = F.marker,
+					Parent = panel, Position = UDim2.fromOffset(5, if pocket then 0 else 2), Size = UDim2.fromOffset(60, D.mark + 4), Text = labelText, FontFace = F.print,
 					TextSize = D.mark, TextColor3 = if labelText == "GOAL" then C.tealLo else C.stamp, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9,
 				})
 			end
@@ -432,12 +431,12 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		lowSince = false
 	end
 
-	-- Drops from above, rotation -10 to -1.5, then the clip pops.
+	-- Drops from above, swinging straight, then the clip pops.
 	local function dropIn()
 		holder.Visible = true
 		holder.Position = REST - UDim2.fromOffset(0, 700)
 		holder.Rotation = -10
-		Ui.tw(holder, 0.5, { Position = REST, Rotation = BASE_ROT }, Ui.BACK)
+		Ui.tw(holder, 0.5, { Position = REST, Rotation = 0 }, Ui.BACK)
 		Ui.sfx("whoosh", 0.4, 1.3)
 		task.delay(0.58, function()
 			clipScale.Scale = 1.15
@@ -556,7 +555,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 					thirst.Visible = true
 					thirst.Rotation = 20
 					thirstScale.Scale = 1.6
-					Ui.tw(thirst, 0.22, { Rotation = 7 }, Ui.BACK)
+					Ui.tw(thirst, 0.22, { Rotation = 0 }, Ui.BACK)
 					Ui.tw(thirstScale, 0.22, { Scale = 1 }, Ui.BACK)
 					Ui.sfx("towel", 0.5, 1.4)
 				else
@@ -590,7 +589,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 				nextWobble = t + 3
 				wobbleUntil = t + 0.4
 			end
-			holder.Rotation = if t < wobbleUntil then BASE_ROT + 1.2 * math.sin(t * 4 * 2 * math.pi) else BASE_ROT
+			holder.Rotation = if t < wobbleUntil then 1.2 * math.sin(t * 4 * 2 * math.pi) else 0
 		end
 	end
 

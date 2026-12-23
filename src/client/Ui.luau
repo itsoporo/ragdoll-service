@@ -20,7 +20,8 @@ local C = Ui.C
 
 Ui.F = {
 	print = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.Bold),
-	pen = Font.fromEnum(Enum.Font.PatrickHand),
+	pen = Font.fromEnum(Enum.Font.PatrickHand), -- 24 px and up: below that its thin lines blur into the paper
+	body = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.SemiBold), -- everything smaller you have to read
 	marker = Font.fromEnum(Enum.Font.PermanentMarker),
 	till = Font.fromEnum(Enum.Font.SpecialElite),
 	rubber = Font.new("rbxasset://fonts/families/BuilderExtended.json", Enum.FontWeight.Bold),
@@ -83,12 +84,15 @@ function Ui.list(padding: number?, horizontal: boolean?, align: any?)
 	})
 end
 
--- TextLabel with the kit's defaults (transparent, ink, PEN).
+-- Smallest text size in design px: the HUD sets it so that no label lands under about 14 real pixels.
+Ui.floor = 14
+
+-- TextLabel with the kit's defaults (transparent, ink, BODY; PEN is asked for by name).
 function Ui.text(props, children: { Instance }?)
 	props.BackgroundTransparency = props.BackgroundTransparency or 1
-	props.FontFace = props.FontFace or Ui.F.pen
+	props.FontFace = props.FontFace or Ui.F.body
 	props.TextColor3 = props.TextColor3 or C.ink
-	props.TextSize = props.TextSize or 20
+	props.TextSize = math.max(props.TextSize or 18, Ui.floor)
 	props.BorderSizePixel = 0
 	return Ui.new("TextLabel", props, children)
 end
@@ -169,12 +173,14 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Paper card: a transparent holder with a hard offset shadow (no blur) and the stroked face on top.
+-- Text is only sharp on straight paper (a 1.5 degree tilt smears every letter over 4-5 times as many grey pixels), so
+-- Rotation tilts a blank sheet under the face, never the face itself.
 -- p: Parent, Size, Position, AnchorPoint, Rotation, Name, color, corner, stroke, shadow (px or Vector2), auto, ZIndex
 function Ui.card(p)
 	local auto = if p.auto then Enum.AutomaticSize.Y else Enum.AutomaticSize.None
 	local holder = Ui.frame({
 		Name = p.Name or "Card", Parent = p.Parent, Size = p.Size, Position = p.Position or UDim2.new(),
-		AnchorPoint = p.AnchorPoint or Vector2.zero, Rotation = p.Rotation or 0, AutomaticSize = auto, ZIndex = p.ZIndex or 1,
+		AnchorPoint = p.AnchorPoint or Vector2.zero, AutomaticSize = auto, ZIndex = p.ZIndex or 1,
 		Visible = p.Visible ~= false,
 	})
 	local r = p.corner or 4
@@ -185,6 +191,12 @@ function Ui.card(p)
 			Name = "Shadow", Parent = holder, Position = UDim2.fromOffset(shv.X, shv.Y), Size = UDim2.fromScale(1, 1),
 			BackgroundColor3 = C.ink, BackgroundTransparency = 0.65, ZIndex = 0,
 		}, { Ui.corner(r) })
+	end
+	if (p.Rotation or 0) ~= 0 then
+		Ui.frame({
+			Name = "Under", Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1),
+			Rotation = p.Rotation, BackgroundColor3 = (p.color or C.paper):Lerp(C.ink, 0.14), ZIndex = 1,
+		}, { Ui.corner(r), Ui.stroke(p.stroke or 3) })
 	end
 	local face = Ui.frame({
 		Name = "Face", Parent = holder, Size = if p.auto then UDim2.new(1, 0, 0, 0) else UDim2.fromScale(1, 1),
@@ -343,6 +355,7 @@ function Ui.key(p)
 		Name = "Label", Parent = face, Size = UDim2.fromScale(1, 1), Text = p.text or "", TextSize = p.textSize or 20,
 		FontFace = p.font or Ui.F.rubber, ZIndex = z + 3, TextWrapped = true,
 	})
+	label.Rotation = -(p.Rotation or 0) -- a fanned-out finger still has a straight label
 	if p.labelStroke then
 		Ui.outline(p.labelStroke).Parent = label
 	end
@@ -424,14 +437,24 @@ function Ui.key(p)
 	return k
 end
 
--- Keycap (input hint): paper, stroke 2, hard shadow 3, KEY 15.
+-- Keycap (input hint): paper, stroke 2, hard shadow 3, KEY 17.
 function Ui.keycap(parent: Instance, text: string, pos: UDim2?, w: number?, anchor: Vector2?, z: number?)
 	local holder, face = Ui.card({
-		Name = "Keycap", Parent = parent, Size = UDim2.fromOffset(w or math.max(34, 16 + #text * 10), 34), Position = pos,
+		Name = "Keycap", Parent = parent, Size = UDim2.fromOffset(w or math.max(34, 16 + #text * 11), 34), Position = pos,
 		AnchorPoint = anchor, corner = 6, stroke = 2, shadow = 3, ZIndex = z,
 	})
-	Ui.text({ Parent = face, Size = UDim2.fromScale(1, 1), Text = text, FontFace = Ui.F.key, TextSize = 15, ZIndex = 3 })
+	Ui.text({ Parent = face, Size = UDim2.fromScale(1, 1), Text = text, FontFace = Ui.F.key, TextSize = 17, ZIndex = 3 })
 	return holder
+end
+
+-- Ink plate: paper-coloured words over the 3D scene. (An outline round small text clogs its letters; a plate does not.)
+-- props: any TextLabel property; the label grows with its text.
+function Ui.plate(props)
+	props.BackgroundColor3, props.BackgroundTransparency = C.ink, 0.15
+	props.TextColor3 = props.TextColor3 or C.paper
+	props.AutomaticSize = Enum.AutomaticSize.X
+	props.Size = props.Size or UDim2.fromOffset(0, 32)
+	return Ui.text(props, { Ui.corner(8), Ui.pad(12, 0) })
 end
 
 ----------------------------------------------------------------------------------------------------

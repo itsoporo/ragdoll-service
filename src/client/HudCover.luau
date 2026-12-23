@@ -200,23 +200,26 @@ function Cover.new(H)
 		local K = if pocket then 240 / 640 else 1
 		local W, Hh = 640 * K, 960 * K
 		local REST = if pocket then UDim2.new(0.5, -30, 0.5, 0) else UDim2.new(0.5, 0, 0.5, 0)
-		local cover = Ui.frame({ Name = "Cover", Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = REST, Size = UDim2.fromOffset(W, Hh), Rotation = -2.5, ZIndex = 51 })
+		local cover = Ui.frame({ Name = "Cover", Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = REST, Size = UDim2.fromOffset(W, Hh), ZIndex = 51 })
 		Ui.frame({ Parent = cover, Position = UDim2.fromOffset(14 * K, 16 * K), Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.65, ZIndex = 51 })
+		Ui.frame({ Parent = cover, Size = UDim2.fromScale(1, 1), Rotation = -2, BackgroundColor3 = C.paper2, ZIndex = 51 }, { Ui.stroke(if pocket then 2 else 3) }) -- the pages behind: crooked, and blank (see Ui.card)
 		local face = Ui.frame({ Parent = cover, Size = UDim2.fromScale(1, 1), BackgroundColor3 = if scandal then C.sore else C.teal, ZIndex = 52 }, { Ui.stroke(4) })
 		Ui.frame({ Parent = face, Position = UDim2.fromOffset(40 * K, 200 * K), Size = UDim2.new(1, -80 * K, 1, -300 * K), BackgroundColor3 = if scandal then Color3.fromRGB(255, 133, 133) else Color3.fromRGB(44, 196, 180), ZIndex = 52 })
 		local function T(props, children: { Instance }?)
 			props.Parent = props.Parent or face
 			props.ZIndex = props.ZIndex or 60
 			if props.TextSize then
-				props.TextSize = math.max(if pocket then 9 else 13, math.floor(props.TextSize * K))
+				props.TextSize = math.floor(props.TextSize * K) -- Ui.floor keeps it readable
 			end
 			return Ui.text(props, children)
 		end
 		-- cover photo behind the text
 		local photoBox = Ui.frame({ Parent = face, Position = UDim2.fromOffset(0, 170 * K), Size = UDim2.new(1, 0, 1, -230 * K), ZIndex = 55 })
 		photo(photoBox, data.model, 55, nil, Vector3.new(0.96, 0.66, 0.6)) -- low in the frame, clear of the masthead
-		T({ Position = UDim2.fromOffset(0, 18 * K), Size = UDim2.new(1, 0, 0, 20 * K), Text = string.format("THE SALON EVERYONE'S TALKING ABOUT · No. %d", data.served or 0), FontFace = F.till, TextSize = 15, TextColor3 = C.ink })
-		T({ Position = UDim2.fromOffset(0, 36 * K), Size = UDim2.new(1, 0, 0, 150 * K), Text = "GLOSSIP", FontFace = F.mast, TextSize = 150, TextColor3 = C.paper, ZIndex = 54 }, { Ui.outline(3) })
+		T({ Position = UDim2.fromOffset(0, 18 * K), Size = UDim2.new(1, 0, 0, 20 * K), Text = string.format(if pocket then "No. %d" else "THE SALON EVERYONE'S TALKING ABOUT · No. %d", data.served or 0), FontFace = F.till, TextSize = 17, TextColor3 = C.ink })
+		-- TextSize stops at 100: the rest of the masthead's size is a UIScale (drawn at full resolution all the same)
+		local mast = T({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 36 * K), Size = UDim2.new(1 / 1.6, 0, 0, 100 * K), Text = "GLOSSIP", FontFace = F.mast, TextSize = 98, TextColor3 = C.paper, ZIndex = 54 }, { Ui.outline(2) })
+		Ui.scaleOf(mast).Scale = 1.6
 		-- headline
 		local headText = if result.headline then result.headline elseif scandal then "SALON\nDISASTER" elseif style then first .. "'S\nSHOCK\n" .. string.upper(style) else first .. "'S\nGLOW-UP"
 		local headline = T({
@@ -225,7 +228,7 @@ function Cover.new(H)
 		})
 		Ui.outline(math.max(1.5, 3 * K)).Parent = headline
 		-- pull-quote: across the cape, never the face; a long one takes two lines, clear of the TIP slip
-		local quoteBox = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset(34 * K, 886 * K), Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.XY, Rotation = -3, BackgroundColor3 = C.paper, ZIndex = 61 }, {
+		local quoteBox = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset(34 * K, 886 * K), Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.XY, BackgroundColor3 = C.paper, ZIndex = 61 }, {
 			Ui.stroke(math.max(2, 3 * K)), Ui.pad(math.floor(12 * K), 0),
 		})
 		local lines = if result.headline and result.line then { result.line } else Orders.LINES[stars] or Orders.LINES[3]
@@ -234,23 +237,19 @@ function Cover.new(H)
 		-- cover lines (desktop only; phone puts them on the receipt)
 		local coverLines = {}
 		if not pocket then
-			local y = 430
+			local y = 420
 			local steps = table.clone(result.steps or {})
 			if result.wait then
 				table.insert(steps, { label = "Speed", score = result.wait })
 			end
 			for _, s in steps do
-				local holder = Ui.frame({ Parent = face, Position = UDim2.fromOffset(440, y), Size = UDim2.fromOffset(180, 66), ZIndex = 62 })
-				local l1 = T({ Parent = holder, Size = UDim2.new(1, 0, 0, 28), Text = string.upper(s.label), FontFace = F.print, TextSize = 22, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Right, TextTransparency = 1, ZIndex = 62 })
-				local st1 = Ui.outline(2)
-				st1.Transparency = 1
-				st1.Parent = l1
-				local l2 = T({ Parent = holder, Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 0, 36), Text = s.score .. "%", FontFace = F.marker, TextSize = 30, TextColor3 = Ui.band(s.score), TextXAlignment = Enum.TextXAlignment.Right, TextTransparency = 1, ZIndex = 62 })
-				local st2 = Ui.outline(2)
-				st2.Transparency = 1
-				st2.Parent = l2
-				table.insert(coverLines, { holder = holder, labels = { l1, l2 }, strokes = { st1, st2 } })
-				y += 64
+				-- a paper strip with the score on its band colour, sliding out from the right edge
+				local holder = Ui.frame({ Parent = face, Position = UDim2.fromOffset(412, y), Size = UDim2.fromOffset(212, 38), BackgroundColor3 = C.paper, Visible = false, ZIndex = 62 }, { Ui.stroke(3) })
+				T({ Parent = holder, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -78, 1, 0), Text = string.upper(s.label), FontFace = F.print, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 63 })
+				local box = Ui.frame({ Parent = holder, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 62, 1, 0), BackgroundColor3 = Ui.band(s.score), ZIndex = 63 })
+				T({ Parent = box, Size = UDim2.fromScale(1, 1), Text = s.score .. "%", FontFace = F.key, TextSize = 21, ZIndex = 64 })
+				table.insert(coverLines, holder)
+				y += 46
 				if y > 820 then
 					break
 				end
@@ -258,31 +257,31 @@ function Cover.new(H)
 		end
 		-- star sticker
 		local bad = (result.total or 0) < 40
-		local sticker = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(470 * K, 290 * K), Size = UDim2.fromOffset(170 * K, 170 * K), Rotation = 8, ZIndex = 63, Visible = false })
+		local sticker = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(470 * K, 290 * K), Size = UDim2.fromOffset(170 * K, 170 * K), ZIndex = 63, Visible = false })
 		Ui.burst(sticker, math.floor(170 * K), if bad then C.steel else C.note, UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), 63)
 		local starRow = T({ Parent = sticker, Position = UDim2.fromScale(0, 0.22), Size = UDim2.new(1, 0, 0, 24 * K), Text = "", FontFace = F.key, TextSize = 22, RichText = true, ZIndex = 68 })
 		local total = T({ Parent = sticker, Position = UDim2.fromScale(0, 0.36), Size = UDim2.new(1, 0, 0, 50 * K), Text = "0%", FontFace = F.print, TextSize = 44, ZIndex = 68 })
-		T({ Parent = sticker, Position = UDim2.fromScale(0, 0.64), Size = UDim2.new(1, 0, 0, 16 * K), Text = "TOTAL", FontFace = F.till, TextSize = 13, ZIndex = 68 })
+		T({ Parent = sticker, Position = UDim2.fromScale(0, 0.64), Size = UDim2.new(1, 0, 0, 16 * K), Text = "TOTAL", FontFace = F.print, TextSize = 16, ZIndex = 68 })
 		local stickerScale = Ui.scaleOf(sticker)
 		-- before polaroid
-		local pol = Ui.frame({ Parent = face, Position = UDim2.fromOffset(40 * K, 640 * K), Size = UDim2.fromOffset(150 * K, 180 * K), Rotation = -7, BackgroundColor3 = C.white, ZIndex = 64 }, { Ui.stroke(math.max(2, 3 * K)) })
+		local pol = Ui.frame({ Parent = face, Position = UDim2.fromOffset(40 * K, 640 * K), Size = UDim2.fromOffset(150 * K, 180 * K), BackgroundColor3 = C.white, ZIndex = 64 }, { Ui.stroke(math.max(2, 3 * K)) })
 		local polPhoto = Ui.frame({ Parent = pol, Position = UDim2.fromOffset(10 * K, 10 * K), Size = UDim2.new(1, -20 * K, 1, -50 * K), BackgroundColor3 = Color3.fromRGB(122, 136, 178), ZIndex = 64 }, { Ui.stroke(math.max(1, 2 * K)) })
 		local before = data.before or {}
 		photo(polPhoto, before.model, 65, true)
 		T({ Parent = pol, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -6 * K), Size = UDim2.new(1, 0, 0, 30 * K), Text = "before", FontFace = F.pen, TextSize = 26, ZIndex = 66 })
 		-- tip flag
 		local tip = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -2 * K, 1, -18 * K), Size = UDim2.fromOffset(150 * K, 0), BackgroundColor3 = C.paper, ZIndex = 66, ClipsDescendants = false }, { Ui.stroke(math.max(2, 3 * K)) })
-		T({ Parent = tip, Position = UDim2.fromOffset(0, 6 * K), Size = UDim2.new(1, 0, 0, 18 * K), Text = "TIP", FontFace = F.till, TextSize = 16, ZIndex = 67 })
-		T({ Parent = tip, Position = UDim2.fromOffset(0, 24 * K), Size = UDim2.new(1, 0, 0, 50 * K), Text = Ui.money(result.tip or 0), FontFace = F.till, TextSize = 40, ZIndex = 67 })
+		T({ Parent = tip, Position = UDim2.fromOffset(0, 5 * K), Size = UDim2.new(1, 0, 0, 18 * K), Text = "TIP", FontFace = F.print, TextSize = 17, ZIndex = 67 })
+		T({ Parent = tip, Position = UDim2.fromOffset(0, 32 * K), Size = UDim2.new(1, 0, 0, 48 * K), Text = Ui.money(result.tip or 0), FontFace = F.till, TextSize = 38, ZIndex = 67 })
 		tip.Visible = false
 		-- footer
 		T({
-			AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 200 * K, 1, -20 * K), Size = UDim2.fromOffset(300 * K, 26 * K), Rotation = -3,
+			AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 200 * K, 1, -20 * K), Size = UDim2.fromOffset(300 * K, 26 * K), Visible = not pocket,
 			Text = if (data.slaps or 0) > 0
 				then string.format(if scandal then "%d SLAP%s. WE ASKED WHY." else "STYLIST TELLS ALL: %d SLAP%s", data.slaps, if data.slaps == 1 then "" else "S")
 				elseif scandal then "STYLIST: \u{201C}IT'S A LOOK.\u{201D}" else "NOBODY WAS SLAPPED. ALLEGEDLY.",
-			FontFace = F.print, TextSize = 20, TextColor3 = C.paper, ZIndex = 62,
-		}, { Ui.outline(2) })
+			FontFace = F.print, TextSize = 20, ZIndex = 62,
+		})
 
 		-- till receipt on the left
 		local rw = if pocket then 196 else 284
@@ -292,7 +291,7 @@ function Cover.new(H)
 		local function rline(text, font, size, color, order2, h)
 			return Ui.text({ Parent = rbody, LayoutOrder = order2, Size = UDim2.new(1, 0, 0, h or size + 6), Text = text, FontFace = font, TextSize = size, TextColor3 = color or C.ink, TextXAlignment = Enum.TextXAlignment.Left, RichText = true, ZIndex = 54 })
 		end
-		rline("TILL", F.print, 15, C.muted, 1)
+		rline("TILL", F.print, 17, C.muted, 1)
 		-- what the work paid (quality-scaled), not the menu price: a botched $63 job read as $63 earned (playtest r1)
 		local paid = math.max(0, (result.cash or 0) - (result.tip or 0))
 		if pocket then
@@ -303,7 +302,7 @@ function Cover.new(H)
 			end
 			for _, s in steps do
 				local hex = Ui.band(s.score):ToHex()
-				rline(string.format('%s <font face="PermanentMarker" color="#%s">%d%%</font>', s.label, hex, s.score), F.pen, 18, nil, n)
+				rline(string.format('%s <font face="PermanentMarker" color="#%s">%d%%</font>', s.label, hex, s.score), F.body, 15, nil, n)
 				n += 1
 			end
 			Ui.frame({ Parent = rbody, LayoutOrder = 50, Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.6, ZIndex = 54 })
@@ -367,7 +366,7 @@ function Cover.new(H)
 			cover.Position = REST - UDim2.fromScale(0, 1.3)
 			cover.Rotation = -12
 			pause(0.15)
-			go(cover, 0.55, { Position = REST, Rotation = -2.5 }, Ui.BACK)
+			go(cover, 0.55, { Position = REST, Rotation = 0 }, Ui.BACK)
 			Ui.sfx("drop", 0.7)
 			pause(0.55)
 			-- headline then quote type on
@@ -382,13 +381,10 @@ function Cover.new(H)
 			pause(0.3)
 			-- cover lines one by one
 			for _, cl in coverLines do
-				local pos = cl.holder.Position
-				cl.holder.Position = pos + UDim2.fromOffset(12, 0)
-				go(cl.holder, 0.15, { Position = pos })
-				for i, l in cl.labels do
-					go(l, 0.15, { TextTransparency = 0 })
-					go(cl.strokes[i], 0.15, { Transparency = 0 })
-				end
+				local pos = cl.Position
+				cl.Position = pos + UDim2.fromOffset(16, 0)
+				cl.Visible = true
+				go(cl, 0.15, { Position = pos })
 				if not skip then
 					Ui.sfx("pick", 0.3)
 				end
