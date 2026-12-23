@@ -466,7 +466,8 @@ do
 		clock = stop
 	end
 	local cloud, down, opens = {}, false, 0
-	local function newServer()
+	local function newServer(net) -- net.down = only this server cannot reach the store
+		net = net or {}
 		local guid = 0
 		local services = {
 			DataStoreService = {
@@ -476,7 +477,7 @@ do
 					return {
 						UpdateAsync = function(_, key, transform)
 							coroutine.yield(0.2)
-							assert(not down, "outage")
+							assert(not down and not net.down, "outage")
 							local new = transform(if cloud[key] then table.clone(cloud[key]) else nil)
 							cloud[key] = if new then table.clone(new) else cloud[key]
 							return new
@@ -550,6 +551,66 @@ do
 		local _, again = join(newServer()) -- a franchise saved before neighbourhoods: keeps its unlocks, gains the kit
 		run(5)
 		assert(again.profile and again.profile.unlocked.wash and again.profile.unlocked.teeth, "old franchise save gets its kit")
+	end)
+	check("server/Save: rejoining another server after a long outage waits for the old one's save", function()
+		for _, stays in { false, true } do -- the old server knows the player left (last save), or has not noticed (60 s rounds)
+			cloud, down = {}, false
+			local A, B = newServer(), newServer()
+			local p, got = join(A)
+			run(1)
+			local playing = true
+			spawn(function()
+				while playing do
+					coroutine.yield(60)
+					if playing then
+						spawn(A.save, p, got.profile)
+					end
+				end
+			end)
+			run(30)
+			down = true
+			got.profile.cash = 500
+			if not stays then
+				playing, p.Parent = false, nil
+				spawn(A.save, p, got.profile, true)
+			end
+			run(400)
+			local _, again = join(B)
+			run(100)
+			assert(not again.profile, "the store is still down")
+			down = false
+			run(70)
+			assert(cloud.u_7.cash == 500, "the old server's save got in first")
+			if stays then
+				playing = false
+				spawn(A.save, p, got.profile, true)
+			end
+			run(10)
+			assert(again.profile and again.profile.cash == 500, "and the new server has it")
+		end
+	end)
+	check("server/Save: a server cut off alone loses to the newer session, once, and never undoes it", function()
+		cloud, down = {}, false
+		local net = {}
+		local A, B = newServer(net), newServer()
+		local p, got = join(A)
+		run(1)
+		got.profile.cash = 100
+		spawn(A.save, p, got.profile)
+		run(1)
+		net.down, got.profile.cash, p.Parent = true, 500, nil
+		spawn(A.save, p, got.profile, true)
+		local q, again = join(B)
+		run(170)
+		assert(not again.profile, "the lease still holds")
+		run(20)
+		assert(again.profile and again.profile.cash == 100, "last good write, no longer wait than the lease")
+		again.profile.cash = 130
+		spawn(B.save, q, again.profile)
+		run(1)
+		net.down = false
+		run(30)
+		assert(cloud.u_7.cash == 130, "the late save is refused")
 	end)
 end
 

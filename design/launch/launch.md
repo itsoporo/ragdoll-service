@@ -99,8 +99,8 @@ From Roblox's docs as they stand on 2026-12-23. The rules changed this year, so 
 
 ## Save test, before the game is public
 
-One profile may be open on one server at a time. A server saves and renews its claim every 60 s; a claim nobody renews for 180 s can be taken
-over. All of this has only run as plain code against a fake data store, never against Roblox's. Private servers cannot be used for the test:
+One profile may be open on one server at a time. A server saves and renews its claim every 60 s. Another server takes a claim over only when it
+is 180 s old **and** the new server has watched it for 75 s without a renewal, with the data store answering. All of this has only run as plain code against a fake data store, never against Roblox's. Private servers cannot be used for the test:
 Roblox only allows them once a game is public.
 
 **Setup**
@@ -127,9 +127,14 @@ has a `[Save]` line for every load or save that failed.
 
 **What can still be lost**
 - **A server crash** loses whatever changed since that server's last write: up to about 60 s of play, more if saves were failing. The player then
-  waits up to 3 minutes for the dead server's claim to run out. A real crash cannot be triggered by hand.
-- **A data store outage** loses nothing while the server lives: the last save is tried again every 5 s, also after the player left. If Roblox shuts the server
-  down during the outage there are about 25 s left; if saving still fails then, changes since the last good write are gone.
+  waits for the dead server's claim: up to 3 minutes right after the crash, about 75 s any time later. A real crash cannot be triggered by hand.
+- **A data store outage for everyone** loses nothing while the old server lives: its last save is tried again every 5 s, also after the player left. A
+  player who rejoins on another server gets no salon until the store is back, and that server then gives the old one 75 s to save first.
+  If Roblox shuts the old server down during the outage there are about 25 s left; if saving still fails then, changes since the last good write are gone.
+- **An outage that only the old server has** (it cannot save, the new server can): a player who leaves it and rejoins elsewhere gets the last good
+  write once that is 3 minutes old. Everything they did on the old server after that write (cash, purchases, stars, regulars) is gone for good, because
+  the old server's late save is then refused. Both versions cannot be kept: the newer session wins, so nothing done since the rejoin is undone.
+  Staying on the old server, or rejoining only after its save got through, loses nothing.
 
 Sources, read 2026-12-23: create.roblox.com/docs, pages production/publishing/publish-games-and-places, kids-and-select, thumbnails and
 experience-icons, production/monetization/private-servers, cloud-services/data-stores/data-stores-manager, projects/assets/privacy, audio/assets,

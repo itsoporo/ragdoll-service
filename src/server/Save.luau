@@ -106,12 +106,13 @@ function Save.load(player: Player, tell: (string) -> ())
 		canSave[player] = id
 		return sanitize(memory[uid]), false
 	end
+	local watch = {} -- the other session's lock as we last saw it (Lock.claim)
 	while player.Parent and not closing do
 		local held = false
 		loading += 1
 		local ok, data = retry(function()
 			return getStore():UpdateAsync("u_" .. uid, function(old)
-				local mine = Lock.claim(old, id, os.time())
+				local mine = Lock.claim(old, id, os.time(), watch)
 				held = mine == nil
 				return mine, { uid }
 			end)
@@ -126,6 +127,7 @@ function Save.load(player: Player, tell: (string) -> ())
 			Save.save(player, profile, true) -- left meanwhile: unchanged, gives the lock back
 			return nil
 		elseif not ok then
+			table.clear(watch) -- the other server probably cannot save either: its time to do so starts when the store answers
 			warn("[Save] load failed for", uid, data)
 			if RunService:IsStudio() then -- API access is off: a test session on defaults, never saved
 				return Save.default(), false

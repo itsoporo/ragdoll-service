@@ -308,7 +308,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Op sequence**: Shift numbers every relayed op (`Op` 4th argument) and a chair snapshot carries `seq`; a joining client replays only newer ops.
 - **Save**: `Shared.SaveLock` (pure, selfTest) is the UpdateAsync transform: one session owns a profile, a late save from a session
   that lost it is refused. The lock is a lease (`lock`, `lockAt`): each profile is saved every `RENEW` 60 s, changed or not, and only a lease
-  older than `LEASE` 180 s is taken over. `Save.load(player, tell)` keeps trying (toast each time) and returns nil if the player leaves; only
+  older than `LEASE` 180 s, watched for `WATCH` 75 s without a renewal while the store answers (an outage ages leases of live servers too), is taken over. `Save.load(player, tell)` keeps trying (toast each time) and returns nil if the player leaves; only
   Studio without API access plays on defaults. Leaving and shutdown take the profile out of `profiles` before the last save, so nothing
   can change it. The last save retries for as long as the server lives (a shutdown gives it 25 s) and a rejoin on that server waits for it; a store
   that would not open is opened again on every use. `selftest.luau` runs Save against a fake store. Not tried against live DataStores.
