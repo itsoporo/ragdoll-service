@@ -269,11 +269,17 @@ local function walkOut(chair: number, c)
 	leave(chair, c, 2.5)
 end
 
-local function spawnCustomer(i: number)
-	local first = false -- a brand-new player gets the scripted tutorial customer (chair 1, where everyone starts)
-	for p in if i == 1 then present else {} do
-		first = first or (profiles[p].served or 0) == 0
+local function anyWantsTutorial(): boolean
+	for p in present do
+		if Orders.wantsTutorial(profiles[p]) then
+			return true
+		end
 	end
+	return false
+end
+
+local function spawnCustomer(i: number)
+	local first = i == 1 and anyWantsTutorial() -- a brand-new player gets the scripted tutorial customer (chair 1, where everyone starts)
 	local order = Orders.generate(rng, union(), first)
 	for p in if first then {} else present do
 		local queue = profiles[p].fresh
@@ -453,19 +459,25 @@ local function finish(player: Player, chair)
 	if now() < c.arriveAt then
 		return nil, "They just walked in!"
 	end
-	if not Orders.mayFinish(c.work, player, present) then
+	local overdue = c.order.tutorial and now() - c.arriveAt >= TUTORIAL_MAX
+	if not Orders.mayFinish(c.work, player, present, overdue) then
 		return nil, "Help " .. c.order.name .. " first: only their stylists ring this bell."
 	end
 	local result = Orders.score(c.state, c.order, c.drained)
-	if c.order.tutorial and result.accuracy < TUTORIAL_DONE and now() - c.arriveAt < TUTORIAL_MAX then -- the first customer always leaves with a real haircut
+	if c.order.tutorial and result.accuracy < TUTORIAL_DONE and not overdue then -- the first customer always leaves with a real haircut
 		return nil, string.format("Not done yet: %d%%. Buzz the red patches!", result.accuracy)
 	end
 	c.done = true
+	for p in if overdue then present else {} do -- somebody is away from the keyboard: do not seat Tilly again for them
+		if Orders.wantsTutorial(profiles[p]) then
+			profiles[p].noTutorial = true
+		end
+	end
 	local least = 0
 	for _, s in c.order.services do
 		least += if s.kind == "haircut" then MIN_CUT_SECS else MIN_SERVICE_SECS
 	end
-	if not c.order.tutorial and now() - (c.workAt or now()) < least then
+	if not c.workAt or (not c.order.tutorial and now() - c.workAt < least) then
 		-- untouched, or inhumanly fast (ops replayed by a script): served, but no pay, tip or stars to farm
 		result.cash, result.tip, result.stars = 0, 0, 1
 		result.unpaid = if c.workAt then "Too rushed: no pay" else "Nothing done: no pay"
@@ -508,6 +520,20 @@ local function finish(player: Player, chair)
 	say(chair, result.line)
 	leave(chair, c, REVEAL_TIME)
 	return result
+end
+
+-- "Skip" on the tutorial note: no more Tilly for this player, and she leaves unless another newcomer is still learning on her.
+local function skipTutorial(player: Player)
+	if not present[player] then
+		return false, "Still loading"
+	end
+	profiles[player].noTutorial = true
+	local c = chairs[1]
+	if c and c.order.tutorial and not c.done and not anyWantsTutorial() then
+		c.done = true
+		leave(1, c, 0)
+	end
+	return true, "Lesson skipped. Real customers are on their way!"
 end
 
 local function buyDecor(player: Player, prof, d)
@@ -616,6 +642,8 @@ local function onRequest(player: Player, kind, arg)
 		return true
 	elseif kind == "franchise" then
 		return franchise(player)
+	elseif kind == "skipTutorial" then
+		return skipTutorial(player)
 	end
 	return nil, "Unknown request"
 end

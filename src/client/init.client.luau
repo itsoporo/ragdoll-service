@@ -438,8 +438,8 @@ HUD.on("modal", function(on)
 		metaUI.setHidden(on)
 	end
 end)
--- end-of-shift card's NEXT SHIFT, and the catalogue's franchise licence
-for _, kind in { "nextShift", "franchise" } do
+-- end-of-shift card's NEXT SHIFT, the catalogue's franchise licence, SKIP on the tutorial note
+for _, kind in { "nextShift", "franchise", "skipTutorial" } do
 	HUD.on(kind, function()
 		task.spawn(function()
 			local ok, success, message = pcall(net.Request.InvokeServer, net.Request, kind)
@@ -447,6 +447,9 @@ for _, kind in { "nextShift", "franchise" } do
 				HUD.toast("Couldn't reach the salon. Try again!")
 			elseif message then
 				HUD.toast(tostring(message))
+			end
+			if ok and success and kind == "skipTutorial" then
+				HUD.endTutorial()
 			end
 			if ok and success and kind == "franchise" then
 				Sfx.play("register", nil, 0.9)

@@ -244,14 +244,20 @@ end
 
 -- Who may ring the bell. `work` = [stylist] = amount done, `here` = [stylist] = true while in the salon.
 -- Alone: always. In co-op: only with a quarter of the work that the stylists still here put into this customer.
-function Orders.mayFinish(work, who, here): boolean
+-- overdue = the tutorial customer has sat there too long: they never walk out, so then anybody may.
+function Orders.mayFinish(work, who, here, overdue: boolean?): boolean
 	local total, others = 0, false
 	for p in here do
 		total += work[p] or 0
 		others = others or p ~= who
 	end
 	local mine = work[who] or 0
-	return not others or (mine > 0 and mine >= total * 0.25)
+	return overdue == true or not others or (mine > 0 and mine >= total * 0.25)
+end
+
+-- Tilly Tutorial comes until a player has served someone or skipped her (profile.noTutorial, saved).
+function Orders.wantsTutorial(profile): boolean
+	return (profile.served or 0) == 0 and not profile.noTutorial
 end
 
 -- The visit after a purchase: a short order built around what was just bought (order.guide starts the HUD's how-to).
@@ -641,6 +647,8 @@ function Orders.selfTest()
 	assert(Orders.score(ts, tilly, 0).accuracy == 100, "guard 1 on the tutorial buzz must stay finishable")
 	assert(State.workIn(ts, { t = "cut", len = 0, cells = cells }) == 0, "nothing left to cut")
 	assert(Orders.mayFinish({}, "a", { a = true }), "alone you may always ring")
+	assert(not Orders.mayFinish({}, "a", { a = true, b = true }) and Orders.mayFinish({}, "a", { a = true, b = true }, true), "an untouched tutorial customer can be sent off once overdue")
+	assert(Orders.wantsTutorial({ served = 0 }) and not Orders.wantsTutorial({ served = 1 }) and not Orders.wantsTutorial({ served = 0, noTutorial = true }), "tutorial until served or skipped")
 	assert(not Orders.mayFinish({ a = 100 }, "b", { a = true, b = true }) and not Orders.mayFinish({ a = 100, b = 5 }, "b", { a = true, b = true }), "a drive-by never cashes in a partner's customer")
 	assert(Orders.mayFinish({ a = 100, b = 40 }, "b", { a = true, b = true }) and Orders.mayFinish({ a = 100, b = 5 }, "b", { b = true, c = true }), "real help may ring, and so may whoever stayed")
 	-- A fresh purchase is on the next order, whatever was rolled.

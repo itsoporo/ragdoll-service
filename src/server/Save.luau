@@ -38,6 +38,7 @@ local function sanitize(data)
 	p.cash = if type(data.cash) == "number" then math.max(0, math.floor(data.cash)) else 0
 	p.stars = if type(data.stars) == "number" then data.stars else 0
 	p.served = if type(data.served) == "number" then data.served else 0
+	p.noTutorial = if data.noTutorial == true then true else nil -- skipped Tilly
 	p.franchise = if type(data.franchise) == "number" then math.clamp(math.floor(data.franchise), 0, 99) else 0
 	p.meta = if type(data.meta) == "table" then data.meta else nil -- regulars, book, goals, cosmetics; Meta.luau sanitizes it
 	if type(data.grudges) == "table" then -- slapped customers who come back in a helmet (Reactions.luau)
