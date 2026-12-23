@@ -40,6 +40,7 @@ src/server/init.server.luau World.luau Shift.luau Save.luau      [server]
 src/client/CustomerView.luau Hair.luau Skin.luau Lumps.luau SoftBody.luau   [customer]
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
 audio/*.mp3, audio/manifest.json                                 [audio]
+src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..10
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 ```
 Rojo: `src/shared` = `ReplicatedStorage.Shared`, `src/server/init.server.luau` = `ServerScriptService.Server`
@@ -290,7 +291,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   `decoded.solid` (Variety) = flat eye colours at their own texels.
 - **Hair**: see round 6. `hair:depth(cell)`, `view:hairDepth(vertex)`. Colours are per vertex: short hair blends to skin, the cut
   guide tints red/blue. No moustache on lipstick orders.
-- **Torso** is a barber's cape (Variety.morph); shirt patterns are gone, `shirt.color2` is the hem.
+- **Torso** is a short teal barber's cape (Variety.morph) over the body's shoulders; its triangles are drawn only for a haircut or
+  when the body did not fit in memory. Shirt patterns are gone and `shirt.color2` is unused.
 - **Memory**: `MeshBuilder.compact(em)` (fixed-size copy, same ids) after every build, `MeshBuilder.freeze(content)` (immutable, no
   editable budget) for accessories and cover photos. Create any new editable through these or phones lose the third customer.
 - **Light**: engine quality drops remove tone mapping and shadows, so lamps over range 12 are x0.4 (Kit.light), exposure 0, specular <= 0.35.
@@ -355,3 +357,16 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Beards** (full, goatee, chinstrap) are one skinned, frozen mesh made from the head's own triangles, so they follow the jaw. Moustaches stay rigid.
 - **Phone slip**: tapped open it is 290 wide with the four heads in one row, so six services end above the turn keys.
 - **Results cover**: `CustomerView:tidy()` rinses and peels the client's own copy just before the photo; the server has already scored.
+
+## Body (client, 2026-12-23)
+Everything below the neck: `CustomerBody`, one part per customer beside `CustomerN` and `Face`. Same data space and same Chest joint
+as the head. `BodyData` (3400 triangles, 19 bones) comes from `tools/blender/build_body.py`, joints and poses from `rig.json`
+`assets.body` / `poses.body`, sheets from `design/gen_body.py`.
+- `Body.new(look, seed)` -> body | nil; `body:update(dt, seatCF, chestDelta, expr, cup?)`; `body:hit(seatFrameVelocity)`. CustomerView
+  calls all three (`_moveBody`, `_impulse`). `view.cupAt` (world) is where the right hand goes while `expr` is "drink".
+- One mesh per build (`BodyPose.BUILDS`: slim, regular, broad, round = scaled positions), frozen and cloned for every chair. Colours: a
+  32x4 palette image per customer, also frozen (`BodyPose.outfit`, column = tag index: skin shirt trim pants shoe sole).
+- `BodyPose` is pure: face expression -> pose (`EXPR`), two-bone arm IK with 15% stretch, springs for wrists, hands, belly and shins.
+  Its selfTest runs every build through the real bone chain. To add a pose: rig.json `poses.body`, then `POSES` and `EXPR`.
+- The body takes no rays; tools still hit the head's own query mesh (which keeps the old bust).
+- Known limit: the cape is rigid on the chest, so a raised arm's sleeve cuff shows through it.

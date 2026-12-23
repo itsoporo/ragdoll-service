@@ -11,6 +11,7 @@ local State = require(Shared:WaitForChild("CustomerState"))
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
+local Body = require(script.Parent:WaitForChild("Body"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
 local Hair = require(script.Parent:WaitForChild("Hair"))
@@ -171,8 +172,18 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	local query, idToIndex = MeshBuilder.query(decoded)
 	made.query = query
 	Quality.yieldSlice()
+	local body = Body.new(look, info.seed or 1)
+	made.body = body
+	Quality.yieldSlice()
+	local cape = body == nil -- the head mesh's old bust is the barber's cape: worn for a haircut, or when there is no body
+	for _, s in order.services do
+		cape = cape or s.kind == "haircut"
+	end
 	local softTris, restTris, tags = {}, {}, decoded.tags
 	for _, t in decoded.tris do
+		if not cape and tags[t[1]] == "torso" and tags[t[2]] == "torso" and tags[t[3]] == "torso" then
+			continue
+		end
 		local soft = SoftBody.TAGS[tags[t[1]]] and SoftBody.TAGS[tags[t[2]]] and SoftBody.TAGS[tags[t[3]]]
 		table.insert(if soft then softTris else restTris, t)
 	end
@@ -214,7 +225,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	end
 	local jelly = not spare and piece("Jelly", softTris, true) or nil -- nil on a full budget: the face just does not wobble
 	if skin then
-		Variety.paint(skin, decoded, state, look) -- shirt pattern, bald-patch skin, stubble
+		Variety.paint(skin, decoded, state, look) -- cape colour, bald-patch skin, stubble
 	end
 	local hair = Hair.new(decoded, state, look, rng, decoded.looks ~= nil and Accessories.wearsHat(decoded.looks, order, state))
 	made.hair = hair
@@ -235,10 +246,13 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	if hair then
 		hair.part.Parent = model
 	end
+	if body then
+		body.part.Parent = model
+	end
 
 	local self = setmetatable({
 		state = state, order = order, chair = chairIndex, decoded = decoded,
-		build = build, face = face, pieces = made.pieces, mesh = query, idToIndex = idToIndex, part = build.part, skin = skin, hair = hair, model = model,
+		build = build, face = face, pieces = made.pieces, mesh = query, idToIndex = idToIndex, part = build.part, skin = skin, hair = hair, body = body, model = model,
 		personality = order.personality or "chill",
 		seat = Config.CHAIRS[chairIndex] or CFrame.new(chairIndex * 20, 2.6, 0),
 		spin = state.spin or 0, spinV = 0, cf = CFrame.identity,
@@ -265,6 +279,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	self:_initBits()
 	self:_place()
 	self:_kinematics()
+	self:_moveBody(0) -- an unseen chair may never tick
 	self.lumps = Lumps.new(self, skin == nil, hair == nil)
 	self.extras = Accessories.new(self) -- hat, glasses, earrings, beard (nil if none)
 	model.Parent = Workspace
@@ -300,6 +315,9 @@ function CustomerView.new(chairIndex: number, info, spare: boolean?)
 		made.hair:destroy()
 	end
 	freePieces(made.pieces, made.query)
+	if made.body then
+		made.body.part:Destroy()
+	end
 	if made.model then
 		made.model:Destroy()
 	end
@@ -473,6 +491,14 @@ function CustomerView:_kinematics()
 	table.clear(self.inv)
 end
 
+-- The body hangs off the chest. cupAt (world, set by Tools) is where the hand goes while they drink.
+function CustomerView:_moveBody(dt: number)
+	if self.body then
+		local cup = self.cupAt and self.cf:PointToObjectSpace(self.cupAt)
+		self.body:update(dt, self.cf, self.bones[self.iChest].dl, self.expr, cup)
+	end
+end
+
 function CustomerView:_world(i: number): CFrame
 	return self.cf * self.bones[i].dl
 end
@@ -505,6 +531,9 @@ function CustomerView:_impulse(localPoint: Vector3, localVel: Vector3, scale: nu
 	end
 	for _, e in self.secondary do
 		e.vp -= localVel * 0.012 * e.gain * scale
+	end
+	if self.body then
+		self.body:hit(localVel * scale)
 	end
 end
 
@@ -893,6 +922,7 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	end
 	self:_place()
 	self:_kinematics()
+	self:_moveBody(math.min(dt, maxSteps * DT))
 	if self.soft then
 		self.soft:step(math.min(dt, maxSteps * DT), soft)
 	end
