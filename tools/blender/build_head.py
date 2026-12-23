@@ -173,7 +173,7 @@ def gauss(p, c, r):
     return np.exp(-(q * q).sum(1))
 
 
-def skin_weights(p, inside):
+def skin_weights(p):
     N = len(p)
     W = np.zeros((N, len(BONE_NAMES)))
     x, y, z = p[:, 0], p[:, 1], p[:, 2]
@@ -181,11 +181,19 @@ def skin_weights(p, inside):
     h_neck = smoothstep(1.32, 1.7, y)
     y_eff = y + 0.55 * np.clip(-(z + 0.25), 0, 0.6)
     H = smoothstep(1.88, 2.32, y_eff)
-    # jaw split: the lip line at the front, sloping down toward the hinge under the ears
-    ys = MOUTH_Y - 0.22 * smoothstep(-0.8, 0.15, z) - 0.04 * smoothstep(0.35, 0.8, ax)
-    w = 0.012 + 0.16 * smoothstep(0.3, 0.6, ax) + 0.1 * smoothstep(-0.75, -0.3, z)
-    w = np.where(inside, 0.03 + 0.08 * smoothstep(-0.7, -0.3, z), w)
-    J = smoothstep(w, -w, y - ys)
+    # jaw split: the smiling lip line at the front, sloping down toward the hinge under the ears
+    ys = MOUTH_Y + 0.25 * np.minimum(ax, 0.5) ** 2 * smoothstep(-0.3, -0.7, z)
+    ys -= 0.22 * smoothstep(-0.8, 0.15, z) + 0.04 * smoothstep(0.45, 0.9, ax)
+    d = y - ys
+    # The mouth opens as an oval: the lips part fully in the middle and meet, halfway between skull and jaw, at the corners.
+    # (Split straight across, the few triangles at each corner became the whole side of the open mouth: smeared panels.)
+    gap = np.clip(1 - (ax / 0.37) ** 2, 0, 1) ** 0.6       # 0.37: where the lips join in the mesh
+    reach = 0.17 + 0.12 * smoothstep(0.35, 0.8, ax)     # how far above and below the line the skin gives way
+    upper = 0.5 * (1 - gap) * smoothstep(reach, 0, d)
+    lower = 1 - 0.5 * (1 - gap) * smoothstep(-reach, 0, d)
+    w = 0.012 + 0.1 * smoothstep(-0.75, -0.3, z)        # by position only: the twins along the seam must move together
+    s = smoothstep(w, -w, d)
+    J = upper * (1 - s) + lower * s
     J *= smoothstep(0.2, -0.25, z)            # nothing behind the jaw hinge follows the jaw
     J *= 1 - 0.55 * smoothstep(-0.45, -0.15, z) * smoothstep(2.2, 1.95, y)   # throat blends to neck
     W[:, BI["Chest"]] = 1 - h_neck
@@ -340,8 +348,15 @@ def split_skin(V, T):
     Ti[m] = twin[T][m]
     T = Ti
     tag = classify(V2, N2, inside)
-    # UVs: outer skin by central projection, mouth wall by a frontal projection in its own island
-    uv = skin_uv_raw(V2)
+    # UVs: outer skin by central projection, mouth wall as a tunnel seen from the front (rim outside, throat in the middle)
+    # the lips' roll takes the texels between the lips, running to the line where they meet the deeper it goes (by plain
+    # projection it folded back over the lip and the cheek beside it: flecks of skin and stripes in an open mouth)
+    front = V2.copy()
+    line, zm = MOUTH_Y + 0.25 * V2[:, 0] ** 2, V2[:, 2] - 0.55 * V2[:, 0] ** 2
+    roll = (np.abs(V2[:, 0]) < 0.4) & (np.abs(V2[:, 1] - line) < 0.12) & (V2[:, 2] < -0.7)
+    front[roll, 1] = (line + (V2[:, 1] - line) * np.clip((-0.93 - zm) / 0.09, 0, 1))[roll]
+    front[roll, 2] = np.minimum(V2[roll, 2], 0.55 * V2[roll, 0] ** 2 - 1.04)
+    uv = skin_uv_raw(front)
     # back seam: faces straddling u=0/1 get twins on the low side
     skin_f = ~inside[T].any(1)
     us = uv[T, 0]
@@ -366,7 +381,11 @@ def split_skin(V, T):
     uv_out[~inside] = np.stack([u0 + (skin_uv[:, 0] - u_lo) / (u_hi - u_lo) * (u1 - u0),
                                 v0 + (skin_uv[:, 1] - v_lo) / (v_hi - v_lo) * (v1 - v0)], 1)
     mp = V2[inside]
-    uv_out[inside] = fit(np.stack([mp[:, 0], -(mp[:, 1] + 0.6 * (mp[:, 2] + 0.9))], 1), "mouth")
+    ax_ = mp[:, :2] - [0, 2.45]
+    rho = np.hypot(ax_[:, 0], ax_[:, 1])
+    depth = np.clip((mp[:, 2] + 0.95) / 0.95, 0, 1)
+    ring = 0.8 * (1 - depth) + 0.2 * np.minimum(rho / 0.36, 1)
+    uv_out[inside] = fit(ax_ * [1, -1] * (ring / np.maximum(rho, 1e-6))[:, None], "mouth")
     print("seam twins: mouth", len(both), "back", len(need))
     return V2, N2, T, tag, inside, uv_out
 
@@ -691,7 +710,7 @@ def main():
     # skin
     V, T = build_skin()
     V, Nn, T, tag, inside, uv = split_skin(V, T)
-    W = skin_weights(V, inside)
+    W = skin_weights(V)
     col = np.full(len(V), CI["skin"])
     col[tag == TI["lip"]] = CI["lips"]
     col[tag == TI["mouth"]] = CI["mouth"]

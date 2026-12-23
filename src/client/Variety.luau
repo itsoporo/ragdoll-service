@@ -274,6 +274,9 @@ function Variety.lip(p: Vector3, grow: number?): number
 	end
 	local g = grow or 0
 	local ym = p.Y - 0.25 * p.X * p.X - 2.47
+	if p.Z - 0.55 * p.X * p.X > -0.975 and abs(ym - 0.01) < 0.12 and abs(p.X) < 0.38 then
+		return 1 -- rolled in behind the lip line: all lip, right into the corners
+	end
 	local u = clamp(1 - (p.X / (0.375 + g)) ^ 2, 0, 1)
 	local d = if ym >= 0 then 0.078 * u ^ 0.8 + g - ym else 0.088 * u + g + ym
 	return smooth(-0.004, 0.006, if u > 0 then d else -1)
