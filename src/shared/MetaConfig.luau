@@ -20,7 +20,7 @@ end
 -- Regulars. {style} = their last haircut, {other} = another regular you have met.
 -- look colours are RGB triples (converted in M.look); scale stays inside Orders.generate's range. seed (optional) picks a
 -- fitting face from Shared.Looks (glasses, beard, hair) instead of whatever the id hashes to.
--- finale (optional): the last beat is a two-service event whose before/after cover is kept in the Book.
+-- finale (optional): the last beat is an event whose before/after cover is kept in the Book.
 M.REGULARS = {
 	{
 		id = "gertrude", name = "Granny Gertrude", personality = "chill", minServed = 2, style = "buzz", seed = 1605,
@@ -257,7 +257,7 @@ function M.reactionLine(reg, stars: number, slaps: number, rng, other)
 	return fill(text, nil, other)
 end
 
--- The big day: exactly two jobs, the boldest cut and one face job the salon can do. has = {[style or service kind] = true}.
+-- The big day: the boldest cut and one face job the salon can do (a salon without any gets the cut alone). has = {[style or service kind] = true}.
 function M.finaleOrder(reg, order, has)
 	local style = "buzz"
 	for _, s in reg.finale.styles do
@@ -266,11 +266,12 @@ function M.finaleOrder(reg, order, has)
 			break
 		end
 	end
-	local extra = if has.makeup
-		then { kind = "makeup", style = "lips", color = 1, label = "War Paint: Cherry" }
-		else { kind = if has.wash then "wash" else "massage" }
-	extra.label = extra.label or Orders.KIND_LABEL[extra.kind]
-	order.services = { { kind = "haircut", style = style, label = Orders.STYLES[style] }, extra }
+	order.services = { { kind = "haircut", style = style, label = Orders.STYLES[style] } }
+	if has.makeup then
+		table.insert(order.services, { kind = "makeup", style = "lips", color = 1, label = "War Paint: Cherry" })
+	elseif has.wash then -- the first unlock, so whoever owns any face job owns this one
+		table.insert(order.services, { kind = "wash", label = Orders.KIND_LABEL.wash })
+	end
 	order.price = 120 -- prize money: about two good customers
 	order.patience = math.max(order.patience or 0, 170)
 	order.finale = true
@@ -921,7 +922,7 @@ function M.selfTest()
 	M.recordVisit(bk, gert, { stars = 1, slaps = 0, day = 11 })
 	assert(M.nextBooking(bk, 11) == nil, "a bad visit books nothing")
 
-	-- the finale: two jobs whatever the salon owns, one try is enough if it goes well, a flop is run again, the cover is saved
+	-- the finale: only jobs the salon owns, one try is enough if it goes well, a flop is run again, the cover is saved
 	local fin = M.new()
 	M.recordVisit(fin, gert, { stars = 4, slaps = 0, kind = "intro" })
 	for _ = 1, #gert.beats - 1 do
@@ -929,10 +930,13 @@ function M.selfTest()
 		M.recordVisit(fin, gert, { stars = 4, slaps = 0, kind = "beat" })
 	end
 	assert(M.visitKind(gert, fin.regs.gertrude) == "finale", "race day")
-	for _, has in { {}, { wash = true, taper = true }, { wash = true, makeup = true, mohawk = true, taper = true } } do
+	for _, has in { { buzz = true }, { buzz = true, wash = true, taper = true }, { wash = true, makeup = true, mohawk = true, taper = true } } do
 		local o = { patience = 50, services = {} }
 		M.finaleOrder(gert, o, has)
-		assert(#o.services == 2 and o.finale and o.services[1].label and o.services[2].label and o.patience >= 170, "two jobs")
+		assert(#o.services == (if has.wash then 2 else 1) and o.finale and o.patience >= 170, "a cut and a face job if there is one")
+		for _, s in o.services do
+			assert(s.label and has[if s.kind == "haircut" then s.style else s.kind], "the finale orders something the salon cannot do")
+		end
 		assert(not has.mohawk or (o.services[1].style == "mohawk" and o.services[2].kind == "makeup"), "boldest first")
 	end
 	local shot = { before = "9999", after = "0909", style = "mohawk", lips = true, stars = 5 }

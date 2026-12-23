@@ -24,7 +24,7 @@ local C, F = Ui.C, Ui.F
 local HUD = {}
 HUD.settings = { steady = false, volume = 0.8, twoThumb = false }
 
-local callbacks = {} -- buy(id), settings(s), finish(), chair(i), nextShift(), franchise()
+local callbacks = {} -- buy(id), settings(s), finish(), chair(i), nextShift(), franchise(), skipTutorial()
 function HUD.on(name, fn)
 	callbacks[name] = fn
 end
@@ -279,6 +279,14 @@ local function noteFor(step)
 			Ui.keycap(face, k, UDim2.new(1, -20 - (#s.keys - i) * 42, 1, -20), 34, Vector2.new(1, 1), 24)
 		end
 	end
+	if TUTORIAL == FIRST then
+		-- sits on the note's top right corner, clear of the title and the tape
+		Ui.key({ Name = "Skip", Parent = holder, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 0, 0, 6), Size = if pocket then UDim2.fromOffset(64, 40) else UDim2.fromOffset(84, 40), text = "SKIP", textSize = if pocket then 14 else 18, font = F.key, ZIndex = 24, onClick = function()
+			if callbacks.skipTutorial then
+				callbacks.skipTutorial()
+			end
+		end })
+	end
 	n.holder = holder
 	local sc = Ui.scaleOf(holder)
 	sc.Scale = 0.8
@@ -344,6 +352,15 @@ local function startTutorial(steps: any?)
 	tutorial.active, tutorial.step, tutorial.shownAt, tutorial.pending = true, 1, os.clock(), false
 	noteFor(1)
 	applyDim()
+end
+
+-- Tilly is done (or skipped): the lessons do not follow the player onto real customers
+function HUD.endTutorial()
+	if tutorial.active then
+		tutorial.active, tutorial.step = false, #TUTORIAL + 1
+		noteFor(tutorial.step)
+		applyDim()
+	end
 end
 
 -- The cut is good enough to ring (Shift TUTORIAL_DONE): skip whatever lessons are left and point at the bell.
@@ -1056,6 +1073,12 @@ end
 
 local layoutKey = nil
 local function makeTitle()
+	-- "still loading your salon" has to be readable over the title: the HUD's own layer is off until PUNCH IN
+	local old, home = modal:FindFirstChild("Toasts"), L.toasts.Parent
+	if old then
+		old:Destroy() -- from before a layout change
+	end
+	L.toasts.Parent = modal
 	L.title = Title.new({
 		gui = modal, pocket = pocket,
 		profile = function()
@@ -1063,6 +1086,7 @@ local function makeTitle()
 		end,
 		onPunch = function()
 			L.title = nil
+			L.toasts.Parent = home
 			setModal(false)
 			if tutorial.pending and (cur.info == nil or cur.info.order.tutorial) then -- a partner's customer is no lesson
 				startTutorial()
@@ -1152,7 +1176,7 @@ function HUD.setProfile(p)
 	if L.title and L.title.refresh then
 		L.title.refresh()
 	end
-	if (profile.served or 0) == 0 and not tutorial.active and tutorial.step == 1 then
+	if Orders.wantsTutorial(profile) and not tutorial.active and tutorial.step == 1 then
 		if L.title then
 			tutorial.pending = true
 		else
@@ -1210,14 +1234,7 @@ end
 
 function HUD.showResult(result, order)
 	local view = cur.view
-	if tutorial.active then
-		-- Tilly is done (or skipped): the lessons do not follow the player onto real customers
-		tutorial.active, tutorial.step = false, #TUTORIAL + 1
-		noteFor(tutorial.step)
-		ring.Visible = false
-		hideArrow()
-		applyDim()
-	end
+	HUD.endTutorial()
 	local data: any = {
 		result = result, order = order or (cur.info and cur.info.order), served = profile.served or 0, cash = profile.cash or 0,
 		slaps = view and view.state and view.state.slaps or 0, before = cur.before,

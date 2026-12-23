@@ -292,7 +292,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   editable budget) for accessories and cover photos. Create any new editable through these or phones lose the third customer.
 - **Light**: engine quality drops remove tone mapping and shadows, so lamps over range 12 are x0.4 (Kit.light), exposure 0, specular <= 0.35.
   Check new lighting at `settings().Rendering.QualityLevel` 4 and 21.
-- **Orders**: `Orders.withFresh(order, rng, unlocked, unlockId)`; `profile.fresh` = last purchase, used by the next spawn; `order.guide`
+- **Orders**: `Orders.withFresh(order, rng, unlocked, unlockId)`; `profile.fresh` = purchases not served yet (saved; an entry leaves on a paid finish); `order.guide`
   = kind, starts HUD `GUIDES[kind]`. `result.unpaid` = reason text when a finish pays nothing.
 - **Tutorial**: `finish` returns nil + message until the cut is 75% (`TUTORIAL_DONE`); no patience drain.
 - **Regulars**: `rec.appt` = day booked; `MetaConfig.expected` (Gertrude third, then due bookings), `nextBooking` (title); `order.booked` pays x1.25.
@@ -305,12 +305,17 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 ## Round 3 additions (2026-12-23, played unless noted)
 - **Op sequence**: Shift numbers every relayed op (`Op` 4th argument) and a chair snapshot carries `seq`; a joining client replays only newer ops.
 - **Save**: `Shared.SaveLock` (pure, selfTest) is the UpdateAsync transform: one session owns a profile, a late save from a session
-  that lost it is refused. Not tried against live DataStores.
+  that lost it is refused. The lock is a lease (`lock`, `lockAt`): each profile is saved every `RENEW` 60 s, changed or not, and only a lease
+  older than `LEASE` 180 s is taken over. `Save.load(player, tell)` keeps trying (toast each time) and returns nil if the player leaves; only
+  Studio without API access plays on defaults. Leaving and shutdown take the profile out of `profiles` before the last save, so nothing
+  can change it. Not tried against live DataStores.
 - **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Raise them with any faster tool.
-- **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with a quarter of the work may finish. Alone: always.
+- **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with a quarter of the work may finish. Alone: always. An overdue tutorial customer (`TUTORIAL_MAX`): anyone.
+- **Ways out**: `Request ("skipTutorial")` (SKIP on the note; sets `profile.noTutorial`), `Request ("stuck", chair)` (client could not build the
+  customer after 5 tries; sent off without pay once every present player says so).
 - **Tilly**: `order.minLen` / `state.minLen`: the first customer's hair cannot be cut below the target.
 - **Pay**: goals pay `MetaConfig.GOAL_PAY` by shop tier; an unpaid visit earns no goals, stamps or bonus (`MetaConfig.visitStats`).
-- **Finale**: a regular's `finale` in MetaConfig turns the last beat into `finaleOrder` (two services). 3+ stars keeps `rec.cover` (hair
+- **Finale**: a regular's `finale` in MetaConfig turns the last beat into `finaleOrder` (a cut plus makeup or wash if the salon owns one). 3+ stars keeps `rec.cover` (hair
   digits before/after, style, makeup; `cleanCover` drops junk), under 3 it is run again. MetaUI re-photographs covers from those numbers.
   `reg.seed` fixes a look; seeds must stay distinct (selfTest).
 - **Skin**: lips have their own mask, `cellR` caps the brush per cell, pimples only where `pimpleSpot` allows, `view:handprint(at)` after a slap.

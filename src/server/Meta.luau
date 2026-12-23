@@ -19,7 +19,7 @@ local Save = require(script.Parent.Save)
 
 local Meta = {}
 
-local ctx -- {profiles = {[Player]=profile}, present = {[Player]=true}, dirty = {[Player]=true}} (Shift's tables)
+local ctx -- {profiles = {[Player]=profile}, present = {[Player]=true}} (Shift's tables)
 local remotes, metaEvent
 local rng = Random.new()
 local ready = setmetatable({}, { __mode = "k" }) -- [profile] = true once profile.meta is sanitized
@@ -348,7 +348,6 @@ function Meta.onWalkout(c)
 		if prof and (p == c.meta.host or (c.helpers or {})[p]) then
 			local meta = ensure(prof)
 			local delta, first = MC.recordVisit(meta, reg, { walked = true, slaps = c.state.slaps or 0 })
-			ctx.dirty[p] = true
 			metaEvent:FireClient(p, "visit", { name = c.order.name, goals = {}, stamps = {}, rewards = {},
 				regular = { id = reg.id, name = reg.name, hearts = meta.regs[reg.id].hearts, delta = delta, first = first } })
 		end
@@ -402,7 +401,9 @@ function Meta.onFinish(c, result)
 				pstats.hearts = math.max(delta, 0)
 				summary.regular = { id = reg.id, name = reg.name, hearts = rec.hearts, delta = delta, first = first, bonus = result.friendBonus, booked = rec.appt ~= nil,
 					cover = cover ~= nil, finaleNext = MC.visitKind(reg, rec) == "finale" }
-				table.insert(pstamps, { "reg_" .. reg.id, if rec.hearts >= MC.BEST_FRIEND then 2 else 1 })
+				if not result.unpaid then -- a full regulars page pays cash
+					table.insert(pstamps, { "reg_" .. reg.id, if rec.hearts >= MC.BEST_FRIEND then 2 else 1 })
+				end
 			end
 			local newStamps = 0
 			for _, st in pstamps do
@@ -427,10 +428,10 @@ function Meta.onFinish(c, result)
 				table.insert(summary.rewards, { page = r.page.name, gold = r.gold, cash = r.cash, item = MC.ITEM_BY_ID[r.item].name })
 			end
 			local e = pending[p.UserId] or { total = 0, week = 0 }
-			e.total = (prof.stars or 0) + result.stars -- Shift adds the stars right after this hook
-			e.week += result.stars
+			local stars = if result.unpaid then 0 else result.stars
+			e.total = (prof.stars or 0) + stars -- Shift adds the stars right after this hook
+			e.week += stars
 			pending[p.UserId] = e
-			ctx.dirty[p] = true
 			metaEvent:FireClient(p, "visit", summary)
 		end
 	end
@@ -469,7 +470,6 @@ local function onRequest(player: Player, kind, arg)
 		end
 		meta.equip[it.slot] = arg
 		setEquipAttribute(player, meta)
-		ctx.dirty[player] = true
 		remotes.Shop:FireClient(player, "profile", prof)
 		return true, "Equipped " .. it.name
 	elseif kind == "board" then
@@ -489,7 +489,7 @@ local function remote(class: string, name: string)
 	return r
 end
 
--- ctx: Shift's profiles, present and dirty tables (shared by reference).
+-- ctx: Shift's profiles and present tables (shared by reference).
 function Meta.start(context)
 	ctx = context
 	remotes = Net.get()

@@ -131,6 +131,14 @@ local function setCustomer(chair: number, info)
 					-- out of editable memory, usually: a chair with a ticket and nobody in it is unplayable, so try again
 					warn("[Client] CustomerView.new failed:", view)
 					attempt += 1
+					if attempt >= 5 then -- ~10 s of trying: let the server send somebody else (said again each time, a partner may have left)
+						task.spawn(function()
+							local called, _, message = pcall(net.Request.InvokeServer, net.Request, "stuck", chair)
+							if called and message then
+								HUD.toast(tostring(message))
+							end
+						end)
+					end
 					task.wait(math.min(attempt, 5))
 					if infos[chair] ~= info then
 						return
@@ -438,8 +446,8 @@ HUD.on("modal", function(on)
 		metaUI.setHidden(on)
 	end
 end)
--- end-of-shift card's NEXT SHIFT, and the catalogue's franchise licence
-for _, kind in { "nextShift", "franchise" } do
+-- end-of-shift card's NEXT SHIFT, the catalogue's franchise licence, SKIP on the tutorial note
+for _, kind in { "nextShift", "franchise", "skipTutorial" } do
 	HUD.on(kind, function()
 		task.spawn(function()
 			local ok, success, message = pcall(net.Request.InvokeServer, net.Request, kind)
@@ -447,6 +455,9 @@ for _, kind in { "nextShift", "franchise" } do
 				HUD.toast("Couldn't reach the salon. Try again!")
 			elseif message then
 				HUD.toast(tostring(message))
+			end
+			if ok and success and kind == "skipTutorial" then
+				HUD.endTutorial()
 			end
 			if ok and success and kind == "franchise" then
 				Sfx.play("register", nil, 0.9)

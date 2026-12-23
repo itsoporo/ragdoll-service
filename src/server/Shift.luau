@@ -7,6 +7,7 @@ local Config = require(Shared.Config)
 local Orders = require(Shared.Orders)
 local State = require(Shared.CustomerState)
 local Net = require(Shared.Net)
+local Lock = require(Shared.SaveLock)
 local Save = require(script.Parent.Save)
 local Reactions = require(script.Parent.Reactions)
 local Meta = require(script.Parent.Meta) -- regulars, book, goals, cosmetics, leaderboards
@@ -21,14 +22,12 @@ local TUTORIAL_DONE = 75 -- % of the tutorial cut that must match before DONE wo
 local TUTORIAL_MAX = 240 -- ...for this many seconds: after that the bell always works, so nobody is ever stuck on it
 local NEXT_DELAY = 3 -- empty chair before the next customer
 local TICK = 0.25
-local AUTOSAVE = 90
 
 local remotes
 local head -- decoded HeadData (needed to build and score states)
 local rng = Random.new()
 local profiles = {} -- [Player] = profile
 local present = {} -- [Player] = true once loaded and connected
-local dirty = {}
 local chairs = {} -- [chairIndex] = customer record
 local nextAt = {}
 local buckets = {}
@@ -234,7 +233,6 @@ local function endShift()
 		local hit = tl.cash >= target
 		local bonus = if hit then math.floor(tl.cash * Config.SHIFT.bonus) else 0
 		prof.cash += bonus
-		dirty[p] = true
 		local summary = {
 			n = shift.n, cash = tl.cash, bonus = bonus, target = target, hit = hit, served = tl.served,
 			walkouts = tl.walkouts, stars = if tl.served > 0 then tl.stars / tl.served else 0, best = tl.best,
@@ -271,26 +269,39 @@ local function walkOut(chair: number, c)
 	leave(chair, c, 2.5)
 end
 
-local function spawnCustomer(i: number)
-	local first = false -- a brand-new player gets the scripted tutorial customer (chair 1, where everyone starts)
-	for p in if i == 1 then present else {} do
-		first = first or (profiles[p].served or 0) == 0
+local function anyWantsTutorial(): boolean
+	for p in present do
+		if Orders.wantsTutorial(profiles[p]) then
+			return true
+		end
 	end
+	return false
+end
+
+local function spawnCustomer(i: number)
+	local first = i == 1 and anyWantsTutorial() -- a brand-new player gets the scripted tutorial customer (chair 1, where everyone starts)
 	local order = Orders.generate(rng, union(), first)
+	local fresh -- {uid = buyer, id = unlock}: stays in the buyer's queue until this visit is served (finish)
 	for p in if first then {} else present do
 		local queue = profiles[p].fresh
+		local seated = false
+		for _, other in chairs do
+			seated = seated or (not other.done and other.fresh ~= nil and other.fresh.uid == p.UserId)
+		end
 		-- just bought something: the next customer in the buyer's own chair wants exactly that, one purchase per visit
-		if queue and queue[1] and math.min(lastChair[p] or 1, shift.chairs) == i then
-			Orders.withFresh(order, rng, union(), table.remove(queue, 1))
+		if queue and queue[1] and not seated and math.min(lastChair[p] or 1, shift.chairs) == i then
+			fresh = { uid = p.UserId, id = queue[1] }
+			Orders.withFresh(order, rng, union(), queue[1])
 			break
 		end
 	end
 	Reactions.decorate(order)
 	local seed = if order.tutorial then 328 else rng:NextInteger(1, 2 ^ 30) -- 328: a plain, friendly Tilly every time
 	local c = {
-		order = order, seed = seed, state = State.new(head, order, seed),
+		order = order, seed = seed, state = State.new(head, order, seed), fresh = fresh,
 		drained = 0, arriveAt = now() + WALK_TIME, thirsty = false, said = {},
 		work = {}, -- [Player] = cells and pieces they changed (Orders.mayFinish)
+		stuck = {}, -- [Player] = true: their device cannot build this customer
 		helpers = {}, -- [Player] = true once they changed this customer (full pay; others get Config.SHIFT.coopShare)
 	}
 	Meta.onSpawn(c, head) -- may turn this customer into a regular who remembers you
@@ -455,19 +466,25 @@ local function finish(player: Player, chair)
 	if now() < c.arriveAt then
 		return nil, "They just walked in!"
 	end
-	if not Orders.mayFinish(c.work, player, present) then
+	local overdue = c.order.tutorial and now() - c.arriveAt >= TUTORIAL_MAX
+	if not Orders.mayFinish(c.work, player, present, overdue) then
 		return nil, "Help " .. c.order.name .. " first: only their stylists ring this bell."
 	end
 	local result = Orders.score(c.state, c.order, c.drained)
-	if c.order.tutorial and result.accuracy < TUTORIAL_DONE and now() - c.arriveAt < TUTORIAL_MAX then -- the first customer always leaves with a real haircut
+	if c.order.tutorial and result.accuracy < TUTORIAL_DONE and not overdue then -- the first customer always leaves with a real haircut
 		return nil, string.format("Not done yet: %d%%. Buzz the red patches!", result.accuracy)
 	end
 	c.done = true
+	for p in if overdue then present else {} do -- somebody is away from the keyboard: do not seat Tilly again for them
+		if Orders.wantsTutorial(profiles[p]) then
+			profiles[p].noTutorial = true
+		end
+	end
 	local least = 0
 	for _, s in c.order.services do
 		least += if s.kind == "haircut" then MIN_CUT_SECS else MIN_SERVICE_SECS
 	end
-	if not c.order.tutorial and now() - (c.workAt or now()) < least then
+	if not c.workAt or (not c.order.tutorial and now() - c.workAt < least) then
 		-- untouched, or inhumanly fast (ops replayed by a script): served, but no pay, tip or stars to farm
 		result.cash, result.tip, result.stars = 0, 0, 1
 		result.unpaid = if c.workAt then "Too rushed: no pay" else "Nothing done: no pay"
@@ -488,6 +505,13 @@ local function finish(player: Player, chair)
 		result.cash += decorTip
 		result.decorTip = decorTip
 	end
+	for p in if c.fresh and not result.unpaid then present else {} do -- by id: the buyer may have rejoined meanwhile
+		local queue = profiles[p].fresh
+		local at = p.UserId == c.fresh.uid and queue and table.find(queue, c.fresh.id)
+		if at then
+			table.remove(queue, at)
+		end
+	end
 	-- Co-op: full pay to whoever worked on this customer, a share to everyone else present (no 3x farm).
 	for p in present do
 		local prof, tl, helped = profiles[p], tallyFor(p), c.helpers[p]
@@ -496,7 +520,7 @@ local function finish(player: Player, chair)
 		prof.cash += cash
 		tl.cash += cash
 		if helped then
-			prof.stars += result.stars
+			prof.stars += if result.unpaid then 0 else result.stars -- lifetime stars are the leaderboard
 			prof.served += 1
 			tl.served += 1
 			tl.stars += result.stars
@@ -504,13 +528,44 @@ local function finish(player: Player, chair)
 				tl.best = { name = result.name, total = result.total, stars = result.stars }
 			end
 		end
-		dirty[p] = true
 		remotes.Shop:FireClient(p, "profile", prof)
 	end
 	remotes.Shop:FireAllClients("result", chair, result)
 	say(chair, result.line)
 	leave(chair, c, REVEAL_TIME)
 	return result
+end
+
+-- "Skip" on the tutorial note: no more Tilly for this player, and she leaves unless another newcomer is still learning on her.
+local function skipTutorial(player: Player)
+	if not present[player] then
+		return false, "Still loading"
+	end
+	profiles[player].noTutorial = true
+	local c = chairs[1]
+	if c and c.order.tutorial and not c.done and not anyWantsTutorial() then
+		c.done = true
+		leave(1, c, 0)
+	end
+	return true, "Lesson skipped. Real customers are on their way!"
+end
+
+-- A client could not build this customer after several tries (out of mesh memory): nobody can work on them there. Send them
+-- off without pay or hard feelings once everyone here says so; while a partner still sees them, patience is the way out.
+local function stuck(player: Player, chair)
+	local c = present[player] and int(chair, 1, #Config.CHAIRS) and chairs[chair]
+	if not c or c.done then
+		return false
+	end
+	c.stuck[player] = true
+	for p in present do
+		if not c.stuck[p] then
+			return false
+		end
+	end
+	c.done = true
+	leave(chair, c, 0)
+	return true, c.order.name .. " couldn't make it in. Sending the next customer."
 end
 
 local function buyDecor(player: Player, prof, d)
@@ -526,7 +581,6 @@ local function buyDecor(player: Player, prof, d)
 	end
 	prof.cash -= d.price
 	prof.decor[d.id] = true
-	dirty[player] = nil
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
 	refreshShop()
@@ -559,7 +613,6 @@ local function buy(player: Player, id)
 	prof.unlocked[id] = true
 	prof.fresh = prof.fresh or {}
 	table.insert(prof.fresh, id)
-	dirty[player] = nil
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
 	refreshShop()
@@ -587,8 +640,7 @@ local function franchise(player: Player)
 	end
 	prof.cash -= fee
 	prof.franchise = level + 1
-	prof.unlocked = { starter = true }
-	dirty[player] = nil
+	prof.unlocked, prof.fresh = { starter = true }, nil
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
 	refreshShop()
@@ -622,15 +674,19 @@ local function onRequest(player: Player, kind, arg)
 		return true
 	elseif kind == "franchise" then
 		return franchise(player)
+	elseif kind == "skipTutorial" then
+		return skipTutorial(player)
+	elseif kind == "stuck" then
+		return stuck(player, arg)
 	end
 	return nil, "Unknown request"
 end
 
 local function onPlayer(player: Player)
-	local profile, persistent = Save.load(player)
-	if not player.Parent then
-		Save.save(player, profile, true) -- unchanged; gives the lock back
-		Save.forget(player)
+	local profile, persistent = Save.load(player, function(text)
+		remotes.Shop:FireClient(player, "toast", text)
+	end)
+	if not profile then
 		return
 	end
 	profiles[player] = profile
@@ -645,8 +701,8 @@ local function onPlayer(player: Player)
 		end
 		task.wait(0.25)
 	end
-	if not player.Parent then
-		return
+	if profiles[player] ~= profile then
+		return -- left, or the server is closing: already saved and released
 	end
 	present[player] = true
 	refreshShop()
@@ -662,14 +718,13 @@ local function onPlayer(player: Player)
 end
 
 local function onLeave(player: Player)
-	present[player] = nil
+	-- off the books before the last save (it yields): nothing may change a profile that is being handed over
 	local prof = profiles[player]
+	present[player], profiles[player], buckets[player], lastChair[player] = nil, nil, nil, nil
+	refreshShop()
 	if prof then
 		Save.save(player, prof, true)
 	end
-	profiles[player], dirty[player], buckets[player], lastChair[player] = nil, nil, nil, nil
-	Save.forget(player)
-	refreshShop()
 end
 
 local function loadHead()
@@ -695,7 +750,7 @@ function Shift.start()
 	remotes.Op.OnServerEvent:Connect(onOp)
 	remotes.Hands.OnServerEvent:Connect(onHands)
 	Reactions.start(remotes, chairs, present, profiles)
-	Meta.start({ profiles = profiles, present = present, dirty = dirty })
+	Meta.start({ profiles = profiles, present = present })
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(onLeave)
 	for _, p in Players:GetPlayers() do
@@ -703,18 +758,10 @@ function Shift.start()
 	end
 
 	game:BindToClose(function()
-		local pending = 0
-		for p, prof in profiles do
-			pending += 1
-			task.spawn(function()
-				Save.save(p, prof, true)
-				pending -= 1
-			end)
+		for p in profiles do
+			task.spawn(onLeave, p)
 		end
-		local t0 = now()
-		while pending > 0 and now() - t0 < 25 do
-			task.wait(0.1)
-		end
+		Save.close(25) -- also waits for players who left just before
 	end)
 
 	task.spawn(function()
@@ -728,7 +775,7 @@ function Shift.start()
 	end)
 
 	task.spawn(function()
-		local last, moodAt, saveAt = now(), 0, now() + AUTOSAVE
+		local last, moodAt, saveAt = now(), 0, now() + rng:NextNumber(0, Lock.RENEW) -- servers do not all save at once
 		while true do
 			task.wait(TICK)
 			local t = now()
@@ -739,10 +786,9 @@ function Shift.start()
 				broadcastMood()
 			end
 			if t >= saveAt then
-				saveAt = t + AUTOSAVE
-				for p in dirty do
-					dirty[p] = nil
-					task.spawn(Save.save, p, profiles[p])
+				saveAt = t + Lock.RENEW
+				for p, prof in profiles do -- changed or not: saving is what renews the session lock
+					task.spawn(Save.save, p, prof)
 				end
 			end
 		end
