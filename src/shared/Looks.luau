@@ -106,14 +106,34 @@ function Looks.startHair(head, scalp: { number }, style: string): { number }
 	return out
 end
 
+-- How a customer sounds: big nose = nasal, big body or beard = gruff, else wide eyes = squeaky, small ones = bubbly.
+-- -> voice set (Config.SFX "<voice>_<kind>"), playback speed (small bodies speak higher).
+function Looks.voice(t): (string, number)
+	local bulk = t.body.shoulders + t.body.belly
+	-- a plain Looks nose has size/width; a Shared.Faces nose has four widths and a depth instead
+	local no = t.nose
+	local bigNose = if no.size then no.size * no.width > 1.35 else (no.wide[1] + no.wide[2] + no.wide[3] + no.wide[4]) / 4 * no.deep > 1.1
+	local voice = if bigNose then "nasal"
+		elseif bulk > 1.1 or (t.beard and t.beard ~= "stubble") then "gruff"
+		elseif t.eyes.size > 1.03 then "squeaky"
+		else "bubbly"
+	return voice, math.clamp(1.54 - bulk * 0.5, 0.9, 1.1)
+end
+
 function Looks.selfTest()
 	local a, b = Looks.get(12345), Looks.get(12345)
 	assert(a == b and a.hair == Looks.get(12345).hair, "same seed, same look")
-	local seen = {}
+	local seen, voices = {}, {}
 	for s = 1, 400 do
 		local t = Looks.get(s)
+		local voice, pitch = Looks.voice(t)
+		voices[voice] = (voices[voice] or 0) + 1
+		assert(pitch >= 0.9 and pitch <= 1.1, "voice pitch in range")
 		seen[t.hair] = true
 		assert(not (t.hat and (t.hair == "spiky" or t.hair == "curly" or t.hair == "quiff")), "no hats on tall hair")
+	end
+	for _, v in { "squeaky", "bubbly", "gruff", "nasal" } do
+		assert((voices[v] or 0) >= 40, "voice too rare: " .. v)
 	end
 	for _, style in Looks.HAIR do
 		assert(seen[style], "style never picked: " .. style)

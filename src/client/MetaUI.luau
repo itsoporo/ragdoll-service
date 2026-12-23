@@ -322,7 +322,7 @@ function render.boards()
 end
 
 function render.style(m)
-	line("Cash: $" .. state.cash .. "   (earned in the salon; no Robux items)", MUTED)
+	line("Cash: $" .. state.cash .. "   (the same cash as in your till)", MUTED)
 	for _, slot in MC.SLOTS do
 		heading(MC.SLOT_LABEL[slot])
 		for _, it in MC.ITEMS do
@@ -704,7 +704,7 @@ local function build()
 		end
 		-- on a phone the panel fills the height: the key goes inside the corner, not over the screen edge
 		closeKey.button.Position = if pocket then UDim2.new(1, -34, 0, 30) else UDim2.new(1, -6, 0, 6)
-		notes.Position = if pocket then UDim2.new(1, -8, 0, 120) else UDim2.new(1, -36, 0, 356)
+		notes.Position = if pocket then UDim2.new(1, -8, 0, 120) else UDim2.new(1, -340, 0, 170) -- left of the till, under the chair rail
 	end
 
 	launch = Ui.key({ Name = "BookKey", Parent = gui, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(140, 56), text = "BOOK", textSize = 18 })

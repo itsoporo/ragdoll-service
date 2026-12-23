@@ -180,6 +180,8 @@ Paper, UICorner 6, stroke 2, hard shadow 3. KEY 15 ink. 34x34 for single keys, 5
 SPACE. Gamepad variant shows RT / LB RB / Y / B / X / VIEW (frame g). Touch: no keycaps anywhere.
 
 ### 6.3 Salon-pad slip (order ticket)
+
+> Replaced in round 8: pictures first (GOAL and NOW portraits, a row of tools per service), no quote, stamp, title or number. See ARCHITECTURE.md, round 8.
 420 wide desktop, 196 phone; auto height; Rotation -1.5; paper, UICorner 4, stroke 3, shadow 7.
 From top to bottom:
 1. Duckbill clip: cuff bar 160x30 at -4°, with a glove spring 44x20 on top. It overhangs the top edge by 26.

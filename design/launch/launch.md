@@ -1,23 +1,37 @@
 # Launch kit
 
-Nothing here has been uploaded or published. Every step below is for the owner of the account.
+The place is "Ragdoll Service" (place 111984968309560, universe 10793284830, group Factorial Studios), private. Its description and
+cash products are set through Open Cloud (see "On Roblox now"); the icon and thumbnails below are **not uploaded yet**. Publishing is for the owner.
 
 ## Files
 
 | File | Size | Shows |
 |---|---|---|
-| `icon_512.png` | 512x512 | A floppy glove holds up the clippers, the customer stares at them and screams. Plain blue background, checked at 150 and 64 px. |
-| `thumb1_fumble.png` | 1920x1080 | The Dump: one glove flopped on a spiky teal head, the other flailing, clippers in the air. Seen from the side, brightly lit. |
-| `thumb2_glowup.png` | 1920x1080 | The same customer before in the Dump (overgrown curls, pimples, grumpy) and after in the Grand Spa (sides shaved, clear skin, white teeth, happy) |
-| `thumb3_closeup.png` | 1920x1080 | Grand Spa: clippers in the middle of a cut, a shaved strip through big pink curls, hair flying |
+| `icon_512.png` | 512x512 | A glove brings the clippers, the customer stares at them and screams. Plain yellow background, checked at 150 and 64 px. |
+| `thumb1_fumble.png` | 1920x1080 | The Studio Salon: both rubber arms in the air, a shocked customer in the striped cape, the title logo |
+| `thumb2_glowup.png` | 1920x1080 | The same customer before in the Dump (overgrown, folded arms, dish towel) and after in the Grand Spa (high fade, gold cape, throne) |
+| `thumb3_closeup.png` | 1920x1080 | Grand Spa: a buzz cut half done, long hair on the other side |
 
 No picture shows a slap: Roblox does not allow violent contact in icons or thumbnails.
 
-These are posed renders of the running game, not plain screenshots. HUD and aiming ring are hidden, customer colours were picked by hand,
-the gloves were placed by hand (the arm is the full one other players see), and extra lamps, a plain backdrop (icon) and loose hair bits (`thumb3`) were added. `thumb2` is two
-renders side by side with a white line. No text, no paint-over.
+They are posed offline renders, not screenshots: `python tools/blender/render_launch.py`. Faces, strand hair, bodies, capes, chairs, gloves,
+clippers and rooms are built by the game's own code and mesh data, in colours customers can have; the logo is the title screen's. Poses, lamps and
+the icon's background were set by hand, and the bench behind the stylist was left out because the camera stands there. Render again when a model changes.
 
-**True resolution:** all four were captured at full size (Studio's HD 1080 device); nothing is enlarged.
+## On Roblox now
+
+- **Description**: the text under "Description" below.
+- **Developer products** (`Config.CASH_PACKS`; change a price on the Creator Dashboard, an amount of cash in Config **and** the product's name):
+
+  | Product | Robux | Id |
+  |---|---|---|
+  | Tip Jar ($250) | 25 | 3750922411 |
+  | Cash Envelope ($700) | 60 | 3750922448 |
+  | Full Till ($2,000) | 150 | 3750922470 |
+  | Salon Safe ($5,000) | 350 | 3750922485 |
+
+  They cannot be deleted, only taken off sale. **Publish a build with `server/Purchases` before anybody else can join**: a server without it lets
+  Roblox take the Robux and pays out nothing.
 
 ## Title options
 
@@ -28,15 +42,21 @@ renders side by side with a white line. No text, no paint-over.
 
 Search Roblox for the exact name before you commit to one. Renaming later costs players who search for the old name.
 
-## Short description
+## Description
 
-> Cut hair, scrub faces and pop pimples with two very floppy hands! Run your own salon and give wobbly customers a makeover, alone or
-> with friends. Start in a dump, earn tips, unlock tools and grow it into a grand spa.
+> Two floppy hands. One run-down salon. Customers who really should have booked somewhere else.
 >
-> - Fades, mohawks, face masks, tooth brushing, massage and makeup
-> - Jelly faces you can squish and stretch
-> - Regulars who remember you (and hold grudges)
-> - PC and mobile
+> Cut hair, scrub faces, pop pimples, brush teeth and shave eyebrows (carefully!) while your arms flop around with a mind of their own.
+> Do well and they tip. Mess up and they will remember it.
+>
+> - ✂️ Fades, mohawks, face masks, massage and makeup
+> - 🫠 Squishy faces that wobble and stretch
+> - 💵 Start in a dump, earn tips and grow it into a grand spa
+> - 🪑 New tools, chairs and capes from the supply catalogue
+> - 📖 Regulars who come back, grudges included
+> - 🤝 Work alone or share the salon with friends
+>
+> Plays on PC and mobile. Everything in the salon can be earned by playing. Salon cash is also sold for Robux, and you never need it.
 
 Promotional text, if the form has the field: "Floppy hands. Real customers. Good luck."
 
@@ -52,9 +72,9 @@ Nobody but you, editors and testers you invite can play a new game until step 10
 3. **Turn on the mesh and image APIs. Without this no customer, hand or haircut can be built outside Studio.** Studio: Experience Settings >
    Security > **Allow Mesh / Image APIs**. Or Creator Dashboard > the game > Configure > Settings > **Enable Mesh / Image APIs**.
    Roblox may ask for age or ID verification.
-4. **Players per server:** set it to 3. There are three chairs, and three is the most that was ever tested together.
-5. **Upload the sounds** (the game is silent until then): Asset Manager > **Import**, pick the mp3 files in `audio/`. Unverified accounts get
-   100 audio imports per 30 days, enough for all of them once. Then:
+4. **Players per server:** set it to 3 (it is 50 now). There are three chairs, and three is the most that was ever tested together.
+5. **Upload the sounds** (until then the game is silent except for customers, who use Roblox text-to-speech): Asset Manager > **Import**, pick the mp3 files in `audio/`. Unverified accounts get
+   100 audio imports per 30 days, but there are 117: leave 17 for the next month. Upload each customer voice (14 files: `gruff_*` and so on) whole or not at all. Then:
    - **Wait for moderation.** Each file goes through a review queue; until it passes, only you can see it and it does not play in the game.
      Check Creator Dashboard > Development Items > Audio before going on. A rejected file needs a new upload and a new id.
    - **Let the game use them.** Uploaded audio is restricted. If the account or group that owns the game uploaded it, it should just work. If

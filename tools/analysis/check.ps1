@@ -100,11 +100,16 @@ Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
     [void]$sb.AppendLine("[`"$rel`"] = [$eq[$src]$eq],")
 }
 [void]$sb.AppendLine("}")
-foreach ($m in "Save", "Meta", "Shift", "World", "Kit", "ShopTiers", "Decor", "Seat") {
+foreach ($m in "Save", "Purchases", "Meta", "Shift", "World", "Kit", "ShopTiers", "Decor", "Seat") {
     [void]$sb.AppendLine("local $($m.ToUpper())_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/server/$m.luau") + "]==]")
 }
 [void]$sb.AppendLine("local SCENERY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Scenery.luau") + "]==]")
+[void]$sb.AppendLine("local GAIT_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Gait.luau") + "]==]")
+[void]$sb.AppendLine("local GRIP_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Grip.luau") + "]==]")
+[void]$sb.AppendLine("local HANDS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Hands.luau") + "]==]")
 [void]$sb.AppendLine("local BROWS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Brows.luau") + "]==]")
+[void]$sb.AppendLine("local HAIR_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Hair.luau") + "]==]")
+[void]$sb.AppendLine("local PORES_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Pores.luau") + "]==]")
 [void]$sb.AppendLine("local VARIETY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Variety.luau") + "]==]")
 [void]$sb.Append([IO.File]::ReadAllText("$here/selftest.luau"))
 $runner = Join-Path $gen "selftest.gen.luau"

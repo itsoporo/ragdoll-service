@@ -585,6 +585,12 @@ function SoftBody.new(shell, face: MeshPart, dom, headBone: number, toLocal, low
 		grabbable[i] = ok or nil
 	end
 
+	local riders = {} -- vertices glued onto the skin between three slots (Pores.graft); they come after the slots in pIds
+	for j, r in decoded.riders or {} do
+		pIds[M + j] = vertexId[r[1]]
+		riders[j] = { slotOf[r[2]], slotOf[r[3]], slotOf[r[4]], r[5], r[6], r[7], r[8] }
+	end
+
 	local bend, bones = {}, {} -- slots that move with more than the head, and the bones they need
 	for m = 1, M do
 		if slotSkin[m] then
@@ -598,10 +604,10 @@ function SoftBody.new(shell, face: MeshPart, dom, headBone: number, toLocal, low
 	return setmetatable({
 		core = s, shell = shell, face = face, headBone = headBone, toLocal = toLocal, boneList = boneList,
 		lowRes = lowRes == true, grabbable = grabbable, shown = false,
-		slotOf = slotOf, slotRest = slotRest, slotN = slotN, slotSkin = slotSkin, bend = bend, bones = bones, rel = {},
+		slotOf = slotOf, slotRest = slotRest, slotN = slotN, slotSkin = slotSkin, bend = bend, bones = bones, rel = {}, riders = riders, M = M,
 		swStart = swStart, swNode = swNode, swW = swW, nodeSlots = nodeSlots,
 		stamp = table.create(M, 0), frame = 0,
-		pIds = pIds, nIds = nIds, pVals = table.create(M, Vector3.zero), nVals = table.create(M, Vector3.zero),
+		pIds = pIds, nIds = nIds, pVals = table.create(#pIds, Vector3.zero), nVals = table.create(M, Vector3.zero),
 		at = table.create(M, Vector3.zero), an = table.create(M, Vector3.zero), -- bind-space position and normal, dents included
 		cWorld = table.create(MAX_CONTACTS, Vector3.zero), cVel = table.create(MAX_CONTACTS, Vector3.zero),
 		gWorld = Vector3.zero,
@@ -744,6 +750,10 @@ function SoftBody:_write()
 			ns += cf:VectorToWorldSpace(n) * w
 		end
 		pVals[m], nVals[m] = ps - center, ns.Unit
+	end
+	local M = self.M
+	for j, r in self.riders do
+		pVals[M + j] = pVals[r[1]] * r[4] + pVals[r[2]] * r[5] + pVals[r[3]] * r[6] + r[7]
 	end
 	local mesh = self.shell.mesh
 	mesh:BatchSetValues(self.pIds, pVals)

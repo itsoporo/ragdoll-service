@@ -11,11 +11,13 @@ local State = require(Shared:WaitForChild("CustomerState"))
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local BrowCut = require(Shared:WaitForChild("BrowCut"))
+local HeadGrip = require(Shared:WaitForChild("HeadGrip"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Body = require(script.Parent:WaitForChild("Body"))
 local Capes = require(Shared:WaitForChild("Capes"))
 local Net = require(Shared:WaitForChild("Net"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local Voice = require(script.Parent:WaitForChild("Voice"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
 local Hair = require(script.Parent:WaitForChild("Hair"))
 local SoftBody = require(script.Parent:WaitForChild("SoftBody"))
@@ -23,6 +25,7 @@ local Variety = require(script.Parent:WaitForChild("Variety"))
 local Accessories = require(script.Parent:WaitForChild("Accessories"))
 local Lumps = require(script.Parent:WaitForChild("Lumps"))
 local Brows = require(script.Parent:WaitForChild("Brows"))
+local Pores = require(script.Parent:WaitForChild("Pores"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local CustomerView = {}
@@ -98,10 +101,11 @@ local GAIN = {
 local PUSH_SHARE = { Chest = 0.2, Neck = 0.35, Head = 0.45 }
 local PUSH_GAIN, MAX_SPIN = 0.6, 14 -- rad/s cap on one knock
 local STEADY_K, STEADY_C, STEADY_PUSH = 2.5, 2.2, 0.35
+local HELD_K, HELD_C, HELD_PUSH = 4, 6, 0.08 -- a hand holds the head: about 7 Hz with no swing left in it
 local LID_CLOSED, LID_LOWER_CLOSED = -78 * RAD, 22 * RAD
 
 -- massage and towel are not "contact": they must not wake a dozing customer
-local CONTACT = { cut = true, brow = true, paint = true, brush = true, makeup = true, suck = true, pop = true, pick = true, rinse = true, peel = true }
+local CONTACT = { cut = true, brow = true, paint = true, brush = true, makeup = true, suck = true, vac = true, pop = true, pick = true, rinse = true, peel = true }
 local SKIN_OPS = { paint = true, rinse = true, peel = true, makeup = true, brush = true, slap = true, pop = true, gem = true }
 
 local function v3(t)
@@ -202,10 +206,14 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 			table.insert(restTris, t)
 		end
 	end
+	local grafted = skin and #state.pores > 0 and Pores.graft(decoded, state.poreAt) or nil -- small pores, drawn with the soft skin
+	for _, t in grafted and grafted.poreTris or {} do
+		table.insert(softTris, t)
+	end
 	local white = Color3.new(1, 1, 1)
 	made.pieces = {}
 	local function piece(name: string, tris, moving: boolean)
-		local b = MeshBuilder.build(decoded, {
+		local b = MeshBuilder.build(grafted or decoded, {
 			name = name, tris = tris, static = not moving, rigid = moving,
 			-- with a skin texture every colour lives in the image; without one fall back to flat tag colours
 			colorOverride = function(_, tag)
@@ -240,6 +248,9 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 		if not spare then
 			return nil
 		end
+	end
+	if hair and order.tutorial and not spare then
+		hair:addGlow()
 	end
 	Quality.yieldSlice()
 
@@ -287,6 +298,10 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	self:_kinematics()
 	self.brows = Brows.new(self)
 	made.brows = self.brows
+	self.pores = Pores.new(self, grafted) -- nil unless ordered
+	if skin then
+		skin.pores = self.pores
+	end
 	self:_moveBody(0) -- an unseen chair may never tick
 	self.lumps = Lumps.new(self, skin == nil, hair == nil)
 	self.extras = Accessories.new(self) -- hat, glasses, earrings, beard (nil if none)
@@ -340,7 +355,11 @@ end
 
 -- The chair in view runs every frame; the others follow Quality "offscreen" (full, 20 Hz, or frozen).
 function CustomerView:_tick(dt: number)
-	local mode = if Quality.isFocus(self.chair) then "sim" else Quality.get("offscreen")
+	local m = self.motion -- (Gait) on the way in or out, or in the line outside
+	local mode = if Quality.isFocus(self.chair) or (m and m.outside) then "sim" else Quality.get("offscreen")
+	if m and mode == "frozen" then
+		mode = "slow" -- they still have to get there
+	end
 	if mode == "sim" then
 		self.offAcc = 0
 		self:_frame(dt, Quality.get("maxSteps"), true)
@@ -485,7 +504,7 @@ end
 -- Kinematics
 
 function CustomerView:_place()
-	self.cf = self.seat * CFrame.Angles(0, self.spin, 0)
+	self.cf = self.motion and self.motion.root or self.seat * CFrame.Angles(0, self.spin, 0)
 	self.build.pivot(self.cf)
 	self.face.pivot(self.cf)
 end
@@ -506,12 +525,12 @@ end
 -- The body hangs off the chest. cupAt (world, set by Tools) is where the hand goes while they drink.
 function CustomerView:_moveBody(dt: number)
 	if self.body then
-		self.body:setChair(room:GetAttribute("Chair"))
+		self.body:setChair(self.motion and self.motion.sits or room:GetAttribute("Chair"))
 		if Capes.get(room:GetAttribute("Cape")) ~= self.body.capeId then
 			task.spawn(self.body.setCape, self.body, room:GetAttribute("Cape")) -- yields
 		end
 		local cup = self.cupAt and self.cf:PointToObjectSpace(self.cupAt)
-		self.body:update(dt, self.cf, self.bones[self.iChest].dl, self.expr, cup)
+		self.body:update(dt, self.cf, self.bones[self.iChest].dl, self.expr, cup, self.spin)
 	end
 end
 
@@ -536,7 +555,9 @@ function CustomerView:_impulse(localPoint: Vector3, localVel: Vector3, scale: nu
 	if w.Magnitude > MAX_SPIN then
 		w = w.Unit * MAX_SPIN
 	end
-	if self.steady then
+	if self.heldTilt then
+		w *= HELD_PUSH
+	elseif self.steady then
 		w *= STEADY_PUSH
 	end
 	for _, e in self.primary do
@@ -581,7 +602,7 @@ function CustomerView:_targets(dt: number)
 	local breath = sin(t * 2 * math.pi / period) * (0.4 + 0.6 * still)
 	local sway = noise(t * 0.23, self.chair) * still
 	local talking = self.expr == "talk"
-	local flap = if talking then abs(sin(t * 13 + noise(t * 2.3) * 4)) * (0.55 + 0.45 * noise(t * 3.1, 7)) else 0
+	local flap = Voice.mouth(self) or if talking then abs(sin(t * 13 + noise(t * 2.3) * 4)) * (0.55 + 0.45 * noise(t * 3.1, 7)) else 0
 	local chinUp = if p == "vip" then 5 * RAD else 0
 
 	if t > self.nextBlink then
@@ -656,6 +677,9 @@ function CustomerView:_targets(dt: number)
 			elseif n == "LipLower" or n == "LipUpper" then
 				tp += Vector3.new(0, if n == "LipLower" then -flap * 0.02 else flap * 0.012, 0)
 			end
+			if self.heldTilt and (n == "Neck" or n == "Head") then -- the hand decides; a trace of life stays
+				tr = tr * 0.1 + self.heldTilt * (if n == "Neck" then HeadGrip.NECK else 1 - HeadGrip.NECK)
+			end
 			e.tr, e.tp = tr, tp
 		end
 	end
@@ -663,14 +687,16 @@ end
 
 function CustomerView:_step(dt: number)
 	-- chair spin follows state.spin; its acceleration flings the head (inertia)
-	local target = self.state.spin or 0
+	local target = if self.motion then self.motion.spin else self.state.spin or 0
 	local spinAcc = (wrap(target - self.spin) * 220 - self.spinV * 28)
 	self.spinV += spinAcc * dt
 	self.spin = wrap(self.spin + self.spinV * dt)
-	local fling = Vector3.new(0, -spinAcc * dt * 0.3, 0)
+	local fling = Vector3.new(0, -spinAcc * dt * (if self.heldTilt then 0.06 else 0.3), 0)
 
 	local kMul, cMul = 1, 1
-	if self.steady or (self.work or 0) > 0.5 then
+	if self.heldTilt then
+		kMul, cMul = HELD_K, HELD_C
+	elseif self.steady or (self.work or 0) > 0.5 then
 		kMul, cMul = STEADY_K, STEADY_C
 	end
 	for _, e in self.primary do
@@ -713,7 +739,7 @@ function CustomerView:_touched()
 	if (p == "sleepy" or self.melt > 0.5) and self.droop > 0.45 then
 		self.droop, self.melt = 0, math.min(self.melt, 0.3)
 		self:express("surprised", 0.6)
-		Sfx.play("gasp", self:headPosition(), 0.6, 1.1)
+		self:vocal("gasp", 0.6)
 		self.bones[self.iNeck or self.iHead].vr += Vector3.new(4, 0, 0)
 	elseif p == "ticklish" and self.t > self.tickleCD and self.rng:NextNumber() < 0.22 then
 		self.tickleCD = self.t + 1.2
@@ -723,7 +749,7 @@ function CustomerView:_touched()
 			e.vr += w * PUSH_SHARE[e.name] * (if self.steady then STEADY_PUSH else 0.6)
 		end
 		self:express("happy", 0.9)
-		Sfx.play("giggle", self:headPosition(), 0.8, 0.95 + r:NextNumber() * 0.2)
+		self:vocal("giggle")
 	end
 end
 
@@ -741,7 +767,7 @@ function CustomerView:_personality(dt: number)
 		end
 		if self.droop >= 1 and t > self.nextSnore then
 			self.nextSnore = t + 2.8
-			Sfx.play("snore", self:headPosition(), 0.5)
+			self:vocal("snore", 0.5)
 		end
 		if self.droop > 0.85 and self.rng:NextNumber() < dt * 0.12 then -- nodding-off jolt
 			self.droop = 0.3
@@ -751,8 +777,7 @@ function CustomerView:_personality(dt: number)
 	elseif p == "chatty" and t > self.nextChat then
 		self.nextChat = t + 5 + self.rng:NextNumber() * 6
 		if self.expr == "idle" then
-			self:express("talk", 1.5 + self.rng:NextNumber() * 2)
-			Sfx.play("hum", self:headPosition(), 0.5, 1.1 + self.rng:NextNumber() * 0.2)
+			Voice.say(self, nil, 1.5 + self.rng:NextNumber() * 2)
 		end
 	end
 end
@@ -894,6 +919,9 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	self.t += dt
 	self:_personality(dt)
 	self:_targets(dt)
+	if self.motion then
+		self.motion:step(self) -- Gait: moves them, and layers its chest, neck and head on the bone targets
+	end
 	if self.onTargets then
 		self.onTargets(dt) -- Reactions.luau layers squirm/sneeze/dizzy/giggle offsets onto the bone targets
 	end
@@ -945,7 +973,7 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	self:_kinematics()
 	self:_moveBody(math.min(dt, maxSteps * DT))
 	if self.soft then
-		self.soft:step(math.min(dt, maxSteps * DT), soft)
+		self.soft:step(math.min(dt, maxSteps * DT), soft and not (self.motion and self.motion.root)) -- asleep on the way
 	end
 	if self.hair then
 		self.hair:update(dt, self:_world(self.iHead))
@@ -956,6 +984,9 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 		self.extras:update(dt)
 	end
 	self:_bits(dt)
+	if self.pores then
+		self.pores:update(dt)
+	end
 	if self.skin then
 		self.skin:update(dt)
 	end
@@ -991,6 +1022,14 @@ function CustomerView:apply(op): boolean
 			self.bones[i].vp += Vector3.new(self.rng:NextNumber(-0.3, 0.3), self.rng:NextNumber(0.2, 0.8), 0) -- it twitches under the blade
 		end
 		self:express(if op.to == 0 then "bite" else "relaxed", 0.4) -- a nervous grin: poses that move the brows would spoil the cut
+		if op.to == 0 and not BrowCut.slitsOf(self.order) then -- nobody asked for that: every partner sees them find out
+			self:express("bite", 0.4, "surprised", 1.4)
+			if self.t - (self.browGaspAt or -10) > 6 then
+				self.browGaspAt = self.t
+				self.bones[self.iNeck or self.iHead].vr += Vector3.new(4, 0, 0)
+				self:vocal("gasp", 0.7)
+			end
+		end
 	end
 	if self.skin and SKIN_OPS[t] then
 		if t == "peel" then
@@ -1029,6 +1068,9 @@ function CustomerView:apply(op): boolean
 			end
 		end)
 		self:express("surprised", 0.3, "happy", 0.6)
+	elseif t == "vac" then
+		self.pores:pull(op.cells)
+		self:takeOffGlasses()
 	elseif t == "pick" then
 		self.pickAnim = { t = self.t, tooth = foodBefore }
 		self:express("happy", 1.2)
@@ -1060,7 +1102,6 @@ function CustomerView:apply(op): boolean
 	elseif t == "towel" then
 		self.melt = math.min(1, self.melt + 0.25)
 		self:express("relaxed", 2.5)
-		Sfx.play("hum", self:headPosition(), 0.7, 0.85)
 	elseif t == "water" then
 		self:express("drink", 1.4, "happy", 1)
 	elseif t == "massage" then
@@ -1071,6 +1112,9 @@ function CustomerView:apply(op): boolean
 	elseif t == "slap" or t == "bump" then
 		local at = if typeof(op.at) == "Vector3" then op.at else self.headC
 		local vel = if typeof(op.v) == "Vector3" then op.v else ZERO
+		if t == "slap" then
+			self.heldTilt = nil -- knocked right out of the hand (Grip lets go too)
+		end
 		self:_impulse(at, vel, if t == "slap" then 1.3 else 1)
 		if self.extras then
 			self.extras:hit(t, at, vel) -- hat and glasses fly off
@@ -1089,8 +1133,8 @@ function CustomerView:apply(op): boolean
 		end
 	elseif t == "mistake" then
 		self:express("annoyed", 1.6)
-		self:vocal(if op.kind == "hot" or op.kind == "pinch" or op.kind == "nick" then "ouch" else "grumble", 0.75)
 	end
+	Voice.onOp(self, op)
 	return true
 end
 
@@ -1174,6 +1218,41 @@ function CustomerView:hairCells(worldPos: Vector3, radius: number): { number }
 	return out
 end
 
+-- What a snip at a world point leaves: {[new length] = cells}. trim = what hair that is already short loses.
+function CustomerView:hairSnip(worldPos: Vector3, radius: number, trim: number): { [number]: { number } }
+	if self.hair then
+		return self.hair:snip(self:_invOf(self.iHead) * worldPos, radius, trim)
+	end
+	local groups = {}
+	for _, c in self:hairCells(worldPos, radius) do
+		local h = self.state.hair[c] or 0
+		local len = math.max(0.25, math.floor((h - trim) * 50) / 50)
+		if h > len then
+			groups[len] = groups[len] or {}
+			table.insert(groups[len], c)
+		end
+	end
+	return groups
+end
+
+-- The hanging strand under a camera ray, as a raycast() result with tag "hair"; nil = none, or the skin is in front of it.
+function CustomerView:hairHit(origin: Vector3, dir: Vector3, skin)
+	if not self.hair then
+		return nil
+	end
+	local head = self:_world(self.iHead)
+	local at, out, cell = self.hair:hit(head:PointToObjectSpace(origin), head:VectorToObjectSpace(dir.Unit))
+	if not at then
+		return nil
+	end
+	local pos = head * at
+	local dist = (pos - origin).Magnitude
+	if skin and skin.dist < dist - 0.1 then
+		return nil
+	end
+	return { pos = pos, normal = head:VectorToWorldSpace(out), vertex = self.state.scalp[cell], tag = "hair", dist = dist }
+end
+
 -- Height of the hair over a scalp vertex (studs).
 function CustomerView:hairDepth(vertex: number): number
 	if not self.hair then
@@ -1228,6 +1307,11 @@ function CustomerView:blackheadAt(worldPos: Vector3, radius: number): number?
 	return self:_nearest(self.state.blackheads, "out", worldPos, radius + 0.02, 0)
 end
 
+-- Plugged small pores under a nozzle, nearest first.
+function CustomerView:poresAt(worldPos: Vector3, radius: number): { number }
+	return if self.pores then self.pores:near(worldPos, radius) else {}
+end
+
 function CustomerView:toothAt(worldPos: Vector3, radius: number): number?
 	table.clear(self.pts)
 	local best, bd = nil, radius
@@ -1280,6 +1364,11 @@ end
 
 function CustomerView:setSteadied(on: boolean)
 	self.steady = on and true or false
+end
+
+-- (Grip) A hand holds the head at this tilt (HeadGrip: radians, neck and head together); nil = let go.
+function CustomerView:setHeld(tilt: Vector3?)
+	self.heldTilt = tilt
 end
 
 -- A tool is on them: they hold still (head follow, sway and expression nods fade out); breathing, blinks and jelly stay.
@@ -1357,17 +1446,9 @@ function CustomerView:setMakeupGuide(kind: string?, color: number?)
 	self.skin:setGuide(if kind then self.state.zones[kind] else nil, if color then Orders.MAKEUP[color].color else nil)
 end
 
--- Customer voice: one of four voice sets (squeaky/bubbly/gruff/nasal) picked by the seed, at a fixed
--- per-customer pitch (vocals are recognition cues, so no random jitter). kind = happy|grumble|ouch|ooh.
-local VOICES = { "squeaky", "bubbly", "gruff", "nasal" }
-function CustomerView:vocal(kind: string, volume: number?)
-	if self.dead then
-		return
-	end
-	if not self.voice then
-		self.voice, self.voicePitch = VOICES[self.rng:NextInteger(1, #VOICES)], self.rng:NextNumber(0.94, 1.06)
-	end
-	Sfx.play(self.voice .. "_" .. kind, self:headPosition(), volume or 0.8, self.voicePitch)
+-- A sound from this customer's mouth, in their own voice. kind = a ReactionRules.VOICE key.
+function CustomerView:vocal(kind: string, volume: number?, pitch: number?)
+	Voice.react(self, kind, volume, pitch)
 end
 
 function CustomerView:_toothSparkle(n: number, count: number)
@@ -1408,7 +1489,7 @@ function CustomerView:tugFood(worldPos: Vector3?)
 	self.foodTug = worldPos
 end
 
--- While clippers/scissors are out: tint hair longer than the ordered style red, shorter blue.
+-- While clippers/scissors are out: tint hair longer than the ordered style red, shorter blue. On Tilly the red also glows.
 function CustomerView:setHairGuide(on: boolean)
 	if not self.hair then
 		return

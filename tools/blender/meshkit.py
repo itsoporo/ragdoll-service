@@ -402,8 +402,37 @@ def top4(W, names):
 
 
 # ---------------------------------------------------------------------------------- Blender render
-def bl_render(objs, out, views, size=(900, 900), ortho_scale=5.0, look=(0, 2.4, 0)):
-    """objs: list of (verts, tris, rgb float (N,3)). views: list of (name, eye xyz). Renders with Workbench."""
+def bl_daylight(made, art, bl):
+    """The scene bl_render made, for Eevee: afternoon sun, vertex colours (alpha 2 = glows) and pictures (png, its corners TL TR BR BL)."""
+    import bpy
+    from mathutils import Vector
+    sc = bpy.context.scene
+    sc.render.engine = next(e for e in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT") if e in {i.identifier for i in sc.render.bl_rna.properties["engine"].enum_items} | {"BLENDER_EEVEE"})
+    sc.view_settings.view_transform = "Standard"
+    m = bpy.data.materials.new("vertex"); m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links; b = n["Principled BSDF"]; b.inputs["Roughness"].default_value = 0.6
+    c = n.new("ShaderNodeVertexColor"); c.layer_name = "Col"
+    g = n.new("ShaderNodeMath"); g.operation = "SUBTRACT"; g.inputs[1].default_value = 1
+    l.new(c.outputs[0], b.inputs["Base Color"]); l.new(c.outputs[0], b.inputs["Emission Color"]); l.new(c.outputs[1], g.inputs[0]); l.new(g.outputs[0], b.inputs["Emission Strength"])
+    for o in made:
+        o.data.materials.append(m)
+    for i, (png, quad) in enumerate(art):
+        me = bpy.data.meshes.new("a%d" % i); me.from_pydata(bl(np.asarray(quad, float)).tolist(), [], [(3, 2, 1, 0)]); me.update()
+        me.uv_layers.new().data.foreach_set("uv", [0, 0, 1, 0, 1, 1, 0, 1])
+        m = bpy.data.materials.new("a%d" % i); m.use_nodes = True
+        n, l = m.node_tree.nodes, m.node_tree.links; b = n["Principled BSDF"]; b.inputs["Roughness"].default_value = 0.8
+        t = n.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(png, check_existing=True); t.image.alpha_mode = "CHANNEL_PACKED"
+        l.new(t.outputs[0], b.inputs["Base Color"]); l.new(t.outputs[1], b.inputs["Alpha"]); m.surface_render_method = "BLENDED"
+        ob = bpy.data.objects.new("a%d" % i, me); ob.data.materials.append(m); ob.visible_shadow = False; sc.collection.objects.link(ob)
+    s = bpy.data.lights.new("sun", "SUN"); s.energy, s.angle = 2.6, 0.12
+    ob = bpy.data.objects.new("sun", s); ob.rotation_euler = Vector((0.45, 0.8, -1.0)).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(ob)
+    sc.world.use_nodes = True
+    sc.world.node_tree.nodes["Background"].inputs[0].default_value = (0.62, 0.72, 0.9, 1); sc.world.node_tree.nodes["Background"].inputs[1].default_value = 0.75
+
+
+def bl_render(objs, out, views, size=(900, 900), ortho_scale=5.0, look=(0, 2.4, 0), art=None):
+    """objs: list of (verts, tris, rgb float (N,3)). views: list of (name, eye xyz[, look xyz, ortho scale[, vertical fov]]). Renders with
+    Workbench, or with pictures on it (art, see bl_daylight) in Eevee."""
     import bpy
     from mathutils import Vector
     sc = bpy.context.scene
@@ -420,7 +449,7 @@ def bl_render(objs, out, views, size=(900, 900), ortho_scale=5.0, look=(0, 2.4, 
         if len(obj) > 3:
             me.normals_split_custom_set_from_vertices(bl(np.asarray(obj[3])).tolist())
         ca = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
-        rgba = np.concatenate([RGB, np.ones((len(RGB), 1))], 1)
+        rgba = RGB if RGB.shape[1] == 4 else np.concatenate([RGB, np.ones((len(RGB), 1))], 1)
         ca.data.foreach_set("color", rgba.ravel().astype(np.float32))
         ob = bpy.data.objects.new("r%d" % i, me)
         sc.collection.objects.link(ob)
@@ -445,12 +474,17 @@ def bl_render(objs, out, views, size=(900, 900), ortho_scale=5.0, look=(0, 2.4, 
     cam = bpy.data.objects.new("cam", cam_data)
     sc.collection.objects.link(cam)
     sc.camera = cam
+    if art is not None:
+        bl_daylight(made, art, bl)
     paths = []
     for view in views:
         name, eye = view[0], view[1]
         e = bl(np.array([eye], float))[0]
         lk = bl(np.array([view[2] if len(view) > 2 else look], float))[0]
         cam_data.ortho_scale = view[3] if len(view) > 3 else ortho_scale
+        cam_data.type, cam_data.sensor_fit = ("PERSP", "VERTICAL") if len(view) > 4 else ("ORTHO", "AUTO")
+        if len(view) > 4:
+            cam_data.angle_y, cam_data.clip_end = np.radians(view[4]), 400
         cam.location = Vector(e)
         d = Vector(lk) - Vector(e)
         cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()

@@ -30,6 +30,34 @@ R.HELMET = { chance = 0.25, keep = 5, forgiveStars = 4, trustSecs = 25, dodgeRad
 R.STEADY_RADIUS = 1.5 -- a co-op partner's bare hand this close to the head holds it still
 R.BONUS = { bless = 3, held = 2, teamwork = 4, boop = 1, cap = 12 } -- tip dollars, capped per customer
 
+-- One mouth per customer: what may cut in on what. rank 4 = pain, 3 = a spoken line, 2 = reaction, 1 = idle noise.
+-- tts = what Roblox text-to-speech says while there is no uploaded clip; shut = made with the mouth closed.
+R.VOICE = {
+	scream = { rank = 4, tts = "Waaah!" },
+	ouch = { rank = 4, tts = "Ow!" },
+	sneeze = { rank = 4, tts = "Ah, choo!" },
+	line = { rank = 3 },
+	gasp = { rank = 2, tts = "Huh!" },
+	giggle = { rank = 2, tts = "Hee hee hee!" },
+	happy = { rank = 2, tts = "Woo hoo!" },
+	ooh = { rank = 2, tts = "Oooh!" },
+	grumble = { rank = 2, tts = "Ugh!" },
+	yuck = { rank = 2, tts = "Eew! Bleh!" },
+	drink = { rank = 2 },
+	aah = { rank = 2, tts = "Aaah..." },
+	hum = { rank = 1, shut = true },
+	snore = { rank = 1, shut = true },
+	babble = { rank = 1, tts = "Blah, blah, bibbity blah!" },
+}
+-- May `kind` start while `current` (nil = silence) has been sounding for `age` seconds?
+function R.voiceWins(kind: string, current: string?, age: number): boolean
+	if not current then
+		return true
+	end
+	local new, old = R.VOICE[kind].rank, R.VOICE[current].rank
+	return new > old or (new == old and new >= 3 and age > 0.4) -- a fresh slap restarts the "ow"
+end
+
 -- Head data space (design/rig.json): customer faces -Z.
 R.POINTS = {
 	noseTip = Vector3.new(0, 2.76, -1.25),
@@ -48,6 +76,7 @@ R.LINES = {
 	blessed = { "Thank you!", "Phew. Saved by the finger!", "Bless ME? Bless YOU." },
 	teamwork = { "Four hands! Fancy.", "Ooh, a team effort.", "Now THAT is service." },
 	grudge = { "You again. I brought a helmet.", "Remember me? My cheek does.", "Helmet stays ON. For now." },
+	yank = { "Easy! That's attached to me!", "My head is not a doorknob.", "Ow! I need that neck later.", "It doesn't come off. I've checked." },
 	forgive = { "Okay... you're alright.", "Fine. Truce. Helmet's off.", "I take back the helmet thing." },
 }
 
@@ -56,8 +85,8 @@ function R.pick(rng: Random, list: { string }): string
 end
 
 -- Ops a client may send ({t="react", k, id?}); RELAY ones are cosmetic and only echoed to other clients.
-R.KINDS = { bless = true, held = true, boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true }
-R.RELAY = { boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true }
+R.KINDS = { bless = true, held = true, boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true, wriggle = true, yank = true, slip = true }
+R.RELAY = { boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true, wriggle = true, yank = true, slip = true }
 
 function R.sanitize(op)
 	if type(op) ~= "table" or op.t ~= "react" or type(op.k) ~= "string" or not R.KINDS[op.k] then
@@ -104,9 +133,15 @@ function R.selfTest()
 	assert(R.level(0) == 0 and R.level(R.RAMP * 2) == 1, "level clamps")
 	assert(R.lead(1, 0) > R.lead(1, 1) and R.amp(0) < R.amp(1), "newcomers get longer, softer reactions")
 	assert(R.sanitize({ t = "react", k = "bless", id = 4 }).id == 4, "valid op passes")
+	for k in R.RELAY do
+		assert(R.KINDS[k], k .. " is relayed but never let in")
+	end
 	assert(R.sanitize({ t = "react", k = "nuke" }) == nil, "unknown kind rejected")
 	assert(R.sanitize({ t = "react", k = "held", id = 0.5 }) == nil, "fractional id rejected")
 	assert(R.sanitize({ t = "cut" }) == nil, "other ops rejected")
+	assert(R.voiceWins("ouch", "line", 0) and not R.voiceWins("giggle", "line", 9), "only pain interrupts a sentence")
+	assert(not R.voiceWins("ouch", "scream", 0.1) and R.voiceWins("ouch", "scream", 1), "pain restarts, but not at once")
+	assert(R.voiceWins("hum", nil, 0) and not R.voiceWins("hum", "babble", 9), "idle noise never cuts in")
 	local rec = {}
 	local total = 0
 	for _ = 1, 10 do

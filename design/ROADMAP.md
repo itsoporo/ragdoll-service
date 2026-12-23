@@ -123,3 +123,7 @@ other open places. One agent uses Studio at a time.
   drawings, tool tray along the bottom, chips only for the other chairs. New icon with clippers and new thumbnails. Not a bug: quotes that did
   not match the ticket and the odd bell toasts in the r6 shots came from forced test orders (25,200 generated orders, no mismatch).
 - Autonomous run closed 2026-12-23. Every phase done, last code review had no must-fix. Left for the owner: play it, publish (launch/launch.md), audio upload, save test on a private server, real phone, name. Scores below 8 (fun, visuals, thumbnail appeal) need a human playtest before more work.
+- Round 8, owner feedback (2026-12-23): UI blur fixed (tilted paper and small outlined text), logo, brighter garage, mouth, hair as strands, customer
+  voices merged; then a tool panel with keys, a picture-first order slip that shows the tools and which is next, clickable guard cards, a hand that
+  rests with the cursor, no hair smear at shaved edges. Seen in Studio; the slip only with made-up orders, because the open place has mesh editing
+  off (no customers there until Allow Mesh / Image APIs is on). Open: one whole customer with the new slip, real phone, how the voices sound.

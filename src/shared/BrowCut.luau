@@ -12,6 +12,8 @@ BrowCut.COLS, BrowCut.ROWS, BrowCut.SIDE, BrowCut.N = COLS, ROWS, SIDE, SIDE * 2
 BrowCut.WIDTH = 4 -- columns an ordered slit is wide
 BrowCut.LEAN = 5 -- columns between the bottom and the top of a slanted one
 BrowCut.SIDE_NAME = { "Left", "Right" }
+-- How far from the tip each tool takes hair, studs (a column is about 0.02): the trimmer cuts a slit, clippers a gap twice as wide.
+BrowCut.BLADE = { trimmer = 0.032, clippers = 0.048, scissors = 0.042, browpencil = 0.035 }
 
 local SPOTS = { { 0.26, "inner" }, { 0.5, "middle" }, { 0.74, "outer" } }
 
@@ -112,6 +114,30 @@ function BrowCut.target(slits): { [number]: boolean }
 		end
 	end
 	return out
+end
+
+-- The same with two columns of slack either way: hair gone outside of it is a slip (red on the ticket).
+function BrowCut.near(slits): { [number]: boolean }
+	local out = {}
+	for cell in BrowCut.target(slits) do
+		local side, col, row = BrowCut.at(cell)
+		for c = math.max(1, col - 2), math.min(COLS, col + 2) do
+			out[BrowCut.cell(side, c, row)] = true
+		end
+	end
+	return out
+end
+
+-- Has so much gone, or so far off, that the pencil has to draw some back in before the slits can be right?
+function BrowCut.slipped(brow: { number }, slits): boolean
+	local near, bare, stray = BrowCut.near(slits), 0, 0
+	for cell, v in brow do
+		if v == 0 then
+			bare += 1
+			stray += if near[cell] then 0 else 1
+		end
+	end
+	return stray > 2 * ROWS * #slits or bare > 1.6 * BrowCut.WIDTH * ROWS * #slits
 end
 
 -- Connected bare patches: { side, n, col = mean column, lean = columns from bottom to top, width, through = 0..1 }.
@@ -263,11 +289,12 @@ function BrowCut.selfTest()
 	local slip = shave(band(2, 10, 13), shave(band(1, 15, 18)))
 	local extra = score(slip, one)
 	assert(extra < 0.8 and extra > 0.6, "a stray slit costs, got " .. extra)
+	assert(BrowCut.slipped(slip, one) and not BrowCut.slipped(shave(band(1, 19, 22)), one) and BrowCut.slipped(shave(band(1, 9, 24)), one), "what needs the pencil")
 	for c in band(2, 10, 13) do
 		assert(BrowCut.takes(slip[c], 2), "the pencil fills what was shaved")
 		slip[c] = 2
 	end
-	assert(score(slip, one) > 0.93 and score(slip, one) < 1, "drawn back in, nearly forgiven")
+	assert(score(slip, one) > 0.93 and score(slip, one) < 1 and not BrowCut.slipped(slip, one), "drawn back in, nearly forgiven")
 	assert(not BrowCut.takes(1, 2) and not BrowCut.takes(2, 2) and BrowCut.takes(2, 0) and not BrowCut.takes(0, 0) and not BrowCut.takes(nil, 0), "what changes a cell")
 
 	assert(BrowCut.harm(BrowCut.full()) == 0 and BrowCut.harm(shave(band(1, 1, COLS))) == 20 and BrowCut.harm(slip) < 8, "harm")

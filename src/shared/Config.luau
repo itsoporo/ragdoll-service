@@ -66,25 +66,38 @@ Config.TOOL_BY_ID = {}
 for _, t in Config.TOOLS do
 	Config.TOOL_BY_ID[t.id] = t
 end
+-- The tool panel, in the order shown, and the key that takes each one, with its KeyCode name if that differs ("hands" = put the tool down). None of them is used
+-- elsewhere in play. (TOOLS itself keeps its order: a tool's index goes over the network.)
+Config.TOOL_KEYS = {
+	{ "hands", "G" }, { "clippers", "Z" }, { "scissors", "V" }, { "spray", "S" },
+	{ "trimmer", "W" }, { "browpencil", "8", "Eight" }, { "foam", "B" }, { "rinse", "N" }, { "towel", "M" },
+	{ "suction", "T" }, { "extractor", "Y" }, { "toothbrush", "U" }, { "maskbrush", "I" }, { "cream", "O" }, { "cup", "P" },
+	{ "lipstick", "J" }, { "blush", "K" }, { "shadow", "L" },
+}
+Config.TOOL_KEY = {}
+for _, k in Config.TOOL_KEYS do
+	Config.TOOL_KEY[k[1]] = k[2]
+end
 
 -- Bought in this order (each needs the previous one). services: haircut styles and service kinds it enables.
+-- day: the supply truck carries it from the close of that day on (Config.inStock); new kit is only sold between days.
 -- Skincare is spread through the hair styles; each shop tier opens on a skincare unlock (design/reviews/repeatable-r0.md).
 Config.UNLOCKS = {
-	{ id = "starter", name = "Starter Kit", price = 0, tools = { "clippers", "scissors", "spray" }, services = { "buzz", "lowfade" } },
-	{ id = "wash", name = "Face Wash + Towel", price = 60, tools = { "foam", "rinse", "towel" }, services = { "wash" } },
-	{ id = "taper", name = "Taper", price = 90, tools = {}, services = { "taper" } },
-	{ id = "pores", name = "Pore Suction", price = 160, tools = { "suction", "extractor" }, services = { "pores" } },
-	{ id = "cooler", name = "Water Cooler", price = 200, tools = { "cup" }, services = { "thirst" } },
-	{ id = "highfade", name = "High Fade", price = 260, tools = {}, services = { "highfade" } },
-	{ id = "pimples", name = "Pimple Popping", price = 380, tools = {}, services = { "pimples" } },
-	{ id = "mohawk", name = "Mohawk", price = 480, tools = {}, services = { "mohawk" } },
-	{ id = "brows", name = "Eyebrow Slits", price = 560, tools = { "trimmer", "browpencil" }, services = { "brows" } },
-	{ id = "mask", name = "Mask + Moisturizer", price = 640, tools = { "maskbrush", "cream" }, services = { "mask", "moisturize" } },
-	{ id = "teeth", name = "Teeth Cleaning", price = 850, tools = { "toothbrush" }, services = { "teeth" } },
-	{ id = "burstfade", name = "Burst Fade", price = 1050, tools = {}, services = { "burstfade" } },
-	{ id = "massage", name = "Head Massage", price = 1300, tools = {}, services = { "massage" } },
-	{ id = "makeup", name = "Makeup", price = 1600, tools = { "lipstick", "blush", "shadow" }, services = { "makeup" } },
-	{ id = "curtains", name = "Curtains", price = 1900, tools = {}, services = { "curtains" } },
+	{ id = "starter", name = "Starter Kit", day = 0, price = 0, tools = { "clippers", "scissors", "spray" }, services = { "buzz", "lowfade" } },
+	{ id = "wash", name = "Face Wash + Towel", day = 1, price = 40, tools = { "foam", "rinse", "towel" }, services = { "wash" } },
+	{ id = "taper", name = "Taper", day = 2, price = 90, tools = {}, services = { "taper" } },
+	{ id = "pores", name = "Pore Suction", day = 3, price = 160, tools = { "suction", "extractor" }, services = { "pores" } },
+	{ id = "cooler", name = "Water Cooler", day = 4, price = 200, tools = { "cup" }, services = { "thirst" } },
+	{ id = "highfade", name = "High Fade", day = 5, price = 260, tools = {}, services = { "highfade" } },
+	{ id = "pimples", name = "Pimple Popping", day = 6, price = 380, tools = {}, services = { "pimples" } },
+	{ id = "mohawk", name = "Mohawk", day = 7, price = 480, tools = {}, services = { "mohawk" } },
+	{ id = "brows", name = "Eyebrow Slits", day = 8, price = 560, tools = { "trimmer", "browpencil" }, services = { "brows" } },
+	{ id = "mask", name = "Mask + Moisturizer", day = 9, price = 640, tools = { "maskbrush", "cream" }, services = { "mask", "moisturize" } },
+	{ id = "teeth", name = "Teeth Cleaning", day = 11, price = 850, tools = { "toothbrush" }, services = { "teeth" } },
+	{ id = "burstfade", name = "Burst Fade", day = 13, price = 1050, tools = {}, services = { "burstfade" } },
+	{ id = "massage", name = "Head Massage", day = 15, price = 1300, tools = {}, services = { "massage" } },
+	{ id = "makeup", name = "Makeup", day = 17, price = 1600, tools = { "lipstick", "blush", "shadow" }, services = { "makeup" } },
+	{ id = "curtains", name = "Curtains", day = 19, price = 1900, tools = {}, services = { "curtains" } },
 }
 Config.UNLOCK_BY_ID = {}
 for i, u in Config.UNLOCKS do
@@ -94,15 +107,131 @@ end
 
 Config.GUARDS = { 0.05, 0.2, 0.4, 0.6, 0.8 }
 
--- Asset ids filled in by the audio pass; "" = silent.
-Config.SFX = {}
-for _, n in string.split("clipper_loop clipper_cut scissors foam_loop rinse_loop towel suction_loop suction_pop squeeze pop mask_spread mask_peel cream_rub brush_teeth pick lipstick powder gulp spray slap boing grab drop whoosh giggle gasp grumble happy hum snore chomp ding cash register bell ambience", " ") do
-	Config.SFX[n] = ""
-end
--- Music (music_<SHOP_TIERS id>), jingles, voiced reactions (<voice>_<mood>), variations (<name>_2/_3), extras.
-for _, n in string.split("music_dump music_clean music_stylish music_luxury jingle_five_star jingle_one_star jingle_unlock jingle_shift_start squeaky_happy squeaky_grumble squeaky_ouch squeaky_ooh bubbly_happy bubbly_grumble bubbly_ouch bubbly_ooh gruff_happy gruff_grumble gruff_ouch gruff_ooh nasal_happy nasal_grumble nasal_ouch nasal_ooh clipper_cut_2 clipper_cut_3 pop_2 pop_3 slap_2 slap_3 scissors_2 scissors_3 flies_loop drip_loop fluorescent_buzz_loop chandelier_chime peel_long tooth_sparkle spill_splash boop clap sneeze", " ") do
-	Config.SFX[n] = ""
-end
+-- Asset ids of the clips in audio/ (same names as audio/manifest.json), owned by Factorial Studios; "" = silent.
+Config.SFX = {
+	clipper_loop = "72522773457056",
+	clipper_cut = "104725369004064",
+	scissors = "116777676837731",
+	foam_loop = "124722712929364",
+	rinse_loop = "93147764739050",
+	towel = "75572421871518",
+	suction_loop = "81985480300667",
+	suction_pop = "110215139270908",
+	squeeze = "76503071057143",
+	pop = "109068236129598",
+	mask_spread = "120146795982225",
+	mask_peel = "104796646555670",
+	cream_rub = "94679580201113",
+	brush_teeth = "108662348825957",
+	pick = "87108841734333",
+	lipstick = "90584037780615",
+	powder = "101377212867764",
+	gulp = "82054276939281",
+	spray = "98538937158311",
+	slap = "116051447385274",
+	boing = "107592537198060",
+	grab = "113147097748141",
+	drop = "140413927348130",
+	whoosh = "107150964380408",
+	giggle = "102169632399276",
+	gasp = "92058358025280",
+	grumble = "133053410865473",
+	happy = "129101925519645",
+	hum = "76930583255418",
+	snore = "121247192726198",
+	chomp = "125174581804012",
+	ding = "104485231655990",
+	cash = "",
+	register = "116773938048138",
+	bell = "118643669738980",
+	ambience = "140501016142512",
+
+	-- Music (music_<SHOP_TIERS id>), jingles, variations (<name>_2/_3), extras.
+	music_dump = "106814001289433",
+	music_clean = "75370573317517",
+	music_stylish = "133286591609603",
+	music_luxury = "119274740775727",
+	jingle_five_star = "127294868035879",
+	jingle_one_star = "129193930109473",
+	jingle_unlock = "104197492387569",
+	jingle_shift_start = "83614797317556",
+	clipper_cut_2 = "72894693447387",
+	clipper_cut_3 = "124159025862013",
+	pop_2 = "93415046712399",
+	pop_3 = "75642423116541",
+	slap_2 = "76941009095366",
+	slap_3 = "82394728096974",
+	scissors_2 = "121549308261104",
+	scissors_3 = "133806738752561",
+	flies_loop = "92041797073858",
+	drip_loop = "81231405551506",
+	fluorescent_buzz_loop = "125386161588308",
+	chandelier_chime = "119345234025621",
+	peel_long = "128748129523235",
+	tooth_sparkle = "92071341783316",
+	spill_splash = "138499416587921",
+	boop = "122373586343662",
+	clap = "86285140963838",
+	sneeze = "84039135678427",
+
+	-- Customer voices (client/Voice.luau): <voice>_<kind>. An empty id falls back to Roblox text-to-speech.
+	squeaky_babble = "125213140396738",
+	squeaky_babble_2 = "125150168250797",
+	squeaky_babble_3 = "127920942622946",
+	squeaky_happy = "91654802640218",
+	squeaky_grumble = "88983165585380",
+	squeaky_ooh = "90506487042642",
+	squeaky_hum = "116395741312518",
+	squeaky_ouch = "114970119938101",
+	squeaky_scream = "138502025912664",
+	squeaky_gasp = "110188895252322",
+	squeaky_giggle = "78355540017445",
+	squeaky_aah = "140418503038614",
+	squeaky_yuck = "113553067012992",
+	squeaky_drink = "111931054027895",
+	bubbly_babble = "83926639045854",
+	bubbly_babble_2 = "88557394743609",
+	bubbly_babble_3 = "96887894953443",
+	bubbly_happy = "117390470836071",
+	bubbly_grumble = "73724800896655",
+	bubbly_ooh = "94517207860580",
+	bubbly_hum = "77802285801776",
+	bubbly_ouch = "75778517795839",
+	bubbly_scream = "88866217604349",
+	bubbly_gasp = "80149698513242",
+	bubbly_giggle = "106611851859815",
+	bubbly_aah = "130320070418400",
+	bubbly_yuck = "132334345148295",
+	bubbly_drink = "96271725029912",
+	gruff_babble = "105955308215574",
+	gruff_babble_2 = "83671766964105",
+	gruff_babble_3 = "88210622005762",
+	gruff_happy = "104058555100381",
+	gruff_grumble = "112974150980157",
+	gruff_ooh = "102410580140456",
+	gruff_hum = "123176217708769",
+	gruff_ouch = "124532738760453",
+	gruff_scream = "129101202580255",
+	gruff_gasp = "131334222182726",
+	gruff_giggle = "85089499433311",
+	gruff_aah = "79971423420948",
+	gruff_yuck = "125687340726879",
+	gruff_drink = "135630003436072",
+	nasal_babble = "101207885477246",
+	nasal_babble_2 = "134671398410935",
+	nasal_babble_3 = "" --[[ removed by Roblox moderation ]],
+	nasal_happy = "108908974426049",
+	nasal_grumble = "75003809007360",
+	nasal_ooh = "100587969021046",
+	nasal_hum = "121395137487492",
+	nasal_ouch = "117414956350251",
+	nasal_scream = "91705299343288",
+	nasal_gasp = "84367730603640",
+	nasal_giggle = "92971421848791",
+	nasal_aah = "135170311840183",
+	nasal_yuck = "137929509634630",
+	nasal_drink = "111013050125931",
+}
 
 -- Stylist spot for a chair: at seat-origin height, looking at the customer (-Z = toward the chair).
 function Config.stylistCFrame(chairIndex: number): CFrame
@@ -126,11 +255,11 @@ function Config.toolCFrame(chairIndex: number, tool): CFrame
 end
 
 -- Shop building look (design/SHOP.md): the highest tier whose `from` unlock is owned.
--- pay: order price multiplier (nicer shop, richer customers). target: per-player shift cash for the bonus.
+-- pay: order price multiplier (nicer shop, richer customers). target: per-player cash goal of a day with 8 customers (Config.dayTarget).
 Config.SHOP_TIERS = {
 	{ id = "dump", name = "The Dump", from = "starter", pay = 1.0, target = 160 },
-	{ id = "clean", name = "Corner Shop", from = "pores", pay = 1.15, target = 280 },
-	{ id = "stylish", name = "Studio Salon", from = "mask", pay = 1.3, target = 400 },
+	{ id = "clean", name = "Corner Shop", from = "pores", pay = 1.2, target = 280 },
+	{ id = "stylish", name = "Studio Salon", from = "mask", pay = 1.35, target = 400 },
 	{ id = "luxury", name = "Floppy Grand Spa", from = "makeup", pay = 1.5, target = 500 },
 }
 function Config.tierFor(unlocked): number
@@ -143,8 +272,30 @@ function Config.tierFor(unlocked): number
 	return tier
 end
 
--- Shift: SIZE customers per chair open at the start; hitting the tier target pays BONUS of the shift's cash.
-Config.SHIFT = { size = 8, bonus = 0.25, coopShare = 0.3 }
+-- The campaign: a shift is a numbered day with customers[day] customers per chair (the last entry from then on). Reaching the
+-- day's goal pays `bonus` of what you earned that day. Every day somebody worked in counts, goal or not.
+Config.SHIFT = { customers = { 3, 3, 4, 4, 5, 5, 6 }, bonus = 0.25, coopShare = 0.3 }
+function Config.daySize(day: number): number
+	local list = Config.SHIFT.customers
+	return list[math.clamp(day, 1, #list)]
+end
+-- Per-player goal, to the nearest $5: raised in co-op by the share earned from the other chairs.
+function Config.dayTarget(tier: number, day: number, chairs: number): number
+	local target = Config.SHOP_TIERS[tier].target * Config.daySize(day) / 8 * (1 + Config.SHIFT.coopShare * (chairs - 1))
+	return math.floor(target / 5 + 0.5) * 5
+end
+-- profile.day = the day a player is on: closing day N makes it N + 1, and the truck then sells what is marked N.
+function Config.inStock(u, day: number?): boolean
+	return (day or 1) > u.day
+end
+-- The day for a save from before days were counted: never earlier than what it already owns, or its visits, would take.
+function Config.startDay(unlocked, served: number?): number
+	local day = 1 + (served or 0) // 8
+	for id in unlocked do
+		day = math.max(day, (Config.UNLOCK_BY_ID[id] or { day = 0 }).day + 1)
+	end
+	return day
+end
 -- Late-game sink: with every unlock owned, pay `fee` x (level + 1) to reset unlocks for +bonus pay per level.
 Config.FRANCHISE = { fee = 3000, bonus = 0.1, max = 10 }
 
@@ -178,7 +329,7 @@ function Config.missingBefore(u, unlocked)
 	return nil
 end
 
--- Buyable decorations: need the tier; each shown piece adds `tip` to every 2+ star customer.
+-- Buyable decorations: need the tier; each shown piece adds `tip` to every tip (Orders.TIP_STARS).
 Config.DECOR = {
 	{ id = "plant", name = "Monstera Plants", tier = 1, price = 45, tip = 1 },
 	{ id = "lavalamp", name = "Lava Lamps", tier = 1, price = 70, tip = 1 },
@@ -198,7 +349,7 @@ for _, d in Config.DECOR do
 end
 
 -- The customer's chair and cape: one rung at a time, each replacing the last (profile.chair / profile.cape = the best id owned).
--- The room uses the best one present. patience = clock factor of every customer, tip = extra $ from every 2+ star customer.
+-- The room uses the best one present. patience = clock factor of every customer, tip = extra $ on every tip (Orders.TIP_STARS).
 Config.GEAR = {
 	chair = {
 		{ id = "stool", name = "Wobbly Stool", price = 0, patience = 1, color = Color3.fromRGB(170, 80, 70) },
@@ -232,7 +383,48 @@ function Config.gearLine(g): string
 	local was = Config.GEAR[g.kind][math.max(g.index - 1, 1)]
 	return if g.kind == "chair"
 		then string.format("+%d%% PATIENCE, was %d%%", math.round(g.patience * 100 - 100), math.round(was.patience * 100 - 100))
-		else string.format("+$%d TIP at 2+ stars, was $%d", g.tip, was.tip)
+		else string.format("+$%d TIP at 4+ stars, was $%d", g.tip, was.tip)
+end
+
+-- Salon cash for Robux (server/Purchases, client/HudCash). Prices are not here: the client asks Roblox for the live one. `product` is the
+-- developer product's id. If you change `cash`, change the amount in the product's name on the Creator Dashboard too.
+-- Cash only buys what play buys: new kit still waits for its day, and stars, goals and leaderboards do not count it.
+Config.CASH_PACKS = {
+	{ name = "Tip Jar", cash = 250, product = 3750922411 },
+	{ name = "Cash Envelope", cash = 700, product = 3750922448 },
+	{ name = "Full Till", cash = 2000, product = 3750922470 },
+	{ name = "Salon Safe", cash = 5000, product = 3750922485 },
+}
+Config.CASH_BY_PRODUCT = {}
+for _, p in Config.CASH_PACKS do
+	Config.CASH_BY_PRODUCT[p.product] = p
+end
+
+-- What the supply truck shows at closing time: the next unlock and the one behind it, the next chair, cape and decoration.
+-- stock = can be bought tonight (money aside).
+function Config.supplies(profile)
+	local out, owned = {}, profile.unlocked or {}
+	for _, u in Config.UNLOCKS do
+		if u.price > 0 and not owned[u.id] then
+			table.insert(out, { item = u, stock = #out == 0 and Config.inStock(u, profile.day) })
+			if #out == 2 then
+				break
+			end
+		end
+	end
+	for _, kind in { "chair", "cape" } do
+		local g = Config.GEAR[kind][Config.gearOf(kind, profile[kind]).index + 1]
+		if g then
+			table.insert(out, { item = g, stock = true })
+		end
+	end
+	for _, d in Config.DECOR do
+		if d.tier <= Config.tierFor(owned) and not (profile.decor or {})[d.id] then
+			table.insert(out, { item = d, stock = true })
+			break
+		end
+	end
+	return out
 end
 
 return Config

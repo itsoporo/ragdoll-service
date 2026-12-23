@@ -9,7 +9,7 @@ benches, lighting, renovation), `ShopTiers.luau` (per-tier dressing), `Decor.lua
 - Tier = highest `SHOP_TIERS` entry whose `from` unlock is owned. In co-op the room shows the union of the
   present players (same rule as services), so the best shop in the server is the one everyone works in.
 - Decor: bought once per player with cash, needs the tier, shown while any owner is present. Every shown
-  piece adds its `tip` to each 2+ star customer (same gate as the minimum tip).
+  piece adds its `tip` to every tip, and there is one only from 4 stars (`Orders.TIP_STARS`).
 - Fixed station views decide placement. Per bay (chair x = -20, 0, 20; stylist at z = -3.2):
   - **front** (looks +Z): customer, mirror wall z = 10. Mirror centred on the chair; neon decor above it.
   - **left/right** (looks +-X): partition face (x = +-10, z -9..10) or outer wall (x = +-34). The bench hides
@@ -56,7 +56,7 @@ Memory is an estimate (formula in build_shop.py); Roblox publishes no figures.
 
 Shell + props + every decor of the tier, drawn (printed by the selftest): 167 mesh parts and 52,665 triangles, 199 and 60,558,
 215 and 65,465, 332 and 100,468.
-Server parts still drawn under them, with three thrones (121 parts each): 617, 506, 492, 547 of 1,290, 1,227, 1,785, 2,107.
+Server parts still drawn under them, with three thrones (133 parts each): 653, 542, 528, 583 of 1,326, 1,263, 1,821, 2,143.
 
 ## Decor (Config.DECOR)
 | id | Name | Tier | Price | Tip | Where |
@@ -73,11 +73,33 @@ Server parts still drawn under them, with three thrones (121 parts each): 617, 5
 | piano | Grand Piano | 4 | 900 | +4 | corner x = -27 |
 | statue | Golden Glove Statue | 4 | 1200 | +5 | corner x = 27 |
 
+## Supply truck (Config.UNLOCKS, `day`)
+New tools and services are only sold between days: the truck carries an unlock from the close of its `day` on, one after the other
+(`Config.inStock`, `Config.supplies`). Decor, chairs and capes are also in the catalogue at any time. Bought on = median evening in the
+pacing sim (selftest.luau), without chairs and capes.
+
+| Unlock | On the truck after day | Price | Bought on, great / average / clumsy |
+|---|---|---|---|
+| Face Wash + Towel | 1 | 40 | 1 / 1 / 1 |
+| Taper | 2 | 90 | 2 / 2 / 3 |
+| Pore Suction (Corner Shop) | 3 | 160 | 3 / 3 / 5 |
+| Water Cooler | 4 | 200 | 4 / 4 / 7 |
+| High Fade | 5 | 260 | 5 / 5 / 9 |
+| Pimple Popping | 6 | 380 | 6 / 6 / 11 |
+| Mohawk | 7 | 480 | 7 / 7 / 14 |
+| Eyebrow Slits | 8 | 560 | 8 / 9 / 17 |
+| Mask + Moisturizer (Studio Salon) | 9 | 640 | 9 / 10 / 20 |
+| Teeth Cleaning | 11 | 850 | 11 / 12 / 25 |
+| Burst Fade | 13 | 1050 | 13 / 14 / 30 |
+| Head Massage | 15 | 1300 | 15 / 16 / 37 |
+| Makeup (Grand Spa) | 17 | 1600 | 17 / 20 / 45 |
+| Curtains | 19 | 1900 | 19 / 23 / 54 |
+
 ## Chairs and capes (Config.GEAR)
 Two ladders on the COMFY pages, bought in order, each rung replacing the last. Kept through a franchise, like decor. No tier needed: price
 sets the pace. The room uses the best chair and the best cape among present players, for looks and gains alike.
 
-| Chair | Price | Patience | Cape | Price | Tip (2+ stars) |
+| Chair | Price | Patience | Cape | Price | Tip (4+ stars) |
 |---|---|---|---|---|---|
 | stool | start | +0% | towel | start | +0 |
 | wood | 110 | +10% | cotton | 70 | +1 |
@@ -85,8 +107,8 @@ sets the pace. The room uses the best chair and the best cape among present play
 | barber | 950 | +30% | silk | 660 | +6 |
 | throne | 2800 | +40% | gold | 2200 | +10 |
 
-Pacing sim (always buying the cheapest next thing, no decor): last unlock at minute 213 instead of 185 for the average player, 109 instead of 93
-for a great one; the throne comes at 276 and 141. The chairs in the room are stand-ins (`buildSeat` in World), no longer coloured by tier.
+Pacing sim (always buying the cheapest next thing, no decor): last unlock at minute 233 instead of 205 for the average player, 116 instead of 115
+for a great one; the throne comes at 302 and 138. The chairs in the room are stand-ins (`buildSeat` in World), no longer coloured by tier.
 
 ## Renovation moment
 Tier change: server bursts dust from the walls and ceiling (~1 s), swaps the room at peak dust, tweens the

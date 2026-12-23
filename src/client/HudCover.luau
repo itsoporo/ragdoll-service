@@ -1,5 +1,6 @@
 -- HudCover: results as the cover of GLOSSIP (UI_SPEC 6.16): cover photo and "before" polaroid (ViewportFrames),
 -- headline, pull-quote, cover lines, star sticker, tip flag, plus the till receipt and NEXT CUSTOMER / SAVE COVER.
+-- The review is told in this order: a percentage per service, the total, what they say, the pay, and a tip if there is one.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local AssetService = game:GetService("AssetService")
@@ -7,6 +8,7 @@ local AssetService = game:GetService("AssetService")
 local Orders = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Orders"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
+local Shop = require(script.Parent:WaitForChild("HudShop")) -- the service pictures
 
 local C, F = Ui.C, Ui.F
 local Cover = {}
@@ -231,25 +233,35 @@ function Cover.new(H)
 		local quoteBox = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset(34 * K, 886 * K), Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.XY, BackgroundColor3 = C.paper, ZIndex = 61 }, {
 			Ui.stroke(math.max(2, 3 * K)), Ui.pad(math.floor(12 * K), 0),
 		})
-		local lines = if result.headline and result.line then { result.line } else Orders.LINES[stars] or Orders.LINES[3]
-		local quote = T({ Parent = quoteBox, Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.XY, TextWrapped = true, Text = "“" .. lines[math.random(1, #lines)] .. "”", FontFace = F.gloss, TextSize = 21, ZIndex = 62, MaxVisibleGraphemes = 0 })
+		quoteBox.Visible = false
+		local said = result.line or Orders.LINES[stars][1] -- the same words as in the salon
+		local quote = T({ Parent = quoteBox, Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.XY, TextWrapped = true, Text = "“" .. said .. "”", FontFace = F.gloss, TextSize = 21, ZIndex = 62, MaxVisibleGraphemes = 0 })
 		Ui.new("UISizeConstraint", { Parent = quote, MaxSize = Vector2.new(420 * K, math.huge) })
+		-- one line per service, revealed and counted up one by one: {holder, label, box?, score}
+		local steps = table.clone(result.steps or {})
+		if result.wait then
+			table.insert(steps, { label = "Speed", score = result.wait, kind = "speed" })
+		end
+		local function picture(parent, s, px, pos)
+			if s.kind == "speed" then -- the patience candle, burned down as far as the score says
+				Ui.candle(parent, px * 0.5, px, pos + UDim2.fromOffset(px * 0.25, 0), nil, 64).set(s.score / 100, true)
+			elseif s.kind then
+				Shop.icon(parent, s, px, pos, 64)
+			end
+		end
 		-- cover lines (desktop only; phone puts them on the receipt)
 		local coverLines = {}
 		if not pocket then
 			local y = 420
-			local steps = table.clone(result.steps or {})
-			if result.wait then
-				table.insert(steps, { label = "Speed", score = result.wait })
-			end
 			for _, s in steps do
 				-- a paper strip with the score on its band colour, sliding out from the right edge
-				local holder = Ui.frame({ Parent = face, Position = UDim2.fromOffset(412, y), Size = UDim2.fromOffset(212, 38), BackgroundColor3 = C.paper, Visible = false, ZIndex = 62 }, { Ui.stroke(3) })
-				T({ Parent = holder, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -78, 1, 0), Text = string.upper(s.label), FontFace = F.print, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 63 })
-				local box = Ui.frame({ Parent = holder, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 62, 1, 0), BackgroundColor3 = Ui.band(s.score), ZIndex = 63 })
-				T({ Parent = box, Size = UDim2.fromScale(1, 1), Text = s.score .. "%", FontFace = F.key, TextSize = 21, ZIndex = 64 })
-				table.insert(coverLines, holder)
-				y += 46
+				local holder = Ui.frame({ Parent = face, Position = UDim2.fromOffset(412, y), Size = UDim2.fromOffset(212, 44), BackgroundColor3 = C.paper, Visible = false, ZIndex = 62 }, { Ui.stroke(3) })
+				picture(holder, s, 38, UDim2.fromOffset(4, 3))
+				T({ Parent = holder, Position = UDim2.fromOffset(48, 0), Size = UDim2.new(1, -112, 1, 0), Text = string.upper((string.gsub(s.label, ":.*", ""))), FontFace = F.print, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 63 })
+				local box = Ui.frame({ Parent = holder, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 62, 1, 0), BackgroundColor3 = Ui.band(0), ZIndex = 63 })
+				local label = T({ Parent = box, Size = UDim2.fromScale(1, 1), Text = "0%", FontFace = F.key, TextSize = 21, ZIndex = 64 })
+				table.insert(coverLines, { holder = holder, label = label, box = box, score = s.score })
+				y += 50
 				if y > 820 then
 					break
 				end
@@ -294,27 +306,26 @@ function Cover.new(H)
 		rline("TILL", F.print, 17, C.muted, 1)
 		-- what the work paid (quality-scaled), not the menu price: a botched $63 job read as $63 earned (playtest r1)
 		local paid = math.max(0, (result.cash or 0) - (result.tip or 0))
+		local tipped = result.tip or 0
 		if pocket then
-			local n = 2
-			local steps = table.clone(result.steps or {})
-			if result.wait then
-				table.insert(steps, { label = "Speed", score = result.wait })
-			end
-			for _, s in steps do
-				local hex = Ui.band(s.score):ToHex()
-				rline(string.format('%s <font face="PermanentMarker" color="#%s">%d%%</font>', s.label, hex, s.score), F.body, 15, nil, n)
-				n += 1
+			for i, s in steps do
+				local holder = Ui.frame({ Parent = rbody, LayoutOrder = 1 + i, Size = UDim2.new(1, 0, 0, if #steps > 6 then 21 else 25), Visible = false, ZIndex = 54 })
+				picture(holder, s, if #steps > 6 then 19 else 23, UDim2.new())
+				Ui.text({ Parent = holder, Position = UDim2.fromOffset(29, 0), Size = UDim2.new(1, -74, 1, 0), Text = (string.gsub(s.label, ":.*", "")), TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 54 })
+				local label = Ui.text({ Parent = holder, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 46, 1, 0), Text = "0%", FontFace = F.key, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 54 })
+				table.insert(coverLines, { holder = holder, label = label, score = s.score })
 			end
 			Ui.frame({ Parent = rbody, LayoutOrder = 50, Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.6, ZIndex = 54 })
-			rline(string.format("cut %s + tip %s", Ui.money(paid), Ui.money(result.tip or 0)), F.till, 15, nil, 51)
-		else
-			rline(string.format("%s's cut ... %s", first:sub(1, 1) .. first:sub(2):lower(), Ui.money(paid)), F.till, 19, nil, 2)
-			rline(string.format("tip ......... %s", Ui.money(result.tip or 0)), F.till, 19, nil, 3)
 		end
+		local payLine = rline("", F.till, if pocket then 17 else 22, nil, 51)
+		local tipLine = rline("", F.till, if pocket then 17 else 22, C.starInk, 52)
+		payLine.Visible, tipLine.Visible = false, false
 		if result.unpaid then
 			rline(string.upper(result.unpaid), F.print, if pocket then 15 else 19, C.stamp, 55)
 		end
-		local balance = rline("= " .. Ui.money(data.cash or 0), F.till, if pocket then 30 else 34, C.tealLo, 60)
+		local balanceNow = data.cash or 0
+		local balance = rline("= " .. Ui.money(math.max(0, balanceNow - (result.cash or 0))), F.till, if pocket then 30 else 34, C.tealLo, 60)
+		local banked = false
 
 		-- buttons: pinned to the right edge (centre offsets fell off screen on viewports narrower than 16:9)
 		Ui.key({
@@ -358,7 +369,10 @@ function Cover.new(H)
 		end))
 
 		function api.setCash(cash)
-			balance.Text = "= " .. Ui.money(cash)
+			balanceNow = cash
+			if banked then
+				balance.Text = "= " .. Ui.money(cash)
+			end
 		end
 
 		task.spawn(function()
@@ -369,26 +383,31 @@ function Cover.new(H)
 			go(cover, 0.55, { Position = REST, Rotation = 0 }, Ui.BACK)
 			Ui.sfx("drop", 0.7)
 			pause(0.55)
-			-- headline then quote type on
 			local hn, qn = utf8.len(headline.Text) or #headline.Text, utf8.len(quote.Text) or #quote.Text
 			run(0.4, function(a)
 				headline.MaxVisibleGraphemes = math.floor(a * hn + 0.5)
 			end)
 			pause(0.4)
-			run(0.3, function(a)
-				quote.MaxVisibleGraphemes = math.floor(a * qn + 0.5)
-			end)
-			pause(0.3)
-			-- cover lines one by one
-			for _, cl in coverLines do
-				local pos = cl.Position
-				cl.Position = pos + UDim2.fromOffset(16, 0)
-				cl.Visible = true
-				go(cl, 0.15, { Position = pos })
+			-- services one by one: slide in, count up, change colour on the way
+			for i, cl in coverLines do
+				local pos = cl.holder.Position
+				cl.holder.Position = pos + UDim2.fromOffset(16, 0)
+				cl.holder.Visible = true
+				go(cl.holder, 0.15, { Position = pos })
+				run(0.4, function(a)
+					local now = math.floor(a * cl.score + 0.5)
+					cl.label.Text = now .. "%"
+					if cl.box then
+						cl.box.BackgroundColor3 = Ui.band(now)
+					end
+				end)
 				if not skip then
-					Ui.sfx("pick", 0.3)
+					Ui.sfx("pick", 0.4, 0.9 + 0.06 * i)
 				end
-				pause(0.12)
+				pause(0.4)
+				if not skip and cl.score >= 80 then
+					Ui.sfx("ding", 0.35, 1.2)
+				end
 			end
 			-- star sticker stamps in, stars fill one by one, TOTAL counts up
 			sticker.Visible = true
@@ -410,10 +429,34 @@ function Cover.new(H)
 					pause(0.12)
 				end
 			end
-			-- tip flag flips in
-			tip.Visible = true
-			tip.Size = UDim2.fromOffset(150 * K, 0)
-			go(tip, 0.2, { Size = UDim2.fromOffset(150 * K, 90 * K) }, Ui.BACK)
+			-- what they say about it
+			quoteBox.Visible = true
+			run(0.4, function(a)
+				quote.MaxVisibleGraphemes = math.floor(a * qn + 0.5)
+			end)
+			pause(0.7)
+			-- the pay, then the tip on its own: only for really good work (Orders.TIP_STARS), otherwise nothing is said about it
+			payLine.Visible = true
+			run(0.4, function(a)
+				payLine.Text = "pay  " .. Ui.money(paid * a)
+			end)
+			if not skip then
+				Ui.sfx("register", 0.6)
+			end
+			pause(0.55)
+			if tipped > 0 then
+				tipLine.Visible, tipLine.Text = true, "TIP  +" .. Ui.money(tipped)
+				tip.Visible = true
+				tip.Size = UDim2.fromOffset(150 * K, 0)
+				go(tip, 0.25, { Size = UDim2.fromOffset(150 * K, 90 * K) }, Ui.BACK)
+				Ui.sfx("ding", 0.8, 1.5)
+				pause(0.3)
+			end
+			local from = math.max(0, balanceNow - (result.cash or 0))
+			run(0.4, function(a)
+				balance.Text = "= " .. Ui.money(from + (balanceNow - from) * a)
+			end)
+			banked = true
 			landed = true
 		end)
 	end

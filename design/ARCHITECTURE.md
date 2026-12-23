@@ -42,9 +42,13 @@ src/client/CustomerView.luau Hair.luau Skin.luau Lumps.luau SoftBody.luau   [cus
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
 audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
+src/client/Pores.luau                                           [pores]    the vacuum's pore field
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
+src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
+src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
+src/shared/HeadGrip.luau src/client/Grip.luau                   [grip]    holding the customer's head
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
-src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png
+src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png 14_noses.png
 src/client/ClipperModel.luau src/shared/meshes/ClipperData.luau tools/blender/build_clippers.py render_clippers.py   [clippers]  design/png/14..17
 ```
 Rojo: `src/shared` = `ReplicatedStorage.Shared`, `src/server/init.server.luau` = `ServerScriptService.Server`
@@ -120,7 +124,8 @@ Ops (`cells` = arrays of cell indices, max 200 per op):
 {t="massage", amt}             {t="water"}        {t="slap", at=Vector3, v=Vector3}   -- head-local
 {t="bump", at, v}              {t="mistake", kind}  {t="spin", angle}
 {t="peel", q=0..1}             {t="towel"}        {t="gem", tooth}
-{t="brow", cells, to=0|2}      -- 0 shaves hair and pencil, 2 (pencil) fills shaved cells; unlock brows
+{t="vac", cells}               -- small pores (indices into state.pores) cleared by the vacuum; unlock pores
+{t="brow", cells, to=0|2}      -- 0 shaves hair and pencil, 2 (pencil) fills shaved cells; only the pencil needs unlock brows
 ```
 Service feel (2026-12-23): `peel.q` = peel quality (`state.peeled` holds it; server caps q at 0.5 when the
 mask was painted less than 0.75 x `State.MASK_SET` s ago); `towel` sets `state.steamed` (unlock wash; +0.1 tip
@@ -148,7 +153,7 @@ Additions: makeup services are one entry per part `{kind="makeup", style="lips"|
 `order.patience` (seconds; full wait marks up to half of it), `order.canThirst`, `order.thirsty` (set by the server
 when the customer asks for water). `Orders.MAKEUP = { {name, color=Color3} }`, `Orders.STYLES = {[style]=label}`,
 `Orders.KIND_LABEL`, `Orders.LINES`, `Orders.stubHead()` (test head). Result also has `accuracy`, `wait`,
-`cash` (= price * accuracy/100 + tip, paid to every present player; the +2 minimum tip needs 2 stars), and the server adds `name` and `line` (reaction).
+`cash` (= price * accuracy/100 + tip, paid to every present player; no tip under `Orders.TIP_STARS` 4 stars), and the server adds `name` and `line` (reaction).
 
 ## Config (`Shared.Config`)
 `CHAIRS` = array of CFrames (seat: customer mesh origin, facing -Z of the CFrame toward the stylist).
@@ -157,7 +162,7 @@ when the customer asks for water). `Orders.MAKEUP = { {name, color=Color3} }`, `
 `TOOLS = { {id, name, view, slot, unlock} }` ids: `clippers scissors towel foam rinse suction extractor maskbrush
 cream toothbrush lipstick blush shadow cup spray trimmer browpencil` (list order is the hands' net index: append only). Bare hand does pimple pops, massage, peeling, slapping.
 `toolCFrame(chairIndex, tool) -> CFrame` resting spot on the station.
-`UNLOCKS = { {id, name, price, tools={}, services={}} }`, first one free. `SFX = {[name]=assetIdString or ""}`.
+`UNLOCKS = { {id, name, day, price, tools={}, services={}} }`, first one free. `SFX = {[name]=assetIdString or ""}`.
 `GUARDS = {0.05, 0.2, 0.4, 0.6, 0.8}` clipper lengths.
 Additions: `TOOL_BY_ID`, `UNLOCK_BY_ID` (unlocks also get `.index`; buying needs the previous one), `VIEW_YAW`,
 `DOOR` (CFrame, floor level, where customers walk in), `stylistCFrame(chair)` (seat-origin height, -Z toward the
@@ -190,8 +195,8 @@ attribute, and `Scenery` lays the modelled shell of that tier over it, then the 
 - Rebuild: `python tools/blender/build_shop.py`. Pictures only: `blender -b -P tools/blender/build_shop.py -- [tier] --render`.
   Props: `blender -b --factory-startup -P tools/blender/build_props.py`.
 
-## Clippers (client): the first modelled tool
-Tools are built from Parts in `Tools.luau` `DEFS`; `ClipperModel` swaps the clippers for meshes. Sheets 14, 15 (`design/gen_clippers.py`, which holds the
+## ClipperModel (client): the modelled electric clippers (2026-12-23, not yet run in Studio)
+`Tools.luau` `DEFS` builds the tools from Parts; `ClipperModel` swaps the clippers for meshes. Sheets 14, 15 (`design/gen_clippers.py`, which holds the
 measurements), renders 16, 17. Rebuild: `blender -b --factory-startup -P tools/blender/build_clippers.py -- --render`.
 - `Shared.meshes.ClipperData`: MeshData, one vertex tag per piece, plus `pieces[tag] = {material, color, shadow?}`. Pieces: `shell trim rubber steel light`
   and `guard1..guard5` (index into `Config.GUARDS`). **The colour is the part's, the vertices only shade it**: tool skins, the locked grey and the light
@@ -199,6 +204,8 @@ measurements), renders 16, 17. Rebuild: `blender -b --factory-startup -P tools/b
 - `ClipperModel.load()` (yields) makes frozen templates once; `Tools.buildStations` starts it and swaps every pair in when all are there. Any failure:
   the Part-built clippers stay. `parts.meshed` tells the two apart, `parts.guardIndex` is the guard that is on. A partner sees guard 2: the hands stream has no guard.
 - Tool space did not change: grip at the origin, tip `(0, -0.05, -0.72)` on the fixed blade.
+- These are the only electric clippers. The upgrade-ladder tools (branch `t3/salon-tool-upgrade-ladders`: `ToolModels`, `ToolData*`) leave them out: that loader
+  bakes colours into the vertices and builds one fixed model per tool, while the clippers need `part.Color` and swappable guards.
 
 ## Net
 `Net.get()` returns `{Op, Hands, Shop, Request}` from `ReplicatedStorage.Remotes` (server creates, client waits).
@@ -213,10 +220,10 @@ measurements), renders 16, 17. Rebuild: `blender -b --factory-startup -P tools/b
 Server validates every argument type and range, and rate-limits ops.
 Additions: `Shop ("say", chair, text)` customer speech (arrival, thirst, impatience, slap, reaction);
 `Shop ("mood", chair, {patience=0..1, thirsty=bool})` about once a second per occupied chair.
-Shifts (repeatable-r0): `Shop ("shift", {n, open, size, spawned, target})` at shift start;
-`Shop ("summary", {n, cash, bonus, target, hit, served, walkouts, stars (avg), best={name,total,stars}, nextIn})`
-per player at shift end (plus a plain toast until the new UI renders it); `Shop ("walkout", chair, name)` when
-patience hits 0 (customer leaves, no pay). `Request ("nextShift")` skips the break; `Request ("franchise")` ->
+Shifts are the days of the campaign (see "Campaign" below): `Shop ("shift", {n, open, size, done, target, cash})` per player when a day opens,
+the same table as `("today", ...)` whenever a customer leaves; `Shop ("summary", {n, cash, bonus, target, hit, served, walkouts, stars (avg),
+best={name,total,stars}, visits={stars, 0 = walked out}})` per player at closing time; `Shop ("opening", seconds)`: a partner is ready; `Shop ("walkout", chair, name)` when
+patience hits 0 (customer leaves, no pay). `Request ("nextShift")` = done shopping; `Request ("franchise")` ->
 `ok, message` (late-game reset, `profile.franchise` level). Each level opens in a neighbourhood (`Config.HOODS`, no
 save field: it follows from the level): a kit unlock owned from day one, a customer mix, a house rule on tips or slips.
 The room uses the highest level present (`roomLevel` in Shift), `order.hood` carries it, `Orders.score` applies it; `dropImpossible` sends off seated customers whose order the room just lost the unlock for; `sync` also returns `shift`. Co-op pay: full share to
@@ -224,6 +231,9 @@ players who sent work ops to that customer, `Config.SHIFT.coopShare` to other pr
 Chairs and capes (`Config.GEAR`, design/SHOP.md): `profile.chair` / `profile.cape` = the player's own best id (saved; missing or unknown = the
 starting one, `Config.gearOf`), bought with `Request ("buy", id)`. **Draw the room's, not the player's**: string attributes `Chair` and `Cape` on
 `ReplicatedStorage.Remotes` (beside `Unlocks`) = the best present, updated on buy, join and leave. `World.setShop(tier, decor, chairId)`.
+Arrivals: customerInfo also has `walk` (seconds since they set off; -1 = still in the line outside) and `queue` (true = came from that line).
+`Request ("play")` = this player pressed Play. Until somebody here has, customers are held in line; then `Shop ("walk", chair)` sends them off.
+Ops, DONE, the order line and patience all wait for `arriveAt` (`Motion.IN` / `Motion.QUEUE` seconds after they set off).
 customerInfo also has `patience` and `thirsty`. In `sync`, `chairs` is a dense array: empty chair = `false`.
 `("finish", chair)` -> `result` or `nil, message`. Ops are ignored after Finish until the next customer.
 The result is followed ~6 s later by `("customer", chair, nil)`, then a new customer ~3 s after that.
@@ -239,6 +249,7 @@ view:toothAt(worldPos, radius) -> n|nil              view:mouthPosition() -> Vec
 view:headPosition() -> Vector3                       view:push(worldPos, worldVelocity)  -- spring impulse
 view:setSteadied(bool)                               view:express(name, seconds)  -- "happy" "annoyed" "surprised" "relaxed" "openwide" "talk" "drink" "wince" "bite" "idle"
 view:setSqueeze(i, pressure 0..1)                    view:update(dt)   view:destroy()
+view:setHeld(tilt | nil)                             -- a hand holds the head (only Grip calls it, every frame)
 ```
 CustomerView hooks sounds only through `Sfx`.
 
@@ -258,7 +269,10 @@ map; `Variety.paint` ends with moles, wrinkles and lash lines (`Faces.tint`); Sk
 Vertices are picked by position and tag, never by index, so a rebuilt HeadData works while its landmarks stay put. Lids and
 eyeballs are only scaled, moved and turned about the eye centre: anything else leaves a gap when they shut.
 Brows: `view.decoded.looks.brows = { thick, len (factors), tilt (degrees, + = cross), arch, raise (studs), uni }`.
-Sheet without Studio: `python tools/blender/render_faces.py [--bald | --pose]` (`--pose` = eyes shut, jaw open).
+Noses: `Faces.NOSES` (14), one row each: width and reach at root, bridge, ball and base, plus tip, turn, drop, flare, lumps. All of a nose's shape
+is there, none in Variety. `view.decoded.points = { noseTip, underNose }` = where boop and sneeze aim on this customer's nose.
+Sheets without Studio: `python tools/blender/render_faces.py [--bald | --pose | --noses]` (`--pose` = eyes shut, jaw open; `--noses` = every
+nose, front and side).
 
 `view.soft` (SoftBody, or nil): jelly face, per-vertex sim on the soft tags `face nose lip ear` (borders with
 other tags and twins of non-soft vertices are pinned). Rest positions/normals are read from the built
@@ -278,23 +292,33 @@ the point to the dented surface with `soft:offset`. Phones (PreferredInput Touch
 `Config.SFX[name] == ""`. Names: `clipper_loop clipper_cut scissors foam_loop rinse_loop towel suction_loop
 suction_pop squeeze pop mask_spread mask_peel cream_rub brush_teeth pick lipstick powder gulp spray slap boing
 grab drop whoosh giggle gasp grumble happy hum snore chomp ding cash register bell ambience sneeze`.
-No audio file yet for `sneeze`, `bell`, `cash` (silent until one is generated and uploaded).
+No audio file yet for `cash` (silent until one is generated and uploaded).
+
+## Voice (client)
+One mouth per customer: use `view:vocal(kind, volume?, pitch?)` for reactions and `Voice.say(view, text, seconds)` for
+lines, never `Sfx.play` for a customer's own sounds. Kinds and who may interrupt whom: `ReactionRules.VOICE`. Voice set
+(`squeaky bubbly gruff nasal`) and pitch come from `Looks.voice`. `Voice.onOp` maps ops to reactions.
+Clip lookup: `Config.SFX["<voice>_<kind>"]`, then `Config.SFX["<kind>"]`, then `AudioTextToSpeech` (no upload needed; lines
+are read out word for word). Text-to-speech is limited to 1 + 6 x players requests a minute per server and 300 characters;
+Voice asks at most 6 times a minute per client and replays each reaction from memory. With no sound the mouth still flaps
+for a bubble. `Voice.mouth(view)` drives the jaw from the loudness of the sound (`AudioAnalyzer`).
+Once a voice's `babble` id is filled in, its lines are gibberish: upload all 14 clips of a voice together.
 
 ## Player side notes
 PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand (the parked hand stays where
-you left it; parked on the head it steadies it); A/D turn; Q/E spin the chair; 1-5 or scroll = clipper guard;
+you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); A/D turn; Q/E spin the chair; 1-5 or scroll = clipper guard;
 G drop; F finish. Touch: drag = aim, hold = use, buttons for turn, spin, swap, drop, guard, finish.
 Accessibility: a "Steady hands" toggle (stiffer springs, less knockback), on by default for touch.
 Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`view.cf`, same as `view:push`).
 Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
-u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags). Hand poses use design/rig.json `poses.hand`.
+u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags); while a hand holds the head 6 bytes more (i8 tilt, i8 grip point). Hand poses use design/rig.json `poses.hand`.
 The client also handles Shop `("say", chair, text)` and `("mood", chair, {patience, thirsty})` sent by Shift.
 Hands (2026-12-23): fixed 120 Hz sim in the `CameraRig.eyeCFrame()` body frame, interpolated. `hand.vel` is relative
 to the body (a turn is not a swing) and, on a frame that hits the head, the speed going in. `Hands.calm(h, s?)`
 (glide under slap speed; auto while `CameraRig.turning()`), `Hands.setObstacle(headPos, r)`, `Hands.follow(h, anchor?)`
 (pin a parked hand on the head), `Hands.workOffset(h, attach?, toolTip?)` (aim from the goal pose), `Hands.hitstop(ms)`,
 `Hands.remoteList()`. Input: touch finger on the scene aims + uses (56 px offset once it moves; holding HUD USE
-switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H),
+switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H, L3: hold the head),
 `ToolWheel` (R). `CameraRig.setZoom(point, amount, face?)` debounces and latches its focus. New client modules:
 `Reticle` (depth ring), `ToolWheel` (tool tray + touch Tools/Hold head buttons), `Antics` (clap, high-five, boop,
 ear tug, bench clutter). The first slap per session is sent as a bump (init.client `send`).
@@ -304,7 +328,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - Server-timed (same wind-up on every co-op client): Shop `("react", chair, {k, id, lead?, dur?, amp?, bonus?, by?})`,
   k = `squirm sneeze achoo blessed steadied teamwork dizzy forgive`.
 - Client counters/cosmetics: Op `{t="react", k, id?}`, k = `bless held` (scored, matched to the event id) or
-  `boop giggle chomp unchomp swat dodge helmetoff` (echoed to other clients, boop pays up to 3x). Never applied to state.
+  `boop giggle chomp unchomp swat dodge helmetoff wriggle yank slip` (echoed to other clients, boop pays up to 3x). Never applied to state.
 - Shift hooks: `decorate(order)` at spawn (adds `order.react={served, level}`, maybe `order.grudge={owner}`),
   `onReact` (react ops), `observe` (every applied op), `onFinish` (adds `result.reactionBonus` to tip/cash; slappers
   gain `profile.grudges`, a 4+ star visit forgives). `CustomerView.onTargets(dt)` runs after `_targets` each step.
@@ -336,7 +360,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   only inside it. `view:setMakeupGuide(kind?, color?)` hatches the zone (Skin `setGuide`).
 - **Skin**: `cellR` = brush radius per tag; coverage is upsampled 2x; region 3 = eyelids (tinted as shadow fills in);
   `decoded.solid` (Variety) = flat eye colours at their own texels.
-- **Hair**: see round 6. `hair:depth(cell)`, `view:hairDepth(vertex)`. Colours are per vertex: short hair blends to skin, the cut
+- **Hair**: see round 8. `hair:depth(cell)`, `view:hairDepth(vertex)`. Colours are per vertex: short hair blends to skin, the cut
   guide tints red/blue. No moustache on lipstick orders.
 - **Torso** is a barber's cape (Variety.morph), drawn only when the body did not fit in memory; shirt patterns are gone, `shirt.color2` is the hem.
 - **Memory**: `MeshBuilder.compact(em)` (fixed-size copy, same ids) after every build, `MeshBuilder.freeze(content)` (immutable, no
@@ -346,6 +370,9 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Orders**: `Orders.withFresh(order, rng, unlocked, unlockId)`; `profile.fresh` = purchases not served yet (saved; an entry leaves on a paid finish); `order.guide`
   = kind, starts HUD `GUIDES[kind]`. `result.unpaid` = reason text when a finish pays nothing.
 - **Tutorial**: `finish` returns nil + message until the cut is 75% (`TUTORIAL_DONE`); no patience drain.
+- **Tutorial glow**: on `order.tutorial` the hair gets `hair:addGlow()`, a second mesh (Neon, `HairGlow`) over the hair that `Orders.lengthOff` calls too
+  long; everywhere else its points hide inside the head. `setHairGuide` shows it, so it needs clippers or scissors in hand. The pulse is Transparency and
+  Color only; cuts edit the mesh at most every 0.1 s. Reduced motion holds it still. No memory: the plain red tint. `selftest.luau` checks what lights up.
 - **Regulars**: `rec.appt` = day booked; `MetaConfig.expected` (Gertrude third, then due bookings), `nextBooking` (title); `order.booked` pays x1.25.
 - **HUD** `on("modal", on)`: results, time card and title hide the HUD, wheel and BOOK and disable input. One paper at a time.
 - **Touch**: `HUD.settings.twoThumb` (House Rules) is the only thing that switches schemes.
@@ -394,15 +421,36 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - `SalonLife` (the book) opens over a dark `Backdrop`; a tap there closes it.
 
 ## Round 6 additions (2026-12-23, played)
-- **Hair** (sheet: `design/png/06_hair.png`) is one closed, smooth shape per style, not separate locks: a polar grid round the crown whorl,
-  columns along the strands, a few rows hanging free past the hairline. `Looks` names the style, `STYLES` in Hair.luau shapes it. Every
-  grid point blends between a short cut and the full style by the lengths of the scalp cells under it, so a cut only moves the points it
-  touched. Cells, lengths, targets and scoring did not change.
-- `Quality.hairGrid = {columns, scalp rows, hanging rows}` per tier: about 6600 / 4100 / 2100 triangles a head. The low tier must stay
-  usable for every style: `gridOf` folds a leftover clump narrower than 3 columns into its neighbour.
+- **Hair**: replaced in round 8 (strands). `Looks` still names the style and `STYLES` in Hair.luau shapes it.
 - **Beards** (full, goatee, chinstrap) are one skinned, frozen mesh made from the head's own triangles, so they follow the jaw. Moustaches stay rigid.
 - **Phone slip**: tapped open it is 290 wide with the four heads in one row, so six services end above the turn keys.
 - **Results cover**: `CustomerView:tidy()` rinses and peels the client's own copy just before the photo; the server has already scored.
+
+## Round 8 additions (2026-12-23, seen in Studio)
+- **Hair is strands** (sheets: `design/png/06_hair.png` silhouettes, `07_strands.png` strands). One EditableMesh per head, two layers: a dark
+  undercoat (polar grid round the crown whorl; stubble, fades, everything up to length 0.65) and 40 to 52 tapered locks in four tiers over it.
+  Each scalp cell belongs to the nearest root; a strand is as long as the mean of its cells, ends early where the hair under it was mown below
+  0.5, and is gone below 0.3. State, ops, scoring, sync and covers still only know cells and lengths.
+- **Scissors**: `view:hairSnip(worldPos, radius, trim) -> {[new length] = {cell}}`: every strand between the blades ends where they close, never
+  shorter than a tuft (0.65) in one snip; hair already that short loses `trim`, down to 0.25. `view:hairHit(origin, dir, skinHit)` is the
+  hanging strand under the cursor (a hit with tag `hair`), so hair in front of the face or neck can be cut. Clippers still work on cells.
+- What comes off falls as one lock (`Hair:_drop`): 36 pooled parts sharing one frozen mesh; it lands on whatever is below and fades.
+- `Quality.hairGrid = {undercoat columns, scalp rows, hanging rows, strand rings, points per ring}`: about 7200 / 5300 / 2400 triangles a head.
+- **Mouth**: the jaw's skin weights follow the smile line and the opening is an oval; the corner bones ride on half the jaw's movement
+  (`e.corner`, `e.ride` in CustomerView). Weights and mouth UVs are baked by `tools/blender/build_head.py`; vertex order did not change.
+- **Text**: paper with text on it is not rotated and small text sits on plates instead of outlines: both were what made the UI look blurred.
+- **Taking a tool** is one function, `takeTool(id)` in init.client: tool panel (`HudTools`, mouse only, under the till), a tile on the slip, the
+  tool's own key (`Config.TOOL_KEYS`, also the panel's order: every tool needs an entry; actions `Tool_<id>`), the R wheel. `Config.TOOLS` keeps its order: it is on the wire.
+- `ToolIcon` is the one picture of a tool (a photo of `Tools.factory`), so a new model shows up in the panel, wheel and slip by itself.
+- **Slip**: portraits (GOAL, NOW) and one row per service. `Orders.toolsFor(state, service)` = its tools and which is up now; `Orders.nextStep(state,
+  order, steps, held)` = the row and tool to point at (nil: ring the bell). A new service needs a line in `SERVICE_TOOLS`. `Orders.DONE` ticks it off.
+  Brow slits add a close-up of both brows, GOAL and NOW; hair gone outside `BrowCut.near` is red. `BrowCut.slipped` puts the pencil before the trimmer.
+  `order.line` is no longer printed; customers say `Orders.hello(line)`.
+- **Input.aim waits** while the mouse is over a button or any GuiObject with `Active = true` (give panel backgrounds that), and such clicks never
+  use the tool. Coming back counts as a jump, so the hand glides.
+- **Resting hand**: with the cursor still, `aimFrame` eases the hand after the spot under it (the head lolls) instead of chasing it.
+- **Hair**: where short cells meet much longer ones they take the hair's own shadow colour, not a blend of guide tints.
+- The experience needs **Allow Mesh / Image APIs** (Experience Settings, Security); without it no customer, glove or logo can be built.
 
 ## Eyebrow slits (2026-12-23, not played yet)
 - **Grid**: `Shared.BrowCut` (pure, selfTest) holds both brows as one list of 320 cells, 32 columns (nose to temple) x 5 rows, 1 hair, 0 shaved,
@@ -413,31 +461,130 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Score**: `BrowCut.patches` finds the bare patches; each ordered slit takes its best one (goes right through x position x width x lean). Position is
   free up to 4 columns off and worth 0 at 11. Hair gone elsewhere costs 0.0125 a cell (a stray slit about 0.2), pencil at most 0.1. Brows nobody
   ordered cost up to 20 points off the total (`BrowCut.harm`).
-- **Tools**: `trimmer` (about 4 columns, the width asked for), clippers once `brows` is owned (8 columns; before that they still only nick), `browpencil`.
+- **Tools**: `trimmer` (about 4 columns, the width asked for), clippers (8 columns) and scissors (a snip at a time) from the start of the
+  game, `browpencil`. Widths: `BrowCut.BLADE`. Clippers and scissors nick only when no brow cell is under the tip. A brow nobody ordered: the customer gasps and
+  complains (`CustomerView:apply`, Shift `say`, `Orders.LINES.brow`), and `BrowCut.harm` comes off the score.
   `browStroke` in Tools sweeps from the last tip position, so slips are the hand's own wobble.
 - **Drawing**: `Brows.new(view, shapes?, color?)` is the only place that knows brow geometry; contract at the top of the file. By default it measures the
   brow shells of `view.decoded`, so Variety's shapes carry over; those shells are no longer drawn but rays still hit them. One vertex per cell.
   Frozen unless brows were ordered; the first cut makes that brow editable. No memory for it = one little block per column.
 - Unlock `brows` ($560, between mohawk and mask). The lucky cat moved right to clear bench slot 5.
 
+## Pore field (2026-12-23, not played yet)
+- **State**: `state.pores[i]` = 1 plugged, 0 clear, for the vertex `state.poreAt[i]` (nose and the cheeks beside it, 262 on the head), both empty unless pores
+  were ordered. The spots follow from the head alone, so the snapshot only carries `pores = "1101..."`. `State.poresLeft(state)`.
+- **Op** `vac`, relayed and rate-capped like a stroke (`CELL_RATE.vac`). `State.VAC` = nozzle radius, plugs a second, and the bonus for a steamed face.
+- **Score**: half the `pores` step is the big blackheads, half the field; 90% of the field counts as all of it.
+- **Drawing** (`Pores.luau`): the skin image has about 1 px per pore, so each pore is a pentagon lying on the skin, added to the `Face` and `Jelly` meshes only
+  (`Pores.graft`; no parts, no draw calls; `view.decoded` and the query mesh do not have them). Its UVs point at 5x5 px of its own at x 452..511, y 390..509 of the skin
+  image. **That corner is taken: nothing else may use it** (the self-check fails if the head does). Skin calls `pores:shade` after each composite and
+  `pores:flush` once a frame. SoftBody's `riders` keep the pentagons on the dented skin. Without a skin image pores count but are not drawn.
+- **Vacuum** (Tools `vacuumPores`): takes the nearest pores under the tip while it touches; every third plug goes up the hose. Sounds, lifting plugs and
+  red skin are in `pores:pull`, so partners get them too. The blackheads keep their hold-to-pop.
+
 ## Body, capes and chairs (2026-12-23, not yet run in Studio)
 Everything below the neck: `CustomerBody` and `CustomerCape`, two skinned parts per customer beside `CustomerN` and `Face`. Same data
-space and same Chest joint as the head, whose size and place did not change (standing they would be 4.6 heads tall). `BodyData` (6200
-triangles, 35 bones, five-digit hands) and `CapeData` (1620 worn, 3100 for gold) come from `tools/blender/build_body.py`, joints from
+space and same Chest joint as the head, whose size and place did not change (standing they would be 4.6 heads tall). `BodyData` (6300
+triangles, 37 bones, five-digit hands) and `CapeData` (1620 worn, 3100 for gold) come from `tools/blender/build_body.py`, joints from
 `rig.json` `assets.body`, sheets 07-09 from `design/gen_body.py`, renders 10-13 from `python tools/blender/render_body.py`. Sheets and renders run
 the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - `Body.new(look, seed, chairId?, capeId?, woman?)` -> body | nil (yields; nil ids = stool, towel); `body:setChair(id)`; `body:setCape(id)` (yields, the
-  old cape stays until the new one is built); `body:show(parent)`; `body:update(dt, seatCF, chestDelta, expr, cup?)`; `body:hit(velocity)`; `body:destroy()`.
+  old cape stays until the new one is built); `body:show(parent)`; `body:update(dt, seatCF, chestDelta, expr, cup?, spin?)`; `body:hit(velocity)`; `body:destroy()`.
 - **Hook**: `CustomerView:_moveBody` reads the string attributes `Chair` and `Cape` of `ReplicatedStorage.Remotes` (the room's, set by
   Shift.refreshShop) every frame and passes them on. Nothing else to call when somebody buys one.
-- **`Shared.Chairs`** is the one table for chairs: ids stool, wood, salon, barber, throne; `arm` = armrest pad or nil, `foot` = where the feet stand,
-  `parts` = shapes to build. `server/Seat.build(chairModel, id, i)` makes the `Stand` and `Swivel` models from it. All seats are at the same height (the head
+- **`Shared.Chairs`** is the one table for chairs: ids stool, wood, salon, barber, throne; `arm` = armrest pad or nil, `sit` = how comfortable it is,
+  `parts` = shapes to build (133 for a throne; three are drawn at once). `server/Seat.build(chairModel, id, i)` makes the `Stand` and `Swivel` models from it. All seats are at the same height (the head
   cannot move). Change a number there and pose, props and sheets follow.
+- **Comfort** is all in `sit` (fields in the header of Chairs.luau): legs, arms, shoulders, belly and idle motion. Stool: on tiptoe, shoulders up,
+  fidgets. Wood: upright. Salon: forearms down, a finger drums. Barber: legs out on the rest. Throne: legs crossed, one hand in the air. Head
+  and hips are the same for all. `tuck` = where a leg that sticks out goes while the chair is turned (`spin`), or it would hit the benches.
+- `DrapeR/L` (cape only) follow the upper arm's place but not its turn, so the cape's side hangs down when an arm goes up. Where the cape lies on
+  the shirt it has the shirt's own weights (`cape_w`): change one with the other or the shirt shows through.
 - **`Shared.Capes`**: ids towel, cotton, striped, silk, gold; which cloth shape each uses and its pattern, painted into one frozen 256x128
   image per cape. u runs round the neck (0.5 = front), v from neck to hem. A new pattern is one function in `PAINT`.
 - **`BodyPose`** is pure: face expression -> pose (`EXPR`, `POSES`), two-bone IK for arms and legs with 15% stretch, springs, finger grips (`GRIP`: first joint,
-  second joint, spread, thumb). Without armrests the hands rest on the thighs. `SILHOUETTES` (classic, broad for men, curvy for women, by seed) times `BUILDS` (slim, regular,
+  second joint, spread, thumb). `SILHOUETTES` (classic, broad for men, curvy for women, by seed) times `BUILDS` (slim, regular,
   broad, round, from `Looks.body`) reshape the one mesh and the cape bone by bone. selfTest plays every chair through the real bone chain.
 - One frozen template per shape, cloned per chair; `KEEP` caps how many are held. Colours: a 32x4 palette image per customer
   (`BodyPose.outfit`, column = tag index: skin shirt trim pants shoe sole).
 - The body takes no rays; tools still hit the head's own query mesh (which keeps the old bust; its `torso` and `collar` triangles are not drawn).
+
+## Campaign: days, supply truck, reviews (checked headlessly, not yet seen in Studio)
+- **Day** = shift. `Config.SHIFT.customers[day]` customers per chair (3, 3, 4, 4, 5, 5, then 6), goal `Config.dayTarget(tier, day, chairs)`; reaching
+  it pays +25%. A missed goal costs only the bonus: the campaign never sends anybody back a day.
+- **Saved** as `profile.day` (the day you are on). Saves without it start at `Config.startDay(unlocked, served)`, so what they could buy
+  before is at most one day away. Franchises keep counting days.
+- **Closing time**: `endShift` pays the bonus, moves everybody who served somebody to their next day, saves, and sends `summary`. Client:
+  `HudDay.card` (page 1 the day, page 2 the truck from `Config.supplies(profile)`). `buy` of an unlock is refused while a day is open and
+  before its `day` has closed; the first customer of the next day wants it (`profile.fresh`).
+- **Co-op**: the room plays the furthest day of anyone present, like the best chair and shop, so the tools of the room fit it. Everybody
+  moves on by one day of their own, buys for themselves, and sees only their own truck. The next day opens when all are ready, or
+  45 s after the first (`OPEN_WAIT`). Alone there is no clock. When the salon empties the day is dropped and the next visitor starts their own.
+- **HUD**: `HudDay.strip` (day, a pip per customer, goal bar) lives in the HUD root; `banner` drops in when a day opens. `HUD.setDay`, `HUD.dayOpening`.
+- **Review**: `HudCover` tells it in order: percent per service with its picture (`HudShop.icon`), total and stars, their line (`result.line`), pay,
+  then the tip on its own. Steps carry `kind` and `style` for the picture. Under 4 stars `result.tip` is 0 and nothing says "tip"; friend and
+  teamwork bonuses then count as pay.
+- **Checks**: selftest.luau plays days through the real Shift (closing, truck, mixed co-op, waiting, empty salon) and Save (old saves), Orders.selfTest
+  covers tips and stock, and the pacing sim asserts a first purchase on day 1 and no two evenings in a row with nothing to buy in the first nine
+  days (a clumsy player: no three).
+
+## Walking in, sitting down, the line outside (2026-12-23, not yet run in Studio)
+Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the game's own Motion and Street, like 10-13.
+- **`Shared.Motion`** (pure): `Motion.arrive(chair, chairId, personality, queueSeat?)`, `Motion.leave(...)`, `Motion.wait(seat)` -> plan;
+  `plan.sample(t, o)` gives the root, joint turns, feet and arms at any time, so a late joiner only needs `walk`. Feet are footprints along the
+  path, never sliding (selfTest measures it for every chair, style and way). `STYLES` = one walk per personality, plus `angry`.
+- **The chair waits with its back to the stylist** (spin pi). They come round behind it, drop in, and it swings them to the front; leaving is the reverse.
+  They sit down into, and get up out of, the chair's own comfort pose (`Chairs` `sit`, read through `BodyPose.legOf`); `stand` is where the feet go in front of it.
+- **`Gait`** plays a plan on a view as `view.motion`: `view.cf` becomes the plan's root, so head, hair, jelly and hat follow; `rig.free` takes over
+  BodyPose's legs and resting arms, expressions still go on top. The jelly sleeps and the cape is off until they sit. `Body:setOut(bare, up)`; `up` adds a
+  trouser-coloured ball, because the body mesh is open underneath (made sitting).
+- **init.client**: `seated(chair)` / `seatedView(chair)` = nil until they sit; use these for anything the player does to a customer. `leavers[chair]` = the old
+  view on its way out. Short of memory, leavers and title extras are freed first (`freeSpare`), before `solo`.
+- **`Shared.Street`** (data) + **`Intro`** (client only): shop front, three seats, title camera, the flight in after the first customer (`Street.FLY` s, any
+  input skips it). Extras fill the line up to 3 / 2 / 0 customers in all on high / mid / low. Everything is destroyed when the flight ends.
+
+## Catalogue art and page turn
+- **Pictures**: every item sold (`UNLOCKS`, `DECOR`, `GEAR`, franchise) has a drawn picture, sheet `design/png/14_catalogue.png`. They are data, not assets:
+  `tools/art/make.py` builds little sets in Blender from the game's own heads, capes, chairs, decorations and gloves (`cast.py`, `people.py`, `figures.py`, `draw.py`),
+  inks and paints them (`ink.py`) and writes `src/client/CatalogueData1-2.luau` (`pack.py`: 248x224, 56 colours, zstd; it stops if an item has no picture).
+  New item: a function named after its id in `draw.py`, its section in `make.py`, then `python tools/art/make.py`. `--cast` first when heads, capes, chairs or
+  decorations changed (`ART_TREE` = another checkout to take them from).
+- **Showing them**: `HudShop.illustrate(parent, id, z, locked)` is the one way in (catalogue rows, phone page, supply truck, review icons). `CatalogueArt` makes a
+  picture when it is first shown, one a frame, freezes it and keeps the last 26 (10 on touch screens, up to 222 KB each); `locked` = grey with a padlock. No picture or no image
+  memory: the old frame-built icon.
+- **Page turn**: `PageTurn` owns the pages. A leaf is two finished pages in clipped windows that meet at the fold; the free edge runs from the outer edge to the other outer
+  edge, the fold halfway behind it. Up to three leaves in the air, a click the other way sends the last one back, `refresh` waits for the landing, reduced motion cross-fades.
+- **Without Studio**: `python tools/art/preview.py` runs the real HudShop, HudDay, PageTurn and CatalogueArt and draws the spread, the phone page, the truck and frames of the turn;
+  it fails if a turn leaves anything behind.
+- **Seats outside** are `Chairs.HIGH`: `high_stool`, `high_wood`, `high_salon` = the same chairs on legs long enough for level thighs. They are not in
+  `Chairs.ORDER` and never sold. The salon's own chairs keep their height (benches and the fixed head depend on it).
+- **The wait** is `ACTS` (what one person does: beats with joint turns, face, gaze) and `SHOW` (who does what, scene by scene, one row per seat) in Motion.
+  An act `with` a neighbour has a partner act of the same length (`peek`/`peeked`). Everybody plays on `os.clock()`, so pairs meet without messages;
+  `Motion.wait(n, there)` fidgets instead when the partner's seat is empty. New bit: add to `ACTS`, put it in `SHOW`, selfTest checks both halves.
+- **`Street.art(tier)`** says which pictures hang where: drips and grime until tier 3, bare brick and worn doors on tier 1, SALE posters and a dirty pavement
+  always. `StreetArt` unpacks them (`Logo.unpack`) and freezes each one (2.2 MB, no editable budget kept); until then, or if that fails, posters are plain
+  paper with typed words. Low quality skips the dirt. Redraw: `python tools/street/art.py <Studio's content/fonts folder>`.
+## Holding the head (2026-12-23, checked headlessly, not yet run in Studio)
+- **Controls**: empty hand on the head, press and keep still 0.22 s (a rub is still a rub): it grips there and stays after the button comes up.
+  Drag with that hand = tilt; a click with it, G or H = let go. Tab to the other hand and work on; taking a tool while the active hand holds puts the
+  tool in the other one. `Steady` (H / L3 / touch "Hold head") = grip where the empty active hand points, else the free other hand takes the crown.
+  Where a press already means something (pimple, mask to peel, ordered massage, spinach: `handJob` in init.client) only `Steady` grips.
+- **`Shared.HeadGrip`** (pure, selfTest): limits, drag -> tilt, the press rules, patience, finger curl. A tilt is radians in the seat frame
+  (X chin up, Y turn, Z roll), neck and head together, always inside the bones' rig.json limits.
+- **`client/Grip`**: `hand.grip` = the hold of any hand, partners' too (`hand.hold` from the buffer). `Grip.frame` runs between aiming and `Hands.step`
+  and is the only place that calls `view:setHeld`. The chair can be spun while holding: the head slides round under the hand.
+- **Held head**: `CustomerView` replaces the neck and head targets by the tilt (`HELD_*`: stiff, no swing, knocks at 8 %), counts as steadied for reactions.
+- **It ends** by letting go, a slap, a swat, Finish, changing chairs, pulling twice past the limit ("slip"), or a customer who has had enough
+  (`HeadGrip.FUSS`: ticklish, vip and chatty ones bent for long, after `GATE.squirm` customers): 1.8 s of "wriggle", ease the head back or they are free.
+  A pull over `YANK` rad/s hurts: they complain, and it counts toward a swat. All cosmetic: nothing is scored, `CustomerState` does not know about it.
+- **Squash**: `Hair:press(p)` flattens the hair round the hand (redrawn once per grip); on skin the fingertips dent the jelly every frame.
+## Cash for Robux (2026-12-23, never bought for real yet)
+- **`Config.CASH_PACKS`**: four developer products (universe 10793284830). The cash amounts are here; the Robux prices live on Roblox and the client
+  asks for them (`GetProductInfoAsync`). Nothing random is sold, and cash does not skip days: kit stays day-gated.
+- **`server/Purchases`** owns `ProcessReceipt`, bound in `Shift.start` before anything yields (without a callback Roblox closes receipts unpaid).
+  Cash and purchase id go into the profile together (`profile.receipts`, the last 100), so one write keeps both or neither. `PurchaseGranted` only
+  after `Save.save` returned true, which now means "written": a save skipped behind the last one of a session returns false.
+  An open receipt comes back at the next join and is only acknowledged if its id is there.
+- **`HudCash`** ("Cash by Post") opens from the + CASH key on the till and nowhere else. No timers, no "best value", no prompts.
+- **Checks**: selftest.luau, server/Purchases: outage, crash before and after the write, leaving with saves queued, another server, early and unknown receipts.
+- Store pictures: `python tools/blender/render_launch.py` (design/launch), drawn from the game's own models.

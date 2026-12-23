@@ -1,11 +1,11 @@
 -- ToolWheel: a tray to pick any unlocked tool without turning to its bench (R / R3, or the touch "Tools" button), plus a
--- touch "Hold head" button for the off hand. Own ScreenGui, not scaled down: every target is >= 56 pt.
+-- touch "Hold head" button. Own ScreenGui, not scaled down: every target is >= 56 pt.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
-local Tools = require(script.Parent:WaitForChild("Tools"))
+local ToolIcon = require(script.Parent:WaitForChild("ToolIcon"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local ToolWheel = {}
@@ -78,29 +78,6 @@ local function choose(id: string?)
 	end
 end
 
--- A little photo of the actual tool.
-local function picture(parent: Instance, index: number)
-	local model = Tools.factory(index)
-	if not model then
-		return
-	end
-	local vf = Instance.new("ViewportFrame")
-	vf.BackgroundTransparency = 1
-	vf.AnchorPoint = Vector2.new(0.5, 0)
-	vf.Position = UDim2.fromScale(0.5, 0.08)
-	vf.Size = UDim2.fromScale(0.72, 0.5)
-	vf.Ambient, vf.LightColor = Color3.fromRGB(190, 190, 200), Color3.new(1, 1, 1)
-	vf.ZIndex = 22
-	model.Parent = vf
-	local cf, size = model:GetBoundingBox()
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 30
-	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(1, 0.8, 0.5).Unit * size.Magnitude * 1.75, cf.Position)
-	cam.Parent = vf
-	vf.CurrentCamera = cam
-	vf.Parent = parent
-end
-
 function ToolWheel.open()
 	for _, c in wheel:GetChildren() do
 		c:Destroy()
@@ -139,7 +116,7 @@ function ToolWheel.open()
 	end
 	for i, t in list do
 		local b = tile(i, { Text = "", BackgroundColor3 = Color3.fromRGB(214, 204, 238) }) -- white tools vanished on white
-		picture(b, Tools.indexOf(t.id))
+		ToolIcon.photo(b, t.id, UDim2.fromScale(0.5, 0.33), UDim2.fromScale(0.72, 0.5), 22)
 		local l = Instance.new("TextLabel")
 		l.BackgroundTransparency = 1
 		l.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -180,6 +157,7 @@ function ToolWheel.toggle()
 end
 
 ToolWheel.close = close
+ToolWheel.button = toolsBtn -- the tutorial rings it
 
 -- Results and title are up: no wheel, no touch buttons over them.
 function ToolWheel.setHidden(on: boolean)
@@ -196,7 +174,7 @@ function ToolWheel.setTwoThumb(on: boolean)
 	ToolWheel.layout()
 end
 
--- pick(toolId | nil for bare hands); steady() toggles the off hand on the head
+-- pick(toolId | nil for bare hands); steady() takes hold of the head or lets go
 function ToolWheel.init(pick: (string?) -> (), steady: () -> ())
 	onPick = pick
 	toolsBtn.Activated:Connect(ToolWheel.toggle)

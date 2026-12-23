@@ -23,7 +23,7 @@ BI = {n: i for i, n in enumerate(NAMES)}
 HEAD = {b["name"]: np.array(b["head"], float) for b in BONES}
 TAIL = {b["name"]: np.array(b["tail"], float) for b in BONES}
 TAGS = ["skin", "shirt", "trim", "pants", "shoe", "sole"]        # palette column = index
-CAPE_BONES = ["Pelvis", "Chest", "UpperArmR", "UpperArmL"]
+CAPE_BONES = ["Pelvis", "Chest", "UpperArmR", "UpperArmL", "DrapeR", "DrapeL"]
 SHADES = [0.58, 0.66, 0.73, 0.8, 0.86, 0.92, 0.96, 1.0]
 SH, EL, WR = (HEAD[n + "R"] for n in ("UpperArm", "LowerArm", "Hand"))
 UP = (EL - SH) / np.linalg.norm(EL - SH)
@@ -76,7 +76,7 @@ def shirt(p):
 
 seat = ellipsoid((0, -1.0, 0.27), (0.9, 0.4, 0.6))
 thigh = both(capsule(HIP, KNEE, 0.385, 0.30))
-shin = both(lambda p: smin(capsule(KNEE, ANKLE + (0, -0.05, 0), 0.285, 0.205)(p), ellipsoid((0.735, -0.95, -1.66), (0.265, 0.55, 0.28))(p), 0.1))
+shin = both(lambda p: smin(capsule(KNEE, ANKLE + (0, -0.05, 0), 0.285, 0.205)(p), ellipsoid((0.735, -1.12, -1.74), (0.265, 0.5, 0.28))(p), 0.1))
 kneecap = both(ellipsoid(KNEE + (0, 0.02, -0.03), (0.3, 0.3, 0.3)))
 WAIST = -0.56
 
@@ -215,8 +215,38 @@ def slice_ring(f, at, seg):
     return np.array(P)
 
 
+def band(rows, inside):
+    """A hem sewn onto the cloth: rings of points from under the cloth, over its edge and in to what it goes round, so nothing shows
+    behind it however far the coarser shirt mesh strays from its SDF. `inside` = a point inside the band per ring point."""
+    m, n = len(rows), len(rows[0])
+    P = np.concatenate(rows)
+    T = np.array([t for i in range(m - 1) for j in range(n) for a, b in [(i * n + j, i * n + (j + 1) % n)] for t in ((a, b, a + n), (b, b + n, a + n))])
+    return P, outward(P, T, np.tile(inside, (m, 1))[T[:, 0]])
+
+
+def collar():
+    seg = 28; a = 2 * np.pi * np.arange(seg) / seg; c, s = np.cos(a), np.sin(a)
+    on_neck = lambda y, r: np.stack([r * c, y + 0.25 * r * s, 0.065 + r * s], 1)
+    P = mk.project(shirt, on_neck(1.3, 0.49), 8); walk = [P]       # from the neckline down the cloth, so it is as wide on the shoulders as in front
+    for _ in range(6):
+        N = mk.normals_of(shirt, P); d = np.stack([c, np.full(seg, -0.7), s], 1); d -= (d * N).sum(1, keepdims=True) * N
+        P = mk.project(shirt, P + 0.03 * d / np.linalg.norm(d, axis=1, keepdims=True), 3); walk.append(P)
+    off = lambda k, out: walk[k] + out * mk.normals_of(shirt, walk[k])
+    rows = [off(6, -0.07), off(5, 0.03), off(2, 0.05), 0.5 * off(0, 0.05) + 0.5 * on_neck(1.325, 0.485), on_neck(1.325, 0.47), on_neck(1.27, 0.44)]
+    return band(rows, off(3, -0.03))
+
+
 def collar_line():
     return slice_ring(trunk, lambda a: ((0, 1.24 + 0.25 * 0.42 * np.sin(a), 0.07), (np.cos(a), 0, np.sin(a))), 22)
+
+
+def cuff():
+    a = np.cross(UP, [0, 1, 0]); a /= np.linalg.norm(a); b = np.cross(a, UP); t = 2 * np.pi * np.arange(16) / 16
+    way = np.cos(t)[:, None] * a + np.sin(t)[:, None] * b
+    r = 0.275 + (0.295 - 0.275) * (SLEEVE_END - 0.08) / 0.67          # the sleeve's own radius at its end
+    ring = lambda along, rad: SH + UP * along + rad * way
+    E = SLEEVE_END
+    return band([ring(E - 0.11, r - 0.05), ring(E - 0.1, r + 0.03), ring(E - 0.01, r + 0.03), ring(E + 0.02, r + 0.004), ring(E + 0.015, 0.21), ring(E - 0.04, 0.17)], ring(E - 0.05, (r + 0.17) / 2))
 
 
 def cuff_line():
@@ -245,7 +275,7 @@ def shirt_w(p):
     q = np.abs(p) * [1, 0, 0] + p * [0, 1, 1]
     t = (q - SH) @ UP
     off = np.linalg.norm(q - SH - t[:, None] * UP, axis=1)
-    a = smoothstep(-0.12, 0.3, t) * smoothstep(0.54, 0.34, off)
+    a = smoothstep(-0.2, 0.34, t) * smoothstep(0.64, 0.3, off)
     W *= (1 - a)[:, None]
     W[p[:, 0] > 0, BI["UpperArmR"]] = a[p[:, 0] > 0]
     W[p[:, 0] <= 0, BI["UpperArmL"]] = a[p[:, 0] <= 0]
@@ -338,13 +368,11 @@ def build():
     add(V, T, "shirt", shirt_w(V), whole, f=shirt)
     V, T = neck()
     add(V, T, "skin", rigid(len(V), "Chest"), shirt)
-    # collar, sleeve hems and belt: ropes laid where the cloth ends
-    C = collar_line()
-    V, T = tube(C, 0.042)
-    add(V, T, "trim", rigid(len(V), "Chest"), lambda p: shirt(p) + 0.05)
-    C = cuff_line()
-    V, T = tube(C, 0.05)
-    add(V, T, "trim", rigid(len(V), "UpperArmR"), lambda p: shirt(p) + 0.05, True)
+    # collar and sleeve hems move exactly like the cloth they are sewn to; the belt is a rope laid round the waist
+    V, T = collar()
+    add(V, T, "trim", shirt_w(V), lambda p: shirt(p) + 0.05)
+    V, T = cuff()
+    add(V, T, "trim", shirt_w(V), lambda p: shirt(p) + 0.05, True)
     C = slice_ring(lambda p: trunk(p, 0.035), lambda a: ((0, WAIST - 0.05, 0.14), (np.cos(a), 0, np.sin(a))), 24)
     V, T = tube(C, 0.075, 5, 0.55)
     add(V, T, "shoe", trousers_w(V), lambda p: trousers(p) + 0.05)
@@ -396,7 +424,9 @@ def drape(length):
     count = np.zeros(len(X))
     for a, b, _, _ in links:
         np.add.at(count, a, 1); np.add.at(count, b, 1)
-    dt, gap = 1 / 60, 0.055
+    dt = 1 / 60
+    top = SH + [0.05, 0.25, 0]                                     # more room over the shoulders: they rise and roll under the cloth
+    room = lambda p: 0.055 + 0.055 * np.exp(-(np.linalg.norm(p * [0, 1, 1] + np.abs(p) * [1, 0, 0] - top, axis=1) / 0.4) ** 2)
     for _ in range(420):
         V = V * 0.97 + [0, -14 * dt, 0]
         V[:, 2] += 22 * dt * smoothstep(-0.4, -0.7, X[:, 2])       # the front hangs close: crossed arms go over it
@@ -409,10 +439,10 @@ def drape(length):
                 np.add.at(D, a, e); np.add.at(D, b, -e)
             Y += D / count[:, None] * 2.2
             Y[:n] = neck_at
-        d = solid(Y)
+        d, gap = solid(Y), room(Y)
         hit = np.where(d < gap)[0]; hit = hit[hit >= n]
         if len(hit):
-            Y[hit] += mk.normals_of(solid, Y[hit]) * (gap - d[hit])[:, None]
+            Y[hit] += mk.normals_of(solid, Y[hit]) * (gap - d)[hit][:, None]
         V = np.clip((Y - X) / dt, -6, 6)
         V[hit] *= 0.6                                              # friction
         X = Y
@@ -424,8 +454,8 @@ def drape(length):
         S[1:-1] = 0.5 * S[1:-1] + 0.25 * (G[2:] + G[:-2])
         S[0] = G[0]
         X = S.reshape(-1, 3)
-        d = solid(X); hit = np.where(d < gap)[0]; hit = hit[hit >= n]
-        X[hit] += mk.normals_of(solid, X[hit]) * (gap - d[hit])[:, None] * 0.7
+        d, gap = solid(X), room(X); hit = np.where(d < gap)[0]; hit = hit[hit >= n]
+        X[hit] += mk.normals_of(solid, X[hit]) * (gap - d)[hit][:, None] * 0.7
     up = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]).sum(0)[1]
     return X, (T if up > 0 else T[:, [0, 2, 1]])
 
@@ -439,16 +469,22 @@ def around(v, T):
 
 
 def cape_w(X, T):
-    """The shoulders carry it: over the sleeve it goes with the upper arm, elsewhere with the chest, blended wide like cloth."""
+    """The shoulders carry it: over the sleeve it goes with the upper arm, elsewhere with the chest, blended wide like cloth. What
+    hangs lower follows the arm's place but not its turn (Drape bones), or a raised arm would fold the whole side open."""
     q = np.abs(X) * [1, 0, 0] + X * [0, 1, 1]
     t = (q - SH) @ UP
     a = smoothstep(-0.1, 0.35, t) * smoothstep(0.95, 0.45, np.linalg.norm(q - SH - t[:, None] * UP, axis=1))
+    h = smoothstep(0.3, 0.95, t)
     for _ in range(3):
-        a = 0.5 * a + 0.5 * around(a, T)
-    W = np.zeros((len(X), 4))
+        a = 0.5 * a + 0.5 * around(a, T); h = 0.5 * h + 0.5 * around(h, T)
+    # where it lies on the shirt it moves just as the shirt under it does, or that comes through
+    under = mk.project(shirt, X, 6); w = shirt_w(under); w = w[:, BI["UpperArmR"]] + w[:, BI["UpperArmL"]]
+    near = smoothstep(0.32, 0.14, np.linalg.norm(X - under, axis=1))
+    a = near * w + (1 - near) * a; a = 0.6 * a + 0.4 * around(a, T)
+    W = np.zeros((len(X), len(CAPE_BONES)))
     W[:, 1] = 1 - a
-    W[X[:, 0] > 0, 2] = a[X[:, 0] > 0]
-    W[X[:, 0] <= 0, 3] = a[X[:, 0] <= 0]
+    for k, m in ((0, X[:, 0] > 0), (1, X[:, 0] <= 0)):
+        W[m, 2 + k] = (a * (1 - h))[m]; W[m, 4 + k] = (a * h)[m]
     return W
 
 
@@ -483,7 +519,7 @@ def cloth(X, T, tag, thick=0.03):
 
 def plain(P, T, tag, column, N=None):
     """A solid-coloured piece on the chest: `column` of the strip at the bottom of the texture."""
-    W = np.zeros((len(P), 4)); W[:, 1] = 1
+    W = np.zeros((len(P), len(CAPE_BONES))); W[:, 1] = 1
     return (P, mk.smooth_normals(P, T) if N is None else N, T, tag, W, np.full(len(P), 7), np.tile([(column + 0.5) / 8, 0.95], (len(P), 1)))
 
 
