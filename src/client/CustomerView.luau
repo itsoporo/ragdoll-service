@@ -160,25 +160,44 @@ local function create(chairIndex: number, info, made)
 		Quality.editableFailed("skin")
 	end
 	Quality.yieldSlice()
-	local white = Color3.new(1, 1, 1)
-	local build = MeshBuilder.build(decoded, {
-		name = "Customer" .. chairIndex,
-		-- with a skin texture every colour lives in the image; without one fall back to flat tag colours
-		colorOverride = function(_, tag)
-			return if skin then white else Skin.tagColor(tag, look)
-		end,
-	})
-	if not build then
-		Quality.editableFailed("head")
-		return nil -- CustomerView.new frees the skin
-	end
-	made.build = build
-	if skin then
-		build.part.Material = Enum.Material.Rubber -- matte vinyl toy: SmoothPlastic's highlights washed out the skin
-	end
+	-- The head is drawn in pieces: `build` (all but the soft skin) and `face`, both static; `jelly` replaces `face` while
+	-- the skin wobbles (SoftBody). Rays test `query`. Only those last two use editable memory.
+	local query, idToIndex = MeshBuilder.query(decoded)
+	made.query = query
 	Quality.yieldSlice()
+	local softTris, restTris, tags = {}, {}, decoded.tags
+	for _, t in decoded.tris do
+		local soft = SoftBody.TAGS[tags[t[1]]] and SoftBody.TAGS[tags[t[2]]] and SoftBody.TAGS[tags[t[3]]]
+		table.insert(if soft then softTris else restTris, t)
+	end
+	local white = Color3.new(1, 1, 1)
+	made.pieces = {}
+	local function piece(name: string, tris, moving: boolean)
+		local b = MeshBuilder.build(decoded, {
+			name = name, tris = tris, static = not moving, rigid = moving,
+			-- with a skin texture every colour lives in the image; without one fall back to flat tag colours
+			colorOverride = function(_, tag)
+				return if skin then white else Skin.tagColor(tag, look)
+			end,
+		})
+		if b then
+			table.insert(made.pieces, b)
+			if skin then
+				b.part.Material = Enum.Material.Rubber -- matte vinyl toy: SmoothPlastic's highlights washed out the skin
+				skin:attach(b.part)
+			end
+		end
+		Quality.yieldSlice()
+		return b
+	end
+	local build = piece("Customer" .. chairIndex, restTris, false)
+	local face = piece("Face", softTris, false)
+	if not (query and build and face) then
+		Quality.editableFailed("head")
+		return nil -- CustomerView.new frees what was made
+	end
+	local jelly = piece("Jelly", softTris, true) -- nil on a full budget: the face just does not wobble
 	if skin then
-		skin:attach(build.part)
 		Variety.paint(skin, decoded, state, look) -- shirt pattern, bald-patch skin, stubble
 	else
 		warn("[CustomerView] no EditableImage budget: customer drawn without paint layers")
@@ -193,14 +212,16 @@ local function create(chairIndex: number, info, made)
 	local model = Instance.new("Model")
 	made.model = model
 	model.Name = "Customer" .. chairIndex
-	build.part.Parent = model
+	for _, b in made.pieces do
+		b.part.Parent = model
+	end
 	if hair then
 		hair.part.Parent = model
 	end
 
 	local self = setmetatable({
 		state = state, order = order, chair = chairIndex, decoded = decoded,
-		build = build, mesh = build.mesh, part = build.part, skin = skin, hair = hair, model = model,
+		build = build, face = face, pieces = made.pieces, mesh = query, idToIndex = idToIndex, part = build.part, skin = skin, hair = hair, model = model,
 		personality = order.personality or "chill",
 		seat = Config.CHAIRS[chairIndex] or CFrame.new(chairIndex * 20, 2.6, 0),
 		spin = state.spin or 0, spinV = 0, cf = CFrame.identity,
@@ -217,9 +238,12 @@ local function create(chairIndex: number, info, made)
 	self:_initGeometry()
 	Quality.yieldSlice()
 	-- jelly face (view.soft, nil if the mesh has no soft skin); coarse lattice below the high tier
-	self.soft = SoftBody.new(build, self.dom, self.iHead, function(bone)
-		return self:_invOf(bone)
-	end, not Quality.get("fineSoft"))
+	if jelly then
+		jelly.part.Transparency = 1
+		self.soft = SoftBody.new(jelly, face.part, self.dom, self.iHead, function(bone)
+			return self:_invOf(bone)
+		end, not Quality.get("fineSoft"))
+	end
 	Quality.yieldSlice()
 	self:_initBits()
 	self:_place()
@@ -230,6 +254,18 @@ local function create(chairIndex: number, info, made)
 		self:_tick(dt)
 	end)
 	return self
+end
+
+local function freePieces(pieces, query: EditableMesh?)
+	for _, b in pieces or {} do
+		b.part:Destroy()
+		if b.mesh then -- nil for the static ones
+			b.mesh:Destroy()
+		end
+	end
+	if query then
+		query:Destroy()
+	end
 end
 
 function CustomerView.new(chairIndex: number, info)
@@ -245,10 +281,7 @@ function CustomerView.new(chairIndex: number, info)
 	if made.hair then
 		made.hair:destroy()
 	end
-	if made.build then
-		made.build.part:Destroy()
-		made.build.mesh:Destroy()
-	end
+	freePieces(made.pieces, made.query)
 	if made.model then
 		made.model:Destroy()
 	end
@@ -274,14 +307,14 @@ function CustomerView:_tick(dt: number)
 end
 
 function CustomerView:_initRig()
-	local decoded, bones = self.decoded, self.build.bones
+	local decoded, bones, faceBones = self.decoded, self.build.bones, self.face.bones
 	self.bones, self.boneIndex = {}, {}
 	for i, b in decoded.bones do
 		local rig = RIG_BONES[b.name]
 		local parent = b.parent and self.boneIndex[b.parent]
 		local pos = b.position
 		local e = {
-			name = b.name, inst = bones[b.name], pos = pos, parent = parent,
+			name = b.name, insts = { bones[b.name], faceBones[b.name] }, pos = pos, parent = parent,
 			rel = if parent then pos - self.bones[parent].pos else pos,
 			anim = rig ~= nil, xr = ZERO, vr = ZERO, xp = ZERO, vp = ZERO, tr = ZERO, tp = ZERO, wr = ZERO, wp = ZERO,
 			gain = GAIN[b.name] or 0, poseR = {}, poseP = {}, T = CFrame.identity,
@@ -337,10 +370,6 @@ function CustomerView:_initGeometry()
 			end
 			self.dom[v] = best
 		end
-	end
-	self.idToIndex = {}
-	for i, id in self.build.vertexId do
-		self.idToIndex[id] = i
 	end
 	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
 	local mouthSum, mouthN = ZERO, 0
@@ -410,6 +439,7 @@ end
 function CustomerView:_place()
 	self.cf = self.seat * CFrame.Angles(0, self.spin, 0)
 	self.build.pivot(self.cf)
+	self.face.pivot(self.cf)
 end
 
 -- Forward kinematics in data space; dl[i] maps a bind-pose data point onto the posed bone i.
@@ -826,13 +856,16 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	end
 	self.tongueOff = self.tongueOff:Lerp(goal, math.min(1, dt * (if pull then 10 else 16)))
 	for _, e in self.bones do
-		if e.anim and e.inst then
+		if e.anim then
 			local extra = if e.name == "Tongue1" then self.tongueOff * 0.45 elseif e.name == "Tongue2" then self.tongueOff * 0.55 else ZERO
 			local p = e.xp + extra
 			-- Transform writes are the costly part: skip bones that moved < 0.1 degree / 0.001 stud since the last write
 			if (p - e.wp).Magnitude > 0.001 or (e.xr - e.wr).Magnitude > 0.0017 then
 				e.wp, e.wr = p, e.xr
-				e.inst.Transform = CFrame.new(p) * CFrame.Angles(e.xr.X, e.xr.Y, e.xr.Z)
+				local cf = CFrame.new(p) * CFrame.Angles(e.xr.X, e.xr.Y, e.xr.Z)
+				for _, bone in e.insts do
+					bone.Transform = cf
+				end
 			end
 		end
 	end
@@ -842,8 +875,8 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	end
 	self:_place()
 	self:_kinematics()
-	if self.soft and soft then
-		self.soft:step(math.min(dt, maxSteps * DT))
+	if self.soft then
+		self.soft:step(math.min(dt, maxSteps * DT), soft)
 	end
 	if self.hair then
 		self.hair:update(dt, self:_world(self.iHead))
@@ -1016,6 +1049,11 @@ function CustomerView:raycast(origin: Vector3, dir: Vector3)
 			local N = self.decoded.normals
 			local n = (N[ia] or ZERO) * bary.X + (N[ib] or ZERO) * bary.Y + (N[ic] or ZERO) * bary.Z
 			n = if n.Magnitude > 1e-6 then world:VectorToWorldSpace(n).Unit else -dir.Unit
+			local slope = dir.Unit:Dot(n)
+			if self.soft and slope < -0.25 then -- the ray met the resting face: slide along it to the dented one
+				local off = self.soft:offset(ia) * bary.X + self.soft:offset(ib) * bary.Y + self.soft:offset(ic) * bary.Z
+				pos += dir.Unit * clamp(world:VectorToWorldSpace(off):Dot(n) / slope, -0.3, 0.3)
+			end
 			best = { pos = pos, normal = n, vertex = v, tag = self.decoded.tags[v], dist = dist }
 			bestDist = dist
 		end
@@ -1357,8 +1395,8 @@ function CustomerView:destroy()
 	if self.extras then
 		self.extras:destroy()
 	end
+	freePieces(self.pieces, self.mesh)
 	self.model:Destroy()
-	self.mesh:Destroy()
 end
 
 return CustomerView

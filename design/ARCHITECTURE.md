@@ -79,8 +79,9 @@ Mesh details fixed by the mesh agent (2026-12-23):
   `PivotOffset` so `part:PivotTo(cf)` equals `result.pivot(cf)`; `result.center` = data-space bbox centre.
   Bones are added with identity bind rotation and nested Bone instances (CFrame relative to the parent).
 
-`MeshBuilder.build(decoded, {name, colorOverride=function(vertexIndex, tag) -> Color3?, include=function(tag)->bool?})`
-returns `{part=MeshPart, mesh=EditableMesh, bones={[name]=Bone}, vertexId={[i]=id}, colorId={[i]=id}, decoded}`
+`MeshBuilder.build(decoded, {name, colorOverride=function(vertexIndex, tag) -> Color3?, tris={triangleIndex}?, rigid=bool?, static=bool?})`
+(`tris` = build only those; `rigid` = no skeleton; `static` = frozen, `mesh` nil, costs no editable budget). `MeshBuilder.query(decoded)`
+= vertices and faces only, never drawn or edited, for `RaycastLocal`. Returns `{part=MeshPart, mesh=EditableMesh, bones={[name]=Bone}, vertexId={[i]=id}, colorId={[i]=id}, decoded}`
 or `nil`. `part` is Anchored, CanCollide false, not parented. `part.CFrame` places the data origin:
 `result.pivot(cf)` sets it correctly regardless of the MeshPart's bounding-box centring.
 
@@ -211,15 +212,15 @@ looks identical whatever the starting style.
 
 `view.soft` (SoftBody, or nil): jelly face, per-vertex sim on the soft tags `face nose lip ear` (borders with
 other tags and twins of non-soft vertices are pinned). Rest positions/normals are read from the built
-EditableMesh, so build-time face morphs are respected. All points are world space, mapped through the bones:
+shell, so build-time face morphs are respected. All points are world space, mapped through the bones:
 ```
 soft:touch(pos, radius, vel?, friction 0..1?)   -- a contact this frame (Tools.contact calls it per point)
 soft:shock(pos, vel)                            -- slap/bump shockwave (CustomerView:apply does it)
 soft:grab(pos, maxDist?) -> bool   soft:drag(pos) -> stretch ratio (>1 past the limit)   soft:release() -> studs
 soft:offset(vertexIndex) -> Vector3             -- bind-space displacement (pimples/blackheads ride it)
 ```
-CustomerView steps it from `_frame` after `_kinematics`. Raycasts hit the deformed surface (RaycastLocal
-uses the edited bind positions). Phones (PreferredInput Touch) simulate a 0.1-stud lattice and blend.
+CustomerView steps it from `_frame` after `_kinematics`. Raycasts hit the resting query mesh; `view:raycast` then moves
+the point to the dented surface with `soft:offset`. Phones (PreferredInput Touch) simulate a 0.1-stud lattice and blend.
 `tools/analysis/bin/luau.exe tools/analysis/softbody_check.luau` runs its pure-math selfTest.
 
 ## Sfx (client)
@@ -318,3 +319,10 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Hands**: `Hands.show(h, on)` parks glove and held tool in ReplicatedStorage; the `modal` handler calls it.
 - **HUD**: `ToolWheel` is now a two-row tray on a dimmed backdrop (name kept). `tightRail()` (squarer than 16:9) uses small chair chips.
   A toast with the same text replaces itself.
+
+## Round 4 additions (2026-12-23, played)
+- **Never edit a skinned EditableMesh per frame.** Any edit, even one vertex, made the engine rebuild the whole skinned cluster:
+  41 ms a frame on a desktop. A customer is now three parts: `CustomerN` (torso, skull: skinned, frozen), `Face` (soft tags: skinned,
+  frozen, drawn at rest) and `Jelly` (the same triangles, no skeleton, posed in Luau, drawn while the face wobbles). `Face` and
+  `Jelly` swap Transparency. `view.pieces` lists them.
+- `RaycastLocal` rebuilds its search tree after every edit (2.8 ms), so rays use `view.mesh`, the `MeshBuilder.query` copy.

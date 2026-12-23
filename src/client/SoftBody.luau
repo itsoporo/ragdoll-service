@@ -1,22 +1,12 @@
 -- SoftBody: jelly skin for the customer's face. Private to CustomerView (exposed as view.soft).
--- Per-vertex simulation on the skinned face EditableMesh: every node springs back to its rest position,
+-- Per-vertex simulation of the face skin: every node springs back to its rest position,
 -- is damped, and is coupled to its mesh neighbours (graph Laplacian) so ripples travel. Fixed 1/120 s step,
 -- only awake nodes integrate, nothing runs or is written while the face is at rest. Displacements live in
 -- bind space; skinning then carries the dents along with the bones.
 --
--- Engine facts (create.roblox.com/docs/reference/engine/classes/EditableMesh, read 2026-12-23):
--- * "Visual changes to the mesh will always be immediately reflected by the engine" without a new
---   CreateMeshPartAsync; only collision goes stale (the customer is CanCollide false, Box fidelity).
--- * RaycastLocal / FindClosestPointOnSurface "operate against the bind-pose geometry" = the positions we
---   edit, so CustomerView:raycast (which maps rays through the bones) already hits the dented surface.
--- * A normal created with a value (MeshBuilder does) is manual: it does not follow position edits.
---   We write tilted normals (rest normal minus the gradient of the normal displacement). With
---   SoftBody.AUTO_NORMALS = true the soft normals are reset once (ResetNormal = engine-computed from the
---   shape) and never written: an A/B switch for the Studio test.
--- * BatchSetValues(ids, values): one attribute type per call; vertex ids take Vector3 positions,
---   normal ids take Vector3 normals.
--- NOT verified without Studio: that a *skinned* MeshPart re-skins edited bind positions live. Probe snippet
--- at the end of this file.
+-- Drawing: one edited vertex on a mesh with skin weights costs the renderer 28-46 ms a frame (measured, desktop), on a
+-- mesh without them about 2 ms. So at rest the face is drawn by a static skinned mesh (`face`), and only while the
+-- jelly moves by `shell`: the same triangles without weights, posed here (same linear blend) in the head bone's frame.
 --
 -- The core (Core.*) is plain number arrays, no Roblox types, so selfTest() runs under plain luau:
 --   tools/analysis/bin/luau.exe tools/analysis/softbody_check.luau
@@ -24,10 +14,9 @@
 local SoftBody = {}
 SoftBody.__index = SoftBody
 
-SoftBody.AUTO_NORMALS = false
-
 local DT, MAX_STEPS = 1 / 120, 12
 local TAGS = { face = true, nose = true, lip = true, ear = true }
+SoftBody.TAGS = TAGS
 local W0 = 2 * math.pi * 3.2 -- rest spring 3.2 Hz
 local K = W0 * W0
 local C = 2 * 0.14 * W0 -- zeta 0.14: wobbly
@@ -408,17 +397,13 @@ SoftBody._core = Core
 ----------------------------------------------------------------------------------------------------
 -- Roblox layer
 
--- build = MeshBuilder result, dom = {[vertexIndex] = bone index}, headBone = bone index used for the broad
--- phase, toLocal(boneIndex) -> CFrame mapping world into bind space through that bone (this frame),
--- lowRes = simulate a coarse lattice and blend vertices from it (phones).
-function SoftBody.new(build, dom, headBone: number, toLocal, lowRes: boolean?)
-	local em, decoded, vertexId = build.mesh, build.decoded, build.vertexId
-	local tags, tris, dn = decoded.tags, decoded.tris, decoded.normals
-	-- rest positions from the built mesh (face shapes may be morphed at build time)
-	local pos = {}
-	for i, id in vertexId do
-		pos[i] = em:GetPosition(id)
-	end
+-- shell = MeshBuilder result of the soft triangles without weights, face = the static skinned part it stands in for,
+-- dom = {[vertexIndex] = bone index}, headBone = bone index used for the broad phase, toLocal(boneIndex) -> CFrame
+-- mapping world into bind space through that bone (this frame), lowRes = simulate a coarse lattice and blend vertices
+-- from it (phones).
+function SoftBody.new(shell, face: MeshPart, dom, headBone: number, toLocal, lowRes: boolean?)
+	local decoded, vertexId = shell.decoded, shell.vertexId
+	local tags, tris, dn, pos = decoded.tags, decoded.tris, decoded.normals, decoded.positions
 	local function pkey(p: Vector3): string
 		return string.format("%d,%d,%d", math.round(p.X * 1e4), math.round(p.Y * 1e4), math.round(p.Z * 1e4))
 	end
@@ -462,19 +447,24 @@ function SoftBody.new(build, dom, headBone: number, toLocal, lowRes: boolean?)
 		end
 	end
 
-	-- slots = soft vertices; rest normals from the mesh
-	local slotOf, slotVid, slotRest, slotN0, slotN1, nIdsAll, nRest, M = {}, {}, {}, {}, {}, {}, {}, 0
+	-- slots = soft vertices of the shell, with their skin weights ({bone, weight, ...}); `rigid` = head bone only
+	local slotOf, pIds, nIds, slotRest, slotN, slotSkin, M = {}, {}, {}, {}, {}, {}, 0
 	for g = 1, G do
 		for _, i in gMembers[g] do
-			M += 1
-			slotOf[i], slotVid[M], slotRest[M] = M, vertexId[i], pos[i]
-			slotN0[M] = #nIdsAll + 1
-			local ok, nids = pcall(em.GetVertexNormals, em, vertexId[i])
-			for _, nid in (if ok and nids then nids else {}) do
-				table.insert(nIdsAll, nid)
-				table.insert(nRest, em:GetNormal(nid) or dn[i] or Vector3.zAxis)
+			if vertexId[i] then
+				M += 1
+				slotOf[i], slotRest[M], slotN[M] = M, pos[i], dn[i] or Vector3.zAxis
+				pIds[M], nIds[M] = vertexId[i], shell.normalId[i]
+				local sk = decoded.skin and decoded.skin[i]
+				if sk and not (#sk.ids == 1 and sk.ids[1] == headBone) then
+					local list = {}
+					for k, id in sk.ids do
+						table.insert(list, id)
+						table.insert(list, sk.weights[k])
+					end
+					slotSkin[M] = list
+				end
 			end
-			slotN1[M] = #nIdsAll
 		end
 	end
 
@@ -509,8 +499,7 @@ function SoftBody.new(build, dom, headBone: number, toLocal, lowRes: boolean?)
 		for _, g in nodeGroups[node] do
 			local i = gMembers[g][1]
 			sum += pos[i]
-			local m = slotOf[i]
-			nsum += if slotN1[m] >= slotN0[m] then nRest[slotN0[m]] else (dn[i] or Vector3.zAxis)
+			nsum += dn[i] or Vector3.zAxis
 			fixed = fixed or gFixed[g]
 			for h in gAdj[g] do
 				local other = nodeOfGroup[h]
@@ -548,6 +537,9 @@ function SoftBody.new(build, dom, headBone: number, toLocal, lowRes: boolean?)
 	for g = 1, G do
 		for _, i in gMembers[g] do
 			local m = slotOf[i]
+			if not m then
+				continue
+			end
 			swStart[m] = #swNode + 1
 			local node = nodeOfGroup[g]
 			if not s.fixed[node] then
@@ -593,23 +585,24 @@ function SoftBody.new(build, dom, headBone: number, toLocal, lowRes: boolean?)
 		grabbable[i] = ok or nil
 	end
 
-	if SoftBody.AUTO_NORMALS then
-		for m = 1, M do
-			if swStart[m + 1] > swStart[m] then
-				for q = slotN0[m], slotN1[m] do
-					em:ResetNormal(nIdsAll[q])
-				end
+	local bend, bones = {}, {} -- slots that move with more than the head, and the bones they need
+	for m = 1, M do
+		if slotSkin[m] then
+			table.insert(bend, m)
+			for k = 1, #slotSkin[m], 2 do
+				bones[slotSkin[m][k]] = true
 			end
 		end
 	end
 
 	return setmetatable({
-		core = s, mesh = em, toLocal = toLocal, boneList = boneList, lowRes = lowRes == true, grabbable = grabbable,
-		slotOf = slotOf, slotVid = slotVid, slotRest = slotRest, slotN0 = slotN0, slotN1 = slotN1,
-		nIds = nIdsAll, nRest = nRest, swStart = swStart, swNode = swNode, swW = swW, nodeSlots = nodeSlots,
+		core = s, shell = shell, face = face, headBone = headBone, toLocal = toLocal, boneList = boneList,
+		lowRes = lowRes == true, grabbable = grabbable, shown = false,
+		slotOf = slotOf, slotRest = slotRest, slotN = slotN, slotSkin = slotSkin, bend = bend, bones = bones, rel = {},
+		swStart = swStart, swNode = swNode, swW = swW, nodeSlots = nodeSlots,
 		stamp = table.create(M, 0), frame = 0,
-		pIds = table.create(M), pVals = table.create(M), pLen = 0,
-		nOut = table.create(#nIdsAll), nVals = table.create(#nIdsAll), nLen = 0,
+		pIds = pIds, nIds = nIds, pVals = table.create(M, Vector3.zero), nVals = table.create(M, Vector3.zero),
+		at = table.create(M, Vector3.zero), an = table.create(M, Vector3.zero), -- bind-space position and normal, dents included
 		cWorld = table.create(MAX_CONTACTS, Vector3.zero), cVel = table.create(MAX_CONTACTS, Vector3.zero),
 		gWorld = Vector3.zero,
 	}, SoftBody)
@@ -693,9 +686,11 @@ function SoftBody:offset(v: number): Vector3
 	return Vector3.new(ox, oy, oz)
 end
 
-local function emitNode(self, s, i: number, pc: number, nc: number, normals: boolean): (number, number)
+-- Bind-space position and normal of the slots a node moves.
+local function emitNode(self, s, i: number)
 	local stamp, frame, swStart, swNode, swW = self.stamp, self.frame, self.swStart, self.swNode, self.swW
 	local dx, dy, dz, gx, gy, gz = s.dx, s.dy, s.dz, s.gx, s.gy, s.gz
+	local at, an, skin, center = self.at, self.an, self.slotSkin, self.shell.center
 	for _, m in self.nodeSlots[i] do
 		if stamp[m] ~= frame then
 			stamp[m] = frame
@@ -709,60 +704,73 @@ local function emitNode(self, s, i: number, pc: number, nc: number, normals: boo
 				ty += gy[node] * w
 				tz += gz[node] * w
 			end
-			pc += 1
-			self.pIds[pc] = self.slotVid[m]
-			self.pVals[pc] = self.slotRest[m] + Vector3.new(ox, oy, oz)
-			if normals then
-				local g = Vector3.new(tx, ty, tz)
-				for q = self.slotN0[m], self.slotN1[m] do
-					local n = self.nRest[q] - g
-					nc += 1
-					self.nOut[nc] = self.nIds[q]
-					self.nVals[nc] = n.Unit
-				end
+			at[m] = self.slotRest[m] + Vector3.new(ox, oy, oz)
+			an[m] = (self.slotN[m] - Vector3.new(tx, ty, tz)).Unit
+			if not skin[m] then
+				self.pVals[m], self.nVals[m] = at[m] - center, an[m]
 			end
 		end
 	end
-	return pc, nc
 end
 
 function SoftBody:_write()
-	local s = self.core
-	local normals = not SoftBody.AUTO_NORMALS
-	if normals then
-		Core.gradients(s)
-	end
+	local s, at, an, center = self.core, self.at, self.an, self.shell.center
+	local pVals, nVals = self.pVals, self.nVals
+	Core.gradients(s)
 	self.frame += 1
-	local pc, nc = 0, 0
+	if not self.shown then
+		for m, p in self.slotRest do
+			at[m], an[m] = p, self.slotN[m]
+			pVals[m], nVals[m] = p - center, an[m]
+		end
+	end
 	for k = 1, s.awakeN do
-		pc, nc = emitNode(self, s, s.awake[k], pc, nc, normals)
+		emitNode(self, s, s.awake[k])
 	end
 	for k = 1, s.dirtyN do
-		pc, nc = emitNode(self, s, s.dirty[k], pc, nc, normals)
+		emitNode(self, s, s.dirty[k])
 	end
 	s.dirtyN = 0
-	-- reuse the arrays: trim last frame's tail instead of allocating new tables
-	local pIds, pVals, nOut, nVals = self.pIds, self.pVals, self.nOut, self.nVals
-	for q = pc + 1, self.pLen do
-		pIds[q], pVals[q] = nil, nil
+	-- jaw, cheeks, nose and lips move against the head: the same linear blend the GPU does for `face`
+	local head, rel, skin = self.toLocal(self.headBone), self.rel, self.slotSkin
+	for b in self.bones do
+		rel[b] = head * self.toLocal(b):Inverse()
 	end
-	for q = nc + 1, self.nLen do
-		nOut[q], nVals[q] = nil, nil
+	for _, m in self.bend do
+		local list, p, n, ps, ns = skin[m], at[m], an[m], Vector3.zero, Vector3.zero
+		for k = 1, #list, 2 do
+			local cf, w = rel[list[k]], list[k + 1]
+			ps += cf * p * w
+			ns += cf:VectorToWorldSpace(n) * w
+		end
+		pVals[m], nVals[m] = ps - center, ns.Unit
 	end
-	self.pLen, self.nLen = pc, nc
-	if pc > 0 then
-		self.mesh:BatchSetValues(pIds, pVals)
-	end
-	if nc > 0 then
-		self.mesh:BatchSetValues(nOut, nVals)
-	end
+	local mesh = self.shell.mesh
+	mesh:BatchSetValues(self.pIds, pVals)
+	mesh:BatchSetValues(self.nIds, nVals)
 end
 
--- Call once per frame after the bones are posed (CustomerView:_frame after _kinematics).
-function SoftBody:step(dt: number)
+-- Swap the moving shell and the static face. The one going away stays a frame longer, so there is never a hole.
+function SoftBody:_show(on: boolean)
+	self.shown, self.swap = on, true
+	local part = if on then self.shell.part else self.face
+	part.Transparency = 0
+end
+
+-- Call once per frame after the bones are posed (CustomerView:_frame after _kinematics). live = false: nobody is
+-- looking, so the jelly pauses and the static face stands in.
+function SoftBody:step(dt: number, live: boolean)
 	local s = self.core
-	if s.awakeN == 0 and s.cN == 0 and not s.grabbing and s.dirtyN == 0 then
-		s.acc = 0
+	if self.swap then
+		self.swap = nil
+		local part = if self.shown then self.face else self.shell.part
+		part.Transparency = 1
+	end
+	if not live or (s.awakeN == 0 and s.cN == 0 and not s.grabbing) then
+		s.acc, s.cN = 0, 0
+		if self.shown then
+			self:_show(false)
+		end
 		return
 	end
 	debug.profilebegin("SoftBody")
@@ -780,8 +788,13 @@ function SoftBody:step(dt: number)
 		local t = self.toLocal(self.boneList[s.gb]) * self.gWorld
 		Core.setGrabTarget(s, t.X, t.Y, t.Z)
 	end
-	if Core.advance(s, dt) > 0 or s.dirtyN > 0 then
+	Core.advance(s, dt)
+	if s.awakeN > 0 then
 		self:_write()
+		self.shell.pivot(self.toLocal(self.headBone):Inverse())
+		if not self.shown then
+			self:_show(true)
+		end
 	end
 	debug.profileend()
 end
@@ -977,26 +990,5 @@ function SoftBody.selfTest()
 	end
 	return true
 end
-
---[[ Studio probe for the one unverified assumption (skinned MeshPart + live vertex edits). Paste into a
-LocalScript under StarterPlayerScripts (or the client command bar in Play). Expected: a head at (0, 10, 0)
-turning left/right while its nose pumps in and out. Nose still = edits do not re-skin live on this build.
-
-local Shared = game.ReplicatedStorage.Shared
-local Client = game.Players.LocalPlayer.PlayerScripts:WaitForChild("Client")
-local b = require(Client.MeshBuilder).build(require(Shared.MeshData).decode(require(Shared.meshes.HeadData)), { name = "SoftProbe" })
-b.pivot(CFrame.new(0, 10, 0)); b.part.Parent = workspace
-local ids, base = {}, {}
-for i, tag in b.decoded.tags do
-	if tag == "nose" and b.vertexId[i] then table.insert(ids, b.vertexId[i]); table.insert(base, b.mesh:GetPosition(b.vertexId[i])) end
-end
-local vals = table.create(#ids)
-game:GetService("RunService").PreSimulation:Connect(function()
-	local t = os.clock()
-	b.bones.Head.Transform = CFrame.Angles(0, math.sin(t) * 0.5, 0)
-	for k, p in base do vals[k] = p + Vector3.new(0, 0, -0.3 * (0.5 + 0.5 * math.sin(t * 6))) end
-	b.mesh:BatchSetValues(ids, vals)
-end)
-]]
 
 return SoftBody

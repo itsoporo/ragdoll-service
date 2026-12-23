@@ -1,7 +1,10 @@
 -- MeshBuilder: turns MeshData.decode output into a skinned EditableMesh MeshPart (client only).
 -- Contract (design/ARCHITECTURE.md):
---   MeshBuilder.build(decoded, {name, colorOverride=function(vertexIndex, tag) -> Color3?, include=function(tag) -> bool?})
---   -> {part, mesh, bones={[name]=Bone}, vertexId={[i]=id}, colorId={[i]=id}, decoded, pivot(cf), center} | nil
+--   MeshBuilder.build(decoded, {name, colorOverride=function(vertexIndex, tag) -> Color3?, tris={ {a,b,c} }?, rigid=bool?, static=bool?})
+--   -> {part, mesh, bones={[name]=Bone}, vertexId={[i]=id}, normalId=, colorId=, decoded, pivot(cf), center} | nil
+--   tris = build only these triangles (and their vertices); rigid = no skeleton; static = never edited again (mesh = nil).
+-- Editing one vertex of a mesh with skin weights makes the renderer redo all of it (28-46 ms for the head on a desktop);
+-- without weights it is about 2 ms. So: skinned meshes are static, and whatever moves its vertices is rigid.
 -- The MeshPart is centred on its bounding box, so `pivot(cf)` places the data origin at cf (PivotOffset is set too,
 -- so part:PivotTo(cf) is equivalent). Bones have identity bind rotation; Bone instances are nested like the rig.
 local AssetService = game:GetService("AssetService")
@@ -32,11 +35,37 @@ function MeshBuilder.freeze(content: Content): Content?
 	return if ok and result == Enum.CreateContentResult.Success then frozen else nil
 end
 
+-- The whole bind-pose surface for RaycastLocal only, never drawn or edited: an edit makes the next ray rebuild its search
+-- tree (2.8 ms; 0.003 ms without). Returns the mesh and {[vertexId] = vertex index}, or nil (memory budget).
+function MeshBuilder.query(decoded): (EditableMesh?, { [number]: number })
+	local index = {}
+	local ok, em = pcall(AssetService.CreateEditableMesh, AssetService)
+	if not ok or not em then
+		return nil, index
+	end
+	local ids = em:BatchAdd(Enum.MeshAttribute.Vertex, decoded.positions)
+	local faces = table.create(#decoded.tris)
+	for f, t in decoded.tris do
+		faces[f] = { ids[t[1]], ids[t[2]], ids[t[3]] }
+	end
+	em:BatchAdd(Enum.MeshAttribute.Face, faces)
+	for i, id in ids do
+		index[id] = i
+	end
+	return MeshBuilder.compact(em), index
+end
+
 function MeshBuilder.build(decoded, opts)
 	opts = opts or {}
 	local P, N, UV, COL, T, TAGS, SKIN = decoded.positions, decoded.normals, decoded.uvs, decoded.colors, decoded.tris,
 		decoded.tags, decoded.skin
-	local include, override = opts.include, opts.colorOverride
+	local override = opts.colorOverride
+	if opts.tris then
+		T = opts.tris
+	end
+	if opts.rigid then
+		SKIN = nil
+	end
 
 	local ok, em = pcall(AssetService.CreateEditableMesh, AssetService)
 	if not ok or not em then
@@ -44,11 +73,9 @@ function MeshBuilder.build(decoded, opts)
 	end
 
 	-- which vertices to keep
-	local keep = table.create(#P, true)
-	if include then
-		for i, tag in TAGS do
-			keep[i] = include(tag) ~= false
-		end
+	local keep = table.create(#P, opts.tris == nil)
+	for _, t in opts.tris or {} do
+		keep[t[1]], keep[t[2]], keep[t[3]] = true, true, true
 	end
 	local order = {}
 	for i = 1, #P do
@@ -67,13 +94,8 @@ function MeshBuilder.build(decoded, opts)
 		lo, hi = lo:Min(p), hi:Max(p)
 	end
 
-	local vertexId, colorId = {}, {}
-	local faces = {}
-	for _, t in T do
-		if keep[t[1]] and keep[t[2]] and keep[t[3]] then
-			table.insert(faces, t)
-		end
-	end
+	local vertexId, normalId, colorId = {}, {}, {}
+	local faces = T
 
 	local hasBatch = batchOk(em)
 	local vIds, nIds, uIds, cIds
@@ -95,6 +117,7 @@ function MeshBuilder.build(decoded, opts)
 	for k, i in order do
 		slot[i] = k
 		vertexId[i] = vIds[k]
+		normalId[i] = nIds[k]
 		colorId[i] = cIds[k]
 	end
 
@@ -120,16 +143,30 @@ function MeshBuilder.build(decoded, opts)
 		end
 	end
 
-	-- skeleton (parents are listed before children)
-	local boneId, boneIndex = {}, {}
+	-- skeleton (parents are listed before children): only bones that carry a kept vertex, and their parents
+	local boneId, boneIndex, used = {}, {}, {}
 	for bi, b in decoded.bones do
+		boneIndex[b.name] = bi
+	end
+	for _, i in if SKIN then order else {} do
+		for _, id in SKIN[i] and SKIN[i].ids or {} do
+			local bi = id
+			while bi and not used[bi] do
+				used[bi] = true
+				bi = boneIndex[decoded.bones[bi].parent]
+			end
+		end
+	end
+	for bi, b in decoded.bones do
+		if not used[bi] then
+			continue
+		end
 		boneId[bi] = em:AddBone({
 			Name = b.name,
 			ParentId = b.parent and boneId[boneIndex[b.parent]] or nil,
 			CFrame = CFrame.new(b.position),
 			Virtual = false,
 		})
-		boneIndex[b.name] = bi
 	end
 	if SKIN then
 		for k, i in order do
@@ -145,14 +182,23 @@ function MeshBuilder.build(decoded, opts)
 		end
 	end
 
-	em = MeshBuilder.compact(em)
-	local okPart, part = pcall(AssetService.CreateMeshPartAsync, AssetService, Content.fromObject(em), {
+	local content: Content?
+	if opts.static then
+		content = MeshBuilder.freeze(Content.fromObject(em))
+	end
+	if not content then
+		em = MeshBuilder.compact(em)
+	end
+	local okPart, part = pcall(AssetService.CreateMeshPartAsync, AssetService, content or Content.fromObject(em), {
 		CollisionFidelity = Enum.CollisionFidelity.Box,
 	})
 	if not okPart or not part then
 		warn("[MeshBuilder] CreateMeshPartAsync failed:", part)
 		em:Destroy()
 		return nil
+	end
+	if content then
+		em:Destroy()
 	end
 	local center = (lo + hi) * 0.5
 	part.Name = opts.name or "Mesh"
@@ -164,6 +210,9 @@ function MeshBuilder.build(decoded, opts)
 
 	local bones = {}
 	for bi, b in decoded.bones do
+		if not used[bi] then
+			continue
+		end
 		local bone = Instance.new("Bone")
 		bone.Name = b.name
 		local parent = b.parent and decoded.bones[boneIndex[b.parent]]
@@ -173,7 +222,7 @@ function MeshBuilder.build(decoded, opts)
 	end
 
 	return {
-		part = part, mesh = em, bones = bones, vertexId = vertexId, colorId = colorId, decoded = decoded,
+		part = part, mesh = if content then nil else em, bones = bones, vertexId = vertexId, normalId = normalId, colorId = colorId, decoded = decoded,
 		center = center,
 		pivot = function(cf: CFrame)
 			part.CFrame = cf * CFrame.new(center)

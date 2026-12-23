@@ -28,24 +28,28 @@ function Cover.snapshot(model: Instance?): Model?
 	if not (ok and clone) then
 		return nil
 	end
+	local frozenSkin: Content? -- one image on every piece of the head
 	for _, d in clone:GetDescendants() do
-		if d:IsA("MeshPart") and d.MeshContent.SourceType == Enum.ContentSourceType.Object then
+		if not d:IsA("MeshPart") then
+			continue
+		elseif d.Transparency >= 1 then
+			d:Destroy() -- whichever of Face and Jelly is not on show
+			continue
+		end
+		local tex = d.TextureContent
+		if tex.SourceType == Enum.ContentSourceType.Object then
+			frozenSkin = frozenSkin or MeshBuilder.freeze(tex)
+			tex = frozenSkin or tex
+			d.TextureContent = tex
+		end
+		if d.MeshContent.SourceType == Enum.ContentSourceType.Object then
 			local done, err = pcall(function()
 				local centre = (d.MeshContent.Object :: any):GetCenter()
-				local tex = d.TextureContent
-				if tex.SourceType == Enum.ContentSourceType.Object then
-					tex = MeshBuilder.freeze(tex) or tex
-				end
 				local mesh = MeshBuilder.freeze(d.MeshContent)
 				assert(mesh, "could not freeze the mesh")
 				local np = AssetService:CreateMeshPartAsync(mesh)
-				np.Name, np.CFrame, np.Color, np.Material, np.DoubleSided = d.Name, d.CFrame, d.Color, d.Material, d.DoubleSided
-				if d:FindFirstChildWhichIsA("Bone") then
-					np.Size = d.Size
-				else
-					-- cut hair has new bounds: keep its real size and shift it to where it sits on the head
-					np.CFrame = d.CFrame * CFrame.new(centre)
-				end
+				np.Name, np.Color, np.Material, np.DoubleSided = d.Name, d.Color, d.Material, d.DoubleSided
+				np.CFrame = d.CFrame * CFrame.new(centre) -- cut hair has new bounds: shift it to where it sits on the head
 				np.Transparency, np.Anchored, np.CanCollide, np.CastShadow = d.Transparency, true, false, false
 				np.TextureContent = tex
 				for _, ch in d:GetChildren() do
