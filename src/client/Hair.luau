@@ -5,7 +5,10 @@
 -- A strand belongs to the scalp cells round its root and is as long as they say, so scoring, sync and covers only know cells.
 -- Private to CustomerView.
 local AssetService = game:GetService("AssetService")
-local Looks = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Looks"))
+local GuiService = game:GetService("GuiService")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Looks = require(Shared:WaitForChild("Looks"))
+local Orders = require(Shared:WaitForChild("Orders"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 
@@ -25,6 +28,11 @@ local TIERS = { 0.87, 0.6, 0.33, 0.08 } -- where the strands root: share of the 
 local FALL = 6 -- steps of a strand past the hairline
 local DEBRIS = 36
 local LONG_TINT, SHORT_TINT = Color3.new(1, 0.25, 0.22), Color3.new(0.3, 0.55, 1)
+-- the lesson's glow swings in brightness, not only in redness, so it also reads without red vision
+local GLOW_DIM, GLOW_LIT = Color3.fromRGB(225, 30, 25), Color3.fromRGB(255, 135, 110)
+local GLOW_LIFT = 0.015 -- studs it lies over the hair
+local GLOW_BEAT = 1.5 -- seconds a pulse
+local GLOW_WAIT = 0.1 -- seconds between mesh edits while cutting (a phone redraws the whole mesh for each)
 
 local clamp, min, max, abs, floor, sqrt, sin, cos, pi = math.clamp, math.min, math.max, math.abs, math.floor, math.sqrt, math.sin, math.cos, math.pi
 
@@ -269,6 +277,45 @@ local function lockTemplate()
 	em:Destroy()
 end
 
+-- Triangles of the grid and the strands, as vertex indices.
+local function facesOf(self): { { number } }
+	local A, rows, S, M = self.A, self.rows, self.S, self.M
+	local faces = table.create(A * (rows - 1) * 2 + #self.strands * S * (M - 1) * 2)
+	for i = 0, rows - 2 do
+		for j = 1, A do
+			local a, b = i * A + j, i * A + j % A + 1
+			if i > 0 then -- the first row is one point
+				table.insert(faces, { a, b, a + A })
+			end
+			table.insert(faces, { b, b + A, a + A })
+		end
+	end
+	for _, st in self.strands do
+		for k = 0, S - 1 do
+			for m = 1, M - 1 do
+				local a = st.at + k * M + m
+				table.insert(faces, { a, a + 1, a + M })
+				table.insert(faces, { a + 1, a + M + 1, a + M })
+			end
+		end
+	end
+	return faces
+end
+
+local function mapFaces(faces: { { number } }, ids: { number }): { { number } }
+	local mapped = table.create(#faces)
+	for i, f in faces do
+		mapped[i] = { ids[f[1]], ids[f[2]], ids[f[3]] }
+	end
+	return mapped
+end
+
+local function dress(part: MeshPart)
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+	part.CastShadow = false
+	part.DoubleSided = true -- strands are open on the side of the head
+end
+
 function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 	local P, N, scalp = decoded.positions, decoded.normals, state.scalp
 	local n = #scalp
@@ -506,25 +553,7 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 	for v, p in positions do
 		centred[v] = p - self.center
 	end
-	local faces = table.create(A * (rows - 1) * 2 + #self.strands * S * (M - 1) * 2)
-	for i = 0, rows - 2 do
-		for j = 1, A do
-			local a, b = i * A + j, i * A + j % A + 1
-			if i > 0 then -- the first row is one point
-				table.insert(faces, { a, b, a + A })
-			end
-			table.insert(faces, { b, b + A, a + A })
-		end
-	end
-	for _, st in self.strands do
-		for k = 0, S - 1 do
-			for m = 1, M - 1 do
-				local a = st.at + k * M + m
-				table.insert(faces, { a, a + 1, a + M })
-				table.insert(faces, { a + 1, a + M + 1, a + M })
-			end
-		end
-	end
+	local faces = facesOf(self)
 	Quality.yieldSlice()
 
 	-- created only now, so nothing above can leak it
@@ -537,16 +566,9 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 		self.vid = em:BatchAdd(Enum.MeshAttribute.Vertex, centred)
 		self.nid = em:BatchAdd(Enum.MeshAttribute.Normal, normals)
 		self.cid = em:BatchAdd(Enum.MeshAttribute.Color, colors, alphas)
-		local function map(ids)
-			local mapped = table.create(#faces)
-			for i, f in faces do
-				mapped[i] = { ids[f[1]], ids[f[2]], ids[f[3]] }
-			end
-			return mapped
-		end
-		local fid = em:BatchAdd(Enum.MeshAttribute.Face, map(self.vid))
-		em:BatchSetFaceAttributes(fid, map(self.nid))
-		em:BatchSetFaceAttributes(fid, map(self.cid))
+		local fid = em:BatchAdd(Enum.MeshAttribute.Face, mapFaces(faces, self.vid))
+		em:BatchSetFaceAttributes(fid, mapFaces(faces, self.nid))
+		em:BatchSetFaceAttributes(fid, mapFaces(faces, self.cid))
 		em = MeshBuilder.compact(em)
 		self.mesh = em
 		self.part = AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
@@ -558,19 +580,67 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 	end
 	local part = self.part
 	part.Name = "Hair"
-	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
-	part.CastShadow = false
-	part.DoubleSided = true -- strands are open on the side of the head
+	dress(part)
 	part.Color = Color3.new(1, 1, 1)
 	part.Material = Enum.Material.SmoothPlastic -- no texture (Fabric's weave read as dirt)
 	lockTemplate()
 	return self
 end
 
+-- For a lesson: a coat of light over the hair that is still longer than the guide (setGuide shows it). It pulses through two
+-- part properties, so only a cut edits its mesh. Call it straight after new; yields. No memory for it = the red tint alone.
+function Hair:addGlow()
+	local okMesh, em = pcall(AssetService.CreateEditableMesh, AssetService)
+	if not okMesh or not em then
+		return
+	end
+	local ok, err = pcall(function()
+		local count = #self.pos
+		local at, normals = table.create(count), table.create(count)
+		for v, p in self.pos do -- the bounds of the hair itself, so both parts share one centre
+			at[v], normals[v] = p - self.center, (p - self.middle).Unit
+		end
+		local faces = facesOf(self)
+		Quality.yieldSlice()
+		local vid = em:BatchAdd(Enum.MeshAttribute.Vertex, at)
+		local nid = em:BatchAdd(Enum.MeshAttribute.Normal, normals) -- unlit, but left out the engine works them out at every edit
+		em:BatchSetFaceAttributes(em:BatchAdd(Enum.MeshAttribute.Face, mapFaces(faces, vid)), mapFaces(faces, nid))
+		em = MeshBuilder.compact(em)
+		local part = AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
+		part.Name = "HairGlow"
+		dress(part)
+		part.Material = Enum.Material.Neon
+		self.glow = { part = part, mesh = em, vid = vid, moved = {}, nextAt = 0 } -- moved[v] = where it goes at the next edit
+	end)
+	if not ok then
+		warn("[Hair] no glow:", err)
+		em:Destroy()
+	end
+end
+
+function Hair:_flushGlow()
+	local glow = self.glow
+	local ids, at = {}, {}
+	for v, p in glow.moved do
+		table.insert(ids, glow.vid[v])
+		table.insert(at, p - self.center)
+	end
+	table.clear(glow.moved)
+	glow.nextAt = os.clock() + GLOW_WAIT
+	if #ids > 0 then
+		glow.mesh:BatchSetValues(ids, at)
+	end
+end
+
 -- Hair length at a grid point, blended from the three cells round it.
 function Hair:_length(v: number, of: { number }?): number
 	local cs, w, hair = self.grid.cells[v], self.grid.w[v], of or self.state.hair
 	return (hair[cs[1]] or 0) * w[1] + (hair[cs[2]] or 0) * w[2] + (hair[cs[3]] or 0) * w[3]
+end
+
+-- Against the guide: 1 = still too long, 0 = right, -1 = too short.
+function Hair:_off(v: number): number
+	return Orders.lengthOff(self:_length(v), self:_length(v, self.guide))
 end
 
 function Hair:_point(v: number): Vector3
@@ -588,8 +658,8 @@ function Hair:_color(v: number): Color3
 	local c = scaled(self.skin:Lerp(self.color, 0.55 + 0.45 * clamp(len / 0.35, 0, 1)), self.tone[v]) -- short hair lets the skin through: fades read
 	c = c:Lerp(scaled(self.color, if v > self.A * (self.rows - 1) then 0.3 else 0.62), smooth(KNEE - 0.15, KNEE + 0.1, len)) -- shade under the strands
 	if self.guide then
-		local d = len - self:_length(v, self.guide)
-		c = if d > 0.12 then c:Lerp(LONG_TINT, 0.6) elseif d < -0.12 then c:Lerp(SHORT_TINT, 0.6) else c
+		local off = self:_off(v)
+		c = if off > 0 then c:Lerp(LONG_TINT, 0.6) elseif off < 0 then c:Lerp(SHORT_TINT, 0.6) else c
 	end
 	if len < KNEE - 0.15 then
 		-- cropped right beside long hair: the coat climbs a wall there, and blending both colours up it was a smear.
@@ -684,13 +754,14 @@ function Hair:_draw(st, P: { Vector3 }, N: { Vector3 }, C: { Color3 })
 	local stand = 0.03 + 0.022 * st.tier * lie + st.raise * lie
 	local coil = if len > KNEE then style.coil else nil
 	local tint
+	st.off = 0
 	if self.guide then
 		local want = 0
 		for _, cell in st.cells do
 			want += self.guide[cell] or 0
 		end
-		local d = len - want / #st.cells
-		tint = if d > 0.12 then LONG_TINT elseif d < -0.12 then SHORT_TINT else nil
+		st.off = Orders.lengthOff(len, want / #st.cells)
+		tint = if st.off > 0 then LONG_TINT elseif st.off < 0 then SHORT_TINT else nil
 	end
 	local mids, outs, flats, from = {}, {}, {}, 1
 	for k = 0, S do
@@ -839,10 +910,14 @@ function Hair:refresh(cells: { number }, old: { [number]: number }?)
 		end
 	end
 	local vi, vp, ci, cc, ni, nn = {}, {}, {}, {}, {}, {}
+	local glowing = if self.glow and self.guide then self.glow.moved else nil -- what is not too long hides inside the head
 	for v in dirty do
 		pos[v] = self:_point(v)
 		table.insert(vi, self.vid[v])
 		table.insert(vp, pos[v] - self.center)
+		if glowing then
+			glowing[v] = if self:_off(v) > 0 then pos[v] + self.out[v] * GLOW_LIFT else self.base[v] - self.out[v] * 0.35
+		end
 		local j = (v - 1) % A
 		near[v], near[v - j + (j + 1) % A], near[v - j + (j - 1) % A] = true, true, true
 		near[v - A], near[v + A] = true, true
@@ -872,6 +947,9 @@ function Hair:refresh(cells: { number }, old: { [number]: number }?)
 			table.insert(cc, C[v])
 			table.insert(ni, self.nid[v])
 			table.insert(nn, N[v])
+			if glowing then
+				glowing[v] = if st.off > 0 then pos[v] + N[v] * GLOW_LIFT else st.knee[1] - st.out[1] * 0.35
+			end
 		end
 	end
 	if #vi > 0 then
@@ -892,6 +970,14 @@ function Hair:setGuide(targets: { number }?)
 		all[cell] = cell
 	end
 	self:refresh(all)
+	local glow = self.glow
+	if glow then
+		if targets then
+			self:_flushGlow()
+			glow.part.CFrame, glow.part.Transparency = self.part.CFrame, 1 -- until update() pulses it
+		end
+		glow.part.Parent = if targets then self.part.Parent else nil -- (off it stays out of the photos)
+	end
 end
 
 -- A lock of hair comes off: pos, the way it points and the way out of the head in data space; length and half width in studs.
@@ -930,6 +1016,17 @@ end
 function Hair:update(dt: number, headCF: CFrame)
 	self.headCF = headCF
 	self.part.CFrame = headCF * CFrame.new(self.center)
+	local glow = self.glow
+	if glow and self.guide then
+		local now = os.clock()
+		if next(glow.moved) and now >= glow.nextAt then
+			self:_flushGlow()
+		end
+		local beat = if GuiService.ReducedMotionEnabled then 0.7 else 0.5 - 0.5 * cos(now * 2 * pi / GLOW_BEAT)
+		glow.part.CFrame = self.part.CFrame
+		glow.part.Transparency = 0.85 - 0.55 * beat
+		glow.part.Color = GLOW_DIM:Lerp(GLOW_LIT, beat)
+	end
 	for _, d in self.debris do
 		if d.life and d.life > 0 then
 			d.life -= dt
@@ -956,6 +1053,10 @@ function Hair:destroy()
 	end
 	self.part:Destroy()
 	self.mesh:Destroy()
+	if self.glow then
+		self.glow.part:Destroy()
+		self.glow.mesh:Destroy()
+	end
 end
 
 return Hair

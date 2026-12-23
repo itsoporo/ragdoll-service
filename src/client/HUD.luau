@@ -206,9 +206,9 @@ end
 -- Tutorial (first customer): sticky note, marker ring + arrow, dimmed paper.
 local FIRST = {
 	{ key = "grab:clippers", title = "Grab the clippers!", text = "Click them on the right, or press " .. Config.TOOL_KEY.clippers .. ".", touch = "Tap Tools, then the clippers.", mouse = true },
-	{ key = "cut", title = "Buzz it!", text = "Hold the left mouse button on the hair. 1-5 changes the guard.", touch = "Rub your finger over the hair!", mouse = true },
+	{ key = "cut", title = "Buzz it!", text = "Hold the left mouse button on the glowing red hair. 1-5 changes the guard.", touch = "Rub your finger over the glowing red hair!", mouse = true },
 	{ key = "spin", title = "Spin the chair!", text = "Q / E spins the chair to reach the back.", touch = "Spin the chair to reach the back.", keys = { "Q", "E" }, glove = "SPIN" },
-	{ key = "check", title = "Match the goal!", text = "Match the GOAL picture on the slip. Red dots still need work.", touch = "Match the GOAL picture. Red dots need work." },
+	{ key = "check", title = "Match the goal!", text = "Match the GOAL picture on the slip. Hair that glows red is still too long.", touch = "Match the GOAL picture. Red hair is still too long." },
 	{ key = "finish", title = "Ring the bell!", text = "Happy with it? Press F (or ring DONE!) to reveal.", touch = "Happy? Tap DONE! to reveal.", keys = { "F" }, glove = "DONE!" },
 }
 -- First use of something you just bought (order.guide): same notes, no dimming. Hair styles need no lesson.

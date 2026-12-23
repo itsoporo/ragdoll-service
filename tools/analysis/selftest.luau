@@ -746,6 +746,145 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 	end)
 end
 
+-- What the tutorial's glow covers on Tilly's real head: client/Hair against a mesh that only remembers its points.
+if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
+	check("client/Hair: the tutorial glow lies on hair that is too long, and nowhere else", function()
+		local State, edits = loaded["shared/CustomerState"], 0
+		local function newMesh()
+			return {
+				at = {},
+				BatchAdd = function(em, kind, list)
+					local ids = {}
+					for i, value in list do
+						ids[i] = i
+						em.at[i] = if kind == "Vertex" then value else em.at[i]
+					end
+					return ids
+				end,
+				BatchSetFaceAttributes = function() end,
+				AddVertex = function() return 1 end, AddNormal = function() return 1 end, AddTriangle = function() return 1 end, SetFaceNormals = function() end,
+				BatchSetValues = function(em, ids, list)
+					edits += 1
+					for i, id in ids do
+						em.at[id] = if em.glows then list[i] else em.at[id]
+					end
+				end,
+				Destroy = function() end,
+			}
+		end
+		local clock = 0
+		local fakes = {
+			ReplicatedStorage = { WaitForChild = function() return find("shared") end },
+			GuiService = { ReducedMotionEnabled = false },
+			AssetService = {
+				CreateEditableMesh = newMesh,
+				CreateMeshPartAsync = function(_, em)
+					return { mesh = em, Destroy = function() end }
+				end,
+			},
+			Quality = { get = function() return { 80, 12, 3, 7, 5 } end, yieldSlice = function() end },
+			MeshBuilder = { compact = function(em) return em end, freeze = function(em) return em end },
+		}
+		local function client(source, name)
+			local fn = assert(loadstring(source, name))
+			setfenv(fn, setmetatable({
+				game = { GetService = function(_, service) return fakes[service] end },
+				script = { Parent = { WaitForChild = function(_, module) return fakes[module] end } },
+				require = function(m) return if getmetatable(m) == Node then requireShim(m) else m end,
+				Content = { fromObject = function(em) return em end },
+				Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, item) return item end }) end }),
+				os = { clock = function() return clock end },
+			}, { __index = makeEnv(root) }))
+			return fn()
+		end
+		local Variety, Hair = client(VARIETY_SOURCE, "=client/Variety"), client(HAIR_SOURCE, "=client/Hair")
+		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
+		local order = Orders.generate(RandomShim.new(1), {}, true)
+		local state = State.new(head, order, 328) -- (328: Shift's Tilly)
+		local hair = assert(Hair.new(Variety.morph(head, 328, order.look, order.name), state, order.look, RandomShim.new(1)))
+		hair:addGlow()
+		local glow = hair.glow
+		glow.mesh.glows = true
+		hair.part.Parent = "model"
+		local goals = {}
+		for cell, v in state.scalp do
+			goals[cell] = Orders.hairTarget("buzz", head.positions[v], head.normals[v])
+		end
+		-- lit points by the side of the head they face; fails when anything lights up wrongly
+		local function look(when: string)
+			local sides, lit = { front = 0, back = 0, left = 0, right = 0 }, 0
+			local function judge(on: boolean, cells, out, what: string)
+				local long = 0
+				for _, cell in cells do
+					long += if state.hair[cell] > goals[cell] + 0.12 then 1 else 0
+				end
+				assert(long > 0 or not on, `{when}: {what} glows although it is right`)
+				assert(long < #cells or on, `{when}: {what} is too long and does not glow`)
+				if on then
+					lit += 1
+					sides[if math.abs(out.X) > math.abs(out.Z) then (if out.X > 0 then "right" else "left") else (if out.Z > 0 then "back" else "front")] += 1
+				end
+			end
+			for v = 1, hair.A * hair.rows do
+				local over = (glow.mesh.at[v] + hair.center - hair.pos[v]):Dot(hair.out[v])
+				assert(over < 0.02, "the glow floats off the hair")
+				judge(over > 0, hair.grid.cells[v], hair.out[v], "undercoat")
+			end
+			for _, st in hair.strands do
+				local v = st.at + 1
+				if st.run > 0 then
+					judge((glow.mesh.at[v] + hair.center - hair.pos[v]).Magnitude < 0.02, st.cells, st.root, "strand")
+				end
+			end
+			return sides, lit
+		end
+		local function tick(seconds: number)
+			clock += seconds
+			hair:update(seconds, CF.identity)
+		end
+		local function cut(where: (Vector3) -> boolean)
+			local cells = {}
+			for cell, v in state.scalp do
+				if where(head.positions[v]) then
+					table.insert(cells, cell)
+				end
+			end
+			State.apply(state, { t = "cut", cells = cells, len = 0.05 }) -- (order.minLen keeps it at the goal)
+			hair:refresh(cells)
+		end
+
+		assert(glow.part.Parent == nil, "dark until the clippers are in hand")
+		hair:setGuide(goals)
+		assert(glow.part.Parent == "model", "shown")
+		local all = look("untouched")
+		for side, count in all do
+			assert(count > 20, "nothing glows on the " .. side)
+		end
+		local least, most, dim, bright = 1, 0, 1, 0
+		for _ = 1, 30 do
+			tick(0.05)
+			least, most = math.min(least, glow.part.Transparency), math.max(most, glow.part.Transparency)
+			dim, bright = math.min(dim, glow.part.Color.G), math.max(bright, glow.part.Color.G)
+		end
+		assert(most - least > 0.4 and most < 0.9 and bright - dim > 0.3, "it pulses, in brightness too")
+
+		edits = 0
+		cut(function(p) return p.Z < 0 end)
+		cut(function(p) return p.X > 0 end)
+		assert(edits == 6, "a cut edits the hair only: position, normal, colour")
+		tick(0.11)
+		assert(edits == 7, "and the glow follows in one edit")
+		local sides = look("front and one side cut")
+		assert(sides.front < 20 and sides.back > 20 and sides.left > 20 and sides.right < 20, "only the uncut quarter glows")
+		cut(function() return true end)
+		tick(0.11)
+		local _, lit = look("all cut")
+		assert(lit == 0 and Orders.score(state, order, 0).accuracy == 100, "done: nothing glows")
+		hair:setGuide(nil)
+		assert(glow.part.Parent == nil, "off with the clippers put down")
+	end)
+end
+
 local Config, MC = loaded["shared/Config"], loaded["shared/MetaConfig"]
 
 -- server/Save against a fake data store that can go down, on a virtual clock (threads sleep in task.wait).

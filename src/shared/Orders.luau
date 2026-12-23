@@ -371,6 +371,12 @@ function Orders.hairTarget(style: string, _headLocalPos: Vector3, normal: Vector
 	return 1
 end
 
+-- Hair against its goal: 1 = still too long, 0 = right, -1 = too short. The ticket's red dots and the glow on the head agree.
+function Orders.lengthOff(len: number, goal: number): number
+	local d = len - goal
+	return if d > 0.12 then 1 elseif d < -0.12 then -1 else 0
+end
+
 local function coverage(set, total: number): number
 	if total == 0 then
 		return 0

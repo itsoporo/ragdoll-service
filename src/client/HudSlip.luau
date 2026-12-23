@@ -270,7 +270,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 						x = 0.1 + u * 0.8, y = 0.03 + (maxV.Y - p.Y) / size.Y * 0.6, push = Vector2.new(if view.side then -n.Z else -n.X, -n.Y), hs = view.hs, cell = c, target = target,
 					}
 					local len = if view.goal then target else st.hair[c] or 1
-					comb(d, len, skin, hair, math.abs(len - target) < 0.12)
+					comb(d, len, skin, hair, Orders.lengthOff(len, target) == 0)
 					if not view.goal then
 						table.insert(dots, d)
 					end
@@ -286,7 +286,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		local look = info.order.look
 		for _, d in dots do
 			local len = state.hair[d.cell] or 1
-			comb(d, len, look.skin, look.hair, math.abs(len - d.target) < 0.12)
+			comb(d, len, look.skin, look.hair, Orders.lengthOff(len, d.target) == 0)
 		end
 	end
 
