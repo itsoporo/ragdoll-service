@@ -655,7 +655,7 @@ local function render(h, C: CFrame, alpha: number, dt: number)
 			h.elbow.Position = elbow
 		else
 			-- your own hands: a short round-ended sleeve. A whole arm from the shoulder crossed the frame and hid the work.
-			local cut = wristBack + (elbow - wristBack).Unit * 0.75
+			local cut = wristBack + (elbow:Lerp(s, h.overhead or 0) - wristBack).Unit * 0.75 -- overhead: a head rub, straight up
 			segment(h.fore, cut, wristBack, 0.34)
 			h.elbow.Position = cut
 			h.arm.CFrame = CFrame.new(cut)

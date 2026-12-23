@@ -740,6 +740,15 @@ local function aimFrame(dt)
 
 	-- hand frame: fingers along the reach, back of the hand along the surface normal (palm on the skin)
 	local shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), active.left)
+	-- a head rub reaches in from above: from below, the sleeve lay across the customer's face
+	-- (goes by where the hand is, not by the hit: the head lolls out from under the cursor mid-rub)
+	local fromHead = if view then point - view:headPosition() else Vector3.zero
+	local rubbing = using and not active.held and not swinging and fromHead.Y > 0.2 and fromHead.Magnitude < 2.5
+	active.overhead = (active.overhead or 0) + ((if rubbing then 1 else 0) - (active.overhead or 0)) * (1 - math.exp(-dt * 6))
+	if view and active.overhead > 0.01 then
+		local above = view:headPosition() + Vector3.new(0, 4, 0) + CameraRig.eyeCFrame().RightVector * (if active.left then -2.5 else 2.5)
+		shoulder = shoulder:Lerp(above, active.overhead)
+	end
 	local reach = point - shoulder
 	local n = if normal.Y < -0.4 then (normal + Vector3.yAxis).Unit else normal
 	local fwd = reach - n * reach:Dot(n)
