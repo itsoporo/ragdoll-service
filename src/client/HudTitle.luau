@@ -1,4 +1,4 @@
--- HudTitle: the title / join screen (UI_SPEC 6.17: salon window, RAGDOLL SERVICE wordmark, time clock with your time
+-- HudTitle: the title / join screen (UI_SPEC 6.17: the live salon, RAGDOLL SERVICE wordmark, time clock with your time
 -- card, PUNCH IN, today's staff rack with INVITE) and the House Rules settings card (6.18).
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -21,31 +21,6 @@ local function colorFor(userId: number): Color3
 	return hues[userId % #hues + 1]
 end
 
--- A waving glove (palm, four fingers, cuff).
-local function glove(parent: Instance, pos: UDim2, size: number, rot: number)
-	local g = Ui.frame({ Parent = parent, AnchorPoint = Vector2.new(0.5, 0.5), Position = pos, Size = UDim2.fromOffset(size, size * 1.3), Rotation = rot, ZIndex = 8 })
-	for i, x in { 0.18, 0.38, 0.6, 0.8 } do
-		Ui.frame({ Parent = g, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(x, if i == 1 then 0.2 else 0.02), Size = UDim2.fromScale(0.2, 0.42), Rotation = (x - 0.5) * 30, BackgroundColor3 = C.glove, ZIndex = 8 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
-	end
-	Ui.frame({ Parent = g, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.5), BackgroundColor3 = C.glove, ZIndex = 9 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
-	Ui.frame({ Parent = g, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.62, 0.86), Size = UDim2.fromScale(0.7, 0.34), Rotation = -30, BackgroundColor3 = C.cuff, ZIndex = 10 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
-	return g
-end
-
--- A customer waiting behind the glass.
-local function customer(parent: Instance, pos: UDim2, s: number)
-	local f = Ui.frame({ Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = pos, Size = UDim2.fromOffset(s, s * 1.5), ZIndex = 4 })
-	Ui.frame({ Parent = f, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(1, 0.4), BackgroundColor3 = C.teal, ZIndex = 4 }, { Ui.corner(UDim.new(0.4, 0)), Ui.stroke(3) })
-	local head = Ui.frame({ Parent = f, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.06), Size = UDim2.fromScale(0.76, 0.6), BackgroundColor3 = Color3.fromRGB(245, 190, 150), ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
-	Ui.frame({ Parent = head, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, -0.06), Size = UDim2.fromScale(0.9, 0.36), BackgroundColor3 = Color3.fromRGB(140, 80, 45), ZIndex = 6 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
-	for _, x in { 0.36, 0.64 } do
-		local eye = Ui.circle(head, math.floor(s * 0.16), C.white, UDim2.fromScale(x, 0.5), 2, 7)
-		Ui.circle(eye, math.floor(s * 0.07), C.ink, UDim2.fromScale(0.55, 0.55), 0, 8)
-	end
-	Ui.frame({ Parent = head, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.78), Size = UDim2.fromScale(0.36, 0.12), BackgroundColor3 = C.stamp, ZIndex = 7 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2) })
-	return f
-end
-
 -- Time card (yours in the clock slot, co-op players' on the staff rack).
 local function timeCard(parent: Instance, w: number, h: number, pos: UDim2, name: string, stats: string, dot: Color3?, rot: number, k: number)
 	local holder, face = Ui.card({ Parent = parent, Size = UDim2.fromOffset(w, h), Position = pos, AnchorPoint = Vector2.new(0.5, 0), Rotation = rot, corner = 3, stroke = 3, shadow = 5 * k, ZIndex = 3 })
@@ -65,8 +40,7 @@ function Title.new(H)
 	local k = if pocket then 390 / 1080 else 1
 	local api = { open = true }
 	local conns, loops = {}, {}
-	local root = Ui.frame({ Name = "Title", Parent = H.gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.navy, Active = true, ZIndex = 80 })
-	Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0.35), BackgroundColor3 = Color3.fromRGB(58, 72, 116), ZIndex = 80 })
+	local root = Ui.frame({ Name = "Title", Parent = H.gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.72, Active = true, ZIndex = 80 }) -- the live salon shows through: today's first customer is already in the chair
 	-- design canvas: 1920x1080 desktop, the same picture at 0.36 on a phone (sizes kept readable by mins)
 	local canvas = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(1920 * k, 1080 * k), ZIndex = 81 })
 	local function px(x, y)
@@ -76,33 +50,15 @@ function Title.new(H)
 		return math.max(min or 12, math.floor(n * k))
 	end
 
-	-- salon window: round top, steel frame + ink, navy glass
-	local win = Ui.frame({ Parent = canvas, Position = px(90, 80), Size = px(1060, 660), BackgroundColor3 = C.steel, ZIndex = 81 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(4) })
-	Ui.frame({ Parent = win, Position = px(0, 330), Size = UDim2.new(1, 0, 0.5, 0), BackgroundColor3 = C.steel, ZIndex = 81 }, { Ui.corner(UDim.new(0, 30 * k)) })
-	local glass = Ui.frame({ Parent = win, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10 * k), Size = UDim2.new(1, -20 * k, 1, -20 * k), BackgroundColor3 = Color3.fromRGB(46, 56, 98), ZIndex = 82 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(4) })
-	Ui.frame({ Parent = glass, AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.new(1, 0, 0.5, 0), BackgroundColor3 = Color3.fromRGB(46, 56, 98), ZIndex = 82 }, { Ui.corner(UDim.new(0, 20 * k)) })
-	Ui.frame({ Parent = glass, Position = UDim2.fromScale(0.1, 0.32), Size = UDim2.fromScale(0.9, 0.12), Rotation = -20, BackgroundColor3 = C.white, BackgroundTransparency = 0.9, ZIndex = 83 })
-	customer(glass, UDim2.fromScale(0.85, 0.95), 190 * k)
-
 	-- wordmark: RAGDOLL in glove over a cuff copy offset (+10,+10), SERVICE in star; both stroked
-	local mark = Ui.frame({ Parent = canvas, Position = px(160, 260), Size = px(780, 300), ZIndex = 86 })
+	local mark = Ui.frame({ Parent = canvas, Position = px(50, 90), Size = px(780, 300), ZIndex = 86 })
 	loop(Ui.scaleOf(mark), 2.4, { Scale = 1.02 })
 	for i, spec in { { C.cuff, 10 }, { C.glove, 0 } } do
 		Ui.text({ Parent = mark, Position = UDim2.fromOffset(spec[2] * k, spec[2] * k), Size = px(780, 140), Text = "RAGDOLL", FontFace = F.rubber, TextSize = sz(138, 40), TextColor3 = spec[1], ZIndex = 86 + i }, { Ui.outline(math.max(1.5, 3 * k)) })
 	end
 	Ui.text({ Parent = mark, Position = px(0, 140), Size = px(780, 130), Text = "SERVICE", FontFace = F.mast, TextSize = sz(124, 36), TextColor3 = C.star, ZIndex = 89 }, { Ui.outline(math.max(1.5, 3 * k)) })
-	local strapHolder = Ui.frame({ Parent = canvas, AnchorPoint = Vector2.new(0.5, 0), Position = px(560, 562), Size = px(10, 44), ZIndex = 89 }, { Ui.list(0, true, Enum.HorizontalAlignment.Center) })
+	local strapHolder = Ui.frame({ Parent = canvas, AnchorPoint = Vector2.new(0.5, 0), Position = px(440, 392), Size = px(10, 44), ZIndex = 89 }, { Ui.list(0, true, Enum.HorizontalAlignment.Center) })
 	Ui.dymo(strapHolder, "SALON · SPA · SLAPSTICK", sz(44, 22), sz(22, 12))
-
-	-- gloves waving from the bottom corners
-	local g1 = glove(canvas, px(160, 860), 230 * k, 20)
-	local g2 = glove(canvas, px(1120, 880), 210 * k, -15)
-	for _, g in { g1, g2 } do
-		g.ZIndex = 90
-		local base = g.Rotation
-		g.Rotation = base - 8
-		table.insert(loops, loop(g, 1.6, { Rotation = base + 8 }))
-	end
 
 	-- time clock with your time card in the slot
 	local p = H.profile()
@@ -127,7 +83,7 @@ function Title.new(H)
 	local function stats()
 		local pr = H.profile()
 		local served = pr.served or 0
-		return string.format("chair 1 · %s · ★ %.1f", Ui.money(pr.cash or 0), if served > 0 then (pr.stars or 0) / served else 0)
+		return string.format("%s · ★ %.1f", Ui.money(pr.cash or 0), if served > 0 then (pr.stars or 0) / served else 0)
 	end
 	cardStats.Text = stats()
 	local punch = Ui.key({ Parent = clockFace, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 300 * k), Size = UDim2.fromOffset(math.max(200, 320 * k), math.max(60, 100 * k)), text = "PUNCH IN", textSize = sz(34, 20), ZIndex = 90 })
@@ -146,7 +102,8 @@ function Title.new(H)
 		end
 	end
 	appointments()
-	Ui.text({ Parent = canvas, Position = px(1250, 690), Size = px(400, 70), Text = "first shift? Tilly's cut\nis on the house", TextSize = sz(26, 14), TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, Visible = firstShift, ZIndex = 85 }, { Ui.outline(2) })
+	local firstNote = Ui.text({ Parent = canvas, Position = px(1250, 690), Size = px(400, 70), Text = "first shift? Tilly's cut\nis on the house", TextSize = sz(26, 14), TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, Visible = firstShift, ZIndex = 85 }, { Ui.outline(2) })
+	firstNote.Name = "FirstShift"
 
 	-- today's staff rack (co-op players) with an INVITE card
 	local rack = Ui.frame({ Parent = canvas, Position = px(1660, 60), Size = px(230, 600), ZIndex = 84 })
@@ -194,7 +151,16 @@ function Title.new(H)
 
 	function api.refresh()
 		cardStats.Text = stats()
+		firstNote.Visible = (H.profile().served or 0) == 0
 		appointments()
+	end
+
+	function api.destroy() -- the layout changed under it (window resized, phone rotated): HUD builds a new one
+		api.open = false
+		for _, c in conns do
+			c:Disconnect()
+		end
+		root:Destroy()
 	end
 
 	local punched = false

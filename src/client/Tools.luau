@@ -1744,6 +1744,9 @@ function Tools.use(ctx)
 						table.insert(inside, c)
 					end
 				end
+				if #inside == 0 and kind == "lips" and hit.tag == "nose" then
+					under = {} -- a big nose hangs over the lips: brushing past its tip is not a smear
+				end
 				local cells = filterZone(state, kind, if #inside > 0 and mk.still < 1 then inside else under, color)
 				if cellsOp(view, chair, "makeup:" .. kind .. ":" .. color, { t = "makeup", kind = kind, color = color }, cells) then
 					hooks.event("makeup")

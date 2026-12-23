@@ -6,14 +6,14 @@ local AssetService = game:GetService("AssetService")
 
 local Orders = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Orders"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 
 local C, F = Ui.C, Ui.F
 local Cover = {}
 
 -- Clone a customer model for a ViewportFrame (WorldModel so skinned bones keep their pose). nil if it can't be cloned.
--- Runtime meshes/skin textures are deep-copied: a plain clone shares the customer's EditableMesh, which is destroyed
--- when they leave, and the photo turned into grey boxes. The copies are freed when the clone is destroyed (it is
--- parented into the photo, so closing the cover frees them). Yields (~10 ms per mesh).
+-- The customer's meshes and skin image are frozen into immutable copies (MeshBuilder.freeze), so the photo costs no
+-- editable budget, never changes with later work, and outlives the customer. Yields (~50 ms).
 function Cover.snapshot(model: Instance?): Model?
 	if not model then
 		return nil
@@ -28,52 +28,37 @@ function Cover.snapshot(model: Instance?): Model?
 	if not (ok and clone) then
 		return nil
 	end
-	local owned = {}
-	local function rebuild(d: MeshPart, mesh: Content, tex: Content)
-		local np = AssetService:CreateMeshPartAsync(mesh)
-		np.Name, np.CFrame, np.Color, np.Material, np.DoubleSided = d.Name, d.CFrame, d.Color, d.Material, d.DoubleSided
-		if d:FindFirstChildWhichIsA("Bone") then
-			np.Size = d.Size
-		else
-			-- cut hair has new bounds: keep its real size and shift it to where it sits on the head (stretching it to the
-			-- old size showed bald "before" photos)
-			np.CFrame = d.CFrame * CFrame.new((mesh.Object :: any):GetCenter())
-		end
-		np.Transparency, np.Anchored, np.CanCollide, np.CastShadow = d.Transparency, true, false, false
-		np.TextureContent = tex
-		for _, ch in d:GetChildren() do
-			ch.Parent = np
-		end
-		np.Parent = d.Parent
-	end
 	for _, d in clone:GetDescendants() do
 		if d:IsA("MeshPart") and d.MeshContent.SourceType == Enum.ContentSourceType.Object then
-			local copied = pcall(function()
-				local em = AssetService:CreateEditableMeshAsync(d.MeshContent)
-				table.insert(owned, em)
+			local done, err = pcall(function()
+				local centre = (d.MeshContent.Object :: any):GetCenter()
 				local tex = d.TextureContent
 				if tex.SourceType == Enum.ContentSourceType.Object then
-					local img = AssetService:CreateEditableImageAsync(tex)
-					table.insert(owned, img)
-					tex = Content.fromObject(img)
+					tex = MeshBuilder.freeze(tex) or tex
 				end
-				rebuild(d, Content.fromObject(em), tex)
+				local mesh = MeshBuilder.freeze(d.MeshContent)
+				assert(mesh, "could not freeze the mesh")
+				local np = AssetService:CreateMeshPartAsync(mesh)
+				np.Name, np.CFrame, np.Color, np.Material, np.DoubleSided = d.Name, d.CFrame, d.Color, d.Material, d.DoubleSided
+				if d:FindFirstChildWhichIsA("Bone") then
+					np.Size = d.Size
+				else
+					-- cut hair has new bounds: keep its real size and shift it to where it sits on the head
+					np.CFrame = d.CFrame * CFrame.new(centre)
+				end
+				np.Transparency, np.Anchored, np.CanCollide, np.CastShadow = d.Transparency, true, false, false
+				np.TextureContent = tex
+				for _, ch in d:GetChildren() do
+					ch.Parent = np
+				end
+				np.Parent = d.Parent
 			end)
-			if not copied then
-				warn("[Cover] no budget to copy", d.Name, "- sharing the live mesh")
-				-- out of editable budget (seen in play: the cover lost its hair): share the live mesh instead.
-				-- shortcut: a shared mesh keeps changing, so a "before" polaroid taken this way shows later work; fine as a fallback.
-				pcall(rebuild, d, d.MeshContent, d.TextureContent)
+			if not done then
+				warn("[Cover] photo is missing", d.Name, err)
 			end
-			-- a part that could not be copied or shared is dropped rather than drawn as a box
-			d:Destroy()
+			d:Destroy() -- a part that could not be frozen is dropped rather than drawn as a box
 		end
 	end
-	clone.Destroying:Connect(function()
-		for _, e in owned do
-			e:Destroy()
-		end
-	end)
 	return clone :: any
 end
 

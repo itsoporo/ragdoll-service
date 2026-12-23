@@ -4,6 +4,7 @@
 local AssetService = game:GetService("AssetService")
 local Looks = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Looks"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 
 local Hair = {}
 Hair.__index = Hair
@@ -192,6 +193,8 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 		local fid = em:BatchAdd(Enum.MeshAttribute.Face, map(self.vid))
 		em:BatchSetFaceAttributes(fid, map(self.nid))
 		em:BatchSetFaceAttributes(fid, map(self.cid))
+		em = MeshBuilder.compact(em)
+		self.mesh = em
 		self.part = AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
 	end)
 	if not ok then

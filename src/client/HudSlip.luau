@@ -13,7 +13,7 @@ local Slip = {}
 -- pocket: phone layout (196 wide, no quote/stamp, front views unless expanded)
 function Slip.new(parent: Instance, pocket: boolean, topY: number)
 	local D = if pocket
-		then { w = 196, pad = 9, head = 15, no = 12, name = 22, nameH = 26, chartTitle = 13, panelH = 74, row = 28, box = 20, label = 16, combW = 74, combH = 20, teeth = 7, candleW = 14, candleH = 56, mark = 12, dot = 0.65, shadow = 4 }
+		then { w = 196, pad = 9, head = 15, no = 12, name = 22, nameH = 26, chartTitle = 13, panelH = 74, row = 28, box = 20, label = 16, combW = 46, combH = 20, teeth = 5, candleW = 14, candleH = 56, mark = 12, dot = 0.65, shadow = 4 }
 		else { w = 420, pad = 18, head = 19, no = 16, name = 38, nameH = 46, chartTitle = 17, panelH = 102, row = 38, box = 26, label = 23, combW = 136, combH = 26, teeth = 10, candleW = 26, candleH = 112, mark = 15, dot = 1, shadow = 7 }
 	local BASE_ROT = -1.5
 	local REST = UDim2.fromOffset(if pocket then 8 else 40, topY)
@@ -264,7 +264,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		for i, s in steps do
 			local r = row(i)
 			r.frame.Visible = true
-			r.label.Text = s.label
+			r.label.Text = if pocket then string.gsub(string.gsub(s.label, "Lipstick: ", "Lips "), "Eyeshadow: ", "Shadow ") else s.label -- the shade is the part that matters
 			local done = s.score >= 80
 			r.comb.set(s.score, animate)
 			if done then

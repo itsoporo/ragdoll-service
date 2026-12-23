@@ -592,7 +592,7 @@ end
 
 local function build()
 	gui = make("ScreenGui", {
-		Name = "MetaUI", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 5,
+		Name = "MetaUI", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 4,
 		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, Parent = player:WaitForChild("PlayerGui"),
 	})
 	-- same two layouts as the HUD: Counter (1920x1080 design px) and Pocket (phone, 844x390 pt)
@@ -604,9 +604,16 @@ local function build()
 		local pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or vp.Y < 500
 		uiScale.Scale = if pocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3)
 		-- BOOK key: left of the HUD's SHOP/settings keys on a phone, under the till receipt on desktop
-		launchHolder.Position = if pocket then UDim2.new(1, -272, 0, 8) else UDim2.new(1, -36, 0, 284)
+		launchHolder.Position = if pocket then UDim2.new(1, -214, 0, 8) else UDim2.new(1, -36, 0, 284)
 		launchHolder.Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(140, 56)
 		launch.label.TextSize = if pocket then 13 else 18
+		-- 820x640 ran off every edge of a phone, close key included: fit the screen and let the page scroll
+		local room = vp / uiScale.Scale
+		panel.Size = UDim2.fromOffset(math.min(820, room.X - 90), math.min(640, room.Y - 34))
+		for _, k in tabButtons do
+			k.button.Size = UDim2.fromOffset(math.min(146, (panel.Size.X.Offset - 52 - 32) / 5), 48)
+			k.label.TextSize = if pocket then 12 else 15
+		end
 		notes.Position = if pocket then UDim2.new(1, -8, 0, 120) else UDim2.new(1, -36, 0, 356)
 	end
 
@@ -641,6 +648,9 @@ local function build()
 	make("UIListLayout", { Parent = content, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
 	make("UIPadding", { Parent = content, PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8) })
 
+	panel:GetPropertyChangedSignal("Visible"):Connect(function()
+		gui.DisplayOrder = if panel.Visible then 7 else 4 -- over the touch buttons while open, under the tool wheel otherwise
+	end)
 	layout()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)

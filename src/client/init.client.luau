@@ -410,6 +410,7 @@ end)
 HUD.on("settings", function(s)
 	Sfx.setMaster(s.volume)
 	Input.twoThumb = s.twoThumb
+	ToolWheel.setTwoThumb(s.twoThumb)
 end)
 local metaUI = nil
 HUD.on("modal", function(on)

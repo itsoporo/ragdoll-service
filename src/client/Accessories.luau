@@ -6,6 +6,7 @@ local AssetService = game:GetService("AssetService")
 local Workspace = game:GetService("Workspace")
 
 local Variety = require(script.Parent:WaitForChild("Variety"))
+local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local Accessories = {}
@@ -122,12 +123,19 @@ local function build(m, name: string)
 	end)
 	local okPart, part
 	if okBuild then
-		okPart, part = pcall(AssetService.CreateMeshPartAsync, AssetService, Content.fromObject(em), {
+		local frozen = MeshBuilder.freeze(Content.fromObject(em)) -- accessories never deform
+		okPart, part = pcall(AssetService.CreateMeshPartAsync, AssetService, frozen or Content.fromObject(em), {
 			CollisionFidelity = Enum.CollisionFidelity.Box,
 		})
+		if okPart and part and frozen then
+			em:Destroy()
+			em = nil
+		end
 	end
 	if not (okPart and part) then
-		em:Destroy()
+		if em then
+			em:Destroy()
+		end
 		return nil
 	end
 	part.Name = name

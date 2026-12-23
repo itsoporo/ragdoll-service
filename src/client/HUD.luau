@@ -171,9 +171,9 @@ end
 -- Tutorial (first customer): sticky note, marker ring + arrow, dimmed paper.
 local FIRST = {
 	{ key = "turn", title = "Look around!", text = "Press A / D to turn. Your tools are on the benches.", touch = "Tap < > to turn. Your tools are on the benches!", keys = { "A", "D" }, glove = "<  >" },
-	{ key = "grab:clippers", title = "Grab the clippers!", text = "Point at them and hold the left mouse button.", touch = "Aim at the clippers and hold USE to grab.", mouse = true, glove = "USE" },
+	{ key = "grab:clippers", title = "Grab the clippers!", text = "Point at them and hold the left mouse button.", touch = "Tap the clippers to pick them up.", mouse = true },
 	{ key = "turnback", title = "Back to the chair!", text = "Turn back to the customer (A / D).", touch = "Turn back to the customer.", keys = { "A", "D" }, glove = "<  >" },
-	{ key = "cut", title = "Buzz it!", text = "Hold the left mouse button on the hair. 1-5 changes the guard.", touch = "Hold USE on the hair. GUARD changes the length!", mouse = true, glove = "USE" },
+	{ key = "cut", title = "Buzz it!", text = "Hold the left mouse button on the hair. 1-5 changes the guard.", touch = "Rub your finger over the hair!", mouse = true },
 	{ key = "spin", title = "Spin the chair!", text = "Q / E spins the chair to reach the back.", touch = "Spin the chair to reach the back.", keys = { "Q", "E" }, glove = "SPIN" },
 	{ key = "check", title = "Match the goal!", text = "Match the GOAL picture on the slip. Red dots still need work.", touch = "Match the GOAL picture. Red dots need work." },
 	{ key = "finish", title = "Ring the bell!", text = "Happy with it? Press F (or ring DONE!) to reveal.", touch = "Happy? Tap DONE! to reveal.", keys = { "F" }, glove = "DONE!" },
@@ -233,7 +233,7 @@ local function noteFor(step)
 	if not s then
 		return
 	end
-	local w = if pocket then 220 else 440
+	local w = if pocket then 206 else 440
 	local holder, face = Ui.note({
 		Parent = n.parent, Size = UDim2.fromOffset(w, 0), Position = n.pos, AnchorPoint = n.anchor or Vector2.new(0.5, 0), auto = true, Rotation = -3, ZIndex = 20, tape = if pocket then 60 else 90,
 	})
@@ -519,7 +519,7 @@ local function compact(parent: Instance, size: number, pos: UDim2, anchor: Vecto
 		st.Parent = s
 		sw[i] = { frame = s, stroke = st, x = s.Position }
 	end
-	local name = Ui.text({ Parent = pan, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 2), Size = UDim2.fromOffset(200, 26), Text = "", TextSize = if size < 40 then 16 else 22, TextColor3 = C.paper, ZIndex = 6 }, { Ui.outline(2) })
+	local name = Ui.text({ Parent = pan, AnchorPoint = Vector2.new(0.5, 0), Position = if buttons then UDim2.new(0.5, 0, 0, -26) else UDim2.new(0.5, 0, 1, 2), Size = UDim2.fromOffset(200, 26), Text = "", TextSize = if size < 40 then 16 else 22, TextColor3 = C.paper, ZIndex = 6 }, { Ui.outline(2) })
 	local api = { frame = pan, buttons = sw, sel = 0 }
 	function api.set(sel: number)
 		if sel == api.sel then
@@ -653,14 +653,14 @@ do
 		return k
 	end
 	-- glove cluster, bottom-right: palm USE, thumb SWAP, fingers GUARD / DROP / ZOOM, cuff running off the edge
-	Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(1, -98, 1, -26), Size = UDim2.fromOffset(150, 60), BackgroundColor3 = C.cuff, ZIndex = 2 }, { Ui.corner(18), Ui.stroke(3) })
+	T.cuff = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(1, -98, 1, -26), Size = UDim2.fromOffset(150, 60), BackgroundColor3 = C.cuff, ZIndex = 2 }, { Ui.corner(18), Ui.stroke(3) })
 	T.use = key("Use", "USE", UDim2.fromOffset(140, 112), UDim2.new(1, -98, 1, -72), 0, { font = F.rubber, textSize = 38, labelStroke = 3, z = 4 })
 	T.use.label.Size = UDim2.new(1, 0, 0.72, 0)
 	T.useSub = Ui.text({ Parent = T.use.face, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.new(1, -10, 0, 16), Text = "R · free", FontFace = F.key, TextSize = 13, ZIndex = 9, TextTruncate = Enum.TextTruncate.AtEnd })
-	key("GuardCycle", "GUARD", UDim2.fromOffset(52, 80), UDim2.new(1, -156, 1, -164), -16)
-	key("Drop", "DROP", UDim2.fromOffset(52, 80), UDim2.new(1, -98, 1, -176), 0)
-	key("Zoom", "ZOOM", UDim2.fromOffset(52, 80), UDim2.new(1, -40, 1, -164), 16)
-	key("Swap", "SWAP", UDim2.fromOffset(52, 82), UDim2.new(1, -196, 1, -60), -62)
+	T.guardKey = key("GuardCycle", "GUARD", UDim2.fromOffset(52, 80), UDim2.new(1, -156, 1, -164), -16)
+	T.dropKey = key("Drop", "DROP", UDim2.fromOffset(52, 80), UDim2.new(1, -98, 1, -176), 0)
+	T.zoomKey = key("Zoom", "ZOOM", UDim2.fromOffset(52, 80), UDim2.new(1, -40, 1, -164), 16)
+	T.swapKey = key("Swap", "SWAP", UDim2.fromOffset(52, 82), UDim2.new(1, -196, 1, -60), -62)
 	-- left thumb: TURN and SPIN CHAIR pairs
 	local tl = key("TurnLeft", "", UDim2.fromOffset(62, 62), UDim2.new(0, 45, 1, -47))
 	Ui.glyph(tl.face, "left", 26, C.ink, nil, 9)
@@ -678,8 +678,35 @@ do
 	for i = 1, 5 do
 		T.cards[i] = guardCard(T.combs, i, 52, 60, UDim2.fromOffset((i - 1) * 58, 0), true)
 	end
-	T.compact = compact(root, 34, UDim2.new(1, -250, 1, -20), Vector2.new(1, 1), true)
+	T.compact = compact(root, 44, UDim2.new(1, -250, 1, -20), Vector2.new(1, 1), true)
 	touchGui.Enabled = false
+end
+
+-- One finger (default): the finger on the scene does the work, so the big USE glove is put away and a slim row of
+-- keys stays along the bottom edge. Two thumbs (House Rules): the full glove.
+local function touchCluster()
+	local two = HUD.settings.twoThumb
+	for _, o in { T.cuff, T.use.button, T.guardKey.button } do
+		o.Visible = two
+	end
+	local function place(k, size, pos, rot)
+		k.button.Size, k.button.Position, k.button.Rotation = size, pos, rot
+	end
+	if two then
+		place(T.dropKey, UDim2.fromOffset(52, 80), UDim2.new(1, -98, 1, -176), 0)
+		place(T.zoomKey, UDim2.fromOffset(52, 80), UDim2.new(1, -40, 1, -164), 16)
+		place(T.swapKey, UDim2.fromOffset(52, 82), UDim2.new(1, -196, 1, -60), -62)
+	else
+		for i, k in { T.dropKey, T.swapKey, T.zoomKey } do
+			place(k, UDim2.fromOffset(54, 50), UDim2.new(1, -56 - i * 60, 1, -34), 0)
+		end
+	end
+	-- combs / swatches: beside the glove, or above the slim row (full size: every target 44 pt or more)
+	local room = workspace.CurrentCamera.ViewportSize.X / touchScale.Scale - (if two then 290 + 250 else 100)
+	for _, f in { T.combs, T.compact.frame } do
+		f.Position = if two then UDim2.new(1, -250, 1, -10) else UDim2.new(1, -90, 1, -72)
+		Ui.scaleOf(f).Scale = math.clamp(room / f.Size.X.Offset, 0.6, 1)
+	end
 end
 
 function HUD.touchButtons()
@@ -706,6 +733,7 @@ local function openRules()
 	L.rules = Title.rules({
 		gui = modal, pocket = pocket, settings = HUD.settings, touch = isTouch,
 		changed = function()
+			touchCluster()
 			if callbacks.settings then
 				callbacks.settings(HUD.settings)
 			end
@@ -751,15 +779,16 @@ local function build()
 	local railW = n * chipW + (n - 1) * gap + (if pocket then 16 else 34)
 	-- pocket: centred between the slip (ends ~203) and the BOOK/settings/shop keys (from right -322), not on the screen centre
 	local railX = if pocket then -60 else 0
-	Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, railX, 0, railY), Size = UDim2.fromOffset(railW, if pocket then 8 else 12), BackgroundColor3 = C.steel, ZIndex = 2 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(if pocket then 2 else 3) })
+	L.rail = {}
+	L.rail[1] = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, railX, 0, railY), Size = UDim2.fromOffset(railW, if pocket then 8 else 12), BackgroundColor3 = C.steel, ZIndex = 2 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(if pocket then 2 else 3) })
 	L.chips = {}
 	for i = 1, n do
 		local x = (i - (n + 1) / 2) * (chipW + gap)
 		L.chips[i] = railChip(root, i, pocket, UDim2.new(0.5, railX + x, 0,railY + (if pocket then 6 else 8)))
 	end
 	if not pocket then
-		Ui.keycap(root, "C", UDim2.new(0.5, railW / 2 + 16, 0, railY + 8), 34, nil, 3)
-		Ui.text({ Parent = root, Position = UDim2.new(0.5, railW / 2 + 58, 0, railY + 8), Size = UDim2.fromOffset(110, 34), Text = "next chair", TextSize = 21, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 }, { Ui.outline(2) })
+		L.rail[2] = Ui.keycap(root, "C", UDim2.new(0.5, railW / 2 + 16, 0, railY + 8), 34, nil, 3)
+		L.rail[3] = Ui.text({ Parent = root, Position = UDim2.new(0.5, railW / 2 + 58, 0, railY + 8), Size = UDim2.fromOffset(110, 34), Text = "next chair", TextSize = 21, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 }, { Ui.outline(2) })
 	end
 
 	-- toasts under the rail
@@ -804,10 +833,11 @@ local function build()
 	if not pocket then
 		shopKey.label.Position = UDim2.fromOffset(26, 0)
 	end
+	shopKey.button.Visible = not pocket -- on a phone the till opens the catalogue
 	Ui.glyph(shopKey.face, "page", if pocket then 30 else 34, C.ink, if pocket then nil else UDim2.new(0, 30, 0.5, 0), 9)
 	local setKey = Ui.key({
 		Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(72, 54),
-		Position = if pocket then UDim2.new(1, -214, 0, 8) else UDim2.new(1, -336, 0, 150), text = "", ZIndex = 4, onClick = openRules,
+		Position = if pocket then UDim2.new(1, -156, 0, 8) else UDim2.new(1, -336, 0, 150), text = "", ZIndex = 4, onClick = openRules,
 	})
 	Ui.glyph(setKey.face, "sliders", if pocket then 26 else 30, C.ink, nil, 9)
 
@@ -869,7 +899,7 @@ local function build()
 	-- tutorial note anchor
 	-- desktop: bottom centre, over the customer's chest (top centre hid the scalp you are told to cut)
 	-- pocket: above the combs, a little left of the Tools column (top centre covered the whole face on a phone)
-	L.note = { parent = root, pos = if pocket then UDim2.new(0.5, -20, 1, -112) else UDim2.new(0.5, 0, 1, -150), anchor = Vector2.new(0.5, 1), holder = nil }
+	L.note = { parent = root, pos = if pocket then UDim2.new(0.5, 10, 1, -6) else UDim2.new(0.5, 0, 1, -150), anchor = Vector2.new(0.5, 1), holder = nil }
 
 	-- modals (catalogue, cover)
 	L.shop = Shop.new({
@@ -957,8 +987,17 @@ local function refreshRail()
 	if not L.chips then
 		return
 	end
+	-- alone in the shop there is one chair to think about: "chair 2: open" only covered the customer's hair
+	local many = #Players:GetPlayers() > 1
 	for i, chip in L.chips do
 		chip.set(chairInfos[i] or nil, chairMoods[i], cur.chair == i)
+		many = many or (chairInfos[i] and true or false) and i ~= cur.chair
+	end
+	for i, chip in L.chips do
+		chip.button.Visible = many
+	end
+	for _, o in L.rail do
+		o.Visible = many
 	end
 end
 
@@ -983,6 +1022,22 @@ setModal = function(on: boolean)
 end
 
 local layoutKey = nil
+local function makeTitle()
+	L.title = Title.new({
+		gui = modal, pocket = pocket,
+		profile = function()
+			return profile
+		end,
+		onPunch = function()
+			L.title = nil
+			setModal(false)
+			if tutorial.pending then
+				startTutorial()
+			end
+		end,
+	})
+end
+
 local function applyLayout()
 	local vp = workspace.CurrentCamera.ViewportSize
 	isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -993,16 +1048,16 @@ local function applyLayout()
 	modalScale.Scale = math.min(uiScale, vp.X / (if newPocket then 820 else 1720))
 	touchScale.Scale = math.clamp(vp.Y / 390, 1, 1.3)
 	touchGui.Enabled = isTouch and not modalOn
-	-- combs / compact sit between SPIN and SWAP: on a narrow phone they ran over the spin buttons (playtest r1)
-	local room = vp.X / touchScale.Scale - 290 - 250
-	for _, f in { T.combs, T.compact.frame } do
-		Ui.scaleOf(f).Scale = math.clamp(room / f.Size.X.Offset, 0.6, 1)
-	end
+	touchCluster()
 	local key = tostring(newPocket) .. tostring(UserInputService.PreferredInput)
 	if key ~= layoutKey then
 		layoutKey = key
 		pocket = newPocket
 		build()
+		if L.title and L.title.open then
+			L.title.destroy()
+			makeTitle()
+		end
 		cur.slipInfo = slipInfoFor(cur.info, cur.chair)
 		if cur.slipInfo then
 			L.slip.set(cur.slipInfo, cur.view)
@@ -1041,19 +1096,7 @@ function HUD.init()
 	end
 	-- title / join screen until PUNCH IN (the salon ignores input meanwhile)
 	setModal(true)
-	L.title = Title.new({
-		gui = modal, pocket = pocket,
-		profile = function()
-			return profile
-		end,
-		onPunch = function()
-			L.title = nil
-			setModal(false)
-			if tutorial.pending then
-				startTutorial()
-			end
-		end,
-	})
+	makeTitle()
 end
 
 -- Every chair's info / mood table (mutated in place by the client script) for the ticket rail.
@@ -1202,7 +1245,8 @@ function HUD.update(dt, ctx)
 		end
 	end
 	if isTouch then
-		T.combs.Visible = showGuard
+		T.combs.Visible = showGuard and not (tutorial.active and TUTORIAL == FIRST) -- Tilly's guard is picked for you
+		T.dropKey.button.Visible = held ~= nil
 		for i, card in T.cards do
 			card.set(i == ctx.guard, i == ctx.guardHint)
 		end

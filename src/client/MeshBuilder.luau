@@ -14,6 +14,24 @@ local function batchOk(em)
 	end)
 end
 
+-- An editable you can add to reserves a lot of memory: seven filled a phone's budget and the third customer never
+-- appeared. A fixed-size copy keeps every id (vertices, normals, colours, UVs, bones), can still be edited in place and
+-- costs a fraction. Frees the original; returns it unchanged if the copy fails.
+function MeshBuilder.compact(em: EditableMesh): EditableMesh
+	local ok, fixed = pcall(AssetService.CreateEditableMeshAsync, AssetService, Content.fromObject(em))
+	if ok and fixed then
+		em:Destroy()
+		return fixed
+	end
+	return em
+end
+
+-- A mesh or image that will never change again, as immutable content: costs no editable budget at all. nil on failure.
+function MeshBuilder.freeze(content: Content): Content?
+	local ok, result, frozen = pcall(AssetService.CreateDataModelContentAsync, AssetService, content)
+	return if ok and result == Enum.CreateContentResult.Success then frozen else nil
+end
+
 function MeshBuilder.build(decoded, opts)
 	opts = opts or {}
 	local P, N, UV, COL, T, TAGS, SKIN = decoded.positions, decoded.normals, decoded.uvs, decoded.colors, decoded.tris,
@@ -127,6 +145,7 @@ function MeshBuilder.build(decoded, opts)
 		end
 	end
 
+	em = MeshBuilder.compact(em)
 	local okPart, part = pcall(AssetService.CreateMeshPartAsync, AssetService, Content.fromObject(em), {
 		CollisionFidelity = Enum.CollisionFidelity.Box,
 	})
