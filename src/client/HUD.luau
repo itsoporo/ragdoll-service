@@ -1246,6 +1246,7 @@ function HUD.showResult(result, order)
 		slaps = view and view.state and view.state.slaps or 0, before = cur.before,
 	}
 	if view and view.model then
+		view:tidy()
 		data.model = Cover.snapshot(view.model)
 	end
 	if L.shop and L.shop.open then

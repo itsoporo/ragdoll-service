@@ -1265,6 +1265,18 @@ function CustomerView:posing(on: boolean)
 	self.isPosing = on
 end
 
+-- The cover photo shows the face: foam and mask still on come off this client's picture. Call it once the visit is scored.
+function CustomerView:tidy()
+	local st = self.state
+	st.rinsed, st.peeled = true, st.peeled or 0
+	if self.skin then
+		self.skin.peelY, self.skin.peelManual = nil, nil
+		self.skin:sync()
+		self.skin:update(0) -- draw it now
+	end
+	self.lumps:sync()
+end
+
 function CustomerView:setMakeupGuide(kind: string?, color: number?)
 	if self.isPosing then
 		return
