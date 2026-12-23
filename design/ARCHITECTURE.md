@@ -565,3 +565,13 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   (`HeadGrip.FUSS`: ticklish, vip and chatty ones bent for long, after `GATE.squirm` customers): 1.8 s of "wriggle", ease the head back or they are free.
   A pull over `YANK` rad/s hurts: they complain, and it counts toward a swat. All cosmetic: nothing is scored, `CustomerState` does not know about it.
 - **Squash**: `Hair:press(p)` flattens the hair round the hand (redrawn once per grip); on skin the fingertips dent the jelly every frame.
+## Cash for Robux (2026-12-23, never bought for real yet)
+- **`Config.CASH_PACKS`**: four developer products (universe 10793284830). The cash amounts are here; the Robux prices live on Roblox and the client
+  asks for them (`GetProductInfoAsync`). Nothing random is sold, and cash does not skip days: kit stays day-gated.
+- **`server/Purchases`** owns `ProcessReceipt`, bound in `Shift.start` before anything yields (without a callback Roblox closes receipts unpaid).
+  Cash and purchase id go into the profile together (`profile.receipts`, the last 100), so one write keeps both or neither. `PurchaseGranted` only
+  after `Save.save` returned true, which now means "written": a save skipped behind the last one of a session returns false.
+  An open receipt comes back at the next join and is only acknowledged if its id is there.
+- **`HudCash`** ("Cash by Post") opens from the + CASH key on the till and nowhere else. No timers, no "best value", no prompts.
+- **Checks**: selftest.luau, server/Purchases: outage, crash before and after the write, leaving with saves queued, another server, early and unknown receipts.
+- Store pictures: `python tools/blender/render_launch.py` (design/launch), drawn from the game's own models.

@@ -386,6 +386,20 @@ function Config.gearLine(g): string
 		else string.format("+$%d TIP at 4+ stars, was $%d", g.tip, was.tip)
 end
 
+-- Salon cash for Robux (server/Purchases, client/HudCash). Prices are not here: the client asks Roblox for the live one. `product` is the
+-- developer product's id. If you change `cash`, change the amount in the product's name on the Creator Dashboard too.
+-- Cash only buys what play buys: new kit still waits for its day, and stars, goals and leaderboards do not count it.
+Config.CASH_PACKS = {
+	{ name = "Tip Jar", cash = 250, product = 3750922411 },
+	{ name = "Cash Envelope", cash = 700, product = 3750922448 },
+	{ name = "Full Till", cash = 2000, product = 3750922470 },
+	{ name = "Salon Safe", cash = 5000, product = 3750922485 },
+}
+Config.CASH_BY_PRODUCT = {}
+for _, p in Config.CASH_PACKS do
+	Config.CASH_BY_PRODUCT[p.product] = p
+end
+
 -- What the supply truck shows at closing time: the next unlock and the one behind it, the next chair, cape and decoration.
 -- stock = can be bought tonight (money aside).
 function Config.supplies(profile)
