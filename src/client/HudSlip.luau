@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
@@ -77,6 +78,12 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		})
 	end
 
+	-- franchise neighbourhood and its house rule (phone: only the name until the slip is tapped)
+	local hoodRow = Ui.text({
+		Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, -D.candleW - 34, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false,
+		Text = "", TextSize = if pocket then 14 else 18, TextColor3 = C.tealLo, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3,
+	})
+
 	-- style chart
 	local chart = Ui.frame({ Name = "Chart", Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, { Ui.list(4) })
 	local chartTitle = Ui.text({ Parent = chart, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, D.chartTitle + 4), Text = "", FontFace = F.print, TextSize = D.chartTitle, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
@@ -123,6 +130,12 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 
 	local function hairColor(o)
 		return o and o.look and o.look.hair or Color3.fromRGB(120, 80, 50)
+	end
+
+	local function showHood(o)
+		local hood = Config.hoodFor(o.hood)
+		hoodRow.Visible = hood ~= nil
+		hoodRow.Text = if not hood then "" elseif pocket and not expanded then hood.name else Config.hoodLine(o.hood) :: string
 	end
 
 	local function styleOf(o)
@@ -307,6 +320,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 			price.Text = Ui.money(o.price or 0)
 			quote.Text = "“" .. (o.line or "") .. "”"
 		end
+		showHood(o)
 		onHouse.Visible = o.tutorial == true
 		wasDone = {}
 		for _, r in rows do
@@ -417,6 +431,9 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 	if tap then
 		tap.Activated:Connect(function()
 			expanded = not expanded
+			if info then
+				showHood(info.order)
+			end
 			if info and state then
 				buildReference(state, info.order)
 			end

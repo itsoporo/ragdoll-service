@@ -39,6 +39,7 @@ local opSeq = 0 -- counts every relayed op; a snapshot says which ones it alread
 local SHIFT_BREAK = 20 -- seconds of summary before the next shift starts by itself (or Request "nextShift")
 local shift = { n = 0, open = false, size = 0, spawned = 0, tier = 1, chairs = 1, nextAt = 0 }
 local tally = {} -- [Player] = this shift's numbers for the summary
+local roomLevel = 0 -- highest franchise level here: everyone works in that neighbourhood (Config.hoodFor)
 
 local function now()
 	return os.clock()
@@ -178,9 +179,23 @@ local function shopDecor()
 	end
 	return d
 end
+local function tellHood()
+	local line = Config.hoodLine(roomLevel)
+	if line then
+		remotes.Shop:FireAllClients("toast", line)
+	end
+end
 local function refreshShop()
 	local u = union()
 	World.setShop(Config.tierFor(u), shopDecor())
+	local level = 0
+	for p in present do
+		level = math.max(level, profiles[p].franchise or 0)
+	end
+	if level ~= roomLevel then
+		roomLevel = level
+		tellHood()
+	end
 	local ids = {}
 	for id in u do
 		table.insert(ids, id)
@@ -224,6 +239,7 @@ local function startShift(active: number)
 	remotes.Shop:FireAllClients("shift", shiftInfo())
 	remotes.Shop:FireAllClients("toast", string.format("Shift %d: %d customers. Earn $%d for a +%d%% bonus!",
 		shift.n, shift.size, targetFor(), math.round(Config.SHIFT.bonus * 100)))
+	tellHood()
 end
 
 local function endShift()
@@ -282,7 +298,7 @@ end
 
 local function spawnCustomer(i: number)
 	local first = i == 1 and anyWantsTutorial() -- a brand-new player gets the scripted tutorial customer (chair 1, where everyone starts)
-	local order = Orders.generate(rng, union(), first)
+	local order = Orders.generate(rng, union(), first, roomLevel)
 	local fresh -- {uid = buyer, id = unlock}: stays in the buyer's queue until this visit is served (finish)
 	for p in if first then {} else present do
 		local queue = profiles[p].fresh
@@ -615,8 +631,8 @@ local function buy(player: Player, id)
 	if prof.unlocked[id] then
 		return false, "Already owned"
 	end
-	local prev = Config.UNLOCKS[u.index - 1]
-	if prev and not prof.unlocked[prev.id] then
+	local prev = Config.missingBefore(u, prof.unlocked)
+	if prev then
 		return false, "Unlock " .. prev.name .. " first"
 	end
 	if prof.cash < u.price then
@@ -653,7 +669,7 @@ local function franchise(player: Player)
 	end
 	prof.cash -= fee
 	prof.franchise = level + 1
-	prof.unlocked, prof.fresh = { starter = true }, nil
+	prof.unlocked, prof.fresh = Orders.newSalon(prof.franchise), nil
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
 	refreshShop()
