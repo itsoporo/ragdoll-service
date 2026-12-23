@@ -180,7 +180,7 @@ def scissor_parts(z, deg):
 SCISSOR = ((-.03, .02, -.34), (-.2, -.2, -1), (0, 1, 0))
 
 
-@tool("safetyscissors", ladder="cut", tier=1, name="Safety Scissors", pose="grip_scissors", grip=SCISSOR, tip=(0, 0, -.72), gap=.03, rest=(0, .1, .1, 0, 25, 0),
+@tool("safetyscissors", ladder="cut", tier=1, name="Safety Scissors", pose="grip_scissors", grip=SCISSOR, tip=(0, 0, -.72), gap=.03, rest=(0, .1, .1, 0, 25, 0), icon=(.6, 1.5, .5),
       parts=scissor_parts(-.16, 24),
       labels=dict(bladeA="Red half: loop and blunt blade", bladeB="Blue half: mirror of it", screw="Star over the pivot"),
       explode=dict(bladeA=(.35, -.1, 0), bladeB=(-.35, .15, 0), screw=(0, .55, 0)))
@@ -191,7 +191,7 @@ def _(b):
     b.piece("screw").cyl(.1, .06, 0, .09, -.16, "sun")
 
 
-@tool("kitchenscissors", ladder="cut", tier=2, name="Kitchen Scissors", pose="grip_scissors", grip=SCISSOR, tip=(0, 0, -1.02), gap=.03, rest=(0, .1, .2, 0, 25, 0),
+@tool("kitchenscissors", ladder="cut", tier=2, name="Kitchen Scissors", pose="grip_scissors", grip=SCISSOR, tip=(0, 0, -1.02), gap=.03, rest=(0, .1, .2, 0, 25, 0), icon=(.6, 1.5, .5),
       parts=scissor_parts(-.2, 20),
       labels=dict(bladeA="Long blade with saw teeth, round loop", bladeB="Long plain blade, big oval loop, nutcracker jaw", screw="Steel bolt"),
       explode=dict(bladeA=(.35, -.1, 0), bladeB=(-.35, .15, 0), screw=(0, .55, 0)))
@@ -211,7 +211,7 @@ def _(b):
     b.piece("screw").cyl(.085, .05, 0, .08, -.2, "steel").box(.12, .02, .03, 0, .11, -.2, "ink")
 
 
-@tool("handtrimmer", ladder="cut", tier=3, name="Squeeze Trimmer", pose="grip_clippers", grip=((0, 0, 0), (-.8, -.45, -.45), (0, 1, 0)), tip=(0, -.05, -.92), gap=.02, rest=(0, .1, .15, 0, 20, 0),
+@tool("handtrimmer", ladder="cut", tier=3, name="Squeeze Trimmer", pose="grip_clippers", grip=((0, 0, 0), (-.8, -.45, -.45), (0, 1, 0)), tip=(0, -.05, -.92), gap=.02, rest=(0, .1, .15, 0, 20, 0), icon=(.6, 1.5, .5),
       parts=dict(lever=dict(kind="turn", at=(.0, 0, -.46), axis=(0, 1, 0), range=(0, -10), pieces=["lever"], does="0 = sprung open, 1 = squeezed"),
                  cutter=dict(kind="slide", at=(0, .02, -.8), axis=(1, 0, 0), range=(-.035, .035), rest=.5, pieces=["cutter"], does="one squeeze carries it across"),
                  spring=dict(kind="turn", at=(-.1, 0, .02), axis=(0, 1, 0), range=(0, -6), pieces=["spring"], does="gives half as much as the lever")),
@@ -269,8 +269,8 @@ def _(b):
 
 
 @tool("tweezers", ladder="skin", tier=3, name="Tweezers", pose="grip_suction_wand", grip=PEN, tip=(0, 0, -.92), gap=.01, rest=(0, .11, 0, 0, 0, 0), icon=(.75, 1, .35),
-      parts=dict(prongA=dict(kind="turn", at=(0, 0, .5), axis=(0, 1, 0), range=(6, 0), pieces=["prongA", "tipA"], does="0 = open, 1 = pinched"),
-                 prongB=dict(kind="turn", at=(0, 0, .5), axis=(0, 1, 0), range=(-6, 0), pieces=["prongB", "tipB"], does="mirrors prongA")),
+      parts=dict(prongA=dict(kind="turn", at=(0, 0, .5), axis=(0, 1, 0), range=(-6, 0), pieces=["prongA", "tipA"], does="0 = open, 1 = pinched"),
+                 prongB=dict(kind="turn", at=(0, 0, .5), axis=(0, 1, 0), range=(6, 0), pieces=["prongB", "tipB"], does="mirrors prongA")),
       labels=dict(heel="Welded heel", prongA="Right arm, finger pad", prongB="Left arm, finger pad", tipA="Slanted steel tip", tipB="Slanted steel tip"),
       explode=dict(heel=(0, 0, .35), prongA=(.35, 0, 0), prongB=(-.35, 0, 0), tipA=(.35, 0, -.3), tipB=(-.35, 0, -.3)))
 def _(b):

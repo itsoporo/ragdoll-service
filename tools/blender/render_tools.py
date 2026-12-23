@@ -1,8 +1,8 @@
 """Pictures of the tool ladders.
 
-    python tools/blender/render_tools.py design     design/png/20-26: palette, all sides, exploded views. Drawn from the blockout in
+    python tools/blender/render_tools.py design     design/png/20-27: palette, all sides, exploded, grip test. Drawn from the blockout in
                                                     tool_design.py, so they exist before any mesh does.
-    python tools/blender/render_tools.py mesh       design/png/27-29: the shipped meshes, decoded from Shared.meshes.ToolData by the game's
+    python tools/blender/render_tools.py mesh       design/png/28-30: the shipped meshes, decoded from Shared.meshes.ToolData by the game's
                                                     own MeshData: all sides, icons as the tool panel photographs them, and in the glove.
     python tools/blender/render_tools.py fallback   tools/blender/_out/tools_fallback.png: the parts-only stand-ins, icon view
 
@@ -89,10 +89,23 @@ def in_blender(job):
         sc.view_settings.view_transform, sc.view_settings.exposure = "Standard", .62
         return sc, {k: rp.material(k) for k in propkit.MATS}
 
+    def cull(m):
+        """Roblox does not draw the back of a triangle, so neither may the picture."""
+        nt = m.node_tree
+        out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+        was = out.inputs["Surface"].links[0].from_socket
+        mix, geo, clear = (nt.nodes.new(k) for k in ("ShaderNodeMixShader", "ShaderNodeNewGeometry", "ShaderNodeBsdfTransparent"))
+        nt.links.new(geo.outputs["Backfacing"], mix.inputs[0])
+        nt.links.new(was, mix.inputs[1])
+        nt.links.new(clear.outputs[0], mix.inputs[2])
+        nt.links.new(mix.outputs[0], out.inputs["Surface"])
+
     for s in data["shots"]:
-        sc, mats = ink_scene() if s["ink"] else rp.scene((.80, .82, .90), 3.0)
+        sc, mats = ink_scene() if s["ink"] else rp.scene((.70, .72, .80), 2.5)
         if not s["ink"]:
-            sc.cycles.samples = 32
+            sc.cycles.samples, sc.cycles.transparent_max_bounces = 32, 16
+            for m in mats.values():
+                cull(m)
         for o in s["objs"]:
             if "tool" in o:                                     # a blockout, one object per primitive so each gets its ink line
                 t = td.TOOLS[o["tool"]]
@@ -182,7 +195,7 @@ emit({ P = d.positions, N = d.normals, C = d.colors, T = d.tris, ids = ids, w = 
 HOLD = [("As the stylist sees it", (-.45, .85, 1)), ("Thumb side", (-1, .25, -.35)), ("From the front", (.35, .3, -1))]
 
 
-def in_glove(id, px, ink, scale=2.7):
+def in_glove(id, px, ink, scale=2.7, mesh=None):
     t = td.TOOLS[id]
     path = os.path.join(OUT, "hand_%s.npz" % t["pose"])
     os.makedirs(OUT, exist_ok=True)
@@ -191,7 +204,8 @@ def in_glove(id, px, ink, scale=2.7):
     M, m = R @ G, R @ g + o
     lo, hi = bounds(t)
     P = np.concatenate([np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]) @ M.T + m, [[-.35, -.3, -.9], [.35, .2, .3]]])
-    return [dict(objs=[dict(tool=id, state=rest(id), R=M, t=m), dict(npz=path)], eye=v, look=(P.min(0) + P.max(0)) / 2, scale=scale, px=px, ink=ink) for _, v in HOLD]
+    mine = dict(npz=mesh(id, rest(id), M, m)) if mesh else dict(tool=id, state=rest(id), R=M, t=m)
+    return [dict(objs=[mine, dict(npz=path)], eye=v, look=(P.min(0) + P.max(0)) / 2, scale=scale, px=px, ink=ink) for _, v in HOLD]
 
 
 # -------------------------------------------------------------------------------------------------- layout
@@ -422,8 +436,123 @@ def design():
         num += 1
 
 
+# -------------------------------------------------------------------------------------------------- the shipped meshes
+SHIPPED = {}
+MATS = ["matte", "metal", "glow", "glass", "mirror"]             # propkit.MATS, which needs Blender to import
+
+
+def shipped():
+    """ToolData as the game reads it: catalogue plus the sets, unpacked by MeshData.luau."""
+    if not SHIPPED:
+        import luau_body
+        SHIPPED["tools"], SHIPPED["sets"] = luau_body.dump("""
+local tools, sets = load("shared/meshes/ToolData").tools, {}
+for _, t in tools do
+	if not sets[t.set] then
+		local d = load("shared/MeshData").decode(load("shared/meshes/" .. t.set))
+		sets[t.set] = { P = d.positions, N = d.normals, C = d.colors, T = d.tris }
+	end
+end
+emit(tools)
+emit(sets)""")
+        SHIPPED["sets"] = {k: {a: np.array(v) for a, v in s.items()} for k, s in SHIPPED["sets"].items()}
+    return SHIPPED["tools"], SHIPPED["sets"]
+
+
+def posed(id, state, R=np.eye(3), o=np.zeros(3)):
+    """One tool with its moving parts at `state`, saved for Blender. Returns the path."""
+    tools, sets = shipped()
+    s, out, n = sets[tools[id]["set"]], {k: [] for k in "PNCMT"}, 0
+    for name, part in tools[id]["parts"].items():
+        for mat, first, last in part["groups"]:
+            T = s["T"][first - 1:last] - 1
+            use, T = np.unique(T, return_inverse=True)
+            P, N = s["P"][use], s["N"][use]
+            if "kind" in part:
+                P0 = moved(P, part, state.get(name, part["rest"]))
+                N = moved(P + N, part, state.get(name, part["rest"])) - P0
+                P = P0
+            for k, v in zip("PNCMT", (P @ R.T + o, N @ R.T, s["C"][use], np.full(len(use), MATS.index(mat)), T.reshape(-1, 3) + n)):
+                out[k].append(v)
+            n += len(use)
+    path = os.path.join(OUT, "mesh_%03d.npz" % len([f for f in os.listdir(OUT) if f.startswith("mesh_")]))
+    np.savez(path, **{k: np.concatenate(v) for k, v in out.items()})
+    return path
+
+
+def meshes():
+    from PIL import Image, ImageDraw
+    os.makedirs(OUT, exist_ok=True)
+    for f in os.listdir(OUT):
+        if f.startswith("mesh_"):
+            os.remove(os.path.join(OUT, f))
+    tools, _ = shipped()
+    shots, sides, icons, holds, CELL = [], {}, {}, {}, 250
+    for k in td.LADDERS:
+        for i in ladder_ids(k):
+            t = tools[i]
+            m = dict(npz=posed(i, rest(i)))
+            scale, look = 1.22 * max(t["size"]), t["center"]
+            view = lambda v, obj=m, sc=scale, px=CELL: dict(objs=[obj], eye=VIEWS[v] if isinstance(v, str) else v, look=look, scale=sc, px=px, ink=False)
+            sides[i] = [view(v) for v in ("left", "front", "back", "top", "bottom", "three")]
+            if ACT[i]:
+                sides[i].append(view("top" if k == "cut" or i == "tweezers" else "three", dict(npz=posed(i, rest(i, **ACT[i][1])))))
+            r, u, _ = basis(t["icon"])
+            icons[i] = view(t["icon"], sc=1.1 * max(float(np.abs(v * t["size"]).sum()) for v in (r, u)), px=190)
+            holds[i] = in_glove(i, 330, False, mesh=posed) if t.get("grip") else []
+            shots += sides[i] + [icons[i]] + holds[i]
+    run(shots)
+
+    ids = [i for k in td.LADDERS for i in ladder_ids(k)]
+    im, d = page(40 + 7 * (CELL + 8), 100 + len(ids) * (CELL + 44), "28 · The meshes, all sides", ["Decoded from Shared.meshes.ToolData by the game's own MeshData. Each tool fills its cell; sizes are in studs."])
+    for n, i in enumerate(ids):
+        t, y = tools[i], 88 + n * (CELL + 44)
+        tris = sum(l - f + 1 for p in t["parts"].values() for _, f, l in p["groups"])
+        d.text((28, y), "%s · tier %d · %s" % (t["ladder"], t["tier"], t["name"]), INK, font(16, True))
+        d.text((420, y + 3), "%d triangles, %d MeshParts, %.2f x %.2f x %.2f" % (tris, sum(len(p["groups"]) for p in t["parts"].values()), *t["size"]), GREY, font(13))
+        for c, s in enumerate(sides[i]):
+            x = 20 + c * (CELL + 8)
+            panel(d, x, y + 26, CELL, CELL)
+            paste(im, s, x, y + 26)
+            d.text((x + 10, y + CELL + 4), COLS[c][0] if c < 6 else "Moving: " + ACT[i][0], INK if c < 6 else "#C22F62", font(12, True))
+    save(im, "28_tools_mesh_sides.png")
+
+    im, d = page(1000, 100 + 3 * 304, "29 · The meshes as icons", ["ToolIcon's tile. Small ones: 64 and 40 px, the size on a phone."])
+    y = 90
+    for k, (title, row) in td.LADDERS.items():
+        d.text((28, y), title, INK, font(18, True))
+        for n, i in enumerate(row):
+            x = 28 + n * 240
+            tile = Image.new("RGB", (190, 190), "#D6CCEE")
+            paste(tile, icons[i], 0, 0)
+            d.rounded_rectangle((x - 3, y + 31, x + 193, y + 227), 14, INK)
+            im.paste(tile, (x, y + 34))
+            for px, dx in ((64, 0), (40, 72)):
+                im.paste(tile.resize((px, px), Image.LANCZOS), (x + dx, y + 232))
+            d.text((x + 120, y + 236), "%d" % (n + 1), INK, font(14, True))
+            d.multiline_text((x + 120, y + 254), tools[i]["name"].replace(" ", "\n", 1), INK, font(12))
+        y += 304
+    save(im, "29_tools_mesh_icons.png")
+    hold_sheet(holds, "30_tools_mesh_in_glove.png", "30 · The meshes in the glove", ["The game's hand mesh in its own poses, tools pinned by ToolData's grip."])
+
+
+def fallback():
+    from PIL import Image, ImageDraw
+    ids = [i for k in td.LADDERS for i in ladder_ids(k)]
+    icons = {}
+    for i in ids:
+        lo, hi = bounds(td.TOOLS[i])
+        icons[i] = shot(i, td.TOOLS[i]["icon"], float(np.linalg.norm(hi - lo)) * .86, 220, (lo + hi) / 2, ink=False, state=rest(i))
+    run(list(icons.values()))
+    im = Image.new("RGB", (7 * 230, 2 * 250), "#D6CCEE")
+    for n, i in enumerate(ids):
+        paste(im, icons[i], n % 7 * 230, n // 7 * 250)
+        ImageDraw.Draw(im).text((n % 7 * 230 + 10, n // 7 * 250 + 224), i, INK, font(14))
+    im.save(os.path.join(os.path.dirname(OUT), "tools_fallback.png"))
+
+
 if __name__ == "__main__":
     if "--" in sys.argv:
         in_blender(sys.argv[-1])
     else:
-        {"design": lambda: design(), "mesh": lambda: meshes(), "fallback": lambda: fallback()}[sys.argv[1]]()
+        {"design": design, "mesh": meshes, "fallback": fallback}[sys.argv[1]]()

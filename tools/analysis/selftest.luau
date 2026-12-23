@@ -241,6 +241,9 @@ function CF.fromAxisAngle(axis, angle)
 	local x, y, z, k = u.X, u.Y, u.Z, 1 - c
 	return cf(V3.zero, { c + x * x * k, x * y * k - z * s, x * z * k + y * s, y * x * k + z * s, c + y * y * k, y * z * k - x * s, z * x * k - y * s, z * y * k + x * s, c + z * z * k })
 end
+function CF.lookAlong(eye, dir, up)
+	return CF.lookAt(eye, eye + dir, up)
+end
 function CF.lookAt(eye, target, up)
 	local back = (eye - target).Unit
 	local right = (up or V3.yAxis):Cross(back)
@@ -1329,7 +1332,15 @@ if SCENERY_SOURCE and Config then
 			local copy = newInstance(inst.ClassName)
 			copy.p = table.clone(inst.p)
 			copy.p.Parent = nil
+			copy.attrs = table.clone(inst.attrs)
 			live[copy] = live[inst]
+			for _, k in inst.kids do
+				local kid = k:Clone()
+				kid.Parent = copy
+				if inst.p.PrimaryPart == k then
+					copy.PrimaryPart = kid
+				end
+			end
 			return copy
 		end,
 		SetAttribute = function(inst, name, value)
@@ -1582,6 +1593,81 @@ if SCENERY_SOURCE and Config then
 			World.setShop(4, owned(4))
 			assert(total() == expected(1, {}), "an overtaken build left meshes behind: " .. total())
 		end
+	end)
+
+	check("client/ToolModels: every tool in meshes and in plain parts, and they move alike", function()
+		local TOOLS = requireShim(find("shared/meshes/ToolData")).tools
+		local function load()
+			local f = assert(loadstring(TOOLMODELS_SOURCE, "=client/ToolModels"))
+			setfenv(f, env({ Parent = { MeshBuilder = builder, Quality = { yieldSlice = function() end }, WaitForChild = function(s, k) return s[k] end } }, { Shared = shared }))
+			return f()
+		end
+		count, failAt = 0, nil
+		local meshed = load()
+		local plain = load()
+		local covered = {}
+		for id, t in TOOLS do
+			for _, k in { "held", "bench" } do
+				assert(t[k] == nil or TOOLS[t[k]], id .. "." .. k .. " is no tool")
+			end
+			local info = meshed.info(id)
+			assert((info.grip == nil) == (id == "creamjar" or id == "masktub"), id .. " grip")
+			assert(info.grip == nil or (t.pose and math.abs(info.grip.UpVector:Dot(info.grip.LookVector)) < 1e-3), id .. " grip is no frame")
+			local n, tris = 0, 0
+			for _, p in t.parts do
+				for _, g in p.groups do
+					n, tris = n + 1, tris + g[3] - g[2] + 1
+				end
+			end
+			covered[t.set] = (covered[t.set] or 0) + tris
+			assert(tris <= 1700, id .. " has " .. tris .. " triangles")
+
+			failAt = nil
+			local a, aParts = meshed.build(id)
+			count, failAt = 0, n -- the last mesh of the tool fails: all of it falls back
+			local b, bParts = plain.build(id)
+			assert(#a:GetChildren() == n + 1, id .. " mesh parts")
+			assert(#b:GetChildren() == #t.fallback + 1, id .. " fallback parts, " .. #b:GetChildren())
+			local at = CF.new(3, 4, 5) * CF.Angles(0.3, 1, -0.4)
+			for name, p in t.parts do
+				assert(aParts[name] and bParts[name], id .. "." .. name .. " is missing in the meshes or the fallback")
+				if p.kind then
+					for _, model in { a, b } do
+						local part = model:FindFirstChild(name)
+						local home = part:GetAttribute("Home")
+						model.PrimaryPart.CFrame = at
+						local M = if model == a then meshed else plain
+						M.move(model, name, 0)
+						local zero = if p.kind == "slide" then CF.new(V3.new(p.axis[1], p.axis[2], p.axis[3]) * p.range[1]) else CF.identity
+						if p.kind == "slide" or p.range[1] == 0 then
+							assert((part.CFrame.Position - (at * zero * home).Position).Magnitude < 1e-3, id .. "." .. name .. " at 0")
+						end
+						if p.range[2] - p.range[1] == 360 then
+							M.move(model, name, 1)
+							assert((part.CFrame.Position - (at * home).Position).Magnitude < 1e-3, id .. "." .. name .. " full turn")
+						end
+					end
+				end
+			end
+		end
+		failAt = nil
+		for set, tris in covered do
+			assert(tris == requireShim(find("shared/meshes/" .. set)).t, set .. " and the catalogue are from different builds")
+		end
+		-- the prongs open outwards
+		local m = plain.build("tweezers")
+		local function tipX(amount): number
+			plain.move(m, "prongA", amount)
+			local x, z = 0, 0
+			for _, part in m:GetChildren() do
+				local p = part.CFrame.Position
+				if part.Name == "prongA" and p.Z < z then
+					x, z = p.X, p.Z
+				end
+			end
+			return x
+		end
+		assert(tipX(0) > tipX(1) + 0.05 and tipX(1) > 0, "tweezers cross: " .. tipX(0) .. " " .. tipX(1))
 	end)
 end
 
