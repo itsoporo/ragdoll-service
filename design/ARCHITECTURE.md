@@ -21,8 +21,10 @@ sparkles, pellet blackheads, no blood, no needles, no broken skin.
 - Every `CreateEditable*` can return nil (memory budget). Handle it.
 - `workspace:Raycast` and `em:RaycastLocal` see the **bind pose** only. Map the ray through the head bone's
   delta (`bone.TransformedWorldCFrame * bone.WorldCFrame:Inverse()`) before `RaycastLocal`.
-- Paint with `EditableImage` (512x512) bound via `SurfaceAppearance.ColorMapContent`. Write only the brush
-  area, never the whole image per frame.
+- Paint with `EditableImage` (512x512) bound via `MeshPart.TextureContent` (`SurfaceAppearance.ColorMapContent`
+  is not script-writable). Vertex colors multiply the texture; UV (0,0) is top-left. Write only the brush area.
+- `CustomerView` drives itself from PreSimulation (`view:update` is a no-op); it also has `view:lookAt(pos)`
+  and `view:express(name, seconds, thenName?, thenSeconds?)`.
 - Input: `InputContext`/`InputAction`/`InputBinding` (not ContextActionService). Layout by
   `UserInputService.PreferredInput`. Audio: `AudioPlayer` + `Wire` + `AudioDeviceOutput`/`AudioEmitter` (not Sound).
 - No default character: `Players.CharacterAutoLoads = false`, camera is Scriptable.
@@ -172,3 +174,7 @@ PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand
 you left it; parked on the head it steadies it); A/D turn; Q/E spin the chair; 1-5 or scroll = clipper guard;
 G drop; F finish. Touch: drag = aim, hold = use, buttons for turn, spin, swap, drop, guard, finish.
 Accessibility: a "Steady hands" toggle (stiffer springs, less knockback), on by default for touch.
+Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`view.cf`, same as `view:push`).
+Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
+u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags). Hand poses use design/rig.json `poses.hand`.
+The client also handles Shop `("say", chair, text)` and `("mood", chair, {patience, thirsty})` sent by Shift.

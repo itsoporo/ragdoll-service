@@ -1,1 +1,600 @@
-print("Hello world, from client!")
+-- Floppy Salon client: wires input, camera, hands, tools, HUD and customer views to the server.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Net = require(Shared:WaitForChild("Net"))
+
+local Sfx = require(script:WaitForChild("Sfx"))
+local Input = require(script:WaitForChild("Input"))
+local CameraRig = require(script:WaitForChild("CameraRig"))
+local Hands = require(script:WaitForChild("Hands"))
+local Tools = require(script:WaitForChild("Tools"))
+local HUD = require(script:WaitForChild("HUD"))
+
+local CustomerView
+do
+	local ok, mod = pcall(require, script:WaitForChild("CustomerView", 15))
+	if ok then
+		CustomerView = mod
+	else
+		warn("[Client] CustomerView unavailable:", mod)
+	end
+end
+
+local player = Players.LocalPlayer
+for _, t in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Backpack } do
+	pcall(StarterGui.SetCoreGuiEnabled, StarterGui, t, false)
+end
+
+local net = Net.get()
+
+----------------------------------------------------------------------------------------------------
+-- Customers
+local views = {} -- [chair] = CustomerView
+local infos = {} -- [chair] = {order, seed, state, patience, thirsty}
+local moods = {} -- [chair] = {patience 0..1, thirsty}
+local bubbles = {} -- [chair] = {gui, label, untilT}
+
+local function send(chair: number, op)
+	local view = views[chair]
+	if view then
+		view:apply(op)
+	end
+	net.Op:FireServer(chair, op)
+end
+
+local function sendOnly(chair: number, op)
+	net.Op:FireServer(chair, op)
+end
+
+local function currentChair()
+	return CameraRig.chair()
+end
+
+local function refreshTicket()
+	local chair = currentChair()
+	HUD.setCustomer(infos[chair], views[chair])
+end
+
+local function setCustomer(chair: number, info)
+	local old = views[chair]
+	if info and infos[chair] and infos[chair].seed == info.seed and old then
+		-- same visit re-sent (e.g. thirst): keep the view, refresh the order
+		infos[chair] = info
+		old.order = info.order
+		moods[chair] = { patience = info.patience or 1, thirsty = info.thirsty }
+		if chair == currentChair() then
+			refreshTicket()
+		end
+		return
+	end
+	if old then
+		old:destroy()
+		views[chair] = nil
+	end
+	infos[chair] = info
+	if info then
+		moods[chair] = { patience = info.patience or 1, thirsty = info.thirsty }
+		if CustomerView then
+			local ok, view = pcall(CustomerView.new, chair, info)
+			if ok and view then
+				views[chair] = view
+			elseif not ok then
+				warn("[Client] CustomerView.new failed:", view)
+			end
+		end
+		Sfx.play("bell", Config.CHAIRS[chair] and Config.CHAIRS[chair].Position, 0.8)
+	end
+	if chair == currentChair() then
+		refreshTicket()
+	end
+end
+
+local function say(chair: number, text: string)
+	local view = views[chair]
+	if not view or type(text) ~= "string" then
+		return
+	end
+	local b = bubbles[chair]
+	if not b then
+		local att = Instance.new("Attachment")
+		att.Parent = workspace.Terrain
+		local g = Instance.new("BillboardGui")
+		g.Size = UDim2.fromOffset(260, 90)
+		g.StudsOffset = Vector3.new(0, 1.9, 0)
+		g.AlwaysOnTop = true
+		g.LightInfluence = 0
+		g.MaxDistance = 40
+		g.Adornee = att
+		local l = Instance.new("TextLabel")
+		l.AnchorPoint = Vector2.new(0.5, 1)
+		l.Position = UDim2.fromScale(0.5, 1)
+		l.Size = UDim2.fromScale(1, 0)
+		l.AutomaticSize = Enum.AutomaticSize.Y
+		l.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		l.TextColor3 = Color3.fromRGB(70, 40, 70)
+		l.Font = Enum.Font.FredokaOne
+		l.TextSize = 18
+		l.TextWrapped = true
+		Instance.new("UICorner", l).CornerRadius = UDim.new(0, 14)
+		local s = Instance.new("UIStroke", l)
+		s.Thickness = 3
+		s.Color = Color3.fromRGB(70, 40, 70)
+		s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		local p = Instance.new("UIPadding", l)
+		p.PaddingLeft, p.PaddingRight, p.PaddingTop, p.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10), UDim.new(0, 6), UDim.new(0, 6)
+		l.Parent = g
+		g.Parent = att
+		b = { att = att, label = l }
+		bubbles[chair] = b
+	end
+	b.label.Text = text
+	b.untilT = os.clock() + math.clamp(#text / 14, 2.5, 7)
+	b.label.Parent.Enabled = true
+	view:express("talk", math.clamp(#text / 18, 1, 4))
+end
+
+----------------------------------------------------------------------------------------------------
+-- Player state
+local hands = { right = Hands.new(false), left = Hands.new(true) }
+local active = hands.right
+local guard = 3
+local colorIndex = 1
+local lastUse = false
+local lastFinishAt = 0
+local profile = { cash = 0, unlocked = { starter = true }, stars = 0, served = 0 }
+
+local function makeupDefault()
+	local info = infos[currentChair()]
+	local held = active.held
+	if not (info and held) then
+		return
+	end
+	local kind = if held.id == "lipstick" then "lips" else held.id
+	for _, s in info.order.services do
+		if s.kind == "makeup" and s.style == kind and s.color then
+			colorIndex = s.color
+		end
+	end
+end
+
+Tools.init({
+	send = send,
+	sendOnly = sendOnly,
+	toast = HUD.toast,
+	meter = HUD.meter,
+	event = function(name)
+		HUD.event(name)
+		if string.sub(name, 1, 5) == "grab:" then
+			makeupDefault()
+		end
+	end,
+})
+
+local function setGuard(i)
+	if active.held and (active.held.id == "lipstick" or active.held.id == "blush" or active.held.id == "shadow") then
+		colorIndex = math.clamp(i, 1, 7)
+		Sfx.play("ding", nil, 0.3, 1 + i * 0.05)
+		return
+	end
+	guard = math.clamp(i, 1, #Config.GUARDS)
+	Sfx.play("ding", nil, 0.3, 0.8 + guard * 0.08)
+end
+
+Input.on("TurnLeft", function()
+	CameraRig.turn(1)
+	Sfx.play("whoosh", nil, 0.4)
+	HUD.event("turn")
+	if CameraRig.view() == "front" then
+		HUD.event("turnback")
+	end
+end)
+Input.on("TurnRight", function()
+	CameraRig.turn(-1)
+	Sfx.play("whoosh", nil, 0.4)
+	HUD.event("turn")
+	if CameraRig.view() == "front" then
+		HUD.event("turnback")
+	end
+end)
+local function spin(dir)
+	local chair = currentChair()
+	local view = views[chair]
+	if not view then
+		return
+	end
+	send(chair, { t = "spin", angle = (view.state.spin or 0) + dir * math.pi / 2 })
+	Sfx.play("whoosh", view:headPosition(), 0.6, 0.8)
+	HUD.event("spin")
+end
+Input.on("SpinLeft", function()
+	spin(1)
+end)
+Input.on("SpinRight", function()
+	spin(-1)
+end)
+Input.on("Swap", function()
+	-- the parked hand stays where it is; parked on the head it steadies it
+	active = if active == hands.right then hands.left else hands.right
+	Tools.silence()
+	Sfx.play("whoosh", nil, 0.25, 1.4)
+end)
+Input.on("Drop", function()
+	if active.held then
+		Tools.drop(active)
+		Tools.silence()
+	end
+end)
+for i = 1, 5 do
+	Input.on("Guard" .. i, function()
+		setGuard(i)
+	end)
+end
+Input.on("GuardCycle", function()
+	local isMakeup = active.held and (active.held.id == "lipstick" or active.held.id == "blush" or active.held.id == "shadow")
+	setGuard(if isMakeup then colorIndex % 7 + 1 else guard % #Config.GUARDS + 1)
+end)
+Input.on("WheelUp", function()
+	setGuard((guard % #Config.GUARDS) + 1)
+end)
+Input.on("WheelDown", function()
+	setGuard((guard - 2) % #Config.GUARDS + 1)
+end)
+Input.on("Chair", function()
+	local n = #Config.CHAIRS
+	local nextChair = currentChair() % n + 1
+	for _, hand in { hands.left, hands.right } do
+		if hand.held then
+			Tools.drop(hand)
+		end
+	end
+	Tools.silence()
+	CameraRig.setChair(nextChair)
+	hands.left.initialized, hands.right.initialized = false, false
+	refreshTicket()
+	HUD.toast("Chair " .. nextChair .. (if infos[nextChair] then ": " .. infos[nextChair].order.name else " (empty)"))
+end)
+
+local function finish()
+	if os.clock() - lastFinishAt < 1 then
+		return
+	end
+	lastFinishAt = os.clock()
+	local chair = currentChair()
+	if not infos[chair] then
+		HUD.toast("No customer in this chair.")
+		return
+	end
+	task.spawn(function()
+		local ok, result, message = pcall(net.Request.InvokeServer, net.Request, "finish", chair)
+		if not ok then
+			HUD.toast("Couldn't reach the register. Try again!")
+		elseif not result and message then
+			HUD.toast(tostring(message))
+		end
+	end)
+end
+Input.on("Finish", finish)
+HUD.on("finish", finish)
+HUD.on("buy", function(id)
+	task.spawn(function()
+		local ok, success, message = pcall(net.Request.InvokeServer, net.Request, "buy", id)
+		if ok then
+			HUD.toast(tostring(message or (if success then "Unlocked!" else "Can't buy that yet")))
+			if success then
+				Sfx.play("register", nil, 0.9)
+			end
+		else
+			HUD.toast("Shop is closed right now. Try again!")
+		end
+	end)
+end)
+HUD.on("settings", function(s)
+	Sfx.setMaster(s.volume)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Server messages
+local function onProfile(p)
+	if type(p) ~= "table" then
+		return
+	end
+	local before = profile.cash
+	profile = p
+	profile.unlocked = profile.unlocked or {}
+	profile.unlocked.starter = true
+	HUD.setProfile(profile)
+	Tools.setUnlocked(profile.unlocked)
+	if (p.cash or 0) > (before or 0) then
+		Sfx.play("cash", nil, 0.8)
+	end
+end
+
+local function onResult(chair, result)
+	local view = views[chair]
+	local order = infos[chair] and infos[chair].order
+	if chair == currentChair() and view then
+		for _, hand in { hands.left, hands.right } do
+			if hand.held then
+				Tools.drop(hand)
+			end
+		end
+		Tools.silence()
+		view:express(if (result.stars or 1) >= 3 then "happy" else "annoyed", 3)
+		Sfx.play("whoosh", view:headPosition(), 0.8, 0.7)
+		CameraRig.reveal(view:headPosition(), 3.2, function()
+			HUD.showResult(result, order)
+			Sfx.play(if (result.stars or 1) >= 3 then "happy" else "grumble", nil, 0.8)
+			Sfx.play("register", nil, 0.8)
+		end)
+		HUD.event("finish")
+	elseif chair == currentChair() then
+		HUD.showResult(result, order)
+	end
+end
+
+net.Shop.OnClientEvent:Connect(function(kind, a, b)
+	if kind == "profile" then
+		onProfile(a)
+	elseif kind == "customer" and type(a) == "number" then
+		setCustomer(a, b)
+	elseif kind == "result" and type(a) == "number" and type(b) == "table" then
+		onResult(a, b)
+	elseif kind == "toast" and type(a) == "string" then
+		HUD.toast(a)
+	elseif kind == "say" and type(a) == "number" then
+		say(a, b)
+	elseif kind == "mood" and type(a) == "number" and type(b) == "table" then
+		moods[a] = b
+		if infos[a] then
+			infos[a].order.thirsty = b.thirsty
+		end
+	end
+end)
+
+net.Op.OnClientEvent:Connect(function(chair, op, userId)
+	if userId == player.UserId then
+		return -- already applied locally
+	end
+	local view = views[chair]
+	if view and type(op) == "table" then
+		view:apply(op)
+	end
+end)
+
+net.Hands.OnClientEvent:Connect(function(userId, buf)
+	if userId ~= player.UserId then
+		Hands.receive(userId, buf, Tools.factory)
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(p)
+	Hands.removeRemote(p.UserId)
+end)
+
+----------------------------------------------------------------------------------------------------
+-- Aim: camera ray -> customer (hover above, touch when using) -> plane at customer depth -> station tools
+local function aimFrame(dt)
+	local camera = workspace.CurrentCamera
+	local chair = currentChair()
+	local view = views[chair]
+	local ray = camera:ViewportPointToRay(Input.aim.X, Input.aim.Y)
+	local origin, dir = ray.Origin, ray.Direction * 30
+
+	local hit = if view then view:raycast(origin, dir) else nil
+	local entry, entryDist = Tools.pick(origin, dir, chair)
+	if hit and entry and entryDist and entryDist < hit.dist then
+		hit = nil
+	end
+	if hit then
+		entry = nil
+	end
+	Tools.hover(if not active.held then entry else nil)
+
+	local using = Input.using
+	local pressed = using and not lastUse
+	lastUse = using
+
+	local def = active.held and Tools.def(active.held.id)
+	local point, normal
+	if hit then
+		local gap = if using then (if def then def.gap else 0.02) else 0.35
+		point, normal = hit.pos + hit.normal * gap, hit.normal
+	elseif entry then
+		point, normal = entry.restCF.Position + Vector3.new(0, 0.35, 0), Vector3.yAxis
+	else
+		local depth = if view then (view:headPosition() - origin):Dot(camera.CFrame.LookVector) else 3.5
+		depth = math.clamp(depth, 1.5, 8)
+		local t = depth / math.max(ray.Direction:Dot(camera.CFrame.LookVector), 0.2)
+		point, normal = origin + ray.Direction * t, Vector3.yAxis
+	end
+	if pressed and entry and not hit then
+		Tools.grab(active, entry)
+	end
+
+	-- hand frame: fingers along the reach, back of the hand along the surface normal (palm on the skin)
+	local shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), active.left)
+	local reach = point - shoulder
+	local n = if normal.Y < -0.4 then (normal + Vector3.yAxis).Unit else normal
+	local fwd = reach - n * reach:Dot(n)
+	if fwd.Magnitude < 1e-3 then
+		fwd = camera.CFrame.LookVector
+	end
+	local rot = CFrame.lookAlong(Vector3.zero, fwd.Unit, n)
+
+	-- aim the working point (tool tip or fingertip), not the wrist
+	local work
+	if active.held and def then
+		work = active.cf:PointToObjectSpace((Hands.toolCFrame(active) * CFrame.new(def.tip)).Position)
+	else
+		work = active.cf:PointToObjectSpace(Hands.attachment(active, if active.pose == "massage_knead" or active.pose == "massage_flat" then "PalmContact" else "IndexTip"))
+	end
+	local wristTarget = point - rot:VectorToWorldSpace(work)
+	-- keep the reach believable from the shoulder
+	local toWrist = wristTarget - shoulder
+	if toWrist.Magnitude > 7 then
+		wristTarget = shoulder + toWrist.Unit * 7
+	end
+	Hands.setTarget(active, CFrame.new(wristTarget) * rot, shoulder)
+
+	local tip = if active.held and def then (Hands.toolCFrame(active) * CFrame.new(def.tip)).Position else Hands.attachment(active, "IndexTip")
+
+	-- close-up zoom: hold over face detail (or RMB)
+	local detail = hit and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
+	CameraRig.setZoom(if hit then hit.pos else point, if Input.zooming then 1 elseif using and detail then 0.45 else 0)
+
+	if view and view.lookAt and (tip - view:headPosition()).Magnitude < 3 then
+		view:lookAt(tip)
+	end
+
+	Tools.use({
+		hand = active,
+		view = view,
+		chair = chair,
+		order = infos[chair] and infos[chair].order,
+		hit = hit,
+		tip = tip,
+		using = using,
+		pressed = pressed,
+		guard = guard,
+		color = colorIndex,
+		dt = dt,
+	})
+	return view, chair
+end
+
+-- Parked hand: stays put (its target was set last time it was active); relaxes or rests on the head.
+local function parkedFrame(view, parked)
+	if not parked.initialized then
+		local shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), parked.left)
+		local eye = CameraRig.eyeCFrame()
+		Hands.setTarget(parked, CFrame.new((eye * CFrame.new(if parked.left then -1.1 else 1.1, -1.2, -2)).Position) * eye.Rotation, shoulder)
+	else
+		parked.shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), parked.left)
+	end
+	parked.jitter = 0
+	local onHead = view ~= nil and (Hands.palmPosition(parked) - view:headPosition()).Magnitude < 1.35
+	parked.pose = if onHead then "massage_flat" else "rest_open"
+	parked.squeeze = 0
+	return onHead
+end
+
+----------------------------------------------------------------------------------------------------
+-- Frame loop
+local sendAcc = 0
+local lastSent = nil
+
+local function encodeHands(chair)
+	local list = {}
+	for _, h in { hands.right, hands.left } do
+		table.insert(list, {
+			cf = h.target,
+			pose = h.pose,
+			tool = if h.held then Tools.indexOf(h.held.id) else 0,
+			left = h.left,
+			using = h == active and Input.using,
+			active = h == active,
+		})
+	end
+	return Hands.encode(chair, CameraRig.viewIndex(), list)
+end
+
+CameraRig.init()
+HUD.init()
+Input.bindButtons(HUD.touchButtons())
+Tools.buildStations()
+Tools.setUnlocked(profile.unlocked)
+
+RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	dt = math.min(dt, 0.1)
+	Input.update(dt)
+	CameraRig.update(dt)
+
+	local parked = if active == hands.right then hands.left else hands.right
+	local view, chair
+	if CameraRig.revealing() then
+		view, chair = views[currentChair()], currentChair()
+	else
+		view, chair = aimFrame(dt)
+	end
+	local steadied = parkedFrame(view, parked)
+	if view then
+		view:setSteadied(steadied)
+	end
+
+	local steady = HUD.settings.steady
+	Hands.step(active, dt, steady)
+	Hands.step(parked, dt, steady)
+	Hands.updateRemotes(dt)
+
+	-- contact: active hand's working points (tool tip or fingers + palm), parked hand only steadies
+	if view then
+		local def = active.held and Tools.def(active.held.id)
+		local points = if def
+			then { (Hands.toolCFrame(active) * CFrame.new(def.tip)).Position }
+			else { Hands.attachment(active, "IndexTip"), Hands.attachment(active, "MiddleTip"), Hands.palmPosition(active) }
+		Tools.contact(active, view, chair, points, steady, true)
+	end
+	Tools.step()
+
+	for _, v in views do
+		v:update(dt)
+	end
+
+	-- speech bubbles follow heads
+	for c, b in bubbles do
+		local v = views[c]
+		if v and os.clock() < (b.untilT or 0) then
+			b.att.WorldPosition = v:headPosition()
+		else
+			b.label.Parent.Enabled = false
+		end
+	end
+
+	local info = infos[currentChair()]
+	local mood = moods[currentChair()]
+	local order = info and info.order
+	local waited = if order and mood then (1 - (mood.patience or 1)) * 1.5 * (order.patience or 100) else 0
+	HUD.update(dt, {
+		view = views[currentChair()],
+		order = order,
+		waited = waited,
+		patience = mood and mood.patience,
+		held = active.held,
+		guard = guard,
+		color = colorIndex,
+		chair = currentChair(),
+	})
+
+	-- 20 Hz hands
+	sendAcc += dt
+	if sendAcc >= 0.05 then
+		sendAcc = 0
+		local buf = encodeHands(currentChair())
+		local s = buffer.tostring(buf)
+		if s ~= lastSent then
+			lastSent = s
+			net.Hands:FireServer(buf)
+		end
+	end
+end)
+
+-- Join: pull the current profile and customers
+task.spawn(function()
+	for attempt = 1, 5 do
+		local ok, data = pcall(net.Request.InvokeServer, net.Request, "sync")
+		if ok and type(data) == "table" then
+			onProfile(data.profile)
+			for chair, info in data.chairs or {} do
+				setCustomer(tonumber(chair) or chair, info)
+			end
+			return
+		end
+		task.wait(attempt)
+	end
+	HUD.toast("Couldn't sync with the salon. Customers will appear when they arrive.")
+end)

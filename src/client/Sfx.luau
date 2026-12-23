@@ -1,0 +1,173 @@
+-- Sfx: Audio API one-shots and loops. Silent no-op for names whose Config.SFX entry is "".
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local Sfx = {}
+
+local master = 0.8
+local folder = Instance.new("Folder")
+folder.Name = "SalonSfx"
+folder.Parent = SoundService
+
+local output = Instance.new("AudioDeviceOutput")
+output.Parent = folder
+
+-- 3D sounds are heard from the camera
+SoundService.DefaultListenerLocation = Enum.ListenerLocation.Camera
+
+local templates = {} -- [name] = AudioPlayer (preloaded, never played)
+local loops = {} -- [name] = {player, emitter?, wire, base}
+
+local function assetFor(name)
+	local sfx = Config.SFX or {}
+	local id = sfx[name]
+	if id == nil or id == "" then
+		return nil
+	end
+	id = tostring(id)
+	if not string.find(id, "://") then
+		id = "rbxassetid://" .. id
+	end
+	return id
+end
+
+local function template(name)
+	local t = templates[name]
+	if t then
+		return t
+	end
+	local asset = assetFor(name)
+	if not asset then
+		return nil
+	end
+	t = Instance.new("AudioPlayer")
+	t.Name = name
+	t.Asset = asset
+	t.Parent = folder
+	templates[name] = t
+	return t
+end
+
+-- Emitters ride on an attachment in Terrain so `at` can be any world point.
+local function makeEmitter(at)
+	local att = Instance.new("Attachment")
+	att.WorldPosition = at
+	att.Parent = workspace.Terrain
+	local em = Instance.new("AudioEmitter")
+	em.DistanceAttenuationMode = Enum.DistanceAttenuationMode.InverseTapered
+	em.DistanceAttenuationBounds = NumberRange.new(6, 60)
+	em.Parent = att
+	return em, att
+end
+
+local function wire(src, dst, parent)
+	local w = Instance.new("Wire")
+	w.SourceInstance = src
+	w.TargetInstance = dst
+	w.Parent = parent
+	return w
+end
+
+function Sfx.play(name: string, at: Vector3?, volume: number?, pitch: number?)
+	local t = template(name)
+	if not t then
+		return
+	end
+	local p = t:Clone()
+	p.Volume = (volume or 1) * master
+	p.PlaybackSpeed = pitch or 1
+	p.Looping = false
+	local holder: Instance = p
+	if at then
+		local em, att = makeEmitter(at)
+		p.Parent = att
+		wire(p, em, att)
+		holder = att
+	else
+		p.Parent = folder
+		wire(p, output, p)
+	end
+	p.Ended:Once(function()
+		holder:Destroy()
+	end)
+	task.delay(12, function()
+		if holder.Parent then
+			holder:Destroy()
+		end
+	end)
+	p:Play()
+end
+
+function Sfx.loop(name: string, on: boolean, at: Vector3?)
+	local l = loops[name]
+	if not on then
+		if l then
+			l.player:Stop()
+		end
+		return
+	end
+	if not l then
+		local t = template(name)
+		if not t then
+			return
+		end
+		local p = t:Clone()
+		p.Looping = true
+		p.Parent = folder
+		l = { player = p, volume = 1 }
+		loops[name] = l
+	end
+	if at then
+		if not l.emitter then
+			local em, att = makeEmitter(at)
+			l.emitter, l.att = em, att
+			if l.wire then
+				l.wire:Destroy()
+			end
+			l.wire = wire(l.player, em, att)
+		end
+		l.att.WorldPosition = at
+	elseif not l.wire then
+		l.wire = wire(l.player, output, l.player)
+	end
+	l.player.Volume = l.volume * master
+	if not l.player.IsPlaying then
+		l.player:Play()
+	end
+end
+
+-- Private extras used by Tools/HUD.
+function Sfx.loopLevel(name: string, volume: number, pitch: number?)
+	local l = loops[name]
+	if l then
+		l.volume = volume
+		l.player.Volume = volume * master
+		if pitch then
+			l.player.PlaybackSpeed = pitch
+		end
+	end
+end
+
+function Sfx.setMaster(v: number)
+	master = math.clamp(v, 0, 1)
+	for _, l in loops do
+		l.player.Volume = l.volume * master
+	end
+end
+
+function Sfx.getMaster()
+	return master
+end
+
+-- Preload everything so the first play is not late.
+task.defer(function()
+	for name in Config.SFX or {} do
+		template(name)
+	end
+	Sfx.loop("ambience", true)
+	Sfx.loopLevel("ambience", 0.35)
+end)
+
+return Sfx
