@@ -77,3 +77,12 @@ other open places. One agent uses Studio at a time.
 - 02:35 Static integration review done (startup crash, finish-drops-strokes and others fixed). For phase 3:
   accidental slaps after turn/Tab; touch drag + USE; reach upper teeth; chair seat does not rotate visibly;
   co-op tool unlocks use only your own purchases.
+- 04:25-07:22 Run paused on the usage limit, then resumed.
+- Round 1 playtest (desktop + iPhone emulator): the whole loop runs (title, tutorial, customers, results cover,
+  catalogue, decor, renovation, shift card). Fixed: toothbrush could not reach the mouth, blackheads hidden under
+  the nose, fist hid fine work (ghost glove), washed-out low tier, cover lost its hair at the memory cap, till
+  showed menu price and summed stars, catalogue off-screen, phone HUD overlaps (rail/BOOK, note on the face,
+  Tools row on the ticket, combs over SPIN, long ticket over TURN, wheel cut off), swatches 6-7 untappable.
+  Open: eyeshadow/moisturiser rarely land, rushed tutorial pays $0, garage tier drab, transient washout during
+  massage, phone catalogue unverified (MCP cannot tap under the top bar), co-op and slap knock-offs untested.
+  Score row 1 in SCORECARD.

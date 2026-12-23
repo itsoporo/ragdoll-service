@@ -24,5 +24,6 @@ about it. Evidence required (file:line, screenshot, or computed number); unplaye
 | Round | Fun | Rep | Intu | Uniq | UI | Mob | ASMR | Shop | Stab | Note |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 0 (code only) | 4 | 3 | 3 | 5 | 4 | 3 | | 4 | | Loop too close to other barber games (add fight-back); tutorial earns 1 star; phone touch never uses tools |
+| 1 (first play) | 6 | 4 | 5 | 6 | 6 | 5 | 6 | 6 | 6 | Played desktop + phone emulator. Squeeze, vacuum, mask, lipstick all show and score; covers have hair; shop/decor/renovation/shift card work. Eyeshadow/moisturiser hard to land (head bobs), tutorial rush pays $0, garage tier drab, co-op and slap knock-offs untested. Shots: design/png/play |
 
 Reviews go in `design/reviews/<lens>-r<round>.md`.

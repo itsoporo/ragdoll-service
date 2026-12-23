@@ -238,9 +238,6 @@ local function endShift()
 		}
 		remotes.Shop:FireClient(p, "profile", prof)
 		remotes.Shop:FireClient(p, "summary", summary)
-		-- shortcut: plain toast until the redesigned UI renders "summary"; drop this then.
-		remotes.Shop:FireClient(p, "toast", string.format("Shift %d done: $%d, %.1f stars%s. Next shift in %ds.",
-			shift.n, tl.cash, summary.stars, if hit then string.format(", target hit +$%d", bonus) else ", target missed", SHIFT_BREAK))
 	end
 end
 
@@ -277,7 +274,7 @@ local function spawnCustomer(i: number)
 	end
 	local order = Orders.generate(rng, union(), first)
 	Reactions.decorate(order)
-	local seed = rng:NextInteger(1, 2 ^ 30)
+	local seed = if order.tutorial then 328 else rng:NextInteger(1, 2 ^ 30) -- 328: a plain, friendly Tilly every time
 	local c = {
 		order = order, seed = seed, state = State.new(head, order, seed),
 		drained = 0, arriveAt = now() + WALK_TIME, thirsty = false, said = {},
