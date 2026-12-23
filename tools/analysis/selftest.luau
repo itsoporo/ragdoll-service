@@ -436,6 +436,119 @@ if MeshData and State and Orders and SOURCES["shared/meshes/HeadData"] then
 	end)
 end
 
+-- server/Save against a fake data store that can go down, on a virtual clock (threads sleep in task.wait).
+do
+	local clock, sleepers = 0, {}
+	local function step(co, ...)
+		local ok, secs = coroutine.resume(co, ...)
+		assert(ok, secs)
+		if coroutine.status(co) ~= "dead" then
+			table.insert(sleepers, { co = co, at = clock + math.max(secs or 0, 0.03) })
+		end
+	end
+	local function spawn(f, ...)
+		step(coroutine.create(f), ...)
+	end
+	local function run(seconds)
+		local stop = clock + seconds
+		while true do
+			table.sort(sleepers, function(a, b)
+				return a.at < b.at
+			end)
+			local s = sleepers[1]
+			if not s or s.at > stop then
+				break
+			end
+			table.remove(sleepers, 1)
+			clock = s.at
+			step(s.co)
+		end
+		clock = stop
+	end
+	local cloud, down, opens = {}, false, 0
+	local function newServer()
+		local guid = 0
+		local services = {
+			DataStoreService = {
+				GetDataStore = function()
+					opens += 1
+					assert(not down, "outage")
+					return {
+						UpdateAsync = function(_, key, transform)
+							coroutine.yield(0.2)
+							assert(not down, "outage")
+							local new = transform(if cloud[key] then table.clone(cloud[key]) else nil)
+							cloud[key] = if new then table.clone(new) else cloud[key]
+							return new
+						end,
+					}
+				end,
+			},
+			HttpService = {
+				GenerateGUID = function()
+					guid += 1
+					return tostring(clock) .. "-" .. guid .. "-" .. math.random()
+				end,
+			},
+			ReplicatedStorage = { Shared = { SaveLock = loaded["shared/SaveLock"], Orders = Orders } },
+			RunService = { IsStudio = function() return false end },
+		}
+		local fn = assert(loadstring(SAVE_SOURCE, "=server/Save"))
+		setfenv(fn, setmetatable({
+			game = { PlaceId = 1, GetService = function(_, name) return services[name] end },
+			require = function(m) return m end,
+			task = { wait = function(s) coroutine.yield(s) end, spawn = spawn },
+			os = { clock = function() return clock end, time = function() return math.floor(clock) end },
+			warn = function() end,
+		}, { __index = _G }))
+		return fn()
+	end
+	local function join(server, says)
+		local p = { UserId = 7, Parent = true, Kick = function() end }
+		local got = {}
+		spawn(function()
+			got.profile, got.persistent = server.load(p, function(text)
+				table.insert(says or {}, text)
+			end)
+		end)
+		return p, got
+	end
+
+	check("server/Save: an outage on exit loses nothing while the server lives", function()
+		local A = newServer()
+		local p, got = join(A)
+		run(1)
+		assert(got.profile and got.persistent, "first load")
+		got.profile.cash = 500
+		down = true
+		p.Parent = nil
+		spawn(A.save, p, got.profile, true)
+		run(600)
+		local says = {}
+		local _, again = join(A, says) -- back on the same server, still down: waits, never an empty salon
+		run(60)
+		assert(not again.profile and #says > 0, "must wait for the pending save")
+		down = false
+		run(30)
+		assert(again.profile and again.profile.cash == 500, "progress came through")
+		assert(cloud.u_7.cash == 500, "written")
+	end)
+	check("server/Save: a server that starts during an outage waits for the store", function()
+		cloud, down, opens = { u_7 = { cash = 90 } }, true, 0
+		local B = newServer()
+		local p, got = join(B)
+		run(60)
+		assert(not got.profile and opens > 1, "no memory-only session on a live server")
+		down = false
+		run(30)
+		assert(got.profile and got.persistent and got.profile.cash == 90, "loaded once it is back")
+		got.profile.cash = 120
+		spawn(B.save, p, got.profile, true)
+		run(5)
+		assert(cloud.u_7.cash == 120 and cloud.u_7.lock == nil, "saved and released")
+	end)
+end
+
 -- Economy pacing with everything that pays: orders, shift bonus, goals, streaks, book pages, friend tips. Player model from
 -- design/reviews/repeatable-r0.md ("average": cut 60 s, skin step 22 s, accuracy 76 +- 10, 13 s between customers), greedy
 -- buying, one evening of play per day. Goals once paid $340 around one good visit and bought four unlocks in minutes.

@@ -13,12 +13,14 @@ local STORE_NAME = "FloppySalon_v1"
 local RETRIES = 4
 local LOAD_WAIT = 5 -- seconds between load attempts while the last server still holds the profile, or data stores are down
 
+local PERSISTENT = game.PlaceId ~= 0 -- an unpublished place has no data stores at all
 local store
-if game.PlaceId ~= 0 then
-	local ok, result = pcall(DataStoreService.GetDataStore, DataStoreService, STORE_NAME)
-	store = if ok then result else nil
+-- Opens the store, again on every use until it works: a server that starts during an outage must not settle for memory.
+local function getStore()
+	store = store or DataStoreService:GetDataStore(STORE_NAME)
+	return store
 end
-local memory = {} -- userId -> profile copy (fallback, survives rejoining the same server)
+local memory = {} -- userId -> profile copy (unpublished places only: survives rejoining the same server)
 -- [Player] (not userId: a rejoin's new Player is another session) -> lock id, set only when the load succeeded (never
 -- overwrite data we failed to read) and cleared by the last save
 local canSave = {}
@@ -91,11 +93,15 @@ end
 function Save.load(player: Player, tell: (string) -> ())
 	local uid = player.UserId
 	local t0 = os.clock()
-	while (saving[uid] or 0) > 0 and os.clock() - t0 < 30 do
+	while (saving[uid] or 0) > 0 and player.Parent do -- however long: that save holds the newest progress and the lock
+		if os.clock() - t0 > LOAD_WAIT then
+			t0 = os.clock()
+			tell("Your last visit is still being saved. One moment...")
+		end
 		task.wait(0.2)
 	end
 	local id = HttpService:GenerateGUID(false)
-	if not store then
+	if not PERSISTENT then
 		canSave[player] = id
 		return sanitize(memory[uid]), false
 	end
@@ -103,7 +109,7 @@ function Save.load(player: Player, tell: (string) -> ())
 		local held = false
 		loading += 1
 		local ok, data = retry(function()
-			return store:UpdateAsync("u_" .. uid, function(old)
+			return getStore():UpdateAsync("u_" .. uid, function(old)
 				local mine = Lock.claim(old, id, os.time())
 				held = mine == nil
 				return mine, { uid }
@@ -130,7 +136,8 @@ function Save.load(player: Player, tell: (string) -> ())
 	return nil
 end
 
--- release = true on the last save of a session (leaving, shutdown): the next server may load right away.
+-- release = true on the last save of a session (leaving, shutdown): the next server may load right away. Nobody will save
+-- this profile again, so it keeps trying for as long as the server lives (after a shutdown starts: Save.close's seconds).
 function Save.save(player: Player, profile, release: boolean?)
 	local uid, id = player.UserId, canSave[player]
 	if not id or not profile then
@@ -139,10 +146,10 @@ function Save.save(player: Player, profile, release: boolean?)
 	if release then
 		canSave[player] = nil -- saves still queued for this session have nothing left to do
 	end
-	memory[uid] = table.clone(profile)
-	memory[uid].unlocked = table.clone(profile.unlocked)
-	memory[uid].decor = table.clone(profile.decor or {})
-	if not store then
+	if not PERSISTENT then
+		memory[uid] = table.clone(profile)
+		memory[uid].unlocked = table.clone(profile.unlocked)
+		memory[uid].decor = table.clone(profile.decor or {})
 		return true
 	end
 	saving[uid] = (saving[uid] or 0) + 1
@@ -151,16 +158,22 @@ function Save.save(player: Player, profile, release: boolean?)
 	end
 	writing[uid] = true
 	local refused = false
-	local ok, err = retry(function()
+	local function write()
 		if not release and canSave[player] ~= id then
 			return -- the last save is waiting behind us and writes the same profile
 		end
-		return store:UpdateAsync("u_" .. uid, function(old)
+		return getStore():UpdateAsync("u_" .. uid, function(old)
 			local data = Lock.write(old, profile, id, os.time(), release)
 			refused = data == nil
 			return data, { uid }
 		end)
-	end)
+	end
+	local ok, err = retry(write)
+	while release and not ok do
+		warn("[Save] last save failed for", uid, err, "- still trying")
+		task.wait(LOAD_WAIT)
+		ok, err = retry(write)
+	end
 	writing[uid] = nil
 	saving[uid] -= 1
 	if saving[uid] <= 0 then

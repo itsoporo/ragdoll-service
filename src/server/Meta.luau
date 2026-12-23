@@ -90,9 +90,12 @@ end
 local LB_FLUSH = 60
 local LB_CACHE = 60
 local allTime, weekName
-if game.PlaceId ~= 0 then
-	local ok, store = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, "FloppySalon_Stars")
-	allTime = if ok then store else nil
+local function openStars() -- tried again before each use: data stores may be down when the server starts
+	if not allTime and game.PlaceId ~= 0 then
+		local ok, store = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, "FloppySalon_Stars")
+		allTime = if ok then store else nil
+	end
+	return allTime
 end
 local pending = {} -- [userId] = {total = lifetime stars, week = stars to add this week}
 local boardCache = {} -- [key] = {t, list}
@@ -107,17 +110,24 @@ local function weekStore()
 end
 
 local function flush(uid: number?)
-	if not allTime then
+	if game.PlaceId == 0 then
 		table.clear(pending)
 		return
+	elseif not openStars() then
+		return -- kept for the next round
 	end
 	local week = weekStore()
-	for id, e in pending do
-		if not uid or id == uid then
+	for id, e in table.clone(pending) do -- a copy: the writes yield, and new stars keep arriving
+		if (not uid or id == uid) and pending[id] == e then
 			pending[id] = nil
-			pcall(allTime.SetAsync, allTime, tostring(id), math.floor(e.total))
-			if week and e.week > 0 then
-				pcall(week.IncrementAsync, week, tostring(id), math.floor(e.week))
+			local okTotal = pcall(allTime.SetAsync, allTime, tostring(id), math.floor(e.total))
+			local okWeek = e.week <= 0 or (week ~= nil and pcall(week.IncrementAsync, week, tostring(id), math.floor(e.week)))
+			if not (okTotal and okWeek) then -- back in line, on top of anything earned meanwhile; stars already counted stay out
+				local now = pending[id]
+				pending[id] = {
+					total = math.max(e.total, if now then now.total else 0),
+					week = (if okWeek then 0 else e.week) + (if now then now.week else 0),
+				}
 			end
 		end
 	end
@@ -181,7 +191,7 @@ local function friendSet(player: Player)
 end
 
 local function board(player: Player, kind: string)
-	if not allTime then
+	if not openStars() then
 		return nil, "offline"
 	end
 	local key = if kind == "friends" then "f" .. player.UserId else kind

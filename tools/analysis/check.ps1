@@ -92,7 +92,7 @@ $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine("local SOURCES = {")
 Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
     $src = [IO.File]::ReadAllText($_.FullName)
-    # Modules touching the DataModel (Net etc.) need Studio; meshes/ chunks are pure data.
+    # Modules touching the DataModel (Net etc.) need Studio; meshes/ chunks are pure data. (server/Save gets fakes in selftest.luau.)
     if ($src -match "\bgame\b\s*[:.]|Instance\.new|\bworkspace\b" -and $_.FullName -notmatch "\\meshes\\") { return }
     $rel = $_.FullName.Substring($root.Length + 5) -replace "\\", "/" -replace "\.luau$", ""
     $eq = ""
@@ -100,6 +100,7 @@ Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
     [void]$sb.AppendLine("[`"$rel`"] = [$eq[$src]$eq],")
 }
 [void]$sb.AppendLine("}")
+[void]$sb.AppendLine("local SAVE_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/server/Save.luau") + "]==]")
 [void]$sb.Append([IO.File]::ReadAllText("$here/selftest.luau"))
 $runner = Join-Path $gen "selftest.gen.luau"
 [IO.File]::WriteAllText($runner, $sb.ToString())
