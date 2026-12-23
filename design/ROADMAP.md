@@ -93,3 +93,10 @@ other open places. One agent uses Studio at a time.
   fixed a late joiner missing a chair). Open: council item E (two-service finale kept in the Book), real phone + real fingers,
   sound (needs uploads), next-day booking in play, two-thumb layout and phone catalogue not looked at, mouth-corner slivers,
   early goals pay a lot ($340 after one perfect Gertrude visit: check pacing).
+- Round 3 (played; row 3 in SCORECARD, contract notes at the end of ARCHITECTURE): Gertrude's two-service finale with a before/after
+  cover wall in the Book; goals pay by shop tier and later unlocks cost more (pacing sim in selftest); eyeshadow in the swatch's
+  colour with glasses off; pimples and massage reach 100 and pay off (lens splat, jelly, handprints); clean lips, moustaches and
+  masks; clay hair without lone thorns; two-row tool tray; no gloves on the title and cover. Code review fixes: Tilly always
+  finishable, op sequence for late joiners (3 clients, identical state), profile session lock, server-side work caps, co-op bell rule.
+  Open: real phone + real fingers, sound (needs uploads), live DataStore session lock, a flopped finale in play, co-op saving of the
+  finale cover, tiny white slivers at closed lid corners.

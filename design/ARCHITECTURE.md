@@ -245,7 +245,7 @@ to the body (a turn is not a swing) and, on a frame that hits the head, the spee
 `Hands.remoteList()`. Input: touch finger on the scene aims + uses (56 px offset once it moves; holding HUD USE
 switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H),
 `ToolWheel` (R). `CameraRig.setZoom(point, amount, face?)` debounces and latches its focus. New client modules:
-`Reticle` (depth ring), `ToolWheel` (tool wheel + touch Tools/Hold head buttons), `Antics` (clap, high-five, boop,
+`Reticle` (depth ring), `ToolWheel` (tool tray + touch Tools/Hold head buttons), `Antics` (clap, high-five, boop,
 ear tug, bench clutter). The first slap per session is sent as a bump (init.client `send`).
 
 ## Reactions: customers fight back
@@ -300,3 +300,21 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Join**: the sync snapshot never overwrites a chair that already had a live `customer` message (`heardLive`).
 - **Co-op tests**: `StudioTestService:ExecuteMultiplayerTestAsync(n, "x")` works from MCP execute_luau (Edit). Do not call `GetTestArgs`
   on the server: it hung the test server. Flag the test with an attribute instead.
+
+## Round 3 additions (2026-12-23, played unless noted)
+- **Op sequence**: Shift numbers every relayed op (`Op` 4th argument) and a chair snapshot carries `seq`; a joining client replays only newer ops.
+- **Save**: `Shared.SaveLock` (pure, selfTest) is the UpdateAsync transform: one session owns a profile, a late save from a session
+  that lost it is refused. Not tried against live DataStores.
+- **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Raise them with any faster tool.
+- **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with a quarter of the work may finish. Alone: always.
+- **Tilly**: `order.minLen` / `state.minLen`: the first customer's hair cannot be cut below the target.
+- **Pay**: goals pay `MetaConfig.GOAL_PAY` by shop tier; an unpaid visit earns no goals, stamps or bonus (`MetaConfig.visitStats`).
+- **Finale**: a regular's `finale` in MetaConfig turns the last beat into `finaleOrder` (two services). 3+ stars keeps `rec.cover` (hair
+  digits before/after, style, makeup; `cleanCover` drops junk), under 3 it is run again. MetaUI re-photographs covers from those numbers.
+  `reg.seed` fixes a look; seeds must stay distinct (selfTest).
+- **Skin**: lips have their own mask, `cellR` caps the brush per cell, pimples only where `pimpleSpot` allows, `view:handprint(at)` after a slap.
+- **Hair**: normals are relaxed over neighbours; `rim[cell]` lays down cells hemmed in by the hairline (no lone thorns).
+- **Photos**: wrap a `Cover.snapshot` in `view:posing(true/false)` or the cut guide's red tint ends up in the picture.
+- **Hands**: `Hands.show(h, on)` parks glove and held tool in ReplicatedStorage; the `modal` handler calls it.
+- **HUD**: `ToolWheel` is now a two-row tray on a dimmed backdrop (name kept). `tightRail()` (squarer than 16:9) uses small chair chips.
+  A toast with the same text replaces itself.
