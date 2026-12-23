@@ -316,8 +316,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Raise them with any faster tool.
 - **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with a quarter of the work may finish. Alone: always. The hint over the bell and one toast say so in co-op. An overdue tutorial customer (`TUTORIAL_MAX`): anyone.
 - **Ways out**: `Request ("skipTutorial")` (SKIP on the note; sets `profile.noTutorial`), `Request ("stuck", chair)` (client could not build the
-  customer after 4 tries; sent off without pay once every present player says so). When everyone present has failed `UNABLE_MAX` 2 in a row,
-  nobody new is seated and the client says to free memory and rejoin; any applied op resets the count.
+  customer after 4 tries; sent off without pay once every present player says so). Only such a send-off counts as a failure, for everyone present. When
+  everyone present has `UNABLE_MAX` 2 in a row, nobody new is seated and the server tells every client each 6 s to free memory and rejoin; any applied op resets the count.
 - **Low memory** (init.client `buildView`): the first failed build turns on `solo` for the session: only the chair in view is built, the others
   are shelved (state kept in `infos[i].state`, partner ops queue up). A failure in solo turns on `spare`: no jelly, and `Lumps` (plain parts, no
   editable budget) stands in for a skin image or hair that would not allocate. Without `spare`, a missing image or hair fails the build.

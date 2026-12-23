@@ -30,8 +30,10 @@ local profiles = {} -- [Player] = profile
 local present = {} -- [Player] = true once loaded and connected
 local chairs = {} -- [chairIndex] = customer record
 local nextAt = {}
-local unable = {} -- [Player] = customers in a row their device could not build
+local unable = {} -- [Player] = customers in a row that were sent off because no device here could build them
 local UNABLE_MAX = 2 -- this many, for everyone here: stop seating people nobody can see
+local NO_MEMORY = "This device is out of memory for customers. Close other apps, then rejoin."
+local memoryAt = 0 -- when to say so again: an empty salon with no reason given looks broken
 local buckets = {}
 local lastChair = {} -- [Player] = chair they last worked at
 local opSeq = 0 -- counts every relayed op; a snapshot says which ones it already holds
@@ -375,6 +377,10 @@ local function tick(dt: number)
 	end
 	local active = math.clamp(count, 1, #Config.CHAIRS) -- one chair per player, up to 3
 	local t = now()
+	if not canSeat and t >= memoryAt then
+		memoryAt = t + 6
+		remotes.Shop:FireAllClients("toast", NO_MEMORY)
+	end
 	if canSeat and not shift.open and t >= shift.nextAt and not next(chairs) then
 		startShift(active)
 	end
@@ -603,10 +609,7 @@ local function stuck(player: Player, chair)
 	if not c or c.done then
 		return false
 	end
-	if not c.stuck[player] then
-		c.stuck[player] = true
-		unable[player] = (unable[player] or 0) + 1
-	end
+	c.stuck[player] = true
 	for p in present do
 		if not c.stuck[p] then
 			return false
@@ -614,8 +617,11 @@ local function stuck(player: Player, chair)
 	end
 	c.done = true
 	leave(chair, c, 0)
+	for p in present do -- counted only now: beside a partner who serves, a failure says nothing about playing alone later
+		unable[p] = (unable[p] or 0) + 1
+	end
 	if unable[player] >= UNABLE_MAX then
-		return true, "This device is out of memory for customers. Close other apps, then rejoin."
+		return true, NO_MEMORY
 	end
 	return true, c.order.name .. " couldn't make it in. Sending the next customer."
 end

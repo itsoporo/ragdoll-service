@@ -783,6 +783,45 @@ do
 		run(65)
 		assert(boards.FloppySalon_Stars["7"] == 64 and new["7"] == 7, "a normal flush still counts, once")
 	end)
+	local function seated(p, chair) -- the customer this client sees there: {order, seed, state} or nil
+		for i = #p.got, 1, -1 do
+			if p.got[i][1] == "customer" and p.got[i][2] == chair then
+				return p.got[i][3]
+			end
+		end
+		return nil
+	end
+	check("server/Shift: a phone's failures beside a partner who serves do not empty the salon", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local phone, phone2, partner = room.join(1), room.join(2), room.join(3)
+		run(10)
+		for chair = 1, 3 do
+			assert(seated(partner, chair), "customers for three")
+			for _, p in { phone, phone2 } do
+				assert(room.request(p, "stuck", chair) == false, "the partner still sees them")
+				run(0.5)
+			end
+			room.op(partner, chair, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+			assert(room.request(partner, "finish", chair), "the partner serves them")
+		end
+		room.quit(partner)
+		run(15)
+		assert(seated(phone, 1) and seated(phone, 2), "the phones get customers of their own to try")
+		for chair = 1, 2 do
+			assert(room.request(phone, "stuck", chair) == false, "the other phone may still manage")
+			assert(room.request(phone2, "stuck", chair) == true, "sent off")
+		end
+		run(30)
+		assert(not seated(phone, 1) and not seated(phone, 2), "two failures in a row for everyone: nobody new")
+		for _, p in { phone, phone2 } do
+			assert(count(p, "toast", "out of memory") >= 4, "and every phone keeps being told why")
+		end
+		room.join(4)
+		run(10)
+		assert(seated(phone, 1), "somebody who can work: open again")
+	end)
 end
 
 -- Economy pacing with everything that pays: orders, shift bonus, goals, streaks, book pages, friend tips. Player model from
