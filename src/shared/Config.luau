@@ -304,4 +304,20 @@ function Config.supplies(profile)
 	return out
 end
 
+-- Stamps on the stylist card, and the Roblox badge behind each. Earned when the card's number `stat` (Stylist.stats) reaches `n`.
+-- badge = its Roblox badge id; "" = not created yet: the stamp works, nothing is awarded, and whoever already has the stamp gets
+-- the badge on their first visit after the id is filled in. Icons and texts to create them with: design/launch/badges.md.
+Config.BADGES = {
+	{ id = "first_snip", name = "First Snip", how = "Serve your first customer.", stat = "served", n = 1, badge = "" },
+	{ id = "five_alive", name = "Five Alive", how = "Get a five-star review.", stat = "fives", n = 1, badge = "" },
+	{ id = "week_one", name = "Week One", how = "Close the shop on 7 days.", stat = "days", n = 7, badge = "" },
+	{ id = "hand_slipped", name = "My Hand Slipped", how = "Slap 25 times. By accident, of course.", stat = "slaps", n = 25, badge = "" },
+	{ id = "pop_star", name = "Pop Star", how = "Pop 100 pimples.", stat = "pops", n = 100, badge = "" },
+	{ id = "hundred_heads", name = "A Hundred Heads", how = "Serve 100 customers.", stat = "served", n = 100, badge = "" },
+	{ id = "best_buds", name = "Best Buds", how = "Become best friends with a regular.", stat = "friends", n = 1, badge = "" },
+	{ id = "till_tycoon", name = "Till Tycoon", how = "Earn $10,000 in total.", stat = "earned", n = 10000, badge = "" },
+	{ id = "grand_opening", name = "Grand Opening", how = "Turn The Dump into the Floppy Grand Spa.", stat = "tier", n = 4, badge = "" },
+	{ id = "chain_reaction", name = "Chain Reaction", how = "Open your first franchise.", stat = "franchise", n = 1, badge = "" },
+}
+
 return Config

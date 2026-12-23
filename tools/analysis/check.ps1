@@ -100,7 +100,7 @@ Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
     [void]$sb.AppendLine("[`"$rel`"] = [$eq[$src]$eq],")
 }
 [void]$sb.AppendLine("}")
-foreach ($m in "Save", "Meta", "Shift", "World", "Kit", "ShopTiers", "Decor", "Seat") {
+foreach ($m in "Save", "Meta", "Cards", "Shift", "World", "Kit", "ShopTiers", "Decor", "Seat") {
     [void]$sb.AppendLine("local $($m.ToUpper())_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/server/$m.luau") + "]==]")
 }
 [void]$sb.AppendLine("local SCENERY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Scenery.luau") + "]==]")

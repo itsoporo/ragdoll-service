@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Lock = require(ReplicatedStorage.Shared.SaveLock)
 local Orders = require(ReplicatedStorage.Shared.Orders)
+local Stylist = require(ReplicatedStorage.Shared.Stylist)
 
 local Save = {}
 
@@ -75,6 +76,7 @@ local function sanitize(data)
 		end
 	end
 	p.chair, p.cape = Config.gearOf("chair", data.chair).id, Config.gearOf("cape", data.cape).id
+	p.life = Stylist.clean(data.life, p) -- last: a save from before the card gets its numbers from the rest
 	return p
 end
 
