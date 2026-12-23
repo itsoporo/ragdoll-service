@@ -925,7 +925,7 @@ local function lensSplat()
 	local gui = Instance.new("ScreenGui")
 	gui.Name, gui.IgnoreGuiInset, gui.DisplayOrder = "LensSplat", true, 5
 	local r = Random.new()
-	local cx, cy = r:NextNumber(0.3, 0.7), r:NextNumber(0.25, 0.45)
+	local cx, cy = if r:NextNumber() < 0.5 then 0.2 else 0.8, r:NextNumber(0.3, 0.5) -- beside the head: the face shows the payoff
 	for i = 1, 7 do
 		local size = if i == 1 then 0.13 else r:NextNumber(0.02, 0.06)
 		local a, d = r:NextNumber(0, 2 * math.pi), if i == 1 then 0 else r:NextNumber(0.08, 0.16)
@@ -2039,14 +2039,14 @@ function Tools.use(ctx)
 				hooks.send(chair, { t = "pop", i = i, q = q })
 				play("pop", pos, 1, (0.8 + q * 0.4) * combo("pop"))
 				play("squeeze", pos, 0.35, 0.6)
-				emit("sparkle", pos, if perfect then 18 else 6)
+				emit("sparkle", pos, 5)
 				bits(pos, C(255, 245, 170), if perfect then 4 else 2, 0.05, n * 3)
-				Tools.popText(pos + n * 0.4, if perfect then "PERFECT POP!" else "pop.", C(255, 250, 180))
+				Tools.popText(pos + n * 0.4 + Vector3.new(0, 1, 0), if perfect then "PERFECT POP!" else "pop.", C(255, 250, 180))
 				CameraRig.shake(if perfect then 0.45 else 0.2)
 				if perfect then
 					CameraRig.punch(9)
 					lensSplat()
-					emit("stars", pos, 14)
+					emit("stars", view:headPosition() + Vector3.new(0, 1.3, 0), 10) -- over the head: glare on the face hid the pop
 					task.delay(0.18, Sfx.play, "ding", pos, 0.5, combo("zone"))
 				end
 				hooks.event("pop")
