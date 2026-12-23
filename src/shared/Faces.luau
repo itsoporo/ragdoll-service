@@ -3,6 +3,7 @@
 --     face/nose/eyes/ears/mouth/brows (Variety's morph ranges), shape (Faces.warp), marks, freckles and lipTone (paint).
 --     Picked from the name and the skin, hair and eye colours, which regulars and helmet grudges keep, so a returning
 --     customer has the same face on every client. Own generator: the same person here, in the sheet and in the tests.
+--   Faces.hair(looks, look, name) -> the starting hairstyle: the seed's, but women do not go bald. The server grows it too.
 --   Faces.warp(traits) -> function(p, tag) -> p on the BASE head, run before Variety's own map.
 --   Faces.near / Faces.tint -> the painted marks, in base-head space.
 -- Nothing here knows a vertex index: features are found by position (and tag for the loose shells), so HeadData can be rebuilt.
@@ -119,7 +120,8 @@ local function pick(n, list, woman: boolean)
 	return list[1]
 end
 
-function Faces.traits(looks, look, name: string?)
+-- Their generator, key and sex.
+local function person(looks, look, name: string?)
 	local key, woman = name or "", nil
 	for word in string.gmatch(key, "%a+") do
 		if woman == nil then
@@ -137,6 +139,18 @@ function Faces.traits(looks, look, name: string?)
 	if woman == nil then
 		woman = looks.beard == nil and coin
 	end
+	return n, key, woman
+end
+
+local INSTEAD = { crown = "long", horseshoe = "bowl" } -- both sit under a hat, like the styles they replace
+
+function Faces.hair(looks, look, name: string?): string
+	local _, _, woman = person(looks, look, name)
+	return woman and INSTEAD[looks.hair] or looks.hair
+end
+
+function Faces.traits(looks, look, name: string?)
+	local n, key, woman = person(looks, look, name)
 	-- grey or white hair is an old face; nobody else gets past sixty
 	local age, hair = n(0, 1) * 0.62, look and look.hair
 	if string.find(key, "Granny", 1, true) then
@@ -154,6 +168,7 @@ function Faces.traits(looks, look, name: string?)
 	local t = table.clone(looks)
 	t.woman, t.age = woman, age
 	t.beard = if woman then nil else looks.beard
+	t.hair = woman and INSTEAD[looks.hair] or looks.hair
 	t.face = {
 		jaw = jaw * 0.6, forehead = of(h, "temple", 0.02) * 0.6, cheek = max(0, of(h, "puff", 0.02) * (1 - 0.5 * old)),
 		chinDrop = max(0, of(h, "chinDrop", 0.02)), chinJut = of(h, "jut", 0.02),
@@ -473,6 +488,10 @@ function Faces.selfTest()
 	assert(oldest > 0.9, "old faces turn up")
 	assert(looks.beard == "full" and looks.shape == nil, "Looks' own table is left alone")
 	assert(Faces.traits(looks, look(1), "Boris Pinecone").beard == "full" and Faces.traits(looks, look(1), "Agnes Pinecone").beard == nil, "beards")
+	for _, bald in { "crown", "horseshoe" } do
+		assert(Faces.hair({ hair = bald }, look(1), "Boris Pinecone") == bald and INSTEAD[Faces.hair({ hair = bald }, look(1), "Agnes Pinecone")] == nil, "women keep their hair")
+		assert(Faces.traits({ hair = bald, nose = {} }, look(1), "Agnes").hair == Faces.hair({ hair = bald }, look(1), "Agnes"), "drawn as grown")
+	end
 	assert(Faces.traits(looks, look(1), "Granny Gertrude").age == 1, "Gertrude is ninety-one")
 	return true
 end

@@ -91,7 +91,7 @@ or `nil`. `part` is Anchored, CanCollide false, not parented. `part.CFrame` plac
 ## CustomerState (pure, identical on server and client)
 `State.new(head, order, seed)` -> state. `head` = decoded HeadData.
 - `state.scalp = {vertexIndex}`; `state.hair = {0..1}` per scalp cell (1 = long, 0 = bald).
-  `state.hair0` = starting lengths (in the snapshot): `Looks.startHair(head, scalp, seed)`, 1 or 0 for bald-patch
+  `state.hair0` = starting lengths (in the snapshot): `Looks.startHair(head, scalp, Faces.hair(...))`, 1 or 0 for bald-patch
   styles. Cells with `hair0 == 0` are excluded from haircut scoring; unordered-cut damage is `hair0 - hair`.
 - `state.face = {vertexIndex}` (paintable skin); `state.wash/mask/cream = {[faceCell]=true}`.
 - `state.pimples = { {v, popped} }`, `state.blackheads = { {v, out} }`, `state.teeth = { [n]=stain 0..1 }`,

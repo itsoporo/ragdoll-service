@@ -464,17 +464,66 @@ if MeshData and State and Orders and SOURCES["shared/meshes/HeadData"] then
 	end)
 end
 
+-- The slit brows on a morphed head: whole they cover the forehead, cut to the skin they are gone, whatever the face's brow is like.
+local function checkBrows(Brows, d, who)
+	local BrowCut = loaded["shared/BrowCut"]
+	local COLS, ROWS = BrowCut.COLS, BrowCut.ROWS
+	local forehead = {}
+	for _, t in d.tris do
+		local a, tag = d.positions[t[1]], d.tags[t[1]]
+		if a.Z < 0 and a.Y > 3 and (tag == "face" or tag == "scalp" or tag == "nose") then
+			table.insert(forehead, { a, d.positions[t[2]], d.positions[t[3]] })
+		end
+	end
+	local function buried(p): boolean? -- behind the skin, seen from the front
+		for _, t in forehead do
+			local a, b, c = t[1], t[2], t[3]
+			local det = (b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y)
+			if det ~= 0 then
+				local v = ((p.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (p.Y - a.Y)) / det
+				local w = ((b.X - a.X) * (p.Y - a.Y) - (p.X - a.X) * (b.Y - a.Y)) / det
+				if v >= 0 and w >= 0 and v + w <= 1 then
+					return p.Z > a.Z + (b.Z - a.Z) * v + (c.Z - a.Z) * w
+				end
+			end
+		end
+		return nil
+	end
+	local shapes, b = Brows.measure(d), d.looks.brows
+	for side = 1, 2 do
+		local shape = shapes[side]
+		local s = if side == 1 then 1 else -1
+		assert(#shape.stations > 4 and (shape.outer.X - shape.inner.X) * s > 0.25 * b.len, who .. ": brow length")
+		for _, value in { 0, 1, 2 } do
+			local brow = setmetatable({ shapes = shapes, brow = table.create(BrowCut.SIDE * 2, value), color = C3.new(0.2, 0.1, 0) }, Brows)
+			local pos, nrm = brow:_shape(side)
+			for col = 1, COLS do
+				for row = 0, ROWS + 1 do
+					local v = col * (ROWS + 2) + row + 1
+					assert(nrm[v].Magnitude > 0.99 and nrm[v].Magnitude < 1.01, who .. ": brow normal") -- NaN fails
+					local under = buried(pos[v])
+					local want = value == 0 or row == 0 or row == ROWS + 1
+					assert(under == nil or under == want, `{who}: brow cell {col},{row} holding {value} is {if want then "over" else "under"} the skin`)
+				end
+			end
+		end
+	end
+end
+
 -- Faces on the real head, through the real client/Variety.
 local Faces = loaded["shared/Faces"]
 if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 	check("real head: 24 faces", function()
-		local fn = assert(loadstring(VARIETY_SOURCE, "=client/Variety"))
-		setfenv(fn, setmetatable({
-			game = { GetService = function() return { WaitForChild = function() return find("shared") end } end },
-			script = { Parent = { WaitForChild = function() return "Quality" end } },
-			require = function(m) return if m == "Quality" then { yieldSlice = function() end } else requireShim(m) end,
-		}, { __index = makeEnv(root) }))
-		local Variety = fn()
+		local function client(source, name)
+			local fn = assert(loadstring(source, name))
+			setfenv(fn, setmetatable({
+				game = { GetService = function() return { WaitForChild = function() return find("shared") end } end },
+				script = { Parent = { WaitForChild = function() return "Quality" end } },
+				require = function(m) return if m == "Quality" then { yieldSlice = function() end } else requireShim(m) end,
+			}, { __index = makeEnv(root) }))
+			return fn()
+		end
+		local Variety, Brows = client(VARIETY_SOURCE, "=client/Variety"), client(BROWS_SOURCE, "=client/Brows")
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
 		local P, T = head.positions, head.tags
 		local before, twin, at = table.clone(P), {}, {}
@@ -505,6 +554,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 					assert(c > -0.1, name .. ": folded skin near " .. tostring(P[t[1]]))
 				end
 			end
+			checkBrows(Brows, d, name)
 			if i == 1 then
 				local again = Variety.morph(head, i, look, name)
 				for v, q in again.positions do

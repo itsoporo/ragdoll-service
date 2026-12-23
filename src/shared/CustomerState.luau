@@ -1,5 +1,6 @@
 -- Pure customer state shared by server (authority + scoring) and client (visuals). See design/ARCHITECTURE.md.
 local Looks = require(script.Parent.Looks)
+local Faces = require(script.Parent.Faces)
 local BrowCut = require(script.Parent.BrowCut)
 local State = {}
 
@@ -129,7 +130,8 @@ function State.new(head, order, seed: number)
 	local state = {}
 	derive(state, head)
 
-	state.hair = Looks.startHair(head, state.scalp, seed) -- bald patches start at 0 (Shared.Looks)
+	-- bald patches start at 0 (Shared.Looks); same name fallback as Variety.morph, so the hair drawn is the hair grown
+	state.hair = Looks.startHair(head, state.scalp, Faces.hair(Looks.get(seed), order.look, order.name or tostring(seed)))
 	state.hair0 = table.clone(state.hair)
 	-- the tutorial buzz never goes below the length it asks for: hair cannot grow back, so one swipe with guard 1 would
 	-- leave a first customer who can never be finished

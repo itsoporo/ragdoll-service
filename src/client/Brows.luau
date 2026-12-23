@@ -1,9 +1,10 @@
 -- Brows: the two eyebrows as meshes of their own, one vertex per cell of Shared.BrowCut, so a slit opens exactly where the
 -- blade crossed. The only place that knows what a brow looks like: whoever changes brow shapes or colours passes them in.
 -- Contract (design/ARCHITECTURE.md):
---   Brows.new(view, shapes?, color?)  shapes[side] = { stations = {{ c, n, up, d }}, inner, outer }, side 1 = +X (stylist's
---   left): centre line from the nose to the temple (data space), outward normal, half height as a vector, thickness; inner /
---   outer = the pointed ends. Without them the brow shells of view.decoded are measured (so Variety's shapes carry over).
+--   Brows.new(view, shapes?, color?)  shapes[side] = { stations = {{ c, n, up, d, skin }}, inner, outer }, side 1 = +X (stylist's
+--   left): centre line from the nose to the temple (data space), outward normal, half height as a vector, thickness, height of
+--   the forehead over the centre line at the lower edge, middle and upper edge; inner / outer = the pointed ends.
+--   Without them the brow shells of view.decoded are measured (so the shapes of Faces and Variety carry over).
 --   :cellsAt(from, to, radius) -> cells under a tip that moved from -> to (world) | :apply(cells, was) after State.apply
 --   :setGuide(slits?) tints what is still to be cut | :update(dt, world of each brow bone) | :destroy()
 -- A brow nobody asked to cut is frozen (no editable memory) and only becomes editable when something bites into it.
@@ -20,10 +21,36 @@ Brows.__index = Brows
 local COLS, ROWS = BrowCut.COLS, BrowCut.ROWS
 local LINE = ROWS + 2 -- a column of vertices: skirt, one per row, skirt
 local COUNT = (COLS + 2) * LINE -- and a tapered end on either side
-local SKIRT, SHAVED, DRAWN = -0.045, -0.06, -0.01 -- height over the centre line, which floats 0.02 above the skin
+local SKIRT, SHAVED, DRAWN = -0.025, -0.04, 0.02 -- height over the skin
+local FLOAT = 0.02 -- the centre line's usual height over it
 local REACH_IN, REACH_OUT = 0.14, 0.2 -- how far under / over the brow a tip still counts as on it
 local HAIRS, HAIR_LIFE = 24, 1.4
 local GUIDE, PENCIL = Color3.fromRGB(255, 80, 80), Color3.fromRGB(80, 55, 45)
+
+-- Height of the forehead over a point of the centre line: a bushy or slanted brow leaves its curve, and a slit has to reach it.
+local function skinUnder(tris, p: Vector3, n: Vector3): number
+	local from, best = p + n * 0.3, nil
+	for _, t in tris do
+		local e1, e2 = t[2] - t[1], t[3] - t[1]
+		local h = e2:Cross(n)
+		local det = e1:Dot(h)
+		if math.abs(det) > 1e-9 then
+			local s = from - t[1]
+			local u = s:Dot(h) / det
+			if u >= 0 and u <= 1 then
+				local q = s:Cross(e1)
+				local v = -n:Dot(q) / det
+				if v >= 0 and u + v <= 1 then
+					local far = e2:Dot(q) / det
+					if far > 0 and (not best or far < best) then
+						best = far
+					end
+				end
+			end
+		end
+	end
+	return if best then math.clamp(0.3 - best, -0.2, 0) else -FLOAT
+end
 
 -- The brow shells of build_head.py: rings of 8 vertices from the nose end out (0 = outermost, 2 and 6 = the two edges,
 -- 4 = innermost), then the two end points.
@@ -38,14 +65,22 @@ function Brows.measure(decoded)
 			last = v
 		end
 	end
+	local P, T, forehead = decoded.positions, decoded.tags, {}
+	for _, t in decoded.tris do
+		local a, tag = P[t[1]], T[t[1]]
+		if a.Z < 0 and a.Y > 3 and (tag == "face" or tag == "scalp" or tag == "nose") then
+			table.insert(forehead, { a, P[t[2]], P[t[3]] })
+		end
+	end
 	local shapes = {}
 	for _, run in runs do
 		local stations = {}
 		for ring = 0, (#run - 2) // 8 - 1 do
 			local out, a, inn, b = run[ring * 8 + 1], run[ring * 8 + 3], run[ring * 8 + 5], run[ring * 8 + 7]
+			local c, n, up = (out + inn) * 0.5, (out - inn).Unit, (if a.Y > b.Y then a - b else b - a) * 0.5
 			stations[ring + 1] = {
-				c = (out + inn) * 0.5, n = (out - inn).Unit, d = (out - inn).Magnitude * 0.5,
-				up = (if a.Y > b.Y then a - b else b - a) * 0.5,
+				c = c, n = n, d = (out - inn).Magnitude * 0.5, up = up,
+				skin = Vector3.new(skinUnder(forehead, c - up, n), skinUnder(forehead, c, n), skinUnder(forehead, c + up, n)),
 			}
 		end
 		shapes[if run[#run].X > 0 then 1 else 2] = { stations = stations, inner = run[#run - 1], outer = run[#run] }
@@ -57,26 +92,27 @@ local function vertex(col: number, row: number): number
 	return col * LINE + row + 1
 end
 
--- Cross-section at 0 (nose end) .. 1 (temple end): centre, normal, half height, thickness.
+-- Cross-section at 0 (nose end) .. 1 (temple end): centre, normal, half height, thickness, skin.
 local function section(shape, u: number)
 	local list = shape.stations
 	local f = math.clamp(u, 0, 1) * (#list - 1)
 	local i = math.min(math.floor(f), #list - 2)
 	local a, b, t = list[i + 1], list[i + 2], f - i
-	return a.c:Lerp(b.c, t), a.n:Lerp(b.n, t).Unit, a.up:Lerp(b.up, t), a.d + (b.d - a.d) * t
+	return a.c:Lerp(b.c, t), a.n:Lerp(b.n, t).Unit, a.up:Lerp(b.up, t), a.d + (b.d - a.d) * t, a.skin:Lerp(b.skin, t)
 end
 
 -- Data-space point over a vertex and its outward direction; value = what the cell holds.
 local function surface(shape, col: number, row: number, value: number): (Vector3, Vector3)
 	local ending = col < 1 or col > COLS
-	local c, n, up, d = section(shape, (col - 0.5) / COLS)
+	local c, n, up, d, k = section(shape, (col - 0.5) / COLS)
 	local s = math.clamp((row - (ROWS + 1) / 2) / (ROWS / 2), -1, 1)
+	local skin = k.Y + s * (k.Z - k.X) * 0.5 + s * s * ((k.Z + k.X) * 0.5 - k.Y) -- a curve through the three heights
 	if ending then
-		return (if col < 1 then shape.inner else shape.outer) + up * s * 0.4 + n * SKIRT, n
+		return (if col < 1 then shape.inner else shape.outer) + up * s * 0.4 + n * (skin + SKIRT), n
 	elseif row < 1 or row > ROWS then
-		return c + up * s + n * SKIRT, n
+		return c + up * s + n * (skin + SKIRT), n
 	end
-	return c + up * s + n * (if value == 0 then SHAVED elseif value == 2 then DRAWN else d * math.sqrt(1 - s * s)), n
+	return c + up * s + n * (if value == 0 then skin + SHAVED elseif value == 2 then skin + DRAWN else d * math.sqrt(1 - s * s)), n
 end
 
 function Brows.new(view, shapes, color: Color3?)
