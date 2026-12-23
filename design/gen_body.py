@@ -3,176 +3,234 @@
 
     python design/gen_body.py   -> design/07_body_turnaround.svg, 08_body_exploded.svg, 09_body_keyposes.svg + png/
 
-Drawn from rig.json `assets.body` + the existing head, with the same IK the game runs (src/shared/BodyPose.luau),
-so a drawn pose is a reachable pose.
+Drawn from rig.json `assets.body` + the existing head. Poses, silhouettes and chairs come out of the game's own Luau
+(tools/blender/luau_body.py runs src/shared/BodyPose.luau and Chairs.luau), so a drawn pose is a reachable pose.
 """
-import math, os, shutil, subprocess
+import math, os, shutil, subprocess, sys
 import gen_sheets as g
-from gen_sheets import add, sub, mul, dot, cross, norm, mm, mv, tr, f, text, Cam
+from gen_sheets import add, sub, mul, dot, cross, norm, mm, tr, f, text, Cam
+sys.path.insert(0, os.path.join(g.HERE, "..", "tools", "blender"))
+import luau_body
 
 HERE = g.HERE
 BODY, CUST = g.RIG["assets"]["body"], g.RIG["assets"]["customer"]
-POSES = g.RIG["poses"]["body"]
 for c in BODY["palette"]:
     g.COL[c["id"]] = c
 BONES = {b["name"]: b for b in BODY["bones"]}
-STRETCH = 1.15
-# the sheet's customer: head from the bust rig, everything below the collar from the body rig
-WHOLE = {"bones": BODY["bones"] + [b for b in CUST["bones"] if b["name"] not in ("Root", "Chest")],
-         "parts": BODY["parts"] + [p for p in CUST["parts"] if not p["id"].startswith("Cape")],
-         "draw_groups": {**CUST["draw_groups"], **BODY["draw_groups"]}}
+HEAD_BONES = [b for b in CUST["bones"] if b["name"] not in ("Root", "Chest")]
 CUP_AT = [0.0, 2.36, -1.32]
-FACE = {"sit_relaxed": "neutral_idle", "flinch": "surprised", "slap_recoil": "slapped_left", "annoyed_crossed": "annoyed",
-        "delighted": "happy_reveal", "drinking": "drinking", "breathing_idle": "neutral_idle"}
-CHAIR = [("back", (-1.5, -0.5, 1.35), (1.5, 1.5, 1.85)), ("seat", (-1.5, -1.0, -1.1), (1.5, -0.4, 1.5)),
-         ("arm", (-1.9, 0.125, -0.7), (-1.4, 0.475, 1.5)), ("arm", (1.4, 0.125, -0.7), (1.9, 0.475, 1.5)),
-         ("foot", (-1.2, -2.025, -1.8), (1.2, -1.775, -1.0))]
-CHAIR_COL = {"back": "#E6DCD2", "seat": "#E0D4C8", "arm": "#CFC1B2", "foot": "#C3CAD2"}
+# sheet pose: face pose (rig.json poses.customer), game expression, chair, camera, caption, timing
+P = [("rest, no armrests", "neutral_idle", "idle", "stool", (28, 14), "Stool and wooden chair: palms on the thighs, fingers towards the knees, feet on the floor.", "base pose"),
+     ("rest, armrests", "neutral_idle", "idle", "salon", (28, 14), "Salon chair and up: forearms on the pads, fingers hooked over the front, feet on the bar.", "base pose"),
+     ("flinch", "surprised", "surprised", "wood", (20, 10), "Hands jump up beside the face, fingers splayed. Also for wincing.", "in 0.05 s, out 0.4 s"),
+     ("slap recoil", "slapped_left", "slapL", "stool", (-28, 12), "Near arm flung out, far arm guards, feet leave the floor.", "at contact, springs, out 0.4 s"),
+     ("annoyed", "annoyed", "annoyed", "barber", (14, 12), "Arms crossed, fingers folded over the other arm, right foot taps.", "in 0.35 s"),
+     ("delighted", "happy_reveal", "happy", "throne", (24, 10), "Both hands wave, open palms, fingers loose.", "in 0.2 s, 2.2 Hz wave"),
+     ("drinking", "drinking", "drink", "wood", (44, 8), "Right hand wraps round the cup and follows it. Left stays on the thigh.", "in 0.25 s"),
+     ("knocked", "slapped_left", "knocked", "salon", (18, 12), "Both arms up and out, a big kick.", "in at once, out 0.5 s")]
 
 
-# ------------------------------------------------------------------ IK (mirrors BodyPose.luau)
-def axis_angle(k, a):
-    c, s = math.cos(a), math.sin(a); x, y, z = k; t = 1 - c
-    return [[t * x * x + c, t * x * y - s * z, t * x * z + s * y], [t * x * y + s * z, t * y * y + c, t * y * z - s * x],
-            [t * x * z - s * y, t * y * z + s * x, t * z * z + c]]
+# ------------------------------------------------------------------ the game's solver
+def lua(v):
+    if v is None: return "nil"
+    if isinstance(v, str): return '"%s"' % v
+    if isinstance(v, (list, tuple)): return "V3.new(%s)" % ",".join("%.5f" % x for x in v)
+    return repr(v)
 
-def arc(a, b):
-    k = cross(a, b); s = math.sqrt(dot(k, k))
-    return g.I3 if s < 1e-6 else axis_angle(mul(k, 1 / s), math.atan2(s, dot(a, b)))
+def chest_of(face):
+    c = g.CP[face]["bones"].get("Chest", {})
+    return c.get("rot", [0, 0, 0]), c.get("pos", [0, 0, 0])
 
-def frame(d, up):
-    x = norm(d); z = norm(cross(x, up)); y = cross(z, x)
-    return tr([x, y, z])
-
-def ik(S, T, l1, l2, pole):
-    v = sub(T, S); d = math.sqrt(dot(v, v)); u = norm(v)
-    k = min(max(d / ((l1 + l2) * 0.999), 1), STRETCH); l1, l2 = l1 * k, l2 * k
-    d = min(d, l1 + l2 - 1e-4); T = add(S, mul(u, d))
-    a = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
-    p = norm(sub(pole, mul(u, dot(pole, u))))
-    return add(S, add(mul(u, a), mul(p, math.sqrt(max(l1 * l1 - a * a, 0))))), T, k
+def solve_all():
+    s = ['local BP, Chairs = load("shared/BodyPose"), load("shared/Chairs")', "local bones = {"]
+    s += ['{ name = "%s", parent = %s, position = %s },' % (b["name"], lua(b["parent"]), lua(b["head"])) for b in BODY["bones"]]
+    s += ["}", """local fake = { bones = bones, positions = {}, normals = {}, skin = {}, tags = {}, tris = {} }
+local sil = {}
+for name in BP.SILHOUETTES do sil[name] = { bones = BP.shape(fake, bones, name, "regular", {}).bones, w = BP.SILHOUETTES[name] } end
+emit(sil)
+local chairs = {}
+for id, c in Chairs.BY_ID do chairs[id] = c.parts end
+emit(chairs)
+local function pose(name, expr, chair, rot, pos)
+	local at = CF.new(V3.new(0, 0.6, 0.05))
+	local chest = at * CF.new(pos) * CF.Angles(math.rad(rot.X), math.rad(rot.Y), math.rad(rot.Z)) * at:Inverse()
+	local rig = BP.new(sil[name].bones, Chairs.get(chair), 3)
+	for _ = 1, 90 do rig:step(1 / 60, CF.identity, "idle") end
+	if string.sub(expr, 1, 4) == "slap" or expr == "knocked" then rig:hit(V3.new(26, 0, 8)) end
+	for _ = 1, if string.sub(expr, 1, 4) == "slap" or expr == "knocked" then 10 else 90 do rig:step(1 / 60, chest, expr) end
+	emit(rig.out)
+end"""]
+    want = [("classic", expr, chair, *chest_of(face)) for _, face, expr, chair, *_ in P] + [(n, "idle", c, [0, 0, 0], [0, 0, 0]) for n, c in (("classic", "stool"), ("broad", "wood"), ("curvy", "salon"))]
+    s += ["pose(%s)" % ", ".join(lua(x) for x in w) for w in want]
+    sil, chairs, *poses = luau_body.dump("\n".join(s))
+    return sil, chairs, poses
 
 def to_euler(R):  # R = Rx*Ry*Rz
     return [math.degrees(math.atan2(-R[1][2], R[2][2])), math.degrees(math.asin(max(-1, min(1, R[0][2])))), math.degrees(math.atan2(-R[0][1], R[0][0]))]
 
-def mirror_arm(a):
-    m = lambda v: [-v[0], v[1], v[2]]
-    return {**a, "at": m(a["at"]), "pole": m(a["pole"]), "fingers": m(a["fingers"]), "palm": m(a["palm"])}
+def pose_of(out, face):
+    pose = dict(g.CP[face]["bones"])
+    for n, (p, x, y, z) in out.items():
+        pose[n] = {"pos": p, "rot": to_euler(tr([x, y, z]))}
+    return pose
 
-def pose_bones(name):
-    p = POSES[name]
-    out = {k: v for k, v in g.CP[FACE[name]]["bones"].items()}
-    chest = dict(out.get("Chest", {}))
-    if p.get("breath"): chest = {"rot": [3.5, 0, 0], "pos": [0, 0.05, 0]}
-    out["Chest"] = chest
-    W, bones = g.solve(WHOLE, out)
-    Rc = W["Chest"][1]
-    for s in "RL":
-        a = p.get(s) or mirror_arm(p["R"])
-        S = W["UpperArm" + s][0]
-        E0, W0, H0 = BONES["UpperArm" + s]["head"], BONES["LowerArm" + s]["head"], BONES["Hand" + s]["head"]
-        at, pole = a["at"], a["pole"]
-        if a["on"] == "chest": at, pole = add(W["Chest"][0], mv(Rc, sub(at, BONES["Chest"]["head"]))), mv(Rc, pole)
-        if a["on"] == "cup": at = add(CUP_AT, at)
-        d1, d2 = sub(W0, E0), sub(H0, W0)
-        E, T, k = ik(S, at, math.sqrt(dot(d1, d1)), math.sqrt(dot(d2, d2)), pole)
-        Ru = mm(arc(norm(mv(Rc, d1)), norm(sub(E, S))), Rc)
-        Rl = mm(arc(norm(mv(Ru, d2)), norm(sub(T, E))), Ru)
-        Rh = mm(frame(a["fingers"], a["palm"]), tr(frame([0, 0, -1], [0, -1, 0])))
-        out["UpperArm" + s] = {"rot": to_euler(mm(tr(Rc), Ru))}
-        out["LowerArm" + s] = {"rot": to_euler(mm(tr(Ru), Rl)), "pos": mul(d1, k - 1)}
-        out["Hand" + s] = {"rot": to_euler(mm(tr(Rl), Rh)), "pos": mul(d2, k - 1)}
-        out["Fingers" + s] = {"rot": [-a["curl"], 0, 0]}
-        out["Thumb" + s] = {"rot": [0, (-1 if s == "R" else 1) * a["curl"] * 0.6, 0]}
-        kick = p.get("kick", 0) * (1 if s == "R" else 0.55)
-        out["Shin" + s] = {"rot": [kick, 0, 0]}
-        out["Foot" + s] = {"rot": [-kick * 0.5 + (16 if name == "annoyed_crossed" and s == "R" else 0), 0, 0]}
-    return out
+SIL, CHAIRS, SOLVED = solve_all()
+
+def whole(sil):
+    """The sheet's customer in one silhouette: head from the bust rig, everything below from the body rig."""
+    w = SIL[sil]["w"]; at = {b["name"]: b["position"] for b in SIL[sil]["bones"]}
+    def k(y):
+        t = max(0, min(1, (y + 0.25) / 1.05)); u = max(0, min(1, (y + 0.95) / 0.7))
+        return w["waist"] + (w["chest"] - w["waist"]) * t if y > -0.25 else w["hip"] + (w["waist"] - w["hip"]) * u
+    bones = []
+    for b in BODY["bones"]:
+        d = sub(at[b["name"]], b["head"]); bones.append({**b, "head": at[b["name"]], "tail": add(b["tail"], d)})
+    parts = []
+    for p in BODY["parts"]:
+        q = dict(p); d = sub(at[p["bone"]], BONES[p["bone"]]["head"])
+        if p["type"] == "ellipsoid":
+            s = k(p["center"][1]) if p["bone"] in ("Pelvis", "Chest") and p["id"] != "NeckSkin" else 1
+            q["center"] = add(add(p["center"], d), [p["center"][0] * (s - 1), 0, 0]); q["radii"] = [p["radii"][0] * s, *p["radii"][1:]]
+        parts.append(q)
+    if w["bust"] > 0.1:
+        parts += [{"id": "Bust" + s_, "type": "ellipsoid", "group": "shirt", "color": "shirt", "bone": "Chest", "center": [0.36 * m, 0.5, -0.33], "radii": [0.36, 0.32, 0.3]} for s_, m in (("R", 1), ("L", -1))]
+    parts += [p for p in CUST["parts"] if not p["id"].startswith(("Cape", "Collar"))]
+    return {"bones": bones + HEAD_BONES, "parts": parts, "draw_groups": {**CUST["draw_groups"], **BODY["draw_groups"]}}
+
+WHOLE = {n: whole(n) for n in SIL}
+
+def arc(a, b):
+    c = cross(a, b); s = math.sqrt(dot(c, c)); C = dot(a, b)
+    if s < 1e-6: return g.I3
+    x, y, z = mul(c, 1 / s); t = 1 - C
+    return [[t * x * x + C, t * x * y - s * z, t * x * z + s * y], [t * x * y + s * z, t * y * y + C, t * y * z - s * x], [t * x * z - s * y, t * y * z + s * x, t * z * z + C]]
+
+def standing(sil):
+    """Not a game pose: legs and arms straight down, to judge the proportions."""
+    at = {b["name"]: b["position"] for b in SIL[sil]["bones"]}; pose = {}
+    for s, m in (("R", 1), ("L", -1)):
+        for chain, dirs in ((("Thigh", "Shin", "Foot"), ([0.03 * m, -1, 0.02], [0.02 * m, -1, 0.05])), (("UpperArm", "LowerArm", "Hand"), ([0.16 * m, -1, 0.05], [0.05 * m, -1, -0.12]))):
+            R = g.I3
+            for a, b, d in zip(chain, chain[1:], dirs):
+                W = arc(norm(sub(at[b + s], at[a + s])), norm(d)); pose[a + s] = {"rot": to_euler(mm(tr(R), W))}; R = W
+            pose[chain[2] + s] = {"rot": to_euler(mm(tr(R), g.I3 if chain[2] == "Foot" else mm(g.rx(math.radians(-82)), g.rz(math.radians(80 * m)))))}
+        for n, c in (("Index", 10), ("Middle", 14), ("Ring", 17), ("Little", 20)):
+            pose[n + "1" + s] = pose[n + "2" + s] = {"rot": [-c, 0, 0]}
+    return pose
 
 
 # ------------------------------------------------------------------ drawing
-def chair(cam):
-    o, faces = [], []
-    for kind, lo, hi in CHAIR:
-        P = [[(lo, hi)[i >> a & 1][a] for a in range(3)] for i in range(8)]
-        for ax in range(3):
-            for side in (0, 1):
-                n = [0, 0, 0]; n[ax] = 1 if side else -1
-                if dot(n, cam.d) <= 0.01: continue
-                q = [i for i in range(8) if (i >> ax & 1) == side]
-                q = [q[0], q[1], q[3], q[2]]
-                c = [sum(P[i][a] for i in q) / 4 for a in range(3)]
-                faces.append((cam.depth(c), kind, [cam.p(P[i]) for i in q], ax))
-    for _, kind, q, ax in sorted(faces, key=lambda t: t[0]):
-        o.append(f'<polygon points="{" ".join(f"{f(x)},{f(y)}" for x, y in q)}" fill="{CHAIR_COL[kind]}" fill-opacity="{0.75 if ax == 1 else 0.95}" stroke="#A89A8C" stroke-width="1.2" stroke-linejoin="round"/>')
+def hull(pts):
+    pts = sorted(set((round(x, 2), round(y, 2)) for x, y in pts))
+    def half(it):
+        o = []
+        for p in it:
+            while len(o) > 1 and (o[-1][0] - o[-2][0]) * (p[1] - o[-2][1]) - (o[-1][1] - o[-2][1]) * (p[0] - o[-2][0]) <= 0: o.pop()
+            o.append(p)
+        return o[:-1]
+    return half(pts) + half(pts[::-1])
+
+RING = [(math.cos(a * math.pi / 8), math.sin(a * math.pi / 8)) for a in range(16)]
+SHAPE = {"box": [(x, y, z) for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)],
+         "cyl": [(c / 2, y, s / 2) for y in (-.5, .5) for c, s in RING],
+         "ball": [(c / 2 * k, h / 2, s / 2 * k) for h, k in ((-1, 0), (-.7, .71), (0, 1), (.7, .71), (1, 0)) for c, s in RING]}
+
+def chair(cam, id, front=None):
+    """front = None: all of it; else only the parts in front of (True) / behind (False) the sitter."""
+    o = []
+    for p in sorted(CHAIRS[id], key=lambda p: cam.depth(p["cf"][0])):
+        c, x, y, z = p["cf"]; s = p["size"]
+        if front is not None and front != (cam.depth(c) > 0.75 or (cam.depth(c) > 0 and abs(c[0]) > 1.4 and c[1] < -0.9)): continue
+        q = hull([cam.p(add(c, add(add(mul(x, u * s[0]), mul(y, v * s[1])), mul(z, w * s[2])))) for u, v, w in SHAPE[p["shape"]]])
+        col = "#" + "".join("%02X" % round(255 * k) for k in p["color"])
+        o.append(f'<polygon points="{" ".join(f"{f(a)},{f(b)}" for a, b in q)}" fill="{col}" stroke="#4A3F45" stroke-width="0.8" stroke-linejoin="round"/>')
     return "\n".join(o)
 
-CAPE = [{"id": "Cape" + k, "type": "ellipsoid", "group": "cape", "color": "cape", "bone": "Chest", "center": c, "radii": r_} for k, c, r_ in
-        (("A", [0, 1.0, 0.08], [1.36, 0.42, 0.82]), ("R", [0.9, 0.96, 0.08], [0.62, 0.36, 0.66]), ("L", [-0.9, 0.96, 0.08], [0.62, 0.36, 0.66]))]
+def person(cam, sil, pose, id=None, extra=()):
+    s, W, _ = g.render(WHOLE[sil], pose, cam, extra_parts=extra)
+    return "\n".join([chair(cam, id, False), s, chair(cam, id, True)] if id else [s]), W
 
 def cup_part():
     return [{"id": "Cup", "type": "ellipsoid", "group": "prop", "color": "glass", "bone": "Pelvis", "center": CUP_AT, "radii": [0.21, 0.3, 0.21], "rot": [-28, 0, 0]}]
 
 def sheet_turnaround():
-    W_, H_, sc = 1500, 690, 74
-    gy = 440
-    o = [g.legend_drivers(1020, 40), text(24, 64, "Seated rest pose on the real chair (dimensions from World.luau). Dots = joint centres. 74 px per stud. Data origin = seat origin, 2.6 studs over the floor.", 14, fill="#555")]
-    for h, lab in ((4.24, "4.24 hair top"), (1.78, "1.78 chin"), (1.02, "1.02 shoulder"), (0.475, "0.48 armrest"), (-0.4, "-0.40 seat"), (-1.775, "-1.78 footrest")):
+    W_, H_, sc = 1760, 1330, 58
+    top, chin = 4.07, 1.97
+    o = [text(24, 64, "Adult proportions round the unchanged head: neck, broad shoulders, waist, hips, long limbs, five-digit hands. 58 px per stud. Hair is a placeholder.", 14, fill="#555")]
+    # standing: how many heads tall
+    gy = 330
+    foot = 0
+    for i, (sil, yaw) in enumerate((("classic", 0), ("classic", 90), ("broad", 0), ("curvy", 0), ("curvy", 40))):
+        cam = Cam(yaw, 0, sc, 260 + i * 330, gy)
+        s, W = person(cam, sil, standing(sil)); o.append(s)
+        foot = W["FootR"][0][1] - 0.45
+        o.append(text(260 + i * 330, 712, ("Classic", "Classic, side", "Broad", "Curvy", "Curvy, three-quarter")[i], 17, "bold", "middle"))
+    head = top - chin
+    n = (top - foot) / head
+    for k in range(6):
+        y = gy - (top - k * head) * sc
+        if top - k * head >= foot - 0.3: o.append(f'<line x1="70" y1="{f(y)}" x2="{W_ - 60}" y2="{f(y)}" stroke="#999" stroke-dasharray="5 4"/>' + text(64, y + 4, f"{k}", 13, anchor="end", fill="#777"))
+    o.append(text(24, 736, f"Standing height {top - foot:.1f} studs = {n:.1f} heads (head without hair {head:.1f}).", 14, fill="#555"))
+    o.append(f'<line x1="70" y1="{f(gy - foot * sc)}" x2="{W_ - 60}" y2="{f(gy - foot * sc)}" stroke="#555"/>')
+    # seated on the real chairs
+    gy = 1090
+    for h, lab in ((4.07, "4.07 crown"), (1.97, "1.97 chin"), (1.0, "1.0 shoulder"), (-0.55, "-0.55 armrest"), (-1.4, "-1.40 seat"), (-2.6, "-2.60 floor")):
         y = gy - h * sc
-        o.append(f'<line x1="118" y1="{f(y)}" x2="{W_ - 10}" y2="{f(y)}" stroke="#bbb" stroke-dasharray="5 4"/>' + text(112, y + 4, lab, 12, anchor="end", fill="#777"))
-    p = pose_bones("sit_relaxed")
-    for i, (name, yaw, pitch) in enumerate((("Front", 0, 0), ("Side", 90, 0), ("Back", 180, 0), ("Three-quarter", 38, 14))):
-        cx = 280 + i * 345
-        cam = Cam(yaw, pitch, sc, cx, gy)
-        ch = chair(cam)
-        s, W, bones = g.render(WHOLE, p, cam)
-        o += ([s, ch] if name == "Back" else [ch, s])
-        o.append(g.joint_dots(BODY, W, BONES, cam, 3))
-        o.append(text(cx, H_ - 32, name, 17, "bold", "middle"))
-    return g.svg_doc(W_, H_, "\n".join(o), "07 · Body turnaround: seated customer")
+        o.append(f'<line x1="100" y1="{f(y)}" x2="{W_ - 10}" y2="{f(y)}" stroke="#bbb" stroke-dasharray="5 4"/>' + text(96, y + 4, lab, 11, anchor="end", fill="#777"))
+    seats = (("classic", "stool", 0, 0, 8), ("classic", "stool", 90, 0, 8), ("classic", "stool", 180, 0, 8), ("broad", "wood", 38, 14, 9), ("curvy", "salon", 38, 14, 10))
+    for i, (sil, id, yaw, pitch, k) in enumerate(seats):
+        cam = Cam(yaw, pitch, sc, 260 + i * 330, gy)
+        s, W = person(cam, sil, pose_of(SOLVED[k], "neutral_idle"), id); o += [s, g.joint_dots({"bones": [b for b in BODY["bones"] if not b["name"][-2].isdigit()]}, W, BONES, cam, 2.5)]
+        o.append(text(260 + i * 330, H_ - 24, ("Front", "Side", "Back", "Broad on the wooden chair", "Curvy on the salon chair")[i], 17, "bold", "middle"))
+    return g.svg_doc(W_, H_, "\n".join(o), "07 · Body turnaround: adult customer, three silhouettes")
 
-EXPLODE = {"Belly": [0, -0.25, -1.0], "Chest": [0, 0.75, 0]}
+EXPLODE = {"Belly": [0, -0.2, -0.9], "Chest": [0, 0.8, 0]}
 for s, k in (("R", 1), ("L", -1)):
-    EXPLODE.update({"UpperArm" + s: [0.55 * k, 0, 0], "LowerArm" + s: [0.3 * k, -0.25, -0.35], "Hand" + s: [0.1 * k, -0.1, -0.45], "Fingers" + s: [0, 0, -0.35], "Thumb" + s: [-0.35 * k, 0, -0.1],
-                    "Thigh" + s: [0.2 * k, -0.35, -0.35], "Shin" + s: [0, -0.35, -0.1], "Foot" + s: [0, -0.35, -0.1]})
+    EXPLODE.update({"UpperArm" + s: [0.6 * k, 0, 0], "LowerArm" + s: [0.3 * k, -0.3, -0.3], "Hand" + s: [0.1 * k, -0.15, -0.5],
+                    "Thigh" + s: [0.25 * k, -0.4, -0.3], "Shin" + s: [0, -0.4, -0.1], "Foot" + s: [0, -0.35, -0.1]})
+DIGITS = ("Index", "Middle", "Ring", "Little", "Thumb")
+HAND_X = {}
+for i, d in enumerate(DIGITS):
+    HAND_X[d + "1R"] = [-0.28, 0, 0.02] if d == "Thumb" else [(i - 1.5) * 0.09, 0, -0.16]
+    HAND_X[d + "2R"] = [-0.09, 0, -0.14] if d == "Thumb" else [0, 0, -0.16]
 
 def sheet_exploded():
-    W_, H_ = 1400, 1120
+    W_, H_ = 1760, 1240
+    digit = lambda n: n[-2].isdigit()
+    body = {**BODY, "bones": [b for b in BODY["bones"] if not digit(b["name"])], "parts": [p for p in BODY["parts"] if not digit(p["bone"])]}
+    hand = {**BODY, "bones": [{**b, "parent": None} if b["name"] == "HandR" else b for b in BODY["bones"] if b["name"] == "HandR" or (digit(b["name"]) and b["name"].endswith("R"))]}
+    names = {b["name"] for b in hand["bones"]}
+    hand["parts"] = [{**p, "group": p["bone"]} for p in BODY["parts"] if p["bone"] in names]
+    hand["draw_groups"] = {}
     o = [g.legend_drivers(24, 92), text(24, 66, "Dot = joint, ring = its socket on the parent, dashed = connection, dash-dot = primary axis, arc = bend range. The head rig (sheet 03) plugs in at Chest.", 14, fill="#555"),
-         f'<rect x="20" y="108" width="1360" height="860" rx="10" fill="white" stroke="#ddd"/>']
-    cam = Cam(32, 16, 120, 700, 520)
-    o.append(g.exploded_panel(BODY, EXPLODE, cam, (20, 120, 1360, 830), 250, {"L": 430}))
-    o.append(f'<rect x="34" y="122" width="270" height="272" rx="8" fill="{g.BG}" stroke="#ccc"/>')
-    ci = Cam(32, 16, 41, 175, 318)
-    s, W, _ = g.render(WHOLE, pose_bones("sit_relaxed"), ci)
-    o += [s, g.joint_dots(BODY, W, BONES, ci, 2), text(169, 140, "assembled, same view", 13, "bold", "middle")]
-    notes = ["Shells: shirt with short sleeves (Pelvis, Belly, Chest, UpperArm) · bare arms and hands (UpperArm to Fingers, Thumb) · trousers (Pelvis, Thigh, Shin) · shoes (Foot, rigid). Each shell runs inside the next, so no seam opens at a bend.",
-             "Arm: elbow from two-bone IK with a pole direction; both segments stretch up to 15% when the target is out of reach. The forearm takes half of the hand's twist.",
-             "Chest copies the head mesh's Chest every frame, so collar and shoulders cannot part. Legs do not leave the footrest except for a kick."]
+         f'<rect x="20" y="108" width="1040" height="980" rx="10" fill="white" stroke="#ddd"/><rect x="1074" y="108" width="666" height="980" rx="10" fill="white" stroke="#ddd"/>']
+    cam = Cam(30, 16, 104, 540, 560)
+    o.append(g.exploded_panel(body, EXPLODE, cam, (20, 120, 1040, 950), 205, {"L": 420}))
+    o.append(f'<rect x="34" y="122" width="250" height="280" rx="8" fill="{g.BG}" stroke="#ccc"/>')
+    ci = Cam(30, 16, 36, 165, 290)
+    s, W = person(ci, "classic", pose_of(SOLVED[8], "neutral_idle"))
+    o += [s, text(159, 140, "assembled, same view", 13, "bold", "middle"), text(1407, 140, "Right hand (left mirrors it)", 17, "bold", "middle")]
+    # seen from above and in front, like the player sees it
+    at = BONES["HandR"]["head"]; hc = Cam(12, 62, 300, 0, 0); x, y = hc.p(add(at, [0, 0, -0.55]))
+    o.append(g.exploded_panel(hand, HAND_X, Cam(12, 62, 300, 1407 - x, 600 - y), (1074, 170, 666, 890), 150).replace('stroke-width="9.0"', 'stroke-width="3"'))
+    notes = ["Shells: shirt with short sleeves (Pelvis, Belly, Chest, UpperArm) · neck and arms in one skin (Chest to the finger tips) · trousers (Pelvis, Thigh, Shin) · shoes (Foot, rigid). Each shell runs inside the next, so no seam opens at a bend.",
+             "Arms and legs: two-bone IK with a pole direction for elbow and knee; both segments stretch up to 15% when the target is out of reach. The forearm takes half of the hand's twist. Feet stay flat on what the chair offers except for a kick.",
+             "Each finger: knuckle (curl + spread) and middle joint (curl). One grip = first joint, second joint, spread, thumb; the outer fingers curl a little more. Chest copies the head mesh's Chest every frame, so neck and shoulders cannot part."]
     for i, n in enumerate(notes):
-        for j, ln in enumerate(g.wrap(n, 200)): o.append(text(24, 996 + i * 40 + j * 17, ln, 13, fill="#333"))
+        for j, ln in enumerate(g.wrap(n, 250)): o.append(text(24, 1116 + i * 40 + j * 17, ln, 13, fill="#333"))
     return g.svg_doc(W_, H_, "\n".join(o), "08 · Body exploded: joints, sockets, axes, bend ranges")
 
-VIEW = {"drinking": (48, 8), "annoyed_crossed": (18, 12), "slap_recoil": (-32, 12)}
-TIMING = {"sit_relaxed": "base, weight 1 minus the others", "flinch": "in 0.05 s, out 0.4 s", "slap_recoil": "in at contact, springs overshoot, out 0.4 s", "annoyed_crossed": "in 0.35 s, slow and deliberate",
-          "delighted": "in 0.2 s with overshoot, 2.2 Hz wave", "drinking": "in 0.25 s, hand follows the cup", "breathing_idle": "0.2-0.26 Hz loop"}
-
 def sheet_keyposes():
-    cw, ch_, sc = 360, 490, 59
+    cw, ch_, sc = 420, 560, 56
     W_, H_ = 24 + 4 * (cw + 12), 96 + 2 * (ch_ + 14) + 12
-    o = [text(24, 64, "Targets for the IK and springs. Every arm here is solved by the game's own two-bone IK from wrist target + elbow direction; faces are the existing expressions.", 14, fill="#555")]
-    caped = {"desc": "Haircut orders only: a short barber cape over the shoulders, hem at the elbows. Hands and forearms stay out.", "R": POSES["sit_relaxed"]["R"]}
-    for i, (name, p) in enumerate([*POSES.items(), ("with_cape", caped)]):
+    o = [text(24, 64, "Solved by the game's own code (src/shared/BodyPose.luau) on the game's own chairs (src/shared/Chairs.luau); faces are the existing expressions.", 14, fill="#555")]
+    for i, (name, face, expr, id, view, desc, timing) in enumerate(P):
         x0, y0 = 24 + (i % 4) * (cw + 12), 84 + (i // 4) * (ch_ + 14)
         o.append(f'<rect x="{x0}" y="{y0}" width="{cw}" height="{ch_}" rx="10" fill="white" stroke="#ddd"/>')
-        cam = Cam(*VIEW.get(name, (24, 12)), sc, x0 + cw / 2, y0 + 270)
-        s, W, _ = g.render(WHOLE, pose_bones("sit_relaxed" if p is caped else name), cam, extra_parts=cup_part() if name == "drinking" else CAPE if p is caped else ())
-        o += [chair(cam), s]
-        if name == "breathing_idle":
-            x, y = x0 + cw - 40, y0 + 230
-            o.append(f'<path d="M{x},{y} v-34" stroke="#F57C00" stroke-width="3"/>' + g.arrow_head(x, y - 36, 0, -1, "#F57C00", 11) + g.arrow_head(x, y + 2, 0, 1, "#F57C00", 11))
-        o.append(text(x0 + 12, y0 + ch_ - 62, name, 16, "bold") + text(x0 + cw - 12, y0 + ch_ - 62, TIMING.get(name, ""), 11, anchor="end", fill="#8E24AA"))
-        for k, ln in enumerate(g.wrap(p["desc"], 54)[:3]): o.append(text(x0 + 12, y0 + ch_ - 43 + k * 16, ln, 13, fill="#555"))
+        cam = Cam(*view, sc, x0 + cw / 2, y0 + 292)
+        s, W = person(cam, "classic", pose_of(SOLVED[i], face), id, cup_part() if expr == "drink" else ())
+        o += [s, text(x0 + 12, y0 + ch_ - 56, name, 16, "bold"), text(x0 + cw - 12, y0 + ch_ - 56, timing, 11, anchor="end", fill="#8E24AA")]
+        for k, ln in enumerate(g.wrap(desc, 62)[:2]): o.append(text(x0 + 12, y0 + ch_ - 36 + k * 16, ln, 13, fill="#555"))
     return g.svg_doc(W_, H_, "\n".join(o), "09 · Body key poses")
 
 def main():
