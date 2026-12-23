@@ -366,6 +366,10 @@ local function onOp(player: Player, chair, op)
 	if (clean.t == "massage" or clean.t == "brush") and not allow(player, "rub", 20, 20) then -- Tools flushes brush per tooth every 0.15 s; 12/s dropped some and desynced
 		return
 	end
+	local rate = State.OP_RATE[clean.t]
+	if rate and not allow(player, clean.t, rate, rate * 2) then
+		return
+	end
 	-- A mask peeled before it set (State.MASK_SET after the last stroke, some slack for latency) tears.
 	if clean.t == "peel" and now() - (c.maskAt or 0) < State.MASK_SET * 0.75 then
 		clean.q = math.min(clean.q, 0.5)

@@ -597,6 +597,11 @@ function Orders.selfTest()
 	assert(State.apply(gState, { t = "gem", tooth = tooth }) and not State.apply(gState, { t = "gem", tooth = tooth }), "one gem per tooth")
 	local snap = State.restore(head, State.snapshot(gState))
 	assert(snap.gems[tooth] and snap.steamed == false, "gems survive snapshots")
+
+	-- Server caps on always-changing ops: honest clients fit (bump every 0.15 s, slap every 0.6 s), spammers can't
+	-- zero a score with mistakes in a second.
+	assert(State.OP_RATE.bump >= 1 / 0.15 and State.OP_RATE.slap >= 1 / 0.6 and State.OP_RATE.spin >= 4, "op caps fit the client")
+	assert(State.OP_RATE.mistake * State.MISTAKES.ouch < 50, "mistake spam is capped")
 	return true
 end
 

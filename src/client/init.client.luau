@@ -43,6 +43,7 @@ local views = {} -- [chair] = CustomerView
 Reactions.init(views)
 local infos = {} -- [chair] = {order, seed, state, patience, thirsty}
 local moods = {} -- [chair] = {patience 0..1, thirsty}
+local pendingOps = {} -- [chair] = partners' ops that arrived while the view was still building (replayed after)
 local bubbles = {} -- [chair] = {gui, label, untilT}
 
 local freeSlap, freeSlapAt = true, -10
@@ -98,9 +99,12 @@ local function setCustomer(chair: number, info)
 		views[chair] = nil
 	end
 	infos[chair] = info
+	pendingOps[chair] = nil
 	if info then
 		moods[chair] = { patience = info.patience or 1, thirsty = info.thirsty }
 		if CustomerView then
+			local queue = {}
+			pendingOps[chair] = queue
 			local ok, view = pcall(CustomerView.new, chair, info) -- yields (CreateMeshPartAsync)
 			if infos[chair] ~= info then
 				-- replaced while building (sync and a "customer" message raced): drop this one
@@ -108,8 +112,13 @@ local function setCustomer(chair: number, info)
 					view:destroy()
 				end
 				return
-			elseif ok and view then
+			end
+			pendingOps[chair] = nil
+			if ok and view then
 				views[chair] = view
+				for _, op in queue do -- partners kept working while we built: the snapshot predates these
+					view:apply(op)
+				end
 			elseif not ok then
 				warn("[Client] CustomerView.new failed:", view)
 			end
@@ -471,11 +480,14 @@ net.Op.OnClientEvent:Connect(function(chair, op, userId)
 		Reactions.onOp(chair, op, userId)
 	elseif view and type(op) == "table" then
 		view:apply(op)
+	elseif pendingOps[chair] and type(op) == "table" and op.t ~= "react" then
+		table.insert(pendingOps[chair], op)
 	end
 end)
 
 net.Hands.OnClientEvent:Connect(function(userId, buf)
-	if userId ~= player.UserId then
+	-- unreliable packets can land after PlayerRemoving: don't respawn ghost hands for someone who left
+	if userId ~= player.UserId and Players:GetPlayerByUserId(userId) then
 		Hands.receive(userId, buf, Tools.factory)
 		Reactions.remoteHands(userId, buf)
 	end

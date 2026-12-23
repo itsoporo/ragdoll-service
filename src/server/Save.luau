@@ -12,7 +12,10 @@ if game.PlaceId ~= 0 then
 	store = if ok then result else nil
 end
 local memory = {} -- userId -> profile copy (fallback, survives rejoining the same server)
-local canSave = {} -- userId -> true only when the load succeeded; never overwrite data we failed to read
+-- [Player] (not userId: a rejoin's new Player must not be disabled by the old session's forget) -> true only
+-- when the load succeeded; never overwrite data we failed to read
+local canSave = {}
+local saving = {} -- userId -> saves in flight; a rejoin waits for them so it never loads a stale profile
 
 function Save.default()
 	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {} }
@@ -64,7 +67,9 @@ local function retry(fn)
 			return true, a, b
 		end
 		err = a
-		task.wait(attempt * 1.5)
+		if attempt < RETRIES then -- no pointless wait after the last try (BindToClose budget)
+			task.wait(attempt * 1.5)
+		end
 	end
 	return false, err
 end
@@ -72,8 +77,12 @@ end
 -- Returns profile, persistent (false = memory only for this session).
 function Save.load(player: Player)
 	local uid = player.UserId
+	local t0 = os.clock()
+	while (saving[uid] or 0) > 0 and os.clock() - t0 < 30 do
+		task.wait(0.2)
+	end
 	if not store then
-		canSave[uid] = true
+		canSave[player] = true
 		return sanitize(memory[uid]), false
 	end
 	local ok, data = retry(function()
@@ -83,14 +92,14 @@ function Save.load(player: Player)
 		warn("[Save] load failed for", uid, data)
 		return Save.default(), false
 	end
-	canSave[uid] = true
+	canSave[player] = true
 	return sanitize(data), true
 end
 
 -- shortcut: no session lock, so two servers saving the same user at once can lose the older write; add one if trading or paid items arrive.
 function Save.save(player: Player, profile)
 	local uid = player.UserId
-	if not canSave[uid] or not profile then
+	if not canSave[player] or not profile then
 		return false
 	end
 	memory[uid] = table.clone(profile)
@@ -99,11 +108,16 @@ function Save.save(player: Player, profile)
 	if not store then
 		return true
 	end
+	saving[uid] = (saving[uid] or 0) + 1
 	local ok, err = retry(function()
 		return store:UpdateAsync("u_" .. uid, function()
 			return profile, { uid }
 		end)
 	end)
+	saving[uid] -= 1
+	if saving[uid] <= 0 then
+		saving[uid] = nil
+	end
 	if not ok then
 		warn("[Save] save failed for", uid, err)
 	end
@@ -111,7 +125,7 @@ function Save.save(player: Player, profile)
 end
 
 function Save.forget(player: Player)
-	canSave[player.UserId] = nil
+	canSave[player] = nil
 end
 
 return Save

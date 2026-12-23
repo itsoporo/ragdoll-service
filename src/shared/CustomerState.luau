@@ -10,6 +10,10 @@ State.MAX_GEMS = 12
 State.DEFAULT_MISTAKE = 5
 State.MAKEUP_KINDS = { lips = true, blush = true, shadow = true }
 State.LAYERS = { wash = true, mask = true, cream = true }
+-- Per-player ops/second the server accepts for ops that always change state (no progress cap), so one client
+-- can't spam mistakes/slaps to zero the team's score or flood every client with bumps. Burst = 2x.
+-- Honest client: bump every 0.15 s, slap at most every 0.6 s, spin per key press, mistakes rare.
+State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2 }
 
 local function hasService(order, kind)
 	for _, s in order.services do
