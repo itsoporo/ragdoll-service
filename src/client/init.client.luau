@@ -587,7 +587,6 @@ local function onResult(chair, result)
 		CameraRig.reveal(view:headPosition(), 3.2, function()
 			HUD.showResult(result, order)
 			Sfx.play(if (result.stars or 1) >= 3 then "happy" else "grumble", nil, 0.8)
-			Sfx.play("register", nil, 0.8)
 			local stars = result.stars or 1
 			if stars >= 5 or stars <= 1 then
 				Sfx.play(if stars >= 5 then "jingle_five_star" else "jingle_one_star", nil, 0.8, 1)

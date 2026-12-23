@@ -1019,8 +1019,8 @@ local function refreshTill(animate: boolean)
 	if nextUp then
 		local ready = cash >= nextUp.price
 		-- new kit comes with the supply truck when the day closes (HudDay)
-		L.goal.Text = if not Config.inStock(nextUp, profile.day) then string.format("%s: day %d", nextUp.name, nextUp.day)
-			elseif ready then nextUp.name .. ": at closing!" else string.format("%s %s / %s", nextUp.name, Ui.money(cash), Ui.money(nextUp.price))
+		L.goal.Text = if not Config.inStock(nextUp, profile.day) then string.format("Day %d: %s", nextUp.day, nextUp.name)
+			elseif ready then "Tonight: " .. nextUp.name else string.format("%s %s / %s", nextUp.name, Ui.money(cash), Ui.money(nextUp.price))
 		L.goal.TextColor3 = if ready then C.tealLo else C.muted
 		L.goalFill.Size = UDim2.fromScale(math.clamp(cash / nextUp.price, 0, 1), 1)
 	else

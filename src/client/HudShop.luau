@@ -319,8 +319,8 @@ function Shop.new(H)
 		end
 		local prev = Config.missingBefore(it.u, H.profile().unlocked or {})
 		return if prev then "after No. " .. (NO_OF[prev.id] or 0)
-			elseif Config.inStock(it.u, H.profile().day) then "on the truck at closing time"
-			else "on the truck on day " .. it.u.day
+			elseif Config.inStock(it.u, H.profile().day) then "sold at closing time"
+			else "sold from day " .. it.u.day
 	end
 
 	local function stampMark(parent, pos, size, z, animate)
