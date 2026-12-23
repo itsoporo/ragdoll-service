@@ -211,7 +211,7 @@ Config.GEAR = {
 		{ id = "towel", name = "Old Towel", price = 0, tip = 0, color = Color3.fromRGB(205, 200, 180) },
 		{ id = "cotton", name = "Cotton Cape", price = 70, tip = 1, color = Color3.fromRGB(35, 181, 166) },
 		{ id = "striped", name = "Striped Cape", price = 230, tip = 3, color = Color3.fromRGB(90, 140, 220) },
-		{ id = "silk", name = "Silk Cape", price = 560, tip = 6, color = Color3.fromRGB(235, 130, 180) },
+		{ id = "silk", name = "Silk Cape", price = 660, tip = 6, color = Color3.fromRGB(235, 130, 180) },
 		{ id = "gold", name = "Golden Cape", price = 2200, tip = 10, color = Color3.fromRGB(240, 190, 60) },
 	},
 }
