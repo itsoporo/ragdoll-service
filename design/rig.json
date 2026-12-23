@@ -367,6 +367,69 @@
         {"name": "ShoulderMassage", "bone": "Chest", "pos": [0, 1.35, 0.3], "use": "massage contact (back of shoulders)"}
       ]
     },
+    "body": {
+      "note": "Seated body under the customer head (same data space, joins at Chest). Chair in the same space: seat top y -0.4, armrest top y 0.475 at x +-1.65, z -0.7..1.5, footrest top y -1.775.",
+      "palette": [
+        {"id": "shirt", "hex": "#F2B632", "parts": "torso, sleeves (order.look.shirt)"},
+        {"id": "trim", "hex": "#FFF6DC", "parts": "sleeve and shirt hems"},
+        {"id": "pants", "hex": "#4A5C9E", "parts": "hips, legs (seeded)"},
+        {"id": "shoe", "hex": "#D9484B", "parts": "shoes (seeded)"},
+        {"id": "sole", "hex": "#F7F4EC", "parts": "soles"}
+      ],
+      "bones": [
+        {"name": "Pelvis", "parent": null, "head": [0, -0.05, 0.2], "tail": [0, 0.6, 0.05], "driver": "rigid", "primary_axis": "y", "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]}, "spring": null, "note": "Sits on the seat (seat top y -0.4). Never animated."},
+        {"name": "Belly", "parent": "Pelvis", "head": [0, 0.3, -0.1], "tail": [0, 0.25, -0.7], "driver": "spring", "primary_axis": "pos", "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]}, "spring": {"f_hz": 3.2, "zeta": 0.18}, "pos_limits": {"x": [-0.12, 0.12], "y": [-0.12, 0.12], "z": [-0.1, 0.1]}},
+        {"name": "Chest", "parent": "Pelvis", "head": [0, 0.6, 0.05], "tail": [0, 1.45, 0.05], "driver": "spring", "primary_axis": "x", "limits": {"x": [-15, 25], "y": [-25, 25], "z": [-20, 20]}, "spring": {"f_hz": 1.8, "zeta": 0.35}, "note": "Same joint and same transform as the head mesh's Chest: the client copies it."},
+        {"name": "UpperArmR", "parent": "Chest", "head": [0.9, 1.02, 0.08], "tail": [1.6, 0.68, 0.42], "driver": "IK", "primary_axis": "z", "limits": {"x": [-60, 60], "y": [-80, 80], "z": [-40, 115]}, "spring": {"f_hz": 4, "zeta": 0.45}, "note": "Two-bone IK, shortest-arc swing (no twist). Up to 15% cartoon stretch past full reach."},
+        {"name": "LowerArmR", "parent": "UpperArmR", "head": [1.6, 0.68, 0.42], "tail": [1.6, 0.64, -0.43], "driver": "IK", "primary_axis": "x", "limits": {"x": [-40, 110], "y": [-90, 90], "z": [0, 0]}, "spring": null},
+        {"name": "HandR", "parent": "LowerArmR", "head": [1.6, 0.64, -0.43], "tail": [1.6, 0.62, -0.73], "driver": "IK", "primary_axis": "x", "limits": {"x": [-70, 80], "y": [-60, 60], "z": [-90, 90]}, "spring": {"f_hz": 4, "zeta": 0.3}, "note": "Aimed by finger direction + palm normal; trails the wrist velocity."},
+        {"name": "FingersR", "parent": "HandR", "head": [1.6, 0.62, -0.73], "tail": [1.6, 0.6, -1.02], "driver": "pose", "primary_axis": "x", "limits": {"x": [-95, 15], "y": [0, 0], "z": [0, 0]}, "spring": null},
+        {"name": "ThumbR", "parent": "HandR", "head": [1.47, 0.61, -0.53], "tail": [1.3, 0.58, -0.75], "driver": "pose", "primary_axis": "y", "limits": {"x": [0, 0], "y": [-50, 10], "z": [0, 0]}, "spring": null},
+        {"name": "UpperArmL", "parent": "Chest", "head": [-0.9, 1.02, 0.08], "tail": [-1.6, 0.68, 0.42], "driver": "IK", "primary_axis": "z", "limits": {"x": [-60, 60], "y": [-80, 80], "z": [-115, 40]}, "spring": {"f_hz": 4, "zeta": 0.45}, "note": "Two-bone IK, shortest-arc swing (no twist). Up to 15% cartoon stretch past full reach."},
+        {"name": "LowerArmL", "parent": "UpperArmL", "head": [-1.6, 0.68, 0.42], "tail": [-1.6, 0.64, -0.43], "driver": "IK", "primary_axis": "x", "limits": {"x": [-40, 110], "y": [-90, 90], "z": [0, 0]}, "spring": null},
+        {"name": "HandL", "parent": "LowerArmL", "head": [-1.6, 0.64, -0.43], "tail": [-1.6, 0.62, -0.73], "driver": "IK", "primary_axis": "x", "limits": {"x": [-70, 80], "y": [-60, 60], "z": [-90, 90]}, "spring": {"f_hz": 4, "zeta": 0.3}, "note": "Aimed by finger direction + palm normal; trails the wrist velocity."},
+        {"name": "FingersL", "parent": "HandL", "head": [-1.6, 0.62, -0.73], "tail": [-1.6, 0.6, -1.02], "driver": "pose", "primary_axis": "x", "limits": {"x": [-95, 15], "y": [0, 0], "z": [0, 0]}, "spring": null},
+        {"name": "ThumbL", "parent": "HandL", "head": [-1.47, 0.61, -0.53], "tail": [-1.3, 0.58, -0.75], "driver": "pose", "primary_axis": "y", "limits": {"x": [0, 0], "y": [-10, 50], "z": [0, 0]}, "spring": null},
+        {"name": "ThighR", "parent": "Pelvis", "head": [0.42, -0.02, 0.12], "tail": [0.5, -0.05, -1.42], "driver": "rigid", "primary_axis": "x", "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]}, "spring": null},
+        {"name": "ShinR", "parent": "ThighR", "head": [0.5, -0.05, -1.42], "tail": [0.5, -1.42, -1.42], "driver": "spring", "primary_axis": "x", "limits": {"x": [-4, 55], "y": [0, 0], "z": [0, 0]}, "spring": {"f_hz": 1.6, "zeta": 0.3}, "note": "+X kicks the foot forward."},
+        {"name": "FootR", "parent": "ShinR", "head": [0.5, -1.42, -1.42], "tail": [0.5, -1.62, -1.95], "driver": "spring", "primary_axis": "x", "limits": {"x": [-35, 25], "y": [0, 0], "z": [0, 0]}, "spring": {"f_hz": 3, "zeta": 0.3}},
+        {"name": "ThighL", "parent": "Pelvis", "head": [-0.42, -0.02, 0.12], "tail": [-0.5, -0.05, -1.42], "driver": "rigid", "primary_axis": "x", "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]}, "spring": null},
+        {"name": "ShinL", "parent": "ThighL", "head": [-0.5, -0.05, -1.42], "tail": [-0.5, -1.42, -1.42], "driver": "spring", "primary_axis": "x", "limits": {"x": [-4, 55], "y": [0, 0], "z": [0, 0]}, "spring": {"f_hz": 1.6, "zeta": 0.3}, "note": "+X kicks the foot forward."},
+        {"name": "FootL", "parent": "ShinL", "head": [-0.5, -1.42, -1.42], "tail": [-0.5, -1.62, -1.95], "driver": "spring", "primary_axis": "x", "limits": {"x": [-35, 25], "y": [0, 0], "z": [0, 0]}, "spring": {"f_hz": 3, "zeta": 0.3}}
+      ],
+      "parts": [
+        {"id": "Hips", "type": "ellipsoid", "group": "hips", "color": "pants", "kind": "skin", "bone": "Pelvis", "center": [0, -0.02, 0.2], "radii": [0.84, 0.4, 0.62]},
+        {"id": "Torso", "type": "ellipsoid", "group": "shirt", "color": "shirt", "kind": "skin", "bone": "Chest", "center": [0, 0.68, 0.1], "radii": [0.9, 0.8, 0.62]},
+        {"id": "Tummy", "type": "ellipsoid", "group": "shirt", "color": "shirt", "kind": "skin", "bone": "Belly", "center": [0, 0.32, -0.05], "radii": [0.84, 0.5, 0.66]},
+        {"id": "ShoulderR", "type": "ellipsoid", "group": "shirt", "color": "shirt", "kind": "skin", "bone": "Chest", "center": [0.74, 1.02, 0.1], "radii": [0.36, 0.3, 0.34]},
+        {"id": "SleeveR", "type": "ellipsoid", "group": "sleeve_R", "color": "shirt", "kind": "skin", "bone": "UpperArmR", "center": [1.14, 0.905, 0.195], "radii": [0.4, 0.28, 0.28], "rot": [0, -26, -26]},
+        {"id": "UpperArmSkinR", "type": "segment", "group": "arm_R", "color": "skin", "kind": "skin", "bone": "UpperArmR", "radius": [0.2, 0.2], "pad": [0, 0.17]},
+        {"id": "ForearmR", "type": "segment", "group": "arm_R", "color": "skin", "kind": "skin", "bone": "LowerArmR", "radius": [0.2, 0.19], "pad": [0.18, 0.1]},
+        {"id": "PalmR", "type": "ellipsoid", "group": "hand_R", "color": "skin", "kind": "skin", "bone": "HandR", "center": [1.6, 0.62, -0.6], "radii": [0.21, 0.13, 0.23]},
+        {"id": "FingerAR", "type": "ellipsoid", "group": "hand_R", "color": "skin", "kind": "skin", "bone": "FingersR", "center": [1.46, 0.61, -0.86], "radii": [0.075, 0.08, 0.18]},
+        {"id": "FingerBR", "type": "ellipsoid", "group": "hand_R", "color": "skin", "kind": "skin", "bone": "FingersR", "center": [1.6, 0.61, -0.89], "radii": [0.078, 0.082, 0.19]},
+        {"id": "FingerCR", "type": "ellipsoid", "group": "hand_R", "color": "skin", "kind": "skin", "bone": "FingersR", "center": [1.74, 0.61, -0.86], "radii": [0.075, 0.08, 0.18]},
+        {"id": "ThumbSkinR", "type": "segment", "group": "hand_R", "color": "skin", "kind": "skin", "bone": "ThumbR", "radius": [0.08, 0.08], "pad": [0.06, 0.05]},
+        {"id": "ThighSkinR", "type": "segment", "group": "leg_R", "color": "pants", "kind": "skin", "bone": "ThighR", "radius": [0.36, 0.35], "pad": [0.25, 0.2]},
+        {"id": "ShinSkinR", "type": "segment", "group": "leg_R", "color": "pants", "kind": "skin", "bone": "ShinR", "radius": [0.28, 0.28], "pad": [0.24, 0.08]},
+        {"id": "SoleR", "type": "ellipsoid", "group": "shoe_R", "color": "sole", "kind": "skin", "bone": "FootR", "center": [0.5, -1.68, -1.58], "radii": [0.31, 0.11, 0.5], "order": 0},
+        {"id": "ShoeR", "type": "ellipsoid", "group": "shoe_R", "color": "shoe", "kind": "skin", "bone": "FootR", "center": [0.5, -1.55, -1.56], "radii": [0.28, 0.2, 0.46], "order": 1},
+        {"id": "ShoulderL", "type": "ellipsoid", "group": "shirt", "color": "shirt", "kind": "skin", "bone": "Chest", "center": [-0.74, 1.02, 0.1], "radii": [0.36, 0.3, 0.34]},
+        {"id": "SleeveL", "type": "ellipsoid", "group": "sleeve_L", "color": "shirt", "kind": "skin", "bone": "UpperArmL", "center": [-1.14, 0.905, 0.195], "radii": [0.4, 0.28, 0.28], "rot": [0, 26, 26]},
+        {"id": "UpperArmSkinL", "type": "segment", "group": "arm_L", "color": "skin", "kind": "skin", "bone": "UpperArmL", "radius": [0.2, 0.2], "pad": [0, 0.17]},
+        {"id": "ForearmL", "type": "segment", "group": "arm_L", "color": "skin", "kind": "skin", "bone": "LowerArmL", "radius": [0.2, 0.19], "pad": [0.18, 0.1]},
+        {"id": "PalmL", "type": "ellipsoid", "group": "hand_L", "color": "skin", "kind": "skin", "bone": "HandL", "center": [-1.6, 0.62, -0.6], "radii": [0.21, 0.13, 0.23]},
+        {"id": "FingerAL", "type": "ellipsoid", "group": "hand_L", "color": "skin", "kind": "skin", "bone": "FingersL", "center": [-1.46, 0.61, -0.86], "radii": [0.075, 0.08, 0.18]},
+        {"id": "FingerBL", "type": "ellipsoid", "group": "hand_L", "color": "skin", "kind": "skin", "bone": "FingersL", "center": [-1.6, 0.61, -0.89], "radii": [0.078, 0.082, 0.19]},
+        {"id": "FingerCL", "type": "ellipsoid", "group": "hand_L", "color": "skin", "kind": "skin", "bone": "FingersL", "center": [-1.74, 0.61, -0.86], "radii": [0.075, 0.08, 0.18]},
+        {"id": "ThumbSkinL", "type": "segment", "group": "hand_L", "color": "skin", "kind": "skin", "bone": "ThumbL", "radius": [0.08, 0.08], "pad": [0.06, 0.05]},
+        {"id": "ThighSkinL", "type": "segment", "group": "leg_L", "color": "pants", "kind": "skin", "bone": "ThighL", "radius": [0.36, 0.35], "pad": [0.25, 0.2]},
+        {"id": "ShinSkinL", "type": "segment", "group": "leg_L", "color": "pants", "kind": "skin", "bone": "ShinL", "radius": [0.28, 0.28], "pad": [0.24, 0.08]},
+        {"id": "SoleL", "type": "ellipsoid", "group": "shoe_L", "color": "sole", "kind": "skin", "bone": "FootL", "center": [-0.5, -1.68, -1.58], "radii": [0.31, 0.11, 0.5], "order": 0},
+        {"id": "ShoeL", "type": "ellipsoid", "group": "shoe_L", "color": "shoe", "kind": "skin", "bone": "FootL", "center": [-0.5, -1.55, -1.56], "radii": [0.28, 0.2, 0.46], "order": 1}
+      ],
+      "draw_groups": {"shirt": {"merge": true}, "hips": {"bias": -0.2}, "sleeve_L": {"bias": 0.3}, "sleeve_R": {"bias": 0.3}, "cape": {"merge": true, "bias": 0.75}, "arm_L": {"merge": true}, "hand_L": {"merge": true}, "leg_L": {"merge": true}, "arm_R": {"merge": true}, "hand_R": {"merge": true}, "leg_R": {"merge": true}}
+    },
     "hand_R": {
       "length_studs": 1.39,
       "side": "R",
@@ -540,6 +603,15 @@
     }
   },
   "poses": {
+    "body": {
+      "sit_relaxed": {"desc": "Forearms on the armrests, fingers over the front edge. The base every other pose returns to.", "R": {"at": [1.6, 0.64, -0.43], "pole": [0.2, -0.1, 1], "fingers": [0, -0.12, -1], "palm": [0, -1, 0], "curl": 30, "on": "seat"}},
+      "flinch": {"desc": "Hands jump up beside the cheeks, palms out, elbows in; feet lift. The face stays clear for the stylist.", "R": {"at": [1.2, 1.45, -0.75], "pole": [0.5, -1, 0.3], "fingers": [0.15, 1, -0.1], "palm": [-0.1, 0.1, -1], "curl": 10, "on": "chest"}, "kick": 14},
+      "slap_recoil": {"desc": "Hit on the left cheek: far arm flies out, near hand comes up to guard, legs kick.", "R": {"at": [2.1, 1.85, -0.45], "pole": [0.4, -1, 0.3], "fingers": [0.7, 0.8, -0.1], "palm": [0, 0.2, -1], "curl": -8, "on": "chest"}, "L": {"at": [-1.18, 1.4, -0.8], "pole": [-0.5, -1, 0.3], "fingers": [0.1, 1, 0.1], "palm": [0.5, 0, -0.8], "curl": 25, "on": "chest"}, "kick": 34},
+      "annoyed_crossed": {"desc": "Arms crossed, left forearm on top, one foot tapping.", "R": {"at": [-0.16, 0.56, -0.98], "pole": [0.7, -0.9, 0.1], "fingers": [-1, 0.1, 0.25], "palm": [0, 0, 1], "curl": 18, "on": "chest"}, "L": {"at": [0.14, 0.8, -1.06], "pole": [-0.7, -0.9, 0.1], "fingers": [1, 0.05, 0.2], "palm": [0, 0, 1], "curl": 18, "on": "chest"}},
+      "delighted": {"desc": "Both arms up in a cheer beside the head, open hands waving.", "R": {"at": [1.62, 1.95, -0.4], "pole": [1, -0.6, 0.2], "fingers": [0.25, 1, -0.1], "palm": [-0.3, 0, -1], "curl": 0, "on": "chest"}, "kick": 10},
+      "drinking": {"desc": "Right hand steadies the cup the stylist holds to the mouth; the left stays on its armrest.", "R": {"at": [0.36, -0.42, -0.05], "pole": [1, -0.8, 0], "fingers": [-0.45, 0.9, -0.1], "palm": [-1, -0.3, 0], "curl": 38, "on": "cup"}, "L": {"at": [-1.6, 0.64, -0.43], "pole": [-0.2, -0.1, 1], "fingers": [0, -0.12, -1], "palm": [0, -1, 0], "curl": 30, "on": "seat"}},
+      "breathing_idle": {"desc": "Sit relaxed, top of the breath: chest and shoulders up, hands stay planted, fingers lift.", "R": {"at": [1.6, 0.64, -0.43], "pole": [0.2, -0.1, 1], "fingers": [0, -0.12, -1], "palm": [0, -1, 0], "curl": 20, "on": "seat"}, "breath": 1}
+    },
     "customer": {
       "neutral_idle": {
         "desc": "Waiting in the chair, soft breathing loop base.",
