@@ -131,6 +131,14 @@ local function setCustomer(chair: number, info)
 					-- out of editable memory, usually: a chair with a ticket and nobody in it is unplayable, so try again
 					warn("[Client] CustomerView.new failed:", view)
 					attempt += 1
+					if attempt >= 5 then -- ~10 s of trying: let the server send somebody else (said again each time, a partner may have left)
+						task.spawn(function()
+							local called, _, message = pcall(net.Request.InvokeServer, net.Request, "stuck", chair)
+							if called and message then
+								HUD.toast(tostring(message))
+							end
+						end)
+					end
 					task.wait(math.min(attempt, 5))
 					if infos[chair] ~= info then
 						return

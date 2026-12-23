@@ -301,6 +301,7 @@ local function spawnCustomer(i: number)
 		order = order, seed = seed, state = State.new(head, order, seed), fresh = fresh,
 		drained = 0, arriveAt = now() + WALK_TIME, thirsty = false, said = {},
 		work = {}, -- [Player] = cells and pieces they changed (Orders.mayFinish)
+		stuck = {}, -- [Player] = true: their device cannot build this customer
 		helpers = {}, -- [Player] = true once they changed this customer (full pay; others get Config.SHIFT.coopShare)
 	}
 	Meta.onSpawn(c, head) -- may turn this customer into a regular who remembers you
@@ -549,6 +550,24 @@ local function skipTutorial(player: Player)
 	return true, "Lesson skipped. Real customers are on their way!"
 end
 
+-- A client could not build this customer after several tries (out of mesh memory): nobody can work on them there. Send them
+-- off without pay or hard feelings once everyone here says so; while a partner still sees them, patience is the way out.
+local function stuck(player: Player, chair)
+	local c = present[player] and int(chair, 1, #Config.CHAIRS) and chairs[chair]
+	if not c or c.done then
+		return false
+	end
+	c.stuck[player] = true
+	for p in present do
+		if not c.stuck[p] then
+			return false
+		end
+	end
+	c.done = true
+	leave(chair, c, 0)
+	return true, c.order.name .. " couldn't make it in. Sending the next customer."
+end
+
 local function buyDecor(player: Player, prof, d)
 	prof.decor = prof.decor or {}
 	if prof.decor[d.id] then
@@ -657,6 +676,8 @@ local function onRequest(player: Player, kind, arg)
 		return franchise(player)
 	elseif kind == "skipTutorial" then
 		return skipTutorial(player)
+	elseif kind == "stuck" then
+		return stuck(player, arg)
 	end
 	return nil, "Unknown request"
 end
