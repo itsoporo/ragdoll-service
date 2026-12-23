@@ -1,0 +1,967 @@
+{
+  "meta": {
+    "version": 1,
+    "units": "Roblox studs",
+    "axes": "+Y up, character/hand faces -Z, +X is the character's RIGHT (Roblox: LookVector -Z, RightVector +X). Left-side bones (suffix L) have x < 0.",
+    "rest_frames": "Every bone's rest frame is axis-aligned with the asset (identity orientation). head = joint/pivot, tail = display end only.",
+    "rotation": "Euler degrees [x,y,z] in the bone's rest frame, R = Rx*Ry*Rz, identical to Roblox CFrame.Angles(rad(x),rad(y),rad(z)); use as Bone.Transform.",
+    "pose_pos": "Pose 'pos' = studs offset of the bone head in its parent's rest frame (translation bones and Chest).",
+    "limits": "Per local axis [min,max] degrees; pos_limits in studs for translation bones.",
+    "mirror_rule": "Mirror across X: point (x,y,z)->(-x,y,z); Euler (x,y,z)->(x,-y,-z); limit y/z [a,b]->[-b,-a]; swap L/R names.",
+    "blender_note": "Blender bones are Y-along-bone. Build each bone from head->tail, then convert poses as Q_blender = inv(B_rest_rot) * R_rig * B_rest_rot where B_rest_rot is the Blender bone's rest matrix (3x3). Export with +Y up, -Z forward so Roblox rest frames come out identity.",
+    "parts": "Blockout volumes (final scale). type ellipsoid: center/radii/rot in asset rest space on 'bone'. type segment: ellipsoid along the bone head->tail with radius [rx,rz] and pad [head,tail]. kind: skin = deforming skinned mesh, rigid = rigid attachment welded/parented to bone, decal = texture on skin. 'group'/'order' are draw hints for gen_sheets.py.",
+    "drivers": "IK = target-aimed/solved each frame; spring = damped spring toward the pose/IK target (f_hz, zeta); pose = blended key-pose channel; rigid = no animation."
+  },
+  "palette": [
+    {"id": "skin", "hex": "#F5BE96", "finish": "matte, soft SSS-free toon", "parts": "head, jaw, neck, cheeks, lids, nose, ears"},
+    {"id": "skin_alt1", "hex": "#E0A178", "finish": "matte", "parts": "customer skin variant"},
+    {"id": "skin_alt2", "hex": "#B5774C", "finish": "matte", "parts": "customer skin variant"},
+    {"id": "skin_alt3", "hex": "#7A4B2E", "finish": "matte", "parts": "customer skin variant"},
+    {"id": "skin_shade", "hex": "#E39A74", "finish": "matte", "parts": "inner ear, nostril, crease decals"},
+    {"id": "blush", "hex": "#F2797B", "finish": "decal, 55% alpha", "parts": "cheek blush; slap mark tints toward this"},
+    {"id": "hair", "hex": "#8A4B2D", "finish": "satin, chunky clumps", "parts": "hair cap + fringe (variant slot)"},
+    {"id": "brow", "hex": "#5A2E1A", "finish": "matte", "parts": "eyebrows"},
+    {"id": "eye_white", "hex": "#FBF8F2", "finish": "gloss", "parts": "eyeballs"},
+    {"id": "pupil", "hex": "#1F1A33", "finish": "gloss", "parts": "pupils"},
+    {"id": "shine", "hex": "#FFFFFF", "finish": "unlit", "parts": "eye highlights"},
+    {"id": "mouth", "hex": "#6B1E2E", "finish": "matte, dark", "parts": "mouth interior"},
+    {"id": "teeth", "hex": "#FFF6DC", "finish": "gloss", "parts": "upper and lower teeth"},
+    {"id": "tongue", "hex": "#EE6F7E", "finish": "wet gloss", "parts": "tongue"},
+    {"id": "lips", "hex": "#D9576B", "finish": "satin", "parts": "lip ring"},
+    {"id": "cape", "hex": "#23B5A6", "finish": "vinyl, slight gloss", "parts": "salon cape (dominant)"},
+    {"id": "collar", "hex": "#F7F4EC", "finish": "matte paper", "parts": "neck strip / cape collar"},
+    {"id": "glove", "hex": "#9A7BFF", "finish": "rubber, soft gloss", "parts": "player hands (focal accent for player)"},
+    {"id": "cuff", "hex": "#FF7A59", "finish": "rubber", "parts": "glove cuff"},
+    {"id": "outline", "hex": "#2A2140", "finish": "toon ink", "parts": "silhouette lines, inverted-hull outline"},
+    {"id": "pimple", "hex": "#FFF0A8", "finish": "gloss decal", "parts": "pimple heads (skin canvas FX)"},
+    {"id": "inflamed", "hex": "#FF6F6F", "finish": "soft decal", "parts": "pimple ring, slap mark"},
+    {"id": "pore", "hex": "#B07A55", "finish": "decal", "parts": "pores/blackheads (skin canvas FX)"},
+    {"id": "steel", "hex": "#C9D2DC", "finish": "metal", "parts": "tool blades/heads (props)"},
+    {"id": "tool", "hex": "#3B3F55", "finish": "plastic", "parts": "tool handles (props)"},
+    {"id": "glass", "hex": "#BFE8FF", "finish": "glass, 45% alpha", "parts": "water glass, suction cup (props)"},
+    {"id": "backdrop", "hex": "#4A5A8C", "finish": "matte wall", "parts": "salon wall behind customer (focal check)"}
+  ],
+  "assets": {
+    "customer": {
+      "height_studs": 4.24,
+      "bones": [
+        {
+          "name": "Root",
+          "parent": null,
+          "head": [0, 0, 0],
+          "tail": [0, 0.6, 0.05],
+          "driver": "rigid",
+          "primary_axis": "y",
+          "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]},
+          "spring": null,
+          "note": "Welded to the chair mount (y=0 = seat/mount plane). Never animated."
+        },
+        {
+          "name": "Chest",
+          "parent": "Root",
+          "head": [0, 0.6, 0.05],
+          "tail": [0, 1.45, 0.05],
+          "driver": "spring",
+          "primary_axis": "x",
+          "limits": {"x": [-15, 25], "y": [-25, 25], "z": [-20, 20]},
+          "spring": {"f_hz": 1.8, "zeta": 0.35},
+          "pos_limits": {"x": [-0.1, 0.1], "y": [-0.05, 0.05], "z": [-0.1, 0.25]},
+          "note": "Bust sway; takes slap/knock impulses. +X leans back."
+        },
+        {"name": "Neck", "parent": "Chest", "head": [0, 1.45, 0.05], "tail": [0, 2.1, 0.05], "driver": "spring", "primary_axis": "y", "limits": {"x": [-25, 30], "y": [-35, 35], "z": [-25, 25]}, "spring": {"f_hz": 3.0, "zeta": 0.3}},
+        {
+          "name": "Head",
+          "parent": "Neck",
+          "head": [0, 2.1, 0.05],
+          "tail": [0, 4.0, 0.0],
+          "driver": "IK",
+          "primary_axis": "y",
+          "limits": {"x": [-30, 35], "y": [-60, 60], "z": [-30, 30]},
+          "spring": {"f_hz": 3.5, "zeta": 0.35},
+          "note": "Look-at aim (player hand/tool). Knock springs layer on top. +X tilts back, -Y turns face to +X."
+        },
+        {
+          "name": "Jaw",
+          "parent": "Head",
+          "head": [0, 2.6, 0.15],
+          "tail": [0, 1.92, -0.78],
+          "driver": "pose",
+          "primary_axis": "x",
+          "limits": {"x": [-35, 3], "y": [-10, 10], "z": [-6, 6]},
+          "spring": {"f_hz": 6, "zeta": 0.45},
+          "note": "Open = -X. Talk flaps add to pose."
+        },
+        {"name": "Tongue1", "parent": "Jaw", "head": [0, 2.3, -0.25], "tail": [0, 2.34, -0.5], "driver": "spring", "primary_axis": "x", "limits": {"x": [-25, 25], "y": [-20, 20], "z": [-15, 15]}, "spring": {"f_hz": 5, "zeta": 0.3}},
+        {"name": "Tongue2", "parent": "Tongue1", "head": [0, 2.34, -0.5], "tail": [0, 2.36, -0.72], "driver": "spring", "primary_axis": "x", "limits": {"x": [-35, 35], "y": [-25, 25], "z": [-15, 15]}, "spring": {"f_hz": 6, "zeta": 0.25}},
+        {
+          "name": "EyeL",
+          "parent": "Head",
+          "head": [-0.36, 3.06, -0.83],
+          "tail": [-0.36, 3.06, -1.08],
+          "driver": "IK",
+          "primary_axis": "y",
+          "limits": {"x": [-30, 30], "y": [-35, 35], "z": [0, 0]},
+          "spring": {"f_hz": 14, "zeta": 1.0},
+          "note": "Look-at. +X looks up, -Y looks toward +X. Eyeball is a rigid sphere."
+        },
+        {
+          "name": "EyeR",
+          "parent": "Head",
+          "head": [0.36, 3.06, -0.83],
+          "tail": [0.36, 3.06, -1.08],
+          "driver": "IK",
+          "primary_axis": "y",
+          "limits": {"x": [-30, 30], "y": [-35, 35], "z": [0, 0]},
+          "spring": {"f_hz": 14, "zeta": 1.0},
+          "note": "mirror of EyeL"
+        },
+        {
+          "name": "LidUpperL",
+          "parent": "Head",
+          "head": [-0.36, 3.06, -0.83],
+          "tail": [-0.36, 3.19, -1.06],
+          "driver": "pose",
+          "primary_axis": "x",
+          "limits": {"x": [-80, 25], "y": [0, 0], "z": [-10, 10]},
+          "spring": null,
+          "note": "Pivot = eye center. Close = -X."
+        },
+        {
+          "name": "LidUpperR",
+          "parent": "Head",
+          "head": [0.36, 3.06, -0.83],
+          "tail": [0.36, 3.19, -1.06],
+          "driver": "pose",
+          "primary_axis": "x",
+          "limits": {"x": [-80, 25], "y": [0, 0], "z": [-10, 10]},
+          "spring": null,
+          "note": "mirror of LidUpperL"
+        },
+        {
+          "name": "LidLowerL",
+          "parent": "Head",
+          "head": [-0.36, 3.06, -0.83],
+          "tail": [-0.36, 2.93, -1.06],
+          "driver": "pose",
+          "primary_axis": "x",
+          "limits": {"x": [-10, 30], "y": [0, 0], "z": [-10, 10]},
+          "spring": null,
+          "note": "Pivot = eye center. Close = +X."
+        },
+        {
+          "name": "LidLowerR",
+          "parent": "Head",
+          "head": [0.36, 3.06, -0.83],
+          "tail": [0.36, 2.93, -1.06],
+          "driver": "pose",
+          "primary_axis": "x",
+          "limits": {"x": [-10, 30], "y": [0, 0], "z": [-10, 10]},
+          "spring": null,
+          "note": "mirror of LidLowerL"
+        },
+        {
+          "name": "BrowL",
+          "parent": "Head",
+          "head": [-0.4, 3.5, -0.84],
+          "tail": [-0.62, 3.47, -0.76],
+          "driver": "pose",
+          "primary_axis": "z",
+          "limits": {"x": [-10, 10], "y": [-10, 10], "z": [-30, 30]},
+          "spring": {"f_hz": 8, "zeta": 0.5},
+          "pos_limits": {"x": [-0.06, 0.06], "y": [-0.08, 0.16], "z": [-0.04, 0.04]},
+          "note": "Raise = +Y translate. Inner end down = -Z on L (+Z on R)."
+        },
+        {
+          "name": "BrowR",
+          "parent": "Head",
+          "head": [0.4, 3.5, -0.84],
+          "tail": [0.62, 3.47, -0.76],
+          "driver": "pose",
+          "primary_axis": "z",
+          "limits": {"x": [-10, 10], "y": [-10, 10], "z": [-30, 30]},
+          "spring": {"f_hz": 8, "zeta": 0.5},
+          "pos_limits": {"x": [-0.06, 0.06], "y": [-0.08, 0.16], "z": [-0.04, 0.04]},
+          "note": "mirror of BrowL"
+        },
+        {
+          "name": "CheekL",
+          "parent": "Head",
+          "head": [-0.56, 2.68, -0.72],
+          "tail": [-0.56, 2.68, -0.95],
+          "driver": "spring",
+          "primary_axis": "pos",
+          "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]},
+          "spring": {"f_hz": 6, "zeta": 0.2},
+          "pos_limits": {"x": [-0.1, 0.1], "y": [-0.05, 0.1], "z": [-0.05, 0.12]},
+          "note": "Translation-only jiggle bone; squash on slap, lift on smile."
+        },
+        {
+          "name": "CheekR",
+          "parent": "Head",
+          "head": [0.56, 2.68, -0.72],
+          "tail": [0.56, 2.68, -0.95],
+          "driver": "spring",
+          "primary_axis": "pos",
+          "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]},
+          "spring": {"f_hz": 6, "zeta": 0.2},
+          "pos_limits": {"x": [-0.1, 0.1], "y": [-0.05, 0.1], "z": [-0.05, 0.12]},
+          "note": "mirror of CheekL"
+        },
+        {
+          "name": "Nose",
+          "parent": "Head",
+          "head": [0, 2.95, -0.95],
+          "tail": [0, 2.74, -1.24],
+          "driver": "spring",
+          "primary_axis": "y",
+          "limits": {"x": [-15, 15], "y": [-15, 15], "z": [-10, 10]},
+          "spring": {"f_hz": 7, "zeta": 0.25},
+          "pos_limits": {"x": [-0.05, 0.05], "y": [-0.03, 0.06], "z": [-0.03, 0.06]},
+          "note": "Big round nose (pore/pimple canvas). Wobbles after hits."
+        },
+        {
+          "name": "LipUpper",
+          "parent": "Head",
+          "head": [0, 2.5, -0.97],
+          "tail": [0, 2.5, -1.07],
+          "driver": "pose",
+          "primary_axis": "pos",
+          "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]},
+          "spring": {"f_hz": 8, "zeta": 0.5},
+          "pos_limits": {"x": [-0.05, 0.05], "y": [-0.02, 0.08], "z": [-0.1, 0.02]},
+          "note": "Translation: snarl up, pucker forward."
+        },
+        {
+          "name": "LipLower",
+          "parent": "Jaw",
+          "head": [0, 2.46, -0.97],
+          "tail": [0, 2.46, -1.07],
+          "driver": "pose",
+          "primary_axis": "pos",
+          "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]},
+          "spring": {"f_hz": 8, "zeta": 0.5},
+          "pos_limits": {"x": [-0.05, 0.05], "y": [-0.06, 0.04], "z": [-0.1, 0.02]},
+          "note": "Translation: pout, pucker forward."
+        },
+        {
+          "name": "MouthCornerL",
+          "parent": "Head",
+          "head": [-0.4, 2.52, -0.87],
+          "tail": [-0.5, 2.53, -0.83],
+          "driver": "pose",
+          "primary_axis": "pos",
+          "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]},
+          "spring": null,
+          "pos_limits": {"x": [-0.1, 0.15], "y": [-0.14, 0.16], "z": [-0.05, 0.08]},
+          "note": "Translation: smile up/out, frown down, pucker in."
+        },
+        {
+          "name": "MouthCornerR",
+          "parent": "Head",
+          "head": [0.4, 2.52, -0.87],
+          "tail": [0.5, 2.53, -0.83],
+          "driver": "pose",
+          "primary_axis": "pos",
+          "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]},
+          "spring": null,
+          "pos_limits": {"x": [-0.15, 0.1], "y": [-0.14, 0.16], "z": [-0.05, 0.08]},
+          "note": "mirror of MouthCornerL"
+        },
+        {
+          "name": "EarL",
+          "parent": "Head",
+          "head": [-0.95, 2.95, 0.1],
+          "tail": [-1.12, 3.18, 0.12],
+          "driver": "spring",
+          "primary_axis": "z",
+          "limits": {"x": [-20, 20], "y": [-15, 15], "z": [-25, 25]},
+          "spring": {"f_hz": 4, "zeta": 0.15},
+          "note": "Floppy ear wobble."
+        },
+        {
+          "name": "EarR",
+          "parent": "Head",
+          "head": [0.95, 2.95, 0.1],
+          "tail": [1.12, 3.18, 0.12],
+          "driver": "spring",
+          "primary_axis": "z",
+          "limits": {"x": [-20, 20], "y": [-15, 15], "z": [-25, 25]},
+          "spring": {"f_hz": 4, "zeta": 0.15},
+          "note": "mirror of EarL"
+        }
+      ],
+      "parts": [
+        {"id": "Head", "type": "ellipsoid", "group": "skin", "color": "skin", "kind": "skin", "bone": "Head", "center": [0, 3.0, -0.05], "radii": [1.02, 0.98, 0.98]},
+        {"id": "JawSkin", "type": "ellipsoid", "group": "skin", "color": "skin", "kind": "skin", "bone": "Jaw", "center": [0, 2.3, -0.22], "radii": [0.84, 0.52, 0.76]},
+        {"id": "NeckSkin", "type": "segment", "group": "skin", "color": "skin", "kind": "skin", "bone": "Neck", "radius": [0.36, 0.34], "pad": [0.12, 0.12]},
+        {"id": "CheekL", "type": "ellipsoid", "group": "skin", "color": "skin", "kind": "skin", "bone": "CheekL", "center": [-0.56, 2.66, -0.68], "radii": [0.3, 0.24, 0.26]},
+        {"id": "CheekR", "type": "ellipsoid", "group": "skin", "color": "skin", "kind": "skin", "bone": "CheekR", "center": [0.56, 2.66, -0.68], "radii": [0.3, 0.24, 0.26]},
+        {"id": "CapeTorso", "type": "ellipsoid", "group": "cape", "color": "cape", "kind": "skin", "bone": "Chest", "center": [0, 0.72, 0.08], "radii": [1.42, 0.78, 0.8]},
+        {"id": "CapeShoulderL", "type": "ellipsoid", "group": "cape", "color": "cape", "kind": "skin", "bone": "Chest", "center": [-0.92, 1.02, 0.08], "radii": [0.58, 0.42, 0.58]},
+        {"id": "CapeShoulderR", "type": "ellipsoid", "group": "cape", "color": "cape", "kind": "skin", "bone": "Chest", "center": [0.92, 1.02, 0.08], "radii": [0.58, 0.42, 0.58]},
+        {"id": "Collar", "type": "ellipsoid", "group": "collar", "color": "collar", "kind": "rigid", "bone": "Chest", "center": [0, 1.4, 0.06], "radii": [0.52, 0.14, 0.5]},
+        {"id": "HairCap", "type": "ellipsoid", "group": "hair_back", "color": "hair", "kind": "rigid", "bone": "Head", "center": [0, 3.32, 0.3], "radii": [1.08, 0.92, 0.86]},
+        {"id": "HairFringeR", "type": "ellipsoid", "group": "fringe", "color": "hair", "kind": "rigid", "bone": "Head", "center": [0.16, 3.82, -0.52], "radii": [0.74, 0.3, 0.46], "rot": [-28, 0, -10]},
+        {"id": "HairFringeL", "type": "ellipsoid", "group": "fringe", "color": "hair", "kind": "rigid", "bone": "Head", "center": [-0.46, 3.76, -0.46], "radii": [0.4, 0.26, 0.36], "rot": [-25, 0, 18]},
+        {"id": "EarL", "type": "ellipsoid", "group": "ear_L", "color": "skin", "kind": "skin", "bone": "EarL", "center": [-1.02, 3.0, 0.1], "radii": [0.1, 0.27, 0.19], "rot": [0, 0, 12], "order": 0},
+        {"id": "EarR", "type": "ellipsoid", "group": "ear_R", "color": "skin", "kind": "skin", "bone": "EarR", "center": [1.02, 3.0, 0.1], "radii": [0.1, 0.27, 0.19], "rot": [0, 0, -12], "order": 0},
+        {"id": "EarInnerL", "type": "ellipsoid", "group": "ear_L", "color": "skin_shade", "kind": "skin", "bone": "EarL", "center": [-1.09, 3.0, 0.07], "radii": [0.04, 0.17, 0.1], "rot": [0, 0, 12], "order": 1, "outline": false},
+        {"id": "EarInnerR", "type": "ellipsoid", "group": "ear_R", "color": "skin_shade", "kind": "skin", "bone": "EarR", "center": [1.09, 3.0, 0.07], "radii": [0.04, 0.17, 0.1], "rot": [0, 0, -12], "order": 1, "outline": false},
+        {"id": "BlushL", "type": "ellipsoid", "group": "blush_L", "color": "blush", "kind": "decal", "bone": "CheekL", "center": [-0.6, 2.62, -0.92], "radii": [0.17, 0.09, 0.05], "opacity": 0.55, "outline": false},
+        {"id": "BlushR", "type": "ellipsoid", "group": "blush_R", "color": "blush", "kind": "decal", "bone": "CheekR", "center": [0.6, 2.62, -0.92], "radii": [0.17, 0.09, 0.05], "opacity": 0.55, "outline": false},
+        {"id": "Nose", "type": "ellipsoid", "group": "nose", "color": "skin", "kind": "skin", "bone": "Nose", "center": [0, 2.76, -1.04], "radii": [0.21, 0.2, 0.21]},
+        {"id": "EyeballL", "type": "ellipsoid", "group": "eye_L", "color": "eye_white", "kind": "rigid", "bone": "EyeL", "center": [-0.36, 3.06, -0.83], "radii": [0.25, 0.27, 0.25], "order": 0, "restroke": true},
+        {"id": "EyeballR", "type": "ellipsoid", "group": "eye_R", "color": "eye_white", "kind": "rigid", "bone": "EyeR", "center": [0.36, 3.06, -0.83], "radii": [0.25, 0.27, 0.25], "order": 0, "restroke": true},
+        {"id": "PupilL", "type": "ellipsoid", "group": "eye_L", "color": "pupil", "kind": "rigid", "bone": "EyeL", "center": [-0.36, 3.06, -1.07], "radii": [0.11, 0.13, 0.04], "order": 1, "outline": false},
+        {"id": "PupilR", "type": "ellipsoid", "group": "eye_R", "color": "pupil", "kind": "rigid", "bone": "EyeR", "center": [0.36, 3.06, -1.07], "radii": [0.11, 0.13, 0.04], "order": 1, "outline": false},
+        {"id": "ShineL", "type": "ellipsoid", "group": "eye_L", "color": "shine", "kind": "rigid", "bone": "EyeL", "center": [-0.4, 3.12, -1.11], "radii": [0.035, 0.04, 0.02], "order": 2, "outline": false},
+        {"id": "ShineR", "type": "ellipsoid", "group": "eye_R", "color": "shine", "kind": "rigid", "bone": "EyeR", "center": [0.4, 3.12, -1.11], "radii": [0.035, 0.04, 0.02], "order": 2, "outline": false},
+        {"id": "LidLowerL", "type": "ellipsoid", "group": "eye_L", "color": "skin", "kind": "skin", "bone": "LidLowerL", "center": [-0.36, 2.76, -0.83], "radii": [0.28, 0.08, 0.28], "order": 3, "clip_to": "EyeballL"},
+        {"id": "LidLowerR", "type": "ellipsoid", "group": "eye_R", "color": "skin", "kind": "skin", "bone": "LidLowerR", "center": [0.36, 2.76, -0.83], "radii": [0.28, 0.08, 0.28], "order": 3, "clip_to": "EyeballR"},
+        {"id": "LidUpperL", "type": "ellipsoid", "group": "eye_L", "color": "skin", "kind": "skin", "bone": "LidUpperL", "center": [-0.36, 3.36, -0.83], "radii": [0.29, 0.12, 0.29], "order": 4, "clip_to": "EyeballL"},
+        {"id": "LidUpperR", "type": "ellipsoid", "group": "eye_R", "color": "skin", "kind": "skin", "bone": "LidUpperR", "center": [0.36, 3.36, -0.83], "radii": [0.29, 0.12, 0.29], "order": 4, "clip_to": "EyeballR"},
+        {"id": "BrowL", "type": "ellipsoid", "group": "brow_L", "color": "brow", "kind": "rigid", "bone": "BrowL", "center": [-0.4, 3.5, -0.86], "radii": [0.24, 0.065, 0.07], "rot": [0, 0, -6]},
+        {"id": "BrowR", "type": "ellipsoid", "group": "brow_R", "color": "brow", "kind": "rigid", "bone": "BrowR", "center": [0.4, 3.5, -0.86], "radii": [0.24, 0.065, 0.07], "rot": [0, 0, 6]},
+        {"id": "MouthOpening", "type": "mouth", "group": "mouth", "color": "mouth", "kind": "skin", "points": ["MouthCornerL", "LipUpper", "MouthCornerR", "LipLower"], "lip_color": "lips", "order": 0},
+        {"id": "TongueBase", "type": "ellipsoid", "group": "mouth", "color": "tongue", "kind": "skin", "bone": "Tongue1", "center": [0, 2.33, -0.42], "radii": [0.27, 0.08, 0.22], "clip": "mouth", "order": 1},
+        {"id": "TongueTip", "type": "ellipsoid", "group": "mouth", "color": "tongue", "kind": "skin", "bone": "Tongue2", "center": [0, 2.36, -0.64], "radii": [0.22, 0.07, 0.14], "clip": "mouth", "order": 2},
+        {"id": "ToothLower1", "type": "ellipsoid", "group": "mouth", "color": "teeth", "kind": "rigid", "bone": "Jaw", "center": [-0.32, 2.53, -0.8139], "radii": [0.055, 0.065, 0.04], "clip": "mouth", "order": 3},
+        {"id": "ToothLower2", "type": "ellipsoid", "group": "mouth", "color": "teeth", "kind": "rigid", "bone": "Jaw", "center": [-0.19, 2.53, -0.8438], "radii": [0.055, 0.065, 0.04], "clip": "mouth", "order": 3},
+        {"id": "ToothLower3", "type": "ellipsoid", "group": "mouth", "color": "teeth", "kind": "rigid", "bone": "Jaw", "center": [-0.065, 2.53, -0.8581], "radii": [0.055, 0.065, 0.04], "clip": "mouth", "order": 3},
+        {"id": "ToothLower4", "type": "ellipsoid", "group": "mouth", "color": "teeth", "kind": "rigid", "bone": "Jaw", "center": [0.065, 2.53, -0.8581], "radii": [0.055, 0.065, 0.04], "clip": "mouth", "order": 3},
+        {"id": "ToothLower5", "type": "ellipsoid", "group": "mouth", "color": "teeth", "kind": "rigid", "bone": "Jaw", "center": [0.19, 2.53, -0.8438], "radii": [0.055, 0.065, 0.04], "clip": "mouth", "order": 3},
+        {"id": "ToothLower6", "type": "ellipsoid", "group": "mouth", "color": "teeth", "kind": "rigid", "bone": "Jaw", "center": [0.32, 2.53, -0.8139], "radii": [0.055, 0.065, 0.04], "clip": "mouth", "order": 3},
+        {"id": "ToothUpper1", "type": "ellipsoid", "group": "mouth", "color": "teeth", "kind": "rigid", "bone": "Head", "center": [-0.32, 2.43, -0.8339], "radii": [0.058, 0.072, 0.04], "clip": "mouth", "order": 4},
+        {"id": "ToothUpper2", "type": "ellipsoid", "group": "mouth", "color": "teeth", "kind": "rigid", "bone": "Head", "center": [-0.19, 2.43, -0.8638], "radii": [0.058, 0.072, 0.04], "clip": "mouth", "order": 4},
+        {"id": "ToothUpper3", "type": "ellipsoid", "group": "mouth", "color": "teeth", "kind": "rigid", "bone": "Head", "center": [-0.065, 2.43, -0.8781], "radii": [0.058, 0.072, 0.04], "clip": "mouth", "order": 4},
+        {"id": "ToothUpper4", "type": "ellipsoid", "group": "mouth", "color": "teeth", "kind": "rigid", "bone": "Head", "center": [0.065, 2.43, -0.8781], "radii": [0.058, 0.072, 0.04], "clip": "mouth", "order": 4},
+        {"id": "ToothUpper5", "type": "ellipsoid", "group": "mouth", "color": "teeth", "kind": "rigid", "bone": "Head", "center": [0.19, 2.43, -0.8638], "radii": [0.058, 0.072, 0.04], "clip": "mouth", "order": 4},
+        {"id": "ToothUpper6", "type": "ellipsoid", "group": "mouth", "color": "teeth", "kind": "rigid", "bone": "Head", "center": [0.32, 2.43, -0.8339], "radii": [0.058, 0.072, 0.04], "clip": "mouth", "order": 4}
+      ],
+      "draw_groups": {
+        "cape": {"merge": true},
+        "skin": {"merge": true},
+        "collar": {"host": "skin", "bone": "Chest", "normal": [0, 0, -1], "facing_min": -9},
+        "hair_back": {"host": "skin", "bone": "Head", "normal": [0, 0.5, 0.85], "facing_min": -0.15},
+        "fringe": {"host": "skin", "merge": true, "bone": "Head", "normal": [0, 0.45, -0.9], "facing_min": -0.35},
+        "ear_L": {"host": "skin", "bone": "EarL", "normal": [-1, 0, 0.15], "facing_min": 0.15},
+        "ear_R": {"host": "skin", "bone": "EarR", "normal": [1, 0, 0.15], "facing_min": 0.15},
+        "blush_L": {"host": "skin", "bone": "CheekL", "normal": [-0.45, 0, -0.9], "facing_min": 0.3},
+        "blush_R": {"host": "skin", "bone": "CheekR", "normal": [0.45, 0, -0.9], "facing_min": 0.3},
+        "mouth": {"host": "skin", "bone": "Head", "normal": [0, 0, -1], "facing_min": 0.3},
+        "nose": {"host": "skin", "bone": "Nose", "normal": [0, 0, -1], "facing_min": 0.2},
+        "eye_L": {"host": "skin", "bone": "Head", "normal": [-0.3, 0.1, -0.95], "facing_min": 0.15},
+        "eye_R": {"host": "skin", "bone": "Head", "normal": [0.3, 0.1, -0.95], "facing_min": 0.15},
+        "brow_L": {"host": "skin", "bone": "Head", "normal": [-0.3, 0.1, -0.95], "facing_min": 0.15},
+        "brow_R": {"host": "skin", "bone": "Head", "normal": [0.3, 0.1, -0.95], "facing_min": 0.15}
+      },
+      "attachments": [
+        {"name": "ChairMount", "bone": "Root", "pos": [0, 0, 0], "use": "weld to chair seat"},
+        {"name": "ZoneForehead", "bone": "Head", "pos": [0, 3.62, -0.78], "radius": 0.4, "use": "skin canvas: pimples, cream, makeup"},
+        {"name": "ZoneNose", "bone": "Nose", "pos": [0, 2.8, -1.24], "radius": 0.22, "use": "skin canvas: pores/blackheads, suction"},
+        {"name": "ZoneCheekL", "bone": "CheekL", "pos": [-0.6, 2.66, -0.93], "radius": 0.3, "use": "skin canvas + slap target"},
+        {"name": "ZoneCheekR", "bone": "CheekR", "pos": [0.6, 2.66, -0.93], "radius": 0.3, "use": "skin canvas + slap target"},
+        {"name": "ZoneChin", "bone": "Jaw", "pos": [0, 2.0, -0.88], "radius": 0.3, "use": "skin canvas: pimples, shave"},
+        {"name": "MouthCenter", "bone": "Head", "pos": [0, 2.48, -0.98], "use": "drink target (glass rim), speech FX"},
+        {"name": "HairCenter", "bone": "Head", "pos": [0, 3.6, 0.2], "use": "haircut volume origin (hair strands are separate cuttable meshes)"},
+        {"name": "ShoulderMassage", "bone": "Chest", "pos": [0, 1.35, 0.3], "use": "massage contact (back of shoulders)"}
+      ]
+    },
+    "hand_R": {
+      "length_studs": 1.39,
+      "side": "R",
+      "bones": [
+        {
+          "name": "Forearm",
+          "parent": null,
+          "head": [0, 0, 0.22],
+          "tail": [0, 0, 0],
+          "driver": "rigid",
+          "primary_axis": "z",
+          "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]},
+          "spring": null,
+          "note": "Hand root = cuff. Follows the input target through a stiff physics spring (see ANIMATION.md); not a real forearm."
+        },
+        {
+          "name": "Wrist",
+          "parent": "Forearm",
+          "head": [0, 0, 0],
+          "tail": [0, 0, -0.12],
+          "driver": "spring",
+          "primary_axis": "x",
+          "limits": {"x": [-60, 60], "y": [-35, 35], "z": [-90, 90]},
+          "spring": {"f_hz": 4, "zeta": 0.35},
+          "note": "Floppy wrist. +X bends fingers up (extension), Z rolls the palm."
+        },
+        {
+          "name": "Palm",
+          "parent": "Wrist",
+          "head": [0, 0, -0.12],
+          "tail": [0, 0, -0.5],
+          "driver": "spring",
+          "primary_axis": "z",
+          "limits": {"x": [-10, 10], "y": [-5, 5], "z": [-12, 12]},
+          "spring": {"f_hz": 9, "zeta": 0.4},
+          "note": "Small cup/arch and impact squash."
+        },
+        {
+          "name": "Thumb1",
+          "parent": "Palm",
+          "head": [-0.2, -0.05, -0.15],
+          "tail": [-0.38, -0.06, -0.32],
+          "driver": "IK",
+          "primary_axis": "z",
+          "limits": {"x": [-30, 30], "y": [-45, 35], "z": [-20, 60]},
+          "spring": {"f_hz": 6, "zeta": 0.35},
+          "note": "Tuck under palm = +Z, swing toward fingers = -Y."
+        },
+        {
+          "name": "Thumb2",
+          "parent": "Thumb1",
+          "head": [-0.38, -0.06, -0.32],
+          "tail": [-0.47, -0.06, -0.46],
+          "driver": "IK",
+          "primary_axis": "z",
+          "limits": {"x": [-15, 15], "y": [-40, 15], "z": [-10, 60]},
+          "spring": {"f_hz": 7, "zeta": 0.3}
+        },
+        {
+          "name": "Thumb3",
+          "parent": "Thumb2",
+          "head": [-0.47, -0.06, -0.46],
+          "tail": [-0.53, -0.06, -0.58],
+          "driver": "IK",
+          "primary_axis": "z",
+          "limits": {"x": [-10, 10], "y": [-30, 10], "z": [-10, 70]},
+          "spring": {"f_hz": 8, "zeta": 0.3}
+        },
+        {
+          "name": "Index1",
+          "parent": "Palm",
+          "head": [-0.21, 0.02, -0.5],
+          "tail": [-0.2244, 0.02, -0.6794],
+          "driver": "IK",
+          "primary_axis": "x",
+          "limits": {"x": [-90, 25], "y": [-15, 15], "z": [-10, 10]},
+          "spring": {"f_hz": 6, "zeta": 0.35},
+          "note": "Flex (curl toward palm) = -X."
+        },
+        {
+          "name": "Index2",
+          "parent": "Index1",
+          "head": [-0.2244, 0.02, -0.6794],
+          "tail": [-0.2347, 0.02, -0.809],
+          "driver": "IK",
+          "primary_axis": "x",
+          "limits": {"x": [-100, 10], "y": [0, 0], "z": [0, 0]},
+          "spring": {"f_hz": 7, "zeta": 0.3}
+        },
+        {
+          "name": "Index3",
+          "parent": "Index2",
+          "head": [-0.2347, 0.02, -0.809],
+          "tail": [-0.2435, 0.02, -0.9187],
+          "driver": "IK",
+          "primary_axis": "x",
+          "limits": {"x": [-80, 10], "y": [0, 0], "z": [0, 0]},
+          "spring": {"f_hz": 8, "zeta": 0.3}
+        },
+        {
+          "name": "Middle1",
+          "parent": "Palm",
+          "head": [0, 0.02, -0.53],
+          "tail": [0.0, 0.02, -0.72],
+          "driver": "pose",
+          "primary_axis": "x",
+          "limits": {"x": [-90, 25], "y": [-15, 15], "z": [-10, 10]},
+          "spring": {"f_hz": 6, "zeta": 0.35},
+          "note": "Flex (curl toward palm) = -X."
+        },
+        {"name": "Middle2", "parent": "Middle1", "head": [0.0, 0.02, -0.72], "tail": [0.0, 0.02, -0.86], "driver": "pose", "primary_axis": "x", "limits": {"x": [-100, 10], "y": [0, 0], "z": [0, 0]}, "spring": {"f_hz": 7, "zeta": 0.3}},
+        {"name": "Middle3", "parent": "Middle2", "head": [0.0, 0.02, -0.86], "tail": [0.0, 0.02, -0.98], "driver": "pose", "primary_axis": "x", "limits": {"x": [-80, 10], "y": [0, 0], "z": [0, 0]}, "spring": {"f_hz": 8, "zeta": 0.3}},
+        {
+          "name": "Ring1",
+          "parent": "Palm",
+          "head": [0.21, 0.02, -0.5],
+          "tail": [0.2236, 0.02, -0.6695],
+          "driver": "pose",
+          "primary_axis": "x",
+          "limits": {"x": [-90, 25], "y": [-15, 15], "z": [-10, 10]},
+          "spring": {"f_hz": 6, "zeta": 0.35},
+          "note": "Flex (curl toward palm) = -X."
+        },
+        {
+          "name": "Ring2",
+          "parent": "Ring1",
+          "head": [0.2236, 0.02, -0.6695],
+          "tail": [0.2331, 0.02, -0.7891],
+          "driver": "pose",
+          "primary_axis": "x",
+          "limits": {"x": [-100, 10], "y": [0, 0], "z": [0, 0]},
+          "spring": {"f_hz": 7, "zeta": 0.3}
+        },
+        {
+          "name": "Ring3",
+          "parent": "Ring2",
+          "head": [0.2331, 0.02, -0.7891],
+          "tail": [0.2411, 0.02, -0.8888],
+          "driver": "pose",
+          "primary_axis": "x",
+          "limits": {"x": [-80, 10], "y": [0, 0], "z": [0, 0]},
+          "spring": {"f_hz": 8, "zeta": 0.3}
+        }
+      ],
+      "parts": [
+        {"id": "Cuff", "type": "ellipsoid", "group": "cuff", "color": "cuff", "kind": "skin", "bone": "Forearm", "center": [0, 0, 0.2], "radii": [0.3, 0.27, 0.12]},
+        {"id": "WristGlove", "type": "ellipsoid", "group": "palm", "color": "glove", "kind": "skin", "bone": "Wrist", "center": [0, 0, 0], "radii": [0.21, 0.16, 0.16]},
+        {"id": "PalmGlove", "type": "ellipsoid", "group": "palm", "color": "glove", "kind": "skin", "bone": "Palm", "center": [0, 0.01, -0.3], "radii": [0.34, 0.15, 0.27]},
+        {"id": "Thumb1", "type": "segment", "group": "thumb", "color": "glove", "kind": "skin", "bone": "Thumb1", "radius": [0.125, 0.125], "pad": [0.0625, 0.0625]},
+        {"id": "Thumb2", "type": "segment", "group": "thumb", "color": "glove", "kind": "skin", "bone": "Thumb2", "radius": [0.105, 0.105], "pad": [0.0525, 0.0525]},
+        {"id": "Thumb3", "type": "segment", "group": "thumb", "color": "glove", "kind": "skin", "bone": "Thumb3", "radius": [0.095, 0.095], "pad": [0.0475, 0.095]},
+        {"id": "Index1", "type": "segment", "group": "index", "color": "glove", "kind": "skin", "bone": "Index1", "radius": [0.1, 0.1], "pad": [0.05, 0.05]},
+        {"id": "Index2", "type": "segment", "group": "index", "color": "glove", "kind": "skin", "bone": "Index2", "radius": [0.095, 0.095], "pad": [0.0475, 0.0475]},
+        {"id": "Index3", "type": "segment", "group": "index", "color": "glove", "kind": "skin", "bone": "Index3", "radius": [0.09, 0.09], "pad": [0.045, 0.09]},
+        {"id": "Middle1", "type": "segment", "group": "middle", "color": "glove", "kind": "skin", "bone": "Middle1", "radius": [0.1, 0.1], "pad": [0.05, 0.05]},
+        {"id": "Middle2", "type": "segment", "group": "middle", "color": "glove", "kind": "skin", "bone": "Middle2", "radius": [0.095, 0.095], "pad": [0.0475, 0.0475]},
+        {"id": "Middle3", "type": "segment", "group": "middle", "color": "glove", "kind": "skin", "bone": "Middle3", "radius": [0.09, 0.09], "pad": [0.045, 0.09]},
+        {"id": "Ring1", "type": "segment", "group": "ring", "color": "glove", "kind": "skin", "bone": "Ring1", "radius": [0.1, 0.1], "pad": [0.05, 0.05]},
+        {"id": "Ring2", "type": "segment", "group": "ring", "color": "glove", "kind": "skin", "bone": "Ring2", "radius": [0.095, 0.095], "pad": [0.0475, 0.0475]},
+        {"id": "Ring3", "type": "segment", "group": "ring", "color": "glove", "kind": "skin", "bone": "Ring3", "radius": [0.09, 0.09], "pad": [0.045, 0.09]}
+      ],
+      "draw_groups": {"cuff": {"merge": true}, "palm": {"merge": true}, "thumb": {"merge": true}, "index": {"merge": true}, "middle": {"merge": true}, "ring": {"merge": true}},
+      "attachments": [
+        {"name": "Grip", "bone": "Palm", "pos": [0, -0.25, -0.42], "axis": [1, 0, 0], "use": "tool weld point; tool handle axis runs along local X"},
+        {"name": "PalmContact", "bone": "Palm", "pos": [0, -0.16, -0.3], "radius": 0.3, "use": "slap / massage contact sphere"},
+        {"name": "IndexTip", "bone": "Index3", "pos": [-0.2435, 0.02, -0.9187], "radius": 0.09, "use": "poke, cream, pinch contact"},
+        {"name": "MiddleTip", "bone": "Middle3", "pos": [0.0, 0.02, -0.98], "radius": 0.09, "use": "cream (two-finger) contact"},
+        {"name": "ThumbTip", "bone": "Thumb3", "pos": [-0.53, -0.06, -0.58], "radius": 0.095, "use": "pinch contact"}
+      ],
+      "note": "Cartoon glove: thumb + 3 fingers (no pinky). hand_L is generated with meta.mirror_rule."
+    }
+  },
+  "poses": {
+    "customer": {
+      "neutral_idle": {
+        "desc": "Waiting in the chair, soft breathing loop base.",
+        "bones": {"Chest": {"rot": [2, 0, 0]}, "Head": {"rot": [-3, 0, 2]}, "MouthCornerL": {"pos": [0, 0.02, 0]}, "MouthCornerR": {"pos": [0, 0.02, 0]}}
+      },
+      "ordering_talking": {
+        "desc": "Mid-word: jaw open, brows up, head tilted.",
+        "bones": {
+          "Head": {"rot": [4, -8, 7]},
+          "Jaw": {"rot": [-13, 0, 0]},
+          "LipUpper": {"pos": [0, 0.03, 0]},
+          "BrowL": {"pos": [0, 0.07, 0]},
+          "BrowR": {"pos": [0, 0.07, 0]},
+          "MouthCornerL": {"pos": [0.03, 0.0, 0]},
+          "MouthCornerR": {"pos": [-0.03, 0.0, 0]},
+          "EyeL": {"rot": [3, -8, 0]},
+          "EyeR": {"rot": [3, 8, 0]}
+        }
+      },
+      "happy_reveal": {
+        "desc": "Sees the result: big open smile, cheeks lift.",
+        "bones": {
+          "Chest": {"rot": [-4, 0, 0]},
+          "Head": {"rot": [10, 0, -6]},
+          "Jaw": {"rot": [-16, 0, 0]},
+          "LipUpper": {"pos": [0, 0.05, 0]},
+          "BrowL": {"pos": [0, 0.12, 0], "rot": [0, 0, 8]},
+          "BrowR": {"pos": [0, 0.12, 0], "rot": [0, 0, -8]},
+          "CheekL": {"pos": [-0.02, 0.08, -0.03]},
+          "CheekR": {"pos": [0.02, 0.08, -0.03]},
+          "LidLowerL": {"rot": [18, 0, 0]},
+          "LidLowerR": {"rot": [18, 0, 0]},
+          "LidUpperL": {"rot": [6, 0, 0]},
+          "LidUpperR": {"rot": [6, 0, 0]},
+          "MouthCornerL": {"pos": [-0.06, 0.15, 0.02]},
+          "MouthCornerR": {"pos": [0.06, 0.15, 0.02]}
+        }
+      },
+      "annoyed": {
+        "desc": "Unimpressed: brows knit, lids half shut, frown, side-eye.",
+        "bones": {
+          "Head": {"rot": [-6, 10, -4]},
+          "Jaw": {"rot": [1, 0, 0]},
+          "LipLower": {"pos": [0, 0.02, -0.03]},
+          "BrowL": {"pos": [0, -0.03, 0], "rot": [0, 0, -20]},
+          "BrowR": {"pos": [0, -0.03, 0], "rot": [0, 0, 20]},
+          "LidUpperL": {"rot": [-32, 0, 0]},
+          "LidUpperR": {"rot": [-32, 0, 0]},
+          "MouthCornerL": {"pos": [0.02, -0.1, 0]},
+          "MouthCornerR": {"pos": [-0.02, -0.1, 0]},
+          "EyeL": {"rot": [-4, -22, 0]},
+          "EyeR": {"rot": [-4, -22, 0]}
+        }
+      },
+      "surprised": {
+        "desc": "Shock: brows high, lids wide, O-mouth, pulls back.",
+        "bones": {
+          "Chest": {"rot": [6, 0, 0]},
+          "Head": {"rot": [12, 0, 0]},
+          "Jaw": {"rot": [-30, 0, 0]},
+          "BrowL": {"pos": [0, 0.16, 0], "rot": [0, 0, 10]},
+          "BrowR": {"pos": [0, 0.16, 0], "rot": [0, 0, -10]},
+          "LidUpperL": {"rot": [20, 0, 0]},
+          "LidUpperR": {"rot": [20, 0, 0]},
+          "LidLowerL": {"rot": [-8, 0, 0]},
+          "LidLowerR": {"rot": [-8, 0, 0]},
+          "MouthCornerL": {"pos": [0.12, -0.1, 0.03]},
+          "MouthCornerR": {"pos": [-0.12, -0.1, 0.03]}
+        }
+      },
+      "slapped_left": {
+        "desc": "Hit on the customer's LEFT cheek (-X): face whips toward +X, left eye squeezed.",
+        "bones": {
+          "Chest": {"rot": [0, -5, -6]},
+          "Neck": {"rot": [0, -9, -10]},
+          "Head": {"rot": [-4, -24, -18]},
+          "Jaw": {"rot": [-14, 8, 4]},
+          "Nose": {"pos": [0.05, 0, 0], "rot": [0, -10, 0]},
+          "Tongue1": {"rot": [0, 15, 0]},
+          "CheekL": {"pos": [0.09, 0.02, 0.1]},
+          "CheekR": {"pos": [0.04, 0, -0.03]},
+          "EarL": {"rot": [0, 0, -20]},
+          "EarR": {"rot": [0, 0, -20]},
+          "LidUpperL": {"rot": [-78, 0, 0]},
+          "LidLowerL": {"rot": [22, 0, 0]},
+          "LidUpperR": {"rot": [-35, 0, 0]},
+          "BrowL": {"pos": [0, -0.06, 0], "rot": [0, 0, 18]},
+          "BrowR": {"pos": [0, 0.1, 0], "rot": [0, 0, 6]},
+          "MouthCornerL": {"pos": [0.08, 0.06, 0]},
+          "MouthCornerR": {"pos": [0.02, -0.12, 0]}
+        }
+      },
+      "slapped_right": {
+        "desc": "Mirror of slapped_left: hit on RIGHT cheek, face whips toward -X.",
+        "bones": {
+          "Chest": {"rot": [0, 5, 6]},
+          "Neck": {"rot": [0, 9, 10]},
+          "Head": {"rot": [-4, 24, 18]},
+          "Jaw": {"rot": [-14, -8, -4]},
+          "Nose": {"rot": [0, 10, 0], "pos": [-0.05, 0, 0]},
+          "Tongue1": {"rot": [0, -15, 0]},
+          "CheekR": {"pos": [-0.09, 0.02, 0.1]},
+          "CheekL": {"pos": [-0.04, 0, -0.03]},
+          "EarR": {"rot": [0, 0, 20]},
+          "EarL": {"rot": [0, 0, 20]},
+          "LidUpperR": {"rot": [-78, 0, 0]},
+          "LidLowerR": {"rot": [22, 0, 0]},
+          "LidUpperL": {"rot": [-35, 0, 0]},
+          "BrowR": {"rot": [0, 0, -18], "pos": [0, -0.06, 0]},
+          "BrowL": {"rot": [0, 0, -6], "pos": [0, 0.1, 0]},
+          "MouthCornerR": {"pos": [-0.08, 0.06, 0]},
+          "MouthCornerL": {"pos": [-0.02, -0.12, 0]}
+        }
+      },
+      "knocked_back": {
+        "desc": "Big hit: bust whips back, head snaps up, dazed eyes.",
+        "bones": {
+          "Chest": {"rot": [20, 0, 0], "pos": [0, 0, 0.15]},
+          "Neck": {"rot": [12, 0, 0]},
+          "Head": {"rot": [22, 0, 8]},
+          "Jaw": {"rot": [-26, 0, 0]},
+          "Tongue1": {"rot": [10, 0, 0]},
+          "Tongue2": {"rot": [15, 0, 0]},
+          "EyeL": {"rot": [24, 25, 0]},
+          "EyeR": {"rot": [-10, -25, 0]},
+          "EarL": {"rot": [0, 0, -22]},
+          "EarR": {"rot": [0, 0, 22]},
+          "BrowL": {"pos": [0, 0.14, 0]},
+          "BrowR": {"pos": [0, 0.14, 0]},
+          "LidUpperL": {"rot": [14, 0, 0]},
+          "LidUpperR": {"rot": [14, 0, 0]},
+          "MouthCornerL": {"pos": [0.05, -0.1, 0]},
+          "MouthCornerR": {"pos": [-0.05, -0.1, 0]}
+        }
+      },
+      "relaxed_massage": {
+        "desc": "Blissed out: eyes closed, head lolls, small smile.",
+        "bones": {
+          "Chest": {"rot": [5, 0, 0]},
+          "Head": {"rot": [8, 0, 12]},
+          "Jaw": {"rot": [-4, 0, 0]},
+          "LidUpperL": {"rot": [-76, 0, 0]},
+          "LidUpperR": {"rot": [-76, 0, 0]},
+          "LidLowerL": {"rot": [10, 0, 0]},
+          "LidLowerR": {"rot": [10, 0, 0]},
+          "BrowL": {"pos": [0, 0.05, 0], "rot": [0, 0, 8]},
+          "BrowR": {"pos": [0, 0.05, 0], "rot": [0, 0, -8]},
+          "MouthCornerL": {"pos": [0, 0.07, 0]},
+          "MouthCornerR": {"pos": [0, 0.07, 0]},
+          "CheekL": {"pos": [0, 0.03, 0]},
+          "CheekR": {"pos": [0, 0.03, 0]}
+        }
+      },
+      "mouth_wide_open": {
+        "desc": "'Say aah': jaw at limit, teeth and tongue visible.",
+        "bones": {
+          "Head": {"rot": [14, 0, 0]},
+          "Jaw": {"rot": [-34, 0, 0]},
+          "LipUpper": {"pos": [0, 0.05, 0]},
+          "Tongue2": {"rot": [8, 0, 0]},
+          "BrowL": {"pos": [0, 0.08, 0]},
+          "BrowR": {"pos": [0, 0.08, 0]},
+          "MouthCornerL": {"pos": [-0.02, -0.12, 0]},
+          "MouthCornerR": {"pos": [0.02, -0.12, 0]},
+          "EyeL": {"rot": [-10, 0, 0]},
+          "EyeR": {"rot": [-10, 0, 0]}
+        }
+      },
+      "drinking": {
+        "desc": "Sipping: head back, lips puckered, eyes down at glass.",
+        "bones": {
+          "Head": {"rot": [16, 0, 0]},
+          "Jaw": {"rot": [-6, 0, 0]},
+          "LipUpper": {"pos": [0, 0, -0.07]},
+          "LipLower": {"pos": [0, 0, -0.07]},
+          "MouthCornerL": {"pos": [0.13, 0.0, -0.03]},
+          "MouthCornerR": {"pos": [-0.13, 0.0, -0.03]},
+          "EyeL": {"rot": [-22, 0, 0]},
+          "EyeR": {"rot": [-22, 0, 0]},
+          "LidUpperL": {"rot": [-26, 0, 0]},
+          "LidUpperR": {"rot": [-26, 0, 0]},
+          "CheekL": {"pos": [0.03, 0, -0.04]},
+          "CheekR": {"pos": [-0.03, 0, -0.04]}
+        }
+      },
+      "pop_wince": {
+        "desc": "Pimple pops: eyes squeezed, nose scrunched, teeth grit, flinch away.",
+        "bones": {
+          "Head": {"rot": [-6, 12, 5]},
+          "Jaw": {"rot": [-5, 0, 0]},
+          "Nose": {"pos": [0, 0.05, 0.02]},
+          "LipUpper": {"pos": [0, 0.06, 0]},
+          "LidUpperL": {"rot": [-78, 0, 0]},
+          "LidUpperR": {"rot": [-78, 0, 0]},
+          "LidLowerL": {"rot": [26, 0, 0]},
+          "LidLowerR": {"rot": [26, 0, 0]},
+          "BrowL": {"pos": [0, -0.04, 0], "rot": [0, 0, 16]},
+          "BrowR": {"pos": [0, -0.04, 0], "rot": [0, 0, -16]},
+          "CheekL": {"pos": [0, 0.07, -0.02]},
+          "CheekR": {"pos": [0, 0.07, -0.02]},
+          "MouthCornerL": {"pos": [-0.07, -0.03, 0]},
+          "MouthCornerR": {"pos": [0.07, -0.03, 0]}
+        }
+      }
+    },
+    "hand": {
+      "rest_open": {
+        "desc": "Relaxed open hand, slight natural curl.",
+        "bones": {
+          "Index1": {"rot": [-8, 4, 0]},
+          "Index2": {"rot": [-10, 0, 0]},
+          "Index3": {"rot": [-5, 0, 0]},
+          "Middle1": {"rot": [-10, 0, 0]},
+          "Middle2": {"rot": [-12, 0, 0]},
+          "Middle3": {"rot": [-6, 0, 0]},
+          "Ring1": {"rot": [-13, -4, 0]},
+          "Ring2": {"rot": [-15, 0, 0]},
+          "Ring3": {"rot": [-8, 0, 0]},
+          "Thumb1": {"rot": [0, -5, 10]},
+          "Thumb2": {"rot": [0, 0, 8]},
+          "Thumb3": {"rot": [0, 0, 5]}
+        }
+      },
+      "hover": {
+        "desc": "Ready over a target: wrist up, fingers loosely gathered.",
+        "bones": {
+          "Wrist": {"rot": [12, 0, 0]},
+          "Index1": {"rot": [-18, 0, 0]},
+          "Index2": {"rot": [-18, 0, 0]},
+          "Index3": {"rot": [-10, 0, 0]},
+          "Middle1": {"rot": [-24, 0, 0]},
+          "Middle2": {"rot": [-24, 0, 0]},
+          "Middle3": {"rot": [-12, 0, 0]},
+          "Ring1": {"rot": [-30, 0, 0]},
+          "Ring2": {"rot": [-30, 0, 0]},
+          "Ring3": {"rot": [-15, 0, 0]},
+          "Thumb1": {"rot": [0, -12, 18]},
+          "Thumb2": {"rot": [0, 0, 12]},
+          "Thumb3": {"rot": [0, 0, 10]}
+        }
+      },
+      "point": {
+        "desc": "Index straight (poke/press), others fisted, thumb over middle.",
+        "bones": {
+          "Index1": {"rot": [0, 0, 0]},
+          "Index2": {"rot": [0, 0, 0]},
+          "Index3": {"rot": [0, 0, 0]},
+          "Middle1": {"rot": [-88, 0, 0]},
+          "Middle2": {"rot": [-95, 0, 0]},
+          "Middle3": {"rot": [-60, 0, 0]},
+          "Ring1": {"rot": [-88, 0, 0]},
+          "Ring2": {"rot": [-98, 0, 0]},
+          "Ring3": {"rot": [-62, 0, 0]},
+          "Thumb1": {"rot": [0, -30, 45]},
+          "Thumb2": {"rot": [0, -25, 35]},
+          "Thumb3": {"rot": [0, -10, 25]}
+        }
+      },
+      "pinch": {
+        "desc": "Pimple pop: index and thumb tips meet, other fingers tucked.",
+        "bones": {
+          "Wrist": {"rot": [-10, 0, 0]},
+          "Index1": {"rot": [-38, 0, 0]},
+          "Index2": {"rot": [-38, 0, 0]},
+          "Index3": {"rot": [-18, 0, 0]},
+          "Middle1": {"rot": [-60, 0, 0]},
+          "Middle2": {"rot": [-70, 0, 0]},
+          "Middle3": {"rot": [-40, 0, 0]},
+          "Ring1": {"rot": [-70, 0, 0]},
+          "Ring2": {"rot": [-80, 0, 0]},
+          "Ring3": {"rot": [-50, 0, 0]},
+          "Thumb1": {"rot": [0, -14, 19]},
+          "Thumb2": {"rot": [0, -10, 21]},
+          "Thumb3": {"rot": [0, -4, 5]}
+        }
+      },
+      "grip_clippers": {
+        "desc": "Power grip around clipper body (handle along Grip X).",
+        "bones": {
+          "Index1": {"rot": [-72, 0, 0]},
+          "Index2": {"rot": [-80, 0, 0]},
+          "Index3": {"rot": [-45, 0, 0]},
+          "Middle1": {"rot": [-76, 0, 0]},
+          "Middle2": {"rot": [-84, 0, 0]},
+          "Middle3": {"rot": [-48, 0, 0]},
+          "Ring1": {"rot": [-80, 0, 0]},
+          "Ring2": {"rot": [-88, 0, 0]},
+          "Ring3": {"rot": [-50, 0, 0]},
+          "Thumb1": {"rot": [0, -30, 40]},
+          "Thumb2": {"rot": [0, -18, 30]},
+          "Thumb3": {"rot": [0, -8, 20]}
+        }
+      },
+      "grip_scissors": {
+        "desc": "Thumb and ring through the loops, index steadies the blade.",
+        "bones": {
+          "Wrist": {"rot": [0, 0, -15]},
+          "Index1": {"rot": [-12, 6, 0]},
+          "Index2": {"rot": [-10, 0, 0]},
+          "Index3": {"rot": [-6, 0, 0]},
+          "Middle1": {"rot": [-55, 0, 0]},
+          "Middle2": {"rot": [-70, 0, 0]},
+          "Middle3": {"rot": [-45, 0, 0]},
+          "Ring1": {"rot": [-62, 0, 0]},
+          "Ring2": {"rot": [-78, 0, 0]},
+          "Ring3": {"rot": [-50, 0, 0]},
+          "Thumb1": {"rot": [0, -20, 35]},
+          "Thumb2": {"rot": [0, -10, 25]},
+          "Thumb3": {"rot": [0, 0, 15]}
+        }
+      },
+      "grip_suction_wand": {
+        "desc": "Pen/tripod grip on the suction wand, tip pointing down-forward.",
+        "bones": {
+          "Wrist": {"rot": [-14, 0, 0]},
+          "Index1": {"rot": [-35, 0, 0]},
+          "Index2": {"rot": [-28, 0, 0]},
+          "Index3": {"rot": [-15, 0, 0]},
+          "Middle1": {"rot": [-45, 0, 0]},
+          "Middle2": {"rot": [-40, 0, 0]},
+          "Middle3": {"rot": [-22, 0, 0]},
+          "Ring1": {"rot": [-70, 0, 0]},
+          "Ring2": {"rot": [-80, 0, 0]},
+          "Ring3": {"rot": [-50, 0, 0]},
+          "Thumb1": {"rot": [0, -21, 16]},
+          "Thumb2": {"rot": [0, -15, 8]},
+          "Thumb3": {"rot": [0, -6, 4]}
+        }
+      },
+      "hold_glass": {
+        "desc": "Palm rolled to face the glass, C-grip wraps the cylinder.",
+        "bones": {
+          "Wrist": {"rot": [0, 0, -80]},
+          "Index1": {"rot": [-48, 0, 0]},
+          "Index2": {"rot": [-50, 0, 0]},
+          "Index3": {"rot": [-28, 0, 0]},
+          "Middle1": {"rot": [-50, 0, 0]},
+          "Middle2": {"rot": [-52, 0, 0]},
+          "Middle3": {"rot": [-30, 0, 0]},
+          "Ring1": {"rot": [-54, 0, 0]},
+          "Ring2": {"rot": [-56, 0, 0]},
+          "Ring3": {"rot": [-32, 0, 0]},
+          "Thumb1": {"rot": [0, -20, 25]},
+          "Thumb2": {"rot": [0, -10, 15]},
+          "Thumb3": {"rot": [0, 0, 10]}
+        }
+      },
+      "massage_flat": {
+        "desc": "Flat palm press: fingers straight, slight extension, wrist pushes down.",
+        "bones": {
+          "Wrist": {"rot": [-12, 0, 0]},
+          "Palm": {"rot": [0, 0, 0]},
+          "Index1": {"rot": [8, 6, 0]},
+          "Index2": {"rot": [4, 0, 0]},
+          "Index3": {"rot": [2, 0, 0]},
+          "Middle1": {"rot": [8, 0, 0]},
+          "Middle2": {"rot": [4, 0, 0]},
+          "Middle3": {"rot": [2, 0, 0]},
+          "Ring1": {"rot": [8, -6, 0]},
+          "Ring2": {"rot": [4, 0, 0]},
+          "Ring3": {"rot": [2, 0, 0]},
+          "Thumb1": {"rot": [0, 15, 0]},
+          "Thumb2": {"rot": [0, 0, 0]},
+          "Thumb3": {"rot": [0, 0, 0]}
+        }
+      },
+      "massage_knead": {
+        "desc": "Knead: claw curl squeezing toward the thumb.",
+        "bones": {
+          "Wrist": {"rot": [-8, 0, 0]},
+          "Palm": {"rot": [0, 0, 8]},
+          "Index1": {"rot": [-50, 0, 0]},
+          "Index2": {"rot": [-40, 0, 0]},
+          "Index3": {"rot": [-20, 0, 0]},
+          "Middle1": {"rot": [-55, 0, 0]},
+          "Middle2": {"rot": [-42, 0, 0]},
+          "Middle3": {"rot": [-22, 0, 0]},
+          "Ring1": {"rot": [-58, 0, 0]},
+          "Ring2": {"rot": [-45, 0, 0]},
+          "Ring3": {"rot": [-24, 0, 0]},
+          "Thumb1": {"rot": [0, -6, 25]},
+          "Thumb2": {"rot": [0, -6, 19]},
+          "Thumb3": {"rot": [0, -8, 5]}
+        }
+      },
+      "apply_cream": {
+        "desc": "Two fingers (index + middle) extended together, ring tucked.",
+        "bones": {
+          "Wrist": {"rot": [-16, 0, 0]},
+          "Index1": {"rot": [-6, -4, 0]},
+          "Index2": {"rot": [-4, 0, 0]},
+          "Index3": {"rot": [0, 0, 0]},
+          "Middle1": {"rot": [-6, 3, 0]},
+          "Middle2": {"rot": [-4, 0, 0]},
+          "Middle3": {"rot": [0, 0, 0]},
+          "Ring1": {"rot": [-85, 0, 0]},
+          "Ring2": {"rot": [-95, 0, 0]},
+          "Ring3": {"rot": [-60, 0, 0]},
+          "Thumb1": {"rot": [0, -28, 45]},
+          "Thumb2": {"rot": [0, -22, 35]},
+          "Thumb3": {"rot": [0, -10, 25]}
+        }
+      },
+      "slap_follow_through": {
+        "desc": "After the swat: wrist flopped back, fingers drag and splay.",
+        "bones": {
+          "Wrist": {"rot": [28, -18, 0]},
+          "Palm": {"rot": [0, 0, -8]},
+          "Index1": {"rot": [18, 10, 0]},
+          "Index2": {"rot": [10, 0, 0]},
+          "Index3": {"rot": [6, 0, 0]},
+          "Middle1": {"rot": [14, 0, 0]},
+          "Middle2": {"rot": [8, 0, 0]},
+          "Middle3": {"rot": [4, 0, 0]},
+          "Ring1": {"rot": [10, -10, 0]},
+          "Ring2": {"rot": [6, 0, 0]},
+          "Ring3": {"rot": [3, 0, 0]},
+          "Thumb1": {"rot": [0, 28, -10]},
+          "Thumb2": {"rot": [0, 10, 0]},
+          "Thumb3": {"rot": [0, 6, 0]}
+        }
+      }
+    }
+  }
+}
