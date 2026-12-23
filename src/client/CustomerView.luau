@@ -501,6 +501,11 @@ function CustomerView:_targets(dt: number)
 		target = self.lookTarget
 	elseif t - self.lastHitT < 1.2 then
 		target = self.lastHit
+		local cam = Workspace.CurrentCamera
+		if cam and target and (target - self:headPosition()).Magnitude < 1.6 then
+			-- a spot on their own face: looking "at" it bowed the head away from the stylist mid-job
+			target = target:Lerp(cam.CFrame.Position, 0.75)
+		end
 	else
 		local cam = Workspace.CurrentCamera
 		target = if cam then cam.CFrame.Position else self.cf * Vector3.new(0, 3, -4)

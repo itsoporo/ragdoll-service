@@ -395,6 +395,22 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		qconn:Disconnect()
 	end)
 
+	if pocket then
+		-- a 3-service ticket ran down over the touch TURN / SPIN row (bottom ~110): shrink it to fit above (playtest r1)
+		local fit = Ui.scaleOf(holder)
+		local area = parent :: GuiObject
+		local function refit()
+			local k = holder.AbsoluteSize.X / fit.Scale / D.w
+			local natural = holder.AbsoluteSize.Y / fit.Scale
+			local room = area.AbsoluteSize.Y - (holder.AbsolutePosition.Y - area.AbsolutePosition.Y) - 110 * k
+			if natural > 0 then
+				fit.Scale = math.clamp(room / natural, 0.6, 1)
+			end
+		end
+		holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+		area:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+	end
+
 	if tap then
 		tap.Activated:Connect(function()
 			expanded = not expanded

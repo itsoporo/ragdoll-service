@@ -214,7 +214,7 @@ local function noteFor(step)
 	if not s then
 		return
 	end
-	local w = if pocket then 300 else 440
+	local w = if pocket then 220 else 440
 	local holder, face = Ui.note({
 		Parent = n.parent, Size = UDim2.fromOffset(w, 0), Position = n.pos, AnchorPoint = n.anchor or Vector2.new(0.5, 0), auto = true, Rotation = -3, ZIndex = 20, tape = if pocket then 60 else 90,
 	})
@@ -655,7 +655,7 @@ function HUD.touchButtons()
 	task.defer(function()
 		for _, set in { T.cards, T.compact.buttons } do
 			local extra = {}
-			for i = 1, math.min(5, #set) do
+			for i = 1, #set do -- swatches 6-7 too (Guard6/7 only pick a colour)
 				extra["Guard" .. i] = set[i].holder or set[i].frame
 			end
 			Input.bindButtons(extra)
@@ -713,14 +713,16 @@ local function build()
 	-- ticket rail
 	local railY = if pocket then 4 else 74
 	local chipW = if pocket then 70 else 186
-	local gap = if pocket then 8 else 21
+	local gap = if pocket then 6 else 21
 	local n = #Config.CHAIRS
 	local railW = n * chipW + (n - 1) * gap + (if pocket then 16 else 34)
-	Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, railY), Size = UDim2.fromOffset(railW, if pocket then 8 else 12), BackgroundColor3 = C.steel, ZIndex = 2 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(if pocket then 2 else 3) })
+	-- pocket: centred between the slip (ends ~203) and the BOOK/settings/shop keys (from right -322), not on the screen centre
+	local railX = if pocket then -60 else 0
+	Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, railX, 0, railY), Size = UDim2.fromOffset(railW, if pocket then 8 else 12), BackgroundColor3 = C.steel, ZIndex = 2 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(if pocket then 2 else 3) })
 	L.chips = {}
 	for i = 1, n do
 		local x = (i - (n + 1) / 2) * (chipW + gap)
-		L.chips[i] = railChip(root, i, pocket, UDim2.new(0.5, x, 0, railY + (if pocket then 6 else 8)))
+		L.chips[i] = railChip(root, i, pocket, UDim2.new(0.5, railX + x, 0,railY + (if pocket then 6 else 8)))
 	end
 	if not pocket then
 		Ui.keycap(root, "C", UDim2.new(0.5, railW / 2 + 16, 0, railY + 8), 34, nil, 3)
@@ -822,7 +824,8 @@ local function build()
 
 	-- tutorial note anchor
 	-- desktop: bottom centre, over the customer's chest (top centre hid the scalp you are told to cut)
-	L.note = { parent = root, pos = if pocket then UDim2.new(0.5, 30, 0, 64) else UDim2.new(0.5, 0, 1, -150), anchor = if pocket then nil else Vector2.new(0.5, 1), holder = nil }
+	-- pocket: above the combs, a little left of the Tools column (top centre covered the whole face on a phone)
+	L.note = { parent = root, pos = if pocket then UDim2.new(0.5, -20, 1, -112) else UDim2.new(0.5, 0, 1, -150), anchor = Vector2.new(0.5, 1), holder = nil }
 
 	-- modals (catalogue, cover)
 	L.shop = Shop.new({
@@ -860,9 +863,12 @@ local function refreshTill(animate: boolean)
 	end
 	local cash = profile.cash or 0
 	local starHex = C.starInk:ToHex()
+	local served = profile.served or 0
+	-- profile.stars is a running total: shown raw it read as a "★ 15.0" rating after 15 one-star jobs (playtest r1)
+	local avg = if served > 0 then (profile.stars or 0) / served else 0
 	L.stars.Text = if pocket
-		then string.format('<font color="#%s">★ %.1f</font> · %d', starHex, profile.stars or 0, profile.served or 0)
-		else string.format('<font color="#%s">★ %.1f</font>  %d served', starHex, profile.stars or 0, profile.served or 0)
+		then string.format('<font color="#%s">★ %.1f</font> · %d', starHex, avg, served)
+		else string.format('<font color="#%s">★ %.1f</font>  %d served', starHex, avg, served)
 	if animate and shownCash and cash > shownCash then
 		-- count up; the strip grows a little and settles (the client plays `register`)
 		local from = shownCash
@@ -902,9 +908,15 @@ local function applyLayout()
 	local newPocket = isTouch or vp.Y < 500
 	uiScale = if newPocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3)
 	scale.Scale = uiScale
-	modalScale.Scale = uiScale
+	-- the catalogue spread is 1568 wide (780 pocket): on a squarer window it ran off both edges (playtest r1)
+	modalScale.Scale = math.min(uiScale, vp.X / (if newPocket then 820 else 1720))
 	touchScale.Scale = math.clamp(vp.Y / 390, 1, 1.3)
 	touchGui.Enabled = isTouch
+	-- combs / compact sit between SPIN and SWAP: on a narrow phone they ran over the spin buttons (playtest r1)
+	local room = vp.X / touchScale.Scale - 290 - 250
+	for _, f in { T.combs, T.compact.frame } do
+		Ui.scaleOf(f).Scale = math.clamp(room / f.Size.X.Offset, 0.6, 1)
+	end
 	local key = tostring(newPocket) .. tostring(UserInputService.PreferredInput)
 	if key ~= layoutKey then
 		layoutKey = key
@@ -1134,6 +1146,9 @@ function HUD.showSummary(summary)
 	end
 	if L.summary then
 		L.summary.close()
+	end
+	if L.cover and L.cover.open then
+		L.cover.close() -- the time card landed on the last cover with two NEXT buttons showing (playtest r1)
 	end
 	L.summary = Title.summary({
 		gui = modal, pocket = pocket, data = summary,

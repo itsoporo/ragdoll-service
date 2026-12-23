@@ -125,7 +125,8 @@ function Title.new(H)
 	card.ZIndex = 83 -- behind the clock body: it slides down into the slot
 	local function stats()
 		local pr = H.profile()
-		return string.format("chair 1 · %s · ★ %.1f", Ui.money(pr.cash or 0), pr.stars or 0)
+		local served = pr.served or 0
+		return string.format("chair 1 · %s · ★ %.1f", Ui.money(pr.cash or 0), if served > 0 then (pr.stars or 0) / served else 0)
 	end
 	cardStats.Text = stats()
 	local punch = Ui.key({ Parent = clockFace, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 300 * k), Size = UDim2.fromOffset(math.max(200, 320 * k), math.max(60, 100 * k)), text = "PUNCH IN", textSize = sz(34, 20), ZIndex = 90 })

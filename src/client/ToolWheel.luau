@@ -16,7 +16,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "HandsTouch"
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 5
-gui.IgnoreGuiInset = false
+gui.IgnoreGuiInset = true -- the wheel centres on the whole screen (under the top bar its lower ring ran off a phone)
 
 local function btn(props)
 	local b = Instance.new("TextButton")
@@ -39,14 +39,16 @@ local function btn(props)
 	return b
 end
 
--- bottom-left, above the HUD's spin buttons
+-- a column left of the HUD glove's GUARD finger, above SWAP (bottom-left sat on the ticket and the turn label)
 local touchRow = Instance.new("Frame")
 touchRow.BackgroundTransparency = 1
-touchRow.Position = UDim2.new(0, 96, 1, -168)
-touchRow.Size = UDim2.fromOffset(152, 68)
+touchRow.AnchorPoint = Vector2.new(1, 1)
+touchRow.Size = UDim2.fromOffset(64, 140)
 touchRow.Parent = gui
-local toolsBtn = btn({ Name = "Tools", Text = "Tools", Size = UDim2.fromOffset(68, 68), Parent = touchRow })
-local steadyBtn = btn({ Name = "Steady", Text = "Hold head", Position = UDim2.fromOffset(80, 0), Size = UDim2.fromOffset(68, 68), Parent = touchRow })
+local rowScale = Instance.new("UIScale")
+rowScale.Parent = touchRow
+local toolsBtn = btn({ Name = "Tools", Text = "Tools", Size = UDim2.fromOffset(64, 64), Parent = touchRow })
+local steadyBtn = btn({ Name = "Steady", Text = "Hold head", Position = UDim2.fromOffset(0, 76), Size = UDim2.fromOffset(64, 64), Parent = touchRow })
 
 -- the wheel: a full-screen catcher (tap outside closes) with tool buttons on a circle
 local wheel = Instance.new("TextButton")
@@ -130,9 +132,14 @@ function ToolWheel.init(pick: (string?) -> (), steady: () -> ())
 	steadyBtn.Activated:Connect(steady)
 	local function layout()
 		touchRow.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		-- follow the HUD touch layer's scale so the column keeps clear of the glove
+		local s = math.clamp(workspace.CurrentCamera.ViewportSize.Y / 390, 1, 1.3)
+		rowScale.Scale = s
+		touchRow.Position = UDim2.new(1, -204 * s, 1, -112 * s)
 	end
 	layout()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 

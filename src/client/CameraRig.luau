@@ -160,6 +160,8 @@ function CameraRig.update(dt: number)
 	-- close-up: lean toward the detail and narrow the FOV
 	zoom += (zoomTarget - zoom) * (1 - math.exp(-dt * 5))
 	if zoomPoint and zoom > 0.001 then
+		-- and drop toward its height: from the standing eye a big nose hid the lips and teeth (playtest r1)
+		cf += Vector3.new(0, math.min(0, zoomPoint.Y + 0.5 - cf.Position.Y) * 1.2 * zoom, 0)
 		local toward = (zoomPoint - cf.Position)
 		local lean = toward * 0.35 * zoom
 		local look = CFrame.lookAt(cf.Position, zoomPoint)

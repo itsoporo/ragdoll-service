@@ -318,6 +318,19 @@ function Hands.new(left: boolean, sleeveColor: Color3?)
 	return h
 end
 
+-- See-through glove and sleeve (local only): a fist on a fine tool hid the lips, teeth and lashes it was working on.
+function Hands.setGhost(h, alpha: number)
+	if h.ghost == alpha then
+		return
+	end
+	h.ghost = alpha
+	for _, p in h.model:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.LocalTransparencyModifier = alpha
+		end
+	end
+end
+
 function Hands.destroy(h)
 	if h.tool and h.toolOwned then
 		h.tool:Destroy()

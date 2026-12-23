@@ -29,31 +29,36 @@ function Cover.snapshot(model: Instance?): Model?
 		return nil
 	end
 	local owned = {}
+	local function rebuild(d: MeshPart, mesh: Content, tex: Content)
+		local np = AssetService:CreateMeshPartAsync(mesh)
+		np.Name, np.Size, np.CFrame, np.Color, np.Material = d.Name, d.Size, d.CFrame, d.Color, d.Material
+		np.Transparency, np.Anchored, np.CanCollide, np.CastShadow = d.Transparency, true, false, false
+		np.TextureContent = tex
+		for _, ch in d:GetChildren() do
+			ch.Parent = np
+		end
+		np.Parent = d.Parent
+	end
 	for _, d in clone:GetDescendants() do
 		if d:IsA("MeshPart") and d.MeshContent.SourceType == Enum.ContentSourceType.Object then
-			local good = pcall(function()
+			local copied = pcall(function()
 				local em = AssetService:CreateEditableMeshAsync(d.MeshContent)
 				table.insert(owned, em)
-				local np = AssetService:CreateMeshPartAsync(Content.fromObject(em))
-				np.Name, np.Size, np.CFrame, np.Color, np.Material = d.Name, d.Size, d.CFrame, d.Color, d.Material
-				np.Transparency, np.Anchored, np.CanCollide, np.CastShadow = d.Transparency, true, false, false
-				if d.TextureContent.SourceType == Enum.ContentSourceType.Object then
-					local img = AssetService:CreateEditableImageAsync(d.TextureContent)
+				local tex = d.TextureContent
+				if tex.SourceType == Enum.ContentSourceType.Object then
+					local img = AssetService:CreateEditableImageAsync(tex)
 					table.insert(owned, img)
-					np.TextureContent = Content.fromObject(img)
-				else
-					np.TextureContent = d.TextureContent
+					tex = Content.fromObject(img)
 				end
-				for _, ch in d:GetChildren() do
-					ch.Parent = np
-				end
-				np.Parent = d.Parent
+				rebuild(d, Content.fromObject(em), tex)
 			end)
-			-- a part that could not be copied is dropped rather than drawn as a box
-			d:Destroy()
-			if not good then
-				continue
+			if not copied then
+				-- out of editable budget (seen in play: the cover lost its hair): share the live mesh instead.
+				-- shortcut: a shared mesh keeps changing, so a "before" polaroid taken this way shows later work; fine as a fallback.
+				pcall(rebuild, d, d.MeshContent, d.TextureContent)
 			end
+			-- a part that could not be copied or shared is dropped rather than drawn as a box
+			d:Destroy()
 		end
 	end
 	clone.Destroying:Connect(function()
@@ -258,6 +263,8 @@ function Cover.new(H)
 			return Ui.text({ Parent = rbody, LayoutOrder = order2, Size = UDim2.new(1, 0, 0, h or size + 6), Text = text, FontFace = font, TextSize = size, TextColor3 = color or C.ink, TextXAlignment = Enum.TextXAlignment.Left, RichText = true, ZIndex = 54 })
 		end
 		rline("TILL", F.print, 15, C.muted, 1)
+		-- what the work paid (quality-scaled), not the menu price: a botched $63 job read as $63 earned (playtest r1)
+		local paid = math.max(0, (result.cash or 0) - (result.tip or 0))
 		if pocket then
 			local n = 2
 			local steps = table.clone(result.steps or {})
@@ -270,9 +277,9 @@ function Cover.new(H)
 				n += 1
 			end
 			Ui.frame({ Parent = rbody, LayoutOrder = 50, Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.6, ZIndex = 54 })
-			rline(string.format("cut %s + tip %s", Ui.money(order.price or 0), Ui.money(result.tip or 0)), F.till, 15, nil, 51)
+			rline(string.format("cut %s + tip %s", Ui.money(paid), Ui.money(result.tip or 0)), F.till, 15, nil, 51)
 		else
-			rline(string.format("%s's cut ... %s", first:sub(1, 1) .. first:sub(2):lower(), Ui.money(order.price or 0)), F.till, 19, nil, 2)
+			rline(string.format("%s's cut ... %s", first:sub(1, 1) .. first:sub(2):lower(), Ui.money(paid)), F.till, 19, nil, 2)
 			rline(string.format("tip ......... %s", Ui.money(result.tip or 0)), F.till, 19, nil, 3)
 		end
 		local balance = rline("= " .. Ui.money(data.cash or 0), F.till, if pocket then 30 else 34, C.tealLo, 60)

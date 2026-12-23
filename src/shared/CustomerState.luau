@@ -126,11 +126,11 @@ function State.new(head, order, seed: number)
 		if tag == "face" then
 			table.insert(plain, v)
 		end
-		if tag == "nose" then
+		if tag == "nose" and head.normals[v].Y > -0.2 then -- not the underside: the stylist looks down and a moustache hides it
 			table.insert(nosey, v)
 		end
 	end
-	if #nosey == 0 then
+	if #nosey < 5 then
 		nosey = plain
 	end
 	state.pimples = {}

@@ -243,6 +243,9 @@ local function setGuard(i)
 		Sfx.play("ding", nil, 0.3, 1 + i * 0.05)
 		return
 	end
+	if i > #Config.GUARDS then
+		return -- 6 / 7 are makeup swatches
+	end
 	guard = math.clamp(i, 1, #Config.GUARDS)
 	Sfx.play("ding", nil, 0.3, 0.8 + guard * 0.08)
 end
@@ -282,6 +285,7 @@ Input.on("SpinRight", function()
 end)
 Input.on("Swap", function()
 	-- the parked hand stays where it is; parked on the head it steadies it
+	Hands.setGhost(active, 0)
 	active = if active == hands.right then hands.left else hands.right
 	Hands.calm(active) -- it glides to the cursor instead of slapping through the head
 	steadyAssist = false
@@ -325,7 +329,7 @@ Input.on("Drop", function()
 		Tools.silence()
 	end
 end)
-for i = 1, 5 do
+for i = 1, 7 do
 	Input.on("Guard" .. i, function()
 		setGuard(i)
 	end)
@@ -587,6 +591,14 @@ local function aimFrame(dt)
 		local t = depth / math.max(ray.Direction:Dot(camera.CFrame.LookVector), 0.2)
 		point, normal = origin + ray.Direction * t, Vector3.yAxis
 	end
+	if view and def and active.held.id == "toothbrush" then
+		-- a big nose or lip hides the teeth from the stylist's eye: a ray passing the mouth reaches in (playtest r1)
+		local m = view:mouthPosition()
+		local foot = origin + ray.Direction * (m - origin):Dot(ray.Direction)
+		if (foot - m).Magnitude < 0.4 then
+			point = foot
+		end
+	end
 	-- forgiving grab: a press that lands just off a tool and slides onto it within 0.4 s still grabs
 	if entry and not hit and using and entry.heldBy == nil and (pressed or (not active.held and os.clock() - lastPressAt < 0.4)) then
 		Tools.grab(active, entry)
@@ -624,6 +636,7 @@ local function aimFrame(dt)
 	local fine = active.held and FINE_TOOLS[active.held.id]
 	local detail = hit and fine and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
 	CameraRig.setZoom(if hit then hit.pos else point, if Input.zooming then 1 elseif detail then 0.45 else 0, view and view:headPosition())
+	Hands.setGhost(active, if detail and using then 0.6 else 0)
 	Reticle.update(hit and hit.pos, hit and hit.normal, tip, using and hit ~= nil and (tip - hit.pos).Magnitude < 0.25)
 	Antics.step({
 		active = active,

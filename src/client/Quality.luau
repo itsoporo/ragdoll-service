@@ -74,12 +74,14 @@ local function applyOne(inst: Instance)
 	if inst:IsA("Light") then
 		local a = authored[inst]
 		if not a then
-			a = { shadows = inst.Shadows, enabled = inst.Enabled }
+			a = { shadows = inst.Shadows, enabled = inst.Enabled, brightness = inst.Brightness }
 			authored[inst] = a
 		end
 		if a.shadows then -- the per-chair work lights: shadows only where the player is looking
 			local seat, pos = Config.CHAIRS[focusChair], lightPos(inst)
 			inst.Shadows = k.shadows and seat ~= nil and pos ~= nil and (pos - seat.Position).Magnitude < SHADOW_RADIUS
+			-- unshadowed, the bulb shines through hair and head and bleaches the whole bust (playtest r1)
+			inst.Brightness = if inst.Shadows then a.brightness else a.brightness * 0.45
 		end
 		if inst.Range < SMALL_LIGHT then
 			inst.Enabled = a.enabled and k.smallLights
