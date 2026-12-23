@@ -61,6 +61,22 @@ Bone names and positions come from `design/rig.json`.
 Head tags: `face scalp ear nose lip eye eyewhite pupil brow neck torso mouth tongue tooth01..toothNN`.
 UVs: head skin uses one non-overlapping-enough projection (front of face centred, seam at back) so a brush at a
 UV paints the matching spot.
+Mesh details fixed by the mesh agent (2026-12-23):
+- Extra head tags: `lid` (eyelid shells on the LidUpper/LidLower bones, skin coloured, not paint cells, own UV
+  island) and `collar` (paper neck strip on Chest; `Skin.tagColor` falls back to skin colour for it, white
+  `#F7F4EC` is the palette value in `decoded.colors`). `eye` = iris ring, `pupil` = dark centre (crisp, doubled rings).
+- Teeth: `tooth01..tooth06` upper row on Head (left to right, -X to +X), `tooth07..tooth12` lower row on Jaw.
+  rig.json had the rows swapped vertically (upper at y 2.43 below lower at 2.53); the mesh puts uppers above the
+  lip line and lowers below it on the rig's arch.
+- Paint cells: ~2600 face cells (`face nose lip`), ~480 `scalp` cells (evenly spread, smooth normals for hair).
+  The mouth wall (`mouth`) and the outer lips are split along the inner lip roll (twin vertices share position,
+  normal and weights); the back-of-head UV seam also has twins (same tag) - ~30 scalp cells are doubled there.
+- UV atlas (v down): skin island v 0..0.74 (face u 0.13..0.87, v 0.14..0.57); bottom strip holds cape, ears,
+  mouth wall, collar, tongue, brows, 12 teeth, 4 lids, 2 eyes, each in its own box.
+- Hand tags: `glove`, `cuff` (cuff is a separate rigid shell on Forearm). Right hand only; Hands.luau mirrors.
+- MeshBuilder sets `part.Color` white (vertex colours and TextureContent multiply it), Material SmoothPlastic,
+  `PivotOffset` so `part:PivotTo(cf)` equals `result.pivot(cf)`; `result.center` = data-space bbox centre.
+  Bones are added with identity bind rotation and nested Bone instances (CFrame relative to the parent).
 
 `MeshBuilder.build(decoded, {name, colorOverride=function(vertexIndex, tag) -> Color3?, include=function(tag)->bool?})`
 returns `{part=MeshPart, mesh=EditableMesh, bones={[name]=Bone}, vertexId={[i]=id}, colorId={[i]=id}, decoded}`
