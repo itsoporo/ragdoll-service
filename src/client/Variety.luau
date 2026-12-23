@@ -1,11 +1,14 @@
 -- Variety: turns Shared.Looks traits into a distinct character at build time (client only).
---   Variety.morph(decoded, seed, look) -> copy of decoded with deformed positions/normals/bones, plus
---     .looks (traits) and .base (the undeformed head). Feed it to MeshBuilder/Skin/Hair; keep CustomerState on
+--   Variety.morph(decoded, seed, look, name) -> copy of decoded with deformed positions/normals/bones, plus
+--     .looks (traits, face by Shared.Faces) and .base (the undeformed head). Feed it to MeshBuilder/Skin/Hair; keep CustomerState on
 --     the base head so cells and scoring match the server exactly. Raycasts hit the built (morphed) mesh.
---   Variety.paint(skin, decoded, state, look) -> shirt pattern, clean skin on bald patches, painted stubble.
+--   Variety.paint(skin, decoded, state, look) -> shirt pattern, clean skin on bald patches, painted stubble, Faces' marks.
 -- The map is position-only (except brow shells), so twin vertices on UV seams stay welded.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Looks = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Looks"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Looks = require(Shared:WaitForChild("Looks"))
+local Faces = require(Shared:WaitForChild("Faces"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local Variety = {}
 
@@ -139,10 +142,22 @@ end
 local EPS = 0.01
 local EX, EY, EZ = V(EPS, 0, 0), V(0, EPS, 0), V(0, 0, EPS)
 
-function Variety.morph(decoded, seed: number, look)
-	local t = Looks.get(seed)
+function Variety.morph(decoded, seed: number, look, name: string?)
+	local t = Faces.traits(Looks.get(seed), look, name or tostring(seed))
 	local scale = if look and typeof(look.scale) == "Vector3" then look.scale else Vector3.one
-	local map = makeMap(t, scale)
+	local warp, fit = Faces.warp(t), makeMap(t, scale)
+	local eyeAt, eyeTo = {}, {}
+	for i, c in EYE_C do
+		eyeAt[i] = warp(c)
+		eyeTo[i] = fit(eyeAt[i])
+	end
+	local function map(p: Vector3, tag: string?): Vector3
+		if tag == "lid" or tag == "eye" or tag == "eyewhite" or tag == "pupil" then -- stay round: bent by the nose, shut lids left a gap
+			local i = if p.X < 0 then 1 else 2
+			return eyeTo[i] + (warp(p, tag) - eyeAt[i]) * t.eyes.size * scale
+		end
+		return fit(warp(p, tag), tag)
+	end
 	local P, N, T = decoded.positions, decoded.normals, decoded.tags
 	local np, nn = table.create(#P), table.create(#P)
 	for i, p in P do
@@ -153,6 +168,9 @@ function Variety.morph(decoded, seed: number, look)
 		local n = N[i]
 		local m = b:Cross(c) * n.X + c:Cross(a) * n.Y + a:Cross(b) * n.Z
 		np[i], nn[i] = q, if m.Magnitude > 1e-12 then m.Unit else n
+		if i % 256 == 0 then
+			Quality.yieldSlice()
+		end
 	end
 	local bones = table.create(#decoded.bones)
 	for i, b in decoded.bones do
@@ -360,6 +378,26 @@ function Variety.paint(skin, decoded, state, look)
 			end))
 		end
 	end
+
+	-- moles, wrinkles, lash lines (Shared.Faces), over everything else
+	local marked, done = table.create(#T, false), buffer.create(SIZE * SIZE) -- triangles overlap by a hair: one coat each pixel
+	for v, tag in T do
+		marked[v] = Faces.near(t, B.positions[v], tag)
+	end
+	flush(skin, raster(base, decoded, function(a, b, c)
+		return marked[a] or marked[b] or marked[c]
+	end, function(px, py, w0, w1, w2, a, b, c, r, g, bl)
+		if buffer.readu8(done, py * SIZE + px) > 0 then
+			return r, g, bl
+		end
+		buffer.writeu8(done, py * SIZE + px, 1)
+		local lash
+		r, g, bl, lash = Faces.tint(t, B.positions[a] * w0 + B.positions[b] * w1 + B.positions[c] * w2, T[a], r, g, bl)
+		if lash then -- no skin: eyeshadow stays off it
+			buffer.writeu8(skin.region, (py // 2) * (SIZE // 2) + px // 2, 0)
+		end
+		return r, g, bl
+	end))
 end
 
 return Variety

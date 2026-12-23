@@ -156,7 +156,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	local look = order.look
 	local rng = Random.new(info.seed or 1)
 	-- state stays on the base head (server-identical cells/scoring); visuals and raycasts use the morphed copy
-	decoded = Variety.morph(decoded, info.seed or 1, look)
+	decoded = Variety.morph(decoded, info.seed or 1, look, order.name)
 	Quality.yieldSlice()
 
 	local skin = Skin.new(decoded, state, look, rng)

@@ -112,6 +112,9 @@ V2mt = shimType("Vector2", {
 		return v2(a.X / m, a.Y / m)
 	end,
 }, {
+	Min = function(a, b)
+		return v2(math.min(a.X, b.X), math.min(a.Y, b.Y))
+	end,
 	Dot = function(a, b)
 		return a.X * b.X + a.Y * b.Y
 	end,
@@ -125,7 +128,7 @@ V2mt = shimType("Vector2", {
 	end,
 })
 local V2 = { new = v2 }
-V2.zero = V2.new(0, 0)
+V2.zero, V2.one = v2(0, 0), v2(1, 1)
 
 -- Color3 ------------------------------------------------------------------
 local C3mt
@@ -457,6 +460,60 @@ if MeshData and State and Orders and SOURCES["shared/meshes/HeadData"] then
 			local b = Orders.score(State.restore(head, State.snapshot(state)), order, 10)
 			assert(a.total == a.total and a.stars >= 1 and a.stars <= 5, "bad score for seed " .. seed)
 			assert(a.total == b.total, "snapshot/restore changed the score for seed " .. seed .. ": " .. a.total .. " vs " .. b.total)
+		end
+	end)
+end
+
+-- Faces on the real head, through the real client/Variety.
+local Faces = loaded["shared/Faces"]
+if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
+	check("real head: 24 faces", function()
+		local fn = assert(loadstring(VARIETY_SOURCE, "=client/Variety"))
+		setfenv(fn, setmetatable({
+			game = { GetService = function() return { WaitForChild = function() return find("shared") end } end },
+			script = { Parent = { WaitForChild = function() return "Quality" end } },
+			require = function(m) return if m == "Quality" then { yieldSlice = function() end } else requireShim(m) end,
+		}, { __index = makeEnv(root) }))
+		local Variety = fn()
+		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
+		local P, T = head.positions, head.tags
+		local before, twin, at = table.clone(P), {}, {}
+		for v, p in P do
+			local key = tostring(p) .. T[v]
+			twin[v] = at[key]
+			at[key] = at[key] or v
+		end
+		local function normal(list, t)
+			return (list[t[2]] - list[t[1]]):Cross(list[t[3]] - list[t[1]])
+		end
+		local names = { "Gertrude", "Boris", "Priya", "Mabel", "Desmond", "Yuki", "Hank", "Penelope" }
+		for i = 1, 24 do
+			local look = { skin = C3.fromRGB(240, 195, 150), hair = if i % 3 == 0 then C3.fromRGB(150, 150, 155) else C3.fromRGB(90, 55, 30), eyes = C3.fromRGB(60, i, 200), scale = V3.one }
+			local name = names[i % 8 + 1] .. " " .. i
+			local d = Variety.morph(head, i, look, name)
+			Faces.check(d.looks, P, T)
+			assert(d.tris == head.tris and d.tags == T and #d.positions == #P, "same topology")
+			for v, q in d.positions do
+				local n = d.normals[v]
+				assert(q.Magnitude < 10 and math.abs(n.Magnitude - 1) < 1e-3, name .. ": bad vertex " .. v) -- NaN fails both
+				assert(not twin[v] or (q - d.positions[twin[v]]).Magnitude < 1e-4, name .. ": seam opened at vertex " .. v)
+			end
+			for _, t in head.tris do
+				local a, b = normal(P, t), normal(d.positions, t)
+				local c = a:Dot(b) / math.max(a.Magnitude * b.Magnitude, 1e-12)
+				if a.Magnitude > 1e-6 and T[t[1]] ~= "lid" and T[t[1]] ~= "torso" then -- lashes and the cape turn on purpose
+					assert(c > -0.1, name .. ": folded skin near " .. tostring(P[t[1]]))
+				end
+			end
+			if i == 1 then
+				local again = Variety.morph(head, i, look, name)
+				for v, q in again.positions do
+					assert(q == d.positions[v], "same person, same head")
+				end
+			end
+		end
+		for v, p in P do
+			assert(p == before[v], "the shared head was changed")
 		end
 	end)
 end
