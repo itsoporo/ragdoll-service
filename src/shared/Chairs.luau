@@ -50,6 +50,7 @@ local function kit()
 	end
 	return k
 end
+Chairs.kit = kit -- shared/Street builds from the same shapes
 
 local function both(f)
 	f(-1)

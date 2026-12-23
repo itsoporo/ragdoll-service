@@ -8,6 +8,7 @@ local Orders = require(Shared.Orders)
 local State = require(Shared.CustomerState)
 local Net = require(Shared.Net)
 local Lock = require(Shared.SaveLock)
+local Motion = require(Shared.Motion)
 local Save = require(script.Parent.Save)
 local Reactions = require(script.Parent.Reactions)
 local Meta = require(script.Parent.Meta) -- regulars, book, goals, cosmetics, leaderboards
@@ -15,12 +16,11 @@ local World = require(script.Parent.World)
 
 local Shift = {}
 
-local WALK_TIME = 4 -- walk-in before patience starts
 local REVEAL_TIME = 6 -- mirror reveal before the customer leaves
 local MIN_SERVICE_SECS, MIN_CUT_SECS = 2.5, 8 -- first work op to Finish, per ordered service; faster is a scripted client (no pay)
 local TUTORIAL_DONE = 75 -- % of the tutorial cut that must match before DONE works...
 local TUTORIAL_MAX = 240 -- ...for this many seconds: after that the bell always works, so nobody is ever stuck on it
-local NEXT_DELAY = 3 -- empty chair before the next customer
+local NEXT_DELAY = 1 -- before the next customer comes in by the door (Motion.IN more until they sit)
 local TICK = 0.25
 
 local remotes
@@ -28,6 +28,7 @@ local head -- decoded HeadData (needed to build and score states)
 local rng = Random.new()
 local profiles = {} -- [Player] = profile
 local present = {} -- [Player] = true once loaded and connected
+local playing = {} -- [Player] = true once they pressed Play: until somebody has, customers wait in line outside
 local chairs = {} -- [chairIndex] = customer record
 local nextAt = {}
 local unable = {} -- [Player] = customers in a row that were sent off because no device here could build them
@@ -227,7 +228,8 @@ local function patienceFrac(c): number
 end
 
 local function info(c)
-	return { seq = opSeq, order = c.order, seed = c.seed, state = State.snapshot(c.state), patience = patienceFrac(c), thirsty = c.thirsty }
+	return { seq = opSeq, order = c.order, seed = c.seed, state = State.snapshot(c.state), patience = patienceFrac(c), thirsty = c.thirsty,
+		walk = if c.walkAt then now() - c.walkAt else -1, queue = c.queue } -- walk = seconds since they set off, -1 = still in line
 end
 
 local function say(chair: number, text: string)
@@ -337,6 +339,31 @@ local function anyWantsTutorial(): boolean
 	return false
 end
 
+-- They set off: out of the line, or in by the door. Patience, orders and DONE wait until they sit (arriveAt).
+local function walkIn(i: number, c)
+	local secs = if c.queue then Motion.QUEUE else Motion.IN
+	c.walkAt, c.arriveAt = now(), now() + secs
+	task.delay(secs, function()
+		if chairs[i] == c and not c.done then
+			say(i, c.order.line)
+		end
+	end)
+end
+
+local function play(player: Player)
+	if not present[player] then
+		return false
+	end
+	playing[player] = true
+	for i, c in chairs do
+		if not c.walkAt then
+			walkIn(i, c)
+			remotes.Shop:FireAllClients("walk", i)
+		end
+	end
+	return true
+end
+
 local function spawnCustomer(i: number)
 	local first = i == 1 and anyWantsTutorial() -- a brand-new player gets the scripted tutorial customer (chair 1, where everyone starts)
 	local order = Orders.generate(rng, union(), first, roomLevel)
@@ -358,7 +385,7 @@ local function spawnCustomer(i: number)
 	local seed = if order.tutorial then 328 else rng:NextInteger(1, 2 ^ 30) -- 328: a plain, friendly Tilly every time
 	local c = {
 		order = order, seed = seed, state = State.new(head, order, seed), fresh = fresh,
-		drained = 0, arriveAt = now() + WALK_TIME, thirsty = false, said = {},
+		drained = 0, arriveAt = math.huge, queue = next(playing) == nil, thirsty = false, said = {},
 		work = {}, -- [Player] = cells and pieces they changed (Orders.mayFinish)
 		stuck = {}, -- [Player] = true: their device cannot build this customer
 		helpers = {}, -- [Player] = true once they changed this customer (full pay; others get Config.SHIFT.coopShare)
@@ -372,12 +399,10 @@ local function spawnCustomer(i: number)
 		c.thirstAt = order.patience * rng:NextNumber(0.25, 0.55)
 	end
 	chairs[i] = c
+	if not c.queue then
+		walkIn(i, c)
+	end
 	remotes.Shop:FireAllClients("customer", i, info(c))
-	task.delay(WALK_TIME, function()
-		if chairs[i] == c then
-			say(i, order.line)
-		end
-	end)
 end
 
 local function tick(dt: number)
@@ -449,7 +474,7 @@ local function onOp(player: Player, chair, op)
 		return
 	end
 	local c = chairs[chair]
-	if not c or c.done then
+	if not c or c.done or now() < c.arriveAt then -- (nobody works on somebody who is still walking in)
 		return
 	end
 	if type(op) == "table" and op.t == "react" then
@@ -772,6 +797,8 @@ local function onRequest(player: Player, kind, arg)
 		return finish(player, arg)
 	elseif kind == "buy" then
 		return buy(player, arg)
+	elseif kind == "play" then
+		return play(player)
 	elseif kind == "nextShift" then -- skip the rest of the break
 		if not present[player] or shift.open then
 			return false, "Shift already running"
@@ -827,6 +854,7 @@ local function onLeave(player: Player)
 	-- off the books before the last save (it yields): nothing may change a profile that is being handed over
 	local prof = profiles[player]
 	present[player], profiles[player], buckets[player], lastChair[player], unable[player] = nil, nil, nil, nil, nil
+	playing[player] = nil
 	refreshShop()
 	dropImpossible()
 	if prof then

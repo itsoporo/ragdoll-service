@@ -7,7 +7,9 @@ local StarterGui = game:GetService("StarterGui")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
+local Motion = require(Shared:WaitForChild("Motion"))
 local Orders = require(Shared:WaitForChild("Orders"))
+local Street = require(Shared:WaitForChild("Street"))
 local State = require(Shared:WaitForChild("CustomerState"))
 
 local Sfx = require(script:WaitForChild("Sfx"))
@@ -21,6 +23,9 @@ local Reactions = require(script:WaitForChild("Reactions"))
 local Reticle = require(script:WaitForChild("Reticle"))
 local ToolWheel = require(script:WaitForChild("ToolWheel"))
 local Antics = require(script:WaitForChild("Antics"))
+local Gait = require(script:WaitForChild("Gait"))
+local Intro = require(script:WaitForChild("Intro"))
+local Quality = require(script:WaitForChild("Quality"))
 require(script:WaitForChild("Scenery")).init()
 
 local CustomerView
@@ -48,7 +53,45 @@ local infos = {} -- [chair] = {order, seed, state, patience, thirsty}
 local moods = {} -- [chair] = {patience 0..1, thirsty}
 local pendingOps = {} -- [chair] = {{seq, op}}: partners' ops for a customer we have not built yet (replayed after)
 local bubbles = {} -- [chair] = {gui, label, untilT}
+local walked = {} -- [chair] = when they set off, if that was heard before the customer themselves
+local leavers = {} -- [chair] = the view of whoever is on the way out
 local heardLive = {} -- [chair] = true once a live "customer" message arrived (newer than the join snapshot)
+
+-- When a customer set off and when they sit, on this client's clock (nil and never while they wait in line).
+local function clocks(chair: number, info)
+	info.setOff = if not info.walk or info.walk >= 0 then os.clock() - (info.walk or 1e3) else walked[chair]
+	info.seatedAt = if info.setOff then info.setOff + (if info.queue then Motion.QUEUE else Motion.IN) else math.huge
+end
+
+-- The customer in a chair, once they are sitting in it: until then there is nobody to work on and no order.
+local function seated(chair: number)
+	local info = infos[chair]
+	return if info and os.clock() >= info.seatedAt then info else nil
+end
+local function seatedView(chair: number)
+	return if seated(chair) then views[chair] else nil
+end
+
+local function startMoving(chair: number)
+	local info, view = infos[chair], views[chair]
+	if not view or seated(chair) then
+		return
+	elseif info.setOff then
+		Gait.arrive(view, os.clock() - info.setOff, if info.queue then chair else nil)
+	else
+		Gait.wait(view, chair)
+	end
+end
+
+-- Whoever is only here to be looked at makes room in memory. True if there was anybody.
+local function freeSpare(): boolean
+	local any = Intro.free()
+	for chair, view in leavers do
+		view:destroy()
+		leavers[chair], any = nil, true
+	end
+	return any
+end
 
 local freeSlap, freeSlapAt = true, -10
 local function send(chair: number, op)
@@ -85,7 +128,7 @@ end
 
 local function refreshTicket()
 	local chair = currentChair()
-	HUD.setCustomer(infos[chair], views[chair], chair)
+	HUD.setCustomer(seated(chair), seatedView(chair), chair)
 end
 
 -- A device whose memory for runtime meshes does not fit every customer draws only the one it looks at (`solo`, for the rest
@@ -109,6 +152,14 @@ local function buildView(chair: number)
 		return
 	end
 	building[chair] = info
+	-- a phone has no memory for one coming and one going: the new one is built once the old one is out of sight
+	local left = leavers[chair]
+	while left and leavers[chair] == left and Quality.tier ~= "high" and os.clock() - left.leftAt < 2.8 do
+		task.wait(0.1)
+	end
+	if left and Quality.tier ~= "high" then
+		freeSpare()
+	end
 	local attempt = 0
 	while infos[chair] == info and not (solo and chair ~= currentChair()) do
 		if solo then
@@ -138,6 +189,10 @@ local function buildView(chair: number)
 				end
 			end
 			pendingOps[chair] = nil
+			startMoving(chair)
+			if info.queue then
+				Intro.take(chair, view)
+			end
 			if solo and chair ~= currentChair() then
 				shelve(chair) -- looked away meanwhile
 			end
@@ -145,6 +200,9 @@ local function buildView(chair: number)
 		end
 		-- out of editable memory, usually
 		warn("[Client] CustomerView.new failed:", view)
+		if freeSpare() then
+			continue
+		end
 		attempt += 1
 		if solo and chair ~= currentChair() then
 			break
@@ -181,6 +239,10 @@ end
 
 local function setCustomer(chair: number, info)
 	info = info or nil -- sync sends `false` for empty chairs; HUD tests `~= nil`
+	if info then
+		clocks(chair, info)
+	end
+	walked[chair] = nil
 	local old = views[chair]
 	if info and infos[chair] and infos[chair].seed == info.seed and old then
 		-- same visit re-sent (e.g. thirst): keep the view, refresh the order
@@ -193,20 +255,32 @@ local function setCustomer(chair: number, info)
 		return
 	end
 	if old then
-		old:destroy()
 		views[chair] = nil
+		if leavers[chair] then
+			leavers[chair]:destroy()
+		end
+		leavers[chair], old.leftAt = old, os.clock()
+		Gait.leave(old, old.angry, function()
+			old:destroy()
+			if leavers[chair] == old then
+				leavers[chair] = nil
+			end
+		end)
 	end
 	infos[chair] = info
+	Intro.take(chair, if info and info.queue and not seated(chair) then true else nil)
 	if not info then
 		pendingOps[chair] = nil
 	end
 	if info then
 		moods[chair] = { patience = info.patience or 1, thirsty = info.thirsty }
+		if not info.queue and os.clock() - info.setOff < 2 then
+			Sfx.play("bell", Street.INSIDE + Vector3.new(0, 8, 0), 0.8)
+		end
 		buildView(chair)
 		if infos[chair] ~= info then
 			return
 		end
-		Sfx.play("bell", Config.CHAIRS[chair] and Config.CHAIRS[chair].Position, 0.8)
 	end
 	if chair == currentChair() then
 		refreshTicket()
@@ -351,7 +425,7 @@ Input.on("TurnRight", function()
 end)
 local function spin(dir)
 	local chair = currentChair()
-	local view = views[chair]
+	local view = seatedView(chair)
 	if not view then
 		return
 	end
@@ -377,7 +451,7 @@ Input.on("Swap", function()
 end)
 -- H / "Hold head": the off hand goes to rest on the customer's crown (steadies the head); again lets go.
 Input.on("Steady", function()
-	steadyAssist = not steadyAssist and views[currentChair()] ~= nil
+	steadyAssist = not steadyAssist and seatedView(currentChair()) ~= nil
 	ToolWheel.setSteadyLabel(steadyAssist)
 	local parked = if active == hands.right then hands.left else hands.right
 	Hands.calm(parked)
@@ -567,6 +641,9 @@ end
 
 local function onResult(chair, result)
 	local view = views[chair]
+	if view then
+		view.angry = (result.stars or 1) <= 2 -- how they walk out
+	end
 	local order = infos[chair] and infos[chair].order
 	if chair == currentChair() then
 		ToolWheel.close()
@@ -605,6 +682,16 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 	elseif kind == "customer" and type(a) == "number" then
 		heardLive[a] = true
 		setCustomer(a, b)
+	elseif kind == "walk" and type(a) == "number" then -- out of the line
+		walked[a] = os.clock()
+		local info = infos[a]
+		if info then
+			if not info.setOff then
+				clocks(a, info)
+				startMoving(a)
+			end
+			walked[a] = nil
+		end
 	elseif kind == "result" and type(a) == "number" and type(b) == "table" then
 		onResult(a, b)
 	elseif kind == "toast" and type(a) == "string" then
@@ -625,6 +712,7 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 	elseif kind == "walkout" and type(a) == "number" then
 		local view = views[a]
 		if view then
+			view.angry = true
 			view:express("annoyed", 2)
 			view:vocal("grumble", 0.9)
 		end
@@ -677,7 +765,7 @@ local FINE_TOOLS = { extractor = true, toothbrush = true, lipstick = true, blush
 local function aimFrame(dt)
 	local camera = workspace.CurrentCamera
 	local chair = currentChair()
-	local view = views[chair]
+	local view = seatedView(chair)
 	local ray = camera:ViewportPointToRay(Input.aim.X, Input.aim.Y)
 	local origin, dir = ray.Origin, ray.Direction * 30
 
@@ -878,7 +966,10 @@ local function spinSwivels()
 				s = { base = seat:ToObjectSpace(sw:GetPivot()), angle = 0 }
 				swivels[sw] = s
 			end
-			local angle = if views[i] then views[i].spin or 0 else 0
+			-- an empty chair waits with its back to the stylist: people come round behind it (shared/Motion)
+			local left = leavers[i]
+			local sitter = if left and left.motion and not left.motion.root then left else views[i]
+			local angle = if sitter then sitter.spin or 0 else math.pi
 			if math.abs(angle - s.angle) > 1e-3 then
 				s.angle = angle
 				sw:PivotTo(seat * CFrame.Angles(0, angle, 0) * s.base)
@@ -893,7 +984,7 @@ local remotePinch = {} -- [remote hand] = SoftBody it holds
 local function remoteSoft()
 	local seen = {}
 	for _, h in Hands.remoteList() do
-		local v = h.chair and views[h.chair]
+		local v = h.chair and seatedView(h.chair)
 		local soft = v and v.soft
 		if soft then
 			seen[h] = true
@@ -958,14 +1049,44 @@ metaUI = require(script:WaitForChild("MetaUI"))
 metaUI.init({ hands = hands }) -- Salon Life book, visit notes, cosmetics
 metaUI.setHidden(true) -- the title is up
 
+local synced = false
+Intro.start(function()
+	if not synced or next(infos) == nil or next(building) ~= nil then
+		return nil
+	end
+	local n = 0
+	for _ in views do
+		n += 1
+	end
+	return n
+end)
+HUD.on("play", function(go)
+	task.spawn(function()
+		while true do -- refused while the server still loads us; until it gets through, everybody stays in line
+			local ok, on = pcall(net.Request.InvokeServer, net.Request, "play")
+			if ok and on then
+				break
+			end
+			task.wait(1)
+		end
+	end)
+	Intro.play(go)
+end)
+
 RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	dt = math.min(dt, 0.1)
 	Input.update(dt)
 	CameraRig.update(dt)
+	if Intro.active() then
+		Intro.update(dt)
+	end
 
 	local parked = if active == hands.right then hands.left else hands.right
 	local view, chair
-	if CameraRig.revealing() then
+	if Intro.active() then
+		chair = currentChair()
+		Reticle.update(nil)
+	elseif CameraRig.revealing() then
 		view, chair = views[currentChair()], currentChair()
 		Reticle.update(nil)
 	else
@@ -977,7 +1098,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		view:setWorking(os.clock() < workingUntil)
 	end
 	-- customers fight back (squirm, sneeze, chomp, swat...); may pull the active hand's target, so before Hands.step
-	Reactions.frame(dt, { chair = chair, active = if CameraRig.revealing() then nil else active, parked = parked, steadied = steadied })
+	Reactions.frame(dt, { chair = chair, active = if CameraRig.revealing() or not view then nil else active, parked = parked, steadied = steadied })
 
 	local steady = HUD.settings.steady
 	Hands.setObstacle(view and view:headPosition(), 0.72) -- hands never pass through the head
@@ -1001,6 +1122,15 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		v:update(dt)
 	end
 
+	for c, info in infos do
+		if not info.told and seated(c) then -- they sit: now they order
+			info.told = true
+			if c == currentChair() then
+				refreshTicket()
+			end
+		end
+	end
+
 	-- speech bubbles follow heads
 	for c, b in bubbles do
 		local v = views[c]
@@ -1011,12 +1141,12 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		end
 	end
 
-	local info = infos[currentChair()]
+	local info = seated(currentChair())
 	local mood = moods[currentChair()]
 	local order = info and info.order
 	local waited = if order and mood then (1 - (mood.patience or 1)) * 1.5 * (order.patience or 100) else 0
 	HUD.update(dt, {
-		view = views[currentChair()],
+		view = seatedView(currentChair()),
 		order = order,
 		waited = waited,
 		patience = mood and mood.patience,
@@ -1048,6 +1178,7 @@ task.spawn(function()
 		local ok, data = pcall(net.Request.InvokeServer, net.Request, "sync")
 		if ok and type(data) == "table" then
 			onProfile(data.profile)
+			synced = true
 			for chair, info in data.chairs or {} do
 				chair = tonumber(chair) or chair
 				-- each customer takes a while to build: someone who walked in meanwhile must not be erased by this older snapshot

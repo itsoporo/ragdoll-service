@@ -809,7 +809,7 @@ do
 			remotes[name] = folder:FindFirstChild(name)
 		end
 		local shared = {
-			Config = loaded["shared/Config"], Orders = Orders, CustomerState = State, SaveLock = loaded["shared/SaveLock"],
+			Config = loaded["shared/Config"], Orders = Orders, CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"],
 			MetaConfig = loaded["shared/MetaConfig"], Net = { get = function() return remotes end },
 			MeshData = { decode = Orders.stubHead }, meshes = { WaitForChild = function() return {} end },
 		}
@@ -876,11 +876,12 @@ do
 		function room.start()
 			load("Shift", SHIFT_SOURCE).start()
 		end
-		function room.join(uid, unlocked)
+		function room.join(uid, unlocked, title) -- title = still looking at it: Play not pressed
 			local p = { UserId = uid, Parent = true, Presence = 1, SetAttribute = nop, got = {} }
 			p.profile = { cash = 0, unlocked = unlocked or { starter = true }, stars = 0, served = 5, decor = {} }
 			players[p] = true
 			services.Players.PlayerAdded.fire(p)
+			assert(title or remotes.Request.OnServerInvoke(p, "play"), "Play")
 			return p
 		end
 		function room.quit(p)
@@ -946,6 +947,31 @@ do
 		end
 		return nil
 	end
+	check("server/Shift: customers wait in line for Play, and nothing runs out while they walk", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local M = loaded["shared/Motion"]
+		local host = room.join(1, nil, true)
+		run(300)
+		local c = seated(host, 1)
+		assert(c and c.queue and c.walk == -1 and c.patience == 1, "in line, in no hurry")
+		assert(not room.request(host, "finish", 1), "nobody in the chair yet")
+		assert(room.request(host, "play"), "Play")
+		assert(count(host, "customer") == 1 and host.got[#host.got][1] == "walk" and host.got[#host.got][2] == 1, "the same one sets off")
+		run(3)
+		local late = room.join(2, nil, true)
+		run(1)
+		local there = room.request(late, "sync").chairs[1]
+		assert(there.queue and math.abs(there.walk - 4) < 0.3, "a late joiner is told how far along they are")
+		room.op(host, 1, { t = "cut", cells = { 1 }, len = 0.05 })
+		run(M.QUEUE - 4.5)
+		assert(room.request(late, "sync").chairs[1].patience == 1 and count(host, "say") == 0, "no clock and no order on the way")
+		assert(room.request(late, "sync").seq == nil and room.request(late, "sync").chairs[1].seq == 0, "nor any cutting")
+		run(2)
+		assert(count(host, "say") == 1 and room.request(late, "sync").chairs[1].patience < 1, "seated: orders, and the clock runs")
+		assert(seated(host, 2).walk == 0 and not seated(host, 2).queue, "somebody plays: the next one comes in by the door")
+	end)
 	check("server/Shift: a phone's failures beside a partner who serves do not empty the salon", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -1582,6 +1608,74 @@ if SCENERY_SOURCE and Config then
 			World.setShop(4, owned(4))
 			assert(total() == expected(1, {}), "an overtaken build left meshes behind: " .. total())
 		end
+	end)
+end
+
+-- client/Gait on a stand-in for CustomerView with the real body rig: in, into the chair and out again.
+if GAIT_SOURCE and loaded["shared/Motion"] then
+	local BodyPose, Chairs, MeshData = loaded["shared/BodyPose"], loaded["shared/Chairs"], loaded["shared/MeshData"]
+	local clock, sounds, deferred = 100, {}, {}
+	local shared = { Motion = loaded["shared/Motion"], WaitForChild = function(s, k) return s[k] end }
+	shared.Net = { get = function() return { Op = { Parent = { GetAttribute = function() return "salon" end } } } end }
+	local sfx = { play = function(name) sounds[name] = (sounds[name] or 0) + 1 end }
+	local fn = assert(loadstring(GAIT_SOURCE, "=client/Gait"))
+	setfenv(fn, setmetatable({
+		game = { GetService = function() return { WaitForChild = function() return shared end } end },
+		script = { Parent = { WaitForChild = function() return sfx end } }, require = function(m) return m end,
+		os = { clock = function() return clock end }, task = { defer = function(f) table.insert(deferred, f) end },
+		Vector3 = V3, CFrame = CF, Color3 = C3, Enum = { Material = {} },
+		Instance = { new = function() return { Destroy = function(s) s.gone = true end } end },
+	}, { __index = _G }))
+	local Gait = fn()
+	local bones = MeshData.decode(find("shared/meshes/BodyData") and requireShim(find("shared/meshes/BodyData"))).bones
+	local function customer()
+		local view = { chair = 1, personality = "vip", spin = 0, spinV = 0, bones = { { tr = V3.zero }, { tr = V3.zero }, { tr = V3.zero } }, iChest = 1, iNeck = 2, iHead = 3, headC = V3.zero, cf = CF.new(), impulses = 0 }
+		view.body = { rig = BodyPose.new(bones, Chairs.get("salon"), 1), setOut = function(b, bare, up) b.bare, b.up = bare, up end }
+		function view._impulse() view.impulses += 1 end
+		function view.headPosition() return V3.zero end
+		function view.lookAt() end
+		function view.express() end
+		function view._frame(v)
+			if v.motion then
+				v.motion:step(v)
+				v.spin = if v.motion then v.motion.spin else 0
+			end
+			local out = v.body.rig:step(1 / 60, CF.new(), "idle")
+			assert(out.FootR.Position.X == out.FootR.Position.X, "a leg came undone")
+		end
+		return view
+	end
+	local function run(view, seconds)
+		for _ = 1, seconds * 60 do
+			clock += 1 / 60
+			view:_frame()
+		end
+	end
+	check("client/Gait: in line, in, seated, out", function()
+		local M = shared.Motion
+		local view = customer()
+		Gait.wait(view, 1)
+		run(view, 20)
+		assert(view.motion.root and view.body.bare and not view.body.up and view.motion.sits == "wood", "sitting outside, no cape")
+		Gait.arrive(view, 0, 1)
+		run(view, 3)
+		assert(view.body.bare and view.body.up and view.motion.sits == "salon", "on the way")
+		run(view, M.QUEUE - 2.9)
+		assert(view.motion == nil and view.body.rig.free == nil and not view.body.bare and not view.body.up, "sitting, cape on")
+		assert(view.impulses == 1 and sounds.boing == 1 and sounds.drop > 8, "a plop and footsteps")
+		local gone = 0
+		Gait.leave(view, true, function() gone += 1 end)
+		run(view, M.OUT + 1)
+		assert(#deferred == 1 and view.body.bare and view.motion.root.Position.Z < -18, "out by the door, once")
+		deferred[1]()
+		local late = customer()
+		Gait.arrive(late, M.IN - 0.2)
+		assert(late.motion.landed == nil and late.motion.o.landed and late.impulses == 0, "a late joiner finds them in the chair")
+		Gait.arrive(customer(), M.IN + 1)
+		local away = customer()
+		Gait.wait(away, 2)
+		Gait.leave(away, false, function() gone += 1 end)
+		assert(gone == 2, "whoever never sat down is just gone")
 	end)
 end
 

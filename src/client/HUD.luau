@@ -24,7 +24,7 @@ local C, F = Ui.C, Ui.F
 local HUD = {}
 HUD.settings = { steady = false, volume = 0.8, twoThumb = false }
 
-local callbacks = {} -- buy(id), settings(s), finish(), chair(i), nextShift(), franchise(), skipTutorial()
+local callbacks = {} -- buy(id), settings(s), finish(), chair(i), nextShift(), franchise(), skipTutorial(), play(go): Play pressed, go() = open the salon
 function HUD.on(name, fn)
 	callbacks[name] = fn
 end
@@ -1097,9 +1097,16 @@ local function makeTitle()
 		onPunch = function()
 			L.title = nil
 			L.toasts.Parent = home
-			setModal(false)
-			if tutorial.pending and (cur.info == nil or cur.info.order.tutorial) then -- a partner's customer is no lesson
-				startTutorial()
+			local function go()
+				setModal(false)
+				if tutorial.pending and (cur.info == nil or cur.info.order.tutorial) then -- a partner's customer is no lesson
+					startTutorial()
+				end
+			end
+			if callbacks.play then
+				callbacks.play(go)
+			else
+				go()
 			end
 		end,
 	})

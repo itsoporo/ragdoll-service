@@ -29,12 +29,14 @@ local FINGERS = { Index = { 0.9, -1.5 }, Middle = { 1, -0.4 }, Ring = { 1.08, 0.
 local function arm(at, pole, fingers, palm, grip, on: string?)
 	return { at = at, pole = pole, fingers = fingers, palm = palm, grip = grip, on = on or "chest" }
 end
+BodyPose.arm, BodyPose.GRIP = arm, GRIP -- Motion's arms are drawn the same way
 local function mirror(a)
 	local function m(v)
 		return V(-v.X, v.Y, v.Z)
 	end
 	return arm(m(a.at), m(a.pole), m(a.fingers), m(a.palm), a.grip, a.on)
 end
+BodyPose.mirror = mirror
 
 local FLUNG = arm(V(2.3, 1.6, -0.55), V(0.3, -1, 0.4), V(0.75, 0.75, -0.1), V(0, 0.2, -1), GRIP.splay)
 local GUARD = arm(V(1.26, 1.0, -1.0), V(0.6, -1, 0.35), V(-0.1, 1, 0.1), V(-0.5, 0, -0.8), GRIP.relax)
@@ -70,6 +72,7 @@ BodyPose.CUP = V(0, 2.36, -1.32) -- where a cup is while they drink, if nobody s
 local STRETCH = 1.15 -- cartoon limbs: this much past full reach
 local THIGH, WRIST = 0.38, 0.13 -- half the thickness of the leg and of the wrist: a hand rests on top
 local ANKLE = 0.45 -- ankle joint over the sole
+BodyPose.ANKLE = ANKLE
 local DT = 1 / 120
 
 ----------------------------------------------------------------------------------------------------
@@ -195,6 +198,9 @@ end
 
 -- Lowest a wrist may go at p: the top of the armrest or of the resting thigh. nil = nothing under it.
 local function under(self, s: string, p: Vector3): number?
+	if self.free and self.free.arms then
+		return nil -- not in the chair
+	end
 	local pad = self.chair.arm
 	if pad then
 		return if abs(abs(p.X) - pad.x) < 0.35 and p.Z > pad.front then pad.y + WRIST else nil
@@ -208,6 +214,8 @@ local function under(self, s: string, p: Vector3): number?
 	return leg.H.Y + (leg.knee.Y - leg.H.Y) * t + (THIGH + WRIST) / (UP - u * u.Y).Magnitude - 0.03
 end
 
+-- rig.free (Motion): { R / L = { foot = ankle, pole, turn }, arms = { R, L }? } while they are not simply sitting: the legs follow it,
+-- its arms stand in for the resting ones, and expressions still go on top.
 -- chest = the Chest joint's movement (bind-pose data point -> posed), expr = the face expression, cup = data-space point.
 function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?)
 	self.t += dt
@@ -224,6 +232,8 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?)
 	w.rest = max(0, 1 - others)
 	local total = w.rest + others
 	local rot = chest.Rotation
+	local free = self.free
+	local rest = free and free.arms or self.rest
 
 	-- blend the pose targets
 	local kick = 0
@@ -233,7 +243,7 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?)
 		for name, p in POSES do
 			local k = w[name] / total
 			if k > 0.002 then
-				local q = if p[s] == "rest" then self.rest[s] else p[s]
+				local q = if p[s] == "rest" then rest[s] else p[s]
 				local pt, pl, fi, pa = q.at, q.pole, q.fingers, q.palm
 				if q.on == "chest" then
 					pt, pl, fi, pa = chest * pt, rot * pl, rot * fi, rot * pa
@@ -316,14 +326,15 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?)
 	end
 	for s, leg in self.legs do
 		local mir = SIDES[s]
-		local lift = self.kick * (if s == "R" then 1 else 0.6)
-		local K, A, k = BodyPose.ik(leg.H, leg.foot + V(0.12 * mir, 0.95, -0.7) * lift, leg.l1, leg.l2, leg.pole)
+		local f = free and free[s]
+		local lift = if f then 0 else self.kick * (if s == "R" then 1 else 0.6)
+		local K, A, k = BodyPose.ik(leg.H, (if f then f.foot else leg.foot) + V(0.12 * mir, 0.95, -0.7) * lift, leg.l1, leg.l2, if f then f.pole else leg.pole)
 		local thigh = swing(leg.d1.Unit, (K - leg.H).Unit)
 		local shin = swing((thigh * leg.d2).Unit, (A - K).Unit) * thigh
 		local tap = if s == "R" then max(0, sin(t * 15)) * 14 * w.crossed else 0 -- the annoyed foot
 		out["Thigh" .. s] = thigh
 		out["Shin" .. s] = CFrame.new(leg.d1 * (k - 1)) * (thigh:Inverse() * shin)
-		out["Foot" .. s] = CFrame.new(leg.d2 * (k - 1)) * (shin:Inverse() * CFrame.Angles((tap + lift * 22) * RAD, -9 * mir * RAD, 0))
+		out["Foot" .. s] = CFrame.new(leg.d2 * (k - 1)) * (shin:Inverse() * (if f then f.turn else CFrame.Angles((tap + lift * 22) * RAD, -9 * mir * RAD, 0)))
 	end
 	return out
 end
