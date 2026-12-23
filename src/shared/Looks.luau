@@ -85,42 +85,14 @@ end
 
 local CROWN = Vector3.new(0, 0.8, 0.6).Unit
 
--- Per scalp cell of `style` from the bind-pose normal (customer faces -Z):
--- bald, S (visual length at hair = 1, >= 0.72 so short cuts look identical across styles), stiff 0..1
--- (1 = no droop), curl 0..1, lift 0..1 (1 = grows along the normal), comb (direction or nil = default).
-function Looks.hairCell(style: string, _pos: Vector3, nrm: Vector3)
-	local top, front, back, side = nrm.Y, -nrm.Z, nrm.Z, math.abs(nrm.X)
-	if style == "long" then
-		local fringe = front > 0.15 and top < 0.8
-		return false, if fringe then 1.15 elseif top > 0.6 then 1.4 else 2.1, 0, 0, if fringe then 0.45 else 0.25,
-			Vector3.new(if nrm.X < 0 then -0.45 else 0.45, -1, 0.35)
-	elseif style == "curly" then
-		return false, 1.5, 0.7, 1, 0.9, nil
-	elseif style == "spiky" then
-		return false, 1.25, 1, 0, 1, nil
-	elseif style == "crown" then
-		return nrm:Dot(CROWN) > 0.9, 1, 0, 0, 0.55, nil
+-- Bald patches of a style, from the bind-pose normal (customer faces -Z). The shapes of the hair itself live in client/Hair.
+function Looks.bald(style: string, nrm: Vector3): boolean
+	if style == "crown" then
+		return nrm:Dot(CROWN) > 0.9
 	elseif style == "horseshoe" then
-		return top > 0.5 or (front > 0.3 and top > 0.1), 1.1, 0, 0, 0.4, nil
-	elseif style == "rattail" then
-		if back > 0.5 and top < 0.1 and side < 0.2 then
-			return false, 4, 0.15, 0, 0.2, Vector3.new(0, -1, 0.4)
-		end
-		return false, 0.75, 0.4, 0, 0.55, nil
-	elseif style == "mullet" then
-		if back > 0.3 and top < 0.55 then
-			return false, 2.3, 0, 0, 0.2, Vector3.new(0, -1, 0.3)
-		end
-		return false, 0.8, 0.5, 0, 0.55, nil
-	elseif style == "quiff" then
-		if front > 0.1 and top > 0.35 then
-			return false, 2, 0.9, 0.3, 0.8, Vector3.new(0, 0.7, 0.7)
-		end
-		return false, 0.8, 0.4, 0, 0.5, nil
-	elseif style == "bowl" then
-		return false, if front > 0.2 then 0.75 else 1.25, 0.1, 0, 0.3, Vector3.new(0, -1, -0.2)
+		return nrm.Y > 0.5 or (nrm.Z < -0.3 and nrm.Y > 0.1)
 	end
-	return false, 1, 0, 0, 0.55, nil -- classic (the original look)
+	return false
 end
 
 -- Starting hair per scalp cell: 1 = full length, 0 = bald (never grows; excluded from haircut scoring).
@@ -128,7 +100,7 @@ function Looks.startHair(head, scalp: { number }, seed: number): { number }
 	local style = Looks.get(seed).hair
 	local out = table.create(#scalp, 1)
 	for c, v in scalp do
-		if Looks.hairCell(style, head.positions[v], head.normals[v]) then
+		if Looks.bald(style, head.normals[v]) then
 			out[c] = 0
 		end
 	end
@@ -150,10 +122,8 @@ function Looks.selfTest()
 		for i = 0, 199 do -- normals spread over a sphere
 			local y = 1 - 2 * (i + 0.5) / 200
 			local r, a = math.sqrt(1 - y * y), i * 2.39996
-			local isBald, S = Looks.hairCell(style, Vector3.zero, Vector3.new(r * math.cos(a), y, r * math.sin(a)))
-			bald += if isBald then 1 else 0
+			bald += if Looks.bald(style, Vector3.new(r * math.cos(a), y, r * math.sin(a))) then 1 else 0
 			n += 1
-			assert(S >= 0.72, "short cuts must look the same in every style")
 		end
 		assert(bald / n < 0.5, "too bald: " .. style)
 	end
