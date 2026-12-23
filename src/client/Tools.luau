@@ -84,7 +84,9 @@ DEFS.clippers = {
 		end
 		add(m, CYL, Vector3.new(0.3, 0.08, 0.08), FWDCYL + Vector3.new(0, 0, 0.62), C(30, 30, 30))
 		local light = add(m, BALL, Vector3.new(0.08, 0.08, 0.08), at(0.1, 0.16, 0.2), C(90, 255, 120), NEON)
-		return { light = light }
+		-- clip-on guard comb under the blades: taller = longer cut (resized for the chosen guard while held)
+		local guard = add(m, BLOCK, Vector3.new(0.42, 0.1, 0.3), at(0, -0.13, -0.6), C(40, 40, 50), nil, { Transparency = 0.25 })
+		return { light = light, guard = guard }
 	end,
 }
 DEFS.scissors = {
@@ -180,7 +182,14 @@ DEFS.suction = {
 		local light = add(m, BLOCK, Vector3.new(0.06, 0.04, 0.2), at(0, 0.11, 0), C(90, 255, 160), NEON)
 		return { light = light }
 	end,
+	-- collection jar on the bench; a clear tube runs from the wand into it (see the tube code below)
+	decor = function(m, spot)
+		add(m, CYL, Vector3.new(0.5, 0.42, 0.42), spot * at(-0.55, 0.25, 0.4) * UPCYL, C(210, 240, 255), GLASS, { Transparency = 0.55 })
+		add(m, CYL, Vector3.new(0.06, 0.46, 0.46), spot * at(-0.55, 0.52, 0.4) * UPCYL, C(250, 250, 255))
+		add(m, CYL, Vector3.new(0.02, 0.4, 0.4), spot * at(-0.55, 0.01, 0.4) * UPCYL, C(90, 200, 255), NEON)
+	end,
 }
+local JAR = at(-0.55, 0.52, 0.4) -- suction jar mouth, relative to the suction spot
 DEFS.extractor = {
 	pose = "grip_suction_wand",
 	grip = PENCIL,
@@ -437,6 +446,13 @@ function Tools.buildStations()
 				end
 				local entry = { id = t.id, chair = chair, model = model, parts = parts, restCF = restCF, tool = t }
 				stations[chair][t.id] = entry
+				if t.id == "suction" then
+					entry.jarPos, entry.jar, entry.tube = (spot * JAR).Position, {}, {}
+					for i = 1, 8 do
+						entry.tube[i] = add(station, CYL, Vector3.new(0.2, 0.07, 0.07), CFrame.new(), C(200, 235, 255), GLASS, { Transparency = 0.45, CanQuery = false, CastShadow = false })
+					end
+					entry.tubeUntil = math.huge -- draw once at rest
+				end
 				setLocked(entry, not isUnlocked(t))
 			end
 		end
@@ -523,6 +539,7 @@ function Tools.grab(hand, entry)
 	end
 	Sfx.play("grab", entry.restCF.Position, 0.8, 0.95 + math.random() * 0.1)
 	CameraRig.bob(0.03)
+	Tools.onGrab(entry)
 	hooks.event("grab:" .. entry.id)
 	return true
 end
@@ -546,6 +563,9 @@ function Tools.drop(hand)
 	local from = entry.model:GetPivot()
 	local to = entry.restCF
 	local def = DEFS[entry.id]
+	if entry.tube then
+		entry.tubeUntil = os.clock() + 0.5 -- keep the tube following the hop home
+	end
 	task.spawn(function()
 		local t0 = os.clock()
 		while os.clock() - t0 < 0.35 and not entry.heldBy do

@@ -14,6 +14,7 @@ local CameraRig = require(script:WaitForChild("CameraRig"))
 local Hands = require(script:WaitForChild("Hands"))
 local Tools = require(script:WaitForChild("Tools"))
 local HUD = require(script:WaitForChild("HUD"))
+local Reactions = require(script:WaitForChild("Reactions"))
 
 local CustomerView
 do
@@ -35,6 +36,7 @@ local net = Net.get()
 ----------------------------------------------------------------------------------------------------
 -- Customers
 local views = {} -- [chair] = CustomerView
+Reactions.init(views)
 local infos = {} -- [chair] = {order, seed, state, patience, thirsty}
 local moods = {} -- [chair] = {patience 0..1, thirsty}
 local bubbles = {} -- [chair] = {gui, label, untilT}
@@ -355,6 +357,17 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 		onResult(a, b)
 	elseif kind == "toast" and type(a) == "string" then
 		HUD.toast(a)
+	elseif kind == "renovate" and type(b) == "string" then -- server swaps the room at peak dust (~0.9 s)
+		Sfx.play("whoosh", nil, 1, 0.6)
+		task.delay(1, function()
+			Sfx.play("ding", nil, 0.9)
+			Sfx.play("happy", nil, 0.7)
+			HUD.toast("Renovated! Welcome to " .. b)
+		end)
+	elseif kind == "decor" and typeof(b) == "Vector3" then
+		Sfx.play("ding", b, 0.9, 1.2)
+	elseif kind == "react" and type(a) == "number" and type(b) == "table" then
+		Reactions.onServer(a, b)
 	elseif kind == "say" and type(a) == "number" then
 		say(a, b)
 	elseif kind == "mood" and type(a) == "number" and type(b) == "table" then
@@ -370,7 +383,9 @@ net.Op.OnClientEvent:Connect(function(chair, op, userId)
 		return -- already applied locally
 	end
 	local view = views[chair]
-	if view and type(op) == "table" then
+	if view and type(op) == "table" and op.t == "react" then
+		Reactions.onOp(chair, op, userId)
+	elseif view and type(op) == "table" then
 		view:apply(op)
 	end
 end)
@@ -378,6 +393,7 @@ end)
 net.Hands.OnClientEvent:Connect(function(userId, buf)
 	if userId ~= player.UserId then
 		Hands.receive(userId, buf, Tools.factory)
+		Reactions.remoteHands(userId, buf)
 	end
 end)
 
@@ -517,6 +533,7 @@ HUD.init()
 Input.bindButtons(HUD.touchButtons())
 Tools.buildStations()
 Tools.setUnlocked(profile.unlocked)
+require(script:WaitForChild("MetaUI")).init({ hands = hands }) -- Salon Life book, visit notes, cosmetics
 
 RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	dt = math.min(dt, 0.1)
@@ -534,6 +551,8 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	if view then
 		view:setSteadied(steadied)
 	end
+	-- customers fight back (squirm, sneeze, chomp, swat...); may pull the active hand's target, so before Hands.step
+	Reactions.frame(dt, { chair = chair, active = if CameraRig.revealing() then nil else active, parked = parked, steadied = steadied })
 
 	local steady = HUD.settings.steady
 	Hands.step(active, dt, steady)

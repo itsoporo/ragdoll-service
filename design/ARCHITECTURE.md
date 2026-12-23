@@ -200,3 +200,15 @@ Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`
 Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
 u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags). Hand poses use design/rig.json `poses.hand`.
 The client also handles Shop `("say", chair, text)` and `("mood", chair, {patience, thirsty})` sent by Shift.
+
+## Reactions: customers fight back
+`Shared.ReactionRules` (tuning, pure, selfTest), `server/Reactions.luau`, `client/Reactions.luau`.
+- Server-timed (same wind-up on every co-op client): Shop `("react", chair, {k, id, lead?, dur?, amp?, bonus?, by?})`,
+  k = `squirm sneeze achoo blessed steadied teamwork dizzy forgive`.
+- Client counters/cosmetics: Op `{t="react", k, id?}`, k = `bless held` (scored, matched to the event id) or
+  `boop giggle chomp unchomp swat dodge helmetoff` (echoed to other clients, boop pays up to 3x). Never applied to state.
+- Shift hooks: `decorate(order)` at spawn (adds `order.react={served, level}`, maybe `order.grudge={owner}`),
+  `onReact` (react ops), `observe` (every applied op), `onFinish` (adds `result.reactionBonus` to tip/cash; slappers
+  gain `profile.grudges`, a 4+ star visit forgives). `CustomerView.onTargets(dt)` runs after `_targets` each step.
+- Gentle start: nothing but boop/giggle/dizzy until `ReactionRules.GATE` customers served; amplitude and wind-up
+  scale with `level`. Every reaction times out; a held hand/helmet never blocks a service.

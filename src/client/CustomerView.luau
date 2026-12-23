@@ -14,6 +14,7 @@ local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
 local Hair = require(script.Parent:WaitForChild("Hair"))
+local SoftBody = require(script.Parent:WaitForChild("SoftBody"))
 
 local CustomerView = {}
 CustomerView.__index = CustomerView
@@ -191,6 +192,10 @@ function CustomerView.new(chairIndex: number, info)
 	}, CustomerView)
 	self:_initRig()
 	self:_initGeometry()
+	-- jelly face (view.soft, nil if the mesh has no soft skin); coarse lattice on phones
+	self.soft = SoftBody.new(build, self.dom, self.iHead, function(bone)
+		return self:_invOf(bone)
+	end, game:GetService("UserInputService").PreferredInput == Enum.PreferredInput.Touch)
 	self:_initBits()
 	self:_place()
 	self:_kinematics()
@@ -754,6 +759,9 @@ function CustomerView:_frame(dt: number)
 	end
 	self:_place()
 	self:_kinematics()
+	if self.soft then
+		self.soft:step(dt)
+	end
 	if self.hair then
 		self.hair:update(dt, self:_world(self.iHead))
 	end

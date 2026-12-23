@@ -1,4 +1,5 @@
 -- Pure customer state shared by server (authority + scoring) and client (visuals). See design/ARCHITECTURE.md.
+local Looks = require(script.Parent.Looks)
 local State = {}
 
 State.MAX_CELLS = 200
@@ -109,7 +110,8 @@ function State.new(head, order, seed: number)
 	local state = {}
 	derive(state, head)
 
-	state.hair = table.create(#state.scalp, 1)
+	state.hair = Looks.startHair(head, state.scalp, seed) -- bald patches start at 0 (Shared.Looks)
+	state.hair0 = table.clone(state.hair)
 	state.wash, state.mask, state.cream = {}, {}, {}
 	state.rinsed, state.peeled = false, false
 
@@ -323,6 +325,7 @@ function State.snapshot(state)
 	end
 	return {
 		hair = table.clone(state.hair),
+		hair0 = table.clone(state.hair0),
 		wash = setToList(state.wash),
 		mask = setToList(state.mask),
 		cream = setToList(state.cream),
@@ -352,6 +355,7 @@ function State.restore(head, snap)
 	local state = {}
 	derive(state, head)
 	state.hair = table.clone(snap.hair)
+	state.hair0 = if snap.hair0 then table.clone(snap.hair0) else table.create(#state.scalp, 1)
 	state.wash, state.mask, state.cream = {}, {}, {}
 	for _, layer in { "wash", "mask", "cream" } do
 		for _, c in snap[layer] do

@@ -375,6 +375,28 @@ local function refreshShop()
 			end)
 		end
 	end
+	-- Decorations: any order, need the shop tier (design/SHOP.md)
+	local tier = Config.tierFor(profile.unlocked)
+	local decor = profile.decor or {}
+	for k, d in Config.DECOR do
+		local owned, open = decor[d.id], tier >= d.tier
+		local row = new("Frame", { Parent = shopList, LayoutOrder = 100 + k, Size = UDim2.new(1, -10, 0, 46), BackgroundColor3 = if owned then C(220, 245, 220) else C(255, 248, 230), ZIndex = 11 }, { corner(10), stroke(2) })
+		label({ Parent = row, Position = UDim2.fromOffset(10, 2), Size = UDim2.new(1, -130, 0, 24), TextSize = 19, Text = d.name, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12 })
+		label({ Parent = row, Position = UDim2.fromOffset(10, 24), Size = UDim2.new(1, -130, 0, 18), TextSize = 13, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12,
+			Text = "Decor · +$" .. d.tip .. " tips" .. (if open then "" else " · needs " .. Config.SHOP_TIERS[d.tier].name) })
+		if owned then
+			label({ Parent = row, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(100, 30), TextSize = 18, Text = "OWNED", TextColor3 = C(60, 160, 60), ZIndex = 12 })
+		else
+			button({
+				Parent = row, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(104, 34),
+				Text = "$" .. d.price, TextSize = 19, ZIndex = 12, BackgroundColor3 = if open and profile.cash >= d.price then C(70, 190, 100) elseif open then C(200, 160, 90) else C(170, 170, 180),
+			}, function()
+				if callbacks.buy then
+					callbacks.buy(d.id)
+				end
+			end)
+		end
+	end
 end
 
 local settingsPanel = modal("Settings", 360, 220)

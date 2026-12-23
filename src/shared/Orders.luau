@@ -98,7 +98,9 @@ function Orders.line(rng: Random, key): string
 end
 
 local SKIN = { Color3.fromRGB(255, 220, 185), Color3.fromRGB(240, 195, 150), Color3.fromRGB(210, 160, 115),
-	Color3.fromRGB(170, 115, 75), Color3.fromRGB(120, 80, 50), Color3.fromRGB(85, 55, 35), Color3.fromRGB(180, 230, 140) }
+	Color3.fromRGB(170, 115, 75), Color3.fromRGB(120, 80, 50), Color3.fromRGB(85, 55, 35), Color3.fromRGB(180, 230, 140),
+	Color3.fromRGB(250, 228, 212), Color3.fromRGB(232, 178, 138), Color3.fromRGB(198, 134, 88), Color3.fromRGB(150, 96, 58),
+	Color3.fromRGB(102, 64, 40), Color3.fromRGB(66, 42, 28), Color3.fromRGB(224, 170, 150) }
 local HAIR = { Color3.fromRGB(35, 25, 20), Color3.fromRGB(90, 55, 30), Color3.fromRGB(200, 150, 70), Color3.fromRGB(240, 220, 150),
 	Color3.fromRGB(180, 60, 30), Color3.fromRGB(150, 150, 155), Color3.fromRGB(90, 140, 255), Color3.fromRGB(255, 100, 190) }
 local EYES = { Color3.fromRGB(70, 45, 25), Color3.fromRGB(60, 120, 200), Color3.fromRGB(60, 150, 80), Color3.fromRGB(40, 40, 40) }
@@ -288,12 +290,15 @@ local function stepScore(state, order, s): number
 		if #state.scalp == 0 then
 			return 0
 		end
-		local sum = 0
+		local sum, n, hair0 = 0, 0, state.hair0
 		for c, v in state.scalp do
-			local target = Orders.hairTarget(s.style, head.positions[v], head.normals[v])
-			sum += math.max(0, 1 - math.abs(state.hair[c] - target) / 0.25)
+			if not hair0 or hair0[c] > 0 then -- bald-patch cells (Shared.Looks) can't be cut: not part of the job
+				local target = Orders.hairTarget(s.style, head.positions[v], head.normals[v])
+				sum += math.max(0, 1 - math.abs(state.hair[c] - target) / 0.25)
+				n += 1
+			end
 		end
-		return sum / #state.scalp
+		return if n > 0 then sum / n else 1
 	elseif s.kind == "wash" then
 		return coverage(state.wash, #state.face) * (if state.rinsed then 1 else 0.5)
 	elseif s.kind == "mask" then
@@ -376,11 +381,13 @@ function Orders.score(state, order, waitSeconds: number)
 	-- Cutting hair nobody asked to have cut.
 	local damage = 0
 	if not hasCut and #state.scalp > 0 then
-		local lost = 0
-		for _, h in state.hair do
-			lost += 1 - h
+		local lost, had = 0, 0
+		for c, h in state.hair do
+			local h0 = if state.hair0 then state.hair0[c] else 1
+			lost += math.max(0, h0 - h)
+			had += h0
 		end
-		damage = 40 * lost / #state.scalp
+		damage = if had > 0 then 40 * lost / had else 0
 	end
 
 	local slaps = state.slaps - (if order.tutorial and state.slaps > 0 then 1 else 0) -- first slap is free
@@ -485,6 +492,14 @@ function Orders.selfTest()
 		State.apply(state, { t = "slap", at = Vector3.zero, v = Vector3.zero })
 	end)
 	assert(math.abs(perfect.total - slappedOnce.total - 6) <= 1, "first slap should cost 6")
+	-- Bald-patch cells (hair0 = 0) are left out of the haircut score and of unordered-cut damage.
+	local balding = run(cut, function(state, o)
+		perfectCut("lowfade")(state, o)
+		for c = 1, #state.scalp, 2 do
+			state.hair0[c], state.hair[c] = 0, 0
+		end
+	end)
+	assert(balding.total >= perfect.total - 1, "bald cells should not cost score, got " .. balding.total)
 	local wrongStyle = run(cut, perfectCut("mohawk"))
 	assert(wrongStyle.total < 60, "wrong style should not pass, got " .. wrongStyle.total)
 	local slow = run(cut, perfectCut("lowfade"), 200)

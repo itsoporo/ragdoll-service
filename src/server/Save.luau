@@ -15,7 +15,7 @@ local memory = {} -- userId -> profile copy (fallback, survives rejoining the sa
 local canSave = {} -- userId -> true only when the load succeeded; never overwrite data we failed to read
 
 function Save.default()
-	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0 }
+	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {} }
 end
 
 local function sanitize(data)
@@ -43,6 +43,13 @@ local function sanitize(data)
 		for id, v in data.unlocked do
 			if type(id) == "string" and v == true then
 				p.unlocked[id] = true
+			end
+		end
+	end
+	if type(data.decor) == "table" then -- bought decorations (Config.DECOR ids)
+		for id, v in data.decor do
+			if type(id) == "string" and v == true and #id <= 20 then
+				p.decor[id] = true
 			end
 		end
 	end
@@ -88,6 +95,7 @@ function Save.save(player: Player, profile)
 	end
 	memory[uid] = table.clone(profile)
 	memory[uid].unlocked = table.clone(profile.unlocked)
+	memory[uid].decor = table.clone(profile.decor or {})
 	if not store then
 		return true
 	end

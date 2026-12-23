@@ -80,7 +80,7 @@ function CameraRig.faceView(name: string)
 end
 
 function CameraRig.shake(amount: number)
-	shake = math.min(shake + amount, 1.2)
+	shake = math.min(shake + amount, 1)
 end
 
 -- Haptic-like bob: a soft downward nudge
@@ -129,8 +129,9 @@ function CameraRig.update(dt: number)
 	t += dt
 	camera.CameraType = Enum.CameraType.Scriptable
 
-	-- slightly underdamped turn: snappy with a tiny settle (sub-stepped so it is the same at any frame rate)
-	local k, c = 120, 17
+	-- 2.4 Hz, zeta 0.88: a 90-degree turn settles in ~300 ms with no visible overshoot (sub-stepped, so the
+	-- same at any frame rate)
+	local k, c = 220, 26
 	local n = math.ceil(dt * 120)
 	for _ = 1, n do
 		yawVel += ((yawTarget - yaw) * k - yawVel * c) * (dt / n)
@@ -144,10 +145,11 @@ function CameraRig.update(dt: number)
 	local breathe = Vector3.new(math.sin(t * 0.9) * 0.015, math.sin(t * 1.8) * 0.02, 0)
 	cf = cf * CFrame.new(breathe + bobKick)
 
+	-- trauma shake: smooth noise (not per-frame random, so it looks the same at 30 and 144 fps), max 3 degrees
 	if shake > 0 then
-		local s = shake * shake * 0.06
-		cf = cf * CFrame.Angles((math.random() - 0.5) * s, (math.random() - 0.5) * s, (math.random() - 0.5) * s)
-		shake = math.max(0, shake - dt * 2.5)
+		local s = math.min(shake, 1) ^ 2 * 0.052
+		cf = cf * CFrame.Angles(math.noise(t * 15, 1.3) * s, math.noise(t * 15, 7.1) * s, math.noise(t * 15, 13.7) * s)
+		shake = math.max(0, shake - dt * 1.8)
 	end
 
 	-- close-up: lean toward the detail and narrow the FOV

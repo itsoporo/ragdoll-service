@@ -1,4 +1,7 @@
 -- Input: one InputContext for the salon. Exposes polled state (aim, use) and press callbacks.
+-- Touch: a finger on the scene aims AND uses (hold to buzz, rub to scrub, tap a bench tool to grab it). Once it
+-- moves, the aim eases to TOUCH_OFFSET above the fingertip so the finger never covers the work. Holding the
+-- HUD USE button switches to two-thumb mode for the session: then a scene finger only aims.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
@@ -8,6 +11,8 @@ local Input = {}
 Input.aim = Vector2.new(0, 0) -- viewport pixels
 Input.using = false
 Input.zooming = false
+Input.jumped = false -- true for the frame the aim teleported (touch-down): Hands should glide, not swing
+Input.twoThumb = false
 
 local handlers = {} -- [actionName] = {fn}
 local actions = {} -- [actionName] = InputAction
@@ -31,6 +36,12 @@ local function binding(action, props)
 	return b
 end
 
+local function fire(name)
+	for _, fn in handlers[name] or {} do
+		task.spawn(fn)
+	end
+end
+
 local function action(name, kind, bindings)
 	local a = Instance.new("InputAction")
 	a.Name = name
@@ -42,9 +53,7 @@ local function action(name, kind, bindings)
 	actions[name] = a
 	if a.Type == Enum.InputActionType.Bool then
 		a.Pressed:Connect(function()
-			for _, fn in handlers[name] or {} do
-				task.spawn(fn)
-			end
+			fire(name)
 		end)
 	end
 	return a
@@ -53,10 +62,8 @@ end
 local K = Enum.KeyCode
 local Bool = Enum.InputActionType.Bool
 
-local aimAction = action("Aim", Enum.InputActionType.ViewportPosition, {
-	{ KeyCode = K.MousePosition },
-	{ KeyCode = K.TouchPosition },
-})
+-- Touch is handled per finger below (TouchPosition cannot tell two thumbs apart).
+local aimAction = action("Aim", Enum.InputActionType.ViewportPosition, { { KeyCode = K.MousePosition } })
 local stickAction = action("AimStick", Enum.InputActionType.Direction2D, { { KeyCode = K.Thumbstick1 } })
 local useAction = action("Use", Bool, { { KeyCode = K.MouseLeftButton }, { KeyCode = K.ButtonR2 } })
 local zoomAction = action("Zoom", Bool, { { KeyCode = K.MouseRightButton }, { KeyCode = K.ButtonL2 } })
@@ -69,6 +76,8 @@ action("Drop", Bool, { { KeyCode = K.G }, { KeyCode = K.ButtonB } })
 action("Finish", Bool, { { KeyCode = K.F }, { KeyCode = K.ButtonSelect } })
 action("Chair", Bool, { { KeyCode = K.C } })
 action("GuardCycle", Bool, { { KeyCode = K.ButtonX } })
+action("Steady", Bool, { { KeyCode = K.H }, { KeyCode = K.ButtonL3 } }) -- off hand rests on the head
+action("ToolWheel", Bool, { { KeyCode = K.R }, { KeyCode = K.ButtonR3 } })
 for i, key in { K.One, K.Two, K.Three, K.Four, K.Five } do
 	action("Guard" .. i, Bool, { { KeyCode = key } })
 end
@@ -79,14 +88,26 @@ function Input.on(name: string, fn: () -> ())
 	table.insert(handlers[name], fn)
 end
 
--- Touch buttons come from the HUD: {Use=, Swap=, TurnLeft=, ...} GuiButtons.
-local touchButtons = {}
+-- Touch buttons come from the HUD (or other modules): {Use=, Swap=, TurnLeft=, ...} GuiButtons.
+local useButtonDown = false
 function Input.bindButtons(buttons)
 	for name, button in buttons do
 		local a = actions[name]
 		if a then
 			binding(a, { UIButton = button })
-			table.insert(touchButtons, button)
+		end
+		if name == "Use" then
+			button.InputBegan:Connect(function(io)
+				if io.UserInputType == Enum.UserInputType.Touch then
+					useButtonDown = true
+					Input.twoThumb = true -- they chose two thumbs: a scene finger now only aims
+				end
+			end)
+			button.InputEnded:Connect(function(io)
+				if io.UserInputType == Enum.UserInputType.Touch then
+					useButtonDown = false
+				end
+			end)
 		end
 	end
 end
@@ -101,6 +122,46 @@ local function overButton(pos: Vector2)
 	return false
 end
 
+----------------------------------------------------------------------------------------------------
+-- Touch: the first finger that lands on the scene (not on a button) owns the aim.
+local TOUCH_OFFSET = 56 -- px (logical points on phones, ~9 mm): aim this far above a moving finger
+local TOUCH_SLOP = 10 -- px of movement before the offset eases in (taps and holds act right under the finger)
+local finger = nil -- {io, start: Vector2, pos: Vector2, moved: boolean, offset: 0..1}
+local pendingJump = false
+
+local function touchPos(io: InputObject): Vector2
+	-- InputObject.Position is in GUI space (below the top bar inset); aim is in viewport pixels
+	return Vector2.new(io.Position.X, io.Position.Y) + GuiService:GetGuiInset()
+end
+
+UserInputService.TouchStarted:Connect(function(io, processed)
+	if finger or processed then
+		return
+	end
+	local pos = touchPos(io)
+	if overButton(pos - GuiService:GetGuiInset()) then
+		return
+	end
+	finger = { io = io, start = pos, pos = pos, moved = false, offset = 0 }
+	if (pos - Input.aim).Magnitude > 40 then
+		pendingJump = true
+	end
+end)
+UserInputService.TouchMoved:Connect(function(io)
+	if finger and finger.io == io then
+		finger.pos = touchPos(io)
+		if (finger.pos - finger.start).Magnitude > TOUCH_SLOP then
+			finger.moved = true
+		end
+	end
+end)
+UserInputService.TouchEnded:Connect(function(io)
+	if finger and finger.io == io then
+		finger = nil
+	end
+end)
+
+----------------------------------------------------------------------------------------------------
 local wheelAccum = 0
 local lastAimState = Vector2.zero
 local virtualAim = nil
@@ -109,33 +170,42 @@ local rawUse, blockUse = false, false
 function Input.update(dt: number)
 	local camera = workspace.CurrentCamera
 	local vp = camera.ViewportSize
+	Input.jumped, pendingJump = pendingJump, false
+
 	local state = aimAction:GetState()
 	if typeof(state) == "Vector2" and state.X >= 0 and state ~= lastAimState then
 		lastAimState = state
-		-- a press on a touch button also moves the touch position; ignore those
-		local inset = GuiService:GetGuiInset()
-		if not overButton(state - inset) then
-			Input.aim = state
-			virtualAim = nil
+		Input.aim = state
+		virtualAim = nil
+	end
+	if finger then
+		if finger.moved then
+			finger.offset = math.min(1, finger.offset + dt / 0.15)
 		end
+		local e = finger.offset * finger.offset * (3 - 2 * finger.offset)
+		local p = finger.pos - Vector2.new(0, TOUCH_OFFSET * e)
+		Input.aim = Vector2.new(math.clamp(p.X, 0, vp.X), math.clamp(p.Y, 0, vp.Y))
+		virtualAim = nil
 	end
 	local stick = stickAction:GetState()
 	if typeof(stick) == "Vector2" and stick.Magnitude > 0.15 then
-		virtualAim = (virtualAim or Input.aim) + Vector2.new(stick.X, -stick.Y) * dt * vp.Y * 0.9
+		-- squared response: fine control near the centre, fast sweeps at full tilt
+		local s = stick * stick.Magnitude
+		virtualAim = (virtualAim or Input.aim) + Vector2.new(s.X, -s.Y) * dt * vp.Y * 1.1
 		virtualAim = Vector2.new(math.clamp(virtualAim.X, 0, vp.X), math.clamp(virtualAim.Y, 0, vp.Y))
 		Input.aim = virtualAim
 	end
 	if Input.aim.X <= 0 and Input.aim.Y <= 0 then
 		Input.aim = vp / 2
 	end
+
 	local down = useAction:GetState() == true
 	if down and not rawUse then
 		-- a click that lands on HUD buttons is not a hand action
-		blockUse = UserInputService.PreferredInput ~= Enum.PreferredInput.Touch
-			and overButton(Input.aim - GuiService:GetGuiInset())
+		blockUse = not useButtonDown and overButton(Input.aim - GuiService:GetGuiInset())
 	end
 	rawUse = down
-	Input.using = down and not blockUse
+	Input.using = (down and not blockUse) or (finger ~= nil and not Input.twoThumb)
 	Input.zooming = zoomAction:GetState() == true
 
 	-- MouseWheel reports notches per second; integrate into notches
@@ -145,9 +215,7 @@ function Input.update(dt: number)
 		if math.abs(wheelAccum) >= 1 then
 			local step = if wheelAccum > 0 then "WheelUp" else "WheelDown"
 			wheelAccum = 0
-			for _, fn in handlers[step] or {} do
-				task.spawn(fn)
-			end
+			fire(step)
 		end
 	else
 		wheelAccum = 0
@@ -160,6 +228,55 @@ end
 
 function Input.setEnabled(on: boolean)
 	context.Enabled = on
+	if not on then
+		finger = nil
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Haptics (phones with a motor, gamepads). Waveforms from design/research/gamefeel.md 3.0.8: {ms, value}.
+local HAPTICS = {
+	tick = { { 0, 0.35 }, { 12, 0.35 }, { 13, 0 } },
+	soft = { { 0, 0.3 }, { 30, 0.15 }, { 45, 0 } },
+	grab = { { 0, 0.5 }, { 20, 0.25 }, { 35, 0 } },
+	pop = { { 0, 0.6 }, { 40, 0 } },
+	popPerfect = { { 0, 1 }, { 25, 0.6 }, { 90, 0 } },
+	slap = { { 0, 1 }, { 40, 0.8 }, { 160, 0 } },
+	thud = { { 0, 0.7 }, { 300, 0 } },
+}
+local effects = {}
+local lastHaptic = 0
+Input.hapticsOn = true
+
+function Input.haptic(name: string)
+	local pref = UserInputService.PreferredInput
+	if not Input.hapticsOn or pref == Enum.PreferredInput.KeyboardAndMouse or not HAPTICS[name] then
+		return
+	end
+	local now = os.clock()
+	if now - lastHaptic < 0.06 then
+		return -- stacked ticks add up on Android
+	end
+	lastHaptic = now
+	local e = effects[name]
+	if not e then
+		local ok, made = pcall(function()
+			local h = Instance.new("HapticEffect")
+			h.Type = Enum.HapticEffectType.Custom
+			local keys = {}
+			for _, k in HAPTICS[name] do
+				table.insert(keys, FloatCurveKey.new(k[1], k[2], Enum.KeyInterpolationMode.Linear))
+			end
+			h:SetWaveformKeys(keys)
+			h.Parent = workspace
+			return h
+		end)
+		e = if ok then made else false
+		effects[name] = e
+	end
+	if e then
+		e:Play()
+	end
 end
 
 return Input

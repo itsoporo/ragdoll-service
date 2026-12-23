@@ -10,6 +10,7 @@ local Net = require(Shared.Net)
 local Save = require(script.Parent.Save)
 local Reactions = require(script.Parent.Reactions)
 local Meta = require(script.Parent.Meta) -- regulars, book, goals, cosmetics, leaderboards
+local World = require(script.Parent.World)
 
 local Shift = {}
 
@@ -159,6 +160,20 @@ local function union()
 		end
 	end
 	return u
+end
+
+-- The building shows the best tier among present players and every present player's decor (design/SHOP.md).
+local function shopDecor()
+	local d = {}
+	for p in present do
+		for id in profiles[p].decor or {} do
+			d[id] = true
+		end
+	end
+	return d
+end
+local function refreshShop()
+	World.setShop(Config.tierFor(union()), shopDecor())
 end
 
 local function patienceFrac(c): number
@@ -414,6 +429,15 @@ local function finish(player: Player, chair)
 	Reactions.onFinish(chair, c, result)
 	c.helpers[player] = true
 	Meta.onFinish(c, result) -- friend bonus into result.cash; helpers' regulars, book, goals, streak
+	if result.stars >= 2 then -- decor tip, same 2-star gate as the minimum tip
+		local decorTip = 0
+		for id in shopDecor() do
+			decorTip += Config.DECOR_BY_ID[id] and Config.DECOR_BY_ID[id].tip or 0
+		end
+		result.tip = (result.tip or 0) + decorTip
+		result.cash += decorTip
+		result.decorTip = decorTip
+	end
 	-- Co-op: full pay to whoever worked on this customer, a share to everyone else present (no 3x farm).
 	for p in present do
 		local prof, tl, helped = profiles[p], tallyFor(p), c.helpers[p]
@@ -439,10 +463,33 @@ local function finish(player: Player, chair)
 	return result
 end
 
+local function buyDecor(player: Player, prof, d)
+	prof.decor = prof.decor or {}
+	if prof.decor[d.id] then
+		return false, "Already owned"
+	end
+	if Config.tierFor(prof.unlocked) < d.tier then
+		return false, "Renovate to " .. Config.SHOP_TIERS[d.tier].name .. " first"
+	end
+	if prof.cash < d.price then
+		return false, "Need $" .. (d.price - prof.cash) .. " more"
+	end
+	prof.cash -= d.price
+	prof.decor[d.id] = true
+	dirty[player] = nil
+	remotes.Shop:FireClient(player, "profile", prof)
+	task.spawn(Save.save, player, prof)
+	refreshShop()
+	return true, d.name .. " added! +$" .. d.tip .. " tips"
+end
+
 local function buy(player: Player, id)
 	local prof = profiles[player]
 	if not prof then
 		return false, "Still loading"
+	end
+	if type(id) == "string" and Config.DECOR_BY_ID[id] then
+		return buyDecor(player, prof, Config.DECOR_BY_ID[id])
 	end
 	local u = type(id) == "string" and Config.UNLOCK_BY_ID[id]
 	if not u then
@@ -463,6 +510,7 @@ local function buy(player: Player, id)
 	dirty[player] = nil
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
+	refreshShop()
 	return true, "Unlocked " .. u.name .. "!"
 end
 
@@ -491,6 +539,7 @@ local function franchise(player: Player)
 	dirty[player] = nil
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
+	refreshShop()
 	return true, string.format("New franchise opened! +%d%% pay forever.", math.round(prof.franchise * F.bonus * 100))
 end
 
@@ -547,6 +596,7 @@ local function onPlayer(player: Player)
 		return
 	end
 	present[player] = true
+	refreshShop()
 	for i = 1, #Config.CHAIRS do
 		if not chairs[i] then
 			nextAt[i] = math.max(nextAt[i] or 0, now() + 3) -- give the client a moment to sync first
@@ -566,6 +616,7 @@ local function onLeave(player: Player)
 	end
 	profiles[player], dirty[player], buckets[player] = nil, nil, nil
 	Save.forget(player)
+	refreshShop()
 end
 
 local function loadHead()

@@ -1,0 +1,677 @@
+-- Reactions (client): customers fight back. Server-timed events (squirm, sneeze, dizzy, teamwork, forgive)
+-- arrive as Shop("react", chair, ev); local ones (boop, tickle giggle fit, chomp, swat, helmet dodge) are
+-- detected here and relayed to co-op partners as cosmetic {t="react"} ops. Each has a wind-up you can read,
+-- a counter, and a timeout, so no task is ever blocked. Tuning lives in Shared.ReactionRules.
+--   Reactions.init(views)                    -- init.client's [chair] = CustomerView table
+--   Reactions.frame(dt, ctx)                 -- ctx = {view, chair, active, parked, steadied}; before Hands.step
+--   Reactions.onServer(chair, ev)  Reactions.onOp(chair, op, userId)  Reactions.remoteHands(userId, buf)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local R = require(Shared:WaitForChild("ReactionRules"))
+local Net = require(Shared:WaitForChild("Net"))
+local Hands = require(script.Parent:WaitForChild("Hands"))
+local Tools = require(script.Parent:WaitForChild("Tools"))
+local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+local HUD = require(script.Parent:WaitForChild("HUD"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
+
+local Reactions = {}
+
+local P = R.POINTS
+local C = Color3.fromRGB
+local ZERO = Vector3.zero
+local sin, cos, abs, clamp = math.sin, math.cos, math.abs, math.clamp
+
+local views = {}
+local net
+local me = Players.LocalPlayer.UserId
+local data = setmetatable({}, { __mode = "k" }) -- [view] = reaction state
+local remote = {} -- [userId] = {chair, points={Vector3}, t}
+local hinted = {}
+
+local function hint(s, key: string, text: string)
+	if s.current and not hinted[key] then
+		hinted[key] = true
+		HUD.toast(text)
+	end
+end
+
+local function send(chair: number, k: string, id: number?)
+	net.Op:FireServer(chair, { t = "react", k = k, id = id })
+end
+
+local function bone(view, name: string)
+	local i = view.boneIndex[name]
+	return i and view.bones[i]
+end
+
+local function addR(view, name: string, v: Vector3)
+	local e = bone(view, name)
+	if e and e.anim then
+		e.tr += v
+	end
+end
+
+local function addP(view, name: string, v: Vector3)
+	local e = bone(view, name)
+	if e and e.anim and e.plim then
+		e.tp += v
+	end
+end
+
+-- World position of a head-data point riding on a bone.
+local function at(view, boneName: string, p: Vector3): Vector3
+	local i = view.boneIndex[boneName] or view.iHead
+	return view:_world(i) * p
+end
+
+local function kick(view, worldPoint: Vector3, worldVel: Vector3, scale: number)
+	view:_impulse(view.cf:PointToObjectSpace(worldPoint), view.cf:VectorToObjectSpace(worldVel), scale)
+end
+
+local function bare(hand)
+	return hand and not hand.held
+end
+
+local function tipOf(hand): Vector3
+	if hand.held then
+		local def = Tools.def(hand.held.id)
+		if def and def.tip then
+			return (Hands.toolCFrame(hand) * CFrame.new(def.tip)).Position
+		end
+	end
+	return Hands.attachment(hand, "IndexTip")
+end
+
+----------------------------------------------------------------------------------------------------
+-- Helmet (grudge regular)
+
+local function buildHelmet(view)
+	local parts = {}
+	local function bit(shape, size, color, offset)
+		local p = Instance.new("Part")
+		p.Shape = shape
+		p.Size = size
+		p.Color = color
+		p.Material = Enum.Material.SmoothPlastic
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Parent = view.model
+		table.insert(parts, { part = p, offset = offset })
+	end
+	bit(Enum.PartType.Ball, Vector3.new(2.5, 2.2, 2.6), C(230, 60, 60), CFrame.new(0, 3.45, 0.05))
+	bit(Enum.PartType.Block, Vector3.new(0.35, 0.12, 2.5), C(255, 255, 255), CFrame.new(0, 4.53, 0.05))
+	bit(Enum.PartType.Block, Vector3.new(2.0, 0.1, 0.55), C(40, 40, 50), CFrame.new(0, 3.95, -1.25) * CFrame.Angles(math.rad(-15), 0, 0))
+	return { parts = parts, trust = 0 }
+end
+
+local function helmetOff(s, broadcast: boolean)
+	local h = s.helmet
+	if not h or h.offT then
+		return
+	end
+	h.offT = os.clock()
+	Sfx.play("boing", s.view:headPosition(), 0.9, 0.8)
+	Tools.popText(s.view:headPosition() + Vector3.new(0, 1.6, 0), "Helmet off!", C(120, 220, 140))
+	s.view:express("happy", 1.5)
+	if broadcast then
+		send(s.view.chair, "helmetoff")
+	end
+end
+
+local function helmetFrame(s)
+	local h = s.helmet
+	if not h then
+		return
+	end
+	local view = s.view
+	local headCF = view:_world(view.iHead)
+	local k = if h.offT then (os.clock() - h.offT) / 0.9 else 0
+	if k >= 1 then
+		for _, e in h.parts do
+			e.part:Destroy()
+		end
+		s.helmet = nil
+		return
+	end
+	local fly = CFrame.new(0, 3 * k - 2 * k * k, 1.5 * k) * CFrame.Angles(-k * 4, k * 2, 0)
+	for _, e in h.parts do
+		e.part.CFrame = headCF * fly * e.offset
+		e.part.Transparency = k * k
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Per-customer state and the bone-target layer (runs inside CustomerView's PreSimulation)
+
+local function targets(s, _dt)
+	local view, now = s.view, os.clock()
+	local amp = s.amp
+
+	local sq = s.squirm
+	if sq then
+		local e = now - sq.t0
+		if e < sq.lead then -- wind-up: eyes dart, brows up, a little shiver
+			local dart = if sin(now * 7) > 0 then 0.35 else -0.35
+			addR(view, "EyeL", Vector3.new(0, dart, 0))
+			addR(view, "EyeR", Vector3.new(0, dart, 0))
+			addP(view, "BrowL", Vector3.new(0, 0.07, 0))
+			addP(view, "BrowR", Vector3.new(0, 0.07, 0))
+			addR(view, "Head", Vector3.new(0, 0, sin(now * 40) * 0.02 * e / sq.lead))
+		elseif e < sq.lead + sq.dur then -- the squirm: twists to look around unless a hand holds the head
+			local u = (e - sq.lead) / sq.dur
+			local env = sin(u * math.pi) * sq.amp * (if view.steady then R.SQUIRM.steadyDamp else 1)
+			local yaw = (sin(now * 5.5) * 0.55 + sin(now * 2.3) * 0.25) * env
+			addR(view, "Neck", Vector3.new(sin(now * 3.1) * 0.12 * env, yaw * 0.5, yaw * 0.2))
+			addR(view, "Head", Vector3.new(0, yaw, -yaw * 0.3))
+			addR(view, "Chest", Vector3.new(0, yaw * 0.25, 0))
+		else
+			s.squirm = nil
+		end
+	end
+
+	local sn = s.sneeze
+	if sn then
+		local k = clamp((now - sn.t0) / sn.lead, 0, 1)
+		if now - sn.t0 > sn.lead + 1.5 then
+			s.sneeze = nil -- lost the resolution message: let it fizzle
+		else
+			addR(view, "Head", Vector3.new(0.35 * k, 0, 0))
+			addR(view, "Neck", Vector3.new(0.12 * k, 0, 0))
+			addP(view, "Nose", Vector3.new(0, 0.05 * k, 0))
+			addR(view, "LidUpperL", Vector3.new(-1.1 * k, 0, 0))
+			addR(view, "LidUpperR", Vector3.new(-1.1 * k, 0, 0))
+			addR(view, "Jaw", Vector3.new(-0.3 * k, 0, 0))
+			addP(view, "BrowL", Vector3.new(0, 0.1 * k, 0))
+			addP(view, "BrowR", Vector3.new(0, 0.1 * k, 0))
+			addP(view, "LipUpper", Vector3.new(0, 0.05 * k, 0))
+		end
+	end
+
+	if now < s.dizzyUntil then -- eyes circle in opposite phase, head drifts in loops
+		local d = clamp(s.dizzyUntil - now, 0, 1)
+		local a = now * 9
+		addR(view, "EyeL", Vector3.new(sin(a) * 0.35, cos(a) * 0.45, 0) * d)
+		addR(view, "EyeR", Vector3.new(-sin(a) * 0.35, -cos(a) * 0.45, 0) * d)
+		addR(view, "Head", Vector3.new(sin(now * 2.5) * 0.12, 0, cos(now * 2.5) * 0.15) * d)
+		addR(view, "LidUpperL", Vector3.new(-0.4 * d, 0, 0))
+		addR(view, "LidUpperR", Vector3.new(-0.4 * d, 0, 0))
+	end
+
+	if now < s.fitUntil then -- giggle fit: shakes with laughter (a steadying hand calms it)
+		local g = amp * (if view.steady then 0.3 else 1)
+		addR(view, "Head", Vector3.new(sin(now * 14) * 0.06, sin(now * 9) * 0.18, sin(now * 11) * 0.08) * g)
+		addR(view, "Jaw", Vector3.new(-abs(sin(now * 16)) * 0.3, 0, 0))
+		addR(view, "Chest", Vector3.new(sin(now * 13) * 0.05 * g, 0, 0))
+	elseif s.tickle > R.GIGGLE.warn then -- wind-up: holding in a giggle (cheeks up, lips pressed, trembling)
+		local w = (s.tickle - R.GIGGLE.warn) / (1 - R.GIGGLE.warn)
+		addP(view, "CheekL", Vector3.new(0, 0.07, 0) * w)
+		addP(view, "CheekR", Vector3.new(0, 0.07, 0) * w)
+		addP(view, "LipLower", Vector3.new(0, 0.03, 0) * w)
+		addR(view, "Head", Vector3.new(0, sin(now * 30) * 0.03 * w, 0))
+	end
+
+	if now < s.crossUntil then -- booped: cross-eyed at the nose
+		addR(view, "EyeL", Vector3.new(-0.25, -0.4, 0))
+		addR(view, "EyeR", Vector3.new(-0.25, 0.4, 0))
+	end
+
+	local sw = s.swat
+	if sw then -- wind-up: rears back, glares
+		local k = clamp((now - sw.t0) / sw.lead, 0, 1)
+		addR(view, "Head", Vector3.new(0.18 * k, 0, 0))
+		addR(view, "Chest", Vector3.new(0.08 * k, 0, 0))
+	end
+
+	local ch = s.chomp
+	if ch then
+		if ch.phase == "warn" then -- jaw creeps shut, eyes narrow: pull out now
+			local k = clamp((now - ch.t0) / ch.lead, 0, 1)
+			addR(view, "Jaw", Vector3.new(0.35 * k, 0, 0))
+			addR(view, "LidUpperL", Vector3.new(-0.5 * k, 0, 0))
+			addR(view, "LidUpperR", Vector3.new(-0.5 * k, 0, 0))
+		else
+			addR(view, "Jaw", Vector3.new(0.7, 0, 0))
+		end
+	end
+
+	if s.helmet and not s.helmet.offT then -- suspicious squint under the helmet
+		addR(view, "LidUpperL", Vector3.new(-0.45, 0, 0))
+		addR(view, "LidUpperR", Vector3.new(-0.45, 0, 0))
+		addP(view, "BrowL", Vector3.new(0, -0.03, 0))
+		addP(view, "BrowR", Vector3.new(0, -0.03, 0))
+	end
+end
+
+local function get(view)
+	local s = data[view]
+	if s then
+		return s
+	end
+	local react = view.order and view.order.react or {}
+	local level = react.level or 0
+	s = {
+		view = view, served = react.served or 0, level = level, amp = R.amp(level),
+		dizzyUntil = 0, fitUntil = 0, crossUntil = 0, tickle = 0, tickleRest = 0,
+		boopT = -10, boops = 0, noseFar = true, annoy = 0, swatCD = 0, slaps = view.state.slaps or 0,
+		deepT = 0, chompCD = 0, dodgeCD = 0, wasSteady = false,
+	}
+	if view.order and view.order.grudge then
+		s.helmet = buildHelmet(view)
+	end
+	data[view] = s
+	view.onTargets = function(dt)
+		targets(s, dt)
+	end
+	return s
+end
+
+----------------------------------------------------------------------------------------------------
+-- Reaction beats (shared by local detection and co-op echoes)
+
+local function boop(s, mine: boolean)
+	local view = s.view
+	local nose = at(view, "Nose", P.noseTip)
+	s.boops += 1
+	s.boopT, s.crossUntil = os.clock(), os.clock() + 0.6
+	local e = bone(view, "Nose")
+	if e then
+		e.vp += Vector3.new(0, 0, 1.2) -- squash in
+	end
+	Sfx.play("boing", nose, 0.7, 1.9)
+	Tools.popText(nose + Vector3.new(0, 0.4, 0), "boop!", C(255, 150, 200))
+	if s.boops > R.BOOP.free then
+		s.annoy += 0.3
+		view:express("annoyed", 0.8)
+	else
+		view:express("happy", 0.8)
+	end
+	if mine then
+		send(view.chair, "boop")
+	end
+end
+
+local function giggle(s, mine: boolean)
+	local view = s.view
+	s.fitUntil, s.tickle, s.tickleRest = os.clock() + R.GIGGLE.dur, 0, os.clock() + R.GIGGLE.dur + R.GIGGLE.rest
+	view:express("happy", R.GIGGLE.dur)
+	Sfx.play("giggle", view:headPosition(), 0.9, 1.05)
+	task.delay(0.8, Sfx.play, "giggle", view:headPosition(), 0.8, 1.2)
+	Tools.popText(view:headPosition() + Vector3.new(0, 1.5, 0), "HEE HEE HEE", C(255, 200, 90))
+	if mine then
+		send(view.chair, "giggle")
+	end
+end
+
+local function dodge(s, fromPos: Vector3, mine: boolean)
+	local view = s.view
+	local head = view:headPosition()
+	local away = head - fromPos
+	away = Vector3.new(away.X, 0, away.Z)
+	away = if away.Magnitude > 1e-3 then away.Unit else view.cf.RightVector
+	local side = view.cf.RightVector * (if away:Dot(view.cf.RightVector) >= 0 then 1 else -1)
+	kick(view, head + Vector3.new(0, 0.6, 0), side * 28 * s.amp, 1)
+	view:express("surprised", 0.5)
+	Sfx.play("whoosh", head, 0.6, 1.3)
+	Tools.popText(head + Vector3.new(0, 1.5, 0), "nope!", C(255, 120, 90))
+	if mine then
+		send(view.chair, "dodge")
+	end
+end
+
+local function achoo(s)
+	local view = s.view
+	s.sneeze = nil
+	local nose = at(view, "Nose", P.noseTip)
+	local fwd = view.cf.LookVector -- customer faces the stylist
+	kick(view, nose, (Vector3.new(0, -14, 0) + fwd * 10) * s.amp, 1.2)
+	view:express("knocked", 0.4, "surprised", 0.6)
+	view:_burst(P.noseTip, Vector3.new(0, -0.2, -1).Unit, view.boneIndex.Nose or view.iHead, 30, ColorSequence.new(C(255, 255, 255), C(225, 235, 255)))
+	Sfx.play("sneeze", nose, 1)
+	Sfx.play("whoosh", nose, 0.9, 0.6)
+	Tools.popText(nose + Vector3.new(0, 0.6, 0), "ACHOO!", C(140, 200, 255))
+	return nose
+end
+
+----------------------------------------------------------------------------------------------------
+-- Public
+
+function Reactions.init(viewTable)
+	views = viewTable
+	net = Net.get()
+end
+
+-- Server events for any chair (co-op sees every customer react in sync).
+function Reactions.onServer(chair: number, ev)
+	local view = views[chair]
+	if not view or type(ev) ~= "table" then
+		return
+	end
+	local s = get(view)
+	local k, now = ev.k, os.clock()
+	local head = view:headPosition()
+	if k == "squirm" then
+		s.squirm = { id = ev.id, t0 = now, lead = ev.lead or 1, dur = ev.dur or 2, amp = ev.amp or s.amp, held = 0 }
+		Sfx.play("hum", head, 0.5, 1.3)
+		Tools.popText(head + Vector3.new(0, 1.5, 0), "?!", C(255, 230, 120))
+		hint(s, "squirm", "Squirmy customer! Rest your OTHER hand on their head to hold them still.")
+	elseif k == "sneeze" then
+		s.sneeze = { id = ev.id, t0 = now, lead = ev.lead or 1.6 }
+		Sfx.play("gasp", head, 0.6, 1.4)
+		Tools.popText(at(view, "Nose", P.noseTip) + Vector3.new(0, 0.5, 0), "ah... ahh...", C(140, 200, 255))
+		hint(s, "sneeze", "A sneeze is coming! Put a finger under their nose!")
+	elseif k == "achoo" then
+		local nose = achoo(s)
+		if s.current then
+			CameraRig.shake(0.5)
+			local hand = s.lastActive
+			if hand and hand.held and s.level >= R.SNEEZE.dropLevel and (tipOf(hand) - nose).Magnitude < 3 then
+				Tools.drop(hand) -- blown out of your hand (it hops back to the bench)
+				Hands.impulse(hand, Vector3.new(0, 10, 0) + view.cf.LookVector * 12) -- flung back toward you
+			end
+			hint(s, "achoo", "Next time block it with a finger under the nose for a tip.")
+		end
+	elseif k == "blessed" then
+		s.sneeze = nil
+		view:express("happy", 1.4)
+		local e = bone(view, "Nose")
+		if e then
+			e.vr += Vector3.new(3, 0, 0) -- sniffle
+		end
+		Sfx.play("ding", head, 0.7, 1.2)
+		Tools.popText(head + Vector3.new(0, 1.5, 0), "Bless you!" .. (if (ev.bonus or 0) > 0 then " +$" .. ev.bonus else ""), C(120, 220, 140))
+	elseif k == "steadied" or k == "teamwork" then
+		Sfx.play("ding", head, 0.6, if k == "teamwork" then 1.5 else 1.2)
+		Tools.popText(head + Vector3.new(0, 1.5, 0), (if k == "teamwork" then "TEAMWORK!" else "Held steady!") .. (if (ev.bonus or 0) > 0 then " +$" .. ev.bonus else ""), C(120, 220, 140))
+	elseif k == "dizzy" then
+		s.dizzyUntil = now + (ev.dur or 4)
+		Sfx.play("whoosh", head, 0.6, 0.6)
+	elseif k == "forgive" then
+		helmetOff(s, false)
+	end
+end
+
+-- Cosmetic echoes of a co-op partner's local reactions.
+function Reactions.onOp(chair: number, op, userId: number)
+	local view = views[chair]
+	if not view or userId == me then
+		return
+	end
+	local s = get(view)
+	local k = op.k
+	if k == "boop" then
+		boop(s, false)
+	elseif k == "giggle" then
+		giggle(s, false)
+	elseif k == "chomp" then
+		view:express("bite", 1.5)
+		Sfx.play("chomp", view:mouthPosition(), 0.8)
+	elseif k == "unchomp" then
+		view:express("happy", 0.8)
+		Sfx.play("boing", view:mouthPosition(), 0.7)
+	elseif k == "swat" then
+		view:express("annoyed", 1.2)
+		Sfx.play("slap", view:headPosition(), 0.4, 1.5)
+	elseif k == "dodge" then
+		dodge(s, view:headPosition() + view.cf.RightVector * (if math.random() < 0.5 then 1 else -1), false)
+	elseif k == "helmetoff" then
+		helmetOff(s, false)
+	end
+end
+
+-- Partner hand positions (for co-op steadying), decoded from the Hands relay.
+function Reactions.remoteHands(userId: number, buf)
+	local d = Hands.decode(buf)
+	if not d then
+		return
+	end
+	local pts = {}
+	for _, h in d.hands do
+		if h.tool == 0 then -- only a bare hand holds a head
+			table.insert(pts, h.cf.Position + h.cf.LookVector * 0.5)
+		end
+	end
+	remote[userId] = { chair = d.chair, points = pts, t = os.clock() }
+end
+
+local function partnerSteadies(view): boolean
+	local head, now = view:headPosition(), os.clock()
+	for _, r in remote do
+		if r.chair == view.chair and now - r.t < 0.6 then
+			for _, p in r.points do
+				if (p - head).Magnitude < R.STEADY_RADIUS then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+-- Local detection for the camera's chair; co-op steadying for every chair.
+local function local_(s, dt: number, ctx)
+	local view, now = s.view, os.clock()
+	local active, parked = ctx.active, ctx.parked
+	local head = view:headPosition()
+	local chair = view.chair
+	s.lastActive = active
+
+	-- Squirm counter: a hand on the head long enough (yours, or a partner's)
+	local sq = s.squirm
+	if sq and not sq.sent and now - sq.t0 >= sq.lead then
+		local mine = ctx.steadied or (bare(active) and (Hands.palmPosition(active) - head).Magnitude < 1.35)
+		if view.steady then
+			sq.held += dt
+		end
+		if mine and sq.held >= sq.dur * R.SQUIRM.holdFrac then
+			sq.sent = true
+			send(chair, "held", sq.id)
+		end
+	end
+
+	-- Sneeze counter: any of your fingertips under the nose during the wind-up
+	local sn = s.sneeze
+	if sn and not sn.sent then
+		local spot = at(view, "Nose", P.underNose)
+		local r = R.SNEEZE.blockRadius * (1.3 - 0.3 * s.level)
+		for _, h in { active, parked } do
+			if (Hands.attachment(h, "IndexTip") - spot).Magnitude < r or (tipOf(h) - spot).Magnitude < r then
+				sn.sent = true
+				send(chair, "bless", sn.id)
+				Tools.popText(spot + Vector3.new(0, 0.3, 0), "blocked!", C(120, 220, 140))
+				break
+			end
+		end
+	end
+
+	-- Boop: a slow bare fingertip arriving on the nose tip
+	if bare(active) then
+		local tip = Hands.attachment(active, "IndexTip")
+		local d = (tip - at(view, "Nose", P.noseTip)).Magnitude
+		local speed = active.vel.Magnitude
+		if d < R.BOOP.radius and s.noseFar and speed < R.BOOP.maxSpeed and now - s.boopT > R.BOOP.cooldown then
+			boop(s, true)
+		end
+		s.noseFar = d > R.BOOP.radius * 1.6
+	end
+
+	-- Tickle: fingers or tools wiggling at the ears or neck build a giggle fit
+	if now > s.tickleRest and now >= s.fitUntil then
+		local touching = false
+		local tip = tipOf(active)
+		for _, spot in { at(view, "EarL", P.earL), at(view, "EarR", P.earR), at(view, "Neck", P.neckFront), at(view, "Neck", P.neckL), at(view, "Neck", P.neckR) } do
+			if (tip - spot).Magnitude < R.GIGGLE.radius then
+				touching = true
+				break
+			end
+		end
+		if touching then
+			local rate = (R.GIGGLE.rate[view.personality] or 0.5) * s.amp -- newcomers crack up less often
+			s.tickle += dt * rate * (if active.vel.Magnitude > 1.5 then 1 else 0.3)
+			if s.tickle > R.GIGGLE.warn then
+				hint(s, "tickle", "Hee... they're about to crack up! Move away from the ears and neck.")
+			end
+			if s.tickle >= 1 then
+				giggle(s, true)
+			end
+		else
+			s.tickle = math.max(0, s.tickle - dt * R.GIGGLE.decay)
+		end
+	end
+
+	-- Annoyance -> swat (rough hands, extra boops, slaps; massage and time calm it)
+	local slaps = view.state.slaps or 0
+	if slaps > s.slaps then
+		s.annoy += 0.7 * (slaps - s.slaps)
+	end
+	s.slaps = slaps
+	local hand = Hands.palmPosition(active)
+	local near = (hand - head).Magnitude
+	if near < 1.6 and active.vel.Magnitude > 9 then
+		s.annoy += dt * 0.5
+	end
+	s.annoy = math.max(0, s.annoy - dt * R.SWAT.decay * (if view.expr == "relaxed" then 4 else 1))
+	local sw = s.swat
+	if not sw and s.served >= R.GATE.swat and s.annoy >= 1 and now > s.swatCD and near < 2 then
+		local lead = R.lead(R.SWAT.lead, s.level)
+		s.swat = { t0 = now, lead = lead }
+		view:express("annoyed", lead + 0.8)
+		Sfx.play("grumble", head, 0.7)
+		Tools.popText(head + Vector3.new(0, 1.5, 0), "Hey.", C(255, 120, 90))
+		hint(s, "swat", "They've had enough! Pull your hand back.")
+	elseif sw then
+		view:lookAt(hand)
+		if now - sw.t0 >= sw.lead then
+			s.swat, s.swatCD = nil, now + R.SWAT.cooldown
+			if near < R.SWAT.reach then
+				local away = (hand - head)
+				away = if away.Magnitude > 1e-3 then away.Unit else -view.cf.LookVector
+				Hands.impulse(active, (away + Vector3.new(0, 0.4, 0)) * R.SWAT.force * s.amp)
+				Sfx.play("slap", hand, 0.5, 1.5)
+				Tools.popText(hand, "swat!", C(255, 120, 90))
+				CameraRig.shake(0.2)
+				s.annoy = 0.35
+				send(chair, "swat")
+			else
+				view:express("annoyed", 0.6, "idle", 0.5) -- you backed off: "hmph"
+				s.annoy = 0.6
+			end
+		end
+	end
+
+	-- Chomp: toothbrush or finger lingering behind the teeth
+	local ch = s.chomp
+	local tip = tipOf(active)
+	local okTool = not active.held or active.held.id == "toothbrush"
+	local p = view:_invOf(view.iHead) * tip
+	local front = math.huge
+	for _, z in view.toothFront do
+		front = math.min(front, z)
+	end
+	local mc = view.mouthC
+	local deep = okTool and abs(p.X - mc.X) < 0.28 and abs(p.Y - mc.Y) < 0.22 and p.Z > front + 0.1
+	if not ch then
+		s.deepT = if deep then s.deepT + dt else math.max(0, s.deepT - dt * 2)
+		if s.served >= R.GATE.chomp and s.deepT > R.CHOMP.after and now > s.chompCD then
+			s.chomp = { phase = "warn", t0 = now, lead = R.lead(R.CHOMP.lead, s.level) }
+			Sfx.play("hum", view:mouthPosition(), 0.6, 0.7)
+			Tools.popText(view:mouthPosition() + Vector3.new(0, 0.5, 0), "mmm...?", C(255, 200, 90))
+			hint(s, "chomp", "Their jaw is closing! Pull out of the mouth.")
+		end
+	elseif ch.phase == "warn" then
+		if not deep then
+			s.chomp, s.chompCD, s.deepT = nil, now + 2, 0 -- got out in time
+		elseif now - ch.t0 >= ch.lead then
+			ch.phase, ch.t0, ch.hand = "bit", now, active
+			ch.wrist0, ch.mouth0 = active.target.Position, view:mouthPosition()
+			ch.max = R.CHOMP.bite[1] + (R.CHOMP.bite[2] - R.CHOMP.bite[1]) * s.level
+			ch.pullT = 0
+			view:express("bite", ch.max)
+			Sfx.play("chomp", ch.mouth0, 1)
+			Tools.popText(ch.mouth0 + Vector3.new(0, 0.5, 0), "CHOMP!", C(255, 120, 90))
+			CameraRig.shake(0.3)
+			send(chair, "chomp")
+			hint(s, "chomped", "CHOMP! Tug your hand away to pull free.")
+		end
+	else
+		-- bitten: the hand is held at the mouth and tugging drags the whole head along
+		local mouth = view:mouthPosition()
+		local anchor = ch.wrist0 + (mouth - ch.mouth0)
+		local pull = ch.hand.target.Position - anchor
+		Hands.setTarget(ch.hand, CFrame.new(anchor + pull * 0.2) * ch.hand.target.Rotation, ch.hand.shoulder)
+		kick(view, mouth, pull * 6, dt * R.CHOMP.tug)
+		ch.pullT = if pull.Magnitude > R.CHOMP.release then ch.pullT + dt else 0
+		if ch.pullT > 0.12 or now - ch.t0 > ch.max or ch.hand ~= active then
+			local dir = if pull.Magnitude > 1e-3 then pull.Unit else view.cf.LookVector
+			kick(view, mouth, -dir * 25, 1) -- lets go: BOING back
+			Hands.impulse(ch.hand, dir * 25)
+			view:express("happy", 0.8)
+			Sfx.play("boing", mouth, 1, 0.9)
+			Tools.popText(mouth + Vector3.new(0, 0.5, 0), "BOING!", C(255, 200, 90))
+			s.chomp, s.chompCD, s.deepT = nil, now + R.CHOMP.cooldown, 0
+			send(chair, "unchomp")
+		end
+	end
+
+	-- Helmet regular: dodges fast hands; slow, calm work earns trust and the helmet comes off
+	local h = s.helmet
+	if h and not h.offT then
+		local fast = false
+		for _, hd in { active, parked } do
+			local pos = Hands.palmPosition(hd)
+			local v = hd.vel
+			local toHead = head - pos
+			local speedLimit = R.HELMET.dodgeSpeed * (1.3 - 0.3 * s.level)
+			if toHead.Magnitude < R.HELMET.dodgeRadius and v.Magnitude > speedLimit and v:Dot(toHead) > 0 then
+				fast = true
+				if now > s.dodgeCD then
+					s.dodgeCD = now + R.HELMET.dodgeCooldown
+					h.trust = math.max(0, h.trust - 0.15)
+					dodge(s, pos, true)
+					hint(s, "dodge", "They flinch from fast hands. Move slowly to earn their trust.")
+				end
+			end
+		end
+		if not fast then
+			h.trust += dt / R.HELMET.trustSecs
+		end
+		if h.trust >= 1 then
+			helmetOff(s, true)
+		end
+	end
+end
+
+function Reactions.frame(dt: number, ctx)
+	for chair, view in views do
+		local s = get(view)
+		s.current = chair == ctx.chair
+		if partnerSteadies(view) then
+			view:setSteadied(true)
+			if s.current and not s.wasSteady then
+				hint(s, "coop", "Your partner is holding the head: four hands, double steady!")
+			end
+			s.wasSteady = true
+		elseif not s.current then
+			view:setSteadied(false)
+			s.wasSteady = false
+		else
+			s.wasSteady = false
+		end
+		if s.current and ctx.active and ctx.parked and not view.dead then
+			local ok, err = pcall(local_, s, dt, ctx)
+			if not ok then
+				warn("[Reactions]", err)
+			end
+		end
+		helmetFrame(s)
+	end
+	local now = os.clock()
+	for uid, r in remote do
+		if now - r.t > 5 then
+			remote[uid] = nil
+		end
+	end
+end
+
+return Reactions

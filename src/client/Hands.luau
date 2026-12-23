@@ -206,9 +206,10 @@ end
 local STEP = 1 / 120
 local MAX_STEPS = 15 -- below ~8 fps the hands run in slow motion instead of spiralling
 local IDENT = CFrame.identity
-local ROOT = { -- cuff spring {Hz, zeta}: firm enough to place a tool, a little overshoot on fast swipes
-	normal = { 6, 0.55 },
-	steady = { 8, 0.9 },
+local ROOT = { -- cuff spring {Hz, zeta}. The steered point must be crisp; the floppiness lives in wrist/fingers.
+	loose = { 5, 0.5 }, -- bare hand far from work: 16% overshoot, comic
+	firm = { 7, 0.7 }, -- holding a tool or working near the face: 4.6% overshoot, 32 ms lag (gamefeel.md 3.0.4)
+	steady = { 8, 0.9 }, -- accessibility
 }
 for _, s in ROOT do
 	local w = 2 * math.pi * s[1]
@@ -223,6 +224,18 @@ local NEAR_Z, EYE_R = 1.0, 1.25 -- the wrist never comes closer to the eye than 
 local PROBES = { ZERO, Vector3.new(0, -0.1, -0.45) } -- wrist and mid-palm keep out of the head sphere
 
 local obstacle: Vector3?, obstacleR = nil, 0.72
+local stopUntil = 0
+
+-- Hitstop: hands (local and remote) run at 5% speed for ms, then ease back over 40 ms. Input and camera keep
+-- real time, so nothing the player does is dropped. Use 25-90 ms (gamefeel.md 1.2).
+function Hands.hitstop(ms: number)
+	stopUntil = math.max(stopUntil, os.clock() + ms / 1000)
+end
+
+local function timeScale(): number
+	local r = stopUntil - os.clock()
+	return if r > 0 then 0.05 elseif r > -0.04 then 0.05 + 0.95 * (-r / 0.04) else 1
+end
 
 -- Body frame the local hands live in. Remote hands live in world space.
 local function carrier(h): CFrame
@@ -241,7 +254,7 @@ function Hands.new(left: boolean, sleeveColor: Color3?)
 		q = IDENT, w = ZERO, pq = IDENT, -- cuff rotation, angular velocity, previous step
 		tp = ZERO, tq = IDENT, -- target
 		accS = ZERO, -- smoothed acceleration
-		clock = 0, t = 0, flopUntil = 0, calmUntil = 0,
+		clock = 0, t = 0, flopUntil = 0, calmUntil = 0, firm = 0,
 		-- world-space outputs read by the rest of the client
 		cf = CFrame.new(),
 		target = CFrame.new(),
@@ -432,7 +445,14 @@ end
 -- One fixed step. Returns the velocity going into an obstacle if the hand hit one.
 local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 	h.t += STEP
-	local s = if steady then ROOT.steady else ROOT.normal
+	-- blend loose -> firm in 80 ms, back in 250 ms
+	local wantFirm = h.tool ~= nil or (h.pose ~= "rest_open" and h.pose ~= "swat")
+	h.firm += ((if wantFirm then 1 else 0) - h.firm) * (if wantFirm then STEP / 0.08 else STEP / 0.25)
+	local s = ROOT.steady
+	if not steady then
+		local a, b, f = ROOT.loose, ROOT.firm, h.firm
+		s = { k = a.k + (b.k - a.k) * f, c = a.c + (b.c - a.c) * f, kr = a.kr + (b.kr - a.kr) * f, cr = a.cr + (b.cr - a.cr) * f }
+	end
 	local v = h.v + ((h.tp - h.p) * s.k - h.v * s.c) * STEP
 	if calm and v.Magnitude > CALM_SPEED then
 		v = v.Unit * CALM_SPEED
@@ -620,7 +640,7 @@ function Hands.step(h, dt: number, steady: boolean?)
 		end
 		calm = turning or os.clock() < h.calmUntil
 	end
-	h.clock += math.min(dt, 0.25)
+	h.clock += math.min(dt, 0.25) * timeScale()
 	local hitV, n = nil, 0
 	while h.clock >= STEP do
 		n += 1
