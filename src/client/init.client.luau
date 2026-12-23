@@ -20,6 +20,7 @@ local Reactions = require(script:WaitForChild("Reactions"))
 local Reticle = require(script:WaitForChild("Reticle"))
 local ToolWheel = require(script:WaitForChild("ToolWheel"))
 local Antics = require(script:WaitForChild("Antics"))
+require(script:WaitForChild("Scenery")).init()
 
 local CustomerView
 do

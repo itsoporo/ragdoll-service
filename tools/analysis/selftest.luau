@@ -412,6 +412,28 @@ for _, path in paths do
 	end
 end
 
+-- Shop shells (client/Scenery): every placed piece exists, has triangles and a material Scenery can set.
+for _, path in paths do
+	if MeshData and string.find(path, "/meshes/Shop%d$") then
+		check("placement " .. path, function()
+			local have = {}
+			for _, name in { path, "shared/meshes/ShopKit" } do
+				local data = requireShim(find(name))
+				local d = MeshData.decode(data)
+				for _, tri in d.tris do
+					have[d.tags[tri[1]]] = data.pieces[d.tags[tri[1]]].material
+				end
+			end
+			for i, p in requireShim(find(path)).place do
+				local mat = have[p[1]]
+				assert(mat, "place " .. i .. " uses unknown piece " .. tostring(p[1]))
+				assert(mat == "SmoothPlastic" or mat == "Metal" or mat == "Neon", p[1] .. " has material " .. mat)
+				assert(p[5] % 90 == 0 and (p[6] == nil or #p[6] == 7), "place " .. i .. " has a bad yaw or tint")
+			end
+		end)
+	end
+end
+
 -- The live path on the real head: server State.new -> snapshot -> client State.restore -> score.
 local State, Orders = loaded["shared/CustomerState"], loaded["shared/Orders"]
 if MeshData and State and Orders and SOURCES["shared/meshes/HeadData"] then
@@ -986,6 +1008,129 @@ if Config and MC and Orders then
 		assert(share < 0.25, "goals should season the pay, not replace it: " .. share)
 	end)
 	end
+end
+
+-- client/Scenery on a fake instance tree: whole rooms only, the part room otherwise, nothing left behind.
+if SCENERY_SOURCE then
+	check("client/Scenery: swaps the room, frees the old tier, falls back when a mesh fails", function()
+		local live, failAt, onBuild = {}, nil, nil -- live = every mesh part in existence
+		local function node(name, parent)
+			local n = { Name = name, Parent = parent, kids = {} }
+			function n.GetChildren()
+				return n.kids
+			end
+			function n.IsA(_, class)
+				return n.isPart == (class == "BasePart")
+			end
+			function n.WaitForChild(_, k)
+				return n[k]
+			end
+			function n.Destroy()
+				live[n] = nil
+				for part in live do
+					if part.Parent == n then
+						live[part] = nil
+					end
+				end
+				n.dead = true
+			end
+			if parent then
+				table.insert(parent.kids, n)
+			end
+			return n
+		end
+		local function part(name, parent)
+			local p = node(name, parent)
+			p.isPart, p.LocalTransparencyModifier, p.CastShadow = true, 0, true
+			return p
+		end
+		local function meshPart(name)
+			local p = part(name)
+			live[p] = true
+			p.PivotTo = function(_, at)
+				p.at = at
+			end
+			p.Clone = function()
+				return meshPart(name)
+			end
+			return p
+		end
+		local salon, added, changed = node("Salon"), nil, nil
+		salon.DescendantAdded = { Connect = function(_, f) added = f end }
+		salon.GetAttribute = function() return salon.tier end
+		salon.GetAttributeChangedSignal = function() return { Connect = function(_, f) changed = f end } end
+		local wall = part("Wall", node("Room", salon))
+		local station = node("Station2", salon)
+		local bench, register = part("Bench", station), part("Register", station)
+		local dressing = node("Dressing", salon)
+		local flute = part("Flute", dressing)
+
+		local meshes = { ShopKit = "shared/meshes/ShopKit", Shop1 = "shared/meshes/Shop1", Shop3 = "shared/meshes/Shop3", Shop4 = "shared/meshes/Shop4" }
+		function meshes.WaitForChild(_, name)
+			return meshes[name]
+		end
+		local count = 0
+		local builder = { build = function(_, opts)
+			count += 1
+			assert(opts.static and #opts.tris > 0)
+			if onBuild then
+				onBuild()
+			end
+			local p = meshPart(opts.name)
+			return { part = p, mesh = if count == failAt then node("Editable") else nil }
+		end }
+		local shared = { MeshData = MeshData, meshes = meshes, WaitForChild = function(s, k) return s[k] end }
+		local siblings = { MeshBuilder = builder, Quality = { yieldSlice = function() end }, WaitForChild = function(s, k) return s[k] end }
+		local fn = assert(loadstring(SCENERY_SOURCE, "=client/Scenery"))
+		setfenv(fn, setmetatable({
+			game = { GetService = function(_, s) return if s == "Workspace" then { Salon = salon, WaitForChild = function() return salon end } else { WaitForChild = function() return shared end } end },
+			script = { Parent = siblings },
+			require = function(m) return if type(m) == "string" then requireShim(find(m)) else m end,
+			task = { spawn = function(f) f() end },
+			warn = function() end,
+			Instance = { new = node }, CFrame = CF, Color3 = C3,
+			Enum = { Material = { SmoothPlastic = 1, Metal = 2, Neon = 3 } },
+		}, { __index = _G }))
+		local function total()
+			local n = 0
+			for _ in live do
+				n += 1
+			end
+			return n
+		end
+		local function go(tier)
+			salon.tier, count = tier, 0
+			for _, p in { wall, bench, register, flute } do
+				p.LocalTransparencyModifier = 0 -- World builds new parts for every tier
+			end
+			changed()
+		end
+		local places = function(tier) return #requireShim(find(meshes["Shop" .. tier])).place end
+
+		salon.tier = 3
+		fn().init()
+		assert(total() == places(3), "tier 3 shows " .. total() .. " parts, not " .. places(3))
+		assert(wall.LocalTransparencyModifier == 1 and bench.LocalTransparencyModifier == 1 and flute.LocalTransparencyModifier == 1, "a replaced part still shows")
+		assert(register.LocalTransparencyModifier == 0, "hid a prop")
+		local late = part("Bench", station)
+		added(late)
+		assert(late.LocalTransparencyModifier == 1, "a part that arrived late still shows")
+		go(4)
+		assert(total() == places(4), "tier 4 left old meshes behind: " .. total())
+		assert(flute.LocalTransparencyModifier == 0, "hid the champagne")
+		failAt = 9
+		go(1)
+		assert(total() == 0 and wall.LocalTransparencyModifier == 0, "a failed mesh must leave the part room and no meshes")
+		failAt = nil
+		onBuild = function() -- renovated again while the third piece is being built
+			if count == 3 then
+				onBuild = nil
+				go(1)
+			end
+		end
+		go(4)
+		assert(total() == places(1), "an overtaken build left meshes behind: " .. total())
+	end)
 end
 
 print(if failures == 0 then "selftest: all passed" else "selftest: " .. failures .. " failed")

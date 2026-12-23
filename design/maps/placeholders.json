@@ -1,0 +1,83 @@
+{
+ "note": "Spots the room shells leave free for props and furniture (props agent). Studs, Roblox space: x, y = bottom, z, then w (x), h (y), d (z). bay = repeated at chair x = 0, -20, 20 (x is relative). Copied from ShopTiers.luau / Decor.luau / World.luau; the shells never enter these boxes.",
+ "common": [
+  {"id": "chair", "bay": true, "at": [0, 0, 0.2], "size": [3.8, 4.4, 3.6]},
+  {"id": "worklamp", "bay": true, "at": [0, 10.2, -1.6], "size": [2.8, 4.8, 2.8]},
+  {"id": "cooler", "bay": true, "at": [-2.75, 3.8, -7.1], "size": [1.3, 2.7, 1.3]},
+  {"id": "register", "bay": true, "at": [2.5, 3.8, -7.0], "size": [1.8, 1.7, 1.4]}
+ ],
+ "decor": [
+  {"id": "plant", "at": [-10, 0, -10.9], "size": [3, 5.2, 2.6]},
+  {"id": "plant", "at": [10, 0, -10.9], "size": [3, 5.2, 2.6]},
+  {"id": "plant", "at": [-31, 0, -17.4], "size": [3, 5.2, 3]},
+  {"id": "plant", "at": [31, 0, -17.4], "size": [3, 5.2, 3]},
+  {"id": "neon", "bay": true, "at": [6.2, 9.4, 9.7], "size": [3.2, 2.4, 0.5]},
+  {"id": "claw", "at": [-19, 0, -18.5], "size": [2.9, 7.1, 2.8]},
+  {"id": "jukebox", "at": [25, 0, -18.9], "size": [3, 5.9, 2]},
+  {"id": "fountain", "at": [8.6, 0, -19.2], "size": [3.4, 7.5, 1.6]},
+  {"id": "piano", "at": [-27, 0, -13], "size": [5, 5, 6]},
+  {"id": "statue", "at": [27, 0, -13], "size": [3, 7, 3]}
+ ],
+ "tiers": [
+  [
+   {"id": "tube light", "bay": true, "at": [0, 10.6, 9.6], "size": [5, 0.6, 0.6]},
+   {"id": "calendar", "bay": true, "at": [-6.2, 4.4, 9.9], "size": [1.9, 2.4, 0.1]},
+   {"id": "pipe", "at": [0, 13.4, 9.6], "size": [68, 0.6, 0.5]},
+   {"id": "drip bucket", "at": [3.6, 0, 6.6], "size": [1.5, 2, 1.5]},
+   {"id": "wet floor sign", "at": [6.2, 0, 5.8], "size": [1.2, 2, 0.8]},
+   {"id": "saggy sofa", "at": [-10, 0, -18], "size": [8.6, 3.5, 2.9]},
+   {"id": "pizza table", "at": [-10, 0, -15], "size": [2.6, 2, 1.6]},
+   {"id": "lawn chair", "at": [-16.4, 0, -18.2], "size": [1.8, 3.1, 1.7]},
+   {"id": "CRT TV", "at": [-10, 7.4, -18.7], "size": [2.8, 4.2, 2.2]},
+   {"id": "vending machine", "at": [16, 0, -18.9], "size": [3.2, 7, 2.1]},
+   {"id": "trash", "at": [4.8, 0, -18.6], "size": [1.8, 2.7, 1.8]},
+   {"id": "hand sign", "at": [0, 10.7, -19.6], "size": [10.2, 3.6, 0.7]},
+   {"id": "dead plant", "at": [-31.5, 0, 6.5], "size": [2, 4, 2]}
+  ],
+  [
+   {"id": "product shelves", "bay": true, "at": [-5.8, 6.4, 9.6], "size": [2.8, 3.2, 0.8]},
+   {"id": "wall piece", "bay": true, "at": [6.3, 5.5, 9.85], "size": [2.4, 2.7, 0.2]},
+   {"id": "waiting bench", "at": [-10, 0, -18.4], "size": [7, 3.8, 2.4]},
+   {"id": "side table", "at": [-5, 0, -18.2], "size": [1.6, 3, 1.6]},
+   {"id": "posters", "at": [-10, 6.2, -19.8], "size": [7.4, 2.9, 0.2]},
+   {"id": "barber pole", "at": [4.4, 4, -19.3], "size": [1.1, 5, 1.1]},
+   {"id": "corkboard", "at": [15, 6.3, -19.9], "size": [3.3, 2.3, 0.2]},
+   {"id": "sign", "at": [0, 10.7, -19.6], "size": [10.4, 3.9, 0.8]},
+   {"id": "doormat", "at": [0, 0, -18.6], "size": [5, 0.1, 2.4]},
+   {"id": "desk items", "at": [15, 3.6, -17.4], "size": [6, 1.4, 1.8]}
+  ],
+  [
+   {"id": "sconces", "bay": true, "at": [3.8, 7.8, 9.5], "size": [0.9, 1.4, 1.1]},
+   {"id": "sconces", "bay": true, "at": [-3.8, 7.8, 9.5], "size": [0.9, 1.4, 1.1]},
+   {"id": "art print", "bay": true, "at": [-6.4, 7.7, 9.8], "size": [2.3, 3, 0.2]},
+   {"id": "snake plant", "bay": true, "at": [-6.5, 0, 8.4], "size": [1.8, 5, 1.8]},
+   {"id": "pendant", "bay": true, "at": [0, 10.7, -12], "size": [1.4, 4.3, 1.4]},
+   {"id": "hanging plant", "bay": true, "at": [-6, 6.5, -13], "size": [2, 8.5, 2]},
+   {"id": "boucle sofa", "at": [-10, 0, -18.2], "size": [8.4, 3, 2.5]},
+   {"id": "coffee table", "at": [-10, 0, -15.2], "size": [2.6, 4.2, 2.6]},
+   {"id": "arc lamp", "at": [-5, 0, -17.6], "size": [1.2, 7, 1.2]},
+   {"id": "art", "at": [-10, 6, -19.8], "size": [5.4, 3.6, 0.2]},
+   {"id": "product wall", "at": [15, 3.8, -19.5], "size": [7, 5.6, 1.1]},
+   {"id": "snake plant", "at": [-4.6, 0, -18.8], "size": [1.8, 5, 1.8]},
+   {"id": "snake plant", "at": [4.6, 0, -18.8], "size": [1.8, 5, 1.8]},
+   {"id": "neon sign", "at": [0, 11, -19.65], "size": [8, 2.9, 0.2]},
+   {"id": "desk lamp", "at": [17.3, 3.4, -16.6], "size": [1, 1.2, 1]}
+  ],
+  [
+   {"id": "crystal sconces", "bay": true, "at": [4.1, 8, 9.2], "size": [0.8, 1.4, 0.9]},
+   {"id": "crystal sconces", "bay": true, "at": [-4.1, 8, 9.2], "size": [0.8, 1.4, 0.9]},
+   {"id": "chandelier", "bay": true, "at": [0, 10, -11.5], "size": [4.4, 5, 4.4]},
+   {"id": "chesterfield", "at": [-10, 0, -18.3], "size": [8.5, 3.5, 2.7]},
+   {"id": "champagne table", "at": [-10, 0, -15.3], "size": [3, 3.2, 1.7]},
+   {"id": "palm", "at": [-4.8, 0, -18.5], "size": [2.5, 9, 2.5]},
+   {"id": "palm", "at": [5, 0, -18.5], "size": [2.5, 9, 2.5]},
+   {"id": "portrait", "at": [-10, 6, -19.75], "size": [4.6, 4, 0.3]},
+   {"id": "sunburst mirror", "at": [15, 6, -19.8], "size": [4.8, 4.8, 0.2]},
+   {"id": "plaque", "at": [0, 11.2, -19.6], "size": [11.4, 3.4, 0.6]},
+   {"id": "red carpet", "at": [0, 0, -17.5], "size": [7.4, 3.3, 5]},
+   {"id": "desk items", "at": [15, 3.45, -17.2], "size": [6, 2, 1.8]},
+   {"id": "tank life", "at": [-10, 2, 2], "size": [0.9, 4.2, 6.9]},
+   {"id": "tank life", "at": [10, 2, 2], "size": [0.9, 4.2, 6.9]}
+  ]
+ ]
+}
