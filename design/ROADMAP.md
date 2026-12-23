@@ -7,6 +7,7 @@ Use **Opus subagents** for implementation. Commit after every finished piece on 
 
 ## The brief (user's words, condensed; every item must end up in the game)
 - Two floppy ragdoll hands; skinned-mesh customers you can bump and slap, but they are customers to serve.
+- **Soft-body face** (if possible): dents, ripples, pinch and stretch.
 - Orders like Papa's Sushiria: haircuts with interesting fades, skincare (suction pores, moisturizer, pop
   pimples, mask), massage, makeup, water when thirsty. Better work = better rating; hitting them lowers it.
 - Modelled mouth with teeth that you can do something interesting with.
@@ -34,7 +35,8 @@ exports (no uploads). Contract: `ARCHITECTURE.md`. Rig: `rig.json`. Glove has th
 
 ## Phases
 - [x] 1. Research, design sheets, sfx, server/shared, customer view, player side (all committed, unplayed)
-- [ ] 2. Meshes: HeadData, HandData, MeshData, MeshBuilder (agent running)
+- [x] 2. Meshes: HeadData, HandData, MeshData, MeshBuilder (committed; verified in Edit mode, not in play)
+  Studio queue after meshes: shop agent -> soft-body test -> integration playtest.
 - [ ] 2b. Shop progression dirty -> luxury + buyable decor (agent running, code first, verify in Studio after 2)
 - [ ] 3. Integration playtest on PC: whole loop, every tool, every service; fix until clean
 - [ ] 4. UI redesign: own art direction, mockups first, then build; phone layout included
@@ -43,6 +45,8 @@ exports (no uploads). Contract: `ARCHITECTURE.md`. Rig: `rig.json`. Glove has th
       daily goals, leaderboards, hand/tool cosmetics
 - [ ] 7. Mobile pass (Device Simulator) and performance (MicroProfiler), steady hands default on touch
 - [ ] 8. Code review: remote validation, co-op sync, data safety (2-client test)
+- [ ] 8b. Launch kit (research/growth.md): icon + thumbnails from real Studio renders (no thumbnail = no Home
+      recommendations), title, description; laugh within 60 s, finished makeover within 3 min
 - [ ] 9. AI council (several providers): fun / repeatable / intuitive / unique, with screenshots
 - [ ] 10. Act on council findings, re-test, repeat 9 while time remains and findings are material
 
