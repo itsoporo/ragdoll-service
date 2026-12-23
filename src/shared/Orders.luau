@@ -260,6 +260,17 @@ function Orders.wantsTutorial(profile): boolean
 	return (profile.served or 0) == 0 and not profile.noTutorial
 end
 
+-- Purchases whose first visit has not been served yet (profile.fresh), cleaned on load: known, owned, once each, in order.
+function Orders.cleanFresh(list, unlocked)
+	local out = {}
+	for _, id in if type(list) == "table" then list else {} do
+		if type(id) == "string" and Config.UNLOCK_BY_ID[id] and unlocked[id] and not table.find(out, id) then
+			table.insert(out, id)
+		end
+	end
+	return out
+end
+
 -- The visit after a purchase: a short order built around what was just bought (order.guide starts the HUD's how-to).
 function Orders.withFresh(order, rng: Random, unlocked, unlockId: string)
 	local u = Config.UNLOCK_BY_ID[unlockId]
@@ -648,6 +659,8 @@ function Orders.selfTest()
 	assert(State.workIn(ts, { t = "cut", len = 0, cells = cells }) == 0, "nothing left to cut")
 	assert(Orders.mayFinish({}, "a", { a = true }), "alone you may always ring")
 	assert(not Orders.mayFinish({}, "a", { a = true, b = true }) and Orders.mayFinish({}, "a", { a = true, b = true }, true), "an untouched tutorial customer can be sent off once overdue")
+	assert(table.concat(Orders.cleanFresh({ "wash", "junk", 5, "wash", "mask", "taper" }, { starter = true, wash = true, taper = true }), ",") == "wash,taper", "unserved purchases survive a rejoin")
+	assert(#Orders.cleanFresh(nil, {}) == 0 and #Orders.cleanFresh("x", {}) == 0, "old saves have no unserved purchases")
 	assert(Orders.wantsTutorial({ served = 0 }) and not Orders.wantsTutorial({ served = 1 }) and not Orders.wantsTutorial({ served = 0, noTutorial = true }), "tutorial until served or skipped")
 	assert(not Orders.mayFinish({ a = 100 }, "b", { a = true, b = true }) and not Orders.mayFinish({ a = 100, b = 5 }, "b", { a = true, b = true }), "a drive-by never cashes in a partner's customer")
 	assert(Orders.mayFinish({ a = 100, b = 40 }, "b", { a = true, b = true }) and Orders.mayFinish({ a = 100, b = 5 }, "b", { b = true, c = true }), "real help may ring, and so may whoever stayed")

@@ -281,18 +281,24 @@ end
 local function spawnCustomer(i: number)
 	local first = i == 1 and anyWantsTutorial() -- a brand-new player gets the scripted tutorial customer (chair 1, where everyone starts)
 	local order = Orders.generate(rng, union(), first)
+	local fresh -- {uid = buyer, id = unlock}: stays in the buyer's queue until this visit is served (finish)
 	for p in if first then {} else present do
 		local queue = profiles[p].fresh
+		local seated = false
+		for _, other in chairs do
+			seated = seated or (not other.done and other.fresh ~= nil and other.fresh.uid == p.UserId)
+		end
 		-- just bought something: the next customer in the buyer's own chair wants exactly that, one purchase per visit
-		if queue and queue[1] and math.min(lastChair[p] or 1, shift.chairs) == i then
-			Orders.withFresh(order, rng, union(), table.remove(queue, 1))
+		if queue and queue[1] and not seated and math.min(lastChair[p] or 1, shift.chairs) == i then
+			fresh = { uid = p.UserId, id = queue[1] }
+			Orders.withFresh(order, rng, union(), queue[1])
 			break
 		end
 	end
 	Reactions.decorate(order)
 	local seed = if order.tutorial then 328 else rng:NextInteger(1, 2 ^ 30) -- 328: a plain, friendly Tilly every time
 	local c = {
-		order = order, seed = seed, state = State.new(head, order, seed),
+		order = order, seed = seed, state = State.new(head, order, seed), fresh = fresh,
 		drained = 0, arriveAt = now() + WALK_TIME, thirsty = false, said = {},
 		work = {}, -- [Player] = cells and pieces they changed (Orders.mayFinish)
 		helpers = {}, -- [Player] = true once they changed this customer (full pay; others get Config.SHIFT.coopShare)
@@ -498,6 +504,13 @@ local function finish(player: Player, chair)
 		result.cash += decorTip
 		result.decorTip = decorTip
 	end
+	for p in if c.fresh and not result.unpaid then present else {} do -- by id: the buyer may have rejoined meanwhile
+		local queue = profiles[p].fresh
+		local at = p.UserId == c.fresh.uid and queue and table.find(queue, c.fresh.id)
+		if at then
+			table.remove(queue, at)
+		end
+	end
 	-- Co-op: full pay to whoever worked on this customer, a share to everyone else present (no 3x farm).
 	for p in present do
 		local prof, tl, helped = profiles[p], tallyFor(p), c.helpers[p]
@@ -608,7 +621,7 @@ local function franchise(player: Player)
 	end
 	prof.cash -= fee
 	prof.franchise = level + 1
-	prof.unlocked = { starter = true }
+	prof.unlocked, prof.fresh = { starter = true }, nil
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
 	refreshShop()

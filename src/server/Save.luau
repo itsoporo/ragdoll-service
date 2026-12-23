@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Lock = require(ReplicatedStorage.Shared.SaveLock)
+local Orders = require(ReplicatedStorage.Shared.Orders)
 
 local Save = {}
 
@@ -59,6 +60,7 @@ local function sanitize(data)
 			end
 		end
 	end
+	p.fresh = Orders.cleanFresh(data.fresh, p.unlocked)
 	if type(data.decor) == "table" then -- bought decorations (Config.DECOR ids)
 		for id, v in data.decor do
 			if type(id) == "string" and v == true and #id <= 20 then
