@@ -8,16 +8,17 @@ import numpy as np
 BODY = [(-.565, .150, .062, -.070), (-.52, .188, .105, -.098), (-.42, .205, .150, -.122), (-.29, .203, .163, -.140), (-.14, .182, .138, -.152),
         (.04, .168, .115, -.156), (.22, .170, .118, -.156), (.38, .184, .142, -.150), (.50, .172, .136, -.134), (.58, .130, .098, -.100), (.615, .075, .052, -.060)]
 SEAM = -.045                                     # over this the teal shell, under it the dark tray
-STRIPE = (.062, -.17, .53)                       # half width, z from, z to
+STRIPE = (.062, -.17, .49)                       # half width, z from, z to
 SWITCH = (-.055, -.275, .095, .075)              # x, z, width, length of the sliding button; it sits in a dark slot
 LIGHT = (.105, -.275, .036)                      # x, z, radius
 BLADE = dict(half=.212, y=-.066, thick=.034, back=-.53, root=-.665, tip=-.795, teeth=7)      # fixed comb: the tool's tip point (0, -.05, -.72) is on it
 CUTTER = dict(half=.165, y=-.034, thick=.030, back=-.55, root=-.675, tip=-.758, teeth=6)     # the blade that would slide on top
-CORD = [(0, -.01, .61), (0, -.03, .74), (.02, -.09, .85), (.10, -.12, .90), (.17, -.12, .85)]
+CORD = [(0, -.01, .61), (0, -.03, .74), (.03, -.08, .85), (.11, -.105, .90), (.19, -.105, .86)]
+PLUG = (.19, -.105, .86, 40)                      # where the cord ends: a little plug, turned 40 degrees; it is plugged in nowhere
 GUARD = dict(half=.232, band=(-.490, -.365), root=-.53, teeth=6)
 DROP = [.030, .070, .115, .165, .215]            # how far the comb of guard #1..#5 hangs under the blade
 REACH = [-.845, -.865, -.885, -.905, -.925]      # where its teeth end
-DIGITS = [[(.25, .8), (.5, 1), (.5, 0)], [(.05, .8), (.3, 1), (.62, .8), (.55, .5), (.05, 0), (.65, 0)], [(.05, 1), (.6, 1), (.3, .6), (.62, .35), (.35, 0), (.05, .1)],
+DIGITS = [[(.25, .8), (.5, 1), (.5, 0)], [(.05, .8), (.3, 1), (.62, .8), (.55, .5), (.05, 0), (.65, 0)], [(.08, .86), (.32, 1), (.6, .8), (.34, .55), (.64, .28), (.34, 0), (.05, .14)],
           [(.5, 0), (.5, 1), (.05, .3), (.7, .3)], [(.6, 1), (.1, 1), (.1, .58), (.45, .62), (.62, .3), (.38, 0), (.05, .08)]]      # raised on the band, one stroke each
 DIGIT = .092                                     # its height; the foot points to the cord
 COLORS = dict(shell="#28AAAA", trim="#FFDC50", rubber="#3B3F55", steel="#C9D2DC", light="#5AFF78", load="#FFC83C", ink="#2A2140")
@@ -148,6 +149,11 @@ def clippers(d, g=1, ex=0.0, light="light"):
     d.part(E(0, 0, .30))
     P = np.array(CORD)
     d.tube(P, .030, COLORS["rubber"])
+    q, a = np.array(PLUG[:3]), math.radians(PLUG[3])
+    e, s = np.array([math.sin(a + 1), 0, -math.cos(a + 1)]), np.array([math.cos(a + 1), 0, math.sin(a + 1)])
+    d.tube([q - e * .01, q + e * .10], .052, COLORS["rubber"])
+    for k in (-.024, .024):
+        d.tube([q + e * .09 + s * k, q + e * .15 + s * k], .011, COLORS["steel"])
     for z in (.635, .675, .715):
         d.tube([(0, -.012, z), (0, -.014, z + .022)], .058 - (z - .635) * .2, COLORS["rubber"])
     if g:
@@ -276,7 +282,7 @@ def main():
     dash = lambda a, b: [t.line([tuple(np.array(P(a)) + (np.array(P(b)) - P(a)) * s), tuple(np.array(P(a)) + (np.array(P(b)) - P(a)) * (s + .02))], "#8a86a0", 2) for s in np.arange(0, .98, .04)]
     dash((0, -.2, .05), (0, .12, .05)); dash((0, .47, .1), (0, .82, .1)); dash((0, .0, .6), (0, 0, .92)); dash((0, -.03, -.56), (0, -.03, -.92)); dash((0, .07, -.5), (0, .16, -.9))
     LAB = [((0, .84, .45), "Racing stripe", "trim", 1), ((-.05, 1.0, -.29), "Slide switch in a dark slot", "trim, rubber", 0), ((.23, .94, -.29), "Power light: green, amber under load", "light (Neon)", 0),
-           ((0, .42, .45), "Upper shell: dips for the glove", "shell", 1), ((0, -.42, .4), "Tray, screwed on from below", "rubber", 1), ((0, -.02, .97), "Strain relief and cord stub", "rubber", 1),
+           ((0, .42, .45), "Upper shell: dips for the glove", "shell", 1), ((0, -.42, .4), "Tray, screwed on from below", "rubber", 1), ((0, -.02, .97), "Strain relief, cord and plug", "rubber, steel", 1),
            ((-.1, .40, -.90), "Blade clamp, two screws", "steel, rubber", 0), ((-.12, .13, -1.06), "Cutter, 6 teeth", "steel", 0), ((-.15, -.08, -1.18), "Fixed blade, 7 teeth: the tip point", "steel", 0),
            ((-.2, -.60, -1.2), "Snap-on guard: band, arms, comb", "guard1..guard5", 0)]
     for side in (0, 1):

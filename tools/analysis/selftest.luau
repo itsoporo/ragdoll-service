@@ -426,6 +426,37 @@ for _, path in paths do
 	end
 end
 
+-- The clippers (client/ClipperModel): a part and a colour per piece, a guard per clipper length, each comb deeper than the last.
+if MeshData and SOURCES["shared/meshes/ClipperData"] then
+	check("clippers", function()
+		local data = requireShim(find("shared/meshes/ClipperData"))
+		local d = MeshData.decode(data)
+		local count, low, front = {}, {}, {}
+		for _, tri in d.tris do
+			local name = d.tags[tri[1]]
+			count[name] = (count[name] or 0) + 1
+			for _, v in tri do
+				low[name] = math.min(low[name] or 0, d.positions[v].Y)
+				front[name] = math.min(front[name] or 0, d.positions[v].Z)
+			end
+		end
+		local base, guards = 0, #requireShim(find("shared/Config")).GUARDS
+		for _, name in { "shell", "trim", "rubber", "steel", "light" } do
+			assert(count[name], "no " .. name)
+			base += count[name]
+		end
+		for i = 1, guards do
+			local name = "guard" .. i
+			assert(count[name] and base + count[name] <= 2500, name .. " is missing or over 2500 triangles with the clippers")
+			assert(i == 1 or low[name] < low["guard" .. i - 1] - 0.03, name .. " looks like the one before it")
+		end
+		for name, p in data.pieces do
+			assert(count[name] and #p.color == 7 and (p.material == "SmoothPlastic" or p.material == "Metal" or p.material == "Neon"), "piece " .. name)
+		end
+		assert(data.pieces["guard" .. guards + 1] == nil and front.steel < -0.72 and front.steel > -0.85, "the teeth left Tools' tip point")
+	end)
+end
+
 -- Shop shells (client/Scenery): every placed piece exists, has triangles and a material Scenery can set.
 for _, path in paths do
 	if MeshData and string.find(path, "/meshes/Shop%d$") then

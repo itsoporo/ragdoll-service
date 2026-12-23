@@ -45,6 +45,7 @@ src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyeb
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png
+src/client/ClipperModel.luau src/shared/meshes/ClipperData.luau tools/blender/build_clippers.py render_clippers.py   [clippers]  design/png/14..17
 ```
 Rojo: `src/shared` = `ReplicatedStorage.Shared`, `src/server/init.server.luau` = `ServerScriptService.Server`
 (siblings are its children), `src/client` likewise = `StarterPlayerScripts.Client`.
@@ -188,6 +189,16 @@ attribute, and `Scenery` lays the modelled shell of that tier over it, then the 
 - `MeshData.decode(data, pause?)`: Scenery passes `Quality.yieldSlice`, so a big set is decoded over several frames.
 - Rebuild: `python tools/blender/build_shop.py`. Pictures only: `blender -b -P tools/blender/build_shop.py -- [tier] --render`.
   Props: `blender -b --factory-startup -P tools/blender/build_props.py`.
+
+## Clippers (client): the first modelled tool
+Tools are built from Parts in `Tools.luau` `DEFS`; `ClipperModel` swaps the clippers for meshes. Sheets 14, 15 (`design/gen_clippers.py`, which holds the
+measurements), renders 16, 17. Rebuild: `blender -b --factory-startup -P tools/blender/build_clippers.py -- --render`.
+- `Shared.meshes.ClipperData`: MeshData, one vertex tag per piece, plus `pieces[tag] = {material, color, shadow?}`. Pieces: `shell trim rubber steel light`
+  and `guard1..guard5` (index into `Config.GUARDS`). **The colour is the part's, the vertices only shade it**: tool skins, the locked grey and the light
+  recolour `part.Color` as on any Part. Guards keep their colour code under a tool skin.
+- `ClipperModel.load()` (yields) makes frozen templates once; `Tools.buildStations` starts it and swaps every pair in when all are there. Any failure:
+  the Part-built clippers stay. `parts.meshed` tells the two apart, `parts.guardIndex` is the guard that is on. A partner sees guard 2: the hands stream has no guard.
+- Tool space did not change: grip at the origin, tip `(0, -0.05, -0.72)` on the fixed blade.
 
 ## Net
 `Net.get()` returns `{Op, Hands, Shop, Request}` from `ReplicatedStorage.Remotes` (server creates, client waits).

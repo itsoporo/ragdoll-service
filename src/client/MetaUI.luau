@@ -519,7 +519,7 @@ local function skinModel(model: Instance, equip)
 	local skin = MC.ITEM_BY_ID[equip.tool]
 	local locked = model:FindFirstChild("LockTag") ~= nil
 	for _, p in model:GetDescendants() do
-		if p:IsA("BasePart") and p.Name ~= "Pivot" then
+		if p:IsA("BasePart") and p.Name ~= "Pivot" and not string.find(p.Name, "^guard") then -- clipper guards keep their colour code
 			if p:GetAttribute("MetaBase") == nil then
 				p:SetAttribute("MetaBase", p:GetAttribute("Color0") or p.Color)
 				p:SetAttribute("MetaMat", p.Material.Name)
