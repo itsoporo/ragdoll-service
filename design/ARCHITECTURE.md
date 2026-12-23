@@ -183,7 +183,7 @@ per player at shift end (plus a plain toast until the new UI renders it); `Shop 
 patience hits 0 (customer leaves, no pay). `Request ("nextShift")` skips the break; `Request ("franchise")` ->
 `ok, message` (late-game reset, `profile.franchise` level). Each level opens in a neighbourhood (`Config.HOODS`, no
 save field: it follows from the level): a kit unlock owned from day one, a customer mix, a house rule on tips or slips.
-The room uses the highest level present (`roomLevel` in Shift), `order.hood` carries it, `Orders.score` applies it; `sync` also returns `shift`. Co-op pay: full share to
+The room uses the highest level present (`roomLevel` in Shift), `order.hood` carries it, `Orders.score` applies it; `dropImpossible` sends off seated customers whose order the room just lost the unlock for; `sync` also returns `shift`. Co-op pay: full share to
 players who sent work ops to that customer, `Config.SHIFT.coopShare` to other present players.
 customerInfo also has `patience` and `thirsty`. In `sync`, `chairs` is a dense array: empty chair = `false`.
 `("finish", chair)` -> `result` or `nil, message`. Ops are ignored after Finish until the next customer.
@@ -313,7 +313,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   can change it. The last save retries for as long as the server lives (a shutdown gives it 25 s) and a rejoin on that server waits for it; a store
   that would not open is opened again on every use. `selftest.luau` runs Save against a fake store. Not tried against live DataStores.
 - **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Raise them with any faster tool.
-- **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with a quarter of the work may finish. Alone: always. An overdue tutorial customer (`TUTORIAL_MAX`): anyone.
+- **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with a quarter of the work may finish. Alone: always. The hint over the bell and one toast say so in co-op. An overdue tutorial customer (`TUTORIAL_MAX`): anyone.
 - **Ways out**: `Request ("skipTutorial")` (SKIP on the note; sets `profile.noTutorial`), `Request ("stuck", chair)` (client could not build the
   customer after 4 tries; sent off without pay once every present player says so). When everyone present has failed `UNABLE_MAX` 2 in a row,
   nobody new is seated and the client says to free memory and rejoin; any applied op resets the count.

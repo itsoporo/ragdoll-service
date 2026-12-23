@@ -106,3 +106,9 @@ other open places. One agent uses Studio at a time.
   third-place finale, eyeshadow, glasses, book, HUD overlaps, pimple pop). Launch kit written: `launch/launch.md`. Open: title screen says
   RAGDOLL SERVICE while the kit suggests Floppy Salon (owner decides), real phone, sound ids, save lock on live data stores.
 - 10:35 Performance (about 50 ms -> 16.7 ms desktop, 3 chairs), server fixes (d9e8e77) and launch kit (launch/) done at 153107a. Running final council on this state. Owner decision open: name (RAGDOLL SERVICE vs Floppy Salon).
+- Final council round, seen in Studio: a save that fails on exit keeps trying while the server lives, and a live server never falls back
+  to memory only; phones short of mesh memory draw one chair, then stand-in parts, then stop seating (failures forced); white foam;
+  launch.md corrected; new icon and three thumbnails; co-op bell rule told up front; HUD fits narrow windows; moustaches sit on the skin.
+  Franchise neighbourhoods merged (800c798) and played at level 1; customers whose order the new salon cannot do now leave. The economy
+  sim does not cover the franchise tip rules (at most about 1.7x the usual pay). Open: real phone and fingers, sound, live data stores,
+  a device really out of memory, full beards crack at the jaw when the mouth opens, name (owner decides).
