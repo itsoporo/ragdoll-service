@@ -159,11 +159,23 @@ local function dressDump(d, ctx)
 		local dead = i == 3
 		local tube = box(d, "Tube", Vector3.new(4.6, 0.2, 0.2), cf * CFrame.new(0, -0.14, -0.15), if dead then C(120, 120, 108) else C(225, 255, 210), if dead then M.SmoothPlastic else M.Neon)
 		if not dead then
-			local l = Kit.light(tube, "SurfaceLight", C(215, 250, 195), 14, 0.9, { Face = Enum.NormalId.Front, Angle = 130 })
+			local l = Kit.light(tube, "SurfaceLight", C(255, 240, 205), 14, 0.9, { Face = Enum.NormalId.Front, Angle = 130 })
 			if i == 1 then
 				ctx.flicker(tube, l, C(110, 118, 100))
 			end
 		end
+		-- somebody tried: party bulbs on a wire and a note to self
+		local prev
+		for k = 0, 10 do
+			local u = k / 10
+			local p = Kit.mirrorCF(cx - 7 + 14 * u, 8.3 - 1.1 * (1 - (2 * u - 1) ^ 2), 0.9)
+			ball(d, "PartyBulb", Vector3.one * 0.4, p * CFrame.new(0, -0.24, 0), ({ C(255, 110, 100), C(255, 214, 90), C(110, 210, 190), C(255, 150, 210) })[k % 4 + 1], M.Neon)
+			if prev then
+				rod(d, "PartyWire", 0.05, prev, p.Position, C(70, 55, 50), M.Plastic)
+			end
+			prev = p.Position
+		end
+		note(d, Kit.mirrorCF(cx + 5.4, 6, 0.05), 2.2, 1.5, "YOU GOT\nTHIS!!", C(255, 176, 200), C(120, 30, 70), F.PermanentMarker, rng)
 		peel(d, Kit.mirrorCF(cx - 5.8, 9.6, 0), 2.6, 2.2, wall, rng)
 		peel(d, Kit.mirrorCF(cx + 6.4, 6.6, 0), 1.6, 1.5, wall, rng)
 		stain(d, Kit.mirrorCF(cx + 3.6, 12.8, 0), 2.2, C(150, 120, 70), rng)
@@ -184,7 +196,7 @@ local function dressDump(d, ctx)
 			local deadTube = i == 2 and z > 0
 			box(d, "Tube", Vector3.new(4.6, 0.22, 0.22), fix * CFrame.new(0, -0.22, z), if deadTube then C(110, 110, 100) else C(225, 255, 210), if deadTube then M.SmoothPlastic else M.Neon)
 		end
-		Kit.light(box(d, "TubeLight", Vector3.new(4, 0.05, 1), fix * CFrame.new(0, -0.35, 0), C(0, 0, 0), nil, { Transparency = 1 }), "SurfaceLight", C(220, 250, 200), 22, if i == 2 then 0.7 else 1.1, { Face = Enum.NormalId.Bottom, Angle = 120 })
+		Kit.light(box(d, "TubeLight", Vector3.new(4, 0.05, 1), fix * CFrame.new(0, -0.35, 0), C(0, 0, 0), nil, { Transparency = 1 }), "SurfaceLight", C(255, 240, 210), 22, if i == 2 then 0.7 else 1.1, { Face = Enum.NormalId.Bottom, Angle = 120 })
 		if i == 3 then
 			rod(d, "Chain", 0.06, (fix * CFrame.new(-2.3, 0.15, 0)).Position, Vector3.new(cx - 2.3, ROOM.h, -12), C(90, 90, 90), M.Metal)
 		end
@@ -968,8 +980,8 @@ local ShopTiers = {
 			}),
 		},
 		lighting = {
-			ambient = C(112, 112, 92), outdoor = C(125, 125, 105), exposure = 0, diffuse = 0.4, specular = 0.2,
-			tint = C(232, 245, 205), saturation = -0.28, contrast = 0.12, brightness = -0.02,
+			ambient = C(128, 118, 104), outdoor = C(140, 130, 112), exposure = 0, diffuse = 0.4, specular = 0.2, -- grubby but warm
+			tint = C(255, 246, 224), saturation = -0.04, contrast = 0.06,
 			bloom = { 0.2, 20, 2 }, haze = { 0.18, 1, C(190, 185, 150) },
 		},
 		dress = dressDump,

@@ -635,9 +635,18 @@ local function render(h, C: CFrame, alpha: number, dt: number)
 		perp = if perp.Magnitude > 1e-3 then perp.Unit else Vector3.yAxis
 		local half = d / 2
 		local elbow = s + dir * half + perp * math.sqrt(math.max(ARM_SEG * ARM_SEG - half * half, 0))
-		segment(h.arm, s, elbow, 0.32) -- slim: at 0.4 the sleeve filled a third of the frame (council r1)
-		segment(h.fore, elbow, wristBack, 0.3)
-		h.elbow.Position = elbow
+		if h.remote then
+			segment(h.arm, s, elbow, 0.36)
+			segment(h.fore, elbow, wristBack, 0.34)
+			h.elbow.Position = elbow
+		else
+			-- your own hands: a short round-ended sleeve. A whole arm from the shoulder crossed the frame and hid the work.
+			local cut = wristBack + (elbow - wristBack).Unit * 0.75
+			segment(h.fore, cut, wristBack, 0.34)
+			h.elbow.Position = cut
+			h.arm.CFrame = CFrame.new(cut)
+			h.arm.Size = Vector3.new(0.05, 0.05, 0.05)
+		end
 	end
 	h.cuff.CFrame = CFrame.lookAt(wristBack, wristBack + h.cf.LookVector) * CFrame.Angles(0, math.pi / 2, 0)
 

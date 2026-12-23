@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local MetaConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("MetaConfig"))
 
 local C, F = Ui.C, Ui.F
 local Title = {}
@@ -134,6 +135,17 @@ function Title.new(H)
 		Ui.keycap(clockFace, "ENTER", UDim2.new(1, -14, 1, -10), 80, Vector2.new(1, 1), 92)
 	end
 	local firstShift = (p.served or 0) == 0
+	-- the appointment book: who is coming back, and when
+	local bookNote, bookFace = Ui.note({ Parent = canvas, Position = px(1236, 690), Size = px(400, 150), Rotation = 2, ZIndex = 85, tape = 80 * k })
+	local bookText = Ui.text({ Parent = bookFace, Position = px(18, 14), Size = UDim2.new(1, -36 * k, 1, -28 * k), Text = "", TextSize = sz(27, 13), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 87 })
+	local function appointments()
+		local reg, days = MetaConfig.nextBooking(H.profile().meta, MetaConfig.dayOf(os.time()))
+		bookNote.Visible = reg ~= nil
+		if reg then
+			bookText.Text = "BOOKED " .. (if days == 0 then "TODAY" elseif days == 1 then "TOMORROW" else "SOON") .. "\n" .. reg.name .. (if days == 0 then " is on the way!" else " is coming back.")
+		end
+	end
+	appointments()
 	Ui.text({ Parent = canvas, Position = px(1250, 690), Size = px(400, 70), Text = "first shift? Tilly's cut\nis on the house", TextSize = sz(26, 14), TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, Visible = firstShift, ZIndex = 85 }, { Ui.outline(2) })
 
 	-- today's staff rack (co-op players) with an INVITE card
@@ -182,6 +194,7 @@ function Title.new(H)
 
 	function api.refresh()
 		cardStats.Text = stats()
+		appointments()
 	end
 
 	local punched = false
@@ -228,7 +241,7 @@ function Title.rules(H)
 	local api = { open = true }
 	local conns = {}
 	local REST = if H.pocket then UDim2.new(1, -16, 0.5, 0) else UDim2.new(1, -60, 0.5, 0)
-	local holder, face = Ui.card({ Name = "HouseRules", Parent = H.gui, AnchorPoint = Vector2.new(1, 0.5), Position = REST, Size = UDim2.fromOffset(480, 380), corner = 6, shadow = 6, ZIndex = 70 })
+	local holder, face = Ui.card({ Name = "HouseRules", Parent = H.gui, AnchorPoint = Vector2.new(1, 0.5), Position = REST, Size = UDim2.fromOffset(480, if H.touch then 460 else 380), corner = 6, shadow = 6, ZIndex = 70 })
 	if H.pocket then
 		Ui.scaleOf(holder).Scale = 0.82
 	end
@@ -237,36 +250,46 @@ function Title.rules(H)
 	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 84), Size = UDim2.fromOffset(260, 34), Text = "Steady hands", TextSize = 30, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
 	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 116), Size = UDim2.fromOffset(260, 22), Text = "less wobble, easier aim", FontFace = F.gloss, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
 	-- toggle: a track (teal when on) holding a rubber knob
-	local track = Ui.new("TextButton", { Parent = face, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -28, 0, 86), Size = UDim2.fromOffset(110, 52), Text = "", AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 72 }, {
-		Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3),
-	})
-	local knob = Ui.frame({ Parent = track, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(48, 48), BackgroundColor3 = C.glove, ZIndex = 73 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
-	Ui.frame({ Parent = knob, Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.5, 0.2), BackgroundColor3 = C.gloveHi, ZIndex = 74 }, { Ui.corner(UDim.new(0.5, 0)) })
-	local function drawToggle(animate)
-		track.BackgroundColor3 = if s.steady then C.teal else C.paper2
-		local goal = { Position = UDim2.new(if s.steady then 1 else 0, if s.steady then -26 else 26, 0.5, 0) }
-		if animate then
-			Ui.tw(knob, 0.15, goal)
-		else
-			knob.Position = goal.Position
+	local function toggle(y: number, key: string)
+		local track = Ui.new("TextButton", { Parent = face, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -28, 0, y), Size = UDim2.fromOffset(110, 52), Text = "", AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 72 }, {
+			Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3),
+		})
+		local knob = Ui.frame({ Parent = track, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(48, 48), BackgroundColor3 = C.glove, ZIndex = 73 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
+		Ui.frame({ Parent = knob, Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.5, 0.2), BackgroundColor3 = C.gloveHi, ZIndex = 74 }, { Ui.corner(UDim.new(0.5, 0)) })
+		local function drawToggle(animate)
+			track.BackgroundColor3 = if s[key] then C.teal else C.paper2
+			local goal = { Position = UDim2.new(if s[key] then 1 else 0, if s[key] then -26 else 26, 0.5, 0) }
+			if animate then
+				Ui.tw(knob, 0.15, goal)
+			else
+				knob.Position = goal.Position
+			end
 		end
+		drawToggle(false)
+		track.Activated:Connect(function()
+			s[key] = not s[key]
+			drawToggle(true)
+			Ui.sfx("pick", 0.4)
+			H.changed()
+		end)
 	end
-	drawToggle(false)
-	track.Activated:Connect(function()
-		s.steady = not s.steady
-		drawToggle(true)
-		Ui.sfx("pick", 0.4)
-		H.changed()
-	end)
+	toggle(86, "steady")
+	local vy = 176
+	if H.touch then
+		vy = 256
+		Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 164), Size = UDim2.fromOffset(300, 34), Text = "Two-thumb controls", TextSize = 30, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
+		Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 196), Size = UDim2.fromOffset(300, 22), Text = "drag aims, USE button works", FontFace = F.gloss, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
+		toggle(166, "twoThumb")
+	end
 	-- volume
-	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 176), Size = UDim2.fromOffset(260, 34), Text = "Volume", TextSize = 30, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
-	local vtrack = Ui.new("TextButton", { Parent = face, Position = UDim2.fromOffset(28, 226), Size = UDim2.new(1, -56, 0, 14), Text = "", AutoButtonColor = false, BackgroundColor3 = C.paper2, BorderSizePixel = 0, ZIndex = 72 }, {
+	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, vy), Size = UDim2.fromOffset(260, 34), Text = "Volume", TextSize = 30, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
+	local vtrack = Ui.new("TextButton", { Parent = face, Position = UDim2.fromOffset(28, vy + 50), Size = UDim2.new(1, -56, 0, 14), Text = "", AutoButtonColor = false, BackgroundColor3 = C.paper2, BorderSizePixel = 0, ZIndex = 72 }, {
 		Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3),
 	})
 	local vfill = Ui.frame({ Parent = vtrack, Size = UDim2.fromScale(s.volume, 1), BackgroundColor3 = C.glove, ZIndex = 73 }, { Ui.corner(UDim.new(0.5, 0)) })
 	local vknob = Ui.frame({ Parent = vtrack, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(s.volume, 0.5), Size = UDim2.fromOffset(44, 44), BackgroundColor3 = C.glove, ZIndex = 74 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
 	Ui.frame({ Parent = vknob, Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.5, 0.2), BackgroundColor3 = C.gloveHi, ZIndex = 75 }, { Ui.corner(UDim.new(0.5, 0)) })
-	local vlabel = Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 252), Size = UDim2.fromOffset(100, 28), Text = "", FontFace = F.till, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
+	local vlabel = Ui.text({ Parent = face, Position = UDim2.fromOffset(28, vy + 76), Size = UDim2.fromOffset(100, 28), Text = "", FontFace = F.till, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
 	local function drawVolume()
 		vfill.Size = UDim2.fromScale(s.volume, 1)
 		vknob.Position = UDim2.fromScale(s.volume, 0.5)
@@ -315,7 +338,7 @@ function Title.rules(H)
 	end
 	Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -28, 1, -22), Size = UDim2.fromOffset(154, 54), text = "CLOSE", textSize = 20, ZIndex = 76, onClick = api.close })
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
-		if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.ButtonB then
+		if input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.ButtonB then
 			api.close()
 		end
 	end))
@@ -388,6 +411,7 @@ function Title.summary(H)
 			return
 		end
 		api.open = false
+		H.onClose()
 		for _, c in conns do
 			c:Disconnect()
 		end

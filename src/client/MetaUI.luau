@@ -550,6 +550,9 @@ local function onVisit(s)
 			local d = tonumber(r.delta) or 0
 			note(string.format("%s  %s  (%s%d)", tostring(r.name), hearts(math.clamp(tonumber(r.hearts) or 0, 0, MC.HEARTS_MAX)), if d >= 0 then "+" else "", d), C(200, 60, 120))
 		end
+		if r.booked then
+			note(tostring(r.name) .. " booked again: back tomorrow!", GOLD)
+		end
 		if (tonumber(r.bonus) or 0) > 0 then
 			note("Friend tip +$" .. r.bonus, GOLD)
 		end
@@ -578,6 +581,8 @@ local function onArrival(info)
 	local rec = m.regs[reg.id]
 	if not rec then
 		note("A new face walks in: " .. reg.name .. ". Looks like the type to come back...", C(200, 60, 120))
+	elseif info.order.booked then
+		note(reg.name .. " kept their appointment! +25% pay", GOLD)
 	elseif rec.slaps > 0 then
 		note(reg.name .. " is back. They remember the slap.", C(200, 60, 60))
 	else
@@ -599,10 +604,10 @@ local function build()
 		local pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or vp.Y < 500
 		uiScale.Scale = if pocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3)
 		-- BOOK key: left of the HUD's SHOP/settings keys on a phone, under the till receipt on desktop
-		launchHolder.Position = if pocket then UDim2.new(1, -272, 0, 8) else UDim2.new(1, -36, 0, 236)
+		launchHolder.Position = if pocket then UDim2.new(1, -272, 0, 8) else UDim2.new(1, -36, 0, 284)
 		launchHolder.Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(140, 56)
 		launch.label.TextSize = if pocket then 13 else 18
-		notes.Position = if pocket then UDim2.new(1, -8, 0, 120) else UDim2.new(1, -36, 0, 310)
+		notes.Position = if pocket then UDim2.new(1, -8, 0, 120) else UDim2.new(1, -36, 0, 356)
 	end
 
 	launch = Ui.key({ Name = "BookKey", Parent = gui, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(140, 56), text = "BOOK", textSize = 18 })
@@ -655,6 +660,13 @@ local function build()
 	close.button.Activated:Connect(function()
 		panel.Visible = false
 	end)
+end
+
+-- Results, title and time card own the screen (HUD modal).
+function MetaUI.setHidden(on: boolean)
+	if gui then
+		gui.Enabled = not on
+	end
 end
 
 function MetaUI.init(opts)

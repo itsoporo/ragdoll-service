@@ -287,6 +287,32 @@ function M.pickRegular(rng, meta, served: number, busy)
 	return pool[#pool][1]
 end
 
+-- Who is sure to walk in next: Granny Gertrude as the third customer ever, then anyone whose booked day has come.
+function M.expected(meta, served: number, day: number)
+	if served >= 2 and not meta.regs.gertrude then
+		return M.REG_BY_ID.gertrude, false
+	end
+	for _, r in M.REGULARS do
+		local rec = meta.regs[r.id]
+		if rec and rec.appt and rec.appt <= day then
+			return r, true
+		end
+	end
+	return nil, false
+end
+
+-- Next booking for the title screen: regular, days from today (0 = today). nil if nobody booked.
+function M.nextBooking(meta, day: number)
+	local best, bd
+	for _, r in M.REGULARS do
+		local rec = type(meta) == "table" and type(meta.regs) == "table" and meta.regs[r.id]
+		if rec and rec.appt and (not bd or rec.appt < bd) then
+			best, bd = r, rec.appt
+		end
+	end
+	return best, if bd then math.max(0, bd - day) else nil
+end
+
 -- Updates the regular's record after a visit; returns the heart change.
 -- info = {stars, slaps, style = haircut style or nil, hair = encoded hair or nil, kind = visitKind}
 -- or {walked = true, slaps} when they ran out of patience and left (no stars, no cut, last cut kept).
@@ -318,6 +344,7 @@ function M.recordVisit(meta, reg, info)
 	rec.stars = info.stars
 	rec.best = math.max(rec.best, info.stars)
 	rec.style = info.style or rec.style
+	rec.appt = if info.day and info.stars >= 3 and info.slaps == 0 then info.day + 1 else nil -- booked for tomorrow
 	rec.hair = info.hair -- nil = no cut this time, so it has all grown back
 	return rec.hearts - before, first
 end
@@ -694,6 +721,7 @@ function M.sanitize(m)
 					style = if type(r.style) == "string" and Orders.STYLES[r.style] then r.style else nil,
 					hair = if type(r.hair) == "string" and #r.hair <= 8000 and not string.find(r.hair, "%D") then r.hair else nil,
 					walked = if r.walked == true then true else nil,
+					appt = if type(r.appt) == "number" then int(r.appt, 0, 1e7, 0) else nil,
 				}
 			end
 		end
@@ -792,6 +820,16 @@ function M.selfTest()
 	end
 	assert(M.pickRegular(rng, M.new(), 0, {}) == nil, "nobody eligible before serving")
 	assert(M.friendBonus(100, 10, M.REG_BY_ID.reginald) == 80 and M.friendBonus(100, 0, gert) == 0, "friend bonus")
+
+	-- bookings
+	local bk = M.new()
+	assert(M.expected(bk, 1, 10) == nil and M.expected(bk, 2, 10) == gert, "Gertrude is the third customer")
+	M.recordVisit(bk, gert, { stars = 4, slaps = 0, day = 10 })
+	assert(M.expected(bk, 3, 10) == nil and M.expected(bk, 3, 11) == gert, "booked for tomorrow, not today")
+	local br, bdays = M.nextBooking(M.sanitize(bk), 10)
+	assert(br == gert and bdays == 1, "booking shown on the title")
+	M.recordVisit(bk, gert, { stars = 1, slaps = 0, day = 11 })
+	assert(M.nextBooking(bk, 11) == nil, "a bad visit books nothing")
 
 	-- hair evidence
 	local hair = { 0, 0.5, 1, 0.21 }

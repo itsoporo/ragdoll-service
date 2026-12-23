@@ -1,7 +1,7 @@
 -- Input: one InputContext for the salon. Exposes polled state (aim, use) and press callbacks.
 -- Touch: a finger on the scene aims AND uses (hold to buzz, rub to scrub, tap a bench tool to grab it). Once it
--- moves, the aim eases to TOUCH_OFFSET above the fingertip so the finger never covers the work. Holding the
--- HUD USE button switches to two-thumb mode for the session: then a scene finger only aims.
+-- moves, the aim eases to TOUCH_OFFSET above the fingertip so the finger never covers the work. House Rules can turn
+-- on two-thumb mode (Input.twoThumb): then a scene finger only aims and the HUD USE button works.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
@@ -101,7 +101,6 @@ function Input.bindButtons(buttons)
 			button.InputBegan:Connect(function(io)
 				if io.UserInputType == Enum.UserInputType.Touch then
 					useButtonDown = true
-					Input.twoThumb = true -- they chose two thumbs: a scene finger now only aims
 				end
 			end)
 			button.InputEnded:Connect(function(io)

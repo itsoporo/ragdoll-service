@@ -400,9 +400,10 @@ local function setLocked(entry, locked)
 	if locked and not tag then
 		tag = Instance.new("BillboardGui")
 		tag.Name = "LockTag"
-		tag.Size = UDim2.fromOffset(70, 22)
+		tag.Size = UDim2.fromOffset(170, 24)
 		tag.StudsOffset = Vector3.new(0, 0.6, 0)
 		tag.AlwaysOnTop = false
+		tag.Enabled = false -- shown while you point at the tool (one over every bench was noise)
 		tag.Adornee = entry.model.PrimaryPart
 		local l = Instance.new("TextLabel")
 		l.Size = UDim2.fromScale(1, 1)
@@ -411,7 +412,8 @@ local function setLocked(entry, locked)
 		l.TextColor3 = C(255, 255, 255)
 		l.Font = Enum.Font.FredokaOne
 		l.TextScaled = true
-		l.Text = "LOCKED"
+		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
+		l.Text = if u then string.format("%s · $%d", u.name, u.price) else "LOCKED"
 		Instance.new("UICorner", l).CornerRadius = UDim.new(0.5, 0)
 		l.Parent = tag
 		tag.Parent = entry.model
@@ -526,7 +528,18 @@ function Tools.pick(origin: Vector3, dir: Vector3, chair: number)
 	return m and byModel[m], res.Distance
 end
 
+local hoverTag
 function Tools.hover(entry)
+	local tag = entry and entry.model:FindFirstChild("LockTag")
+	if tag ~= hoverTag then
+		if hoverTag then
+			hoverTag.Enabled = false
+		end
+		if tag then
+			tag.Enabled = true
+		end
+		hoverTag = tag
+	end
 	highlight.Adornee = entry and entry.model or nil
 	highlight.OutlineColor = if entry and entry.locked then C(255, 90, 90) else C(255, 240, 120)
 end
@@ -1209,7 +1222,7 @@ function Tools.use(ctx)
 					hooks.event("cut")
 				end
 			elseif FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag] then -- (not ears: a buzz cut goes round them all the time)
-				mistake(view, chair, "nick", "Ouch! Clippers belong on hair!")
+				eyePoke(view, chair, dt, "Ouch! Clippers belong on hair!", "nick")
 			end
 		end
 		clip.load += (math.min(load / 10, 1) - clip.load) * math.min(1, dt * 10)
@@ -1495,7 +1508,7 @@ function Tools.use(ctx)
 					else
 						bh.i = nil
 						bh.linger = if speed < 1 then bh.linger + dt else math.max(0, bh.linger - dt * 2)
-						if bh.linger > 1.4 then
+						if bh.linger > 2.5 then
 							bh.linger = 0
 							view:markAt(hit.pos, 1.1, 0.45)
 							mistake(view, chair, "pinch", "Suction hickey! Keep the wand moving.")
@@ -1643,14 +1656,16 @@ function Tools.use(ctx)
 				if ctx.using then
 					local tooth = view:toothAt(ctx.tip, 0.28)
 					if tooth then
-						-- scrub: progress comes from back-and-forth reversals, not from holding still
-						if speed > 0.6 then
+												if speed > 0.6 then
+							-- every tooth under the bristles gets cleaner while the brush moves; a scrub (reversal) counts extra
 							local dir = tip.vel.Unit
-							if brush.dir and dir:Dot(brush.dir) < -0.3 then
-								brush.acc[tooth] = (brush.acc[tooth] or 0) + 0.07
-								if every("brushfoam", 0.15) then
-									emit("foam", ctx.tip, 3)
-								end
+							local scrub = brush.dir ~= nil and dir:Dot(brush.dir) < -0.3
+							for _, n in view:teethNear(ctx.tip, 0.24) do
+								brush.acc[n] = (brush.acc[n] or 0) + dt * (0.12 + math.min(speed, 6) * 0.05) + (if scrub then 0.05 else 0)
+							end
+							if scrub and every("brushfoam", 0.15) then
+								emit("foam", ctx.tip, 3)
+								hooks.event("brush")
 							end
 							brush.dir = dir
 						end
@@ -1731,6 +1746,7 @@ function Tools.use(ctx)
 				end
 				local cells = filterZone(state, kind, if #inside > 0 and mk.still < 1 then inside else under, color)
 				if cellsOp(view, chair, "makeup:" .. kind .. ":" .. color, { t = "makeup", kind = kind, color = color }, cells) then
+					hooks.event("makeup")
 					local out = 0
 					for _, c in cells do
 						if not mk.zoneSets[kind][c] then
@@ -1833,6 +1849,7 @@ function Tools.use(ctx)
 				cup.said = true
 				if cup.drunk >= 0.55 and state and not state.watered then
 					hooks.send(chair, { t = "water" })
+					hooks.event("water")
 					hooks.toast("Ahh, refreshing!")
 					haptic("thud")
 				elseif cup.drunk < 0.55 then
@@ -2082,7 +2099,7 @@ function Tools.use(ctx)
 						hooks.toast("Slower... big, gentle circles.")
 					end
 				else
-					hooks.send(chair, { t = "massage", amt = math.min(massage.acc / (2 * math.pi) * 0.06, 0.05) }) -- server caps at 0.05
+					hooks.send(chair, { t = "massage", amt = math.min(massage.acc / (2 * math.pi) * 0.14, 0.05) }) -- server caps at 0.05
 					haptic("soft")
 					if every("hum", 2.5) then
 						Sfx.play("hum", view:headPosition(), 0.6, 1.1 - (view.melt or 0) * 0.3) -- the hum sinks as they melt

@@ -311,6 +311,9 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		wasDone = {}
 		for _, r in rows do
 			r.frame.Visible = false
+			r.tick.Visible = false -- last customer's tick stayed on the new order
+			r.strike.Size = UDim2.fromOffset(0, 2)
+			r.label.TextColor3 = C.ink
 		end
 		local steps = {}
 		for _, s in o.services do

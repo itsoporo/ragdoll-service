@@ -17,6 +17,7 @@ local Shift = {}
 local WALK_TIME = 4 -- walk-in before patience starts
 local REVEAL_TIME = 6 -- mirror reveal before the customer leaves
 local MIN_SERVICE_SECS = 2.5 -- first work op to Finish, per ordered service; faster is a scripted client (no accuracy pay)
+local TUTORIAL_DONE = 75 -- % of the tutorial cut that must match before DONE works
 local NEXT_DELAY = 3 -- empty chair before the next customer
 local TICK = 0.25
 local AUTOSAVE = 90
@@ -273,6 +274,13 @@ local function spawnCustomer(i: number)
 		first = first or (profiles[p].served or 0) == 0
 	end
 	local order = Orders.generate(rng, union(), first)
+	for p in if first then {} else present do
+		if profiles[p].fresh then -- just bought something: this customer wants exactly that
+			Orders.withFresh(order, rng, union(), profiles[p].fresh)
+			profiles[p].fresh = nil
+			break
+		end
+	end
 	Reactions.decorate(order)
 	local seed = if order.tutorial then 328 else rng:NextInteger(1, 2 ^ 30) -- 328: a plain, friendly Tilly every time
 	local c = {
@@ -282,7 +290,9 @@ local function spawnCustomer(i: number)
 	}
 	Meta.onSpawn(c, head) -- may turn this customer into a regular who remembers you
 	shift.spawned += 1
-	if order.canThirst and rng:NextNumber() < 0.3 then
+	if order.guide == "thirst" then
+		c.thirstAt = 6
+	elseif order.canThirst and rng:NextNumber() < 0.3 then
 		c.thirstAt = order.patience * rng:NextNumber(0.25, 0.55)
 	end
 	chairs[i] = c
@@ -314,7 +324,7 @@ local function tick(dt: number)
 				spawnCustomer(i)
 			end
 		elseif not c.done and t >= c.arriveAt then
-			if not (c.order.tutorial and not c.cutStarted) then -- tutorial patience waits for the first cut
+			if not c.order.tutorial then -- no clock while you learn
 				c.drained += dt * (if c.thirsty then 2.5 else 1)
 			end
 			if c.drained >= 1.5 * c.order.patience then
@@ -385,8 +395,6 @@ local function onOp(player: Player, chair, op)
 	end
 	if clean.t == "paint" and clean.layer == "mask" then
 		c.maskAt = now()
-	elseif clean.t == "cut" then
-		c.cutStarted = true
 	end
 	if not NOT_WORK[clean.t] then
 		c.helpers[player] = true
@@ -431,11 +439,15 @@ local function finish(player: Player, chair)
 	if now() < c.arriveAt then
 		return nil, "They just walked in!"
 	end
-	c.done = true
 	local result = Orders.score(c.state, c.order, c.drained)
-	if now() - (c.workAt or now()) < MIN_SERVICE_SECS * #c.order.services then
-		-- inhumanly fast (ops replayed by a script): served, but no accuracy pay, tip or stars to farm
-		result.cash, result.tip, result.stars, result.rushed = 0, 0, 1, true
+	if c.order.tutorial and result.accuracy < TUTORIAL_DONE then -- the first customer always leaves with a real haircut
+		return nil, string.format("Not done yet: %d%%. Buzz the red patches!", result.accuracy)
+	end
+	c.done = true
+	if not c.order.tutorial and now() - (c.workAt or now()) < MIN_SERVICE_SECS * #c.order.services then
+		-- untouched, or inhumanly fast (ops replayed by a script): served, but no pay, tip or stars to farm
+		result.cash, result.tip, result.stars = 0, 0, 1
+		result.unpaid = if c.workAt then "Too rushed: no pay" else "Nothing done: no pay"
 	end
 	result.name = c.order.name
 	result.line = if c.order.tutorial and result.stars >= 4
@@ -522,6 +534,7 @@ local function buy(player: Player, id)
 	end
 	prof.cash -= u.price
 	prof.unlocked[id] = true
+	prof.fresh = id
 	dirty[player] = nil
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)

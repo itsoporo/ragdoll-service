@@ -31,7 +31,14 @@ function Cover.snapshot(model: Instance?): Model?
 	local owned = {}
 	local function rebuild(d: MeshPart, mesh: Content, tex: Content)
 		local np = AssetService:CreateMeshPartAsync(mesh)
-		np.Name, np.Size, np.CFrame, np.Color, np.Material = d.Name, d.Size, d.CFrame, d.Color, d.Material
+		np.Name, np.CFrame, np.Color, np.Material, np.DoubleSided = d.Name, d.CFrame, d.Color, d.Material, d.DoubleSided
+		if d:FindFirstChildWhichIsA("Bone") then
+			np.Size = d.Size
+		else
+			-- cut hair has new bounds: keep its real size and shift it to where it sits on the head (stretching it to the
+			-- old size showed bald "before" photos)
+			np.CFrame = d.CFrame * CFrame.new((mesh.Object :: any):GetCenter())
+		end
 		np.Transparency, np.Anchored, np.CanCollide, np.CastShadow = d.Transparency, true, false, false
 		np.TextureContent = tex
 		for _, ch in d:GetChildren() do
@@ -53,6 +60,7 @@ function Cover.snapshot(model: Instance?): Model?
 				rebuild(d, Content.fromObject(em), tex)
 			end)
 			if not copied then
+				warn("[Cover] no budget to copy", d.Name, "- sharing the live mesh")
 				-- out of editable budget (seen in play: the cover lost its hair): share the live mesh instead.
 				-- shortcut: a shared mesh keeps changing, so a "before" polaroid taken this way shows later work; fine as a fallback.
 				pcall(rebuild, d, d.MeshContent, d.TextureContent)
@@ -134,6 +142,9 @@ function Cover.new(H)
 			c:Disconnect()
 		end
 		conns = {}
+		if H.onClose then
+			H.onClose()
+		end
 		local r = root
 		if r then
 			Ui.tw(r, 0.3, { Position = r.Position - UDim2.fromScale(0, 1.2) }, Ui.QUAD, Ui.IN)
@@ -250,7 +261,9 @@ function Cover.new(H)
 		-- footer
 		T({
 			AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 200 * K, 1, -20 * K), Size = UDim2.fromOffset(300 * K, 26 * K), Rotation = -3,
-			Text = if scandal then string.format("%d SLAPS. WE ASKED WHY.", data.slaps or 0) else string.format("STYLIST TELLS ALL: %d SLAPS", data.slaps or 0),
+			Text = if (data.slaps or 0) > 0
+				then string.format(if scandal then "%d SLAP%s. WE ASKED WHY." else "STYLIST TELLS ALL: %d SLAP%s", data.slaps, if data.slaps == 1 then "" else "S")
+				elseif scandal then "STYLIST: \u{201C}IT'S A LOOK.\u{201D}" else "NOBODY WAS SLAPPED. ALLEGEDLY.",
 			FontFace = F.print, TextSize = 20, TextColor3 = C.paper, ZIndex = 62,
 		}, { Ui.outline(2) })
 
@@ -281,6 +294,9 @@ function Cover.new(H)
 		else
 			rline(string.format("%s's cut ... %s", first:sub(1, 1) .. first:sub(2):lower(), Ui.money(paid)), F.till, 19, nil, 2)
 			rline(string.format("tip ......... %s", Ui.money(result.tip or 0)), F.till, 19, nil, 3)
+		end
+		if result.unpaid then
+			rline(string.upper(result.unpaid), F.print, if pocket then 15 else 19, C.stamp, 55)
 		end
 		local balance = rline("= " .. Ui.money(data.cash or 0), F.till, if pocket then 30 else 34, C.tealLo, 60)
 

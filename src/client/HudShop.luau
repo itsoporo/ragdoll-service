@@ -564,7 +564,7 @@ function Shop.new(H)
 		local closeKey = Ui.key({ Parent = root, Size = UDim2.fromOffset(cs, cs), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, if pocket then -10 else 0, 0, if pocket then -36 else -4), ZIndex = 60, onClick = close })
 		Ui.glyph(closeKey.face, "cross", math.floor(cs * 0.4), C.ink, nil, 66)
 		if not pocket then
-			Ui.keycap(root, "ESC", UDim2.new(1, 44, 0, -20), 54, nil, 60)
+			Ui.keycap(root, "X", UDim2.new(1, 44, 0, -20), 34, nil, 60) -- ESC belongs to the Roblox menu
 		end
 		local kw, kh = if pocket then 56 else 64, if pocket then 52 else 58
 		local prev = Ui.key({ Parent = root, Size = UDim2.fromOffset(kw, kh), Position = if pocket then UDim2.new(0, 10, 1, -10) else UDim2.new(0, -40, 1, -20), AnchorPoint = Vector2.new(if pocket then 0 else 0.5, 1), ZIndex = 60, onClick = function()
@@ -596,7 +596,7 @@ function Shop.new(H)
 		end
 		table.insert(conns, UserInputService.InputBegan:Connect(function(input)
 			local kc = input.KeyCode
-			if kc == Enum.KeyCode.Escape or kc == Enum.KeyCode.ButtonB then
+			if kc == Enum.KeyCode.X or kc == Enum.KeyCode.ButtonB then
 				close()
 			elseif kc == Enum.KeyCode.PageDown or kc == Enum.KeyCode.DPadRight then
 				turnTo(pageIndex + (if pocket then 1 else 2))

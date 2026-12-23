@@ -241,6 +241,41 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 	}
 end
 
+-- The visit after a purchase: a short order built around what was just bought (order.guide starts the HUD's how-to).
+function Orders.withFresh(order, rng: Random, unlocked, unlockId: string)
+	local u = Config.UNLOCK_BY_ID[unlockId]
+	local kind = u and u.services[1]
+	if not kind then
+		return
+	end
+	local style = if Orders.STYLES[kind] then kind else nil
+	for _, s in order.services do
+		style = style or (if s.kind == "haircut" then s.style else nil)
+	end
+	local services, parts, price, patience = {}, { pick(rng, OPEN[order.personality]) }, 0, PATIENCE_BASE
+	if style then
+		table.insert(services, { kind = "haircut", style = style, label = Orders.STYLES[style] })
+		table.insert(parts, pick(rng, CUT_LINES[style]))
+		price += PRICE.haircut + STYLE_EXTRA[style]
+		patience += PATIENCE.haircut
+	end
+	if kind == "makeup" then
+		local ci = pick(rng, MAKEUP_COLORS.lips)
+		table.insert(services, { kind = "makeup", style = "lips", color = ci, label = MAKEUP_LABEL.lips .. ": " .. Orders.MAKEUP[ci].name })
+		table.insert(parts, Orders.MAKEUP[ci].name .. " lipstick, please!")
+	elseif PRICE[kind] then
+		table.insert(services, { kind = kind, label = Orders.KIND_LABEL[kind] })
+		table.insert(parts, pick(rng, EXTRA_LINES[kind]))
+	end
+	if PRICE[kind] then
+		price += PRICE[kind]
+		patience += (PATIENCE[kind] or 22) * 2 -- learning time
+	end
+	order.services, order.line = services, table.concat(parts, " ")
+	order.price = math.floor(price * Config.SHOP_TIERS[Config.tierFor(unlocked)].pay + 0.5)
+	order.patience, order.guide = patience, kind
+end
+
 local function smooth(e0: number, e1: number, x: number): number
 	local t = math.clamp((x - e0) / (e1 - e0), 0, 1)
 	return t * t * (3 - 2 * t)
@@ -581,6 +616,19 @@ function Orders.selfTest()
 	tState.penalty = 40
 	assert(Orders.score(tState, tut, 9999).stars == 5, "the tutorial charges neither time nor nicks")
 	tState.penalty = 0
+
+	-- A fresh purchase is on the next order, whatever was rolled.
+	for _, u in Config.UNLOCKS do
+		if u.price > 0 then
+			local f = Orders.generate(rng, all)
+			Orders.withFresh(f, rng, all, u.id)
+			local has = u.services[1] == "thirst"
+			for _, s in f.services do
+				has = has or s.kind == u.services[1] or s.style == u.services[1]
+			end
+			assert(has and f.guide == u.services[1] and f.patience > 0, "fresh order for " .. u.id)
+		end
+	end
 
 	-- Mask: a set one-piece peel beats a torn one; gems need clean teeth and are capped.
 	local maskOrder = { { kind = "mask", label = "Face Mask" } }

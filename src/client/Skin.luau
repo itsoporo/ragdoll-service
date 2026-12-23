@@ -194,6 +194,14 @@ function Skin:_bake(decoded, look, rng)
 			end
 		end
 	end
+	for tag, px in decoded.solid or {} do -- Variety: flat eye colours
+		local c = Skin.tagColor(tag, look)
+		for y = px.Y - 3, px.Y + 3 do
+			for x = px.X - 3, px.X + 3 do
+				buffer.writeu32(base, (y * SIZE + x) * 4, bit32.bor(floor(c.R * 255), bit32.lshift(floor(c.G * 255), 8), bit32.lshift(floor(c.B * 255), 16), 0xFF000000))
+			end
+		end
+	end
 	self.blushBox, self.lidBox = blushBox, lidBox
 	for tag, a in tagArea do -- texel area per cell -> brush radius that just covers the gaps between cells
 		tagArea[tag] = math.sqrt(a / tagCells[tag]) * 1.15

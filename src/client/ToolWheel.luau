@@ -117,8 +117,12 @@ function ToolWheel.toggle()
 	end
 end
 
-function ToolWheel.isOpen()
-	return wheel.Visible
+ToolWheel.close = close
+
+-- Results and title are up: no wheel, no touch buttons over them.
+function ToolWheel.setHidden(on: boolean)
+	gui.Enabled = not on
+	close()
 end
 
 function ToolWheel.setUnlocked(map)

@@ -1119,6 +1119,18 @@ function CustomerView:toothAt(worldPos: Vector3, radius: number): number?
 	return best
 end
 
+-- Every tooth under a brush head.
+function CustomerView:teethNear(worldPos: Vector3, radius: number): { number }
+	table.clear(self.pts)
+	local out = {}
+	for n, c in self.toothC do
+		if (c - self:_pt(worldPos, self.toothBone[n])).Magnitude <= radius then
+			table.insert(out, n)
+		end
+	end
+	return out
+end
+
 function CustomerView:mouthPosition(): Vector3
 	local c = self.mouthC
 	return (self:_world(self.iHead) * c):Lerp(self:_world(self.iJaw) * c, 0.5)

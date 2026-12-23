@@ -223,8 +223,10 @@ end
 
 function Hair:_shell(cell: number): Vector3
 	local p, nv, d = self.p[cell], self.nrm[cell], self:depth(cell)
-	if d == 0 then
-		return p - nv * 0.03 -- shaved, bald or hairline: tucked under the skin (stubble is painted by Skin)
+	if d == 0 and (self.state.hair[cell] or 0) >= 0.03 then
+		return p + nv * 0.004 -- hairline: starts right at the skin
+	elseif d == 0 then
+		return p - nv * 0.03 -- shaved or bald: tucked under the skin (stubble is painted by Skin)
 	end
 	return p + nv * d + self.comb[cell] * d * 0.25
 end

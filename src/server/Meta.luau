@@ -240,7 +240,7 @@ end
 
 -- Called by Shift after the customer record is built, before it is announced. May turn it into a regular.
 function Meta.onSpawn(c, head)
-	if not ctx or not head or c.order.tutorial or c.order.grudge or rng:NextNumber() > MC.REGULAR_CHANCE then
+	if not ctx or not head or c.order.tutorial or c.order.grudge or c.order.guide then
 		return
 	end
 	local hosts = {}
@@ -261,7 +261,11 @@ function Meta.onSpawn(c, head)
 			busy[other.meta.reg] = true
 		end
 	end
-	local reg = MC.pickRegular(rng, meta, prof.served or 0, busy)
+	local reg, booked = MC.expected(meta, prof.served or 0, today())
+	if reg and busy[reg.id] then
+		reg, booked = nil, false
+	end
+	reg = reg or (if rng:NextNumber() <= MC.REGULAR_CHANCE then MC.pickRegular(rng, meta, prof.served or 0, busy) else nil)
 	if not reg then
 		return
 	end
@@ -281,6 +285,11 @@ function Meta.onSpawn(c, head)
 	end
 	order.personality = reg.personality
 	order.regular = reg.id
+	if booked and meta.regs[reg.id] then
+		meta.regs[reg.id].appt = nil
+		order.booked = true
+		order.price = math.floor(order.price * 1.25) -- keeping an appointment pays
+	end
 	if kind == "slapped" then
 		order.grudge = { owner = host.UserId } -- same helmet as slapped walk-ins (Reactions); calm work takes it off
 	end
@@ -398,10 +407,10 @@ function Meta.onFinish(c, result)
 			local summary = { name = order.name, goals = {}, stamps = {}, rewards = {} }
 			local pstats, pstamps = table.clone(stats), table.clone(stamps)
 			if reg then
-				local delta, first = MC.recordVisit(meta, reg, { stars = result.stars, slaps = slaps, style = cutStyle, hair = hair, kind = c.meta.kind })
+				local delta, first = MC.recordVisit(meta, reg, { stars = result.stars, slaps = slaps, style = cutStyle, hair = hair, kind = c.meta.kind, day = day })
 				local rec = meta.regs[reg.id]
 				pstats.hearts = math.max(delta, 0)
-				summary.regular = { id = reg.id, name = reg.name, hearts = rec.hearts, delta = delta, first = first, bonus = result.friendBonus }
+				summary.regular = { id = reg.id, name = reg.name, hearts = rec.hearts, delta = delta, first = first, bonus = result.friendBonus, booked = rec.appt ~= nil }
 				table.insert(pstamps, { "reg_" .. reg.id, if rec.hearts >= MC.BEST_FRIEND then 2 else 1 })
 			end
 			local newStamps = 0

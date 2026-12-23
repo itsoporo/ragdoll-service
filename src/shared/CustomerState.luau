@@ -4,7 +4,7 @@ local State = {}
 
 State.MAX_CELLS = 200
 -- Score points lost per reported mistake kind (unknown kinds cost DEFAULT_MISTAKE).
-State.MISTAKES = { nick = 3, drop = 3, wrongtool = 5, splash = 5, pinch = 8, eye = 4, ouch = 15, hot = 5 }
+State.MISTAKES = { nick = 3, drop = 3, wrongtool = 5, splash = 4, pinch = 5, eye = 4, ouch = 15, hot = 5 }
 State.MASK_SET = 8 -- seconds after the last brush stroke until a mask is set (peeling earlier tears it)
 State.MAX_GEMS = 12
 State.DEFAULT_MISTAKE = 5

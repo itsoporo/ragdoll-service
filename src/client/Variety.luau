@@ -162,6 +162,24 @@ function Variety.morph(decoded, seed: number, look)
 	local out = table.clone(decoded)
 	out.positions, out.normals, out.bones = np, nn, bones
 	out.looks, out.base = t, decoded
+	-- eyes are a few texels wide in the atlas and rendered as blocks: point each flat-coloured eye part at its own solid
+	-- patch instead (Skin fills it), so the mesh edge draws a crisp iris and pupil
+	local lo = Vector2.one
+	for v, tag in T do
+		if tag == "eye" or tag == "eyewhite" or tag == "pupil" then
+			lo = lo:Min(decoded.uvs[v])
+		end
+	end
+	out.uvs, out.solid = table.clone(decoded.uvs), {}
+	for i, tag in { "eye", "eyewhite", "pupil" } do
+		local px = Vector2.new(math.floor(lo.X * 512) + i * 8 - 3, math.floor(lo.Y * 512) + 5)
+		out.solid[tag] = px
+		for v, vt in T do
+			if vt == tag then
+				out.uvs[v] = (px + Vector2.one * 0.5) / 512
+			end
+		end
+	end
 	return out
 end
 

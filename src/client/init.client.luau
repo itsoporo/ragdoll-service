@@ -183,7 +183,7 @@ local guard = 3
 local colorIndex = 1
 local lastUse = false
 local lastPressAt = -10
-local lastFinishAt = 0
+local lastFinishAt, lastWarnAt = 0, -10
 local profile = { cash = 0, unlocked = { starter = true }, stars = 0, served = 0 }
 
 local function makeupDefault()
@@ -375,6 +375,13 @@ local function finish()
 		return
 	end
 	Tools.flush()
+	-- an untouched customer pays nothing: say so before the bell counts
+	local view = views[chair]
+	if view and not infos[chair].order.tutorial and os.clock() - lastWarnAt > 5 and Orders.score(view.state, infos[chair].order, 0).accuracy < 15 then
+		lastWarnAt = os.clock()
+		HUD.toast("Hardly anything is done: finish now and you earn $0. Ring again to finish anyway.")
+		return
+	end
 	task.spawn(function()
 		local ok, result, message = pcall(net.Request.InvokeServer, net.Request, "finish", chair)
 		if not ok then
@@ -402,6 +409,14 @@ HUD.on("buy", function(id)
 end)
 HUD.on("settings", function(s)
 	Sfx.setMaster(s.volume)
+	Input.twoThumb = s.twoThumb
+end)
+local metaUI = nil
+HUD.on("modal", function(on)
+	ToolWheel.setHidden(on)
+	if metaUI then
+		metaUI.setHidden(on)
+	end
 end)
 -- end-of-shift card's NEXT SHIFT, and the catalogue's franchise licence
 for _, kind in { "nextShift", "franchise" } do
@@ -457,6 +472,9 @@ end
 local function onResult(chair, result)
 	local view = views[chair]
 	local order = infos[chair] and infos[chair].order
+	if chair == currentChair() then
+		ToolWheel.close()
+	end
 	if chair == currentChair() and view then
 		for _, hand in { hands.left, hands.right } do
 			if hand.held then
@@ -464,6 +482,9 @@ local function onResult(chair, result)
 			end
 		end
 		Tools.silence()
+		view:setHairGuide(false)
+		view:setMakeupGuide(nil)
+		view:apply({ t = "spin", angle = 0 }) -- face the camera for the reveal and the cover photo
 		view:express(if (result.stars or 1) >= 3 then "happy" else "annoyed", 3)
 		Sfx.play("whoosh", view:headPosition(), 0.8, 0.7)
 		CameraRig.reveal(view:headPosition(), 3.2, function()
@@ -655,7 +676,7 @@ local function aimFrame(dt)
 	if working then
 		workingUntil = os.clock() + 0.6
 	end
-	Hands.fadeGhost(active, if working and hit.tag ~= "scalp" then 0.85 else 0, dt)
+	Hands.fadeGhost(active, if not working then 0 elseif hit.tag == "scalp" then 0.5 else 0.85, dt)
 	-- what the cursor points at is what gets worked: the wobble only scatters a stroke by a few hundredths of a stud
 	local workTip = tip
 	if working then
@@ -813,7 +834,9 @@ HUD.bindChairs(infos, moods) -- ticket rail reads every chair
 Input.bindButtons(HUD.touchButtons())
 Tools.buildStations()
 Tools.setUnlocked(profile.unlocked)
-require(script:WaitForChild("MetaUI")).init({ hands = hands }) -- Salon Life book, visit notes, cosmetics
+metaUI = require(script:WaitForChild("MetaUI"))
+metaUI.init({ hands = hands }) -- Salon Life book, visit notes, cosmetics
+metaUI.setHidden(true) -- the title is up
 
 RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	dt = math.min(dt, 0.1)

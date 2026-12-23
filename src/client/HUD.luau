@@ -22,7 +22,7 @@ local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 
 local C, F = Ui.C, Ui.F
 local HUD = {}
-HUD.settings = { steady = false, volume = 0.8 }
+HUD.settings = { steady = false, volume = 0.8, twoThumb = false }
 
 local callbacks = {} -- buy(id), settings(s), finish(), chair(i), nextShift(), franchise()
 function HUD.on(name, fn)
@@ -169,7 +169,7 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Tutorial (first customer): sticky note, marker ring + arrow, dimmed paper.
-local TUTORIAL = {
+local FIRST = {
 	{ key = "turn", title = "Look around!", text = "Press A / D to turn. Your tools are on the benches.", touch = "Tap < > to turn. Your tools are on the benches!", keys = { "A", "D" }, glove = "<  >" },
 	{ key = "grab:clippers", title = "Grab the clippers!", text = "Point at them and hold the left mouse button.", touch = "Aim at the clippers and hold USE to grab.", mouse = true, glove = "USE" },
 	{ key = "turnback", title = "Back to the chair!", text = "Turn back to the customer (A / D).", touch = "Turn back to the customer.", keys = { "A", "D" }, glove = "<  >" },
@@ -178,6 +178,25 @@ local TUTORIAL = {
 	{ key = "check", title = "Match the goal!", text = "Match the GOAL picture on the slip. Red dots still need work.", touch = "Match the GOAL picture. Red dots need work." },
 	{ key = "finish", title = "Ring the bell!", text = "Happy with it? Press F (or ring DONE!) to reveal.", touch = "Happy? Tap DONE! to reveal.", keys = { "F" }, glove = "DONE!" },
 }
+-- First use of something you just bought (order.guide): same notes, no dimming. Hair styles need no lesson.
+local function pickStep(id: string, name: string)
+	return { key = "grab:" .. id, title = "New: " .. name .. "!", text = "Press R and pick the " .. name .. ".", touch = "Tap Tools and pick the " .. name .. ".", keys = { "R" } }
+end
+local bell = { key = "finish", title = "Ring the bell!", text = "All ticked off? Press F.", touch = "All ticked off? Tap DONE!", keys = { "F" }, glove = "DONE!" }
+local function useStep(key: string, title: string, text: string)
+	return { key = key, title = title, text = text, touch = text, mouse = true }
+end
+local GUIDES = {
+	wash = { pickStep("foam", "Foam"), useStep("wash", "Lather up!", "Hold and rub the whole face. Skip the eyes!"), pickStep("rinse", "Rinse Bottle"), useStep("rinse", "Rinse it off!", "Sweep the water over the foam."), bell },
+	pores = { pickStep("suction", "Pore Vacuum"), useStep("suck", "Thwop!", "Hold it still on a dark dot until it pops out."), bell },
+	pimples = { useStep("pop", "Pop it!", "Empty hands: hold on a pimple and ease off to stay in the green."), bell },
+	mask = { pickStep("maskbrush", "Mask Brush"), useStep("mask", "Paint the mask!", "Cover the whole face, then let it dry pale."), useStep("peel", "Peel!", "Drop the brush. Pinch an edge and pull slowly."), bell },
+	teeth = { pickStep("toothbrush", "Toothbrush"), useStep("brush", "Scrub!", "Rub back and forth across the teeth."), bell },
+	massage = { useStep("massage", "Head rub!", "Empty hands: slow circles on the hair."), bell },
+	makeup = { pickStep("lipstick", "Lipstick"), useStep("makeup", "Colour it in!", "Fill the striped area."), bell },
+	thirst = { pickStep("cup", "Water Cup"), useStep("water", "Glug glug!", "Hold at the mouth to tip it. Slowly!"), bell },
+}
+local TUTORIAL: any = FIRST
 local tutorial = { active = false, step = 1, shownAt = 0, pending = false, target = nil }
 
 local ring = Ui.frame({ Name = "Ring", Parent = overlay, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(240, 160), Rotation = -8, Visible = false }, { Ui.corner(UDim.new(0.5, 0)) })
@@ -260,7 +279,7 @@ local function noteFor(step)
 end
 
 local function applyDim()
-	local on = tutorial.active
+	local on = tutorial.active and TUTORIAL == FIRST
 	local step = TUTORIAL[tutorial.step]
 	if L.slip then
 		L.slip.dim(on and step ~= nil and step.key ~= "check")
@@ -274,7 +293,7 @@ local function applyDim()
 	if L.paused then
 		L.paused.Visible = on
 	end
-	if not on then
+	if not tutorial.active then
 		ring.Visible = false
 		hideArrow()
 	end
@@ -285,7 +304,7 @@ function HUD.event(name: string)
 		return
 	end
 	local step = TUTORIAL[tutorial.step]
-	if step and (step.key == name or (step.key == "check" and os.clock() - tutorial.shownAt > 6)) then
+	if step and step.key == name then
 		tutorial.step += 1
 		tutorial.shownAt = os.clock()
 		if not TUTORIAL[tutorial.step] then
@@ -296,10 +315,23 @@ function HUD.event(name: string)
 	end
 end
 
-local function startTutorial()
+local function startTutorial(steps: any?)
+	TUTORIAL = steps or FIRST
 	tutorial.active, tutorial.step, tutorial.shownAt, tutorial.pending = true, 1, os.clock(), false
 	noteFor(1)
 	applyDim()
+end
+
+-- The cut is good enough to ring (Shift TUTORIAL_DONE): skip whatever lessons are left and point at the bell.
+local function tutorialProgress(ctx)
+	if not (tutorial.active and TUTORIAL == FIRST and ctx.view and ctx.order and ctx.order.tutorial) or tutorial.step >= #FIRST then
+		return
+	end
+	if tutorial.step >= 4 and Orders.score(ctx.view.state, ctx.order, 0).accuracy >= 75 then
+		tutorial.step = #FIRST
+		noteFor(tutorial.step)
+		applyDim()
+	end
 end
 
 -- Viewport-pixel centre of a HUD object.
@@ -319,8 +351,8 @@ local function tutorialTarget(ctx): Vector2?
 		local v, on = cam:WorldToViewportPoint(p)
 		return if on then Vector2.new(v.X, v.Y) else nil
 	end
-	if s.key == "grab:clippers" then
-		return world(Config.toolCFrame(ctx.chair or 1, "clippers").Position)
+	if string.sub(s.key, 1, 5) == "grab:" then
+		return world(Config.toolCFrame(ctx.chair or 1, string.sub(s.key, 6)).Position)
 	elseif (s.key == "cut" or s.key == "spin" or s.key == "check") and ctx.view then
 		return world(ctx.view:headPosition() + Vector3.new(0, if s.key == "cut" then 1 else 0.4, 0)) -- cut: ring the hair, not the brow
 	elseif s.key == "finish" and L.bell and L.bell.Visible then
@@ -672,7 +704,7 @@ local function openRules()
 		return
 	end
 	L.rules = Title.rules({
-		gui = modal, pocket = pocket, settings = HUD.settings,
+		gui = modal, pocket = pocket, settings = HUD.settings, touch = isTouch,
 		changed = function()
 			if callbacks.settings then
 				callbacks.settings(HUD.settings)
@@ -683,6 +715,7 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Layout build
+local setModal: (boolean) -> ()
 local function topY()
 	-- keep the slip below the Roblox top bar
 	return math.max(if pocket then 14 else 96, (GuiService.TopbarInset.Max.Y + 8) / uiScale + (if pocket then 0 else 24))
@@ -735,7 +768,7 @@ local function build()
 	})
 
 	-- till receipt
-	local tw, th = if pocket then 140 else 284, if pocket then 54 else 140
+	local tw, th = if pocket then 140 else 284, if pocket then 74 else 188
 	local till, tface = Ui.card({ Name = "Till", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -8, 0, 8) else UDim2.new(1, -36, 0, 72), Size = UDim2.fromOffset(tw, th), shadow = if pocket then 4 else 6, ZIndex = 3 })
 	Ui.scallops(till, tw, if pocket then 14 else 22)
 	L.till = till
@@ -745,6 +778,17 @@ local function build()
 	end
 	L.cash = Ui.text({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 2) else UDim2.fromOffset(16, 34), Size = UDim2.new(1, -20, 0, if pocket then 30 else 56), Text = "$0", FontFace = F.till, TextSize = if pocket then 25 else 48, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
 	L.stars = Ui.text({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 32) else UDim2.fromOffset(18, 94), Size = UDim2.new(1, -20, 0, if pocket then 16 else 24), Text = "", FontFace = F.till, TextSize = if pocket then 13 else 19, TextXAlignment = Enum.TextXAlignment.Left, RichText = true, ZIndex = 4 })
+	-- what the money is for: the next thing in the catalogue, one click away
+	L.goal = Ui.text({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 48) else UDim2.fromOffset(18, 126), Size = UDim2.new(1, -20, 0, if pocket then 14 else 26), Text = "", TextSize = if pocket then 13 else 21, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
+	local goalTrack = Ui.frame({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 63) else UDim2.fromOffset(18, 156), Size = UDim2.new(1, if pocket then -20 else -36, 0, if pocket then 6 else 12), BackgroundColor3 = C.paper2, ZIndex = 4 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(if pocket then 1 else 2) })
+	L.goalFill = Ui.frame({ Parent = goalTrack, Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.teal, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)) })
+	L.goalTrack = goalTrack
+	local tillButton = Ui.new("TextButton", { Name = "NextPurchase", Parent = tface, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 21 })
+	tillButton.Activated:Connect(function()
+		if L.shop and not L.shop.open then
+			L.shop.show() -- opens on the next item's page
+		end
+	end)
 	L.tillDim = Ui.frame({ Parent = tface, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.dim, BackgroundTransparency = 1, ZIndex = 20 }, { Ui.corner(4) })
 
 	-- SHOP + settings keys
@@ -851,6 +895,14 @@ local function build()
 			return profile
 		end,
 		onNext = function() end,
+		onClose = function()
+			local s = L.pendingSummary
+			L.pendingSummary = nil
+			setModal(false)
+			if s then
+				HUD.showSummary(s)
+			end
+		end,
 	})
 end
 
@@ -869,6 +921,22 @@ local function refreshTill(animate: boolean)
 	L.stars.Text = if pocket
 		then string.format('<font color="#%s">★ %.1f</font> · %d', starHex, avg, served)
 		else string.format('<font color="#%s">★ %.1f</font>  %d served', starHex, avg, served)
+	local nextUp
+	for _, u in Config.UNLOCKS do
+		if not profile.unlocked[u.id] and u.price > 0 then
+			nextUp = u
+			break
+		end
+	end
+	L.goalTrack.Visible = nextUp ~= nil
+	if nextUp then
+		local ready = cash >= nextUp.price
+		L.goal.Text = if ready then "BUY: " .. nextUp.name .. "!" else string.format("%s %s / %s", nextUp.name, Ui.money(cash), Ui.money(nextUp.price))
+		L.goal.TextColor3 = if ready then C.tealLo else C.muted
+		L.goalFill.Size = UDim2.fromScale(math.clamp(cash / nextUp.price, 0, 1), 1)
+	else
+		L.goal.Text = "catalogue complete"
+	end
 	if animate and shownCash and cash > shownCash then
 		-- count up; the strip grows a little and settles (the client plays `register`)
 		local from = shownCash
@@ -901,6 +969,19 @@ local function slipInfoFor(info, chair)
 	return { order = info.order, seed = info.seed, chair = chair, served = (profile.served or 0) + 1 }
 end
 
+-- Results, time card and title own the screen: the paperwork, keys and gloves underneath are put away.
+local modalOn = false
+setModal = function(on: boolean)
+	modalOn = on
+	gui.Enabled = not on
+	touchGui.Enabled = isTouch and not on
+	overlay.Enabled = not on
+	Input.setEnabled(not on)
+	if callbacks.modal then
+		callbacks.modal(on)
+	end
+end
+
 local layoutKey = nil
 local function applyLayout()
 	local vp = workspace.CurrentCamera.ViewportSize
@@ -911,7 +992,7 @@ local function applyLayout()
 	-- the catalogue spread is 1568 wide (780 pocket): on a squarer window it ran off both edges (playtest r1)
 	modalScale.Scale = math.min(uiScale, vp.X / (if newPocket then 820 else 1720))
 	touchScale.Scale = math.clamp(vp.Y / 390, 1, 1.3)
-	touchGui.Enabled = isTouch
+	touchGui.Enabled = isTouch and not modalOn
 	-- combs / compact sit between SPIN and SWAP: on a narrow phone they ran over the spin buttons (playtest r1)
 	local room = vp.X / touchScale.Scale - 290 - 250
 	for _, f in { T.combs, T.compact.frame } do
@@ -959,7 +1040,7 @@ function HUD.init()
 		callbacks.settings(HUD.settings)
 	end
 	-- title / join screen until PUNCH IN (the salon ignores input meanwhile)
-	Input.setEnabled(false)
+	setModal(true)
 	L.title = Title.new({
 		gui = modal, pocket = pocket,
 		profile = function()
@@ -967,7 +1048,7 @@ function HUD.init()
 		end,
 		onPunch = function()
 			L.title = nil
-			Input.setEnabled(true)
+			setModal(false)
 			if tutorial.pending then
 				startTutorial()
 			end
@@ -1014,6 +1095,9 @@ function HUD.setCustomer(info, view, chair: number?)
 		end
 	end
 	local newVisit = info ~= nil and (cur.info == nil or cur.info.seed ~= info.seed)
+	if newVisit and info.order.guide and GUIDES[info.order.guide] then
+		startTutorial(GUIDES[info.order.guide])
+	end
 	HUD.order = info and info.order
 	cur.info, cur.view, cur.chair = info, view, chair
 	if newVisit and view and view.model then
@@ -1063,6 +1147,7 @@ function HUD.showResult(result, order)
 	if L.shop and L.shop.open then
 		L.shop.close()
 	end
+	setModal(true)
 	L.cover.show(data)
 end
 
@@ -1136,6 +1221,7 @@ function HUD.update(dt, ctx)
 		L.slip.tick(ctx, uiScale >= 0.85)
 	end
 	refreshRail()
+	tutorialProgress(ctx)
 	updateRing(ctx)
 end
 
@@ -1148,10 +1234,17 @@ function HUD.showSummary(summary)
 		L.summary.close()
 	end
 	if L.cover and L.cover.open then
-		L.cover.close() -- the time card landed on the last cover with two NEXT buttons showing (playtest r1)
+		summary.at = os.clock()
+		L.pendingSummary = summary -- one paper at a time: the time card waits for the cover to be read
+		return
 	end
+	summary.nextIn = math.max(4, (tonumber(summary.nextIn) or 20) - (os.clock() - (summary.at or os.clock())))
+	setModal(true)
 	L.summary = Title.summary({
 		gui = modal, pocket = pocket, data = summary,
+		onClose = function()
+			setModal(false)
+		end,
 		onNext = function()
 			if callbacks.nextShift then
 				callbacks.nextShift()
