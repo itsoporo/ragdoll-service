@@ -1142,6 +1142,131 @@ do
 		assert(cloud.u_7.cash == 130, "the late save is refused")
 	end)
 
+	-- server/Purchases on the real Save: every way a Robux purchase can be interrupted, against the same fake store.
+	local PACK = Config.CASH_PACKS[2]
+	local function shopServer(net)
+		local save, profiles, here, market = newServer(net), {}, {}, {}
+		local services = {
+			MarketplaceService = market,
+			Players = { GetPlayerByUserId = function(_, id) return here[id] end },
+			ReplicatedStorage = { Shared = { Config = Config } },
+		}
+		local fn = assert(loadstring(PURCHASES_SOURCE, "=server/Purchases"))
+		setfenv(fn, setmetatable({
+			game = { GetService = function(_, name) return services[name] end },
+			script = { Parent = { Save = save } },
+			require = function(m) return m end,
+			task = { wait = function(s) coroutine.yield(s) end },
+			warn = function() end,
+			Enum = { ProductPurchaseDecision = { PurchaseGranted = "granted", NotProcessedYet = "open" } },
+		}, { __index = _G }))
+		fn().start({ Shop = { FireClient = function() end } }, profiles)
+		local s = {}
+		function s.join()
+			local p, got = join(save)
+			here[7] = p
+			spawn(function() -- as Shift.onPlayer does
+				while not got.profile do
+					coroutine.yield(0.1)
+				end
+				profiles[p] = got.profile
+			end)
+			return p
+		end
+		function s.leave(p) -- as Shift.onLeave does
+			local prof = profiles[p]
+			p.Parent, profiles[p], here[7] = nil, nil, nil
+			spawn(save.save, p, prof, true)
+		end
+		function s.cash(p)
+			return profiles[p] and profiles[p].cash
+		end
+		function s.round(p) -- Shift's save every minute
+			spawn(save.save, p, profiles[p])
+		end
+		function s.receipt(id, product)
+			local r = {}
+			spawn(function()
+				r.answer = market.ProcessReceipt({ PlayerId = 7, ProductId = product or PACK.product, PurchaseId = id })
+			end)
+			return r
+		end
+		return s
+	end
+	check("server/Purchases: paid once, acknowledged only when the store has it", function()
+		cloud, down = {}, false
+		local A = shopServer()
+		local p = A.join()
+		local early, junk = A.receipt("one"), A.receipt("junk", 1) -- a receipt from the last visit is there before the profile
+		assert(junk.answer == "open", "an unknown product is never acknowledged")
+		assert(not early.answer, "waits for the profile")
+		run(2)
+		assert(early.answer == "granted" and cloud.u_7.cash == PACK.cash and cloud.u_7.receipts[1] == "one", "stored, then acknowledged")
+		local again, other = A.receipt("one"), A.receipt("two")
+		run(2)
+		assert(again.answer == "granted" and other.answer == "granted" and cloud.u_7.cash == 2 * PACK.cash, "the same receipt pays once, another one pays")
+		down = true
+		local r = A.receipt("three")
+		run(60)
+		assert(not r.answer and A.cash(p) == 3 * PACK.cash and cloud.u_7.cash == 2 * PACK.cash, "store down: in the till, not acknowledged")
+		down = false
+		run(20)
+		assert(r.answer == "granted" and cloud.u_7.cash == 3 * PACK.cash, "acknowledged once it is written")
+	end)
+	check("server/Purchases: leaving, crashing or changing server loses and doubles nothing", function()
+		for _, case in { "leaves in an outage", "leaves with saves queued", "crash before the write", "crash after the write" } do
+			cloud, down = {}, false
+			local net = {}
+			local A, B = shopServer(net), shopServer()
+			local p = A.join()
+			run(2)
+			local r
+			if case == "leaves with saves queued" then
+				A.round(p) -- a write is under way, the purchase queues behind it and the last save overtakes it
+				r = A.receipt("x")
+				A.leave(p)
+				run(2)
+				assert(r.answer ~= "granted" or cloud.u_7.cash == PACK.cash, case)
+			elseif case == "leaves in an outage" then
+				down = true
+				r = A.receipt("x")
+				run(20)
+				A.leave(p)
+				run(60)
+				assert(r.answer == "open", case .. ": not acknowledged")
+				down = false
+			elseif case == "crash before the write" then
+				net.down = true
+				r = A.receipt("x")
+				run(1)
+				assert(not r.answer and not cloud.u_7.cash, case) -- only the lock is stored so far
+			else
+				r = A.receipt("x")
+				run(1)
+				assert(cloud.u_7.cash == PACK.cash, case)
+				net.down = true -- Roblox never got the answer
+			end
+			local q = B.join()
+			local back = B.receipt("x")
+			run(600)
+			assert(back.answer == "granted" and B.cash(q) == PACK.cash and cloud.u_7.cash == PACK.cash, case .. ": exactly once, got " .. tostring(cloud.u_7.cash))
+		end
+	end)
+	check("server/Save: a save that the last save overtook does not report success", function()
+		cloud, down = {}, false
+		local A = newServer()
+		local p, got = join(A)
+		run(1)
+		local queued
+		spawn(A.save, p, got.profile)
+		spawn(function()
+			queued = A.save(p, got.profile)
+		end)
+		spawn(A.save, p, got.profile, true)
+		run(5)
+		assert(queued == false and cloud.u_7.lock == nil, "skipped is not saved")
+	end)
+
 	-- server/Shift + server/Meta: a whole room on fake remotes, the stub head and one shared set of leaderboards.
 	local boards, boardsDown, epoch = {}, false, 0
 	local function signal()
@@ -1236,6 +1361,7 @@ do
 			Save = { save = nop, close = nop, load = function(p) return p.profile, true end },
 			Reactions = { start = nop, decorate = nop, observe = nop, onReact = nop, onFinish = nop },
 			World = { setShop = nop },
+			Purchases = { start = nop },
 		}
 		local function load(name, source)
 			local fn = assert(loadstring(source, "=server/" .. name))

@@ -322,7 +322,7 @@ function render.boards()
 end
 
 function render.style(m)
-	line("Cash: $" .. state.cash .. "   (earned in the salon; no Robux items)", MUTED)
+	line("Cash: $" .. state.cash .. "   (the same cash as in your till)", MUTED)
 	for _, slot in MC.SLOTS do
 		heading(MC.SLOT_LABEL[slot])
 		for _, it in MC.ITEMS do

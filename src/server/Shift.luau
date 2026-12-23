@@ -16,6 +16,7 @@ local Reactions = require(script.Parent.Reactions)
 local Meta = require(script.Parent.Meta) -- regulars, book, goals, cosmetics, leaderboards
 local Cards = require(script.Parent.Cards) -- stylist cards and badges
 local World = require(script.Parent.World)
+local Purchases = require(script.Parent.Purchases)
 
 local Shift = {}
 
@@ -947,6 +948,7 @@ end
 
 function Shift.start()
 	remotes = Net.get()
+	Purchases.start(remotes, profiles) -- first: receipts come as soon as somebody joins
 	remotes.Request.OnServerInvoke = onRequest
 	remotes.Op.OnServerEvent:Connect(onOp)
 	remotes.Hands.OnServerEvent:Connect(onHands)
