@@ -388,7 +388,7 @@ end
 -- pushed out, with the outline tucked under the skin. An ordered lipstick job never comes with a moustache.
 local function beardMeshes(view, d, kind: string, look)
 	local B = d.base or d
-	local P, N, T, dom = d.positions, d.normals, d.tags, view.dom
+	local P, N, T = d.positions, d.normals, d.tags
 	local lips = false
 	for _, s in view.order.services or {} do
 		lips = lips or s.style == "lips"
@@ -432,37 +432,37 @@ local function beardMeshes(view, d, kind: string, look)
 			rim[a or ""], rim[b or ""] = true, true
 		end
 	end
-	local meshes = { head = newMesh(), jaw = newMesh() }
-	local seen = { head = {}, jaw = {} }
-	local hc = darker(look.hair, 0.88)
-	local function corner(which: string, v: number): number
-		local i = seen[which][v]
-		if not i then
-			local n, b = (N[v] or Vector3.zAxis).Unit, B.positions[v]
-			local th = 0.12
-			if kind == "chinstrap" then
-				th = 0.07
-			elseif b.Y < 2.35 then
-				th = 0.17
-			end
-			local lump = 1 + 0.4 * math.noise(b.X * 5, b.Y * 5, b.Z * 5)
-			local p = if rim[key[v]] then P[v] - n * 0.02 else P[v] + (n + V(0, -0.35, 0)) * th * lump
-			i = vert(meshes[which], p, n, darker(hc, 0.92 + 0.12 * lump))
-			seen[which][v] = i
-		end
-		return i
+	if #tris == 0 then
+		return out
 	end
+	-- one mesh on the face's own bones: split into a head and a jaw piece it opened a dark crack with the mouth
+	local pos, lumps = table.clone(P), {}
 	for _, t in tris do
-		local onJaw = view.iJaw ~= view.iHead and (dom[t[1]] == view.iJaw or dom[t[2]] == view.iJaw or dom[t[3]] == view.iJaw)
-		local which = if onJaw then "jaw" else "head"
-		table.insert(meshes[which].tris, { corner(which, t[1]), corner(which, t[2]), corner(which, t[3]) })
-	end
-	for _, pair in { { meshes.head, view.iHead }, { meshes.jaw, view.iJaw } } do
-		local piece = if #pair[1].tris > 0 then build(pair[1], "FacialHair") else nil
-		if piece then
-			piece.bone = pair[2]
-			table.insert(out, piece)
+		for _, v in t do
+			if not lumps[v] then
+				local n, b = (N[v] or Vector3.zAxis).Unit, B.positions[v]
+				local th = if kind == "chinstrap" then 0.07 elseif b.Y < 2.35 then 0.17 else 0.12
+				lumps[v] = 1 + 0.4 * math.noise(b.X * 5, b.Y * 5, b.Z * 5)
+				pos[v] = if rim[key[v]] then P[v] - n * 0.02 else P[v] + (n + V(0, -0.35, 0)) * th * lumps[v]
+			end
 		end
+	end
+	local shell = table.clone(d)
+	shell.positions = pos
+	local hc = darker(look.hair, 0.88)
+	local beard = MeshBuilder.build(shell, {
+		name = "Beard", tris = tris, static = true, -- the cover photo copies poses by part name: not "FacialHair" again
+		colorOverride = function(v)
+			return darker(hc, 0.92 + 0.12 * lumps[v])
+		end,
+	})
+	if beard then
+		local part = beard.part
+		part.CanQuery, part.CanTouch, part.CastShadow, part.DoubleSided = false, false, false, true
+		for name, bone in beard.bones do
+			table.insert(view.bones[view.boneIndex[name]].insts, bone) -- CustomerView poses it with the face
+		end
+		table.insert(out, { part = part, mesh = beard.mesh, offset = CFrame.new(beard.center) })
 	end
 	return out
 end
@@ -548,7 +548,7 @@ function Accessories:update(_dt: number)
 	for _, pc in self.pieces do
 		if not pc.off then
 			table.insert(parts, pc.part)
-			table.insert(cfs, view:_world(pc.bone) * pc.offset)
+			table.insert(cfs, (if pc.bone then view:_world(pc.bone) else view.cf) * pc.offset) -- no bone: a skinned beard
 		end
 	end
 	if #parts > 0 then
