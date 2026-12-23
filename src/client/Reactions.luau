@@ -272,7 +272,7 @@ end
 
 local function boop(s, mine: boolean)
 	local view = s.view
-	local nose = at(view, "Nose", P.noseTip)
+	local nose = at(view, "Nose", view.decoded.points.noseTip)
 	s.boops += 1
 	s.boopT, s.crossUntil = os.clock(), os.clock() + 0.6
 	local e = bone(view, "Nose")
@@ -324,11 +324,11 @@ end
 local function achoo(s)
 	local view = s.view
 	s.sneeze = nil
-	local nose = at(view, "Nose", P.noseTip)
+	local nose = at(view, "Nose", view.decoded.points.noseTip)
 	local fwd = view.cf.LookVector -- customer faces the stylist
 	kick(view, nose, (Vector3.new(0, -14, 0) + fwd * 10) * s.amp, 1.2)
 	view:express("knocked", 0.4, "surprised", 0.6)
-	view:_burst(P.noseTip, Vector3.new(0, -0.2, -1).Unit, view.boneIndex.Nose or view.iHead, 30, ColorSequence.new(C(255, 255, 255), C(225, 235, 255)))
+	view:_burst(view.decoded.points.noseTip, Vector3.new(0, -0.2, -1).Unit, view.boneIndex.Nose or view.iHead, 30, ColorSequence.new(C(255, 255, 255), C(225, 235, 255)))
 	view:vocal("sneeze", 1)
 	Sfx.play("whoosh", nose, 0.9, 0.6)
 	Tools.popText(nose + Vector3.new(0, 0.6, 0), "ACHOO!", C(140, 200, 255))
@@ -360,7 +360,7 @@ function Reactions.onServer(chair: number, ev)
 	elseif k == "sneeze" then
 		s.sneeze = { id = ev.id, t0 = now, lead = ev.lead or 1.6 }
 		view:vocal("gasp", 0.6, 1.2)
-		Tools.popText(at(view, "Nose", P.noseTip) + Vector3.new(0, 0.5, 0), "ah... ahh...", C(140, 200, 255))
+		Tools.popText(at(view, "Nose", view.decoded.points.noseTip) + Vector3.new(0, 0.5, 0), "ah... ahh...", C(140, 200, 255))
 		hint(s, "sneeze", "A sneeze is coming! Put a finger under their nose!")
 	elseif k == "achoo" then
 		local nose = achoo(s)
@@ -474,7 +474,7 @@ local function local_(s, dt: number, ctx)
 	-- Sneeze counter: any of your fingertips under the nose during the wind-up
 	local sn = s.sneeze
 	if sn and not sn.sent then
-		local spot = at(view, "Nose", P.underNose)
+		local spot = at(view, "Nose", view.decoded.points.underNose)
 		local r = R.SNEEZE.blockRadius * (1.3 - 0.3 * s.level)
 		for _, h in { active, parked } do
 			if (Hands.attachment(h, "IndexTip") - spot).Magnitude < r or (tipOf(h) - spot).Magnitude < r then
@@ -489,7 +489,7 @@ local function local_(s, dt: number, ctx)
 	-- Boop: a slow bare fingertip arriving on the nose tip
 	if bare(active) then
 		local tip = Hands.attachment(active, "IndexTip")
-		local d = (tip - at(view, "Nose", P.noseTip)).Magnitude
+		local d = (tip - at(view, "Nose", view.decoded.points.noseTip)).Magnitude
 		local speed = active.vel.Magnitude
 		if d < R.BOOP.radius and s.noseFar and speed < R.BOOP.maxSpeed and now - s.boopT > R.BOOP.cooldown then
 			boop(s, true)

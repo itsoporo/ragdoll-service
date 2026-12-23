@@ -20,8 +20,8 @@ BONES = {b["name"]: b for b in BODY["bones"]}
 HEAD_BONES = [b for b in CUST["bones"] if b["name"] not in ("Root", "Chest")]
 CUP_AT = [0.0, 2.36, -1.32]
 # sheet pose: face pose (rig.json poses.customer), game expression, chair, camera, caption, timing
-P = [("rest, no armrests", "neutral_idle", "idle", "stool", (28, 14), "Stool and wooden chair: palms on the thighs, fingers towards the knees, feet on the floor.", "base pose"),
-     ("rest, armrests", "neutral_idle", "idle", "salon", (28, 14), "Salon chair and up: forearms on the pads, fingers hooked over the front, feet on the bar.", "base pose"),
+P = [("rest, no armrests", "neutral_idle", "idle", "stool", (28, 14), "Stool: up on the toes, shoulders at the ears, hands braced on the thighs, never still. Wooden chair: the same, settled.", "base pose"),
+     ("rest, armrests", "neutral_idle", "idle", "salon", (28, 14), "Salon chair: forearms on the pads, feet on the plate. Barber: legs out on the rest. Throne: legs crossed, a hand in the air.", "base pose"),
      ("flinch", "surprised", "surprised", "wood", (20, 10), "Hands jump up beside the face, fingers splayed. Also for wincing.", "in 0.05 s, out 0.4 s"),
      ("slap recoil", "slapped_left", "slapL", "stool", (-28, 12), "Near arm flung out, far arm guards, feet leave the floor.", "at contact, springs, out 0.4 s"),
      ("annoyed", "annoyed", "annoyed", "barber", (14, 12), "Arms crossed, fingers folded over the other arm, right foot taps.", "in 0.35 s"),

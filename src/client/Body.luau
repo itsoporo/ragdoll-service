@@ -192,8 +192,8 @@ local function write(b, cf: CFrame, turn: number)
 end
 
 -- cf = the seat frame; chest = the head rig's Chest movement (bind-pose data point -> posed); expr = the face's expression;
--- cup = where the cup is while they drink (data space).
-function Body:update(dt: number, cf: CFrame, chest: CFrame, expr: string, cup: Vector3?)
+-- cup = where the cup is while they drink (data space); spin = how far the chair is turned.
+function Body:update(dt: number, cf: CFrame, chest: CFrame, expr: string, cup: Vector3?, spin: number?)
 	if self.cf ~= cf then
 		self.cf = cf
 		self.part:PivotTo(cf)
@@ -202,10 +202,12 @@ function Body:update(dt: number, cf: CFrame, chest: CFrame, expr: string, cup: V
 		end
 	end
 	local bones, cape = self.bones, self.capeBones
-	local out = self.rig:step(dt, chest, expr, cup)
+	local out = self.rig:step(dt, chest, expr, cup, spin)
 	out.Chest = self.chestInv * chest * self.chest
 	for name, t in out do
-		write(bones[name], t, if string.find(name, "%d") then 0.012 else 0.0017) -- 20 finger bones: coarser
+		if bones[name] then -- the Drape bones are the cape's alone
+			write(bones[name], t, if string.find(name, "%d") then 0.012 else 0.0017) -- 20 finger bones: coarser
+		end
 		if cape and cape[name] then
 			write(cape[name], t, 0.0017)
 		end

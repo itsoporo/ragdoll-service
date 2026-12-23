@@ -94,6 +94,8 @@ local function part(em, at)
 	print(faces(em.face.v))
 end
 
+local NOSES = requireShim(find("shared/Faces")).NOSES
+local allNoses = table.clone(NOSES)
 local head = loaded["shared/MeshData"] or requireShim(find("shared/MeshData"))
 head = head.decode(requireShim(find("shared/meshes/HeadData")))
 local State = requireShim(find("shared/CustomerState"))
@@ -106,6 +108,14 @@ for _, who in PEOPLE do
 	if who.bald then -- the bare face
 		for i in state.hair do
 			state.hair[i] = 0
+		end
+	end
+	if who.nose then -- the only one to pick from
+		table.clear(NOSES)
+		for _, no in allNoses do
+			if no.name == who.nose then
+				NOSES[1] = no
+			end
 		end
 	end
 	local d = Variety.morph(head, who.seed, look, who.name)
@@ -129,7 +139,7 @@ for _, who in PEOPLE do
 			d.positions[v], d.normals[v] = q, n.Unit
 		end
 	end
-	print("head", who.name, d.looks.woman, string.format("%.2f", d.looks.age))
+	print("head", who.name, d.looks.woman, string.format("%.2f", d.looks.age), d.looks.nose.name, who.yaw or 0)
 	print(vec(d.positions))
 	print(vec(d.normals))
 	print(vec(d.uvs))
