@@ -198,13 +198,24 @@ local function illustrate(parent: Instance, id: string, z: number)
 	end
 	return box
 end
+Shop.illustrate = illustrate
+
+-- The same picture, small, for one line of a review (Orders.score step: kind and haircut style).
+local ART_OF = { moisturize = "mask", thirst = "cooler" }
+function Shop.icon(parent: Instance, step, px: number, pos: UDim2, z: number)
+	local id = if step.kind == "haircut" then (if CUT_HAIR[step.style] then step.style else "starter") else ART_OF[step.kind] or step.kind
+	local f = Ui.frame({ Parent = parent, Position = pos, Size = UDim2.fromOffset(112, 112), ZIndex = z })
+	Ui.scaleOf(f).Scale = px / 112
+	illustrate(f, id, 1)
+	return f
+end
 
 local function addsLine(u)
 	if u.franchise then
 		return string.format("+ %d%% PAY FOREVER, unlocks reset", math.round(Config.FRANCHISE.bonus * 100))
 	end
 	if u.decor then
-		return "+ $" .. u.decor.tip .. " TIP on every 2+ star visit"
+		return "+ $" .. u.decor.tip .. " TIP on every 4+ star visit"
 	end
 	if u.gear then
 		return Config.gearLine(u.gear)
@@ -218,6 +229,9 @@ local function addsLine(u)
 		table.insert(what, string.upper(u.name) .. " orders")
 	end
 	return "+ " .. table.concat(what, ", ")
+end
+function Shop.adds(item): string -- the same line for a Config entry (unlock, gear or decoration)
+	return addsLine(if item.kind then { gear = item } elseif item.tip then { decor = item } else item)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -263,7 +277,7 @@ function Shop.new(H)
 		return (p.unlocked and p.unlocked[it.u.id]) == true or it.u.price == 0
 	end
 
-	-- owned | next (the one unlock you can order now) | open (decor your tier allows) | later
+	-- owned | next (the one unlock the supply truck brings next, sold at closing time) | open (order it now) | later
 	local function itemState(it)
 		local p = H.profile()
 		local kind
@@ -304,7 +318,9 @@ function Shop.new(H)
 			return "after No. " .. it.no - 1
 		end
 		local prev = Config.missingBefore(it.u, H.profile().unlocked or {})
-		return if prev then "after No. " .. (NO_OF[prev.id] or 0) else ""
+		return if prev then "after No. " .. (NO_OF[prev.id] or 0)
+			elseif Config.inStock(it.u, H.profile().day) then "sold at closing time"
+			else "sold from day " .. it.u.day
 	end
 
 	local function stampMark(parent, pos, size, z, animate)
@@ -363,7 +379,7 @@ function Shop.new(H)
 		Ui.frame({ Parent = r, Position = UDim2.new(0, 0, 1, -4), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.75, ZIndex = z })
 		if kind == "owned" then
 			stampMark(r, UDim2.new(1, -90, 0, 62), 22, z + 4, lastOwned[it.u.id] == false)
-		elseif kind == "next" or kind == "open" then
+		elseif kind == "open" then
 			priceBurst(r, it, kind, 96, UDim2.new(1, -90, 0, 50), z + 2)
 			local _, short = orderKey(r, it, cash, UDim2.fromOffset(138, 56), UDim2.new(1, -20, 1, -16), Vector2.new(1, 1), z + 4)
 			if short > 0 then
@@ -453,7 +469,7 @@ function Shop.new(H)
 			stampMark(parent, UDim2.fromOffset(640, 120), 24, z + 4, lastOwned[it.u.id] == false)
 		else
 			priceBurst(parent, it, kind, 96, UDim2.fromOffset(640, 66), z + 1)
-			if kind == "next" or kind == "open" then
+			if kind == "open" then
 				local _, short = orderKey(parent, it, cash, UDim2.fromOffset(170, 60), UDim2.fromOffset(640, 150), Vector2.new(0.5, 0), z + 3)
 				Ui.text({
 					Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 214), Size = UDim2.fromOffset(200, 22),

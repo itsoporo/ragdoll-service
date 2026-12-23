@@ -1,0 +1,302 @@
+-- HudDay: the campaign on paper. The strip (day, one pip per customer, the day's goal), the calendar page that drops in when a
+-- day opens, and the closing card: page 1 is what the day was worth, page 2 the supply truck.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local Shop = require(script.Parent:WaitForChild("HudShop"))
+
+local C, F = Ui.C, Ui.F
+local MID, ROUND = Vector2.new(0.5, 0.5), UDim.new(0.5, 0)
+local Day = {}
+
+-- A tear-off calendar page: coral binding, the day's number.
+local function calendar(parent: Instance, px: number, day: number, pos: UDim2, anchor: Vector2, z: number)
+	local r = math.max(3, px // 12)
+	local page = Ui.frame({ Name = "Calendar", Parent = parent, AnchorPoint = anchor, Position = pos, Size = UDim2.fromOffset(px, px), BackgroundColor3 = C.white, ZIndex = z }, { Ui.corner(r), Ui.stroke(if px > 60 then 4 else 2) })
+	local band = Ui.frame({ Parent = page, Size = UDim2.fromScale(1, 0.3), BackgroundColor3 = C.cuff, ZIndex = 1 }, { Ui.corner(r) })
+	if px >= 60 then -- smaller, the word would not be readable: the binding alone says calendar
+		Ui.text({ Parent = band, Size = UDim2.fromScale(1, 1), Text = "DAY", FontFace = F.print, TextSize = math.floor(px * 0.2), ZIndex = 2 })
+	end
+	Ui.text({ Parent = page, Position = UDim2.fromScale(0, 0.3), Size = UDim2.fromScale(1, 0.7), Text = tostring(day), FontFace = F.print, TextSize = math.min(100, math.floor(px * (if day < 100 then 0.56 else 0.38))), ZIndex = 2 })
+	return page
+end
+
+-- How a customer left: a smile (4+ stars), a shrug, a frown (1 star, or 0 = walked out).
+local function mug(parent: Instance, stars: number, px: number, order: number)
+	local f = Ui.frame({ Parent = parent, LayoutOrder = order, Size = UDim2.fromOffset(px, px), BackgroundColor3 = Ui.band(stars * 20), ZIndex = 2 }, { Ui.corner(ROUND), Ui.stroke(math.max(2, px // 18)) })
+	local function bar(x, y, w, h, rot)
+		Ui.frame({ Parent = f, AnchorPoint = MID, Position = UDim2.fromScale(x, y), Size = UDim2.fromScale(w, h), Rotation = rot, BackgroundColor3 = C.ink, ZIndex = 3 }, { Ui.corner(ROUND) })
+	end
+	bar(0.34, 0.4, 0.12, 0.16, 0)
+	bar(0.66, 0.4, 0.12, 0.16, 0)
+	local bend = if stars >= 4 then 1 elseif stars >= 2 then 0 else -1
+	bar(0.5, 0.66 + 0.04 * bend, 0.22, 0.08, 0)
+	bar(0.35, 0.66 - 0.01 * bend, 0.18, 0.08, 35 * bend)
+	bar(0.65, 0.66 - 0.01 * bend, 0.18, 0.08, -35 * bend)
+	return f
+end
+
+local function goalBar(parent: Instance, size: UDim2, pos: UDim2, textSize: number)
+	local track = Ui.frame({ Parent = parent, Position = pos, Size = size, BackgroundColor3 = C.paper2, ZIndex = 2 }, { Ui.corner(ROUND), Ui.stroke(2) })
+	local fill = Ui.frame({ Parent = track, Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.star, ZIndex = 3 }, { Ui.corner(ROUND) })
+	local label = Ui.text({ Parent = track, Size = UDim2.fromScale(1, 1), Text = "", FontFace = F.key, TextSize = textSize, ZIndex = 4 })
+	return function(cash: number, target: number)
+		fill.Size = UDim2.fromScale(math.clamp(cash / math.max(target, 1), 0, 1), 1)
+		fill.BackgroundColor3 = if cash >= target then C.teal else C.star
+		label.Text = Ui.money(cash) .. " / " .. Ui.money(target)
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- The strip on the HUD. info = {n, open, size, done, target, cash} from the server.
+function Day.strip(parent: Instance, pocket: boolean)
+	-- desktop: top centre, over the chair rail. Phone: in the gap under the BOOK and settings keys, beside the bell.
+	local holder, face = Ui.card({
+		Name = "DayStrip", Parent = parent, AnchorPoint = Vector2.new(if pocket then 1 else 0.5, 0), Position = if pocket then UDim2.new(1, -94, 0, 64) else UDim2.new(0.5, 0, 0, 12),
+		Size = if pocket then UDim2.fromOffset(170, 34) else UDim2.fromOffset(400, 52), shadow = if pocket then 3 else 5, corner = 8, stroke = if pocket then 2 else 3, Visible = false, ZIndex = 3,
+	})
+	local x, w = if pocket then 38 else 62, if pocket then 124 else 322
+	local pips = Ui.frame({ Parent = face, Position = UDim2.fromOffset(x, if pocket then 3 else 6), Size = UDim2.fromOffset(w, if pocket then 10 else 14), ZIndex = 2 }, { Ui.list(if pocket then 3 else 6, true) })
+	local setGoal = goalBar(face, UDim2.fromOffset(w, if pocket then 14 else 20), UDim2.fromOffset(x, if pocket then 16 else 25), if pocket then 12 else 17)
+	local bump = Ui.scaleOf(holder)
+	local page, last
+	local api = {}
+
+	function api.set(info)
+		holder.Visible = info ~= nil and info.open == true
+		if not holder.Visible then
+			return
+		end
+		if not page or last.n ~= info.n then
+			if page then
+				page:Destroy()
+			end
+			page = calendar(face, if pocket then 26 else 42, info.n, UDim2.new(0, if pocket then 5 else 9, 0.5, 0), Vector2.new(0, 0.5), 2)
+		end
+		setGoal(info.cash, info.target)
+		for _, p in pips:GetChildren() do
+			if p:IsA("Frame") then
+				p:Destroy()
+			end
+		end
+		local gap = if pocket then 3 else 6
+		local px = math.min(if pocket then 9 else 13, w // info.size - gap)
+		for i = 1, info.size do
+			Ui.frame({ Parent = pips, LayoutOrder = i, Size = UDim2.fromOffset(px, px), BackgroundColor3 = if i <= info.done then C.teal elseif i == info.done + 1 then C.star else C.white, ZIndex = 2 }, { Ui.corner(ROUND), Ui.stroke(if pocket then 1 else 2) })
+		end
+		if last and last.n == info.n and last.cash < last.target and info.cash >= info.target then -- goal reached
+			Ui.sfx("ding", 0.7, 1.4)
+			bump.Scale = 1.2
+			Ui.tw(bump, 0.4, { Scale = 1 }, Ui.BACK)
+		end
+		last = info
+	end
+
+	-- A day opens: its page drops in with the number of customers and the goal, then flies up to the strip.
+	function api.banner(info)
+		local px = if pocket then 110 else 220
+		local box = Ui.frame({ Name = "DayOpens", Parent = parent, AnchorPoint = MID, Position = UDim2.fromScale(0.5, -0.3), Size = UDim2.fromOffset(px * 2, px * 1.6), Rotation = -12, ZIndex = 25 })
+		calendar(box, px, info.n, UDim2.fromScale(0.5, 0), Vector2.new(0.5, 0), 1)
+		local goal = Ui.dymo(box, "GOAL " .. Ui.money(info.target), if pocket then 30 else 52, if pocket then 18 else 32)
+		goal.AnchorPoint, goal.Position, goal.ZIndex = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0, px + (if pocket then 10 else 18)), 2
+		Ui.tw(box, 0.45, { Position = UDim2.fromScale(0.5, 0.4), Rotation = 0 }, Ui.BACK)
+		Ui.sfx("drop", 0.6)
+		task.delay(2.2, function()
+			Ui.tw(box, 0.35, { Position = UDim2.fromScale(0.5, -0.3) }, Ui.QUAD, Ui.IN)
+			Ui.tw(Ui.scaleOf(box), 0.35, { Scale = 0.3 }, Ui.QUAD, Ui.IN)
+			task.wait(0.4)
+			box:Destroy()
+		end)
+	end
+	return api
+end
+
+----------------------------------------------------------------------------------------------------
+-- Closing time. H: {gui, pocket, data = {n, cash, bonus, target, hit, visits}, profile(), buy(id), onNext(), onClose(),
+-- opensAt() -> os.clock() time at which the next day starts by itself (a partner is waiting) | nil}
+function Day.card(H)
+	local d, pocket = H.data, H.pocket
+	local api = { open = true }
+	local W, Hh, pad = if pocket then 780 else 1240, if pocket then 336 else 680, if pocket then 18 else 44
+	local shownAt, page, ready = os.clock(), 1, false
+	local conns = {}
+	local cash = tonumber(d.cash) or 0
+	local target, bonus = tonumber(d.target) or 0, tonumber(d.bonus) or 0
+	-- under the toasts (30), which answer a purchase; a button, so nothing behind it takes a tap
+	local shade = Ui.new("TextButton", { Name = "DayShade", Parent = H.gui, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 400, 1, 400), Text = "", AutoButtonColor = false, BorderSizePixel = 0, BackgroundColor3 = C.ink, BackgroundTransparency = 0.45, ZIndex = 19 })
+	local REST = UDim2.fromScale(0.5, 0.5)
+	local holder, face = Ui.card({ Name = "DayCard", Parent = H.gui, AnchorPoint = MID, Position = REST - UDim2.fromScale(0, 1.3), Size = UDim2.fromOffset(W, Hh), Rotation = -1, corner = 8, shadow = if pocket then 5 else 8, ZIndex = 20 })
+	local body
+	local function fresh()
+		if body then
+			body:Destroy()
+		end
+		body = Ui.frame({ Name = "Page", Parent = face, Position = UDim2.fromOffset(pad, pad), Size = UDim2.new(1, -2 * pad, 1, -2 * pad), ZIndex = 2 })
+	end
+
+	local wait
+	local function nextKey(text: string, onClick)
+		wait = Ui.text({ Parent = body, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, if pocket then -204 else -330, 1, 0), Size = if pocket then UDim2.fromOffset(320, 52) else UDim2.fromOffset(520, 84), Text = "", TextSize = if pocket then 15 else 24, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
+		return Ui.key({ Parent = body, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = if pocket then UDim2.fromOffset(190, 54) else UDim2.fromOffset(310, 86), text = text, textSize = if pocket then 19 else 30, ZIndex = 4, onClick = onClick })
+	end
+
+	-- page 2: a row of crates with a picture, what it adds and the price on the key; what is not on the truck yet shows its day
+	local seen = {}
+	local function goNext()
+		if page == 2 and not ready then
+			ready = true
+			task.delay(4, function()
+				ready = false -- still here: the request may have been lost, so the key works again (asking twice is harmless)
+			end)
+			H.onNext()
+		end
+	end
+	local function supplies()
+		page = 2
+		fresh()
+		local p = H.profile()
+		local money = p.cash or 0
+		Ui.text({ Parent = body, Size = UDim2.new(0.6, 0, 0, if pocket then 30 else 60), Text = "SUPPLY TRUCK", FontFace = F.print, TextSize = if pocket then 27 else 54, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+		Ui.text({ Parent = body, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.4, 0, 0, if pocket then 30 else 60), Text = Ui.money(money), FontFace = F.till, TextSize = if pocket then 29 else 56, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
+		local list = Config.supplies(p)
+		local n = math.max(#list, 1)
+		local gap = if pocket then 10 else 20
+		local w = math.min(if pocket then 170 else 260, (W - 2 * pad - (n - 1) * gap) // n)
+		local h = if pocket then 194 else 400
+		local row = Ui.frame({ Parent = body, Position = UDim2.fromOffset(0, if pocket then 38 else 78), Size = UDim2.new(1, 0, 0, h), ZIndex = 3 }, { Ui.list(gap, true, Enum.HorizontalAlignment.Center) })
+		local first
+		local now = {}
+		for i, s in list do
+			local it = s.item
+			now[it.id] = true
+			local crate, inside = Ui.card({ Parent = row, Size = UDim2.fromOffset(w, h), color = if s.stock then C.white else C.paper2, corner = 8, shadow = if pocket then 3 else 5, stroke = if pocket then 2 else 3, ZIndex = 3 })
+			crate.LayoutOrder = i
+			local side = if pocket then 78 else 170
+			local art = Ui.frame({ Parent = inside, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if pocket then 8 else 16), Size = UDim2.fromOffset(side * 1.1, side), ZIndex = 2 })
+			Shop.illustrate(art, it.id, 2)
+			local y = side + (if pocket then 9 else 20)
+			Ui.text({ Parent = inside, Position = UDim2.fromOffset(4, y), Size = UDim2.new(1, -8, 0, if pocket then 20 else 38), Text = it.name, FontFace = F.print, TextSize = if pocket then 16 else 27, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+			if s.stock then
+				Ui.text({ Parent = inside, Position = UDim2.fromOffset(6, y + (if pocket then 20 else 38)), Size = UDim2.new(1, -12, 0, if pocket then 28 else 52), Text = Shop.adds(it), TextSize = if pocket then 12 else 18, TextColor3 = C.tealLo, TextWrapped = true, ZIndex = 3 })
+				local short = it.price - money
+				local k = Ui.key({ Parent = inside, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then -6 else -16), Size = UDim2.fromOffset(w - (if pocket then 16 else 40), if pocket then 46 else 72), text = Ui.money(it.price), textSize = if pocket then 20 else 32, variant = if short > 0 then "off" else "stamp", ZIndex = 4, onClick = function()
+					H.buy(it.id)
+				end })
+				first = first or (short <= 0 and k.button)
+			else
+				Ui.frame({ Parent = art, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper2, BackgroundTransparency = 0.35, ZIndex = 40 }, { Ui.corner(4) })
+				if Config.inStock(it, p.day) then -- it only waits for the one before it
+					Ui.text({ Parent = inside, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then -14 else -30), Size = UDim2.new(1, 0, 0, if pocket then 30 else 50), Text = "up next", TextSize = if pocket then 15 else 24, TextColor3 = C.muted, ZIndex = 3 })
+				else
+					calendar(inside, if pocket then 60 else 120, it.day, UDim2.new(0.5, 0, 1, if pocket then -10 else -24), Vector2.new(0.5, 1), 4)
+				end
+			end
+			if not seen[it.id] then -- new on the row: pops in, one after another
+				local sc = Ui.scaleOf(crate)
+				sc.Scale = 0.01
+				task.delay(0.08 * i, Ui.tw, sc, 0.3, { Scale = 1 }, Ui.BACK)
+			end
+		end
+		seen = now
+		local k = nextKey("NEXT DAY", goNext)
+		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+			GuiService.SelectedObject = first or k.button
+		end
+	end
+
+	local function closing()
+		fresh()
+		local px = if pocket then 116 else 230
+		calendar(body, px, tonumber(d.n) or 1, UDim2.new(), Vector2.zero, 3)
+		local x = px + (if pocket then 26 else 54)
+		local width = W - 2 * pad - x
+		local visits = d.visits or {}
+		local gap = if pocket then 7 else 14
+		local size = math.min(if pocket then 52 else 104, width // math.max(#visits, 1) - gap)
+		local faces = Ui.frame({ Parent = body, Position = UDim2.fromOffset(x, if pocket then 4 else 8), Size = UDim2.fromOffset(width, if pocket then 54 else 108), ZIndex = 3 }, { Ui.list(gap, true) })
+		local money = Ui.text({ Parent = body, Position = UDim2.fromOffset(x, if pocket then 64 else 126), Size = UDim2.fromOffset(width, if pocket then 52 else 104), Text = "$0", FontFace = F.till, TextSize = if pocket then 50 else 96, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+		local setGoal = goalBar(body, UDim2.new(1, 0, 0, if pocket then 30 else 56), UDim2.fromOffset(0, px + (if pocket then 26 else 54)), if pocket then 18 else 32)
+		setGoal(0, target)
+		nextKey("SUPPLIES", supplies)
+		task.spawn(function()
+			task.wait(0.5)
+			for i, stars in visits do
+				if not body.Parent or page ~= 1 then
+					return
+				end
+				local sc = Ui.scaleOf(mug(faces, stars, size, i))
+				sc.Scale = 0.01
+				Ui.tw(sc, 0.2, { Scale = 1 }, Ui.BACK)
+				Ui.sfx("pop", 0.4, 0.9 + 0.08 * i)
+				task.wait(0.14)
+			end
+			Ui.run(0.8, Ui.QUAD, Ui.OUT, function(a)
+				money.Text = Ui.money(cash * a)
+				setGoal(cash * a, target)
+			end)
+			task.wait(0.85)
+			if d.hit and page == 1 and api.open then
+				local stamp = Ui.frame({ Parent = body, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 4, 1, if pocket then -4 else -8), Size = UDim2.fromOffset(0, if pocket then 44 else 76), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 5 }, { Ui.corner(6), Ui.stroke(if pocket then 3 else 5, C.tealLo), Ui.pad(if pocket then 14 else 24, 0) })
+				Ui.text({ Parent = stamp, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "GOAL!  +" .. Ui.money(bonus), FontFace = F.print, TextSize = if pocket then 26 else 46, TextColor3 = C.tealLo, ZIndex = 5 })
+				local sc = Ui.scaleOf(stamp)
+				sc.Scale = 2.2
+				Ui.tw(sc, 0.16, { Scale = 1 }, Ui.QUAD, Ui.IN)
+				Ui.sfx("register", 0.7)
+			end
+		end)
+	end
+
+	function api.refresh() -- the profile changed: new cash, maybe one crate less
+		if api.open and page == 2 then
+			supplies()
+		end
+	end
+	function api.close()
+		if not api.open then
+			return
+		end
+		api.open = false
+		for _, c in conns do
+			c:Disconnect()
+		end
+		GuiService.SelectedObject = nil
+		shade:Destroy()
+		Ui.tw(holder, 0.3, { Position = REST - UDim2.fromScale(0, 1.3) }, Ui.QUAD, Ui.IN)
+		task.delay(0.3, function()
+			holder:Destroy()
+		end)
+		H.onClose()
+	end
+
+	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
+		local kc = input.KeyCode
+		if os.clock() - shownAt < 0.6 or GuiService.SelectedObject then
+			return -- a pad with a key selected presses that key
+		end
+		if kc == Enum.KeyCode.Return or kc == Enum.KeyCode.Space or kc == Enum.KeyCode.ButtonA then
+			shownAt = os.clock()
+			if page == 1 then
+				supplies()
+			else
+				goNext()
+			end
+		end
+	end))
+	task.spawn(function()
+		while api.open do
+			local at = H.opensAt()
+			wait.Text = if at then string.format("next day in %d", math.max(0, math.ceil(at - os.clock()))) else ""
+			task.wait(0.25)
+		end
+	end)
+
+	closing()
+	Ui.tw(holder, 0.5, { Position = REST }, Ui.BACK)
+	Ui.sfx("drop", 0.6)
+	return api
+end
+
+return Day

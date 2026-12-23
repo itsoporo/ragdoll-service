@@ -149,7 +149,7 @@ Additions: makeup services are one entry per part `{kind="makeup", style="lips"|
 `order.patience` (seconds; full wait marks up to half of it), `order.canThirst`, `order.thirsty` (set by the server
 when the customer asks for water). `Orders.MAKEUP = { {name, color=Color3} }`, `Orders.STYLES = {[style]=label}`,
 `Orders.KIND_LABEL`, `Orders.LINES`, `Orders.stubHead()` (test head). Result also has `accuracy`, `wait`,
-`cash` (= price * accuracy/100 + tip, paid to every present player; the +2 minimum tip needs 2 stars), and the server adds `name` and `line` (reaction).
+`cash` (= price * accuracy/100 + tip, paid to every present player; no tip under `Orders.TIP_STARS` 4 stars), and the server adds `name` and `line` (reaction).
 
 ## Config (`Shared.Config`)
 `CHAIRS` = array of CFrames (seat: customer mesh origin, facing -Z of the CFrame toward the stylist).
@@ -158,7 +158,7 @@ when the customer asks for water). `Orders.MAKEUP = { {name, color=Color3} }`, `
 `TOOLS = { {id, name, view, slot, unlock} }` ids: `clippers scissors towel foam rinse suction extractor maskbrush
 cream toothbrush lipstick blush shadow cup spray trimmer browpencil` (list order is the hands' net index: append only). Bare hand does pimple pops, massage, peeling, slapping.
 `toolCFrame(chairIndex, tool) -> CFrame` resting spot on the station.
-`UNLOCKS = { {id, name, price, tools={}, services={}} }`, first one free. `SFX = {[name]=assetIdString or ""}`.
+`UNLOCKS = { {id, name, day, price, tools={}, services={}} }`, first one free. `SFX = {[name]=assetIdString or ""}`.
 `GUARDS = {0.05, 0.2, 0.4, 0.6, 0.8}` clipper lengths.
 Additions: `TOOL_BY_ID`, `UNLOCK_BY_ID` (unlocks also get `.index`; buying needs the previous one), `VIEW_YAW`,
 `DOOR` (CFrame, floor level, where customers walk in), `stylistCFrame(chair)` (seat-origin height, -Z toward the
@@ -204,10 +204,10 @@ attribute, and `Scenery` lays the modelled shell of that tier over it, then the 
 Server validates every argument type and range, and rate-limits ops.
 Additions: `Shop ("say", chair, text)` customer speech (arrival, thirst, impatience, slap, reaction);
 `Shop ("mood", chair, {patience=0..1, thirsty=bool})` about once a second per occupied chair.
-Shifts (repeatable-r0): `Shop ("shift", {n, open, size, spawned, target})` at shift start;
-`Shop ("summary", {n, cash, bonus, target, hit, served, walkouts, stars (avg), best={name,total,stars}, nextIn})`
-per player at shift end (plus a plain toast until the new UI renders it); `Shop ("walkout", chair, name)` when
-patience hits 0 (customer leaves, no pay). `Request ("nextShift")` skips the break; `Request ("franchise")` ->
+Shifts are the days of the campaign (see "Campaign" below): `Shop ("shift", {n, open, size, done, target, cash})` per player when a day opens,
+the same table as `("today", ...)` whenever a customer leaves; `Shop ("summary", {n, cash, bonus, target, hit, served, walkouts, stars (avg),
+best={name,total,stars}, visits={stars, 0 = walked out}})` per player at closing time; `Shop ("opening", seconds)`: a partner is ready; `Shop ("walkout", chair, name)` when
+patience hits 0 (customer leaves, no pay). `Request ("nextShift")` = done shopping; `Request ("franchise")` ->
 `ok, message` (late-game reset, `profile.franchise` level). Each level opens in a neighbourhood (`Config.HOODS`, no
 save field: it follows from the level): a kit unlock owned from day one, a customer mix, a house rule on tips or slips.
 The room uses the highest level present (`roomLevel` in Shift), `order.hood` carries it, `Orders.score` applies it; `dropImpossible` sends off seated customers whose order the room just lost the unlock for; `sync` also returns `shift`. Co-op pay: full share to
@@ -485,3 +485,22 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - One frozen template per shape, cloned per chair; `KEEP` caps how many are held. Colours: a 32x4 palette image per customer
   (`BodyPose.outfit`, column = tag index: skin shirt trim pants shoe sole).
 - The body takes no rays; tools still hit the head's own query mesh (which keeps the old bust; its `torso` and `collar` triangles are not drawn).
+
+## Campaign: days, supply truck, reviews (checked headlessly, not yet seen in Studio)
+- **Day** = shift. `Config.SHIFT.customers[day]` customers per chair (3, 3, 4, 4, 5, 5, then 6), goal `Config.dayTarget(tier, day, chairs)`; reaching
+  it pays +25%. A missed goal costs only the bonus: the campaign never sends anybody back a day.
+- **Saved** as `profile.day` (the day you are on). Saves without it start at `Config.startDay(unlocked, served)`, so what they could buy
+  before is at most one day away. Franchises keep counting days.
+- **Closing time**: `endShift` pays the bonus, moves everybody who served somebody to their next day, saves, and sends `summary`. Client:
+  `HudDay.card` (page 1 the day, page 2 the truck from `Config.supplies(profile)`). `buy` of an unlock is refused while a day is open and
+  before its `day` has closed; the first customer of the next day wants it (`profile.fresh`).
+- **Co-op**: the room plays the furthest day of anyone present, like the best chair and shop, so the tools of the room fit it. Everybody
+  moves on by one day of their own, buys for themselves, and sees only their own truck. The next day opens when all are ready, or
+  45 s after the first (`OPEN_WAIT`). Alone there is no clock. When the salon empties the day is dropped and the next visitor starts their own.
+- **HUD**: `HudDay.strip` (day, a pip per customer, goal bar) lives in the HUD root; `banner` drops in when a day opens. `HUD.setDay`, `HUD.dayOpening`.
+- **Review**: `HudCover` tells it in order: percent per service with its picture (`HudShop.icon`), total and stars, their line (`result.line`), pay,
+  then the tip on its own. Steps carry `kind` and `style` for the picture. Under 4 stars `result.tip` is 0 and nothing says "tip"; friend and
+  teamwork bonuses then count as pay.
+- **Checks**: selftest.luau plays days through the real Shift (closing, truck, mixed co-op, waiting, empty salon) and Save (old saves), Orders.selfTest
+  covers tips and stock, and the pacing sim asserts a first purchase on day 1 and no two evenings in a row with nothing to buy in the first nine
+  days (a clumsy player: no three).

@@ -93,6 +93,7 @@ end
 -- of the session) and, if even that fails, a simpler one (`spare`: no jelly, parts for hair or paint). Fails again: "stuck".
 local solo, spare = false, false
 local building = {} -- [chair] = the info being built
+local meshOff = false -- the experience forbids runtime meshes: the server's "out of memory" would be the wrong advice
 
 -- Take a customer off screen but keep them: the picture goes, their state stays in infos and partners' ops queue up.
 local function shelve(chair: number)
@@ -160,6 +161,7 @@ local function buildView(chair: number)
 			spare = true
 		elseif attempt >= 4 then -- let the server send somebody else, or nobody if that keeps happening
 			local off = string.find(tostring(view), "not accessible", 1, true) ~= nil -- not the device: the experience's own setting
+			meshOff = off
 			task.spawn(function()
 				local called, _, message = pcall(net.Request.InvokeServer, net.Request, "stuck", chair)
 				if called and message then
@@ -593,7 +595,6 @@ local function onResult(chair, result)
 		CameraRig.reveal(view:headPosition(), 3.2, function()
 			HUD.showResult(result, order)
 			view:vocal(if (result.stars or 1) >= 3 then "happy" else "grumble", 0.8)
-			Sfx.play("register", nil, 0.8)
 			local stars = result.stars or 1
 			if stars >= 5 or stars <= 1 then
 				Sfx.play(if stars >= 5 then "jingle_five_star" else "jingle_one_star", nil, 0.8, 1)
@@ -613,7 +614,7 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 		setCustomer(a, b)
 	elseif kind == "result" and type(a) == "number" and type(b) == "table" then
 		onResult(a, b)
-	elseif kind == "toast" and type(a) == "string" then
+	elseif kind == "toast" and type(a) == "string" and not (meshOff and string.find(tostring(a), "out of memory", 1, true)) then
 		HUD.toast(a)
 	elseif kind == "summary" and type(a) == "table" then
 		HUD.showSummary(a)
@@ -628,6 +629,11 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 		Sfx.play("ding", b, 0.9, 1.2)
 	elseif kind == "shift" then
 		Sfx.play("jingle_shift_start", nil, 0.8, 1)
+		HUD.setDay(a, true)
+	elseif kind == "today" then
+		HUD.setDay(a)
+	elseif kind == "opening" and type(a) == "number" then
+		HUD.dayOpening(a)
 	elseif kind == "walkout" and type(a) == "number" then
 		local view = views[a]
 		if view then
@@ -1069,6 +1075,9 @@ task.spawn(function()
 		local ok, data = pcall(net.Request.InvokeServer, net.Request, "sync")
 		if ok and type(data) == "table" then
 			onProfile(data.profile)
+			if data.shift then
+				HUD.setDay(data.shift)
+			end
 			for chair, info in data.chairs or {} do
 				chair = tonumber(chair) or chair
 				-- each customer takes a while to build: someone who walked in meanwhile must not be erased by this older snapshot

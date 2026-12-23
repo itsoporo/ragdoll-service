@@ -35,12 +35,13 @@ local MAKEUP_COLORS = { lips = { 1, 2, 3, 4 }, blush = { 2, 4 }, shadow = { 3, 5
 local MAKEUP_LABEL = { lips = "Lipstick", blush = "Blush", shadow = "Eyeshadow" }
 
 -- Tuned so pay tracks time spent (design/reviews/repeatable-r0.md; harder styles no longer lower $/min).
-local PRICE = { haircut = 14, wash = 8, pores = 10, pimples = 10, mask = 11, moisturize = 6, teeth = 11, makeup = 6, massage = 7, brows = 9 }
+local PRICE = { haircut = 18, wash = 8, pores = 10, pimples = 10, mask = 11, moisturize = 6, teeth = 11, makeup = 6, massage = 7, brows = 9 }
 local STYLE_EXTRA = { buzz = 0, lowfade = 4, taper = 5, highfade = 8, mohawk = 11, burstfade = 14, curtains = 12 }
 -- Seconds of patience per service: a haircut takes about 3x a skin step.
 local PATIENCE_BASE = 45
 local PATIENCE = { haircut = 55, makeup = 12 } -- every other kind 22
 Orders.STARS = { 88, 72, 55, 35 } -- total needed for 5, 4, 3, 2 stars
+Orders.TIP_STARS = 4 -- a tip is for really good work only: below this there is none, whatever else would have added to it
 local MOOD = { chill = 1.1, ticklish = 1.0, sleepy = 0.9, chatty = 1.0, vip = 1.35 }
 local PERSONALITIES = { "chill", "ticklish", "sleepy", "chatty", "vip" }
 
@@ -526,14 +527,14 @@ function Orders.score(state, order, waitSeconds: number)
 	local steps, sum, hasCut, hasBrows = {}, 0, false, false
 	for _, s in order.services do
 		local sc = math.floor(stepScore(state, order, s) * 100 + 0.5)
-		table.insert(steps, { label = s.label, score = sc })
+		table.insert(steps, { label = s.label, score = sc, kind = s.kind, style = s.style })
 		sum += sc
 		hasCut = hasCut or s.kind == "haircut"
 		hasBrows = hasBrows or s.kind == "brows"
 	end
 	if order.thirsty then
 		local sc = if state.watered then 100 else 0
-		table.insert(steps, { label = "Water", score = sc })
+		table.insert(steps, { label = "Water", score = sc, kind = "thirst" })
 		sum += sc
 	end
 	local accuracy = if #steps > 0 then sum / #steps else 0
@@ -576,7 +577,7 @@ function Orders.score(state, order, waitSeconds: number)
 	local mood = math.clamp((MOOD[order.personality] or 1) - 0.15 * slaps - 0.2 * state.redness + 0.2 * state.massage
 		+ (if state.steamed then 0.1 else 0) + bling, 0.5, 1.5)
 	local rule = if hood then hoodTip(hood, state, stars, gems, waitSeconds <= 0.75 * P) else 1 -- 0.75 P = half the candle
-	local tip = math.floor(order.price * (total / 100) ^ 2 * mood * rule) + (if stars >= 2 then 2 else 0)
+	local tip = if stars >= Orders.TIP_STARS then math.floor(order.price * (total / 100) ^ 2 * mood * rule) + 2 else 0
 	return {
 		steps = steps,
 		accuracy = math.floor(accuracy + 0.5),
@@ -815,12 +816,52 @@ function Orders.selfTest()
 	assert(math.abs(doubled - 2 * base) <= 1, "shop tier should scale pay")
 	for i = 2, #Config.UNLOCKS do
 		assert(Config.UNLOCKS[i].price > Config.UNLOCKS[i - 1].price, "unlock prices should rise")
+		local gap = Config.UNLOCKS[i].day - Config.UNLOCKS[i - 1].day
+		assert(gap >= 1 and gap <= (if i <= 9 then 1 else 2), "something new on the truck every day at first, then every other day")
 	end
 	for i, t in Config.SHOP_TIERS do
 		local u = Config.UNLOCK_BY_ID[t.from]
 		assert(i == 1 or not Orders.STYLES[u.services[1]], "tier " .. i .. " should open on a skincare unlock")
 		assert(i == 1 or (t.pay > Config.SHOP_TIERS[i - 1].pay and t.target > Config.SHOP_TIERS[i - 1].target), "tiers should pay more")
 	end
+
+	-- Days: they grow, so does the goal; a goal pays; an old save starts on a day that hides nothing it could buy before.
+	for day = 1, 12 do
+		assert(Config.daySize(day + 1) >= Config.daySize(day) and Config.dayTarget(1, day + 1, 1) >= Config.dayTarget(1, day, 1), "days grow")
+		assert(Config.dayTarget(1, day, 2) > Config.dayTarget(1, day, 1) and Config.dayTarget(2, day, 1) > Config.dayTarget(1, day, 1), "co-op and a nicer shop aim higher")
+	end
+	assert(Config.startDay({ starter = true }, 0) == 1 and Config.startDay({ starter = true, junk = true }, 20) == 3, "a new save starts on day 1")
+	local saved = { unlocked = { starter = true }, decor = {} }
+	for i = 2, #Config.UNLOCKS do
+		local u = Config.UNLOCKS[i]
+		saved.day = u.day
+		assert(not Config.supplies(saved)[1].stock, u.id .. " is not on the truck before the close of day " .. u.day)
+		saved.day += 1
+		local truck = Config.supplies(saved)
+		assert(truck[1].item == u and truck[1].stock and (i == #Config.UNLOCKS or (truck[2].item == Config.UNLOCKS[i + 1] and not truck[2].stock)), "tonight's kit, then tomorrow's")
+		saved.unlocked[u.id] = true
+		local next = Config.UNLOCKS[i + 1]
+		assert(not next or next.day - Config.startDay(saved.unlocked, 0) <= 1, "an old save waits a day at most for " .. (next or u).id)
+	end
+	assert(#Config.supplies(saved) == 3 and Config.supplies(saved)[1].item.kind == "chair", "all unlocked: chair, cape and decor are left")
+
+	-- Tips are for really good work: none under TIP_STARS, always one from there on, and the pay does not depend on it.
+	local tipped, dry = 0, 0
+	for wait = 0, 200, 5 do
+		for keep = 0, 1, 0.1 do
+			local r = run(cut, function(state, o)
+				perfectCut("lowfade")(state, o)
+				for c = 1, math.floor(#state.scalp * keep) do
+					state.hair[c] = 1
+				end
+			end, wait)
+			assert((r.tip > 0) == (r.stars >= Orders.TIP_STARS), "a tip at " .. r.total .. "%?")
+			assert(r.cash - r.tip == math.floor(30 * r.accuracy / 100 + 0.5) or math.abs(r.cash - r.tip - 30 * r.accuracy / 100) <= 1, "pay follows the work")
+			tipped += if r.tip > 0 then 1 else 0
+			dry += if r.tip == 0 then 1 else 0
+		end
+	end
+	assert(tipped > 10 and dry > 10, "both kinds of visit were tried")
 
 	-- Chairs and capes: every rung costs and gives more; the "buy" request tells items apart by id alone; one short line each.
 	for kind, list in Config.GEAR do
