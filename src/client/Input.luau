@@ -7,6 +7,8 @@ local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local GuiService = game:GetService("GuiService")
 
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
 local Input = {}
 Input.aim = Vector2.new(0, 0) -- viewport pixels
 Input.using = false
@@ -82,6 +84,11 @@ action("ToolWheel", Bool, { { KeyCode = K.R }, { KeyCode = K.ButtonR3 } })
 for i, key in { K.One, K.Two, K.Three, K.Four, K.Five, K.Six, K.Seven } do -- 6-7: makeup swatches only
 	action("Guard" .. i, Bool, { { KeyCode = key } })
 end
+for _, k in Config.TOOL_KEYS do -- one key per tool (G is Drop above)
+	if k[1] ~= "hands" then
+		action("Tool_" .. k[1], Bool, { { KeyCode = K[k[2]] } })
+	end
+end
 local wheelAction = action("Wheel", Enum.InputActionType.Direction1D, { { KeyCode = K.MouseWheel } })
 
 function Input.on(name: string, fn: () -> ())
@@ -115,7 +122,7 @@ end
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 local function overButton(pos: Vector2)
 	for _, gui in playerGui:GetGuiObjectsAtPosition(pos.X, pos.Y) do
-		if gui:IsA("GuiButton") and gui.Visible then
+		if gui.Visible and (gui.Active or gui:IsA("GuiButton")) then -- Active: blank paper between the buttons of a panel
 			return true
 		end
 	end
@@ -163,6 +170,8 @@ end)
 
 ----------------------------------------------------------------------------------------------------
 local wheelAccum = 0
+local cursor = Vector2.zero -- where the player points; Input.aim follows it, except over the HUD's buttons
+local parked = false
 local lastAimState = Vector2.zero
 local virtualAim = nil
 local rawUse, blockUse = false, false
@@ -175,7 +184,7 @@ function Input.update(dt: number)
 	local state = aimAction:GetState()
 	if typeof(state) == "Vector2" and state.X >= 0 and state ~= lastAimState then
 		lastAimState = state
-		Input.aim = state
+		cursor = state
 		virtualAim = nil
 	end
 	if finger then
@@ -184,30 +193,37 @@ function Input.update(dt: number)
 		end
 		local e = finger.offset * finger.offset * (3 - 2 * finger.offset)
 		local p = finger.pos - Vector2.new(0, TOUCH_OFFSET * e)
-		Input.aim = Vector2.new(math.clamp(p.X, 0, vp.X), math.clamp(p.Y, 0, vp.Y))
+		cursor = Vector2.new(math.clamp(p.X, 0, vp.X), math.clamp(p.Y, 0, vp.Y))
 		virtualAim = nil
 	end
 	local stick = stickAction:GetState()
 	if typeof(stick) == "Vector2" and stick.Magnitude > 0.15 then
 		-- squared response: fine control near the centre, fast sweeps at full tilt
 		local s = stick * stick.Magnitude
-		virtualAim = (virtualAim or Input.aim) + Vector2.new(s.X, -s.Y) * dt * vp.Y * 1.1
+		virtualAim = (virtualAim or cursor) + Vector2.new(s.X, -s.Y) * dt * vp.Y * 1.1
 		virtualAim = Vector2.new(math.clamp(virtualAim.X, 0, vp.X), math.clamp(virtualAim.Y, 0, vp.Y))
-		Input.aim = virtualAim
+		cursor = virtualAim
 	end
-	if Input.aim.X <= 0 then -- before the first mouse move the action reports (0, inset): use the cursor or the centre
+	if cursor.X <= 0 then -- before the first mouse move the action reports (0, inset): use the cursor or the centre
 		local m = UserInputService:GetMouseLocation()
-		Input.aim = if m.X > 0 and m.Y > 0 and m.X < vp.X and m.Y < vp.Y then m else vp / 2
+		cursor = if m.X > 0 and m.Y > 0 and m.X < vp.X and m.Y < vp.Y then m else vp / 2
 	end
 	-- a cursor parked outside the window sent the hand (and a screen-wide arm) off to nowhere
-	Input.aim = Vector2.new(math.clamp(Input.aim.X, 0, vp.X), math.clamp(Input.aim.Y, 0, vp.Y))
+	cursor = Vector2.new(math.clamp(cursor.X, 0, vp.X), math.clamp(cursor.Y, 0, vp.Y))
 
 	local down = useAction:GetState() == true
+	local onButton = not useButtonDown and overButton(cursor - GuiService:GetGuiInset())
 	if down and not rawUse then
-		-- a click that lands on HUD buttons is not a hand action
-		blockUse = not useButtonDown and overButton(Input.aim - GuiService:GetGuiInset())
+		blockUse = onButton -- a click that lands on HUD buttons is not a hand action
 	end
 	rawUse = down
+	-- the hand waits where it was while the mouse is among the HUD's buttons (unless it got there working), then glides back
+	local wait = onButton and finger == nil and not (down and not blockUse) and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+	if not wait then
+		Input.jumped = Input.jumped or parked
+		Input.aim = cursor
+	end
+	parked = wait
 	Input.using = (down and not blockUse) or (finger ~= nil and not Input.twoThumb)
 	Input.zooming = zoomAction:GetState() == true
 

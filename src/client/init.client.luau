@@ -336,18 +336,10 @@ end
 Input.on("TurnLeft", function()
 	CameraRig.turn(1)
 	Sfx.play("whoosh", nil, 0.4)
-	HUD.event("turn")
-	if CameraRig.view() == "front" then
-		HUD.event("turnback")
-	end
 end)
 Input.on("TurnRight", function()
 	CameraRig.turn(-1)
 	Sfx.play("whoosh", nil, 0.4)
-	HUD.event("turn")
-	if CameraRig.view() == "front" then
-		HUD.event("turnback")
-	end
 end)
 local function spin(dir)
 	local chair = currentChair()
@@ -383,18 +375,26 @@ Input.on("Steady", function()
 	Hands.calm(parked)
 	parked.goRest = not steadyAssist -- glide back to its resting spot
 end)
--- Tool wheel (R, or the touch "Tools" button): the picked tool hops straight into the active hand.
-ToolWheel.init(function(id)
-	if not id then
-		if active.held then
-			Tools.drop(active)
-			Tools.silence()
-		end
+local function dropTool()
+	if active.held then
+		Tools.drop(active)
+		Tools.silence()
+	end
+end
+-- One press takes a tool, wherever you look: the tool panel, a tile on the ticket, its key, the tool wheel (R, or the touch
+-- "Tools" button). It hops straight into the active hand; one already in the other hand changes hands. nil / "hands" = put down.
+local function takeTool(id: string?)
+	if not id or id == "hands" then
+		dropTool()
 		return
 	end
 	local chair = currentChair()
 	local t = Config.TOOL_BY_ID[id]
-	if not t then
+	local other = if active == hands.right then hands.left else hands.right
+	if not t or CameraRig.revealing() or (active.held and active.held.id == id) then
+		return
+	elseif other.held and other.held.id == id then
+		Input.fire("Swap")
 		return
 	end
 	local at = Config.toolCFrame(chair, t).Position
@@ -402,16 +402,18 @@ ToolWheel.init(function(id)
 	if entry and entry.id == id then -- pick skips tools already in a hand
 		Tools.grab(active, entry)
 	end
-end, function()
+end
+ToolWheel.init(takeTool, function()
 	Input.fire("Steady")
 end)
+HUD.on("tool", takeTool)
+for id in Config.TOOL_BY_ID do
+	Input.on("Tool_" .. id, function()
+		takeTool(id)
+	end)
+end
 Input.on("ToolWheel", ToolWheel.toggle)
-Input.on("Drop", function()
-	if active.held then
-		Tools.drop(active)
-		Tools.silence()
-	end
-end)
+Input.on("Drop", dropTool)
 for i = 1, 7 do
 	Input.on("Guard" .. i, function()
 		setGuard(i)
@@ -546,6 +548,7 @@ local function applyUnlocks()
 	end
 	Tools.setUnlocked(u)
 	ToolWheel.setUnlocked(u)
+	HUD.setUnlocked(u)
 end
 net.Op.Parent:GetAttributeChangedSignal("Unlocks"):Connect(applyUnlocks)
 

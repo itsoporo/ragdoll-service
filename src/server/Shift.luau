@@ -358,7 +358,7 @@ local function spawnCustomer(i: number)
 	remotes.Shop:FireAllClients("customer", i, info(c))
 	task.delay(WALK_TIME, function()
 		if chairs[i] == c then
-			say(i, order.line)
+			say(i, Orders.hello(order.line))
 		end
 	end)
 end

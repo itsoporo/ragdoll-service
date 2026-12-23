@@ -1,138 +1,73 @@
--- HudSlip: the salon-pad order slip (UI_SPEC 6.3): duckbill clip, header, name, patience candle, personality stamp,
--- price, quote, the GOAL/NOW style chart (dot plot on head silhouettes), checklist with comb meters, thirst note.
+-- HudSlip: the order slip, told in pictures: duckbill clip, name, pay and patience candle, the big GOAL portrait over a small
+-- NOW one (red dots still need work), then a row per service with the tools it takes, in order, and a comb that fills up.
+-- The row to do next is lit up and the tool to grab for it pulses orange, like the same tile in the tool panel (HudTools).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local ToolIcon = require(script.Parent:WaitForChild("ToolIcon"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local C, F = Ui.C, Ui.F
 local Slip = {}
+local WATER = { kind = "water", label = "Water" }
 
--- pocket: phone layout (196 wide, no quote/stamp, front views unless tapped open, then wider with the side views)
-function Slip.new(parent: Instance, pocket: boolean, topY: number)
+-- pocket: phone layout (196 wide, pictures only, front views; tapped open: wider, with side views and names)
+-- below: what has to stay free under the slip (phone: TURN / SPIN keys, desktop: the key legend).
+-- keys: show each tool's keyboard key. pick(id) takes a tool (desktop: the tiles are buttons).
+function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number, keys: boolean, pick: (string) -> ())
 	local D = if pocket
-		then { w = 196, pad = 9, head = 15, no = 12, name = 22, nameH = 26, chartTitle = 13, panelH = 74, row = 28, box = 20, label = 15, combW = 46, combH = 20, teeth = 5, candleW = 14, candleH = 34, mark = 12, dot = 0.65, shadow = 4 }
-		else { w = 420, pad = 18, head = 19, no = 17, name = 38, nameH = 46, chartTitle = 17, panelH = 102, row = 38, box = 26, label = 21, combW = 136, combH = 26, teeth = 10, candleW = 26, candleH = 112, mark = 17, dot = 1, shadow = 7 }
+		then { w = 196, open = 290, pad = 9, name = 22, nameH = 26, price = 18, goalH = 74, nowH = 0, mark = 12, row = 40, tile = 32, gap = 14, label = 14, combW = 46, combH = 20, teeth = 5, tick = 24, candleW = 14, candleH = 34, shadow = 4 }
+		else { w = 420, open = 420, pad = 16, name = 34, nameH = 42, price = 28, goalH = 156, nowH = 92, mark = 18, row = 64, tile = 50, gap = 20, label = 21, combW = 170, combH = 22, teeth = 10, tick = 38, candleW = 26, candleH = 74, shadow = 7 }
 	local REST = UDim2.fromOffset(if pocket then 8 else 40, topY)
 
 	local holder, face = Ui.card({
 		Name = "Slip", Parent = parent, Size = UDim2.fromOffset(D.w, 0), Position = REST, Rotation = -1.5, auto = true,
 		corner = 4, stroke = 3, shadow = D.shadow, Visible = false, ZIndex = 2,
 	})
+	face.Active = not pocket -- a click on the paper is not a stroke on the customer behind (phone: the tap button below)
 	-- duckbill clip: cuff bar with a glove spring, overhanging the top edge
-	local clip = Ui.frame({ Name = "Clip", Parent = holder, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.55, 0, 0, if pocket then 12 else 22), Size = UDim2.fromOffset(if pocket then 90 else 160, if pocket then 18 else 30), Rotation = -4, ZIndex = 6 })
+	local clip = Ui.frame({ Name = "Clip", Parent = holder, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.55, 0, 0, if pocket then 12 else 16), Size = UDim2.fromOffset(if pocket then 90 else 160, if pocket then 18 else 30), Rotation = -4, ZIndex = 6 })
 	Ui.frame({ Parent = clip, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.cuff, ZIndex = 6 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
 	Ui.frame({ Parent = clip, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.42, 0, 0, 0), Size = UDim2.fromOffset(if pocket then 26 else 44, if pocket then 12 else 20), BackgroundColor3 = C.glove, ZIndex = 7 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
 	local clipScale = Ui.scaleOf(clip)
 
-	-- punched holes
-	local holes = Ui.frame({ Parent = face, Position = UDim2.fromOffset(D.pad, 6), Size = UDim2.new(1, -D.pad * 2, 0, 6), ZIndex = 3 }, {
-		Ui.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, if pocket then 14 else 26) }),
-	})
-	for _ = 1, if pocket then 9 else 12 do
-		Ui.frame({ Parent = holes, Size = UDim2.fromOffset(6, 6), BackgroundColor3 = C.ink, BackgroundTransparency = 0.78, ZIndex = 3 }, { Ui.corner(UDim.new(0.5, 0)) })
-	end
-
 	local body = Ui.frame({ Name = "Body", Parent = face, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, {
-		Ui.list(if pocket then 3 else 6), Ui.pad(D.pad, if pocket then 14 else 20, D.pad, D.pad),
-	})
-	local order = 0
-	local function nextOrder()
-		order += 1
-		return order
-	end
-
-	-- header
-	local header = Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, D.head + 6), ZIndex = 3 })
-	Ui.text({ Parent = header, Size = UDim2.fromScale(0.5, 1), Text = "SALON PAD", FontFace = F.print, TextSize = D.head, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
-	local number = Ui.text({ Parent = header, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromScale(0.6, 1), Text = "", FontFace = F.till, TextSize = D.no, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
-	Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, ZIndex = 3 })
-
-	-- name (leaves room for the candle on the right)
-	local nameRow = Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, D.nameH), ZIndex = 3 })
-	local nameLabel = Ui.text({ Parent = nameRow, Size = UDim2.new(1, -D.candleW - 30, 1, 0), Text = "", FontFace = F.pen, TextSize = D.name, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
-
-	-- candle sits top-right, over the name / stamp / quote rows
-	local candle = Ui.candle(face, D.candleW, D.candleH, UDim2.new(1, -D.pad - D.candleW / 2 - 6, 0, if pocket then 38 else 56), Vector2.new(0.5, 0), 6)
-	local patienceWord = Ui.text({
-		Parent = face, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(1, -D.pad - D.candleW / 2 - 6, 0, (if pocket then 38 else 56) + D.candleH + 2),
-		Size = UDim2.fromOffset(80, 18), Text = "patience", TextSize = 16, TextColor3 = C.muted, ZIndex = 6, Visible = not pocket,
+		Ui.list(if pocket then 4 else 8), Ui.pad(D.pad, if pocket then 12 else 18, D.pad, D.pad),
 	})
 
-	-- personality stamp + price, quote (desktop only)
-	local stampRow, stampLabel, price, quote
-	if not pocket then
-		stampRow = Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 42), ZIndex = 3 }, { Ui.list(20, true), Ui.pad(4, 0) })
-		local stampBox = Ui.frame({ Parent = stampRow, LayoutOrder = 1, Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 3 }, {
-			Ui.corner(4), Ui.stroke(3, C.stamp), Ui.pad(12, 0),
-		})
-		stampLabel = Ui.text({ Parent = stampBox, Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.print, TextSize = 18, TextColor3 = C.stamp, ZIndex = 3 })
-		price = Ui.text({ Parent = stampRow, LayoutOrder = 2, Size = UDim2.fromOffset(0, 40), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.till, TextSize = 26, TextColor3 = C.tealLo, ZIndex = 3 })
-		quote = Ui.text({
-			Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, -D.candleW - 34, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-			Text = "", TextSize = 18, TextColor3 = C.quote, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3,
-		})
-	end
+	-- who and what it pays; the patience candle stands beside both lines
+	local head = Ui.frame({ Parent = body, LayoutOrder = 1, Size = UDim2.new(1, -D.candleW - 20, 0, D.nameH + D.price + 2), ZIndex = 3 })
+	local nameLabel = Ui.text({ Parent = head, Size = UDim2.new(1, 0, 0, D.nameH), Text = "", FontFace = F.pen, TextSize = D.name, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+	local price = Ui.text({ Parent = head, Position = UDim2.fromOffset(0, D.nameH), Size = UDim2.new(1, 0, 0, D.price + 2), Text = "", FontFace = F.till, TextSize = D.price, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+	local candle = Ui.candle(face, D.candleW, D.candleH, UDim2.new(1, -D.pad - D.candleW / 2 - 6, 0, if pocket then 22 else 20), Vector2.new(0.5, 0), 6)
 
 	-- franchise neighbourhood and its house rule (phone: only the name until the slip is tapped)
 	local hoodRow = Ui.text({
-		Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, -D.candleW - 34, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false,
+		Parent = body, LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false,
 		Text = "", TextSize = if pocket then 14 else 18, TextColor3 = C.tealLo, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3,
 	})
+	local chart = Ui.frame({ Name = "Chart", Parent = body, LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 0), ZIndex = 3 })
+	local checklist = Ui.frame({ Parent = body, LayoutOrder = 4, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, { Ui.list(if pocket then 4 else 8) })
 
-	-- style chart
-	local chart = Ui.frame({ Name = "Chart", Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, { Ui.list(4) })
-	local chartTitle = Ui.text({ Parent = chart, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, D.chartTitle + 4), Text = "", FontFace = F.print, TextSize = D.chartTitle, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
-	local grid = Ui.frame({ Parent = chart, LayoutOrder = 2, Size = UDim2.new(1, 0, 0, D.panelH), ZIndex = 3 })
-	-- the lesson's stamp has a row of its own: across the heads it hid the haircut it is about
-	local stampH = if pocket then 20 else 34
-	local onHouse = Ui.frame({ Parent = chart, LayoutOrder = 3, Size = UDim2.new(1, 0, 0, stampH + 10), ZIndex = 3, Visible = false })
-	local onHouseBox = Ui.frame({ Parent = onHouse, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, stampH), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 9 }, {
-		Ui.corner(4), Ui.stroke(3, C.teal), Ui.pad(10, 0),
-	})
-	Ui.text({ Parent = onHouseBox, Size = UDim2.fromOffset(0, stampH), AutomaticSize = Enum.AutomaticSize.X, Text = "TAKE YOUR TIME", FontFace = F.print, TextSize = if pocket then 14 else 24, TextColor3 = C.teal, ZIndex = 9 })
-
-	Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.6, ZIndex = 3 })
-	local checklist = Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, { Ui.list(2) })
-
-	-- phone: tap the slip to show the side views too
+	-- phone: tap the slip to show the side views and names too
 	local expanded = false
 	local tap
 	if pocket then
 		tap = Ui.new("TextButton", { Name = "Expand", Parent = holder, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 20 })
 	end
 
-	-- thirst note: a glass sticky hanging on the right edge, off the pictures
-	local thirst, thirstFace = Ui.note({
-		Name = "Thirst", Parent = holder, AnchorPoint = Vector2.new(0, 0.5), Position = if pocket then UDim2.new(1, -8, 0, 92) else UDim2.new(1, -30, 0, 250),
-		Size = if pocket then UDim2.fromOffset(120, 74) else UDim2.fromOffset(190, 108), color = C.glass, Rotation = 7, ZIndex = 12, tape = if pocket then 50 else 80,
-	})
-	thirst.Visible = false
-	Ui.text({ Parent = thirstFace, Position = UDim2.fromOffset(0, if pocket then 6 else 12), Size = UDim2.new(1, 0, 0, if pocket then 30 else 46), Text = "WATER!", FontFace = F.marker, TextSize = if pocket then 26 else 40, ZIndex = 14 })
-	Ui.text({ Parent = thirstFace, Position = UDim2.new(0, 0, 1, if pocket then -30 else -44), Size = UDim2.new(1, 0, 0, if pocket then 24 else 32), Text = "cooler behind you", TextSize = if pocket then 13 else 20, ZIndex = 14 })
-	local thirstScale = Ui.scaleOf(thirst)
-	local thirstOn = false
-
-	-- tint used to dim the slip during the tutorial (opaque: nothing shows through)
-	local tint = Ui.frame({ Name = "Dim", Parent = face, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.dim, BackgroundTransparency = 1, ZIndex = 30 }, { Ui.corner(4) })
-
 	----------------------------------------------------------------------------------------------------
 	local api = { holder = holder }
-	local info, view, state = nil, nil, nil
-	local refDots = { goal = {}, now = {} }
-	local refState, refFor = nil, nil
+	local info, state = nil, nil
+	local dots = {} -- the NOW portraits' tufts of hair
+	local drawn = nil -- the state they show
 	local rows = {}
-	local wasDone = {}
 	local lastScored = nil
 	local lowSince = false
 	local wobbleUntil, nextWobble = 0, 0
-
-	local function hairColor(o)
-		return o and o.look and o.look.hair or Color3.fromRGB(120, 80, 50)
-	end
 
 	local function showHood(o)
 		local hood = Config.hoodFor(o.hood)
@@ -140,213 +75,250 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		hoodRow.Text = if not hood then "" elseif pocket and not expanded then hood.name else Config.hoodLine(o.hood) :: string
 	end
 
-	local function styleOf(o)
+	-- A portrait: head, face and (for the goal) the ordered make-up. The hair goes into the returned head frame.
+	local function portrait(goal: boolean, side: boolean, pos: UDim2, size: UDim2, h: number, skin: Color3, paint)
+		local panel = Ui.frame({ Parent = chart, Position = pos, Size = size, BackgroundColor3 = C.white, ClipsDescendants = true, ZIndex = 4 }, { Ui.corner(8), Ui.stroke(if goal and not pocket then 3 else 2) })
+		local hs = h * 0.68
+		local headF = Ui.frame({ Name = "Head", Parent = panel, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -h * 0.07), Size = UDim2.fromOffset(hs * 0.92, hs), BackgroundColor3 = skin, ZIndex = 5 }, {
+			Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2),
+		})
+		local function blob(x, y, w, tall, color, z)
+			return Ui.frame({ Parent = headF, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(x, y), Size = UDim2.fromOffset(w * hs, tall * hs), BackgroundColor3 = color, ZIndex = z }, { Ui.corner(UDim.new(0.5, 0)) })
+		end
+		local shade = skin:Lerp(C.ink, 0.25)
+		for _, x in if side then { 0.8 } else { 0.32, 0.68 } do
+			if paint.shadow then
+				blob(x, 0.5, 0.2, 0.13, paint.shadow, 9)
+			end
+			blob(x, 0.54, 0.09, 0.11, C.ink, 10)
+			if paint.blush then
+				blob(if side then 0.72 else x + (if x < 0.5 then -0.08 else 0.08), 0.7, 0.17, 0.12, paint.blush, 9)
+			end
+		end
+		blob(if side then 1.02 else 0.5, 0.63, 0.15, 0.13, shade, 9) -- nose
+		blob(if side then 0.84 else 0.5, 0.82, if side then 0.2 else 0.3, if paint.lips then 0.1 else 0.045, paint.lips or C.ink, 9)
+		if side then
+			blob(0.46, 0.6, 0.16, 0.2, shade, 8) -- ear
+		else
+			blob(0, 0.58, 0.14, 0.2, shade, 4)
+			blob(1, 0.58, 0.14, 0.2, shade, 4)
+		end
+		if not side then
+			Ui.text({
+				Parent = panel, Size = UDim2.fromOffset(0, D.mark + 6), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 0, BackgroundColor3 = if goal then C.tealLo else C.stamp,
+				Text = if goal then "GOAL" else "NOW", FontFace = F.print, TextSize = D.mark, TextColor3 = C.paper, ZIndex = 12,
+			}, { Ui.corner(6), Ui.pad(if pocket then 4 else 8, 0) })
+		end
+		return headF, hs
+	end
+
+	-- One tuft: a bar from where it grows on the drawn head out to its length, so a mohawk stands up and a fade hugs the skin.
+	local function comb(d, len: number, skin: Color3, hair: Color3, good: boolean)
+		local out = d.push * len * d.hs * 0.36
+		d.frame.Size = UDim2.fromOffset(d.hs * 0.12 + out.Magnitude, d.hs * 0.12)
+		d.frame.Position = UDim2.new(d.x, out.X / 2, d.y, out.Y / 2)
+		d.frame.Rotation = math.deg(math.atan2(out.Y, out.X))
+		d.frame.BackgroundColor3 = if good then skin:Lerp(hair, math.clamp(0.25 + len * 1.6, 0, 1)) else C.sore:Lerp(C.stamp, 0.4)
+	end
+
+	local function draw(o)
+		chart:ClearAllChildren()
+		table.clear(dots)
+		drawn = state
+		local style, paint = nil, {}
 		for _, s in o.services do
 			if s.kind == "haircut" then
-				return s.style
+				style = s.style
+			elseif s.kind == "makeup" then
+				paint[s.style] = Orders.MAKEUP[s.color].color
 			end
 		end
-		return nil
-	end
-
-	local function buildPanels(n, skin)
-		for _, c in grid:GetChildren() do
-			c:Destroy()
-		end
-		local cols = if pocket then n else 2 -- phone, tapped open: four across, two rows of them ran under the TURN / SPIN keys
-		local rowsN, panelH = n / cols, if cols == 4 then 62 else D.panelH
-		grid.Size = UDim2.new(1, 0, 0, panelH * rowsN + (rowsN - 1) * 6)
-		local panels = {}
-		for i = 1, n do
-			local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
-			local side = n == 4 and i % 2 == 0
-			local panel = Ui.frame({
-				Parent = grid, Position = UDim2.new(col / cols, col * 4 / (cols - 1), 0, row * (panelH + 6)), Size = UDim2.new(1 / cols, -4, 0, panelH),
-				BackgroundColor3 = C.white, ZIndex = 4,
-			}, { Ui.corner(6), Ui.stroke(2) })
-			local top = if pocket then D.mark + 3 else 6 -- a phone's panels are too narrow for GOAL / NOW beside the head
-			local hs = panelH - top - (if pocket then 4 else 6)
-			local head = Ui.frame({ Name = "Head", Parent = panel, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, top), Size = UDim2.fromOffset(hs * 0.92, hs), BackgroundColor3 = skin, ZIndex = 6 }, {
-				Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2),
-			})
-			if side then
-				Ui.circle(panel, math.floor(hs * 0.2), skin, UDim2.new(0.5, hs * 0.46, 0, top + hs * 0.62), 2, 5) -- nose bump
-				Ui.circle(panel, math.floor(hs * 0.2), skin, UDim2.new(0.5, -hs * 0.06, 0, top + hs * 0.5), 2, 7) -- ear
-			else
-				for _, sx in { -1, 1 } do
-					Ui.circle(panel, math.floor(hs * 0.2), skin, UDim2.new(0.5, sx * hs * 0.46, 0, top + hs * 0.52), 2, 5)
-				end
-			end
-			local labelText = if n == 4 then (if i == 1 then "GOAL" elseif i == 3 then "NOW" else "") else (if i == 1 then "GOAL" else "NOW")
-			if labelText ~= "" then
-				Ui.text({
-					Parent = panel, Position = UDim2.fromOffset(5, if pocket then 0 else 2), Size = UDim2.fromOffset(60, D.mark + 4), Text = labelText, FontFace = F.print,
-					TextSize = D.mark, TextColor3 = if labelText == "GOAL" then C.tealLo else C.stamp, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9,
-				})
-			end
-			panels[i] = { panel = panel, head = head, side = side, row = if n == 4 then math.ceil(i / 2) else i }
-		end
-		return panels
-	end
-
-	local function buildReference(st, o)
-		refDots = { goal = {}, now = {} }
-		refState = nil
-		refFor = st
-		local style = styleOf(o)
-		chart.Visible = style ~= nil and st ~= nil and st.head ~= nil
+		local st = state
+		chart.Visible = st ~= nil and st.head ~= nil and (style ~= nil or next(paint) ~= nil)
 		if not chart.Visible then
+			chart.Size = UDim2.new(1, 0, 0, 0)
 			return
 		end
-		chartTitle.Text = "CUT — " .. string.upper(Orders.STYLES[style] or style)
-		local skin = o.look and o.look.skin or Color3.fromRGB(245, 190, 150)
-		local hair = hairColor(o)
-		local panels = buildPanels(if pocket and not expanded then 2 else 4, skin)
-		local head = st.head
+		local skin, hair = o.look and o.look.skin or Color3.fromRGB(245, 190, 150), o.look and o.look.hair or Color3.fromRGB(120, 80, 50)
+		local gap = if pocket then 4 else 8
+		local views = {} -- {goal, side, head frame, size}
+		local function add(goal: boolean, side: boolean, col: number, cols: number, y: number, h: number)
+			local w = UDim2.new(1 / cols, -gap * (cols - 1) / cols, 0, h)
+			local headF, hs = portrait(goal, side, UDim2.new(col / cols, col * gap / cols, 0, y), w, h, skin, if goal then paint else {})
+			table.insert(views, { goal = goal, side = side, head = headF, hs = hs })
+		end
+		if pocket then
+			local cols = (if expanded then 2 else 1) * (if style then 2 else 1)
+			local h = if cols == 4 then 62 else D.goalH
+			for i = 0, cols - 1 do
+				add(not style or i < cols / 2, expanded and i % 2 == 1, i, cols, 0, h)
+			end
+			chart.Size = UDim2.new(1, 0, 0, h)
+		else
+			for i = 0, 1 do
+				add(true, i == 1, i, 2, 0, D.goalH)
+				if style then
+					add(false, i == 1, i, 2, D.goalH + gap, D.nowH)
+				end
+			end
+			chart.Size = UDim2.new(1, 0, 0, if style then D.goalH + gap + D.nowH else D.goalH)
+		end
+
+		local mesh = st.head
 		local minV, maxV = Vector3.one * 1e9, Vector3.one * -1e9
 		for _, v in st.scalp do
-			local p = head.positions[v]
-			minV, maxV = minV:Min(p), maxV:Max(p)
+			minV, maxV = minV:Min(mesh.positions[v]), maxV:Max(mesh.positions[v])
 		end
-		local size = maxV - minV
-		local step = math.max(1, math.floor(#st.scalp / (Quality.get("refDots") or 160)))
+		local size = (maxV - minV):Max(Vector3.one * 1e-3)
 		local round = Quality.get("refCorners") ~= false
-		for c = 1, #st.scalp, step do
+		for c = 1, #st.scalp, math.max(1, math.floor(#st.scalp / (Quality.get("refDots") or 160))) do
 			local v = st.scalp[c]
-			local p, n = head.positions[v], head.normals[v]
-			local target = Orders.hairTarget(style, p, n)
-			for _, pnl in panels do
-				local visible = if pnl.side then n.X > -0.15 else n.Z < 0.15
-				if visible then
-					local u = if pnl.side then (maxV.Z - p.Z) / math.max(size.Z, 1e-3) else (p.X - minV.X) / math.max(size.X, 1e-3)
-					local y = 1 - (p.Y - minV.Y) / math.max(size.Y, 1e-3)
-					local key = if pnl.row == 1 then "goal" else "now"
-					local len = if key == "goal" then target else (st.hair[c] or 1)
-					local s = (3 + len * 6) * D.dot
-					local d = Ui.frame({
-						Parent = pnl.head, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.1 + u * 0.8, 0.03 + y * 0.6),
-						Size = UDim2.fromOffset(s, s), BackgroundColor3 = skin:Lerp(hair, math.clamp(len * 1.6, 0, 1)), ZIndex = 7,
-					}, { if round then Ui.corner(UDim.new(0.5, 0)) else nil :: any })
-					table.insert(refDots[key], { frame = d, cell = c, target = target })
+			local p, n = mesh.positions[v], mesh.normals[v]
+			local target = if style then Orders.hairTarget(style, p, n) else st.hair[c] or 1
+			for _, view in views do
+				if if view.side then n.X > -0.15 else n.Z < 0.15 then -- seen from the front (their right is on your left) and from their +X side, facing right
+					local u = if view.side then (maxV.Z - p.Z) / size.Z else (maxV.X - p.X) / size.X
+					local d = {
+						frame = Ui.frame({ Parent = view.head, AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = hair, ZIndex = 7 }, { if round then Ui.corner(UDim.new(0.5, 0)) else nil :: any }),
+						x = 0.1 + u * 0.8, y = 0.03 + (maxV.Y - p.Y) / size.Y * 0.6, push = Vector2.new(if view.side then -n.Z else -n.X, -n.Y), hs = view.hs, cell = c, target = target,
+					}
+					local len = if view.goal then target else st.hair[c] or 1
+					comb(d, len, skin, hair, math.abs(len - target) < 0.12)
+					if not view.goal then
+						table.insert(dots, d)
+					end
 				end
 			end
 		end
-		refState = st
 	end
 
 	local function refreshNow()
-		if not refState or not info then
+		if not (state and info and drawn == state) then
 			return
 		end
-		local o = info.order
-		local skin = o.look and o.look.skin or Color3.fromRGB(245, 190, 150)
-		local hair = hairColor(o)
-		for _, d in refDots.now do
-			local len = refState.hair[d.cell] or 1
-			local s = (3 + len * 6) * D.dot
-			d.frame.Size = UDim2.fromOffset(s, s)
-			local good = math.abs(len - d.target) < 0.12
-			d.frame.BackgroundColor3 = if good then skin:Lerp(hair, math.clamp(len * 1.6, 0, 1)) else C.sore:Lerp(C.stamp, 0.4)
+		local look = info.order.look
+		for _, d in dots do
+			local len = state.hair[d.cell] or 1
+			comb(d, len, look.skin, look.hair, math.abs(len - d.target) < 0.12)
 		end
 	end
 
-	local function row(i)
-		local r = rows[i]
-		if r then
-			return r
+	-- One service: its tools in order, the colour if it is make-up, a comb that fills, a big tick when done.
+	local function newRow(i: number, s, tools: { string })
+		local edge = Ui.stroke(2)
+		local f = Ui.frame({ Name = "Row" .. i, Parent = checklist, LayoutOrder = if s.kind == "water" then 0 else i, Size = UDim2.new(1, 0, 0, D.row), BackgroundColor3 = C.white, ZIndex = 3 }, { Ui.corner(10), edge })
+		local r = { frame = f, edge = edge, tools = table.concat(tools, " "), tiles = {}, done = false }
+		local x = (D.row - D.tile) / 2
+		for n, id in tools do
+			if n > 1 then
+				Ui.glyph(f, "right", D.gap - 4, C.ink, UDim2.new(0, x - D.gap / 2, 0.5, 0), 5)
+			end
+			local tile = ToolIcon.tile(f, id, D.tile, UDim2.new(0, x + D.tile / 2, 0.5, 0), 5, keys)
+			tile.button.Activated:Connect(function()
+				pick(id)
+			end)
+			r.tiles[n] = tile
+			x += D.tile + D.gap
 		end
-		local f = Ui.frame({ Parent = checklist, LayoutOrder = i, Size = UDim2.new(1, 0, 0, D.row), ZIndex = 3 })
-		local box = Ui.frame({ Parent = f, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromOffset(D.box, D.box), BackgroundColor3 = C.white, ZIndex = 4 }, {
-			Ui.corner(4), Ui.stroke(2),
+		x += if pocket then -6 else -4
+		if s.color then
+			Ui.circle(f, if pocket then 20 else 26, Orders.MAKEUP[s.color].color, UDim2.new(0, x + (if pocket then 10 else 13), if pocket then 0.5 else 0.3, 0), 2, 5)
+		end
+		local name = if s.kind == "haircut" then Orders.STYLES[s.style] elseif s.color then Orders.MAKEUP[s.color].name else s.label
+		local inset = x + (if s.color then (if pocket then 26 else 34) else 0)
+		r.label = Ui.text({
+			Parent = f, Position = UDim2.fromOffset(inset, if pocket then 0 else 6), Size = UDim2.new(1, -inset - (if pocket then D.combW + 10 else D.tick + 12), 0, if pocket then D.row else 26), Text = name, TextSize = D.label,
+			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Visible = not pocket or expanded, ZIndex = 5,
 		})
-		local tick = Ui.glyph(box, "tick", D.box + 6, C.tealLo, UDim2.new(0.55, 0, 0.4, 0), 6)
-		local tickScale = Ui.scaleOf(tick)
-		tick.Visible = false
-		local label = Ui.text({
-			Parent = f, Position = UDim2.fromOffset(D.box + 8, 0), Size = UDim2.new(1, -(D.box + 8 + D.combW + 6), 1, 0), Text = "", TextSize = D.label,
-			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4,
-		})
-		local strike = Ui.frame({ Parent = label, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.55), Size = UDim2.fromOffset(0, 2), BackgroundColor3 = C.ink, ZIndex = 5 })
-		local comb = Ui.comb(f, D.teeth, D.combW, D.combH, UDim2.new(1, 0, 0.5, 0), Vector2.new(1, 0.5), 4)
-		r = { frame = f, box = box, tick = tick, tickScale = tickScale, label = label, strike = strike, comb = comb }
+		r.comb = Ui.comb(f, D.teeth, D.combW, D.combH, if pocket then UDim2.new(1, -6, 0.5, 0) else UDim2.new(0, x, 1, -8), if pocket then Vector2.new(1, 0.5) else Vector2.new(0, 1), 5)
+		r.tick = Ui.glyph(f, "tick", D.tick, C.tealLo, UDim2.new(1, -D.tick / 2 - 8, 0.5, 0), 8)
+		r.tick.Visible = false
+		r.tickScale = Ui.scaleOf(r.tick)
 		rows[i] = r
 		return r
 	end
 
-	local function setChecklist(steps, animate)
+	local function setChecklist(steps, animate: boolean, now: number?, held: string)
 		local doneCount = 0
-		for i, s in steps do
-			local r = row(i)
-			r.frame.Visible = true
-			r.label.Text = if pocket then string.gsub(string.gsub(s.label, "Lipstick: ", "Lips "), "Eyeshadow: ", "Shadow ") else s.label -- the shade is the part that matters
-			local done = s.score >= 80
-			r.comb.set(s.score, animate)
-			if done then
-				doneCount += 1
+		for i, st in steps do
+			local s = info.order.services[i] or WATER
+			local tools, at = { "hands" }, 1
+			if state then
+				tools, at = Orders.toolsFor(state, s)
 			end
-			if done ~= (wasDone[i] or false) then
+			local r = rows[i]
+			if r and r.tools ~= table.concat(tools, " ") then -- the spinach is out: only the brush is left to do
+				r.frame:Destroy()
+				r = nil
+			end
+			r = r or newRow(i, s, tools)
+			r.comb.set(st.score, animate)
+			local done = st.score >= Orders.DONE
+			doneCount += if done then 1 else 0
+			for n, tile in r.tiles do
+				tile.set(if i ~= now or n ~= at then nil elseif held == tools[at] or held == "scissors" and tools[at] == "clippers" then "held" else "next")
+			end
+			r.edge.Color, r.edge.Thickness = if i == now then C.cuff else C.ink, if i == now then 4 else 2
+			r.frame.BackgroundColor3 = if i == now then C.note elseif done then C.paper2 else C.white
+			if done ~= r.done then
+				r.done = done
 				r.tick.Visible = done
+				r.comb.frame.Visible = not done or not pocket
 				r.label.TextColor3 = if done then C.muted else C.ink
-				local fullW = r.label.TextBounds.X
 				if done and animate then
 					r.tickScale.Scale = 0
 					Ui.tw(r.tickScale, 0.25, { Scale = 1 }, Ui.BACK)
-					r.strike.Size = UDim2.fromOffset(0, 2)
-					Ui.tw(r.strike, 0.2, { Size = UDim2.fromOffset(fullW, 2) }, Ui.LIN)
 					r.comb.flash()
-					task.delay(0.15, function()
-						r.comb.set(s.score)
-					end)
 					Ui.sfx("ding", 0.35, ({ 1.0, 1.12, 1.25 })[math.min(doneCount, 3)])
 				else
 					r.tickScale.Scale = 1
-					r.strike.Size = UDim2.fromOffset(if done then fullW else 0, 2)
 				end
 			end
-			wasDone[i] = done
 		end
-		for i = #steps + 1, #rows do
-			rows[i].frame.Visible = false
-			wasDone[i] = nil
+		for i, r in rows do
+			if i > #steps then
+				r.frame:Destroy()
+				rows[i] = nil
+			end
 		end
 	end
 
-	local function fill(newInfo, newView)
-		local o = newInfo.order
-		local served = newInfo.served or 0
-		number.Text = string.format("No.%04d · CHAIR %d", served, newInfo.chair or 1)
-		nameLabel.Text = if pocket then Ui.short(o.name or "Customer") else (o.name or "Customer")
-		if stampLabel then
-			stampLabel.Text = string.upper(o.personality or "")
-			price.Text = Ui.money(o.price or 0)
-			quote.Text = "“" .. (o.line or "") .. "”"
-			quote.Visible = #o.services < 6 -- with the house rule, the longest order ran into the key hints; they say it aloud anyway
+	-- held nil: before the first tick, nothing is pointed at yet
+	local function score(o, waited: number, animate: boolean, held: string): (string?, boolean)
+		if not state then
+			return nil, false
 		end
+		local ok, result = pcall(Orders.score, state, o, waited)
+		if not ok then
+			return nil, false
+		end
+		local now, tool = Orders.nextStep(state, o, result.steps, held)
+		if o.thirsty and #rows == #o.services and #rows > 0 then
+			Ui.sfx("towel", 0.5, 1.4) -- they just got thirsty
+		end
+		setChecklist(result.steps, animate, now, held)
+		return tool, now == nil
+	end
+
+	local function fill()
+		local o = info.order
+		nameLabel.Text = Ui.short(o.name or "Customer")
+		price.Text = Ui.money(o.price or 0)
 		showHood(o)
-		onHouse.Visible = o.tutorial == true
-		wasDone = {}
-		for _, r in rows do
-			r.frame.Visible = false
-			r.tick.Visible = false -- last customer's tick stayed on the new order
-			r.strike.Size = UDim2.fromOffset(0, 2)
-			r.label.TextColor3 = C.ink
+		for i, r in rows do
+			r.frame:Destroy()
+			rows[i] = nil
 		end
-		local steps = {}
-		for _, s in o.services do
-			table.insert(steps, { label = s.label, score = 0 })
-		end
-		setChecklist(steps, false)
-		buildReference(newView and newView.state, o)
+		draw(o)
+		score(o, 0, false, "hands")
 		candle.set(1, true)
-		thirstOn = false
-		thirst.Visible = false
 		lowSince = false
 	end
 
-	-- Drops from above, swinging straight, then the clip pops.
+	-- Drops from above, then the clip pops.
 	local function dropIn()
 		holder.Visible = true
-		holder.Position = REST - UDim2.fromOffset(0, 700)
+		holder.Position = REST - UDim2.fromOffset(0, 900)
 		holder.Rotation = -10
 		Ui.tw(holder, 0.5, { Position = REST, Rotation = 0 }, Ui.BACK)
 		Ui.sfx("whoosh", 0.4, 1.3)
@@ -361,7 +333,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 	local function flyOut(after)
 		flying += 1
 		local token = flying
-		Ui.tw(holder, 0.3, { Position = REST - UDim2.fromOffset(0, 700), Rotation = -12 }, Ui.QUAD, Ui.IN)
+		Ui.tw(holder, 0.3, { Position = REST - UDim2.fromOffset(0, 900), Rotation = -12 }, Ui.QUAD, Ui.IN)
 		Ui.sfx("whoosh", 0.3)
 		task.delay(0.3, function()
 			if token == flying then
@@ -370,36 +342,31 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		end)
 	end
 
-	-- newInfo = {order, seed, chair, served} or nil
+	-- newInfo = {order, seed, chair} or nil
 	function api.set(newInfo, newView)
 		local same = newInfo and info and newInfo.seed == info.seed and newInfo.chair == info.chair
 		local wasShown = info ~= nil
-		info, view = newInfo, newView
+		info = newInfo
 		state = newView and newView.state
-		if same and newInfo then
+		if same then
 			-- same visit re-sent: refresh in place
-			nameLabel.Text = if pocket then Ui.short(newInfo.order.name) else newInfo.order.name
-			if refFor ~= state then
-				buildReference(state, newInfo.order)
+			if drawn ~= state then
+				draw(newInfo.order)
 			end
-			return
-		end
-		if not newInfo then
+		elseif not newInfo then
 			if wasShown then
 				flyOut(function()
 					holder.Visible = false
 				end)
 			end
-			return
-		end
-		if wasShown then
+		elseif wasShown then
 			flyOut(function()
-				fill(newInfo, newView)
+				fill()
 				dropIn()
 			end)
 		else
 			flying += 1
-			fill(newInfo, newView)
+			fill()
 			dropIn()
 		end
 	end
@@ -407,78 +374,55 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 	-- the performance tier sets the dot count; rebuild when it changes
 	local qconn = Quality.changed:Connect(function()
 		if info and state then
-			buildReference(state, info.order)
+			draw(info.order)
 		end
 	end)
 	holder.Destroying:Connect(function()
 		qconn:Disconnect()
 	end)
 
-	if pocket then
-		-- a 3-service ticket ran down over the touch TURN / SPIN row (bottom ~110): shrink it to fit above (playtest r1)
-		local fit = Ui.scaleOf(holder)
-		local area = parent :: GuiObject
-		local function refit()
-			local k = holder.AbsoluteSize.X / fit.Scale / holder.Size.X.Offset
-			local natural = holder.AbsoluteSize.Y / fit.Scale
-			local room = area.AbsoluteSize.Y - (topY + 118) * k -- from where it rests: it is measured while still sliding in
-			if natural > 0 then
-				fit.Scale = math.clamp(room / natural, 0.57, 1)
-			end
+	-- a long order shrinks to end above what sits under it (playtest r1)
+	local fit = Ui.scaleOf(holder)
+	local area = parent :: GuiObject
+	local function refit()
+		local k = holder.AbsoluteSize.X / fit.Scale / holder.Size.X.Offset
+		local natural = holder.AbsoluteSize.Y / fit.Scale
+		local room = area.AbsoluteSize.Y - (topY + below) * k -- from where it rests: it is measured while still sliding in
+		if natural > 0 then
+			fit.Scale = math.clamp(room / natural, 0.57, 1)
 		end
-		holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
-		area:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
 	end
+	holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+	area:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
 
 	if tap then
 		tap.Activated:Connect(function()
 			expanded = not expanded
-			holder.Size = UDim2.fromOffset(if expanded then 290 else D.w, 0)
+			holder.Size = UDim2.fromOffset(if expanded then D.open else D.w, 0)
+			for _, r in rows do
+				r.label.Visible = expanded
+			end
 			if info then
 				showHood(info.order)
-			end
-			if info and state then
-				buildReference(state, info.order)
+				draw(info.order)
 			end
 		end)
 	end
 
-	-- every 0.4 s: steps, patience, thirst; every frame: wobble
-	function api.tick(ctx, sense: boolean)
+	-- every 0.4 s: steps and patience. Returns the tool to grab next and whether everything is ticked off.
+	function api.tick(ctx): (string?, boolean)
 		if not info or ctx.order ~= info.order then
-			return
+			return nil, false
 		end
-		local v = ctx.view
-		if v and v.state then
-			local ok, result = pcall(Orders.score, v.state, ctx.order, ctx.waited or 0)
-			if ok and result then
-				setChecklist(result.steps, lastScored == info.order)
-				lastScored = info.order
+		local tool, done = nil, false
+		if ctx.view and ctx.view.state then
+			state = ctx.view.state
+			if drawn ~= state then
+				draw(ctx.order)
 			end
-			if refFor ~= v.state then
-				buildReference(v.state, ctx.order)
-			end
+			tool, done = score(ctx.order, ctx.waited or 0, lastScored == info.order, if ctx.held then ctx.held.id else "hands")
+			lastScored = info.order
 			refreshNow()
-			local wantThirst = ctx.order.thirsty == true and not v.state.watered
-			if wantThirst ~= thirstOn then
-				thirstOn = wantThirst
-				if wantThirst then
-					thirst.Visible = true
-					thirst.Rotation = 20
-					thirstScale.Scale = 1.6
-					Ui.tw(thirst, 0.22, { Rotation = 0 }, Ui.BACK)
-					Ui.tw(thirstScale, 0.22, { Scale = 1 }, Ui.BACK)
-					Ui.sfx("towel", 0.5, 1.4)
-				else
-					Ui.tw(thirst, 0.3, { Rotation = 37 }, Ui.QUAD, Ui.IN)
-					Ui.tw(thirstScale, 0.3, { Scale = 0.2 }, Ui.QUAD, Ui.IN)
-					task.delay(0.3, function()
-						if not thirstOn then
-							thirst.Visible = false
-						end
-					end)
-				end
-			end
 		end
 		local frac = math.clamp(ctx.patience or 1, 0, 1)
 		candle.set(frac)
@@ -488,9 +432,10 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		elseif frac >= 0.35 then
 			lowSince = false
 		end
-		patienceWord.Visible = not pocket and sense
+		return tool, done
 	end
 
+	-- every frame: a customer about to leave rattles the slip
 	function api.frame(t: number)
 		if not holder.Visible or not info then
 			return
@@ -512,10 +457,6 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		end
 		tucked = on
 		Ui.tw(holder, 0.25, { Position = if on then REST - UDim2.fromOffset(holder.Size.X.Offset - 40, 0) else REST }, Ui.QUAD)
-	end
-
-	function api.dim(on: boolean)
-		tint.BackgroundTransparency = if on then 0.45 else 1
 	end
 
 	return api

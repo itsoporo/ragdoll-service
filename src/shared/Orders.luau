@@ -452,6 +452,58 @@ local function stepScore(state, order, s): number
 	return 0
 end
 
+-- The tools a service (or { kind = "water" }) takes, in order ("hands" = none), and which of them is up now. For the ticket.
+local SERVICE_TOOLS = {
+	haircut = { "clippers" }, wash = { "foam", "rinse" }, pores = { "suction" }, pimples = { "hands" }, mask = { "maskbrush", "hands" },
+	moisturize = { "cream" }, teeth = { "toothbrush" }, massage = { "hands" }, water = { "cup" },
+}
+local TEETH_FOOD = { "hands", "toothbrush" } -- something is stuck in there: it has to be picked out first
+local MAKEUP_TOOL = { lips = { "lipstick" }, blush = { "blush" }, shadow = { "shadow" } }
+function Orders.toolsFor(state, s): ({ string }, number)
+	if s.kind == "makeup" then
+		return MAKEUP_TOOL[s.style], 1
+	elseif s.kind == "teeth" and state.food then
+		return TEETH_FOOD, 1
+	end
+	local at = 1
+	if s.kind == "wash" and coverage(state.wash, #state.face) > 0.9 or s.kind == "mask" and not state.peeled and coverage(state.mask, #state.face) > 0.9 then
+		at = 2
+	end
+	return SERVICE_TOOLS[s.kind], at
+end
+
+Orders.DONE = 80 -- a step this good is ticked off
+local WATER = { kind = "water", label = "Water" }
+local SAME_JOB = { scissors = "clippers" } -- either will do
+-- The step of score().steps to do next, as (index, its tool): what the tool in hand is for, else a job half done, a thirsty
+-- customer, then ticket order. nil = all ticked off.
+function Orders.nextStep(state, order, steps, held: string?): (number?, string?)
+	local job = SAME_JOB[held :: string] or held
+	local best, bestTool, bestRank = nil, nil, 0
+	for i, st in steps do
+		if st.score < Orders.DONE then
+			local tools, at = Orders.toolsFor(state, order.services[i] or WATER)
+			local rank = if job and job ~= "hands" and table.find(tools, job) then 4 elseif at > 1 then 3 elseif i > #order.services then 2 else 1
+			if rank > bestRank then
+				best, bestTool, bestRank = i, if job == tools[at] then held else tools[at], rank
+			end
+		end
+	end
+	return best, bestTool
+end
+
+-- What a customer says walking in: their first sentence, or two short ones. The ticket shows the rest in pictures.
+function Orders.hello(line: string): string
+	local out = ""
+	for part in string.gmatch(line, "[^%.!%?]+[%.!%?]*") do
+		if out ~= "" and #out + #part > 50 then
+			break
+		end
+		out ..= part
+	end
+	return if out == "" then line else out
+end
+
 -- Tip factor of the neighbourhood's house rule.
 local function hoodTip(hood, state, stars: number, gems: number, inTime: boolean): number
 	return 1 + (hood.gem or 0) * gems + (hood.massage or 0) * state.massage + (if hood.rush and inTime then 1 else 0)
@@ -607,6 +659,33 @@ function Orders.selfTest()
 	assert(balding.total >= perfect.total - 1, "bald cells should not cost score, got " .. balding.total)
 	local wrongStyle = run(cut, perfectCut("mohawk"))
 	assert(wrongStyle.total < 60, "wrong style should not pass, got " .. wrongStyle.total)
+	-- What the ticket points at next.
+	do
+		local jobs = { cut[1], { kind = "wash", label = "Face Wash" }, { kind = "makeup", style = "blush", color = 2, label = "Blush: Bubblegum" } }
+		local function nextFor(setup, held)
+			local result, state = run(jobs, setup)
+			local i, tool = Orders.nextStep(state, { services = jobs }, result.steps, held)
+			return (i or 0) .. (tool or "")
+		end
+		local function lathered(state)
+			for c in state.face do
+				state.wash[c] = 1
+			end
+		end
+		assert(nextFor(nil) == "1clippers" and nextFor(nil, "scissors") == "1scissors", "ticket order first")
+		assert(nextFor(nil, "foam") == "2foam" and nextFor(nil, "blush") == "3blush", "the tool in hand picks its job")
+		assert(nextFor(lathered) == "2rinse" and nextFor(lathered, "foam") == "2rinse", "a face full of foam gets rinsed")
+		assert(nextFor(perfectCut("lowfade")) == "2foam", "ticked off jobs are skipped")
+		local thirsty = { services = cut, price = 30, personality = "chill", thirsty = true }
+		local state = State.new(head, thirsty, 42)
+		local i, tool = Orders.nextStep(state, thirsty, Orders.score(state, thirsty, 0).steps)
+		assert(i == 2 and tool == "cup", "water before anything new")
+		perfectCut("lowfade")(state)
+		state.watered = true
+		assert(Orders.nextStep(state, thirsty, Orders.score(state, thirsty, 0).steps) == nil, "nothing left: ring the bell")
+		assert(Orders.hello("Darling. High fade! Skin on the sides, party on top.") == "Darling. High fade!", "a short hello")
+	end
+
 	local slow = run(cut, perfectCut("lowfade"), 200)
 	assert(slow.total <= 82, "slow service should lose the wait score, got " .. slow.total)
 

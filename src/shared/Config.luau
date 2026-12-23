@@ -64,6 +64,17 @@ Config.TOOL_BY_ID = {}
 for _, t in Config.TOOLS do
 	Config.TOOL_BY_ID[t.id] = t
 end
+-- The tool panel, in the order shown, and the key that takes each one ("hands" = put the tool down). None of them is used
+-- elsewhere in play. (TOOLS itself keeps its order: a tool's index goes over the network.)
+Config.TOOL_KEYS = {
+	{ "hands", "G" }, { "clippers", "Z" }, { "scissors", "V" }, { "spray", "S" }, { "foam", "B" }, { "rinse", "N" }, { "towel", "M" },
+	{ "suction", "T" }, { "extractor", "Y" }, { "toothbrush", "U" }, { "maskbrush", "I" }, { "cream", "O" }, { "cup", "P" },
+	{ "lipstick", "J" }, { "blush", "K" }, { "shadow", "L" },
+}
+Config.TOOL_KEY = {}
+for _, k in Config.TOOL_KEYS do
+	Config.TOOL_KEY[k[1]] = k[2]
+end
 
 -- Bought in this order (each needs the previous one). services: haircut styles and service kinds it enables.
 -- Skincare is spread through the hair styles; each shop tier opens on a skincare unlock (design/reviews/repeatable-r0.md).
