@@ -991,6 +991,14 @@ function CustomerView:apply(op): boolean
 			self.bones[i].vp += Vector3.new(self.rng:NextNumber(-0.3, 0.3), self.rng:NextNumber(0.2, 0.8), 0) -- it twitches under the blade
 		end
 		self:express(if op.to == 0 then "bite" else "relaxed", 0.4) -- a nervous grin: poses that move the brows would spoil the cut
+		if op.to == 0 and not BrowCut.slitsOf(self.order) then -- nobody asked for that: every partner sees them find out
+			self:express("bite", 0.4, "surprised", 1.4)
+			if self.t - (self.browGaspAt or -10) > 6 then
+				self.browGaspAt = self.t
+				self.bones[self.iNeck or self.iHead].vr += Vector3.new(4, 0, 0)
+				Sfx.play("gasp", self:headPosition(), 0.7, 1.2)
+			end
+		end
 	end
 	if self.skin and SKIN_OPS[t] then
 		if t == "peel" then

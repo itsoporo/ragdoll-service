@@ -24,7 +24,7 @@ local COUNT = (COLS + 2) * LINE -- and a tapered end on either side
 local SKIRT, SHAVED, DRAWN = -0.025, -0.04, 0.02 -- height over the skin
 local FLOAT = 0.02 -- the centre line's usual height over it
 local REACH_IN, REACH_OUT = 0.14, 0.2 -- how far under / over the brow a tip still counts as on it
-local HAIRS, HAIR_LIFE = 24, 1.4
+local HAIRS, HAIR_LIFE = 48, 1.4
 local GUIDE, PENCIL = Color3.fromRGB(255, 80, 80), Color3.fromRGB(80, 55, 45)
 
 -- Height of the forehead over a point of the centre line: a bushy or slanted brow leaves its curve, and a slit has to reach it.
@@ -115,6 +115,17 @@ local function surface(shape, col: number, row: number, value: number): (Vector3
 	return c + up * s + n * (if value == 0 then skin + SHAVED elseif value == 2 then skin + DRAWN else d * math.sqrt(1 - s * s)), n
 end
 
+-- Where each cell of one brow sits while it is whole: {{ p, n }}.
+function Brows.rest(shape)
+	local rest = table.create(BrowCut.SIDE)
+	for i = 1, BrowCut.SIDE do
+		local _, col, row = BrowCut.at(i)
+		local p, n = surface(shape, col, row, 1)
+		rest[i] = { p = p, n = n }
+	end
+	return rest
+end
+
 function Brows.new(view, shapes, color: Color3?)
 	local self = setmetatable({
 		view = view, brow = view.state.brow, shapes = shapes or Brows.measure(view.decoded),
@@ -125,13 +136,8 @@ function Brows.new(view, shapes, color: Color3?)
 		ordered = ordered or s.kind == "brows"
 	end
 	for side = 1, 2 do
-		local s = { bone = view.boneIndex[if side == 1 then "BrowR" else "BrowL"] or view.iHead, rest = {} }
+		local s = { bone = view.boneIndex[if side == 1 then "BrowR" else "BrowL"] or view.iHead, rest = Brows.rest(self.shapes[side]) }
 		self.sides[side] = s
-		for i = 1, BrowCut.SIDE do
-			local _, col, row = BrowCut.at(i)
-			local p, n = surface(self.shapes[side], col, row, 1)
-			s.rest[i] = { p = p, n = n }
-		end
 		self:_build(side, ordered)
 	end
 	return self
@@ -339,9 +345,11 @@ function Brows:apply(cells: { number }, was: { [number]: number })
 		if before ~= now then
 			local side = BrowCut.at(cell)
 			touched[side] = true
-			if before == 1 and now == 0 and fell < 8 then
+			if before == 1 and now == 0 then
 				fell += 1
-				self:_fall(side, self.sides[side].rest[(cell - 1) % BrowCut.SIDE + 1])
+				if fell % 2 == 1 and fell < 16 then -- every other one, or a wide pass reuses hairs that are still in the air
+					self:_fall(side, self.sides[side].rest[(cell - 1) % BrowCut.SIDE + 1])
+				end
 			end
 		end
 	end
@@ -355,7 +363,7 @@ function Brows:_fall(side: number, from)
 	if not h then
 		h = { part = still(Instance.new("Part")) }
 		h.part.Name, h.part.Color = "BrowHair", self.color
-		h.part.Size = Vector3.new(0.018, 0.018, 0.1)
+		h.part.Size = Vector3.new(0.024, 0.024, 0.11)
 		h.part.Parent = self.view.model
 		self.hairs[self.nextHair] = h
 	end

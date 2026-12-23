@@ -847,7 +847,7 @@ end
 -- pimple = feather the pressure in the band, mask = brush, wait for it to set, peel slowly from an edge,
 -- cream = streak then rub in, massage = steady circles, teeth = scrub back and forth + pinch spinach + gems,
 -- makeup = steady strokes in the zone, cup = tip gently so they can gulp,
--- brow trimmer = one straight pull per slit (the pencil draws a slip back in).
+-- brow trimmer = one straight pull per slit (the pencil draws a slip back in); clippers and scissors take brows too, but wide.
 local throttle = {}
 local function every(name: string, seconds: number)
 	local now = os.clock()
@@ -1195,10 +1195,12 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Shave (to = 0) or draw in (to = 2) the brow between the last tip position and this one, so a quick pull leaves no gaps.
--- Returns how many cells changed.
-local function browStroke(ctx, radius: number, to: number): number
+-- pitch = of the bite's sound (nil: the tool makes its own). Returns how many cells changed and whether the tip is on a brow at all.
+local function browStroke(ctx, to: number, pitch: number?): (number, boolean)
 	local view, chair, cells = ctx.view, ctx.chair, {}
-	for _, c in view.brows:cellsAt(brow.last or ctx.tip, ctx.tip, radius) do
+	local under = view.brows:cellsAt(brow.last or ctx.tip, ctx.tip, BrowCut.BLADE[ctx.hand.held.id])
+	local near = #under > 0 or ctx.hit.tag == "brow"
+	for _, c in under do
 		if BrowCut.takes(view.state.brow[c], to) then
 			table.insert(cells, c)
 		end
@@ -1208,18 +1210,19 @@ local function browStroke(ctx, radius: number, to: number): number
 		view.soft:touch(ctx.tip, 0.12, tip.vel, 0.4) -- the skin under the blade gives and drags along
 	end
 	if not cellsOp(view, chair, "brow:" .. to, { t = "brow", to = to }, cells) then
-		return 0
+		return 0, near
 	end
 	if to == 0 and every("browcut", 0.09) then
-		play("clipper_cut", ctx.tip, 0.4, 1.35)
+		if pitch then
+			play("clipper_cut", ctx.tip, 0.4 + math.min(#cells, 12) * 0.03, pitch) -- crunchier the more it bites off
+		end
 		haptic("tick")
 		CameraRig.bob(0.004)
 	end
 	local slits = BrowCut.slitsOf(view.order)
 	if to == 0 and not slits then
 		if every("browslip", 8) then
-			play("gasp", view:headPosition(), 0.7, 1.2)
-			hooks.toast("Oops, that was an eyebrow! The brow pencil draws it back in.")
+			hooks.toast("Oops, that was an eyebrow! " .. (if unlocked.brows then "The brow pencil draws it back in." else "Nobody ordered that."))
 		end
 	elseif slits then
 		local score = BrowCut.score(view.state.brow, slits)
@@ -1233,7 +1236,7 @@ local function browStroke(ctx, radius: number, to: number): number
 		brow.best = math.max(brow.best, score)
 	end
 	hooks.event("brow")
-	return #cells
+	return #cells, near
 end
 
 -- The blade is off the brow: all slits in place earns a little reward (a happy face lifts the brows, so never mid-cut).
@@ -1282,7 +1285,7 @@ function Tools.use(ctx)
 		brow.last, brow.best, brow.done = nil, 0, false
 		foam.dollops, rinse.done, cream.rub, cream.glowed, brush.cleanSaid, mk.done, mk.zoneSets = {}, {}, {}, false, nil, {}, nil
 	end
-	if brow.last and not touching then
+	if brow.last and not (touching and (FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag])) then
 		browLifted(view)
 	end
 	if tongue.stuck and (id ~= "suction" or tongue.stuck.view ~= view) then
@@ -1362,10 +1365,12 @@ function Tools.use(ctx)
 					CameraRig.bob(0.004 + math.min(load, 10) * 0.0005)
 					hooks.event("cut")
 				end
-			elseif hit.tag == "brow" and unlocked.brows then
-				load = browStroke(ctx, 0.065, 0) -- they shave brows too, just far too wide
 			elseif FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag] then -- (not ears: a buzz cut goes round them all the time)
-				eyePoke(view, chair, dt, "Ouch! Clippers belong on hair!", "nick")
+				local near
+				load, near = browStroke(ctx, 0, 1.15) -- a brow is hair too: they shave what they pass, just far too wide for a slit
+				if not near then
+					eyePoke(view, chair, dt, "Ouch! Clippers belong on hair!", "nick")
+				end
 			end
 		end
 		clip.load += (math.min(load / 10, 1) - clip.load) * math.min(1, dt * 10)
@@ -1378,7 +1383,7 @@ function Tools.use(ctx)
 	elseif id == "trimmer" then
 		local n = 0
 		if touching and state then
-			n = browStroke(ctx, 0.032, 0)
+			n = browStroke(ctx, 0, 1.35)
 			if EYE_TAGS[hit.tag] then
 				eyePoke(view, chair, dt, "Brows, not eyeballs!", "nick")
 			end
@@ -1387,7 +1392,7 @@ function Tools.use(ctx)
 		hand.jitter = 0.01 + math.min(n, 8) * 0.002
 	elseif id == "browpencil" then
 		if touching and state then
-			if browStroke(ctx, 0.035, 2) > 0 then
+			if browStroke(ctx, 2) > 0 then
 				loop("lipstick", ctx.tip, 0.5, 1.2)
 			elseif ctx.pressed and hit.tag == "brow" and every("browfull", 20) then
 				hooks.toast("The pencil fills gaps: draw where hair is missing.")
@@ -1427,7 +1432,13 @@ function Tools.use(ctx)
 					end
 				end
 			elseif touching and (hit.tag == "ear" or FACE_TAGS[hit.tag]) then
-				mistake(view, chair, "nick", "Snip snip... that was skin!")
+				local n, near = browStroke(ctx, 0)
+				if n > 0 then
+					cut = true
+					Hands.hitstop(16)
+				elseif not near then
+					mistake(view, chair, "nick", "Snip snip... that was skin!")
+				end
 			end
 			play("scissors", ctx.tip, if cut then 0.75 else 0.45, SEMI ^ (math.floor((step - 1) / 2)))
 			scis.t, scis.pos = now, ctx.tip
