@@ -357,16 +357,24 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Phone slip**: tapped open it is 290 wide with the four heads in one row, so six services end above the turn keys.
 - **Results cover**: `CustomerView:tidy()` rinses and peels the client's own copy just before the photo; the server has already scored.
 
-## Body (client, 2026-12-23)
-Everything below the neck: `CustomerBody`, one part per customer beside `CustomerN` and `Face`. Same data space and same Chest joint
-as the head. `BodyData` (3400 triangles + 1960 of cape, 19 bones) comes from `tools/blender/build_body.py`, joints and poses from `rig.json`
-`assets.body` / `poses.body`, sheets from `design/gen_body.py`.
-- `Body.new(look, seed, cape)` -> body | nil; `body:update(dt, seatCF, chestDelta, expr, cup?)`; `body:hit(seatFrameVelocity)`. CustomerView
-  calls all three (`_moveBody`, `_impulse`). `view.cupAt` (world) is where the right hand goes while `expr` is "drink".
-- One mesh per build (`BodyPose.BUILDS`: slim, regular, broad, round = scaled positions), frozen and cloned for every chair. Colours: a
-  32x4 palette image per customer, also frozen (`BodyPose.outfit`, column = tag index: skin shirt trim pants shoe sole cape hem).
-- `BodyPose` is pure: face expression -> pose (`EXPR`), two-bone arm IK with 15% stretch, springs for wrists, hands, belly and shins.
-  Its selfTest runs every build through the real bone chain. To add a pose: rig.json `poses.body`, then `POSES` and `EXPR`.
-- The body takes no rays; tools still hit the head's own query mesh (which keeps the old bust).
-- The cape (haircut orders only) is cloth simulated once in Blender, `cape()` in build_body.py, and skinned to the chest and upper arms.
-  Under it the cuffs are not drawn and the shirt is tucked in (`BodyPose.scaled`). `--render` prints how far the shirt pokes through (the few points left are armpit, hidden by the arm). Renders: png/11_cape.jpg.
+## Body, capes and chairs (2026-12-23, not yet run in Studio)
+Everything below the neck: `CustomerBody` and `CustomerCape`, two skinned parts per customer beside `CustomerN` and `Face`. Same data
+space and same Chest joint as the head, whose size and place did not change (standing they would be 4.6 heads tall). `BodyData` (6200
+triangles, 35 bones, five-digit hands) and `CapeData` (1620 worn, 3100 for gold) come from `tools/blender/build_body.py`, joints from
+`rig.json` `assets.body`, sheets 07-09 from `design/gen_body.py`, renders 10-13 from `python tools/blender/render_body.py`. Sheets and renders run
+the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
+- `Body.new(look, seed, chairId?, capeId?)` -> body | nil (yields; nil ids = stool, towel); `body:setChair(id)`; `body:setCape(id)` (yields, the
+  old cape stays until the new one is built); `body:show(parent)`; `body:update(dt, seatCF, chestDelta, expr, cup?)`; `body:hit(velocity)`; `body:destroy()`.
+- **Hook**: `CustomerView:_moveBody` reads the string attributes `Chair` and `Cape` of `ReplicatedStorage.Remotes` (the room's, set by
+  Shift.refreshShop) every frame and passes them on. Nothing else to call when somebody buys one.
+- **`Shared.Chairs`** is the one table for chairs: ids stool, wood, salon, barber, throne; `arm` = armrest pad or nil, `foot` = where the feet stand,
+  `parts` = shapes to build. `server/Seat.build(chairModel, id, i)` makes the `Stand` and `Swivel` models from it. All seats are at the same height (the head
+  cannot move). Change a number there and pose, props and sheets follow.
+- **`Shared.Capes`**: ids towel, cotton, striped, silk, gold; which cloth shape each uses and its pattern, painted into one frozen 256x128
+  image per cape. u runs round the neck (0.5 = front), v from neck to hem. A new pattern is one function in `PAINT`.
+- **`BodyPose`** is pure: face expression -> pose (`EXPR`, `POSES`), two-bone IK for arms and legs with 15% stretch, springs, finger grips (`GRIP`: first joint,
+  second joint, spread, thumb). Without armrests the hands rest on the thighs. `SILHOUETTES` (classic, broad, curvy, by seed) times `BUILDS` (slim, regular,
+  broad, round, from `Looks.body`) reshape the one mesh and the cape bone by bone. selfTest plays every chair through the real bone chain.
+- One frozen template per shape, cloned per chair; `KEEP` caps how many are held. Colours: a 32x4 palette image per customer
+  (`BodyPose.outfit`, column = tag index: skin shirt trim pants shoe sole).
+- The body takes no rays; tools still hit the head's own query mesh (which keeps the old bust; its `torso` and `collar` triangles are not drawn).

@@ -12,6 +12,8 @@ local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Body = require(script.Parent:WaitForChild("Body"))
+local Capes = require(Shared:WaitForChild("Capes"))
+local Net = require(Shared:WaitForChild("Net"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
 local Hair = require(script.Parent:WaitForChild("Hair"))
@@ -24,6 +26,8 @@ local Quality = require(script.Parent:WaitForChild("Quality"))
 local CustomerView = {}
 CustomerView.__index = CustomerView
 
+local room = Net.get().Op.Parent -- its attributes Chair and Cape are what everyone here sits on and wears (Shift.refreshShop)
+local BUST = { torso = true, collar = true } -- parts of the head mesh that Body stands in for
 local DT = 1 / 120 -- substeps per frame come from Quality ("maxSteps")
 local ZERO = Vector3.zero
 local RAD = math.pi / 180
@@ -172,16 +176,12 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	local query, idToIndex = MeshBuilder.query(decoded)
 	made.query = query
 	Quality.yieldSlice()
-	local cape = false -- worn for a haircut
-	for _, s in order.services do
-		cape = cape or s.kind == "haircut"
-	end
-	local body = Body.new(look, info.seed or 1, cape)
+	local body = Body.new(look, info.seed or 1, room:GetAttribute("Chair"), room:GetAttribute("Cape"))
 	made.body = body
 	Quality.yieldSlice()
 	local softTris, restTris, tags = {}, {}, decoded.tags
 	for _, t in decoded.tris do
-		if body and tags[t[1]] == "torso" and tags[t[2]] == "torso" and tags[t[3]] == "torso" then
+		if body and BUST[tags[t[1]]] and BUST[tags[t[2]]] and BUST[tags[t[3]]] then
 			continue
 		end
 		local soft = SoftBody.TAGS[tags[t[1]]] and SoftBody.TAGS[tags[t[2]]] and SoftBody.TAGS[tags[t[3]]]
@@ -247,7 +247,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 		hair.part.Parent = model
 	end
 	if body then
-		body.part.Parent = model
+		body:show(model)
 	end
 
 	local self = setmetatable({
@@ -316,7 +316,7 @@ function CustomerView.new(chairIndex: number, info, spare: boolean?)
 	end
 	freePieces(made.pieces, made.query)
 	if made.body then
-		made.body.part:Destroy()
+		made.body:destroy()
 	end
 	if made.model then
 		made.model:Destroy()
@@ -494,6 +494,10 @@ end
 -- The body hangs off the chest. cupAt (world, set by Tools) is where the hand goes while they drink.
 function CustomerView:_moveBody(dt: number)
 	if self.body then
+		self.body:setChair(room:GetAttribute("Chair"))
+		if Capes.get(room:GetAttribute("Cape")) ~= self.body.capeId then
+			task.spawn(self.body.setCape, self.body, room:GetAttribute("Cape")) -- yields
+		end
 		local cup = self.cupAt and self.cf:PointToObjectSpace(self.cupAt)
 		self.body:update(dt, self.cf, self.bones[self.iChest].dl, self.expr, cup)
 	end

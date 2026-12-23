@@ -368,7 +368,7 @@ local function flesh(bones, silhouette: string, build: string)
 		local front = smooth(0.1, -0.25, p.Z) * up
 		z -= front * a.bust * exp(-((y - 0.5) / 0.3) ^ 2) * (exp(-((abs(p.X) - 0.4) / 0.3) ^ 2) + 0.15)
 		z -= front * b.belly * exp(-((y + 0.4) / 0.45) ^ 2 - (p.X / 0.75) ^ 2)
-		return V(p.X * (1 + (kx - 1) * up), y, z)
+		return V(p.X + clamp(p.X, -1.12, 1.12) * (kx - 1) * up, y, z) -- past the shoulder joint cloth moves along, as the arm does
 	end
 	for name in at do
 		map[name] = torso
@@ -398,15 +398,12 @@ local function flesh(bones, silhouette: string, build: string)
 end
 
 -- A reshaped copy of the decoded mesh (body or cape). body = decoded BodyData.bones, which has every joint the maps need.
--- hide = tags not to draw. tuck = pull the shirt in a little under a cape, or a raised arm pushes it through.
-function BodyPose.shape(decoded, body, silhouette: string, build: string, hide: { [string]: boolean }, tuck: boolean?)
+-- only = tags to draw (nil = all).
+function BodyPose.shape(decoded, body, silhouette: string, build: string, only: { [string]: boolean }?)
 	local map = flesh(body, silhouette, build)
 	local out = table.clone(decoded)
 	local P = table.create(#decoded.positions)
 	for i, p in decoded.positions do
-		if tuck and decoded.tags[i] == "shirt" then
-			p -= decoded.normals[i] * (0.06 * smooth(-0.5, 0, p.Y))
-		end
 		local s, q = decoded.skin[i], ZERO
 		for j, id in s.ids do
 			q += map[decoded.bones[id].name](p) * s.weights[j]
@@ -415,7 +412,7 @@ function BodyPose.shape(decoded, body, silhouette: string, build: string, hide: 
 	end
 	out.positions, out.bones, out.tris = P, {}, {}
 	for _, t in decoded.tris do
-		if not hide[decoded.tags[t[1]]] then
+		if not only or only[decoded.tags[t[1]]] then
 			table.insert(out.tris, t)
 		end
 	end
@@ -576,8 +573,8 @@ function BodyPose.selfTest()
 	end
 
 	-- reshaping: the neck still fits, the pieces asked for go, normals stay unit
-	local m = BodyPose.shape(decoded, decoded.bones, "curvy", "round", { trim = true }, true)
-	assert(#m.tris < #decoded.tris and #m.positions == #decoded.positions, "hide")
+	local m = BodyPose.shape(decoded, decoded.bones, "curvy", "round", { skin = true })
+	assert(#m.tris < #decoded.tris and #m.positions == #decoded.positions, "only")
 	for i, p in m.positions do
 		assert(p.Y < 1.33 or decoded.positions[i].Y < 1.33 or (p - decoded.positions[i]).Magnitude < 0.01, "the neck moved")
 		assert(abs(m.normals[i].Magnitude - 1) < 0.02, "normal")

@@ -46,7 +46,7 @@ def solve_all():
     s += ['{ name = "%s", parent = %s, position = %s },' % (b["name"], lua(b["parent"]), lua(b["head"])) for b in BODY["bones"]]
     s += ["}", """local fake = { bones = bones, positions = {}, normals = {}, skin = {}, tags = {}, tris = {} }
 local sil = {}
-for name in BP.SILHOUETTES do sil[name] = { bones = BP.shape(fake, bones, name, "regular", {}).bones, w = BP.SILHOUETTES[name] } end
+for name in BP.SILHOUETTES do sil[name] = { bones = BP.shape(fake, bones, name, "regular").bones, w = BP.SILHOUETTES[name] } end
 emit(sil)
 local chairs = {}
 for id, c in Chairs.BY_ID do chairs[id] = c.parts end

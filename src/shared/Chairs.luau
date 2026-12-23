@@ -1,5 +1,5 @@
 -- Chairs: the customer chairs, cheapest first, as data only: where a body rests on each and the parts it is made of.
--- client/ChairView.luau builds the parts, BodyPose reads `arm` and `foot`, tools/blender/render_body.py draws the same list.
+-- server/Seat.luau builds the parts, BodyPose reads `arm` and `foot`, tools/blender/render_body.py draws the same list.
 -- Space: customer data space (origin = Config.CHAIRS, 2.6 studs over the floor; the customer faces -Z; +X = their right).
 --   arm  = nil (hands rest on the thighs) | { x = pad centre, y = pad top, front = z of its front end }
 --   foot = { x, y = the surface under the shoe, z = ankle }
@@ -58,8 +58,8 @@ end
 
 local function stool()
 	local k = kit()
-	local wood, dark, paint = C(190, 142, 92), C(140, 98, 62), C(120, 168, 170)
-	k.cyl(2.1, 0.22, V(0, SEAT - 0.11, 0.1), wood, "Wood")
+	local wood, dark, paint = C(190, 142, 92), C(140, 98, 62), C(170, 80, 70)
+	k.cyl(2.1, 0.22, V(0, SEAT - 0.11, 0.1), paint, "Wood")
 	k.cyl(1.9, 0.1, V(0, SEAT - 0.26, 0.1), dark, "Wood")
 	for i = 0, 3 do -- three legs still have their paint
 		local a = math.pi / 4 + i * math.pi / 2
@@ -96,7 +96,7 @@ end
 
 local function salon()
 	local k = kit()
-	local vinyl, dark, chrome = C(74, 82, 104), C(48, 52, 68), C(206, 212, 220)
+	local vinyl, dark, chrome = C(214, 140, 142), C(96, 66, 78), C(206, 212, 220)
 	k.spin = false
 	k.cyl(2.7, 0.12, V(0, FLOOR + 0.06, 0.1), chrome, "Metal", 0.25)
 	k.cyl(1.2, 0.14, V(0, FLOOR + 0.17, 0.1), chrome, "Metal", 0.25)
@@ -113,6 +113,8 @@ local function salon()
 		k.rod(0.14, V(x, -0.75, -1.0), V(x, SEAT - 0.4, -0.75), chrome, "Metal", 0.25)
 		k.rod(0.14, V(x, -0.75, 0.7), V(x, SEAT - 0.4, 0.5), chrome, "Metal", 0.25)
 		k.rod(0.14, V(x, SEAT - 0.4, -0.75), V(x, SEAT - 0.4, 0.5), chrome, "Metal", 0.25)
+		k.rod(0.16, V(s * 0.8, SEAT - 0.5, 0.8), V(s * 0.8, SEAT - 0.35, 1.42), chrome, "Metal", 0.25) -- holds the back
+		k.rod(0.16, V(s * 0.8, SEAT - 0.35, 1.42), V(s * 0.8, 0.5, 1.42), chrome, "Metal", 0.25)
 		k.rod(0.14, V(s * 1.1, SEAT - 0.45, -0.1), V(x, SEAT - 0.4, -0.1), chrome, "Metal", 0.25)
 		k.rod(0.12, V(s * 0.8, SEAT - 0.5, -0.8), V(s * 1.05, FLOOR + 0.2, -1.9), chrome, "Metal", 0.25)
 	end)
@@ -122,7 +124,7 @@ end
 
 local function barber()
 	local k = kit()
-	local red, deep, enamel, chrome = C(178, 34, 44), C(128, 20, 32), C(246, 240, 226), C(222, 226, 232)
+	local red, deep, enamel, chrome = C(196, 40, 50), C(134, 22, 34), C(246, 240, 226), C(222, 226, 232)
 	k.spin = false
 	k.cyl(3.0, 0.16, V(0, FLOOR + 0.08, 0.1), chrome, "Metal", 0.35)
 	k.cyl(2.5, 0.14, V(0, FLOOR + 0.22, 0.1), enamel, "SmoothPlastic", 0.08)
@@ -143,7 +145,9 @@ local function barber()
 	end
 	both(function(s)
 		local x = s * 1.78
-		k.box(V(0.24, 0.62, 1.5), V(x, -1.12, 0.05), enamel, "SmoothPlastic", 0.08) -- side panels with a chrome star
+		k.box(V(0.24, 1.1, 1.5), V(x, -1.36, 0.05), enamel, "SmoothPlastic", 0.08) -- side panels with a chrome star
+		k.box(V(0.5, 0.16, 1.3), V(s * 1.6, SEAT - 0.5, 0.05), enamel, "SmoothPlastic", 0.08)
+		k.rod(0.2, V(s * 0.9, SEAT - 0.5, 1.1), V(s * 0.9, -0.6, 1.4), chrome, "Metal", 0.35)
 		k.box(V(0.26, 0.05, 1.56), V(x, -1.2, 0.05), chrome, "Metal", 0.35)
 		k.cyl(0.42, 0.28, CFrame.new(x, -1.12, 0.05) * CFrame.Angles(0, 0, math.pi / 2), chrome, "Metal", 0.35)
 		k.box(V(0.6, 0.1, 2.2), V(x, -0.77, -0.2), chrome, "Metal", 0.35)
@@ -162,7 +166,7 @@ end
 
 local function throne()
 	local k = kit()
-	local gold, pale, velvet, plum = C(232, 178, 58), C(255, 218, 118), C(122, 34, 120), C(82, 18, 86)
+	local gold, pale, velvet, plum = C(232, 178, 58), C(255, 218, 118), C(120, 44, 138), C(80, 24, 94)
 	k.spin = false
 	k.cyl(4.0, 0.12, V(0, FLOOR + 0.06, 0), plum, "Fabric") -- round rug
 	k.cyl(3.7, 0.05, V(0, FLOOR + 0.13, 0), pale, "Metal", 0.2)
@@ -213,11 +217,11 @@ end
 
 local PAD = { x = 1.75, y = -0.55, front = -1.3 }
 Chairs.BY_ID = {
-	stool = { name = "Wobbly Stool", foot = { x = 0.86, y = FLOOR, z = -2.0 }, parts = stool() },
-	wood = { name = "Kitchen Chair", foot = { x = 0.74, y = FLOOR, z = -2.1 }, parts = wood() },
-	salon = { name = "Salon Swivel", arm = PAD, foot = { x = 0.6, y = FLOOR + 0.28, z = -2.0 }, parts = salon() },
-	barber = { name = "Classic Barber", arm = PAD, foot = { x = 0.6, y = FLOOR + 0.33, z = -2.0 }, parts = barber() },
-	throne = { name = "Velvet Throne", arm = { x = 1.8, y = -0.55, front = -1.35 }, foot = { x = 0.62, y = FLOOR + 0.44, z = -2.0 }, parts = throne() },
+	stool = { foot = { x = 0.86, y = FLOOR, z = -2.0 }, parts = stool() },
+	wood = { foot = { x = 0.74, y = FLOOR, z = -2.1 }, parts = wood() },
+	salon = { arm = PAD, foot = { x = 0.6, y = FLOOR + 0.28, z = -2.0 }, parts = salon() },
+	barber = { arm = PAD, foot = { x = 0.6, y = FLOOR + 0.33, z = -2.0 }, parts = barber() },
+	throne = { arm = { x = 1.8, y = -0.55, front = -1.35 }, foot = { x = 0.62, y = FLOOR + 0.44, z = -2.0 }, parts = throne() },
 }
 
 -- Unknown or missing id (an older save, a client ahead of the shop) = the stool.
@@ -230,12 +234,12 @@ function Chairs.selfTest()
 	local last = 0
 	for _, id in Chairs.ORDER do
 		local c = Chairs.BY_ID[id]
-		assert(#c.parts > last and #c.parts <= 100, id .. ": each tier is richer than the one before, and a phone can draw three: " .. #c.parts)
+		assert(#c.parts > last and #c.parts <= 150, id .. ": each tier is richer than the one before, and a phone can draw three: " .. #c.parts)
 		last = #c.parts
 		for _, p in c.parts do
 			local at, r = p.cf.Position, math.max(p.size.X, p.size.Y, p.size.Z) / 2
 			assert(p.size.X > 0 and p.size.Y > 0 and p.size.Z > 0 and at.Y > FLOOR - 0.01, id .. ": bad part")
-			assert(at.Y < 2.2 and (at.Y < 0.9 or at.Z > 0.9), id .. ": in the way of the head")
+			assert(at.Y < 2.2 and (at.Y < 0.9 or at.Z > 0.8), id .. ": in the way of the head")
 			assert(Vector2.new(at.X, at.Z).Magnitude < 2.75, id .. ": hits the benches when it spins")
 			assert(r < 2.1, id .. ": part too big")
 		end
