@@ -213,7 +213,7 @@ end
 -- Shift.finish, after scoring and before paying: bonus tips, new grudges, forgiven regulars.
 function Reactions.onFinish(chair: number, c, result)
 	local r = rec(c)
-	if r.bonus > 0 then
+	if r.bonus > 0 and not result.unpaid then
 		result.tip += r.bonus
 		result.cash += r.bonus
 		result.reactionBonus = r.bonus

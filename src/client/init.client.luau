@@ -43,7 +43,7 @@ local views = {} -- [chair] = CustomerView
 Reactions.init(views)
 local infos = {} -- [chair] = {order, seed, state, patience, thirsty}
 local moods = {} -- [chair] = {patience 0..1, thirsty}
-local pendingOps = {} -- [chair] = partners' ops that arrived while the view was still building (replayed after)
+local pendingOps = {} -- [chair] = {{seq, op}}: partners' ops for a customer we have not built yet (replayed after)
 local bubbles = {} -- [chair] = {gui, label, untilT}
 local heardLive = {} -- [chair] = true once a live "customer" message arrived (newer than the join snapshot)
 
@@ -100,28 +100,39 @@ local function setCustomer(chair: number, info)
 		views[chair] = nil
 	end
 	infos[chair] = info
-	pendingOps[chair] = nil
+	if not info then
+		pendingOps[chair] = nil
+	end
 	if info then
 		moods[chair] = { patience = info.patience or 1, thirsty = info.thirsty }
 		if CustomerView then
-			local queue = {}
-			pendingOps[chair] = queue
-			local ok, view = pcall(CustomerView.new, chair, info) -- yields (CreateMeshPartAsync)
-			if infos[chair] ~= info then
-				-- replaced while building (sync and a "customer" message raced): drop this one
+			local attempt = 0
+			while not views[chair] do
+				local ok, view = pcall(CustomerView.new, chair, info) -- yields (CreateMeshPartAsync)
+				if infos[chair] ~= info then
+					-- replaced while building (sync and a "customer" message raced): drop this one
+					if ok and view then
+						view:destroy()
+					end
+					return
+				end
 				if ok and view then
-					view:destroy()
+					views[chair] = view
+					for _, e in pendingOps[chair] or {} do -- partners kept working while we built
+						if e.seq > (info.seq or 0) then -- older ones are already in the snapshot
+							view:apply(e.op)
+						end
+					end
+					pendingOps[chair] = nil
+				else
+					-- out of editable memory, usually: a chair with a ticket and nobody in it is unplayable, so try again
+					warn("[Client] CustomerView.new failed:", view)
+					attempt += 1
+					task.wait(math.min(attempt, 5))
+					if infos[chair] ~= info then
+						return
+					end
 				end
-				return
-			end
-			pendingOps[chair] = nil
-			if ok and view then
-				views[chair] = view
-				for _, op in queue do -- partners kept working while we built: the snapshot predates these
-					view:apply(op)
-				end
-			elseif not ok then
-				warn("[Client] CustomerView.new failed:", view)
 			end
 		end
 		Sfx.play("bell", Config.CHAIRS[chair] and Config.CHAIRS[chair].Position, 0.8)
@@ -546,7 +557,7 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 	end
 end)
 
-net.Op.OnClientEvent:Connect(function(chair, op, userId)
+net.Op.OnClientEvent:Connect(function(chair, op, userId, seq)
 	if userId == player.UserId then
 		return -- already applied locally
 	end
@@ -555,8 +566,10 @@ net.Op.OnClientEvent:Connect(function(chair, op, userId)
 		Reactions.onOp(chair, op, userId)
 	elseif view and type(op) == "table" then
 		view:apply(op)
-	elseif pendingOps[chair] and type(op) == "table" and op.t ~= "react" then
-		table.insert(pendingOps[chair], op)
+	elseif type(op) == "table" and op.t ~= "react" then
+		local queue = pendingOps[chair] or {}
+		pendingOps[chair] = queue
+		table.insert(queue, { seq = seq or 0, op = op })
 	end
 end)
 
@@ -946,7 +959,7 @@ task.spawn(function()
 				chair = tonumber(chair) or chair
 				-- each customer takes a while to build: someone who walked in meanwhile must not be erased by this older snapshot
 				if not heardLive[chair] then
-					setCustomer(chair, info)
+					task.spawn(setCustomer, chair, info) -- one chair's slow build must not hold up the others
 				end
 			end
 			return

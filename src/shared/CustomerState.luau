@@ -13,7 +13,9 @@ State.LAYERS = { wash = true, mask = true, cream = true }
 -- Per-player ops/second the server accepts for ops that always change state (no progress cap), so one client
 -- can't spam mistakes/slaps to zero the team's score or flood every client with bumps. Burst = 2x.
 -- Honest client: bump every 0.15 s, slap at most every 0.6 s, spin per key press, mistakes rare.
-State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2 }
+State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2, pop = 1, suck = 3, massage = 5 }
+-- Cells per second one player may change (burst = 1 s worth): a hand sweeps, it cannot do a whole head in one packet.
+State.CELL_RATE = { cut = 200, paint = 1500, makeup = 700 }
 
 local function hasService(order, kind)
 	for _, s in order.services do
@@ -117,6 +119,9 @@ function State.new(head, order, seed: number)
 
 	state.hair = Looks.startHair(head, state.scalp, seed) -- bald patches start at 0 (Shared.Looks)
 	state.hair0 = table.clone(state.hair)
+	-- the tutorial buzz never goes below the length it asks for: hair cannot grow back, so one swipe with guard 1 would
+	-- leave a first customer who can never be finished
+	state.minLen = order.minLen or 0
 	state.wash, state.mask, state.cream = {}, {}, {}
 	state.rinsed, state.peeled = false, false
 
@@ -175,15 +180,32 @@ local function wrap(a: number): number
 	return (a + math.pi) % (2 * math.pi) - math.pi
 end
 
+-- How much a validated op would really change: cells for strokes, 1 for anything else.
+function State.workIn(state, op): number
+	if not op.cells then
+		return 1
+	end
+	local n = 0
+	for _, c in op.cells do
+		if op.t == "cut" then
+			n += if (state.hair[c] or 0) > math.max(op.len, state.minLen) then 1 else 0
+		elseif state.face[c] then
+			local layer = if op.t == "makeup" then state.makeup[op.kind] else state[op.layer]
+			n += if layer[c] ~= (if op.t == "makeup" then op.color else true) then 1 else 0
+		end
+	end
+	return n
+end
+
 -- Assumes a validated op (the server sanitizes before applying). Returns whether anything changed.
 function State.apply(state, op): boolean
 	local t = op.t
 	if t == "cut" then
-		local changed = false
+		local changed, len = false, math.max(op.len, state.minLen)
 		for _, c in op.cells do
 			local h = state.hair[c]
-			if h and h > op.len then
-				state.hair[c] = op.len
+			if h and h > len then
+				state.hair[c] = len
 				changed = true
 			end
 		end
@@ -331,6 +353,7 @@ function State.snapshot(state)
 	return {
 		hair = table.clone(state.hair),
 		hair0 = table.clone(state.hair0),
+		minLen = state.minLen,
 		wash = setToList(state.wash),
 		mask = setToList(state.mask),
 		cream = setToList(state.cream),
@@ -361,6 +384,7 @@ function State.restore(head, snap)
 	derive(state, head)
 	state.hair = table.clone(snap.hair)
 	state.hair0 = if snap.hair0 then table.clone(snap.hair0) else table.create(#state.scalp, 1)
+	state.minLen = snap.minLen or 0
 	state.wash, state.mask, state.cream = {}, {}, {}
 	for _, layer in { "wash", "mask", "cream" } do
 		for _, c in snap[layer] do

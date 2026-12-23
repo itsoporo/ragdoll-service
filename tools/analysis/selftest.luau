@@ -462,7 +462,13 @@ if Config and MC and Orders then
 				local total = 0.8 * acc + 0.2 * 75 - 3
 				local stars = if total >= 88 then 5 elseif total >= 72 then 4 elseif total >= 55 then 3 elseif total >= 35 then 2 else 1
 				local pay = math.floor(order.price * acc / 100 + 0.5) + math.floor(order.price * (total / 100) ^ 2 * MOOD[order.personality]) + 2
-				local stats = { served = 1, serve = 1, stars = stars, five = if stars == 5 then 1 else 0, gentle = 1, cash = pay }
+				local steps = {}
+				for i in order.services do
+					steps[i] = { score = acc + (rng:NextNumber() - 0.5) * 20 }
+				end
+				-- the server's own bookkeeping (Meta.onFinish), so a goal nobody feeds shows up here too
+				local stats, stamps = MC.visitStats(order, { slaps = 0 }, { stars = stars, cash = pay, steps = steps }, served == 2)
+				stats.book = 0
 				local isReg = served == 2 or (served > 2 and rng:NextNumber() < MC.REGULAR_CHANCE)
 				if isReg then
 					local reg = MC.pickRegular(rng, meta, served, {})
@@ -471,23 +477,14 @@ if Config and MC and Orders then
 						stats.regular, stats.hearts = 1, math.max(delta, 0)
 						pay += MC.friendBonus(order.price, meta.regs[reg.id].hearts, reg)
 						if MC.bookMark(meta, "reg_" .. reg.id, 1) then
-							stats.book = (stats.book or 0) + 1
+							stats.book += 1
 						end
 					end
 				end
-				for _, s in order.services do
-					local step = acc + (rng:NextNumber() - 0.5) * 20
-					local lv = if step >= 90 then 2 elseif step >= 60 then 1 else 0
-					if lv > 0 then
-						local key = if s.kind == "haircut" then "style:" .. s.style else "kind:" .. s.kind
-						stats[key] = (stats[key] or 0) + 1
-						if MC.bookMark(meta, if s.kind == "haircut" then "style_" .. s.style else "kind_" .. s.kind, lv) then
-							stats.book = (stats.book or 0) + 1
-						end
+				for _, st in stamps do
+					if MC.bookMark(meta, st[1], st[2]) then
+						stats.book += 1
 					end
-				end
-				if stars >= 3 and MC.bookMark(meta, "mood_" .. order.personality, if stars == 5 then 2 else 1) then
-					stats.book = (stats.book or 0) + 1
 				end
 				local extra = 0
 				for _, d in MC.progress(meta, stats) do

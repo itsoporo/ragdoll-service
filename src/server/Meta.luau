@@ -286,8 +286,7 @@ function Meta.onSpawn(c, head)
 	order.personality = reg.personality
 	order.regular = reg.id
 	if booked and meta.regs[reg.id] then
-		meta.regs[reg.id].appt = nil
-		order.booked = true
+		order.booked = true -- the booking itself is settled by recordVisit: leaving mid-visit must not lose it
 		order.price = math.floor(order.price * 1.25) -- keeping an appointment pays
 	end
 	if kind == "slapped" then
@@ -368,7 +367,7 @@ function Meta.onFinish(c, result)
 	if reg then
 		local hostProf = ctx.profiles[c.meta.host]
 		local rec = hostProf and hostProf.meta and hostProf.meta.regs[reg.id]
-		local bonus = MC.friendBonus(order.price, rec and rec.hearts or 0, reg)
+		local bonus = if result.unpaid then 0 else MC.friendBonus(order.price, rec and rec.hearts or 0, reg)
 		result.cash += bonus
 		result.tip += bonus
 		result.friendBonus = bonus
@@ -376,27 +375,7 @@ function Meta.onFinish(c, result)
 		result.regular = reg.id
 	end
 
-	local cutStyle
-	local stats = {
-		served = 1, stars = result.stars, five = if result.stars == 5 then 1 else 0, gentle = if slaps == 0 then 1 else 0,
-		cash = result.cash, regular = if reg then 1 else 0, water = if order.thirsty and state.watered then 1 else 0,
-	}
-	local stamps = {} -- {entryId, level}
-	for i, s in order.services do
-		local step = result.steps[i]
-		local level = if step and step.score >= 90 then 2 elseif step and step.score >= 60 then 1 else 0
-		if level > 0 then
-			local key = if s.kind == "haircut" then "style:" .. s.style else "kind:" .. s.kind
-			stats[key] = (stats[key] or 0) + 1
-			table.insert(stamps, { if s.kind == "haircut" then "style_" .. s.style else "kind_" .. s.kind, level })
-		end
-		if s.kind == "haircut" then
-			cutStyle = s.style
-		end
-	end
-	if result.stars >= 3 then
-		table.insert(stamps, { "mood_" .. order.personality, if result.stars == 5 then 2 else 1 })
-	end
+	local stats, stamps, cutStyle = MC.visitStats(order, state, result, reg ~= nil)
 	local hair = if cutStyle then MC.encodeHair(state.hair) else nil
 
 	local day = today()

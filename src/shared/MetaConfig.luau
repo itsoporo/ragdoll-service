@@ -328,7 +328,7 @@ function M.recordVisit(meta, reg, info)
 	rec.slaps = math.min(info.slaps, 99)
 	meta.lastReg = reg.id
 	if info.walked then
-		rec.walked = true
+		rec.walked, rec.appt = true, nil
 		rec.hearts = math.clamp(rec.hearts - 1 - math.min(info.slaps, 3), 0, M.HEARTS_MAX)
 		return rec.hearts - before, first
 	end
@@ -538,6 +538,38 @@ function M.refresh(meta, day: number, unlocked)
 	if meta.weekly.week ~= week then
 		meta.weekly = { week = week, goals = M.makeGoals(M.WEEKLY, M.WEEKLY_COUNT, week * 7919, unlocked) }
 	end
+end
+
+-- What one finished customer adds to goals and the book; an unpaid visit adds nothing.
+-- Returns stats {goal key = amount}, stamps {{entry id, level}} and the style that was cut.
+function M.visitStats(order, state, result, regular: boolean)
+	local stats, stamps, cutStyle = {}, {}, nil
+	for _, s in order.services do
+		if s.kind == "haircut" then
+			cutStyle = s.style
+		end
+	end
+	if result.unpaid then
+		return stats, stamps, cutStyle
+	end
+	local slaps = state.slaps or 0
+	stats = {
+		serve = 1, stars = result.stars, five = if result.stars == 5 then 1 else 0, gentle = if slaps == 0 then 1 else 0,
+		cash = result.cash, regular = if regular then 1 else 0, water = if order.thirsty and state.watered then 1 else 0,
+	}
+	for i, s in order.services do
+		local step = result.steps[i]
+		local level = if step and step.score >= 90 then 2 elseif step and step.score >= 60 then 1 else 0
+		if level > 0 then
+			local key = if s.kind == "haircut" then "style:" .. s.style else "kind:" .. s.kind
+			stats[key] = (stats[key] or 0) + 1
+			table.insert(stamps, { if s.kind == "haircut" then "style_" .. s.style else "kind_" .. s.kind, level })
+		end
+	end
+	if result.stars >= 3 then
+		table.insert(stamps, { "mood_" .. order.personality, if result.stars == 5 then 2 else 1 })
+	end
+	return stats, stamps, cutStyle
 end
 
 -- Adds visit stats to goals; returns newly completed goals {{goal, weekly}}. Caller pays g.r.
@@ -867,6 +899,19 @@ function M.selfTest()
 	for _, g in starter do
 		assert(g.k ~= "water" and g.k ~= "kind", "goals respect unlocks")
 	end
+	-- every goal kind has a stat that feeds it (goals once read "serve" while visits wrote "served")
+	local vs = M.visitStats({ thirsty = true, personality = "chill", services = { { kind = "haircut", style = "buzz" }, { kind = "wash" } } },
+		{ slaps = 0, watered = true }, { stars = 5, cash = 30, steps = { { score = 95 }, { score = 70 } } }, true)
+	vs.hearts, vs.book = 1, 1 -- Meta.onFinish adds these two per player
+	for _, pool in { M.DAILY, M.WEEKLY } do
+		for _, g in M.makeGoals(pool, 99, 1, { starter = true, wash = true, cooler = true }) do
+			if g.k ~= "style" and g.k ~= "kind" then
+				assert((vs[g.k] or 0) > 0, "no visit stat feeds the goal " .. g.k)
+			end
+		end
+	end
+	assert(vs["style:buzz"] == 1 and vs["kind:wash"] == 1, "service goals fed")
+	assert(next((M.visitStats({ personality = "chill", services = {} }, {}, { unpaid = "x", stars = 1, steps = {} }, true))) == nil, "unpaid visits feed no goals")
 	gm.daily.goals = { { k = "serve", p = "", n = 2, c = 0, r = 40, done = false }, { k = "style", p = "buzz", n = 1, c = 0, r = 60, done = false } }
 	assert(#M.progress(gm, { serve = 1 }) == 0 and M.updateStreak(gm, 100) == 0, "not done yet")
 	local done = M.progress(gm, { serve = 1, ["style:buzz"] = 1 })

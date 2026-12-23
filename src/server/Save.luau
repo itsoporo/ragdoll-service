@@ -1,10 +1,15 @@
 -- Player profiles in a DataStore keyed "u_"..UserId; silent in-memory fallback in unpublished places.
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Lock = require(ReplicatedStorage.Shared.SaveLock)
 
 local Save = {}
 
 local STORE_NAME = "FloppySalon_v1"
 local RETRIES = 4
+local LOCK_TRIES, LOCK_WAIT = 6, 4 -- a server that crashed never releases its lock: take over after ~20 s
 
 local store
 if game.PlaceId ~= 0 then
@@ -12,7 +17,7 @@ if game.PlaceId ~= 0 then
 	store = if ok then result else nil
 end
 local memory = {} -- userId -> profile copy (fallback, survives rejoining the same server)
--- [Player] (not userId: a rejoin's new Player must not be disabled by the old session's forget) -> true only
+-- [Player] (not userId: a rejoin's new Player must not be disabled by the old session's forget) -> lock id, set only
 -- when the load succeeded; never overwrite data we failed to read
 local canSave = {}
 local saving = {} -- userId -> saves in flight; a rejoin waits for them so it never loads a stale profile
@@ -81,25 +86,38 @@ function Save.load(player: Player)
 	while (saving[uid] or 0) > 0 and os.clock() - t0 < 30 do
 		task.wait(0.2)
 	end
+	local id = HttpService:GenerateGUID(false)
 	if not store then
-		canSave[player] = true
+		canSave[player] = id
 		return sanitize(memory[uid]), false
 	end
-	local ok, data = retry(function()
-		return store:GetAsync("u_" .. uid)
-	end)
+	local ok, data
+	for attempt = 1, LOCK_TRIES do
+		local held = false
+		ok, data = retry(function()
+			return store:UpdateAsync("u_" .. uid, function(old)
+				local mine = Lock.claim(old, id, attempt == LOCK_TRIES)
+				held = mine == nil
+				return mine, { uid }
+			end)
+		end)
+		if not (ok and held) then
+			break
+		end
+		task.wait(LOCK_WAIT) -- the last server is still saving
+	end
 	if not ok then
 		warn("[Save] load failed for", uid, data)
 		return Save.default(), false
 	end
-	canSave[player] = true
+	canSave[player] = id
 	return sanitize(data), true
 end
 
--- shortcut: no session lock, so two servers saving the same user at once can lose the older write; add one if trading or paid items arrive.
-function Save.save(player: Player, profile)
-	local uid = player.UserId
-	if not canSave[player] or not profile then
+-- release = true on the last save of a session (leaving, shutdown): the next server may load right away.
+function Save.save(player: Player, profile, release: boolean?)
+	local uid, id = player.UserId, canSave[player]
+	if not id or not profile then
 		return false
 	end
 	memory[uid] = table.clone(profile)
@@ -109,9 +127,12 @@ function Save.save(player: Player, profile)
 		return true
 	end
 	saving[uid] = (saving[uid] or 0) + 1
+	local refused = false
 	local ok, err = retry(function()
-		return store:UpdateAsync("u_" .. uid, function()
-			return profile, { uid }
+		return store:UpdateAsync("u_" .. uid, function(old)
+			local data = Lock.write(old, profile, id, release)
+			refused = data == nil
+			return data, { uid }
 		end)
 	end)
 	saving[uid] -= 1
@@ -120,8 +141,10 @@ function Save.save(player: Player, profile)
 	end
 	if not ok then
 		warn("[Save] save failed for", uid, err)
+	elseif refused then
+		warn("[Save] profile now belongs to another session, save skipped for", uid)
 	end
-	return ok
+	return ok and not refused
 end
 
 function Save.forget(player: Player)

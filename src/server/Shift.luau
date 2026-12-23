@@ -16,8 +16,9 @@ local Shift = {}
 
 local WALK_TIME = 4 -- walk-in before patience starts
 local REVEAL_TIME = 6 -- mirror reveal before the customer leaves
-local MIN_SERVICE_SECS = 2.5 -- first work op to Finish, per ordered service; faster is a scripted client (no accuracy pay)
-local TUTORIAL_DONE = 75 -- % of the tutorial cut that must match before DONE works
+local MIN_SERVICE_SECS, MIN_CUT_SECS = 2.5, 8 -- first work op to Finish, per ordered service; faster is a scripted client (no pay)
+local TUTORIAL_DONE = 75 -- % of the tutorial cut that must match before DONE works...
+local TUTORIAL_MAX = 240 -- ...for this many seconds: after that the bell always works, so nobody is ever stuck on it
 local NEXT_DELAY = 3 -- empty chair before the next customer
 local TICK = 0.25
 local AUTOSAVE = 90
@@ -31,6 +32,8 @@ local dirty = {}
 local chairs = {} -- [chairIndex] = customer record
 local nextAt = {}
 local buckets = {}
+local lastChair = {} -- [Player] = chair they last worked at
+local opSeq = 0 -- counts every relayed op; a snapshot says which ones it already holds
 -- Room-wide shift: Config.SHIFT.size customers per chair open at the start, then a summary and a break.
 local SHIFT_BREAK = 20 -- seconds of summary before the next shift starts by itself (or Request "nextShift")
 local shift = { n = 0, open = false, size = 0, spawned = 0, tier = 1, chairs = 1, nextAt = 0 }
@@ -40,7 +43,7 @@ local function now()
 	return os.clock()
 end
 
-local function allow(player: Player, key: string, rate: number, burst: number): boolean
+local function allow(player: Player, key: string, rate: number, burst: number, cost: number?): boolean
 	local b = buckets[player]
 	if not b then
 		b = {}
@@ -54,10 +57,10 @@ local function allow(player: Player, key: string, rate: number, burst: number): 
 	end
 	e.tokens = math.min(burst, e.tokens + (t - e.t) * rate)
 	e.t = t
-	if e.tokens < 1 then
+	if e.tokens < (cost or 1) then
 		return false
 	end
-	e.tokens -= 1
+	e.tokens -= cost or 1
 	return true
 end
 
@@ -190,7 +193,7 @@ local function patienceFrac(c): number
 end
 
 local function info(c)
-	return { order = c.order, seed = c.seed, state = State.snapshot(c.state), patience = patienceFrac(c), thirsty = c.thirsty }
+	return { seq = opSeq, order = c.order, seed = c.seed, state = State.snapshot(c.state), patience = patienceFrac(c), thirsty = c.thirsty }
 end
 
 local function say(chair: number, text: string)
@@ -275,9 +278,10 @@ local function spawnCustomer(i: number)
 	end
 	local order = Orders.generate(rng, union(), first)
 	for p in if first then {} else present do
-		if profiles[p].fresh then -- just bought something: this customer wants exactly that
-			Orders.withFresh(order, rng, union(), profiles[p].fresh)
-			profiles[p].fresh = nil
+		local queue = profiles[p].fresh
+		-- just bought something: the next customer in the buyer's own chair wants exactly that, one purchase per visit
+		if queue and queue[1] and math.min(lastChair[p] or 1, shift.chairs) == i then
+			Orders.withFresh(order, rng, union(), table.remove(queue, 1))
 			break
 		end
 	end
@@ -286,6 +290,7 @@ local function spawnCustomer(i: number)
 	local c = {
 		order = order, seed = seed, state = State.new(head, order, seed),
 		drained = 0, arriveAt = now() + WALK_TIME, thirsty = false, said = {},
+		work = {}, -- [Player] = cells and pieces they changed (Orders.mayFinish)
 		helpers = {}, -- [Player] = true once they changed this customer (full pay; others get Config.SHIFT.coopShare)
 	}
 	Meta.onSpawn(c, head) -- may turn this customer into a regular who remembers you
@@ -390,6 +395,14 @@ local function onOp(player: Player, chair, op)
 	if clean.t == "peel" and now() - (c.maskAt or 0) < State.MASK_SET * 0.75 then
 		clean.q = math.min(clean.q, 0.5)
 	end
+	local work = State.workIn(c.state, clean)
+	local cellRate = State.CELL_RATE[clean.t]
+	if cellRate and not allow(player, "cells:" .. clean.t, cellRate, cellRate, work) then
+		return
+	end
+	if clean.t == "brush" and not allow(player, "scrub", 4, 4, clean.amt) then
+		return
+	end
 	if not State.apply(c.state, clean) then
 		return
 	end
@@ -398,9 +411,12 @@ local function onOp(player: Player, chair, op)
 	end
 	if not NOT_WORK[clean.t] then
 		c.helpers[player] = true
+		c.work[player] = (c.work[player] or 0) + work
 		c.workAt = c.workAt or now()
+		lastChair[player] = chair
 	end
-	remotes.Op:FireAllClients(chair, clean, player.UserId)
+	opSeq += 1
+	remotes.Op:FireAllClients(chair, clean, player.UserId, opSeq)
 	Reactions.observe(player, chair, c, clean)
 	if clean.t == "water" and c.thirsty then
 		c.thirsty = false
@@ -439,12 +455,19 @@ local function finish(player: Player, chair)
 	if now() < c.arriveAt then
 		return nil, "They just walked in!"
 	end
+	if not Orders.mayFinish(c.work, player, present) then
+		return nil, "Help " .. c.order.name .. " first: only their stylists ring this bell."
+	end
 	local result = Orders.score(c.state, c.order, c.drained)
-	if c.order.tutorial and result.accuracy < TUTORIAL_DONE then -- the first customer always leaves with a real haircut
+	if c.order.tutorial and result.accuracy < TUTORIAL_DONE and now() - c.arriveAt < TUTORIAL_MAX then -- the first customer always leaves with a real haircut
 		return nil, string.format("Not done yet: %d%%. Buzz the red patches!", result.accuracy)
 	end
 	c.done = true
-	if not c.order.tutorial and now() - (c.workAt or now()) < MIN_SERVICE_SECS * #c.order.services then
+	local least = 0
+	for _, s in c.order.services do
+		least += if s.kind == "haircut" then MIN_CUT_SECS else MIN_SERVICE_SECS
+	end
+	if not c.order.tutorial and now() - (c.workAt or now()) < least then
 		-- untouched, or inhumanly fast (ops replayed by a script): served, but no pay, tip or stars to farm
 		result.cash, result.tip, result.stars = 0, 0, 1
 		result.unpaid = if c.workAt then "Too rushed: no pay" else "Nothing done: no pay"
@@ -534,7 +557,8 @@ local function buy(player: Player, id)
 	end
 	prof.cash -= u.price
 	prof.unlocked[id] = true
-	prof.fresh = id
+	prof.fresh = prof.fresh or {}
+	table.insert(prof.fresh, id)
 	dirty[player] = nil
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
@@ -605,6 +629,7 @@ end
 local function onPlayer(player: Player)
 	local profile, persistent = Save.load(player)
 	if not player.Parent then
+		Save.save(player, profile, true) -- unchanged; gives the lock back
 		Save.forget(player)
 		return
 	end
@@ -640,9 +665,9 @@ local function onLeave(player: Player)
 	present[player] = nil
 	local prof = profiles[player]
 	if prof then
-		Save.save(player, prof)
+		Save.save(player, prof, true)
 	end
-	profiles[player], dirty[player], buckets[player] = nil, nil, nil
+	profiles[player], dirty[player], buckets[player], lastChair[player] = nil, nil, nil, nil
 	Save.forget(player)
 	refreshShop()
 end
@@ -682,7 +707,7 @@ function Shift.start()
 		for p, prof in profiles do
 			pending += 1
 			task.spawn(function()
-				Save.save(p, prof)
+				Save.save(p, prof, true)
 				pending -= 1
 			end)
 		end

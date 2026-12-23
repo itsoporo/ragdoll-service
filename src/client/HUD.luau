@@ -744,6 +744,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Layout build
 local setModal: (boolean) -> ()
+local applyLayout: () -> ()
 local function topY()
 	-- keep the slip below the Roblox top bar
 	return math.max(if pocket then 14 else 96, (GuiService.TopbarInset.Max.Y + 8) / uiScale + (if pocket then 0 else 24))
@@ -929,6 +930,7 @@ local function build()
 			local s = L.pendingSummary
 			L.pendingSummary = nil
 			setModal(false)
+			applyLayout() -- a rebuild that was waiting for the cover
 			if s then
 				HUD.showSummary(s)
 			end
@@ -1038,7 +1040,7 @@ local function makeTitle()
 	})
 end
 
-local function applyLayout()
+applyLayout = function()
 	local vp = workspace.CurrentCamera.ViewportSize
 	isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local newPocket = isTouch or vp.Y < 500
@@ -1050,7 +1052,8 @@ local function applyLayout()
 	touchGui.Enabled = isTouch and not modalOn
 	touchCluster()
 	local key = tostring(newPocket) .. tostring(UserInputService.PreferredInput)
-	if key ~= layoutKey then
+	-- never under an open cover: rebuilding throws it away without its close callback, and the HUD stayed off for good
+	if key ~= layoutKey and not (L.cover and L.cover.open) then
 		layoutKey = key
 		pocket = newPocket
 		build()

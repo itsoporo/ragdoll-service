@@ -113,6 +113,7 @@ local function tutorialOrder()
 		name = "Tilly Tutorial",
 		line = "Hi! Buzz it all, number two please!",
 		personality = "chatty",
+		minLen = Config.GUARDS[2], -- State.apply never cuts below it
 		tutorial = true, -- server freezes patience until the first cut; the first slap is free
 		look = {
 			skin = Color3.fromRGB(240, 195, 150), hair = Color3.fromRGB(90, 55, 30), eyes = Color3.fromRGB(60, 120, 200),
@@ -239,6 +240,18 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 		patience = patience, -- full-mark waiting is half of this; the customer walks out at 1.5x
 		canThirst = thirst, -- server may set order.thirsty during the visit
 	}
+end
+
+-- Who may ring the bell. `work` = [stylist] = amount done, `here` = [stylist] = true while in the salon.
+-- Alone: always. In co-op: only with a quarter of the work that the stylists still here put into this customer.
+function Orders.mayFinish(work, who, here): boolean
+	local total, others = 0, false
+	for p in here do
+		total += work[p] or 0
+		others = others or p ~= who
+	end
+	local mine = work[who] or 0
+	return not others or (mine > 0 and mine >= total * 0.25)
 end
 
 -- The visit after a purchase: a short order built around what was just bought (order.guide starts the HUD's how-to).
@@ -617,6 +630,19 @@ function Orders.selfTest()
 	assert(Orders.score(tState, tut, 9999).stars == 5, "the tutorial charges neither time nor nicks")
 	tState.penalty = 0
 
+	-- Tilly can always be finished, whatever guard was tried first.
+	local tilly = tutorialOrder()
+	local ts = State.new(Orders.stubHead(), tilly, 328)
+	local cells = {}
+	for c in ts.scalp do
+		cells[c] = c
+	end
+	State.apply(ts, { t = "cut", len = Config.GUARDS[1], cells = cells })
+	assert(Orders.score(ts, tilly, 0).accuracy == 100, "guard 1 on the tutorial buzz must stay finishable")
+	assert(State.workIn(ts, { t = "cut", len = 0, cells = cells }) == 0, "nothing left to cut")
+	assert(Orders.mayFinish({}, "a", { a = true }), "alone you may always ring")
+	assert(not Orders.mayFinish({ a = 100 }, "b", { a = true, b = true }) and not Orders.mayFinish({ a = 100, b = 5 }, "b", { a = true, b = true }), "a drive-by never cashes in a partner's customer")
+	assert(Orders.mayFinish({ a = 100, b = 40 }, "b", { a = true, b = true }) and Orders.mayFinish({ a = 100, b = 5 }, "b", { b = true, c = true }), "real help may ring, and so may whoever stayed")
 	-- A fresh purchase is on the next order, whatever was rolled.
 	for _, u in Config.UNLOCKS do
 		if u.price > 0 then
