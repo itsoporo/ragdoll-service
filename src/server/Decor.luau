@@ -51,7 +51,7 @@ BUILD.plant = function(m, tier)
 	return spots[1] + Vector3.new(0, 2.5, 0)
 end
 
--- Station decor sits on the left bench's free right half (tools use slots 1-3 on the left).
+-- Station decor sits on the right end of the left bench, clear of the tools (slots 1-5).
 local function leftBench(i)
 	return Config.benchCFrame(i, "left")
 end
@@ -60,7 +60,7 @@ BUILD.lavalamp = function(m)
 	local colors = { { C(170, 80, 255), C(255, 140, 40) }, { C(40, 200, 220), C(255, 80, 160) }, { C(255, 90, 90), C(255, 220, 60) } }
 	local focus
 	for i in Config.CHAIRS do
-		local base = leftBench(i) * CFrame.new(3, 0, -0.6)
+		local base = leftBench(i) * CFrame.new(3.42, 0, -0.7)
 		local col = colors[(i - 1) % #colors + 1]
 		cyl(m, "LampFoot", 0.55, 0.35, base * CFrame.new(0, 0.18, 0), C(200, 205, 215), M.Metal)
 		cyl(m, "LampFoot", 0.42, 0.2, base * CFrame.new(0, 0.45, 0), C(200, 205, 215), M.Metal)
@@ -78,7 +78,7 @@ end
 BUILD.luckycat = function(m)
 	local focus
 	for i in Config.CHAIRS do
-		local c = leftBench(i) * CFrame.new(1.4, 0, -0.45) * CFrame.Angles(0, 0.35, 0) -- +Z faces the stylist
+		local c = leftBench(i) * CFrame.new(2.45, 0, -0.62) * CFrame.Angles(0, 0.35, 0) -- +Z faces the stylist
 		local white, pink = C(252, 250, 245), C(255, 170, 180)
 		ball(m, "CatBody", Vector3.new(0.85, 0.9, 0.75), c * Vector3.new(0, 0.45, 0), white)
 		ball(m, "CatHead", 0.78, c * Vector3.new(0, 1.15, 0.05), white)
@@ -309,7 +309,7 @@ BUILD.statue = function(m)
 	box(m, "PlinthTop", Vector3.new(3, 0.3, 3), base * CFrame.new(0, 3.15, 0), GOLD, M.Metal)
 	box(m, "PlinthFoot", Vector3.new(3, 0.3, 3), base * CFrame.new(0, 0.15, 0), GOLD, M.Metal)
 	local plaque = box(m, "Plaque", Vector3.new(1.8, 0.7, 0.05), base * CFrame.new(-1.33, 1.8, 0) * CFrame.Angles(0, math.pi / 2, 0), GOLD, M.Metal)
-	Kit.text(plaque, "THE HAND\nTHAT TIPS", { face = Enum.NormalId.Back, color = BLACK, font = Enum.Font.Bodoni, pad = 0.15 })
+	Kit.text(plaque, "THE HAND\nTHAT TIPS", { color = BLACK, font = Enum.Font.Bodoni, pad = 0.15 })
 	-- giant golden glove waving (palm faces -X, into the room)
 	local h = base * CFrame.new(0, 3.3, 0)
 	cyl(m, "Cuff", 1.5, 0.9, h * CFrame.new(0, 0.45, 0), GOLD, M.Metal)

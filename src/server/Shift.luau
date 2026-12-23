@@ -41,6 +41,7 @@ local opSeq = 0 -- counts every relayed op; a snapshot says which ones it alread
 local SHIFT_BREAK = 20 -- seconds of summary before the next shift starts by itself (or Request "nextShift")
 local shift = { n = 0, open = false, size = 0, spawned = 0, tier = 1, chairs = 1, nextAt = 0 }
 local tally = {} -- [Player] = this shift's numbers for the summary
+local gear = { chair = Config.GEAR.chair[1], cape = Config.GEAR.cape[1] } -- the best chair and cape present: everyone works with those
 local roomLevel = 0 -- highest franchise level here: everyone works in that neighbourhood (Config.hoodFor)
 
 local function now()
@@ -107,6 +108,11 @@ local function sanitize(op, st)
 		if cells and finite(op.len) and op.len >= 0 and op.len <= 1 then
 			return { t = t, cells = cells, len = op.len }
 		end
+	elseif t == "brow" then
+		local cells = cellList(op.cells, #st.brow)
+		if cells and (op.to == 0 or op.to == 2) then
+			return { t = t, cells = cells, to = op.to }
+		end
 	elseif t == "paint" then
 		local cells = cellList(op.cells, #st.face)
 		if cells and type(op.layer) == "string" and State.LAYERS[op.layer] then
@@ -158,7 +164,7 @@ local function sanitize(op, st)
 end
 
 local OP_UNLOCK = { cut = "starter", rinse = "wash", peel = "mask", suck = "pores", pop = "pimples",
-	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler", towel = "wash", gem = "teeth" }
+	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler", towel = "wash", gem = "teeth", brow = "brows" }
 local PAINT_UNLOCK = { wash = "wash", mask = "mask", cream = "mask" }
 
 local function union()
@@ -189,7 +195,17 @@ local function tellHood()
 end
 local function refreshShop()
 	local u = union()
-	World.setShop(Config.tierFor(u), shopDecor())
+	for kind, list in Config.GEAR do
+		local best = list[1]
+		for p in present do
+			local g = Config.gearOf(kind, profiles[p][kind])
+			best = if g.index > best.index then g else best
+		end
+		gear[kind] = best
+	end
+	remotes.Op.Parent:SetAttribute("Chair", gear.chair.id)
+	remotes.Op.Parent:SetAttribute("Cape", gear.cape.id)
+	World.setShop(Config.tierFor(u), shopDecor(), gear.chair.id)
 	local level = 0
 	for p in present do
 		level = math.max(level, profiles[p].franchise or 0)
@@ -348,6 +364,7 @@ local function spawnCustomer(i: number)
 		helpers = {}, -- [Player] = true once they changed this customer (full pay; others get Config.SHIFT.coopShare)
 	}
 	Meta.onSpawn(c, head) -- may turn this customer into a regular who remembers you
+	order.patience *= gear.chair.patience
 	shift.spawned += 1
 	if order.guide == "thirst" then
 		c.thirstAt = 6
@@ -548,8 +565,8 @@ local function finish(player: Player, chair)
 	Reactions.onFinish(chair, c, result)
 	c.helpers[player] = true
 	Meta.onFinish(c, result) -- friend bonus into result.cash; helpers' regulars, book, goals, streak
-	if result.stars >= 2 then -- decor tip, same 2-star gate as the minimum tip
-		local decorTip = 0
+	if result.stars >= 2 then -- decor and cape tip, same 2-star gate as the minimum tip
+		local decorTip = gear.cape.tip
 		for id in shopDecor() do
 			decorTip += Config.DECOR_BY_ID[id] and Config.DECOR_BY_ID[id].tip or 0
 		end
@@ -650,6 +667,28 @@ local function buyDecor(player: Player, prof, d)
 	return true, d.name .. " added! +$" .. d.tip .. " tips"
 end
 
+local function buyGear(player: Player, prof, g)
+	local own = Config.gearOf(g.kind, prof[g.kind])
+	if g.index <= own.index then
+		return false, "Already owned"
+	end
+	if g.index > own.index + 1 then
+		return false, "Get the " .. Config.GEAR[g.kind][own.index + 1].name .. " first"
+	end
+	if prof.cash < g.price then
+		return false, "Need $" .. (g.price - prof.cash) .. " more"
+	end
+	prof.cash -= g.price
+	prof[g.kind] = g.id
+	remotes.Shop:FireClient(player, "profile", prof)
+	task.spawn(Save.save, player, prof)
+	refreshShop()
+	local best = gear[g.kind]
+	return true, if best.index > g.index
+		then g.name .. " bought! Your partner's " .. best.name .. " stays out while they are here."
+		else g.name .. "! " .. Config.gearLine(g)
+end
+
 local function buy(player: Player, id)
 	local prof = profiles[player]
 	if not prof then
@@ -657,6 +696,9 @@ local function buy(player: Player, id)
 	end
 	if type(id) == "string" and Config.DECOR_BY_ID[id] then
 		return buyDecor(player, prof, Config.DECOR_BY_ID[id])
+	end
+	if type(id) == "string" and Config.GEAR_BY_ID[id] then
+		return buyGear(player, prof, Config.GEAR_BY_ID[id])
 	end
 	local u = type(id) == "string" and Config.UNLOCK_BY_ID[id]
 	if not u then

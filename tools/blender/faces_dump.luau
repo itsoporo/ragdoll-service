@@ -1,0 +1,157 @@
+-- Runs the real client code (Variety, Skin, Hair, Accessories) headless and prints what it built, for render_faces.py, which
+-- puts the Roblox shims of tools/analysis/selftest.luau and the sources in front of this file and sets PEOPLE.
+local env, plainEnv = {}, makeEnv
+makeEnv = function(node)
+	local e = plainEnv(node)
+	for k, v in env do
+		e[k] = v
+	end
+	return e
+end
+local function any() -- an Instance nobody looks at: remembers properties, answers every call with nothing
+	return setmetatable({}, { __index = function(_, k)
+		return if k == "Magnitude" then 0 else function() end
+	end })
+end
+local function editable()
+	local em, sets = { attr = {}, face = {} }, 0
+	function em.BatchAdd(_, kind, list)
+		local ids = table.create(#list)
+		if kind == "Face" then
+			em.face.v = list
+		else
+			em.attr[kind] = list
+		end
+		for i in list do
+			ids[i] = i
+		end
+		return ids
+	end
+	function em.BatchSetFaceAttributes(_, _, list)
+		sets += 1
+		em.face[sets] = list
+	end
+	local function add(kind)
+		return function(_, v)
+			em.attr[kind] = em.attr[kind] or {}
+			table.insert(em.attr[kind], v)
+			return #em.attr[kind]
+		end
+	end
+	em.AddVertex, em.AddNormal, em.AddColor = add("Vertex"), add("Normal"), add("Color")
+	em.face.v = {}
+	function em.AddTriangle(_, a, b, c)
+		table.insert(em.face.v, { a, b, c })
+		return #em.face.v
+	end
+	for _, name in { "SetFaceNormals", "SetFaceColors", "Destroy", "AddBone", "SetVertexBones", "SetVertexBoneWeights" } do
+		em[name] = function() return 1 end
+	end
+	return em
+end
+local services = {
+	AssetService = {
+		CreateEditableMesh = editable,
+		CreateEditableMeshAsync = function(_, em) return em end,
+		CreateMeshPartAsync = function(_, em) return setmetatable({ em = em }, { __index = function() return function() end end }) end,
+		CreateDataModelContentAsync = function() error("not here") end,
+		CreateEditableImage = function() return { WritePixelsBuffer = function() end, Destroy = function() end } end,
+	},
+	ReplicatedStorage = { WaitForChild = function() return find("shared") end },
+	Workspace = {},
+}
+env.game = { GetService = function(_, name) return services[name] end }
+env.Content = { fromObject = function(em) return em end }
+env.Enum = setmetatable({}, { __index = function(_, _) return setmetatable({}, { __index = function(_, k) return k end }) end })
+env.Instance = { new = any }
+loaded["client/Quality"] = { tier = "high", yieldSlice = function() end, get = function() return { 112, 22, 7 } end }
+loaded["client/Sfx"] = {}
+
+local function vec(list)
+	local out = table.create(#list)
+	for i, p in list do
+		local kind = typeofShim(p)
+		out[i] = if kind == "Color3" then string.format("%.4f %.4f %.4f", p.R, p.G, p.B) elseif kind == "Vector3" then string.format("%.4f %.4f %.4f", p.X, p.Y, p.Z) else string.format("%.6f %.6f", p.X, p.Y)
+	end
+	return table.concat(out, " ")
+end
+local function faces(list)
+	local out = table.create(#list)
+	for i, t in list do
+		out[i] = t[1] - 1 .. " " .. t[2] - 1 .. " " .. t[3] - 1
+	end
+	return table.concat(out, " ")
+end
+local function part(em, at)
+	local pos = table.create(#em.attr.Vertex)
+	for i, p in em.attr.Vertex do
+		pos[i] = p + at
+	end
+	print("part")
+	print(vec(pos))
+	print(vec(em.attr.Normal))
+	print(vec(em.attr.Color))
+	print(faces(em.face.v))
+end
+
+local head = loaded["shared/MeshData"] or requireShim(find("shared/MeshData"))
+head = head.decode(requireShim(find("shared/meshes/HeadData")))
+local State = requireShim(find("shared/CustomerState"))
+local Variety, Skin, Hair, Accessories = requireShim(find("client/Variety")), requireShim(find("client/Skin")), requireShim(find("client/Hair")), requireShim(find("client/Accessories"))
+for _, who in PEOPLE do
+	local c = C3.fromRGB
+	local look = { skin = c(table.unpack(who.skin)), hair = c(table.unpack(who.hair)), eyes = c(table.unpack(who.eyes)), shirt = c(table.unpack(who.shirt)), scale = V3.new(table.unpack(who.scale)) }
+	local order = { name = who.name, look = look, services = {} }
+	local state = State.new(head, order, who.seed)
+	if who.bald then -- the bare face
+		for i in state.hair do
+			state.hair[i] = 0
+		end
+	end
+	local d = Variety.morph(head, who.seed, look, who.name)
+	local skin = Skin.new(d, state, look, RandomShim.new(who.seed))
+	Variety.paint(skin, d, state, look)
+	if who.pose then -- the widest the game goes: eyes shut (CustomerView LID_CLOSED), jaw down
+		local turn, at = { LidUpperL = -78, LidUpperR = -78, LidLowerL = 17.6, LidLowerR = 17.6, Jaw = -30 }, {}
+		local place, index = {}, {}
+		for i, b in d.bones do
+			index[b.name] = i
+			local parent = b.parent and index[b.parent]
+			at[i] = (if parent then at[parent] * CF.new(b.position - d.bones[parent].position) else CF.new(b.position)) * CF.Angles(math.rad(turn[b.name] or 0), 0, 0)
+			place[i] = at[i] * CF.new(-b.position)
+		end
+		for v, p in d.positions do
+			local q, n = V3.zero, V3.zero
+			for k, b in d.skin[v].ids do
+				q += place[b] * p * d.skin[v].weights[k]
+				n += (place[b] * d.normals[v] - place[b] * V3.zero) * d.skin[v].weights[k]
+			end
+			d.positions[v], d.normals[v] = q, n.Unit
+		end
+	end
+	print("head", who.name, d.looks.woman, string.format("%.2f", d.looks.age))
+	print(vec(d.positions))
+	print(vec(d.normals))
+	print(vec(d.uvs))
+	print(faces(d.tris))
+	print(table.concat(d.tags, " "))
+	print((string.gsub(buffer.tostring(skin.base), "(.)(.)(.).", function(r, g, b)
+		return string.format("%02x%02x%02x", string.byte(r), string.byte(g), string.byte(b))
+	end)))
+	if not who.bald then
+		local wearsHat = Accessories.wearsHat(d.looks, order, state)
+		local hair = Hair.new(d, state, look, RandomShim.new(who.seed), wearsHat)
+		part(hair.mesh, hair.center)
+		local view = { decoded = d, order = order, state = state, model = nil, iHead = 1, boneIndex = {}, bones = {} }
+		for i, b in d.bones do
+			view.boneIndex[b.name], view.bones[i] = i, { insts = {} }
+		end
+		Accessories.update = function() end
+		d.looks.earrings = nil
+		local extras = Accessories.new(view)
+		for _, pc in extras and extras.pieces or {} do
+			part(rawget(pc.part, "em"), pc.offset.Position)
+		end
+	end
+	print("end")
+end

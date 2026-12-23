@@ -80,7 +80,9 @@ function Skin:_bake(decoded, look, rng)
 	end
 	local fw, fh = max(x1 - x0, 0.1), max(y1 - y0, 0.1)
 	local cheekY, midX = y0 + fh * 0.36, (x0 + x1) * 0.5
-	local freckles = rng:NextNumber() < 0.45
+	rng:NextNumber() -- once decided the freckles; the hair's clumps still count on it
+	local lipTone = if decoded.looks then decoded.looks.lipTone else 0.5
+	local freckles = if decoded.looks then decoded.looks.freckles else 0
 
 	local vr, vg, vb, vBlush, vFreck, vScalp, vRegion, vTooth = {}, {}, {}, {}, {}, {}, {}, {}
 	for i = 1, nv do
@@ -95,7 +97,7 @@ function Skin:_bake(decoded, look, rng)
 		if (skin and tag ~= "scalp") or tag == "lip" then
 			local s = fw * 0.15
 			vBlush[i] = max(gauss(p.X - (x0 + fw * 0.2), p.Y - cheekY, s), gauss(p.X - (x1 - fw * 0.2), p.Y - cheekY, s)) * front
-			vFreck[i] = if freckles and skin then gauss((p.X - midX) * 0.45, p.Y - (y0 + fh * 0.45), fh * 0.12) * front else 0
+			vFreck[i] = if skin then freckles * gauss((p.X - midX) * 0.45, p.Y - (y0 + fh * 0.45), fh * 0.12) * front else 0
 		else
 			vBlush[i], vFreck[i] = 0, 0
 		end
@@ -213,7 +215,7 @@ function Skin:_bake(decoded, look, rng)
 								k = max(k, readu8(lipDrawn, py * SIZE + px) / 255)
 								writeu8(lipDrawn, py * SIZE + px, floor(k * 255))
 								local s = look.skin
-								r, g, bl = s.R + (lipCol.R - s.R) * 0.5 * k, s.G + (lipCol.G - s.G) * 0.5 * k, s.B + (lipCol.B - s.B) * 0.5 * k
+								r, g, bl = s.R + (lipCol.R - s.R) * lipTone * k, s.G + (lipCol.G - s.G) * lipTone * k, s.B + (lipCol.B - s.B) * lipTone * k
 								tri_region = if k > 0.5 then 2 else 1
 							end
 						end

@@ -96,8 +96,7 @@ function Looks.bald(style: string, nrm: Vector3): boolean
 end
 
 -- Starting hair per scalp cell: 1 = full length, 0 = bald (never grows; excluded from haircut scoring).
-function Looks.startHair(head, scalp: { number }, seed: number): { number }
-	local style = Looks.get(seed).hair
+function Looks.startHair(head, scalp: { number }, style: string): { number }
 	local out = table.create(#scalp, 1)
 	for c, v in scalp do
 		if Looks.bald(style, head.normals[v]) then

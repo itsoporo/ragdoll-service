@@ -1,5 +1,7 @@
 -- Pure customer state shared by server (authority + scoring) and client (visuals). See design/ARCHITECTURE.md.
 local Looks = require(script.Parent.Looks)
+local Faces = require(script.Parent.Faces)
+local BrowCut = require(script.Parent.BrowCut)
 local State = {}
 
 State.MAX_CELLS = 200
@@ -16,7 +18,7 @@ State.LAYERS = { wash = true, mask = true, cream = true }
 -- Honest client: bump every 0.15 s, slap at most every 0.6 s, spin per key press, mistakes rare.
 State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2, pop = 1, suck = 3, massage = 5 }
 -- Cells per second one player may change (burst = 1 s worth): a hand sweeps, it cannot do a whole head in one packet.
-State.CELL_RATE = { cut = 200, paint = 1500, makeup = 700 }
+State.CELL_RATE = { cut = 200, paint = 1500, makeup = 700, brow = 400 }
 
 local function hasService(order, kind)
 	for _, s in order.services do
@@ -128,11 +130,13 @@ function State.new(head, order, seed: number)
 	local state = {}
 	derive(state, head)
 
-	state.hair = Looks.startHair(head, state.scalp, seed) -- bald patches start at 0 (Shared.Looks)
+	-- bald patches start at 0 (Shared.Looks); same name fallback as Variety.morph, so the hair drawn is the hair grown
+	state.hair = Looks.startHair(head, state.scalp, Faces.hair(Looks.get(seed), order.look, order.name or tostring(seed)))
 	state.hair0 = table.clone(state.hair)
 	-- the tutorial buzz never goes below the length it asks for: hair cannot grow back, so one swipe with guard 1 would
 	-- leave a first customer who can never be finished
 	state.minLen = order.minLen or 0
+	state.brow = BrowCut.full() -- cells of Shared.BrowCut
 	state.wash, state.mask, state.cream = {}, {}, {}
 	state.rinsed, state.peeled = false, false
 
@@ -200,6 +204,8 @@ function State.workIn(state, op): number
 	for _, c in op.cells do
 		if op.t == "cut" then
 			n += if (state.hair[c] or 0) > math.max(op.len, state.minLen) then 1 else 0
+		elseif op.t == "brow" then
+			n += if BrowCut.takes(state.brow[c], op.to) then 1 else 0
 		elseif state.face[c] then
 			local layer = if op.t == "makeup" then state.makeup[op.kind] else state[op.layer]
 			n += if layer[c] ~= (if op.t == "makeup" then op.color else true) then 1 else 0
@@ -217,6 +223,15 @@ function State.apply(state, op): boolean
 			local h = state.hair[c]
 			if h and h > len then
 				state.hair[c] = len
+				changed = true
+			end
+		end
+		return changed
+	elseif t == "brow" then
+		local changed = false
+		for _, c in op.cells do
+			if BrowCut.takes(state.brow[c], op.to) then
+				state.brow[c] = op.to
 				changed = true
 			end
 		end
@@ -365,6 +380,7 @@ function State.snapshot(state)
 		hair = table.clone(state.hair),
 		hair0 = table.clone(state.hair0),
 		minLen = state.minLen,
+		brow = BrowCut.encode(state.brow),
 		wash = setToList(state.wash),
 		mask = setToList(state.mask),
 		cream = setToList(state.cream),
@@ -396,6 +412,7 @@ function State.restore(head, snap)
 	state.hair = table.clone(snap.hair)
 	state.hair0 = if snap.hair0 then table.clone(snap.hair0) else table.create(#state.scalp, 1)
 	state.minLen = snap.minLen or 0
+	state.brow = BrowCut.decode(snap.brow)
 	state.wash, state.mask, state.cream = {}, {}, {}
 	for _, layer in { "wash", "mask", "cream" } do
 		for _, c in snap[layer] do

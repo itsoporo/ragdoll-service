@@ -325,8 +325,9 @@ def pack(mesh):
     return blob, header
 
 
-def write_luau(path_base, name, mesh, note, max_chars=180_000):
-    """Write <name>.luau (+ <name>_2.luau ... when the blob is too big) into src/shared/meshes."""
+def write_luau(path_base, name, mesh, note, max_chars=180_000, fields=""):
+    """Write <name>.luau (+ <name>_2.luau ... when the blob is too big) into src/shared/meshes.
+    fields = extra Luau lines for the table."""
     blob, hd = pack(mesh)
     b64 = base64.b64encode(blob).decode("ascii")
     chunks = [b64[i:i + max_chars] for i in range(0, len(b64), max_chars)]
@@ -358,9 +359,10 @@ def write_luau(path_base, name, mesh, note, max_chars=180_000):
         "\ttags = {%s},\n"
         "\tcolors = {%s},\n"
         "\tdata = {%s},\n"
+        "%s"
         "}\n"
     ) % (note, hd["n"], hd["t"], *hd["lo"], *hd["hi"], bones, tags, cols,
-         ", ".join([lua_str(chunks[0])] + extra))
+         ", ".join([lua_str(chunks[0])] + extra), fields)
     with open(os.path.join(path_base, name + ".luau"), "w", newline="\n") as fh:
         fh.write(body)
     return len(blob), [len(c) for c in chunks]
@@ -414,12 +416,12 @@ def bl_render(objs, out, views, size=(900, 900), ortho_scale=5.0, look=(0, 2.4, 
         me = bpy.data.meshes.new("r%d" % i)
         me.from_pydata(bl(np.asarray(V)).tolist(), [], T.tolist())
         me.update()
+        me.shade_smooth()  # first: it drops custom normals
         if len(obj) > 3:
             me.normals_split_custom_set_from_vertices(bl(np.asarray(obj[3])).tolist())
         ca = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
         rgba = np.concatenate([RGB, np.ones((len(RGB), 1))], 1)
         ca.data.foreach_set("color", rgba.ravel().astype(np.float32))
-        me.shade_smooth()
         ob = bpy.data.objects.new("r%d" % i, me)
         sc.collection.objects.link(ob)
         made.append(ob)

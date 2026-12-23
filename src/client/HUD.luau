@@ -210,6 +210,7 @@ local GUIDES = {
 	teeth = { pickStep("toothbrush", "Toothbrush"), useStep("brush", "Scrub!", "Rub back and forth across the teeth."), bell },
 	massage = { useStep("massage", "Head rub!", "Empty hands: slow circles on the hair."), bell },
 	makeup = { pickStep("lipstick", "Lipstick"), useStep("makeup", "Colour it in!", "Fill the striped area."), bell },
+	brows = { pickStep("trimmer", "Brow Trimmer"), useStep("brow", "Slit it!", "Pull straight across the brow where it is red."), bell },
 	thirst = { pickStep("cup", "Water Cup"), useStep("water", "Glug glug!", "Hold at the mouth to tip it. Slowly!"), bell },
 }
 local TUTORIAL: any = FIRST
@@ -676,7 +677,7 @@ local VERB = {
 	clippers = "on hair to buzz", scissors = "on hair to snip", spray = "to spritz", towel = "to pat dry", foam = "to lather",
 	rinse = "to rinse", suction = "on nose dots", extractor = "on a pimple to squeeze", maskbrush = "to paint the mask",
 	cream = "to rub it in", toothbrush = "on teeth to scrub", lipstick = "on lips", blush = "on cheeks", shadow = "on eyelids",
-	cup = "at the mouth to give water",
+	cup = "at the mouth to give water", trimmer = "across a brow to slit it", browpencil = "on a brow to fill gaps",
 }
 local function contextLine(held)
 	if not held then

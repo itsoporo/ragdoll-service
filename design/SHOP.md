@@ -35,12 +35,35 @@ The cape (teal) and gloves (lilac) must pop: yellow and terracotta are their com
 | left/right | plywood partition, cardboard patch + marker note, boarded window | white panel, hairstyle chart, clean blinds | walnut slats, round mirror shelf, sheer arched windows | built-in aquarium with fish and bubbles, emerald drapes |
 | back | hand-painted crooked sign, saggy taped sofa, CRT TV, vending machine (out of order), trash with flies | mint sign + awning, barber pole, oak bench, reception | pink neon script, boucle sofa, arc lamp, lit product wall | gold letters, chesterfield, chandeliers, rope stanchions, marble desk |
 
+## Room shells (design/maps)
+`t<N>_*_plan.png` and `_look.png` are the concept, `_views.png` and `_map.png` the built meshes. Violet boxes are placeholders for
+props (positions and sizes: `design/maps/placeholders.json`, floor-centred).
+| Tier | Personality | Signature |
+|---|---|---|
+| 1 | A one-car garage with a salon licence taped over the oil stain | parking bay round each chair, roll-up door, bare brick, shattered mirror |
+| 2 | The friendly barber on the corner | striped awnings, metro tile, streamlined partitions, checker mats |
+| 3 | Terracotta arches at golden hour | mirror alcoves, fluted walnut, arched steel windows, terrazzo |
+| 4 | A Roman bath that won the lottery | shell-crowned mirrors on tufted velvet, columns, aquarium walls, star medallions |
+
+| Tier | Meshes | Parts | Triangles stored / drawn | Largest editable while building | Frozen mesh memory |
+|---|---|---|---|---|---|
+| 1 | 15 | 61 | 3,343 / 16,764 | 237 KB | 222 KB |
+| 2 | 15 | 78 | 2,587 / 16,368 | 149 KB | 141 KB |
+| 3 | 13 | 57 | 2,625 / 9,011 | 153 KB | 135 KB |
+| 4 | 23 | 148 | 5,202 / 20,317 | 254 KB | 310 KB |
+
+Memory is an estimate (formula in build_shop.py); Roblox publishes no figures.
+
+Shell + props + every decor of the tier, drawn (printed by the selftest): 167 mesh parts and 52,665 triangles, 199 and 60,558,
+215 and 65,465, 332 and 100,468.
+Server parts still drawn under them, with three thrones (121 parts each): 617, 506, 492, 547 of 1,290, 1,227, 1,785, 2,107.
+
 ## Decor (Config.DECOR)
 | id | Name | Tier | Price | Tip | Where |
 |---|---|---|---|---|---|
 | plant | Monstera Plants | 1 | 45 | +1 | partition ends + front corners |
 | lavalamp | Lava Lamps | 1 | 70 | +1 | left bench, right end (each station) |
-| luckycat | Lucky Cats | 1 | 110 | +1 | left bench, middle (each station) |
+| luckycat | Lucky Cats | 1 | 110 | +1 | left bench, right of the tools (each station) |
 | art | Framed Prints | 2 | 160 | +2 | side surfaces, z = -5 (each bay) |
 | neon | Neon Scissors | 2 | 240 | +2 | above each mirror |
 | claw | Claw Machine | 2 | 280 | +2 | front wall x = -19 |
@@ -49,6 +72,21 @@ The cape (teal) and gloves (lilac) must pop: yellow and terracotta are their com
 | fountain | Wall Fountain | 3 | 520 | +3 | front wall x = 8.5 |
 | piano | Grand Piano | 4 | 900 | +4 | corner x = -27 |
 | statue | Golden Glove Statue | 4 | 1200 | +5 | corner x = 27 |
+
+## Chairs and capes (Config.GEAR)
+Two ladders on the COMFY pages, bought in order, each rung replacing the last. Kept through a franchise, like decor. No tier needed: price
+sets the pace. The room uses the best chair and the best cape among present players, for looks and gains alike.
+
+| Chair | Price | Patience | Cape | Price | Tip (2+ stars) |
+|---|---|---|---|---|---|
+| stool | start | +0% | towel | start | +0 |
+| wood | 110 | +10% | cotton | 70 | +1 |
+| salon | 340 | +20% | striped | 230 | +3 |
+| barber | 950 | +30% | silk | 660 | +6 |
+| throne | 2800 | +40% | gold | 2200 | +10 |
+
+Pacing sim (always buying the cheapest next thing, no decor): last unlock at minute 213 instead of 185 for the average player, 109 instead of 93
+for a great one; the throne comes at 276 and 141. The chairs in the room are stand-ins (`buildSeat` in World), no longer coloured by tier.
 
 ## Renovation moment
 Tier change: server bursts dust from the walls and ceiling (~1 s), swaps the room at peak dust, tweens the

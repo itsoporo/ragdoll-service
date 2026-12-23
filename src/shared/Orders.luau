@@ -1,5 +1,6 @@
 -- Order generation, haircut targets and scoring. Pure; runs on server (authority) and client (tickets).
 local Config = require(script.Parent.Config)
+local BrowCut = require(script.Parent.BrowCut)
 
 local Orders = {}
 
@@ -13,10 +14,11 @@ Orders.STYLES = {
 	curtains = "Curtains",
 }
 -- Ticket order of steps.
-Orders.KINDS = { "haircut", "wash", "pores", "pimples", "mask", "moisturize", "teeth", "makeup", "massage" }
+Orders.KINDS = { "haircut", "brows", "wash", "pores", "pimples", "mask", "moisturize", "teeth", "makeup", "massage" }
 Orders.KIND_LABEL = {
 	wash = "Face Wash", pores = "Pore Suction", pimples = "Pimple Pop", mask = "Face Mask",
 	moisturize = "Moisturizer", teeth = "Teeth Clean", massage = "Head Massage",
+	brows = "Brow Slits",
 }
 -- Makeup colours; op.color and service.color are indices into this list.
 Orders.MAKEUP = {
@@ -32,7 +34,7 @@ local MAKEUP_COLORS = { lips = { 1, 2, 3, 4 }, blush = { 2, 4 }, shadow = { 3, 5
 local MAKEUP_LABEL = { lips = "Lipstick", blush = "Blush", shadow = "Eyeshadow" }
 
 -- Tuned so pay tracks time spent (design/reviews/repeatable-r0.md; harder styles no longer lower $/min).
-local PRICE = { haircut = 14, wash = 8, pores = 10, pimples = 10, mask = 11, moisturize = 6, teeth = 11, makeup = 6, massage = 7 }
+local PRICE = { haircut = 14, wash = 8, pores = 10, pimples = 10, mask = 11, moisturize = 6, teeth = 11, makeup = 6, massage = 7, brows = 9 }
 local STYLE_EXTRA = { buzz = 0, lowfade = 4, taper = 5, highfade = 8, mohawk = 11, burstfade = 14, curtains = 12 }
 -- Seconds of patience per service: a haircut takes about 3x a skin step.
 local PATIENCE_BASE = 45
@@ -71,6 +73,7 @@ local EXTRA_LINES = {
 	mask = { "A face mask would be divine.", "Slap on a mask. Not literally slap, please." },
 	moisturize = { "Moisturize me, I'm crunchy.", "Some cream after? My face is a desert." },
 	teeth = { "My teeth could use a scrub. I had spinach. For a week.", "Brush my teeth? My dentist is on vacation." },
+	brows = { "Slit my eyebrow, just like in the picture.", "Eyebrow slits! Exactly as drawn. I practised looking dangerous.", "Put some speed lines in my eyebrows, like the drawing." },
 	massage = { "Ooh, and a little head massage?", "Finish with a head rub, I've earned it." },
 }
 local CLOSE = { "", "", " Thanks!", " You're a legend.", " Please and thank you!" }
@@ -232,7 +235,7 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 					})[sub])
 				end
 			else
-				table.insert(services, { kind = k, label = Orders.KIND_LABEL[k] })
+				table.insert(services, if k == "brows" then BrowCut.order(rng) else { kind = k, label = Orders.KIND_LABEL[k] })
 				price += PRICE[k]
 				table.insert(parts, pick(rng, EXTRA_LINES[k]))
 			end
@@ -321,7 +324,7 @@ function Orders.withFresh(order, rng: Random, unlocked, unlockId: string)
 		table.insert(services, { kind = "makeup", style = "lips", color = ci, label = MAKEUP_LABEL.lips .. ": " .. Orders.MAKEUP[ci].name })
 		table.insert(parts, Orders.MAKEUP[ci].name .. " lipstick, please!")
 	elseif PRICE[kind] then
-		table.insert(services, { kind = kind, label = Orders.KIND_LABEL[kind] })
+		table.insert(services, if kind == "brows" then BrowCut.order(rng, true) else { kind = kind, label = Orders.KIND_LABEL[kind] })
 		table.insert(parts, pick(rng, EXTRA_LINES[kind]))
 	end
 	if PRICE[kind] then
@@ -427,6 +430,8 @@ local function stepScore(state, order, s): number
 		return base * (if state.food then 0.6 else 1)
 	elseif s.kind == "massage" then
 		return state.massage
+	elseif s.kind == "brows" then
+		return BrowCut.score(state.brow, s.slits)
 	elseif s.kind == "makeup" then
 		local zone = state.zones[s.style]
 		local layer = state.makeup[s.style]
@@ -456,7 +461,9 @@ end
 local SERVICE_TOOLS = {
 	haircut = { "clippers" }, wash = { "foam", "rinse" }, pores = { "suction" }, pimples = { "hands" }, mask = { "maskbrush", "hands" },
 	moisturize = { "cream" }, teeth = { "toothbrush" }, massage = { "hands" }, water = { "cup" },
+	brows = { "trimmer" },
 }
+local BROW_FIX = { "browpencil", "trimmer" } -- a slip has to be drawn back in first
 local TEETH_FOOD = { "hands", "toothbrush" } -- something is stuck in there: it has to be picked out first
 local MAKEUP_TOOL = { lips = { "lipstick" }, blush = { "blush" }, shadow = { "shadow" } }
 function Orders.toolsFor(state, s): ({ string }, number)
@@ -464,6 +471,8 @@ function Orders.toolsFor(state, s): ({ string }, number)
 		return MAKEUP_TOOL[s.style], 1
 	elseif s.kind == "teeth" and state.food then
 		return TEETH_FOOD, 1
+	elseif s.kind == "brows" and BrowCut.slipped(state.brow, s.slits) then
+		return BROW_FIX, 1
 	end
 	local at = 1
 	if s.kind == "wash" and coverage(state.wash, #state.face) > 0.9 or s.kind == "mask" and not state.peeled and coverage(state.mask, #state.face) > 0.9 then
@@ -512,12 +521,13 @@ end
 
 -- waitSeconds = effective waiting (the server drains it faster while the customer is thirsty).
 function Orders.score(state, order, waitSeconds: number)
-	local steps, sum, hasCut = {}, 0, false
+	local steps, sum, hasCut, hasBrows = {}, 0, false, false
 	for _, s in order.services do
 		local sc = math.floor(stepScore(state, order, s) * 100 + 0.5)
 		table.insert(steps, { label = s.label, score = sc })
 		sum += sc
 		hasCut = hasCut or s.kind == "haircut"
+		hasBrows = hasBrows or s.kind == "brows"
 	end
 	if order.thirsty then
 		local sc = if state.watered then 100 else 0
@@ -544,6 +554,9 @@ function Orders.score(state, order, waitSeconds: number)
 			had += h0
 		end
 		damage = if had > 0 then 40 * lost / had else 0
+	end
+	if not hasBrows and not order.tutorial then
+		damage += BrowCut.harm(state.brow)
 	end
 
 	local slaps = state.slaps -- the client sends a session's first slap as a free bump (init.client send)
@@ -676,6 +689,20 @@ function Orders.selfTest()
 		assert(nextFor(nil, "foam") == "2foam" and nextFor(nil, "blush") == "3blush", "the tool in hand picks its job")
 		assert(nextFor(lathered) == "2rinse" and nextFor(lathered, "foam") == "2rinse", "a face full of foam gets rinsed")
 		assert(nextFor(perfectCut("lowfade")) == "2foam", "ticked off jobs are skipped")
+		for _, kind in Orders.KINDS do
+			local s = if kind == "makeup" then jobs[3] elseif kind == "brows" then BrowCut.order(Random.new(1)) else { kind = kind }
+			assert(#Orders.toolsFor(select(2, run(cut)), s) > 0, "no tools on the ticket for " .. kind)
+		end
+		local browJob = { services = { BrowCut.order(Random.new(1), true) }, price = 9, personality = "chill" }
+		local browState = State.new(head, browJob, 42)
+		local function browTool(held)
+			return select(2, Orders.nextStep(browState, browJob, Orders.score(browState, browJob, 0).steps, held))
+		end
+		assert(browTool() == "trimmer" and browTool("clippers") == "trimmer", "slits take the trimmer")
+		for c = 1, 15 do
+			State.apply(browState, { t = "brow", cells = { c }, to = 0 })
+		end
+		assert(browTool("trimmer") == "browpencil", "a slip takes the pencil first")
 		local thirsty = { services = cut, price = 30, personality = "chill", thirsty = true }
 		local state = State.new(head, thirsty, 42)
 		local i, tool = Orders.nextStep(state, thirsty, Orders.score(state, thirsty, 0).steps)
@@ -708,6 +735,29 @@ function Orders.selfTest()
 	end)
 	assert(clean.total >= 95, "all blackheads out should score high, got " .. clean.total)
 	assert(buzzed.total <= clean.total - 30, "unordered cut should cost score")
+
+	-- Brow slits: worth what they are worth when ordered, damage when not; the pencil makes up for most of a slip.
+	local slits = { { side = 1, at = 0.5, slant = 1 } }
+	local shave = {}
+	for c in BrowCut.target(slits) do
+		table.insert(shave, c)
+	end
+	local brows = { { kind = "brows", style = "left", slits = slits, label = "Brow Slit: Left" } }
+	assert(run(brows).total <= 20, "untouched brows should score low")
+	assert(run(brows, function(state)
+		assert(State.workIn(state, { t = "brow", cells = shave, to = 0 }) == #shave and State.apply(state, { t = "brow", cells = shave, to = 0 }), "a shave changes the brow")
+		assert(State.workIn(state, { t = "brow", cells = shave, to = 0 }) == 0 and not State.apply(state, { t = "brow", cells = shave, to = 0 }), "once")
+	end).stars == 5, "slits as drawn should be 5 stars")
+	local function slipped(draw: boolean)
+		return run(cut, function(state, o)
+			perfectCut("lowfade")(state, o)
+			State.apply(state, { t = "brow", cells = shave, to = 0 })
+			if draw then
+				State.apply(state, { t = "brow", cells = shave, to = 2 })
+			end
+		end).total
+	end
+	assert(slipped(false) <= perfect.total - 4 and slipped(true) >= perfect.total - 2, "a slip into the brow costs until it is drawn back in")
 
 	-- Generation covers unlocks and stays priced.
 	local rng = Random.new(7)
@@ -744,6 +794,17 @@ function Orders.selfTest()
 		local u = Config.UNLOCK_BY_ID[t.from]
 		assert(i == 1 or not Orders.STYLES[u.services[1]], "tier " .. i .. " should open on a skincare unlock")
 		assert(i == 1 or (t.pay > Config.SHOP_TIERS[i - 1].pay and t.target > Config.SHOP_TIERS[i - 1].target), "tiers should pay more")
+	end
+
+	-- Chairs and capes: every rung costs and gives more; the "buy" request tells items apart by id alone; one short line each.
+	for kind, list in Config.GEAR do
+		assert(#list == 5 and list[1].price == 0 and Config.gearOf(kind, nil) == list[1] and Config.gearOf(kind, 7) == list[1], kind .. " starts free")
+		for i, g in list do
+			assert(Config.GEAR_BY_ID[g.id] == g and not Config.UNLOCK_BY_ID[g.id] and not Config.DECOR_BY_ID[g.id], "id taken: " .. g.id)
+			local prev = list[i - 1]
+			assert(not prev or (g.price > prev.price and (g.patience or g.tip) > (prev.patience or prev.tip)), g.id .. " should beat the one before")
+			assert(#Config.gearLine(g) <= 33, "one catalogue line: " .. Config.gearLine(g))
+		end
 	end
 
 	-- Tutorial: buzz on guard 2 scores 5 stars, the first slap is free.

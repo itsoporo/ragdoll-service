@@ -92,7 +92,7 @@ $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine("local SOURCES = {")
 Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
     $src = [IO.File]::ReadAllText($_.FullName)
-    # Modules touching the DataModel (Net etc.) need Studio; meshes/ chunks are pure data. (server/Save, Meta and Shift get fakes in selftest.luau.)
+    # Modules touching the DataModel (Net etc.) need Studio; meshes/ chunks are pure data. (server/ modules get fakes in selftest.luau.)
     if ($src -match "\bgame\b\s*[:.]|Instance\.new|\bworkspace\b" -and $_.FullName -notmatch "\\meshes\\") { return }
     $rel = $_.FullName.Substring($root.Length + 5) -replace "\\", "/" -replace "\.luau$", ""
     $eq = ""
@@ -100,9 +100,12 @@ Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
     [void]$sb.AppendLine("[`"$rel`"] = [$eq[$src]$eq],")
 }
 [void]$sb.AppendLine("}")
-foreach ($m in "Save", "Meta", "Shift") {
+foreach ($m in "Save", "Meta", "Shift", "World", "Kit", "ShopTiers", "Decor", "Seat") {
     [void]$sb.AppendLine("local $($m.ToUpper())_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/server/$m.luau") + "]==]")
 }
+[void]$sb.AppendLine("local SCENERY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Scenery.luau") + "]==]")
+[void]$sb.AppendLine("local BROWS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Brows.luau") + "]==]")
+[void]$sb.AppendLine("local VARIETY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Variety.luau") + "]==]")
 [void]$sb.Append([IO.File]::ReadAllText("$here/selftest.luau"))
 $runner = Join-Path $gen "selftest.gen.luau"
 [IO.File]::WriteAllText($runner, $sb.ToString())

@@ -4,6 +4,7 @@
 -- Blob layout (little endian, base64 in `data` chunks): positions u16x3 (quantised to lo..hi), normals
 -- octahedral u8x2, uvs u16x2 (0..1, v down), palette colour u8, tag u8, bone ids u8x4 (0-based), weights u8x4
 -- (sum 255), triangles u16x3 (0-based).
+-- decode(data, pause?): pause() is called every few hundred items, so a big set can be spread over frames.
 local MeshData = {}
 
 local cache = setmetatable({}, { __mode = "k" })
@@ -16,7 +17,7 @@ do
 	end
 end
 
-local function base64(s: string): buffer
+local function base64(s: string, pause: (() -> ())?): buffer
 	local n = #s
 	local pad = 0
 	if string.sub(s, -2) == "==" then
@@ -28,6 +29,9 @@ local function base64(s: string): buffer
 	local o = 0
 	local size = buffer.len(out)
 	for i = 1, n, 4 do
+		if pause and i % 4096 == 1 then
+			pause()
+		end
 		local a, b, c, d = string.byte(s, i, i + 3)
 		local v = bit32.bor(
 			bit32.lshift(B64[a], 18),
@@ -51,13 +55,13 @@ local function hexColor(h: string): Color3
 	return Color3.fromHex(h)
 end
 
-function MeshData.decode(data)
+function MeshData.decode(data, pause: (() -> ())?)
 	local hit = cache[data]
 	if hit then
 		return hit
 	end
 	assert(data.format == 1, "MeshData: unknown format")
-	local blob = base64(table.concat(data.data))
+	local blob = base64(table.concat(data.data), pause)
 	local n, t = data.n, data.t
 	local lo = Vector3.new(data.lo[1], data.lo[2], data.lo[3])
 	local span = Vector3.new(data.hi[1], data.hi[2], data.hi[3]) - lo
@@ -81,6 +85,9 @@ function MeshData.decode(data)
 	local positions, normals, uvs, colors = table.create(n), table.create(n), table.create(n), table.create(n)
 	local tags, skin = table.create(n), table.create(n)
 	for i = 0, n - 1 do
+		if pause and i % 256 == 0 then
+			pause()
+		end
 		local p = oPos + i * 6
 		positions[i + 1] = Vector3.new(
 			lo.X + readu16(blob, p) * sx,
@@ -109,6 +116,9 @@ function MeshData.decode(data)
 	end
 	local tris = table.create(t)
 	for i = 0, t - 1 do
+		if pause and i % 1024 == 0 then
+			pause()
+		end
 		local p = oTri + i * 6
 		tris[i + 1] = { readu16(blob, p) + 1, readu16(blob, p + 2) + 1, readu16(blob, p + 4) + 1 }
 	end

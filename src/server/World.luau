@@ -29,7 +29,7 @@ local function shine(m, cf: CFrame, s: number)
 end
 
 local root: Model
-local current = { tier = 0, decor = {} } -- what is built
+local current = { tier = 0, decor = {}, chair = "stool" } -- what is built
 local desired = nil
 local busy = false
 local flickers = {} -- {part, light, on = Color3, off = Color3}
@@ -236,27 +236,13 @@ local function buildWorkLight(m, S, i: number)
 	Kit.light(bulb, "PointLight", W.color, 17, W.brightness, { Shadows = true })
 end
 
-local function buildChair(parent, S, i: number)
-	local seat = Config.CHAIRS[i]
-	local floor = CFrame.new(seat.X, 0, seat.Z) * seat.Rotation
-	local ch = S.chair
+local buildSeat = require(script.Parent.Seat).build
+
+local function buildChair(parent, S, i: number, id: string)
 	local m = Kit.model(parent, "Chair" .. i)
-	cyl(m, "Base", 3.2, 0.3, floor * CFrame.new(0, 0.15, 0.2), ch.metal, ch.metalMat)
-	cyl(m, "Column", 0.8, 1.4, floor * CFrame.new(0, 1, 0.2), ch.metal, ch.metalMat)
-	local swivel = Kit.model(m, "Swivel")
-	-- Kept below the shoulders and behind the bust so a spun customer never clips through it.
-	local seatPart = box(swivel, "Seat", Vector3.new(3, 0.6, 2.6), floor * CFrame.new(0, 1.9, 0.2), ch.seat, ch.seatMat)
-	box(swivel, "Back", Vector3.new(3, 2, 0.5), floor * CFrame.new(0, 3.1, 1.6), ch.seat, ch.seatMat)
-	box(swivel, "BackTrim", Vector3.new(3.2, 0.3, 0.6), floor * CFrame.new(0, 4.15, 1.6), ch.trim, ch.trimMat)
-	for _, sx in { -1.65, 1.65 } do
-		box(swivel, "Arm", Vector3.new(0.5, 0.35, 2.2), floor * CFrame.new(sx, 2.9, 0.4), ch.trim, ch.trimMat)
-		box(swivel, "ArmPost", Vector3.new(0.3, 0.7, 0.3), floor * CFrame.new(sx, 2.4, 0.9), ch.metal, ch.metalMat)
-	end
-	box(swivel, "Footrest", Vector3.new(2.4, 0.25, 0.8), floor * CFrame.new(0, 0.7, -1.4), ch.metal, ch.metalMat)
-	swivel.PrimaryPart = seatPart
-	buildMirror(m, S, seat.X)
+	buildSeat(m, id, i)
+	buildMirror(m, S, Config.CHAIRS[i].X)
 	buildWorkLight(m, S, i)
-	return m, floor, swivel
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -360,7 +346,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Rebuild
 
-local function buildTier(tier: number)
+local function buildTier(tier: number, chair: string)
 	local spec = Tiers[tier]
 	local S = spec.style
 	for _, c in root:GetChildren() do
@@ -369,19 +355,17 @@ local function buildTier(tier: number)
 		end
 	end
 	table.clear(flickers)
+	root:SetAttribute("Tier", tier) -- clients lay the modelled room over this one (client/Scenery)
 	local room = Kit.model(root, "Room")
 	buildFloor(room, S)
 	buildWalls(room, S)
 	buildDoorAndWindows(room, S)
 	buildPartitions(Kit.model(root, "Partitions"), S, tier)
-	local chairs = {}
 	for i = 1, #Config.CHAIRS do
-		local chair, floor, swivel = buildChair(root, S, i)
+		buildChair(root, S, i, chair)
 		buildStation(root, S, i)
-		chairs[i] = { model = chair, floor = floor, swivel = swivel }
 	end
 	spec.dress(Kit.model(root, "Dressing"), {
-		chairs = chairs,
 		flicker = function(part, light, off)
 			table.insert(flickers, { part = part, light = light, on = part.Color, off = off or C(60, 60, 60) })
 		end,
@@ -472,7 +456,7 @@ local function apply(want)
 			dust()
 			task.wait(0.9) -- swap at peak dust
 		end
-		buildTier(want.tier)
+		buildTier(want.tier, want.chair)
 		folder:ClearAllChildren()
 		for id in want.decor do
 			if Config.DECOR_BY_ID[id] then
@@ -495,18 +479,25 @@ local function apply(want)
 				buildDecor(id, want.tier, true)
 			end
 		end
+		if want.chair ~= current.chair then
+			for i, seat in Config.CHAIRS do
+				buildSeat(root:FindFirstChild("Chair" .. i), want.chair, i)
+				sparkle(seat.Position, Vector3.new(4, 3, 4), 80, 0.5)
+			end
+			Net.get().Shop:FireAllClients("decor", want.chair, Config.CHAIRS[1].Position)
+		end
 	end
 	current = want
 end
 
--- Show this tier and decor set ({[id] = true}). Safe to call often: updates are applied in order and a
+-- Show this tier, decor set ({[id] = true}) and chair (Config.GEAR.chair id). Safe to call often: updates are applied in order and a
 -- renovation in progress finishes before the next state is applied.
-function World.setShop(tier: number, decor: { [string]: boolean }?)
+function World.setShop(tier: number, decor: { [string]: boolean }?, chair: string?)
 	local d = {}
 	for id in decor or {} do
 		d[id] = true
 	end
-	desired = { tier = math.clamp(tier, 1, #Tiers), decor = d }
+	desired = { tier = math.clamp(tier, 1, #Tiers), decor = d, chair = chair or "stool" }
 	if busy then
 		return
 	end
@@ -555,8 +546,8 @@ function World.build()
 	local decor = Instance.new("Folder")
 	decor.Name = "Decor"
 	decor.Parent = root
-	current = { tier = 0, decor = {} }
-	apply({ tier = 1, decor = {} })
+	current = { tier = 0, decor = {}, chair = "stool" }
+	apply({ tier = 1, decor = {}, chair = "stool" })
 	root.Parent = workspace
 	task.spawn(flickerLoop)
 	return root

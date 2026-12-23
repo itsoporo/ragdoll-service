@@ -10,7 +10,11 @@ local MeshData = require(Shared:WaitForChild("MeshData"))
 local State = require(Shared:WaitForChild("CustomerState"))
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
+local BrowCut = require(Shared:WaitForChild("BrowCut"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
+local Body = require(script.Parent:WaitForChild("Body"))
+local Capes = require(Shared:WaitForChild("Capes"))
+local Net = require(Shared:WaitForChild("Net"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Voice = require(script.Parent:WaitForChild("Voice"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
@@ -19,11 +23,14 @@ local SoftBody = require(script.Parent:WaitForChild("SoftBody"))
 local Variety = require(script.Parent:WaitForChild("Variety"))
 local Accessories = require(script.Parent:WaitForChild("Accessories"))
 local Lumps = require(script.Parent:WaitForChild("Lumps"))
+local Brows = require(script.Parent:WaitForChild("Brows"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local CustomerView = {}
 CustomerView.__index = CustomerView
 
+local room = Net.get().Op.Parent -- its attributes Chair and Cape are what everyone here sits on and wears (Shift.refreshShop)
+local BUST = { torso = true, collar = true } -- parts of the head mesh that Body stands in for
 local DT = 1 / 120 -- substeps per frame come from Quality ("maxSteps")
 local ZERO = Vector3.zero
 local RAD = math.pi / 180
@@ -95,7 +102,7 @@ local STEADY_K, STEADY_C, STEADY_PUSH = 2.5, 2.2, 0.35
 local LID_CLOSED, LID_LOWER_CLOSED = -78 * RAD, 22 * RAD
 
 -- massage and towel are not "contact": they must not wake a dozing customer
-local CONTACT = { cut = true, paint = true, brush = true, makeup = true, suck = true, pop = true, pick = true, rinse = true, peel = true }
+local CONTACT = { cut = true, brow = true, paint = true, brush = true, makeup = true, suck = true, pop = true, pick = true, rinse = true, peel = true }
 local SKIN_OPS = { paint = true, rinse = true, peel = true, makeup = true, brush = true, slap = true, pop = true, gem = true }
 
 local function v3(t)
@@ -155,7 +162,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	local look = order.look
 	local rng = Random.new(info.seed or 1)
 	-- state stays on the base head (server-identical cells/scoring); visuals and raycasts use the morphed copy
-	decoded = Variety.morph(decoded, info.seed or 1, look)
+	decoded = Variety.morph(decoded, info.seed or 1, look, order.name)
 	Quality.yieldSlice()
 
 	local skin = Skin.new(decoded, state, look, rng)
@@ -172,8 +179,17 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	local query, idToIndex = MeshBuilder.query(decoded)
 	made.query = query
 	Quality.yieldSlice()
+	local body = Body.new(look, info.seed or 1, room:GetAttribute("Chair"), room:GetAttribute("Cape"), decoded.looks.woman)
+	made.body = body
+	Quality.yieldSlice()
 	local softTris, restTris, tags = {}, {}, decoded.tags
 	for _, t in decoded.tris do
+		if tags[t[1]] == "brow" then
+			continue -- rays still meet the brow shells; Brows.luau draws them
+		end
+		if body and BUST[tags[t[1]]] and BUST[tags[t[2]]] and BUST[tags[t[3]]] then
+			continue
+		end
 		local soft = SoftBody.TAGS[tags[t[1]]] and SoftBody.TAGS[tags[t[2]]] and SoftBody.TAGS[tags[t[3]]]
 		table.insert(if soft then softTris else restTris, t)
 	end
@@ -237,10 +253,13 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	if hair then
 		hair.part.Parent = model
 	end
+	if body then
+		body:show(model)
+	end
 
 	local self = setmetatable({
 		state = state, order = order, chair = chairIndex, decoded = decoded,
-		build = build, face = face, pieces = made.pieces, mesh = query, idToIndex = idToIndex, part = build.part, skin = skin, hair = hair, model = model,
+		build = build, face = face, pieces = made.pieces, mesh = query, idToIndex = idToIndex, part = build.part, skin = skin, hair = hair, body = body, model = model,
 		personality = order.personality or "chill",
 		seat = Config.CHAIRS[chairIndex] or CFrame.new(chairIndex * 20, 2.6, 0),
 		spin = state.spin or 0, spinV = 0, cf = CFrame.identity,
@@ -267,6 +286,9 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	self:_initBits()
 	self:_place()
 	self:_kinematics()
+	self.brows = Brows.new(self)
+	made.brows = self.brows
+	self:_moveBody(0) -- an unseen chair may never tick
 	self.lumps = Lumps.new(self, skin == nil, hair == nil)
 	self.extras = Accessories.new(self) -- hat, glasses, earrings, beard (nil if none)
 	model.Parent = Workspace
@@ -301,7 +323,13 @@ function CustomerView.new(chairIndex: number, info, spare: boolean?)
 	if made.hair then
 		made.hair:destroy()
 	end
+	if made.brows then
+		made.brows:destroy()
+	end
 	freePieces(made.pieces, made.query)
+	if made.body then
+		made.body:destroy()
+	end
 	if made.model then
 		made.model:Destroy()
 	end
@@ -476,6 +504,18 @@ function CustomerView:_kinematics()
 	table.clear(self.inv)
 end
 
+-- The body hangs off the chest. cupAt (world, set by Tools) is where the hand goes while they drink.
+function CustomerView:_moveBody(dt: number)
+	if self.body then
+		self.body:setChair(room:GetAttribute("Chair"))
+		if Capes.get(room:GetAttribute("Cape")) ~= self.body.capeId then
+			task.spawn(self.body.setCape, self.body, room:GetAttribute("Cape")) -- yields
+		end
+		local cup = self.cupAt and self.cf:PointToObjectSpace(self.cupAt)
+		self.body:update(dt, self.cf, self.bones[self.iChest].dl, self.expr, cup)
+	end
+end
+
 function CustomerView:_world(i: number): CFrame
 	return self.cf * self.bones[i].dl
 end
@@ -508,6 +548,9 @@ function CustomerView:_impulse(localPoint: Vector3, localVel: Vector3, scale: nu
 	end
 	for _, e in self.secondary do
 		e.vp -= localVel * 0.012 * e.gain * scale
+	end
+	if self.body then
+		self.body:hit(localVel * scale)
 	end
 end
 
@@ -900,12 +943,14 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	end
 	self:_place()
 	self:_kinematics()
+	self:_moveBody(math.min(dt, maxSteps * DT))
 	if self.soft then
 		self.soft:step(math.min(dt, maxSteps * DT), soft)
 	end
 	if self.hair then
 		self.hair:update(dt, self:_world(self.iHead))
 	end
+	self.brows:update(dt)
 	self.lumps:update()
 	if self.extras then
 		self.extras:update(dt)
@@ -922,11 +967,11 @@ end
 
 function CustomerView:apply(op): boolean
 	local st, t = self.state, op.t
-	local oldHair
-	if t == "cut" and self.hair then
-		oldHair = {}
+	local before -- hair or brow cells as they were: what falls off depends on it
+	if t == "brow" or (t == "cut" and self.hair) then
+		before = {}
 		for _, c in op.cells do
-			oldHair[c] = st.hair[c]
+			before[c] = (if t == "brow" then st.brow else st.hair)[c]
 		end
 	end
 	local foodBefore = st.food
@@ -937,7 +982,15 @@ function CustomerView:apply(op): boolean
 	end
 	local d = self.decoded
 	if t == "cut" and self.hair then
-		self.hair:refresh(op.cells, oldHair)
+		self.hair:refresh(op.cells, before)
+	elseif t == "brow" then
+		self.brows:apply(op.cells, before)
+		self:takeOffGlasses()
+		local i = self.boneIndex[if BrowCut.at(op.cells[1]) == 1 then "BrowR" else "BrowL"]
+		if i then
+			self.bones[i].vp += Vector3.new(self.rng:NextNumber(-0.3, 0.3), self.rng:NextNumber(0.2, 0.8), 0) -- it twitches under the blade
+		end
+		self:express(if op.to == 0 then "bite" else "relaxed", 0.4) -- a nervous grin: poses that move the brows would spoil the cut
 	end
 	if self.skin and SKIN_OPS[t] then
 		if t == "peel" then
@@ -1302,6 +1355,7 @@ function CustomerView:posing(on: boolean)
 	if on then
 		self:setHairGuide(false)
 		self:setMakeupGuide(nil)
+		self:setBrowGuide(false)
 	end
 	self.isPosing = on
 end
@@ -1316,6 +1370,13 @@ function CustomerView:tidy()
 		self.skin:update(0) -- draw it now
 	end
 	self.lumps:sync()
+end
+
+-- Tint the slits still to be cut in the ordered brows.
+function CustomerView:setBrowGuide(on: boolean)
+	if not self.isPosing then
+		self.brows:setGuide(if on then BrowCut.slitsOf(self.order) else nil)
+	end
 end
 
 function CustomerView:setMakeupGuide(kind: string?, color: number?)
@@ -1462,6 +1523,7 @@ function CustomerView:destroy()
 	if self.hair then
 		self.hair:destroy()
 	end
+	self.brows:destroy()
 	if self.extras then
 		self.extras:destroy()
 	end

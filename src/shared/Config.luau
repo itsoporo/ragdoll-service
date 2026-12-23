@@ -59,15 +59,18 @@ Config.TOOLS = {
 	{ id = "blush", name = "Blush", view = "right", slot = 10, unlock = "makeup" },
 	{ id = "shadow", name = "Eyeshadow", view = "right", slot = 11, unlock = "makeup" },
 	{ id = "cup", name = "Water Cup", view = "back", slot = 1, unlock = "cooler" },
+	{ id = "trimmer", name = "Brow Trimmer", view = "left", slot = 4, unlock = "brows" },
+	{ id = "browpencil", name = "Brow Pencil", view = "left", slot = 5, unlock = "brows" },
 }
 Config.TOOL_BY_ID = {}
 for _, t in Config.TOOLS do
 	Config.TOOL_BY_ID[t.id] = t
 end
--- The tool panel, in the order shown, and the key that takes each one ("hands" = put the tool down). None of them is used
+-- The tool panel, in the order shown, and the key that takes each one, with its KeyCode name if that differs ("hands" = put the tool down). None of them is used
 -- elsewhere in play. (TOOLS itself keeps its order: a tool's index goes over the network.)
 Config.TOOL_KEYS = {
-	{ "hands", "G" }, { "clippers", "Z" }, { "scissors", "V" }, { "spray", "S" }, { "foam", "B" }, { "rinse", "N" }, { "towel", "M" },
+	{ "hands", "G" }, { "clippers", "Z" }, { "scissors", "V" }, { "spray", "S" },
+	{ "trimmer", "W" }, { "browpencil", "8", "Eight" }, { "foam", "B" }, { "rinse", "N" }, { "towel", "M" },
 	{ "suction", "T" }, { "extractor", "Y" }, { "toothbrush", "U" }, { "maskbrush", "I" }, { "cream", "O" }, { "cup", "P" },
 	{ "lipstick", "J" }, { "blush", "K" }, { "shadow", "L" },
 }
@@ -87,6 +90,7 @@ Config.UNLOCKS = {
 	{ id = "highfade", name = "High Fade", price = 260, tools = {}, services = { "highfade" } },
 	{ id = "pimples", name = "Pimple Popping", price = 380, tools = {}, services = { "pimples" } },
 	{ id = "mohawk", name = "Mohawk", price = 480, tools = {}, services = { "mohawk" } },
+	{ id = "brows", name = "Eyebrow Slits", price = 560, tools = { "trimmer", "browpencil" }, services = { "brows" } },
 	{ id = "mask", name = "Mask + Moisturizer", price = 640, tools = { "maskbrush", "cream" }, services = { "mask", "moisturize" } },
 	{ id = "teeth", name = "Teeth Cleaning", price = 850, tools = { "toothbrush" }, services = { "teeth" } },
 	{ id = "burstfade", name = "Burst Fade", price = 1050, tools = {}, services = { "burstfade" } },
@@ -210,6 +214,44 @@ Config.DECOR = {
 Config.DECOR_BY_ID = {}
 for _, d in Config.DECOR do
 	Config.DECOR_BY_ID[d.id] = d
+end
+
+-- The customer's chair and cape: one rung at a time, each replacing the last (profile.chair / profile.cape = the best id owned).
+-- The room uses the best one present. patience = clock factor of every customer, tip = extra $ from every 2+ star customer.
+Config.GEAR = {
+	chair = {
+		{ id = "stool", name = "Wobbly Stool", price = 0, patience = 1, color = Color3.fromRGB(170, 80, 70) },
+		{ id = "wood", name = "Wooden Chair", price = 110, patience = 1.1, color = Color3.fromRGB(176, 120, 70) },
+		{ id = "salon", name = "Salon Chair", price = 340, patience = 1.2, color = Color3.fromRGB(214, 150, 150) },
+		{ id = "barber", name = "Barber Chair", price = 950, patience = 1.3, color = Color3.fromRGB(205, 45, 55) },
+		{ id = "throne", name = "Velvet Throne", price = 2800, patience = 1.4, color = Color3.fromRGB(120, 50, 140) },
+	},
+	cape = {
+		{ id = "towel", name = "Old Towel", price = 0, tip = 0, color = Color3.fromRGB(205, 200, 180) },
+		{ id = "cotton", name = "Cotton Cape", price = 70, tip = 1, color = Color3.fromRGB(35, 181, 166) },
+		{ id = "striped", name = "Striped Cape", price = 230, tip = 3, color = Color3.fromRGB(90, 140, 220) },
+		{ id = "silk", name = "Silk Cape", price = 660, tip = 6, color = Color3.fromRGB(235, 130, 180) },
+		{ id = "gold", name = "Golden Cape", price = 2200, tip = 10, color = Color3.fromRGB(240, 190, 60) },
+	},
+}
+Config.GEAR_BY_ID = {}
+for kind, list in Config.GEAR do
+	for i, g in list do
+		g.kind, g.index = kind, i
+		Config.GEAR_BY_ID[g.id] = g
+	end
+end
+-- The entry for an owned id; anything else (an old save has none) is the starting one.
+function Config.gearOf(kind: string, id)
+	local g = if type(id) == "string" then Config.GEAR_BY_ID[id] else nil
+	return if g and g.kind == kind then g else Config.GEAR[kind][1]
+end
+-- What it does, in one line, for the catalogue and the purchase toast.
+function Config.gearLine(g): string
+	local was = Config.GEAR[g.kind][math.max(g.index - 1, 1)]
+	return if g.kind == "chair"
+		then string.format("+%d%% PATIENCE, was %d%%", math.round(g.patience * 100 - 100), math.round(was.patience * 100 - 100))
+		else string.format("+$%d TIP at 2+ stars, was $%d", g.tip, was.tip)
 end
 
 return Config

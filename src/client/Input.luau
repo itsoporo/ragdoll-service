@@ -86,7 +86,7 @@ for i, key in { K.One, K.Two, K.Three, K.Four, K.Five, K.Six, K.Seven } do -- 6-
 end
 for _, k in Config.TOOL_KEYS do -- one key per tool (G is Drop above)
 	if k[1] ~= "hands" then
-		action("Tool_" .. k[1], Bool, { { KeyCode = K[k[2]] } })
+		action("Tool_" .. k[1], Bool, { { KeyCode = K[k[3] or k[2]] } })
 	end
 end
 local wheelAction = action("Wheel", Enum.InputActionType.Direction1D, { { KeyCode = K.MouseWheel } })
