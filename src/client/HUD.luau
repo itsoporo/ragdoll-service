@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
+local State = require(Shared:WaitForChild("CustomerState"))
 
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Slip = require(script.Parent:WaitForChild("HudSlip"))
@@ -185,6 +186,20 @@ function HUD.meter(p: number?, lo: number?, hi: number?)
 	meter.holder.Rotation = if meter.inside then 2 * math.sin(os.clock() * 2 * math.pi / 0.1) else 0
 end
 
+-- Small pores still to vacuum: rides above the hand while the Pore Vacuum is held.
+local poresLeft = Ui.text({ Name = "PoresLeft", Parent = overlay, AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(220, 34), FontFace = F.marker, TextSize = 26, TextColor3 = C.paper, Visible = false, ZIndex = 9 }, { Ui.outline(2) })
+local poresScale = Ui.scaleOf(poresLeft)
+local function showPores(ctx)
+	local on = ctx.view and ctx.held and ctx.held.id == "suction" and CameraRig.view() == "front"
+	local n = if on then State.poresLeft(ctx.view.state) else 0
+	poresLeft.Visible = n > 0
+	if n > 0 then
+		poresLeft.Text = n .. (if n == 1 then " pore left" else " pores left")
+		poresLeft.Position = UDim2.fromOffset(Input.aim.X, Input.aim.Y - 90 * uiScale)
+		poresScale.Scale = uiScale
+	end
+end
+
 ----------------------------------------------------------------------------------------------------
 -- Tutorial (first customer): sticky note, marker ring + arrow, dimmed paper.
 local FIRST = {
@@ -204,7 +219,7 @@ local function useStep(key: string, title: string, text: string)
 end
 local GUIDES = {
 	wash = { pickStep("foam", "Foam"), useStep("wash", "Lather up!", "Hold and rub the whole face. Skip the eyes!"), pickStep("rinse", "Rinse Bottle"), useStep("rinse", "Rinse it off!", "Sweep the water over the foam."), bell },
-	pores = { pickStep("suction", "Pore Vacuum"), useStep("suck", "Thwop!", "Hold it still on a dark dot until it pops out."), bell },
+	pores = { pickStep("suction", "Pore Vacuum"), useStep("vac", "Sweep!", "Rub the nozzle all over the nose and beside it."), useStep("suck", "Thwop!", "Hold it still on a dark dot until it pops out."), bell },
 	pimples = { useStep("pop", "Pop it!", "Empty hands: hold on a pimple and ease off to stay in the green."), bell },
 	mask = { pickStep("maskbrush", "Mask Brush"), useStep("mask", "Paint the mask!", "Cover the whole face, then let it dry pale."), useStep("peel", "Peel!", "Drop the brush. Pinch an edge and pull slowly."), bell },
 	teeth = { pickStep("toothbrush", "Toothbrush"), useStep("brush", "Scrub!", "Rub back and forth across the teeth."), bell },
@@ -675,7 +690,7 @@ end
 
 local VERB = {
 	clippers = "on hair to buzz", scissors = "on hair to snip", spray = "to spritz", towel = "to pat dry", foam = "to lather",
-	rinse = "to rinse", suction = "on nose dots", extractor = "on a pimple to squeeze", maskbrush = "to paint the mask",
+	rinse = "to rinse", suction = "and sweep over the nose", extractor = "on a pimple to squeeze", maskbrush = "to paint the mask",
 	cream = "to rub it in", toothbrush = "on teeth to scrub", lipstick = "on lips", blush = "on cheeks", shadow = "on eyelids",
 	cup = "at the mouth to give water", trimmer = "across a brow to slit it", browpencil = "on a brow to fill gaps",
 }
@@ -1335,6 +1350,7 @@ function HUD.update(dt, ctx)
 		end
 	end
 
+	showPores(ctx)
 	local held = ctx.held
 	local showGuard = held ~= nil and (held.id == "clippers" or held.id == "scissors")
 	local showColor = held ~= nil and isMakeupId(held.id)

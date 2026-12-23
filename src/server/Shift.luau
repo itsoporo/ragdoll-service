@@ -114,6 +114,11 @@ local function sanitize(op, st)
 		if cells and (op.to == 0 or op.to == 2) then
 			return { t = t, cells = cells, to = op.to }
 		end
+	elseif t == "vac" then
+		local cells = cellList(op.cells, #st.pores)
+		if cells then
+			return { t = t, cells = cells }
+		end
 	elseif t == "paint" then
 		local cells = cellList(op.cells, #st.face)
 		if cells and type(op.layer) == "string" and State.LAYERS[op.layer] then
@@ -164,7 +169,7 @@ local function sanitize(op, st)
 	return nil
 end
 
-local OP_UNLOCK = { cut = "starter", rinse = "wash", peel = "mask", suck = "pores", pop = "pimples",
+local OP_UNLOCK = { cut = "starter", rinse = "wash", peel = "mask", suck = "pores", vac = "pores", pop = "pimples",
 	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler", towel = "wash", gem = "teeth", brow = "brows" }
 local PAINT_UNLOCK = { wash = "wash", mask = "mask", cream = "mask" }
 

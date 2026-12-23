@@ -680,7 +680,7 @@ end)
 local workingUntil = 0 -- a tool is on the customer: they hold still for it
 local lastAim, lastFlick, SWING = Vector2.zero, 0, 3.4 -- crossing the screen in under 0.3 s; reaching for things stays well below
 local aimRest, restHand, restPoint, restNormal = 0, nil, nil, Vector3.yAxis -- how long the cursor has been still, and where the hand waits
-local FINE_TOOLS = { extractor = true, toothbrush = true, lipstick = true, blush = true, shadow = true, trimmer = true, browpencil = true }
+local FINE_TOOLS = { suction = true, extractor = true, toothbrush = true, lipstick = true, blush = true, shadow = true, trimmer = true, browpencil = true }
 local function aimFrame(dt)
 	local camera = workspace.CurrentCamera
 	local chair = currentChair()

@@ -538,6 +538,135 @@ local function checkBrows(Brows, d, who)
 	end
 end
 
+-- The pore field on a morphed head: every pore lies on the skin, moves with it and has texels of its own.
+local function checkPores(Pores, d, spots, who)
+	local g, P = Pores.graft(d, spots), d.positions
+	local A = Pores.AREA
+	assert(#spots >= 200 and #spots <= loaded["shared/CustomerState"].MAX_PORES, who .. ": " .. #spots .. " pores")
+	assert(#g.riders == 5 * #spots and #g.poreTris == 3 * #spots, who .. ": a pore without skin to lie on")
+	assert(#P == #d.tags and #d.uvs == #P and g.tris == d.tris, "the head itself is untouched")
+	local near = {} -- [vertex] = skin triangles at it
+	for _, t in d.tris do
+		local x0, x1, y0, y1 = 512, 0, 512, 0
+		for _, v in t do
+			near[v] = near[v] or {}
+			table.insert(near[v], t)
+			local uv = d.uvs[v]
+			x0, x1, y0, y1 = math.min(x0, uv.X * 512), math.max(x1, uv.X * 512), math.min(y0, uv.Y * 512), math.max(y1, uv.Y * 512)
+		end
+		assert(x1 < A[1] or x0 > A[3] + 1 or y1 < A[2] or y0 > A[4] + 1, who .. ": " .. d.tags[t[1]] .. " uses the pores' texels")
+	end
+	for _, px in d.solid or {} do
+		assert(px.X + 3 < A[1] or px.X - 3 > A[3] or px.Y + 3 < A[2] or px.Y - 3 > A[4], who .. ": an eye colour in the pores' texels")
+	end
+	for _, r in g.riders do
+		local at, p = r[1], g.positions[r[1]]
+		local glued = P[r[2]] * r[5] + P[r[3]] * r[6] + P[r[4]] * r[7] + r[8]
+		assert(math.abs(r[5] + r[6] + r[7] - 1) < 1e-6 and (glued - p).Magnitude < 1e-4, who .. ": rider off its triangle") -- NaN fails
+		assert(math.min(r[5], r[6], r[7]) >= 0, who .. ": pore hangs over the edge of its triangle")
+		local uv, s, sum = g.uvs[at], g.skin[at], 0
+		assert(uv.X * 512 > A[1] and uv.X * 512 < A[3] + 1 and uv.Y * 512 > A[2] and uv.Y * 512 < A[4] + 1, who .. ": sprite outside its corner")
+		for _, w in s.weights do
+			sum += w
+		end
+		assert(#s.ids <= 4 and math.abs(sum - 1) < 1e-6, who .. ": pore weights")
+		for k = 2, 4 do -- not under the skin next to it either
+			for _, t in near[r[k]] do
+				local a = P[t[1]]
+				local e1, e2, q = P[t[2]] - a, P[t[3]] - a, p - a
+				local n = e1:Cross(e2)
+				if n.Magnitude > 1e-9 then
+					local v, w = q:Cross(e2):Dot(n) / n:Dot(n), e1:Cross(q):Dot(n) / n:Dot(n)
+					if v >= 0 and w >= 0 and v + w <= 1 then
+						local over = q:Dot(n.Unit)
+						local same = n.Unit:Dot(g.normals[at]) > 0.5 -- the other side of a crease does not count
+						assert(not same or over > -0.002 or over < -0.05, who .. ": pore under the skin")
+					end
+				end
+			end
+		end
+	end
+	for i, s in g.poreAt do
+		assert(s.n.Z < 0.35, string.format("%s: pore %d faces away from the stylist (%.2f)", who, i, s.n.Z))
+	end
+end
+
+-- Dragging the nozzle to the nearest pore still plugged at a stroking pace, and what the skin image shows of it.
+local function checkVacuum(Pores, State, head, d, order)
+	local state = State.new(head, order, 1)
+	local L = 256
+	local skin = { base = buffer.create(512 * 512 * 4), wash = buffer.create(L * L), mask = buffer.create(L * L), marks = 0, writes = 0 }
+	buffer.fill(skin.base, 0, 200)
+	skin.img = { WritePixelsBuffer = function() skin.writes += 1 end }
+	function skin:nearestCell() return 1 end
+	function skin:mark() self.marks += 1 end
+	local view = { state = state, skin = skin, decoded = d, dom = {}, pts = {}, t = 0 }
+	function view:_pt(p) return p end
+	local g = Pores.graft(d, state.poreAt)
+	local pores = Pores.new(view, g)
+	local function core(i) -- red, green in the middle of pore i's sprite
+		local o = (((i - 1) // 12 * 5 + 2) * pores.w + (i - 1) % 12 * 5 + 2) * 4
+		return buffer.readu8(pores.buf, o), buffer.readu8(pores.buf, o + 1)
+	end
+	assert(core(1) ~= 200, "a plugged pore shows")
+	pores:flush()
+	pores:flush()
+	assert(skin.writes == 1, "written once")
+	buffer.fill(skin.wash, 0, 255)
+	local patch = buffer.create(512 * 512 * 4)
+	buffer.fill(patch, 0, 180)
+	pores:shade(0, 0, 511, 511, patch)
+	assert(core(1) == 180, "not through the foam")
+	buffer.fill(skin.wash, 0, 0)
+	pores:shade(0, 0, 511, 511, patch)
+	assert(core(1) ~= 180, "back after the rinse")
+
+	pores.pull = function(self, cells) -- the parts and sounds need Studio
+		for _, i in cells do
+			self.plugged[i], self.heal[i] = 0, 1
+			self:_draw(i)
+		end
+	end
+	local V, total = State.VAC, #state.pores
+	local tip, budget, most, all = pores.spots[1].pos, 0, nil, nil
+	while not all do
+		view.t += 1 / 60
+		budget = math.min(budget + V.rate / 60, 6)
+		local left = State.poresLeft(state)
+		local cells = pores:near(tip, if left <= 12 then V.radius * 1.8 else V.radius)
+		for k = #cells, math.floor(budget) + 1, -1 do
+			cells[k] = nil
+		end
+		budget -= #cells
+		if #cells > 0 then
+			State.apply(state, { t = "vac", cells = cells })
+			pores:pull(cells)
+		end
+		local goal, gd = nil, math.huge
+		for i, s in pores.spots do
+			if state.pores[i] == 1 and (s.pos - tip).Magnitude < gd then
+				goal, gd = s.pos, (s.pos - tip).Magnitude
+			end
+		end
+		left = State.poresLeft(state)
+		most = most or (left <= total * 0.1 and view.t or nil)
+		all = left == 0 and view.t or nil
+		if goal then
+			tip += (goal - tip) * math.min(1, 1.2 / 60 / math.max(gd, 1e-6))
+		end
+		assert(view.t < 60, "the vacuum never gets there")
+	end
+	assert(most > 5 and all < 14, string.format("a full clean is about 10 s, not %.1f / %.1f", most, all))
+	local r, gr = core(1)
+	assert(r > gr, "red where a plug came out")
+	for _ = 1, 40 do
+		pores:update(0.11)
+	end
+	r, gr = core(1)
+	assert(r == 180 and gr == 180 and next(pores.heal) == nil, "then calm")
+	print(string.format("       %d pores: 90%% after %.1f s of dragging, all after %.1f s", total, most, all))
+end
+
 -- Faces on the real head, through the real client/Variety.
 local Faces = loaded["shared/Faces"]
 if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
@@ -552,8 +681,11 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			return fn()
 		end
 		local Variety, Brows = client(VARIETY_SOURCE, "=client/Variety"), client(BROWS_SOURCE, "=client/Brows")
+		local Pores, State = client(PORES_SOURCE, "=client/Pores"), loaded["shared/CustomerState"]
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
 		local P, T = head.positions, head.tags
+		local poreOrder = { services = { { kind = "pores" } }, personality = "chill", patience = 100 }
+		local spots = State.new(head, poreOrder, 1).poreAt
 		local before, twin, at = table.clone(P), {}, {}
 		for v, p in P do
 			local key = tostring(p) .. T[v]
@@ -583,7 +715,9 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 				end
 			end
 			checkBrows(Brows, d, name)
+			checkPores(Pores, d, spots, name)
 			if i == 1 then
+				checkVacuum(Pores, State, head, d, poreOrder)
 				local again = Variety.morph(head, i, look, name)
 				for v, q in again.positions do
 					assert(q == d.positions[v], "same person, same head")
@@ -1057,6 +1191,39 @@ do
 		locked.op(starter, 1, { t = "brow", cells = { 1 }, to = 2 })
 		assert(locked.request(locked.join(5), "sync").chairs[1].state.brow == "000" .. string.sub(whole, 4), "the starter clippers shave, but the pencil has to be bought")
 		assert(said() == 1, "they notice, once per slip")
+	end)
+	check("server/Shift: the pore field syncs, bad vac ops are thrown away", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1, { starter = true, pores = true }), room.join(2)
+		run(10)
+		local chair
+		for _ = 1, 30 do -- until somebody orders it
+			for c = 1, 3 do
+				chair = chair or (seated(host, c) and seated(host, c).state.pores ~= "" and c or nil)
+			end
+			if chair then
+				break
+			end
+			room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+			room.request(host, "finish", 1)
+			run(10)
+		end
+		assert(chair, "nobody ordered pores")
+		local function pores(p)
+			return room.request(p, "sync").chairs[chair].state.pores
+		end
+		local whole = seated(host, chair).state.pores
+		assert(#whole >= 4 and not string.find(whole, "0", 1, true), "all plugged")
+		for _, cells in { { 0 }, { #whole + 1 }, { 1.5 }, {}, "all" } do
+			room.op(host, chair, { t = "vac", cells = cells })
+		end
+		assert(pores(host) == whole, "bad vac ops are thrown away")
+		room.op(mate, chair, { t = "vac", cells = { 1, 3 } })
+		local late = room.join(3)
+		run(1)
+		assert(pores(late) == "010" .. string.sub(whole, 4), "whoever joins late sees the same pores")
 	end)
 	check("server/Shift: rubbing by nothing is no help", function()
 		table.clear(sleepers)

@@ -18,7 +18,11 @@ State.LAYERS = { wash = true, mask = true, cream = true }
 -- Honest client: bump every 0.15 s, slap at most every 0.6 s, spin per key press, mistakes rare.
 State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2, pop = 1, suck = 3, massage = 5 }
 -- Cells per second one player may change (burst = 1 s worth): a hand sweeps, it cannot do a whole head in one packet.
-State.CELL_RATE = { cut = 200, paint = 1500, makeup = 700, brow = 400 }
+State.CELL_RATE = { cut = 200, paint = 1500, makeup = 700, brow = 400, vac = 90 }
+-- The pore field: small plugs on the nose and the cheeks beside it, pulled by dragging the vacuum over them. `rate` plugs a second
+-- (x `steamed` after a hot towel) from under a nozzle of `radius` studs: a whole field is about 10 s of dragging.
+State.VAC = { radius = 0.12, rate = 32, steamed = 1.5 }
+State.MAX_PORES = 288 -- Pores.luau has room for so many in the skin image
 
 local function hasService(order, kind)
 	for _, s in order.services do
@@ -95,6 +99,41 @@ local function derive(state, head)
 	state.zones = zones
 end
 
+-- Where the pore field sits: every nose and near-cheek vertex the stylist can see, thinned to 0.03 studs apart. The same for
+-- everybody (Pores.luau scatters them a little), so only open/plugged travels over the network.
+local spotsOf = setmetatable({}, { __mode = "k" }) -- [head] = {vertexIndex}
+local function poreSpots(head): { number }
+	local spots = spotsOf[head]
+	if spots then
+		return spots
+	end
+	spots = {}
+	for v, tag in head.tags do
+		local p, n = head.positions[v], head.normals[v]
+		local on = (tag == "nose" and n.Y > -0.6 and n.Z < -0.15 and p.Y < 3) -- not the underside, the nostril folds, nor up between the eyes
+			or (tag == "face" and n.Z < -0.5 and math.abs(p.X) < 0.62 and p.Y > 2.64 and p.Y < 2.84) -- over the moustache, under the eyes
+		for _, s in if on then spots else {} do
+			if (head.positions[s] - p).Magnitude < 0.03 then
+				on = false
+				break
+			end
+		end
+		if on and #spots < State.MAX_PORES then
+			table.insert(spots, v)
+		end
+	end
+	spotsOf[head] = spots
+	return spots
+end
+
+function State.poresLeft(state): number
+	local n = 0
+	for _, plugged in state.pores do
+		n += plugged
+	end
+	return n
+end
+
 local function pickCells(rng: Random, head, pool: { number }, count: number, minDist: number)
 	local out = {}
 	for _ = 1, count * 20 do
@@ -166,6 +205,8 @@ function State.new(head, order, seed: number)
 			table.insert(state.blackheads, { v = p.v, out = false })
 		end
 	end
+	state.poreAt = if hasService(order, "pores") then poreSpots(head) else {} -- [pore] = vertexIndex
+	state.pores = table.create(#state.poreAt, 1) -- [pore] = 1 plugged, 0 clear
 
 	state.teeth, state.teeth0 = {}, {}
 	local dirty = hasService(order, "teeth")
@@ -206,6 +247,8 @@ function State.workIn(state, op): number
 			n += if (state.hair[c] or 0) > math.max(op.len, state.minLen) then 1 else 0
 		elseif op.t == "brow" then
 			n += if BrowCut.takes(state.brow[c], op.to) then 1 else 0
+		elseif op.t == "vac" then
+			n += state.pores[c] or 0
 		elseif state.face[c] then
 			local layer = if op.t == "makeup" then state.makeup[op.kind] else state[op.layer]
 			n += if layer[c] ~= (if op.t == "makeup" then op.color else true) then 1 else 0
@@ -232,6 +275,15 @@ function State.apply(state, op): boolean
 		for _, c in op.cells do
 			if BrowCut.takes(state.brow[c], op.to) then
 				state.brow[c] = op.to
+				changed = true
+			end
+		end
+		return changed
+	elseif t == "vac" then
+		local changed = false
+		for _, c in op.cells do
+			if state.pores[c] == 1 then
+				state.pores[c] = 0
 				changed = true
 			end
 		end
@@ -388,6 +440,7 @@ function State.snapshot(state)
 		peeled = state.peeled,
 		pimples = pimples,
 		blackheads = blackheads,
+		pores = table.concat(state.pores), -- "1101...", "" when not ordered
 		teeth = teeth, -- ordered like the sorted tooth numbers
 		teeth0 = teeth0,
 		food = state.food or false,
@@ -427,6 +480,11 @@ function State.restore(head, snap)
 	for i, b in snap.blackheads do
 		state.blackheads[i] = { v = b.v, out = b.out }
 	end
+	state.pores = {}
+	for i = 1, #snap.pores do
+		state.pores[i] = if string.sub(snap.pores, i, i) == "1" then 1 else 0
+	end
+	state.poreAt = if #state.pores > 0 then poreSpots(head) else {}
 	state.teeth, state.teeth0 = {}, {}
 	for i, n in state.toothIds do
 		state.teeth[n], state.teeth0[n] = snap.teeth[i] or 0, snap.teeth0[i] or 0
