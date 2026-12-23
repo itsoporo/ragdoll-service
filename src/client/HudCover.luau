@@ -257,7 +257,7 @@ function Cover.new(H)
 				-- a paper strip with the score on its band colour, sliding out from the right edge
 				local holder = Ui.frame({ Parent = face, Position = UDim2.fromOffset(412, y), Size = UDim2.fromOffset(212, 44), BackgroundColor3 = C.paper, Visible = false, ZIndex = 62 }, { Ui.stroke(3) })
 				picture(holder, s, 38, UDim2.fromOffset(4, 3))
-				T({ Parent = holder, Position = UDim2.fromOffset(48, 0), Size = UDim2.new(1, -112, 1, 0), Text = string.upper(s.label), FontFace = F.print, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 63 })
+				T({ Parent = holder, Position = UDim2.fromOffset(48, 0), Size = UDim2.new(1, -112, 1, 0), Text = string.upper((string.gsub(s.label, ":.*", ""))), FontFace = F.print, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 63 })
 				local box = Ui.frame({ Parent = holder, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 62, 1, 0), BackgroundColor3 = Ui.band(0), ZIndex = 63 })
 				local label = T({ Parent = box, Size = UDim2.fromScale(1, 1), Text = "0%", FontFace = F.key, TextSize = 21, ZIndex = 64 })
 				table.insert(coverLines, { holder = holder, label = label, box = box, score = s.score })

@@ -581,7 +581,7 @@ end
 function Tools.grab(hand, entry)
 	if entry.locked then
 		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
-		hooks.toast(entry.tool.name .. " is locked. " .. (if u then u.name else "The upgrade") .. " comes with the supply truck at closing time!")
+		hooks.toast(entry.tool.name .. " is locked. " .. (if u then "The truck sells " .. u.name .. " after day " .. u.day else "It comes with an upgrade") .. ".")
 		Sfx.play("grumble", nil, 0.5)
 		return false
 	end

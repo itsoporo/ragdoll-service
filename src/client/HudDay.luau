@@ -217,7 +217,7 @@ function Day.card(H)
 		local gap = if pocket then 7 else 14
 		local size = math.min(if pocket then 52 else 104, width // math.max(#visits, 1) - gap)
 		local faces = Ui.frame({ Parent = body, Position = UDim2.fromOffset(x, if pocket then 4 else 8), Size = UDim2.fromOffset(width, if pocket then 54 else 108), ZIndex = 3 }, { Ui.list(gap, true) })
-		local money = Ui.text({ Parent = body, Position = UDim2.fromOffset(x, if pocket then 64 else 126), Size = UDim2.fromOffset(width, if pocket then 52 else 104), Text = "$0", FontFace = F.till, TextSize = if pocket then 50 else 96, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+		local money = Ui.text({ Parent = body, Position = UDim2.fromOffset(x, if pocket then 70 else 142), Size = UDim2.fromOffset(width, if pocket then 52 else 104), Text = "$0", FontFace = F.till, TextSize = if pocket then 50 else 96, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
 		local setGoal = goalBar(body, UDim2.new(1, 0, 0, if pocket then 30 else 56), UDim2.fromOffset(0, px + (if pocket then 26 else 54)), if pocket then 18 else 32)
 		setGoal(0, target)
 		nextKey("SUPPLIES", supplies)
