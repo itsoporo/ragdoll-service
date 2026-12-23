@@ -1,5 +1,5 @@
 -- Body: the seated customer below the neck (shirt, arms, hands, trousers, shoes). One data mesh, frozen once per build
--- (slim / regular / broad / round) and cloned for every chair, so it costs no editable memory while people sit. Colours
+-- (slim / regular / broad / round, with or without the barber's cape) and cloned for every chair, so it costs no editable memory while people sit. Colours
 -- come from a tiny palette image per customer. Poses, IK and springs are shared/BodyPose. Owned and driven by CustomerView.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AssetService = game:GetService("AssetService")
@@ -15,12 +15,13 @@ Body.__index = Body
 
 local COLUMNS, TEXEL = 8, 4 -- palette image: 8 colours, 4x4 px each (BodyData's UVs point at the column centres)
 
-local templates = {} -- build name -> { part, center, bones } shared by all chairs, never destroyed
+local templates = {} -- build name .. cape -> { part, center, bones } shared by all chairs, never destroyed
 
-local function template(name: string)
+local function template(build: string, cape: boolean)
+	local name = build .. (if cape then "+cape" else "")
 	if not templates[name] then
-		local data = BodyPose.scaled(MeshData.decode(require(Shared:WaitForChild("meshes"):WaitForChild("BodyData"))), name)
-		local b = MeshBuilder.build(data, { name = "CustomerBody", static = true })
+		local data = BodyPose.scaled(MeshData.decode(require(Shared:WaitForChild("meshes"):WaitForChild("BodyData"))), build, cape)
+		local b = MeshBuilder.build(data, { name = "CustomerBody", static = true, tris = data.tris })
 		if not b then
 			return nil
 		end
@@ -56,9 +57,9 @@ local function palette(colors: { Color3 }): Content?
 	return content
 end
 
--- nil if the mesh does not fit in memory: the customer is then just the caped bust, as before.
-function Body.new(look, seed: number)
-	local t = template(BodyPose.buildFor(Looks.get(seed).body))
+-- nil if the mesh does not fit in memory: the customer is then just the bust, as before.
+function Body.new(look, seed: number, cape: boolean)
+	local t = template(BodyPose.buildFor(Looks.get(seed).body), cape)
 	if not t then
 		return nil
 	end

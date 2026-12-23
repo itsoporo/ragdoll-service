@@ -23,7 +23,7 @@ NAMES = [b["name"] for b in BONES]
 BI = {n: i for i, n in enumerate(NAMES)}
 HEAD = {b["name"]: np.array(b["head"], float) for b in BONES}
 TAIL = {b["name"]: np.array(b["tail"], float) for b in BONES}
-TAGS = ["skin", "shirt", "trim", "pants", "shoe", "sole"]        # palette column = index
+TAGS = ["skin", "shirt", "trim", "pants", "shoe", "sole", "cape", "hem"]        # palette column = index
 SHADES = [0.58, 0.66, 0.73, 0.8, 0.86, 0.92, 0.96, 1.0]
 SH, EL, WR, FI, TH = (HEAD[n + "R"] for n in ("UpperArm", "LowerArm", "Hand", "Fingers", "Thumb"))
 UP = (EL - SH) / np.linalg.norm(EL - SH)
@@ -179,6 +179,119 @@ def arm_w(p):
     return W
 
 
+CAPE = dict(seg=56, rings=11, length=1.26, gap=0.06, thick=0.03, lined=6)
+
+
+def cape():
+    """Barber's cape: a flat ring of cloth pinned at the collar and dropped on the shirt, arms and chair back, so the folds are what
+    the spare hem makes of itself. Position-based dynamics on a (rings, seg) grid. Returns the outer layer with its normals."""
+    n, m = CAPE["seg"], CAPE["rings"]
+    ph = 2 * np.pi * np.arange(n) / n
+    c, s = np.cos(ph), np.sin(ph)
+    r = np.linspace(0, CAPE["length"], m)[:, None]
+    neck = np.stack([0.43 * c, np.full(n, 1.5), 0.06 + 0.4 * s], 1)
+    flat = np.stack([(0.43 + r) * c, np.zeros((m, n)), (0.4 + r) * s], 2)
+    both_arms = both(lambda p: np.minimum(capsule(SH, EL, 0.24, 0.22)(p), capsule(EL, WR, 0.21, 0.17)(p)))
+    solid = lambda p: np.minimum(np.minimum(shirt(p), both_arms(p)), np.minimum(trousers(p), 1.33 - p[:, 2]))
+    X = flat + [0, 1.56, 0.06]
+    X[:, :, 1] += r * 0.05 * np.sin(ph * 9 + 0.6) * r               # which way the folds start
+    links = []                                                     # (di, dj, stiffness)
+    for di, dj, k in ((1, 0, 1), (0, 1, 1), (1, 1, 0.5), (1, -1, 0.5), (2, 0, 0.12), (0, 2, 0.12)):
+        A = [(i, j) for i in range(m - di) for j in range(n)]
+        a = np.array([i * n + j for i, j in A]); b = np.array([(i + di) * n + (j + dj) % n for i, j in A])
+        f = flat.reshape(-1, 3)
+        links.append((a, b, np.linalg.norm(f[a] - f[b], axis=1), k))
+    X = X.reshape(-1, 3); V = np.zeros_like(X); X[:n] = neck
+    count = np.zeros(len(X))
+    for a, b, _, _ in links:
+        np.add.at(count, a, 1); np.add.at(count, b, 1)
+    dt = 1 / 60
+    for _ in range(420):
+        V = V * 0.97 + [0, -14 * dt, 0]
+        V[:, 2] += 22 * dt * smoothstep(-0.45, -0.75, X[:, 2])     # the front hangs close: crossed arms go over it
+        Y = X + V * dt
+        for _ in range(24):
+            D = np.zeros_like(Y)
+            for a, b, l, k in links:
+                d = Y[b] - Y[a]; q = np.linalg.norm(d, axis=1, keepdims=True) + 1e-9
+                e = d * (0.5 * k * (1 - l[:, None] / q))
+                np.add.at(D, a, e); np.add.at(D, b, -e)
+            Y += D / count[:, None] * 2.2
+            Y[:n] = neck
+        d = solid(Y)
+        hit = np.where(d < CAPE["gap"])[0]; hit = hit[hit >= n]
+        if len(hit):
+            Y[hit] += mk.normals_of(solid, Y[hit]) * (CAPE["gap"] - d[hit])[:, None]
+        V = np.clip((Y - X) / dt, -6, 6)
+        V[hit] *= 0.6                                              # friction
+        X = Y
+    f = X[(np.abs(X[:, 0]) < 0.5) & (X[:, 2] < 0) & (X[:, 1] < 0.85)]; print("cape front reaches z %.2f, hem y %.2f" % (f[:, 2].min(), f[:, 1].min()))
+    T = np.array([t for i in range(m - 1) for j in range(n) for p, q in [(i * n + j, i * n + (j + 1) % n)]
+                  for t in ((p, p + n, q), (q, p + n, q + n))])
+    up = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]).sum(0)[1]
+    return X, (T if up > 0 else T[:, [0, 2, 1]])
+
+
+def around(v, T):
+    """Mean of each vertex's neighbours."""
+    e = mk.neighbours(len(v), T)
+    total, k = np.zeros_like(v), np.bincount(e[:, 0], minlength=len(v))
+    np.add.at(total, e[:, 0], v[e[:, 1]])
+    return total / k.reshape([-1] + [1] * (v.ndim - 1))
+
+
+def cape_w(X, T):
+    """The shoulders carry it: over the sleeve it goes with the upper arm, elsewhere with the chest, blended wide like cloth."""
+    q = np.abs(X) * [1, 0, 0] + X * [0, 1, 1]
+    t = (q - SH) @ UP
+    a = smoothstep(-0.1, 0.35, t) * smoothstep(0.95, 0.45, np.linalg.norm(q - SH - t[:, None] * UP, axis=1))
+    for _ in range(3):
+        a = 0.5 * a + 0.5 * around(a, T)
+    W = new_w(len(X))
+    W[:, BI["Chest"]] = 1 - a
+    W[X[:, 0] > 0, BI["UpperArmR"]] = a[X[:, 0] > 0]
+    W[X[:, 0] <= 0, BI["UpperArmL"]] = a[X[:, 0] <= 0]
+    return W
+
+
+def cape_shells():
+    """Outer cloth, its lining near the hem (seen when an arm lifts it) and a contrasting hem band and neck band."""
+    n, m, lined = CAPE["seg"], CAPE["rings"], CAPE["lined"]
+    X, T = cape()
+    N, W = mk.smooth_normals(X, T), cape_w(X, T)
+    # shade the folds: valleys are darker (how far a point sits under the mean of its neighbours)
+    dip = ((around(X, T) - X) * N).sum(1)
+    s = np.abs(np.clip(0.93 - dip * 9, 0.6, 1)[:, None] - np.array(SHADES)).argmin(1)
+    ring = T.max(1) // n                                           # 1..m-1, the outer ring each triangle touches
+    first = (m - lined) * n
+    lin_T = T[(T >= first).all(1)][:, [0, 2, 1]]
+    out = [(X, N, T[ring < m - 1], "cape", W, s), (X, N, T[ring == m - 1], "hem", W, s),
+           (X - N * CAPE["thick"], -N, lin_T, "cape", W, np.full(len(X), 2))]
+    e = np.arange((m - 1) * n, m * n); f = np.roll(e, -1); k = len(X)  # close the hem edge
+    E = np.concatenate([np.stack([e, f, e + k], 1), np.stack([f, f + k, e + k], 1)])
+    XE = np.concatenate([X, X - N * CAPE["thick"]])
+    rim = mk.normals_of(lambda p: -np.linalg.norm((p - [0, 1, 0.06]) * [1, 0.6, 1], axis=1), XE) * -1
+    g = np.cross(XE[E[:, 1]] - XE[E[:, 0]], XE[E[:, 2]] - XE[E[:, 0]])
+    if (g * (XE[E[:, 0]] - [0, 1.2, 0.06])).sum() < 0:
+        E = E[:, [0, 2, 1]]
+    out.append((XE, rim, E, "hem", np.concatenate([W, W]), np.concatenate([s, s])))
+    # neck band: a snug rolled strip where the cloth is gathered
+    prof = [(0.05, -0.045), (0.075, 0.0), (0.045, 0.05), (-0.03, 0.05)]
+    P = np.array([X[j] * [1, 0, 1] + [0, 1.5 + y, 0] + np.array([np.cos(a), 0, np.sin(a)]) * o
+                  for o, y in prof for j, a in enumerate(2 * np.pi * np.arange(n) / n)])[:]
+    half = np.arange(0, n, 2); h = len(half)
+    P = np.concatenate([P[i * n + half] for i in range(4)])
+    B = np.array([t for i in range(3) for j in range(h) for p, q in [(i * h + j, i * h + (j + 1) % h)] for t in ((p, q, p + h), (q, q + h, p + h))])
+    B = outward(P, B, np.array([0, 1.4, 0.06]))
+    out.append((P, mk.smooth_normals(P, B), B, "hem", rigid(len(P), "Chest"), np.full(len(P), 7)))
+    res = []
+    for P, Nn, F, tag, Wn, sh in out:
+        used, F2 = np.unique(F, return_inverse=True)
+        res.append((P[used], Nn[used], F2.reshape(-1, 3), tag, Wn[used], sh[used]))
+        print("%-8s %4d verts %4d tris" % (tag, len(used), len(F)))
+    return res
+
+
 def rigid(n, bone):
     W = new_w(n)
     W[:, BI[bone]] = 1
@@ -224,7 +337,7 @@ def build():
     add(V, T, "shoe", rigid(len(V), "FootR"), foot, True)
     V, T = sole()
     add(V, T, "sole", rigid(len(V), "FootR"), foot, True)
-    return shells
+    return shells + cape_shells()
 
 
 # ------------------------------------------------------------------------------------------- preview
@@ -256,12 +369,23 @@ def read_mesh(name):
             "ids": ids, "w": w, "bones": [b[0] for b in bones]}
 
 
-def cape_map(P):
-    """Variety.morph's cape: the old bust becomes a short cape over the shoulders (keep in step with Variety.luau)."""
-    x, y, z = P[:, 0], P[:, 1], P[:, 2]
-    down = 1 - np.clip(y / 1.45, 0, 1)
-    f = 0.84 + 0.22 * smoothstep(0, 0.5, down) + 0.9 * np.maximum(0, 2 * down - 1) ** 2
-    return np.stack([x * f, 0.56 + y * 0.645, (z - 0.05) * f * 1.1 + 0.05], 1)
+def tucked(P, N, tag):
+    """The shirt under a cape is drawn in a little, or a raised arm pushes it through (BodyPose.scaled does the same)."""
+    return P - N * (0.075 * (tag == "shirt") * smoothstep(0.35, 0.7, P[:, 1]))[:, None]
+
+
+def poke(P, T, tag):
+    """How far the shirt stands out through the outer cape: (deepest, vertices over 0.01)."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    T1 = T[np.isin(tag[T[:, 0]], ["cape", "hem"])][:2 * CAPE["seg"] * (CAPE["rings"] - 1)]     # the outer layer comes first
+    tree = BVHTree.FromPolygons(P.tolist(), T1.tolist())
+    out = []
+    for p in P[tag == "shirt"]:
+        co, n, i, d = tree.find_nearest(Vector(p), 0.25)
+        s = (Vector(p) - co).dot(n) if co else 0
+        out.append(s if co and s > 0.8 * d and tag[T1[i][0]] == "cape" else 0)      # beside the hem is not through the cloth
+    return max(out), sum(x > 0.01 for x in out)
 
 
 def skin_to(P, ids, w, names, solved, rest):
@@ -289,6 +413,7 @@ def preview():
     lin = lambda c: np.asarray(c) ** 2.2
     rgb = lin(np.array([mk.hex_rgb(colour[t]) for t in body["tag"]]) / 255) * body["rgb"]
     rest = {b["name"]: np.array(b["head"], float) for b in gb.WHOLE["bones"]}
+    bn = mk.smooth_normals(body["P"], body["T"][~np.isin(body["tag"][body["T"][:, 0]], ["cape", "hem"])])
     chair = []
     for kind, lo, hi in gb.CHAIR:
         P, T = box_mesh(lo, hi)
@@ -296,15 +421,15 @@ def preview():
 
     def shot(name, pose, views, cape=False, **kw):
         solved, _ = gb.g.solve(gb.WHOLE, gb.pose_bones(pose))
-        hp, keep = head["P"].copy(), np.ones(len(head["T"]), bool)
-        t = head["tag"] == "torso"
+        # what Body.luau draws: no bust, and either the cape or the sleeve cuffs it would cover
+        used, T = np.unique(head["T"][~(head["tag"] == "torso")[head["T"]].all(1)], return_inverse=True)
+        bt = body["T"][~np.isin(body["tag"][body["T"][:, 0]], ["trim"] if cape else ["cape", "hem"])]
+        bp = tucked(body["P"], bn, body["tag"]) if cape else body["P"]
+        bp = skin_to(bp, body["ids"], body["w"], body["bones"], solved, rest)
         if cape:
-            hp[t] = cape_map(hp[t])
-        else:
-            keep = ~t[head["T"]].all(1)
-        used, T = np.unique(head["T"][keep], return_inverse=True)
-        objs = [(skin_to(hp, head["ids"], head["w"], head["bones"], solved, rest)[used], T.reshape(-1, 3), lin(head["rgb"][used])),
-                (skin_to(body["P"], body["ids"], body["w"], body["bones"], solved, rest), body["T"], rgb)] + chair
+            print("poke %-16s %.3f studs, %d vertices" % (pose, *poke(bp, bt, body["tag"])))
+        objs = [(skin_to(head["P"], head["ids"], head["w"], head["bones"], solved, rest)[used], T.reshape(-1, 3), lin(head["rgb"][used])),
+                (bp, bt, rgb)] + chair
         mk.bl_render(objs, os.path.join(SCRATCH, "body_" + name), views, ortho_scale=7.2, look=(0, 1.1, -0.2), **kw)
 
     q = [("q", (6, 4.5, -10))]
@@ -312,8 +437,9 @@ def preview():
                                  ("hand", (6, 4.5, -10), (1.6, 0.6, -0.4), 1.9), ("stylist", (0, 5.5, -6), (0, 1.6, 0), 6.0)])
     for p in ("flinch", "slap_recoil", "annoyed_crossed", "delighted", "drinking"):
         shot(p, p, q + ([("front", (0, 3, -12)), ("arm", (6, 4.5, -10), (1.0, 1.0, -0.4), 2.6)] if p != "drinking" else [("side", (9, 3, -6)), ("arm", (8, 3, -8), (0.7, 1.4, -0.6), 2.6)]))
-    shot("cape", "sit_relaxed", q + [("stylist", (0, 5.5, -6), (0, 1.6, 0), 6.0), ("side", (12, 1.1, -0.2))], cape=True)
-    shot("cape_crossed", "annoyed_crossed", q, cape=True)
+    shot("cape", "sit_relaxed", q + [("stylist", (0, 5.5, -6), (0, 1.6, 0), 6.0), ("side", (12, 1.1, -0.2)), ("front", (0, 3, -12))], cape=True)
+    for p in ("flinch", "annoyed_crossed", "delighted", "slap_recoil", "drinking"):
+        shot("cape_" + p, p, q + [("front", (0, 3, -12)), ("arm", (6, 4.5, -10), (0.8, 1.1, -0.2), 3.0)], cape=True)
 
 
 def main():

@@ -172,16 +172,16 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	local query, idToIndex = MeshBuilder.query(decoded)
 	made.query = query
 	Quality.yieldSlice()
-	local body = Body.new(look, info.seed or 1)
-	made.body = body
-	Quality.yieldSlice()
-	local cape = body == nil -- the head mesh's old bust is the barber's cape: worn for a haircut, or when there is no body
+	local cape = false -- worn for a haircut
 	for _, s in order.services do
 		cape = cape or s.kind == "haircut"
 	end
+	local body = Body.new(look, info.seed or 1, cape)
+	made.body = body
+	Quality.yieldSlice()
 	local softTris, restTris, tags = {}, {}, decoded.tags
 	for _, t in decoded.tris do
-		if not cape and tags[t[1]] == "torso" and tags[t[2]] == "torso" and tags[t[3]] == "torso" then
+		if body and tags[t[1]] == "torso" and tags[t[2]] == "torso" and tags[t[3]] == "torso" then
 			continue
 		end
 		local soft = SoftBody.TAGS[tags[t[1]]] and SoftBody.TAGS[tags[t[2]]] and SoftBody.TAGS[tags[t[3]]]
@@ -225,7 +225,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	end
 	local jelly = not spare and piece("Jelly", softTris, true) or nil -- nil on a full budget: the face just does not wobble
 	if skin then
-		Variety.paint(skin, decoded, state, look) -- cape colour, bald-patch skin, stubble
+		Variety.paint(skin, decoded, state, look) -- shirt pattern, bald-patch skin, stubble
 	end
 	local hair = Hair.new(decoded, state, look, rng, decoded.looks ~= nil and Accessories.wearsHat(decoded.looks, order, state))
 	made.hair = hair

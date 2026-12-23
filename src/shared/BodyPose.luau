@@ -268,15 +268,20 @@ function BodyPose.buildFor(body): string
 end
 
 -- A scaled copy of the decoded mesh. Heights stay: the seat, the armrests and the neck do not move.
-function BodyPose.scaled(decoded, build: string)
+-- cape = draw the barber's cape. It hides the sleeve cuffs, so they go, and the shirt is drawn in a little or a raised arm
+-- pushes it through (tools/blender/build_body.py `tucked` previews the same).
+function BodyPose.scaled(decoded, build: string, cape: boolean?)
 	local b = BodyPose.BUILDS[build]
 	local out = table.clone(decoded)
 	out.positions, out.normals, out.bones = table.create(#decoded.positions), table.create(#decoded.normals), {}
 	for i, p in decoded.positions do
-		local shirt = decoded.tags[i] == "shirt"
-		local n = decoded.normals[i]
+		local tag, n = decoded.tags[i], decoded.normals[i]
+		if cape and tag == "shirt" then
+			local k = clamp((p.Y - 0.35) / 0.35, 0, 1)
+			p -= n * (0.075 * k * k * (3 - 2 * k))
+		end
 		local z, deep = p.Z, 1
-		if shirt then
+		if tag == "shirt" or tag == "cape" or tag == "hem" then
 			deep = b.deep
 			z = (z - 0.05) * deep + 0.05
 			if n.Z < 0 then
@@ -285,6 +290,13 @@ function BodyPose.scaled(decoded, build: string)
 		end
 		out.positions[i] = V(p.X * b.wide, p.Y, z)
 		out.normals[i] = V(n.X / b.wide, n.Y, n.Z / deep).Unit
+	end
+	local hidden = if cape then { trim = true } else { cape = true, hem = true }
+	out.tris = {}
+	for _, t in decoded.tris do
+		if not hidden[decoded.tags[t[1]]] then
+			table.insert(out.tris, t)
+		end
 	end
 	for i, bone in decoded.bones do
 		local p = bone.position
@@ -297,19 +309,20 @@ local C = Color3.fromRGB
 local PANTS = { C(74, 92, 158), C(58, 62, 84), C(176, 141, 98), C(96, 74, 130), C(70, 118, 92), C(150, 72, 66), C(214, 204, 186) }
 local SHOES = { C(217, 72, 75), C(247, 244, 236), C(60, 54, 70), C(140, 88, 54), C(35, 181, 166), C(255, 200, 70) }
 local LIGHT, DARK = C(250, 246, 238), C(52, 46, 62)
+local CAPE, HEM = C(35, 181, 166), C(247, 244, 236) -- the salon's, whoever wears it
 
 local function apart(a: Color3, b: Color3): number
 	return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B)
 end
 
--- Colours in the order of the mesh's tags (palette column = tag index): skin shirt trim pants shoe sole.
+-- Colours in the order of the mesh's tags (palette column = tag index): skin shirt trim pants shoe sole cape hem.
 function BodyPose.outfit(look, seed: number): { Color3 }
 	local r = Random.new((seed * 7331 + 101) % 2147483647)
 	local pants, shoe = PANTS[r:NextInteger(1, #PANTS)], SHOES[r:NextInteger(1, #SHOES)]
 	if apart(pants, look.shirt) < 0.45 then -- no jumpsuits
 		pants = if apart(PANTS[1], look.shirt) < 0.45 then PANTS[3] else PANTS[1]
 	end
-	return { look.skin, look.shirt, if apart(look.shirt, LIGHT) < 0.5 then DARK else LIGHT, pants, shoe, if apart(shoe, LIGHT) < 0.3 then C(196, 190, 200) else LIGHT }
+	return { look.skin, look.shirt, if apart(look.shirt, LIGHT) < 0.5 then DARK else LIGHT, pants, shoe, if apart(shoe, LIGHT) < 0.3 then C(196, 190, 200) else LIGHT, CAPE, HEM }
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -334,7 +347,7 @@ function BodyPose.selfTest()
 
 	-- the mesh and its skeleton
 	local decoded = require(script.Parent:WaitForChild("MeshData")).decode(require(script.Parent:WaitForChild("meshes"):WaitForChild("BodyData")))
-	assert(#decoded.tris < 4000, "the body got heavy: " .. #decoded.tris)
+	assert(#BodyPose.scaled(decoded, "slim").tris < 4000 and #BodyPose.scaled(decoded, "slim", true).tris < 5600, "the body got heavy")
 	local parentOf, posOf = {}, {}
 	for _, b in decoded.bones do
 		assert(b.parent == nil or posOf[b.parent], "parents come first")
@@ -351,7 +364,7 @@ function BodyPose.selfTest()
 		end
 		assert(math.abs(sum - 1) < 0.01, "weights")
 	end
-	for i, tag in { "skin", "shirt", "trim", "pants", "shoe", "sole" } do
+	for i, tag in { "skin", "shirt", "trim", "pants", "shoe", "sole", "cape", "hem" } do
 		assert(column[tag] == i - 1, "palette order: " .. tag)
 	end
 
@@ -413,7 +426,7 @@ function BodyPose.selfTest()
 	for seed = 1, 60 do
 		for _, shirt in { C(255, 90, 90), C(70, 70, 80), C(245, 245, 245), C(90, 200, 255) } do
 			local o = BodyPose.outfit({ skin = C(240, 195, 150), shirt = shirt }, seed)
-			assert(#o == 6 and apart(o[4], shirt) >= 0.4 and apart(o[3], shirt) >= 0.4, "outfit contrast")
+			assert(#o == 8 and apart(o[4], shirt) >= 0.4 and apart(o[3], shirt) >= 0.4, "outfit contrast")
 		end
 	end
 	return true

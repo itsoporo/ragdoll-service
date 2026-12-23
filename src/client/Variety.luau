@@ -2,7 +2,7 @@
 --   Variety.morph(decoded, seed, look) -> copy of decoded with deformed positions/normals/bones, plus
 --     .looks (traits) and .base (the undeformed head). Feed it to MeshBuilder/Skin/Hair; keep CustomerState on
 --     the base head so cells and scoring match the server exactly. Raycasts hit the built (morphed) mesh.
---   Variety.paint(skin, decoded, state, look) -> cape colour, clean skin on bald patches, painted stubble.
+--   Variety.paint(skin, decoded, state, look) -> shirt pattern, clean skin on bald patches, painted stubble.
 -- The map is position-only (except brow shells), so twin vertices on UV seams stay welded.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Looks = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Looks"))
@@ -124,13 +124,13 @@ local function makeMap(t, scale: Vector3)
 			y = HEAD_PIVOT.Y + (y - HEAD_PIVOT.Y) * (1 + (scale.Y - 1) * w)
 			z = HEAD_PIVOT.Z + (z - HEAD_PIVOT.Z) * (1 + (scale.Z - 1) * w)
 		end
-		-- the bust is a short barber's cape over Body's shoulders, forearms free below the hem (keep in step with
-		-- cape_map in tools/blender/build_body.py, which previews it)
+		-- body: a barber's cape. The egg-shaped bust becomes sloping shoulders that flare to a hem over the lap
+		-- (an egg in a striped shirt read as a melon, playtest r1)
 		x *= 1 + sh * smooth(1.62, 1.3, y)
-		if tag == "torso" then
+		if tag == "torso" and y < 1.5 then
 			local down = 1 - clamp(y / 1.45, 0, 1)
-			local f = (0.84 + 0.22 * smooth(0, 0.5, down) + 0.9 * max(0, 2 * down - 1) ^ 2) * (1 + body.belly * 0.6 * bell(y, 0.6, 0.5))
-			x, y, z = x * f, 0.56 + y * 0.645, (z - 0.05) * f * 1.1 + 0.05
+			local f = (0.72 + 0.2 * smooth(0, 0.35, down) + 0.7 * smooth(0.45, 1, down)) * (1 + body.belly * 0.6 * bell(y, 0.6, 0.5))
+			x, z = x * f, (z - 0.05) * f * 1.08 + 0.05
 		end
 		return V(x, y, z)
 	end
@@ -191,6 +191,10 @@ local SIZE = 512
 local function hash(x: number, y: number): number
 	local n = math.sin(x * 12.9898 + y * 78.233) * 43758.5453
 	return n - floor(n)
+end
+
+local function lum(c: Color3): number
+	return 0.3 * c.R + 0.59 * c.G + 0.11 * c.B
 end
 
 -- Rasterise triangles accepted by `want` into base; shade(px, py, w0, w1, w2, a, b, c, r, g, b) -> r, g, b (0..1).
@@ -293,14 +297,17 @@ function Variety.paint(skin, decoded, state, look)
 	local base, P, T = skin.base, decoded.positions, decoded.tags
 	local B = decoded.base or decoded
 
-	-- the cape: the salon's teal (the customer's own shirt is on the body), a little darker towards a cream hem
-	local c1, c2 = Color3.fromRGB(35, 181, 166), Color3.fromRGB(247, 244, 236)
+	-- the cape: customer colour, a little darker towards a contrasting hem
+	local c1, c2 = look.shirt, t.shirt.color2
+	if abs(lum(c1) - lum(c2)) < 0.18 then
+		c2 = if lum(c1) > 0.5 then Color3.fromRGB(43, 43, 51) else Color3.new(1, 1, 1)
+	end
 	flush(skin, raster(base, decoded, function(a, b, c)
 		return T[a] == "torso" and T[b] == "torso" and T[c] == "torso"
 	end, function(_, _, w0, w1, w2, a, b, c)
 		local p = P[a] * w0 + P[b] * w1 + P[c] * w2
-		local col = c1:Lerp(c2, smooth(0.7, 0.67, p.Y))
-		local k = 0.86 + 0.14 * smooth(0.69, 1.4, p.Y)
+		local col = c1:Lerp(c2, smooth(0.36, 0.32, p.Y))
+		local k = 0.86 + 0.14 * smooth(0.2, 1.3, p.Y)
 		return col.R * k, col.G * k, col.B * k
 	end))
 

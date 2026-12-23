@@ -374,7 +374,9 @@
         {"id": "trim", "hex": "#FFF6DC", "parts": "sleeve and shirt hems"},
         {"id": "pants", "hex": "#4A5C9E", "parts": "hips, legs (seeded)"},
         {"id": "shoe", "hex": "#D9484B", "parts": "shoes (seeded)"},
-        {"id": "sole", "hex": "#F7F4EC", "parts": "soles"}
+        {"id": "sole", "hex": "#F7F4EC", "parts": "soles"},
+        {"id": "cape", "hex": "#23B5A6", "parts": "barber cape, haircuts only"},
+        {"id": "hem", "hex": "#F7F4EC", "parts": "cape hem and neck band"}
       ],
       "bones": [
         {"name": "Pelvis", "parent": null, "head": [0, -0.05, 0.2], "tail": [0, 0.6, 0.05], "driver": "rigid", "primary_axis": "y", "limits": {"x": [0, 0], "y": [0, 0], "z": [0, 0]}, "spring": null, "note": "Sits on the seat (seat top y -0.4). Never animated."},
