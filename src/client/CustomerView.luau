@@ -247,6 +247,9 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 			return nil
 		end
 	end
+	if hair and order.tutorial and not spare then
+		hair:addGlow()
+	end
 	Quality.yieldSlice()
 
 	local model = Instance.new("Model")
@@ -1462,7 +1465,7 @@ function CustomerView:tugFood(worldPos: Vector3?)
 	self.foodTug = worldPos
 end
 
--- While clippers/scissors are out: tint hair longer than the ordered style red, shorter blue.
+-- While clippers/scissors are out: tint hair longer than the ordered style red, shorter blue. On Tilly the red also glows.
 function CustomerView:setHairGuide(on: boolean)
 	if not self.hair then
 		return
