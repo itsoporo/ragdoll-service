@@ -2,6 +2,7 @@
 -- server/Seat.luau builds the parts, BodyPose reads `arm` and `sit`, tools/blender/render_body.py draws the same list.
 -- Space: customer data space (origin = Config.CHAIRS, 2.6 studs over the floor; the customer faces -Z; +X = their right).
 --   arm  = nil (hands rest on the thighs) | { x = pad centre, y = pad top, front = z of its front end }
+--   floor = height of the floor: FLOOR inside; the raised chairs of the line outside (high_...) stand on a lower one
 --   stand = z of the ankles of somebody standing in front of it, clear of any foot rest (shared/Motion)
 --   sit  = how comfortable it is: what the body does here while nothing happens. Right side; the left mirrors it unless given.
 --     legs = { R, L? } of { ankle, toes = degrees up, out = degrees outwards, knee = where the knee points,
@@ -12,7 +13,8 @@
 --     shoulder = both shoulder joints moved (x outwards), belly = the tummy moved
 --     idle = { breath = studs, rate = radians/s, jig = nervous heel, fidget = shifting about, drum = fingers, bob = degrees a loose
 --            foot swings, twirl = the left hand's circle }
--- Every seat has its top at SEAT: the head cannot move, so neither can the hips. Backs stay under the shoulders' top and
+-- Every seat has its top at SEAT: the head cannot move, so neither can the hips. That is 1.2 studs over the salon's floor, low for legs
+-- of 4; the stylist's eye never sees it. Outside, where whole chairs are seen, Chairs.HIGH says how much higher each stands. Backs stay under the shoulders' top and
 -- behind z 0.72, so hands and tools reach all of the head when the customer is spun round.
 local Chairs = {}
 
@@ -74,7 +76,7 @@ local function both(f)
 	f(1)
 end
 
-local function stool()
+local function stool(FLOOR: number)
 	local k = kit()
 	local wood, dark, paint = C(190, 142, 92), C(140, 98, 62), C(170, 80, 70)
 	k.cyl(1.66, 0.2, V(0, SEAT - 0.1, 0.16), paint, "Wood") -- too small for anybody
@@ -93,7 +95,7 @@ local function stool()
 	return k.parts
 end
 
-local function wood()
+local function wood(FLOOR: number)
 	local k = kit()
 	local oak, edge, cloth = C(176, 118, 66), C(142, 90, 48), C(196, 74, 66)
 	k.box(V(2.7, 0.2, 2.3), V(0, SEAT - 0.27, 0), oak, "Wood")
@@ -113,13 +115,13 @@ local function wood()
 	return k.parts
 end
 
-local function salon()
+local function salon(FLOOR: number)
 	local k = kit()
 	local vinyl, dark, chrome = C(214, 140, 142), C(96, 66, 78), C(206, 212, 220)
 	k.spin = false
 	k.cyl(2.7, 0.12, V(0, FLOOR + 0.06, 0.1), chrome, "Metal", 0.25)
 	k.cyl(1.2, 0.14, V(0, FLOOR + 0.17, 0.1), chrome, "Metal", 0.25)
-	k.cyl(0.46, 0.7, V(0, FLOOR + 0.45, 0.1), chrome, "Metal", 0.25)
+	k.cyl(0.46, SEAT - 0.5 - FLOOR, V(0, (SEAT - 0.3 + FLOOR) / 2, 0.1), chrome, "Metal", 0.25)
 	k.spin = true
 	k.box(V(2.3, 0.14, 2.0), V(0, SEAT - 0.5, 0.05), dark, "SmoothPlastic")
 	k.pad(V(2.75, 0.44, 2.45), V(0, SEAT - 0.22, 0.05), vinyl, "Leather")
@@ -146,7 +148,7 @@ local function salon()
 	return k.parts
 end
 
-local function barber()
+local function barber(FLOOR: number)
 	local k = kit()
 	local red, deep, enamel, chrome = C(196, 40, 50), C(134, 22, 34), C(246, 240, 226), C(222, 226, 232)
 	k.spin = false
@@ -196,7 +198,7 @@ local function barber()
 	return k.parts
 end
 
-local function throne()
+local function throne(FLOOR: number)
 	local k = kit()
 	local gold, pale, velvet, plum = C(232, 178, 58), C(255, 218, 118), C(120, 44, 138), C(80, 24, 94)
 	k.spin = false
@@ -255,19 +257,19 @@ local PAD = { x = 1.75, y = -0.55, front = -1.3 }
 local DOWN = V(0, -1, 0)
 Chairs.BY_ID = {
 	-- perched: on tiptoe with the knees together, shoulders at the ears, elbows out, and never still
-	stool = { stand = -1.85, parts = stool(), sit = {
+	stool = { stand = -1.85, floor = FLOOR, parts = stool(FLOOR), sit = {
 		legs = { R = { ankle = V(0.66, -1.93, -1.12), toes = -18, out = -16, knee = V(-0.12, 1, -0.5) } },
 		arms = { R = { thigh = 0.62, pole = V(1, 0.25, 0.35), fingers = V(-0.12, -0.1, -1), grip = "thigh" } },
 		shoulder = V(-0.02, 0.17, -0.08), belly = V(0, 0, 0.05), idle = { breath = 0.012, rate = 2.6, jig = 1, fidget = 1 },
 	} },
 	-- upright: both feet flat, hands on the thighs
-	wood = { stand = -1.9, parts = wood(), sit = {
+	wood = { stand = -1.9, floor = FLOOR, parts = wood(FLOOR), sit = {
 		legs = { R = { ankle = V(0.66, -2.15, -1.66), toes = 0, out = 9, knee = V(0.15, 1, -0.4) } },
 		arms = { R = { thigh = 0.5, pole = V(0.6, -0.1, 1), fingers = V(-0.12, -0.05, -1), grip = "thigh" } },
 		shoulder = V(0, 0.02, 0), belly = V(0, 0, 0), idle = { breath = 0.015, rate = 1.5, fidget = 0.15 },
 	} },
 	-- relaxed: forearms on the pads, one foot ahead of the other on the plate, a finger drumming
-	salon = { arm = PAD, stand = -2.85, parts = salon(), sit = {
+	salon = { arm = PAD, stand = -2.85, floor = FLOOR, parts = salon(FLOOR), sit = {
 		legs = {
 			R = { ankle = V(0.72, -1.9, -1.98), toes = 17, out = 16, knee = V(0.5, 1, -0.2) },
 			L = { ankle = V(-0.6, -1.98, -1.72), toes = 17, out = 16, knee = V(-0.45, 1, -0.2) },
@@ -276,7 +278,7 @@ Chairs.BY_ID = {
 		shoulder = V(0.02, -0.07, 0.04), belly = V(0, 0, -0.03), idle = { breath = 0.022, rate = 1.25, drum = 1 },
 	} },
 	-- sunk in: legs out on the rest, toes up and swaying, hands hanging off the ends of the arms
-	barber = { arm = PAD, stand = -3, parts = barber(), sit = {
+	barber = { arm = PAD, stand = -3, floor = FLOOR, parts = barber(FLOOR), sit = {
 		legs = {
 			R = { ankle = V(0.5, -1.72, -3.0), toes = 44, out = 20, knee = V(0.25, 1, 0), tuck = V(0.5, -1.72, -1.98) },
 			L = { ankle = V(-0.44, -1.7, -3.08), toes = 48, out = 16, knee = V(-0.2, 1, 0), tuck = V(-0.5, -1.72, -1.98) },
@@ -285,7 +287,7 @@ Chairs.BY_ID = {
 		shoulder = V(0.03, -0.14, 0.06), belly = V(0, -0.02, -0.07), idle = { breath = 0.034, rate = 0.95, bob = 6 },
 	} },
 	-- royalty: right leg thrown over the left, one arm draped over the scroll, the other hand waving the world away
-	throne = { arm = { x = 1.8, y = -0.55, front = -1.35 }, stand = -2.9, parts = throne(), sit = {
+	throne = { arm = { x = 1.8, y = -0.55, front = -1.35 }, stand = -2.9, floor = FLOOR, parts = throne(FLOOR), sit = {
 		legs = {
 			R = { ankle = V(-0.78, -0.95, -2.3), toes = -12, out = -14, knee = V(-0.1, 1, -0.1), tuck = V(-0.72, -0.98, -1.95) },
 			L = { ankle = V(-0.42, -1.67, -1.98), toes = 6, out = 8, knee = V(-0.3, 1, -0.2) },
@@ -297,6 +299,20 @@ Chairs.BY_ID = {
 		shoulder = V(0.05, -0.1, 0.08), belly = V(0, -0.02, -0.08), idle = { breath = 0.03, rate = 0.85, bob = 13, twirl = 0.09 },
 	} },
 }
+
+-- The same chairs for the line outside, seats this much higher: thighs level, feet under the knees.
+Chairs.HIGH = { stool = 1.05, wood = 0.85, salon = 0.9 }
+local BUILD = { stool = stool, wood = wood, salon = salon }
+for id, h in Chairs.HIGH do
+	local low = Chairs.BY_ID[id]
+	local c, sit = table.clone(low), table.clone(low.sit)
+	c.floor, c.parts, c.sit, sit.legs = FLOOR - h, BUILD[id](FLOOR - h), sit, {}
+	for s, leg in low.sit.legs do
+		sit.legs[s] = table.clone(leg)
+		sit.legs[s].ankle = leg.ankle - V(0, h, 0)
+	end
+	Chairs.BY_ID["high_" .. id] = c
+end
 
 -- Unknown or missing id (an older save, a client ahead of the shop) = the stool.
 function Chairs.get(id: string?)
@@ -326,6 +342,14 @@ function Chairs.selfTest()
 			assert(not p.spin or out.Magnitude < 2.8, id .. ": hits the benches when it spins")
 			assert(r < 2.1, id .. ": part too big")
 		end
+	end
+	for id, h in Chairs.HIGH do
+		local c = Chairs.get("high_" .. id)
+		local low = math.huge
+		for _, p in c.parts do
+			low = math.min(low, p.cf.Position.Y - (math.abs(p.cf.RightVector.Y) * p.size.X + math.abs(p.cf.UpVector.Y) * p.size.Y + math.abs(p.cf.LookVector.Y) * p.size.Z) / 2)
+		end
+		assert(c.floor == FLOOR - h and math.abs(low - c.floor) < 0.1, id .. ": the raised one does not reach the pavement")
 	end
 	return true
 end

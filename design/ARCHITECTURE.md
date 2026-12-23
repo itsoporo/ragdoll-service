@@ -44,7 +44,8 @@ audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
 src/client/Pores.luau                                           [pores]    the vacuum's pore field
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
-src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16
+src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
+src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png 14_noses.png
 ```
@@ -513,7 +514,7 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   days (a clumsy player: no three).
 
 ## Walking in, sitting down, the line outside (2026-12-23, not yet run in Studio)
-Sheets 14-16 (`python tools/blender/render_walk.py`) are drawn from the game's own Motion and Street, like 10-13.
+Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the game's own Motion and Street, like 10-13.
 - **`Shared.Motion`** (pure): `Motion.arrive(chair, chairId, personality, queueSeat?)`, `Motion.leave(...)`, `Motion.wait(seat)` -> plan;
   `plan.sample(t, o)` gives the root, joint turns, feet and arms at any time, so a late joiner only needs `walk`. Feet are footprints along the
   path, never sliding (selfTest measures it for every chair, style and way). `STYLES` = one walk per personality, plus `angry`.
@@ -526,3 +527,11 @@ Sheets 14-16 (`python tools/blender/render_walk.py`) are drawn from the game's o
   view on its way out. Short of memory, leavers and title extras are freed first (`freeSpare`), before `solo`.
 - **`Shared.Street`** (data) + **`Intro`** (client only): shop front, three seats, title camera, the flight in after the first customer (`Street.FLY` s, any
   input skips it). Extras fill the line up to 3 / 2 / 0 customers in all on high / mid / low. Everything is destroyed when the flight ends.
+- **Seats outside** are `Chairs.HIGH`: `high_stool`, `high_wood`, `high_salon` = the same chairs on legs long enough for level thighs. They are not in
+  `Chairs.ORDER` and never sold. The salon's own chairs keep their height (benches and the fixed head depend on it).
+- **The wait** is `ACTS` (what one person does: beats with joint turns, face, gaze) and `SHOW` (who does what, scene by scene, one row per seat) in Motion.
+  An act `with` a neighbour has a partner act of the same length (`peek`/`peeked`). Everybody plays on `os.clock()`, so pairs meet without messages;
+  `Motion.wait(n, there)` fidgets instead when the partner's seat is empty. New bit: add to `ACTS`, put it in `SHOW`, selfTest checks both halves.
+- **`Street.art(tier)`** says which pictures hang where: drips and grime until tier 3, bare brick and worn doors on tier 1, SALE posters and a dirty pavement
+  always. `StreetArt` unpacks them (`Logo.unpack`) and freezes each one (2.2 MB, no editable budget kept); until then, or if that fails, posters are plain
+  paper with typed words. Low quality skips the dirt. Redraw: `python tools/street/art.py <Studio's content/fonts folder>`.
