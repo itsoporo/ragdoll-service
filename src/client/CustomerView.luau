@@ -210,8 +210,8 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	end
 	local white = Color3.new(1, 1, 1)
 	made.pieces = {}
-	local function piece(name: string, tris, moving: boolean)
-		local b = MeshBuilder.build(grafted or decoded, {
+	local function piece(name: string, tris, moving: boolean, from)
+		local b = MeshBuilder.build(from or grafted or decoded, {
 			name = name, tris = tris, static = not moving, rigid = moving,
 			-- with a skin texture every colour lives in the image; without one fall back to flat tag colours
 			colorOverride = function(_, tag)
@@ -229,7 +229,12 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 		Quality.yieldSlice()
 		return b
 	end
-	local build = piece("Customer" .. chairIndex, restTris, false)
+	local round
+	if Quality.get("roundHead") then
+		round, restTris = MeshBuilder.rounded(decoded, restTris) -- the skull and the neck show their corners in the mirror and from behind
+		Quality.yieldSlice()
+	end
+	local build = piece("Customer" .. chairIndex, restTris, false, round)
 	local face = piece("Face", softTris, false)
 	if not (query and build and face) then
 		Quality.editableFailed("head")

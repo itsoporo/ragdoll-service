@@ -755,6 +755,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 				at = {},
 				BatchAdd = function(em, kind, list)
 					local ids = {}
+					em.faces = if kind == "Face" then #list else em.faces
 					for i, value in list do
 						ids[i] = i
 						em.at[i] = if kind == "Vertex" then value else em.at[i]
@@ -782,7 +783,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 					return { mesh = em, Destroy = function() end }
 				end,
 			},
-			Quality = { get = function() return { 80, 12, 3, 7, 5 } end, yieldSlice = function() end },
+			Quality = { get = function() return { 112, 20, 3, 12, 7, 1.6 } end, yieldSlice = function() end },
 			MeshBuilder = { compact = function(em) return em end, freeze = function(em) return em end },
 		}
 		local function client(source, name)
@@ -801,7 +802,15 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
 		local order = Orders.generate(RandomShim.new(1), {}, true)
 		local state = State.new(head, order, 328) -- (328: Shift's Tilly)
-		local hair = assert(Hair.new(Variety.morph(head, 328, order.look, order.name), state, order.look, RandomShim.new(1)))
+		local tilly = Variety.morph(head, 328, order.look, order.name)
+		local real = tilly.looks.hair
+		for _, name in { "classic", "long", "curly", "spiky", "horseshoe", "mullet", "rattail", "quiff", "bowl" } do
+			tilly.looks.hair = name
+			local mesh = assert(Hair.new(tilly, state, order.look, RandomShim.new(1))).mesh
+			assert(mesh.faces > 10000 and mesh.faces < 20000, name .. " at the highest quality: " .. mesh.faces .. " triangles; the engine takes 20000 a mesh")
+		end
+		tilly.looks.hair = real
+		local hair = assert(Hair.new(tilly, state, order.look, RandomShim.new(1)))
 		hair:addGlow()
 		local glow = hair.glow
 		glow.mesh.glows = true
@@ -827,7 +836,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			end
 			for v = 1, hair.A * hair.rows do
 				local over = (glow.mesh.at[v] + hair.center - hair.pos[v]):Dot(hair.out[v])
-				assert(over < 0.02, "the glow floats off the hair")
+				assert(over < 0.02 and over > -0.04, "the glow leaves the hair: a triangle between a lit point and a deep one is a spike")
 				judge(over > 0, hair.grid.cells[v], hair.out[v], "undercoat")
 			end
 			for _, st in hair.strands do

@@ -48,7 +48,7 @@ def lua(v):
     return '"%s"' % v if isinstance(v, str) else str(v).lower()
 
 
-def dump(who):
+def dump(who, script=None):    # script = Luau to run instead of the faces loop (render_hair.py)
     read = lambda p: open(p, encoding="utf-8").read()
     src = ["local SOURCES = {"]
     paths = glob.glob(os.path.join(ROOT, "src", "shared", "**", "*.luau"), recursive=True)
@@ -61,8 +61,9 @@ def dump(who):
     os.makedirs(GEN, exist_ok=True)
     runner = os.path.join(GEN, "faces.gen.luau")
     with open(runner, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(src) + "\n}\n" + shims + "\nlocal PEOPLE = " + lua(who) + "\n" +
-                read(os.path.join(ROOT, "tools", "blender", "faces_dump.luau")))
+        f.write("\n".join(src) + "\n}\n" + shims + "\nlocal PEOPLE = " + lua(who) + "\nlocal GRIDS = {" + ", ".join(
+                    "%s = %s" % g for g in re.findall(r"(\w+) = \{ maxSteps.*?hairGrid = (\{.*?\})", read(os.path.join(ROOT, "src", "client", "Quality.luau")))) + "}\n" +
+                (script or read(os.path.join(ROOT, "tools", "blender", "faces_dump.luau"))))
     out = os.path.join(GEN, "faces.txt")
     with open(out, "w") as f:
         subprocess.run([os.path.join(ROOT, "tools", "analysis", "bin", "luau.exe"), "-O2", "--codegen", runner], stdout=f, check=True)
