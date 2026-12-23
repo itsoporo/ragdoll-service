@@ -519,7 +519,7 @@ local function finish(player: Player, chair)
 		prof.cash += cash
 		tl.cash += cash
 		if helped then
-			prof.stars += result.stars
+			prof.stars += if result.unpaid then 0 else result.stars -- lifetime stars are the leaderboard
 			prof.served += 1
 			tl.served += 1
 			tl.stars += result.stars
