@@ -162,7 +162,7 @@ away from the stylist. Floor top is y = 0; seat origin y = 2.6.
 
 ## World (server)
 `World.build()` makes `workspace.Salon` (Parts only). `Salon.Chair<i>.Swivel` is the rotating part of chair i
-(client may pivot it by `state.spin` around the seat CFrame). `Salon.Station<i>` holds the benches and
+(client may pivot it by `state.spin` around the seat CFrame); `Chair<i>.Stand` is the fixed foot. Buying a chair rebuilds both, nothing else. `Salon.Station<i>` holds the benches and
 `Stand_<toolId>` pads at `toolCFrame`. Mirrors are named `Mirror`.
 
 ## Scenery (client): the modelled shop shell
@@ -198,6 +198,9 @@ patience hits 0 (customer leaves, no pay). `Request ("nextShift")` skips the bre
 save field: it follows from the level): a kit unlock owned from day one, a customer mix, a house rule on tips or slips.
 The room uses the highest level present (`roomLevel` in Shift), `order.hood` carries it, `Orders.score` applies it; `dropImpossible` sends off seated customers whose order the room just lost the unlock for; `sync` also returns `shift`. Co-op pay: full share to
 players who sent work ops to that customer, `Config.SHIFT.coopShare` to other present players.
+Chairs and capes (`Config.GEAR`, design/SHOP.md): `profile.chair` / `profile.cape` = the player's own best id (saved; missing or unknown = the
+starting one, `Config.gearOf`), bought with `Request ("buy", id)`. **Draw the room's, not the player's**: string attributes `Chair` and `Cape` on
+`ReplicatedStorage.Remotes` (beside `Unlocks`) = the best present, updated on buy, join and leave. `World.setShop(tier, decor, chairId)`.
 customerInfo also has `patience` and `thirsty`. In `sync`, `chairs` is a dense array: empty chair = `false`.
 `("finish", chair)` -> `result` or `nil, message`. Ops are ignored after Finish until the next customer.
 The result is followed ~6 s later by `("customer", chair, nil)`, then a new customer ~3 s after that.

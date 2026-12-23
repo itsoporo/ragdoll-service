@@ -69,6 +69,21 @@ Memory is an estimate (formula in build_shop.py); Roblox publishes no figures.
 | piano | Grand Piano | 4 | 900 | +4 | corner x = -27 |
 | statue | Golden Glove Statue | 4 | 1200 | +5 | corner x = 27 |
 
+## Chairs and capes (Config.GEAR)
+Two ladders on the COMFY pages, bought in order, each rung replacing the last. Kept through a franchise, like decor. No tier needed: price
+sets the pace. The room uses the best chair and the best cape among present players, for looks and gains alike.
+
+| Chair | Price | Patience | Cape | Price | Tip (2+ stars) |
+|---|---|---|---|---|---|
+| stool | start | +0% | towel | start | +0 |
+| wood | 110 | +10% | cotton | 70 | +1 |
+| salon | 340 | +20% | striped | 230 | +3 |
+| barber | 950 | +30% | silk | 560 | +6 |
+| throne | 2800 | +40% | gold | 2200 | +10 |
+
+Pacing sim (always buying the cheapest next thing, no decor): last unlock at minute 198 instead of 172 for the average player, 104 instead of 90
+for a great one; the throne comes at 256 and 136. The chairs in the room are stand-ins (`buildSeat` in World), no longer coloured by tier.
+
 ## Renovation moment
 Tier change: server bursts dust from the walls and ceiling (~1 s), swaps the room at peak dust, tweens the
 Lighting to the new tier, then sparkles; clients get `Shop("renovate", tier, name)` and play

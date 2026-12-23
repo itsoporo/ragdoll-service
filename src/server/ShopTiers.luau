@@ -181,13 +181,6 @@ local function dressDump(d, ctx)
 		stain(d, Kit.mirrorCF(cx + 3.6, 12.8, 0), 2.2, C(150, 120, 70), rng)
 		local cal = note(d, Kit.mirrorCF(cx - 6.2, 5.6, 0.03), 1.8, 2.3, "\n\nJAN\n1998", C(245, 240, 225), C(40, 40, 40), F.SpecialElite, rng)
 		box(d, "CalendarTop", Vector3.new(1.8, 0.6, 0.04), cal.CFrame * CFrame.new(0, 0.85, -0.02), C(200, 50, 50))
-		-- the chair: duct-taped arm and stuffing poking out (on the swivel so it spins along)
-		local ch = ctx.chairs[i]
-		for _, z in { -0.1, 0.6 } do
-			box(ch.swivel, "Tape", Vector3.new(0.56, 0.41, 0.32), ch.floor * CFrame.new(-1.65, 2.9, z), C(178, 178, 172), M.Plastic)
-		end
-		ball(ch.swivel, "Stuffing", Vector3.new(0.45, 0.3, 0.35), ch.floor * CFrame.new(1.65, 3.1, -0.55), C(245, 240, 225), M.Fabric)
-		ball(ch.swivel, "Stuffing", Vector3.new(0.5, 0.25, 0.3), ch.floor * CFrame.new(0.6, 2.2, -1.05), C(245, 240, 225), M.Fabric)
 		-- ceiling fill tubes over the back views (bay 3's hangs crooked off one chain)
 		local tilt = if i == 3 then 0.12 else 0
 		local fix = CFrame.new(cx, if i == 3 then 14.2 else 14.75, -12) * CFrame.Angles(0, 0, tilt)
@@ -968,7 +961,6 @@ local ShopTiers = {
 			floor = { tile = 6, a = C(140, 125, 92), b = C(108, 104, 78), mat = M.Plastic, worn = true },
 			trim = { C(160, 150, 120), M.Wood }, glass = C(170, 180, 150), handle = C(120, 110, 90), sky = C(140, 150, 115),
 			partition = { C(184, 154, 106), M.WoodPlanks }, partitionCap = { C(140, 115, 80), M.Wood },
-			chair = { seat = C(170, 80, 70), seatMat = M.Leather, trim = C(120, 110, 100), trimMat = M.Plastic, metal = C(120, 95, 80), metalMat = M.CorrodedMetal },
 			mirror = "cracked", mirrorFrame = { C(130, 120, 95), M.Plastic },
 			work = { kind = "bulb", color = C(255, 228, 170), brightness = 1.3, flicker = 1 },
 			bench = B({
@@ -995,7 +987,6 @@ local ShopTiers = {
 			floor = { a = C(214, 178, 135), mat = M.WoodPlanks },
 			trim = { C(255, 255, 255), M.SmoothPlastic }, glass = C(200, 235, 255), handle = C(200, 205, 210), sky = C(170, 220, 255),
 			partition = { C(250, 250, 248), M.SmoothPlastic }, partitionCap = { C(205, 160, 110), M.Wood },
-			chair = { seat = C(205, 45, 55), seatMat = M.Leather, trim = C(240, 240, 240), trimMat = M.SmoothPlastic, metal = C(210, 215, 220), metalMat = M.Metal },
 			mirror = "rect", mirrorFrame = { C(255, 255, 255), M.SmoothPlastic },
 			work = { kind = "dome", shade = { C(255, 255, 255), M.SmoothPlastic }, color = C(255, 245, 230), brightness = 1.4 },
 			bench = B({
@@ -1022,7 +1013,6 @@ local ShopTiers = {
 			floor = { a = C(232, 222, 205), mat = M.Concrete },
 			trim = { C(40, 36, 34), M.Metal }, glass = C(210, 235, 240), handle = C(200, 160, 90), sky = C(255, 225, 190),
 			partition = { C(70, 46, 32), M.Wood }, partitionCap = { C(40, 36, 34), M.Metal },
-			chair = { seat = C(214, 150, 150), seatMat = M.Leather, trim = C(40, 36, 34), trimMat = M.Leather, metal = C(196, 152, 86), metalMat = M.Metal },
 			mirror = "arch", mirrorFrame = { C(196, 152, 86), M.Metal },
 			work = { kind = "cone", shade = { C(35, 33, 32), M.Metal }, rim = C(200, 160, 90), color = C(255, 214, 170), brightness = 1.5 },
 			bench = B({
@@ -1049,7 +1039,6 @@ local ShopTiers = {
 			floor = { tile = 6, a = C(35, 35, 40), b = C(232, 226, 215), mat = M.Marble, inlay = GOLD },
 			trim = { GOLD, M.Metal }, glass = C(220, 240, 235), handle = GOLD, sky = C(255, 230, 200),
 			partition = { MARBLE, M.Marble }, partitionCap = { GOLD, M.Metal },
-			chair = { seat = C(240, 232, 215), seatMat = M.Leather, trim = GOLD, trimMat = M.Metal, metal = GOLD, metalMat = M.Metal },
 			mirror = "ornate", mirrorFrame = { GOLD, M.Metal },
 			work = { kind = "crystal", rim = GOLD, color = C(255, 220, 170), brightness = 1.6 },
 			bench = B({
