@@ -44,6 +44,7 @@ audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
 src/client/Pores.luau                                           [pores]    the vacuum's pore field
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
+src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png 14_noses.png
 ```
@@ -215,6 +216,9 @@ players who sent work ops to that customer, `Config.SHIFT.coopShare` to other pr
 Chairs and capes (`Config.GEAR`, design/SHOP.md): `profile.chair` / `profile.cape` = the player's own best id (saved; missing or unknown = the
 starting one, `Config.gearOf`), bought with `Request ("buy", id)`. **Draw the room's, not the player's**: string attributes `Chair` and `Cape` on
 `ReplicatedStorage.Remotes` (beside `Unlocks`) = the best present, updated on buy, join and leave. `World.setShop(tier, decor, chairId)`.
+Arrivals: customerInfo also has `walk` (seconds since they set off; -1 = still in the line outside) and `queue` (true = came from that line).
+`Request ("play")` = this player pressed Play. Until somebody here has, customers are held in line; then `Shop ("walk", chair)` sends them off.
+Ops, DONE, the order line and patience all wait for `arriveAt` (`Motion.IN` / `Motion.QUEUE` seconds after they set off).
 customerInfo also has `patience` and `thirsty`. In `sync`, `chairs` is a dense array: empty chair = `false`.
 `("finish", chair)` -> `result` or `nil, message`. Ops are ignored after Finish until the next customer.
 The result is followed ~6 s later by `("customer", chair, nil)`, then a new customer ~3 s after that.
@@ -504,3 +508,18 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - **Checks**: selftest.luau plays days through the real Shift (closing, truck, mixed co-op, waiting, empty salon) and Save (old saves), Orders.selfTest
   covers tips and stock, and the pacing sim asserts a first purchase on day 1 and no two evenings in a row with nothing to buy in the first nine
   days (a clumsy player: no three).
+
+## Walking in, sitting down, the line outside (2026-12-23, not yet run in Studio)
+Sheets 14-16 (`python tools/blender/render_walk.py`) are drawn from the game's own Motion and Street, like 10-13.
+- **`Shared.Motion`** (pure): `Motion.arrive(chair, chairId, personality, queueSeat?)`, `Motion.leave(...)`, `Motion.wait(seat)` -> plan;
+  `plan.sample(t, o)` gives the root, joint turns, feet and arms at any time, so a late joiner only needs `walk`. Feet are footprints along the
+  path, never sliding (selfTest measures it for every chair, style and way). `STYLES` = one walk per personality, plus `angry`.
+- **The chair waits with its back to the stylist** (spin pi). They come round behind it, drop in, and it swings them to the front; leaving is the reverse.
+  They sit down into, and get up out of, the chair's own comfort pose (`Chairs` `sit`, read through `BodyPose.legOf`); `stand` is where the feet go in front of it.
+- **`Gait`** plays a plan on a view as `view.motion`: `view.cf` becomes the plan's root, so head, hair, jelly and hat follow; `rig.free` takes over
+  BodyPose's legs and resting arms, expressions still go on top. The jelly sleeps and the cape is off until they sit. `Body:setOut(bare, up)`; `up` adds a
+  trouser-coloured ball, because the body mesh is open underneath (made sitting).
+- **init.client**: `seated(chair)` / `seatedView(chair)` = nil until they sit; use these for anything the player does to a customer. `leavers[chair]` = the old
+  view on its way out. Short of memory, leavers and title extras are freed first (`freeSpare`), before `solo`.
+- **`Shared.Street`** (data) + **`Intro`** (client only): shop front, three seats, title camera, the flight in after the first customer (`Street.FLY` s, any
+  input skips it). Extras fill the line up to 3 / 2 / 0 customers in all on high / mid / low. Everything is destroyed when the flight ends.

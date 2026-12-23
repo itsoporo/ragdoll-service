@@ -350,7 +350,11 @@ end
 
 -- The chair in view runs every frame; the others follow Quality "offscreen" (full, 20 Hz, or frozen).
 function CustomerView:_tick(dt: number)
-	local mode = if Quality.isFocus(self.chair) then "sim" else Quality.get("offscreen")
+	local m = self.motion -- (Gait) on the way in or out, or in the line outside
+	local mode = if Quality.isFocus(self.chair) or (m and m.outside) then "sim" else Quality.get("offscreen")
+	if m and mode == "frozen" then
+		mode = "slow" -- they still have to get there
+	end
 	if mode == "sim" then
 		self.offAcc = 0
 		self:_frame(dt, Quality.get("maxSteps"), true)
@@ -495,7 +499,7 @@ end
 -- Kinematics
 
 function CustomerView:_place()
-	self.cf = self.seat * CFrame.Angles(0, self.spin, 0)
+	self.cf = self.motion and self.motion.root or self.seat * CFrame.Angles(0, self.spin, 0)
 	self.build.pivot(self.cf)
 	self.face.pivot(self.cf)
 end
@@ -516,7 +520,7 @@ end
 -- The body hangs off the chest. cupAt (world, set by Tools) is where the hand goes while they drink.
 function CustomerView:_moveBody(dt: number)
 	if self.body then
-		self.body:setChair(room:GetAttribute("Chair"))
+		self.body:setChair(self.motion and self.motion.sits or room:GetAttribute("Chair"))
 		if Capes.get(room:GetAttribute("Cape")) ~= self.body.capeId then
 			task.spawn(self.body.setCape, self.body, room:GetAttribute("Cape")) -- yields
 		end
@@ -673,7 +677,7 @@ end
 
 function CustomerView:_step(dt: number)
 	-- chair spin follows state.spin; its acceleration flings the head (inertia)
-	local target = self.state.spin or 0
+	local target = if self.motion then self.motion.spin else self.state.spin or 0
 	local spinAcc = (wrap(target - self.spin) * 220 - self.spinV * 28)
 	self.spinV += spinAcc * dt
 	self.spin = wrap(self.spin + self.spinV * dt)
@@ -903,6 +907,9 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	self.t += dt
 	self:_personality(dt)
 	self:_targets(dt)
+	if self.motion then
+		self.motion:step(self) -- Gait: moves them, and layers its chest, neck and head on the bone targets
+	end
 	if self.onTargets then
 		self.onTargets(dt) -- Reactions.luau layers squirm/sneeze/dizzy/giggle offsets onto the bone targets
 	end
@@ -954,7 +961,7 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	self:_kinematics()
 	self:_moveBody(math.min(dt, maxSteps * DT))
 	if self.soft then
-		self.soft:step(math.min(dt, maxSteps * DT), soft)
+		self.soft:step(math.min(dt, maxSteps * DT), soft and not (self.motion and self.motion.root)) -- asleep on the way
 	end
 	if self.hair then
 		self.hair:update(dt, self:_world(self.iHead))

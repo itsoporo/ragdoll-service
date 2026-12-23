@@ -403,7 +403,7 @@ def top4(W, names):
 
 # ---------------------------------------------------------------------------------- Blender render
 def bl_render(objs, out, views, size=(900, 900), ortho_scale=5.0, look=(0, 2.4, 0)):
-    """objs: list of (verts, tris, rgb float (N,3)). views: list of (name, eye xyz). Renders with Workbench."""
+    """objs: list of (verts, tris, rgb float (N,3)). views: list of (name, eye xyz[, look xyz, ortho scale[, vertical fov]]). Renders with Workbench."""
     import bpy
     from mathutils import Vector
     sc = bpy.context.scene
@@ -451,6 +451,9 @@ def bl_render(objs, out, views, size=(900, 900), ortho_scale=5.0, look=(0, 2.4, 
         e = bl(np.array([eye], float))[0]
         lk = bl(np.array([view[2] if len(view) > 2 else look], float))[0]
         cam_data.ortho_scale = view[3] if len(view) > 3 else ortho_scale
+        cam_data.type, cam_data.sensor_fit = ("PERSP", "VERTICAL") if len(view) > 4 else ("ORTHO", "AUTO")
+        if len(view) > 4:
+            cam_data.angle_y, cam_data.clip_end = np.radians(view[4]), 400
         cam.location = Vector(e)
         d = Vector(lk) - Vector(e)
         cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()

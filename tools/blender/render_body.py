@@ -40,22 +40,14 @@ SHEETS = {
         ("Neck and collar", "classic", "regular", "stool", None, "idle", ((2, 3, -10), (0, 1.4, 0), 2.2)), ("Neck, side", "curvy", "regular", "stool", None, "surprised", ((9, 3, -5), (0, 1.4, 0), 2.2)),
         ("Neck, back", "classic", "regular", "stool", None, "slapL", ((-4, 4, 9), (0, 1.4, 0), 2.2)), ("Shoes", "classic", "regular", "stool", None, "idle", ((5, 3, -8), (0.2, -2.2, -2.0), 2.6))]),
 }
-FACE = {"idle": "neutral_idle", "surprised": "surprised", "slapL": "slapped_left", "annoyed": "annoyed", "happy": "happy_reveal", "drink": "drinking"}
+FACE = {"idle": "neutral_idle", "surprised": "surprised", "slapL": "slapped_left", "annoyed": "annoyed", "happy": "happy_reveal", "drink": "drinking", "openwide": "mouth_wide_open", "relaxed": "relaxed_massage"}
 CUP = (0.0, 2.36, -1.32)
 # skin, hair, shirt per silhouette (or a caption's own), so nobody looks like anybody else
 LOOK = {"classic": ("#F2C6A0", "#5B3A29", "#F2B632"), "broad": ("#B77B52", "#241C1C", "#3FA7A0"), "curvy": ("#E9B48C", "#A5452B", "#D8607E")}
 
 
-def shots_of(names):
-    return [(n, i, s) for n in names for i, s in enumerate(SHEETS[n][2])]
-
-
-def dump(names):
-    """Everything the pictures need, from the game's code."""
-    import luau_body
-    sys.path.insert(0, os.path.join(ROOT, "design"))
-    import gen_sheets as g
-    lines = ["""
+# meshes, chair parts and cape cloth, as the first three things a dump emits
+MESHES = """
 local BP, Chairs, Capes, MD = load("shared/BodyPose"), load("shared/Chairs"), load("shared/Capes"), load("shared/MeshData")
 local bodyD, capeD = MD.decode(load("shared/meshes/BodyData")), MD.decode(load("shared/meshes/CapeData"))
 local headD = MD.decode(load("shared/meshes/HeadData"))
@@ -78,6 +70,19 @@ for _, id in Capes.ORDER do
 	cloth[id] = table.concat(hex)
 end
 emit(cloth)
+"""
+
+
+def shots_of(names):
+    return [(n, i, s) for n in names for i, s in enumerate(SHEETS[n][2])]
+
+
+def dump(names):
+    """Everything the pictures need, from the game's code."""
+    import luau_body
+    sys.path.insert(0, os.path.join(ROOT, "design"))
+    import gen_sheets as g
+    lines = [MESHES + """
 local shapes = {}
 local function shot(sil, build, chair, cape, expr, rot, pos, skin, shirt, seed)
 	local b = BP.shape(bodyD, bodyD.bones, sil, build)
@@ -103,12 +108,12 @@ end"""]
     return luau_body.dump("\n".join(lines))
 
 
-def pictures(names):
+def studio(D):
+    """D = what dump() read. Returns prim(part) and person(solved, skin, hair, expression, extra head turns, cape id, silhouette) -> objects to draw."""
     import numpy as np, meshkit as mk
     sys.path.insert(0, os.path.join(ROOT, "design"))
     import gen_sheets as g
-    D = json.load(open(os.path.join(OUT, "dump.json")))
-    M, chairs, cloth, *solved = D
+    M, _, cloth, *_ = D
     lin = lambda c: np.asarray(c, float) ** 2.2
     hexc = lambda h: np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255
     cloth = {k: np.frombuffer(bytes.fromhex(v), np.uint8).reshape(128, 256, 3) / 255 for k, v in cloth.items()}
@@ -160,32 +165,45 @@ def pictures(names):
 
     head = A["head"]; hair_on = (head["tag"] == "scalp")[head["T"]].all(1)
     HN = mk.smooth_normals(head["P"], head["T"])
+    def person(s, skinc, hairc, expr, sil, cape=None, turn={}):
+        objs, skinc, hairc = [], hexc(skinc), hexc(hairc)
+        b = A["body"]; P, N = skin(b, np.array(s["P"]), s["W"], s["rest"], np.array(s["N"]))
+        tagi = np.floor(b["uv"][:, 0] * 8).astype(int)
+        objs.append((P, b["T"], lin(np.array(s["colors"]))[tagi] * b["shade"][:, None], N))
+        if s["cape"]:
+            c = A["cape"]; T = np.array(s["cape"]["T"]) - 1
+            P, N = skin(c, np.array(s["cape"]["P"]), s["W"], s["rest"], np.array(s["cape"]["N"]))
+            objs.append(textured(P, N, T, c["uv"], c["shade"], cloth[cape]))
+        pose = {**g.CP[FACE[expr]]["bones"]}
+        for bone, add in turn.items():
+            was = pose.get(bone, {}); pose[bone] = {**was, "rot": [x + y for x, y in zip(was.get("rot", [0, 0, 0]), add)]}
+        W, bones = g.solve(g.CUST, pose)
+        HW = {n: (W[n][0], *np.array(W[n][1]).T) for n in W}; rest = {n: bones[n]["head"] for n in W}
+        P0 = head["P"]
+        drop = np.isin(head["tag"], ["torso", "collar"])[head["T"]].all(1)
+        Ph, _ = skin(head, P0, HW, rest)
+        rgb = lin(head["rgb"]).copy(); isskin = np.isin(head["tag"], ["face", "scalp", "ear", "nose", "neck", "lid"])
+        rgb[isskin] = lin(skinc); rgb[head["tag"] == "brow"] = lin(hairc)
+        objs.append((Ph, head["T"][~drop], rgb))
+        th = {"classic": 0.16, "broad": 0.11, "curvy": 0.3}[sil]
+        Pp, _ = skin(head, P0 + HN * th * (1 + 0.12 * np.sin(P0[:, :1] * 9 + P0[:, 2:] * 5)), HW, rest)
+        used, T = np.unique(head["T"][hair_on], return_inverse=True)
+        objs.append((Pp[used], T.reshape(-1, 3), np.tile(lin(hairc), (len(used), 1))))
+        return objs
     import bpy; bpy.context.scene.view_settings.view_transform = "Standard"
+    return prim, person
+
+
+def pictures(names):
+    import meshkit as mk
+    D = json.load(open(os.path.join(OUT, "dump.json")))
+    prim, person = studio(D)
+    _, chairs, _, *solved = D
     solved = iter(solved)
     for name, i, (cap, sil, build, chair, cape, expr, view) in shots_of(names):
         objs = [prim(p) for p in chairs[chair]]
         if sil:
-            s = next(solved); skinc, hairc, _ = (hexc(h) for h in LOOK[sil])
-            b = A["body"]; P, N = skin(b, np.array(s["P"]), s["W"], s["rest"], np.array(s["N"]))
-            tagi = np.floor(b["uv"][:, 0] * 8).astype(int)
-            objs.append((P, b["T"], lin(np.array(s["colors"]))[tagi] * b["shade"][:, None], N))
-            if s["cape"]:
-                c = A["cape"]; T = np.array(s["cape"]["T"]) - 1
-                P, N = skin(c, np.array(s["cape"]["P"]), s["W"], s["rest"], np.array(s["cape"]["N"]))
-                objs.append(textured(P, N, T, c["uv"], c["shade"], cloth[cape]))
-            pose = {**g.CP[FACE[expr]]["bones"]}
-            W, bones = g.solve(g.CUST, pose)
-            HW = {n: (W[n][0], *np.array(W[n][1]).T) for n in W}; rest = {n: bones[n]["head"] for n in W}
-            P0 = head["P"]
-            drop = np.isin(head["tag"], ["torso", "collar"])[head["T"]].all(1)
-            Ph, _ = skin(head, P0, HW, rest)
-            rgb = lin(head["rgb"]).copy(); isskin = np.isin(head["tag"], ["face", "scalp", "ear", "nose", "neck", "lid"])
-            rgb[isskin] = lin(skinc); rgb[head["tag"] == "brow"] = lin(hairc)
-            objs.append((Ph, head["T"][~drop], rgb))
-            th = {"classic": 0.16, "broad": 0.11, "curvy": 0.3}[sil]
-            Pp, _ = skin(head, P0 + HN * th * (1 + 0.12 * np.sin(P0[:, :1] * 9 + P0[:, 2:] * 5)), HW, rest)
-            used, T = np.unique(head["T"][hair_on], return_inverse=True)
-            objs.append((Pp[used], T.reshape(-1, 3), np.tile(lin(hairc), (len(used), 1))))
+            objs += person(next(solved), *LOOK[sil][:2], expr, sil, cape)
             if expr == "drink":
                 objs.append(prim({"shape": "cyl", "cf": [CUP, [1, 0, 0], [0, .88, -.47], [0, .47, .88]], "size": [0.4, 0.6, 0.4], "color": [0.75, 0.9, 1]}))
         mk.bl_render(objs, os.path.join(OUT, "%s_%02d" % (name, i)), [("x", *view)], size=(720, 720))

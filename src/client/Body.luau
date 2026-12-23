@@ -11,6 +11,7 @@ local BodyPose = require(Shared:WaitForChild("BodyPose"))
 local Capes = require(Shared:WaitForChild("Capes"))
 local Chairs = require(Shared:WaitForChild("Chairs"))
 local Looks = require(Shared:WaitForChild("Looks"))
+local Motion = require(Shared:WaitForChild("Motion"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 
 local Body = {}
@@ -119,7 +120,7 @@ function Body.new(look, seed: number, chair: string?, cape: string?, woman: bool
 	end
 	local self = setmetatable({
 		part = part, bones = bonesOf(part), chest = chest, chestInv = chest:Inverse(), silhouette = silhouette, build = build,
-		chair = chair, rig = BodyPose.new(t.bones, Chairs.get(chair), seed),
+		trousers = colors[4], chair = chair, rig = BodyPose.new(t.bones, Chairs.get(chair), seed),
 	}, Body)
 	self:setCape(cape)
 	return self
@@ -159,11 +160,33 @@ function Body:setCape(id: string?)
 		local cape = clone(t, tex, style.strip[3])
 		cape.Material = (Enum.Material :: any)[style.material]
 		cape.Reflectance = style.shine or 0
+		cape.Transparency = if self.bare then 1 else 0
 		self.cape, self.capeBones = cape, bonesOf(cape)
 		if self.cf then
 			cape:PivotTo(self.cf)
 		end
 		cape.Parent = self.part.Parent -- a sibling: HudCover copies poses part by part
+	end
+end
+
+-- bare = no cape (on the way in and out); up = off the seat, where the open underside of the mesh would show.
+function Body:setOut(bare: boolean, up: boolean)
+	self.bare = bare
+	if self.cape then
+		self.cape.Transparency = if bare then 1 else 0
+	end
+	if up and not self.hips then
+		local at, size = Motion.hips(self.silhouette, self.build)
+		local p = Instance.new("Part")
+		p.Name, p.Size, p.Color, p.Material = "Hips", size, self.trousers, self.part.Material
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		Instance.new("SpecialMesh", p).MeshType = Enum.MeshType.Sphere
+		p.CFrame = (self.cf or self.part.CFrame) * at
+		p.Parent = self.part.Parent
+		self.hips, self.hipsAt = p, at
+	elseif self.hips and not up then
+		self.hips:Destroy()
+		self.hips = nil
 	end
 end
 
@@ -176,6 +199,7 @@ end
 
 function Body:destroy()
 	self.capeId = nil -- a cape still being built is dropped
+	self:setOut(true, false)
 	self.part:Destroy()
 	if self.cape then
 		self.cape:Destroy()
@@ -200,6 +224,9 @@ function Body:update(dt: number, cf: CFrame, chest: CFrame, expr: string, cup: V
 		if self.cape then
 			self.cape:PivotTo(cf)
 		end
+		if self.hips then
+			self.hips.CFrame = cf * self.hipsAt
+		end
 	end
 	local bones, cape = self.bones, self.capeBones
 	local out = self.rig:step(dt, chest, expr, cup, spin)
@@ -208,7 +235,7 @@ function Body:update(dt: number, cf: CFrame, chest: CFrame, expr: string, cup: V
 		if bones[name] then -- the Drape bones are the cape's alone
 			write(bones[name], t, if string.find(name, "%d") then 0.012 else 0.0017) -- 20 finger bones: coarser
 		end
-		if cape and cape[name] then
+		if cape and cape[name] and not self.bare then
 			write(cape[name], t, 0.0017)
 		end
 	end

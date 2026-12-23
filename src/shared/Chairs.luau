@@ -2,6 +2,7 @@
 -- server/Seat.luau builds the parts, BodyPose reads `arm` and `sit`, tools/blender/render_body.py draws the same list.
 -- Space: customer data space (origin = Config.CHAIRS, 2.6 studs over the floor; the customer faces -Z; +X = their right).
 --   arm  = nil (hands rest on the thighs) | { x = pad centre, y = pad top, front = z of its front end }
+--   stand = z of the ankles of somebody standing in front of it, clear of any foot rest (shared/Motion)
 --   sit  = how comfortable it is: what the body does here while nothing happens. Right side; the left mirrors it unless given.
 --     legs = { R, L? } of { ankle, toes = degrees up, out = degrees outwards, knee = where the knee points,
 --            tuck = ankle while the chair is turned (the benches start 2.6 studs from the axis; left out = ankle) }.
@@ -66,6 +67,7 @@ local function kit()
 	end
 	return k
 end
+Chairs.kit = kit -- shared/Street builds from the same shapes
 
 local function both(f)
 	f(-1)
@@ -253,19 +255,19 @@ local PAD = { x = 1.75, y = -0.55, front = -1.3 }
 local DOWN = V(0, -1, 0)
 Chairs.BY_ID = {
 	-- perched: on tiptoe with the knees together, shoulders at the ears, elbows out, and never still
-	stool = { parts = stool(), sit = {
+	stool = { stand = -1.85, parts = stool(), sit = {
 		legs = { R = { ankle = V(0.66, -1.93, -1.12), toes = -18, out = -16, knee = V(-0.12, 1, -0.5) } },
 		arms = { R = { thigh = 0.62, pole = V(1, 0.25, 0.35), fingers = V(-0.12, -0.1, -1), grip = "thigh" } },
 		shoulder = V(-0.02, 0.17, -0.08), belly = V(0, 0, 0.05), idle = { breath = 0.012, rate = 2.6, jig = 1, fidget = 1 },
 	} },
 	-- upright: both feet flat, hands on the thighs
-	wood = { parts = wood(), sit = {
+	wood = { stand = -1.9, parts = wood(), sit = {
 		legs = { R = { ankle = V(0.66, -2.15, -1.66), toes = 0, out = 9, knee = V(0.15, 1, -0.4) } },
 		arms = { R = { thigh = 0.5, pole = V(0.6, -0.1, 1), fingers = V(-0.12, -0.05, -1), grip = "thigh" } },
 		shoulder = V(0, 0.02, 0), belly = V(0, 0, 0), idle = { breath = 0.015, rate = 1.5, fidget = 0.15 },
 	} },
 	-- relaxed: forearms on the pads, one foot ahead of the other on the plate, a finger drumming
-	salon = { arm = PAD, parts = salon(), sit = {
+	salon = { arm = PAD, stand = -2.85, parts = salon(), sit = {
 		legs = {
 			R = { ankle = V(0.72, -1.9, -1.98), toes = 17, out = 16, knee = V(0.5, 1, -0.2) },
 			L = { ankle = V(-0.6, -1.98, -1.72), toes = 17, out = 16, knee = V(-0.45, 1, -0.2) },
@@ -274,7 +276,7 @@ Chairs.BY_ID = {
 		shoulder = V(0.02, -0.07, 0.04), belly = V(0, 0, -0.03), idle = { breath = 0.022, rate = 1.25, drum = 1 },
 	} },
 	-- sunk in: legs out on the rest, toes up and swaying, hands hanging off the ends of the arms
-	barber = { arm = PAD, parts = barber(), sit = {
+	barber = { arm = PAD, stand = -3, parts = barber(), sit = {
 		legs = {
 			R = { ankle = V(0.5, -1.72, -3.0), toes = 44, out = 20, knee = V(0.25, 1, 0), tuck = V(0.5, -1.72, -1.98) },
 			L = { ankle = V(-0.44, -1.7, -3.08), toes = 48, out = 16, knee = V(-0.2, 1, 0), tuck = V(-0.5, -1.72, -1.98) },
@@ -283,7 +285,7 @@ Chairs.BY_ID = {
 		shoulder = V(0.03, -0.14, 0.06), belly = V(0, -0.02, -0.07), idle = { breath = 0.034, rate = 0.95, bob = 6 },
 	} },
 	-- royalty: right leg thrown over the left, one arm draped over the scroll, the other hand waving the world away
-	throne = { arm = { x = 1.8, y = -0.55, front = -1.35 }, parts = throne(), sit = {
+	throne = { arm = { x = 1.8, y = -0.55, front = -1.35 }, stand = -2.9, parts = throne(), sit = {
 		legs = {
 			R = { ankle = V(-0.78, -0.95, -2.3), toes = -12, out = -14, knee = V(-0.1, 1, -0.1), tuck = V(-0.72, -0.98, -1.95) },
 			L = { ankle = V(-0.42, -1.67, -1.98), toes = 6, out = 8, knee = V(-0.3, 1, -0.2) },

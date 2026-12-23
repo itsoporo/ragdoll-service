@@ -29,12 +29,14 @@ local FINGERS = { Index = { 0.9, -1.5 }, Middle = { 1, -0.4 }, Ring = { 1.08, 0.
 local function arm(at, pole, fingers, palm, grip, on: string?)
 	return { at = at, pole = pole, fingers = fingers, palm = palm, grip = grip, on = on or "chest" }
 end
+BodyPose.arm, BodyPose.GRIP = arm, GRIP -- Motion's arms are drawn the same way
 local function mirror(a)
 	local function m(v)
 		return V(-v.X, v.Y, v.Z)
 	end
 	return arm(m(a.at), m(a.pole), m(a.fingers), m(a.palm), a.grip, a.on)
 end
+BodyPose.mirror = mirror
 
 local FLUNG = arm(V(2.3, 1.6, -0.55), V(0.3, -1, 0.4), V(0.75, 0.75, -0.1), V(0, 0.2, -1), GRIP.splay)
 local GUARD = arm(V(1.26, 1.0, -1.0), V(0.6, -1, 0.35), V(-0.1, 1, 0.1), V(-0.5, 0, -0.8), GRIP.relax)
@@ -69,6 +71,7 @@ local EXPR = {
 BodyPose.CUP = V(0, 2.36, -1.32) -- where a cup is while they drink, if nobody says
 local STRETCH = 1.15 -- cartoon limbs: this much past full reach
 local THIGH, WRIST = 0.38, 0.13 -- half the thickness of the leg and of the wrist: a hand rests on top
+BodyPose.ANKLE = 0.45 -- ankle joint over the sole
 local DT = 1 / 120
 
 ----------------------------------------------------------------------------------------------------
@@ -96,6 +99,26 @@ function BodyPose.ik(S: Vector3, T: Vector3, l1: number, l2: number, pole: Vecto
 		side = u:Cross(if abs(u.X) < 0.9 then Vector3.xAxis else UP)
 	end
 	return S + u * a + side.Unit * math.sqrt(max(l1 * l1 - a * a, 0)), S + u * d, k
+end
+
+-- How a shoe is turned: toes = degrees up, out = degrees outwards.
+function BodyPose.shoe(s: string, toes: number, out: number): CFrame
+	return CFrame.Angles(0, -out * SIDES[s] * RAD, 0) * CFrame.Angles(toes * RAD, 0, 0)
+end
+
+-- How far legs are pulled in while the chair points at the benches, 0..1.
+function BodyPose.turned(spin: number): number
+	return min(1, abs(sin(spin)) * 1.4)
+end
+
+-- One leg of a chair's `sit`, the left mirrored from the right unless it has its own: that table, ankle, knee pole, tucked ankle.
+function BodyPose.legOf(sit, s: string): (any, Vector3, Vector3, Vector3)
+	local own = sit.legs[s]
+	local l = own or sit.legs.R
+	local function side(v: Vector3): Vector3
+		return if own then v else V(-v.X, v.Y, v.Z)
+	end
+	return l, side(l.ankle), side(l.knee), side(l.tuck or l.ankle)
 end
 
 -- Smallest rotation taking direction a to direction b.
@@ -154,10 +177,8 @@ function Rig:setChair(chair)
 		local function side(v: Vector3): Vector3 -- the left mirrors the right unless the chair gives its own
 			return V(v.X * k, v.Y, v.Z)
 		end
-		local leg, own = self.legs[s], self.sit.legs[s]
-		local l = own or self.sit.legs.R
-		leg.want, leg.ankle, leg.pole = l, if own then l.ankle else side(l.ankle), if own then l.knee else side(l.knee)
-		leg.tuck = if not l.tuck then leg.ankle elseif own then l.tuck else side(l.tuck)
+		local leg = self.legs[s]
+		leg.want, leg.ankle, leg.pole, leg.tuck = BodyPose.legOf(self.sit, s)
 		leg.knee = BodyPose.ik(leg.H, leg.ankle, leg.l1, leg.l2, leg.pole)
 		local a = self.sit.arms[s]
 		if a then
@@ -203,6 +224,9 @@ end
 
 -- Lowest a wrist may go at p: the top of the armrest or of the resting thigh. nil = nothing under it.
 local function under(self, s: string, p: Vector3): number?
+	if self.free and self.free.arms then
+		return nil -- not in the chair
+	end
 	local pad = self.chair.arm
 	if pad then
 		return if abs(abs(p.X) - pad.x) < 0.35 and p.Z > pad.front then pad.y + WRIST else nil
@@ -218,6 +242,8 @@ end
 
 -- chest = the Chest joint's movement (bind-pose data point -> posed), expr = the face expression, cup = data-space point,
 -- spin = how far the chair is turned (radians): legs that stick out are pulled in while it points at the benches.
+-- rig.free (Motion): { R / L = { foot = ankle, pole, turn }, arms = { R, L }? } while they are not simply sitting: the legs follow it,
+-- its arms stand in for the resting ones, and expressions still go on top.
 function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: number?)
 	self.t += dt
 	local t, w = self.t, self.w
@@ -233,6 +259,8 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: 
 	w.rest = max(0, 1 - others)
 	local total = w.rest + others
 	local rot = chest.Rotation
+	local free = self.free
+	local rest = free and free.arms or self.rest
 
 	-- idle life, as much of it as this chair gives
 	local sit, idle = self.sit, self.sit.idle
@@ -253,7 +281,7 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: 
 		for name, p in POSES do
 			local k = w[name] / total
 			if k > 0.002 then
-				local q = if p[s] == "rest" then self.rest[s] else p[s]
+				local q = if p[s] == "rest" then rest[s] else p[s]
 				local pt, pl, fi, pa = q.at, q.pole, q.fingers, q.palm
 				if q.on == "chest" then
 					pt, pl, fi, pa = chest * pt, rot * pl, rot * fi, rot * pa
@@ -347,11 +375,12 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: 
 		out["Thumb1" .. s] = CFrame.Angles(-g[4] * 0.6 * RAD, -g[4] * mir * RAD, 0)
 		out["Thumb2" .. s] = CFrame.Angles(0, -max(g[4], 0) * mir * RAD, 0)
 	end
-	local turned = min(1, abs(sin(spin or 0)) * 1.4)
+	local turned = BodyPose.turned(spin or 0)
 	local go = 1 - exp(-dt * 9)
 	for s, leg in self.legs do
 		local mir = SIDES[s]
-		local lift = self.kick * (if s == "R" then 1 else 0.6)
+		local f = free and free[s]
+		local lift = if f then 0 else self.kick * (if s == "R" then 1 else 0.6)
 		leg.at += (leg.ankle:Lerp(leg.tuck, turned) - leg.at) * go
 		leg.toes += (leg.want.toes - leg.toes) * go
 		leg.out += (leg.want.out - leg.out) * go
@@ -365,12 +394,12 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: 
 		if leg.want.tuck then -- a foot in the air: it swings
 			toes, yaw = toes + loose, yaw + loose * 0.6
 		end
-		local K, A, k = BodyPose.ik(leg.H, at, leg.l1, leg.l2, leg.pole)
+		local K, A, k = BodyPose.ik(leg.H, if f then f.foot else at, leg.l1, leg.l2, if f then f.pole else leg.pole)
 		local thigh = swing(leg.d1.Unit, (K - leg.H).Unit)
 		local shin = swing((thigh * leg.d2).Unit, (A - K).Unit) * thigh
 		out["Thigh" .. s] = thigh
 		out["Shin" .. s] = CFrame.new(leg.d1 * (k - 1)) * (thigh:Inverse() * shin)
-		out["Foot" .. s] = CFrame.new(leg.d2 * (k - 1)) * (shin:Inverse() * CFrame.Angles(0, -yaw * mir * RAD, 0) * CFrame.Angles(toes * RAD, 0, 0))
+		out["Foot" .. s] = CFrame.new(leg.d2 * (k - 1)) * (shin:Inverse() * (if f then f.turn else BodyPose.shoe(s, toes, yaw)))
 	end
 	return out
 end
