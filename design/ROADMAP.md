@@ -37,14 +37,14 @@ exports (no uploads). Contract: `ARCHITECTURE.md`. Rig: `rig.json`. Glove has th
 - [x] 1. Research, design sheets, sfx, server/shared, customer view, player side (all committed, unplayed)
 - [x] 2. Meshes: HeadData, HandData, MeshData, MeshBuilder (committed; verified in Edit mode, not in play)
   Studio queue after meshes: shop agent -> soft-body test -> integration playtest.
-- [ ] 2b. Shop progression dirty -> luxury + buyable decor (agent running, code first, verify in Studio after 2)
-- [ ] 3. Integration playtest on PC: whole loop, every tool, every service; fix until clean
-- [ ] 4. UI redesign: own art direction, mockups first, then build; phone layout included
-- [ ] 5. Game feel: hands, wobble, camera, ASMR feedback, tool behaviour, first 60 seconds
-- [ ] 6. Depth and hooks: before/after reveal, teeth play, regulars who remember you, collection book,
+- [x] 2b. Shop progression dirty -> luxury + buyable decor (done, seen in play)
+- [x] 3. Integration playtest on PC: whole loop, every tool, every service; fix until clean
+- [x] 4. UI redesign: own art direction, mockups first, then build; phone layout included
+- [x] 5. Game feel: hands, wobble, camera, ASMR feedback, tool behaviour, first 60 seconds
+- [x] 6. Depth and hooks: before/after reveal, teeth play, regulars who remember you, collection book,
       daily goals, leaderboards, hand/tool cosmetics
 - [ ] 7. Mobile pass (Device Simulator) and performance (MicroProfiler), steady hands default on touch
-- [ ] 8. Code review: remote validation, co-op sync, data safety (2-client test)
+- [x] 8. Code review: remote validation, co-op sync, data safety (2-client test)
 - [ ] 8b. Launch kit (research/growth.md): icon + thumbnails from real Studio renders (no thumbnail = no Home
       recommendations), title, description; laugh within 60 s, finished makeover within 3 min
 - [ ] 9. AI council (several providers): fun / repeatable / intuitive / unique, with screenshots
@@ -100,3 +100,4 @@ other open places. One agent uses Studio at a time.
   finishable, op sequence for late joiners (3 clients, identical state), profile session lock, server-side work caps, co-op bell rule.
   Open: real phone + real fingers, sound (needs uploads), live DataStore session lock, a flopped finale in play, co-op saving of the
   finale cover, tiny white slivers at closed lid corners.
+- 09:45 Rounds 1-3 and two council reviews done. Still open: 7 (MicroProfiler pass), 8b (launch kit), 9/10 (council on round 3, act on it).
