@@ -54,7 +54,8 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Toasts: Dymo label tape, newest on top, max 3, 3.2 s each.
 local toastN = 0
-local TAGS_CLEAR = 1310 -- UI units of width under which the right hand tag would sit on the bell
+local TAGS_CLEAR = 1400 -- UI units of width under which the right hand tag would sit on the bell
+local RAIL_FULL = 1660 -- slip 470 + the full rail with its key + till 340
 local ERROR_WORDS = { "can't", "couldn't", "try again", "no customer", "closed", "need $", "first", "unknown", "slap" }
 function HUD.toast(text: string, kind: string?)
 	local list = L.toasts
@@ -249,13 +250,13 @@ local function noteFor(step)
 	end
 	local w = if pocket then 206 else 440
 	local holder, face = Ui.note({
-		Parent = n.parent, Size = UDim2.fromOffset(w, 0), Position = n.pos, AnchorPoint = n.anchor or Vector2.new(0.5, 0), auto = true, Rotation = -3, ZIndex = 20, tape = if pocket then 60 else 90,
+		Parent = n.parent, Size = UDim2.fromOffset(w, 0), Position = n.pos, AnchorPoint = n.anchor or Vector2.new(0.5, 0), auto = true, Rotation = -2, ZIndex = 20, tape = if pocket then 60 else 90,
 	})
 	local body = Ui.frame({ Parent = face, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 21 }, { Ui.list(if pocket then 2 else 6), Ui.pad(if pocket then 12 else 22) })
 	Ui.text({ Parent = body, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, if pocket then 26 else 46), Text = s.title, FontFace = F.marker, TextSize = if pocket then 22 else 40, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 })
 	Ui.text({
 		Parent = body, LayoutOrder = 2, Size = UDim2.new(1, if pocket then -70 else -80, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = if isTouch then s.touch else s.text,
-		TextSize = if pocket then 17 else 30, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22,
+		TextSize = if pocket then 15 else 24, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22,
 	})
 	local d = if pocket then 10 else 16
 	local foot = Ui.frame({ Parent = body, LayoutOrder = 3, Size = UDim2.new(1, 0, 0, if pocket then 20 else 30), ZIndex = 22 })
@@ -265,7 +266,7 @@ local function noteFor(step)
 			BackgroundColor3 = if i < step then C.ink elseif i == step then C.cuff else C.note, ZIndex = 23,
 		}, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2) })
 	end
-	Ui.text({ Parent = foot, Position = UDim2.fromOffset(#TUTORIAL * (d + 6) + 10, 0), Size = UDim2.fromOffset(120, if pocket then 20 else 30), Text = string.format("step %d of %d", step, #TUTORIAL), TextSize = if pocket then 13 else 20, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23 })
+	Ui.text({ Parent = foot, Position = UDim2.fromOffset(#TUTORIAL * (d + 6) + 10, 0), Size = UDim2.fromOffset(120, if pocket then 20 else 30), Text = string.format("step %d of %d", step, #TUTORIAL), TextSize = if pocket then 13 else 18, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23 })
 	-- input picture: mouse with the LMB in glove, keycaps, or the glove part to press
 	if isTouch then
 		if s.glove then
@@ -293,7 +294,7 @@ local function noteFor(step)
 	sc.Scale = 0.8
 	holder.Rotation = -10
 	Ui.tw(sc, 0.3, { Scale = 1 }, Ui.BACK)
-	Ui.tw(holder, 0.3, { Rotation = -3 }, Ui.BACK)
+	Ui.tw(holder, 0.3, { Rotation = 0 }, Ui.BACK)
 	if step > 1 then
 		Ui.sfx("towel", 0.4, 1.5)
 		Ui.sfx("ding", 0.4, 1.3)
@@ -470,41 +471,34 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Building blocks of the play screen
 
--- Mitten hand tag: three finger pills, a thumb, the palm letter and the cuff band with the held tool.
-local PARKED_GLOVE, PARKED_CUFF = Color3.fromRGB(183, 169, 224), Color3.fromRGB(233, 183, 166)
+-- Hand tag: whose hand, and what it holds. The working hand is a lilac chip on paper, the parked one a dark plate.
+-- Grows outwards from the tool tray.
 local function handTag(parent: Instance, letter: string, pos: UDim2)
-	local g = Ui.new("CanvasGroup", { Name = "Hand" .. letter, Parent = parent, Size = UDim2.fromOffset(124, 124), Position = pos, AnchorPoint = Vector2.new(0.5, 1), BackgroundTransparency = 1, ZIndex = 4 })
-	local tag: any = { group = g, glove = {} }
-	for _, x in { -27, 0, 27 } do
-		table.insert(tag.glove, Ui.frame({ Parent = g, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, x, 0, 6), Size = UDim2.fromOffset(22, 44), ZIndex = 4 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) }))
-	end
-	local side = if letter == "L" then 1 else -1 -- thumb on the outside edge
-	table.insert(tag.glove, Ui.frame({ Parent = g, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, side * 46, 0, 60), Size = UDim2.fromOffset(20, 40), Rotation = side * 40, ZIndex = 4 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) }))
-	local palm = Ui.frame({ Parent = g, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 30), Size = UDim2.fromOffset(94, 62), ZIndex = 5 }, { Ui.corner(20), Ui.stroke(3) })
-	table.insert(tag.glove, palm)
-	Ui.text({ Parent = palm, Size = UDim2.fromScale(1, 1), Text = letter, FontFace = F.rubber, TextSize = 30, ZIndex = 6 })
-	tag.cuff = Ui.frame({ Parent = g, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -3), Size = UDim2.fromOffset(110, 30), ZIndex = 7 }, { Ui.corner(8), Ui.stroke(3) })
-	tag.label = Ui.text({ Parent = tag.cuff, Size = UDim2.fromScale(1, 1), Text = "free", FontFace = F.key, TextSize = 15, ZIndex = 8, TextTruncate = Enum.TextTruncate.AtEnd })
-	tag.scale = Ui.scaleOf(g)
-	tag.active = nil
+	local left = letter == "L"
+	local chip = Ui.frame({ Name = "Hand" .. letter, Parent = parent, AnchorPoint = Vector2.new(if left then 1 else 0, 1), Position = pos, Size = UDim2.fromOffset(0, 46), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.ink, ZIndex = 4 }, {
+		Ui.corner(UDim.new(0.5, 0)), Ui.list(8, true), Ui.pad(6, 0, 16, 0),
+	})
+	local stroke = Ui.stroke(3)
+	stroke.Parent = chip
+	local ball = Ui.frame({ Parent = chip, LayoutOrder = 1, Size = UDim2.fromOffset(34, 34), BackgroundColor3 = C.dim, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2) })
+	Ui.text({ Parent = ball, Size = UDim2.fromScale(1, 1), Text = letter, FontFace = F.key, TextSize = 20, ZIndex = 6 })
+	local label = Ui.text({ Parent = chip, LayoutOrder = 2, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, Text = "free", FontFace = F.key, TextSize = 17, ZIndex = 5 })
+	local pop = Ui.scaleOf(chip)
+	local tag: any = { active = nil }
 	function tag.set(active: boolean, tool: string?, animate: boolean)
-		tag.label.Text = tool or "free"
+		label.Text = tool or "free"
 		if active == tag.active then
 			return
 		end
 		tag.active = active
-		for _, f in tag.glove do
-			f.BackgroundColor3 = if active then C.glove else PARKED_GLOVE
-		end
-		tag.cuff.BackgroundColor3 = if active then C.cuff else PARKED_CUFF
-		g.GroupTransparency = if active then 0 else 0.28
-		if animate then
-			if active then
-				tag.scale.Scale = 0.82
-			end
-			Ui.tw(tag.scale, 0.2, { Scale = if active then 1.08 else 1 }, Ui.BACK)
-		else
-			tag.scale.Scale = if active then 1.08 else 1
+		chip.BackgroundColor3 = if active then C.paper else C.ink
+		chip.BackgroundTransparency = if active then 0 else 0.15
+		ball.BackgroundColor3 = if active then C.glove else C.dim
+		label.TextColor3 = if active then C.ink else C.paper
+		stroke.Transparency = if active then 0 else 1
+		if animate and active then
+			pop.Scale = 0.85
+			Ui.tw(pop, 0.2, { Scale = 1 }, Ui.BACK)
 		end
 	end
 	return tag
@@ -561,7 +555,7 @@ local function compact(parent: Instance, size: number, pos: UDim2, anchor: Vecto
 		st.Parent = s
 		sw[i] = { frame = s, stroke = st, x = s.Position }
 	end
-	local name = Ui.text({ Parent = pan, AnchorPoint = Vector2.new(0.5, 0), Position = if buttons then UDim2.new(0.5, 0, 0, -26) else UDim2.new(0.5, 0, 1, 2), Size = UDim2.fromOffset(200, 26), Text = "", TextSize = if size < 40 then 16 else 22, TextColor3 = C.paper, ZIndex = 6 }, { Ui.outline(2) })
+	local name = Ui.text({ Parent = pan, AnchorPoint = Vector2.new(0.5, 0), Position = if buttons then UDim2.new(0.5, 0, 0, -26) else UDim2.new(0.5, 0, 1, 2), Size = UDim2.fromOffset(200, 26), Text = "", TextSize = 18, TextColor3 = if buttons then C.paper else C.ink, ZIndex = 6 }, { if buttons then Ui.outline(2) else nil :: any })
 	local api = { frame = pan, buttons = sw, sel = 0 }
 	function api.set(sel: number)
 		if sel == api.sel then
@@ -582,23 +576,25 @@ end
 -- Ticket rail chip (one per chair). Clicking goes straight to that chair.
 local function railChip(parent: Instance, i: number, small: boolean, pos: UDim2, w: number)
 	local h = if small then 44 else 78
-	local btn = Ui.new("TextButton", { Name = "Chair" .. i, Parent = parent, Size = UDim2.fromOffset(w, h), Position = pos, AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Rotation = ({ -1.2, 0.8, -0.4 })[i] or 0, ZIndex = 3 })
+	local btn = Ui.new("TextButton", { Name = "Chair" .. i, Parent = parent, Size = UDim2.fromOffset(w, h), Position = pos, AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 3 })
 	local _, face = Ui.card({ Parent = btn, Size = UDim2.fromScale(1, 1), corner = 4, stroke = 3, shadow = if small then 3 else 5, ZIndex = 3 })
 	local stroke = face:FindFirstChildOfClass("UIStroke")
 	Ui.frame({ Parent = btn, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(if small then 0.3 else 0.5, 0, 0, if small then -3 else 0), Size = UDim2.fromOffset(if small then 14 else 22, if small then 12 else 20), BackgroundColor3 = C.cuff, ZIndex = 9 }, { Ui.corner(5), Ui.stroke(2) })
-	local chairLbl = Ui.text({ Parent = face, Position = UDim2.fromOffset(if small then 5 else 14, if small then 4 else 10), Size = UDim2.fromOffset(100, if small then 12 else 18), Text = "CHAIR " .. i, FontFace = F.till, TextSize = if small then 12 else 15, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
-	local name = Ui.text({ Parent = face, Position = UDim2.fromOffset(if small then 5 else 14, if small then 16 else 30), Size = UDim2.new(1, if small then -8 else -70, 0, if small then 18 else 34), Text = "", TextSize = if small then 16 else 26, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
+	local chairLbl = Ui.text({ Parent = face, Position = UDim2.fromOffset(if small then 5 else 14, if small then 4 else 10), Size = UDim2.fromOffset(100, if small then 12 else 18), Text = "CHAIR " .. i, FontFace = F.till, TextSize = if small then 12 else 16, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
+	local name = Ui.text({ Parent = face, Position = UDim2.fromOffset(if small then 5 else 14, if small then 16 else 30), Size = UDim2.new(1, if small then -8 else -70, 0, if small then 18 else 34), Text = "", TextSize = if small then 15 else 22, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
 	local candle, bar
 	if small then
 		bar = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 3, 1, -3), Size = UDim2.new(1, -6, 0, 5), BackgroundColor3 = C.star, ZIndex = 5 }, { Ui.corner(2) })
 	else
 		candle = Ui.candle(face, 14, 52, UDim2.new(1, -40, 0, 12), Vector2.new(0.5, 0), 5)
 	end
-	local bs = if small then 24 else 36
+	local bs = if small then 18 else 40
 	local badge = Ui.frame({ Parent = btn, AnchorPoint = Vector2.new(0.5, 0.5), Position = if small then UDim2.new(1, -4, 0, 2) else UDim2.new(1, -6, 1, -6), Size = UDim2.fromOffset(bs, bs), BackgroundColor3 = C.glove, ZIndex = 10, Visible = false }, {
 		Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2),
 	})
-	Ui.text({ Parent = badge, Size = UDim2.fromScale(1, 1), Text = "YOU", FontFace = F.key, TextSize = if small then 9 else 12, ZIndex = 11 })
+	if not small then -- on a small chip the lilac dot says it
+		Ui.text({ Parent = badge, Size = UDim2.fromScale(1, 1), Text = "YOU", FontFace = F.key, TextSize = 14, ZIndex = 11 })
+	end
 	local chip = { button = btn, current = nil }
 	function chip.set(info, mood, current: boolean)
 		local open = info == nil
@@ -638,31 +634,38 @@ local function railChip(parent: Instance, i: number, small: boolean, pos: UDim2,
 	return chip
 end
 
--- Key legend (desktop / gamepad).
+-- Key legend (desktop / gamepad): one dark plate, a line on what the hand can do now and only the keys that do something now.
+-- Third field: shown only while holding a tool ("held") or a tool with guards ("guard").
 local LEGEND = {
-	mouse = { { { "A", "D" }, "turn" }, { { "Q", "E" }, "spin chair" }, { { "TAB" }, "swap hand" }, false, { { "1-5" }, "guard" }, { { "G" }, "drop" }, { { "RMB" }, "zoom" } },
-	pad = { { { "RT" }, "use" }, { { "LB RB" }, "spin" }, { { "Y" }, "swap" }, false, { { "B" }, "drop" }, { { "X" }, "guard" }, { { "VIEW" }, "finish" } },
+	mouse = { { { { "A", "D" }, "turn" }, { { "Q", "E" }, "spin chair" } }, { { { "R" }, "tools" }, { { "TAB" }, "swap hand" } }, { { { "RMB" }, "zoom" }, { { "G" }, "drop", "held" }, { { "1-5" }, "guard", "guard" } } },
+	pad = { { { { "RT" }, "use" }, { { "LB RB" }, "spin" } }, { { { "R3" }, "tools" }, { { "Y" }, "swap" } }, { { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } } },
 }
 local function legend(parent: Instance, pad: boolean)
-	local box = Ui.frame({ Name = "Legend", Parent = parent, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 36, 1, -36), Size = UDim2.fromOffset(620, 128), ZIndex = 3 })
-	local context = Ui.text({ Parent = box, Size = UDim2.fromOffset(600, 28), Text = "", TextSize = 21, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, RichText = true, ZIndex = 3 }, { Ui.outline(2) })
-	local rowY, x = 38, 0
-	local tertiary = {}
-	for _, entry in LEGEND[if pad then "pad" else "mouse"] do
-		if entry == false then
-			rowY, x = 86, 0
-			continue
+	local box = Ui.frame({ Name = "Legend", Parent = parent, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 36, 1, -20), AutomaticSize = Enum.AutomaticSize.XY, BackgroundColor3 = C.ink, BackgroundTransparency = 0.15, ZIndex = 3 }, {
+		Ui.corner(12), Ui.list(10), Ui.pad(16, 12, 16, 16),
+	})
+	local context = Ui.text({ Parent = box, Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X, Text = "", TextSize = 20, TextColor3 = C.paper, RichText = true, ZIndex = 3 })
+	local extra = {}
+	for r, entries in LEGEND[if pad then "pad" else "mouse"] do
+		local line = Ui.frame({ Parent = box, LayoutOrder = r, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 36), ZIndex = 3 }, { Ui.list(20, true) })
+		for i, entry in entries do
+			local group = Ui.frame({ Parent = line, LayoutOrder = i, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 36), ZIndex = 3 }, { Ui.list(6, true) })
+			for n, k in entry[1] do
+				Ui.keycap(group, k, nil, nil, nil, 3).LayoutOrder = n
+			end
+			Ui.text({ Parent = group, LayoutOrder = 9, Size = UDim2.fromOffset(0, 34), AutomaticSize = Enum.AutomaticSize.X, Text = entry[2], TextColor3 = C.paper, ZIndex = 3 })
+			if entry[3] then
+				table.insert(extra, { group = group, when = entry[3] })
+			end
 		end
-		for _, k in entry[1] do
-			local w = math.max(34, 16 + #k * 10)
-			Ui.keycap(box, k, UDim2.fromOffset(x, rowY), w, nil, 3)
-			x += w + 6
-		end
-		local l = Ui.text({ Parent = box, Position = UDim2.fromOffset(x, rowY), Size = UDim2.fromOffset(0, 34), AutomaticSize = Enum.AutomaticSize.X, Text = entry[2], TextSize = 21, TextColor3 = C.paper, ZIndex = 3 }, { Ui.outline(2) })
-		table.insert(tertiary, l)
-		x += #entry[2] * 9 + 34
 	end
-	return box, context, tertiary
+	local function show(held: boolean, guard: boolean)
+		for _, e in extra do
+			e.group.Visible = if e.when == "guard" then guard else held
+		end
+	end
+	show(false, false)
+	return box, context, show
 end
 
 local VERB = {
@@ -730,7 +733,7 @@ local function touchCluster()
 		o.Visible = two
 	end
 	local function place(k, size, pos, rot)
-		k.button.Size, k.button.Position, k.button.Rotation = size, pos, rot
+		k.button.Size, k.button.Position, k.button.Rotation, k.label.Rotation = size, pos, rot, -rot
 	end
 	if two then
 		place(T.dropKey, UDim2.fromOffset(52, 80), UDim2.new(1, -98, 1, -176), 0)
@@ -786,7 +789,7 @@ end
 local setModal: (boolean) -> ()
 local applyLayout: () -> ()
 local function tightRail(): boolean
-	return not pocket and workspace.CurrentCamera.ViewportSize.X / uiScale < 1960 -- slip 470 + SHOP 476 + the full rail
+	return not pocket and workspace.CurrentCamera.ViewportSize.X / uiScale < RAIL_FULL
 end
 local function topY()
 	-- keep the slip below the Roblox top bar
@@ -839,7 +842,7 @@ local function build()
 		L.rail[2] = Ui.keycap(root, "C", UDim2.new(0.5, railW / 2 + 10, 0, railY + 8), 34, nil, 3)
 	end
 	if not small then
-		L.rail[3] = Ui.text({ Parent = root, Position = UDim2.new(0.5, railW / 2 + 48, 0, railY + 8), Size = UDim2.fromOffset(110, 34), Text = "next chair", TextSize = 21, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 }, { Ui.outline(2) })
+		L.rail[3] = Ui.plate({ Parent = root, Position = UDim2.new(0.5, railW / 2 + 52, 0, railY + 9), Text = "next chair", ZIndex = 3 })
 	end
 
 	-- toasts under the rail
@@ -854,12 +857,12 @@ local function build()
 	L.till = till
 	L.tillScale = Ui.scaleOf(till)
 	if not pocket then
-		Ui.text({ Parent = tface, Position = UDim2.fromOffset(18, 12), Size = UDim2.fromOffset(200, 20), Text = "TILL · TODAY", FontFace = F.print, TextSize = 15, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
+		Ui.text({ Parent = tface, Position = UDim2.fromOffset(18, 12), Size = UDim2.fromOffset(200, 20), Text = "TILL · TODAY", FontFace = F.print, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
 	end
-	L.cash = Ui.text({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 2) else UDim2.fromOffset(16, 34), Size = UDim2.new(1, -20, 0, if pocket then 30 else 56), Text = "$0", FontFace = F.till, TextSize = if pocket then 25 else 48, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
-	L.stars = Ui.text({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 32) else UDim2.fromOffset(18, 94), Size = UDim2.new(1, -20, 0, if pocket then 16 else 24), Text = "", FontFace = F.till, TextSize = if pocket then 13 else 19, TextXAlignment = Enum.TextXAlignment.Left, RichText = true, ZIndex = 4 })
+	L.cash = Ui.text({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 2) else UDim2.fromOffset(16, 40), Size = UDim2.new(1, -20, 0, if pocket then 30 else 50), Text = "$0", FontFace = F.till, TextSize = if pocket then 25 else 46, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
+	L.stars = Ui.text({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 32) else UDim2.fromOffset(18, 96), Size = UDim2.new(1, -20, 0, if pocket then 16 else 24), Text = "", FontFace = F.till, TextSize = if pocket then 13 else 19, TextXAlignment = Enum.TextXAlignment.Left, RichText = true, ZIndex = 4 })
 	-- what the money is for: the next thing in the catalogue, one click away
-	L.goal = Ui.text({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 48) else UDim2.fromOffset(18, 126), Size = UDim2.new(1, -20, 0, if pocket then 14 else 26), Text = "", TextSize = if pocket then 13 else 21, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
+	L.goal = Ui.text({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 48) else UDim2.fromOffset(18, 126), Size = UDim2.new(1, -20, 0, if pocket then 14 else 26), Text = "", TextSize = if pocket then 13 else 18, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
 	local goalTrack = Ui.frame({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 63) else UDim2.fromOffset(18, 156), Size = UDim2.new(1, if pocket then -20 else -36, 0, if pocket then 6 else 12), BackgroundColor3 = C.paper2, ZIndex = 4 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(if pocket then 1 else 2) })
 	L.goalFill = Ui.frame({ Parent = goalTrack, Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.teal, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)) })
 	L.goalTrack = goalTrack
@@ -871,24 +874,20 @@ local function build()
 	end)
 	L.tillDim = Ui.frame({ Parent = tface, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.dim, BackgroundTransparency = 1, ZIndex = 20 }, { Ui.corner(4) })
 
-	-- SHOP + settings keys
+	-- SHOP + settings keys; on desktop one row under the till with BOOK (MetaUI) between them
 	local shopKey = Ui.key({
-		Name = "ShopKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(140, 62),
-		Position = if pocket then UDim2.new(1, -156, 0, 8) else UDim2.new(1, -336, 0, 78), text = if pocket then "" else "SHOP", textSize = 20, ZIndex = 4,
+		Name = "ShopKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(108, 56),
+		Position = if pocket then UDim2.new(1, -156, 0, 8) else UDim2.new(1, -212, 0, 284), text = if pocket then "" else "SHOP", textSize = 18, ZIndex = 4,
 		onClick = function()
 			if L.shop then
 				L.shop.show()
 			end
 		end,
 	})
-	if not pocket then
-		shopKey.label.Position = UDim2.fromOffset(26, 0)
-	end
 	shopKey.button.Visible = not pocket -- on a phone the till opens the catalogue
-	Ui.glyph(shopKey.face, "page", if pocket then 30 else 34, C.ink, if pocket then nil else UDim2.new(0, 30, 0.5, 0), 9)
 	local setKey = Ui.key({
-		Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(72, 54),
-		Position = if pocket then UDim2.new(1, -156, 0, 8) else UDim2.new(1, -336, 0, 150), text = "", ZIndex = 4, onClick = openRules,
+		Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(52, 56),
+		Position = if pocket then UDim2.new(1, -156, 0, 8) else UDim2.new(1, -36, 0, 284), text = "", ZIndex = 4, onClick = openRules,
 	})
 	Ui.glyph(setKey.face, "sliders", if pocket then 26 else 30, C.ink, nil, 9)
 
@@ -906,7 +905,7 @@ local function build()
 	local domeRest = dome.Position
 	if not pocket then
 		Ui.keycap(bell, "F", UDim2.new(1, 10, 1, 4), 34, Vector2.new(1, 1), 8)
-		L.bellHint = Ui.text({ Parent = bell, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -4), Size = UDim2.fromOffset(170, 26), Text = "ring when it's done", TextSize = 21, TextColor3 = C.paper, ZIndex = 4 }, { Ui.outline(2) })
+		L.bellHint = Ui.plate({ Parent = bell, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6), Text = "ring when it's done", ZIndex = 4 })
 	end
 	bell.Activated:Connect(function()
 		dome.Position = domeRest + UDim2.fromOffset(0, 6)
@@ -922,31 +921,29 @@ local function build()
 
 	-- desktop: legend, tool tray, hand tags
 	if not pocket then
-		local box, context, tertiary = legend(root, UserInputService.PreferredInput == Enum.PreferredInput.Gamepad)
-		L.legend, L.context, L.tertiary = box, context, tertiary
+		local box, context, showKeys = legend(root, UserInputService.PreferredInput == Enum.PreferredInput.Gamepad)
+		L.legend, L.context, L.showKeys = box, context, showKeys
 		L.legend.Visible = not isTouch
 		if workspace.CurrentCamera.ViewportSize.X / uiScale < 1650 then
-			box.Position = UDim2.new(0, 36, 1, -146) -- narrower than 16:9: lift it clear of the L hand tag
+			box.Position = UDim2.new(0, 36, 1, -84) -- narrower than 16:9: lift it clear of the L hand tag
 		end
-		L.paused = Ui.text({ Parent = root, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 36, 1, -46), Size = UDim2.fromOffset(500, 30), Text = "patience is paused while you learn", TextSize = 23, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, Visible = false, ZIndex = 3 }, { Ui.outline(2) })
+		L.paused = Ui.plate({ Parent = root, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 36, 1, -40), Text = "patience is paused while you learn", Visible = false, ZIndex = 3 })
 
 		local tray, trayFace = Ui.card({ Name = "Tray", Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(600, 118), color = C.steel, corner = 22, shadow = 6, ZIndex = 3, Visible = false })
 		L.tray = tray
-		L.guardWord = Ui.text({ Parent = trayFace, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 34, 0.5, 0), Size = UDim2.fromOffset(90, 26), Rotation = -90, Text = "GUARD", FontFace = F.print, TextSize = 18, ZIndex = 4 })
+		L.guardWord = Ui.text({ Parent = trayFace, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 46, 0.5, 0), Size = UDim2.fromOffset(70, 26), Text = "GUARD", FontFace = F.print, TextSize = 20, ZIndex = 4 })
 		L.cards = {}
 		for i = 1, 5 do
-			L.cards[i] = guardCard(trayFace, i, 64, 76, UDim2.fromOffset(80 + (i - 1) * 96, 14), false)
+			L.cards[i] = guardCard(trayFace, i, 64, 76, UDim2.fromOffset(96 + (i - 1) * 96, 14), false)
 		end
 		L.compact = compact(trayFace, 36, UDim2.fromScale(0.5, 0.42), Vector2.new(0.5, 0.5), false)
 		local narrow = workspace.CurrentCamera.ViewportSize.X / uiScale < TAGS_CLEAR -- then keep off the bell, not off the middle
-		local rightX = if narrow then UDim2.new(1, -270, 1, 0) else UDim2.new(0.5, 385, 1, 0)
 		L.tags = {
-			L = handTag(root, "L", if narrow then UDim2.new(0, 270, 1, -14) else UDim2.new(0.5, -385, 1, -14)),
-			R = handTag(root, "R", rightX + UDim2.fromOffset(0, -14)),
+			L = handTag(root, "L", if narrow then UDim2.new(0, 290, 1, -20) else UDim2.new(0.5, -314, 1, -20)),
+			R = handTag(root, "R", if narrow then UDim2.new(1, -290, 1, -20) else UDim2.new(0.5, 314, 1, -20)),
 		}
 		L.tags.L.set(false, nil, false)
 		L.tags.R.set(true, nil, false)
-		L.tab = Ui.keycap(root, "TAB", rightX + UDim2.fromOffset(0, -158), 52, Vector2.new(0.5, 1), 5) -- clear of the bell and the key hints
 	end
 
 	-- tutorial note anchor
@@ -1058,6 +1055,9 @@ local function refreshRail()
 	for _, o in L.rail do
 		o.Visible = many
 	end
+	if not pocket then
+		L.toasts.Position = UDim2.new(0.5, 0, 0, if many then 200 else 84) -- no rail: up beside the top bar, off the customer's face
+	end
 end
 
 local function slipInfoFor(info, chair)
@@ -1115,7 +1115,8 @@ applyLayout = function()
 	touchScale.Scale = math.clamp(vp.Y / 390, 1, 1.3)
 	touchGui.Enabled = isTouch and not modalOn
 	touchCluster()
-	local key = tostring(newPocket) .. tostring(UserInputService.PreferredInput) .. tostring(not newPocket and vp.X / uiScale < 1960) .. tostring(vp.X / uiScale < TAGS_CLEAR)
+	Ui.floor = if newPocket then 12 else math.ceil(14 / math.min(uiScale, modalScale.Scale))
+	local key = tostring(Ui.floor) .. tostring(newPocket) .. tostring(UserInputService.PreferredInput) .. tostring(not newPocket and vp.X / uiScale < RAIL_FULL) .. tostring(vp.X / uiScale < TAGS_CLEAR)
 	-- never under an open cover: rebuilding throws it away without its close callback, and the HUD stayed off for good
 	if key ~= layoutKey and not (L.cover and L.cover.open) then
 		layoutKey = key
@@ -1135,11 +1136,6 @@ applyLayout = function()
 			noteFor(tutorial.step)
 		end
 		applyDim()
-	end
-	if L.tertiary then
-		for _, l in L.tertiary do
-			l.Visible = uiScale >= 0.85 -- tertiary labels hide on small screens
-		end
 	end
 	if L.bellHint then
 		L.bellHint.Visible = uiScale >= 0.85
@@ -1321,6 +1317,7 @@ function HUD.update(dt, ctx)
 		lastActiveLeft = activeLeft
 		if L.context then
 			L.context.Text = contextLine(held)
+			L.showKeys(held ~= nil, showGuard)
 		end
 	end
 	if isTouch then

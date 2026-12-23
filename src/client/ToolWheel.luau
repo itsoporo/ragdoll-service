@@ -6,10 +6,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Tools = require(script.Parent:WaitForChild("Tools"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local ToolWheel = {}
 
-local INK = Color3.fromRGB(70, 40, 70)
+local INK = Ui.C.ink
 local onPick: ((string?) -> ())? = nil
 local unlocked = { starter = true }
 local twoThumb = false -- House Rules: the full touch glove needs the corner, so this column moves beside it
@@ -26,7 +27,7 @@ local function btn(props)
 	b.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	b.BackgroundTransparency = 0.1
 	b.TextColor3 = INK
-	b.Font = Enum.Font.FredokaOne
+	b.FontFace = Ui.F.key
 	b.TextScaled = true
 	for k, v in props do
 		b[k] = v
@@ -115,11 +116,11 @@ function ToolWheel.open()
 	local count = #list + 1
 	local cols = if count > 7 then math.ceil(count / 2) else count
 	local rows = math.ceil(count / cols)
-	local pitch = math.min(math.clamp(vp.Y * 0.17, 66, 92), (vp.X - 140) / cols)
+	local pitch = math.min(math.clamp(vp.Y * 0.17, 66, 112), (vp.X - 140) / cols)
 	local size = pitch - 8
 	local tray = Instance.new("TextButton") -- a button, so a tap between two tools does not close it
 	tray.Name, tray.Text, tray.AutoButtonColor, tray.ZIndex = "Tray", "", false, 21
-	tray.BackgroundColor3 = Color3.fromRGB(247, 243, 232)
+	tray.BackgroundColor3 = Ui.C.paper
 	tray.AnchorPoint = Vector2.new(0.5, 1)
 	tray.Position = UDim2.new(0.5, 0, 1, -(if vp.Y < 500 then 12 else 170))
 	tray.Size = UDim2.fromOffset(cols * pitch + 12, rows * pitch + 12)
@@ -143,14 +144,14 @@ function ToolWheel.open()
 		l.BackgroundTransparency = 1
 		l.AnchorPoint = Vector2.new(0.5, 0.5)
 		l.Position = UDim2.fromScale(0.5, 0.73)
-		l.Size = UDim2.new(1, 8, 0, 24)
+		l.Size = UDim2.new(1, 8, 0, 34)
 		l.TextWrapped, l.LineHeight = true, 0.8
 		local longest = 1
 		for word in string.gmatch(t.name, "%S+") do
 			longest = math.max(longest, #word)
 		end
-		l.Font, l.TextColor3, l.Text, l.ZIndex = Enum.Font.FredokaOne, INK, t.name, 23
-		l.TextSize = math.min(13, math.floor((size + 4) / longest / 0.58)) -- a word that does not fit the tile breaks in the middle
+		l.FontFace, l.TextColor3, l.Text, l.ZIndex = Ui.F.key, INK, t.name, 23
+		l.TextSize = math.min(if size > 80 then 17 else 13, math.floor((size + 4) / longest / 0.58)) -- a word that does not fit the tile breaks in the middle
 		l.Parent = b
 		b.Activated:Connect(function()
 			choose(t.id)
@@ -159,7 +160,7 @@ function ToolWheel.open()
 	local bare = tile(0, { Text = "", BackgroundColor3 = Color3.fromRGB(255, 200, 225) })
 	for _, part in { { "✋", 0.36, 0.5 }, { "Hands", 0.73, 0.22 } } do
 		local l = Instance.new("TextLabel")
-		l.BackgroundTransparency, l.TextScaled, l.Font, l.TextColor3, l.ZIndex = 1, true, Enum.Font.FredokaOne, INK, 23
+		l.BackgroundTransparency, l.TextScaled, l.FontFace, l.TextColor3, l.ZIndex = 1, true, Ui.F.key, INK, 23
 		l.Text, l.AnchorPoint, l.Position, l.Size = part[1], Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, part[2]), UDim2.fromScale(0.9, part[3])
 		l.Parent = bare
 	end

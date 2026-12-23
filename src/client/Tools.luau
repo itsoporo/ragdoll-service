@@ -402,7 +402,7 @@ local function setLocked(entry, locked)
 	if locked and not tag then
 		tag = Instance.new("BillboardGui")
 		tag.Name = "LockTag"
-		tag.Size = UDim2.fromOffset(170, 24)
+		tag.Size = UDim2.fromOffset(200, 28)
 		tag.StudsOffset = Vector3.new(0, 0.6, 0)
 		tag.AlwaysOnTop = false
 		tag.Enabled = false -- shown while you point at the tool (one over every bench was noise)
@@ -412,8 +412,8 @@ local function setLocked(entry, locked)
 		l.BackgroundColor3 = C(40, 40, 50)
 		l.BackgroundTransparency = 0.2
 		l.TextColor3 = C(255, 255, 255)
-		l.Font = Enum.Font.FredokaOne
-		l.TextScaled = true
+		l.FontFace = require(script.Parent:WaitForChild("Ui")).F.key
+		l.TextSize = 17
 		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
 		l.Text = if u then string.format("%s · $%d", u.name, u.price) else "LOCKED"
 		Instance.new("UICorner", l).CornerRadius = UDim.new(0.5, 0)

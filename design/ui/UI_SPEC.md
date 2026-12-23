@@ -4,6 +4,22 @@ Mockups: `design/ui/index.html` (render one frame with `index.html?f=a`, frames 
 PNGs: `design/ui/png/`. The scene art in the mockups comes from `rig.json` via `design/ui/gen_art.py`. It stands in
 for the 3D view and is not UI.
 
+## 0. Crisp first (round 8, overrides everything below)
+
+Measured in Studio at 100% (native pixels): `UIScale`, `CanvasGroup`, half-pixel positions and the graphics quality level change
+nothing. Two things blur text: **tilt** (at -1.5 degrees a letter gets 3.5-5x as many grey edge pixels and its edges lose a
+quarter of their contrast) and **size** (under about 15 real pixels, worst in the thin handwriting; also small text with an outline).
+
+- **Text never tilts.** Paper with text is straight. The crooked charm is a blank sheet under it (`Ui.card{Rotation=}`) and
+  textless ornaments (clip, tape). Rotations given below for cards, stamps, notes, chips, cover and catalogue mean that under-sheet, or 0.
+  Things may swing while they fly in or out, and always land at 0. Only the catalogue's index tabs are turned, by exactly 90.
+- **Nothing under 14 real pixels** (12 pt on a phone): `Ui.floor`, set by the HUD from the current scale, enforced by `Ui.text`.
+- **PEN from 24 px up only** (names, big notes). Everything smaller you have to read is BODY: `Ui.F.body`, BuilderSans SemiBold.
+- **No outlined small text over the scene**: use `Ui.plate` (paper text on ink at 0.15). Outlines are for 40 px and up.
+- **Counter layout now**: SHOP, BOOK and settings are one row under the till. The key legend is one dark plate that lists only the keys that
+  do something now (guard and drop appear with a tool in hand). Hand tags are chips either side of the tray: lilac on paper = working hand,
+  dark plate = parked. Toasts sit beside the top bar unless the co-op rail is up. The open catalogue dims the HUD.
+
 ## 1. The idea in one rule
 
 **Everything you read is the salon's paperwork. Everything you press is the glove.**

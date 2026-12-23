@@ -65,9 +65,9 @@ local function text(props)
 	local button = props.Activatable -- our own flag: TextButton instead of TextLabel
 	props.Activatable = nil
 	props.BackgroundTransparency = props.BackgroundTransparency or 1
-	props.FontFace = props.FontFace or Ui.F.pen
+	props.FontFace = props.FontFace or Ui.F.body
 	props.TextColor3 = props.TextColor3 or INK
-	props.TextSize = props.TextSize or 19
+	props.TextSize = math.max(props.TextSize or 18, Ui.floor)
 	if props.TextWrapped == nil then
 		props.TextWrapped = true
 	end
@@ -99,7 +99,7 @@ local function row(label: string, right: string?, onClick, swatch: Color3?, righ
 	end
 	text({ Parent = f, Text = label, Size = UDim2.new(1, -x - 130, 1, 0), Position = UDim2.fromOffset(x, 0), TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, TextScaled = false })
 	if right and onClick then
-		Ui.key({ Parent = f, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, -1), Size = UDim2.fromOffset(118, 38), text = right, textSize = 14, onClick = onClick })
+		Ui.key({ Parent = f, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, -1), Size = UDim2.fromOffset(118, 38), text = right, textSize = 15, onClick = onClick })
 	elseif right then
 		text({
 			Parent = f, Text = right, Size = UDim2.new(0, 120, 1, 0), Position = UDim2.new(1, -128, 0, 0), FontFace = Ui.F.till,
@@ -116,8 +116,7 @@ local function note(s: string, color: Color3?)
 	-- visit notes are sticky notes (information is paper)
 	local l = text({
 		Parent = notes, Text = s, TextColor3 = color or INK, BackgroundTransparency = 0, BackgroundColor3 = Ui.C.note,
-		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = nextOrder(), TextSize = 19,
-		Rotation = if order % 2 == 0 then -1.5 else 1.2,
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = nextOrder(),
 	})
 	corner(3).Parent = l
 	make("UIPadding", { Parent = l, PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) })
@@ -248,7 +247,7 @@ local function coverWall(m)
 			text({ Parent = card, Text = if reg.finale then select(2, MC.finaleText(reg, cover.stars)) else reg.name, FontFace = Ui.F.print, TextSize = H * 0.1, TextColor3 = PAPER, Position = UDim2.fromOffset(18, H * 0.26), Size = UDim2.new(0.42, -20, 0, H * 0.4), TextYAlignment = Enum.TextYAlignment.Top })
 			text({ Parent = card, Text = string.rep("★", cover.stars) .. "\n" .. Orders.STYLES[cover.style] .. (if cover.lips then " and war paint" else ""), TextSize = math.max(H * 0.07, 14), TextColor3 = PAPER, Position = UDim2.new(0, 18, 1, -H * 0.23), Size = UDim2.new(0.42, -20, 0, H * 0.19) })
 			for i, which in { "before", "after" } do
-				local pol = make("Frame", { Parent = card, BackgroundColor3 = Ui.C.white, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(if i == 1 then 0.56 else 0.84, 0.5), Size = UDim2.new(0.27, 0, 0, H - 24), Rotation = if i == 1 then -4 else 3 }, { Ui.stroke(3) })
+				local pol = make("Frame", { Parent = card, BackgroundColor3 = Ui.C.white, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(if i == 1 then 0.56 else 0.84, 0.5), Size = UDim2.new(0.27, 0, 0, H - 24) }, { Ui.stroke(3) })
 				local box = make("Frame", { Parent = pol, BackgroundColor3 = if i == 1 then C(122, 136, 178) else C(44, 196, 180), Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -8 - H * 0.13), ClipsDescendants = true }, { Ui.stroke(2) })
 				text({ Parent = pol, Text = which, TextSize = H * 0.09, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -2), Size = UDim2.new(1, 0, 0, H * 0.115), TextXAlignment = Enum.TextXAlignment.Center })
 				if got then
@@ -275,7 +274,7 @@ function render.book(m)
 		for i, e in page.entries do
 			local lv = m.book[e.id] or 0
 			local name = if lv == 0 and page.id == "regulars" then "???" else e.name
-			text({ Parent = grid, LayoutOrder = i, TextSize = 15, TextColor3 = if lv == 2 then GOLD elseif lv == 1 then INK else MUTED,
+			text({ Parent = grid, LayoutOrder = i, TextSize = 17, TextColor3 = if lv == 2 then GOLD elseif lv == 1 then INK else MUTED,
 				Text = (if lv == 2 then "★ " elseif lv == 1 then "✓ " else "·  ") .. name })
 		end
 		local function reward(r, level, label)
@@ -293,7 +292,7 @@ function render.boards()
 	local bar = make("Frame", { Parent = content, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 46), LayoutOrder = nextOrder() })
 	make("UIListLayout", { Parent = bar, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) })
 	for _, b in { { "global", "All time" }, { "week", "This week" }, { "friends", "Friends" } } do
-		local k = Ui.key({ Parent = bar, Size = UDim2.fromOffset(170, 40), text = string.upper(b[2]), textSize = 14, variant = if state.board == b[1] then "paper" else "glove",
+		local k = Ui.key({ Parent = bar, Size = UDim2.fromOffset(170, 40), text = string.upper(b[2]), textSize = 15, variant = if state.board == b[1] then "paper" else "glove",
 			onClick = function()
 				state.board = b[1]
 				MetaUI.refresh()
@@ -692,16 +691,16 @@ local function build()
 		local vp = workspace.CurrentCamera.ViewportSize
 		local pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or vp.Y < 500
 		uiScale.Scale = if pocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3)
-		-- BOOK key: left of the HUD's SHOP/settings keys on a phone, under the till receipt on desktop
-		launchHolder.Position = if pocket then UDim2.new(1, -214, 0, 8) else UDim2.new(1, -36, 0, 284)
-		launchHolder.Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(140, 56)
+		-- BOOK key: left of the HUD's settings key on a phone, between SHOP and settings under the till on desktop
+		launchHolder.Position = if pocket then UDim2.new(1, -214, 0, 8) else UDim2.new(1, -96, 0, 284)
+		launchHolder.Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(108, 56)
 		launch.label.TextSize = if pocket then 13 else 18
 		-- 820x640 ran off every edge of a phone, close key included: fit the screen and let the page scroll
 		local room = vp / uiScale.Scale
 		panel.Size = UDim2.fromOffset(math.min(820, room.X - 90), math.min(640, room.Y - 34))
 		for _, k in tabButtons do
 			k.button.Size = UDim2.fromOffset(math.min(146, (panel.Size.X.Offset - 52 - 32) / 5), 48)
-			k.label.TextSize = if pocket then 12 else 15
+			k.label.TextSize = if pocket then 12 else 16
 		end
 		-- on a phone the panel fills the height: the key goes inside the corner, not over the screen edge
 		closeKey.button.Position = if pocket then UDim2.new(1, -34, 0, 30) else UDim2.new(1, -6, 0, 6)
