@@ -97,15 +97,15 @@ local function openStars() -- tried again before each use: data stores may be do
 	end
 	return allTime
 end
-local pending = {} -- [userId] = {total = lifetime stars, week = stars to add this week}
+local pending = {} -- [userId] = {total = lifetime stars, weeks = {[week] = stars earned in it, not on the board yet}}
 local boardCache = {} -- [key] = {t, list}
 local names = {} -- [userId] = display name
 
-local function weekStore()
+local function weekStore(week: number)
 	if not allTime then
 		return nil
 	end
-	local ok, store = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, "FloppySalon_WeekStars", "w" .. MC.weekOf(today()))
+	local ok, store = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, "FloppySalon_WeekStars", "w" .. week)
 	return if ok then store else nil
 end
 
@@ -116,18 +116,26 @@ local function flush(uid: number?)
 	elseif not openStars() then
 		return -- kept for the next round
 	end
-	local week = weekStore()
 	for id, e in table.clone(pending) do -- a copy: the writes yield, and new stars keep arriving
 		if (not uid or id == uid) and pending[id] == e then
 			pending[id] = nil
-			local okTotal = pcall(allTime.SetAsync, allTime, tostring(id), math.floor(e.total))
-			local okWeek = e.week <= 0 or (week ~= nil and pcall(week.IncrementAsync, week, tostring(id), math.floor(e.week)))
-			if not (okTotal and okWeek) then -- back in line, on top of anything earned meanwhile; stars already counted stay out
-				local now = pending[id]
-				pending[id] = {
-					total = math.max(e.total, if now then now.total else 0),
-					week = (if okWeek then 0 else e.week) + (if now then now.week else 0),
-				}
+			local total, left = math.floor(e.total), {}
+			local okTotal = pcall(allTime.UpdateAsync, allTime, tostring(id), function(old)
+				return if total > (old or 0) then total else nil -- a late retry: another server may have written a newer total
+			end)
+			for week, n in e.weeks do
+				local store = weekStore(week)
+				if not (store and pcall(store.IncrementAsync, store, tostring(id), n)) then
+					left[week] = n
+				end
+			end
+			if not okTotal or next(left) then -- back in line, on top of anything earned meanwhile; stars already counted stay out
+				local now = pending[id] or { total = 0, weeks = {} }
+				now.total = math.max(now.total, e.total)
+				for week, n in left do
+					now.weeks[week] = (now.weeks[week] or 0) + n
+				end
+				pending[id] = now
 			end
 		end
 	end
@@ -201,7 +209,7 @@ local function board(player: Player, kind: string)
 	end
 	local rows
 	if kind == "week" then
-		local store = weekStore()
+		local store = weekStore(MC.weekOf(today()))
 		rows = store and top(store, 25)
 	elseif kind == "global" then
 		rows = top(allTime, 25)
@@ -437,10 +445,13 @@ function Meta.onFinish(c, result)
 				meta.owned[r.item] = true
 				table.insert(summary.rewards, { page = r.page.name, gold = r.gold, cash = r.cash, item = MC.ITEM_BY_ID[r.item].name })
 			end
-			local e = pending[p.UserId] or { total = 0, week = 0 }
+			local e = pending[p.UserId] or { total = 0, weeks = {} }
 			local stars = if result.unpaid then 0 else result.stars
 			e.total = (prof.stars or 0) + stars -- Shift adds the stars right after this hook
-			e.week += stars
+			if stars > 0 then
+				local week = MC.weekOf(day)
+				e.weeks[week] = (e.weeks[week] or 0) + stars
+			end
 			pending[p.UserId] = e
 			metaEvent:FireClient(p, "visit", summary)
 		end

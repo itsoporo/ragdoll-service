@@ -275,7 +275,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - Remotes (made by Meta in `Remotes`): `MetaRequest` RF `("get")`, `("buy"|"equip", itemId)`, `("board", "global"|"week"|"friends")`;
   `MetaEvent` RE `("visit", summary)`. Player attribute `MetaEquip` = equipped ids (for showing cosmetics on co-op hands).
 - Leaderboards: OrderedDataStore `FloppySalon_Stars` (key = UserId string, lifetime stars; registrable in Creator Hub as the
-  platform Friends/Global board) and `FloppySalon_WeekStars` scope `w<week>`; flushed every 60 s and on leave; silent when
+  platform Friends/Global board) and `FloppySalon_WeekStars` scope `w<week>`; flushed every 60 s and on leave (a total never goes
+  down, stars count in the week they were earned, however late the write); silent when
   unpublished or failing.
 
 ## Round 2 additions (2026-12-23, played)
