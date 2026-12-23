@@ -118,3 +118,7 @@ other open places. One agent uses Studio at a time.
   (was 2700 to 5000). All styles built at every tier without a failure. Open: the new hair on a real phone and in co-op.
 - Merged the pre-publish fixes (c00ed15: save lease, leaderboards, orders, co-op bell rule) and checked in Studio: clean boot, two whole shifts,
   the longer bell toast fits on the phone emulator.
+- Last polish, seen in Studio (shots `png/play/r7-*`): two phones short of memory at different chairs both count as stuck (selftest); a head rub
+  reaches in from above, not across the face; the results cover takes off foam and mask, score unchanged; phone HUD: labels and stamp off the
+  drawings, tool tray along the bottom, chips only for the other chairs. New icon with clippers and new thumbnails. Not a bug: quotes that did
+  not match the ticket and the odd bell toasts in the r6 shots came from forced test orders (25,200 generated orders, no mismatch).

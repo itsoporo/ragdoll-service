@@ -6,15 +6,15 @@ Nothing here has been uploaded or published. Every step below is for the owner o
 
 | File | Size | Shows |
 |---|---|---|
-| `icon_512.png` | 512x512 | Screaming face held by two floppy gloves on a plain teal background. Shot on its own, checked at 150 and 64 px. |
-| `thumb1_fumble.png` | 1920x1080 | The Dump: one glove flopped on a spiky teal head, the other flailing, clippers in the air. Seen from the side. |
-| `thumb2_glowup.png` | 1920x1080 | The same customer before in the Dump and after in the Grand Spa |
-| `thumb3_closeup.png` | 1920x1080 | Extreme close-up: white foam beard, unimpressed look |
+| `icon_512.png` | 512x512 | A floppy glove holds up the clippers, the customer stares at them and screams. Plain blue background, checked at 150 and 64 px. |
+| `thumb1_fumble.png` | 1920x1080 | The Dump: one glove flopped on a spiky teal head, the other flailing, clippers in the air. Seen from the side, brightly lit. |
+| `thumb2_glowup.png` | 1920x1080 | The same customer before in the Dump (overgrown curls, pimples, grumpy) and after in the Grand Spa (sides shaved, clear skin, white teeth, happy) |
+| `thumb3_closeup.png` | 1920x1080 | Grand Spa: clippers in the middle of a cut, a shaved strip through big pink curls, hair flying |
 
 No picture shows a slap: Roblox does not allow violent contact in icons or thumbnails.
 
 These are posed renders of the running game, not plain screenshots. HUD and aiming ring are hidden, customer colours were picked by hand,
-the gloves were placed by hand (the arm is the full one other players see), and an extra lamp or a plain backdrop was added. `thumb2` is two
+the gloves were placed by hand (the arm is the full one other players see), and extra lamps, a plain backdrop (icon) and loose hair bits (`thumb3`) were added. `thumb2` is two
 renders side by side with a white line. No text, no paint-over.
 
 **True resolution:** all four were captured at full size (Studio's HD 1080 device); nothing is enlarged.
