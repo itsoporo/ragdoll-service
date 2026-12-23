@@ -227,6 +227,14 @@ function CF.Angles(rx, ry, rz)
 	return cf(V3.zero, mulM(mulM(mx, my), mz))
 end
 CF.fromEulerAnglesXYZ = CF.Angles
+function CF.fromMatrix(pos, right, up, back)
+	return fromAxes(pos, right, up, back or right:Cross(up))
+end
+function CF.fromAxisAngle(axis, angle)
+	local u, c, s = axis.Unit, math.cos(angle), math.sin(angle)
+	local x, y, z, k = u.X, u.Y, u.Z, 1 - c
+	return cf(V3.zero, { c + x * x * k, x * y * k - z * s, x * z * k + y * s, y * x * k + z * s, c + y * y * k, y * z * k - x * s, z * x * k - y * s, z * y * k + x * s, c + z * z * k })
+end
 function CF.lookAt(eye, target, up)
 	local back = (eye - target).Unit
 	local right = (up or V3.yAxis):Cross(back)
