@@ -1,0 +1,206 @@
+{
+  "clipper_loop": {
+    "file": "audio/clipper_loop.mp3",
+    "seconds": 5.0,
+    "loop": true,
+    "prompt": "Electric hair clipper buzzing steadily, continuous even motor hum, close-mic, crisp, dry ASMR, no music"
+  },
+  "foam_loop": {
+    "file": "audio/foam_loop.mp3",
+    "seconds": 5.0,
+    "loop": true,
+    "prompt": "Soft squishy shampoo foam lather being massaged in hair, gentle wet bubbly crackle, continuous, close-mic, crisp, dry ASMR, no music"
+  },
+  "rinse_loop": {
+    "file": "audio/rinse_loop.mp3",
+    "seconds": 5.0,
+    "loop": true,
+    "prompt": "Gentle salon sink shower head rinsing water over hair, steady soft splashing water stream, continuous, close-mic, crisp, dry ASMR, no music"
+  },
+  "suction_loop": {
+    "file": "audio/suction_loop.mp3",
+    "seconds": 5.0,
+    "loop": true,
+    "prompt": "Small cosmetic suction vacuum tool sucking steadily on skin, continuous airy whirring suction hiss, close-mic, crisp, dry ASMR, no music"
+  },
+  "ambience": {
+    "file": "audio/ambience.mp3",
+    "seconds": 15.0,
+    "loop": true,
+    "prompt": "Cozy quiet beauty salon room tone, soft distant air conditioning hum, faint occasional muffled clink of bottles, calm warm indoor ambience, no voices, no music"
+  },
+  "clipper_cut": {
+    "file": "audio/clipper_cut.mp3",
+    "seconds": 0.949,
+    "loop": false,
+    "prompt": "Single short electric hair clipper cut, buzzing clipper snipping through a tuft of hair, quick, close-mic, crisp, dry ASMR, no music"
+  },
+  "scissors": {
+    "file": "audio/scissors.mp3",
+    "seconds": 0.692,
+    "loop": false,
+    "prompt": "Single metal hair scissors snip cutting hair, sharp crisp shears snip, close-mic, crisp, dry ASMR, no music"
+  },
+  "towel": {
+    "file": "audio/towel.mp3",
+    "seconds": 0.716,
+    "loop": false,
+    "prompt": "Soft fluffy cotton towel rubbing and patting dry hair, short fabric swish, close-mic, crisp, dry ASMR, no music"
+  },
+  "suction_pop": {
+    "file": "audio/suction_pop.mp3",
+    "seconds": 0.281,
+    "loop": false,
+    "prompt": "Suction cup popping off skin, single wet satisfying thwop pop as suction releases, close-mic, crisp, dry ASMR, no music"
+  },
+  "squeeze": {
+    "file": "audio/squeeze.mp3",
+    "seconds": 1.0,
+    "loop": false,
+    "prompt": "Squeezing a soft plastic lotion tube, cream squirting out with a short wet squelch, close-mic, crisp, dry ASMR, no music"
+  },
+  "pop": {
+    "file": "audio/pop.mp3",
+    "seconds": 1.0,
+    "loop": false,
+    "prompt": "Single satisfying cartoon pimple pop, tiny juicy wet plop, close-mic, crisp, dry ASMR, no music"
+  },
+  "mask_spread": {
+    "file": "audio/mask_spread.mp3",
+    "seconds": 1.772,
+    "loop": false,
+    "prompt": "Spreading thick creamy clay face mask with a spatula onto skin, soft sticky smooth smearing strokes, close-mic, crisp, dry ASMR, no music"
+  },
+  "mask_peel": {
+    "file": "audio/mask_peel.mp3",
+    "seconds": 1.625,
+    "loop": false,
+    "prompt": "Slowly peeling off a rubbery peel-off face mask from skin, satisfying sticky crackly peel, close-mic, crisp, dry ASMR, no music"
+  },
+  "cream_rub": {
+    "file": "audio/cream_rub.mp3",
+    "seconds": 1.489,
+    "loop": false,
+    "prompt": "Hands rubbing moisturizing cream into skin, soft slick lotion rubbing, gentle circular strokes, close-mic, crisp, dry ASMR, no music"
+  },
+  "brush_teeth": {
+    "file": "audio/brush_teeth.mp3",
+    "seconds": 1.915,
+    "loop": false,
+    "prompt": "Toothbrush scrubbing teeth with foamy toothpaste, quick bristle brushing strokes, close-mic, crisp, dry ASMR, no music"
+  },
+  "pick": {
+    "file": "audio/pick.mp3",
+    "seconds": 0.656,
+    "loop": false,
+    "prompt": "Tweezers plucking a tiny hair or picking out a splinter, small sharp tick and pluck, close-mic, crisp, dry ASMR, no music"
+  },
+  "lipstick": {
+    "file": "audio/lipstick.mp3",
+    "seconds": 1.48,
+    "loop": false,
+    "prompt": "Lipstick cap pulled off with a soft pop, then waxy lipstick gliding across lips, close-mic, crisp, dry ASMR, no music"
+  },
+  "powder": {
+    "file": "audio/powder.mp3",
+    "seconds": 0.419,
+    "loop": false,
+    "prompt": "Soft fluffy makeup brush dabbing powder on a cheek, airy powder puff tap and brush swish, close-mic, crisp, dry ASMR, no music"
+  },
+  "gulp": {
+    "file": "audio/gulp.mp3",
+    "seconds": 0.905,
+    "loop": false,
+    "prompt": "Single cartoon gulp swallow, cute exaggerated throat gulp, close-mic, crisp, dry, no music"
+  },
+  "spray": {
+    "file": "audio/spray.mp3",
+    "seconds": 1.0,
+    "loop": false,
+    "prompt": "Single short pump spray bottle mist spritz, fine water mist psst, close-mic, crisp, dry ASMR, no music"
+  },
+  "slap": {
+    "file": "audio/slap.mp3",
+    "seconds": 0.809,
+    "loop": false,
+    "prompt": "Cartoon comedy slap, single exaggerated cartoony face slap smack, punchy, dry, no music"
+  },
+  "boing": {
+    "file": "audio/boing.mp3",
+    "seconds": 1.311,
+    "loop": false,
+    "prompt": "Cartoon comedy boing, single springy bouncy spring boing wobble, classic cartoon sound effect, dry, no music"
+  },
+  "grab": {
+    "file": "audio/grab.mp3",
+    "seconds": 0.761,
+    "loop": false,
+    "prompt": "Hand quickly grabbing a soft plush object, short cloth rustle and squeeze grab, close-mic, crisp, dry, no music"
+  },
+  "drop": {
+    "file": "audio/drop.mp3",
+    "seconds": 0.872,
+    "loop": false,
+    "prompt": "Soft plush cartoon ragdoll dropped onto a cushioned salon chair, single soft padded thud, close-mic, crisp, dry, no music"
+  },
+  "whoosh": {
+    "file": "audio/whoosh.mp3",
+    "seconds": 0.632,
+    "loop": false,
+    "prompt": "Quick light cartoon whoosh swish through the air, short airy swoosh, crisp, dry, no music"
+  },
+  "giggle": {
+    "file": "audio/giggle.mp3",
+    "seconds": 2.0,
+    "loop": false,
+    "prompt": "Cute small cartoon character giggling, high-pitched playful ticklish giggle, wordless gibberish, no words, close-mic, dry, no music"
+  },
+  "gasp": {
+    "file": "audio/gasp.mp3",
+    "seconds": 1.0,
+    "loop": false,
+    "prompt": "Cute small cartoon character gasping in surprise, short sharp high-pitched inhale gasp, wordless, no words, close-mic, dry, no music"
+  },
+  "grumble": {
+    "file": "audio/grumble.mp3",
+    "seconds": 2.0,
+    "loop": false,
+    "prompt": "Cute small cartoon character grumbling grumpily, annoyed muttering gibberish, wordless cartoon grumble, no real words, close-mic, dry, no music"
+  },
+  "happy": {
+    "file": "audio/happy.mp3",
+    "seconds": 1.48,
+    "loop": false,
+    "prompt": "Cute small cartoon character happy delighted exclamation, cheerful wordless gibberish yay sound, no real words, close-mic, dry, no music"
+  },
+  "hum": {
+    "file": "audio/hum.mp3",
+    "seconds": 3.0,
+    "loop": false,
+    "prompt": "Cute small cartoon character contentedly humming a little wordless tune, relaxed mm-hmm humming, no words, close-mic, dry"
+  },
+  "snore": {
+    "file": "audio/snore.mp3",
+    "seconds": 2.809,
+    "loop": false,
+    "prompt": "Cute small cartoon character snoring softly, one gentle snore inhale and a little whistling exhale, wordless, close-mic, dry, no music"
+  },
+  "chomp": {
+    "file": "audio/chomp.mp3",
+    "seconds": 0.954,
+    "loop": false,
+    "prompt": "Cartoon character taking a big crunchy chomp bite, single snappy munch, close-mic, crisp, dry, no music"
+  },
+  "ding": {
+    "file": "audio/ding.mp3",
+    "seconds": 1.48,
+    "loop": false,
+    "prompt": "Single bright cheerful bell ding, clean sparkly service bell chime, crisp, dry, no music"
+  },
+  "register": {
+    "file": "audio/register.mp3",
+    "seconds": 1.887,
+    "loop": false,
+    "prompt": "Cash register cha-ching, drawer sliding open with a bright bell ring and coins jingle, crisp, dry, no music"
+  }
+}
