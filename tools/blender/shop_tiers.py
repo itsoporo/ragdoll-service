@@ -1,7 +1,7 @@
 """The room shells themselves: what each shop tier is made of and where every piece goes (concept: design/maps/*_look.png).
 
 A wall piece is modelled facing +z with its wall plane at z = 0, x to the right and the floor at y = 0, then turned by yaw.
-Pieces that hang on a bench use the bench frame (Config.benchCFrame: origin = middle of the top, +z = toward the stylist).
+Benches, desks and everything that stands or hangs in the room are props (build_props.py); the wall mirrors are here, set in their walls.
 """
 import math
 import numpy as np
@@ -15,29 +15,6 @@ RECT_WIN, ARCH_WIN = rect(-3, 3, 5.25, 9.75), arch(3, 5.25, 7)
 # ------------------------------------------------------------------------------------------- pieces shared by tiers
 def kit():
     K = {}
-    p = K["bench"] = Piece(shadow=True)                                # tinted per bench
-    p.box(-3.6, 3.6, -3.3, -0.3, -1.2, 0.9, WHITE, 0.08, "Yy")
-    p.box(-3.45, 3.45, -3.8, -3.3, -1.1, 0.72, (70, 70, 74), 0, "yYz")
-    for x in (-3.6, 3.1):
-        p.box(x, x + 0.5, -3.3, -0.35, 0.9, 0.98, (225, 225, 225), 0.04, "zy")
-    p.flat(rect(-0.03, 0.03, -2.4, -0.4), 0.905, (120, 120, 120))
-    p = K["drawer"] = Piece()                                          # tinted lighter than its bench
-    p.box(-1.12, 1.12, -0.8, 0.8, 0, 0.12, WHITE, 0.05, "z")
-    p.sweep(rect(-0.85, 0.85, -0.55, 0.55), [(0.07, 0.12), (0.03, 0.155), (0, 0.12)], (228, 228, 228), closed=True)
-    p = K["pull"] = Piece("Metal")
-    p.at(0, 0.3, 0.1).box(-0.42, 0.42, -0.05, 0.05, 0.12, 0.22, WHITE, 0.03)
-    for x in (-0.36, 0.28):
-        p.box(x, x + 0.08, -0.04, 0.04, 0, 0.14, (215, 215, 215), 0, "zZ")
-    p = K["benchtop"] = Piece(shadow=True)
-    p.box(-3.8, 3.8, -0.35, 0, -1.3, 1.1, WHITE, 0.07)
-    p = K["riser"] = Piece()
-    p.box(-3.6, 3.6, 0, 0.7, -1.05, -0.25, WHITE, 0.06, "y")
-    p = K["backframe"] = Piece()                                       # small mirror standing on the back bench
-    p.slab(rrect(-1.25, 1.25, 0.15, 3.05, 0.35), -0.12, 0.06, WHITE, bev=0.06)
-    p.box(-1.5, 1.5, 0, 0.16, -0.3, 0.32, WHITE, 0.05, "y")
-    p = K["backglass"] = Piece(reflect=0.25, ao=0.3)
-    p.slab(rrect(-1.02, 1.02, 0.38, 2.82, 0.22), 0.08, 0.08, "#8FB0BE", sides=False)
-    streaks(p, 0.1, 1.6, 0.62, 0.09, "#C9DEE6")
     for name, loop, bars in (("rectwin", RECT_WIN, ((0, 9.75),)), ("archwin", ARCH_WIN, ((-1.5, 9.6), (0, 10), (1.5, 9.6)))):
         p = K[name] = Piece()                                          # window frame, tinted
         p.sweep(loop, bar(0.36, 0.26, 0.07, -0.55), WHITE, closed=True)
@@ -55,9 +32,8 @@ def kit():
 
 
 class Tier:
-    def __init__(s, n, tid, bench, knob, top, riser):
+    def __init__(s, n, tid):
         s.n, s.id, s.P, s.place = n, tid, {}, []
-        s.bench, s.knob, s.top, s.riser = bench, knob, top, riser
 
     def piece(s, name, *a, **kw):
         s.P[name] = Piece(*a, **kw)
@@ -99,29 +75,6 @@ class Tier:
         for name, col, loop, z in (("sky", sky, rect(-3.5, 3.5, 4.6, 10.4), -1.1), ("street", street, rect(-3.1, 3.1, 0, 10), -.55)):
             s.piece(name, "Neon", color=col, ao=0).flat(loop, z, WHITE)
 
-    def stations(s, skip_drawer=None, skip_pull=None):
-        """Config.benchCFrame: 3.6 from the stylist (who stands at z = -3.2), top at 3.8."""
-        for c in BAYS:
-            for view, x, z, yaw in (("left", 3.6, -3.2, -90), ("right", -3.6, -3.2, 90), ("back", 0, -6.8, 0)):
-                body = s.bench[view]
-                s.put("bench", c + x, 3.8, z, yaw, body)
-                s.put("benchtop", c + x, 3.8, z, yaw, s.top)
-                if view == "right":                                    # the only bench with a raised back row (tool slots 7+)
-                    s.put("riser", c + x, 3.8, z, yaw, s.riser)
-                if "benchg" in s.P:
-                    s.put("benchg", c + x, 3.8, z, yaw)
-                for k in (-1, 1):
-                    d = rotY(yaw) @ np.array([k * 1.3, -1.3, 0.92])
-                    at = (c + x + d[0], 3.8 + d[1], z + d[2], yaw)
-                    if (view, k) == skip_drawer:
-                        s.put("baddrawer", *at)
-                        continue
-                    s.put("drawer", *at, mix(body, WHITE, 0.25))
-                    if (view, k) != skip_pull:
-                        s.put("pull", *at, s.knob)
-            s.put("backframe", c + 0.2, 3.8, -7.8, 0, s.top)
-            s.put("backglass", c + 0.2, 3.8, -7.8)
-
 
 def door_wall(w, top):
     """The front wall above the wainscot, cut out for a doorway 2w wide."""
@@ -130,7 +83,7 @@ def door_wall(w, top):
 
 # ------------------------------------------------------------------------------------------------- 1 The Dump
 def dump(rng):
-    T = Tier(1, "dump", dict(left=(170, 160, 125), right=(158, 148, 116), back=(176, 165, 130)), (150, 140, 120), (205, 195, 160), (190, 180, 150))
+    T = Tier(1, "dump")
     CONC, BLOCK, PLAS, BRICK, PLY, RUST, YEL, STUD = "#A39C8C", "#8E9A7C", "#D2BF8E", "#A8604A", "#C49C66", "#8F5A3C", "#E0B23C", "#8C7350"
     MORTAR, DARK = "#6E5648", "#3A342E"
 
@@ -299,13 +252,6 @@ def dump(rng):
     p.box(-3.4, 3.4, 8.3, 8.6, -1.05, -.85, "#7A6A5C", 0, "zxX")
     T.outside((150, 158, 122), (150, 158, 122))
 
-    p = T.piece("baddrawer")                                           # hanging open on one runner
-    c, r = mix(T.bench["right"], WHITE, .25), math.radians(-4)
-    R = np.array([[math.cos(r), -math.sin(r), 0], [math.sin(r), math.cos(r), 0], [0, 0, 1]])
-    p.at(0, -.05, .5, R).box(-1.12, 1.12, -.8, .8, 0, .12, c, .05)
-    p.box(-1, 1, -.65, .5, -.95, 0, mix(c, "#000000", .35), 0, "ZzY")
-    p.at(0, .22, .6, R).box(-.42, .42, -.05, .05, .1, .2, T.knob, .03)
-
     T.floor(); T.bays("bayline", z=0, yaw=0); T.round_room("low"); T.bays("up", ends=True); T.sides("side")
     T.put("front", 0, 0, -20); T.put("rail", 0, 0, -20)
     for x in range(-30, 31, 10):
@@ -313,13 +259,12 @@ def dump(rng):
     for x in (-10, 10):
         T.put("part", x, 0, .5)
     T.bays("mframe"); T.bays("mglass"); T.windows("rectwin", "#A0967A")
-    T.stations(skip_drawer=("right", 1), skip_pull=("left", -1))
     return T
 
 
 # ------------------------------------------------------------------------------------------------- 2 Corner Shop
 def clean(rng):
-    T = Tier(2, "clean", dict(left=(110, 190, 175), right=(245, 245, 240), back=(220, 85, 85)), (210, 215, 220), (215, 175, 130), (235, 235, 230))
+    T = Tier(2, "clean")
     MINT, DEEP, TILE, OAK, RED, CREAM, PALE = "#A9DCCB", "#5FB3A1", "#F7F6F1", "#D9AE7C", "#D6404B", "#F4F1E6", "#CFE6DE"
     p = T.piece("floor")                                               # oak boards, half a room
     p.at(R=UP).flat(rect(-17.8, 17, -15.8, 15.8), -.05, "#8C6238", 0)
@@ -394,14 +339,6 @@ def clean(rng):
     p.sweep(wall(.46), [(.03, 3.33), (.12, 3.4), (.12, 3.56), (0, 3.62)], RED)
     p.sweep(wall(.46), [(.09, 0), (.09, .5), (0, .55)], WHITE)
     p.slab(wall(.66), 6.95, 7.3, OAK, bev=.1)
-    p = T.piece("desk", shadow=True)                                   # reception; its front stays flat for the lettering part
-    L = rrect(-3, 3, -.88, .9, .6)
-    p.at(R=UP).sweep(L, [(0, .5), (0, 1.4), (0, 2.6), (0, 3.4)], TILE, closed=True)
-    p.sweep(L, [(.05, 0), (.05, .5), (0, .55)], RED, closed=True)
-    p.slab(rrect(-3.2, 3.2, -1.1, 1.1, .7), 3.38, 3.6, OAK, bev=.07)
-    p.at()
-    for k in range(5):
-        p.box(-2.32 + k * .94, -1.46 + k * .94, .85, 1.95, .87, .94, mix(TILE, PALE, .7 * (k % 2)), .04, "z")
     p = T.piece("view", ao=0)                                                # the row of shops across the street
     p.flat(rect(-3.4, 3.4, 4.9, 5.9), -1.0, "#9BB08A")
     for x, w, h, c, sign in ((-3.4, 1.9, 7.5, "#F2B8A0", RED), (-1.5, 1.6, 8.3, "#F6E3A8", DEEP), (.1, 1.9, 7.2, "#9CCBE8", WHITE), (2.0, 1.5, 8.0, "#E8A0B0", OAK)):
@@ -419,14 +356,13 @@ def clean(rng):
     for x in (-10, 10):
         T.put("part", x, 0, .5)
     T.bays("mframe"); T.bays("mglass"); T.bays("awning", y=10.62); T.put("awning", 0, 9.0, -19.75)
-    T.windows("rectwin", "#FFFFFF"); T.put("desk", 15, 0, -17.4)
-    T.stations()
+    T.windows("rectwin", "#FFFFFF")
     return T
 
 
 # ------------------------------------------------------------------------------------------------- 3 Studio Salon
 def stylish(rng):
-    T = Tier(3, "stylish", dict(left=(126, 148, 120), right=(214, 150, 150), back=(96, 62, 42)), (196, 152, 86), (232, 225, 212), (230, 222, 210))
+    T = Tier(3, "stylish")
     TER, DEEP, CREAM, WAL, WAL2, BRASS, BLK = "#C8745A", "#A6573F", "#F2E8DA", "#8A5D40", "#553626", "#C9A05C", "#2C2826"
     p = T.piece("floor")                                               # terrazzo with brass seams, half a room
     p.at(R=UP).flat(rect(-17.8, 17, -15.8, 15.8), -.05, BLK, 0)
@@ -497,20 +433,6 @@ def stylish(rng):
     p = T.piece("mglass", reflect=.25, ao=.3)
     p.slab(pill(2.35, 4.4, 10.55), -.4, -.4, "#93AEB6", sides=False); streaks(p, .1, 7.7, 1.6, -.385, "#D6E4E6")
 
-    p = T.piece("desk", shadow=True)                                   # fluted round-ended counter, stone top at 3.4
-    base = np.array(rrect(-3.2, 3.2, -.85, .85, .84, 6))
-    seg = np.linalg.norm(np.roll(base, -1, 0) - base, axis=1)
-    cum, L = np.concatenate([[0], np.cumsum(seg)]), []
-    for i in range(80):
-        u = cum[-1] * i / 80
-        k = min(int(np.searchsorted(cum, u, "right")) - 1, len(base) - 1)
-        d = (base[(k + 1) % len(base)] - base[k]) / max(seg[k], 1e-9)
-        L.append(tuple(base[k] + d * (u - cum[k]) + np.array([d[1], -d[0]]) * (.09 if i % 2 else -.02)))
-    p.at(R=UP).sweep(L, [(0, .3), (0, 3.2)], WAL, closed=True)
-    base = base[seg > 1e-6]
-    p.sweep(base, [(-.06, 0), (-.06, .32)], BLK, closed=True)
-    p.sweep(base, [(0, .28), (.13, .3), (.13, .42), (0, .44)], BRASS, closed=True)
-    p.slab(rrect(-3.45, 3.45, -1.1, 1.1, 1.05, 6), 3.18, 3.4, "#EFE8DC", bev=.07)
     p = T.piece("view", ao=0)                                                # rooftops against the sunset
     near = [5.9, 6.6, 6.2, 7.3, 6.4, 6.0, 6.9, 6.3, 7.0]
     for k, t in enumerate(near):
@@ -528,15 +450,14 @@ def stylish(rng):
         T.put("ceil", x, 0, -5)
     for x in (-10, 10):
         T.put("part", x, 0, .5)
-    T.bays("mframe"); T.bays("mglass"); T.windows("archwin", BLK); T.put("desk", 15, 0, -16.4)
-    T.stations()
+    T.bays("mframe"); T.bays("mglass"); T.windows("archwin", BLK)
     return T
 
 
 # ------------------------------------------------------------------------------------------------- 4 Floppy Grand Spa
 def luxury(rng):
     EM = (22, 66, 50)
-    T = Tier(4, "luxury", dict(left=EM, right=EM, back=EM), (212, 170, 80), (238, 234, 226), (238, 234, 226))
+    T = Tier(4, "luxury")
     MAR, VEIN, EMR, DEEP, GOLD, BLK = "#EDE7DC", "#CFC6B8", "#1C5742", "#164736", "#D9AC50", "#2B2930"
 
     def veins(p, spots, z=.01):
@@ -684,21 +605,6 @@ def luxury(rng):
     p = T.piece("mglass", reflect=.3, ao=.3)
     p.slab(L, .29, .29, "#93B4BC", sides=False); streaks(p, .1, 8.0, 1.75, .305, "#DDECEC")
 
-    p = T.piece("desk", shadow=True); g = T.piece("deskg", "Metal")
-    L = rrect(-3.2, 3.2, -.85, .9, .3, 3)
-    p.at(R=UP).sweep(L, [(0, .3), (0, 1.2), (0, 2.4), (0, 3.2)], MAR, closed=True)
-    p.slab(rrect(-3.4, 3.4, -1.1, 1.1, .35, 3), 3.2, 3.445, BLK, bev=.07)
-    g.at(R=UP)
-    for y in (0, 2.8):
-        g.sweep(L, [(.12, y), (.12, y + .3), (.02, y + .4), (0, y + .4)], GOLD, closed=True)
-    p.at(0, 0, .85); g.at(0, 0, .85)
-    for x in (-2, 0, 2):
-        p.box(x - .85, x + .85, .95, 2.4, 0, .08, EMR, .06, "z")
-        g.sweep(rect(x - .85, x + .85, .95, 2.4), [(.08, 0), (.08, .1), (0, .1), (0, 0)], GOLD, closed=True)
-    p = T.piece("benchg", "Metal")                                     # gold plinth and corner strips on the emerald benches
-    p.box(-3.48, 3.48, -3.8, -3.55, .7, .78, GOLD, .03, "zy")
-    for x in (-3.42, 3.28):
-        p.box(x, x + .14, -3.2, -.45, .97, 1.02, GOLD, .02, "z")
     p = T.piece("view", ao=0)                                                # cypress garden at dusk
     p.flat(rect(-3.5, 3.5, 4.9, 6.1), -.95, "#3F6E52")
     for x, h in ((-2.5, 9.1), (-1.1, 8.0), (1.3, 8.4), (2.6, 9.3)):
@@ -725,8 +631,6 @@ def luxury(rng):
     for x in (-10, 10):
         T.put("part", x, 0, .5); T.put("partg", x, 0, .5)
     T.bays("mframe"); T.bays("mglass"); T.windows("archwin", GOLD)
-    T.put("desk", 15, 0, -17.2); T.put("deskg", 15, 0, -17.2)
-    T.stations()
     return T
 
 

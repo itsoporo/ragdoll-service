@@ -66,27 +66,18 @@ def export(name, pieces, done, place):
 
 # ------------------------------------------------------------------------------------------------ checks
 def check(T, K):
-    """Bench tops exactly where Config.luau has them; nothing of the shell where people walk, sit or work."""
+    """Nothing of the shell where people walk, sit or work."""
     solid = [(name, np.concatenate([f[0] for f in p.F]) @ R.T + o) for name, p, R, o in placed(T, K)]
-    want = {(round(c + x, 3), round(z, 3)) for c in BAYS for x, z in ((3.7, -3.2), (-3.7, -3.2), (0, -6.9))}
-    tops = set()
     for name, V in solid:
-        lo, hi = V.min(0), V.max(0)
-        if name == "benchtop":
-            assert abs(hi[1] - 3.8) < 1e-6 and abs((hi[0] - lo[0]) * (hi[2] - lo[2]) - 7.6 * 2.4) < 1e-6, "bench top changed"
-            tops.add((round((lo[0] + hi[0]) / 2, 3), round((lo[2] + hi[2]) / 2, 3)))
-        if name == "riser":
-            assert abs(hi[1] - 4.5) < 1e-6, "riser changed"
         if name in ("floor", "bayline", "mat", "medal"):
-            assert hi[1] < .04, name + " would trip a customer"
-    assert tops == want, "benches moved: %s" % (tops ^ want)
+            assert V[:, 1].max() < .04, name + " would trip a customer"
 
-    def clear(what, lo, hi, skip=()):
+    def clear(what, lo, hi):
         for name, V in solid:
             hit = ((V > lo) & (V < hi)).all(1)
-            assert name in skip or not hit.any(), "%s: %s stands in %s at %s" % (T.id, name, what, V[hit][0].round(2))
+            assert not hit.any(), "%s: %s stands in %s at %s" % (T.id, name, what, V[hit][0].round(2))
     for c in BAYS:
-        clear("the station", (c - 2.4, .1, -5.5), (c + 2.4, 9, 2.6), ("pull", "drawer", "baddrawer"))
+        clear("the station", (c - 2.4, .1, -5.5), (c + 2.4, 9, 2.6))
         aisle = c + (-6.5 if c > 0 else 6.5)                            # Config.walkPath
         path = [(0, -17), (aisle, -11), (aisle, 3.5), (c, 3.5)]
         for a, b in zip(path, path[1:]):

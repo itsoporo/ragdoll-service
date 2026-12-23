@@ -47,19 +47,22 @@ props (positions and sizes: `design/maps/placeholders.json`, floor-centred).
 
 | Tier | Meshes | Parts | Triangles stored / drawn | Largest editable while building | Frozen mesh memory |
 |---|---|---|---|---|---|
-| 1 | 23 | 118 | 3,831 / 19,968 | 237 KB | 254 KB |
-| 2 | 23 | 142 | 3,429 / 20,236 | 149 KB | 184 KB |
-| 3 | 21 | 121 | 3,541 / 12,953 | 153 KB | 184 KB |
-| 4 | 33 | 222 | 6,204 / 24,985 | 254 KB | 363 KB |
+| 1 | 15 | 61 | 3,343 / 16,764 | 237 KB | 222 KB |
+| 2 | 15 | 78 | 2,587 / 16,368 | 149 KB | 141 KB |
+| 3 | 13 | 57 | 2,625 / 9,011 | 153 KB | 135 KB |
+| 4 | 23 | 148 | 5,202 / 20,317 | 254 KB | 310 KB |
 
 Memory is an estimate (formula in build_shop.py); Roblox publishes no figures.
+
+Shell + props + every decor of the tier, drawn (printed by the selftest): 167 mesh parts and 52,665 triangles, 199 and 60,558,
+215 and 65,465, 332 and 100,468.
 
 ## Decor (Config.DECOR)
 | id | Name | Tier | Price | Tip | Where |
 |---|---|---|---|---|---|
 | plant | Monstera Plants | 1 | 45 | +1 | partition ends + front corners |
 | lavalamp | Lava Lamps | 1 | 70 | +1 | left bench, right end (each station) |
-| luckycat | Lucky Cats | 1 | 110 | +1 | left bench, middle (each station) |
+| luckycat | Lucky Cats | 1 | 110 | +1 | left bench, right of the tools (each station) |
 | art | Framed Prints | 2 | 160 | +2 | side surfaces, z = -5 (each bay) |
 | neon | Neon Scissors | 2 | 240 | +2 | above each mirror |
 | claw | Claw Machine | 2 | 280 | +2 | front wall x = -19 |

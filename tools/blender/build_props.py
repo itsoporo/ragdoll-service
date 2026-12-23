@@ -307,70 +307,6 @@ def shine(g, s, x=0, y=0, z=-.075):
         g.box(w * s, l * s, .02, x - dx * s, y + dy * s, z, SHINE, "mirror", 0, (0, 0, .65))
 
 
-def mirror_piece(g, v, S):
-    """Wall mirror over the chair; glass front at z = -0.05, wall at +0.25."""
-    c = S["frame"]
-    if v in ("dump", "clean"):
-        w, h = 5.4, 6
-        g.box(w + .3, h + .3, .2, 0, 0, .14, rgb(105, 85, 65) if v == "dump" else WHITE, b=.03)
-        if v == "clean":
-            g.box(w, h, .1, col=MIRROR, mat="mirror", b=0)
-            g.frame(w - .1, h - .1, .38, .34, 0, 0, .06, c, b=.12)
-            g.frame(w - .3, h - .3, .1, .1, 0, 0, -.08, RED, b=.03)
-            shine(g, 1)
-            return
-        # cracked glass with a missing corner; the outline is cut, the backing board shows
-        g.ext([(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2 + 1.3, h / 2), (-w / 2 + .9, h / 2 - .7), (-w / 2 + .3, h / 2 - .8), (-w / 2, h / 2 - 1.4)],
-              .08, 0, 0, 0, rgb(160, 172, 160), "mirror", .01)
-        rng = np.random.default_rng(3)
-        for k in range(7):
-            crack(g, -1.0, 1.0, -.05, k * 2 * PI / 7 + rng.uniform(-.2, .2), 3, rng.uniform(.3, .5), rng, rgb(66, 66, 60))
-        g.ball(.24, .24, .04, -1.0, 1.0, -.05, rgb(66, 66, 60), n=1)
-        plank = [rgb(142, 126, 96), rgb(126, 112, 84), rgb(150, 134, 102)]
-        g.box(w + .9, .42, .3, .05, h / 2 + .12, .08, plank[0], b=.06, r=(0, 0, .015))
-        g.box(w + .7, .42, .3, -.05, -h / 2 - .12, .08, plank[1], b=.06, r=(0, 0, -.02))
-        g.box(.42, h + .3, .27, w / 2 + .1, 0, .08, plank[2], b=.06, r=(0, 0, .012))
-        g.box(.42, h + .1, .27, -w / 2 - .1, 0, .08, plank[1], b=.06)
-        for a in (.7, -.7):
-            tape(g, 2.0, -2.2, -.06, 2.4, .36, (0, 0, a))
-        for x, y in ((2.8, 3.1), (-2.8, 3.1), (2.8, -3.1), (-2.8, -3.1)):
-            g.cyl(.08, .04, x, y, -.08, STEEL, "metal", 6, (PI / 2, 0, 0), .01)
-        return
-    if v == "stylish":
-        w, y0, y1 = 4.6, -3.25, 1.25
-        shape = lambda k: [(-w / 2 - k, y0 - k), (w / 2 + k, y0 - k)] + arc(0, y1, w / 2 + k, 0, PI, 14)
-        g.ext(shape(.1), .2, 0, 0, .14, darker(c, .2), "metal", .02)
-        g.ext(shape(0), .1, 0, 0, 0, MIRROR, "mirror", .01)
-        g.tube([(x, y, .02) for x, y in shape(.1)] + [(-w / 2 - .1, y0 - .1, .02)], .19, c, "metal", 6)
-        g.box(w + 1.4, .2, .85, 0, y0 - .45, -.18, WALNUT, b=.06)
-        for s in (-1, 1):
-            g.box(.16, .34, .5, s * 2.2, y0 - .68, -.02, c, "metal", .04)
-        bottle(g, 2.35, y0 - .35, -.25, "pump", SAGE, .75, c, True)
-        bottle(g, 1.9, y0 - .35, -.2, "jar", CREAM, .7, c, True)
-        bottle(g, -2.3, y0 - .35, -.22, "bottle", rgb(190, 115, 45), .75, INK)
-        shine(g, .85, 0, -.4)
-        return
-    w, y0, y1 = 5.0, -1.45, 2.05
-    shape = lambda k: arc(0, y1, w / 2 + k, 0, PI, 12) + arc(0, y0, w / 2 + k, PI, 2 * PI, 12)
-    g.ext(shape(.12), .2, 0, 0, .14, darker(c, .2), "metal", .02)
-    g.ext(shape(0), .1, 0, 0, 0, MIRROR, "mirror", .01)
-    g.tube([(x, y, .02) for x, y in shape(.12)], .2, c, "metal", 6, closed=True)
-    g.tube([(x, y, -.07) for x, y in shape(-.12)], .05, lighter(c, .3), "metal", 5, closed=True)
-    g.ext([(0, -.2)] + arc(0, 0, 1.25, .12 * PI, .88 * PI, 8), .2, 0, 4.72, .1, c, "metal", .05)
-    for k in range(-3, 4):
-        a = k * .37
-        g.tube([(math.sin(a) * .3, 4.9, -.03), (math.sin(a) * 1.15, 4.72 + math.cos(a) * 1.15, -.03)], .07, lighter(c, .2), "metal", 5)
-        g.ball(.28, .28, .28, math.sin(a) * 1.28, 4.72 + math.cos(a) * 1.28, 0, c, "metal", 1)
-    g.ball(.55, .55, .5, 0, 6.35, 0, EMERALD, n=3)
-    g.ring(.3, .07, 0, 6.35, 0, c, "metal", 12, 5)
-    for s in (-1, 1):                                        # acanthus scrolls at the shoulders and foot
-        g.tube([(s * 1.2, 4.7, 0), (s * 1.9, 4.75, 0), (s * 2.35, 4.35, 0), (s * 2.1, 4.0, 0), (s * 1.85, 4.2, 0)], .12, c, "metal", 5, sub=2, r2=.07)
-        g.tube([(s * .3, -4.2, 0), (s * .9, -4.35, 0), (s * 1.35, -4.05, 0), (s * 1.1, -3.8, 0)], .11, c, "metal", 5, sub=2, r2=.06)
-    g.ball(.5, .55, .4, 0, -4.4, .02, c, "metal", 2)
-    shine(g, .85, 0, .6)
-
-
-# ------------------------------------------------------------------------------------ tool benches, per bay and view
 def bench_piece(g, v, S, view):
     """Pivot: centre of the top surface (y = 0), floor at -3.8, stylist at +Z. Tools stand on it, so the top stays flat."""
     body, top, H = S[view], S["top"], 3.8
@@ -482,8 +418,6 @@ def register(g, v, S):
 
 for v in TIERS:
     S = STYLE[v]
-    piece("Mirror_" + v, [v], "Chair", [mirror(x, 7, .25) for x in CHAIRS], "Mirror MirrorFrame MirrorShine MirrorShelf Crack MissingShard Tape Crest Bead CrestOrb Finial",
-          wall=.24)(lambda g, v=v, S=S: mirror_piece(g, v, S))
     piece("WorkLight_" + v, [v], "Chair", [[x, 11, -1.6] for x in CHAIRS], "LampCord Socket Bulb LampShade LampRim LampRing Chain Crystal",
           ao=.35)(lambda g, v=v, S=S: work_light(g, v, S))
     for view in ("left", "right", "back"):
@@ -1305,7 +1239,7 @@ def lavalamp(g, i, lux):
 
 for i in range(3):
     for name, t in (("cheap", DUMP + ["clean"]), ("luxury", ["stylish"] + LUX)):
-        piece("DecorLavaLamp%d_%s" % (i + 1, name), t, "Decor", [on(bench(i, "left"), 3, 0, -.6)], "LampFoot LavaGlass LavaBlob LampCap", floor=True, decor="lavalamp",
+        piece("DecorLavaLamp%d_%s" % (i + 1, name), t, "Decor", [on(bench(i, "left"), 3.42, 0, -.7)], "LampFoot LavaGlass LavaBlob LampCap", floor=True, decor="lavalamp",
               ao=.3)(lambda g, i=i, lux=name == "luxury": lavalamp(g, i, lux))
 
 
@@ -1348,7 +1282,7 @@ def luckycat(g, v):
 
 
 for v, t in (("dump", DUMP), ("clean", MIDS), ("luxury", LUX)):
-    piece("DecorLuckyCat_" + v, t, "Decor", [on(bench(i, "left"), 1.4, 0, -.45, math.degrees(.35)) for i in range(3)],
+    piece("DecorLuckyCat_" + v, t, "Decor", [on(bench(i, "left"), 2.45, 0, -.62, math.degrees(.35)) for i in range(3)],
           "CatBody CatHead CatEar CatEye CatBlush CatNose CatCollar CatBell CatCoin CatArm CatPaw", floor=True, decor="luckycat")(lambda g, v=v: luckycat(g, v))
 
 PRINTS = [[rgb(250, 240, 222), rgb(230, 110, 90), rgb(60, 120, 150)], [rgb(28, 40, 60), rgb(255, 200, 80), rgb(240, 120, 150)],
@@ -1666,7 +1600,7 @@ HEADER = """-- GENERATED by tools/blender/build_props.py. Do not edit. Catalogue
 -- }
 -- Piece space = the CFrame of the Parts it replaces: Y up, wall pieces face -Z with the wall behind them, floor pieces stand
 -- on y = 0. Bench top is y = 0 and riser top y = .7 in Bench space, where the tools stand.
--- Not here: the customer's chair (body model), tools, and the wall art, curtains, rugs and wall trim of the room shells.
+-- Not here: the customer's chair (body model), tools, and what the room shells (build_shop.py) model: wall mirrors, windows, wall trim; nor the wall art, curtains and rugs.
 -- Materials (also the MeshData tag): matte, metal, glow (Neon), glass (see-through), mirror (reflective). Colours are baked
 -- per vertex with soft contact shadows, so leave the part white.
 """

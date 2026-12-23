@@ -1,8 +1,10 @@
--- Scenery: swaps the salon's part-built shell for the modelled one (client only; design/ARCHITECTURE.md).
--- The server keeps building the room from parts: they are the collision, the fallback, and everything this file does not
--- replace. World sets workspace.Salon's "Tier" attribute; for each tier the pieces in Shared.meshes.Shop<N> (and the shared
--- ones in ShopKit) are built one at a time into frozen content, which costs no editable budget, then cloned for repeats.
--- Only a complete room is shown: if any piece fails, everything built is destroyed and the part room stays.
+-- Scenery: swaps the salon's part-built room and furniture for the modelled ones (client only; design/ARCHITECTURE.md).
+-- The server keeps building everything from parts: they are the collision, the lights, the fallback, and whatever this file
+-- does not replace. World sets workspace.Salon's "Tier" attribute; the shell of that tier (Shared.meshes.Shop<N>, ShopKit) is
+-- laid over the room first, then the props (Shared.meshes.PropData, whose header is their contract). Every mesh is built on
+-- its own into frozen content, which costs no editable budget, then cloned for repeats.
+-- The shell is all or nothing: if a piece fails, the part room stays. Props are swapped in one by one, a decor always
+-- whole; the first one that fails ends the work, and it and the rest stay part-built.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -21,35 +23,136 @@ local function set(names: string): { [string]: boolean }
 	return s
 end
 
--- Server parts the meshes stand in for: names of direct children per model (World, ShopTiers).
+-- Server parts the shell stands in for: names of direct children per model (World, ShopTiers). Props name theirs in PropData.
 local REPLACED = {
 	Partitions = set("Partition PartitionCap PartitionEnd TankFrame CabinetBand Column ColumnBase ColumnCap Finial"),
 	Chair = set("MirrorFrame Mirror MirrorShine MirrorShelf Crest Bead CrestOrb Finial Crack MissingShard Tape"),
-	Station = set("BenchTop Bench Kick Drawer DrawerBox Knob Riser MirrorFrame Mirror MirrorShine"),
 }
 local REPLACED_DRESSING = {
 	set(""),
-	set("Pinstripe PartitionBand PartitionRail Desk DeskTop"), -- DeskBand stays: it carries the lettering
-	set("Slat Chip Counter Flute CounterTop"),
-	set("PanelMould VelvetPanel Pilaster PilasterCap PilasterBase Desk DeskBand DeskTop"), -- Flute here = champagne glasses
+	set("Pinstripe PartitionBand PartitionRail"),
+	set("Slat Chip"),
+	set("PanelMould VelvetPanel Pilaster PilasterCap PilasterBase"),
 }
+-- How each kind of triangle group in PropData looks. The colours are in the vertices, so the part stays white.
+local LOOK = {
+	matte = { material = "SmoothPlastic" },
+	metal = { material = "Metal" },
+	glow = { material = "Neon" },
+	glass = { material = "SmoothPlastic", transparency = 0.5 }, -- Material.Glass renders blown-out white indoors
+	mirror = { material = "SmoothPlastic", reflectance = 0.25 },
+}
+local NEAR = 0.35 -- studs outside a prop's box where the parts it replaces may have their middle
 
 local salon: Instance
 local shown = 0 -- tier whose meshes are on screen, 0 = the part room
 local folder: Folder? = nil
 local run = 0 -- bumped by every tier change; a build that finds a newer number gives up
+local props: { [string]: { any } } = {} -- prop name or decor id -> the PropData pieces of it that are on screen
+local furnishing = 0 -- the run whose props are being built, 0 = none
 
-local function hide(part: Instance)
-	local model = part.Parent
-	if shown == 0 or not model or model.Parent ~= salon or not part:IsA("BasePart") then
+local function placeOf(at): CFrame
+	return CFrame.new(at[1], at[2], at[3]) * CFrame.fromEulerAnglesYXZ(math.rad(at[5] or 0), math.rad(at[4] or 0), math.rad(at[6] or 0))
+end
+
+local function inside(piece, pos: Vector3): boolean
+	local size, center = piece.size, piece.center
+	for _, at in piece.at do
+		local p, s = placeOf(at):PointToObjectSpace(pos), at[7] or 1
+		if math.abs(p.X - center[1] * s) <= size[1] * s / 2 + NEAR and math.abs(p.Y - center[2] * s) <= size[2] * s / 2 + NEAR
+			and math.abs(p.Z - center[3] * s) <= size[3] * s / 2 + NEAR then
+			return true
+		end
+	end
+	return false
+end
+
+-- Chair2 -> Chair
+local function kindOf(model: Instance): string
+	return (string.gsub(model.Name, "%d+$", ""))
+end
+
+local function replaced(part: BasePart, top: Instance): (boolean, boolean) -- and whether its lettering stays
+	local model, kind = part.Parent :: Instance, kindOf(top)
+	if model == top then
+		local names = if kind == "Dressing" then REPLACED_DRESSING[shown] else REPLACED[kind]
+		if kind == "Room" or (names and names[part.Name]) then
+			return true, false
+		end
+	end
+	for _, pieces in props do
+		for _, p in pieces do
+			if p.into == kind and table.find(p.hides, part.Name) and (if p.decor then model.Name == p.decor else inside(p, part.Position)) then
+				return true, p.keepText ~= nil and table.find(p.keepText, part.Name) ~= nil
+			end
+		end
+	end
+	return false, false
+end
+
+local function hide(inst: Instance)
+	if shown == 0 then
 		return
 	end
-	local kind = string.gsub(model.Name, "%d+$", "")
-	local names = if kind == "Dressing" then REPLACED_DRESSING[shown] else REPLACED[kind]
-	if kind == "Room" or (names and names[part.Name]) then
-		part.LocalTransparencyModifier = 1
-		part.CastShadow = false
+	local part = if inst:IsA("SurfaceGui") then inst.Parent else inst -- lettering replicates after its part
+	if not part or not part:IsA("BasePart") then
+		return
 	end
+	local top = part.Parent
+	if top and top.Parent ~= salon then -- Decor.<id>
+		top = top.Parent
+	end
+	if not top or top.Parent ~= salon then
+		return
+	end
+	local gone, keepText = replaced(part, top)
+	if not gone then
+		return
+	end
+	part.LocalTransparencyModifier = 1
+	part.CastShadow = false
+	for _, gui in part:GetChildren() do
+		if gui:IsA("SurfaceGui") then
+			gui.Enabled = keepText
+		end
+	end
+end
+
+local function hideAll(kind: string?)
+	for _, model in salon:GetChildren() do
+		if not kind or kindOf(model) == kind then
+			for _, inst in model:GetDescendants() do
+				hide(inst)
+			end
+		end
+	end
+end
+
+-- These triangles as one frozen MeshPart in `into`, or nil: one that could not be frozen would hold editable budget the customers need.
+local function mesh(decoded, name: string, tris, look, into: Folder): BasePart?
+	local built = MeshBuilder.build(decoded, { name = name, tris = tris, rigid = true, static = true })
+	if not built or built.mesh then
+		if built then
+			built.part:Destroy()
+			built.mesh:Destroy()
+		end
+		warn("[Scenery] no mesh for " .. name .. ", keeping the parts")
+		return nil
+	end
+	local part = built.part
+	part.Material = Enum.Material[look.material]
+	part.Color = if look.color then Color3.fromHex(look.color) else Color3.new(1, 1, 1)
+	part.Reflectance = look.reflectance or 0
+	part.Transparency = look.transparency or 0
+	part.CastShadow = look.shadow == true
+	part.CanQuery, part.CanTouch = false, false
+	part.Parent = into -- parented now, so an abandoned build is freed with its folder
+	return part
+end
+
+-- A copy as the cache key, so the arrays can be collected.
+local function decode(data)
+	return MeshData.decode(table.clone(data), Quality.yieldSlice)
 end
 
 -- Every piece `place` uses as one MeshPart template, or nil when one could not be made.
@@ -59,7 +162,7 @@ local function templates(into: Folder, mine: number, shop): { [string]: BasePart
 		used[p[1]] = true
 	end
 	for _, data in { shop, require(Shared.meshes:WaitForChild("ShopKit")) } do
-		local decoded = MeshData.decode(table.clone(data)) -- a copy as the cache key, so the arrays can be collected
+		local decoded = decode(data)
 		local tris = {}
 		for _, t in decoded.tris do
 			local name = decoded.tags[t[1]]
@@ -73,32 +176,115 @@ local function templates(into: Folder, mine: number, shop): { [string]: BasePart
 			if run ~= mine then
 				return nil
 			end
-			local built = MeshBuilder.build(decoded, { name = name, tris = list, rigid = true, static = true })
-			if not built or built.mesh then -- could not be frozen: it would hold editable budget the customers need
-				if built then
-					built.part:Destroy()
-					built.mesh:Destroy()
-				end
-				warn("[Scenery] no mesh for " .. name .. ", keeping the part-built room")
+			local part = mesh(decoded, name, list, data.pieces[name], into)
+			if not part then
 				return nil
 			end
-			local look, part = data.pieces[name], built.part
-			part.Material = Enum.Material[look.material]
-			part.Color = if look.color then Color3.fromHex(look.color) else Color3.new(1, 1, 1)
-			part.Reflectance = look.reflectance or 0
-			part.CastShadow = look.shadow == true
-			part.CanQuery, part.CanTouch = false, false
-			part.Parent = into -- parented now, so an abandoned build is freed with its folder
 			parts[name] = part
 		end
 	end
 	return parts
 end
 
+-- Every piece of one prop or decor at its places, in a folder of its own. nil = a mesh failed, or the tier changed meanwhile.
+local function buildProp(pieces: { any }, mine: number, decodeSet: (string) -> any): Folder?
+	local into = Instance.new("Folder")
+	into.Name = pieces[1].decor or pieces[1].name
+	for _, p in pieces do
+		local decoded = decodeSet(p.set)
+		for _, g in p.groups do
+			Quality.yieldSlice()
+			local look = table.clone(LOOK[g[1]])
+			look.shadow = g[1] == "matte" and math.max(p.size[1], p.size[2], p.size[3]) >= 1.5 -- Kit's rule for parts
+			local part = run == mine and mesh(decoded, p.name, table.move(decoded.tris, g[2], g[3], 1, {}), look, into)
+			if not part then
+				into:Destroy()
+				return nil
+			end
+			local size, pivot = part.Size, part.PivotOffset.Position -- the mesh is centred on its box
+			for _, at in p.at do
+				local copy, s = part:Clone(), at[7] or 1
+				copy.Size = size * s
+				copy.CFrame = placeOf(at) * CFrame.new(pivot * -s)
+				copy.Parent = into
+			end
+			part:Destroy()
+		end
+	end
+	return into
+end
+
+-- Swaps in the props of the tier on screen and of the decor that stands in the salon; called again when decor is added.
+local function furnish()
+	local mine, tier, room = run, shown, folder
+	if furnishing == mine or not room then
+		return
+	end
+	furnishing = mine
+	local list = {}
+	for name, p in require(Shared.meshes:WaitForChild("PropData")).pieces do
+		if table.find(p.tiers, tier) then
+			local piece = table.clone(p)
+			piece.name = name
+			table.insert(list, piece)
+		end
+	end
+	table.sort(list, function(a, b) -- furniture first; then as they lie in the data
+		if (a.decor == nil) ~= (b.decor == nil) then
+			return a.decor == nil
+		end
+		return a.groups[1][2] < b.groups[1][2]
+	end)
+	local setName, setData
+	local function decodeSet(name: string)
+		if name ~= setName then
+			setData = nil -- only one set is held at a time
+			setName, setData = name, decode(require(Shared.meshes:WaitForChild(name)))
+		end
+		return setData
+	end
+	local decor = salon:WaitForChild("Decor")
+	while true do
+		local key, pieces = nil, {}
+		for _, p in list do
+			local k = p.decor or p.name
+			if not props[k] and (key == nil or key == k) and (not p.decor or decor:FindFirstChild(k)) then
+				key = k
+				table.insert(pieces, p)
+			end
+		end
+		if not key then
+			break
+		end
+		local ok, built = pcall(buildProp, pieces, mine, decodeSet)
+		if not ok then
+			warn("[Scenery]", built)
+			built = nil
+		end
+		if run ~= mine then
+			if built then
+				built:Destroy()
+			end
+			return
+		end
+		if not built then
+			break
+		end
+		if pieces[1].decor and not decor:FindFirstChild(key) then -- taken away while it was being built
+			built:Destroy()
+		else
+			props[key] = pieces
+			built.Parent = room
+			hideAll(pieces[1].into)
+		end
+	end
+	furnishing = 0
+end
+
 local function show(tier: number)
 	run += 1
 	local mine = run
-	shown = 0
+	shown, props = 0, {}
 	if folder then
 		folder:Destroy() -- the last references to the old tier's meshes
 		folder = nil
@@ -129,17 +315,23 @@ local function show(tier: number)
 	store:Destroy()
 	folder, shown = room, tier
 	room.Parent = Workspace
-	for _, model in salon:GetChildren() do
-		for _, part in model:GetChildren() do
-			hide(part)
-		end
-	end
+	hideAll()
+	furnish()
 end
 
 function Scenery.init()
 	task.spawn(function()
 		salon = Workspace:WaitForChild("Salon")
 		salon.DescendantAdded:Connect(hide)
+		local decor = salon:WaitForChild("Decor")
+		decor.ChildAdded:Connect(furnish)
+		decor.ChildRemoved:Connect(function(model)
+			local old = props[model.Name] and folder and folder:FindFirstChild(model.Name)
+			if old then
+				props[model.Name] = nil
+				old:Destroy()
+			end
+		end)
 		local function update()
 			show(salon:GetAttribute("Tier") or 0)
 		end

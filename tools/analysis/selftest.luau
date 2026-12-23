@@ -227,6 +227,9 @@ function CF.Angles(rx, ry, rz)
 	return cf(V3.zero, mulM(mulM(mx, my), mz))
 end
 CF.fromEulerAnglesXYZ = CF.Angles
+function CF.fromEulerAnglesYXZ(rx, ry, rz)
+	return CF.Angles(0, ry, 0) * CF.Angles(rx, 0, 0) * CF.Angles(0, 0, rz)
+end
 function CF.lookAt(eye, target, up)
 	local back = (eye - target).Unit
 	local right = (up or V3.yAxis):Cross(back)
@@ -1140,126 +1143,322 @@ if Config and MC and Orders then
 	end
 end
 
--- client/Scenery on a fake instance tree: whole rooms only, the part room otherwise, nothing left behind.
-if SCENERY_SOURCE then
-	check("client/Scenery: swaps the room, frees the old tier, falls back when a mesh fails", function()
-		local live, failAt, onBuild = {}, nil, nil -- live = every mesh part in existence
-		local function node(name, parent)
-			local n = { Name = name, Parent = parent, kids = {} }
-			function n.GetChildren()
-				return n.kids
+-- client/Scenery over the real salon of server/World, on fake instances: every part a mesh stands in for is found and hidden,
+-- whole rooms and whole decors only, the parts otherwise, nothing left behind.
+if SCENERY_SOURCE and Config then
+	local live = {} -- every mesh part in existence
+	local INST = {}
+	local function isA(inst, class)
+		local c = rawget(inst, "ClassName")
+		return c == class or (class == "BasePart" and (c == "Part" or c == "MeshPart"))
+	end
+	local function signal()
+		local fns = {}
+		return { Connect = function(_, f)
+			table.insert(fns, f)
+		end, fire = function(...)
+			for _, f in fns do
+				f(...)
 			end
-			function n.IsA(_, class)
-				return n.isPart == (class == "BasePart")
+		end }
+	end
+	local function newInstance(class, parent)
+		local inst = setmetatable({ ClassName = class, kids = {}, attrs = {}, p = { Name = class, LocalTransparencyModifier = 0, CFrame = CF.identity, Enabled = true },
+			ChildAdded = signal(), ChildRemoved = signal(), DescendantAdded = signal(), attrChanged = signal(), Changed = signal() }, INST)
+		if parent then
+			inst.Parent = parent
+		end
+		return inst
+	end
+	local methods = {
+		IsA = isA,
+		GetChildren = function(inst) return table.clone(inst.kids) end,
+		GetDescendants = function(inst)
+			local out = {}
+			local function walk(at)
+				for _, k in at.kids do
+					table.insert(out, k)
+					walk(k)
+				end
 			end
-			function n.WaitForChild(_, k)
-				return n[k]
+			walk(inst)
+			return out
+		end,
+		FindFirstChild = function(inst, name)
+			for _, k in inst.kids do
+				if k.Name == name then
+					return k
+				end
 			end
-			function n.Destroy()
-				live[n] = nil
-				for part in live do
-					if part.Parent == n then
-						live[part] = nil
+			return nil
+		end,
+		FindFirstChildOfClass = function(inst, class)
+			for _, k in inst.kids do
+				if k.ClassName == class then
+					return k
+				end
+			end
+			return nil
+		end,
+		ClearAllChildren = function(inst)
+			for _, k in table.clone(inst.kids) do
+				k:Destroy()
+			end
+		end,
+		Destroy = function(inst)
+			inst.Parent = nil
+			live[inst] = nil
+			inst:ClearAllChildren()
+		end,
+		Clone = function(inst)
+			local copy = newInstance(inst.ClassName)
+			copy.p = table.clone(inst.p)
+			copy.p.Parent = nil
+			live[copy] = live[inst]
+			return copy
+		end,
+		SetAttribute = function(inst, name, value)
+			if inst.attrs[name] ~= value then
+				inst.attrs[name] = value
+				inst.attrChanged.fire()
+			end
+		end,
+		GetAttribute = function(inst, name) return inst.attrs[name] end,
+		GetAttributeChangedSignal = function(inst) return inst.attrChanged end,
+		GetPivot = function() return CF.identity end, -- only the bounce of new decor asks; it ends where it began
+		PivotTo = function(inst, at)
+			if inst.p.PivotOffset then
+				inst.CFrame = at * inst.p.PivotOffset:Inverse()
+			end
+		end,
+	}
+	methods.WaitForChild = function(inst, name)
+		return methods.FindFirstChild(inst, name) or error("WaitForChild " .. name .. " would hang")
+	end
+	INST.__index = function(inst, k)
+		if k == "Position" then
+			return inst.p.CFrame.Position
+		end
+		return methods[k] or rawget(inst, "p")[k]
+	end
+	INST.__newindex = function(inst, k, value)
+		local old = inst.p.Parent
+		inst.p[k] = value
+		if k ~= "Parent" or old == value then
+			return
+		end
+		if old then
+			table.remove(old.kids, table.find(old.kids, inst))
+			old.ChildRemoved.fire(inst)
+		end
+		if value then
+			table.insert(value.kids, inst)
+			value.ChildAdded.fire(inst)
+			local up = value
+			while up do
+				up.DescendantAdded.fire(inst)
+				for _, d in inst:GetDescendants() do
+					up.DescendantAdded.fire(d)
+				end
+				up = up.p.Parent
+			end
+		end
+	end
+
+	local ENUM = setmetatable({}, { __index = function(_, kind)
+		return setmetatable({}, { __index = function(_, item) return kind .. "." .. item end })
+	end })
+	local anything = { new = function(...) return { ... } end, fromScale = function() end }
+	local workspaceFake, lighting = newInstance("Workspace"), newInstance("Lighting")
+	local remotes = { get = function() return { Shop = { FireAllClients = function() end } } end }
+	local tween = { Create = function() return { Play = function() end, Completed = signal() } end }
+	local function env(script, extra)
+		return setmetatable({
+			game = { GetService = function(_, name)
+				return if name == "Workspace" then workspaceFake elseif name == "Lighting" then lighting elseif name == "TweenService" then tween
+					else { Shared = extra.Shared, WaitForChild = function() return extra.Shared end }
+			end },
+			script = script, workspace = workspaceFake,
+			require = function(m) return if getmetatable(m) == Node then requireShim(m) else m end,
+			task = { spawn = function(f) f() end, wait = function() end, delay = function() end },
+			warn = function() end,
+			Instance = { new = newInstance }, CFrame = CF, Color3 = C3, Vector3 = V3, Vector2 = V2, Random = RandomShim, Enum = ENUM, typeof = typeofShim,
+			ColorSequence = anything, NumberSequence = anything, NumberSequenceKeypoint = anything, NumberRange = anything, UDim2 = anything, TweenInfo = anything,
+		}, { __index = _G })
+	end
+	local siblings = {}
+	for _, m in { { "Kit", KIT_SOURCE }, { "ShopTiers", SHOPTIERS_SOURCE }, { "Decor", DECOR_SOURCE }, { "World", WORLD_SOURCE } } do
+		local fn = assert(loadstring(string.gsub(m[2], "task%.spawn%(flickerLoop%)", "", 1), "=server/" .. m[1]))
+		setfenv(fn, env({ Parent = siblings }, { Shared = { Config = Config, Net = remotes } }))
+		siblings[m[1]] = fn()
+	end
+	local World = siblings.World
+
+	local PROPS = requireShim(find("shared/meshes/PropData")).pieces
+	local count, failAt, onBuild = 0, nil, nil
+	local builder = { build = function(decoded, opts)
+		count += 1
+		assert(opts.static and opts.rigid and #opts.tris > 0)
+		if onBuild then
+			onBuild()
+		end
+		local lo, hi = V3.one * math.huge, -(V3.one * math.huge)
+		for _, tri in opts.tris do
+			for _, v in tri do
+				lo, hi = lo:Min(decoded.positions[v]), hi:Max(decoded.positions[v])
+			end
+		end
+		local part = newInstance("MeshPart")
+		live[part] = #opts.tris
+		part.Name, part.Size, part.PivotOffset = opts.name, hi - lo, CF.new(-((lo + hi) * 0.5))
+		return { part = part, mesh = if count == failAt then newInstance("EditableMesh") else nil }
+	end }
+	local meshes = { WaitForChild = function(_, name)
+		return SOURCES["shared/meshes/" .. name] and find("shared/meshes/" .. name)
+	end }
+	local shared = { MeshData = MeshData, meshes = meshes, WaitForChild = function(s, k) return s[k] end }
+	local fn = assert(loadstring(SCENERY_SOURCE, "=client/Scenery"))
+	setfenv(fn, env({ Parent = { MeshBuilder = builder, Quality = { yieldSlice = function() end }, WaitForChild = function(s, k) return s[k] end } }, { Shared = shared }))
+	local salon = World.build()
+
+	local function owned(tier) -- everything this tier sells
+		local d = {}
+		for _, item in Config.DECOR do
+			d[item.id] = if item.tier <= tier then true else nil
+		end
+		return d
+	end
+	local function total()
+		local n, tris = 0, 0
+		for _, t in live do
+			n, tris = n + 1, tris + t
+		end
+		return n, tris
+	end
+	local function expected(tier, decor, only: any?) -- mesh parts of a finished salon
+		local n = #requireShim(find("shared/meshes/Shop" .. tier)).place
+		for name, p in PROPS do
+			if table.find(p.tiers, tier) and (not p.decor or decor[p.decor]) and (not only or only(name)) then
+				n += #p.groups * #p.at
+			end
+		end
+		return n
+	end
+	local function parts(name)
+		local out = {}
+		for _, inst in salon:GetDescendants() do
+			if inst.Name == name and inst:IsA("BasePart") then
+				table.insert(out, inst)
+			end
+		end
+		return out
+	end
+	local function hidden(name): boolean -- all of them
+		for _, part in parts(name) do
+			if part.LocalTransparencyModifier ~= 1 then
+				return false
+			end
+		end
+		return true
+	end
+
+	check("client/Scenery: every prop stands in for real parts, benches where the tools are", function()
+		fn().init()
+		for tier = 1, 4 do
+			local decor = owned(tier)
+			World.setShop(tier, decor, "throne")
+			local n, tris = total()
+			assert(n == expected(tier, decor), "tier " .. tier .. " shows " .. n .. " mesh parts, not " .. expected(tier, decor))
+			print(string.format("       tier %d with all its decor: %d mesh parts, %d triangles", tier, n, tris))
+			for name, p in PROPS do
+				if not table.find(p.tiers, tier) or (p.decor and not decor[p.decor]) then
+					continue
+				end
+				for i, at in p.at do
+					local cf, found = CF.new(at[1], at[2], at[3]) * CF.fromEulerAnglesYXZ(math.rad(at[5] or 0), math.rad(at[4] or 0), math.rad(at[6] or 0)), p.new
+					local s, view = at[7] or 1, string.match(name, "^Bench(%a+)_")
+					if view then
+						local bench = Config.benchCFrame(i, string.lower(view))
+						assert((bench.Position - cf.Position).Magnitude < 1e-3 and (bench.LookVector - cf.LookVector).Magnitude < 1e-3, name .. " is not under the tools")
+					end
+					for _, inst in salon:GetDescendants() do
+						if inst:IsA("BasePart") and table.find(p.hides, inst.Name) and inst.LocalTransparencyModifier == 1 then
+							local off = cf:PointToObjectSpace(inst.Position) - v3(p.center[1], p.center[2], p.center[3]) * s
+							found = found or (math.abs(off.X) <= p.size[1] * s / 2 + 0.35 and math.abs(off.Y) <= p.size[2] * s / 2 + 0.35 and math.abs(off.Z) <= p.size[3] * s / 2 + 0.35)
+						end
+					end
+					assert(found, name .. " placement " .. i .. " covers no part: moved in World, ShopTiers or Decor?")
+				end
+			end
+			assert(hidden("Wall") and hidden("Mirror") and hidden("BenchTop") and hidden("Desk") and hidden("Counter") and hidden("Bulb"), "tier " .. tier .. ": a replaced part still shows")
+			for _, name in { "Seat", "BackTrim", "Stand_clippers", "Puddle" } do
+				assert(#parts(name) == 0 or not hidden(name), "hid " .. name .. ", which no mesh replaces")
+			end
+			for _, inst in salon:GetDescendants() do
+				if inst.ClassName == "SurfaceGui" and inst.Parent.LocalTransparencyModifier == 1 then
+					local keep = false
+					for _, p in PROPS do
+						local mine = if p.decor then inst.Parent.Parent.Name == p.decor else inst.Parent.Parent.Parent == salon
+						keep = keep or (mine and table.find(p.tiers, tier) ~= nil and p.keepText ~= nil and table.find(p.keepText, inst.Parent.Name) ~= nil)
+					end
+					assert(inst.Enabled == keep, inst.Parent.Name .. ": lettering is " .. tostring(inst.Enabled))
+				end
+			end
+			if tier == 4 then
+				local seen = 0 -- the sign has a Plaque too
+				for _, plaque in parts("Plaque") do
+					if plaque.Parent.Name == "statue" then -- faces the room (-X), and the text is on its front
+						seen += 1
+						assert(plaque.CFrame.LookVector.X < -0.99 and plaque:FindFirstChildOfClass("SurfaceGui").Face == "NormalId.Front", "the statue's text faces the marble")
 					end
 				end
-				n.dead = true
+				assert(seen == 1, "the statue has its plaque")
 			end
-			if parent then
-				table.insert(parent.kids, n)
-			end
-			return n
 		end
-		local function part(name, parent)
-			local p = node(name, parent)
-			p.isPart, p.LocalTransparencyModifier, p.CastShadow = true, 0, true
-			return p
-		end
-		local function meshPart(name)
-			local p = part(name)
-			live[p] = true
-			p.PivotTo = function(_, at)
-				p.at = at
-			end
-			p.Clone = function()
-				return meshPart(name)
-			end
-			return p
-		end
-		local salon, added, changed = node("Salon"), nil, nil
-		salon.DescendantAdded = { Connect = function(_, f) added = f end }
-		salon.GetAttribute = function() return salon.tier end
-		salon.GetAttributeChangedSignal = function() return { Connect = function(_, f) changed = f end } end
-		local wall = part("Wall", node("Room", salon))
-		local station = node("Station2", salon)
-		local bench, register = part("Bench", station), part("Register", station)
-		local dressing = node("Dressing", salon)
-		local flute = part("Flute", dressing)
-
-		local meshes = { ShopKit = "shared/meshes/ShopKit", Shop1 = "shared/meshes/Shop1", Shop3 = "shared/meshes/Shop3", Shop4 = "shared/meshes/Shop4" }
-		function meshes.WaitForChild(_, name)
-			return meshes[name]
-		end
-		local count = 0
-		local builder = { build = function(_, opts)
-			count += 1
-			assert(opts.static and #opts.tris > 0)
-			if onBuild then
-				onBuild()
-			end
-			local p = meshPart(opts.name)
-			return { part = p, mesh = if count == failAt then node("Editable") else nil }
-		end }
-		local shared = { MeshData = MeshData, meshes = meshes, WaitForChild = function(s, k) return s[k] end }
-		local siblings = { MeshBuilder = builder, Quality = { yieldSlice = function() end }, WaitForChild = function(s, k) return s[k] end }
-		local fn = assert(loadstring(SCENERY_SOURCE, "=client/Scenery"))
-		setfenv(fn, setmetatable({
-			game = { GetService = function(_, s) return if s == "Workspace" then { Salon = salon, WaitForChild = function() return salon end } else { WaitForChild = function() return shared end } end },
-			script = { Parent = siblings },
-			require = function(m) return if type(m) == "string" then requireShim(find(m)) else m end,
-			task = { spawn = function(f) f() end },
-			warn = function() end,
-			Instance = { new = node }, CFrame = CF, Color3 = C3,
-			Enum = { Material = { SmoothPlastic = 1, Metal = 2, Neon = 3 } },
-		}, { __index = _G }))
-		local function total()
-			local n = 0
-			for _ in live do
-				n += 1
-			end
-			return n
-		end
-		local function go(tier)
-			salon.tier, count = tier, 0
-			for _, p in { wall, bench, register, flute } do
-				p.LocalTransparencyModifier = 0 -- World builds new parts for every tier
-			end
-			changed()
-		end
-		local places = function(tier) return #requireShim(find(meshes["Shop" .. tier])).place end
-
-		salon.tier = 3
-		fn().init()
-		assert(total() == places(3), "tier 3 shows " .. total() .. " parts, not " .. places(3))
-		assert(wall.LocalTransparencyModifier == 1 and bench.LocalTransparencyModifier == 1 and flute.LocalTransparencyModifier == 1, "a replaced part still shows")
-		assert(register.LocalTransparencyModifier == 0, "hid a prop")
-		local late = part("Bench", station)
-		added(late)
+	end)
+	check("client/Scenery: decor comes and goes, late parts, failures and overtaken builds", function()
+		World.setShop(3, {})
+		assert(total() == expected(3, {}), "bare tier 3")
+		World.setShop(3, { plant = true, luckycat = true })
+		assert(total() == expected(3, { plant = true, luckycat = true }) and hidden("Leaf") and hidden("CatHead"), "bought decor is swapped in")
+		World.setShop(3, { plant = true }, "barber")
+		assert(total() == expected(3, { plant = true }), "sold decor goes")
+		local late = newInstance("Part")
+		late.Name, late.CFrame = "BenchTop", Config.benchCFrame(2, "left")
+		late.Parent = salon:FindFirstChild("Station2")
 		assert(late.LocalTransparencyModifier == 1, "a part that arrived late still shows")
-		go(4)
-		assert(total() == places(4), "tier 4 left old meshes behind: " .. total())
-		assert(flute.LocalTransparencyModifier == 0, "hid the champagne")
-		failAt = 9
-		go(1)
-		assert(total() == 0 and wall.LocalTransparencyModifier == 0, "a failed mesh must leave the part room and no meshes")
-		failAt = nil
-		onBuild = function() -- renovated again while the third piece is being built
-			if count == 3 then
-				onBuild = nil
-				go(1)
-			end
+
+		count, failAt = 0, 9
+		World.setShop(1, {})
+		assert(total() == 0 and not hidden("Wall") and not hidden("BenchTop"), "a failed shell must leave the part room and no meshes")
+		local shell = 0 -- meshes of the shell of tier 2, the props come after them
+		count, failAt = 0, nil
+		onBuild = function()
+			shell += if salon.Parent and workspaceFake:FindFirstChild("SalonScenery") then 0 else 1
 		end
-		go(4)
-		assert(total() == places(1), "an overtaken build left meshes behind: " .. total())
+		World.setShop(2, {})
+		onBuild = nil
+		World.setShop(1, {})
+		count, failAt = 0, shell + 4 -- the second prop
+		World.setShop(2, {})
+		local n = total()
+		assert(hidden("Wall") and n > expected(2, {}, function() return false end) and n < expected(2, {}), "the shell and the first prop stay")
+		assert(not hidden("BenchTop") and not hidden("Desk"), "what has no mesh keeps its parts")
+		failAt = nil
+		World.setShop(2, { plant = true })
+		assert(total() == expected(2, { plant = true }) and hidden("BenchTop") and hidden("Desk"), "the next decor tries again")
+
+		for _, at in { 3, 40 } do -- renovated again while the shell / the props are being built
+			count = 0
+			onBuild = function()
+				if count == at then
+					onBuild = nil
+					World.setShop(1, {})
+				end
+			end
+			World.setShop(4, owned(4))
+			assert(total() == expected(1, {}), "an overtaken build left meshes behind: " .. total())
+		end
 	end)
 end
 
