@@ -325,8 +325,9 @@ def pack(mesh):
     return blob, header
 
 
-def write_luau(path_base, name, mesh, note, max_chars=180_000):
-    """Write <name>.luau (+ <name>_2.luau ... when the blob is too big) into src/shared/meshes."""
+def write_luau(path_base, name, mesh, note, max_chars=180_000, fields=""):
+    """Write <name>.luau (+ <name>_2.luau ... when the blob is too big) into src/shared/meshes.
+    fields = extra Luau lines for the table."""
     blob, hd = pack(mesh)
     b64 = base64.b64encode(blob).decode("ascii")
     chunks = [b64[i:i + max_chars] for i in range(0, len(b64), max_chars)]
@@ -358,9 +359,10 @@ def write_luau(path_base, name, mesh, note, max_chars=180_000):
         "\ttags = {%s},\n"
         "\tcolors = {%s},\n"
         "\tdata = {%s},\n"
+        "%s"
         "}\n"
     ) % (note, hd["n"], hd["t"], *hd["lo"], *hd["hi"], bones, tags, cols,
-         ", ".join([lua_str(chunks[0])] + extra))
+         ", ".join([lua_str(chunks[0])] + extra), fields)
     with open(os.path.join(path_base, name + ".luau"), "w", newline="\n") as fh:
         fh.write(body)
     return len(blob), [len(c) for c in chunks]
