@@ -319,6 +319,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 			stampLabel.Text = string.upper(o.personality or "")
 			price.Text = Ui.money(o.price or 0)
 			quote.Text = "“" .. (o.line or "") .. "”"
+			quote.Visible = #o.services < 6 -- with the house rule, the longest order ran into the key hints; they say it aloud anyway
 		end
 		showHood(o)
 		onHouse.Visible = o.tutorial == true
