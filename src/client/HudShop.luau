@@ -4,6 +4,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local CatalogueArt = require(script.Parent:WaitForChild("CatalogueArt"))
+local PageTurn = require(script.Parent:WaitForChild("PageTurn"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local C, F = Ui.C, Ui.F
@@ -97,7 +99,7 @@ for _, it in ITEMS do
 	NO_OF[it.u.id] = it.no
 end
 
--- Item illustration (white box) built from frames.
+-- Item illustration (white box): the drawn picture (CatalogueArt), or if that cannot be made a simple one built from frames.
 local CUT_HAIR = {
 	starter = { { 0.5, 0.2, 0.62, 0.1 } },
 	taper = { { 0.5, 0.2, 0.64, 0.18 } },
@@ -106,8 +108,7 @@ local CUT_HAIR = {
 	burstfade = { { 0.5, 0.2, 0.6, 0.16 }, { 0.5, 0.62, 0.8, 0.14 } },
 	curtains = { { 0.34, 0.24, 0.32, 0.26 }, { 0.66, 0.24, 0.32, 0.26 } },
 }
-local function illustrate(parent: Instance, id: string, z: number)
-	local box = Ui.frame({ Name = "Art", Parent = parent, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.white, ZIndex = z }, { Ui.corner(4), Ui.stroke(2) })
+local function plainPicture(box: Instance, id: string, z: number)
 	local function blob(x, y, w, h, color, r, rot)
 		return Ui.frame({
 			Parent = box, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(x, y), Size = UDim2.fromScale(w, h), Rotation = rot or 0,
@@ -196,6 +197,22 @@ local function illustrate(parent: Instance, id: string, z: number)
 		blob(0.5, 0.56, 0.52, 0.66, if id == "fountain" then C.glass elseif id == "piano" then C.ink else C.stamp, UDim.new(0.18, 0))
 		blob(0.5, 0.44, 0.36, 0.26, C.note, UDim.new(0.3, 0)).ZIndex = z + 3
 	end
+end
+-- locked: not for sale yet, so a grey picture with a padlock on the corner.
+local function illustrate(parent: Instance, id: string, z: number, locked: boolean?)
+	local box = Ui.frame({ Name = "Art", Parent = parent, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.white, ZIndex = z }, { Ui.corner(4), Ui.stroke(2) })
+	CatalogueArt.show(box, id, z + 1, locked == true, function()
+		plainPicture(box, id, z)
+		if locked then
+			Ui.frame({ Parent = box, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper2, BackgroundTransparency = 0.35, ZIndex = z + 8 }, { Ui.corner(4) })
+		end
+	end)
+	if locked then
+		local lock = Ui.frame({ Name = "Padlock", Parent = box, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(0.96, 0.95), Size = UDim2.fromScale(0.24, 0.32), ZIndex = z + 9 }, { Ui.new("UIAspectRatioConstraint", { AspectRatio = 0.84 }) })
+		Ui.frame({ Parent = lock, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.06), Size = UDim2.fromScale(0.5, 0.66), ZIndex = 1 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(4) })
+		local body = Ui.frame({ Parent = lock, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(1, 0.6), BackgroundColor3 = C.star, ZIndex = 2 }, { Ui.corner(UDim.new(0.2, 0)), Ui.stroke(2.5) })
+		Ui.frame({ Parent = body, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.16, 0.5), BackgroundColor3 = C.ink, ZIndex = 3 }, { Ui.corner(UDim.new(0.5, 0)) })
+	end
 	return box
 end
 Shop.illustrate = illustrate
@@ -239,7 +256,7 @@ end
 function Shop.new(H)
 	local pocket = H.pocket
 	local api = { open = false }
-	local root, shade, flap
+	local root, shade
 	local pageIndex = 1
 	local lastOwned = {}
 	local conns = {}
@@ -368,10 +385,7 @@ function Shop.new(H)
 			Ui.frame({ Parent = r, Position = UDim2.fromOffset(-10, 0), Size = UDim2.new(1, 20, 1, -6), BackgroundColor3 = C.note, BackgroundTransparency = 0.4, ZIndex = z }, { Ui.corner(4), Ui.stroke(3) })
 		end
 		local art = Ui.frame({ Parent = r, Position = UDim2.fromOffset(4, 12), Size = UDim2.fromOffset(124, 112), ZIndex = z + 1 })
-		illustrate(art, it.u.id, z + 1)
-		if kind == "later" then
-			Ui.frame({ Parent = art, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper, BackgroundTransparency = 0.4, ZIndex = z + 8 }, { Ui.corner(4) })
-		end
+		illustrate(art, it.u.id, z + 1, kind == "later")
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 8), Size = UDim2.fromOffset(200, 18), Text = "No. " .. it.no, FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1 })
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 26), Size = UDim2.fromOffset(w - 330, 40), Text = it.u.name, FontFace = F.print, TextSize = 31, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - 330, 48), Text = blurb(it), FontFace = F.body, TextSize = 18, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
@@ -414,12 +428,19 @@ function Shop.new(H)
 		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 10), Size = UDim2.fromOffset(300, 20), Text = "ORDER FORM · account", FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 42), Size = UDim2.fromOffset(230, 56), Text = Ui.money(p.cash or 0), FontFace = F.till, TextSize = 48, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 		local ni = nextIndex()
-		local nu = ni and Config.UNLOCKS[ni]
+		local nu: any = ni and Config.UNLOCKS[ni]
+		if not nu then -- every service is yours: then the cheapest chair, cape or decoration still for sale
+			for _, it in ITEMS do
+				if not it.u.franchise and itemState(it) == "open" and (not nu or it.u.price < nu.price) then
+					nu = it.u
+				end
+			end
+		end
 		Ui.text({ Parent = box, Position = UDim2.fromOffset(260, 34), Size = UDim2.fromOffset(410, 64), Text = if nu then "next up: " .. nu.name .. ", " .. Ui.money(nu.price) else "every page is in your salon!", TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 	end
 
-	local function drawPage(parent, pg, isLeft, w, z)
-		parent:ClearAllChildren()
+	local function drawPage(parent, index, isLeft, w, z)
+		local pg = PAGES[index] or { section = 0, items = {} }
 		local y = 30
 		if isLeft and pg.first == 1 then
 			Ui.text({ Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(600, 20), Text = "FLOPPY & CO. PROFESSIONAL BEAUTY SUPPLY", FontFace = F.till, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
@@ -445,23 +466,19 @@ function Shop.new(H)
 		end
 		if not isLeft then
 			coupon(parent, UDim2.fromOffset(36, 742), z + 1)
-			Ui.text({ Parent = parent, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -10), Size = UDim2.fromOffset(300, 20), Text = string.format("p. %d · turn the page", math.ceil(pageIndex / 2)), FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z })
+			Ui.text({ Parent = parent, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -10), Size = UDim2.fromOffset(300, 20), Text = string.format("p. %d · turn the page", math.ceil(index / 2)), FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z })
 		end
 	end
 
 	-- Phone page: one item.
-	local function drawPhonePage(parent, z)
-		parent:ClearAllChildren()
-		local it = ITEMS[pageIndex]
+	local function drawPhonePage(parent, index, z)
+		local it = ITEMS[index]
 		local kind, cash = itemState(it)
 		local sec = SECTIONS[it.section]
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(18, 6), Size = UDim2.fromOffset(300, 40), Text = "The Catalogue", FontFace = F.mast, TextSize = 32, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(18, 44), Size = UDim2.fromOffset(300, 16), Text = "No. " .. it.no .. " · " .. sec.name, FontFace = F.till, TextSize = 13, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 		local art = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(18, 70), Size = UDim2.fromOffset(150, 136), ZIndex = z + 1 })
-		illustrate(art, it.u.id, z + 1)
-		if kind == "later" then
-			Ui.frame({ Parent = art, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper, BackgroundTransparency = 0.4, ZIndex = z + 8 }, { Ui.corner(4) })
-		end
+		illustrate(art, it.u.id, z + 1, kind == "later")
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 74), Size = UDim2.fromOffset(330, 44), Text = it.u.name, FontFace = F.print, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 118), Size = UDim2.fromOffset(330, 40), Text = blurb(it), FontFace = F.body, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z })
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 166), Size = UDim2.fromOffset(330, 18), Text = addsLine(it.u), FontFace = F.key, TextSize = 13, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
@@ -480,54 +497,44 @@ function Shop.new(H)
 				Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 150), Size = UDim2.fromOffset(240, 22), Text = laterText(it), TextSize = 17, TextColor3 = C.muted, ZIndex = z + 3 })
 			end
 		end
-		Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(300, 18), Text = string.format("%d / %d · swipe the page", pageIndex, #ITEMS), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, ZIndex = z })
+		Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(300, 18), Text = string.format("%d / %d · swipe the page", index, #ITEMS), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, ZIndex = z })
 	end
 
-	local pages, contents = {}, {}
-	local function redraw()
+	local book
+	local function noteOwned()
 		local p = H.profile()
-		if pocket then
-			drawPhonePage(contents[1], 43)
-		else
-			drawPage(contents[1], PAGES[pageIndex], true, 770, 43)
-			drawPage(contents[2], PAGES[pageIndex + 1] or { section = 0, items = {} }, false, 760, 43)
-		end
 		for _, it in ITEMS do
 			lastOwned[it.u.id] = ownedOf(p, it)
 		end
 	end
+	local function redraw()
+		book.refresh()
+		noteOwned()
+	end
 
-	-- Page turn: a paper flap closes to the spine, the page changes, the flap opens again.
-	local turning = false
+	-- the pictures one turn away, ready before the page is turned
+	local function lookAhead()
+		local px = (if pocket then 150 else 124) * root.AbsoluteSize.X / root.Size.X.Offset
+		for _, i in if pocket then { pageIndex + 1, pageIndex - 1 } else { pageIndex + 2, pageIndex + 3, pageIndex - 2, pageIndex - 1 } do
+			for _, it in if pocket then { ITEMS[i] } else (PAGES[i] or { items = {} }).items do
+				CatalogueArt.prepare(it.u.id, px, itemState(it) == "later")
+			end
+		end
+	end
+
 	local function turnTo(i)
 		local count = if pocket then #ITEMS else #PAGES
 		i = math.clamp(i, 1, count - (if pocket then 0 else 1))
 		if not pocket then
 			i = i - (i - 1) % 2
 		end
-		if i == pageIndex or turning then
+		if i == pageIndex then
 			return
 		end
-		turning = true
+		pageIndex = i
 		Ui.sfx("towel", 0.4, 1.6)
-		local forward = i > pageIndex
-		local target = pages[if pocket then 1 elseif forward then 2 else 1]
-		flap.Parent = target
-		flap.AnchorPoint = Vector2.new(if forward == (target == pages[1]) then 1 else 0, 0)
-		flap.Position = UDim2.fromScale(flap.AnchorPoint.X, 0)
-		flap.Size = UDim2.fromScale(0, 1)
-		flap.Visible = true
-		Ui.tw(flap, 0.12, { Size = UDim2.fromScale(1, 1) }, Ui.QUAD, Ui.IN)
-		task.delay(0.12, function()
-			pageIndex = i
-			redraw()
-			flap.Parent = target
-			Ui.tw(flap, 0.12, { Size = UDim2.fromScale(0, 1) }, Ui.QUAD, Ui.OUT)
-			task.delay(0.12, function()
-				flap.Visible = false
-				turning = false
-			end)
-		end)
+		book.turn(i)
+		noteOwned()
 	end
 
 	local function sectionPage(si)
@@ -599,20 +606,32 @@ function Shop.new(H)
 		root.Active = true -- blank paper must not pass clicks through to the HUD behind it
 		Ui.frame({ Parent = root, Position = UDim2.fromOffset(if pocket then -12 else 0, if pocket then -12 else 0), Size = UDim2.new(1, if pocket then 24 else 0, 1, if pocket then 24 else 0), Rotation = if pocket then 0 else -0.8, BackgroundColor3 = C.tealLo, ZIndex = 40 }, { Ui.corner(if pocket then 18 else 24), Ui.stroke(4) })
 		Ui.frame({ Parent = root, Position = UDim2.fromOffset(12, 12), Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.65, ZIndex = 39 }, { Ui.corner(24) })
-		pages, contents = {}, {}
-		if pocket then
-			pages[1] = Ui.frame({ Parent = root, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper, ZIndex = 41 }, { Ui.corner(10), Ui.stroke(3) })
-		else
-			pages[1] = Ui.frame({ Parent = root, Position = UDim2.fromOffset(18, 18), Size = UDim2.fromOffset(770, Hh - 36), BackgroundColor3 = C.paper, ZIndex = 41 }, { Ui.corner(6), Ui.stroke(3) })
-			pages[2] = Ui.frame({ Parent = root, Position = UDim2.fromOffset(790, 14), Size = UDim2.fromOffset(760, Hh - 36), BackgroundColor3 = C.paper, ZIndex = 41 }, { Ui.corner(6), Ui.stroke(3) })
-			Ui.frame({ Parent = root, Position = UDim2.fromOffset(760, 18), Size = UDim2.fromOffset(60, Hh - 36), BackgroundColor3 = C.ink, ZIndex = 42 }, {
+		local touchStart
+		book = PageTurn.new({
+			root = root, at = pageIndex, h = if pocket then Hh else Hh - 36,
+			left = if pocket then nil else { x = 18, y = 18, w = 770 },
+			right = if pocket then { x = 0, y = 0, w = W } else { x = 790, y = 14, w = 760 },
+			draw = function(i, side, parent)
+				if pocket then
+					drawPhonePage(parent, i, 3)
+				elseif side == "L" then
+					drawPage(parent, i, true, 770, 3)
+				else
+					drawPage(parent, i + 1, false, 760, 3)
+				end
+			end,
+			onInput = function(input)
+				if pocket and input.UserInputType == Enum.UserInputType.Touch then
+					touchStart = input.Position
+				end
+			end,
+			onSettled = lookAhead,
+		})
+		if not pocket then -- the dip at the spine
+			Ui.frame({ Parent = root, Position = UDim2.fromOffset(760, 18), Size = UDim2.fromOffset(60, Hh - 36), BackgroundColor3 = C.ink, ZIndex = 58 }, {
 				Ui.new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.7), NumberSequenceKeypoint.new(1, 1) }) }),
 			})
 		end
-		for i, pg in pages do
-			contents[i] = Ui.frame({ Name = "Content", Parent = pg, Size = UDim2.fromScale(1, 1), ZIndex = 42 })
-		end
-		flap = Ui.frame({ Name = "Flap", Parent = pages[1], Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.paper2, ZIndex = 80, Visible = false }, { Ui.corner(6), Ui.stroke(3) })
 
 		-- index tabs
 		for si, sec in SECTIONS do
@@ -649,16 +668,10 @@ function Shop.new(H)
 
 		-- swipe to turn (phone) and keys (desktop)
 		if pocket then
-			local start
-			table.insert(conns, pages[1].InputBegan:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.Touch then
-					start = input.Position
-				end
-			end))
 			table.insert(conns, UserInputService.InputEnded:Connect(function(input)
-				if start and input.UserInputType == Enum.UserInputType.Touch then
-					local dx = input.Position.X - start.X
-					start = nil
+				if touchStart and input.UserInputType == Enum.UserInputType.Touch then
+					local dx = input.Position.X - touchStart.X
+					touchStart = nil
 					if math.abs(dx) > 60 then
 						turnTo(pageIndex + (if dx < 0 then 1 else -1))
 					end
@@ -676,7 +689,8 @@ function Shop.new(H)
 			end
 		end))
 
-		redraw()
+		noteOwned()
+		lookAhead()
 		-- rises from below, swinging straight (only the cover under the pages stays crooked)
 		local rest = root.Position
 		root.Position = rest + UDim2.fromOffset(0, 900)
@@ -686,7 +700,7 @@ function Shop.new(H)
 	end
 
 	function api.refresh()
-		if api.open and not turning then
+		if api.open then
 			redraw()
 		end
 	end
