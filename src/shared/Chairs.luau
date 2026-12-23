@@ -153,11 +153,11 @@ local function barber()
 		k.box(V(0.6, 0.1, 2.2), V(x, -0.77, -0.2), chrome, "Metal", 0.35)
 		k.pad(V(0.56, 0.2, 2.25), V(x, -0.65, -0.2), red, "Leather")
 		k.ball(V(0.6, 0.34, 0.34), V(x, -0.72, -1.3), chrome, "Metal", 0.35)
-		k.rod(0.16, V(s * 0.95, SEAT - 0.55, -1.1), V(s * 1.05, FLOOR + 0.3, -2.0), chrome, "Metal", 0.35)
+		k.rod(0.16, V(s * 0.95, SEAT - 0.55, -1.1), V(s * 1.05, FLOOR + 0.3, -1.85), chrome, "Metal", 0.35)
 	end)
-	k.box(V(2.5, 0.1, 1.0), CFrame.new(0, FLOOR + 0.25, -2.1), chrome, "Metal", 0.35) -- step plate
+	k.box(V(2.3, 0.1, 0.9), CFrame.new(0, FLOOR + 0.25, -1.95), chrome, "Metal", 0.35) -- step plate
 	for i = -2, 2 do
-		k.box(V(2.2, 0.04, 0.07), V(0, FLOOR + 0.31, -2.1 + i * 0.17), enamel, "SmoothPlastic")
+		k.box(V(2.0, 0.04, 0.07), V(0, FLOOR + 0.31, -1.95 + i * 0.16), enamel, "SmoothPlastic")
 	end
 	k.rod(0.14, V(1.35, FLOOR + 0.75, 0.6), V(2.05, -0.95, 1.0), chrome, "Metal", 0.35) -- pump lever
 	k.ball(0.28, V(2.05, -0.93, 1.0), red, "SmoothPlastic", 0.1)
@@ -207,21 +207,21 @@ local function throne()
 		end
 	end)
 	-- footstool
-	k.pad(V(2.5, 0.22, 1.2), V(0, FLOOR + 0.33, -2.15), velvet, "Fabric")
-	k.box(V(2.4, 0.1, 1.1), V(0, FLOOR + 0.2, -2.15), gold, "Metal", 0.2)
+	k.pad(V(2.1, 0.22, 1.1), V(0, FLOOR + 0.33, -1.95), velvet, "Fabric")
+	k.box(V(2.0, 0.1, 1.0), V(0, FLOOR + 0.2, -1.95), gold, "Metal", 0.2)
 	both(function(s)
-		k.ball(0.24, V(s * 1.2, FLOOR + 0.24, -2.7), pale, "Metal", 0.2)
+		k.ball(0.24, V(s * 1.0, FLOOR + 0.24, -2.42), pale, "Metal", 0.2)
 	end)
 	return k.parts
 end
 
 local PAD = { x = 1.75, y = -0.55, front = -1.3 }
 Chairs.BY_ID = {
-	stool = { foot = { x = 0.86, y = FLOOR, z = -2.0 }, parts = stool() },
-	wood = { foot = { x = 0.74, y = FLOOR, z = -2.1 }, parts = wood() },
-	salon = { arm = PAD, foot = { x = 0.6, y = FLOOR + 0.28, z = -2.0 }, parts = salon() },
-	barber = { arm = PAD, foot = { x = 0.6, y = FLOOR + 0.33, z = -2.0 }, parts = barber() },
-	throne = { arm = { x = 1.8, y = -0.55, front = -1.35 }, foot = { x = 0.62, y = FLOOR + 0.44, z = -2.0 }, parts = throne() },
+	stool = { foot = { x = 0.86, y = FLOOR, z = -1.75 }, parts = stool() },
+	wood = { foot = { x = 0.74, y = FLOOR, z = -1.8 }, parts = wood() },
+	salon = { arm = PAD, foot = { x = 0.6, y = FLOOR + 0.28, z = -1.75 }, parts = salon() },
+	barber = { arm = PAD, foot = { x = 0.6, y = FLOOR + 0.33, z = -1.75 }, parts = barber() },
+	throne = { arm = { x = 1.8, y = -0.55, front = -1.35 }, foot = { x = 0.62, y = FLOOR + 0.44, z = -1.72 }, parts = throne() },
 }
 
 -- Unknown or missing id (an older save, a client ahead of the shop) = the stool.
@@ -236,11 +236,17 @@ function Chairs.selfTest()
 		local c = Chairs.BY_ID[id]
 		assert(#c.parts > last and #c.parts <= 150, id .. ": each tier is richer than the one before, and a phone can draw three: " .. #c.parts)
 		last = #c.parts
+		assert(c.foot.z >= -1.8, id .. ": the toes hit the benches when it spins")
 		for _, p in c.parts do
 			local at, r = p.cf.Position, math.max(p.size.X, p.size.Y, p.size.Z) / 2
 			assert(p.size.X > 0 and p.size.Y > 0 and p.size.Z > 0 and at.Y > FLOOR - 0.01, id .. ": bad part")
 			assert(at.Y < 2.2 and (at.Y < 0.9 or at.Z > 0.8), id .. ": in the way of the head")
-			assert(Vector2.new(at.X, at.Z).Magnitude < 2.75, id .. ": hits the benches when it spins")
+			local out = V(math.abs(at.X), 0, math.abs(at.Z)) -- its farthest corner from the axis
+			if p.shape == "box" then
+				local x, z = p.cf.RightVector * p.size.X / 2, p.cf.LookVector * p.size.Z / 2
+				out += V(math.abs(x.X) + math.abs(z.X), 0, math.abs(x.Z) + math.abs(z.Z))
+			end
+			assert(not p.spin or out.Magnitude < 2.8, id .. ": hits the benches when it spins")
 			assert(r < 2.1, id .. ": part too big")
 		end
 	end
