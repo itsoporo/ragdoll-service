@@ -1484,7 +1484,15 @@ if SCENERY_SOURCE and Config then
 			World.setShop(tier, decor, "throne")
 			local n, tris = total()
 			assert(n == expected(tier, decor), "tier " .. tier .. " shows " .. n .. " mesh parts, not " .. expected(tier, decor))
-			print(string.format("       tier %d with all its decor: %d mesh parts, %d triangles", tier, n, tris))
+			local built, seen, seats = 0, 0, 0 -- the server's parts, those still drawn, and the three chairs among them
+			for _, inst in salon:GetDescendants() do
+				if inst:IsA("BasePart") then
+					built += 1
+					seen += if inst.LocalTransparencyModifier ~= 1 and (inst.Transparency or 0) < 1 then 1 else 0
+					seats += if inst.Name == "Chair" then 1 else 0
+				end
+			end
+			print(string.format("       tier %d with all its decor: %d mesh parts, %d triangles; %d of %d parts still drawn, %d of them the thrones", tier, n, tris, seen, built, seats))
 			for name, p in PROPS do
 				if not table.find(p.tiers, tier) or (p.decor and not decor[p.decor]) then
 					continue

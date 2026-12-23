@@ -56,6 +56,7 @@ Memory is an estimate (formula in build_shop.py); Roblox publishes no figures.
 
 Shell + props + every decor of the tier, drawn (printed by the selftest): 167 mesh parts and 52,665 triangles, 199 and 60,558,
 215 and 65,465, 332 and 100,468.
+Server parts still drawn under them, with three thrones (121 parts each): 617, 506, 492, 547 of 1,290, 1,227, 1,785, 2,107.
 
 ## Decor (Config.DECOR)
 | id | Name | Tier | Price | Tip | Where |
