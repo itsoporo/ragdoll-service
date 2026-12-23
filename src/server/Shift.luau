@@ -7,6 +7,7 @@ local Config = require(Shared.Config)
 local Orders = require(Shared.Orders)
 local State = require(Shared.CustomerState)
 local Net = require(Shared.Net)
+local Lock = require(Shared.SaveLock)
 local Save = require(script.Parent.Save)
 local Reactions = require(script.Parent.Reactions)
 local Meta = require(script.Parent.Meta) -- regulars, book, goals, cosmetics, leaderboards
@@ -21,14 +22,12 @@ local TUTORIAL_DONE = 75 -- % of the tutorial cut that must match before DONE wo
 local TUTORIAL_MAX = 240 -- ...for this many seconds: after that the bell always works, so nobody is ever stuck on it
 local NEXT_DELAY = 3 -- empty chair before the next customer
 local TICK = 0.25
-local AUTOSAVE = 90
 
 local remotes
 local head -- decoded HeadData (needed to build and score states)
 local rng = Random.new()
 local profiles = {} -- [Player] = profile
 local present = {} -- [Player] = true once loaded and connected
-local dirty = {}
 local chairs = {} -- [chairIndex] = customer record
 local nextAt = {}
 local buckets = {}
@@ -234,7 +233,6 @@ local function endShift()
 		local hit = tl.cash >= target
 		local bonus = if hit then math.floor(tl.cash * Config.SHIFT.bonus) else 0
 		prof.cash += bonus
-		dirty[p] = true
 		local summary = {
 			n = shift.n, cash = tl.cash, bonus = bonus, target = target, hit = hit, served = tl.served,
 			walkouts = tl.walkouts, stars = if tl.served > 0 then tl.stars / tl.served else 0, best = tl.best,
@@ -504,7 +502,6 @@ local function finish(player: Player, chair)
 				tl.best = { name = result.name, total = result.total, stars = result.stars }
 			end
 		end
-		dirty[p] = true
 		remotes.Shop:FireClient(p, "profile", prof)
 	end
 	remotes.Shop:FireAllClients("result", chair, result)
@@ -526,7 +523,6 @@ local function buyDecor(player: Player, prof, d)
 	end
 	prof.cash -= d.price
 	prof.decor[d.id] = true
-	dirty[player] = nil
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
 	refreshShop()
@@ -559,7 +555,6 @@ local function buy(player: Player, id)
 	prof.unlocked[id] = true
 	prof.fresh = prof.fresh or {}
 	table.insert(prof.fresh, id)
-	dirty[player] = nil
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
 	refreshShop()
@@ -588,7 +583,6 @@ local function franchise(player: Player)
 	prof.cash -= fee
 	prof.franchise = level + 1
 	prof.unlocked = { starter = true }
-	dirty[player] = nil
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
 	refreshShop()
@@ -627,10 +621,10 @@ local function onRequest(player: Player, kind, arg)
 end
 
 local function onPlayer(player: Player)
-	local profile, persistent = Save.load(player)
-	if not player.Parent then
-		Save.save(player, profile, true) -- unchanged; gives the lock back
-		Save.forget(player)
+	local profile, persistent = Save.load(player, function(text)
+		remotes.Shop:FireClient(player, "toast", text)
+	end)
+	if not profile then
 		return
 	end
 	profiles[player] = profile
@@ -645,8 +639,8 @@ local function onPlayer(player: Player)
 		end
 		task.wait(0.25)
 	end
-	if not player.Parent then
-		return
+	if profiles[player] ~= profile then
+		return -- left, or the server is closing: already saved and released
 	end
 	present[player] = true
 	refreshShop()
@@ -662,14 +656,13 @@ local function onPlayer(player: Player)
 end
 
 local function onLeave(player: Player)
-	present[player] = nil
+	-- off the books before the last save (it yields): nothing may change a profile that is being handed over
 	local prof = profiles[player]
+	present[player], profiles[player], buckets[player], lastChair[player] = nil, nil, nil, nil
+	refreshShop()
 	if prof then
 		Save.save(player, prof, true)
 	end
-	profiles[player], dirty[player], buckets[player], lastChair[player] = nil, nil, nil, nil
-	Save.forget(player)
-	refreshShop()
 end
 
 local function loadHead()
@@ -695,7 +688,7 @@ function Shift.start()
 	remotes.Op.OnServerEvent:Connect(onOp)
 	remotes.Hands.OnServerEvent:Connect(onHands)
 	Reactions.start(remotes, chairs, present, profiles)
-	Meta.start({ profiles = profiles, present = present, dirty = dirty })
+	Meta.start({ profiles = profiles, present = present })
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(onLeave)
 	for _, p in Players:GetPlayers() do
@@ -703,18 +696,10 @@ function Shift.start()
 	end
 
 	game:BindToClose(function()
-		local pending = 0
-		for p, prof in profiles do
-			pending += 1
-			task.spawn(function()
-				Save.save(p, prof, true)
-				pending -= 1
-			end)
+		for p in profiles do
+			task.spawn(onLeave, p)
 		end
-		local t0 = now()
-		while pending > 0 and now() - t0 < 25 do
-			task.wait(0.1)
-		end
+		Save.close(25) -- also waits for players who left just before
 	end)
 
 	task.spawn(function()
@@ -728,7 +713,7 @@ function Shift.start()
 	end)
 
 	task.spawn(function()
-		local last, moodAt, saveAt = now(), 0, now() + AUTOSAVE
+		local last, moodAt, saveAt = now(), 0, now() + rng:NextNumber(0, Lock.RENEW) -- servers do not all save at once
 		while true do
 			task.wait(TICK)
 			local t = now()
@@ -739,10 +724,9 @@ function Shift.start()
 				broadcastMood()
 			end
 			if t >= saveAt then
-				saveAt = t + AUTOSAVE
-				for p in dirty do
-					dirty[p] = nil
-					task.spawn(Save.save, p, profiles[p])
+				saveAt = t + Lock.RENEW
+				for p, prof in profiles do -- changed or not: saving is what renews the session lock
+					task.spawn(Save.save, p, prof)
 				end
 			end
 		end

@@ -2,6 +2,7 @@
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Lock = require(ReplicatedStorage.Shared.SaveLock)
 
@@ -9,7 +10,7 @@ local Save = {}
 
 local STORE_NAME = "FloppySalon_v1"
 local RETRIES = 4
-local LOCK_TRIES, LOCK_WAIT = 6, 4 -- a server that crashed never releases its lock: take over after ~20 s
+local LOAD_WAIT = 5 -- seconds between load attempts while the last server still holds the profile, or data stores are down
 
 local store
 if game.PlaceId ~= 0 then
@@ -17,10 +18,13 @@ if game.PlaceId ~= 0 then
 	store = if ok then result else nil
 end
 local memory = {} -- userId -> profile copy (fallback, survives rejoining the same server)
--- [Player] (not userId: a rejoin's new Player must not be disabled by the old session's forget) -> lock id, set only
--- when the load succeeded; never overwrite data we failed to read
+-- [Player] (not userId: a rejoin's new Player is another session) -> lock id, set only when the load succeeded (never
+-- overwrite data we failed to read) and cleared by the last save
 local canSave = {}
-local saving = {} -- userId -> saves in flight; a rejoin waits for them so it never loads a stale profile
+local saving = {} -- userId -> saves in flight or queued; a rejoin waits for them so it never loads a stale profile
+local writing = {} -- userId -> true during a write: one at a time, so the last save really is the last
+local loading = 0
+local closing = false
 
 function Save.default()
 	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {} }
@@ -79,8 +83,9 @@ local function retry(fn)
 	return false, err
 end
 
--- Returns profile, persistent (false = memory only for this session).
-function Save.load(player: Player)
+-- Returns profile, persistent (false = memory only for this session), or nil when the player left before it loaded.
+-- Keeps trying until the profile is ours: playing on defaults would be progress that is never saved. tell(text) = what is going on.
+function Save.load(player: Player, tell: (string) -> ())
 	local uid = player.UserId
 	local t0 = os.clock()
 	while (saving[uid] or 0) > 0 and os.clock() - t0 < 30 do
@@ -91,27 +96,35 @@ function Save.load(player: Player)
 		canSave[player] = id
 		return sanitize(memory[uid]), false
 	end
-	local ok, data
-	for attempt = 1, LOCK_TRIES do
+	while player.Parent and not closing do
 		local held = false
-		ok, data = retry(function()
+		loading += 1
+		local ok, data = retry(function()
 			return store:UpdateAsync("u_" .. uid, function(old)
-				local mine = Lock.claim(old, id, attempt == LOCK_TRIES)
+				local mine = Lock.claim(old, id, os.time())
 				held = mine == nil
 				return mine, { uid }
 			end)
 		end)
-		if not (ok and held) then
-			break
+		loading -= 1
+		if ok and not held then
+			canSave[player] = id
+			local profile = sanitize(data)
+			if player.Parent and not closing then
+				return profile, true
+			end
+			Save.save(player, profile, true) -- left meanwhile: unchanged, gives the lock back
+			return nil
+		elseif not ok then
+			warn("[Save] load failed for", uid, data)
+			if RunService:IsStudio() then -- API access is off: a test session on defaults, never saved
+				return Save.default(), false
+			end
 		end
-		task.wait(LOCK_WAIT) -- the last server is still saving
+		tell(if held then "Your last visit is still being saved. One moment..." else "Couldn't load your salon. It is safe, trying again...")
+		task.wait(LOAD_WAIT)
 	end
-	if not ok then
-		warn("[Save] load failed for", uid, data)
-		return Save.default(), false
-	end
-	canSave[player] = id
-	return sanitize(data), true
+	return nil
 end
 
 -- release = true on the last save of a session (leaving, shutdown): the next server may load right away.
@@ -120,6 +133,9 @@ function Save.save(player: Player, profile, release: boolean?)
 	if not id or not profile then
 		return false
 	end
+	if release then
+		canSave[player] = nil -- saves still queued for this session have nothing left to do
+	end
 	memory[uid] = table.clone(profile)
 	memory[uid].unlocked = table.clone(profile.unlocked)
 	memory[uid].decor = table.clone(profile.decor or {})
@@ -127,14 +143,22 @@ function Save.save(player: Player, profile, release: boolean?)
 		return true
 	end
 	saving[uid] = (saving[uid] or 0) + 1
+	while writing[uid] do
+		task.wait(0.1)
+	end
+	writing[uid] = true
 	local refused = false
 	local ok, err = retry(function()
+		if not release and canSave[player] ~= id then
+			return -- the last save is waiting behind us and writes the same profile
+		end
 		return store:UpdateAsync("u_" .. uid, function(old)
-			local data = Lock.write(old, profile, id, release)
+			local data = Lock.write(old, profile, id, os.time(), release)
 			refused = data == nil
 			return data, { uid }
 		end)
 	end)
+	writing[uid] = nil
 	saving[uid] -= 1
 	if saving[uid] <= 0 then
 		saving[uid] = nil
@@ -143,12 +167,21 @@ function Save.save(player: Player, profile, release: boolean?)
 		warn("[Save] save failed for", uid, err)
 	elseif refused then
 		warn("[Save] profile now belongs to another session, save skipped for", uid)
+		if not release and canSave[player] == id then
+			canSave[player] = nil
+			player:Kick("Your salon was opened on another server. Rejoin to keep playing with your latest progress.")
+		end
 	end
 	return ok and not refused
 end
 
-function Save.forget(player: Player)
-	canSave[player] = nil
+-- Server shutdown: no new loads, and wait for every save and load in flight (BindToClose allows 30 s).
+function Save.close(seconds: number)
+	closing = true
+	local t0 = os.clock()
+	while (next(saving) or loading > 0) and os.clock() - t0 < seconds do
+		task.wait(0.1)
+	end
 end
 
 return Save
