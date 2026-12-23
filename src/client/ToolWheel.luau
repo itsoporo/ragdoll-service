@@ -110,7 +110,7 @@ function ToolWheel.open()
 			table.insert(list, t)
 		end
 	end
-	-- two rows above the bottom keys, bare hands first
+	-- two rows, bare hands first; on a phone along the bottom edge, over the keys it dims anyway, so the face stays in view
 	local vp = workspace.CurrentCamera.ViewportSize
 	local count = #list + 1
 	local cols = if count > 7 then math.ceil(count / 2) else count
@@ -121,7 +121,7 @@ function ToolWheel.open()
 	tray.Name, tray.Text, tray.AutoButtonColor, tray.ZIndex = "Tray", "", false, 21
 	tray.BackgroundColor3 = Color3.fromRGB(247, 243, 232)
 	tray.AnchorPoint = Vector2.new(0.5, 1)
-	tray.Position = UDim2.new(0.5, 0, 1, -(if vp.Y < 500 then 90 else 170))
+	tray.Position = UDim2.new(0.5, 0, 1, -(if vp.Y < 500 then 12 else 170))
 	tray.Size = UDim2.fromOffset(cols * pitch + 12, rows * pitch + 12)
 	Instance.new("UICorner", tray).CornerRadius = UDim.new(0, 20)
 	local edge = Instance.new("UIStroke", tray)

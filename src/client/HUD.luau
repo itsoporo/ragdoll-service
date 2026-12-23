@@ -712,8 +712,6 @@ do
 	Ui.spinArrow(sl.face, 28, false, 9)
 	local sr = key("SpinRight", "", UDim2.fromOffset(56, 56), UDim2.new(0, 254, 1, -44), 0, { round = true })
 	Ui.spinArrow(sr.face, 28, true, 9)
-	Ui.text({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0, 80, 1, 0), Size = UDim2.fromOffset(100, 16), Text = "turn", TextSize = 14, TextColor3 = C.paper, ZIndex = 3 }, { Ui.outline(2) })
-	Ui.text({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0, 222, 1, 0), Size = UDim2.fromOffset(110, 16), Text = "spin chair", TextSize = 14, TextColor3 = C.paper, ZIndex = 3 }, { Ui.outline(2) })
 	-- guard combs / compact, bottom-centre-right (left of the thumb); tapping one picks it (Guard1..5)
 	T.combs = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -250, 1, -10), Size = UDim2.fromOffset(5 * 52 + 4 * 6, 70), Visible = false, ZIndex = 3 })
 	T.cards = {}
@@ -825,14 +823,17 @@ local function build()
 	local gap = if pocket then 6 elseif tight then 10 else 21
 	local n = #Config.CHAIRS
 	local railW = n * chipW + (n - 1) * gap + (if small then 16 else 34)
-	-- pocket: centred between the slip (ends ~203) and the BOOK/settings/shop keys (from right -322), not on the screen centre
-	local railX = if pocket then -60 else 0
 	L.rail = {}
-	L.rail[1] = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, railX, 0, railY), Size = UDim2.fromOffset(railW, if pocket then 8 else 12), BackgroundColor3 = C.steel, ZIndex = 2 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(if pocket then 2 else 3) })
+	if not pocket then
+		L.rail[1] = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, railY), Size = UDim2.fromOffset(railW, 12), BackgroundColor3 = C.steel, ZIndex = 2 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
+	end
 	L.chips = {}
 	for i = 1, n do
 		local x = (i - (n + 1) / 2) * (chipW + gap)
-		L.chips[i] = railChip(root, i, small, UDim2.new(0.5, railX + x, 0, railY + (if pocket then 6 else 8)), chipW)
+		L.chips[i] = railChip(root, i, small, UDim2.new(0.5, x, 0, railY + 8), chipW)
+		if pocket then
+			L.chips[i].button.ZIndex = 1 -- the slip, tapped open, lies over them
+		end
 	end
 	if not pocket then
 		L.rail[2] = Ui.keycap(root, "C", UDim2.new(0.5, railW / 2 + 10, 0, railY + 8), 34, nil, 3)
@@ -1046,8 +1047,13 @@ local function refreshRail()
 		chip.set(chairInfos[i] or nil, chairMoods[i], cur.chair == i)
 		many = many or (chairInfos[i] and true or false) and i ~= cur.chair
 	end
+	local besideSlip = 246
 	for i, chip in L.chips do
-		chip.button.Visible = many
+		chip.button.Visible = many and not (pocket and i == cur.chair)
+		if pocket and chip.button.Visible then -- only the other chairs (the slip is yours), next to the slip and off the customer's hair
+			chip.button.Position = UDim2.fromOffset(besideSlip, 10)
+			besideSlip += 76
+		end
 	end
 	for _, o in L.rail do
 		o.Visible = many

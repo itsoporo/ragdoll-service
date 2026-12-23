@@ -88,10 +88,13 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 	local chart = Ui.frame({ Name = "Chart", Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, { Ui.list(4) })
 	local chartTitle = Ui.text({ Parent = chart, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, D.chartTitle + 4), Text = "", FontFace = F.print, TextSize = D.chartTitle, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
 	local grid = Ui.frame({ Parent = chart, LayoutOrder = 2, Size = UDim2.new(1, 0, 0, D.panelH), ZIndex = 3 })
-	local onHouse = Ui.frame({ Parent = grid, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.42, 0.62), Size = UDim2.fromOffset(0, if pocket then 26 else 44), AutomaticSize = Enum.AutomaticSize.X, Rotation = -18, ZIndex = 9, Visible = false }, {
+	-- the lesson's stamp has a row of its own: across the heads it hid the haircut it is about
+	local stampH = if pocket then 20 else 34
+	local onHouse = Ui.frame({ Parent = chart, LayoutOrder = 3, Size = UDim2.new(1, 0, 0, stampH + 10), ZIndex = 3, Visible = false })
+	local onHouseBox = Ui.frame({ Parent = onHouse, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, stampH), AutomaticSize = Enum.AutomaticSize.X, Rotation = -3, ZIndex = 9 }, {
 		Ui.corner(4), Ui.stroke(3, C.teal), Ui.pad(10, 0),
 	})
-	Ui.text({ Parent = onHouse, Size = UDim2.fromOffset(0, if pocket then 26 else 44), AutomaticSize = Enum.AutomaticSize.X, Text = "TAKE YOUR TIME", FontFace = F.print, TextSize = if pocket then 16 else 30, TextColor3 = C.teal, ZIndex = 9 })
+	Ui.text({ Parent = onHouseBox, Size = UDim2.fromOffset(0, stampH), AutomaticSize = Enum.AutomaticSize.X, Text = "TAKE YOUR TIME", FontFace = F.print, TextSize = if pocket then 14 else 24, TextColor3 = C.teal, ZIndex = 9 })
 
 	Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.6, ZIndex = 3 })
 	local checklist = Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, { Ui.list(2) })
@@ -149,9 +152,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 
 	local function buildPanels(n, skin)
 		for _, c in grid:GetChildren() do
-			if c ~= onHouse then
-				c:Destroy()
-			end
+			c:Destroy()
 		end
 		local cols = if pocket then n else 2 -- phone, tapped open: four across, two rows of them ran under the TURN / SPIN keys
 		local rowsN, panelH = n / cols, if cols == 4 then 62 else D.panelH
@@ -164,22 +165,23 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 				Parent = grid, Position = UDim2.new(col / cols, col * 4 / (cols - 1), 0, row * (panelH + 6)), Size = UDim2.new(1 / cols, -4, 0, panelH),
 				BackgroundColor3 = C.white, ZIndex = 4,
 			}, { Ui.corner(6), Ui.stroke(2) })
-			local hs = panelH - 12
-			local head = Ui.frame({ Name = "Head", Parent = panel, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(hs * 0.92, hs), BackgroundColor3 = skin, ZIndex = 6 }, {
+			local top = if pocket then D.mark + 3 else 6 -- a phone's panels are too narrow for GOAL / NOW beside the head
+			local hs = panelH - top - (if pocket then 4 else 6)
+			local head = Ui.frame({ Name = "Head", Parent = panel, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, top), Size = UDim2.fromOffset(hs * 0.92, hs), BackgroundColor3 = skin, ZIndex = 6 }, {
 				Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2),
 			})
 			if side then
-				Ui.circle(panel, math.floor(hs * 0.2), skin, UDim2.new(0.5, hs * 0.46, 0, 6 + hs * 0.62), 2, 5) -- nose bump
-				Ui.circle(panel, math.floor(hs * 0.2), skin, UDim2.new(0.5, -hs * 0.06, 0, 6 + hs * 0.5), 2, 7) -- ear
+				Ui.circle(panel, math.floor(hs * 0.2), skin, UDim2.new(0.5, hs * 0.46, 0, top + hs * 0.62), 2, 5) -- nose bump
+				Ui.circle(panel, math.floor(hs * 0.2), skin, UDim2.new(0.5, -hs * 0.06, 0, top + hs * 0.5), 2, 7) -- ear
 			else
 				for _, sx in { -1, 1 } do
-					Ui.circle(panel, math.floor(hs * 0.2), skin, UDim2.new(0.5, sx * hs * 0.46, 0, 6 + hs * 0.52), 2, 5)
+					Ui.circle(panel, math.floor(hs * 0.2), skin, UDim2.new(0.5, sx * hs * 0.46, 0, top + hs * 0.52), 2, 5)
 				end
 			end
 			local labelText = if n == 4 then (if i == 1 then "GOAL" elseif i == 3 then "NOW" else "") else (if i == 1 then "GOAL" else "NOW")
 			if labelText ~= "" then
 				Ui.text({
-					Parent = panel, Position = UDim2.fromOffset(5, 2), Size = UDim2.fromOffset(60, D.mark + 4), Text = labelText, FontFace = F.marker,
+					Parent = panel, Position = UDim2.fromOffset(5, if pocket then 0 else 2), Size = UDim2.fromOffset(60, D.mark + 4), Text = labelText, FontFace = F.marker,
 					TextSize = D.mark, TextColor3 = if labelText == "GOAL" then C.tealLo else C.stamp, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9,
 				})
 			end
