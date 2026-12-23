@@ -429,6 +429,10 @@ HUD.on("settings", function(s)
 end)
 local metaUI = nil
 HUD.on("modal", function(on)
+	-- your own gloves stay out of the title, the cover and the time card
+	for _, h in hands do
+		Hands.show(h, not on)
+	end
 	ToolWheel.setHidden(on)
 	if metaUI then
 		metaUI.setHidden(on)

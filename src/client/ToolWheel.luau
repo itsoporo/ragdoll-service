@@ -1,4 +1,4 @@
--- ToolWheel: pick any unlocked tool without turning to its bench (R / R3, or the touch "Tools" button), plus a
+-- ToolWheel: a tray to pick any unlocked tool without turning to its bench (R / R3, or the touch "Tools" button), plus a
 -- touch "Hold head" button for the off hand. Own ScreenGui, not scaled down: every target is >= 56 pt.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -18,7 +18,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "HandsTouch"
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 5
-gui.IgnoreGuiInset = true -- the wheel centres on the whole screen (under the top bar its lower ring ran off a phone)
+gui.IgnoreGuiInset = true -- the backdrop dims the whole screen
 
 local function btn(props)
 	local b = Instance.new("TextButton")
@@ -52,13 +52,13 @@ rowScale.Parent = touchRow
 local steadyBtn = btn({ Name = "Steady", Text = "Hold head", Size = UDim2.fromOffset(64, 64), Parent = touchRow })
 local toolsBtn = btn({ Name = "Tools", Text = "Tools", Position = UDim2.fromOffset(0, 76), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = Color3.fromRGB(154, 123, 255), Parent = touchRow })
 
--- the wheel: a full-screen catcher (tap outside closes) with tool buttons on a circle
+-- the tray sits on a dimmed full-screen catcher (tap outside closes)
 local wheel = Instance.new("TextButton")
 wheel.Name = "Wheel"
 wheel.Text = ""
 wheel.AutoButtonColor = false
 wheel.BackgroundColor3 = Color3.fromRGB(20, 10, 30)
-wheel.BackgroundTransparency = 0.55
+wheel.BackgroundTransparency = 0.4
 wheel.Size = UDim2.fromScale(1, 1)
 wheel.Visible = false
 wheel.ZIndex = 20
@@ -66,6 +66,7 @@ wheel.Parent = gui
 
 local function close()
 	wheel.Visible = false
+	gui.DisplayOrder = 5
 end
 wheel.Activated:Connect(close)
 
@@ -109,20 +110,34 @@ function ToolWheel.open()
 			table.insert(list, t)
 		end
 	end
+	-- two rows above the bottom keys, bare hands first
 	local vp = workspace.CurrentCamera.ViewportSize
-	local size = 70
-	local ry = math.min(math.max(size * #list / (2 * math.pi) + 24, 110), vp.Y * 0.5 - size * 0.6) -- fit on a landscape phone
-	local rx = math.min(ry * (if #list > 8 then 1.7 else 1.15), vp.X * 0.5 - size * 0.6)
+	local count = #list + 1
+	local cols = if count > 7 then math.ceil(count / 2) else count
+	local rows = math.ceil(count / cols)
+	local pitch = math.min(math.clamp(vp.Y * 0.17, 66, 92), (vp.X - 140) / cols)
+	local size = pitch - 8
+	local tray = Instance.new("TextButton") -- a button, so a tap between two tools does not close it
+	tray.Name, tray.Text, tray.AutoButtonColor, tray.ZIndex = "Tray", "", false, 21
+	tray.BackgroundColor3 = Color3.fromRGB(247, 243, 232)
+	tray.AnchorPoint = Vector2.new(0.5, 1)
+	tray.Position = UDim2.new(0.5, 0, 1, -(if vp.Y < 500 then 90 else 170))
+	tray.Size = UDim2.fromOffset(cols * pitch + 12, rows * pitch + 12)
+	Instance.new("UICorner", tray).CornerRadius = UDim.new(0, 20)
+	local edge = Instance.new("UIStroke", tray)
+	edge.Thickness, edge.Color, edge.ApplyStrokeMode = 3, INK, Enum.ApplyStrokeMode.Border
+	tray.Parent = wheel
+	local function tile(i: number, props)
+		props.Position = UDim2.fromOffset(10 + (i % cols) * pitch, 10 + math.floor(i / cols) * pitch)
+		props.Size = UDim2.fromOffset(size, size)
+		props.ZIndex = 21
+		props.Parent = tray
+		local b = btn(props)
+		b:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 14)
+		return b
+	end
 	for i, t in list do
-		local a = (i - 1) / #list * 2 * math.pi - math.pi / 2
-		local b = btn({
-			Text = "",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, math.cos(a) * rx, 0.5, math.sin(a) * ry),
-			Size = UDim2.fromOffset(size, size),
-			ZIndex = 21,
-			Parent = wheel,
-		})
+		local b = tile(i, { Text = "", BackgroundColor3 = Color3.fromRGB(214, 204, 238) }) -- white tools vanished on white
 		picture(b, Tools.indexOf(t.id))
 		local l = Instance.new("TextLabel")
 		l.BackgroundTransparency = 1
@@ -130,17 +145,18 @@ function ToolWheel.open()
 		l.Position = UDim2.fromScale(0.5, 0.73)
 		l.Size = UDim2.new(1, 8, 0, 24)
 		l.TextWrapped, l.LineHeight = true, 0.8
-		l.Font, l.TextSize, l.TextColor3, l.Text, l.ZIndex = Enum.Font.FredokaOne, 11, INK, t.name, 23
+		l.Font, l.TextSize, l.TextColor3, l.Text, l.ZIndex = Enum.Font.FredokaOne, if #t.name > 9 and not string.find(t.name, " ") then 9 else 11, INK, t.name, 23
 		l.Parent = b
 		b.Activated:Connect(function()
 			choose(t.id)
 		end)
 	end
-	local bare = btn({ Text = "Hands", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(72, 72), ZIndex = 21, BackgroundColor3 = Color3.fromRGB(255, 200, 225), Parent = wheel })
+	local bare = tile(0, { Text = "Hands", BackgroundColor3 = Color3.fromRGB(255, 200, 225) })
 	bare.Activated:Connect(function()
 		choose(nil)
 	end)
 	wheel.Visible = true
+	gui.DisplayOrder = 8 -- over the BOOK and SHOP keys too
 end
 
 function ToolWheel.toggle()

@@ -12,7 +12,7 @@ Hair.__index = Hair
 local THICK = 0.46 -- studs of shell at hair = 1
 local KNEE = 0.65 -- lengths up to here look the same in every style (every haircut target is <= 0.65)
 local LOCK_FROM = 0.67 -- locks grow out of the shell above this length, so a finished cut is smooth
-local SIDES = 5
+local SIDES = 8
 local LOCK_VERTS = SIDES * 3 + 1
 local COMB = Vector3.new(0, -1, 0.7).Unit
 local FRINGE = Vector3.new(0.9, -0.15, -0.1).Unit -- front hair sweeps sideways, clear of the eyes
@@ -35,13 +35,13 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 	local BN = if decoded.base then decoded.base.normals else N
 	local self = setmetatable({
 		state = state, color = look.hair, skin = look.skin, n = n,
-		p = {}, nrm = {}, comb = {}, S = {}, bump = {}, weld = {}, border = {}, flat = {}, -- per cell
+		p = {}, nrm = {}, comb = {}, S = {}, bump = {}, weld = {}, border = {}, flat = {}, rim = {}, -- per cell
 		tris = {}, trisOf = {}, locks = {}, lockOf = {}, pos = {},
 		debris = {}, debrisNext = 1, headCF = CFrame.identity,
 	}, Hair)
 
 	-- cells: position, normal and style traits; twins on the UV seam are welded for normals
-	local cellOf, byKey = {}, {}
+	local cellOf, byKey = {}, {} :: { [string]: number }
 	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
 	local traits = {}
 	for cell, v in scalp do
@@ -87,6 +87,36 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 			self.border[math.floor(e / 10000)], self.border[e % 10000] = true, true
 		end
 	end
+	-- neighbours by weld: relax the outward directions so the shell swells evenly instead of pleating, and lay down
+	-- cells hemmed in by the hairline (one raised cell between bare ones is a thorn, not hair)
+	local near: { [number]: { [number]: boolean } } = {}
+	for _, t in self.tris do
+		for k = 1, 3 do
+			local a, b = self.weld[t[k]], self.weld[t[k % 3 + 1]]
+			near[a], near[b] = near[a] or {}, near[b] or {}
+			near[a][b], near[b][a] = true, true
+		end
+	end
+	for _ = 1, 3 do
+		local out = {}
+		for w, set in near do
+			local sum = self.nrm[w]
+			for o in set do
+				sum += self.nrm[o]
+			end
+			out[w] = sum.Unit
+		end
+		for cell = 1, n do
+			self.nrm[cell] = out[self.weld[cell]] or self.nrm[cell]
+		end
+	end
+	for cell = 1, n do
+		local open, all = 0, 0
+		for o in near[self.weld[cell]] or {} do
+			open, all = open + (if self.border[o] then 0 else 1), all + 1
+		end
+		self.rim[cell] = if all > 0 then math.clamp(open / all * 2, 0.15, 1) else 1
+	end
 	Quality.yieldSlice()
 
 	-- lock seeds: evenly spread cells away from the hairline
@@ -97,8 +127,10 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 	end
 	rng:Shuffle(order)
 	for _, cell in order do
-		if self.border[self.weld[cell]] or self.flat[cell] or (state.hair0 and state.hair0[cell] == 0) then
+		if self.border[self.weld[cell]] or self.rim[cell] < 0.4 or self.flat[cell] or (state.hair0 and state.hair0[cell] == 0) then
 			continue
+		elseif self.nrm[cell].Z < -0.35 and traits[cell].lift < 0.7 then
+			continue -- a combed fringe is one clean sweep: half-sunk locks there read as warts
 		end
 		local clear = true
 		for _, l in self.locks do
@@ -111,12 +143,8 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 			local tr, nv = traits[cell], self.nrm[cell]
 			local wild = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-1, 1), rng:NextNumber(-1, 1)) * 0.16
 			local S = self.S[cell]
-			local reach = 0.16 + S * 0.34
-			if nv.Z < -0.35 and tr.lift < 0.7 then
-				reach = math.min(reach, 0.34) -- fringe: never over the eyes
-			end
 			table.insert(self.locks, {
-				cell = cell, p = self.p[cell], len = if tr.curl > 0.5 then 0.3 else reach, w = gap * rng:NextNumber(0.62, 0.78), round = tr.curl > 0.5,
+				cell = cell, p = self.p[cell], len = if tr.curl > 0.5 then 0.34 else 0.16 + S * 0.34, w = gap * (if tr.curl > 0.5 then rng:NextNumber(1, 1.25) else rng:NextNumber(0.62, 0.78)), round = tr.curl > 0.5,
 				dir = (nv * tr.lift + self.comb[cell] * (1 - tr.lift) + wild).Unit, droop = (1 - tr.stiff) * 0.5,
 				shade = rng:NextNumber(0.88, 1.08), first = n + #self.locks * LOCK_VERTS,
 			})
@@ -221,7 +249,7 @@ function Hair:depth(cell: number, len: number?): number
 	local S = math.min(self.S[cell], 1.25)
 	local v = if l <= KNEE or S <= KNEE then l else KNEE + (l - KNEE) / (1 - KNEE) * (S - KNEE)
 	v = if self.flat[cell] then math.min(v, 0.1) else v
-	return v * THICK * (1 + (self.bump[cell] - 1) * math.clamp((l - 0.35) / 0.3, 0, 1)) -- short cuts stay even, long hair is lumpy
+	return v * THICK * self.rim[cell] * (1 + (self.bump[cell] - 1) * math.clamp((l - 0.35) / 0.3, 0, 1)) -- short cuts stay even, long hair is lumpy
 end
 
 function Hair:_shell(cell: number): Vector3
@@ -260,7 +288,7 @@ function Hair:_lock(l, positions, normals, colors)
 	local len = self.state.hair[cell] or 0
 	local grow = math.clamp((len - LOCK_FROM) / (1 - LOCK_FROM), 0, 1)
 	local nv = self.nrm[cell]
-	local root = l.p + nv * self:depth(cell) * 0.6
+	local root = l.p + nv * self:depth(cell) * (if l.round then 0.85 else 0.45)
 	local L = l.len * grow
 	local tint = self:_color(cell)
 	l.tip = root
@@ -277,7 +305,7 @@ function Hair:_lock(l, positions, normals, colors)
 	end
 	local side = l.dir:Cross(nv)
 	side = if side.Magnitude > 0.05 then side.Unit else l.dir:Cross(Vector3.xAxis).Unit
-	local widths = if l.round then { 0.8, 1.1, 0.85 } else { 1, 0.92, 0.6 }
+	local widths = if l.round then { 1, 1.02, 0.72 } else { 0.6, 1, 0.66 } -- curls are domes, locks are carrots
 	local tip = at(1)
 	for ring = 1, 3 do
 		local u = ({ 0, 0.38, 0.74 })[ring]

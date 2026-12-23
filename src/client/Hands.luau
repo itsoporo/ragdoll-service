@@ -338,6 +338,20 @@ function Hands.fadeGhost(h, alpha: number, dt: number)
 	Hands.setGhost(h, if math.abs(alpha - a) < 0.02 then alpha else a)
 end
 
+-- Off screen (title, cover, time card): the glove and what it holds wait outside the workspace.
+function Hands.show(h, on: boolean)
+	h.model.Parent = if on then folder else ReplicatedStorage
+	local away = h.toolAway
+	h.toolAway = nil
+	if away and away.model.Parent == ReplicatedStorage then
+		away.model.Parent = away.home
+	end
+	if not on and h.tool then
+		h.toolAway = { model = h.tool, home = h.tool.Parent }
+		h.tool.Parent = ReplicatedStorage
+	end
+end
+
 function Hands.destroy(h)
 	if h.tool and h.toolOwned then
 		h.tool:Destroy()

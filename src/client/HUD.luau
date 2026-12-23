@@ -73,9 +73,15 @@ function HUD.toast(text: string, kind: string?)
 			kind = "join"
 		end
 	end
+	for _, c in list:GetChildren() do
+		if c:GetAttribute("text") == text then
+			c:Destroy() -- the same line twice (three slaps in a row) is one label, not a stack
+		end
+	end
 	toastN -= 1
 	local h = if pocket then 26 else 40
 	local slot = Ui.frame({ Parent = list, LayoutOrder = toastN, Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.X })
+	slot:SetAttribute("text", text)
 	local strip, label = Ui.dymo(slot, text, h, if pocket then 13 else 20, if kind == "error" then C.stamp else C.ink)
 	strip.Position = UDim2.fromOffset(-20, 0)
 	strip.BackgroundTransparency = 1
@@ -549,12 +555,12 @@ local function compact(parent: Instance, size: number, pos: UDim2, anchor: Vecto
 end
 
 -- Ticket rail chip (one per chair). Clicking goes straight to that chair.
-local function railChip(parent: Instance, i: number, small: boolean, pos: UDim2)
-	local w, h = if small then 70 else 186, if small then 44 else 78
+local function railChip(parent: Instance, i: number, small: boolean, pos: UDim2, w: number)
+	local h = if small then 44 else 78
 	local btn = Ui.new("TextButton", { Name = "Chair" .. i, Parent = parent, Size = UDim2.fromOffset(w, h), Position = pos, AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Rotation = ({ -1.2, 0.8, -0.4 })[i] or 0, ZIndex = 3 })
 	local _, face = Ui.card({ Parent = btn, Size = UDim2.fromScale(1, 1), corner = 4, stroke = 3, shadow = if small then 3 else 5, ZIndex = 3 })
 	local stroke = face:FindFirstChildOfClass("UIStroke")
-	Ui.frame({ Parent = btn, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(if small then 14 else 22, if small then 12 else 20), BackgroundColor3 = C.cuff, ZIndex = 9 }, { Ui.corner(5), Ui.stroke(2) })
+	Ui.frame({ Parent = btn, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(if small then 0.7 else 0.5, 0, 0, 0), Size = UDim2.fromOffset(if small then 14 else 22, if small then 12 else 20), BackgroundColor3 = C.cuff, ZIndex = 9 }, { Ui.corner(5), Ui.stroke(2) })
 	local chairLbl = Ui.text({ Parent = face, Position = UDim2.fromOffset(if small then 5 else 14, if small then 4 else 10), Size = UDim2.fromOffset(100, if small then 12 else 18), Text = "CHAIR " .. i, FontFace = F.till, TextSize = if small then 12 else 15, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
 	local name = Ui.text({ Parent = face, Position = UDim2.fromOffset(if small then 5 else 14, if small then 16 else 30), Size = UDim2.new(1, if small then -8 else -70, 0, if small then 18 else 34), Text = "", TextSize = if small then 16 else 26, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
 	local candle, bar
@@ -756,6 +762,9 @@ end
 -- Layout build
 local setModal: (boolean) -> ()
 local applyLayout: () -> ()
+local function tightRail(): boolean
+	return not pocket and workspace.CurrentCamera.ViewportSize.X / uiScale < 1960 -- slip 470 + SHOP 476 + the full rail
+end
 local function topY()
 	-- keep the slip below the Roblox top bar
 	return math.max(if pocket then 14 else 96, (GuiService.TopbarInset.Max.Y + 8) / uiScale + (if pocket then 0 else 24))
@@ -785,10 +794,12 @@ local function build()
 
 	-- ticket rail
 	local railY = if pocket then 4 else 74
-	local chipW = if pocket then 70 else 186
-	local gap = if pocket then 6 else 21
+	local tight = tightRail() -- squarer than 16:9: full chips ran under the slip and the SHOP key
+	local small = pocket or tight
+	local chipW = if pocket then 70 elseif tight then 104 else 186
+	local gap = if pocket then 6 elseif tight then 10 else 21
 	local n = #Config.CHAIRS
-	local railW = n * chipW + (n - 1) * gap + (if pocket then 16 else 34)
+	local railW = n * chipW + (n - 1) * gap + (if small then 16 else 34)
 	-- pocket: centred between the slip (ends ~203) and the BOOK/settings/shop keys (from right -322), not on the screen centre
 	local railX = if pocket then -60 else 0
 	L.rail = {}
@@ -796,11 +807,13 @@ local function build()
 	L.chips = {}
 	for i = 1, n do
 		local x = (i - (n + 1) / 2) * (chipW + gap)
-		L.chips[i] = railChip(root, i, pocket, UDim2.new(0.5, railX + x, 0,railY + (if pocket then 6 else 8)))
+		L.chips[i] = railChip(root, i, small, UDim2.new(0.5, railX + x, 0, railY + (if pocket then 6 else 8)), chipW)
 	end
 	if not pocket then
-		L.rail[2] = Ui.keycap(root, "C", UDim2.new(0.5, railW / 2 + 16, 0, railY + 8), 34, nil, 3)
-		L.rail[3] = Ui.text({ Parent = root, Position = UDim2.new(0.5, railW / 2 + 58, 0, railY + 8), Size = UDim2.fromOffset(110, 34), Text = "next chair", TextSize = 21, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 }, { Ui.outline(2) })
+		L.rail[2] = Ui.keycap(root, "C", UDim2.new(0.5, railW / 2 + 10, 0, railY + 8), 34, nil, 3)
+	end
+	if not small then
+		L.rail[3] = Ui.text({ Parent = root, Position = UDim2.new(0.5, railW / 2 + 48, 0, railY + 8), Size = UDim2.fromOffset(110, 34), Text = "next chair", TextSize = 21, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 }, { Ui.outline(2) })
 	end
 
 	-- toasts under the rail
@@ -1062,7 +1075,7 @@ applyLayout = function()
 	touchScale.Scale = math.clamp(vp.Y / 390, 1, 1.3)
 	touchGui.Enabled = isTouch and not modalOn
 	touchCluster()
-	local key = tostring(newPocket) .. tostring(UserInputService.PreferredInput)
+	local key = tostring(newPocket) .. tostring(UserInputService.PreferredInput) .. tostring(not newPocket and vp.X / uiScale < 1960)
 	-- never under an open cover: rebuilding throws it away without its close callback, and the HUD stayed off for good
 	if key ~= layoutKey and not (L.cover and L.cover.open) then
 		layoutKey = key

@@ -222,6 +222,7 @@ end
 local function coverWall(m)
 	heading("Cover wall")
 	local any = false
+	local H = if panel.Size.Y.Offset < 500 then 162 else 270 -- a phone shows a whole cover without scrolling
 	for _, reg in MC.REGULARS do
 		local rec = m.regs[reg.id]
 		local cover = rec and rec.cover
@@ -242,14 +243,14 @@ local function coverWall(m)
 				end)
 				got = false
 			end
-			local card = make("Frame", { Name = "Cover", Parent = content, BackgroundColor3 = Ui.C.teal, Size = UDim2.new(1, -6, 0, 270), LayoutOrder = nextOrder(), ClipsDescendants = true }, { corner(4), Ui.stroke(3) })
-			text({ Parent = card, Text = "GLOSSIP", FontFace = Ui.F.mast, TextSize = 58, TextColor3 = PAPER, Position = UDim2.fromOffset(16, 6), Size = UDim2.new(0.42, -16, 0, 56), TextWrapped = false })
-			text({ Parent = card, Text = reg.finale and reg.finale.head or reg.name, FontFace = Ui.F.print, TextSize = 27, TextColor3 = PAPER, Position = UDim2.fromOffset(18, 70), Size = UDim2.new(0.42, -20, 0, 100), TextYAlignment = Enum.TextYAlignment.Top })
-			text({ Parent = card, Text = string.rep("★", cover.stars) .. "\n" .. Orders.STYLES[cover.style] .. (if cover.lips then " and war paint" else ""), TextSize = 19, TextColor3 = PAPER, Position = UDim2.new(0, 18, 1, -62), Size = UDim2.new(0.42, -20, 0, 52) })
+			local card = make("Frame", { Name = "Cover", Parent = content, BackgroundColor3 = Ui.C.teal, Size = UDim2.new(1, -6, 0, H), LayoutOrder = nextOrder(), ClipsDescendants = true }, { corner(4), Ui.stroke(3) })
+			text({ Parent = card, Text = "GLOSSIP", FontFace = Ui.F.mast, TextSize = H * 0.215, TextColor3 = PAPER, Position = UDim2.fromOffset(16, 6), Size = UDim2.new(0.42, -16, 0, H * 0.21), TextWrapped = false })
+			text({ Parent = card, Text = reg.finale and reg.finale.head or reg.name, FontFace = Ui.F.print, TextSize = H * 0.1, TextColor3 = PAPER, Position = UDim2.fromOffset(18, H * 0.26), Size = UDim2.new(0.42, -20, 0, H * 0.4), TextYAlignment = Enum.TextYAlignment.Top })
+			text({ Parent = card, Text = string.rep("★", cover.stars) .. "\n" .. Orders.STYLES[cover.style] .. (if cover.lips then " and war paint" else ""), TextSize = math.max(H * 0.07, 14), TextColor3 = PAPER, Position = UDim2.new(0, 18, 1, -H * 0.23), Size = UDim2.new(0.42, -20, 0, H * 0.19) })
 			for i, which in { "before", "after" } do
-				local pol = make("Frame", { Parent = card, BackgroundColor3 = Ui.C.white, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(if i == 1 then 0.56 else 0.84, 0.5), Size = UDim2.new(0.27, 0, 0, 226), Rotation = if i == 1 then -4 else 3 }, { Ui.stroke(3) })
-				local box = make("Frame", { Parent = pol, BackgroundColor3 = if i == 1 then C(122, 136, 178) else C(44, 196, 180), Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -44), ClipsDescendants = true }, { Ui.stroke(2) })
-				text({ Parent = pol, Text = which, TextSize = 24, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -4), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center })
+				local pol = make("Frame", { Parent = card, BackgroundColor3 = Ui.C.white, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(if i == 1 then 0.56 else 0.84, 0.5), Size = UDim2.new(0.27, 0, 0, H - 24), Rotation = if i == 1 then -4 else 3 }, { Ui.stroke(3) })
+				local box = make("Frame", { Parent = pol, BackgroundColor3 = if i == 1 then C(122, 136, 178) else C(44, 196, 180), Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -8 - H * 0.13), ClipsDescendants = true }, { Ui.stroke(2) })
+				text({ Parent = pol, Text = which, TextSize = H * 0.09, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -2), Size = UDim2.new(1, 0, 0, H * 0.115), TextXAlignment = Enum.TextXAlignment.Center })
 				if got then
 					local s = got[which] or {}
 					require(script.Parent:WaitForChild("HudCover")).photo(box, s.model and s.model:Clone(), s.eye, s.focus, 2, i == 1, 5.4)
@@ -686,7 +687,7 @@ local function build()
 	-- same two layouts as the HUD: Counter (1920x1080 design px) and Pocket (phone, 844x390 pt)
 	local uiScale = make("UIScale", { Parent = gui })
 	local UserInputService = game:GetService("UserInputService")
-	local launch, launchHolder
+	local launch, launchHolder, closeKey
 	local function layout()
 		local vp = workspace.CurrentCamera.ViewportSize
 		local pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or vp.Y < 500
@@ -702,6 +703,8 @@ local function build()
 			k.button.Size = UDim2.fromOffset(math.min(146, (panel.Size.X.Offset - 52 - 32) / 5), 48)
 			k.label.TextSize = if pocket then 12 else 15
 		end
+		-- on a phone the panel fills the height: the key goes inside the corner, not over the screen edge
+		closeKey.button.Position = if pocket then UDim2.new(1, -34, 0, 30) else UDim2.new(1, -6, 0, 6)
 		notes.Position = if pocket then UDim2.new(1, -8, 0, 120) else UDim2.new(1, -36, 0, 356)
 	end
 
@@ -720,6 +723,7 @@ local function build()
 	make("Frame", { Parent = face, BackgroundColor3 = INK, BorderSizePixel = 0, Position = UDim2.fromOffset(26, 58), Size = UDim2.new(1, -52, 0, 3) })
 	local close = Ui.key({ Parent = face, Size = UDim2.fromOffset(56, 56), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -6, 0, 6), ZIndex = 30 })
 	Ui.glyph(close.face, "cross", 22, INK, nil, 36)
+	closeKey = close
 
 	local tabs = make("Frame", { Parent = face, BackgroundTransparency = 1, Position = UDim2.fromOffset(26, 72), Size = UDim2.new(1, -52, 0, 52) })
 	make("UIListLayout", { Parent = tabs, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
