@@ -85,6 +85,7 @@ Orders.LINES = {
 	sleepy = { "zzz... huh? Still here?", "*snore* ...", "Mmm... five more minutes..." },
 	walkout = { "That's it, I'm going to my cousin's salon!", "I've grown a beard waiting. Bye!", "I'll cut it myself. With a spoon.", "My parking meter just expired. And so did my patience." },
 	slap = { "OW! Hey!", "Did you just SLAP me?!", "Rude!", "I felt that in my soul." },
+	brow = { "Was that my EYEBROW?!", "I needed that eyebrow!", "Why is my forehead cold?", "How will I look surprised now?!" }, -- shaved, not ordered
 	[5] = { "WOW! I look like a movie poster!", "Best day of my life. Take my money!", "I'm going to frame this haircut." },
 	[4] = { "Looking sharp! Nice work.", "Ooh, I like it a lot.", "My friends are going to be so jealous." },
 	[3] = { "Not bad. Not bad at all.", "It's... a haircut! Thanks.", "Solid. I'll be back. Probably." },

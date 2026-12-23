@@ -498,8 +498,28 @@ local function checkBrows(Brows, d, who)
 		return nil
 	end
 	local shapes, b = Brows.measure(d), d.looks.brows
+	local still = setmetatable({}, { __mul = function(_, p) return p end }) -- a head that does not move
+	local rests = { Brows.rest(shapes[1]), Brows.rest(shapes[2]) }
+	local cutter = setmetatable({ view = { _invOf = function() return still end }, sides = { { rest = rests[1] }, { rest = rests[2] } } }, Brows)
 	for side = 1, 2 do
 		local shape = shapes[side]
+		-- one pull across the middle of the brow, bottom to top, in one frame
+		local score = {}
+		for tool, radius in BrowCut.BLADE do
+			local brow, rest = BrowCut.full(), rests[side]
+			for _, c in cutter:cellsAt(rest[BrowCut.cell(1, 16, 1)].p, rest[BrowCut.cell(1, 16, ROWS)].p, radius) do
+				assert(BrowCut.at(c) == side or b.uni, who .. ": the other brow is out of reach")
+				brow[c] = 0
+			end
+			for row = 1, ROWS do
+				assert(brow[BrowCut.cell(side, 16, row)] == 0, `{who}: {tool} leave row {row} standing`)
+			end
+			score[tool] = BrowCut.score(brow, { { side = side, at = 0.5, slant = 0 } })
+			if tool == "clippers" then
+				assert(BrowCut.harm(brow) >= 6, who .. ": shaving a brow nobody ordered costs")
+			end
+		end
+		assert(score.trimmer > 0.9 and score.clippers > 0.25 and score.clippers <= score.trimmer, `{who}: the trimmer is the precise one: {score.trimmer} / {score.clippers}`)
 		local s = if side == 1 then 1 else -1
 		assert(#shape.stations > 4 and (shape.outer.X - shape.inner.X) * s > 0.25 * b.len, who .. ": brow length")
 		for _, value in { 0, 1, 2 } do
@@ -809,7 +829,7 @@ do
 			remotes[name] = folder:FindFirstChild(name)
 		end
 		local shared = {
-			Config = loaded["shared/Config"], Orders = Orders, CustomerState = State, SaveLock = loaded["shared/SaveLock"],
+			Config = loaded["shared/Config"], Orders = Orders, BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"],
 			MetaConfig = loaded["shared/MetaConfig"], Net = { get = function() return remotes end },
 			MeshData = { decode = Orders.stubHead }, meshes = { WaitForChild = function() return {} end },
 		}
@@ -1000,7 +1020,7 @@ do
 		assert(room.request(a, "stuck", 2) == false)
 		assert(room.request(b, "stuck", 1) == false, "a works on chair 1: that customer stays")
 	end)
-	check("server/Shift: brow slits need the unlock, sync and score", function()
+	check("server/Shift: anyone can shave a brow, the pencil needs the unlock, all of it syncs and scores", function()
 		table.clear(sleepers)
 		local room = newRoom()
 		room.start()
@@ -1025,8 +1045,18 @@ do
 		locked.start()
 		local starter = locked.join(4)
 		run(10)
-		locked.op(starter, 1, { t = "brow", cells = { 1 }, to = 0 })
-		assert(locked.request(starter, "sync").chairs[1].state.brow == whole, "not before the unlock")
+		local function said()
+			local n = 0
+			for _, m in starter.got do
+				n += if m[1] == "say" and m[2] == 1 and table.find(Orders.LINES.brow, m[3]) then 1 else 0
+			end
+			return n
+		end
+		locked.op(starter, 1, { t = "brow", cells = { 1, 2 }, to = 0 })
+		locked.op(starter, 1, { t = "brow", cells = { 3 }, to = 0 })
+		locked.op(starter, 1, { t = "brow", cells = { 1 }, to = 2 })
+		assert(locked.request(locked.join(5), "sync").chairs[1].state.brow == "000" .. string.sub(whole, 4), "the starter clippers shave, but the pencil has to be bought")
+		assert(said() == 1, "they notice, once per slip")
 	end)
 	check("server/Shift: rubbing by nothing is no help", function()
 		table.clear(sleepers)

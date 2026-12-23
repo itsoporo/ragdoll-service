@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Orders = require(Shared.Orders)
+local BrowCut = require(Shared.BrowCut)
 local State = require(Shared.CustomerState)
 local Net = require(Shared.Net)
 local Lock = require(Shared.SaveLock)
@@ -460,6 +461,9 @@ local function onOp(player: Player, chair, op)
 		return
 	end
 	local need = if clean.t == "paint" then PAINT_UNLOCK[clean.layer] else OP_UNLOCK[clean.t]
+	if clean.t == "brow" and clean.to == 0 then
+		need = "starter" -- the starter clippers take a brow off just as well; only the pencil has to be bought
+	end
 	if need and not union()[need] then
 		return
 	end
@@ -504,6 +508,9 @@ local function onOp(player: Player, chair, op)
 	elseif clean.t == "slap" and now() - (c.slapSaid or -10) > 3 then
 		c.slapSaid = now()
 		say(chair, Orders.line(rng, "slap"))
+	elseif clean.t == "brow" and clean.to == 0 and not BrowCut.slitsOf(c.order) and now() - (c.browSaid or -10) > 8 then
+		c.browSaid = now()
+		say(chair, Orders.line(rng, "brow"))
 	end
 end
 

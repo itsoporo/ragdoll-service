@@ -119,7 +119,7 @@ Ops (`cells` = arrays of cell indices, max 200 per op):
 {t="massage", amt}             {t="water"}        {t="slap", at=Vector3, v=Vector3}   -- head-local
 {t="bump", at, v}              {t="mistake", kind}  {t="spin", angle}
 {t="peel", q=0..1}             {t="towel"}        {t="gem", tooth}
-{t="brow", cells, to=0|2}      -- 0 shaves hair and pencil, 2 (pencil) fills shaved cells; unlock brows
+{t="brow", cells, to=0|2}      -- 0 shaves hair and pencil, 2 (pencil) fills shaved cells; only the pencil needs unlock brows
 ```
 Service feel (2026-12-23): `peel.q` = peel quality (`state.peeled` holds it; server caps q at 0.5 when the
 mask was painted less than 0.75 x `State.MASK_SET` s ago); `towel` sets `state.steamed` (unlock wash; +0.1 tip
@@ -402,7 +402,9 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Score**: `BrowCut.patches` finds the bare patches; each ordered slit takes its best one (goes right through x position x width x lean). Position is
   free up to 4 columns off and worth 0 at 11. Hair gone elsewhere costs 0.0125 a cell (a stray slit about 0.2), pencil at most 0.1. Brows nobody
   ordered cost up to 20 points off the total (`BrowCut.harm`).
-- **Tools**: `trimmer` (about 4 columns, the width asked for), clippers once `brows` is owned (8 columns; before that they still only nick), `browpencil`.
+- **Tools**: `trimmer` (about 4 columns, the width asked for), clippers (8 columns) and scissors (a snip at a time) from the start of the
+  game, `browpencil`. Widths: `BrowCut.BLADE`. Clippers and scissors nick only when no brow cell is under the tip. A brow nobody ordered: the customer gasps and
+  complains (`CustomerView:apply`, Shift `say`, `Orders.LINES.brow`), and `BrowCut.harm` comes off the score.
   `browStroke` in Tools sweeps from the last tip position, so slips are the hand's own wobble.
 - **Drawing**: `Brows.new(view, shapes?, color?)` is the only place that knows brow geometry; contract at the top of the file. By default it measures the
   brow shells of `view.decoded`, so Variety's shapes carry over; those shells are no longer drawn but rays still hit them. One vertex per cell.
