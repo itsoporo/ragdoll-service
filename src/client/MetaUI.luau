@@ -669,7 +669,7 @@ local function onArrival(info)
 	if not rec then
 		note("A new face walks in: " .. reg.name .. ". Looks like the type to come back...", C(200, 60, 120))
 	elseif info.order.finale then
-		note("RACE DAY! " .. reg.name .. " needs two jobs and one great cover.", GOLD)
+		note("RACE DAY! " .. reg.name .. " needs one great cover.", GOLD)
 	elseif info.order.booked then
 		note(reg.name .. " kept their appointment! +25% pay", GOLD)
 	elseif rec.slaps > 0 then
