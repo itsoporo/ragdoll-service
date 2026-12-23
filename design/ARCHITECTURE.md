@@ -288,7 +288,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   only inside it. `view:setMakeupGuide(kind?, color?)` hatches the zone (Skin `setGuide`).
 - **Skin**: `cellR` = brush radius per tag; coverage is upsampled 2x; region 3 = eyelids (tinted as shadow fills in);
   `decoded.solid` (Variety) = flat eye colours at their own texels.
-- **Hair**: see round 6. `hair:depth(cell)`, `view:hairDepth(vertex)`. Colours are per vertex: short hair blends to skin, the cut
+- **Hair**: see round 8. `hair:depth(cell)`, `view:hairDepth(vertex)`. Colours are per vertex: short hair blends to skin, the cut
   guide tints red/blue. No moustache on lipstick orders.
 - **Torso** is a barber's cape (Variety.morph); shirt patterns are gone, `shirt.color2` is the hem.
 - **Memory**: `MeshBuilder.compact(em)` (fixed-size copy, same ids) after every build, `MeshBuilder.freeze(content)` (immutable, no
@@ -346,12 +346,21 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - `SalonLife` (the book) opens over a dark `Backdrop`; a tap there closes it.
 
 ## Round 6 additions (2026-12-23, played)
-- **Hair** (sheet: `design/png/06_hair.png`) is one closed, smooth shape per style, not separate locks: a polar grid round the crown whorl,
-  columns along the strands, a few rows hanging free past the hairline. `Looks` names the style, `STYLES` in Hair.luau shapes it. Every
-  grid point blends between a short cut and the full style by the lengths of the scalp cells under it, so a cut only moves the points it
-  touched. Cells, lengths, targets and scoring did not change.
-- `Quality.hairGrid = {columns, scalp rows, hanging rows}` per tier: about 6600 / 4100 / 2100 triangles a head. The low tier must stay
-  usable for every style: `gridOf` folds a leftover clump narrower than 3 columns into its neighbour.
+- **Hair**: replaced in round 8 (strands). `Looks` still names the style and `STYLES` in Hair.luau shapes it.
 - **Beards** (full, goatee, chinstrap) are one skinned, frozen mesh made from the head's own triangles, so they follow the jaw. Moustaches stay rigid.
 - **Phone slip**: tapped open it is 290 wide with the four heads in one row, so six services end above the turn keys.
 - **Results cover**: `CustomerView:tidy()` rinses and peels the client's own copy just before the photo; the server has already scored.
+
+## Round 8 additions (2026-12-23, seen in Studio)
+- **Hair is strands** (sheets: `design/png/06_hair.png` silhouettes, `07_strands.png` strands). One EditableMesh per head, two layers: a dark
+  undercoat (polar grid round the crown whorl; stubble, fades, everything up to length 0.65) and 40 to 52 tapered locks in four tiers over it.
+  Each scalp cell belongs to the nearest root; a strand is as long as the mean of its cells, ends early where the hair under it was mown below
+  0.5, and is gone below 0.3. State, ops, scoring, sync and covers still only know cells and lengths.
+- **Scissors**: `view:hairSnip(worldPos, radius, trim) -> {[new length] = {cell}}`: every strand between the blades ends where they close, never
+  shorter than a tuft (0.65) in one snip; hair already that short loses `trim`, down to 0.25. `view:hairHit(origin, dir, skinHit)` is the
+  hanging strand under the cursor (a hit with tag `hair`), so hair in front of the face or neck can be cut. Clippers still work on cells.
+- What comes off falls as one lock (`Hair:_drop`): 36 pooled parts sharing one frozen mesh; it lands on whatever is below and fades.
+- `Quality.hairGrid = {undercoat columns, scalp rows, hanging rows, strand rings, points per ring}`: about 7200 / 5300 / 2400 triangles a head.
+- **Mouth**: the jaw's skin weights follow the smile line and the opening is an oval; the corner bones ride on half the jaw's movement
+  (`e.corner`, `e.ride` in CustomerView). Weights and mouth UVs are baked by `tools/blender/build_head.py`; vertex order did not change.
+- **Text**: paper with text on it is not rotated and small text sits on plates instead of outlines: both were what made the UI look blurred.

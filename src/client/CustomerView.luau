@@ -1121,6 +1121,41 @@ function CustomerView:hairCells(worldPos: Vector3, radius: number): { number }
 	return out
 end
 
+-- What a snip at a world point leaves: {[new length] = cells}. trim = what hair that is already short loses.
+function CustomerView:hairSnip(worldPos: Vector3, radius: number, trim: number): { [number]: { number } }
+	if self.hair then
+		return self.hair:snip(self:_invOf(self.iHead) * worldPos, radius, trim)
+	end
+	local groups = {}
+	for _, c in self:hairCells(worldPos, radius) do
+		local h = self.state.hair[c] or 0
+		local len = math.max(0.25, math.floor((h - trim) * 50) / 50)
+		if h > len then
+			groups[len] = groups[len] or {}
+			table.insert(groups[len], c)
+		end
+	end
+	return groups
+end
+
+-- The hanging strand under a camera ray, as a raycast() result with tag "hair"; nil = none, or the skin is in front of it.
+function CustomerView:hairHit(origin: Vector3, dir: Vector3, skin)
+	if not self.hair then
+		return nil
+	end
+	local head = self:_world(self.iHead)
+	local at, out, cell = self.hair:hit(head:PointToObjectSpace(origin), head:VectorToObjectSpace(dir.Unit))
+	if not at then
+		return nil
+	end
+	local pos = head * at
+	local dist = (pos - origin).Magnitude
+	if skin and skin.dist < dist - 0.1 then
+		return nil
+	end
+	return { pos = pos, normal = head:VectorToWorldSpace(out), vertex = self.state.scalp[cell], tag = "hair", dist = dist }
+end
+
 -- Height of the hair over a scalp vertex (studs).
 function CustomerView:hairDepth(vertex: number): number
 	if not self.hair then

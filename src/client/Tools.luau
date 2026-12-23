@@ -1297,20 +1297,10 @@ function Tools.use(ctx)
 			local step = math.min(scis.combo, 8)
 			local wet = view ~= nil and (view.hairWetUntil or 0) > now
 			local cut = false
-			if touching and state and (hit.tag == "scalp" or hit.tag == "neck") then
-				-- scissors sculpt: each snip trims what is there (more on wet hair), never below 0.25
-				local trim = if wet then 0.2 else 0.12
-				local groups = {}
-				for _, c in view:hairCells(ctx.tip, if step >= 4 then 0.3 else 0.22) do
-					local h = state.hair[c]
-					if h and h > 0.26 then
-						local nl = math.max(0.25, math.floor((h - trim) * 50) / 50)
-						groups[nl] = groups[nl] or {}
-						table.insert(groups[nl], c)
-					end
-				end
+			if touching and state and (hit.tag == "scalp" or hit.tag == "neck" or hit.tag == "hair") then
+				-- strands end where the blades close; hair that is already short loses a little (more when wet)
 				local n = 0
-				for nl, list in groups do
+				for nl, list in view:hairSnip(ctx.tip, if step >= 4 then 0.3 else 0.22, if wet then 0.2 else 0.12) do
 					if cellsOp(view, chair, "cut:" .. nl, { t = "cut", len = nl }, list) then
 						n += #list
 					end

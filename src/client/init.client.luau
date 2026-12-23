@@ -680,6 +680,9 @@ local function aimFrame(dt)
 	local origin, dir = ray.Origin, ray.Direction * 30
 
 	local hit = if view then view:raycast(origin, dir) else nil
+	if view and active.held and active.held.id == "scissors" then
+		hit = view:hairHit(origin, dir, hit) or hit -- the blades close on the strand under the cursor, wherever it hangs
+	end
 	local entry, entryDist = Tools.pick(origin, dir, chair)
 	if hit and entry and entryDist and entryDist < hit.dist then
 		hit = nil
@@ -794,7 +797,7 @@ local function aimFrame(dt)
 	if working then
 		workingUntil = os.clock() + 0.6
 	end
-	Hands.fadeGhost(active, if not working then 0 elseif hit.tag == "scalp" then 0.5 else 0.85, dt)
+	Hands.fadeGhost(active, if not working then 0 elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85, dt)
 	-- what the cursor points at is what gets worked: the wobble only scatters a stroke by a few hundredths of a stud
 	local workTip = tip
 	if working then
