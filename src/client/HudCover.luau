@@ -224,12 +224,13 @@ function Cover.new(H)
 			TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.92, MaxVisibleGraphemes = 0,
 		})
 		Ui.outline(math.max(1.5, 3 * K)).Parent = headline
-		-- pull-quote: across the cape, never the face
-		local quoteBox = Ui.frame({ Parent = face, Position = UDim2.fromOffset(34 * K, 846 * K), Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.X, Rotation = -3, BackgroundColor3 = C.paper, ZIndex = 61 }, {
+		-- pull-quote: across the cape, never the face; a long one takes two lines, clear of the TIP slip
+		local quoteBox = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset(34 * K, 886 * K), Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.XY, Rotation = -3, BackgroundColor3 = C.paper, ZIndex = 61 }, {
 			Ui.stroke(math.max(2, 3 * K)), Ui.pad(math.floor(12 * K), 0),
 		})
 		local lines = if result.headline and result.line then { result.line } else Orders.LINES[stars] or Orders.LINES[3]
-		local quote = T({ Parent = quoteBox, Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.X, Text = "“" .. lines[math.random(1, #lines)] .. "”", FontFace = F.gloss, TextSize = 21, ZIndex = 62, MaxVisibleGraphemes = 0 })
+		local quote = T({ Parent = quoteBox, Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.XY, TextWrapped = true, Text = "“" .. lines[math.random(1, #lines)] .. "”", FontFace = F.gloss, TextSize = 21, ZIndex = 62, MaxVisibleGraphemes = 0 })
+		Ui.new("UISizeConstraint", { Parent = quote, MaxSize = Vector2.new(420 * K, math.huge) })
 		-- cover lines (desktop only; phone puts them on the receipt)
 		local coverLines = {}
 		if not pocket then
