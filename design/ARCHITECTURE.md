@@ -103,7 +103,7 @@ Details fixed by the server agent (2026-12-23):
   `mistakes` = count, `penalty` = score points lost, `zones = {lips, blush, shadow}` (face cells, makeup targets).
 - `makeup` colour = index into `Orders.MAKEUP`. `spin.angle` is absolute radians. `mistake.kind` is one of
   `State.MISTAKES` (`nick drop wrongtool splash pinch eye ouch`). Head-local = mesh data space (bust origin).
-- Limits the server enforces: `cut.len` 0..1, `brush.amt` 0..0.5, `massage.amt` 0..0.05, `pop.q` 0..1,
+- Limits the server enforces: `cut.len` 0..1, `brush.amt` 0..0.5, `massage.amt` 0..0.05 (both: under `State.MIN_RUB` 0.01 is a no-op), `pop.q` 0..1,
   `|at|` <= 10, `|v|` <= 200. Ops need the matching unlock owned by any present player (cut: starter,
   wash/rinse: wash, mask/peel/cream: mask, suck: pores, pop: pimples, brush/pick: teeth, makeup, massage, water: cooler).
 

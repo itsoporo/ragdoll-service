@@ -822,6 +822,26 @@ do
 		run(10)
 		assert(seated(phone, 1), "somebody who can work: open again")
 	end)
+	check("server/Shift: rubbing by nothing is no help", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1, { starter = true, teeth = true, massage = true }), room.join(2)
+		run(10)
+		local tooth = next(seated(host, 1).state.teeth)
+		for _, amt in { 0, -1, 1e-6 } do
+			room.op(mate, 1, { t = "massage", amt = amt })
+			room.op(mate, 1, { t = "brush", tooth = tooth, amt = amt })
+		end
+		room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+		assert(not room.request(mate, "finish", 1), "no work, no bell")
+		assert(room.request(host, "finish", 1))
+		assert(host.profile.served == 6 and mate.profile.served == 5, "nothing done must not count as served")
+		room.op(host, 2, { t = "massage", amt = 0.05 })
+		room.op(mate, 2, { t = "massage", amt = 0.05 })
+		assert(room.request(host, "finish", 2))
+		assert(host.profile.served == 7 and mate.profile.served == 6, "a real rub does")
+	end)
 end
 
 -- Economy pacing with everything that pays: orders, shift bonus, goals, streaks, book pages, friend tips. Player model from
