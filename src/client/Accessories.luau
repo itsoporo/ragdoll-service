@@ -307,62 +307,72 @@ local function glassesMesh(d, L, g)
 	return build(m, "Glasses")
 end
 
+-- Beards are raised clay patches of the face (thin cards stabbed through the lips): the beard zone's own triangles,
+-- pushed out, with the outline tucked under the skin. An ordered lipstick job never comes with a moustache.
 local function beardMeshes(view, d, kind: string, look)
 	local B = d.base or d
 	local P, N, T, dom = d.positions, d.normals, d.tags, view.dom
-	local roots = {}
+	local lips = false
+	for _, s in view.order.services or {} do
+		lips = lips or s.style == "lips"
+	end
+	local zone, key = {}, {}
 	for v, tag in T do
 		if (tag == "face" or tag == "neck") and Variety.beardZone(kind, B.positions[v], B.normals[v], tag) > 0 then
-			table.insert(roots, v)
+			local b = B.positions[v]
+			if not (lips and abs(b.X) < 0.6 and b.Y > 2.32 and b.Z < -0.55) then
+				zone[v] = true
+				key[v] = string.format("%.3f,%.3f,%.3f", b.X, b.Y, b.Z)
+			end
 		end
 	end
-	if #roots == 0 then
-		return {}
+	local tris, edges = {}, {}
+	for _, t in d.tris do
+		if zone[t[1]] and zone[t[2]] and zone[t[3]] then
+			table.insert(tris, t)
+			for k = 1, 3 do
+				local a, b = key[t[k]], key[t[k % 3 + 1]]
+				local e = if a < b then a .. "|" .. b else b .. "|" .. a
+				edges[e] = (edges[e] or 0) + 1
+			end
+		end
 	end
-	local per = math.clamp(math.floor(MAX_BEARD_CARDS / #roots), 1, 3)
-	local head, jaw = newMesh(), newMesh()
-	local r = Random.new(#roots * 7 + #kind)
-	local hc = darker(look.hair, 0.9)
-	for _, v in roots do
-		local p, n, bp = P[v], (N[v] or Vector3.zAxis).Unit, B.positions[v]
-		local t1 = n:Cross(if abs(n.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis).Unit
-		local t2 = n:Cross(t1)
-		local stache = bp.Y > 2.5 and bp.Y < 2.7 and bp.Z < -0.7
-		local len, dir
-		if kind == "handlebar" and abs(bp.X) > 0.3 then
-			len, dir = 0.24, (V(if bp.X < 0 then -1 else 1, 0.75, 0) + n * 0.3).Unit
-		elseif stache or kind == "moustache" or kind == "handlebar" then
-			len, dir = 0.14, (n * 0.35 + V(0, -1, 0)).Unit
-		elseif kind == "chinstrap" then
-			len, dir = 0.1, (n * 0.6 + V(0, -0.5, 0)).Unit
-		elseif kind == "goatee" then
-			len, dir = 0.2 + 0.12 * math.clamp((2.3 - bp.Y) / 0.3, 0, 1), (n * 0.4 + V(0, -1, -0.15)).Unit
-		else -- full
-			len, dir = if bp.Y < 2.3 then 0.32 else 0.2, (n * 0.45 + V(0, -0.9, 0)).Unit
+	local rim = {}
+	for e, n in edges do
+		if n == 1 then
+			local a, b = string.match(e, "^(.*)|(.*)$")
+			rim[a or ""], rim[b or ""] = true, true
 		end
-		local m = if dom[v] == view.iJaw and view.iJaw ~= view.iHead then jaw else head
-		for _ = 1, per do
-			local a = r:NextNumber() * 2 * pi
-			local root = p + (t1 * cos(a) + t2 * sin(a)) * 0.03 * r:NextNumber() - n * 0.005
-			local side = (t1 * cos(a + 1.6) + t2 * sin(a + 1.6)) * 0.028
-			local l = len * (0.8 + 0.4 * r:NextNumber())
-			local dj = (dir + (t1 * (r:NextNumber() - 0.5) + t2 * (r:NextNumber() - 0.5)) * 0.4).Unit
-			local mid, tip = root + dj * l * 0.55, root + dj * l
-			local s = 0.8 + 0.35 * r:NextNumber()
-			local c0, c1 = darker(hc, s * 0.75), darker(hc, min(s * 1.1, 1.3))
-			local i1, i2 = vert(m, root - side, n, c0), vert(m, root + side, n, c0)
-			local i3, i4 = vert(m, mid - side * 0.7, n, c1), vert(m, mid + side * 0.7, n, c1)
-			local i5 = vert(m, tip, n, c1)
-			table.insert(m.tris, { i1, i2, i4 })
-			table.insert(m.tris, { i1, i4, i3 })
-			table.insert(m.tris, { i3, i4, i5 })
+	end
+	local meshes = { head = newMesh(), jaw = newMesh() }
+	local seen = { head = {}, jaw = {} }
+	local hc = darker(look.hair, 0.88)
+	local function corner(which: string, v: number): number
+		local i = seen[which][v]
+		if not i then
+			local n, b = (N[v] or Vector3.zAxis).Unit, B.positions[v]
+			local th = 0.12
+			if kind == "chinstrap" then
+				th = 0.07
+			elseif b.Y < 2.35 and kind ~= "moustache" and kind ~= "handlebar" then
+				th = 0.17
+			end
+			local lump = 1 + 0.4 * math.noise(b.X * 5, b.Y * 5, b.Z * 5)
+			local p = if rim[key[v]] then P[v] - n * 0.02 else P[v] + (n + V(0, -0.35, 0)) * th * lump
+			i = vert(meshes[which], p, n, darker(hc, 0.92 + 0.12 * lump))
+			seen[which][v] = i
 		end
+		return i
+	end
+	for _, t in tris do
+		local onJaw = view.iJaw ~= view.iHead and (dom[t[1]] == view.iJaw or dom[t[2]] == view.iJaw or dom[t[3]] == view.iJaw)
+		local which = if onJaw then "jaw" else "head"
+		table.insert(meshes[which].tris, { corner(which, t[1]), corner(which, t[2]), corner(which, t[3]) })
 	end
 	local out = {}
-	for _, pair in { { head, view.iHead }, { jaw, view.iJaw } } do
-		local piece = build(pair[1], "FacialHair")
+	for _, pair in { { meshes.head, view.iHead }, { meshes.jaw, view.iJaw } } do
+		local piece = if #pair[1].tris > 0 then build(pair[1], "FacialHair") else nil
 		if piece then
-			piece.part.Material = Enum.Material.Fabric
 			piece.bone = pair[2]
 			table.insert(out, piece)
 		end

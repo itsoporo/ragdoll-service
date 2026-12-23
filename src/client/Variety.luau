@@ -124,10 +124,13 @@ local function makeMap(t, scale: Vector3)
 			y = HEAD_PIVOT.Y + (y - HEAD_PIVOT.Y) * (1 + (scale.Y - 1) * w)
 			z = HEAD_PIVOT.Z + (z - HEAD_PIVOT.Z) * (1 + (scale.Z - 1) * w)
 		end
-		-- body: shoulders and belly
+		-- body: a barber's cape. The egg-shaped bust becomes sloping shoulders that flare to a hem over the lap
+		-- (an egg in a striped shirt read as a melon, playtest r1)
 		x *= 1 + sh * smooth(1.62, 1.3, y)
-		if body.belly > 0 then
-			z -= body.belly * exp(-((y - 0.55) ^ 2 + x * x * 0.5) / 0.3) * smooth(0, -0.5, z)
+		if tag == "torso" and y < 1.5 then
+			local down = 1 - clamp(y / 1.45, 0, 1)
+			local f = (0.72 + 0.2 * smooth(0, 0.35, down) + 0.7 * smooth(0.45, 1, down)) * (1 + body.belly * 0.6 * bell(y, 0.6, 0.5))
+			x, z = x * f, (z - 0.05) * f * 1.08 + 0.05
 		end
 		return V(x, y, z)
 	end
@@ -174,39 +177,6 @@ end
 
 local function lum(c: Color3): number
 	return 0.3 * c.R + 0.59 * c.G + 0.11 * c.B
-end
-
--- 0 = shirt colour, 1 = second colour, 2 = flower centre.
-local function shirtPattern(kind: string, p: Vector3): number
-	local u, v = math.atan2(p.X, -p.Z) * 1.2, p.Y
-	if kind == "stripes" then
-		return if (v / 0.3) % 1 < 0.4 then 1 else 0
-	elseif kind == "pinstripe" then
-		return if (u / 0.18) % 1 < 0.2 then 1 else 0
-	elseif kind == "dots" then
-		local row = floor(v / 0.28)
-		local cu = (u / 0.32 + (if row % 2 == 1 then 0.5 else 0)) % 1 - 0.5
-		local cv = (v / 0.28) % 1 - 0.5
-		return if cu * cu * 0.1024 + cv * cv * 0.0784 < 0.0056 then 1 else 0
-	elseif kind == "plaid" then
-		local a = if (u / 0.42) % 1 < 0.33 then 0.5 else 0
-		local b = if (v / 0.42) % 1 < 0.33 then 0.5 else 0
-		return a + b
-	elseif kind == "hawaiian" then
-		local gu, gv = floor(u / 0.45), floor(v / 0.45)
-		local cu = (gu + 0.25 + 0.5 * hash(gu, gv)) * 0.45
-		local cv = (gv + 0.25 + 0.5 * hash(gv + 7, gu)) * 0.45
-		local du, dv = u - cu, v - cv
-		local r = sqrt(du * du + dv * dv)
-		if r < 0.035 then
-			return 2
-		end
-		return if r < 0.11 * (0.62 + 0.38 * math.cos(5 * math.atan2(dv, du))) then 1 else 0
-	elseif kind == "zigzag" then
-		local tri = abs((u / 0.2) % 2 - 1)
-		return if ((v + 0.1 * tri) / 0.34) % 1 < 0.25 then 1 else 0
-	end
-	return 0
 end
 
 -- Rasterise triangles accepted by `want` into base; shade(px, py, w0, w1, w2, a, b, c, r, g, b) -> r, g, b (0..1).
@@ -295,22 +265,19 @@ function Variety.paint(skin, decoded, state, look)
 	local base, P, T = skin.base, decoded.positions, decoded.tags
 	local B = decoded.base or decoded
 
-	-- shirt pattern on the torso
-	local pattern = t.shirt.pattern
-	if pattern ~= "solid" then
-		local c1, c2 = look.shirt, t.shirt.color2
-		if abs(lum(c1) - lum(c2)) < 0.18 then
-			c2 = if lum(c1) > 0.5 then Color3.fromRGB(43, 43, 51) else Color3.new(1, 1, 1)
-		end
-		local yellow = Color3.fromRGB(255, 216, 74)
-		flush(skin, raster(base, decoded, function(a, b, c)
-			return T[a] == "torso" and T[b] == "torso" and T[c] == "torso"
-		end, function(_, _, w0, w1, w2, a, b, c)
-			local k = shirtPattern(pattern, P[a] * w0 + P[b] * w1 + P[c] * w2)
-			local col = if k >= 2 then yellow else c1:Lerp(c2, k)
-			return col.R, col.G, col.B
-		end))
+	-- the cape: customer colour, a little darker towards a contrasting hem
+	local c1, c2 = look.shirt, t.shirt.color2
+	if abs(lum(c1) - lum(c2)) < 0.18 then
+		c2 = if lum(c1) > 0.5 then Color3.fromRGB(43, 43, 51) else Color3.new(1, 1, 1)
 	end
+	flush(skin, raster(base, decoded, function(a, b, c)
+		return T[a] == "torso" and T[b] == "torso" and T[c] == "torso"
+	end, function(_, _, w0, w1, w2, a, b, c)
+		local p = P[a] * w0 + P[b] * w1 + P[c] * w2
+		local col = c1:Lerp(c2, smooth(0.36, 0.32, p.Y))
+		local k = 0.86 + 0.14 * smooth(0.2, 1.3, p.Y)
+		return col.R * k, col.G * k, col.B * k
+	end))
 
 	-- bald patches: clean skin with a little shine instead of the stubble shading
 	local hair0 = state and state.hair0

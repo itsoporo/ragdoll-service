@@ -154,7 +154,9 @@ function Kit.light(p: Instance, class: string, color: Color3, range: number, bri
 	local l = Instance.new(class)
 	l.Color = color
 	l.Range = range
-	l.Brightness = brightness
+	-- room lights add up on the customer; at the engine's low quality levels there is no tone mapping and no shadowing,
+	-- and the sum clipped the whole scene to white (the "transient washout": automatic quality dropping on a slow frame)
+	l.Brightness = if range > 12 then brightness * 0.4 else brightness
 	l.Shadows = false
 	if props then
 		for k, v in props do

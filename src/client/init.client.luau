@@ -550,6 +550,7 @@ end)
 
 ----------------------------------------------------------------------------------------------------
 -- Aim: camera ray -> customer (hover above, touch when using) -> plane at customer depth -> station tools
+local workingUntil = 0 -- a tool is on the customer: they hold still for it
 local FINE_TOOLS = { extractor = true, toothbrush = true, lipstick = true, blush = true, shadow = true }
 local function aimFrame(dt)
 	local camera = workspace.CurrentCamera
@@ -580,9 +581,12 @@ local function aimFrame(dt)
 
 	local def = active.held and Tools.def(active.held.id)
 	local point, normal
+	local skinPoint, hairGap = nil, 0
 	if hit then
 		local gap = if using then (if def then def.gap else 0.02) else 0.35
-		point, normal = hit.pos + hit.normal * gap, hit.normal
+		skinPoint = hit.pos + hit.normal * gap
+		hairGap = if hit.tag == "scalp" then view:hairDepth(hit.vertex) else 0 -- ride on top of the hair, not inside it
+		point, normal = skinPoint + hit.normal * hairGap, hit.normal
 	elseif entry then
 		point, normal = entry.restCF.Position + Vector3.new(0, 0.35, 0), Vector3.yAxis
 	else
@@ -620,7 +624,17 @@ local function aimFrame(dt)
 	local work = if active.held and def
 		then Hands.workOffset(active, nil, def.tip)
 		else Hands.workOffset(active, if active.pose == "massage_knead" or active.pose == "massage_flat" then "PalmContact" else "IndexTip")
-	local wristTarget = point - rot:VectorToWorldSpace(work)
+	-- the floppy wrist and a tilting tool leave the tip beside the cursor: while working, lean the hand until the tip
+	-- sits on the spot (the glove still flops around it)
+	local lastTip = if active.held and def then (Hands.toolCFrame(active) * CFrame.new(def.tip)).Position else nil
+	local lean = active.lean or Vector3.zero
+	if lastTip and using and hit and (lastTip - point).Magnitude < 1 then
+		lean += (point - lastTip) * math.min(1, dt * 7)
+		active.lean = if lean.Magnitude > 0.6 then lean.Unit * 0.6 else lean
+	else
+		active.lean = lean * math.exp(-dt * 6)
+	end
+	local wristTarget = point - rot:VectorToWorldSpace(work) + active.lean
 	-- keep the reach believable from the shoulder
 	local toWrist = wristTarget - shoulder
 	if toWrist.Magnitude > 7 then
@@ -636,8 +650,19 @@ local function aimFrame(dt)
 	local fine = active.held and FINE_TOOLS[active.held.id]
 	local detail = hit and fine and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
 	CameraRig.setZoom(if hit then hit.pos else point, if Input.zooming then 1 elseif detail then 0.45 else 0, view and view:headPosition())
-	Hands.setGhost(active, if detail and using then 0.6 else 0)
-	Reticle.update(hit and hit.pos, hit and hit.normal, tip, using and hit ~= nil and (tip - hit.pos).Magnitude < 0.25)
+	-- a tool on the face: the glove and sleeve fade out of the way, the tool itself stays solid
+	local working = using and hit ~= nil and active.held ~= nil and (tip - point).Magnitude < 0.7
+	if working then
+		workingUntil = os.clock() + 0.6
+	end
+	Hands.fadeGhost(active, if working and hit.tag ~= "scalp" then 0.85 else 0, dt)
+	-- what the cursor points at is what gets worked: the wobble only scatters a stroke by a few hundredths of a stud
+	local workTip = tip
+	if working then
+		local off, slop = tip - point, if HUD.settings.steady then 0.03 else 0.06
+		workTip = (skinPoint or point) + (if off.Magnitude > slop then off.Unit * slop else off)
+	end
+	Reticle.update(hit and hit.pos + hit.normal * hairGap, hit and hit.normal, tip, using and hit ~= nil and (tip - hit.pos).Magnitude < 0.25 + hairGap)
 	Antics.step({
 		active = active,
 		parked = if active == hands.right then hands.left else hands.right,
@@ -658,7 +683,8 @@ local function aimFrame(dt)
 		chair = chair,
 		order = infos[chair] and infos[chair].order,
 		hit = hit,
-		tip = tip,
+		tip = workTip,
+		rawTip = tip,
 		using = using,
 		pressed = pressed,
 		guard = guard,
@@ -805,6 +831,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	local steadied = parkedFrame(view, parked)
 	if view then
 		view:setSteadied(steadied)
+		view:setWorking(os.clock() < workingUntil)
 	end
 	-- customers fight back (squirm, sneeze, chomp, swat...); may pull the active hand's target, so before Hands.step
 	Reactions.frame(dt, { chair = chair, active = if CameraRig.revealing() then nil else active, parked = parked, steadied = steadied })

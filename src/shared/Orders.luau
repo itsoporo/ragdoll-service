@@ -378,7 +378,7 @@ function Orders.score(state, order, waitSeconds: number)
 	local P = order.patience or 100
 	local waitScore = 100 * math.clamp(1.5 - waitSeconds / P, 0, 1)
 	-- the tutorial is for learning: no clock, and slips (nicks, drops) are shown but not charged
-	local penalty = if order.tutorial then 0 else state.penalty
+	local penalty = if order.tutorial then 0 else math.min(state.penalty, 25) -- slips sting, they never erase good work
 	if order.tutorial then
 		waitScore = 100
 	end

@@ -313,7 +313,7 @@ function Hands.new(left: boolean, sleeveColor: Color3?)
 	local sleeve = sleeveColor or SLEEVE
 	h.arm = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 0.42, 0.42), Color = sleeve, Parent = h.model })
 	h.fore = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 0.38, 0.38), Color = sleeve, Parent = h.model })
-	h.elbow = part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.44, 0.44, 0.44), Color = sleeve, Parent = h.model })
+	h.elbow = part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.34, 0.34, 0.34), Color = sleeve, Parent = h.model })
 	h.cuff = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.24, 0.44, 0.44), Color = GLOVE, Parent = h.model }) -- slim: a 0.6 disc filled the screen corner
 	return h
 end
@@ -329,6 +329,13 @@ function Hands.setGhost(h, alpha: number)
 			p.LocalTransparencyModifier = alpha
 		end
 	end
+end
+
+-- Eased version, call every frame: the glove fades instead of blinking as strokes start and stop.
+function Hands.fadeGhost(h, alpha: number, dt: number)
+	local a = h.ghost or 0
+	a += (alpha - a) * math.min(1, dt * 9)
+	Hands.setGhost(h, if math.abs(alpha - a) < 0.02 then alpha else a)
 end
 
 function Hands.destroy(h)
@@ -628,8 +635,8 @@ local function render(h, C: CFrame, alpha: number, dt: number)
 		perp = if perp.Magnitude > 1e-3 then perp.Unit else Vector3.yAxis
 		local half = d / 2
 		local elbow = s + dir * half + perp * math.sqrt(math.max(ARM_SEG * ARM_SEG - half * half, 0))
-		segment(h.arm, s, elbow, 0.42)
-		segment(h.fore, elbow, wristBack, 0.38)
+		segment(h.arm, s, elbow, 0.32) -- slim: at 0.4 the sleeve filled a third of the frame (council r1)
+		segment(h.fore, elbow, wristBack, 0.3)
 		h.elbow.Position = elbow
 	end
 	h.cuff.CFrame = CFrame.lookAt(wristBack, wristBack + h.cf.LookVector) * CFrame.Angles(0, math.pi / 2, 0)
@@ -745,7 +752,7 @@ end
 
 -- Shoulder anchor for a stylist at an eye frame: off-screen below and to the side.
 function Hands.shoulderFor(eyeCF: CFrame, left: boolean)
-	return (eyeCF * CFrame.new(if left then -1.7 else 1.7, -2.3, 0.6)).Position
+	return (eyeCF * CFrame.new(if left then -2.5 else 2.5, -2.9, 0.3)).Position
 end
 
 ----------------------------------------------------------------------------------------------------

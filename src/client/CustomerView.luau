@@ -173,6 +173,9 @@ local function create(chairIndex: number, info, made)
 		return nil -- CustomerView.new frees the skin
 	end
 	made.build = build
+	if skin then
+		build.part.Material = Enum.Material.Rubber -- matte vinyl toy: SmoothPlastic's highlights washed out the skin
+	end
 	Quality.yieldSlice()
 	if skin then
 		skin:attach(build.part)
@@ -480,8 +483,10 @@ function CustomerView:_targets(dt: number)
 
 	-- procedural layers
 	local period = if p == "sleepy" then 5.5 elseif p == "chill" then 4.6 else 3.8
-	local breath = sin(t * 2 * math.pi / period)
-	local sway = noise(t * 0.23, self.chair)
+	self.work = (self.work or 0) + ((self.workGoal or 0) - (self.work or 0)) * math.min(1, dt * 6)
+	local still = 1 - 0.85 * self.work
+	local breath = sin(t * 2 * math.pi / period) * (0.4 + 0.6 * still)
+	local sway = noise(t * 0.23, self.chair) * still
 	local talking = self.expr == "talk"
 	local flap = if talking then abs(sin(t * 13 + noise(t * 2.3) * 4)) * (0.55 + 0.45 * noise(t * 3.1, 7)) else 0
 	local chinUp = if p == "vip" then 5 * RAD else 0
@@ -533,13 +538,16 @@ function CustomerView:_targets(dt: number)
 				end
 			end
 			local n = e.name
+			if PUSH_SHARE[n] then
+				tr *= still
+			end
 			if n == "Chest" then
 				tr += Vector3.new(breath * 1.5 * RAD, 0, 0)
 				tp += Vector3.new(0, breath * 0.012, 0)
 			elseif n == "Neck" then
 				tr += Vector3.new(-self.droop * 0.42 + chinUp + breath * 0.6 * RAD, sway * 0.06, self.droop * 0.14 + sway * 0.03)
 			elseif n == "Head" then
-				local follow = if p == "sleepy" then 0.12 else 0.3
+				local follow = (if p == "sleepy" then 0.12 else 0.3) * still
 				tr += Vector3.new(aimPitch * follow + chinUp + (if talking then sin(t * 5) * 0.03 else 0), aimYaw * follow * 1.2, 0)
 			elseif n == "Jaw" then
 				tr += Vector3.new(-flap * 0.28 - (if p == "sleepy" then self.droop * 0.12 else 0), 0, 0)
@@ -569,7 +577,7 @@ function CustomerView:_step(dt: number)
 	local fling = Vector3.new(0, -spinAcc * dt * 0.3, 0)
 
 	local kMul, cMul = 1, 1
-	if self.steady then
+	if self.steady or (self.work or 0) > 0.5 then
 		kMul, cMul = STEADY_K, STEADY_C
 	end
 	for _, e in self.primary do
@@ -619,7 +627,7 @@ function CustomerView:_touched()
 		local r = self.rng
 		local w = Vector3.new(r:NextNumber(-3, 3), r:NextNumber(-7, 7), r:NextNumber(-5, 5))
 		for _, e in self.primary do
-			e.vr += w * PUSH_SHARE[e.name] * (if self.steady then STEADY_PUSH else 1)
+			e.vr += w * PUSH_SHARE[e.name] * (if self.steady then STEADY_PUSH else 0.6)
 		end
 		self:express("happy", 0.9)
 		Sfx.play("giggle", self:headPosition(), 0.8, 0.95 + r:NextNumber() * 0.2)
@@ -1045,6 +1053,21 @@ function CustomerView:hairCells(worldPos: Vector3, radius: number): { number }
 	return out
 end
 
+-- Height of the hair over a scalp vertex (studs).
+function CustomerView:hairDepth(vertex: number): number
+	if not self.hair then
+		return 0
+	end
+	if not self.cellOfVertex then
+		self.cellOfVertex = {}
+		for cell, v in self.state.scalp do
+			self.cellOfVertex[v] = cell
+		end
+	end
+	local cell = self.cellOfVertex[vertex]
+	return if cell then self.hair:depth(cell) else 0
+end
+
 function CustomerView:faceCells(worldPos: Vector3, radius: number): { number }
 	table.clear(self.pts)
 	local out, P, dom, r2 = {}, self.decoded.positions, self.dom, radius * radius
@@ -1125,6 +1148,11 @@ function CustomerView:setSteadied(on: boolean)
 	self.steady = on and true or false
 end
 
+-- A tool is on them: they hold still (head follow, sway and expression nods fade out); breathing, blinks and jelly stay.
+function CustomerView:setWorking(on: boolean)
+	self.workGoal = if on then 1 else 0
+end
+
 function CustomerView:express(name: string, seconds: number?, thenName: string?, thenSeconds: number?)
 	if not EXPR[name] then
 		return
@@ -1142,6 +1170,16 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Extras for Tools (not in the original contract; see ARCHITECTURE.md "Service feel")
+
+-- Hatch the ordered makeup zone in its colour, so "eyeshadow goes here" needs no words. kind nil = off.
+function CustomerView:setMakeupGuide(kind: string?, color: number?)
+	local key = if kind then kind .. tostring(color) else nil
+	if not self.skin or key == self.makeupGuide then
+		return
+	end
+	self.makeupGuide = key
+	self.skin:setGuide(if kind then self.state.zones[kind] else nil, if color then Orders.MAKEUP[color].color else nil)
+end
 
 -- Customer voice: one of four voice sets (squeaky/bubbly/gruff/nasal) picked by the seed, at a fixed
 -- per-customer pitch (vocals are recognition cues, so no random jitter). kind = happy|grumble|ouch|ooh.

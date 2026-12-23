@@ -22,7 +22,7 @@ local COLORS = {
 local MAKEUP = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Orders")).MAKEUP
 local EMPTY = table.freeze({})
 local MAKEUP_ALPHA = { lips = 0.88, blush = 0.38, shadow = 0.6 }
-local MAKEUP_REGION = { lips = 2, blush = 1, shadow = 1 } -- 1 skin, 2 lips
+local MAKEUP_REGION = { blush = 1, shadow = 1 } -- 1 = skin only; lipstick shows wherever it lands (a hidden smear cost score)
 local LAYERS = { "wash", "mask", "cream" }
 
 local function hash(x: number, y: number): number
@@ -85,7 +85,7 @@ function Skin:_bake(decoded, look, rng)
 		local c = Skin.tagColor(tag, look)
 		vr[i], vg[i], vb[i] = c.R, c.G, c.B
 		local skin = isSkinTag(tag)
-		vRegion[i] = if skin then 1 elseif tag == "lip" then 2 else 0
+		vRegion[i] = if skin then 1 elseif tag == "lip" then 2 elseif tag == "lid" then 3 else 0
 		vScalp[i] = if tag == "scalp" then 1 else 0
 		vTooth[i] = if string.sub(tag, 1, 5) == "tooth" then (tonumber(string.sub(tag, 6)) or 0) else 0
 		local front = clamp(-(N[i] and N[i].Z or -1), 0, 1)
@@ -114,8 +114,11 @@ function Skin:_bake(decoded, look, rng)
 	local hr, hg, hb = look.hair.R * 0.75, look.hair.G * 0.75, look.hair.B * 0.75
 	local blR, blG, blB = COLORS.blush.R, COLORS.blush.G, COLORS.blush.B
 	local region, toothBuf, blushBuf = self.region, self.tooth, self.blush
-	local toothBox, blushBox = self.toothBox, { SIZE, SIZE, -1, -1 }
-	local skinArea, E = 0, -0.03
+	local toothBox, blushBox, lidBox = self.toothBox, { SIZE, SIZE, -1, -1 }, { SIZE, SIZE, -1, -1 }
+	local tagArea, tagCells, E = {}, {}, -0.03
+	for i = 1, nv do
+		tagCells[T[i]] = (tagCells[T[i]] or 0) + 1
+	end
 
 	for ti, t in decoded.tris do
 		if ti % 128 == 0 then
@@ -129,8 +132,8 @@ function Skin:_bake(decoded, look, rng)
 		if math.abs(area) > 1e-6 then
 			local rgA, rgB, rgC = vRegion[a], vRegion[b], vRegion[c]
 			local tri_region = if rgA == rgB and rgB == rgC then rgA else max(rgA, rgB, rgC)
-			if tri_region == 1 then
-				skinArea += math.abs(area) * 0.5
+			if T[a] == T[b] and T[b] == T[c] then
+				tagArea[T[a]] = (tagArea[T[a]] or 0) + math.abs(area) * 0.5
 			end
 			local tooth = if vTooth[a] == vTooth[b] and vTooth[b] == vTooth[c] then vTooth[a] else 0
 			local inv = 1 / area
@@ -148,6 +151,9 @@ function Skin:_bake(decoded, look, rng)
 						local g = w0 * vg[a] + w1 * vg[b] + w2 * vg[c]
 						local bl = w0 * vb[a] + w1 * vb[b] + w2 * vb[c]
 						local li = (py // 2) * L + px // 2
+						if tri_region == 3 then
+							lidBox[1], lidBox[2], lidBox[3], lidBox[4] = min(lidBox[1], px), min(lidBox[2], py), max(lidBox[3], px), max(lidBox[4], py)
+						end
 						if tri_region >= 1 then
 							local n = 0.97 + 0.05 * hash(px, py)
 							r, g, bl = r * n, g * n, bl * n
@@ -188,8 +194,11 @@ function Skin:_bake(decoded, look, rng)
 			end
 		end
 	end
-	self.blushBox = blushBox
-	return skinArea
+	self.blushBox, self.lidBox = blushBox, lidBox
+	for tag, a in tagArea do -- texel area per cell -> brush radius that just covers the gaps between cells
+		tagArea[tag] = math.sqrt(a / tagCells[tag]) * 1.15
+	end
+	return tagArea
 end
 
 -- decoded = MeshData result, state = CustomerState, look = order.look
@@ -206,7 +215,7 @@ function Skin.new(decoded, state, look, rng: Random)
 		have = { wash = {}, mask = {}, cream = {}, makeup = {}, teeth = {} }, redness = 0,
 	}, Skin)
 
-	local skinArea = self:_bake(decoded, look, rng) -- yields in slices; the image is made after, so it can't leak
+	local tagR = self:_bake(decoded, look, rng) -- yields in slices; the image is made after, so it can't leak
 
 	local okImg, img = pcall(AssetService.CreateEditableImage, AssetService, { Size = Vector2.new(SIZE, SIZE) })
 	if not okImg or not img then
@@ -222,8 +231,12 @@ function Skin.new(decoded, state, look, rng: Random)
 			self.cellX[cell], self.cellY[cell] = uvToPx(decoded.uvs[v])
 			self.cellPos[cell] = decoded.positions[v]
 		end
-		local r = math.sqrt(skinArea / max(#state.face, 1)) * 0.85
-		self.r = clamp(r, 2, 28) -- 512 px
+		-- one radius for the whole head painted the nose and lips (3 px per cell) four cells wide (playtest r1)
+		self.cellR = {}
+		for cell, v in state.face do
+			self.cellR[cell] = clamp(tagR[decoded.tags[v]] or 6, 3, 28)
+		end
+		self.r = clamp(tagR.face or 6, 2, 28) -- 512 px
 		self:sync()
 	end)
 	if not ok then
@@ -278,7 +291,7 @@ function Skin:_stamp(name, cell, color: Color3?, alpha: number, only: number?)
 	if not cx then
 		return
 	end
-	local R = self.r * (if name == "makeup" and only == 1 then 1.6 else 1)
+	local R = self.cellR[cell] * (if name == "makeup" and only == 1 then 1.25 else 1)
 	local lx, ly, lr = cx * 0.5, cy * 0.5, R * 0.5
 	local buf = if name == "makeup" then self.mkA else self[name]
 	local region, mkC = self.region, self.mkC
@@ -316,6 +329,23 @@ end
 local function makeupColor(_kind, value): Color3
 	local entry = MAKEUP[tonumber(value) or 1] or MAKEUP[1]
 	return entry.color
+end
+
+-- Hatched "colour me in" cells in `color`; nil clears them.
+function Skin:setGuide(cells: { number }?, color: Color3?)
+	local b = self.box.guide
+	if b then
+		self:_dirty(b[1], b[2], b[3], b[4])
+		self.box.guide = nil
+	end
+	self.guideColor = if cells then color else nil
+	if cells and color then
+		self.guide = self.guide or buffer.create(L * L)
+		buffer.fill(self.guide, 0, 0)
+		for _, c in cells do
+			self:_stamp("guide", c, nil, 1)
+		end
+	end
 end
 
 -- What a layer should show: rinsed foam and peeled masks stay in the state for scoring but are gone.
@@ -425,6 +455,19 @@ function Skin:sync()
 		end
 	end
 
+	-- eyelids take the eyeshadow as the arch above them fills in
+	local shades, lidColor = 0, nil
+	for _, c in mk and mk.shadow or EMPTY do
+		shades += 1
+		lidColor = c
+	end
+	local lid = floor(clamp(shades / max(#(st.zones and st.zones.shadow or EMPTY), 1) * 1.4, 0, 1) * 5)
+	if lid ~= (self.lidStep or 0) or lidColor ~= self.lidShade then
+		self.lidStep, self.lidShade = lid, lidColor
+		local b = self.lidBox
+		self:_dirty(b[1], b[2], b[3], b[4])
+	end
+
 	local red = clamp(tonumber(st.redness) or 0, 0, 1)
 	if math.abs(red - self.redness) > 0.03 then
 		self.redness = red
@@ -505,7 +548,7 @@ function Skin:_disc(buf, cell: number, radiusScale: number, v: number, mode: str
 	if not cx then
 		return nil
 	end
-	local R = self.r * radiusScale
+	local R = self.cellR[cell] * radiusScale
 	local lx, ly, lr = cx * 0.5, cy * 0.5, R * 0.5
 	local region = self.region
 	local x0, y0 = max(0, floor(lx - lr)), max(0, floor(ly - lr))
@@ -588,15 +631,27 @@ function Skin:_composite(x0, y0, x1, y1)
 	local set = self.maskStep / 5
 	local mR, mG, mB = 0.42 + 0.3 * set, 0.78 + 0.08 * set, 0.5 + 0.2 * set
 	local nm = #marks
+	local guide, gc = self.guide, self.guideColor
+	local lidC, lidK = self.lidShade and makeupColor("shadow", self.lidShade), (self.lidStep or 0) * 0.13
 	local sR, sG, sB = COLORS.stain.R, COLORS.stain.G, COLORS.stain.B
+	-- coverage layers are half size: blend with the nearest neighbours (9:3:3:1) so brush edges are smooth, not stepped
+	local box, sx, sy = self.box, 0, 0
+	local function up(buf, i)
+		local a, b, c, d = readu8(buf, i), readu8(buf, i + sx), readu8(buf, i + sy), readu8(buf, i + sx + sy)
+		return if a == b and a == c and a == d then a else (9 * a + 3 * b + 3 * c + d) // 16
+	end
 	local o = 0
 	for y = y0, y1 do
 		local row = (y // 2) * L
+		sy = if y % 2 == 0 then (if row > 0 then -L else 0) else (if row < L * (L - 1) then L else 0)
 		for x = x0, x1 do
+			sx = if x % 2 == 0 then (if x > 1 then -1 else 0) else (if x < SIZE - 1 then 1 else 0)
 			local bi = (y * SIZE + x) * 4
 			local r, g, b = readu8(base, bi) / 255, readu8(base, bi + 1) / 255, readu8(base, bi + 2) / 255
 			local li = row + x // 2
-			if readu8(region, li) > 0 then
+			if lidC and readu8(region, li) == 3 then
+				r, g, b = r + (lidC.R - r) * lidK, g + (lidC.G - g) * lidK, b + (lidC.B - b) * lidK
+			elseif readu8(region, li) > 0 then
 				local rd = readu8(blushBuf, li) / 255 * red
 				for k = 1, nm do
 					local m = marks[k]
@@ -610,19 +665,26 @@ function Skin:_composite(x0, y0, x1, y1)
 					rd = min(rd, 0.75)
 					r, g, b = r + (0.88 - r) * rd, g + (0.22 - g) * rd, b + (0.28 - b) * rd
 				end
-				local a = readu8(mkA, li)
-				if a > 0 then
-					local k = a / 255
-					r = r + (readu8(mkC, li * 3) / 255 - r) * k
-					g = g + (readu8(mkC, li * 3 + 1) / 255 - g) * k
-					b = b + (readu8(mkC, li * 3 + 2) / 255 - b) * k
+				local a = if box.makeup then up(mkA, li) else 0
+				if gc and a < 100 and (x + y) % 8 < 3 then
+					local k = readu8(guide, li) / 255 * 0.6
+					r, g, b = r + (gc.R - r) * k, g + (gc.G - g) * k, b + (gc.B - b) * k
 				end
-				local cr = readu8(cream, li)
+				if a > 0 then
+					local k, ci = a / 255, li -- colour from the painted neighbour when only the blend reaches this pixel
+					if readu8(mkA, li) == 0 then
+						ci = if readu8(mkA, li + sx) > 0 then li + sx elseif readu8(mkA, li + sy) > 0 then li + sy else li + sx + sy
+					end
+					r = r + (readu8(mkC, ci * 3) / 255 - r) * k
+					g = g + (readu8(mkC, ci * 3 + 1) / 255 - g) * k
+					b = b + (readu8(mkC, ci * 3 + 2) / 255 - b) * k
+				end
+				local cr = if box.cream then up(cream, li) else 0
 				if cr > 0 then -- rubbed-in glow: lighten, warm, and a dewy speckle
 					local k = cr / 255 * (0.3 + (if hash(x // 2, y // 2) > 0.92 then 0.25 else 0))
 					r, g, b = r + (1 - r) * k, g + (0.97 - g) * k, b + (0.9 - b) * k
 				end
-				local sm = readu8(smear, li)
+				local sm = up(smear, li)
 				if sm > 0 then -- cream not rubbed in yet: white streaks
 					local k = sm / 255 * (0.62 + 0.2 * sin(x * 0.35 + y * 0.9))
 					r, g, b = r + (0.99 - r) * k, g + (0.98 - g) * k, b + (0.96 - b) * k
@@ -633,13 +695,13 @@ function Skin:_composite(x0, y0, x1, y1)
 					local gl = if hash(x // 2 + 7, y // 2) > 0.94 then 0.5 * k else 0
 					r, g, b = r * (1 - 0.22 * k) + gl, g * (1 - 0.2 * k) + gl, b * (1 - 0.12 * k) + gl
 				end
-				local f = readu8(wash, li)
+				local f = if box.wash then up(wash, li) else 0
 				if f > 0 then
 					local k = f / 255 * 0.93
 					local s = 0.9 + 0.1 * sin(x * 0.8 + sin(y * 0.45) * 2) * cos(y * 0.7 - x * 0.2)
 					r, g, b = r + (0.97 * s - r) * k, g + (0.98 * s - g) * k, b + (1.0 * s - b) * k
 				end
-				local m = readu8(mask, li)
+				local m = if box.mask then up(mask, li) else 0
 				if m > 0 then
 					local k = m / 255 * 0.95
 					local mr, mg, mb = mR, mG, mB

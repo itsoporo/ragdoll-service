@@ -4,7 +4,7 @@ local State = {}
 
 State.MAX_CELLS = 200
 -- Score points lost per reported mistake kind (unknown kinds cost DEFAULT_MISTAKE).
-State.MISTAKES = { nick = 3, drop = 3, wrongtool = 5, splash = 5, pinch = 8, eye = 10, ouch = 15, hot = 5 }
+State.MISTAKES = { nick = 3, drop = 3, wrongtool = 5, splash = 5, pinch = 8, eye = 4, ouch = 15, hot = 5 }
 State.MASK_SET = 8 -- seconds after the last brush stroke until a mask is set (peeling earlier tears it)
 State.MAX_GEMS = 12
 State.DEFAULT_MISTAKE = 5
@@ -75,7 +75,8 @@ local function derive(state, head)
 			local spread = (eR - eL).Magnitude
 			local eye = if p.X < 0 then eL else eR
 			local d2 = Vector2.new(p.X - eye.X, p.Y - eye.Y).Magnitude
-			if p.Y > eye.Y and d2 < spread * 0.35 then
+			-- the arch above the eyelid (cells inside 0.3 sit behind the lid shell: no brush could reach them)
+			if p.Y > eye.Y + spread * 0.08 and d2 > spread * 0.3 and d2 < spread * 0.62 then
 				table.insert(zones.shadow, c)
 			elseif noseC then
 				local cheek = Vector2.new(eye.X * 1.15, noseC.Y - (eye.Y - noseC.Y) * 0.1)

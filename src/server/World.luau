@@ -347,11 +347,12 @@ local function applyLighting(L, seconds: number)
 			end
 		end
 	end
+	-- soft fill instead of strong lamps: looks the same with and without the engine's high-quality pipeline (Kit.light)
 	set(Lighting, {
-		Ambient = L.ambient, OutdoorAmbient = L.outdoor, Brightness = 1,
-		ExposureCompensation = L.exposure, EnvironmentDiffuseScale = L.diffuse, EnvironmentSpecularScale = L.specular,
+		Ambient = L.ambient:Lerp(C(255, 255, 255), 0.08), OutdoorAmbient = L.outdoor, Brightness = 1,
+		ExposureCompensation = 0, EnvironmentDiffuseScale = L.diffuse, EnvironmentSpecularScale = math.min(L.specular, 0.35),
 	})
-	set(effect("ColorCorrectionEffect"), { TintColor = L.tint, Saturation = L.saturation, Contrast = L.contrast, Brightness = L.brightness or 0 })
+	set(effect("ColorCorrectionEffect"), { TintColor = L.tint:Lerp(C(255, 255, 255), 0.35), Saturation = L.saturation, Contrast = math.min(L.contrast, 0.06), Brightness = L.brightness or 0 })
 	set(effect("BloomEffect"), { Intensity = L.bloom[1], Size = L.bloom[2], Threshold = L.bloom[3] })
 	set(effect("Atmosphere"), { Density = L.haze[1], Haze = L.haze[2], Color = L.haze[3], Decay = L.haze[3]:Lerp(C(0, 0, 0), 0.3), Glare = 0, Offset = 0 })
 end

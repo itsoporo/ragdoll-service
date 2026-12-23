@@ -812,8 +812,8 @@ local function every(name: string, seconds: number)
 	return false
 end
 
-local FACE_TAGS = { face = true, nose = true, lip = true, mouth = true }
-local EYE_TAGS = { eye = true, eyewhite = true, pupil = true, brow = true }
+local FACE_TAGS = { face = true, nose = true, lip = true, mouth = true, brow = true, lid = true }
+local EYE_TAGS = { eye = true, eyewhite = true, pupil = true }
 local SEMI = 1.059
 
 -- One-shots: ±1 semitone jitter (wider sounds silly); round-robin variants with no immediate repeat.
@@ -887,6 +887,19 @@ local function mistake(_view, chair, kind, text)
 	end
 end
 
+-- A stroke may cross an eye; resting on it is the mistake (every crossing cost 10 points in round 1).
+local eyeAt, eyeT = 0, 0
+local function eyePoke(view, chair, dt, text, kind)
+	local now = os.clock()
+	eyeT = if now - eyeAt < 0.15 then eyeT + dt else 0
+	eyeAt = now
+	view:express("wince", 0.3)
+	if eyeT > 0.8 then
+		eyeT = 0
+		mistake(view, chair, kind or "eye", text)
+	end
+end
+
 -- Only cells that would change: keeps batches small.
 local function filterHair(state, cells, len)
 	local out = {}
@@ -955,6 +968,7 @@ local tongue = { stuck = nil }
 local squeeze = { i = nil, p = 0, core = 0, strain = 0, center = 0.6, width = 0.08, lastHold = 0, pos = nil }
 local massage = { last = nil, acc = 0, t0 = 0, center = nil }
 local peel = { view = nil, active = false, progress = 0, tears = 0, last = nil }
+local CREAM_DOLLOP = 2200 -- cells per dip: one good dip covers a face (300 needed seven)
 local cream = { view = nil, budget = 0, rub = {}, glowed = false }
 local brush = { dir = nil, still = 0, acc = {}, cleanSaid = nil }
 local pick = { active = false, start = nil }
@@ -975,7 +989,7 @@ function Tools.onGrab(entry)
 	elseif id == "cup" then
 		cup.level, cup.tilt, cup.drunk, cup.spill, cup.splashed, cup.said = 1, 0, 0, 0, false, false
 	elseif id == "cream" then
-		cream.budget = 300
+		cream.budget = CREAM_DOLLOP
 	elseif id == "lipstick" then
 		play("lipstick", entry.restCF.Position, 0.5, 1.2) -- cap pop
 	end
@@ -1107,10 +1121,11 @@ function Tools.use(ctx)
 	hand.jitter = 0
 
 	-- tip velocity (smoothed) drives strokes, scrubs, flicks and tears
+	local raw = ctx.rawTip or ctx.tip
 	if tip.last and dt > 0 then
-		tip.vel = tip.vel:Lerp((ctx.tip - tip.last) / dt, math.min(1, dt * 14))
+		tip.vel = tip.vel:Lerp((raw - tip.last) / dt, math.min(1, dt * 14))
 	end
-	tip.last = ctx.tip
+	tip.last = raw
 	local speed = tip.vel.Magnitude
 
 	-- new customer: forget per-customer progress
@@ -1127,6 +1142,9 @@ function Tools.use(ctx)
 	end
 	if view then
 		view:setHairGuide(id == "clippers" or id == "scissors")
+		local part = if id == "lipstick" then "lips" elseif id == "blush" or id == "shadow" then id else nil
+		local want = part and not mk.done[part] and orderedColor(ctx.order, part) or nil
+		view:setMakeupGuide(if want then part else nil, want)
 	end
 	Tools.guardHint = nil
 	if view and hit and hit.tag == "scalp" and (id == "clippers" or id == "scissors") then
@@ -1312,10 +1330,17 @@ function Tools.use(ctx)
 		-- pump a dollop where you press, then rub fast near it to lather it out
 		if touching and state and FACE_TAGS[hit.tag] then
 			local here = view.cf:PointToObjectSpace(ctx.tip)
-			if ctx.pressed or landed then
+			local near
+			for _, x in foam.dollops do
+				if x.budget > 0 and (x.p - here).Magnitude < 0.6 then
+					near = x
+				end
+			end
+			-- a held can keeps puffing once it reaches bare skin (one click per dollop left most faces half washed)
+			if ctx.pressed or landed or (not near and every("autopump", 0.4)) then
 				local cells = filterSet(state.wash, view:faceCells(ctx.tip, 0.12))
 				cellsOp(view, chair, "paint:wash", { t = "paint", layer = "wash" }, cells)
-				table.insert(foam.dollops, { p = here, budget = 420 })
+				table.insert(foam.dollops, { p = here, budget = 700 })
 				if #foam.dollops > 6 then
 					table.remove(foam.dollops, 1)
 				end
@@ -1324,14 +1349,9 @@ function Tools.use(ctx)
 				entry.parts.bubble.Size = Vector3.one * 0.24
 				haptic("soft")
 			else
-				local d
-				for _, x in foam.dollops do
-					if x.budget > 0 and (x.p - here).Magnitude < 0.55 then
-						d = x
-					end
-				end
-				if d and speed > 1.2 then
-					local cells = filterSet(state.wash, view:faceCells(ctx.tip, 0.3))
+				local d = near
+				if d and speed > 0.5 then
+					local cells = filterSet(state.wash, view:faceCells(ctx.tip, 0.34))
 					while #cells > d.budget do
 						table.remove(cells)
 					end
@@ -1345,14 +1365,12 @@ function Tools.use(ctx)
 					if every("foambub", 0.06) then
 						emit("foam", ctx.tip, 1 + math.floor(math.min(speed, 12) / 4))
 					end
-				elseif not d and every("foamhint", 6) then
-					hooks.toast("Click to pump some foam, then rub it around.")
 				end
 				local lv = math.clamp(speed / 6, 0, 1)
 				loop("foam_loop", ctx.tip, 0.15 + 0.75 * lv, 0.95 + 0.1 * lv)
 			end
 		elseif touching and EYE_TAGS[hit.tag] then
-			mistake(view, chair, "splash", "Foam in the eye! Blink blink!")
+			eyePoke(view, chair, dt, "Foam in the eye! Blink blink!", "splash")
 		end
 		local b = entry.parts.bubble
 		if b and b.Size.X > 0.16 then
@@ -1406,7 +1424,7 @@ function Tools.use(ctx)
 					view:wetAt(hit.pos, 1.5, 0.7)
 				end
 				if EYE_TAGS[hit.tag] then
-					mistake(view, chair, "splash", "Water in the eyes!")
+					eyePoke(view, chair, dt, "Water in the eyes!", "splash")
 				end
 				if every("rinseflinch", 1.2) then
 					view:express("surprised", 0.3)
@@ -1446,7 +1464,7 @@ function Tools.use(ctx)
 				end
 			elseif touching then
 				if EYE_TAGS[hit.tag] then
-					mistake(view, chair, "eye", "Not the eyeball!")
+					eyePoke(view, chair, dt, "Not the eyeball!")
 				else
 					sealed = true
 					local i = view:blackheadAt(ctx.tip, 0.2)
@@ -1527,13 +1545,13 @@ function Tools.use(ctx)
 				end
 			end
 		elseif touching and EYE_TAGS[hit.tag] then
-			mistake(view, chair, "eye", "Not the eyeball!")
+			eyePoke(view, chair, dt, "Not the eyeball!")
 		else
 			ext.i = nil
 		end
 	elseif id == "maskbrush" then
 		if touching and state and FACE_TAGS[hit.tag] then
-			local cells = filterSet(state.mask, view:faceCells(ctx.tip, 0.26))
+			local cells = filterSet(state.mask, view:faceCells(ctx.tip, 0.32))
 			if cellsOp(view, chair, "paint:mask", { t = "paint", layer = "mask" }, cells) then
 				hooks.event("mask")
 				if every("masktick", 0.33) then
@@ -1545,23 +1563,23 @@ function Tools.use(ctx)
 				hooks.toast("Now let it set: wait until it goes pale and matte, then peel from an edge.")
 			end
 		elseif touching and EYE_TAGS[hit.tag] then
-			mistake(view, chair, "eye", "Eyes closed, please!")
+			eyePoke(view, chair, dt, "Eyes closed, please!")
 		end
 	elseif id == "cream" then
 		-- dip in the jar for a dollop, streak it on, then rub until it melts in and glows
 		local dollop = hand.heldModel and hand.heldModel:FindFirstChildWhichIsA("BasePart")
 		if ctx.pressed and (ctx.tip - entry.restCF.Position).Magnitude < 0.9 then
-			cream.budget = 300
+			cream.budget = CREAM_DOLLOP
 			play("cream_rub", ctx.tip, 0.5, 1.4)
 			haptic("soft")
 		end
 		if dollop and dollop.Name ~= "Pivot" then
-			local k = math.clamp(cream.budget / 300, 0, 1)
+			local k = math.clamp(cream.budget / CREAM_DOLLOP, 0, 1)
 			dollop.Transparency = if k <= 0 then 1 else 0
 			dollop.Size = Vector3.new(0.22, 0.12, 0.3) * (0.4 + 0.6 * k)
 		end
 		if touching and state and FACE_TAGS[hit.tag] then
-			local cells = view:faceCells(ctx.tip, 0.24)
+			local cells = view:faceCells(ctx.tip, 0.34)
 			local fresh = {}
 			for _, c in cells do
 				if not state.cream[c] and not cream.rub[c] then
@@ -1580,12 +1598,12 @@ function Tools.use(ctx)
 			elseif #fresh > 0 and every("creamout", 3) then
 				hooks.toast("Out of cream: dip your fingers in the jar.")
 			end
-			if speed > 1 then
+			if speed > 0.4 then
 				local done = {}
 				for _, c in cells do
 					local r = cream.rub[c]
 					if r then
-						r += dt * math.min(speed, 10) * 0.35
+						r += dt * (1.2 + math.min(speed, 10) * 0.5) -- an unhurried stroke moves ~1.4 studs/s
 						if r >= 1 then
 							table.insert(done, c)
 							cream.rub[c] = nil
@@ -1613,7 +1631,7 @@ function Tools.use(ctx)
 				view:express("happy", 1.5)
 			end
 		elseif touching and EYE_TAGS[hit.tag] then
-			mistake(view, chair, "eye", "Eyes closed, please!")
+			eyePoke(view, chair, dt, "Eyes closed, please!")
 		end
 	elseif id == "toothbrush" then
 		if view and state then
@@ -1626,7 +1644,7 @@ function Tools.use(ctx)
 					local tooth = view:toothAt(ctx.tip, 0.28)
 					if tooth then
 						-- scrub: progress comes from back-and-forth reversals, not from holding still
-						if speed > 1.2 then
+						if speed > 0.6 then
 							local dir = tip.vel.Unit
 							if brush.dir and dir:Dot(brush.dir) < -0.3 then
 								brush.acc[tooth] = (brush.acc[tooth] or 0) + 0.07
@@ -1690,22 +1708,29 @@ function Tools.use(ctx)
 		local allowed = touching and state and (FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag] or hit.tag == "lid")
 		if allowed then
 			if id ~= "shadow" and EYE_TAGS[hit.tag] then
-				mistake(view, chair, "eye", "That's an eyeball, not a canvas!")
+				eyePoke(view, chair, dt, "That's an eyeball, not a canvas!")
 			else
 				-- blush pressed in one spot spreads into clown cheeks: keep it moving in light swirls
 				mk.still = if speed < 1 then mk.still + dt else math.max(0, mk.still - dt * 2)
-				local radius = if id == "blush" then 0.2 + math.min(mk.still, 1.5) * 0.15 elseif id == "shadow" then 0.12 else 0.11
-				local cells = filterZone(state, kind, view:faceCells(ctx.tip, radius), color)
-				if cellsOp(view, chair, "makeup:" .. kind .. ":" .. color, { t = "makeup", kind = kind, color = color }, cells) then
-					if not mk.zoneSets then
-						mk.zoneSets = {}
-						for z, list in state.zones do
-							mk.zoneSets[z] = {}
-							for _, c in list do
-								mk.zoneSets[z][c] = true
-							end
+				local radius = if id == "blush" then 0.2 + math.min(mk.still, 1.5) * 0.15 elseif id == "shadow" then (if hit.tag == "lid" or EYE_TAGS[hit.tag] then 0.42 else 0.2) else 0.13
+				if not mk.zoneSets then
+					mk.zoneSets = {}
+					for z, list in state.zones do
+						mk.zoneSets[z] = {}
+						for _, c in list do
+							mk.zoneSets[z][c] = true
 						end
 					end
+				end
+				-- stencil: a stroke that touches the zone colours inside the lines; only one wholly outside makes a mess
+				local under, inside = view:faceCells(ctx.tip, radius), {}
+				for _, c in under do
+					if mk.zoneSets[kind][c] then
+						table.insert(inside, c)
+					end
+				end
+				local cells = filterZone(state, kind, if #inside > 0 and mk.still < 1 then inside else under, color)
+				if cellsOp(view, chair, "makeup:" .. kind .. ":" .. color, { t = "makeup", kind = kind, color = color }, cells) then
 					local out = 0
 					for _, c in cells do
 						if not mk.zoneSets[kind][c] then
@@ -2178,7 +2203,8 @@ function Tools.contact(hand, view, chair, points, steady, active)
 				hooks.toast("SLAP! The customer will remember that... (-10)")
 				hooks.event("slap")
 			elseif vIn > 2 then
-				local k = if steady then 0.25 else 0.6
+				-- a tool being used rests on the skin: only a real knock moves the head (every stroke used to shove it)
+				local k = if hand.held and hand.wasTouching and vIn < 14 then 0.05 elseif steady then 0.25 else 0.6
 				local push = hand.vel * 0.25 * k - n * (HEAD_R - dist) * 6 * k
 				view:push(p, push)
 				if every("bump", 0.15) then
