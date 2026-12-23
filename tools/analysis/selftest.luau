@@ -1008,7 +1008,7 @@ do
 					return tostring(clock) .. "-" .. guid .. "-" .. math.random()
 				end,
 			},
-			ReplicatedStorage = { Shared = { SaveLock = loaded["shared/SaveLock"], Orders = Orders, Config = Config } },
+			ReplicatedStorage = { Shared = { SaveLock = loaded["shared/SaveLock"], Orders = Orders, Config = Config, Stylist = loaded["shared/Stylist"] } },
 			RunService = { IsStudio = function() return false end },
 		}
 		local fn = assert(loadstring(SAVE_SOURCE, "=server/Save"))
@@ -1098,6 +1098,19 @@ do
 		_, again = join(newServer())
 		run(5)
 		assert(again.profile.day == 1, "junk is day 1")
+	end)
+	check("server/Save: the card's counters are kept; an older save starts with what it must have earned", function()
+		cloud, down = { u_7 = { cash = 5, served = 9, stars = 30, unlocked = { wash = true } } }, false
+		local C = newServer()
+		local p, got = join(C)
+		run(5)
+		assert(got.profile.life.earned == 45 and got.profile.life.slaps == 0 and got.profile.cash == 5 and got.profile.stars == 30, "nothing lost, nothing made up")
+		got.profile.life.slaps, got.profile.life.time = 3, 61.5
+		spawn(C.save, p, got.profile, true)
+		run(5)
+		local _, again = join(newServer())
+		run(5)
+		assert(again.profile.life.slaps == 3 and again.profile.life.time == 61.5 and again.profile.life.earned == 45, "written and read")
 	end)
 	check("server/Save: rejoining another server after a long outage waits for the old one's save", function()
 		for _, stays in { false, true } do -- the old server knows the player left (last save), or has not noticed (60 s rounds)
@@ -1300,6 +1313,7 @@ do
 			end,
 		}
 	end
+	local awards = {} -- "userId:badge id" of every try to award a badge
 	local function newRoom()
 		local players, attrs, folder = {}, {}, {}
 		function folder.SetAttribute(_, name, value)
@@ -1327,7 +1341,7 @@ do
 			remotes[name] = folder:FindFirstChild(name)
 		end
 		local shared = {
-			Config = loaded["shared/Config"], Orders = Orders, BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"],
+			Config = loaded["shared/Config"], Orders = Orders, BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"], Stylist = loaded["shared/Stylist"],
 			MetaConfig = loaded["shared/MetaConfig"], Net = { get = function() return remotes end },
 			MeshData = { decode = Orders.stubHead }, meshes = { WaitForChild = function() return {} end },
 		}
@@ -1360,6 +1374,18 @@ do
 			ReplicatedStorage = { Shared = shared },
 			DataStoreService = { GetOrderedDataStore = openBoard },
 			UserService = {},
+			BadgeService = {
+				GetUserBadgesAsync = function()
+					coroutine.yield(0.2)
+					return { { BadgeId = 502 } }
+				end,
+				AwardBadgeAsync = function(_, uid, id)
+					coroutine.yield(0.2)
+					table.insert(awards, uid .. ":" .. id)
+					assert(id ~= 503, "badge service is down")
+					return true
+				end,
+			},
 		}
 		local nop = function() end
 		local siblings = {
@@ -1374,6 +1400,7 @@ do
 				game = { PlaceId = 1, GetService = function(_, s) return services[s] end, BindToClose = nop },
 				script = { Parent = siblings },
 				require = function(m) return m end,
+				warn = nop,
 				task = {
 					wait = function(s) return coroutine.yield(s) end,
 					spawn = spawn,
@@ -1391,6 +1418,7 @@ do
 			return fn()
 		end
 		siblings.Meta = load("Meta", META_SOURCE)
+		siblings.Cards = load("Cards", CARDS_SOURCE)
 		local room = { Meta = siblings.Meta, players = players, attrs = attrs }
 		function room.start()
 			load("Shift", SHIFT_SOURCE).start()
@@ -1412,6 +1440,9 @@ do
 		end
 		function room.request(p, ...)
 			return remotes.Request.OnServerInvoke(p, ...)
+		end
+		function room.card(p, ...)
+			return folder.CardRequest.OnServerInvoke(p, ...)
 		end
 		return room
 	end
@@ -1727,6 +1758,40 @@ do
 		run(8)
 		assert(last(new, "shift").n == 1 and last(new, "shift").size == 3 and last(new, "shift").done == 0, "an empty salon starts over with whoever comes")
 	end)
+	check("server/Cards: the work is counted, cards can be shown around, badges go out once", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1), room.join(2)
+		host.DisplayName = "Host"
+		run(10)
+		room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+		room.op(host, 1, { t = "slap", at = V3.new(0, 1, 0), v = V3.new(1, 0, 0) })
+		run(20)
+		assert(#awards == 0, "badges without an id are skipped")
+		local ids = {}
+		for i, b in Config.BADGES do
+			ids[i], b.badge = b.badge, ""
+		end
+		Config.BADGES[1].badge, Config.BADGES[2].badge = 501, "502" -- the second one they have already
+		Config.BADGES[3].badge = 503
+		host.profile.life.fives, host.profile.day = 1, 8
+		run(30)
+		assert(room.request(host, "finish", 1))
+		run(60)
+		table.sort(awards)
+		assert(table.concat(awards, " ") == "1:501 1:503 1:503 1:503 2:501", "once each, and a broken one is given up: " .. table.concat(awards, " "))
+		for i, b in Config.BADGES do
+			b.badge = ids[i]
+		end
+		local card = room.card(mate, "get", 1)
+		local s = card.stats
+		assert(card.name == "Host" and s.served == 6 and s.slaps == 1 and s.hairs == 3 and s.time > 60, "what they did")
+		assert(s.earned == host.profile.cash and s.best > 0, "bad work pays nothing, and that is what it says")
+		assert(not room.card(mate, "get", 9) and not room.card(mate, "get", "x") and not room.card(mate, "nope"), "nobody else")
+		local ok = room.card(host, "show")
+		assert(ok and mate.got[#mate.got][1].userId == 1 and not room.card(host, "show"), "shown, not spammed")
+	end)
 	check("server/Shift: chairs and capes are bought in order, and the best one present works for the room", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -1765,7 +1830,10 @@ do
 			end
 		end
 		run(5)
+		local cash, life = host.profile.cash, table.clone(host.profile.life)
 		local result = room.request(host, "finish", 1)
+		cash = host.profile.cash - cash
+		assert(cash > 0 and host.profile.life.earned == life.earned + cash and host.profile.life.tips == life.tips + result.tip, "the card counts every dollar")
 		assert(result and result.stars >= Orders.TIP_STARS and result.decorTip == 1 and result.tip > 1, "the cape makes a tip bigger")
 		run(10)
 		for _ = 1, 20 do

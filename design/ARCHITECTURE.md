@@ -44,6 +44,7 @@ audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
 src/client/Pores.luau                                           [pores]    the vacuum's pore field
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
+src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
 src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
 src/shared/HeadGrip.luau src/client/Grip.luau                   [grip]    holding the customer's head
@@ -542,6 +543,17 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   view on its way out. Short of memory, leavers and title extras are freed first (`freeSpare`), before `solo`.
 - **`Shared.Street`** (data) + **`Intro`** (client only): shop front, three seats, title camera, the flight in after the first customer (`Street.FLY` s, any
   input skips it). Extras fill the line up to 3 / 2 / 0 customers in all on high / mid / low. Everything is destroyed when the flight ends.
+
+## Stylist card, lifetime numbers, badges (2026-12-23, checked headlessly, not yet run in Studio)
+- **`profile.life`** = counters nothing else in the profile keeps (`Shared.Stylist`: time, earned, tips, best, bestDay, fives, slaps, hairs, pops, drinks,
+  oops, walkouts). `Save` cleans it on load; a save without it starts at zero, except `earned` = its cash and everything it bought. Only `Shift` changes it.
+  Served, stars, day and franchise stay where they were; `Stylist.stats(profile)` puts all of it in one flat table, which is what other players are sent.
+- **Rank** = stars + 10 per day + 100 per franchise + 25 per stamp; nine titles in `Stylist.RANKS`, each with the colour of the card.
+- **Stamps = badges**: `Config.BADGES` (`stat >= n`). `Cards` looks every 5 s and awards those with an id; without one nothing happens. Ids: design/launch/badges.md.
+- **Remotes** (made by `Cards.start`): `CardRequest` RemoteFunction `("get", userId)` -> `{userId, name, stats}`, `("show")` -> ok, message (once per 15 s);
+  `CardEvent` server->client `(card)` = somebody shows you theirs.
+- **`StylistCard`** (client): own ScreenGui, no HUD edits. `StylistCard.place("title" | "game" | nil)`; where its key sits is the `KEYS` table at the top.
+  Two number tables (DESK, PHONE), one drawing. Art is `CardData`, the format of `LogoData` (`Logo.unpack`), made by `python tools/card/build_card.py`.
 
 ## Catalogue art and page turn
 - **Pictures**: every item sold (`UNLOCKS`, `DECOR`, `GEAR`, franchise) has a drawn picture, sheet `design/png/14_catalogue.png`. They are data, not assets:
