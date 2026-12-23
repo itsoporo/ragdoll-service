@@ -76,6 +76,7 @@ R.LINES = {
 	blessed = { "Thank you!", "Phew. Saved by the finger!", "Bless ME? Bless YOU." },
 	teamwork = { "Four hands! Fancy.", "Ooh, a team effort.", "Now THAT is service." },
 	grudge = { "You again. I brought a helmet.", "Remember me? My cheek does.", "Helmet stays ON. For now." },
+	yank = { "Easy! That's attached to me!", "My head is not a doorknob.", "Ow! I need that neck later.", "It doesn't come off. I've checked." },
 	forgive = { "Okay... you're alright.", "Fine. Truce. Helmet's off.", "I take back the helmet thing." },
 }
 
@@ -84,8 +85,8 @@ function R.pick(rng: Random, list: { string }): string
 end
 
 -- Ops a client may send ({t="react", k, id?}); RELAY ones are cosmetic and only echoed to other clients.
-R.KINDS = { bless = true, held = true, boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true }
-R.RELAY = { boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true }
+R.KINDS = { bless = true, held = true, boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true, wriggle = true, yank = true, slip = true }
+R.RELAY = { boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true, wriggle = true, yank = true, slip = true }
 
 function R.sanitize(op)
 	if type(op) ~= "table" or op.t ~= "react" or type(op.k) ~= "string" or not R.KINDS[op.k] then
@@ -132,6 +133,9 @@ function R.selfTest()
 	assert(R.level(0) == 0 and R.level(R.RAMP * 2) == 1, "level clamps")
 	assert(R.lead(1, 0) > R.lead(1, 1) and R.amp(0) < R.amp(1), "newcomers get longer, softer reactions")
 	assert(R.sanitize({ t = "react", k = "bless", id = 4 }).id == 4, "valid op passes")
+	for k in R.RELAY do
+		assert(R.KINDS[k], k .. " is relayed but never let in")
+	end
 	assert(R.sanitize({ t = "react", k = "nuke" }) == nil, "unknown kind rejected")
 	assert(R.sanitize({ t = "react", k = "held", id = 0.5 }) == nil, "fractional id rejected")
 	assert(R.sanitize({ t = "cut" }) == nil, "other ops rejected")

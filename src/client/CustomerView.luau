@@ -11,6 +11,7 @@ local State = require(Shared:WaitForChild("CustomerState"))
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local BrowCut = require(Shared:WaitForChild("BrowCut"))
+local HeadGrip = require(Shared:WaitForChild("HeadGrip"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Body = require(script.Parent:WaitForChild("Body"))
 local Capes = require(Shared:WaitForChild("Capes"))
@@ -100,6 +101,7 @@ local GAIN = {
 local PUSH_SHARE = { Chest = 0.2, Neck = 0.35, Head = 0.45 }
 local PUSH_GAIN, MAX_SPIN = 0.6, 14 -- rad/s cap on one knock
 local STEADY_K, STEADY_C, STEADY_PUSH = 2.5, 2.2, 0.35
+local HELD_K, HELD_C, HELD_PUSH = 4, 6, 0.08 -- a hand holds the head: about 7 Hz with no swing left in it
 local LID_CLOSED, LID_LOWER_CLOSED = -78 * RAD, 22 * RAD
 
 -- massage and towel are not "contact": they must not wake a dozing customer
@@ -553,7 +555,9 @@ function CustomerView:_impulse(localPoint: Vector3, localVel: Vector3, scale: nu
 	if w.Magnitude > MAX_SPIN then
 		w = w.Unit * MAX_SPIN
 	end
-	if self.steady then
+	if self.heldTilt then
+		w *= HELD_PUSH
+	elseif self.steady then
 		w *= STEADY_PUSH
 	end
 	for _, e in self.primary do
@@ -673,6 +677,9 @@ function CustomerView:_targets(dt: number)
 			elseif n == "LipLower" or n == "LipUpper" then
 				tp += Vector3.new(0, if n == "LipLower" then -flap * 0.02 else flap * 0.012, 0)
 			end
+			if self.heldTilt and (n == "Neck" or n == "Head") then -- the hand decides; a trace of life stays
+				tr = tr * 0.1 + self.heldTilt * (if n == "Neck" then HeadGrip.NECK else 1 - HeadGrip.NECK)
+			end
 			e.tr, e.tp = tr, tp
 		end
 	end
@@ -684,10 +691,12 @@ function CustomerView:_step(dt: number)
 	local spinAcc = (wrap(target - self.spin) * 220 - self.spinV * 28)
 	self.spinV += spinAcc * dt
 	self.spin = wrap(self.spin + self.spinV * dt)
-	local fling = Vector3.new(0, -spinAcc * dt * 0.3, 0)
+	local fling = Vector3.new(0, -spinAcc * dt * (if self.heldTilt then 0.06 else 0.3), 0)
 
 	local kMul, cMul = 1, 1
-	if self.steady or (self.work or 0) > 0.5 then
+	if self.heldTilt then
+		kMul, cMul = HELD_K, HELD_C
+	elseif self.steady or (self.work or 0) > 0.5 then
 		kMul, cMul = STEADY_K, STEADY_C
 	end
 	for _, e in self.primary do
@@ -1103,6 +1112,9 @@ function CustomerView:apply(op): boolean
 	elseif t == "slap" or t == "bump" then
 		local at = if typeof(op.at) == "Vector3" then op.at else self.headC
 		local vel = if typeof(op.v) == "Vector3" then op.v else ZERO
+		if t == "slap" then
+			self.heldTilt = nil -- knocked right out of the hand (Grip lets go too)
+		end
 		self:_impulse(at, vel, if t == "slap" then 1.3 else 1)
 		if self.extras then
 			self.extras:hit(t, at, vel) -- hat and glasses fly off
@@ -1352,6 +1364,11 @@ end
 
 function CustomerView:setSteadied(on: boolean)
 	self.steady = on and true or false
+end
+
+-- (Grip) A hand holds the head at this tilt (HeadGrip: radians, neck and head together); nil = let go.
+function CustomerView:setHeld(tilt: Vector3?)
+	self.heldTilt = tilt
 end
 
 -- A tool is on them: they hold still (head follow, sway and expression nods fade out); breathing, blinks and jelly stay.
