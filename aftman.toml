@@ -1,0 +1,6 @@
+# Project toolchain (aftman). Run `aftman install` once.
+# luau (luau-lang/luau) is not here: its tags ("0.751") are not semver, which aftman rejects.
+# tools/analysis/check.ps1 downloads that pinned release itself.
+[tools]
+rojo = "rojo-rbx/rojo@7.7.1"
+luau-lsp = "JohnnyMorganz/luau-lsp@1.71.0"

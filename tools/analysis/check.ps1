@@ -1,0 +1,115 @@
+# Fast checks without Studio: compile + type-check every file under src/, then run the pure shared
+# modules' selfTest() headlessly under plain luau. Usage (from anywhere):
+#   powershell -ExecutionPolicy Bypass -File tools/analysis/check.ps1          # gate
+#   powershell -ExecutionPolicy Bypass -File tools/analysis/check.ps1 -Strict  # also list strict-mode errors (noisy, advisory)
+# Exit code 0 = all clean. First run downloads the pinned tools (see the versions below).
+param([switch]$Strict)
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+
+$LuauLspTag = "1.71.0"  # keep in step with aftman.toml
+$LuauTag = "0.751"      # luau-lang/luau; not in aftman.toml because its tags are not semver
+
+$here = $PSScriptRoot
+$root = (Resolve-Path "$here/../..").Path
+$bin = Join-Path $here "bin"
+$defs = Join-Path $here "globalTypes.d.luau"
+$gen = Join-Path $here ".gen"
+Set-Location $root
+
+# Tools ------------------------------------------------------------------------
+if (-not (Get-Command luau-lsp -ErrorAction SilentlyContinue)) {
+    aftman install --no-trust-check
+}
+if (-not (Test-Path $defs)) {
+    Write-Host "downloading globalTypes ($LuauLspTag)"
+    Invoke-WebRequest "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/$LuauLspTag/scripts/globalTypes.None.d.luau" -OutFile $defs
+}
+if (-not (Test-Path "$bin/luau.exe")) {
+    Write-Host "downloading luau $LuauTag"
+    New-Item -ItemType Directory -Force $bin | Out-Null
+    $zip = Join-Path $bin "luau.zip"
+    Invoke-WebRequest "https://github.com/luau-lang/luau/releases/download/$LuauTag/luau-windows.zip" -OutFile $zip
+    Expand-Archive $zip -DestinationPath $bin -Force
+    Remove-Item $zip
+}
+
+# Native tools write diagnostics to stderr; in Windows PowerShell 5.1 "Stop" would turn those into exceptions.
+$ErrorActionPreference = "Continue"
+$failed = @()
+$files = Get-ChildItem src -Recurse -Include *.luau, *.lua | ForEach-Object { $_.FullName }
+
+# 1. Compile (syntax) ----------------------------------------------------------
+Write-Host "== compile ($($files.Count) files)"
+$out = & "$bin/luau-compile.exe" --null @files 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0) {
+    Write-Host ($out.Trim())
+    $failed += "compile"
+} else { Write-Host "  ok" }
+
+# 2. Type-check with Roblox types + Rojo sourcemap ------------------------------
+Write-Host "== analyze"
+rojo sourcemap default.project.json -o sourcemap.json | Out-Null
+# Known false positives (inference limits on multi-assignment), matched by file + message so line moves don't matter.
+$known = @(
+    "Skin\.luau.*the function '(min|max)' expects to get a number as its 2nd argument, but is being given a nil",
+    "Tools\.luau.*the function 'math\.min' expects to get a number as its 1st argument, but is being given a t1 & ~nil"
+)
+$lspArgs = @("analyze", "--definitions=@roblox=$defs", "--sourcemap=sourcemap.json", "src")
+$lines = & luau-lsp @lspArgs 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match "^\w:\\|^[A-Za-z]:/|Error|Warning" -and $_ -notmatch "^\[(INFO|WARN)\]" }
+$real = @()
+foreach ($l in $lines) {
+    $isKnown = $false
+    foreach ($k in $known) { if ($l -match $k) { $isKnown = $true } }
+    if (-not $isKnown) { $real += ($l -replace [regex]::Escape($root + "\"), "" -replace "^c:", "") }
+}
+if ($real.Count) {
+    $real | ForEach-Object { Write-Host "  $_" }
+    $failed += "analyze"
+} else { Write-Host "  ok ($($lines.Count) known false positives ignored)" }
+
+# Strict mode is mostly inference noise, but its missing-module / unknown-global errors are real crashes.
+Write-Host "== requires and globals (strict pass)"
+$rc = Join-Path $gen "strict.luaurc"
+New-Item -ItemType Directory -Force $gen | Out-Null
+'{"languageMode":"strict"}' | Set-Content $rc -Encoding ascii
+$s = & luau-lsp analyze "--definitions=@roblox=$defs" --sourcemap=sourcemap.json "--base-luaurc=$rc" src 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match "Error:" } | ForEach-Object { $_ -replace "^.*\\src\\", "src\" -replace " \[game/[^\]]*\]", "" }
+$hard = @($s | Where-Object { $_ -match "Unknown require|Unknown global" -and $_ -notmatch "unsupported path" })
+if ($hard.Count) {
+    $hard | ForEach-Object { Write-Host "  $_" }
+    $failed += "requires"
+} else { Write-Host "  ok" }
+if ($Strict) {
+    Write-Host "== strict (advisory, not gating)"
+    $s | ForEach-Object { Write-Host "  $_" }
+    Write-Host "  $($s.Count) strict errors"
+}
+
+# 3. Headless selfTests for pure shared modules ------------------------------------
+Write-Host "== selftest"
+New-Item -ItemType Directory -Force $gen | Out-Null
+$sb = New-Object System.Text.StringBuilder
+[void]$sb.AppendLine("local SOURCES = {")
+Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
+    $src = [IO.File]::ReadAllText($_.FullName)
+    # Modules touching the DataModel (Net etc.) need Studio; meshes/ chunks are pure data.
+    if ($src -match "\bgame\b\s*[:.]|Instance\.new|\bworkspace\b" -and $_.FullName -notmatch "\\meshes\\") { return }
+    $rel = $_.FullName.Substring($root.Length + 5) -replace "\\", "/" -replace "\.luau$", ""
+    $eq = ""
+    while ($src.Contains("]$eq]")) { $eq += "=" }
+    [void]$sb.AppendLine("[`"$rel`"] = [$eq[$src]$eq],")
+}
+[void]$sb.AppendLine("}")
+[void]$sb.Append([IO.File]::ReadAllText("$here/selftest.luau"))
+$runner = Join-Path $gen "selftest.gen.luau"
+[IO.File]::WriteAllText($runner, $sb.ToString())
+& "$bin/luau.exe" $runner
+if ($LASTEXITCODE -ne 0) { $failed += "selftest" }
+
+Write-Host ""
+if ($failed.Count) {
+    Write-Host "FAILED: $($failed -join ', ')" -ForegroundColor Red
+    exit 1
+}
+Write-Host "ALL CHECKS PASSED" -ForegroundColor Green
+exit 0
