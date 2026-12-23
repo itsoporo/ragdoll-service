@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Orbit = require(Shared:WaitForChild("Orbit"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
@@ -721,22 +722,23 @@ function Hands.step(h, dt: number, steady: boolean?)
 end
 
 ----------------------------------------------------------------------------------------------------
--- Net buffer. Layout: u8 chair, u8 viewIndex, u8 count, then per hand (21 bytes):
+-- Net buffer. Layout: u8 chair, u8 viewIndex, u8 count, u8 orbit (256ths of a circle), then per hand (21 bytes):
 -- f32 x,y,z (target position) | i8 look xyz | i8 up xyz | u8 pose | u8 tool (0 = none) | u8 flags
 -- flags: bit0 left hand, bit1 using, bit2 active, bit3 pinching the jelly face
-local HAND_BYTES = 21
+local HEADER, HAND_BYTES = 4, 21
 
 local function q(v)
 	return math.clamp(math.round(v * 127), -127, 127)
 end
 
-function Hands.encode(chair: number, viewIndex: number, list)
-	local b = buffer.create(3 + #list * HAND_BYTES)
+function Hands.encode(chair: number, viewIndex: number, orbit: number, list)
+	local b = buffer.create(HEADER + #list * HAND_BYTES)
 	buffer.writeu8(b, 0, chair)
 	buffer.writeu8(b, 1, viewIndex)
 	buffer.writeu8(b, 2, #list)
+	buffer.writeu8(b, 3, math.round(orbit / (2 * math.pi) * 256) % 256)
 	for i, e in list do
-		local o = 3 + (i - 1) * HAND_BYTES
+		local o = HEADER + (i - 1) * HAND_BYTES
 		local p, look, up = e.cf.Position, e.cf.LookVector, e.cf.UpVector
 		buffer.writef32(b, o, p.X)
 		buffer.writef32(b, o + 4, p.Y)
@@ -755,16 +757,16 @@ function Hands.encode(chair: number, viewIndex: number, list)
 end
 
 function Hands.decode(b: buffer)
-	if typeof(b) ~= "buffer" or buffer.len(b) < 3 then
+	if typeof(b) ~= "buffer" or buffer.len(b) < HEADER then
 		return nil
 	end
 	local chair, view, count = buffer.readu8(b, 0), buffer.readu8(b, 1), buffer.readu8(b, 2)
-	if buffer.len(b) < 3 + count * HAND_BYTES then
+	if buffer.len(b) < HEADER + count * HAND_BYTES then
 		return nil
 	end
-	local out = { chair = chair, view = view, hands = {} }
+	local out = { chair = chair, view = view, orbit = buffer.readu8(b, 3) / 256 * 2 * math.pi, hands = {} }
 	for i = 1, math.min(count, 2) do
-		local o = 3 + (i - 1) * HAND_BYTES
+		local o = HEADER + (i - 1) * HAND_BYTES
 		local p = Vector3.new(buffer.readf32(b, o), buffer.readf32(b, o + 4), buffer.readf32(b, o + 8))
 		local look = Vector3.new(buffer.readi8(b, o + 12), buffer.readi8(b, o + 13), buffer.readi8(b, o + 14)) / 127
 		local up = Vector3.new(buffer.readi8(b, o + 15), buffer.readi8(b, o + 16), buffer.readi8(b, o + 17)) / 127
@@ -815,9 +817,7 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 		remotes[userId] = r
 	end
 	r.last, r.chair = os.clock(), data.chair
-	local eye = Config.CHAIRS[data.chair] * Config.EYE
-	local yaw = ((data.view - 1) % 4) * math.pi / 2
-	eye = CFrame.new(eye.Position) * CFrame.Angles(0, yaw, 0) * eye.Rotation
+	local eye = Orbit.eye(Config.CHAIRS[data.chair], data.orbit, ((data.view - 1) % 4) * math.pi / 2)
 	for _, e in data.hands do
 		local h = r.hands[e.left]
 		Hands.setTarget(h, e.cf, Hands.shoulderFor(eye, e.left))

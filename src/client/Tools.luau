@@ -406,9 +406,8 @@ local folder = Instance.new("Folder")
 folder.Name = "SalonTools"
 folder.Parent = workspace
 
-local stations = {} -- [chair] = {[id] = entry}; entry = {id, chair, model, parts, restCF, locked, heldBy}
+local stations = {} -- [chair] = {[id] = entry}; entry = {id, chair, model, parts, looks, restCF, locked, heldBy}; looks = its parts and those of its jar
 local unlocked = {}
-local GREY = C(150, 150, 160)
 
 local function isUnlocked(t)
 	if not t.unlock or t.unlock == "" then
@@ -417,41 +416,66 @@ local function isUnlocked(t)
 	return unlocked[t.unlock] == true
 end
 
+-- A padlock as long as a finger, standing on the near edge of the tool's pad and leaning back to face the stylist.
+local function padlock(parent, spot)
+	local m = Instance.new("Model")
+	m.Name = "Padlock"
+	local cf = spot * at(0, 0.26, 0.46) * CFrame.Angles(-0.5, 0, 0)
+	local brass, steel, hole = C(255, 196, 40), C(70, 70, 82), C(45, 35, 30)
+	add(m, BLOCK, Vector3.new(0.4, 0.32, 0.15), cf, brass)
+	for _, x in { -0.12, 0.12 } do
+		add(m, CYL, Vector3.new(0.2, 0.07, 0.07), cf * at(x, 0.24, 0) * UPCYL, steel)
+		add(m, BALL, Vector3.new(0.07, 0.07, 0.07), cf * at(x, 0.34, 0), steel)
+	end
+	add(m, CYL, Vector3.new(0.24, 0.07, 0.07), cf * at(0, 0.34, 0), steel)
+	add(m, CYL, Vector3.new(0.02, 0.11, 0.11), cf * at(0, 0.03, 0.075) * FWDCYL, hole)
+	add(m, BLOCK, Vector3.new(0.045, 0.12, 0.02), cf * at(0, -0.05, 0.075), hole)
+	m.Parent = parent
+end
+
+-- Not bought yet: a solid grey stand-in with a padlock. No price: the supply truck sells it, once the day is over.
 local function setLocked(entry, locked)
 	entry.locked = locked
-	for _, p in entry.model:GetDescendants() do
-		if p:IsA("BasePart") and p.Name ~= "Pivot" then
-			if not p:GetAttribute("Color0") then
-				p:SetAttribute("Color0", p.Color)
-				p:SetAttribute("Transparency0", p.Transparency)
-			end
-			p.Color = if locked then (p:GetAttribute("Color0") :: Color3):Lerp(GREY, 0.8) else p:GetAttribute("Color0")
-			p.Transparency = if locked then math.max(0.45, p:GetAttribute("Transparency0")) else p:GetAttribute("Transparency0")
+	for _, p in entry.looks do
+		if not p:GetAttribute("Color0") then
+			p:SetAttribute("Color0", p.Color)
+			p:SetAttribute("Transparency0", p.Transparency)
+			p:SetAttribute("Material0", p.Material.Name)
 		end
+		local color: Color3 = p:GetAttribute("Color0")
+		local light = 0.3 + 0.35 * (0.3 * color.R + 0.59 * color.G + 0.11 * color.B) -- light and dark parts still tell the shape
+		p.Color = if locked then Color3.new(light, light, light + 0.03) else color
+		p.Transparency = if locked then 0 else p:GetAttribute("Transparency0")
+		p.Material = if locked then Enum.Material.SmoothPlastic else Enum.Material[p:GetAttribute("Material0")]
 	end
 	local tag = entry.model:FindFirstChild("LockTag")
 	if locked and not tag then
+		padlock(entry.model, entry.spot)
 		tag = Instance.new("BillboardGui")
 		tag.Name = "LockTag"
-		tag.Size = UDim2.fromOffset(200, 28)
+		tag.Size = UDim2.fromOffset(400, 28)
 		tag.StudsOffset = Vector3.new(0, 0.6, 0)
 		tag.AlwaysOnTop = false
 		tag.Enabled = false -- shown while you point at the tool (one over every bench was noise)
 		tag.Adornee = entry.model.PrimaryPart
 		local l = Instance.new("TextLabel")
-		l.Size = UDim2.fromScale(1, 1)
+		l.AnchorPoint, l.Position = Vector2.new(0.5, 0), UDim2.fromScale(0.5, 0)
+		l.Size, l.AutomaticSize = UDim2.fromScale(0, 1), Enum.AutomaticSize.X
 		l.BackgroundColor3 = C(40, 40, 50)
 		l.BackgroundTransparency = 0.2
 		l.TextColor3 = C(255, 255, 255)
 		l.FontFace = require(script.Parent:WaitForChild("Ui")).F.key
 		l.TextSize = 17
 		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
-		l.Text = if u then string.format("%s · $%d", u.name, u.price) else "LOCKED"
+		l.Text = entry.tool.name .. (if u then " · supply truck, end of day " .. u.day else " · locked")
+		local pad = Instance.new("UIPadding", l)
+		pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 14), UDim.new(0, 14)
 		Instance.new("UICorner", l).CornerRadius = UDim.new(0.5, 0)
 		l.Parent = tag
 		tag.Parent = entry.model
 	elseif not locked and tag then
 		tag:Destroy()
+		entry.model.Padlock:Destroy()
 	end
 end
 
@@ -471,21 +495,31 @@ function Tools.buildStations()
 					def.animate(parts, restCF, 0)
 				end
 				model.Parent = station
+				local looks = {}
+				for _, p in model:GetChildren() do
+					if p:IsA("BasePart") and p.Name ~= "Pivot" then
+						table.insert(looks, p)
+					end
+				end
 				if def.decor then
 					local decor = Instance.new("Model")
 					decor.Name = t.id .. "Decor"
 					def.decor(decor, spot)
 					for _, p in decor:GetChildren() do
 						p.CanQuery = false
+						if t.id ~= "cup" then -- the water cooler is furniture
+							table.insert(looks, p)
+						end
 					end
 					decor.Parent = station
 				end
-				local entry = { id = t.id, chair = chair, model = model, parts = parts, restCF = restCF, tool = t }
+				local entry = { id = t.id, chair = chair, model = model, parts = parts, looks = looks, spot = spot, restCF = restCF, tool = t }
 				stations[chair][t.id] = entry
 				if t.id == "suction" then
 					entry.jarPos, entry.jar, entry.tube = (spot * JAR).Position, {}, {}
 					for i = 1, 8 do
 						entry.tube[i] = add(station, CYL, Vector3.new(0.2, 0.07, 0.07), CFrame.new(), C(200, 235, 255), GLASS, { Transparency = 0.45, CanQuery = false, CastShadow = false })
+						table.insert(looks, entry.tube[i])
 					end
 					entry.tubeUntil = math.huge -- draw once at rest
 				end
@@ -581,7 +615,7 @@ end
 function Tools.grab(hand, entry)
 	if entry.locked then
 		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
-		hooks.toast(entry.tool.name .. " is locked. " .. (if u then "The truck sells " .. u.name .. " after day " .. u.day else "It comes with an upgrade") .. ".")
+		hooks.toast(entry.tool.name .. " is locked. " .. (if u then "The supply truck sells " .. u.name .. " at the end of day " .. u.day else "It comes with an upgrade") .. ".")
 		Sfx.play("grumble", nil, 0.5)
 		return false
 	end
@@ -2422,6 +2456,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 	end
 	local c = view:headPosition()
 	local now0 = os.clock()
+	local slapSpeed = SLAP_SPEED * (1 + CameraRig.back() / 4.4) -- from farther back the same mouse move sweeps the hand faster
 	local touching = false
 	for i, p in points do
 		local d = p - c
@@ -2431,7 +2466,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 			local n = d / dist
 			local vIn = -hand.vel:Dot(n)
 			if not hand.held and now0 < (hand.swingUntil or 0) + 0.1 and hand.vel.Magnitude > SWING_SPEED then
-				vIn = math.max(vIn, SLAP_SPEED + 0.1, hand.vel.Magnitude) -- a flick across the cheek is a slap from any angle
+				vIn = math.max(vIn, slapSpeed + 0.1, hand.vel.Magnitude) -- a flick across the cheek is a slap from any angle
 			end
 			if not active then
 				continue
@@ -2442,7 +2477,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 				view.soft:touch(p, r, hand.vel, if hand.pose == "massage_knead" then 1 else 0.2)
 			end
 			local now = os.clock()
-			if vIn > SLAP_SPEED and not hand.held and now - lastSlap > 0.6 then
+			if vIn > slapSpeed and not hand.held and now - lastSlap > 0.6 then
 				lastSlap = now
 				local seat = seatFrame(view, chair)
 				local v = seat:VectorToObjectSpace(hand.vel)

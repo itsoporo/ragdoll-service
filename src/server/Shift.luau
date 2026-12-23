@@ -753,6 +753,9 @@ local function buy(player: Player, id)
 	if not prof then
 		return false, "Still loading"
 	end
+	if shift.open then
+		return false, "The supply truck comes at closing time. Closed until then!"
+	end
 	if type(id) == "string" and Config.DECOR_BY_ID[id] then
 		return buyDecor(player, prof, Config.DECOR_BY_ID[id])
 	end
@@ -772,9 +775,6 @@ local function buy(player: Player, id)
 	end
 	if not Config.inStock(u, prof.day) then
 		return false, u.name .. " can't come before the close of day " .. u.day
-	end
-	if shift.open then
-		return false, "The supply truck comes at closing time. Closed until then!"
 	end
 	if prof.cash < u.price then
 		return false, "Need $" .. (u.price - prof.cash) .. " more"
@@ -855,6 +855,12 @@ local function onRequest(player: Player, kind, arg)
 		return skipTutorial(player)
 	elseif kind == "stuck" then
 		return stuck(player, arg)
+	elseif kind == "distance" then -- how far back their camera stands; saved with the rest
+		if not profiles[player] or not finite(arg) or arg < 0 or arg > 1 then
+			return false
+		end
+		profiles[player].distance = arg
+		return true
 	end
 	return nil, "Unknown request"
 end
