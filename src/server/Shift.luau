@@ -16,6 +16,7 @@ local Shift = {}
 
 local WALK_TIME = 4 -- walk-in before patience starts
 local REVEAL_TIME = 6 -- mirror reveal before the customer leaves
+local MIN_SERVICE_SECS = 2.5 -- first work op to Finish, per ordered service; faster is a scripted client (no accuracy pay)
 local NEXT_DELAY = 3 -- empty chair before the next customer
 local TICK = 0.25
 local AUTOSAVE = 90
@@ -173,7 +174,14 @@ local function shopDecor()
 	return d
 end
 local function refreshShop()
-	World.setShop(Config.tierFor(union()), shopDecor())
+	local u = union()
+	World.setShop(Config.tierFor(u), shopDecor())
+	local ids = {}
+	for id in u do
+		table.insert(ids, id)
+	end
+	-- co-op: clients unlock tools by what onOp allows (union of present players), not only their own buys
+	remotes.Op.Parent:SetAttribute("Unlocks", table.concat(ids, ","))
 end
 
 local function patienceFrac(c): number
@@ -255,6 +263,7 @@ local function walkOut(chair: number, c)
 	c.done = true
 	say(chair, Orders.line(rng, "walkout"))
 	remotes.Shop:FireAllClients("walkout", chair, c.order.name)
+	Meta.onWalkout(c) -- a regular remembers being left waiting
 	for p in present do
 		tallyFor(p).walkouts += 1
 	end
@@ -384,6 +393,7 @@ local function onOp(player: Player, chair, op)
 	end
 	if not NOT_WORK[clean.t] then
 		c.helpers[player] = true
+		c.workAt = c.workAt or now()
 	end
 	remotes.Op:FireAllClients(chair, clean, player.UserId)
 	Reactions.observe(player, chair, c, clean)
@@ -426,6 +436,10 @@ local function finish(player: Player, chair)
 	end
 	c.done = true
 	local result = Orders.score(c.state, c.order, c.drained)
+	if now() - (c.workAt or now()) < MIN_SERVICE_SECS * #c.order.services then
+		-- inhumanly fast (ops replayed by a script): served, but no accuracy pay, tip or stars to farm
+		result.cash, result.tip, result.stars, result.rushed = 0, 0, 1, true
+	end
 	result.name = c.order.name
 	result.line = if c.order.tutorial and result.stars >= 4
 		then "WOW! Everyone at school is getting this cut."

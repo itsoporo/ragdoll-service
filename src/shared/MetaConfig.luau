@@ -179,12 +179,21 @@ function M.look(reg)
 	return { skin = c(l.skin), hair = c(l.hair), eyes = c(l.eyes), shirt = c(l.shirt), scale = Vector3.new(l.scale[1], l.scale[2], l.scale[3]) }
 end
 
--- What the regular remembers: "intro" | "slapped" | "botched" | "beat" | "fond" | "back".
+-- Any regular who walked out (patience ran out) opens the next visit with one of these.
+M.WALKED = {
+	"Last time I waited so long I left. Let's try that again.",
+	"I walked out on you last visit. Don't make me do it twice.",
+	"Round two. Last time the queue beat me.",
+}
+
+-- What the regular remembers: "intro" | "slapped" | "walked" | "botched" | "beat" | "fond" | "back".
 function M.visitKind(reg, rec)
 	if not rec or rec.visits == 0 then
 		return "intro"
 	elseif rec.slaps > 0 then
 		return "slapped"
+	elseif rec.walked then
+		return "walked"
 	elseif rec.stars > 0 and rec.stars <= 2 then
 		return "botched"
 	elseif reg.beats[rec.beat + 1] then
@@ -210,6 +219,8 @@ function M.arrivalLine(reg, rec, kind, rng, other)
 		text = reg.beats[rec.beat + 1]
 	elseif kind == "back" then
 		text = pick(rng, reg.back)
+	elseif kind == "walked" then
+		text = pick(rng, M.WALKED)
 	else
 		text = reg[kind]
 	end
@@ -248,7 +259,7 @@ function M.pickRegular(rng, meta, served: number, busy)
 			local rec = meta.regs[r.id]
 			local w = 1
 			if rec and rec.visits > 0 then
-				w = if rec.slaps > 0 or (rec.stars > 0 and rec.stars <= 2) then 3 else 2
+				w = if rec.slaps > 0 or rec.walked or (rec.stars > 0 and rec.stars <= 2) then 3 else 2
 			end
 			total += w
 			table.insert(pool, { r, w })
@@ -269,6 +280,7 @@ end
 
 -- Updates the regular's record after a visit; returns the heart change.
 -- info = {stars, slaps, style = haircut style or nil, hair = encoded hair or nil, kind = visitKind}
+-- or {walked = true, slaps} when they ran out of patience and left (no stars, no cut, last cut kept).
 function M.recordVisit(meta, reg, info)
 	local rec = meta.regs[reg.id]
 	local first = not rec
@@ -276,22 +288,28 @@ function M.recordVisit(meta, reg, info)
 		rec = { hearts = M.HEARTS_START, visits = 0, beat = 0, slaps = 0, stars = 0, best = 0 }
 		meta.regs[reg.id] = rec
 	end
+	local before = rec.hearts
+	rec.visits += 1
+	rec.slaps = math.min(info.slaps, 99)
+	meta.lastReg = reg.id
+	if info.walked then
+		rec.walked = true
+		rec.hearts = math.clamp(rec.hearts - 1 - math.min(info.slaps, 3), 0, M.HEARTS_MAX)
+		return rec.hearts - before, first
+	end
+	rec.walked = nil
 	local delta = ({ -2, -1, 0, 1, 2 })[math.clamp(info.stars, 1, 5)] - math.min(info.slaps, 3)
-	if (info.kind == "slapped" or info.kind == "botched") and info.stars >= 4 and info.slaps == 0 then
+	if (info.kind == "slapped" or info.kind == "botched" or info.kind == "walked") and info.stars >= 4 and info.slaps == 0 then
 		delta += 1 -- forgiven
 	end
 	if info.kind == "beat" then
 		rec.beat += 1
 	end
-	local before = rec.hearts
 	rec.hearts = math.clamp(rec.hearts + delta, 0, M.HEARTS_MAX)
-	rec.visits += 1
-	rec.slaps = math.min(info.slaps, 99)
 	rec.stars = info.stars
 	rec.best = math.max(rec.best, info.stars)
 	rec.style = info.style or rec.style
 	rec.hair = info.hair -- nil = no cut this time, so it has all grown back
-	meta.lastReg = reg.id
 	return rec.hearts - before, first
 end
 
@@ -620,6 +638,7 @@ function M.new()
 		regs = {}, book = {}, paid = {}, owned = {}, equip = table.clone(M.DEFAULT_EQUIP),
 		daily = { day = -1, goals = {} }, weekly = { week = -1, goals = {} },
 		streak = { n = 0, last = -10, best = 0 }, lastReg = nil,
+		grudges = {}, -- slapped walk-ins who come back in a helmet (ReactionRules.addGrudge; Reactions.luau reads it)
 	}
 end
 
@@ -665,6 +684,7 @@ function M.sanitize(m)
 					best = int(r.best, 0, 5, 0),
 					style = if type(r.style) == "string" and Orders.STYLES[r.style] then r.style else nil,
 					hair = if type(r.hair) == "string" and #r.hair <= 8000 and not string.find(r.hair, "%D") then r.hair else nil,
+					walked = if r.walked == true then true else nil,
 				}
 			end
 		end
@@ -705,6 +725,16 @@ function M.sanitize(m)
 		out.streak = { n = int(m.streak.n, 0, 1e6, 0), last = int(m.streak.last, -10, 1e7, -10), best = int(m.streak.best, 0, 1e6, 0) }
 	end
 	out.lastReg = if type(m.lastReg) == "string" and M.REG_BY_ID[m.lastReg] then m.lastReg else nil
+	if type(m.grudges) == "table" then
+		local function hex(s)
+			return if type(s) == "string" and #s <= 8 then s else "ffffff"
+		end
+		for _, g in m.grudges do
+			if type(g) == "table" and type(g.name) == "string" and #g.name <= 40 and #out.grudges < 5 then
+				table.insert(out.grudges, { name = g.name, skin = hex(g.skin), hair = hex(g.hair), eyes = hex(g.eyes) })
+			end
+		end
+	end
 	return out
 end
 
@@ -732,6 +762,14 @@ function M.selfTest()
 	assert(M.visitKind(gert, meta.regs.gertrude) == "beat", "story beat next")
 	M.recordVisit(meta, gert, { stars = 3, slaps = 0, kind = "beat" })
 	assert(meta.regs.gertrude.beat == 1, "beat advances")
+	local h0 = meta.regs.gertrude.hearts
+	assert(M.recordVisit(meta, gert, { walked = true, slaps = 0 }) == -1 and meta.regs.gertrude.hearts == h0 - 1, "walkout costs a heart")
+	assert(M.visitKind(gert, meta.regs.gertrude) == "walked" and M.sanitize(meta).regs.gertrude.walked, "walkout remembered and saved")
+	assert(table.find(M.WALKED, M.arrivalLine(gert, meta.regs.gertrude, "walked", rng)), "walkout line")
+	M.recordVisit(meta, gert, { stars = 4, slaps = 0, kind = "walked" })
+	assert(not meta.regs.gertrude.walked and meta.regs.gertrude.hearts == h0 + 1, "a good visit after a walkout forgives")
+	local gm0 = M.sanitize({ grudges = { { name = "Bob", skin = "ff0000" }, { name = 5 }, "x" } })
+	assert(#gm0.grudges == 1 and gm0.grudges[1].hair == "ffffff" and #M.new().grudges == 0, "helmet grudges live in meta")
 	for _ = 1, 50 do
 		local r = M.pickRegular(rng, meta, 1000, { dolores = true })
 		assert(r and r.id ~= "gertrude" and r.id ~= "dolores", "no repeat, no busy")

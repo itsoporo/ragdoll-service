@@ -961,6 +961,10 @@ local pick = { active = false, start = nil }
 local mk = { still = 0, done = {}, view = nil, zoneSets = nil }
 local cup = { level = 1, tilt = 0, drunk = 0, spill = 0, splashed = false, said = false }
 local pinch = { soft = nil, view = nil } -- bare-hand pinch-and-stretch of the jelly face (view.soft)
+-- The SoftBody the local hand is stretching, or nil (sent in the hands stream; co-op pinches yield to it).
+function Tools.pinching()
+	return pinch.soft
+end
 Tools.guardHint = nil -- guard index matching the scalp under the cursor (HUD gold ring)
 
 function Tools.onGrab(entry)

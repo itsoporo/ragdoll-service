@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local R = require(ReplicatedStorage.Shared.ReactionRules)
+local Meta = require(script.Parent.Meta) -- grudges live in profile.meta beside the regulars (one memory)
 
 local Reactions = {}
 
@@ -129,7 +130,7 @@ function Reactions.decorate(order)
 	end
 	local pool = {}
 	for p in present do
-		for _, g in (profiles[p] and profiles[p].grudges) or {} do
+		for _, g in (profiles[p] and Meta.memory(profiles[p]).grudges) or {} do
 			table.insert(pool, { owner = p.UserId, g = g })
 		end
 	end
@@ -231,13 +232,15 @@ function Reactions.onFinish(chair: number, c, result)
 		for uid in r.slappers do
 			local prof = profileOf(uid)
 			if prof then
-				prof.grudges = R.addGrudge(prof.grudges or {}, g)
+				local m = Meta.memory(prof)
+				m.grudges = R.addGrudge(m.grudges, g)
 			end
 		end
-	elseif order.grudge and result.stars >= R.HELMET.forgiveStars then
+	elseif order.grudge and c.state.slaps == 0 and result.stars >= R.HELMET.forgiveStars then
 		local prof = profileOf(order.grudge.owner)
-		if prof then
-			prof.grudges = R.removeGrudge(prof.grudges, order.name)
+		if prof then -- regulars wear the helmet too (Meta.onSpawn); their memory is meta.regs, so this is a no-op for them
+			local m = Meta.memory(prof)
+			m.grudges = R.removeGrudge(m.grudges, order.name)
 		end
 		fire(chair, "forgive")
 		result.line = R.pick(rng, R.LINES.forgive)

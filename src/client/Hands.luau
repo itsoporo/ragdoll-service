@@ -669,7 +669,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Net buffer. Layout: u8 chair, u8 viewIndex, u8 count, then per hand (21 bytes):
 -- f32 x,y,z (target position) | i8 look xyz | i8 up xyz | u8 pose | u8 tool (0 = none) | u8 flags
--- flags: bit0 left hand, bit1 using, bit2 active
+-- flags: bit0 left hand, bit1 using, bit2 active, bit3 pinching the jelly face
 local HAND_BYTES = 21
 
 local function q(v)
@@ -695,7 +695,7 @@ function Hands.encode(chair: number, viewIndex: number, list)
 		buffer.writei8(b, o + 17, q(up.Z))
 		buffer.writeu8(b, o + 18, POSE_INDEX[e.pose] or 1)
 		buffer.writeu8(b, o + 19, e.tool or 0)
-		buffer.writeu8(b, o + 20, (if e.left then 1 else 0) + (if e.using then 2 else 0) + (if e.active then 4 else 0))
+		buffer.writeu8(b, o + 20, (if e.left then 1 else 0) + (if e.using then 2 else 0) + (if e.active then 4 else 0) + (if e.pinch then 8 else 0))
 	end
 	return b
 end
@@ -724,6 +724,7 @@ function Hands.decode(b: buffer)
 			tool = buffer.readu8(b, o + 19),
 			left = bit32.band(flags, 1) ~= 0,
 			using = bit32.band(flags, 2) ~= 0,
+			pinch = bit32.band(flags, 8) ~= 0,
 		})
 	end
 	return out
@@ -754,6 +755,7 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 		for _, left in { true, false } do
 			local h = Hands.new(left, color)
 			h.remote = true -- world space, no camera keep-out
+			h.userId = userId -- MetaUI reads the owner's MetaEquip attribute for cosmetics
 			r.hands[left] = h
 		end
 		remotes[userId] = r
@@ -766,6 +768,7 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 		local h = r.hands[e.left]
 		Hands.setTarget(h, e.cf, Hands.shoulderFor(eye, e.left))
 		Hands.setPose(h, e.pose)
+		h.chair, h.pinch = data.chair, e.pinch -- co-op soft-body pokes and stretches (init.client remoteSoft)
 		h.jitter = if e.using and e.tool ~= 0 then 0.02 else 0
 		if r.toolIds[e.left] ~= e.tool then
 			r.toolIds[e.left] = e.tool

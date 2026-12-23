@@ -96,7 +96,7 @@ for _, n in string.split("clipper_loop clipper_cut scissors foam_loop rinse_loop
 	Config.SFX[n] = ""
 end
 -- Music (music_<SHOP_TIERS id>), jingles, voiced reactions (<voice>_<mood>), variations (<name>_2/_3), extras.
-for _, n in string.split("music_dump music_clean music_stylish music_luxury jingle_five_star jingle_one_star jingle_unlock jingle_shift_start squeaky_happy squeaky_grumble squeaky_ouch squeaky_ooh bubbly_happy bubbly_grumble bubbly_ouch bubbly_ooh gruff_happy gruff_grumble gruff_ouch gruff_ooh nasal_happy nasal_grumble nasal_ouch nasal_ooh clipper_cut_2 clipper_cut_3 pop_2 pop_3 slap_2 slap_3 scissors_2 scissors_3 flies_loop drip_loop fluorescent_buzz_loop chandelier_chime peel_long tooth_sparkle spill_splash boop clap", " ") do
+for _, n in string.split("music_dump music_clean music_stylish music_luxury jingle_five_star jingle_one_star jingle_unlock jingle_shift_start squeaky_happy squeaky_grumble squeaky_ouch squeaky_ooh bubbly_happy bubbly_grumble bubbly_ouch bubbly_ooh gruff_happy gruff_grumble gruff_ouch gruff_ooh nasal_happy nasal_grumble nasal_ouch nasal_ooh clipper_cut_2 clipper_cut_3 pop_2 pop_3 slap_2 slap_3 scissors_2 scissors_3 flies_loop drip_loop fluorescent_buzz_loop chandelier_chime peel_long tooth_sparkle spill_splash boop clap sneeze", " ") do
 	Config.SFX[n] = ""
 end
 

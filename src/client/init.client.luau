@@ -397,6 +397,21 @@ end)
 
 ----------------------------------------------------------------------------------------------------
 -- Server messages
+
+-- Co-op: tools follow what the server allows (Remotes "Unlocks" = union of present players) plus your own buys.
+local function applyUnlocks()
+	local u = table.clone(profile.unlocked)
+	local room = net.Op.Parent:GetAttribute("Unlocks")
+	for _, id in string.split(if type(room) == "string" then room else "", ",") do
+		if id ~= "" then
+			u[id] = true
+		end
+	end
+	Tools.setUnlocked(u)
+	ToolWheel.setUnlocked(u)
+end
+net.Op.Parent:GetAttributeChangedSignal("Unlocks"):Connect(applyUnlocks)
+
 local function onProfile(p)
 	if type(p) ~= "table" then
 		return
@@ -407,8 +422,7 @@ local function onProfile(p)
 	profile.unlocked.starter = true
 	HUD.setProfile(profile)
 	require(script:WaitForChild("Music")).profile(profile) -- first call starts the music
-	Tools.setUnlocked(profile.unlocked)
-	ToolWheel.setUnlocked(profile.unlocked)
+	applyUnlocks()
 	if (p.cash or 0) > (before or 0) then
 		Sfx.play("cash", nil, 0.8)
 	end
@@ -459,6 +473,15 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 		end)
 	elseif kind == "decor" and typeof(b) == "Vector3" then
 		Sfx.play("ding", b, 0.9, 1.2)
+	elseif kind == "shift" then
+		Sfx.play("jingle_shift_start", nil, 0.8, 1)
+	elseif kind == "walkout" and type(a) == "number" then
+		local view = views[a]
+		if view then
+			view:express("annoyed", 2)
+			view:vocal("grumble", 0.9)
+		end
+		HUD.toast(tostring(b or "A customer") .. " got tired of waiting and walked out.")
 	elseif kind == "react" and type(a) == "number" and type(b) == "table" then
 		Reactions.onServer(a, b)
 	elseif kind == "say" and type(a) == "number" then
@@ -633,6 +656,71 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Frame loop
+
+-- Chair seats turn with the customer (World's Swivel model; renovation rebuilds it, so look it up by name).
+local swivels = setmetatable({}, { __mode = "k" }) -- [Swivel] = {base = pivot at spin 0, angle}
+local function spinSwivels()
+	local salon = workspace:FindFirstChild("Salon")
+	for i, seat in Config.CHAIRS do
+		local chair = salon and salon:FindFirstChild("Chair" .. i)
+		local sw = chair and chair:FindFirstChild("Swivel")
+		if sw and sw:IsA("Model") then
+			local s = swivels[sw]
+			if not s then
+				s = { base = seat:ToObjectSpace(sw:GetPivot()), angle = 0 }
+				swivels[sw] = s
+			end
+			local angle = if views[i] then views[i].spin or 0 else 0
+			if math.abs(angle - s.angle) > 1e-3 then
+				s.angle = angle
+				sw:PivotTo(seat * CFrame.Angles(0, angle, 0) * s.base)
+			end
+		end
+	end
+end
+
+-- Co-op jelly: partners' fingertips dent the face and their pinch stretches it, driven by the 20 Hz hands
+-- stream (already rate-limited and size-checked by the server; only hands near that chair's head count).
+local remotePinch = {} -- [remote hand] = SoftBody it holds
+local function remoteSoft()
+	local seen = {}
+	for _, h in Hands.remoteList() do
+		local v = h.chair and views[h.chair]
+		local soft = v and v.soft
+		if soft then
+			seen[h] = true
+			local tip = Hands.attachment(h, "IndexTip")
+			local near = (tip - v:headPosition()).Magnitude < 1.05
+			local held = remotePinch[h]
+			if held and (not h.pinch or held ~= soft or Tools.pinching() == soft) then
+				if Tools.pinching() ~= held then -- our own pinch took over: not ours to release
+					held:release()
+				end
+				remotePinch[h], held = nil, nil
+			end
+			if not held and h.pinch and near and not soft:isGrabbing() and soft:grab(tip, 0.3) then
+				remotePinch[h], held = soft, soft
+			end
+			if held then
+				if held:drag(tip) > 1.4 then
+					held:release()
+					remotePinch[h] = nil
+				end
+			elseif near and Tools.pinching() ~= soft then
+				soft:touch(tip, 0.1, h.vel, 0.2)
+			end
+		end
+	end
+	for h, soft in remotePinch do
+		if not seen[h] then -- partner left or switched chairs mid-pinch
+			if Tools.pinching() ~= soft then
+				soft:release()
+			end
+			remotePinch[h] = nil
+		end
+	end
+end
+
 local sendAcc = 0
 local lastSent = nil
 
@@ -646,6 +734,7 @@ local function encodeHands(chair)
 			left = h.left,
 			using = h == active and Input.using,
 			active = h == active,
+			pinch = h == active and Tools.pinching(),
 		})
 	end
 	return Hands.encode(chair, CameraRig.viewIndex(), list)
@@ -683,6 +772,8 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	Hands.step(active, dt, steady)
 	Hands.step(parked, dt, steady)
 	Hands.updateRemotes(dt)
+	remoteSoft()
+	spinSwivels()
 
 	-- contact: active hand's working points (tool tip or fingers + palm), parked hand only steadies
 	if view then

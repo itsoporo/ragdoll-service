@@ -24,8 +24,20 @@ wire.TargetInstance = output
 wire.Parent = player
 
 local current = nil
+-- Room tone per tier (Sfx loops): flies, a drip and a buzzing tube in the dump; silent once it is cleaned up.
+local ROOM_TONE = { { flies_loop = 0.25, drip_loop = 0.3, fluorescent_buzz_loop = 0.15 } }
+local toneTier = nil
 
 function Music.setTier(index: number)
+	if index ~= toneTier then
+		toneTier = index
+		for i, loops in ROOM_TONE do
+			for name, level in loops do
+				Sfx.loop(name, i == index)
+				Sfx.loopLevel(name, level)
+			end
+		end
+	end
 	local tier = Config.SHOP_TIERS[index]
 	local id = tier and Config.SFX["music_" .. tier.id] or ""
 	if id == current then

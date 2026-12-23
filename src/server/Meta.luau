@@ -31,11 +31,20 @@ end
 
 local function ensure(prof)
 	if not ready[prof] then
-		prof.meta = MC.sanitize(prof.meta)
+		local m = if type(prof.meta) == "table" then prof.meta else {}
+		if type(prof.grudges) == "table" and m.grudges == nil then
+			m.grudges = prof.grudges -- old saves kept helmet grudges beside meta; one memory now
+		end
+		prof.meta, prof.grudges = MC.sanitize(m), nil
 		ready[prof] = true
 	end
 	MC.refresh(prof.meta, today(), prof.unlocked or {})
 	return prof.meta
+end
+
+-- One memory per player: regulars (meta.regs) and helmet grudges (meta.grudges, Reactions.luau) both live here.
+function Meta.memory(prof)
+	return ensure(prof)
 end
 
 local function allow(player: Player): boolean
@@ -268,6 +277,9 @@ function Meta.onSpawn(c, head)
 	end
 	order.personality = reg.personality
 	order.regular = reg.id
+	if kind == "slapped" then
+		order.grudge = { owner = host.UserId } -- same helmet as slapped walk-ins (Reactions); calm work takes it off
+	end
 
 	-- Fix-it visit: they want the botched style again. Evidence: last cut grown back (only if they get a cut).
 	local styles = unionStyles()
@@ -310,6 +322,25 @@ function Meta.onSpawn(c, head)
 	order.line = MC.arrivalLine(reg, rec, kind, rng, other) .. " " .. MC.requestText(order, kind == "botched")
 	c.meta = { reg = reg.id, host = host, kind = kind, other = other }
 	visiting[c] = true
+end
+
+-- Called by Shift when patience runs out: the regular remembers being left waiting (host and helpers).
+function Meta.onWalkout(c)
+	visiting[c] = nil
+	local reg = ctx and c.meta and MC.REG_BY_ID[c.meta.reg]
+	if not reg then
+		return
+	end
+	for p in ctx.present do
+		local prof = ctx.profiles[p]
+		if prof and (p == c.meta.host or (c.helpers or {})[p]) then
+			local meta = ensure(prof)
+			local delta, first = MC.recordVisit(meta, reg, { walked = true, slaps = c.state.slaps or 0 })
+			ctx.dirty[p] = true
+			metaEvent:FireClient(p, "visit", { name = c.order.name, goals = {}, stamps = {}, rewards = {},
+				regular = { id = reg.id, name = reg.name, hearts = meta.regs[reg.id].hearts, delta = delta, first = first } })
+		end
+	end
 end
 
 -- Called by Shift in finish() after scoring, before cash is paid. Adds the friend bonus to result.cash,

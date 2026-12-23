@@ -226,7 +226,8 @@ uses the edited bind positions). Phones (PreferredInput Touch) simulate a 0.1-st
 `Sfx.play(name, at: Vector3?, volume?, pitch?)`, `Sfx.loop(name, on: boolean, at?)`. Silent no-op when
 `Config.SFX[name] == ""`. Names: `clipper_loop clipper_cut scissors foam_loop rinse_loop towel suction_loop
 suction_pop squeeze pop mask_spread mask_peel cream_rub brush_teeth pick lipstick powder gulp spray slap boing
-grab drop whoosh giggle gasp grumble happy hum snore chomp ding cash register bell ambience`.
+grab drop whoosh giggle gasp grumble happy hum snore chomp ding cash register bell ambience sneeze`.
+No audio file yet for `sneeze`, `bell`, `cash` (silent until one is generated and uploaded).
 
 ## Player side notes
 PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand (the parked hand stays where

@@ -162,6 +162,8 @@ function render.regulars(m)
 			local status = "Visits: " .. rec.visits
 			if rec.slaps > 0 then
 				status ..= "  |  Holds a grudge: you slapped them"
+			elseif rec.walked then
+				status ..= "  |  Walked out last time"
 			elseif rec.stars > 0 and rec.stars <= 2 then
 				status ..= "  |  Wants their haircut fixed"
 			elseif rec.hearts >= MC.BEST_FRIEND then
@@ -175,6 +177,10 @@ function render.regulars(m)
 		else
 			row("???  Shows up after " .. r.minServed .. " customers", nil)
 		end
+	end
+	for _, g in m.grudges or {} do
+		row(tostring(g.name), "Helmet on", nil, nil, C(200, 60, 60))
+		line("You slapped them. They come back armoured until a gentle 4+ star visit.", MUTED)
 	end
 end
 
@@ -282,7 +288,7 @@ end
 local TIPS = { Vector3.new(-0.53, -0.06, -0.58), Vector3.new(-0.2435, 0.02, -0.9187), Vector3.new(0, 0.02, -0.98), Vector3.new(0.2411, 0.02, -0.8888) }
 local RAINBOW = { C(255, 90, 90), C(255, 190, 60), C(80, 200, 255), C(170, 110, 255) }
 local appliedKey = MC.equipString(MC.new()) -- defaults: the mesh already has them
-local ring = { item = nil, parts = {} } -- parts[hand] = {band, gem}
+local ring = { parts = {} } -- parts[hand] = {band, gem?, item = ring item}
 
 local function hash(i: number): number
 	return (i * 2654435761) % 1000 / 1000
@@ -365,37 +371,44 @@ local function part(props)
 	return p
 end
 
-local function applyRing(equip)
-	local it = MC.ITEM_BY_ID[equip.ring]
-	for _, ps in ring.parts do
-		for _, p in ps do
-			p:Destroy()
-		end
+-- One hand's ring (local or a co-op partner's); ps.item = the ring item it shows.
+local function setRing(h, equip)
+	for _, p in ipairs(ring.parts[h] or {}) do
+		p:Destroy()
 	end
-	table.clear(ring.parts)
-	ring.item = if it and it.band then it else nil
-	if not ring.item then
+	ring.parts[h] = nil
+	local it = MC.ITEM_BY_ID[equip.ring]
+	if not (it and it.band) then
 		return
 	end
+	local parent = h.model or workspace
+	local band = part({ Name = "MetaRing", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.06, 0.21, 0.21), Color = rgb(it.band), Material = Enum.Material.Metal, Parent = parent })
+	local ps: { any } = { band }
+	if it.gem then
+		table.insert(ps, part({ Name = "MetaGem", Shape = Enum.PartType.Ball, Size = Vector3.one * it.gemSize, Color = rgb(it.gem),
+			Material = if it.glass then Enum.Material.Glass else Enum.Material.SmoothPlastic, Reflectance = if it.glass then 0.4 else 0, Parent = parent }))
+	end
+	ps.item = it
+	ring.parts[h] = ps
+end
+
+local function applyRing(equip)
 	for _, h in hands do
-		local parent = h.model or workspace
-		local band = part({ Name = "MetaRing", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.06, 0.21, 0.21), Color = rgb(it.band), Material = Enum.Material.Metal, Parent = parent })
-		local ps = { band }
-		if it.gem then
-			table.insert(ps, part({ Name = "MetaGem", Shape = Enum.PartType.Ball, Size = Vector3.one * it.gemSize, Color = rgb(it.gem),
-				Material = if it.glass then Enum.Material.Glass else Enum.Material.SmoothPlastic, Reflectance = if it.glass then 0.4 else 0, Parent = parent }))
-		end
-		ring.parts[h] = ps
+		setRing(h, equip)
 	end
 end
 
 local function updateRing()
-	local it = ring.item
-	if not it then
+	if not next(ring.parts) then
 		return
 	end
 	local list, cfs = {}, {}
 	for h, ps in ring.parts do
+		local it = ps.item
+		if not (h.model and h.model.Parent) then
+			ring.parts[h] = nil -- a partner's hands were removed (the parts went with the model)
+			continue
+		end
 		local bones = h.mesh and h.mesh.bones
 		local b1, b2 = bones and bones.Ring1, bones and bones.Ring2
 		if b1 and b2 then
@@ -484,6 +497,25 @@ local function applyCosmetics()
 	end
 	if slot("tool") then
 		skinAll(m.equip)
+	end
+end
+
+-- Co-op: partners' glove, pattern, nails and ring from their MetaEquip attribute (Meta.luau sets it).
+-- shortcut: tool skins stay local-only (partners' held tools keep the classic look); add if players ask.
+local function remoteCosmetics(Hands)
+	for _, h in Hands.remoteList() do
+		local p = h.userId and Players:GetPlayerByUserId(h.userId)
+		local key = p and p:GetAttribute("MetaEquip")
+		if type(key) == "string" and key ~= h.metaKey then
+			h.metaKey = key
+			local ids, equip = string.split(key, ","), {}
+			for i, s in MC.SLOTS do
+				local it = MC.ITEM_BY_ID[ids[i] or ""]
+				equip[s] = if it and it.slot == s then ids[i] else MC.DEFAULT_EQUIP[s] -- attribute is untrusted text
+			end
+			applyGlove(h, equip)
+			setRing(h, equip)
+		end
 	end
 end
 
@@ -611,6 +643,13 @@ function MetaUI.init(opts)
 	end
 	build()
 	RunService:BindToRenderStep("MetaCosmetics", Enum.RenderPriority.Camera.Value + 2, updateRing) -- after SalonClient poses the bones
+	task.spawn(function()
+		local Hands = require(script.Parent:WaitForChild("Hands"))
+		while true do
+			pcall(remoteCosmetics, Hands)
+			task.wait(1)
+		end
+	end)
 
 	local net = Net.get()
 	net.Shop.OnClientEvent:Connect(function(kind, a, b)
