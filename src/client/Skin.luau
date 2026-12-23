@@ -17,9 +17,10 @@ local floor, clamp, min, max, sin, cos = math.floor, math.clamp, math.min, math.
 
 local C = Color3.fromRGB
 local COLORS = {
-	lip = C(205, 80, 95), eyewhite = C(248, 248, 244), pupil = C(18, 18, 26), mouth = C(74, 18, 28),
+	lip = C(205, 80, 95), eyewhite = C(248, 248, 244), pupil = C(18, 18, 26), mouth = C(112, 30, 42),
 	tongue = C(236, 112, 124), tooth = C(252, 250, 240), blush = C(240, 110, 125), stain = C(196, 160, 70),
 }
+local MOUTH_DEEP = C(28, 5, 12)
 local MAKEUP = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Orders")).MAKEUP
 local EMPTY = table.freeze({})
 local MAKEUP_ALPHA = { lips = 0.88, blush = 0.38, shadow = 0.92 }
@@ -91,10 +92,10 @@ function Skin:_bake(decoded, look, rng)
 		vScalp[i] = if tag == "scalp" then 1 else 0
 		vTooth[i] = if string.sub(tag, 1, 5) == "tooth" then (tonumber(string.sub(tag, 6)) or 0) else 0
 		local front = clamp((-p.Z - 0.25) / 0.45, 0, 1) -- by position: the normals in the eye sockets are crumpled and mottled the blush
-		if skin and tag ~= "scalp" then
+		if (skin and tag ~= "scalp") or tag == "lip" then
 			local s = fw * 0.15
 			vBlush[i] = max(gauss(p.X - (x0 + fw * 0.2), p.Y - cheekY, s), gauss(p.X - (x1 - fw * 0.2), p.Y - cheekY, s)) * front
-			vFreck[i] = if freckles then gauss((p.X - midX) * 0.45, p.Y - (y0 + fh * 0.45), fh * 0.12) * front else 0
+			vFreck[i] = if freckles and skin then gauss((p.X - midX) * 0.45, p.Y - (y0 + fh * 0.45), fh * 0.12) * front else 0
 		else
 			vBlush[i], vFreck[i] = 0, 0
 		end
@@ -122,6 +123,36 @@ function Skin:_bake(decoded, look, rng)
 		tagCells[T[i]] = (tagCells[T[i]] or 0) + 1
 	end
 
+	-- islands sit 2 px apart: lay each one's own colour round it first, or the skin tone between them shows as orange streaks in
+	-- the dark of the mouth and along the teeth (blurred texels)
+	local isle: { [string]: { number } } = {}
+	for i = 1, nv do
+		if vRegion[i] == 0 then
+			local x, y = uvToPx(UV[i])
+			local s = isle[T[i]]
+			if not s then
+				s = { x, y, x, y }
+				isle[T[i]] = s
+			end
+			s[1], s[2], s[3], s[4] = min(s[1], x), min(s[2], y), max(s[3], x), max(s[4], y)
+		end
+	end
+	for tag, s in isle do
+		if tag == "mouth" or tag == "tongue" or string.sub(tag, 1, 5) == "tooth" then
+			local c0 = Skin.tagColor(tag, look)
+			for y = floor(s[2]) - 1, math.ceil(s[4]) do
+				for x = floor(s[1]) - 1, math.ceil(s[3]) do
+					local c = c0
+					if tag == "mouth" then -- the tunnel seen from the front: red round the rim, black down the throat
+						local u, v = (2 * x + 1 - s[1] - s[3]) / (s[3] - s[1]), (2 * y + 1 - s[2] - s[4]) / (s[4] - s[2])
+						c = MOUTH_DEEP:Lerp(c0, clamp((math.sqrt(u * u + v * v) - 0.4) / 0.55, 0, 1))
+					end
+					buffer.writeu32(base, (y * SIZE + x) * 4, bit32.bor(floor(c.R * 255), bit32.lshift(floor(c.G * 255), 8), bit32.lshift(floor(c.B * 255), 16), 0xFF000000))
+				end
+			end
+		end
+	end
+
 	-- lips go on last, and only ever add: under the lip's roll the atlas folds over itself, and skin drawn there later left flecks
 	local lipDrawn, order, nearLip = buffer.create(SIZE * SIZE), {}, {}
 	for i = 1, nv do
@@ -129,6 +160,9 @@ function Skin:_bake(decoded, look, rng)
 	end
 	for pass = 1, 2 do
 		for _, t in decoded.tris do
+			if T[t[1]] == "mouth" and T[t[2]] == "mouth" and T[t[3]] == "mouth" then
+				continue -- painted above
+			end
 			if (nearLip[t[1]] or nearLip[t[2]] or nearLip[t[3]]) == (pass == 2) then
 				table.insert(order, t)
 			end

@@ -63,12 +63,12 @@ local RIG_POSES = {
 	ordering_talking = { Head = { r = { 4, -8, 7 } }, Jaw = { r = { -2, 0, 0 } }, LipUpper = { p = { 0, 0.03, 0 } }, BrowL = { p = { 0, 0.07, 0 } }, BrowR = { p = { 0, 0.07, 0 } }, MouthCornerL = { p = { 0.03, 0, 0 } }, MouthCornerR = { p = { -0.03, 0, 0 } }, EyeL = { r = { 3, -8, 0 } }, EyeR = { r = { 3, 8, 0 } } },
 	happy_reveal = { Chest = { r = { -4, 0, 0 } }, Head = { r = { 10, 0, -6 } }, Jaw = { r = { -8, 0, 0 } }, LipUpper = { p = { 0, 0.05, 0 } }, BrowL = { r = { 0, 0, 8 }, p = { 0, 0.12, 0 } }, BrowR = { r = { 0, 0, -8 }, p = { 0, 0.12, 0 } }, CheekL = { p = { -0.02, 0.08, -0.03 } }, CheekR = { p = { 0.02, 0.08, -0.03 } }, LidLowerL = { r = { 18, 0, 0 } }, LidLowerR = { r = { 18, 0, 0 } }, LidUpperL = { r = { 6, 0, 0 } }, LidUpperR = { r = { 6, 0, 0 } }, MouthCornerL = { p = { -0.06, 0.15, 0.02 } }, MouthCornerR = { p = { 0.06, 0.15, 0.02 } } },
 	annoyed = { Head = { r = { -6, 10, -4 } }, Jaw = { r = { 1, 0, 0 } }, LipLower = { p = { 0, 0.02, -0.03 } }, BrowL = { r = { 0, 0, -20 }, p = { 0, -0.03, 0 } }, BrowR = { r = { 0, 0, 20 }, p = { 0, -0.03, 0 } }, LidUpperL = { r = { -32, 0, 0 } }, LidUpperR = { r = { -32, 0, 0 } }, MouthCornerL = { p = { 0.02, -0.1, 0 } }, MouthCornerR = { p = { -0.02, -0.1, 0 } }, EyeL = { r = { -4, -22, 0 } }, EyeR = { r = { -4, -22, 0 } } },
-	surprised = { Chest = { r = { 6, 0, 0 } }, Head = { r = { 12, 0, 0 } }, Jaw = { r = { -30, 0, 0 } }, BrowL = { r = { 0, 0, 10 }, p = { 0, 0.16, 0 } }, BrowR = { r = { 0, 0, -10 }, p = { 0, 0.16, 0 } }, LidUpperL = { r = { 20, 0, 0 } }, LidUpperR = { r = { 20, 0, 0 } }, LidLowerL = { r = { -8, 0, 0 } }, LidLowerR = { r = { -8, 0, 0 } }, MouthCornerL = { p = { 0.12, -0.1, 0.03 } }, MouthCornerR = { p = { -0.12, -0.1, 0.03 } } },
+	surprised = { Chest = { r = { 6, 0, 0 } }, Head = { r = { 12, 0, 0 } }, Jaw = { r = { -30, 0, 0 } }, BrowL = { r = { 0, 0, 10 }, p = { 0, 0.16, 0 } }, BrowR = { r = { 0, 0, -10 }, p = { 0, 0.16, 0 } }, LidUpperL = { r = { 20, 0, 0 } }, LidUpperR = { r = { 20, 0, 0 } }, LidLowerL = { r = { -8, 0, 0 } }, LidLowerR = { r = { -8, 0, 0 } }, MouthCornerL = { p = { 0.12, 0.02, 0.03 } }, MouthCornerR = { p = { -0.12, 0.02, 0.03 } } },
 	slapped_left = { Chest = { r = { 0, -8, -6 } }, Neck = { r = { 0, -14, -10 } }, Head = { r = { -4, -38, -18 } }, Jaw = { r = { -14, 8, 4 } }, Nose = { r = { 0, -10, 0 }, p = { 0.05, 0, 0 } }, Tongue1 = { r = { 0, 15, 0 } }, CheekL = { p = { 0.09, 0.02, 0.1 } }, CheekR = { p = { 0.04, 0, -0.03 } }, EarL = { r = { 0, 0, -20 } }, EarR = { r = { 0, 0, -20 } }, LidUpperL = { r = { -78, 0, 0 } }, LidLowerL = { r = { 22, 0, 0 } }, LidUpperR = { r = { -35, 0, 0 } }, BrowL = { r = { 0, 0, 18 }, p = { 0, -0.06, 0 } }, BrowR = { r = { 0, 0, 6 }, p = { 0, 0.1, 0 } }, MouthCornerL = { p = { 0.08, 0.06, 0 } }, MouthCornerR = { p = { 0.02, -0.12, 0 } } },
 	slapped_right = { Chest = { r = { 0, 8, 6 } }, Neck = { r = { 0, 14, 10 } }, Head = { r = { -4, 38, 18 } }, Jaw = { r = { -14, -8, -4 } }, Nose = { r = { 0, 10, 0 }, p = { -0.05, 0, 0 } }, Tongue1 = { r = { 0, -15, 0 } }, CheekR = { p = { -0.09, 0.02, 0.1 } }, CheekL = { p = { -0.04, 0, -0.03 } }, EarR = { r = { 0, 0, 20 } }, EarL = { r = { 0, 0, 20 } }, LidUpperR = { r = { -78, 0, 0 } }, LidLowerR = { r = { 22, 0, 0 } }, LidUpperL = { r = { -35, 0, 0 } }, BrowR = { r = { 0, 0, -18 }, p = { 0, -0.06, 0 } }, BrowL = { r = { 0, 0, -6 }, p = { 0, 0.1, 0 } }, MouthCornerR = { p = { -0.08, 0.06, 0 } }, MouthCornerL = { p = { -0.02, -0.12, 0 } } },
-	knocked_back = { Chest = { r = { 20, 0, 0 }, p = { 0, 0, 0.15 } }, Neck = { r = { 12, 0, 0 } }, Head = { r = { 22, 0, 8 } }, Jaw = { r = { -26, 0, 0 } }, Tongue1 = { r = { 10, 0, 0 } }, Tongue2 = { r = { 15, 0, 0 } }, EyeL = { r = { 24, 25, 0 } }, EyeR = { r = { -10, -25, 0 } }, EarL = { r = { 0, 0, -22 } }, EarR = { r = { 0, 0, 22 } }, BrowL = { p = { 0, 0.14, 0 } }, BrowR = { p = { 0, 0.14, 0 } }, LidUpperL = { r = { 14, 0, 0 } }, LidUpperR = { r = { 14, 0, 0 } }, MouthCornerL = { p = { 0.05, -0.1, 0 } }, MouthCornerR = { p = { -0.05, -0.1, 0 } } },
+	knocked_back = { Chest = { r = { 20, 0, 0 }, p = { 0, 0, 0.15 } }, Neck = { r = { 12, 0, 0 } }, Head = { r = { 22, 0, 8 } }, Jaw = { r = { -26, 0, 0 } }, Tongue1 = { r = { 10, 0, 0 } }, Tongue2 = { r = { 15, 0, 0 } }, EyeL = { r = { 24, 25, 0 } }, EyeR = { r = { -10, -25, 0 } }, EarL = { r = { 0, 0, -22 } }, EarR = { r = { 0, 0, 22 } }, BrowL = { p = { 0, 0.14, 0 } }, BrowR = { p = { 0, 0.14, 0 } }, LidUpperL = { r = { 14, 0, 0 } }, LidUpperR = { r = { 14, 0, 0 } }, MouthCornerL = { p = { 0.05, 0.02, 0 } }, MouthCornerR = { p = { -0.05, 0.02, 0 } } },
 	relaxed_massage = { Chest = { r = { 5, 0, 0 } }, Head = { r = { 8, 0, 12 } }, Jaw = { r = { -4, 0, 0 } }, LidUpperL = { r = { -76, 0, 0 } }, LidUpperR = { r = { -76, 0, 0 } }, LidLowerL = { r = { 10, 0, 0 } }, LidLowerR = { r = { 10, 0, 0 } }, BrowL = { r = { 0, 0, 8 }, p = { 0, 0.05, 0 } }, BrowR = { r = { 0, 0, -8 }, p = { 0, 0.05, 0 } }, MouthCornerL = { p = { 0, 0.07, 0 } }, MouthCornerR = { p = { 0, 0.07, 0 } }, CheekL = { p = { 0, 0.03, 0 } }, CheekR = { p = { 0, 0.03, 0 } } },
-	mouth_wide_open = { Head = { r = { 14, 0, 0 } }, Jaw = { r = { -34, 0, 0 } }, LipUpper = { p = { 0, 0.05, 0 } }, Tongue2 = { r = { 8, 0, 0 } }, BrowL = { p = { 0, 0.08, 0 } }, BrowR = { p = { 0, 0.08, 0 } }, MouthCornerL = { p = { -0.02, -0.12, 0 } }, MouthCornerR = { p = { 0.02, -0.12, 0 } }, EyeL = { r = { -10, 0, 0 } }, EyeR = { r = { -10, 0, 0 } } },
+	mouth_wide_open = { Head = { r = { 14, 0, 0 } }, Jaw = { r = { -34, 0, 0 } }, LipUpper = { p = { 0, 0.05, 0 } }, Tongue2 = { r = { 8, 0, 0 } }, BrowL = { p = { 0, 0.08, 0 } }, BrowR = { p = { 0, 0.08, 0 } }, MouthCornerL = { p = { -0.02, 0.02, 0 } }, MouthCornerR = { p = { 0.02, 0.02, 0 } }, EyeL = { r = { -10, 0, 0 } }, EyeR = { r = { -10, 0, 0 } } },
 	drinking = { Head = { r = { 16, 0, 0 } }, Jaw = { r = { -6, 0, 0 } }, LipUpper = { p = { 0, 0, -0.07 } }, LipLower = { p = { 0, 0, -0.07 } }, MouthCornerL = { p = { 0.13, 0, -0.03 } }, MouthCornerR = { p = { -0.13, 0, -0.03 } }, EyeL = { r = { -22, 0, 0 } }, EyeR = { r = { -22, 0, 0 } }, LidUpperL = { r = { -26, 0, 0 } }, LidUpperR = { r = { -26, 0, 0 } }, CheekL = { p = { 0.03, 0, -0.04 } }, CheekR = { p = { -0.03, 0, -0.04 } } },
 	pop_wince = { Head = { r = { -6, 12, 5 } }, Jaw = { r = { -5, 0, 0 } }, Nose = { p = { 0, 0.05, 0.02 } }, LipUpper = { p = { 0, 0.06, 0 } }, LidUpperL = { r = { -78, 0, 0 } }, LidUpperR = { r = { -78, 0, 0 } }, LidLowerL = { r = { 26, 0, 0 } }, LidLowerR = { r = { 26, 0, 0 } }, BrowL = { r = { 0, 0, 16 }, p = { 0, -0.04, 0 } }, BrowR = { r = { 0, 0, -16 }, p = { 0, -0.04, 0 } }, CheekL = { p = { 0, 0.07, -0.02 } }, CheekR = { p = { 0, 0.07, -0.02 } }, MouthCornerL = { p = { -0.07, -0.03, 0 } }, MouthCornerR = { p = { 0.07, -0.03, 0 } } },
 	-- massage melt: everything sags, lids heavy, head lolls (blended by view.melt on top of any expression)
@@ -199,6 +199,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 		if b then
 			table.insert(made.pieces, b)
 			if skin then
+				b.part.DoubleSided = true -- no daylight through a crease at the corner of an open mouth
 				b.part.Material = Enum.Material.Rubber -- matte vinyl toy: SmoothPlastic's highlights washed out the skin
 				skin:attach(b.part)
 			end
@@ -335,6 +336,7 @@ function CustomerView:_initRig()
 			name = b.name, insts = { bones[b.name], faceBones[b.name] }, pos = pos, parent = parent,
 			rel = if parent then pos - self.bones[parent].pos else pos,
 			anim = rig ~= nil, xr = ZERO, vr = ZERO, xp = ZERO, vp = ZERO, tr = ZERO, tp = ZERO, wr = ZERO, wp = ZERO,
+			corner = b.name == "MouthCornerL" or b.name == "MouthCornerR", ride = ZERO,
 			gain = GAIN[b.name] or 0, poseR = {}, poseP = {}, T = CFrame.identity,
 		}
 		if rig then
@@ -465,7 +467,7 @@ function CustomerView:_kinematics()
 	for _, e in self.bones do
 		local localCF = CFrame.new(e.rel)
 		if e.anim then
-			localCF *= CFrame.new(e.xp) * CFrame.Angles(e.xr.X, e.xr.Y, e.xr.Z)
+			localCF *= CFrame.new(e.xp + e.ride) * CFrame.Angles(e.xr.X, e.xr.Y, e.xr.Z)
 		end
 		e.T = if e.parent then self.bones[e.parent].T * localCF else localCF
 		e.dl = e.T * CFrame.new(-e.pos)
@@ -875,7 +877,12 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	self.tongueOff = self.tongueOff:Lerp(goal, math.min(1, dt * (if pull then 10 else 16)))
 	for _, e in self.bones do
 		if e.anim then
-			local extra = if e.name == "Tongue1" then self.tongueOff * 0.45 elseif e.name == "Tongue2" then self.tongueOff * 0.55 else ZERO
+			if e.corner then -- the corners of the mouth ride halfway between skull and jaw, like the skin round them
+				local jaw = self.bones[self.iJaw]
+				local arm = e.pos - jaw.pos
+				e.ride = (CFrame.Angles(jaw.xr.X, jaw.xr.Y, jaw.xr.Z) * arm - arm) * 0.5
+			end
+			local extra = if e.name == "Tongue1" then self.tongueOff * 0.45 elseif e.name == "Tongue2" then self.tongueOff * 0.55 else e.ride
 			local p = e.xp + extra
 			-- Transform writes are the costly part: skip bones that moved < 0.1 degree / 0.001 stud since the last write
 			if (p - e.wp).Magnitude > 0.001 or (e.xr - e.wr).Magnitude > 0.0017 then
