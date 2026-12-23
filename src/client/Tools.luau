@@ -15,6 +15,7 @@ local Hands = require(script.Parent.Hands)
 local Sfx = require(script.Parent.Sfx)
 local CameraRig = require(script.Parent.CameraRig)
 local Input = require(script.Parent.Input)
+local ClipperModel = require(script.Parent.ClipperModel)
 
 local Tools = {}
 
@@ -77,9 +78,13 @@ DEFS.clippers = {
 	pose = "grip_clippers",
 	grip = aim(Vector3.new(-0.8, -0.45, -0.45)),
 	tip = Vector3.new(0, -0.05, -0.72),
-	rest = at(0, 0.16, 0) * CFrame.Angles(0, 0.3, 0),
+	rest = at(0, 0.27, 0) * CFrame.Angles(0, 0.3, 0) * CFrame.Angles(0.06, 0, 0), -- on the pad by its heel, nose up: the long guards clear the bench
 	gap = 0.02,
 	build = function(m)
+		if ClipperModel.ready() then
+			return ClipperModel.fill(m, CFrame.identity)
+		end
+		-- until the meshes are made, and if they cannot be
 		add(m, BLOCK, Vector3.new(0.34, 0.3, 1.0), at(0, 0, -0.1), C(40, 170, 170))
 		add(m, BALL, Vector3.new(0.34, 0.3, 0.34), at(0, 0, 0.4), C(40, 170, 170))
 		add(m, BLOCK, Vector3.new(0.36, 0.06, 0.5), at(0, 0.16, -0.1), C(255, 220, 80)) -- racing stripe
@@ -455,6 +460,30 @@ local function setLocked(entry, locked)
 	end
 end
 
+-- The modelled clippers take the place of the Part-built ones as soon as they are made.
+local function swapClippers()
+	local ok, ready = pcall(ClipperModel.load)
+	if not (ok and ready) then
+		if not ok then
+			warn("[Tools] clippers:", ready)
+		end
+		return
+	end
+	for _, list in stations do
+		local entry = list.clippers
+		local m, home = entry.model, entry.model.Parent
+		m.Parent = nil -- it comes back as a new model, so MetaUI puts the tool skin on
+		for _, p in m:GetChildren() do
+			if p:IsA("BasePart") and p ~= m.PrimaryPart then
+				p:Destroy()
+			end
+		end
+		entry.parts = ClipperModel.fill(m, m:GetPivot())
+		setLocked(entry, entry.locked)
+		m.Parent = home
+	end
+end
+
 function Tools.buildStations()
 	for chair in Config.CHAIRS do
 		stations[chair] = {}
@@ -494,6 +523,7 @@ function Tools.buildStations()
 		end
 		station.Parent = folder
 	end
+	task.spawn(swapClippers)
 end
 
 function Tools.setUnlocked(map)
@@ -1048,7 +1078,7 @@ end
 
 -- Per-tool working state. `perView` parts reset whenever the customer changes.
 local tip = { last = nil, vel = Vector3.zero, speed = 0 }
-local clip = { load = 0, guard = 0 }
+local clip = { load = 0 }
 local scis = { t = 0, pos = nil, combo = 0, snip = 0 }
 local towel = { temp = 1, press = 0 }
 local foam = { view = nil, dollops = {} }
@@ -1367,12 +1397,16 @@ function Tools.use(ctx)
 
 	if id == "clippers" then
 		local guardLen = Config.GUARDS[ctx.guard] or 0.4
-		local g = entry.parts.guard
-		if g and clip.guard ~= ctx.guard then -- resize the guard comb: taller comb = longer hair left
-			clip.guard = ctx.guard
-			local h = 0.03 + guardLen * 0.3
-			g.Size = Vector3.new(0.42, h, 0.3)
-			g.CFrame = entry.model:GetPivot() * at(0, -0.08 - h / 2, -0.6)
+		local parts = entry.parts
+		if parts.guardIndex ~= ctx.guard then -- snap on the chosen guard: taller comb = longer hair left
+			if parts.meshed then
+				ClipperModel.setGuard(entry.model, parts, ctx.guard, entry.model:GetPivot())
+			else
+				parts.guardIndex = ctx.guard
+				local h = 0.03 + guardLen * 0.3
+				parts.guard.Size = Vector3.new(0.42, h, 0.3)
+				parts.guard.CFrame = entry.model:GetPivot() * at(0, -0.08 - h / 2, -0.6)
+			end
 		end
 		local load = 0
 		if touching and state then
