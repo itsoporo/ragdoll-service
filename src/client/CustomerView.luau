@@ -170,6 +170,16 @@ local function create(chairIndex: number, info, made)
 		local soft = SoftBody.TAGS[tags[t[1]]] and SoftBody.TAGS[tags[t[2]]] and SoftBody.TAGS[tags[t[3]]]
 		table.insert(if soft then softTris else restTris, t)
 	end
+	-- the still part keeps the first ring of soft triangles too: skin, not daylight, behind the seam of the moving shell
+	local edge = {}
+	for _, t in restTris do
+		edge[t[1]], edge[t[2]], edge[t[3]] = true, true, true
+	end
+	for _, t in softTris do
+		if edge[t[1]] or edge[t[2]] or edge[t[3]] then
+			table.insert(restTris, t)
+		end
+	end
 	local white = Color3.new(1, 1, 1)
 	made.pieces = {}
 	local function piece(name: string, tris, moving: boolean)

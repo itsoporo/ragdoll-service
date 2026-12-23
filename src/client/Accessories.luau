@@ -155,7 +155,7 @@ end
 -- Landmarks of the morphed head in data space.
 local function landmarks(d)
 	local P, T = d.positions, d.tags
-	local L = { eyeFront = { math.huge, math.huge }, eyeR = { 0.16, 0.16 }, temple = { 1.04, 1.04 }, lobe = {},
+	local L = { eyeFront = { math.huge, math.huge }, eyeR = { 0.16, 0.16 }, lobe = {},
 		top = 4.07, earBone = {} }
 	local bones = {}
 	for _, b in d.bones do
@@ -169,8 +169,6 @@ local function landmarks(d)
 			L.eyeFront[s] = min(L.eyeFront[s], p.Z)
 			local e = L.eye[s]
 			L.eyeR[s] = max(L.eyeR[s], Vector2.new(p.X - e.X, p.Y - e.Y).Magnitude)
-		elseif (tag == "face" or tag == "scalp") and p.Y > 2.95 and p.Y < 3.2 and p.Z > -0.6 and p.Z < 0.15 then
-			L.temple[s] = max(L.temple[s], abs(p.X))
 		elseif tag == "ear" and (not L.lobe[s] or p.Y < L.lobe[s].Y) then
 			L.lobe[s] = p
 		end
@@ -303,13 +301,24 @@ local function glassesMesh(d, L, g)
 		table.insert(bridge, V(p.X, p.Y + 0.06 * sin(t * pi), lensZ + (bridgeZ - lensZ) * sin(t * pi)))
 	end
 	tube(m, bridge, false, fr * 0.8, frame, Vector3.zAxis, 5)
-	-- arms: hinge, along the temple, over the ear, hook down behind it
+	-- arms: from the hinge back along the side of this head, between head and ear, and hooked down behind the ear
 	for s = 1, 2 do
 		local sx = if s == 1 then -1 else 1
-		local o, tx = edges[s].outer, L.temple[s] + 0.04
-		local earZ = if L.lobe[s] then L.lobe[s].Z + 0.02 else 0.12
-		tube(m, { o, V(sx * tx, o.Y, lensZ + 0.22), V(sx * tx, o.Y - 0.04, earZ), V(sx * (tx - 0.04), o.Y - 0.2, earZ + 0.14) },
-			false, 0.018, frame, Vector3.yAxis, 5)
+		local o = edges[s].outer
+		local arm = { o }
+		for _, z in { -0.85, -0.65, -0.45, -0.25, 0, 0.3 } do
+			local w = abs(o.X) - 0.02
+			for v, tag in T do
+				local p = P[v]
+				if (tag == "face" or tag == "scalp") and p.X * sx > 0 and abs(p.Z - z) < 0.11 and abs(p.Y - o.Y) < 0.13 then
+					w = max(w, abs(p.X))
+				end
+			end
+			table.insert(arm, V(sx * (w + 0.02), o.Y, z))
+		end
+		local last = arm[#arm]
+		table.insert(arm, last + V(-sx * 0.03, -0.16, 0.08))
+		tube(m, arm, false, 0.018, frame, Vector3.yAxis, 5)
 	end
 	return build(m, "Glasses")
 end
@@ -331,7 +340,7 @@ local function moustacheMesh(d, kind: string, hair: Color3)
 		local u = abs(i) / N
 		local curl = if kind == "handlebar" then max(0, u / 0.3 - 7 / 3) ^ 2 else 0 -- the last 30% turns up
 		local x = (if kind == "handlebar" then 0.5 else 0.43) * u * (if i < 0 then -1 else 1)
-		local y = 2.6 - 0.09 * u * u + 0.2 * curl
+		local y = 2.645 - 0.075 * u * u + 0.2 * curl -- the upper lip ends at 2.57
 		local at, n, w = Vector3.zero, Vector3.zero, 0
 		for _, v in near do
 			local b = B.positions[v]
@@ -340,8 +349,8 @@ local function moustacheMesh(d, kind: string, hair: Color3)
 			n += d.normals[v] * k
 			w += k
 		end
-		local r = 0.075 * (1 - u ^ 3) * (0.8 + min(0.2, u)) + 0.008
-		table.insert(pts, at / w + n.Unit * (r * 0.45 + 0.06 * curl))
+		local r = 0.068 * (1 - u ^ 3) * (0.8 + min(0.2, u)) + 0.008
+		table.insert(pts, at / w + n.Unit * (r * 0.6 + 0.06 * curl))
 		table.insert(radii, r)
 	end
 	local m = newMesh()

@@ -373,8 +373,7 @@ function Meta.onFinish(c, result)
 		result.friendBonus = bonus
 		result.line = MC.reactionLine(reg, result.stars, slaps, rng, c.meta.other)
 		if c.meta.kind == "finale" then
-			result.line = if result.stars >= 3 then reg.finale.good else reg.finale.bad
-			result.headline = if result.stars >= 3 then reg.finale.head else nil
+			result.line, result.headline = MC.finaleText(reg, result.stars)
 		end
 		result.regular = reg.id
 	end

@@ -80,9 +80,16 @@ function HUD.toast(text: string, kind: string?)
 	end
 	toastN -= 1
 	local h = if pocket then 26 else 40
+	local shown = text
+	if pocket and #text > 34 then -- two short lines: one long one covered the ticket and the till
+		local cut = string.find(text, " ", #text // 2, true)
+		if cut then
+			shown, h = string.sub(text, 1, cut - 1) .. "\n" .. string.sub(text, cut + 1), 42
+		end
+	end
 	local slot = Ui.frame({ Parent = list, LayoutOrder = toastN, Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.X })
 	slot:SetAttribute("text", text)
-	local strip, label = Ui.dymo(slot, text, h, if pocket then 13 else 20, if kind == "error" then C.stamp else C.ink)
+	local strip, label = Ui.dymo(slot, shown, h, if pocket then 13 else 20, if kind == "error" then C.stamp else C.ink)
 	strip.Position = UDim2.fromOffset(-20, 0)
 	strip.BackgroundTransparency = 1
 	label.TextTransparency = 1
@@ -285,7 +292,7 @@ local function noteFor(step)
 end
 
 local function applyDim()
-	local on = tutorial.active and TUTORIAL == FIRST
+	local on = tutorial.active and TUTORIAL == FIRST and cur.info ~= nil and cur.info.order.tutorial == true
 	local step = TUTORIAL[tutorial.step]
 	if L.slip then
 		L.slip.dim(on and step ~= nil and step.key ~= "check")
@@ -687,8 +694,8 @@ do
 	Ui.spinArrow(sl.face, 28, false, 9)
 	local sr = key("SpinRight", "", UDim2.fromOffset(56, 56), UDim2.new(0, 254, 1, -44), 0, { round = true })
 	Ui.spinArrow(sr.face, 28, true, 9)
-	Ui.text({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0, 80, 1, -84), Size = UDim2.fromOffset(100, 20), Text = "turn", TextSize = 16, TextColor3 = C.paper, ZIndex = 3 }, { Ui.outline(2) })
-	Ui.text({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0, 222, 1, -80), Size = UDim2.fromOffset(110, 20), Text = "spin chair", TextSize = 16, TextColor3 = C.paper, ZIndex = 3 }, { Ui.outline(2) })
+	Ui.text({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0, 80, 1, 0), Size = UDim2.fromOffset(100, 16), Text = "turn", TextSize = 14, TextColor3 = C.paper, ZIndex = 3 }, { Ui.outline(2) })
+	Ui.text({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0, 222, 1, 0), Size = UDim2.fromOffset(110, 16), Text = "spin chair", TextSize = 14, TextColor3 = C.paper, ZIndex = 3 }, { Ui.outline(2) })
 	-- guard combs / compact, bottom-centre-right (left of the thumb); tapping one picks it (Guard1..5)
 	T.combs = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -250, 1, -10), Size = UDim2.fromOffset(5 * 52 + 4 * 6, 70), Visible = false, ZIndex = 3 })
 	T.cards = {}
@@ -880,7 +887,7 @@ local function build()
 	local domeRest = dome.Position
 	if not pocket then
 		Ui.keycap(bell, "F", UDim2.new(1, 10, 1, 4), 34, Vector2.new(1, 1), 8)
-		L.bellHint = Ui.text({ Parent = bell, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(0, -6, 1, -6), Size = UDim2.fromOffset(110, 50), Text = "ring when\nit's done", TextSize = 21, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 4 }, { Ui.outline(2) })
+		L.bellHint = Ui.text({ Parent = bell, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -4), Size = UDim2.fromOffset(170, 26), Text = "ring when it's done", TextSize = 21, TextColor3 = C.paper, ZIndex = 4 }, { Ui.outline(2) })
 	end
 	bell.Activated:Connect(function()
 		dome.Position = domeRest + UDim2.fromOffset(0, 6)
@@ -918,7 +925,7 @@ local function build()
 		}
 		L.tags.L.set(false, nil, false)
 		L.tags.R.set(true, nil, false)
-		L.tab = Ui.keycap(root, "TAB", UDim2.new(0.5, 470, 1, -20), 52, Vector2.new(0, 1), 5)
+		L.tab = Ui.keycap(root, "TAB", UDim2.new(0.5, 385, 1, -158), 52, Vector2.new(0.5, 1), 5) -- clear of the bell and the key hints
 	end
 
 	-- tutorial note anchor
@@ -1057,7 +1064,7 @@ local function makeTitle()
 		onPunch = function()
 			L.title = nil
 			setModal(false)
-			if tutorial.pending then
+			if tutorial.pending and (cur.info == nil or cur.info.order.tutorial) then -- a partner's customer is no lesson
 				startTutorial()
 			end
 		end,
@@ -1179,12 +1186,11 @@ function HUD.setCustomer(info, view, chair: number?)
 		if cur.before and cur.before.model and not cur.before.model.Parent then
 			cur.before.model:Destroy() -- (one already shown on a cover goes with that cover)
 		end
-		local before = { eye = (Config.CHAIRS[chair] or CFrame.identity) * Config.EYE }
+		local before = {}
 		cur.before = before
 		-- a beat later: straight after creation the hair strands are not grown yet (the polaroid showed them bald)
 		task.delay(1, function()
 			if cur.before == before and view.model and view.model.Parent then
-				before.focus = view:headPosition()
 				view:posing(true) -- the next customer often arrives with the clippers already in hand
 				before.model = Cover.snapshot(view.model)
 				view:posing(false)
@@ -1198,6 +1204,7 @@ function HUD.setCustomer(info, view, chair: number?)
 	if L.slip then
 		L.slip.set(cur.slipInfo, view)
 	end
+	applyDim()
 	refreshRail()
 end
 
@@ -1217,8 +1224,6 @@ function HUD.showResult(result, order)
 	}
 	if view and view.model then
 		data.model = Cover.snapshot(view.model)
-		data.eye = workspace.CurrentCamera.CFrame
-		data.focus = view:headPosition()
 	end
 	if L.shop and L.shop.open then
 		L.shop.close()
@@ -1271,7 +1276,6 @@ function HUD.update(dt, ctx)
 		local swapped = lastActiveLeft ~= nil and lastActiveLeft ~= activeLeft
 		L.tags.L.set(activeLeft, if activeLeft then toolName else other, swapped)
 		L.tags.R.set(not activeLeft, if activeLeft then other else toolName, swapped)
-		L.tab.Position = if activeLeft then UDim2.new(0.5, -522, 1, -20) else UDim2.new(0.5, 470, 1, -20)
 		lastActiveLeft = activeLeft
 		if L.context then
 			L.context.Text = contextLine(held)

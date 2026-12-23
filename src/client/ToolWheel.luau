@@ -145,13 +145,24 @@ function ToolWheel.open()
 		l.Position = UDim2.fromScale(0.5, 0.73)
 		l.Size = UDim2.new(1, 8, 0, 24)
 		l.TextWrapped, l.LineHeight = true, 0.8
-		l.Font, l.TextSize, l.TextColor3, l.Text, l.ZIndex = Enum.Font.FredokaOne, if #t.name > 9 and not string.find(t.name, " ") then 9 else 11, INK, t.name, 23
+		local longest = 1
+		for word in string.gmatch(t.name, "%S+") do
+			longest = math.max(longest, #word)
+		end
+		l.Font, l.TextColor3, l.Text, l.ZIndex = Enum.Font.FredokaOne, INK, t.name, 23
+		l.TextSize = math.min(13, math.floor((size + 4) / longest / 0.58)) -- a word that does not fit the tile breaks in the middle
 		l.Parent = b
 		b.Activated:Connect(function()
 			choose(t.id)
 		end)
 	end
-	local bare = tile(0, { Text = "Hands", BackgroundColor3 = Color3.fromRGB(255, 200, 225) })
+	local bare = tile(0, { Text = "", BackgroundColor3 = Color3.fromRGB(255, 200, 225) })
+	for _, part in { { "✋", 0.36, 0.5 }, { "Hands", 0.73, 0.22 } } do
+		local l = Instance.new("TextLabel")
+		l.BackgroundTransparency, l.TextScaled, l.Font, l.TextColor3, l.ZIndex = 1, true, Enum.Font.FredokaOne, INK, 23
+		l.Text, l.AnchorPoint, l.Position, l.Size = part[1], Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, part[2]), UDim2.fromScale(0.9, part[3])
+		l.Parent = bare
+	end
 	bare.Activated:Connect(function()
 		choose(nil)
 	end)

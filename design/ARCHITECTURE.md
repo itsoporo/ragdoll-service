@@ -326,3 +326,10 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   frozen, drawn at rest) and `Jelly` (the same triangles, no skeleton, posed in Luau, drawn while the face wobbles). `Face` and
   `Jelly` swap Transparency. `view.pieces` lists them.
 - `RaycastLocal` rebuilds its search tree after every edit (2.8 ms), so rays use `view.mesh`, the `MeshBuilder.query` copy.
+- `CustomerN` also holds the first ring of `Face` triangles, so no light shows through the seam of the moving `Jelly`.
+- **Hair** replaces the lock layout above: the default comb flows from a crown whorl, locks are seeded in staggered rows round it and
+  come in three shapes (`LEAF`, `SPIKE`, `CURL`). Hairline cells carry no locks except front curls and spikes.
+- **Photos** find their own camera: `Cover.photo(parent, model, z, gray?, fill?)` frames head, hair and hat from the customer's front.
+  `fill` = share of width and height to use, and the centre's height. `Cover.snapshot` copies `Bone.Transform` (Clone forgets it).
+- **Finale** words come from `MetaConfig.finaleText(reg, stars)`: 4+ stars wins, 3 is third place, less is a miss.
+- `SalonLife` (the book) opens over a dark `Backdrop`; a tap there closes it.

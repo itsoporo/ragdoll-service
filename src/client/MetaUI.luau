@@ -188,7 +188,7 @@ end
 -- Cover wall: a finale's before and after, photographed again from the saved numbers (once per session, off to the side
 -- where no chair stands) and printed as a GLOSSIP spread.
 local STUDIO = 40 -- a "chair" 800 studs away
-local shots = {} -- [regular id] = {of = cover, before = {model, eye, focus}, after = ...}; false while developing
+local shots = {} -- [regular id] = {of = cover, before = {model}, after = ...}; false while developing
 
 local function develop(reg, cover)
 	local CustomerView = require(script.Parent:WaitForChild("CustomerView"))
@@ -212,7 +212,7 @@ local function develop(reg, cover)
 				view:_frame(1 / 30, 4, false)
 				task.wait()
 			end
-			out[which] = { model = Cover.snapshot(view.model), eye = view.seat * Config.EYE, focus = view:headPosition() }
+			out[which] = { model = Cover.snapshot(view.model) }
 			view:destroy()
 		end -- out of mesh budget: the photo shows the paper silhouette
 	end
@@ -245,7 +245,7 @@ local function coverWall(m)
 			end
 			local card = make("Frame", { Name = "Cover", Parent = content, BackgroundColor3 = Ui.C.teal, Size = UDim2.new(1, -6, 0, H), LayoutOrder = nextOrder(), ClipsDescendants = true }, { corner(4), Ui.stroke(3) })
 			text({ Parent = card, Text = "GLOSSIP", FontFace = Ui.F.mast, TextSize = H * 0.215, TextColor3 = PAPER, Position = UDim2.fromOffset(16, 6), Size = UDim2.new(0.42, -16, 0, H * 0.21), TextWrapped = false })
-			text({ Parent = card, Text = reg.finale and reg.finale.head or reg.name, FontFace = Ui.F.print, TextSize = H * 0.1, TextColor3 = PAPER, Position = UDim2.fromOffset(18, H * 0.26), Size = UDim2.new(0.42, -20, 0, H * 0.4), TextYAlignment = Enum.TextYAlignment.Top })
+			text({ Parent = card, Text = if reg.finale then select(2, MC.finaleText(reg, cover.stars)) else reg.name, FontFace = Ui.F.print, TextSize = H * 0.1, TextColor3 = PAPER, Position = UDim2.fromOffset(18, H * 0.26), Size = UDim2.new(0.42, -20, 0, H * 0.4), TextYAlignment = Enum.TextYAlignment.Top })
 			text({ Parent = card, Text = string.rep("★", cover.stars) .. "\n" .. Orders.STYLES[cover.style] .. (if cover.lips then " and war paint" else ""), TextSize = math.max(H * 0.07, 14), TextColor3 = PAPER, Position = UDim2.new(0, 18, 1, -H * 0.23), Size = UDim2.new(0.42, -20, 0, H * 0.19) })
 			for i, which in { "before", "after" } do
 				local pol = make("Frame", { Parent = card, BackgroundColor3 = Ui.C.white, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(if i == 1 then 0.56 else 0.84, 0.5), Size = UDim2.new(0.27, 0, 0, H - 24), Rotation = if i == 1 then -4 else 3 }, { Ui.stroke(3) })
@@ -253,7 +253,7 @@ local function coverWall(m)
 				text({ Parent = pol, Text = which, TextSize = H * 0.09, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -2), Size = UDim2.new(1, 0, 0, H * 0.115), TextXAlignment = Enum.TextXAlignment.Center })
 				if got then
 					local s = got[which] or {}
-					require(script.Parent:WaitForChild("HudCover")).photo(box, s.model and s.model:Clone(), s.eye, s.focus, 2, i == 1, 5.4)
+					require(script.Parent:WaitForChild("HudCover")).photo(box, s.model and s.model:Clone(), 2, i == 1)
 				else
 					text({ Parent = box, Text = "developing...", TextSize = 18, TextColor3 = PAPER, Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center })
 				end
@@ -717,6 +717,12 @@ local function build()
 	-- the book: a paper card with a hard shadow, printed header and ink rule
 	local holder, face = Ui.card({ Name = "SalonLife", Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(820, 640), corner = 6, shadow = 8, Visible = false, ZIndex = 20 })
 	panel = holder
+	-- the salon and its papers go dark behind the open book; a tap there closes it
+	local backdrop = make("TextButton", { Name = "Backdrop", Parent = gui, Text = "", AutoButtonColor = false, BackgroundColor3 = INK, BackgroundTransparency = 0.35, BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 800, 1, 800), Visible = false, ZIndex = 19 })
+	backdrop.Activated:Connect(function()
+		holder.Visible = false
+	end)
 	holder.Active = true -- blank paper must not pass taps through to the ticket behind it
 	make("UISizeConstraint", { Parent = holder, MaxSize = Vector2.new(820, 640) })
 	text({ Parent = face, Text = "SALON LIFE", FontFace = Ui.F.print, TextSize = 34, Position = UDim2.fromOffset(26, 14), Size = UDim2.new(1, -110, 0, 42) })
@@ -742,6 +748,7 @@ local function build()
 	make("UIPadding", { Parent = content, PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8) })
 
 	panel:GetPropertyChangedSignal("Visible"):Connect(function()
+		backdrop.Visible = panel.Visible
 		gui.DisplayOrder = if panel.Visible then 7 else 4 -- over the touch buttons while open, under the tool wheel otherwise
 	end)
 	layout()

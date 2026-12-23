@@ -28,6 +28,17 @@ function Cover.snapshot(model: Instance?): Model?
 	if not (ok and clone) then
 		return nil
 	end
+	for _, part in model:GetChildren() do -- Clone forgets Bone.Transform: copy the pose, or hat and glasses miss the face
+		local twin = part:FindFirstChildWhichIsA("Bone") and clone:FindFirstChild(part.Name)
+		if twin then
+			for _, b in part:GetDescendants() do
+				local t = b:IsA("Bone") and twin:FindFirstChild(b.Name, true)
+				if t then
+					t.Transform = (b :: Bone).Transform
+				end
+			end
+		end
+	end
 	local frozenSkin: Content? -- one image on every piece of the head
 	for _, d in clone:GetDescendants() do
 		if not d:IsA("MeshPart") then
@@ -66,25 +77,39 @@ function Cover.snapshot(model: Instance?): Model?
 	return clone :: any
 end
 
-local function photo(parent: Instance, model: Model?, eye: CFrame?, focus: Vector3?, z: number, gray: boolean?, dist: number?)
+-- Prints a snapshot into `parent`, from the customer's own front so the photo never depends on where the player stood.
+-- The whole head with its hair and hat fills `fill` = {width, height, centre Y} of the frame (fractions).
+local function photo(parent: Instance, model: Model?, z: number, gray: boolean?, fill: Vector3?)
 	local vf = Ui.new("ViewportFrame", {
 		Name = "Photo", Parent = parent, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = z,
 		Ambient = Color3.fromRGB(170, 170, 180), LightColor = Color3.fromRGB(255, 250, 240), LightDirection = Vector3.new(-0.4, -1, -0.6),
 		ImageColor3 = if gray then Color3.fromRGB(205, 205, 215) else Color3.new(1, 1, 1),
 	})
-	if model and eye and focus then
+	local face = model and (model:FindFirstChild("Face") or model:FindFirstChild("Jelly"))
+	if model and face and face:IsA("BasePart") then
 		local world = Ui.new("WorldModel", { Parent = vf })
-		local ok = pcall(function()
-			model.Parent = world -- the snapshot itself (owns its mesh copies; freed with the cover)
-		end)
-		local cam = Ui.new("Camera", { Parent = vf, FieldOfView = 30 })
-		local dir = eye.Position - focus
-		dir = if dir.Magnitude > 1e-3 then dir.Unit else Vector3.new(0, 0, -1)
-		cam.CFrame = CFrame.lookAt(focus + dir * (dist or 4.4) + Vector3.new(0, 0.15, 0), focus - Vector3.new(0, 0.35, 0))
-		vf.CurrentCamera = cam
-		if ok then
-			return vf
+		model.Parent = world -- the snapshot itself (owns its mesh copies; freed with the cover)
+		local front = face.CFrame.Rotation
+		local rot = CFrame.lookAt(Vector3.zero, front * Vector3.new(-0.22, -0.08, 1), front.UpVector)
+		local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") and d.Transparency < 1 and d.Name ~= "Clipping" and not string.find(d.Name, "^Customer") and (d.Position - face.Position).Magnitude < 2.5 then
+				for corner = 0, 7 do
+					local at = d.CFrame * (d.Size * Vector3.new(corner % 2 - 0.5, corner // 2 % 2 - 0.5, corner // 4 - 0.5))
+					local p = rot:PointToObjectSpace(at)
+					lo, hi = lo:Min(p), hi:Max(p)
+				end
+			end
 		end
+		local want = fill or Vector3.new(0.94, 0.94, 0.5)
+		local px = (parent :: GuiObject).AbsoluteSize
+		local tan = math.tan(math.rad(15))
+		local size, mid = hi - lo, (lo + hi) / 2
+		local dist = math.max(size.Y / want.Y, size.X / want.X * px.Y / math.max(px.X, 1)) / 2 / tan
+		local cam = Ui.new("Camera", { Parent = vf, FieldOfView = 30 })
+		cam.CFrame = rot * CFrame.new(mid.X, mid.Y + (want.Z - 0.5) * 2 * tan * dist, mid.Z + size.Z * 0.25 + dist)
+		vf.CurrentCamera = cam
+		return vf
 	end
 	-- fallback: a paper silhouette so the frame never shows empty
 	Ui.frame({ Parent = vf, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromScale(0.5, 0.55), BackgroundColor3 = Color3.fromRGB(245, 190, 150), ZIndex = z }, {
@@ -145,7 +170,7 @@ function Cover.new(H)
 		end
 	end
 
-	-- data: {result, order, served, slaps, cash, model, eye, focus, before = {model, eye, focus}}
+	-- data: {result, order, served, slaps, cash, model, before = {model}}
 	function api.show(data)
 		if root then
 			root:Destroy()
@@ -189,7 +214,7 @@ function Cover.new(H)
 		end
 		-- cover photo behind the text
 		local photoBox = Ui.frame({ Parent = face, Position = UDim2.fromOffset(0, 170 * K), Size = UDim2.new(1, 0, 1, -230 * K), ZIndex = 55 })
-		photo(photoBox, data.model, data.eye, data.focus, 55, nil, 7) -- tall frame: back off so the whole head fits
+		photo(photoBox, data.model, 55, nil, Vector3.new(0.96, 0.66, 0.6)) -- low in the frame, clear of the masthead
 		T({ Position = UDim2.fromOffset(0, 18 * K), Size = UDim2.new(1, 0, 0, 20 * K), Text = string.format("THE SALON EVERYONE'S TALKING ABOUT · No. %d", data.served or 0), FontFace = F.till, TextSize = 15, TextColor3 = C.ink })
 		T({ Position = UDim2.fromOffset(0, 36 * K), Size = UDim2.new(1, 0, 0, 150 * K), Text = "GLOSSIP", FontFace = F.mast, TextSize = 150, TextColor3 = C.paper, ZIndex = 54 }, { Ui.outline(3) })
 		-- headline
@@ -199,8 +224,8 @@ function Cover.new(H)
 			TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.92, MaxVisibleGraphemes = 0,
 		})
 		Ui.outline(math.max(1.5, 3 * K)).Parent = headline
-		-- pull-quote
-		local quoteBox = Ui.frame({ Parent = face, Position = UDim2.fromOffset(34 * K, (if scandal then 316 else 392) * K), Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.X, Rotation = -3, BackgroundColor3 = C.paper, ZIndex = 61 }, {
+		-- pull-quote: across the cape, never the face
+		local quoteBox = Ui.frame({ Parent = face, Position = UDim2.fromOffset(34 * K, 846 * K), Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.X, Rotation = -3, BackgroundColor3 = C.paper, ZIndex = 61 }, {
 			Ui.stroke(math.max(2, 3 * K)), Ui.pad(math.floor(12 * K), 0),
 		})
 		local lines = if result.headline and result.line then { result.line } else Orders.LINES[stars] or Orders.LINES[3]
@@ -242,7 +267,7 @@ function Cover.new(H)
 		local pol = Ui.frame({ Parent = face, Position = UDim2.fromOffset(40 * K, 640 * K), Size = UDim2.fromOffset(150 * K, 180 * K), Rotation = -7, BackgroundColor3 = C.white, ZIndex = 64 }, { Ui.stroke(math.max(2, 3 * K)) })
 		local polPhoto = Ui.frame({ Parent = pol, Position = UDim2.fromOffset(10 * K, 10 * K), Size = UDim2.new(1, -20 * K, 1, -50 * K), BackgroundColor3 = Color3.fromRGB(122, 136, 178), ZIndex = 64 }, { Ui.stroke(math.max(1, 2 * K)) })
 		local before = data.before or {}
-		photo(polPhoto, before.model, before.eye, before.focus, 65, true)
+		photo(polPhoto, before.model, 65, true)
 		T({ Parent = pol, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -6 * K), Size = UDim2.new(1, 0, 0, 30 * K), Text = "before", FontFace = F.pen, TextSize = 26, ZIndex = 66 })
 		-- tip flag
 		local tip = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -2 * K, 1, -18 * K), Size = UDim2.fromOffset(150 * K, 0), BackgroundColor3 = C.paper, ZIndex = 66, ClipsDescendants = false }, { Ui.stroke(math.max(2, 3 * K)) })

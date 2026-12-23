@@ -36,8 +36,10 @@ M.REGULARS = {
 		finale = {
 			styles = { "mohawk", "burstfade", "highfade", "taper", "lowfade", "buzz" }, -- the boldest one the salon can do
 			good = "FIRST PLACE, nineties division! This cover is going over my fireplace.",
+			ok = "Third! Bronze suits me. The hair came second on its own.",
 			bad = "Fourth. The seagulls laughed at my hair. We race again, sweetie.",
 			head = "GERTRUDE\nWINS IRON\nGRANNY!",
+			okHead = "GERTRUDE\nLIMPS IN\nTHIRD!",
 		},
 		back = { "Back again, sweetie. My hair grows faster than my patience.", "Make it quick, I've got a bungee jump at four." },
 		fond = "My favourite barber! I told the whole bingo hall about you.",
@@ -272,6 +274,17 @@ function M.finaleOrder(reg, order, has)
 	order.price = 120 -- prize money: about two good customers
 	order.patience = math.max(order.patience or 0, 170)
 	order.finale = true
+end
+
+-- What a regular says after the big day, and the cover headline (nil under 3 stars: no cover). First place takes 4 stars.
+function M.finaleText(reg, stars: number): (string, string?)
+	local f = reg.finale
+	if stars >= 4 then
+		return f.good, f.head
+	elseif stars == 3 then
+		return f.ok, f.okHead
+	end
+	return f.bad, nil
 end
 
 -- The spoken request: "Today: a proper Mohawk and Face Wash."
@@ -923,6 +936,7 @@ function M.selfTest()
 		assert(not has.mohawk or (o.services[1].style == "mohawk" and o.services[2].kind == "makeup"), "boldest first")
 	end
 	local shot = { before = "9999", after = "0909", style = "mohawk", lips = true, stars = 5 }
+	assert(select(2, M.finaleText(gert, 4)) ~= select(2, M.finaleText(gert, 3)) and not select(2, M.finaleText(gert, 2)), "only a good cut wins the race")
 	M.recordVisit(fin, gert, { stars = 2, slaps = 0, kind = "finale" })
 	assert(fin.regs.gertrude.beat == #gert.beats - 1 and not fin.regs.gertrude.cover, "a lost race does not count")
 	M.recordVisit(fin, gert, { stars = 5, slaps = 0, kind = "finale", cover = shot })
