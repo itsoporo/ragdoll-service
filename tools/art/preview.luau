@@ -413,6 +413,18 @@ for _, shot in SHOTS do
 			end
 		end
 	end
+	local function has(o)
+		if o.Text == shot.says then
+			return true
+		end
+		for _, c in rawget(o, "kids") do
+			if has(c) then
+				return true
+			end
+		end
+		return false
+	end
+	assert(not shot.says or has(gui), shot.name .. ": does not say " .. tostring(shot.says))
 	if not shot.acts then
 		print("frame", shot.name)
 		dump(gui, 0)

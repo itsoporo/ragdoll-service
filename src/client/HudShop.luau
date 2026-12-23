@@ -428,7 +428,14 @@ function Shop.new(H)
 		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 10), Size = UDim2.fromOffset(300, 20), Text = "ORDER FORM · account", FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 42), Size = UDim2.fromOffset(230, 56), Text = Ui.money(p.cash or 0), FontFace = F.till, TextSize = 48, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 		local ni = nextIndex()
-		local nu = ni and Config.UNLOCKS[ni]
+		local nu: any = ni and Config.UNLOCKS[ni]
+		if not nu then -- every service is yours: then the cheapest chair, cape or decoration still for sale
+			for _, it in ITEMS do
+				if not it.u.franchise and itemState(it) == "open" and (not nu or it.u.price < nu.price) then
+					nu = it.u
+				end
+			end
+		end
 		Ui.text({ Parent = box, Position = UDim2.fromOffset(260, 34), Size = UDim2.fromOffset(410, 64), Text = if nu then "next up: " .. nu.name .. ", " .. Ui.money(nu.price) else "every page is in your salon!", TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 	end
 

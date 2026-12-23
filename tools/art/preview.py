@@ -20,6 +20,9 @@ FILES = {"Oswald": "Oswald-Bold.ttf", "BuilderSansExtraBold": "BuilderSans-Extra
 
 START = dict(cash=35, day=1, unlocked=dict(starter=True, wash=True), decor={}, chair="stool", cape="towel")
 RICH = dict(cash=2400, day=9, unlocked={k: True for k in "starter wash taper pores cooler highfade pimples".split()}, decor=dict(plant=True), chair="salon", cape="cotton")
+SERVICES = {k: True for k in "starter wash taper pores cooler highfade pimples mohawk brows mask teeth burstfade massage makeup curtains".split()}
+DECOR = {k: True for k in "plant lavalamp luckycat art neon claw jukebox disco fountain piano statue".split()}
+ALL = dict(cash=9000, day=30, unlocked=SERVICES, decor=DECOR, chair="throne", cape="gold")
 STEPS = [x for _ in range(8) for x in (1 / 24, "frame")]                       # 8 frames, 42 ms apart
 SHOTS = [
     dict(name="truck", truck=True, w=1360, h=800, profile=START),
@@ -30,6 +33,8 @@ SHOTS = [
     dict(name="fast", w=1740, h=1000, profile=RICH, acts=["PageUp", 1, "PageDown", 0.1, "PageDown", 0.1, "PageDown", 0.05, "frame", 0.05, "PageDown", 0.05, "PageDown", "refresh", 1, "settled"]),
     dict(name="mind", w=1740, h=1000, profile=RICH, acts=["PageDown", 0.15, "PageUp", 0.05, "PageDown", 0.05, "PageUp", 1, "settled", "home", "PageDown", 0.1, "PageDown", 0.1, "PageUp", 0.05, "PageUp", 0.05, "PageUp", 1, "settled"]),
     dict(name="fade", w=1740, h=1000, profile=RICH, reduced=True, acts=["PageDown", 0.07, "frame", "PageDown", 1, "settled"]),
+    dict(name="gear_left", w=1740, h=1000, profile={**ALL, "chair": "salon", "cape": "silk"}, says="next up: Barber Chair, $950"),
+    dict(name="all_owned", w=1740, h=1000, profile=ALL, says="every page is in your salon!"),
     dict(name="phone", phone=True, w=812, h=440, profile=RICH, acts=["frame", "PageDown", *STEPS, "settled", "PageUp", 0.12, "frame", 1, "settled", "home"]),
 ]
 
