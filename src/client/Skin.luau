@@ -856,6 +856,9 @@ function Skin:_composite(x0, y0, x1, y1)
 		end
 	end
 	self.img:WritePixelsBuffer(Vector2.new(x0, y0), Vector2.new(w, h), out)
+	if self.pores then
+		self.pores:shade(x0, y0, x1, y1, out)
+	end
 end
 
 function Skin:update(dt: number)
@@ -912,6 +915,9 @@ function Skin:update(dt: number)
 		local d = list[i]
 		list[i] = nil
 		self:_composite(d[1], d[2], d[3], d[4])
+	end
+	if self.pores then -- Pores.luau, set by CustomerView
+		self.pores:flush()
 	end
 end
 

@@ -1,6 +1,7 @@
 -- Order generation, haircut targets and scoring. Pure; runs on server (authority) and client (tickets).
 local Config = require(script.Parent.Config)
 local BrowCut = require(script.Parent.BrowCut)
+local State = require(script.Parent.CustomerState)
 
 local Orders = {}
 
@@ -403,14 +404,14 @@ local function stepScore(state, order, s): number
 	elseif s.kind == "moisturize" then
 		return coverage(state.cream, #state.face)
 	elseif s.kind == "pores" then
-		if #state.blackheads == 0 then
-			return 1
-		end
+		-- half for the big blackheads, half for the field of small pores (90% of it counts as all: no hunting for the last one)
 		local n = 0
 		for _, b in state.blackheads do
 			n += if b.out then 1 else 0
 		end
-		return n / #state.blackheads
+		local big = if #state.blackheads > 0 then n / #state.blackheads else 1
+		local field = if #state.pores > 0 then math.min(1, (1 - State.poresLeft(state) / #state.pores) / 0.9) else 1
+		return 0.5 * big + 0.5 * field
 	elseif s.kind == "pimples" then
 		if #state.pimples == 0 then
 			return 1
@@ -571,7 +572,6 @@ function Orders.stubHead()
 end
 
 function Orders.selfTest()
-	local State = require(script.Parent.CustomerState)
 	local head = Orders.stubHead()
 	local function run(services, setup, wait)
 		local order = { services = services, price = 30, personality = "chill", patience = 100 }
@@ -621,22 +621,47 @@ function Orders.selfTest()
 
 	-- Unordered haircut damage on a skin-only order.
 	local skin = { { kind = "pores", label = "Pore Suction" } }
+	local function suckAll(state)
+		for i in state.blackheads do
+			State.apply(state, { t = "suck", i = i })
+		end
+	end
+	local function vacuum(state, share: number) -- that share of the field
+		local cells = {}
+		for i = 1, math.floor(#state.pores * share) do
+			cells[i] = i
+		end
+		return { t = "vac", cells = cells }
+	end
 	local clean = run(skin, function(state)
-		for i in state.blackheads do
-			State.apply(state, { t = "suck", i = i })
-		end
+		suckAll(state)
+		local op, n = vacuum(state, 1), #state.pores
+		assert(n >= 4 and State.poresLeft(state) == n and State.workIn(state, op) == n, "a field to clear")
+		assert(State.apply(state, op) and State.poresLeft(state) == 0, "cleared")
+		assert(State.workIn(state, op) == 0 and not State.apply(state, op), "once")
 	end)
+	local bigOnly, half, none = run(skin, suckAll), run(skin, function(state)
+		suckAll(state)
+		State.apply(state, vacuum(state, 0.5))
+	end), run(skin)
+	assert(none.accuracy == 0 and bigOnly.accuracy == 50 and half.accuracy > 60 and half.accuracy < 95, "blackheads are half the job, the field the other")
+	local ps = select(2, run(skin, function(state)
+		State.apply(state, { t = "vac", cells = { 1, 3 } })
+	end))
+	local late = State.restore(head, State.snapshot(ps))
+	assert(late.pores[1] == 0 and late.pores[2] == 1 and late.pores[3] == 0 and #late.pores == #ps.pores and late.poreAt[2] == ps.poreAt[2], "late joiners see the same field")
+	assert(#select(2, run(cut)).pores == 0 and #State.restore(head, State.snapshot(select(2, run(cut)))).pores == 0, "no field unless ordered")
+	assert(State.CELL_RATE.vac > State.VAC.rate * State.VAC.steamed * 1.5, "the server cap leaves room for an honest vacuum")
 	local buzzed = run(skin, function(state)
-		for i in state.blackheads do
-			State.apply(state, { t = "suck", i = i })
-		end
+		suckAll(state)
+		State.apply(state, vacuum(state, 1))
 		local all = {}
 		for c in state.scalp do
 			table.insert(all, c)
 		end
 		State.apply(state, { t = "cut", cells = all, len = 0.05 })
 	end)
-	assert(clean.total >= 95, "all blackheads out should score high, got " .. clean.total)
+	assert(clean.total >= 95, "all pores clear should score high, got " .. clean.total)
 	assert(buzzed.total <= clean.total - 30, "unordered cut should cost score")
 
 	-- Brow slits: worth what they are worth when ordered, damage when not; the pencil makes up for most of a slip.

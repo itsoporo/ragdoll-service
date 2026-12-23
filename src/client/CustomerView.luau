@@ -23,6 +23,7 @@ local Variety = require(script.Parent:WaitForChild("Variety"))
 local Accessories = require(script.Parent:WaitForChild("Accessories"))
 local Lumps = require(script.Parent:WaitForChild("Lumps"))
 local Brows = require(script.Parent:WaitForChild("Brows"))
+local Pores = require(script.Parent:WaitForChild("Pores"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local CustomerView = {}
@@ -101,7 +102,7 @@ local STEADY_K, STEADY_C, STEADY_PUSH = 2.5, 2.2, 0.35
 local LID_CLOSED, LID_LOWER_CLOSED = -78 * RAD, 22 * RAD
 
 -- massage and towel are not "contact": they must not wake a dozing customer
-local CONTACT = { cut = true, brow = true, paint = true, brush = true, makeup = true, suck = true, pop = true, pick = true, rinse = true, peel = true }
+local CONTACT = { cut = true, brow = true, paint = true, brush = true, makeup = true, suck = true, vac = true, pop = true, pick = true, rinse = true, peel = true }
 local SKIN_OPS = { paint = true, rinse = true, peel = true, makeup = true, brush = true, slap = true, pop = true, gem = true }
 
 local function v3(t)
@@ -202,10 +203,14 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 			table.insert(restTris, t)
 		end
 	end
+	local grafted = skin and #state.pores > 0 and Pores.graft(decoded, state.poreAt) or nil -- small pores, drawn with the soft skin
+	for _, t in grafted and grafted.poreTris or {} do
+		table.insert(softTris, t)
+	end
 	local white = Color3.new(1, 1, 1)
 	made.pieces = {}
 	local function piece(name: string, tris, moving: boolean)
-		local b = MeshBuilder.build(decoded, {
+		local b = MeshBuilder.build(grafted or decoded, {
 			name = name, tris = tris, static = not moving, rigid = moving,
 			-- with a skin texture every colour lives in the image; without one fall back to flat tag colours
 			colorOverride = function(_, tag)
@@ -287,6 +292,10 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	self:_kinematics()
 	self.brows = Brows.new(self)
 	made.brows = self.brows
+	self.pores = Pores.new(self, grafted) -- nil unless ordered
+	if skin then
+		skin.pores = self.pores
+	end
 	self:_moveBody(0) -- an unseen chair may never tick
 	self.lumps = Lumps.new(self, skin == nil, hair == nil)
 	self.extras = Accessories.new(self) -- hat, glasses, earrings, beard (nil if none)
@@ -956,6 +965,9 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 		self.extras:update(dt)
 	end
 	self:_bits(dt)
+	if self.pores then
+		self.pores:update(dt)
+	end
 	if self.skin then
 		self.skin:update(dt)
 	end
@@ -1029,6 +1041,9 @@ function CustomerView:apply(op): boolean
 			end
 		end)
 		self:express("surprised", 0.3, "happy", 0.6)
+	elseif t == "vac" then
+		self.pores:pull(op.cells)
+		self:takeOffGlasses()
 	elseif t == "pick" then
 		self.pickAnim = { t = self.t, tooth = foodBefore }
 		self:express("happy", 1.2)
@@ -1226,6 +1241,11 @@ end
 
 function CustomerView:blackheadAt(worldPos: Vector3, radius: number): number?
 	return self:_nearest(self.state.blackheads, "out", worldPos, radius + 0.02, 0)
+end
+
+-- Plugged small pores under a nozzle, nearest first.
+function CustomerView:poresAt(worldPos: Vector3, radius: number): { number }
+	return if self.pores then self.pores:near(worldPos, radius) else {}
 end
 
 function CustomerView:toothAt(worldPos: Vector3, radius: number): number?

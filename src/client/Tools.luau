@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local BrowCut = require(Shared:WaitForChild("BrowCut"))
+local State = require(Shared:WaitForChild("CustomerState"))
 
 local Hands = require(script.Parent.Hands)
 local Sfx = require(script.Parent.Sfx)
@@ -1052,7 +1053,7 @@ local scis = { t = 0, pos = nil, combo = 0, snip = 0 }
 local towel = { temp = 1, press = 0 }
 local foam = { view = nil, dollops = {} }
 local rinse = { view = nil, done = {}, dry = 0, frac = 0 }
-local bh = { i = nil, t = 0, linger = 0 } -- vacuum hold
+local bh = { i = nil, t = 0, linger = 0, budget = 0, count = 0, flow = 0 } -- vacuum: hold on a blackhead, sweep over the small pores
 local ext = { i = nil, speed = 0, still = 0 } -- extractor swipe
 local tongue = { stuck = nil }
 local squeeze = { i = nil, p = 0, core = 0, strain = 0, center = 0.6, width = 0.08, lastHold = 0, pos = nil }
@@ -1127,19 +1128,19 @@ local function updateTubes()
 	end
 end
 
-local function launchPellet(entry)
+local function launchPellet(entry, small: boolean?)
 	if not entry.tube then
 		return
 	end
 	local p = Instance.new("Part")
 	p.Shape = BALL
-	p.Size = Vector3.one * 0.07
-	p.Color = C(55, 42, 36)
+	p.Size = Vector3.one * (if small then 0.045 else 0.07)
+	p.Color = if small and math.random() < 0.7 then C(232, 208, 156) else C(55, 42, 36)
 	p.Material = Enum.Material.SmoothPlastic
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 	p.CFrame = CFrame.new(tubeCurve(entry, 0))
 	p.Parent = fxFolder
-	table.insert(pellets, { part = p, entry = entry, t0 = os.clock(), ticks = 0, seed = math.random() * 10 })
+	table.insert(pellets, { part = p, entry = entry, t0 = os.clock(), ticks = 0, seed = math.random() * 10, small = small })
 end
 
 local function updatePellets()
@@ -1150,25 +1151,72 @@ local function updatePellets()
 		local e = pl.entry
 		if s >= 1 then
 			table.remove(pellets, i)
-			-- into the jar: settle on the pile, oldest pellets recycled past 14
+			-- into the jar: settle on the pile, oldest pellets recycled past 36
 			local k = #e.jar
-			pl.part.CFrame = CFrame.new(e.jarPos - Vector3.new(0, 0.46 - math.min(k, 14) * 0.008, 0)
+			pl.part.CFrame = CFrame.new(e.jarPos - Vector3.new(0, 0.46 - math.min(k, 36) * 0.006, 0)
 				+ Vector3.new((math.random() - 0.5) * 0.24, 0, (math.random() - 0.5) * 0.24))
 			table.insert(e.jar, pl.part)
-			if #e.jar > 14 then
+			if #e.jar > 36 then
 				table.remove(e.jar, 1):Destroy()
 			end
-			play("drop", e.jarPos, 0.2, 2.2) -- glass tink
+			if not pl.small or every("tink", 0.12) then
+				play("drop", e.jarPos, 0.2, 2.2) -- glass tink
+			end
 		else
 			-- rattle: jitters across the hose, ticking off the walls
 			local wob = Vector3.new(math.noise(now * 30, pl.seed), math.noise(pl.seed, now * 30), 0) * 0.025
 			pl.part.CFrame = CFrame.new(tubeCurve(e, s * s * (3 - 2 * s)) + wob)
 			if s > (pl.ticks + 1) * 0.22 then
 				pl.ticks += 1
-				play("pick", pl.part.Position, 0.18, 1.8)
+				if not pl.small or every("rattle", 0.09) then
+					play("pick", pl.part.Position, 0.18, 1.8)
+				end
 			end
 		end
 	end
+end
+
+-- The small pores under the nozzle pour out for as long as it is dragged over some (the view ticks and shows them).
+-- Returns whether any came this frame.
+local function vacuumPores(ctx, entry): boolean
+	local view, state, V = ctx.view, ctx.view.state, State.VAC
+	local left = State.poresLeft(state)
+	if left == 0 then
+		return false
+	end
+	bh.budget = math.min(bh.budget + ctx.dt * V.rate * (if state.steamed then V.steamed else 1), 6)
+	local near = view:poresAt(ctx.tip, if left <= 12 then V.radius * 1.8 else V.radius) -- no hunting for the last few
+	if #near == 0 then
+		bh.budget = math.min(bh.budget, 2)
+		return false
+	end
+	local n = math.min(#near, math.floor(bh.budget))
+	if n == 0 or not cellsOp(view, ctx.chair, "vac", { t = "vac" }, table.move(near, 1, n, 1, {})) then
+		return true -- still pouring, nothing due this frame
+	end
+	bh.budget -= n
+	for _ = 1, n do
+		bh.count += 1
+		if bh.count % 3 == 0 then
+			launchPellet(entry, true)
+		end
+	end
+	if every("vactick", 0.08) then
+		haptic("tick")
+	end
+	left -= n
+	if left <= #state.pores * 0.1 then
+		hooks.event("vac")
+	end
+	if left == 0 then
+		Tools.popText(ctx.tip + ctx.hit.normal * 0.4, "SQUEAKY CLEAN!", C(150, 240, 255))
+		emit("sparkle", ctx.tip, 14)
+		play("ding", ctx.tip, 0.7, 1.7)
+		haptic("popPerfect")
+		view:express("happy", 1.6)
+		view:vocal("ooh", 0.8)
+	end
+	return true
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1606,14 +1654,14 @@ function Tools.use(ctx)
 			end
 		end
 	elseif id == "suction" then
-		local sealed = false
+		local sealed, pouring = false, false
 		if not ctx.using and tongue.stuck then
 			tongue.stuck.view:tongueTo(nil)
 			tongue.stuck = nil
 		end
 		if ctx.using and view and state then
 			local mouth = view:mouthPosition()
-			if tongue.stuck or (ctx.tip - mouth).Magnitude < 0.4 then
+			if tongue.stuck or ((ctx.tip - mouth).Magnitude < 0.4 and not (touching and hit.tag == "nose")) then
 				-- surprise: the wand latches onto the tongue and stretches it out
 				if not tongue.stuck then
 					tongue.stuck = { t = os.clock(), view = view }
@@ -1641,6 +1689,7 @@ function Tools.use(ctx)
 					eyePoke(view, chair, dt, "Not the eyeball!")
 				else
 					sealed = true
+					pouring = vacuumPores(ctx, entry)
 					local i = view:blackheadAt(ctx.tip, 0.2)
 					if i and state.blackheads[i] and not state.blackheads[i].out then
 						if bh.i ~= i then
@@ -1668,7 +1717,7 @@ function Tools.use(ctx)
 						bh.linger = 0
 					else
 						bh.i = nil
-						bh.linger = if speed < 1 then bh.linger + dt else math.max(0, bh.linger - dt * 2)
+						bh.linger = if pouring then 0 elseif speed < 1 then bh.linger + dt else math.max(0, bh.linger - dt * 2)
 						if bh.linger > 2.5 then
 							bh.linger = 0
 							view:markAt(hit.pos, 1.1, 0.45)
@@ -1685,7 +1734,8 @@ function Tools.use(ctx)
 			bh.i = nil
 		end
 		if ctx.using then
-			local build = if bh.i then math.min(bh.t / 0.6, 1) else 0
+			bh.flow += ((if pouring then 0.6 else 0) - bh.flow) * math.min(1, dt * 8)
+			local build = math.max(if bh.i then math.min(bh.t / 0.6, 1) else 0, bh.flow)
 			loop("suction_loop", ctx.tip, if sealed then 0.95 else 0.45, if sealed then 0.88 + 0.37 * build else 1.05)
 		end
 	elseif id == "extractor" then
