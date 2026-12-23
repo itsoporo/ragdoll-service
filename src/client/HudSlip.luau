@@ -11,7 +11,7 @@ local Quality = require(script.Parent:WaitForChild("Quality"))
 local C, F = Ui.C, Ui.F
 local Slip = {}
 
--- pocket: phone layout (196 wide, no quote/stamp, front views unless expanded)
+-- pocket: phone layout (196 wide, no quote/stamp, front views unless tapped open, then wider with the side views)
 function Slip.new(parent: Instance, pocket: boolean, topY: number)
 	local D = if pocket
 		then { w = 196, pad = 9, head = 15, no = 12, name = 22, nameH = 26, chartTitle = 13, panelH = 74, row = 28, box = 20, label = 16, combW = 46, combH = 20, teeth = 5, candleW = 14, candleH = 34, mark = 12, dot = 0.65, shadow = 4 }
@@ -153,18 +153,18 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 				c:Destroy()
 			end
 		end
-		local rowsN = if n == 4 then 2 else 1
-		grid.Size = UDim2.new(1, 0, 0, D.panelH * rowsN + (rowsN - 1) * 6)
+		local cols = if pocket then n else 2 -- phone, tapped open: four across, two rows of them ran under the TURN / SPIN keys
+		local rowsN, panelH = n / cols, if cols == 4 then 62 else D.panelH
+		grid.Size = UDim2.new(1, 0, 0, panelH * rowsN + (rowsN - 1) * 6)
 		local panels = {}
 		for i = 1, n do
-			local col = if n == 4 then (i - 1) % 2 else i - 1
-			local row = if n == 4 then math.floor((i - 1) / 2) else 0
-			local side = n == 4 and col == 1
+			local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+			local side = n == 4 and i % 2 == 0
 			local panel = Ui.frame({
-				Parent = grid, Position = UDim2.new(col * 0.5, if col == 1 then 4 else 0, 0, row * (D.panelH + 6)), Size = UDim2.new(0.5, -4, 0, D.panelH),
+				Parent = grid, Position = UDim2.new(col / cols, col * 4 / (cols - 1), 0, row * (panelH + 6)), Size = UDim2.new(1 / cols, -4, 0, panelH),
 				BackgroundColor3 = C.white, ZIndex = 4,
 			}, { Ui.corner(6), Ui.stroke(2) })
-			local hs = D.panelH - 12
+			local hs = panelH - 12
 			local head = Ui.frame({ Name = "Head", Parent = panel, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(hs * 0.92, hs), BackgroundColor3 = skin, ZIndex = 6 }, {
 				Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2),
 			})
@@ -183,7 +183,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 					TextSize = D.mark, TextColor3 = if labelText == "GOAL" then C.tealLo else C.stamp, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9,
 				})
 			end
-			panels[i] = { panel = panel, head = head, side = side, row = if n == 4 then row + 1 else i }
+			panels[i] = { panel = panel, head = head, side = side, row = if n == 4 then math.ceil(i / 2) else i }
 		end
 		return panels
 	end
@@ -418,11 +418,11 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		local fit = Ui.scaleOf(holder)
 		local area = parent :: GuiObject
 		local function refit()
-			local k = holder.AbsoluteSize.X / fit.Scale / D.w
+			local k = holder.AbsoluteSize.X / fit.Scale / holder.Size.X.Offset
 			local natural = holder.AbsoluteSize.Y / fit.Scale
 			local room = area.AbsoluteSize.Y - (topY + 118) * k -- from where it rests: it is measured while still sliding in
 			if natural > 0 then
-				fit.Scale = math.clamp(room / natural, 0.6, 1)
+				fit.Scale = math.clamp(room / natural, 0.57, 1)
 			end
 		end
 		holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
@@ -432,6 +432,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 	if tap then
 		tap.Activated:Connect(function()
 			expanded = not expanded
+			holder.Size = UDim2.fromOffset(if expanded then 290 else D.w, 0)
 			if info then
 				showHood(info.order)
 			end
@@ -509,7 +510,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 			return
 		end
 		tucked = on
-		Ui.tw(holder, 0.25, { Position = if on then REST - UDim2.fromOffset(D.w - 40, 0) else REST }, Ui.QUAD)
+		Ui.tw(holder, 0.25, { Position = if on then REST - UDim2.fromOffset(holder.Size.X.Offset - 40, 0) else REST }, Ui.QUAD)
 	end
 
 	function api.dim(on: boolean)
