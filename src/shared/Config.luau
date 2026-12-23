@@ -65,21 +65,22 @@ for _, t in Config.TOOLS do
 end
 
 -- Bought in this order (each needs the previous one). services: haircut styles and service kinds it enables.
+-- Skincare is spread through the hair styles; each shop tier opens on a skincare unlock (design/reviews/repeatable-r0.md).
 Config.UNLOCKS = {
 	{ id = "starter", name = "Starter Kit", price = 0, tools = { "clippers", "scissors", "spray" }, services = { "buzz", "lowfade" } },
-	{ id = "taper", name = "Taper", price = 30, tools = {}, services = { "taper" } },
-	{ id = "highfade", name = "High Fade", price = 60, tools = {}, services = { "highfade" } },
-	{ id = "mohawk", name = "Mohawk", price = 100, tools = {}, services = { "mohawk" } },
-	{ id = "burstfade", name = "Burst Fade", price = 150, tools = {}, services = { "burstfade" } },
-	{ id = "curtains", name = "Curtains", price = 210, tools = {}, services = { "curtains" } },
-	{ id = "cooler", name = "Water Cooler", price = 280, tools = { "cup" }, services = { "thirst" } },
-	{ id = "wash", name = "Face Wash + Towel", price = 360, tools = { "foam", "rinse", "towel" }, services = { "wash" } },
-	{ id = "pores", name = "Pore Suction", price = 460, tools = { "suction", "extractor" }, services = { "pores" } },
-	{ id = "pimples", name = "Pimple Popping", price = 580, tools = {}, services = { "pimples" } },
-	{ id = "mask", name = "Mask + Moisturizer", price = 720, tools = { "maskbrush", "cream" }, services = { "mask", "moisturize" } },
-	{ id = "massage", name = "Head Massage", price = 880, tools = {}, services = { "massage" } },
-	{ id = "teeth", name = "Teeth Cleaning", price = 1060, tools = { "toothbrush" }, services = { "teeth" } },
-	{ id = "makeup", name = "Makeup", price = 1300, tools = { "lipstick", "blush", "shadow" }, services = { "makeup" } },
+	{ id = "wash", name = "Face Wash + Towel", price = 60, tools = { "foam", "rinse", "towel" }, services = { "wash" } },
+	{ id = "taper", name = "Taper", price = 90, tools = {}, services = { "taper" } },
+	{ id = "pores", name = "Pore Suction", price = 160, tools = { "suction", "extractor" }, services = { "pores" } },
+	{ id = "cooler", name = "Water Cooler", price = 200, tools = { "cup" }, services = { "thirst" } },
+	{ id = "highfade", name = "High Fade", price = 260, tools = {}, services = { "highfade" } },
+	{ id = "pimples", name = "Pimple Popping", price = 340, tools = {}, services = { "pimples" } },
+	{ id = "mohawk", name = "Mohawk", price = 420, tools = {}, services = { "mohawk" } },
+	{ id = "mask", name = "Mask + Moisturizer", price = 520, tools = { "maskbrush", "cream" }, services = { "mask", "moisturize" } },
+	{ id = "teeth", name = "Teeth Cleaning", price = 650, tools = { "toothbrush" }, services = { "teeth" } },
+	{ id = "burstfade", name = "Burst Fade", price = 780, tools = {}, services = { "burstfade" } },
+	{ id = "massage", name = "Head Massage", price = 920, tools = {}, services = { "massage" } },
+	{ id = "makeup", name = "Makeup", price = 1100, tools = { "lipstick", "blush", "shadow" }, services = { "makeup" } },
+	{ id = "curtains", name = "Curtains", price = 1300, tools = {}, services = { "curtains" } },
 }
 Config.UNLOCK_BY_ID = {}
 for i, u in Config.UNLOCKS do
@@ -92,6 +93,10 @@ Config.GUARDS = { 0.05, 0.2, 0.4, 0.6, 0.8 }
 -- Asset ids filled in by the audio pass; "" = silent.
 Config.SFX = {}
 for _, n in string.split("clipper_loop clipper_cut scissors foam_loop rinse_loop towel suction_loop suction_pop squeeze pop mask_spread mask_peel cream_rub brush_teeth pick lipstick powder gulp spray slap boing grab drop whoosh giggle gasp grumble happy hum snore chomp ding cash register bell ambience", " ") do
+	Config.SFX[n] = ""
+end
+-- Music (music_<SHOP_TIERS id>), jingles, voiced reactions (<voice>_<mood>), variations (<name>_2/_3), extras.
+for _, n in string.split("music_dump music_clean music_stylish music_luxury jingle_five_star jingle_one_star jingle_unlock jingle_shift_start squeaky_happy squeaky_grumble squeaky_ouch squeaky_ooh bubbly_happy bubbly_grumble bubbly_ouch bubbly_ooh gruff_happy gruff_grumble gruff_ouch gruff_ooh nasal_happy nasal_grumble nasal_ouch nasal_ooh clipper_cut_2 clipper_cut_3 pop_2 pop_3 slap_2 slap_3 scissors_2 scissors_3 flies_loop drip_loop fluorescent_buzz_loop chandelier_chime peel_long tooth_sparkle spill_splash boop clap", " ") do
 	Config.SFX[n] = ""
 end
 
@@ -114,6 +119,48 @@ function Config.toolCFrame(chairIndex: number, tool): CFrame
 	local col = (t.slot - 1) % 6
 	local x0 = if t.view == "back" then -1.2 else -2.75 -- back counter: cooler sits on the left end
 	return Config.benchCFrame(chairIndex, t.view) * CFrame.new(x0 + col * 1.1, row * 0.7, row * -0.75 + 0.2)
+end
+
+-- Shop building look (design/SHOP.md): the highest tier whose `from` unlock is owned.
+-- pay: order price multiplier (nicer shop, richer customers). target: per-player shift cash for the bonus.
+Config.SHOP_TIERS = {
+	{ id = "dump", name = "The Dump", from = "starter", pay = 1.0, target = 160 },
+	{ id = "clean", name = "Corner Shop", from = "pores", pay = 1.15, target = 280 },
+	{ id = "stylish", name = "Studio Salon", from = "mask", pay = 1.3, target = 400 },
+	{ id = "luxury", name = "Floppy Grand Spa", from = "makeup", pay = 1.5, target = 500 },
+}
+function Config.tierFor(unlocked): number
+	local tier = 1
+	for i, t in Config.SHOP_TIERS do
+		if unlocked and unlocked[t.from] then
+			tier = i
+		end
+	end
+	return tier
+end
+
+-- Shift: SIZE customers per chair open at the start; hitting the tier target pays BONUS of the shift's cash.
+Config.SHIFT = { size = 8, bonus = 0.25, coopShare = 0.3 }
+-- Late-game sink: with every unlock owned, pay `fee` x (level + 1) to reset unlocks for +bonus pay per level.
+Config.FRANCHISE = { fee = 3000, bonus = 0.1, max = 10 }
+
+-- Buyable decorations: need the tier; each shown piece adds `tip` to every 2+ star customer.
+Config.DECOR = {
+	{ id = "plant", name = "Monstera Plants", tier = 1, price = 45, tip = 1 },
+	{ id = "lavalamp", name = "Lava Lamps", tier = 1, price = 70, tip = 1 },
+	{ id = "luckycat", name = "Lucky Cats", tier = 1, price = 110, tip = 1 },
+	{ id = "art", name = "Framed Prints", tier = 2, price = 160, tip = 2 },
+	{ id = "neon", name = "Neon Scissors", tier = 2, price = 240, tip = 2 },
+	{ id = "claw", name = "Claw Machine", tier = 2, price = 280, tip = 2 },
+	{ id = "jukebox", name = "Jukebox", tier = 2, price = 300, tip = 2 },
+	{ id = "disco", name = "Disco Balls", tier = 3, price = 420, tip = 3 },
+	{ id = "fountain", name = "Wall Fountain", tier = 3, price = 520, tip = 3 },
+	{ id = "piano", name = "Grand Piano", tier = 4, price = 900, tip = 4 },
+	{ id = "statue", name = "Golden Glove Statue", tier = 4, price = 1200, tip = 5 },
+}
+Config.DECOR_BY_ID = {}
+for _, d in Config.DECOR do
+	Config.DECOR_BY_ID[d.id] = d
 end
 
 return Config

@@ -8,6 +8,8 @@ local Orders = require(Shared.Orders)
 local State = require(Shared.CustomerState)
 local Net = require(Shared.Net)
 local Save = require(script.Parent.Save)
+local Reactions = require(script.Parent.Reactions)
+local Meta = require(script.Parent.Meta) -- regulars, book, goals, cosmetics, leaderboards
 
 local Shift = {}
 
@@ -26,6 +28,10 @@ local dirty = {}
 local chairs = {} -- [chairIndex] = customer record
 local nextAt = {}
 local buckets = {}
+-- Room-wide shift: Config.SHIFT.size customers per chair open at the start, then a summary and a break.
+local SHIFT_BREAK = 20 -- seconds of summary before the next shift starts by itself (or Request "nextShift")
+local shift = { n = 0, open = false, size = 0, spawned = 0, tier = 1, chairs = 1, nextAt = 0 }
+local tally = {} -- [Player] = this shift's numbers for the summary
 
 local function now()
 	return os.clock()
@@ -101,8 +107,14 @@ local function sanitize(op, st)
 		if cells and type(op.kind) == "string" and State.MAKEUP_KINDS[op.kind] and int(op.color, 1, #Orders.MAKEUP) then
 			return { t = t, kind = op.kind, color = op.color, cells = cells }
 		end
-	elseif t == "rinse" or t == "peel" or t == "pick" or t == "water" then
+	elseif t == "rinse" or t == "pick" or t == "water" or t == "towel" then
 		return { t = t }
+	elseif t == "peel" then
+		return { t = t, q = if finite(op.q) then math.clamp(op.q, 0, 1) else 1 }
+	elseif t == "gem" then
+		if int(op.tooth, 1, 99) and st.teeth[op.tooth] then
+			return { t = t, tooth = op.tooth }
+		end
 	elseif t == "suck" then
 		if int(op.i, 1, #st.blackheads) then
 			return { t = t, i = op.i }
@@ -136,7 +148,7 @@ local function sanitize(op, st)
 end
 
 local OP_UNLOCK = { cut = "starter", rinse = "wash", peel = "mask", suck = "pores", pop = "pimples",
-	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler" }
+	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler", towel = "wash", gem = "teeth" }
 local PAINT_UNLOCK = { wash = "wash", mask = "mask", cream = "mask" }
 
 local function union()
@@ -161,13 +173,94 @@ local function say(chair: number, text: string)
 	remotes.Shop:FireAllClients("say", chair, text)
 end
 
+local function tallyFor(p: Player)
+	tally[p] = tally[p] or { cash = 0, served = 0, stars = 0, walkouts = 0 }
+	return tally[p]
+end
+
+-- Per-player shift target: tier target, raised in co-op by the share earned from the other chairs.
+local function targetFor(): number
+	return math.floor(Config.SHOP_TIERS[shift.tier].target * (1 + Config.SHIFT.coopShare * (shift.chairs - 1)) + 0.5)
+end
+
+local function shiftInfo()
+	return { n = shift.n, open = shift.open, size = shift.size, spawned = shift.spawned, target = targetFor() }
+end
+
+local function startShift(active: number)
+	shift.n += 1
+	shift.open, shift.spawned, shift.chairs = true, 0, active
+	shift.size = Config.SHIFT.size * active
+	shift.tier = Config.tierFor(union())
+	table.clear(tally)
+	remotes.Shop:FireAllClients("shift", shiftInfo())
+	remotes.Shop:FireAllClients("toast", string.format("Shift %d: %d customers. Earn $%d for a +%d%% bonus!",
+		shift.n, shift.size, targetFor(), math.round(Config.SHIFT.bonus * 100)))
+end
+
+local function endShift()
+	shift.open = false
+	shift.nextAt = now() + SHIFT_BREAK
+	local target = targetFor()
+	for p in present do
+		local tl, prof = tallyFor(p), profiles[p]
+		local hit = tl.cash >= target
+		local bonus = if hit then math.floor(tl.cash * Config.SHIFT.bonus) else 0
+		prof.cash += bonus
+		dirty[p] = true
+		local summary = {
+			n = shift.n, cash = tl.cash, bonus = bonus, target = target, hit = hit, served = tl.served,
+			walkouts = tl.walkouts, stars = if tl.served > 0 then tl.stars / tl.served else 0, best = tl.best,
+			nextIn = SHIFT_BREAK,
+		}
+		remotes.Shop:FireClient(p, "profile", prof)
+		remotes.Shop:FireClient(p, "summary", summary)
+		-- shortcut: plain toast until the redesigned UI renders "summary"; drop this then.
+		remotes.Shop:FireClient(p, "toast", string.format("Shift %d done: $%d, %.1f stars%s. Next shift in %ds.",
+			shift.n, tl.cash, summary.stars, if hit then string.format(", target hit +$%d", bonus) else ", target missed", SHIFT_BREAK))
+	end
+end
+
+-- Clears the chair after `delay`; the last customer of a shift ends it.
+local function leave(chair: number, c, delay: number)
+	task.delay(delay, function()
+		if chairs[chair] ~= c then
+			return
+		end
+		chairs[chair] = nil
+		nextAt[chair] = now() + NEXT_DELAY
+		remotes.Shop:FireAllClients("customer", chair, nil)
+		if shift.open and shift.spawned >= shift.size and not next(chairs) then
+			endShift()
+		end
+	end)
+end
+
+local function walkOut(chair: number, c)
+	c.done = true
+	say(chair, Orders.line(rng, "walkout"))
+	remotes.Shop:FireAllClients("walkout", chair, c.order.name)
+	for p in present do
+		tallyFor(p).walkouts += 1
+	end
+	leave(chair, c, 2.5)
+end
+
 local function spawnCustomer(i: number)
-	local order = Orders.generate(rng, union())
+	local first = false -- a brand-new player gets the scripted tutorial customer (chair 1, where everyone starts)
+	for p in if i == 1 then present else {} do
+		first = first or (profiles[p].served or 0) == 0
+	end
+	local order = Orders.generate(rng, union(), first)
+	Reactions.decorate(order)
 	local seed = rng:NextInteger(1, 2 ^ 30)
 	local c = {
 		order = order, seed = seed, state = State.new(head, order, seed),
 		drained = 0, arriveAt = now() + WALK_TIME, thirsty = false, said = {},
+		helpers = {}, -- [Player] = true once they changed this customer (full pay; others get Config.SHIFT.coopShare)
 	}
+	Meta.onSpawn(c, head) -- may turn this customer into a regular who remembers you
+	shift.spawned += 1
 	if order.canThirst and rng:NextNumber() < 0.3 then
 		c.thirstAt = order.patience * rng:NextNumber(0.25, 0.55)
 	end
@@ -190,14 +283,23 @@ local function tick(dt: number)
 	end
 	local active = math.clamp(count, 1, #Config.CHAIRS) -- one chair per player, up to 3
 	local t = now()
+	if not shift.open and t >= shift.nextAt and not next(chairs) then
+		startShift(active)
+	end
 	for i = 1, #Config.CHAIRS do
 		local c = chairs[i]
 		if not c then
-			if i <= active and t >= (nextAt[i] or 0) then
+			if i <= active and t >= (nextAt[i] or 0) and shift.open and shift.spawned < shift.size then
 				spawnCustomer(i)
 			end
 		elseif not c.done and t >= c.arriveAt then
-			c.drained += dt * (if c.thirsty then 2.5 else 1)
+			if not (c.order.tutorial and not c.cutStarted) then -- tutorial patience waits for the first cut
+				c.drained += dt * (if c.thirsty then 2.5 else 1)
+			end
+			if c.drained >= 1.5 * c.order.patience then
+				walkOut(i, c) -- patience ran out: storms off, no pay, no star
+				continue
+			end
 			if c.thirstAt and c.drained >= c.thirstAt then
 				c.thirstAt = nil
 				if not c.state.watered then -- already had a drink: skip
@@ -222,6 +324,8 @@ local function broadcastMood()
 	end
 end
 
+local NOT_WORK = { slap = true, bump = true, spin = true, mistake = true } -- ops that do not earn a full co-op share
+
 local function onOp(player: Player, chair, op)
 	if not present[player] or not allow(player, "op", 40, 60) then
 		return
@@ -233,6 +337,9 @@ local function onOp(player: Player, chair, op)
 	if not c or c.done then
 		return
 	end
+	if type(op) == "table" and op.t == "react" then
+		return Reactions.onReact(player, chair, c, op)
+	end
 	local clean = sanitize(op, c.state)
 	if not clean then
 		return
@@ -241,13 +348,26 @@ local function onOp(player: Player, chair, op)
 	if need and not union()[need] then
 		return
 	end
-	if (clean.t == "massage" or clean.t == "brush") and not allow(player, "rub", 12, 12) then
+	if (clean.t == "massage" or clean.t == "brush") and not allow(player, "rub", 20, 20) then -- Tools flushes brush per tooth every 0.15 s; 12/s dropped some and desynced
 		return
+	end
+	-- A mask peeled before it set (State.MASK_SET after the last stroke, some slack for latency) tears.
+	if clean.t == "peel" and now() - (c.maskAt or 0) < State.MASK_SET * 0.75 then
+		clean.q = math.min(clean.q, 0.5)
 	end
 	if not State.apply(c.state, clean) then
 		return
 	end
+	if clean.t == "paint" and clean.layer == "mask" then
+		c.maskAt = now()
+	elseif clean.t == "cut" then
+		c.cutStarted = true
+	end
+	if not NOT_WORK[clean.t] then
+		c.helpers[player] = true
+	end
 	remotes.Op:FireAllClients(chair, clean, player.UserId)
+	Reactions.observe(player, chair, c, clean)
 	if clean.t == "water" and c.thirsty then
 		c.thirsty = false
 		say(chair, Orders.line(rng, "quenched"))
@@ -288,24 +408,34 @@ local function finish(player: Player, chair)
 	c.done = true
 	local result = Orders.score(c.state, c.order, c.drained)
 	result.name = c.order.name
-	result.line = Orders.line(rng, result.stars)
+	result.line = if c.order.tutorial and result.stars >= 4
+		then "WOW! Everyone at school is getting this cut."
+		else Orders.line(rng, result.stars)
+	Reactions.onFinish(chair, c, result)
+	c.helpers[player] = true
+	Meta.onFinish(c, result) -- friend bonus into result.cash; helpers' regulars, book, goals, streak
+	-- Co-op: full pay to whoever worked on this customer, a share to everyone else present (no 3x farm).
 	for p in present do
-		local prof = profiles[p]
-		prof.cash += result.cash
-		prof.stars += result.stars
-		prof.served += 1
+		local prof, tl, helped = profiles[p], tallyFor(p), c.helpers[p]
+		local cash = math.floor(result.cash * (if helped then 1 else Config.SHIFT.coopShare)
+			* (1 + Config.FRANCHISE.bonus * (prof.franchise or 0)) + 0.5)
+		prof.cash += cash
+		tl.cash += cash
+		if helped then
+			prof.stars += result.stars
+			prof.served += 1
+			tl.served += 1
+			tl.stars += result.stars
+			if not tl.best or result.total > tl.best.total then
+				tl.best = { name = result.name, total = result.total, stars = result.stars }
+			end
+		end
 		dirty[p] = true
 		remotes.Shop:FireClient(p, "profile", prof)
 	end
 	remotes.Shop:FireAllClients("result", chair, result)
 	say(chair, result.line)
-	task.delay(REVEAL_TIME, function()
-		if chairs[chair] == c then
-			chairs[chair] = nil
-			nextAt[chair] = now() + NEXT_DELAY
-			remotes.Shop:FireAllClients("customer", chair, nil)
-		end
-	end)
+	leave(chair, c, REVEAL_TIME)
 	return result
 end
 
@@ -336,6 +466,34 @@ local function buy(player: Player, id)
 	return true, "Unlocked " .. u.name .. "!"
 end
 
+-- Late-game sink: with every unlock owned, pay a rising fee to restart unlocks for permanent extra pay.
+local function franchise(player: Player)
+	local prof = profiles[player]
+	if not prof then
+		return false, "Still loading"
+	end
+	local F, level = Config.FRANCHISE, prof.franchise or 0
+	if level >= F.max then
+		return false, "Your franchise is maxed out"
+	end
+	for _, u in Config.UNLOCKS do
+		if not prof.unlocked[u.id] then
+			return false, "Own every unlock first"
+		end
+	end
+	local fee = F.fee * (level + 1)
+	if prof.cash < fee then
+		return false, "Need $" .. (fee - prof.cash) .. " more"
+	end
+	prof.cash -= fee
+	prof.franchise = level + 1
+	prof.unlocked = { starter = true }
+	dirty[player] = nil
+	remotes.Shop:FireClient(player, "profile", prof)
+	task.spawn(Save.save, player, prof)
+	return true, string.format("New franchise opened! +%d%% pay forever.", math.round(prof.franchise * F.bonus * 100))
+end
+
 local function onRequest(player: Player, kind, arg)
 	if not allow(player, "req", 6, 10) then
 		return nil, "Slow down"
@@ -350,11 +508,19 @@ local function onRequest(player: Player, kind, arg)
 			local c = chairs[i]
 			list[i] = if c and not c.done then info(c) else false
 		end
-		return { profile = profiles[player], chairs = list }
+		return { profile = profiles[player], chairs = list, shift = shiftInfo() }
 	elseif kind == "finish" then
 		return finish(player, arg)
 	elseif kind == "buy" then
 		return buy(player, arg)
+	elseif kind == "nextShift" then -- skip the rest of the break
+		if not present[player] or shift.open then
+			return false, "Shift already running"
+		end
+		shift.nextAt = 0
+		return true
+	elseif kind == "franchise" then
+		return franchise(player)
 	end
 	return nil, "Unknown request"
 end
@@ -424,6 +590,8 @@ function Shift.start()
 	remotes.Request.OnServerInvoke = onRequest
 	remotes.Op.OnServerEvent:Connect(onOp)
 	remotes.Hands.OnServerEvent:Connect(onHands)
+	Reactions.start(remotes, chairs, present, profiles)
+	Meta.start({ profiles = profiles, present = present, dirty = dirty })
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(onLeave)
 	for _, p in Players:GetPlayers() do

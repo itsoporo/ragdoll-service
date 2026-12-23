@@ -108,6 +108,10 @@ function Hair.new(decoded, state, look, rng: Random)
 		em:BatchSetFaceAttributes(fid, fNormals)
 		em:BatchSetFaceAttributes(fid, fColors)
 		self.vid = vid
+		-- cut guide: faces of cards that are too long / too short point at one shared colour each (pulsed)
+		local gid = em:BatchAdd(Enum.MeshAttribute.Color, { Color3.new(1, 0.35, 0.3), Color3.new(0.35, 0.6, 1) }, { 1, 1 })
+		self.fid, self.fColors, self.longId, self.shortId = fid, fColors, gid[1], gid[2]
+		self.guideState = {}
 		self.part = AssetService:CreateMeshPartAsync(Content.fromObject(em), {
 			CollisionFidelity = Enum.CollisionFidelity.Box,
 		})
@@ -197,6 +201,54 @@ function Hair:refresh(cells: { number }, old: { [number]: number }?)
 	if #ids > 0 then
 		self.mesh:BatchSetValues(ids, pos)
 	end
+	if self.guide then
+		self:_guide(cells)
+	end
+end
+
+local GUIDE_TOL = 0.12
+
+-- targets = {[cell] = target length 0..1} tints hair longer than its target warm red and shorter blue;
+-- nil restores the natural colours.
+function Hair:setGuide(targets: { number }?)
+	if targets == self.guide then
+		return
+	end
+	self.guide = targets
+	local all = table.create(#self.state.scalp)
+	for cell = 1, #self.state.scalp do
+		all[cell] = cell
+	end
+	self:_guide(all)
+end
+
+function Hair:_guide(cells: { number })
+	if not self.fid then
+		return
+	end
+	local faceIds, attrs = {}, {}
+	local hair, per, guide, st = self.state.hair, self.perCell, self.guide, self.guideState
+	for _, cell in cells do
+		local want = 0
+		if guide and guide[cell] then
+			local d = (hair[cell] or 0) - guide[cell]
+			want = if d > GUIDE_TOL then 1 elseif d < -GUIDE_TOL then 2 else 0
+		end
+		if (st[cell] or 0) ~= want then
+			st[cell] = want
+			local shared = if want == 1 then self.longId elseif want == 2 then self.shortId else nil
+			for k = 1, per do
+				local f0 = ((cell - 1) * per + k - 1) * TRIS_PER_CARD
+				for j = 1, TRIS_PER_CARD do
+					table.insert(faceIds, self.fid[f0 + j])
+					table.insert(attrs, if shared then { shared, shared, shared } else self.fColors[f0 + j])
+				end
+			end
+		end
+	end
+	if #faceIds > 0 then
+		self.mesh:BatchSetFaceAttributes(faceIds, attrs)
+	end
 end
 
 function Hair:_spawnClipping(dataPos: Vector3, length: number)
@@ -229,6 +281,15 @@ end
 function Hair:update(dt: number, headCF: CFrame)
 	self.headCF = headCF
 	self.part.CFrame = headCF * CFrame.new(self.center)
+	if self.guide then
+		self.pulseT = (self.pulseT or 0) + dt
+		if self.pulseT > 0.1 then -- 10 Hz is plenty for a slow throb and keeps mesh uploads down
+			self.pulseT = 0
+			local k = 0.5 + 0.5 * math.sin(os.clock() * 5)
+			self.mesh:SetColor(self.longId, Color3.new(1, 0.25 + 0.3 * k, 0.2 + 0.2 * k))
+			self.mesh:SetColor(self.shortId, Color3.new(0.3 + 0.2 * k, 0.55 + 0.2 * k, 1))
+		end
+	end
 	for _, d in self.debris do
 		if d.life and d.life > 0 then
 			d.life -= dt

@@ -26,6 +26,19 @@ local function sanitize(data)
 	p.cash = if type(data.cash) == "number" then math.max(0, math.floor(data.cash)) else 0
 	p.stars = if type(data.stars) == "number" then data.stars else 0
 	p.served = if type(data.served) == "number" then data.served else 0
+	p.franchise = if type(data.franchise) == "number" then math.clamp(math.floor(data.franchise), 0, 99) else 0
+	p.meta = if type(data.meta) == "table" then data.meta else nil -- regulars, book, goals, cosmetics; Meta.luau sanitizes it
+	if type(data.grudges) == "table" then -- slapped customers who come back in a helmet (Reactions.luau)
+		p.grudges = {}
+		for _, g in data.grudges do
+			if type(g) == "table" and type(g.name) == "string" and #g.name <= 40 and #p.grudges < 5 then
+				local hex = function(s)
+					return if type(s) == "string" and #s <= 8 then s else "ffffff"
+				end
+				table.insert(p.grudges, { name = g.name, skin = hex(g.skin), hair = hex(g.hair), eyes = hex(g.eyes) })
+			end
+		end
+	end
 	if type(data.unlocked) == "table" then
 		for id, v in data.unlocked do
 			if type(id) == "string" and v == true then

@@ -46,6 +46,8 @@ function Skin.tagColor(tag: string, look): Color3
 		return COLORS.tooth
 	elseif tag == "torso" then
 		return look.shirt
+	elseif tag == "collar" then
+		return Color3.fromRGB(247, 244, 236)
 	end
 	return COLORS[tag] or look.skin
 end
@@ -192,6 +194,8 @@ function Skin.new(decoded, state, look, rng: Random)
 		region = buffer.create(L * L), tooth = buffer.create(L * L), blush = buffer.create(L * L),
 		wash = buffer.create(L * L), mask = buffer.create(L * L), cream = buffer.create(L * L),
 		mkA = buffer.create(L * L), mkC = buffer.create(L * L * 3),
+		wetBuf = buffer.create(L * L), smear = buffer.create(L * L), -- client-only looks: soaked skin, unrubbed cream
+		wetBox = nil, wetClock = 0, maskSet = 1, maskStep = 5, grill = false,
 		toothBox = {}, box = {}, dirty = {}, marks = {}, markClock = 0,
 		have = { wash = {}, mask = {}, cream = {}, makeup = {}, teeth = {} }, redness = 0,
 	}, Skin)
@@ -390,6 +394,18 @@ function Skin:sync()
 		end
 	end
 
+	-- every upper tooth (tooth01..06) gemmed = a gold grill
+	local gems, grill = st.gems or EMPTY, true
+	for n = 1, 6 do
+		grill = grill and gems[n] == true
+	end
+	if grill ~= self.grill then
+		self.grill = grill
+		for _, b in self.toothBox do
+			self:_dirty(b[1], b[2], b[3], b[4])
+		end
+	end
+
 	local red = clamp(tonumber(st.redness) or 0, 0, 1)
 	if math.abs(red - self.redness) > 0.03 then
 		self.redness = red
@@ -424,8 +440,106 @@ end
 
 function Skin:startPeel()
 	local b = self.box.mask
-	if b and not self.peelY then
+	if b and self.peelManual then
+		self.peelT = 0.6 -- the finishing op takes over from a hand-driven peel and whips the rest off
+	elseif b and not self.peelY then
 		self.peelY, self.peelT = b[2], 0
+	end
+	self.peelManual = nil
+end
+
+-- Hand-driven peel: frac 0..1 of the mask lifted from the top edge down (visual only until the peel op).
+function Skin:peelTo(frac: number?)
+	local b = self.box.mask
+	if not b then
+		return
+	end
+	if not frac then
+		if self.peelManual then
+			self.peelManual, self.peelY = nil, nil
+			self:_dirty(b[1], b[2] - 8, b[3], b[4] + 8)
+		end
+		return
+	end
+	local prev = self.peelY or b[2]
+	self.peelManual = true
+	self.peelY = b[2] + (b[4] - b[2] + 8) * clamp(frac, 0, 1)
+	self:_dirty(b[1], min(prev, self.peelY) - 6, b[3], max(prev, self.peelY) + 8)
+end
+
+-- 0 = freshly brushed (glossy), 1 = set (matte, crackled). Redraws in a few steps only.
+function Skin:setMaskSet(f: number)
+	local step = floor(clamp(f, 0, 1) * 5)
+	self.maskSet = clamp(f, 0, 1)
+	if step ~= self.maskStep then
+		self.maskStep = step
+		local b = self.box.mask
+		if b then
+			self:_dirty(b[1], b[2], b[3], b[4])
+		end
+	end
+end
+
+-- Soft disc around a face cell into a client-only buffer: mode "max" raises to v, "sub" lowers by v.
+function Skin:_disc(buf, cell: number, radiusScale: number, v: number, mode: string)
+	local cx, cy = self.cellX[cell], self.cellY[cell]
+	if not cx then
+		return nil
+	end
+	local R = self.r * radiusScale
+	local lx, ly, lr = cx * 0.5, cy * 0.5, R * 0.5
+	local region = self.region
+	local x0, y0 = max(0, floor(lx - lr)), max(0, floor(ly - lr))
+	local x1, y1 = min(L - 1, math.ceil(lx + lr)), min(L - 1, math.ceil(ly + lr))
+	for y = y0, y1 do
+		for x = x0, x1 do
+			local dx, dy = (x + 0.5 - lx) / lr, (y + 0.5 - ly) / lr
+			local d2 = dx * dx + dy * dy
+			if d2 < 1 then
+				local i = y * L + x
+				if readu8(region, i) > 0 then
+					local old = readu8(buf, i)
+					local k = min(1, (1 - d2) * 2.5)
+					if mode == "max" then
+						writeu8(buf, i, max(old, floor(v * k)))
+					else
+						writeu8(buf, i, max(0, old - floor(v * k)))
+					end
+				end
+			end
+		end
+	end
+	self:_dirty(cx - R - 1, cy - R - 1, cx + R + 1, cy + R + 1)
+	return x0, y0, x1, y1
+end
+
+-- Rinse water clearing foam, or rubbed-in cream vanishing ("wash" | "smear"), cell by cell.
+function Skin:wipe(name: string, cells: { number }, radiusScale: number?)
+	local buf = if name == "smear" then self.smear else self[name]
+	if not buf then
+		return
+	end
+	for _, c in cells do
+		self:_disc(buf, c, radiusScale or 1.2, 120, "sub")
+	end
+end
+
+-- White streaks of cream that has not been rubbed in yet.
+function Skin:smearOn(cells: { number })
+	for _, c in cells do
+		self:_disc(self.smear, c, 1.1, 230, "max")
+	end
+end
+
+-- Soaked skin (spilled water, rinse): darker and glinting, dries over ~9 s.
+function Skin:wet(cell: number?, radiusScale: number, amount: number)
+	if not cell then
+		return
+	end
+	local x0, y0, x1, y1 = self:_disc(self.wetBuf, cell, radiusScale, 255 * clamp(amount, 0, 1), "max")
+	if x0 then
+		local b = self.wetBox
+		self.wetBox = if b then { min(b[1], x0), min(b[2], y0), max(b[3], x1), max(b[4], y1) } else { x0, y0, x1, y1 }
 	end
 end
 
@@ -435,6 +549,10 @@ function Skin:_composite(x0, y0, x1, y1)
 	local base, region, toothBuf, blushBuf = self.base, self.region, self.tooth, self.blush
 	local wash, mask, cream, mkA, mkC = self.wash, self.mask, self.cream, self.mkA, self.mkC
 	local teeth, red, marks, peelY = self.state.teeth or {}, self.redness * 0.55, self.marks, self.peelY
+	local wetBuf, smear, grill = self.wetBuf, self.smear, self.grill
+	-- mask colour: glossy wet green while setting, pale matte (with hairline cracks) once set
+	local set = self.maskStep / 5
+	local mR, mG, mB = 0.42 + 0.3 * set, 0.78 + 0.08 * set, 0.5 + 0.2 * set
 	local nm = #marks
 	local sR, sG, sB = COLORS.stain.R, COLORS.stain.G, COLORS.stain.B
 	local o = 0
@@ -466,9 +584,20 @@ function Skin:_composite(x0, y0, x1, y1)
 					b = b + (readu8(mkC, li * 3 + 2) / 255 - b) * k
 				end
 				local cr = readu8(cream, li)
-				if cr > 0 then -- glossy sheen: lighten and slightly desaturate
-					local k = cr / 255 * 0.32
-					r, g, b = r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k
+				if cr > 0 then -- rubbed-in glow: lighten, warm, and a dewy speckle
+					local k = cr / 255 * (0.3 + (if hash(x // 2, y // 2) > 0.92 then 0.25 else 0))
+					r, g, b = r + (1 - r) * k, g + (0.97 - g) * k, b + (0.9 - b) * k
+				end
+				local sm = readu8(smear, li)
+				if sm > 0 then -- cream not rubbed in yet: white streaks
+					local k = sm / 255 * (0.62 + 0.2 * sin(x * 0.35 + y * 0.9))
+					r, g, b = r + (0.99 - r) * k, g + (0.98 - g) * k, b + (0.96 - b) * k
+				end
+				local wt = readu8(wetBuf, li)
+				if wt > 0 then -- soaked: darker, with glints
+					local k = wt / 255
+					local gl = if hash(x // 2 + 7, y // 2) > 0.94 then 0.5 * k else 0
+					r, g, b = r * (1 - 0.22 * k) + gl, g * (1 - 0.2 * k) + gl, b * (1 - 0.12 * k) + gl
 				end
 				local f = readu8(wash, li)
 				if f > 0 then
@@ -479,7 +608,10 @@ function Skin:_composite(x0, y0, x1, y1)
 				local m = readu8(mask, li)
 				if m > 0 then
 					local k = m / 255 * 0.95
-					local mr, mg, mb = 0.55, 0.82, 0.62
+					local mr, mg, mb = mR, mG, mB
+					if set >= 1 and hash(x // 3, y // 3) > 0.97 then -- dried cracks
+						mr, mg, mb = mr * 0.8, mg * 0.85, mb * 0.8
+					end
 					if peelY then
 						if y < peelY then
 							k = 0
@@ -498,6 +630,10 @@ function Skin:_composite(x0, y0, x1, y1)
 			if tid > 0 then
 				local s = (teeth[tid] or 0) * 0.75
 				r, g, b = r + (sR - r) * s, g + (sG - g) * s, b + (sB - b) * s
+				if grill and tid <= 6 then
+					local sh = 0.85 + 0.3 * hash(x // 2, y)
+					r, g, b = 1.0 * sh, 0.8 * sh, 0.25 * sh
+				end
 			end
 			writeu8(out, o, floor(clamp(r, 0, 1) * 255))
 			writeu8(out, o + 1, floor(clamp(g, 0, 1) * 255))
@@ -510,7 +646,29 @@ function Skin:_composite(x0, y0, x1, y1)
 end
 
 function Skin:update(dt: number)
-	if self.peelY then
+	local wb = self.wetBox
+	if wb then
+		self.wetClock += dt
+		if self.wetClock > 0.5 then -- drying: fade the soaked patch a step at a time
+			self.wetClock = 0
+			local buf, any = self.wetBuf, false
+			for y = wb[2], wb[4] do
+				for x = wb[1], wb[3] do
+					local i = y * L + x
+					local v = readu8(buf, i)
+					if v > 0 then
+						writeu8(buf, i, max(0, v - 14))
+						any = true
+					end
+				end
+			end
+			self:_dirty(wb[1] * 2, wb[2] * 2, wb[3] * 2 + 1, wb[4] * 2 + 1)
+			if not any then
+				self.wetBox = nil
+			end
+		end
+	end
+	if self.peelY and not self.peelManual then
 		local b = self.box.mask
 		self.peelT += dt
 		local t = min(self.peelT / 0.9, 1)

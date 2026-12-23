@@ -31,8 +31,13 @@ Orders.MAKEUP = {
 local MAKEUP_COLORS = { lips = { 1, 2, 3, 4 }, blush = { 2, 4 }, shadow = { 3, 5, 6, 7 } }
 local MAKEUP_LABEL = { lips = "Lipstick", blush = "Blush", shadow = "Eyeshadow" }
 
-local PRICE = { haircut = 15, wash = 6, pores = 8, pimples = 8, mask = 9, moisturize = 6, teeth = 9, makeup = 6, massage = 7 }
-local STYLE_EXTRA = { buzz = 0, lowfade = 3, taper = 4, highfade = 6, mohawk = 8, burstfade = 9, curtains = 10 }
+-- Tuned so pay tracks time spent (design/reviews/repeatable-r0.md; harder styles no longer lower $/min).
+local PRICE = { haircut = 14, wash = 8, pores = 10, pimples = 10, mask = 11, moisturize = 6, teeth = 11, makeup = 6, massage = 7 }
+local STYLE_EXTRA = { buzz = 0, lowfade = 4, taper = 5, highfade = 8, mohawk = 11, burstfade = 14, curtains = 12 }
+-- Seconds of patience per service: a haircut takes about 3x a skin step.
+local PATIENCE_BASE = 45
+local PATIENCE = { haircut = 55, makeup = 12 } -- every other kind 22
+Orders.STARS = { 88, 72, 55, 35 } -- total needed for 5, 4, 3, 2 stars
 local MOOD = { chill = 1.1, ticklish = 1.0, sleepy = 0.9, chatty = 1.0, vip = 1.35 }
 local PERSONALITIES = { "chill", "ticklish", "sleepy", "chatty", "vip" }
 
@@ -75,6 +80,7 @@ Orders.LINES = {
 	quenched = { "Ahh! Liquid happiness.", "Glug glug glug. Perfect.", "Hydrated and ready!" },
 	impatient = { "Uh... any day now?", "My hair is growing back while I wait.", "Is this a haircut or a hostage situation?" },
 	sleepy = { "zzz... huh? Still here?", "*snore* ...", "Mmm... five more minutes..." },
+	walkout = { "That's it, I'm going to my cousin's salon!", "I've grown a beard waiting. Bye!", "I'll cut it myself. With a spoon.", "My parking meter just expired. And so did my patience." },
 	slap = { "OW! Hey!", "Did you just SLAP me?!", "Rude!", "I felt that in my soul." },
 	[5] = { "WOW! I look like a movie poster!", "Best day of my life. Take my money!", "I'm going to frame this haircut." },
 	[4] = { "Looking sharp! Nice work.", "Ooh, I like it a lot.", "My friends are going to be so jealous." },
@@ -99,7 +105,40 @@ local EYES = { Color3.fromRGB(70, 45, 25), Color3.fromRGB(60, 120, 200), Color3.
 local SHIRT = { Color3.fromRGB(255, 90, 90), Color3.fromRGB(90, 200, 255), Color3.fromRGB(255, 210, 60), Color3.fromRGB(150, 110, 255),
 	Color3.fromRGB(90, 220, 140), Color3.fromRGB(255, 150, 60), Color3.fromRGB(245, 245, 245) }
 
-function Orders.generate(rng: Random, unlocked: { [string]: boolean })
+-- First customer of a new profile (design/reviews/intuitive-r0.md): scripted buzz cut, guard 2, no thirst.
+local function tutorialOrder()
+	return {
+		name = "Tilly Tutorial",
+		line = "Hi! Buzz it all, number two please!",
+		personality = "chatty",
+		tutorial = true, -- server freezes patience until the first cut; the first slap is free
+		look = {
+			skin = Color3.fromRGB(240, 195, 150), hair = Color3.fromRGB(90, 55, 30), eyes = Color3.fromRGB(60, 120, 200),
+			shirt = Color3.fromRGB(255, 210, 60), scale = Vector3.new(1, 1, 1),
+		},
+		services = { { kind = "haircut", style = "buzz", label = "Buzz Cut · guard 2" } },
+		price = PRICE.haircut + STYLE_EXTRA.buzz,
+		patience = 85,
+		canThirst = false,
+	}
+end
+
+-- Clipper guard (index into Config.GUARDS) to start a style with: the length low on the side of the head.
+function Orders.guardFor(style: string): number
+	local want = Orders.hairTarget(style, Vector3.zero, Vector3.new(1, -0.3, 0).Unit)
+	local best, bd = 1, math.huge
+	for i, g in Config.GUARDS do
+		if math.abs(g - want) < bd - 1e-6 then
+			best, bd = i, math.abs(g - want)
+		end
+	end
+	return best
+end
+
+function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: boolean?)
+	if first then
+		return tutorialOrder()
+	end
 	local styles, kinds, thirst = {}, {}, false
 	for _, u in Config.UNLOCKS do
 		if unlocked[u.id] or u.price == 0 then
@@ -176,6 +215,11 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean })
 	if personality == "vip" then
 		price = math.floor(price * 1.3)
 	end
+	price = math.floor(price * Config.SHOP_TIERS[Config.tierFor(unlocked)].pay + 0.5) -- nicer shop, richer customers
+	local patience = PATIENCE_BASE
+	for _, s in services do
+		patience += PATIENCE[s.kind] or 22
+	end
 
 	return {
 		name = pick(rng, FIRST) .. " " .. pick(rng, LAST),
@@ -190,7 +234,7 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean })
 		},
 		services = services,
 		price = price,
-		patience = 60 + 25 * #services, -- seconds of full-mark waiting is half of this
+		patience = patience, -- full-mark waiting is half of this; the customer walks out at 1.5x
 		canThirst = thirst, -- server may set order.thirsty during the visit
 	}
 end
@@ -253,7 +297,9 @@ local function stepScore(state, order, s): number
 	elseif s.kind == "wash" then
 		return coverage(state.wash, #state.face) * (if state.rinsed then 1 else 0.5)
 	elseif s.kind == "mask" then
-		return coverage(state.mask, #state.face) * (if state.peeled then 1 else 0.6)
+		-- peel quality: set and in one piece = 1, torn or peeled wet = less
+		local q = if state.peeled then (tonumber(state.peeled) or 1) else 0
+		return coverage(state.mask, #state.face) * (0.6 + 0.4 * q)
 	elseif s.kind == "moisturize" then
 		return coverage(state.cream, #state.face)
 	elseif s.kind == "pores" then
@@ -337,10 +383,20 @@ function Orders.score(state, order, waitSeconds: number)
 		damage = 40 * lost / #state.scalp
 	end
 
-	local total = 0.8 * accuracy + 0.2 * waitScore - 10 * state.slaps - state.penalty - damage
+	local slaps = state.slaps - (if order.tutorial and state.slaps > 0 then 1 else 0) -- first slap is free
+	local slapCost = 10 * slaps - (if slaps > 0 and not order.tutorial then 4 else 0) -- first (often accidental) slap costs 6
+	local total = 0.8 * accuracy + 0.2 * waitScore - slapCost - state.penalty - damage
 	total = math.clamp(math.floor(total + 0.5), 0, 100)
-	local stars = if total >= 90 then 5 elseif total >= 75 then 4 elseif total >= 60 then 3 elseif total >= 40 then 2 else 1
-	local mood = math.clamp((MOOD[order.personality] or 1) - 0.15 * state.slaps - 0.2 * state.redness + 0.2 * state.massage, 0.5, 1.5)
+	local S = Orders.STARS
+	local stars = if total >= S[1] then 5 elseif total >= S[2] then 4 elseif total >= S[3] then 3 elseif total >= S[4] then 2 else 1
+	-- Extras that only move the tip: a hot towel, and tooth gems (VIPs love bling; most people stop at two).
+	local gems = 0
+	for _ in state.gems or {} do
+		gems += 1
+	end
+	local bling = if order.personality == "vip" then 0.06 * gems else 0.04 * math.min(gems, 2) - 0.06 * math.max(0, gems - 2)
+	local mood = math.clamp((MOOD[order.personality] or 1) - 0.15 * slaps - 0.2 * state.redness + 0.2 * state.massage
+		+ (if state.steamed then 0.1 else 0) + bling, 0.5, 1.5)
 	local tip = math.floor(order.price * (total / 100) ^ 2 * mood) + (if stars >= 2 then 2 else 0)
 	return {
 		steps = steps,
@@ -423,7 +479,12 @@ function Orders.selfTest()
 		State.apply(state, { t = "slap", at = Vector3.zero, v = Vector3.zero })
 		State.apply(state, { t = "slap", at = Vector3.zero, v = Vector3.zero })
 	end)
-	assert(slapped.total <= perfect.total - 18 and slapped.tip < perfect.tip, "slaps should lower score and tip")
+	assert(slapped.total <= perfect.total - 15 and slapped.tip < perfect.tip, "slaps should lower score and tip")
+	local slappedOnce = run(cut, function(state, o)
+		perfectCut("lowfade")(state, o)
+		State.apply(state, { t = "slap", at = Vector3.zero, v = Vector3.zero })
+	end)
+	assert(math.abs(perfect.total - slappedOnce.total - 6) <= 1, "first slap should cost 6")
 	local wrongStyle = run(cut, perfectCut("mohawk"))
 	assert(wrongStyle.total < 60, "wrong style should not pass, got " .. wrongStyle.total)
 	local slow = run(cut, perfectCut("lowfade"), 200)
@@ -461,6 +522,67 @@ function Orders.selfTest()
 	end
 	local o = Orders.generate(rng, {})
 	assert(o.services[1].kind == "haircut" and (o.services[1].style == "buzz" or o.services[1].style == "lowfade"), "starter only")
+
+	-- Economy: patience weighted by service, pay scales with the shop tier, tiers open on skincare.
+	for _ = 1, 50 do
+		local p = Orders.generate(rng, all)
+		local want = PATIENCE_BASE
+		for _, s in p.services do
+			want += PATIENCE[s.kind] or 22
+		end
+		assert(p.patience == want, "patience should be weighted per service")
+	end
+	local pay1 = Config.SHOP_TIERS[1].pay
+	local base = Orders.generate(Random.new(5), {}).price
+	Config.SHOP_TIERS[1].pay = 2
+	local doubled = Orders.generate(Random.new(5), {}).price
+	Config.SHOP_TIERS[1].pay = pay1
+	assert(math.abs(doubled - 2 * base) <= 1, "shop tier should scale pay")
+	for i = 2, #Config.UNLOCKS do
+		assert(Config.UNLOCKS[i].price > Config.UNLOCKS[i - 1].price, "unlock prices should rise")
+	end
+	for i, t in Config.SHOP_TIERS do
+		local u = Config.UNLOCK_BY_ID[t.from]
+		assert(i == 1 or not Orders.STYLES[u.services[1]], "tier " .. i .. " should open on a skincare unlock")
+		assert(i == 1 or (t.pay > Config.SHOP_TIERS[i - 1].pay and t.target > Config.SHOP_TIERS[i - 1].target), "tiers should pay more")
+	end
+
+	-- Tutorial: buzz on guard 2 scores 5 stars, the first slap is free.
+	local tut = Orders.generate(rng, all, true)
+	assert(tut.tutorial and tut.services[1].style == "buzz" and not tut.canThirst, "tutorial order")
+	assert(Config.GUARDS[Orders.guardFor("buzz")] == 0.2 and Orders.guardFor("lowfade") == 1, "guard picker")
+	local tState = State.new(head, tut, 1)
+	local allCells = {}
+	for c in tState.scalp do
+		table.insert(allCells, c)
+	end
+	State.apply(tState, { t = "cut", cells = allCells, len = Config.GUARDS[Orders.guardFor("buzz")] })
+	local tGood = Orders.score(tState, tut, 10)
+	State.apply(tState, { t = "slap", at = Vector3.zero, v = Vector3.zero })
+	assert(tGood.stars == 5 and Orders.score(tState, tut, 10).total == tGood.total, "tutorial buzz / free slap")
+
+	-- Mask: a set one-piece peel beats a torn one; gems need clean teeth and are capped.
+	local maskOrder = { { kind = "mask", label = "Face Mask" } }
+	local function masked(q)
+		return run(maskOrder, function(state)
+			local cells = {}
+			for c in state.face do
+				table.insert(cells, c)
+			end
+			for i = 1, #cells, 200 do
+				State.apply(state, { t = "paint", layer = "mask", cells = table.move(cells, i, math.min(#cells, i + 199), 1, {}) })
+			end
+			State.apply(state, { t = "peel", q = q })
+		end)
+	end
+	assert(masked(1).total > masked(0.2).total + 10, "peel quality should matter")
+	local gState = State.new(head, { services = {}, personality = "vip" }, 3)
+	local tooth = gState.toothIds[1]
+	assert(not State.apply(gState, { t = "gem", tooth = tooth }) or gState.teeth[tooth] <= 0.05, "gem needs a clean tooth")
+	gState.teeth[tooth] = 0
+	assert(State.apply(gState, { t = "gem", tooth = tooth }) and not State.apply(gState, { t = "gem", tooth = tooth }), "one gem per tooth")
+	local snap = State.restore(head, State.snapshot(gState))
+	assert(snap.gems[tooth] and snap.steamed == false, "gems survive snapshots")
 	return true
 end
 

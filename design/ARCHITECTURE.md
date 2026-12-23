@@ -161,6 +161,12 @@ away from the stylist. Floor top is y = 0; seat origin y = 2.6.
 Server validates every argument type and range, and rate-limits ops.
 Additions: `Shop ("say", chair, text)` customer speech (arrival, thirst, impatience, slap, reaction);
 `Shop ("mood", chair, {patience=0..1, thirsty=bool})` about once a second per occupied chair.
+Shifts (repeatable-r0): `Shop ("shift", {n, open, size, spawned, target})` at shift start;
+`Shop ("summary", {n, cash, bonus, target, hit, served, walkouts, stars (avg), best={name,total,stars}, nextIn})`
+per player at shift end (plus a plain toast until the new UI renders it); `Shop ("walkout", chair, name)` when
+patience hits 0 (customer leaves, no pay). `Request ("nextShift")` skips the break; `Request ("franchise")` ->
+`ok, message` (late-game reset, `profile.franchise` level). `sync` also returns `shift`. Co-op pay: full share to
+players who sent work ops to that customer, `Config.SHIFT.coopShare` to other present players.
 customerInfo also has `patience` and `thirsty`. In `sync`, `chairs` is a dense array: empty chair = `false`.
 `("finish", chair)` -> `result` or `nil, message`. Ops are ignored after Finish until the next customer.
 The result is followed ~6 s later by `("customer", chair, nil)`, then a new customer ~3 s after that.

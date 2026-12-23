@@ -3,7 +3,9 @@ local State = {}
 
 State.MAX_CELLS = 200
 -- Score points lost per reported mistake kind (unknown kinds cost DEFAULT_MISTAKE).
-State.MISTAKES = { nick = 3, drop = 3, wrongtool = 5, splash = 5, pinch = 8, eye = 10, ouch = 15 }
+State.MISTAKES = { nick = 3, drop = 3, wrongtool = 5, splash = 5, pinch = 8, eye = 10, ouch = 15, hot = 5 }
+State.MASK_SET = 8 -- seconds after the last brush stroke until a mask is set (peeling earlier tears it)
+State.MAX_GEMS = 12
 State.DEFAULT_MISTAKE = 5
 State.MAKEUP_KINDS = { lips = true, blush = true, shadow = true }
 State.LAYERS = { wash = true, mask = true, cream = true }
@@ -151,6 +153,8 @@ function State.new(head, order, seed: number)
 
 	state.makeup = { lips = {}, blush = {}, shadow = {} }
 	state.massage = 0
+	state.steamed = false -- hot towel pressed on
+	state.gems = {} -- [tooth] = true
 	state.watered = false
 	state.slaps = 0
 	state.redness = 0
@@ -202,7 +206,24 @@ function State.apply(state, op): boolean
 		if next(state.mask) == nil or state.peeled then
 			return false
 		end
-		state.peeled = true
+		state.peeled = math.clamp(tonumber(op.q) or 1, 0, 1) -- peel quality: 1 = set and in one piece
+		return true
+	elseif t == "towel" then
+		if state.steamed then
+			return false
+		end
+		state.steamed = true
+		return true
+	elseif t == "gem" then
+		local s = state.teeth[op.tooth]
+		local n = 0
+		for _ in state.gems do
+			n += 1
+		end
+		if not s or s > 0.05 or state.gems[op.tooth] or n >= State.MAX_GEMS then
+			return false
+		end
+		state.gems[op.tooth] = true
 		return true
 	elseif t == "suck" then
 		local b = state.blackheads[op.i]
@@ -316,6 +337,8 @@ function State.snapshot(state)
 		blush = mapToPairs(state.makeup.blush),
 		shadow = mapToPairs(state.makeup.shadow),
 		massage = state.massage,
+		steamed = state.steamed,
+		gems = setToList(state.gems),
 		watered = state.watered,
 		slaps = state.slaps,
 		redness = state.redness,
@@ -356,6 +379,11 @@ function State.restore(head, snap)
 	end
 	for _, k in { "massage", "watered", "slaps", "redness", "mistakes", "penalty", "spin" } do
 		state[k] = snap[k]
+	end
+	state.steamed = snap.steamed == true
+	state.gems = {}
+	for _, n in snap.gems or {} do
+		state.gems[n] = true
 	end
 	return state
 end

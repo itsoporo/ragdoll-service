@@ -1,0 +1,805 @@
+-- Long-term depth: regulars who remember you, collection book, daily/weekly goals + streak, hand/tool cosmetics.
+-- Pure data and logic (no services, no instances); the server (Meta.luau) is the authority, MetaUI only displays.
+-- Saved under profile.meta; every load goes through MetaConfig.sanitize.
+local Config = require(script.Parent.Config)
+local Orders = require(script.Parent.Orders)
+
+local M = {}
+
+M.REGULAR_CHANCE = 0.35 -- share of customers that are regulars (once any are eligible)
+M.GROWTH = 0.3 -- hair grows back this much between visits
+M.HEARTS_MAX = 10
+M.HEARTS_START = 3
+M.BEST_FRIEND = 8
+
+local function pick(rng, list)
+	return list[rng:NextInteger(1, #list)]
+end
+
+----------------------------------------------------------------------------------------------------
+-- Regulars. {style} = their last haircut, {other} = another regular you have met.
+-- look colours are RGB triples (converted in M.look); scale stays inside Orders.generate's range.
+M.REGULARS = {
+	{
+		id = "gertrude", name = "Granny Gertrude", personality = "chill", minServed = 2, style = "buzz",
+		look = { skin = { 240, 195, 150 }, hair = { 150, 150, 155 }, eyes = { 60, 120, 200 }, shirt = { 255, 90, 90 }, scale = { 1.0, 0.95, 1.0 } },
+		intro = "Name's Gertrude. Ninety-one, retired stuntwoman. Don't fuss, I've been fired out of a cannon.",
+		beats = {
+			"Took up skydiving. The parachute was optional, apparently.",
+			"Wrestled a goose at the park. The goose wants a rematch.",
+			"Learned to skateboard. The ramp learned some things too.",
+			"My grandson says I'm too old for monster trucks. I won the race, so.",
+			"I'm entering the Iron Granny triathlon. You're my official stylist now.",
+		},
+		back = { "Back again, sweetie. My hair grows faster than my patience.", "Make it quick, I've got a bungee jump at four." },
+		fond = "My favourite barber! I told the whole bingo hall about you.",
+		slapped = "You slapped me last time. I've been slapped by a bear, dear. You're second worst.",
+		botched = "My last {style} looked like a lawnmower accident. I'd know. Fix it.",
+		good = { "Ooh, I look dangerous.", "Fresh enough for the cannon!" },
+		bad = { "I've had better cuts from a propeller.", "Hmph. Good thing I wear a helmet." },
+	},
+	{
+		id = "dolores", name = "Dolores the Gossip", personality = "chatty", minServed = 5, style = "curtains",
+		look = { skin = { 255, 220, 185 }, hair = { 180, 60, 30 }, eyes = { 60, 150, 80 }, shirt = { 150, 110, 255 }, scale = { 1.05, 1.0, 1.02 } },
+		intro = "Oh, a new barber! I'm Dolores. I know everything about everyone. Now I'll know you.",
+		beats = {
+			"Did you hear about {other}? No? Well. I can't say. But I will. Next time.",
+			"Okay. {other} told me a secret, and the secret is about YOU.",
+			"Rumour is you slapped a duke. I defended you. I said it was a high five.",
+			"{other} says your hands are 'suspiciously floppy'. I said they're artistic.",
+			"I've decided you're my best friend. Don't tell {other}, they think THEY are.",
+		},
+		back = { "Spill the tea, I'll spill mine.", "You won't BELIEVE what {other} did. Anyway!" },
+		fond = "My favourite person in the whole salon industry. I tell everyone. Literally everyone.",
+		slapped = "Everyone knows you slapped me. Because I told them. Twice.",
+		botched = "My {style} was the talk of the town. Not in a good way. Fix it before {other} sees.",
+		good = { "Gorgeous! I'm calling everyone I know.", "Oh, {other} is going to be SO jealous." },
+		bad = { "I'll be telling people about this.", "Hmm. I'll say it's a bold new trend." },
+	},
+	{
+		id = "kevin", name = "Sleepy Kevin", personality = "sleepy", minServed = 8, style = "lowfade",
+		look = { skin = { 210, 160, 115 }, hair = { 35, 25, 20 }, eyes = { 70, 45, 25 }, shirt = { 90, 200, 255 }, scale = { 0.95, 1.02, 0.95 } },
+		intro = "*yawn* Kevin. I'm writing a novel. It's about... a barber. Mind if I take notes? Zzz.",
+		beats = {
+			"Chapter one: a barber with very floppy hands... *snore*",
+			"My editor says the barber needs a villain. I suggested the clippers.",
+			"Chapter nine: the barber slaps a customer. Purely fictional. Right?",
+			"The book is done! It's called 'Fade Into You'. You're on the cover. In silhouette.",
+			"It's a bestseller in my mum's book club. Both members loved it.",
+		},
+		back = { "Mmm... the usual. Wake me at the end.", "*yawn* I dreamt about this haircut." },
+		fond = "You're the hero of my sequel. Don't worry, you survive. Probably.",
+		slapped = "You slapped me awake last time. I lost a whole chapter. Gentle, please.",
+		botched = "My {style} made my mum gasp in her sleep. Can you fix it?",
+		good = { "Wow... I look like a main character.", "Perfect. I'm putting this in the book." },
+		bad = { "Hmm. My character would cry here.", "*sigh* Back to the drafts." },
+	},
+	{
+		id = "reginald", name = "Sir Reginald Fluffington III", personality = "vip", minServed = 12, style = "taper", tipMult = 2,
+		look = { skin = { 255, 220, 185 }, hair = { 240, 220, 150 }, eyes = { 60, 120, 200 }, shirt = { 245, 245, 245 }, scale = { 1.0, 1.08, 1.0 } },
+		intro = "Sir Reginald Fluffington the Third. I once tipped a barber with a pony. Impress me.",
+		beats = {
+			"I've a gala tonight. The Queen of Somewhere will be there. Or her cousin.",
+			"I bought a yacht. Then another yacht to carry the first yacht.",
+			"My butler says you're 'rather good'. He has never said that about anything.",
+			"I've had my portrait painted. The artist painted you in the background.",
+			"I'm naming my new racehorse after you. It's very fast and slightly floppy.",
+		},
+		back = { "Darling, the usual. Perfection, please.", "I have forty minutes and infinite standards." },
+		fond = "My personal barber. I've told the Duke he can't have you.",
+		slapped = "You struck a Fluffington. My lawyers are... deliberating. Tread carefully.",
+		botched = "My last {style} was an outrage. The gala photographers wept. Correct it.",
+		good = { "Magnificent! Have a pony. Figuratively.", "Splendid. You may bask in my approval." },
+		bad = { "I shall wear a top hat. Indoors. Forever.", "Hmph. The pony stays with me." },
+	},
+	{
+		id = "zoltara", name = "Madame Zoltara", personality = "chatty", minServed = 16, style = "curtains",
+		look = { skin = { 170, 115, 75 }, hair = { 150, 60, 200 }, eyes = { 40, 40, 40 }, shirt = { 255, 210, 60 }, scale = { 1.02, 1.0, 1.05 } },
+		intro = "Madame Zoltara sees all. I saw this haircut in a dream. You did it. Slightly better.",
+		beats = {
+			"I foresee... a customer with a moustache. Or a very fuzzy upper lip.",
+			"The cards say you will find a lost sock. Check the towel bin.",
+			"The crystal ball shows you... slapping someone. Don't. Prove it wrong.",
+			"I see great fortune in your future. Mostly tips. Some coins under the chair.",
+			"The spirits say we are friends now. The spirits are rarely wrong. Mostly about lottery numbers.",
+		},
+		back = { "I knew you'd be free. I always know.", "The stars sent me. Also the bus." },
+		fond = "The spirits and I agree: you're the best barber in this dimension.",
+		slapped = "I did not foresee the slap last time. That is extremely rare. And rude.",
+		botched = "The spirits laughed at my {style}. Spirits should not laugh. Fix it.",
+		good = { "The spirits approve!", "Just as I foresaw. Mostly." },
+		bad = { "The spirits are... giggling.", "I foresee a hat in my near future." },
+	},
+	{
+		id = "brick", name = "Brick McFlex", personality = "ticklish", minServed = 20, style = "mohawk",
+		look = { skin = { 120, 80, 50 }, hair = { 35, 25, 20 }, eyes = { 70, 45, 25 }, shirt = { 255, 150, 60 }, scale = { 1.12, 1.0, 1.08 } },
+		intro = "BRICK McFLEX. I bench press sofas. Also I'm extremely ticklish. Hee. Don't.",
+		beats = {
+			"I benched a sofa today. My aunt was still on it. She's fine. She loved it.",
+			"My hair is a muscle too. Train it. Hee hee, not the ears!",
+			"I'm in a flexing contest. Judges score the hair. And the ears. Hee!",
+			"I WON THE FLEX-OFF. I thanked you in my speech. And my protein shake.",
+			"I'm opening a gym called Brick House. Free membership for you. Lifetime.",
+		},
+		back = { "BRICK IS BACK. Gently, please. Hee.", "Make me look strong. And not tickle me." },
+		fond = "My spotter! My barber! My bro! Hee hee, careful with the ears!",
+		slapped = "You slapped Brick. Brick felt it. Brick is sensitive inside.",
+		botched = "My {style} lost me a flexing contest. Brick needs a fix.",
+		good = { "BEAST MODE HAIR!", "I look like a protein shake commercial!" },
+		bad = { "Brick is... sad. Hee... no, just sad.", "My muscles are embarrassed." },
+	},
+	{
+		id = "noodleman", name = "Professor Noodleman", personality = "chatty", minServed = 26, style = "highfade",
+		look = { skin = { 180, 230, 140 }, hair = { 240, 240, 240 }, eyes = { 60, 150, 80 }, shirt = { 90, 220, 140 }, scale = { 0.92, 1.06, 0.95 } },
+		intro = "Professor Noodleman, hair science. I drink my own growth tonic. Mostly safe.",
+		beats = {
+			"My tonic worked! Mostly on my eyebrows. They're very long now.",
+			"New formula! It smells like soup. That's how you know it's science.",
+			"I tested the tonic on my cat. Now he's a very fluffy cloud.",
+			"My research says your haircuts cause 40% more smiling. I made a graph.",
+			"I won the Golden Comb Prize! I cited you in my paper. Footnote seven.",
+		},
+		back = { "For science! Cut it all, it'll grow back by Tuesday.", "Experiment forty-two: another haircut." },
+		fond = "My favourite lab partner. You may call me Noodle. Only you.",
+		slapped = "Your slap last time registered 4.2 on my slap-o-meter. Data noted.",
+		botched = "My tonic regrew your {style}. All of it. The bad parts too. Please fix.",
+		good = { "Fascinating! Peer-reviewed perfection.", "This haircut is statistically excellent." },
+		bad = { "Hmm. Back to the lab.", "The data is... disappointing." },
+	},
+	{
+		id = "stranger", name = "The Tall Stranger", personality = "vip", minServed = 34, style = "burstfade", tipMult = 1.5,
+		look = { skin = { 240, 195, 150 }, hair = { 90, 55, 30 }, eyes = { 40, 40, 40 }, shirt = { 70, 70, 80 }, scale = { 0.95, 1.08, 0.95 } },
+		intro = "Greetings. I am one regular-sized adult man. Please do not look below my coat.",
+		beats = {
+			"I am doing adult things today. Taxes. Coffee. Taxes again.",
+			"My coat is wobbling because I am cold. Not because of reasons.",
+			"Hey! Stop wiggling! ...I said that to my knees. Normal adult knees.",
+			"*whisper* He's onto us. *whisper* No he's not, act natural!",
+			"Fine. We're three kids in a coat. We saved our allowance for this. Worth it.",
+		},
+		back = { "One haircut for this single tall gentleman.", "We... I would like the usual." },
+		fond = "We voted. You're our favourite grown-up. It was unanimous. Three to nothing.",
+		slapped = "You slapped us. Me. You slapped me. Singular. Ow, times three.",
+		botched = "Our mum saw my {style}. We were grounded. Please fix it.",
+		good = { "Whoa! We look so cool! I mean... I do.", "Excellent. Very adult. High five! ...Three high fives." },
+		bad = { "Our mum is going to ask questions.", "We are... disappointed. I am. Singular." },
+	},
+}
+M.REG_BY_ID = {}
+for i, r in M.REGULARS do
+	r.index = i
+	M.REG_BY_ID[r.id] = r
+end
+
+function M.look(reg)
+	local l = reg.look
+	local function c(t)
+		return Color3.fromRGB(t[1], t[2], t[3])
+	end
+	return { skin = c(l.skin), hair = c(l.hair), eyes = c(l.eyes), shirt = c(l.shirt), scale = Vector3.new(l.scale[1], l.scale[2], l.scale[3]) }
+end
+
+-- What the regular remembers: "intro" | "slapped" | "botched" | "beat" | "fond" | "back".
+function M.visitKind(reg, rec)
+	if not rec or rec.visits == 0 then
+		return "intro"
+	elseif rec.slaps > 0 then
+		return "slapped"
+	elseif rec.stars > 0 and rec.stars <= 2 then
+		return "botched"
+	elseif reg.beats[rec.beat + 1] then
+		return "beat"
+	elseif rec.hearts >= M.BEST_FRIEND - 1 then
+		return "fond"
+	end
+	return "back"
+end
+
+local function fill(text: string, rec, other: string?): string
+	local style = rec and rec.style and Orders.STYLES[rec.style]
+	text = string.gsub(text, "{style}", style or "haircut")
+	text = string.gsub(text, "{other}", other or "the mailman")
+	return text
+end
+
+function M.arrivalLine(reg, rec, kind, rng, other)
+	local text
+	if kind == "intro" then
+		text = reg.intro
+	elseif kind == "beat" then
+		text = reg.beats[rec.beat + 1]
+	elseif kind == "back" then
+		text = pick(rng, reg.back)
+	else
+		text = reg[kind]
+	end
+	return fill(text, rec, other)
+end
+
+function M.reactionLine(reg, stars: number, slaps: number, rng, other)
+	local text = if stars >= 4 then pick(rng, reg.good) elseif stars <= 2 then pick(rng, reg.bad) else pick(rng, reg.back)
+	if slaps > 0 and stars >= 3 then
+		text ..= " But the slap? I'll remember that."
+	end
+	return fill(text, nil, other)
+end
+
+-- The spoken request: "Today: a proper Mohawk and Face Wash."
+function M.requestText(order, fix: boolean?): string
+	local bits = {}
+	for _, s in order.services do
+		table.insert(bits, if s.kind == "haircut" and fix then "a proper " .. s.label else s.label)
+	end
+	if #bits == 0 then
+		return ""
+	end
+	local list = bits[1]
+	if #bits > 1 then
+		list = table.concat(bits, ", ", 1, #bits - 1) .. " and " .. bits[#bits]
+	end
+	return "Today: " .. list .. "."
+end
+
+-- Picks an eligible regular (served enough customers, not already in a chair). Grudges come back first.
+function M.pickRegular(rng, meta, served: number, busy)
+	local pool, total = {}, 0
+	for _, r in M.REGULARS do
+		if served >= r.minServed and not busy[r.id] and (r.id ~= meta.lastReg or #M.REGULARS == 1) then
+			local rec = meta.regs[r.id]
+			local w = 1
+			if rec and rec.visits > 0 then
+				w = if rec.slaps > 0 or (rec.stars > 0 and rec.stars <= 2) then 3 else 2
+			end
+			total += w
+			table.insert(pool, { r, w })
+		end
+	end
+	if total == 0 then
+		return nil
+	end
+	local x = rng:NextNumber() * total
+	for _, e in pool do
+		x -= e[2]
+		if x <= 0 then
+			return e[1]
+		end
+	end
+	return pool[#pool][1]
+end
+
+-- Updates the regular's record after a visit; returns the heart change.
+-- info = {stars, slaps, style = haircut style or nil, hair = encoded hair or nil, kind = visitKind}
+function M.recordVisit(meta, reg, info)
+	local rec = meta.regs[reg.id]
+	local first = not rec
+	if first then
+		rec = { hearts = M.HEARTS_START, visits = 0, beat = 0, slaps = 0, stars = 0, best = 0 }
+		meta.regs[reg.id] = rec
+	end
+	local delta = ({ -2, -1, 0, 1, 2 })[math.clamp(info.stars, 1, 5)] - math.min(info.slaps, 3)
+	if (info.kind == "slapped" or info.kind == "botched") and info.stars >= 4 and info.slaps == 0 then
+		delta += 1 -- forgiven
+	end
+	if info.kind == "beat" then
+		rec.beat += 1
+	end
+	local before = rec.hearts
+	rec.hearts = math.clamp(rec.hearts + delta, 0, M.HEARTS_MAX)
+	rec.visits += 1
+	rec.slaps = math.min(info.slaps, 99)
+	rec.stars = info.stars
+	rec.best = math.max(rec.best, info.stars)
+	rec.style = info.style or rec.style
+	rec.hair = info.hair -- nil = no cut this time, so it has all grown back
+	meta.lastReg = reg.id
+	return rec.hearts - before, first
+end
+
+function M.friendBonus(price: number, hearts: number, reg): number
+	return math.floor(price * 0.04 * math.max(hearts, 0) * (reg.tipMult or 1))
+end
+
+-- Hair lengths <-> digit string (one char per scalp cell, 0..9).
+function M.encodeHair(hair): string
+	local t = table.create(#hair)
+	for i, h in hair do
+		t[i] = string.char(48 + math.clamp(math.floor(h * 9 + 0.5), 0, 9))
+	end
+	return table.concat(t)
+end
+
+function M.decodeHair(s, n: number)
+	if type(s) ~= "string" or #s ~= n or n == 0 or string.find(s, "%D") then
+		return nil
+	end
+	local t = table.create(n)
+	for i = 1, n do
+		t[i] = (string.byte(s, i) - 48) / 9
+	end
+	return t
+end
+
+-- Last cut grown back, but never shorter than today's target (so the order stays doable).
+function M.regrow(old, targets, growth: number)
+	local out = table.create(#old)
+	for i, h in old do
+		out[i] = math.min(1, math.max(h + growth, targets[i] or 1))
+	end
+	return out
+end
+
+----------------------------------------------------------------------------------------------------
+-- Collection book. Entry level: 1 = collected, 2 = gold.
+M.PERSONALITY_LABEL = { chill = "Chill", ticklish = "Ticklish", sleepy = "Sleepy", chatty = "Chatty", vip = "VIP" }
+M.BOOK = {}
+do
+	local regs, styles, kinds, moods = {}, {}, {}, {}
+	for _, r in M.REGULARS do
+		table.insert(regs, { id = "reg_" .. r.id, name = r.name })
+	end
+	for _, u in Config.UNLOCKS do
+		for _, s in u.services do
+			if Orders.STYLES[s] then
+				table.insert(styles, { id = "style_" .. s, name = Orders.STYLES[s] })
+			end
+		end
+	end
+	for _, k in Orders.KINDS do
+		if k ~= "haircut" then
+			table.insert(kinds, { id = "kind_" .. k, name = Orders.KIND_LABEL[k] or "Makeup" })
+		end
+	end
+	for _, p in { "chill", "ticklish", "sleepy", "chatty", "vip" } do
+		table.insert(moods, { id = "mood_" .. p, name = M.PERSONALITY_LABEL[p] .. " customer" })
+	end
+	M.BOOK = {
+		{ id = "regulars", name = "Regulars", gold = "Best friends with", entries = regs, reward = { cash = 400, item = "glove_gold" }, goldReward = { cash = 1500, item = "ring_crown" } },
+		{ id = "styles", name = "Haircuts", gold = "90+ score", entries = styles, reward = { cash = 250, item = "pattern_rainbow" }, goldReward = { cash = 1000, item = "tool_golden" } },
+		{ id = "treatments", name = "Treatments", gold = "90+ score", entries = kinds, reward = { cash = 300, item = "nails_galaxy" }, goldReward = { cash = 1200, item = "tool_galaxy" } },
+		{ id = "customers", name = "Customer Types", gold = "5 stars", entries = moods, reward = { cash = 150, item = "glove_holo" }, goldReward = { cash = 600, item = "pattern_hearts" } },
+	}
+end
+M.ENTRY = {}
+for _, page in M.BOOK do
+	for _, e in page.entries do
+		M.ENTRY[e.id] = e
+	end
+end
+
+function M.bookMark(meta, id: string, level: number): boolean
+	if not M.ENTRY[id] or level < 1 then
+		return false
+	end
+	local have = meta.book[id] or 0
+	if level > have then
+		meta.book[id] = math.min(level, 2)
+		return true
+	end
+	return false
+end
+
+function M.bookCount(meta, page, level: number): number
+	local n = 0
+	for _, e in page.entries do
+		if (meta.book[e.id] or 0) >= level then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Newly finished pages: marks them paid and returns {{page, gold, cash, item}}. Caller pays out.
+function M.bookRewards(meta)
+	local out = {}
+	for _, page in M.BOOK do
+		for level = 1, 2 do
+			local key = page.id .. level
+			if not meta.paid[key] and M.bookCount(meta, page, level) == #page.entries then
+				meta.paid[key] = true
+				local r = if level == 2 then page.goldReward else page.reward
+				table.insert(out, { page = page, gold = level == 2, cash = r.cash, item = r.item })
+			end
+		end
+	end
+	return out
+end
+
+----------------------------------------------------------------------------------------------------
+-- Goals. stat = key in the visit stats table; style/kind goals add ":param".
+M.GOAL_TEXT = {
+	serve = "Serve %d customers", stars = "Earn %d stars", five = "Get %d five-star reviews", regular = "Serve %d regulars",
+	gentle = "Finish %d customers without a slap", cash = "Earn $%d", style = "Nail %d %s cuts", kind = "Do %d great %s",
+	water = "Hydrate %d thirsty customers", hearts = "Win %d hearts from regulars", book = "Add %d book stamps",
+}
+-- {kind, target, reward, needs = unlock id or nil}
+M.DAILY = {
+	{ "serve", 5, 40 }, { "stars", 15, 50 }, { "five", 2, 60 }, { "regular", 2, 50 }, { "gentle", 4, 40 },
+	{ "cash", 200, 50 }, { "style", 2, 60 }, { "kind", 3, 60, "wash" }, { "water", 2, 40, "cooler" }, { "hearts", 3, 50 },
+}
+M.WEEKLY = {
+	{ "serve", 40, 300 }, { "stars", 120, 350 }, { "five", 15, 400 }, { "regular", 10, 350 }, { "hearts", 15, 350 },
+	{ "book", 4, 300 }, { "cash", 2000, 400 }, { "gentle", 30, 300 },
+}
+M.DAILY_COUNT, M.WEEKLY_COUNT = 3, 3
+M.STREAK_BONUS = 25 -- per streak day, capped at 7 days
+
+function M.dayOf(t: number): number
+	return t // 86400
+end
+function M.weekOf(day: number): number
+	return (day + 3) // 7 -- weeks start on Monday (day 0 was a Thursday)
+end
+
+local function goalStat(g): string
+	return if g.k == "style" or g.k == "kind" then g.k .. ":" .. g.p else g.k
+end
+
+function M.goalText(g): string
+	if g.k == "style" then
+		return string.format(M.GOAL_TEXT.style, g.n, Orders.STYLES[g.p] or g.p)
+	elseif g.k == "kind" then
+		return string.format(M.GOAL_TEXT.kind, g.n, Orders.KIND_LABEL[g.p] or g.p)
+	end
+	return string.format(M.GOAL_TEXT[g.k] or "%d", g.n)
+end
+
+-- Deterministic per period (same goals for everyone with the same unlocks).
+function M.makeGoals(pool, count: number, seed: number, unlocked)
+	local rng = Random.new(seed)
+	local styles, kinds = {}, {}
+	for _, u in Config.UNLOCKS do
+		if unlocked[u.id] or u.price == 0 then
+			for _, s in u.services do
+				if Orders.STYLES[s] then
+					table.insert(styles, s)
+				elseif Orders.KIND_LABEL[s] then
+					table.insert(kinds, s)
+				end
+			end
+		end
+	end
+	local options = {}
+	for _, d in pool do
+		if (not d[4] or unlocked[d[4]]) and (d[1] ~= "kind" or #kinds > 0) and (d[1] ~= "style" or #styles > 0) then
+			table.insert(options, d)
+		end
+	end
+	local out = {}
+	for _ = 1, math.min(count, #options) do
+		local d = table.remove(options, rng:NextInteger(1, #options))
+		local p = if d[1] == "style" then pick(rng, styles) elseif d[1] == "kind" then pick(rng, kinds) else ""
+		table.insert(out, { k = d[1], p = p, n = d[2], c = 0, r = d[3], done = false })
+	end
+	return out
+end
+
+-- New goals when the day/week changed.
+function M.refresh(meta, day: number, unlocked)
+	if meta.daily.day ~= day then
+		meta.daily = { day = day, goals = M.makeGoals(M.DAILY, M.DAILY_COUNT, day, unlocked) }
+	end
+	local week = M.weekOf(day)
+	if meta.weekly.week ~= week then
+		meta.weekly = { week = week, goals = M.makeGoals(M.WEEKLY, M.WEEKLY_COUNT, week * 7919, unlocked) }
+	end
+end
+
+-- Adds visit stats to goals; returns newly completed goals {{goal, weekly}}. Caller pays g.r.
+function M.progress(meta, stats)
+	local done = {}
+	for _, set in { { meta.daily.goals, false }, { meta.weekly.goals, true } } do
+		for _, g in set[1] do
+			if not g.done then
+				local add = stats[goalStat(g)]
+				if type(add) == "number" and add > 0 then
+					g.c = math.min(g.n, g.c + math.floor(add))
+					if g.c >= g.n then
+						g.done = true
+						table.insert(done, { goal = g, weekly = set[2] })
+					end
+				end
+			end
+		end
+	end
+	return done
+end
+
+-- Streak = consecutive days with every daily goal done. Returns the bonus cash when today completes it, else 0.
+function M.updateStreak(meta, day: number): number
+	local s = meta.streak
+	if s.last == day or #meta.daily.goals == 0 then
+		return 0
+	end
+	for _, g in meta.daily.goals do
+		if not g.done then
+			return 0
+		end
+	end
+	s.n = if s.last == day - 1 then s.n + 1 else 1
+	s.last = day
+	s.best = math.max(s.best, s.n)
+	return M.STREAK_BONUS * math.min(s.n, 7)
+end
+
+function M.streakNow(meta, day: number): number
+	return if meta.streak.last >= day - 1 then meta.streak.n else 0
+end
+
+----------------------------------------------------------------------------------------------------
+-- Cosmetics, bought with earned cash only. price 0 = owned by default; book = only from that book page.
+-- glove: base colour. pattern: accent drawn over the glove (base overrides the glove colour).
+-- ring: band + gem on the ring finger. nails: fingertip colour. tool: tool skin (a, b = dark/light ramp).
+M.SLOTS = { "glove", "pattern", "ring", "nails", "tool" }
+M.SLOT_LABEL = { glove = "Glove", pattern = "Pattern", ring = "Ring", nails = "Nail Art", tool = "Tool Skin" }
+M.ITEMS = {
+	{ id = "glove_lilac", slot = "glove", name = "Classic Lilac", price = 0, rgb = { 154, 123, 255 } },
+	{ id = "glove_bubblegum", slot = "glove", name = "Bubblegum", price = 80, rgb = { 255, 130, 190 } },
+	{ id = "glove_mint", slot = "glove", name = "Mint", price = 80, rgb = { 120, 230, 180 } },
+	{ id = "glove_sunny", slot = "glove", name = "Sunny", price = 120, rgb = { 255, 215, 70 } },
+	{ id = "glove_tomato", slot = "glove", name = "Tomato", price = 120, rgb = { 240, 80, 60 } },
+	{ id = "glove_snow", slot = "glove", name = "Snow", price = 180, rgb = { 245, 245, 250 } },
+	{ id = "glove_midnight", slot = "glove", name = "Midnight", price = 220, rgb = { 45, 45, 80 } },
+	{ id = "glove_gold", slot = "glove", name = "Regulars' Gold", book = "regulars", rgb = { 235, 185, 45 } },
+	{ id = "glove_holo", slot = "glove", name = "Holo Pearl", book = "customers", rgb = { 210, 235, 255 } },
+
+	{ id = "pattern_none", slot = "pattern", name = "Plain", price = 0 },
+	{ id = "pattern_stripes", slot = "pattern", name = "Candy Stripes", price = 150, kind = "stripes", accent = { 255, 255, 255 } },
+	{ id = "pattern_polka", slot = "pattern", name = "Polka Dots", price = 180, kind = "polka", accent = { 255, 255, 255 } },
+	{ id = "pattern_checker", slot = "pattern", name = "Checkerboard", price = 240, kind = "checker", accent = { 30, 30, 40 } },
+	{ id = "pattern_flames", slot = "pattern", name = "Hot Rod Flames", price = 380, kind = "flames", accent = { 255, 140, 30 } },
+	{ id = "pattern_galaxy", slot = "pattern", name = "Galaxy", price = 520, kind = "sparkle", base = { 40, 25, 90 }, accent = { 255, 255, 255 } },
+	{ id = "pattern_rainbow", slot = "pattern", name = "Rainbow Fingers", book = "styles", kind = "rainbow" },
+	{ id = "pattern_hearts", slot = "pattern", name = "Lovestruck", book = "customers", kind = "polka", base = { 255, 120, 170 }, accent = { 220, 20, 70 } },
+
+	{ id = "ring_none", slot = "ring", name = "No Ring", price = 0 },
+	{ id = "ring_band", slot = "ring", name = "Gold Band", price = 120, band = { 230, 180, 40 } },
+	{ id = "ring_ruby", slot = "ring", name = "Ruby", price = 300, band = { 230, 180, 40 }, gem = { 220, 20, 60 }, gemSize = 0.09 },
+	{ id = "ring_duck", slot = "ring", name = "Rubber Duck", price = 260, band = { 255, 200, 40 }, gem = { 255, 220, 50 }, gemSize = 0.12 },
+	{ id = "ring_mood", slot = "ring", name = "Mood Ring", price = 450, band = { 200, 200, 210 }, gem = { 255, 255, 255 }, gemSize = 0.1, mood = true },
+	{ id = "ring_diamond", slot = "ring", name = "Absurd Diamond", price = 800, band = { 235, 235, 245 }, gem = { 200, 240, 255 }, gemSize = 0.17, glass = true },
+	{ id = "ring_crown", slot = "ring", name = "Crown Jewel", book = "regulars", band = { 235, 185, 45 }, gem = { 120, 40, 220 }, gemSize = 0.14 },
+
+	{ id = "nails_none", slot = "nails", name = "Bare", price = 0 },
+	{ id = "nails_cherry", slot = "nails", name = "Cherry Polish", price = 80, rgb = { 205, 30, 60 } },
+	{ id = "nails_french", slot = "nails", name = "French Tips", price = 150, rgb = { 250, 250, 250 } },
+	{ id = "nails_neon", slot = "nails", name = "Neon Lime", price = 200, rgb = { 170, 255, 60 } },
+	{ id = "nails_rainbow", slot = "nails", name = "Rainbow Tips", price = 300, rainbow = true },
+	{ id = "nails_galaxy", slot = "nails", name = "Galaxy Tips", book = "treatments", rgb = { 60, 30, 130 }, sparkle = true },
+
+	{ id = "tool_classic", slot = "tool", name = "Classic", price = 0 },
+	{ id = "tool_chrome", slot = "tool", name = "Chrome", price = 250, a = { 90, 95, 110 }, b = { 235, 240, 250 }, material = "Metal" },
+	{ id = "tool_bubblegum", slot = "tool", name = "Bubblegum", price = 300, a = { 200, 60, 140 }, b = { 255, 190, 225 } },
+	{ id = "tool_wood", slot = "tool", name = "Hand-Carved Wood", price = 450, a = { 95, 55, 30 }, b = { 210, 160, 105 }, material = "Wood" },
+	{ id = "tool_golden", slot = "tool", name = "Solid Gold", book = "styles", a = { 150, 100, 20 }, b = { 255, 225, 110 }, material = "Foil" },
+	{ id = "tool_galaxy", slot = "tool", name = "Galaxy", book = "treatments", a = { 25, 15, 70 }, b = { 150, 110, 255 }, material = "Glass" },
+}
+M.ITEM_BY_ID = {}
+M.DEFAULT_EQUIP = {}
+for _, it in M.ITEMS do
+	M.ITEM_BY_ID[it.id] = it
+	if it.price == 0 then
+		M.DEFAULT_EQUIP[it.slot] = it.id
+	end
+end
+
+function M.owns(meta, id: string): boolean
+	local it = M.ITEM_BY_ID[id]
+	return it ~= nil and (it.price == 0 or meta.owned[id] == true)
+end
+
+-- -> ok, message, price
+function M.canBuy(meta, cash: number, id): (boolean, string, number)
+	local it = type(id) == "string" and M.ITEM_BY_ID[id]
+	if not it then
+		return false, "Unknown item", 0
+	end
+	if M.owns(meta, id) then
+		return false, "Already yours", 0
+	end
+	if it.book then
+		return false, "Finish the book page to earn this", 0
+	end
+	if cash < it.price then
+		return false, "Need $" .. (it.price - cash) .. " more", 0
+	end
+	return true, "Bought " .. it.name .. "!", it.price
+end
+
+function M.equipString(meta): string
+	local t = {}
+	for i, s in M.SLOTS do
+		t[i] = meta.equip[s] or M.DEFAULT_EQUIP[s]
+	end
+	return table.concat(t, ",")
+end
+
+----------------------------------------------------------------------------------------------------
+-- Persistence: build a clean meta from anything (old saves, garbage, nil).
+function M.new()
+	return {
+		regs = {}, book = {}, paid = {}, owned = {}, equip = table.clone(M.DEFAULT_EQUIP),
+		daily = { day = -1, goals = {} }, weekly = { week = -1, goals = {} },
+		streak = { n = 0, last = -10, best = 0 }, lastReg = nil,
+	}
+end
+
+local function int(x, lo: number, hi: number, default: number): number
+	if type(x) ~= "number" or x ~= x then
+		return default
+	end
+	return math.clamp(math.floor(x), lo, hi)
+end
+
+local GOAL_KINDS = M.GOAL_TEXT
+local function cleanGoals(list)
+	local out = {}
+	if type(list) ~= "table" then
+		return out
+	end
+	for i = 1, math.min(#list, 6) do
+		local g = list[i]
+		if type(g) == "table" and type(g.k) == "string" and GOAL_KINDS[g.k] then
+			local p = if type(g.p) == "string" and #g.p <= 24 then g.p else ""
+			local n = int(g.n, 1, 100000, 1)
+			table.insert(out, { k = g.k, p = p, n = n, c = int(g.c, 0, n, 0), r = int(g.r, 0, 10000, 0), done = g.done == true })
+		end
+	end
+	return out
+end
+
+function M.sanitize(m)
+	local out = M.new()
+	if type(m) ~= "table" then
+		return out
+	end
+	if type(m.regs) == "table" then
+		for id, r in m.regs do
+			if type(id) == "string" and M.REG_BY_ID[id] and type(r) == "table" then
+				local reg = M.REG_BY_ID[id]
+				out.regs[id] = {
+					hearts = int(r.hearts, 0, M.HEARTS_MAX, M.HEARTS_START),
+					visits = int(r.visits, 0, 1e7, 0),
+					beat = int(r.beat, 0, #reg.beats, 0),
+					slaps = int(r.slaps, 0, 99, 0),
+					stars = int(r.stars, 0, 5, 0),
+					best = int(r.best, 0, 5, 0),
+					style = if type(r.style) == "string" and Orders.STYLES[r.style] then r.style else nil,
+					hair = if type(r.hair) == "string" and #r.hair <= 8000 and not string.find(r.hair, "%D") then r.hair else nil,
+				}
+			end
+		end
+	end
+	for _, key in { "book", "paid", "owned" } do
+		local src = m[key]
+		if type(src) == "table" then
+			for id, v in src do
+				if type(id) == "string" then
+					if key == "book" and M.ENTRY[id] then
+						local lv = int(v, 0, 2, 0)
+						out.book[id] = if lv > 0 then lv else nil
+					elseif key == "owned" and M.ITEM_BY_ID[id] and v == true then
+						out.owned[id] = true
+					elseif key == "paid" and v == true and #id <= 24 then
+						out.paid[id] = true
+					end
+				end
+			end
+		end
+	end
+	if type(m.equip) == "table" then
+		for _, slot in M.SLOTS do
+			local id = m.equip[slot]
+			local it = type(id) == "string" and M.ITEM_BY_ID[id]
+			if it and it.slot == slot and M.owns(out, id) then
+				out.equip[slot] = id
+			end
+		end
+	end
+	if type(m.daily) == "table" then
+		out.daily = { day = int(m.daily.day, -1, 1e7, -1), goals = cleanGoals(m.daily.goals) }
+	end
+	if type(m.weekly) == "table" then
+		out.weekly = { week = int(m.weekly.week, -1, 1e7, -1), goals = cleanGoals(m.weekly.goals) }
+	end
+	if type(m.streak) == "table" then
+		out.streak = { n = int(m.streak.n, 0, 1e6, 0), last = int(m.streak.last, -10, 1e7, -10), best = int(m.streak.best, 0, 1e6, 0) }
+	end
+	out.lastReg = if type(m.lastReg) == "string" and M.REG_BY_ID[m.lastReg] then m.lastReg else nil
+	return out
+end
+
+----------------------------------------------------------------------------------------------------
+function M.selfTest()
+	-- sanitize survives garbage and keeps good data
+	local m = M.sanitize({ regs = { gertrude = { hearts = 99, visits = 2, hair = "123x" }, nobody = {} }, book = { style_buzz = 2, junk = 1 },
+		owned = { ring_ruby = true, fake = true }, equip = { ring = "ring_ruby", glove = "glove_gold", tool = 5 }, streak = "x" })
+	assert(m.regs.gertrude.hearts == M.HEARTS_MAX and m.regs.gertrude.hair == nil and not m.regs.nobody, "sanitize regs")
+	assert(m.book.style_buzz == 2 and not m.book.junk and m.owned.ring_ruby and not m.owned.fake, "sanitize sets")
+	assert(m.equip.ring == "ring_ruby" and m.equip.glove == "glove_lilac" and m.equip.tool == "tool_classic", "equip needs ownership")
+	assert(M.sanitize(nil).streak.n == 0 and M.sanitize(42).equip.glove == "glove_lilac", "sanitize nil")
+
+	-- regulars: intro, grudge, forgiveness, beats, never repeat back to back, busy ones skipped
+	local meta = M.new()
+	local rng = Random.new(3)
+	local gert = M.REG_BY_ID.gertrude
+	assert(M.visitKind(gert, meta.regs.gertrude) == "intro", "first visit is intro")
+	local d, first = M.recordVisit(meta, gert, { stars = 4, slaps = 2, kind = "intro", style = "mohawk", hair = "5555" })
+	assert(first and d == -1 and meta.regs.gertrude.hearts == M.HEARTS_START - 1, "slaps cost hearts")
+	assert(M.visitKind(gert, meta.regs.gertrude) == "slapped", "slap grudge remembered")
+	assert(string.find(M.arrivalLine(gert, meta.regs.gertrude, "botched", rng), "Mohawk"), "botched line names the style")
+	d = M.recordVisit(meta, gert, { stars = 5, slaps = 0, kind = "slapped" })
+	assert(d == 3 and meta.regs.gertrude.hair == nil, "forgiveness bonus, hair regrown")
+	assert(M.visitKind(gert, meta.regs.gertrude) == "beat", "story beat next")
+	M.recordVisit(meta, gert, { stars = 3, slaps = 0, kind = "beat" })
+	assert(meta.regs.gertrude.beat == 1, "beat advances")
+	for _ = 1, 50 do
+		local r = M.pickRegular(rng, meta, 1000, { dolores = true })
+		assert(r and r.id ~= "gertrude" and r.id ~= "dolores", "no repeat, no busy")
+	end
+	assert(M.pickRegular(rng, M.new(), 0, {}) == nil, "nobody eligible before serving")
+	assert(M.friendBonus(100, 10, M.REG_BY_ID.reginald) == 80 and M.friendBonus(100, 0, gert) == 0, "friend bonus")
+
+	-- hair evidence
+	local hair = { 0, 0.5, 1, 0.21 }
+	local back = M.decodeHair(M.encodeHair(hair), 4)
+	assert(back and math.abs(back[2] - 5 / 9) < 1e-6 and M.decodeHair("12", 3) == nil and M.decodeHair("1a", 2) == nil, "hair codec")
+	local grown = M.regrow(back, { 0.6, 0, 0, 0 }, 0.3)
+	assert(grown[1] == 0.6 and math.abs(grown[2] - (5 / 9 + 0.3)) < 1e-6 and grown[3] == 1, "regrow keeps target reachable")
+	local order = { services = { { kind = "haircut", label = "Mohawk" }, { kind = "wash", label = "Face Wash" }, { kind = "teeth", label = "Teeth Clean" } } }
+	assert(M.requestText(order, true) == "Today: a proper Mohawk, Face Wash and Teeth Clean.", M.requestText(order, true))
+
+	-- book
+	local bm = M.new()
+	assert(M.bookMark(bm, "style_buzz", 1) and not M.bookMark(bm, "style_buzz", 1) and M.bookMark(bm, "style_buzz", 2), "book levels")
+	assert(not M.bookMark(bm, "nope", 2), "unknown entry")
+	for _, e in M.BOOK[4].entries do
+		M.bookMark(bm, e.id, 1)
+	end
+	local rw = M.bookRewards(bm)
+	assert(#rw == 1 and rw[1].item == "glove_holo" and #M.bookRewards(bm) == 0, "page reward paid once")
+
+	-- goals and streak
+	local gm = M.new()
+	local all = {}
+	for _, u in Config.UNLOCKS do
+		all[u.id] = true
+	end
+	M.refresh(gm, 100, all)
+	assert(#gm.daily.goals == M.DAILY_COUNT and #gm.weekly.goals == M.WEEKLY_COUNT, "goals made")
+	local again = M.new()
+	M.refresh(again, 100, all)
+	assert(M.goalText(again.daily.goals[1]) == M.goalText(gm.daily.goals[1]), "same day, same goals")
+	local starter = M.makeGoals(M.DAILY, 10, 5, {})
+	for _, g in starter do
+		assert(g.k ~= "water" and g.k ~= "kind", "goals respect unlocks")
+	end
+	gm.daily.goals = { { k = "serve", p = "", n = 2, c = 0, r = 40, done = false }, { k = "style", p = "buzz", n = 1, c = 0, r = 60, done = false } }
+	assert(#M.progress(gm, { serve = 1 }) == 0 and M.updateStreak(gm, 100) == 0, "not done yet")
+	local done = M.progress(gm, { serve = 1, ["style:buzz"] = 1 })
+	assert(#done >= 2 and gm.daily.goals[1].done, "goals complete")
+	assert(M.updateStreak(gm, 100) == M.STREAK_BONUS and M.updateStreak(gm, 100) == 0, "streak once a day")
+	gm.daily.day = 101
+	assert(M.updateStreak(gm, 101) == 2 * M.STREAK_BONUS and gm.streak.n == 2, "streak continues")
+	assert(M.streakNow(gm, 102) == 2 and M.streakNow(gm, 104) == 0, "streak breaks after a missed day")
+	assert(M.weekOf(4) == 1 and M.weekOf(3) == 0, "weeks start Monday")
+
+	-- cosmetics
+	local cm = M.new()
+	assert(not M.canBuy(cm, 1000, "glove_gold"), "book items are not for sale")
+	assert(not M.canBuy(cm, 10, "ring_ruby"), "need the cash")
+	assert(not M.canBuy(cm, 1000, "glove_lilac") and not M.canBuy(cm, 1000, {}), "defaults owned, junk rejected")
+	local ok, _, price = M.canBuy(cm, 1000, "ring_ruby")
+	assert(ok and price == 300, "buy ok")
+	assert(M.equipString(cm) == "glove_lilac,pattern_none,ring_none,nails_none,tool_classic", M.equipString(cm))
+	for _, page in M.BOOK do
+		for _, r in { page.reward, page.goldReward } do
+			assert(M.ITEM_BY_ID[r.item] and M.ITEM_BY_ID[r.item].book == page.id, "book reward item " .. r.item)
+		end
+	end
+	for _, r in M.REGULARS do
+		assert(#r.beats >= 1 and #r.good >= 1 and #r.bad >= 1 and #r.back >= 1 and r.slapped and r.botched and r.fond, "lines for " .. r.id)
+	end
+	return true
+end
+
+return M

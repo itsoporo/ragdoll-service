@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeshData = require(Shared:WaitForChild("MeshData"))
 local State = require(Shared:WaitForChild("CustomerState"))
 local Config = require(Shared:WaitForChild("Config"))
+local Orders = require(Shared:WaitForChild("Orders"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
@@ -65,6 +66,8 @@ local RIG_POSES = {
 	mouth_wide_open = { Head = { r = { 14, 0, 0 } }, Jaw = { r = { -34, 0, 0 } }, LipUpper = { p = { 0, 0.05, 0 } }, Tongue2 = { r = { 8, 0, 0 } }, BrowL = { p = { 0, 0.08, 0 } }, BrowR = { p = { 0, 0.08, 0 } }, MouthCornerL = { p = { -0.02, -0.12, 0 } }, MouthCornerR = { p = { 0.02, -0.12, 0 } }, EyeL = { r = { -10, 0, 0 } }, EyeR = { r = { -10, 0, 0 } } },
 	drinking = { Head = { r = { 16, 0, 0 } }, Jaw = { r = { -6, 0, 0 } }, LipUpper = { p = { 0, 0, -0.07 } }, LipLower = { p = { 0, 0, -0.07 } }, MouthCornerL = { p = { 0.13, 0, -0.03 } }, MouthCornerR = { p = { -0.13, 0, -0.03 } }, EyeL = { r = { -22, 0, 0 } }, EyeR = { r = { -22, 0, 0 } }, LidUpperL = { r = { -26, 0, 0 } }, LidUpperR = { r = { -26, 0, 0 } }, CheekL = { p = { 0.03, 0, -0.04 } }, CheekR = { p = { -0.03, 0, -0.04 } } },
 	pop_wince = { Head = { r = { -6, 12, 5 } }, Jaw = { r = { -5, 0, 0 } }, Nose = { p = { 0, 0.05, 0.02 } }, LipUpper = { p = { 0, 0.06, 0 } }, LidUpperL = { r = { -78, 0, 0 } }, LidUpperR = { r = { -78, 0, 0 } }, LidLowerL = { r = { 26, 0, 0 } }, LidLowerR = { r = { 26, 0, 0 } }, BrowL = { r = { 0, 0, 16 }, p = { 0, -0.04, 0 } }, BrowR = { r = { 0, 0, -16 }, p = { 0, -0.04, 0 } }, CheekL = { p = { 0, 0.07, -0.02 } }, CheekR = { p = { 0, 0.07, -0.02 } }, MouthCornerL = { p = { -0.07, -0.03, 0 } }, MouthCornerR = { p = { 0.07, -0.03, 0 } } },
+	-- massage melt: everything sags, lids heavy, head lolls (blended by view.melt on top of any expression)
+	melted = { Chest = { r = { 8, 0, 0 } }, Neck = { r = { 10, 0, 6 } }, Head = { r = { 14, 0, 16 } }, Jaw = { r = { -10, 0, 0 } }, LipLower = { p = { 0, -0.04, 0 } }, LidUpperL = { r = { -70, 0, 0 } }, LidUpperR = { r = { -70, 0, 0 } }, LidLowerL = { r = { 12, 0, 0 } }, LidLowerR = { r = { 12, 0, 0 } }, CheekL = { p = { 0, -0.05, 0.02 } }, CheekR = { p = { 0, -0.05, 0.02 } }, MouthCornerL = { p = { 0.02, -0.06, 0 } }, MouthCornerR = { p = { -0.02, -0.06, 0 } }, BrowL = { r = { 0, 0, 10 }, p = { 0, 0.04, 0 } }, BrowR = { r = { 0, 0, -10 }, p = { 0, 0.04, 0 } }, EarL = { r = { 0, 0, -12 } }, EarR = { r = { 0, 0, 12 } } },
 	bite = { Jaw = { r = { 2, 0, 0 } }, LipUpper = { p = { 0, 0.06, 0 } }, LipLower = { p = { 0, -0.05, 0 } }, MouthCornerL = { p = { -0.08, 0.02, 0 } }, MouthCornerR = { p = { 0.08, 0.02, 0 } }, CheekL = { p = { 0, 0.04, 0 } }, CheekR = { p = { 0, 0.04, 0 } }, BrowL = { p = { 0, -0.02, 0 } }, BrowR = { p = { 0, -0.02, 0 } } },
 }
 
@@ -72,6 +75,7 @@ local EXPR = {
 	idle = "neutral_idle", happy = "happy_reveal", annoyed = "annoyed", surprised = "surprised",
 	relaxed = "relaxed_massage", openwide = "mouth_wide_open", talk = "ordering_talking", drink = "drinking",
 	wince = "pop_wince", bite = "bite", slapL = "slapped_left", slapR = "slapped_right", knocked = "knocked_back",
+	melt = "melted", chomp = "bite", tongue = "mouth_wide_open",
 }
 
 -- How much the head's angular acceleration throws each face bone around (secondary jiggle).
@@ -84,8 +88,9 @@ local PUSH_GAIN, MAX_SPIN = 0.6, 14 -- rad/s cap on one knock
 local STEADY_K, STEADY_C, STEADY_PUSH = 2.5, 2.2, 0.35
 local LID_CLOSED, LID_LOWER_CLOSED = -78 * RAD, 22 * RAD
 
-local CONTACT = { cut = true, paint = true, brush = true, makeup = true, massage = true, suck = true, pop = true, pick = true, rinse = true, peel = true }
-local SKIN_OPS = { paint = true, rinse = true, peel = true, makeup = true, brush = true, slap = true, pop = true }
+-- massage and towel are not "contact": they must not wake a dozing customer
+local CONTACT = { cut = true, paint = true, brush = true, makeup = true, suck = true, pop = true, pick = true, rinse = true, peel = true }
+local SKIN_OPS = { paint = true, rinse = true, peel = true, makeup = true, brush = true, slap = true, pop = true, gem = true }
 
 local function v3(t)
 	return if t then Vector3.new(t[1], t[2], t[3]) else ZERO
@@ -181,6 +186,7 @@ function CustomerView.new(chairIndex: number, info)
 		saccade = ZERO, nextSaccade = 0, lastHitT = -10, lookT = -10,
 		droop = 0, lastTouch = 0, nextChat = 4 + rng:NextNumber() * 5, nextSnore = 0, tickleCD = 0,
 		squeeze = {}, squeezeT = {}, popAnim = {}, suckAnim = {}, pickAnim = nil,
+		melt = 0, maskT = -100, tongueOff = ZERO, tonguePull = nil, foodTug = nil, suckP = {}, suckPT = {}, gemBits = {},
 		rng = rng, pts = {}, inv = {}, moveParts = {}, moveCFs = {},
 	}, CustomerView)
 	self:_initRig()
@@ -396,7 +402,10 @@ function CustomerView:_targets(dt: number)
 	local base = if p == "chill" then 0.25 elseif p == "sleepy" then 0.2 else 0
 	local ease = math.min(1, dt * 10)
 	for key, cur in w do
-		local target = if key == active or key == "neutral_idle" then 1 elseif key == "relaxed_massage" then base else 0
+		local target = if key == active or key == "neutral_idle" then 1
+			elseif key == "relaxed_massage" then base
+			elseif key == "melted" then self.melt
+			else 0
 		w[key] = cur + (target - cur) * ease
 	end
 
@@ -414,6 +423,7 @@ function CustomerView:_targets(dt: number)
 	local bt = (t - self.blinkT) / 0.14
 	local blink = if bt >= 0 and bt <= 1 then sin(bt * math.pi) else 0
 	local lidRest = if p == "sleepy" then 0.3 + 0.65 * self.droop elseif p == "chill" then 0.12 else 0
+	lidRest = math.max(lidRest, self.melt * 0.6 + self.droop * 0.35)
 	local lid = math.max(blink, lidRest)
 
 	-- look target: explicit lookAt, else the spot being worked on, else the camera; plus saccades
@@ -525,8 +535,8 @@ end
 function CustomerView:_touched()
 	local p = self.personality
 	self.lastTouch = self.t
-	if p == "sleepy" and self.droop > 0.45 then
-		self.droop = 0
+	if (p == "sleepy" or self.melt > 0.5) and self.droop > 0.45 then
+		self.droop, self.melt = 0, math.min(self.melt, 0.3)
 		self:express("surprised", 0.6)
 		Sfx.play("gasp", self:headPosition(), 0.6, 1.1)
 		self.bones[self.iNeck or self.iHead].vr += Vector3.new(4, 0, 0)
@@ -544,9 +554,15 @@ end
 
 function CustomerView:_personality(dt: number)
 	local p, t = self.personality, self.t
-	if p == "sleepy" then
-		if t - self.lastTouch > 2.5 then
-			self.droop = math.min(1, self.droop + dt * 0.07)
+	self.melt = math.max(0, self.melt - dt * 0.035)
+	-- a good long massage sends anyone off to sleep
+	local drowsy = self.melt > 0.5 and (self.state.massage or 0) >= 0.75
+	if p ~= "sleepy" and not drowsy then
+		self.droop = math.max(0, self.droop - dt * 0.25)
+	end
+	if p == "sleepy" or drowsy then
+		if t - self.lastTouch > 2.5 or drowsy then
+			self.droop = math.min(1, self.droop + dt * (if drowsy then 0.18 else 0.07))
 		end
 		if self.droop >= 1 and t > self.nextSnore then
 			self.nextSnore = t + 2.8
@@ -612,6 +628,14 @@ function CustomerView:_bits(dt: number)
 		local part = self.blackBits[i]
 		local v = b.v
 		local slide, visible = 0, b.out == false
+		local sp = self.suckP[i] or 0
+		if sp > 0 then -- being drawn out by the wand: plug pokes up, wobbling
+			if t - (self.suckPT[i] or 0) > 0.15 then
+				sp = math.max(0, sp - dt * 3)
+				self.suckP[i] = sp
+			end
+			slide = 0.09 * sp + sin(t * 40) * 0.006 * sp
+		end
 		local sa = self.suckAnim[i]
 		if sa then
 			local k = (t - sa) / 0.35
@@ -634,17 +658,42 @@ function CustomerView:_bits(dt: number)
 	local c = spot and self.toothC[spot]
 	if c then
 		local k = if pick and not food then (t - pick.t) / 0.45 else 0
-		if k < 1 then
-			local pos = Vector3.new(c.X, c.Y, self.toothFront[spot] - 0.008)
+		local pos = Vector3.new(c.X, c.Y, self.toothFront[spot] - 0.008)
+		local root = self:_world(self.toothBone[spot]) * CFrame.new(pos)
+		if food and self.foodTug then
+			-- pinched and pulled: the leaf stretches like a noodle from the tooth to the fingertip
+			local a, b = root.Position, self.foodTug
+			local len = math.min((b - a).Magnitude, 0.8)
+			self.spinach.Size = Vector3.new(0.085 * (1 - len * 0.6), 0.06, math.max(0.015, len))
+			self.spinach.Transparency = 0
+			table.insert(parts, self.spinach)
+			table.insert(cfs, CFrame.lookAt(a, b) * CFrame.new(0, 0, -len * 0.5))
+		elseif k < 1 then
+			self.spinach.Size = Vector3.new(0.085, 0.06, 0.015)
 			local fly = CFrame.new(0, 0.9 * k - 1.4 * k * k, -1.2 * k) * CFrame.Angles(k * 9, k * 5, 0)
 			self.spinach.Transparency = k * k
 			table.insert(parts, self.spinach)
-			table.insert(cfs, self:_world(self.toothBone[spot]) * CFrame.new(pos) * fly)
+			table.insert(cfs, root * fly)
 		else
 			self.spinach.Transparency, self.pickAnim = 1, nil
 		end
 	elseif self.spinach.Transparency < 1 then
 		self.spinach.Transparency = 1
+	end
+
+	-- tooth gems: little neon studs that glint as they catch the light
+	for n in st.gems or {} do
+		local gc = self.toothC[n]
+		if gc then
+			local g = self.gemBits[n]
+			if not g then
+				g = newBit(self.model, Enum.PartType.Ball, Vector3.one * 0.05, C(120, 240, 255), Enum.Material.Neon)
+				self.gemBits[n] = g
+			end
+			g.Color = C(120, 240, 255):Lerp(C(255, 140, 230), 0.5 + 0.5 * sin(t * 3 + n))
+			table.insert(parts, g)
+			table.insert(cfs, self:_world(self.toothBone[n]) * CFrame.new(gc.X, gc.Y, self.toothFront[n] - 0.012))
+		end
 	end
 
 	if #parts > 0 then
@@ -669,6 +718,9 @@ function CustomerView:_frame(dt: number)
 	self.t += dt
 	self:_personality(dt)
 	self:_targets(dt)
+	if self.onTargets then
+		self.onTargets(dt) -- Reactions.luau layers squirm/sneeze/dizzy/giggle offsets onto the bone targets
+	end
 	self.acc += dt
 	local steps = 0
 	while self.acc >= DT and steps < MAX_STEPS do
@@ -679,10 +731,26 @@ function CustomerView:_frame(dt: number)
 	if steps == MAX_STEPS then
 		self.acc = 0
 	end
+	-- tongue stuck to the suction wand: stretch it out past its rig limits toward the wand, else snap back
+	local pull = self.tonguePull
+	local goal = ZERO
+	if pull then
+		local tip = self.bones[self.boneIndex.Tongue2 or self.iJaw].pos
+		goal = self:_invOf(self.iJaw) * pull - tip
+		if goal.Magnitude > 0.7 then
+			goal = goal.Unit * 0.7
+		end
+	end
+	self.tongueOff = self.tongueOff:Lerp(goal, math.min(1, dt * (if pull then 10 else 16)))
 	for _, e in self.bones do
 		if e.anim and e.inst then
-			e.inst.Transform = CFrame.new(e.xp) * CFrame.Angles(e.xr.X, e.xr.Y, e.xr.Z)
+			local extra = if e.name == "Tongue1" then self.tongueOff * 0.45 elseif e.name == "Tongue2" then self.tongueOff * 0.55 else ZERO
+			e.inst.Transform = CFrame.new(e.xp + extra) * CFrame.Angles(e.xr.X, e.xr.Y, e.xr.Z)
 		end
+	end
+	if self.skin then
+		local st = self.state
+		self.skin:setMaskSet(if next(st.mask) and not st.peeled then (self.t - self.maskT) / State.MASK_SET else 1)
 	end
 	self:_place()
 	self:_kinematics()
@@ -708,6 +776,7 @@ function CustomerView:apply(op): boolean
 		end
 	end
 	local foodBefore = st.food
+	local stainBefore = if t == "brush" then st.teeth[op.tooth] else nil
 	local changed = State.apply(st, op)
 	if not changed then
 		return false
@@ -751,13 +820,40 @@ function CustomerView:apply(op): boolean
 		self.pickAnim = { t = self.t, tooth = foodBefore }
 		self:express("happy", 1.2)
 	elseif t == "peel" then
-		self:express("wince", 0.5, "happy", 1)
+		local q = tonumber(st.peeled) or 1
+		self:express("wince", 0.5, if q >= 0.9 then "happy" elseif q >= 0.5 then "relaxed" else "annoyed", if q >= 0.9 then 2.2 else 1)
+	elseif t == "paint" and op.layer == "mask" then
+		self.maskT = self.t
 	elseif t == "brush" then
 		self:express("openwide", 0.8)
+		if stainBefore and stainBefore > 0 and st.teeth[op.tooth] <= 0 then
+			self:_toothSparkle(op.tooth, 14)
+			Sfx.play("ding", self:mouthPosition(), 0.6, 1.7 + self.rng:NextNumber() * 0.3)
+		end
+	elseif t == "gem" then
+		self:_toothSparkle(op.tooth, 20)
+		Sfx.play("ding", self:mouthPosition(), 0.8, 2.1)
+		local grill = true
+		for n = 1, 6 do
+			grill = grill and st.gems[n] == true
+		end
+		if grill then
+			Sfx.play(if self.personality == "vip" then "happy" else "gasp", self:headPosition(), 1)
+			self:express(if self.personality == "vip" then "happy" else "surprised", 2, "bite", 1.5)
+		else
+			self:express("bite", 0.9, "happy", 1)
+		end
+	elseif t == "towel" then
+		self.melt = math.min(1, self.melt + 0.25)
+		self:express("relaxed", 2.5)
+		Sfx.play("hum", self:headPosition(), 0.7, 0.85)
 	elseif t == "water" then
 		self:express("drink", 1.4, "happy", 1)
 	elseif t == "massage" then
-		self:express("relaxed", 1.5)
+		self.melt = math.min(1, self.melt + 0.05 + op.amt)
+		if self.expr ~= "talk" then
+			self:express(if self.melt > 0.6 then "melt" else "relaxed", 1.5)
+		end
 	elseif t == "slap" or t == "bump" then
 		local at = if typeof(op.at) == "Vector3" then op.at else self.headC
 		local vel = if typeof(op.v) == "Vector3" then op.v else ZERO
@@ -767,7 +863,7 @@ function CustomerView:apply(op): boolean
 			if self.skin then
 				self.skin:mark(self.skin:nearestCell(at), 4, 0.6)
 			end
-			self.droop = 0
+			self.droop, self.melt = 0, 0
 		elseif vel.Magnitude > 18 then
 			self:express("knocked", 0.5, "surprised", 0.6)
 		elseif vel.Magnitude > 8 then
@@ -948,6 +1044,109 @@ function CustomerView:setSqueeze(i: number, pressure: number)
 		return
 	end
 	self.squeeze[i], self.squeezeT[i] = clamp(pressure, 0, 1), self.t
+end
+
+----------------------------------------------------------------------------------------------------
+-- Extras for Tools (not in the original contract; see ARCHITECTURE.md "Service feel")
+
+function CustomerView:_toothSparkle(n: number, count: number)
+	local c = self.toothC[n]
+	if c then
+		local glint = ColorSequence.new(C(255, 255, 255), C(170, 240, 255))
+		self:_burst(Vector3.new(c.X, c.Y, self.toothFront[n] - 0.02), Vector3.new(0, 0.3, -1).Unit, self.toothBone[n], count, glint)
+	end
+end
+
+function CustomerView:toothPosition(n: number): Vector3?
+	local c = self.toothC[n]
+	return c and (self:_world(self.toothBone[n]) * Vector3.new(c.X, c.Y, self.toothFront[n]))
+end
+
+-- Blackhead i being drawn out by the vacuum (0..1); decays when not refreshed.
+function CustomerView:setSuck(i: number, p: number)
+	if self.state.blackheads[i] then
+		self.suckP[i], self.suckPT[i] = clamp(p, 0, 1), self.t
+	end
+end
+
+-- Tongue stuck to something at worldPos (nil lets go: it snaps back with a wobble).
+function CustomerView:tongueTo(worldPos: Vector3?)
+	if not worldPos and self.tonguePull then
+		local i1, i2 = self.boneIndex.Tongue1, self.boneIndex.Tongue2
+		for _, i in { i1, i2 } do
+			if i and self.bones[i].anim then
+				self.bones[i].vr += Vector3.new(self.rng:NextNumber(-14, 14), self.rng:NextNumber(-10, 10), 0)
+			end
+		end
+	end
+	self.tonguePull = worldPos
+end
+
+-- Spinach pinched and pulled toward worldPos (nil = let go or plucked).
+function CustomerView:tugFood(worldPos: Vector3?)
+	self.foodTug = worldPos
+end
+
+-- While clippers/scissors are out: tint hair longer than the ordered style red, shorter blue.
+function CustomerView:setHairGuide(on: boolean)
+	if not self.hair then
+		return
+	end
+	local style
+	if on then
+		for _, s in self.order.services do
+			if s.kind == "haircut" then
+				style = s.style
+			end
+		end
+	end
+	if style and not self.guideTargets then
+		local P, N = self.decoded.positions, self.decoded.normals
+		self.guideTargets = {}
+		for cell, v in self.state.scalp do
+			self.guideTargets[cell] = Orders.hairTarget(style, P[v], N[v])
+		end
+	end
+	self.hair:setGuide(if style then self.guideTargets else nil)
+end
+
+-- Target length at a scalp vertex for the ordered style (nil if no haircut was ordered).
+function CustomerView:hairTargetAt(vertex: number): number?
+	for _, s in self.order.services do
+		if s.kind == "haircut" then
+			return Orders.hairTarget(s.style, self.decoded.positions[vertex], self.decoded.normals[vertex])
+		end
+	end
+	return nil
+end
+
+function CustomerView:maskSetFraction(): number
+	return clamp((self.t - self.maskT) / State.MASK_SET, 0, 1)
+end
+
+-- Client-only skin looks (each player paints their own; the state op is what scores).
+function CustomerView:wipe(layer: string, cells: { number }, radiusScale: number?)
+	if self.skin then
+		self.skin:wipe(layer, cells, radiusScale)
+	end
+end
+
+function CustomerView:smear(cells: { number })
+	if self.skin then
+		self.skin:smearOn(cells)
+	end
+end
+
+function CustomerView:wetAt(worldPos: Vector3, radiusScale: number, amount: number)
+	if self.skin then
+		self.skin:wet(self.skin:nearestCell(self:_invOf(self.iHead) * worldPos), radiusScale, amount)
+	end
+end
+
+function CustomerView:peelTo(frac: number?)
+	if self.skin then
+		self.skin:peelTo(frac)
+	end
 end
 
 -- Driven internally from RunService.PreSimulation; kept for the contract.

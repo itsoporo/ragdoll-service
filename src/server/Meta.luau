@@ -1,0 +1,496 @@
+-- Server side of the long game: regulars who remember you, collection book, goals + streak, cosmetics,
+-- leaderboards. Rules and data live in Shared.MetaConfig; Shift calls onSpawn/onFinish. Saved in profile.meta.
+-- Remotes (in ReplicatedStorage.Remotes, created here):
+--   MetaRequest RemoteFunction (kind, arg): "get" -> {meta, day}; "buy"/"equip" (itemId) -> ok, message;
+--     "board" ("global"|"week"|"friends") -> {{name, value, me}} | nil, "offline"
+--   MetaEvent RemoteEvent server->client: ("visit", summary) after each finish you helped with.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserService = game:GetService("UserService")
+
+local Shared = ReplicatedStorage.Shared
+local Config = require(Shared.Config)
+local Orders = require(Shared.Orders)
+local MC = require(Shared.MetaConfig)
+local Net = require(Shared.Net)
+local Save = require(script.Parent.Save)
+
+local Meta = {}
+
+local ctx -- {profiles = {[Player]=profile}, present = {[Player]=true}, dirty = {[Player]=true}} (Shift's tables)
+local remotes, metaEvent
+local rng = Random.new()
+local ready = setmetatable({}, { __mode = "k" }) -- [profile] = true once profile.meta is sanitized
+local visiting = setmetatable({}, { __mode = "k" }) -- [customer record] = true while a regular sits there
+local buckets = {}
+
+local function today(): number
+	return MC.dayOf(os.time())
+end
+
+local function ensure(prof)
+	if not ready[prof] then
+		prof.meta = MC.sanitize(prof.meta)
+		ready[prof] = true
+	end
+	MC.refresh(prof.meta, today(), prof.unlocked or {})
+	return prof.meta
+end
+
+local function allow(player: Player): boolean
+	local t = os.clock()
+	local b = buckets[player] or { tokens = 8, t = t }
+	buckets[player] = b
+	b.tokens = math.min(8, b.tokens + (t - b.t) * 3)
+	b.t = t
+	if b.tokens < 1 then
+		return false
+	end
+	b.tokens -= 1
+	return true
+end
+
+local function setEquipAttribute(player: Player, meta)
+	-- For co-op display of other players' cosmetics (Hands can read it later).
+	player:SetAttribute("MetaEquip", MC.equipString(meta))
+end
+
+local function unionStyles()
+	local u = { starter = true }
+	for p in ctx.present do
+		local prof = ctx.profiles[p]
+		for id in (prof and prof.unlocked or {}) do
+			u[id] = true
+		end
+	end
+	local styles = {}
+	for _, unlock in Config.UNLOCKS do
+		if u[unlock.id] then
+			for _, s in unlock.services do
+				if Orders.STYLES[s] then
+					styles[s] = true
+				end
+			end
+		end
+	end
+	return styles
+end
+
+----------------------------------------------------------------------------------------------------
+-- Leaderboards: OrderedDataStores keyed by UserId (also registrable as the platform Friends/Global board).
+local LB_FLUSH = 60
+local LB_CACHE = 60
+local allTime, weekName
+if game.PlaceId ~= 0 then
+	local ok, store = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, "FloppySalon_Stars")
+	allTime = if ok then store else nil
+end
+local pending = {} -- [userId] = {total = lifetime stars, week = stars to add this week}
+local boardCache = {} -- [key] = {t, list}
+local names = {} -- [userId] = display name
+
+local function weekStore()
+	if not allTime then
+		return nil
+	end
+	local ok, store = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, "FloppySalon_WeekStars", "w" .. MC.weekOf(today()))
+	return if ok then store else nil
+end
+
+local function flush(uid: number?)
+	if not allTime then
+		table.clear(pending)
+		return
+	end
+	local week = weekStore()
+	for id, e in pending do
+		if not uid or id == uid then
+			pending[id] = nil
+			pcall(allTime.SetAsync, allTime, tostring(id), math.floor(e.total))
+			if week and e.week > 0 then
+				pcall(week.IncrementAsync, week, tostring(id), math.floor(e.week))
+			end
+		end
+	end
+end
+
+local function nameOf(ids)
+	local missing = {}
+	for _, id in ids do
+		if not names[id] then
+			local p = Players:GetPlayerByUserId(id)
+			if p then
+				names[id] = p.DisplayName
+			else
+				table.insert(missing, id)
+			end
+		end
+	end
+	if #missing > 0 then
+		local ok, infos = pcall(UserService.GetUserInfosByUserIdsAsync, UserService, missing)
+		if ok and type(infos) == "table" then
+			for _, info in infos do
+				names[info.Id] = info.DisplayName
+			end
+		end
+	end
+end
+
+-- Top entries of a store: {{userId, value}} or nil.
+local function top(store, size: number)
+	local ok, page = pcall(function()
+		return store:GetSortedAsync(false, size):GetCurrentPage()
+	end)
+	if not ok then
+		return nil
+	end
+	local out = {}
+	for _, e in page do
+		local id = tonumber(e.key)
+		if id then
+			table.insert(out, { id, e.value })
+		end
+	end
+	return out
+end
+
+local function friendSet(player: Player)
+	local set = { [player.UserId] = true }
+	local ok, pages = pcall(Players.GetFriendsAsync, Players, player.UserId)
+	if not ok then
+		return set
+	end
+	for _ = 1, 5 do -- shortcut: first 5 pages (~250 friends) only; fine for a salon board
+		for _, f in pages:GetCurrentPage() do
+			set[f.Id] = true
+		end
+		if pages.IsFinished or not pcall(pages.AdvanceToNextPageAsync, pages) then
+			break
+		end
+	end
+	return set
+end
+
+local function board(player: Player, kind: string)
+	if not allTime then
+		return nil, "offline"
+	end
+	local key = if kind == "friends" then "f" .. player.UserId else kind
+	local cached = boardCache[key]
+	if cached and os.clock() - cached.t < LB_CACHE then
+		return cached.list
+	end
+	local rows
+	if kind == "week" then
+		local store = weekStore()
+		rows = store and top(store, 25)
+	elseif kind == "global" then
+		rows = top(allTime, 25)
+	else
+		-- shortcut: friends from the global top 100 plus you; the platform Friends view (Creator Hub) covers everyone.
+		local all = top(allTime, 100)
+		if all then
+			local friends = friendSet(player)
+			rows = {}
+			local mine = false
+			for _, r in all do
+				if friends[r[1]] then
+					table.insert(rows, r)
+					mine = mine or r[1] == player.UserId
+				end
+			end
+			local prof = ctx.profiles[player]
+			if not mine and prof then
+				table.insert(rows, { player.UserId, math.floor(prof.stars or 0) })
+				table.sort(rows, function(a, b)
+					return a[2] > b[2]
+				end)
+			end
+		end
+	end
+	if not rows then
+		return nil, "offline"
+	end
+	local ids = {}
+	for _, r in rows do
+		table.insert(ids, r[1])
+	end
+	nameOf(ids)
+	local list = {}
+	for _, r in rows do
+		table.insert(list, { name = names[r[1]] or ("Player " .. r[1]), value = r[2], id = r[1] })
+	end
+	boardCache[key] = { t = os.clock(), list = list }
+	return list
+end
+
+----------------------------------------------------------------------------------------------------
+-- Customers
+
+-- Called by Shift after the customer record is built, before it is announced. May turn it into a regular.
+function Meta.onSpawn(c, head)
+	if not ctx or not head or c.order.tutorial or c.order.grudge or rng:NextNumber() > MC.REGULAR_CHANCE then
+		return
+	end
+	local hosts = {}
+	for p in ctx.present do
+		if ctx.profiles[p] then
+			table.insert(hosts, p)
+		end
+	end
+	if #hosts == 0 then
+		return
+	end
+	local host = hosts[rng:NextInteger(1, #hosts)]
+	local prof = ctx.profiles[host]
+	local meta = ensure(prof)
+	local busy = {}
+	for other in visiting do
+		if not other.done and other.meta then
+			busy[other.meta.reg] = true
+		end
+	end
+	local reg = MC.pickRegular(rng, meta, prof.served or 0, busy)
+	if not reg then
+		return
+	end
+	local rec = meta.regs[reg.id]
+	local kind = MC.visitKind(reg, rec)
+	local order = c.order
+
+	order.name = reg.name
+	order.look = MC.look(reg)
+	if reg.personality == "vip" and order.personality ~= "vip" then
+		order.price = math.floor(order.price * 1.3)
+	elseif reg.personality ~= "vip" and order.personality == "vip" then
+		order.price = math.floor(order.price / 1.3)
+	end
+	order.personality = reg.personality
+	order.regular = reg.id
+
+	-- Fix-it visit: they want the botched style again. Evidence: last cut grown back (only if they get a cut).
+	local styles = unionStyles()
+	local cut
+	for _, s in order.services do
+		if s.kind == "haircut" then
+			cut = s
+		end
+	end
+	local hair = rec and MC.decodeHair(rec.hair, #c.state.scalp)
+	local want = if kind == "botched" and rec.style and styles[rec.style] then rec.style else nil
+	if (want or hair) and not cut then
+		cut = { kind = "haircut" }
+		table.insert(order.services, 1, cut) -- haircuts do not change State.new, so the state stays valid
+		order.price += 15
+		order.patience += 25
+		want = want or (if styles[reg.style] then reg.style else "buzz")
+	end
+	if cut and want then
+		cut.style, cut.label = want, Orders.STYLES[want]
+	end
+	if hair and cut then
+		local targets = table.create(#c.state.scalp)
+		for i, v in c.state.scalp do
+			targets[i] = Orders.hairTarget(cut.style, head.positions[v], head.normals[v])
+		end
+		local grown = MC.regrow(hair, targets, MC.GROWTH)
+		for i, h in grown do
+			c.state.hair[i] = h
+		end
+	end
+
+	local other
+	for id in meta.regs do
+		if id ~= reg.id then
+			other = MC.REG_BY_ID[id].name
+			break
+		end
+	end
+	order.line = MC.arrivalLine(reg, rec, kind, rng, other) .. " " .. MC.requestText(order, kind == "botched")
+	c.meta = { reg = reg.id, host = host, kind = kind, other = other }
+	visiting[c] = true
+end
+
+-- Called by Shift in finish() after scoring, before cash is paid. Adds the friend bonus to result.cash,
+-- updates every helper's regulars, book, goals, streak and leaderboard numbers.
+function Meta.onFinish(c, result)
+	if not ctx then
+		return
+	end
+	local order, state = c.order, c.state
+	local reg = c.meta and MC.REG_BY_ID[c.meta.reg]
+	local slaps = state.slaps or 0
+	if reg then
+		local hostProf = ctx.profiles[c.meta.host]
+		local rec = hostProf and hostProf.meta and hostProf.meta.regs[reg.id]
+		local bonus = MC.friendBonus(order.price, rec and rec.hearts or 0, reg)
+		result.cash += bonus
+		result.tip += bonus
+		result.friendBonus = bonus
+		result.line = MC.reactionLine(reg, result.stars, slaps, rng, c.meta.other)
+		result.regular = reg.id
+	end
+
+	local cutStyle
+	local stats = {
+		served = 1, stars = result.stars, five = if result.stars == 5 then 1 else 0, gentle = if slaps == 0 then 1 else 0,
+		cash = result.cash, regular = if reg then 1 else 0, water = if order.thirsty and state.watered then 1 else 0,
+	}
+	local stamps = {} -- {entryId, level}
+	for i, s in order.services do
+		local step = result.steps[i]
+		local level = if step and step.score >= 90 then 2 elseif step and step.score >= 60 then 1 else 0
+		if level > 0 then
+			local key = if s.kind == "haircut" then "style:" .. s.style else "kind:" .. s.kind
+			stats[key] = (stats[key] or 0) + 1
+			table.insert(stamps, { if s.kind == "haircut" then "style_" .. s.style else "kind_" .. s.kind, level })
+		end
+		if s.kind == "haircut" then
+			cutStyle = s.style
+		end
+	end
+	if result.stars >= 3 then
+		table.insert(stamps, { "mood_" .. order.personality, if result.stars == 5 then 2 else 1 })
+	end
+	local hair = if cutStyle then MC.encodeHair(state.hair) else nil
+
+	local day = today()
+	for p in ctx.present do
+		local prof = ctx.profiles[p]
+		if prof and (not c.helpers or c.helpers[p]) then -- only people who worked on this customer
+			local meta = ensure(prof)
+			local summary = { name = order.name, goals = {}, stamps = {}, rewards = {} }
+			local pstats, pstamps = table.clone(stats), table.clone(stamps)
+			if reg then
+				local delta, first = MC.recordVisit(meta, reg, { stars = result.stars, slaps = slaps, style = cutStyle, hair = hair, kind = c.meta.kind })
+				local rec = meta.regs[reg.id]
+				pstats.hearts = math.max(delta, 0)
+				summary.regular = { id = reg.id, name = reg.name, hearts = rec.hearts, delta = delta, first = first, bonus = result.friendBonus }
+				table.insert(pstamps, { "reg_" .. reg.id, if rec.hearts >= MC.BEST_FRIEND then 2 else 1 })
+			end
+			local newStamps = 0
+			for _, st in pstamps do
+				if MC.bookMark(meta, st[1], st[2]) then
+					newStamps += 1
+					table.insert(summary.stamps, { name = MC.ENTRY[st[1]].name, gold = st[2] == 2 })
+				end
+			end
+			pstats.book = newStamps
+			for _, d in MC.progress(meta, pstats) do
+				prof.cash += d.goal.r
+				table.insert(summary.goals, { text = MC.goalText(d.goal), reward = d.goal.r, weekly = d.weekly })
+			end
+			local streakBonus = MC.updateStreak(meta, day)
+			if streakBonus > 0 then
+				prof.cash += streakBonus
+				summary.streak = { n = meta.streak.n, bonus = streakBonus }
+			end
+			for _, r in MC.bookRewards(meta) do
+				prof.cash += r.cash
+				meta.owned[r.item] = true
+				table.insert(summary.rewards, { page = r.page.name, gold = r.gold, cash = r.cash, item = MC.ITEM_BY_ID[r.item].name })
+			end
+			local e = pending[p.UserId] or { total = 0, week = 0 }
+			e.total = (prof.stars or 0) + result.stars -- Shift adds the stars right after this hook
+			e.week += result.stars
+			pending[p.UserId] = e
+			ctx.dirty[p] = true
+			metaEvent:FireClient(p, "visit", summary)
+		end
+	end
+	visiting[c] = nil
+end
+
+----------------------------------------------------------------------------------------------------
+-- Requests
+local function onRequest(player: Player, kind, arg)
+	if not ctx or not allow(player) then
+		return nil, "Slow down"
+	end
+	local prof = ctx.profiles[player]
+	if not prof then
+		return nil, "Still loading"
+	end
+	local meta = ensure(prof)
+	if kind == "get" then
+		return { meta = meta, day = today() }
+	elseif kind == "buy" then
+		local ok, message, price = MC.canBuy(meta, prof.cash or 0, if type(arg) == "string" and #arg <= 40 then arg else nil)
+		if ok then
+			local it = MC.ITEM_BY_ID[arg]
+			prof.cash -= price
+			meta.owned[arg] = true
+			meta.equip[it.slot] = arg
+			setEquipAttribute(player, meta)
+			remotes.Shop:FireClient(player, "profile", prof)
+			task.spawn(Save.save, player, prof)
+		end
+		return ok, message
+	elseif kind == "equip" then
+		local it = type(arg) == "string" and MC.ITEM_BY_ID[arg]
+		if not it or not MC.owns(meta, arg) then
+			return false, "You don't own that yet"
+		end
+		meta.equip[it.slot] = arg
+		setEquipAttribute(player, meta)
+		ctx.dirty[player] = true
+		remotes.Shop:FireClient(player, "profile", prof)
+		return true, "Equipped " .. it.name
+	elseif kind == "board" then
+		if arg ~= "global" and arg ~= "week" and arg ~= "friends" then
+			return nil, "Unknown board"
+		end
+		return board(player, arg)
+	end
+	return nil, "Unknown request"
+end
+
+local function remote(class: string, name: string)
+	local folder = remotes.Op.Parent
+	local r = folder:FindFirstChild(name) or Instance.new(class)
+	r.Name = name
+	r.Parent = folder
+	return r
+end
+
+-- ctx: Shift's profiles, present and dirty tables (shared by reference).
+function Meta.start(context)
+	ctx = context
+	remotes = Net.get()
+	remote("RemoteFunction", "MetaRequest").OnServerInvoke = onRequest
+	metaEvent = remote("RemoteEvent", "MetaEvent")
+
+	local ok, err = pcall(MC.selfTest)
+	if not ok then
+		warn("[Meta] MetaConfig.selfTest failed:", err)
+	end
+
+	Players.PlayerRemoving:Connect(function(p)
+		buckets[p] = nil
+		task.spawn(flush, p.UserId)
+	end)
+	-- Equip attribute once the profile has loaded (Shift loads it).
+	task.spawn(function()
+		while true do
+			for p in ctx.present do
+				local prof = ctx.profiles[p]
+				if prof and not ready[prof] then
+					setEquipAttribute(p, ensure(prof))
+				end
+			end
+			task.wait(2)
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(LB_FLUSH)
+			flush()
+		end
+	end)
+	game:BindToClose(function()
+		flush()
+	end)
+end
+
+return Meta

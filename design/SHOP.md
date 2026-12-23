@@ -1,0 +1,57 @@
+# The shop building: dump to grand spa
+
+The room the player works in is the progress bar. It is rebuilt from Parts on the server whenever the
+**shop tier** changes, behind a cloud of renovation dust. Code: `src/server/World.luau` (shell, chairs,
+benches, lighting, renovation), `ShopTiers.luau` (per-tier dressing), `Decor.luau` (buyable decor),
+`Kit.luau` (part helpers). Data: `Config.SHOP_TIERS`, `Config.DECOR`, `Config.tierFor(unlocked)`.
+
+## Rules
+- Tier = highest `SHOP_TIERS` entry whose `from` unlock is owned. In co-op the room shows the union of the
+  present players (same rule as services), so the best shop in the server is the one everyone works in.
+- Decor: bought once per player with cash, needs the tier, shown while any owner is present. Every shown
+  piece adds its `tip` to each 2+ star customer (same gate as the minimum tip).
+- Fixed station views decide placement. Per bay (chair x = -20, 0, 20; stylist at z = -3.2):
+  - **front** (looks +Z): customer, mirror wall z = 10. Mirror centred on the chair; neon decor above it.
+  - **left/right** (looks +-X): partition face (x = +-10, z -9..10) or outer wall (x = +-34). The bench hides
+    everything below y ~ 1.5, so features sit at y 2..7. Tier feature centred z = 2, decor art at z = -5.
+  - **back** (looks -Z): back bench, then the waiting area and front wall z = -20 (door at x = 0).
+  - Keep clear: customer walk lines (door -> aisles x = 6.5, -13.5, 13.5 -> z = 3.5 behind the chairs).
+- Budget: <= 2,500 parts per tier (target ~1,500), all anchored, no collision on props, `CastShadow`
+  off for anything smaller than 1.5 studs. Shadows only from the three work lights.
+
+## Tiers and color script
+| # | Tier (unlock that opens it) | Walls / floor | Accents | Light |
+|---|---|---|---|---|
+| 1 | **The Dump** (starter) | nicotine yellow over grey-green plaster, scuffed olive linoleum with missing tiles | rust, duct-tape grey, cardboard | sickly green tubes, one flickering, dusty haze, desaturated |
+| 2 | **Corner Shop** (Pore Suction) | fresh mint over white subway tile, light oak planks | cherry red barber chairs, chrome, white | bright neutral daylight panels |
+| 3 | **Studio Salon** (Mask + Moisturizer) | terracotta mirror wall, cream walls, walnut slats, terrazzo | dusty rose velvet, black metal, brass, plants | warm 2700K pendants, pink neon, soft bloom |
+| 4 | **Floppy Grand Spa** (Makeup) | white marble, emerald velvet panels, black/cream marble checker | gold mouldings, crystal, palms | warm chandeliers, aquarium cyan, rich bloom |
+The cape (teal) and gloves (lilac) must pop: yellow and terracotta are their complements; marble is neutral.
+
+## Landmarks per view
+| View | Dump | Corner Shop | Studio Salon | Grand Spa |
+|---|---|---|---|---|
+| front | cracked mirror with tape, peeling paint, bare bulb, bucket under a ceiling leak (bay 1), stains | white-framed mirror, product shelf, wall clock | pill-shaped brass mirror, globe sconces, slats | gold pill mirror with crest, crystal sconces, velvet panel |
+| left/right | plywood partition, cardboard patch + marker note, boarded window | white panel, hairstyle chart, clean blinds | walnut slats, round mirror shelf, sheer arched windows | built-in aquarium with fish and bubbles, emerald drapes |
+| back | hand-painted crooked sign, saggy taped sofa, CRT TV, vending machine (out of order), trash with flies | mint sign + awning, barber pole, oak bench, reception | pink neon script, boucle sofa, arc lamp, lit product wall | gold letters, chesterfield, chandeliers, rope stanchions, marble desk |
+
+## Decor (Config.DECOR)
+| id | Name | Tier | Price | Tip | Where |
+|---|---|---|---|---|---|
+| plant | Monstera Plants | 1 | 45 | +1 | partition ends + front corners |
+| lavalamp | Lava Lamps | 1 | 70 | +1 | left bench, right end (each station) |
+| luckycat | Lucky Cats | 1 | 110 | +1 | left bench, middle (each station) |
+| art | Framed Prints | 2 | 160 | +2 | side surfaces, z = -5 (each bay) |
+| neon | Neon Scissors | 2 | 240 | +2 | above each mirror |
+| claw | Claw Machine | 2 | 280 | +2 | front wall x = -19 |
+| jukebox | Jukebox | 2 | 300 | +2 | front wall x = 25 |
+| disco | Disco Balls | 3 | 420 | +3 | ceiling over each back view |
+| fountain | Wall Fountain | 3 | 520 | +3 | front wall x = 8.5 |
+| piano | Grand Piano | 4 | 900 | +4 | corner x = -27 |
+| statue | Golden Glove Statue | 4 | 1200 | +5 | corner x = 27 |
+
+## Renovation moment
+Tier change: server bursts dust from the walls and ceiling (~1 s), swaps the room at peak dust, tweens the
+Lighting to the new tier, then sparkles; clients get `Shop("renovate", tier, name)` and play
+`whoosh` -> `ding` + `happy` with a toast. New decor drops in with a sparkle; clients get
+`Shop("decor", id, position)` and play `ding`.

@@ -13,8 +13,10 @@ local yaw, yawVel, yawTarget = 0, 0, 0
 local t = 0
 local shake = 0
 local bobKick = Vector3.zero
-local zoomPoint: Vector3? = nil
+local zoomPoint: Vector3? = nil -- latched focus: re-latching only on big moves avoids chasing the cursor
 local zoom, zoomTarget = 0, 0
+local zoomWant, zoomSince = 0, 0 -- requested amount and since when (dwell before it changes)
+local lastTurnAt = -10
 local reveal = nil -- {center, start, duration, done}
 local chairBlend = 1
 local fromCF: CFrame? = nil
@@ -57,6 +59,7 @@ function CameraRig.turn(dir: number)
 	local n = #Config.VIEWS
 	viewIndex = (viewIndex - 1 + dir) % n + 1
 	yawTarget += dir * math.pi / 2
+	lastTurnAt = os.clock()
 	bobKick += Vector3.new(0, -0.05, 0)
 end
 
@@ -85,11 +88,28 @@ function CameraRig.bob(amount: number)
 	bobKick += Vector3.new((math.random() - 0.5) * amount * 0.3, -amount, 0)
 end
 
-function CameraRig.setZoom(point: Vector3?, amount: number)
-	if point then
-		zoomPoint = point
+-- True while a turn is under way and for half a second after (Hands glides instead of swinging).
+function CameraRig.turning(): boolean
+	return math.abs(yawTarget - yaw) > 0.05 or os.clock() - lastTurnAt < 0.5
+end
+
+-- Close-up for detail work. Called every frame; the amount changes only after it has been asked for
+-- steadily (0.25 s in, 0.5 s out), so sweeping across the face does not pump the camera. face = head
+-- centre: the frame centres between it and the point, so the whole face stays in view.
+function CameraRig.setZoom(point: Vector3?, amount: number, face: Vector3?)
+	local now = os.clock()
+	if amount ~= zoomWant then
+		zoomWant, zoomSince = amount, now
 	end
-	zoomTarget = amount
+	if amount >= 1 or now - zoomSince > (if amount > zoomTarget then 0.25 else 0.5) then
+		zoomTarget = amount -- RMB (1) is immediate
+	end
+	if point then
+		local focus = if face then face:Lerp(point, 0.5) else point
+		if not zoomPoint or zoom < 0.02 or (focus - zoomPoint).Magnitude > 0.9 then
+			zoomPoint = if zoomPoint and zoom >= 0.02 then zoomPoint:Lerp(focus, 0.1) else focus
+		end
+	end
 end
 
 function CameraRig.reveal(center: Vector3, duration: number, done: (() -> ())?)
@@ -109,15 +129,18 @@ function CameraRig.update(dt: number)
 	t += dt
 	camera.CameraType = Enum.CameraType.Scriptable
 
-	-- slightly underdamped turn: snappy with a tiny settle
+	-- slightly underdamped turn: snappy with a tiny settle (sub-stepped so it is the same at any frame rate)
 	local k, c = 120, 17
-	yawVel += ((yawTarget - yaw) * k - yawVel * c) * dt
-	yaw += yawVel * dt
+	local n = math.ceil(dt * 120)
+	for _ = 1, n do
+		yawVel += ((yawTarget - yaw) * k - yawVel * c) * (dt / n)
+		yaw += yawVel * (dt / n)
+	end
 
 	local cf = CameraRig.eyeCFrame()
 
 	-- breathing + bob springs
-	bobKick = bobKick:Lerp(Vector3.zero, math.min(1, dt * 7))
+	bobKick = bobKick:Lerp(Vector3.zero, 1 - math.exp(-dt * 7))
 	local breathe = Vector3.new(math.sin(t * 0.9) * 0.015, math.sin(t * 1.8) * 0.02, 0)
 	cf = cf * CFrame.new(breathe + bobKick)
 
@@ -128,7 +151,7 @@ function CameraRig.update(dt: number)
 	end
 
 	-- close-up: lean toward the detail and narrow the FOV
-	zoom += (zoomTarget - zoom) * math.min(1, dt * 6)
+	zoom += (zoomTarget - zoom) * (1 - math.exp(-dt * 5))
 	if zoomPoint and zoom > 0.001 then
 		local toward = (zoomPoint - cf.Position)
 		local lean = toward * 0.35 * zoom

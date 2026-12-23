@@ -316,6 +316,7 @@ local function onProfile(p)
 	profile.unlocked = profile.unlocked or {}
 	profile.unlocked.starter = true
 	HUD.setProfile(profile)
+	require(script:WaitForChild("Music")).profile(profile) -- first call starts the music
 	Tools.setUnlocked(profile.unlocked)
 	if (p.cash or 0) > (before or 0) then
 		Sfx.play("cash", nil, 0.8)

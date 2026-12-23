@@ -1,0 +1,272 @@
+-- Reactions (server): the shared, scored half of "customers fight back". Times squirms and sneezes so every
+-- co-op client sees the same wind-up, accepts counters (finger block, held head), tracks dizzy spinning,
+-- relays cosmetic reactions, pays capped tip bonuses at Finish, and keeps slapped customers as helmet grudges.
+-- Events go out as Shop("react", chair, {k, id, lead?, dur?, amp?, by?}). Hooks are called from Shift.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local R = require(ReplicatedStorage.Shared.ReactionRules)
+
+local Reactions = {}
+
+local remotes, chairs, present, profiles
+local rng = Random.new()
+local nextId = 0
+local STEP = 0.1
+
+local function now()
+	return os.clock()
+end
+
+local function wrap(a: number): number
+	return (a + math.pi) % (2 * math.pi) - math.pi
+end
+
+local function say(chair: number, text: string)
+	remotes.Shop:FireAllClients("say", chair, text)
+end
+
+local function fire(chair: number, k: string, extra)
+	nextId += 1
+	local ev = extra or {}
+	ev.k, ev.id = k, nextId
+	remotes.Shop:FireAllClients("react", chair, ev)
+	return nextId
+end
+
+local function minServed(): number
+	local m
+	for p in present do
+		local prof = profiles[p]
+		if prof then
+			m = math.min(m or math.huge, prof.served or 0)
+		end
+	end
+	return m or 0
+end
+
+local function rec(c)
+	local r = c.react
+	if not r then
+		local mod = if c.order.personality == "chatty" then 0.7 elseif c.order.personality == "sleepy" then 1.4 else 1
+		r = {
+			bonus = 0, boops = 0, tickle = 0, dizzy = 0, dizzyTimes = 0, dizzyUntil = 0,
+			lastSpin = c.state.spin or 0, slappers = {}, gapMod = mod,
+			nextSquirm = c.arriveAt + rng:NextNumber(8, 14) * mod,
+		}
+		c.react = r
+	end
+	return r
+end
+
+local function served(c): number
+	return c.order.react and c.order.react.served or 0
+end
+
+local function level(c): number
+	return c.order.react and c.order.react.level or 0
+end
+
+local function resolve(chair: number, c, r, a)
+	r.active = nil
+	if a.k == "squirm" then
+		local holders, crew = 0, false
+		for uid in a.holders do
+			holders += 1
+			for w in a.workers do
+				if w ~= uid then
+					crew = true
+				end
+			end
+		end
+		if holders == 0 then
+			return
+		end
+		local add = R.award(r, "held")
+		if holders >= 2 or crew then
+			add += R.award(r, "teamwork")
+			fire(chair, "teamwork", { bonus = add })
+			say(chair, R.pick(rng, R.LINES.teamwork))
+		else
+			fire(chair, "steadied", { bonus = add })
+		end
+	elseif a.k == "sneeze" and not a.blessed then
+		fire(chair, "achoo", { of = a.id })
+	end
+end
+
+local function step(chair: number, c, dt: number)
+	local r = rec(c)
+	local t = now()
+	r.dizzy = math.max(0, r.dizzy - dt * R.DIZZY.decay)
+	local a = r.active
+	if a then
+		if t >= a.endsAt then
+			resolve(chair, c, r, a)
+		end
+		return
+	end
+	local n, lv = served(c), level(c)
+	if n >= R.GATE.squirm and t >= r.nextSquirm then
+		local lead, dur = R.lead(R.SQUIRM.lead, lv), R.SQUIRM.dur
+		local id = fire(chair, "squirm", { lead = lead, dur = dur, amp = R.amp(lv) })
+		r.active = { k = "squirm", id = id, startAt = t + lead, endsAt = t + lead + dur, holders = {}, workers = {} }
+		r.nextSquirm = t + lead + dur + rng:NextNumber(R.SQUIRM.gap[1], R.SQUIRM.gap[2]) * r.gapMod
+	elseif n >= R.GATE.sneeze and r.tickle >= R.SNEEZE.tickle and rng:NextNumber() < dt * R.SNEEZE.perSec then
+		r.tickle = 0
+		local lead = R.lead(R.SNEEZE.lead, lv)
+		local id = fire(chair, "sneeze", { lead = lead, amp = R.amp(lv) })
+		-- grace: a block sent right at the end of the wind-up still lands despite latency
+		r.active = { k = "sneeze", id = id, endsAt = t + lead + R.SNEEZE.grace }
+	end
+end
+
+-- Called by Shift.spawnCustomer before the order is sent: intensity from experience, maybe a grudge regular.
+function Reactions.decorate(order)
+	local n = if order.tutorial then 0 else minServed() -- the tutorial customer only giggles and boops
+	order.react = { served = n, level = R.level(n) }
+	if order.tutorial then
+		return
+	end
+	local pool = {}
+	for p in present do
+		for _, g in (profiles[p] and profiles[p].grudges) or {} do
+			table.insert(pool, { owner = p.UserId, g = g })
+		end
+	end
+	if #pool == 0 or rng:NextNumber() >= R.HELMET.chance then
+		return
+	end
+	local pick = pool[rng:NextInteger(1, #pool)]
+	local g = pick.g
+	order.name = g.name
+	for _, key in { "skin", "hair", "eyes" } do
+		local ok, col = pcall(Color3.fromHex, g[key] or "")
+		if ok and order.look then
+			order.look[key] = col
+		end
+	end
+	order.grudge = { owner = pick.owner }
+	order.line = R.pick(rng, R.LINES.grudge)
+end
+
+-- {t="react"} ops from Shift.onOp (already rate-limited, chair and customer validated).
+function Reactions.onReact(player: Player, chair: number, c, op)
+	local clean = R.sanitize(op)
+	if not clean then
+		return
+	end
+	local r, a, t, k = rec(c), c.react.active, now(), clean.k
+	if k == "bless" then
+		if a and a.k == "sneeze" and a.id == clean.id and not a.blessed and t <= a.endsAt then
+			a.blessed = true
+			r.active = nil
+			fire(chair, "blessed", { of = a.id, by = player.UserId, bonus = R.award(r, "bless") })
+			say(chair, R.pick(rng, R.LINES.blessed))
+		end
+	elseif k == "held" then
+		if a and a.k == "squirm" and a.id == clean.id and t >= a.startAt - 0.3 then
+			a.holders[player.UserId] = true
+			if c.helpers then
+				c.helpers[player] = true -- holding the head for a partner earns the full co-op share
+			end
+		end
+	elseif R.RELAY[k] then
+		if k == "boop" then
+			r.boops += 1
+			if r.boops <= R.BOOP.free then
+				R.award(r, "boop")
+			end
+		end
+		remotes.Op:FireAllClients(chair, { t = "react", k = k }, player.UserId)
+	end
+end
+
+-- Every applied op (Shift.onOp after State.apply): sneeze tickle, dizzy spin, slappers, who is working.
+function Reactions.observe(player: Player, chair: number, c, op)
+	local r, t = rec(c), op.t
+	if t == "cut" or (t == "makeup" and op.kind ~= "lips") then
+		r.tickle += #op.cells
+	elseif t == "slap" then
+		r.slappers[player.UserId] = true
+	elseif t == "spin" then
+		local s = c.state.spin or 0
+		r.dizzy += math.abs(wrap(s - r.lastSpin))
+		r.lastSpin = s
+		if r.dizzy >= R.DIZZY.on and now() >= r.dizzyUntil then
+			r.dizzy, r.dizzyUntil = 0, now() + R.DIZZY.dur
+			r.dizzyTimes += 1
+			if r.dizzyTimes > R.DIZZY.free then
+				c.state.penalty += R.DIZZY.penalty -- server-only score hit; the first spin-out is free
+			end
+			fire(chair, "dizzy", { dur = R.DIZZY.dur })
+			local p = c.order.personality
+			say(chair, R.pick(rng, if p == "chill" then R.LINES.dizzyChill elseif p == "vip" then R.LINES.dizzyVip else R.LINES.dizzy))
+		end
+	end
+	local a = r.active
+	if a and a.k == "squirm" and t ~= "spin" and t ~= "bump" then
+		a.workers[player.UserId] = true
+	end
+end
+
+-- Shift.finish, after scoring and before paying: bonus tips, new grudges, forgiven regulars.
+function Reactions.onFinish(chair: number, c, result)
+	local r = rec(c)
+	if r.bonus > 0 then
+		result.tip += r.bonus
+		result.cash += r.bonus
+		result.reactionBonus = r.bonus
+	end
+	local order = c.order
+	local function profileOf(uid)
+		for p in present do
+			if p.UserId == uid then
+				return profiles[p]
+			end
+		end
+		return nil
+	end
+	if c.state.slaps > 0 and order.look and not order.regular then -- regulars keep their own grudges (Meta.luau)
+		local g = { name = order.name, skin = order.look.skin:ToHex(), hair = order.look.hair:ToHex(), eyes = order.look.eyes:ToHex() }
+		for uid in r.slappers do
+			local prof = profileOf(uid)
+			if prof then
+				prof.grudges = R.addGrudge(prof.grudges or {}, g)
+			end
+		end
+	elseif order.grudge and result.stars >= R.HELMET.forgiveStars then
+		local prof = profileOf(order.grudge.owner)
+		if prof then
+			prof.grudges = R.removeGrudge(prof.grudges, order.name)
+		end
+		fire(chair, "forgive")
+		result.line = R.pick(rng, R.LINES.forgive)
+	end
+end
+
+function Reactions.start(r, chairsRef, presentRef, profilesRef)
+	remotes, chairs, present, profiles = r, chairsRef, presentRef, profilesRef
+	task.spawn(function()
+		local last = now()
+		while true do
+			task.wait(STEP)
+			local t = now()
+			local dt = t - last
+			last = t
+			for i, c in chairs do
+				if c.done then
+					if c.react then
+						c.react.active = nil -- a finished customer never sneezes on the next one's timer
+					end
+				elseif t >= c.arriveAt then
+					local ok, err = pcall(step, i, c, dt)
+					if not ok then
+						warn("[Reactions]", err)
+					end
+				end
+			end
+		end
+	end)
+end
+
+return Reactions

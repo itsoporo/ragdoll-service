@@ -1,10 +1,13 @@
--- Hands: floppy skinned cartoon gloves. Wrist on an underdamped spring, rubber-hose forearm from an
--- off-screen shoulder, every bone on a secondary spring blending between the key poses of
--- design/rig.json. Also owns the 20 Hz Hands buffer layout and renders other players' hands.
+-- Hands: floppy skinned cartoon gloves. The cuff follows the aim on a firm spring (precise), the wrist and
+-- fingers flop on soft springs (funny), the arm is a 2-bone rubber hose from an off-screen shoulder.
+-- Local hands are simulated at a fixed 120 Hz in the stylist's body frame (CameraRig.eyeCFrame), so turning
+-- carries them along instead of swinging them into the customer, and rendered interpolated between steps.
+-- Also owns the 20 Hz Hands buffer layout and renders other players' hands.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 
 local Hands = {}
 
@@ -112,6 +115,10 @@ local FALLBACK = fallbackDecoded()
 decodedRight = decodedRight or FALLBACK
 local decodedLeft = mirrorDecoded(decodedRight)
 
+-- Bone springs from design/ANIMATION.md: {Hz, zeta, steady Hz, steady zeta}. Fingers by segment 1-3.
+local BONE_SPRING = { Forearm = { 1, 1, 1, 1 }, Wrist = { 4, 0.35, 6, 0.6 }, Palm = { 9, 0.4, 10, 0.6 } }
+local SEG_SPRING = { { 6, 0.35, 8, 0.5 }, { 7, 0.3, 9, 0.5 }, { 8, 0.3, 10, 0.5 } }
+
 -- Precompute per bone: local offset from its parent, display direction and length.
 local function analyse(decoded, left)
 	local rig = { bones = {}, byName = {}, left = left }
@@ -126,6 +133,10 @@ local function analyse(decoded, left)
 		local parent = b.parent and byName[b.parent]
 		local tail = if TIPS[b.name] then (if left then mx(TIPS[b.name]) else TIPS[b.name]) elseif firstChild[b.name] then firstChild[b.name].position else nil
 		local dir = if tail then tail - b.position else Vector3.new(0, 0, -0.1)
+		local bname: string = tostring(b.name)
+		local kind = string.match(bname, "^(%a+)%d$") -- Thumb/Index/Middle/Ring
+		local spring = BONE_SPRING[bname] or SEG_SPRING[tonumber(string.sub(bname, -1)) or 1] or SEG_SPRING[1]
+		local w, ws = 2 * math.pi * spring[1], 2 * math.pi * spring[3]
 		local info = {
 			name = b.name,
 			parent = if parent then b.parent else nil,
@@ -133,10 +144,15 @@ local function analyse(decoded, left)
 			offset = b.position - (if parent then parent.position else Vector3.zero),
 			dir = if dir.Magnitude > 1e-4 then dir.Unit else Vector3.new(0, 0, -1),
 			len = dir.Magnitude,
+			root = parent == nil,
+			kind = kind,
+			k = w * w, c = 2 * spring[2] * w, -- normal
+			ks = ws * ws, cs = 2 * spring[4] * ws, -- steady hands
 		}
 		table.insert(rig.bones, info)
 		rig.byName[b.name] = info
 	end
+	rig.fk = {} -- [pose] = {[bone] = CFrame in hand-root space}, goal pose without flop (for aiming)
 	rig.attach = {}
 	for name, a in ATTACH do
 		local bone = rig.byName[a[1]]
@@ -183,23 +199,59 @@ local function poseAngles(pose, bone, left)
 	return if left then Vector3.new(v.X, -v.Y, -v.Z) else v
 end
 
+----------------------------------------------------------------------------------------------------
+-- Simulation constants. Fixed step: every spring below has w*STEP <= 0.47 and c*STEP <= 0.75, well inside
+-- the semi-implicit Euler stability limit (w*dt < 2), and the result is identical at 20 fps (6 steps per
+-- frame) and 144 fps (0-1 steps per frame, interpolated).
+local STEP = 1 / 120
+local MAX_STEPS = 15 -- below ~8 fps the hands run in slow motion instead of spiralling
+local IDENT = CFrame.identity
+local ROOT = { -- cuff spring {Hz, zeta}: firm enough to place a tool, a little overshoot on fast swipes
+	normal = { 6, 0.55 },
+	steady = { 8, 0.9 },
+}
+for _, s in ROOT do
+	local w = 2 * math.pi * s[1]
+	s.k, s.c = w * w, 2 * s[2] * w
+	s.kr, s.cr = s.k * 0.7, s.c * 0.85 -- rotation a bit lazier than position
+end
+local FLOP_SPEED = 12 -- swinging faster than this goes limp at the wrist for 0.3 s (ANIMATION.md slap)
+local FLOP_K, FLOP_C = (2 * math.pi * 2.5) ^ 2, 2 * 0.3 * 2 * math.pi * 2.5
+local LAG, LAG_MAX = 2.5, 500 -- fingers trail the cuff's acceleration (rad/s^2 per stud/s^2)
+local CALM_SPEED = 11 -- after a swap/turn/teleport the hand glides below Tools' slap speed (20)
+local NEAR_Z, EYE_R = 1.0, 1.25 -- the wrist never comes closer to the eye than this
+local PROBES = { ZERO, Vector3.new(0, -0.1, -0.45) } -- wrist and mid-palm keep out of the head sphere
+
+local obstacle: Vector3?, obstacleR = nil, 0.72
+
+-- Body frame the local hands live in. Remote hands live in world space.
+local function carrier(h): CFrame
+	return if h.remote then IDENT else CameraRig.eyeCFrame()
+end
+
 function Hands.new(left: boolean, sleeveColor: Color3?)
 	local rig = if left then RIG_L else RIG_R
 	local decoded = if left then decodedLeft else decodedRight
 	local h = {
 		left = left,
 		rig = rig,
-		pos = Vector3.zero,
-		vel = Vector3.zero,
-		acc = Vector3.zero,
-		rot = CFrame.new(),
-		angVel = Vector3.zero,
+		remote = false,
+		-- simulation state, in the carrier frame
+		p = ZERO, v = ZERO, pp = ZERO, -- cuff position, velocity, previous step
+		q = IDENT, w = ZERO, pq = IDENT, -- cuff rotation, angular velocity, previous step
+		tp = ZERO, tq = IDENT, -- target
+		accS = ZERO, -- smoothed acceleration
+		clock = 0, t = 0, flopUntil = 0, calmUntil = 0,
+		-- world-space outputs read by the rest of the client
 		cf = CFrame.new(),
 		target = CFrame.new(),
+		vel = Vector3.zero, -- relative to the stylist's body; at an impact, the speed going in
+		acc = Vector3.zero,
 		shoulder = Vector3.zero,
 		pose = "rest_open",
 		ang = {}, -- [bone] = Vector3 radians
-		angVel2 = {},
+		angVel = {},
+		angPrev = {},
 		boneWorld = {},
 		tool = nil,
 		toolGrip = CFrame.new(),
@@ -210,8 +262,8 @@ function Hands.new(left: boolean, sleeveColor: Color3?)
 		initialized = false,
 	}
 	for _, info in rig.bones do
-		h.ang[info.name] = poseAngles(Hands.POSES.rest_open, info.name, left)
-		h.angVel2[info.name] = Vector3.zero
+		local a = poseAngles(Hands.POSES.rest_open, info.name, left)
+		h.ang[info.name], h.angPrev[info.name], h.angVel[info.name] = a, a, Vector3.zero
 	end
 	h.model = Instance.new("Model")
 	h.model.Name = if left then "LeftHand" else "RightHand"
@@ -244,7 +296,10 @@ function Hands.new(left: boolean, sleeveColor: Color3?)
 			end
 		end
 	end
-	h.arm = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 0.42, 0.42), Color = sleeveColor or SLEEVE, Parent = h.model })
+	local sleeve = sleeveColor or SLEEVE
+	h.arm = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 0.42, 0.42), Color = sleeve, Parent = h.model })
+	h.fore = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 0.38, 0.38), Color = sleeve, Parent = h.model })
+	h.elbow = part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.44, 0.44, 0.44), Color = sleeve, Parent = h.model })
 	h.cuff = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 0.6, 0.6), Color = GLOVE, Parent = h.model })
 	return h
 end
@@ -259,10 +314,12 @@ end
 function Hands.setTarget(h, cf: CFrame, shoulder: Vector3)
 	h.target = cf
 	h.shoulder = shoulder
+	local l = carrier(h):ToObjectSpace(cf)
+	h.tp, h.tq = l.Position, l.Rotation
 	if not h.initialized then
 		h.initialized = true
-		h.pos = cf.Position
-		h.rot = cf.Rotation
+		h.p, h.pp, h.v = h.tp, h.tp, ZERO
+		h.q, h.pq, h.w = h.tq, h.tq, ZERO
 		h.cf = cf
 	end
 end
@@ -273,9 +330,28 @@ function Hands.setPose(h, name: string)
 	end
 end
 
--- Kick the hand (slap recoil, tool kick).
+-- Kick the hand (slap recoil, tool kick). World-space velocity.
 function Hands.impulse(h, v: Vector3)
-	h.vel += v
+	h.v += carrier(h):VectorToObjectSpace(v)
+end
+
+-- The hand travels on its own for a moment (hand swap, touch tap, chair spin): glide, never slap.
+-- Ends early once the hand arrives.
+function Hands.calm(h, seconds: number?)
+	h.calmUntil = math.max(h.calmUntil, os.clock() + (seconds or 0.6))
+end
+
+-- Keep the wrist and palm out of a sphere (the customer's head). nil clears it.
+function Hands.setObstacle(center: Vector3?, radius: number?)
+	obstacle, obstacleR = center, radius or obstacleR
+end
+
+-- Ride along with a moving anchor (a parked hand resting on the wobbling head). nil stops following.
+function Hands.follow(h, anchor: Vector3?)
+	if anchor and h.anchor and (anchor - h.anchor).Magnitude < 2 then
+		h.tp += carrier(h):VectorToObjectSpace(anchor - h.anchor)
+	end
+	h.anchor = anchor
 end
 
 function Hands.attachTool(h, model: Model?, grip: CFrame?, owned: boolean?)
@@ -287,6 +363,9 @@ function Hands.attachTool(h, model: Model?, grip: CFrame?, owned: boolean?)
 	h.toolGrip = grip or CFrame.new()
 	h.toolTilt = Vector3.zero
 	h.toolTiltVel = Vector3.zero
+	-- the tool hops from where it lies into the glove instead of teleporting
+	local from = if model and not h.remote then model:GetPivot() else nil
+	h.toolFly = if from and (from.Position - h.cf.Position).Magnitude < 12 then { from = from, t = 0 } else nil
 end
 
 local function mirrorCF(cf: CFrame): CFrame
@@ -295,20 +374,24 @@ local function mirrorCF(cf: CFrame): CFrame
 end
 Hands.mirrorCF = mirrorCF
 
-local function attachCF(h, name): CFrame
+local function attachCF(h, name, bones, root): CFrame
 	local a = h.rig.attach[name]
-	local w = h.boneWorld[a.bone] or h.cf
+	local w = bones[a.bone] or root
 	return w * CFrame.new(a.offset)
 end
 
 -- World frame of a rig attachment ("Grip", "PalmContact", "IndexTip", "MiddleTip", "ThumbTip").
 function Hands.attachment(h, name: string): Vector3
-	return attachCF(h, name).Position
+	return attachCF(h, name, h.boneWorld, h.cf).Position
+end
+
+local function toolGrip(h)
+	return if h.left then mirrorCF(h.toolGrip) else h.toolGrip
 end
 
 -- Grip frame (Palm bone): tools are authored for the right hand and mirrored for the left.
 function Hands.gripCFrame(h): CFrame
-	return attachCF(h, "Grip") * (if h.left then mirrorCF(h.toolGrip) else h.toolGrip)
+	return attachCF(h, "Grip", h.boneWorld, h.cf) * toolGrip(h)
 end
 
 function Hands.toolCFrame(h): CFrame
@@ -324,79 +407,157 @@ function Hands.palmPosition(h): Vector3
 	return Hands.attachment(h, "PalmContact")
 end
 
-local function stepRotation(h, k, c, dt)
-	local err = h.target.Rotation * h.rot:Inverse()
-	local axis, angle = err:ToAxisAngle()
+-- Working point in hand-root space for the *goal* pose (no flop, tilt or jitter): aim with this, so the
+-- floppy wrist cannot feed back into its own target. attach = "IndexTip"/"PalmContact"/...; with toolTip
+-- (a point in the tool's frame, Tools def.tip) it is the held tool's tip.
+function Hands.workOffset(h, attach: string?, toolTip: Vector3?): Vector3
+	local rig = h.rig
+	local bones = rig.fk[h.pose]
+	if not bones then
+		bones = {}
+		local pose = Hands.POSES[h.pose] or Hands.POSES.rest_open
+		for _, info in rig.bones do
+			local a = poseAngles(pose, info.name, h.left)
+			local transform = if info.root then IDENT else CFrame.Angles(a.X, a.Y, a.Z)
+			bones[info.name] = (if info.parent then bones[info.parent] else IDENT) * CFrame.new(info.offset) * transform
+		end
+		rig.fk[h.pose] = bones
+	end
+	if toolTip then
+		return (attachCF(h, "Grip", bones, IDENT) * toolGrip(h) * CFrame.new(toolTip)).Position
+	end
+	return attachCF(h, attach or "IndexTip", bones, IDENT).Position
+end
+
+-- One fixed step. Returns the velocity going into an obstacle if the hand hit one.
+local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
+	h.t += STEP
+	local s = if steady then ROOT.steady else ROOT.normal
+	local v = h.v + ((h.tp - h.p) * s.k - h.v * s.c) * STEP
+	if calm and v.Magnitude > CALM_SPEED then
+		v = v.Unit * CALM_SPEED
+	end
+	local p = h.p + v * STEP
+
+	local axis, angle = (h.tq * h.q:Inverse()):ToAxisAngle()
 	if angle > math.pi then
 		angle -= 2 * math.pi
 	end
-	h.angVel += (axis * angle * k - h.angVel * c) * dt
-	local w = h.angVel.Magnitude
-	if w > 1e-5 then
-		h.rot = CFrame.fromAxisAngle(h.angVel / w, w * dt) * h.rot
+	local w = h.w + (axis * angle * s.kr - h.w * s.cr) * STEP
+	local q = h.q
+	local wm = w.Magnitude
+	if wm > 1e-5 then
+		q = (CFrame.fromAxisAngle(w / wm, wm * STEP) * q):Orthonormalize()
 	end
-	h.rot = h.rot:Orthonormalize()
-end
 
--- steady = accessibility mode: stiffer, better damped
-function Hands.step(h, dt: number, steady: boolean?)
-	dt = math.min(dt, 1 / 20)
-	local freq = if steady then 5.5 else 3.4
-	local zeta = if steady then 0.8 else 0.36
-	local w = 2 * math.pi * freq
-	local k, c = w * w, 2 * zeta * w
-	local prevVel = h.vel
-	local sub = 3
-	local sdt = dt / sub
-	for _ = 1, sub do
-		h.vel += ((h.target.Position - h.pos) * k - h.vel * c) * sdt
-		h.pos += h.vel * sdt
-		stepRotation(h, k * 0.8, c * 0.8, sdt)
+	-- never into the camera: in front of the eye and outside a small sphere around it
+	if not h.remote then
+		if p.Z > -NEAR_Z then
+			p = Vector3.new(p.X, p.Y, -NEAR_Z)
+			v = Vector3.new(v.X, v.Y, math.min(v.Z, 0))
+		end
+		local d = p.Magnitude
+		if d < EYE_R then
+			local n = p / d
+			p = n * EYE_R
+			v -= n * math.min(v:Dot(n), 0)
+		end
 	end
-	h.acc = (h.vel - prevVel) / math.max(dt, 1e-3)
-	h.cf = CFrame.new(h.pos) * h.rot
+	-- never through the head: push out, bounce a little, remember the speed going in (for Tools' slap check)
+	local hitV
+	if obsC then
+		for _, o in PROBES do
+			local d = p + q * o - obsC
+			local dist = d.Magnitude
+			if dist < obstacleR then
+				local n = if dist > 1e-4 then d / dist else Vector3.yAxis
+				hitV = hitV or v
+				p += n * (obstacleR - dist)
+				v -= n * math.min(v:Dot(n), 0) * 1.25
+			end
+		end
+	end
 
-	-- bone springs toward the pose, plus floppy secondary motion from the hand's acceleration
+	h.accS += ((v - h.v) / STEP - h.accS) * 0.15
+	h.p, h.v, h.q, h.w = p, v, q, w
+	if v.Magnitude > FLOP_SPEED then
+		h.flopUntil = h.t + 0.3
+	end
+
+	-- bones: springs toward the pose, plus the floppy secondary motion
 	local pose = Hands.POSES[h.pose] or Hands.POSES.rest_open
-	local localAcc = h.cf:VectorToObjectSpace(h.acc) * (if steady then 0.3 else 1)
-	local localVel = h.cf:VectorToObjectSpace(h.vel)
+	local lv = q:VectorToObjectSpace(v)
+	local la = q:VectorToObjectSpace(h.accS)
+	local sec = if steady then 0.4 else 1
+	local limp = not steady and h.t < h.flopUntil
 	local left = h.left
-	local rig = h.rig
-	local fk, fc = 300, 15
-	for _, info in rig.bones do
+	local lag = Vector3.new(
+		math.clamp(-la.Y * LAG, -LAG_MAX, LAG_MAX),
+		math.clamp(la.X * LAG * 0.6, -LAG_MAX, LAG_MAX),
+		0
+	) * sec
+	for _, info in h.rig.bones do
+		if info.root then
+			continue
+		end
 		local name = info.name
 		local goal = poseAngles(pose, name, left)
-		local kk, cc = fk, fc
+		local k, c = if steady then info.ks else info.k, if steady then info.cs else info.c
+		local force = ZERO
 		if name == "Wrist" then
-			-- the floppy wrist: lags behind motion (flops up when pushed down, rolls when swiped sideways)
-			goal += Vector3.new(
-				math.clamp(-localVel.Y * 0.03, -0.6, 0.6),
-				math.clamp(localVel.X * 0.03, -0.5, 0.5),
-				0
-			) * (if steady then 0.4 else 1)
-			kk, cc = 140, 7
-		elseif name ~= "Forearm" and name ~= "Palm" then
-			if string.sub(name, 1, 5) == "Thumb" then
+			-- lags behind motion: flops up when pushed down, rolls when swiped sideways
+			goal += Vector3.new(math.clamp(-lv.Y * 0.035, -0.7, 0.7), math.clamp(lv.X * 0.035, -0.6, 0.6), 0) * sec
+			if limp then
+				k, c = FLOP_K, FLOP_C
+			end
+		elseif info.kind then
+			force = lag
+			if info.kind == "Thumb" then
 				goal += Vector3.new(0, 0, h.squeeze * 0.35 * (if left then -1 else 1))
-			elseif string.sub(name, 1, 5) == "Index" then
+			elseif info.kind == "Index" then
 				goal += Vector3.new(-h.squeeze * 0.3, 0, 0)
 			end
 		end
-		local a, av = h.ang[name], h.angVel2[name]
-		if name ~= "Forearm" then
-			av += Vector3.new(-localAcc.Y * 0.004, 0, 0) -- fingers lag behind the hand's acceleration
+		local a, av = h.ang[name], h.angVel[name]
+		h.angPrev[name] = a
+		av += ((goal - a) * k - av * c + force) * STEP
+		h.ang[name], h.angVel[name] = a + av * STEP, av
+	end
+
+	-- held tool lags and tilts against the hand's motion
+	if h.tool then
+		local goal = Vector3.new(math.clamp(lv.Z * 0.03, -0.5, 0.5), 0, math.clamp(-lv.X * 0.04, -0.5, 0.5))
+		h.toolTiltVel += ((goal - h.toolTilt) * 160 - h.toolTiltVel * 9) * STEP
+		h.toolTilt += h.toolTiltVel * STEP
+	end
+	return hitV
+end
+
+local ARM_SEG = 2.5 -- upper arm = forearm; beyond 2 * ARM_SEG the rubber hose just stretches
+
+local function segment(p: BasePart, a: Vector3, b: Vector3, thick: number)
+	local len = (b - a).Magnitude
+	if len > 1e-3 then
+		p.Size = Vector3.new(len, thick, thick)
+		p.CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.pi / 2, 0)
+	end
+end
+
+local function render(h, C: CFrame, alpha: number, dt: number)
+	h.cf = C * CFrame.new(h.pp:Lerp(h.p, alpha)) * h.pq:Lerp(h.q, alpha)
+	h.target = C * CFrame.new(h.tp) * h.tq
+	local rig = h.rig
+	for _, info in rig.bones do
+		local name = info.name
+		local transform = IDENT
+		if not info.root then
+			local a = h.angPrev[name]:Lerp(h.ang[name], alpha)
+			transform = CFrame.Angles(a.X, a.Y, a.Z)
 		end
-		av += ((goal - a) * kk - av * cc) * dt
-		a += av * dt
-		h.ang[name], h.angVel2[name] = a, av
-		local transform = if name == "Forearm" then CFrame.new() else CFrame.Angles(a.X, a.Y, a.Z)
-		local parentWorld = if info.parent then h.boneWorld[info.parent] else nil
-		h.boneWorld[name] = (parentWorld or h.cf) * CFrame.new(info.offset) * transform
-		if h.mesh then
-			local bone = h.mesh.bones and h.mesh.bones[name]
-			if bone then
-				bone.Transform = transform
-			end
+		h.boneWorld[name] = (if info.parent then h.boneWorld[info.parent] else h.cf) * CFrame.new(info.offset) * transform
+		local bone = h.mesh and h.mesh.bones and h.mesh.bones[name]
+		if bone then
+			bone.Transform = transform
 		end
 	end
 
@@ -414,24 +575,67 @@ function Hands.step(h, dt: number, steady: boolean?)
 		end
 	end
 
-	-- rubber-hose forearm from the shoulder to just behind the wrist
+	-- 2-bone rubber-hose arm: shoulder -> elbow (down and out) -> just behind the wrist
 	local wristBack = h.cf * Vector3.new(0, 0.02, 0.22)
-	local span = wristBack - h.shoulder
-	local len = span.Magnitude
-	if len > 0.05 then
-		local mid = (h.shoulder + wristBack) / 2 + Vector3.new(0, -0.04, 0) * math.min(len, 6)
-		h.arm.Size = Vector3.new(len, 0.42, 0.42)
-		h.arm.CFrame = CFrame.lookAt(mid, wristBack) * CFrame.Angles(0, math.pi / 2, 0)
+	local s = h.shoulder
+	local span = wristBack - s
+	local d = span.Magnitude
+	if d > 0.05 then
+		local dir = span / d
+		local pole = Vector3.new(0, -1, 0) + (if h.remote then ZERO else C.RightVector * (if h.left then -0.8 else 0.8))
+		local perp = pole - dir * pole:Dot(dir)
+		perp = if perp.Magnitude > 1e-3 then perp.Unit else Vector3.yAxis
+		local half = d / 2
+		local elbow = s + dir * half + perp * math.sqrt(math.max(ARM_SEG * ARM_SEG - half * half, 0))
+		segment(h.arm, s, elbow, 0.42)
+		segment(h.fore, elbow, wristBack, 0.38)
+		h.elbow.Position = elbow
 	end
 	h.cuff.CFrame = CFrame.lookAt(wristBack, wristBack + h.cf.LookVector) * CFrame.Angles(0, math.pi / 2, 0)
 
-	-- held tool: lags and tilts against the hand's motion
 	if h.tool then
-		local goal = Vector3.new(math.clamp(localVel.Z * 0.03, -0.5, 0.5), 0, math.clamp(-localVel.X * 0.04, -0.5, 0.5))
-		h.toolTiltVel += ((goal - h.toolTilt) * 160 - h.toolTiltVel * 9) * dt
-		h.toolTilt += h.toolTiltVel * dt
-		h.tool:PivotTo(Hands.toolCFrame(h))
+		local goal = Hands.toolCFrame(h)
+		local fly = h.toolFly
+		if fly then
+			fly.t += dt / 0.16
+			if fly.t >= 1 then
+				h.toolFly = nil
+			else
+				goal = fly.from:Lerp(goal, 1 - (1 - fly.t) ^ 3)
+			end
+		end
+		h.tool:PivotTo(goal)
 	end
+end
+
+-- steady = accessibility mode: stiffer, better damped, less flop
+function Hands.step(h, dt: number, steady: boolean?)
+	local C = carrier(h)
+	local obsC = if obstacle then C:PointToObjectSpace(obstacle) else nil
+	local calm = false
+	if not h.remote then
+		local turning = CameraRig.turning()
+		if os.clock() < h.calmUntil and not turning and (h.tp - h.p).Magnitude < 0.25 then
+			h.calmUntil = 0 -- arrived
+		end
+		calm = turning or os.clock() < h.calmUntil
+	end
+	h.clock += math.min(dt, 0.25)
+	local hitV, n = nil, 0
+	while h.clock >= STEP do
+		n += 1
+		if n > MAX_STEPS then
+			h.clock = 0
+			break
+		end
+		h.clock -= STEP
+		h.pp, h.pq = h.p, h.q
+		local hv = simulate(h, steady, calm, obsC)
+		hitV = hitV or hv
+	end
+	render(h, C, h.clock / STEP, dt)
+	h.vel = C:VectorToWorldSpace(hitV or h.v)
+	h.acc = C:VectorToWorldSpace(h.accS)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -519,8 +723,11 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 	if not r then
 		local color = PLAYER_SLEEVES[userId % #PLAYER_SLEEVES + 1]
 		r = { hands = {}, toolIds = {} }
-		r.hands[true] = Hands.new(true, color)
-		r.hands[false] = Hands.new(false, color)
+		for _, left in { true, false } do
+			local h = Hands.new(left, color)
+			h.remote = true -- world space, no camera keep-out
+			r.hands[left] = h
+		end
 		remotes[userId] = r
 	end
 	r.last = os.clock()
@@ -556,6 +763,16 @@ function Hands.updateRemotes(dt: number)
 			Hands.step(r.hands[false], dt, false)
 		end
 	end
+end
+
+-- Other players' hands (for high-fives).
+function Hands.remoteList()
+	local list = {}
+	for _, r in remotes do
+		table.insert(list, r.hands[true])
+		table.insert(list, r.hands[false])
+	end
+	return list
 end
 
 function Hands.removeRemote(userId: number)
