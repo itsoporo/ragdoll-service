@@ -12,6 +12,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local Voice = require(script.Parent:WaitForChild("Voice"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
 local Hair = require(script.Parent:WaitForChild("Hair"))
 local SoftBody = require(script.Parent:WaitForChild("SoftBody"))
@@ -536,7 +537,7 @@ function CustomerView:_targets(dt: number)
 	local breath = sin(t * 2 * math.pi / period) * (0.4 + 0.6 * still)
 	local sway = noise(t * 0.23, self.chair) * still
 	local talking = self.expr == "talk"
-	local flap = if talking then abs(sin(t * 13 + noise(t * 2.3) * 4)) * (0.55 + 0.45 * noise(t * 3.1, 7)) else 0
+	local flap = Voice.mouth(self) or if talking then abs(sin(t * 13 + noise(t * 2.3) * 4)) * (0.55 + 0.45 * noise(t * 3.1, 7)) else 0
 	local chinUp = if p == "vip" then 5 * RAD else 0
 
 	if t > self.nextBlink then
@@ -668,7 +669,7 @@ function CustomerView:_touched()
 	if (p == "sleepy" or self.melt > 0.5) and self.droop > 0.45 then
 		self.droop, self.melt = 0, math.min(self.melt, 0.3)
 		self:express("surprised", 0.6)
-		Sfx.play("gasp", self:headPosition(), 0.6, 1.1)
+		self:vocal("gasp", 0.6)
 		self.bones[self.iNeck or self.iHead].vr += Vector3.new(4, 0, 0)
 	elseif p == "ticklish" and self.t > self.tickleCD and self.rng:NextNumber() < 0.22 then
 		self.tickleCD = self.t + 1.2
@@ -678,7 +679,7 @@ function CustomerView:_touched()
 			e.vr += w * PUSH_SHARE[e.name] * (if self.steady then STEADY_PUSH else 0.6)
 		end
 		self:express("happy", 0.9)
-		Sfx.play("giggle", self:headPosition(), 0.8, 0.95 + r:NextNumber() * 0.2)
+		self:vocal("giggle")
 	end
 end
 
@@ -696,7 +697,7 @@ function CustomerView:_personality(dt: number)
 		end
 		if self.droop >= 1 and t > self.nextSnore then
 			self.nextSnore = t + 2.8
-			Sfx.play("snore", self:headPosition(), 0.5)
+			self:vocal("snore", 0.5)
 		end
 		if self.droop > 0.85 and self.rng:NextNumber() < dt * 0.12 then -- nodding-off jolt
 			self.droop = 0.3
@@ -706,8 +707,7 @@ function CustomerView:_personality(dt: number)
 	elseif p == "chatty" and t > self.nextChat then
 		self.nextChat = t + 5 + self.rng:NextNumber() * 6
 		if self.expr == "idle" then
-			self:express("talk", 1.5 + self.rng:NextNumber() * 2)
-			Sfx.play("hum", self:headPosition(), 0.5, 1.1 + self.rng:NextNumber() * 0.2)
+			Voice.say(self, nil, 1.5 + self.rng:NextNumber() * 2)
 		end
 	end
 end
@@ -1000,7 +1000,6 @@ function CustomerView:apply(op): boolean
 	elseif t == "towel" then
 		self.melt = math.min(1, self.melt + 0.25)
 		self:express("relaxed", 2.5)
-		Sfx.play("hum", self:headPosition(), 0.7, 0.85)
 	elseif t == "water" then
 		self:express("drink", 1.4, "happy", 1)
 	elseif t == "massage" then
@@ -1029,8 +1028,8 @@ function CustomerView:apply(op): boolean
 		end
 	elseif t == "mistake" then
 		self:express("annoyed", 1.6)
-		self:vocal(if op.kind == "hot" or op.kind == "pinch" or op.kind == "nick" then "ouch" else "grumble", 0.75)
 	end
+	Voice.onOp(self, op)
 	return true
 end
 
@@ -1289,17 +1288,9 @@ function CustomerView:setMakeupGuide(kind: string?, color: number?)
 	self.skin:setGuide(if kind then self.state.zones[kind] else nil, if color then Orders.MAKEUP[color].color else nil)
 end
 
--- Customer voice: one of four voice sets (squeaky/bubbly/gruff/nasal) picked by the seed, at a fixed
--- per-customer pitch (vocals are recognition cues, so no random jitter). kind = happy|grumble|ouch|ooh.
-local VOICES = { "squeaky", "bubbly", "gruff", "nasal" }
-function CustomerView:vocal(kind: string, volume: number?)
-	if self.dead then
-		return
-	end
-	if not self.voice then
-		self.voice, self.voicePitch = VOICES[self.rng:NextInteger(1, #VOICES)], self.rng:NextNumber(0.94, 1.06)
-	end
-	Sfx.play(self.voice .. "_" .. kind, self:headPosition(), volume or 0.8, self.voicePitch)
+-- A sound from this customer's mouth, in their own voice. kind = a ReactionRules.VOICE key.
+function CustomerView:vocal(kind: string, volume: number?, pitch: number?)
+	Voice.react(self, kind, volume, pitch)
 end
 
 function CustomerView:_toothSparkle(n: number, count: number)

@@ -159,6 +159,7 @@ function Antics.step(ctx)
 			if ready("tugface", 1.5) then
 				view:express("wince", 0.6)
 				Sfx.play("boing", tug.start, 0.5, 0.7)
+				view:vocal("ouch", 0.6)
 			end
 		end
 	else

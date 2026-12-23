@@ -230,7 +230,17 @@ the point to the dented surface with `soft:offset`. Phones (PreferredInput Touch
 `Config.SFX[name] == ""`. Names: `clipper_loop clipper_cut scissors foam_loop rinse_loop towel suction_loop
 suction_pop squeeze pop mask_spread mask_peel cream_rub brush_teeth pick lipstick powder gulp spray slap boing
 grab drop whoosh giggle gasp grumble happy hum snore chomp ding cash register bell ambience sneeze`.
-No audio file yet for `sneeze`, `bell`, `cash` (silent until one is generated and uploaded).
+No audio file yet for `cash` (silent until one is generated and uploaded).
+
+## Voice (client)
+One mouth per customer: use `view:vocal(kind, volume?, pitch?)` for reactions and `Voice.say(view, text, seconds)` for
+lines, never `Sfx.play` for a customer's own sounds. Kinds and who may interrupt whom: `ReactionRules.VOICE`. Voice set
+(`squeaky bubbly gruff nasal`) and pitch come from `Looks.voice`. `Voice.onOp` maps ops to reactions.
+Clip lookup: `Config.SFX["<voice>_<kind>"]`, then `Config.SFX["<kind>"]`, then `AudioTextToSpeech` (no upload needed; lines
+are read out word for word). Text-to-speech is limited to 1 + 6 x players requests a minute per server and 300 characters;
+Voice asks at most 6 times a minute per client and replays each reaction from memory. With no sound the mouth still flaps
+for a bubble. `Voice.mouth(view)` drives the jaw from the loudness of the sound (`AudioAnalyzer`).
+Once a voice's `babble` id is filled in, its lines are gibberish: upload all 14 clips of a voice together.
 
 ## Player side notes
 PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand (the parked hand stays where
