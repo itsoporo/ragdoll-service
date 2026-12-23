@@ -30,6 +30,8 @@ local profiles = {} -- [Player] = profile
 local present = {} -- [Player] = true once loaded and connected
 local chairs = {} -- [chairIndex] = customer record
 local nextAt = {}
+local unable = {} -- [Player] = customers in a row their device could not build
+local UNABLE_MAX = 2 -- this many, for everyone here: stop seating people nobody can see
 local buckets = {}
 local lastChair = {} -- [Player] = chair they last worked at
 local opSeq = 0 -- counts every relayed op; a snapshot says which ones it already holds
@@ -328,15 +330,19 @@ local function tick(dt: number)
 	if count == 0 or not head then
 		return
 	end
+	local canSeat = false
+	for p in present do
+		canSeat = canSeat or (unable[p] or 0) < UNABLE_MAX
+	end
 	local active = math.clamp(count, 1, #Config.CHAIRS) -- one chair per player, up to 3
 	local t = now()
-	if not shift.open and t >= shift.nextAt and not next(chairs) then
+	if canSeat and not shift.open and t >= shift.nextAt and not next(chairs) then
 		startShift(active)
 	end
 	for i = 1, #Config.CHAIRS do
 		local c = chairs[i]
 		if not c then
-			if i <= active and t >= (nextAt[i] or 0) and shift.open and shift.spawned < shift.size then
+			if canSeat and i <= active and t >= (nextAt[i] or 0) and shift.open and shift.spawned < shift.size then
 				spawnCustomer(i)
 			end
 		elseif not c.done and t >= c.arriveAt then
@@ -417,6 +423,7 @@ local function onOp(player: Player, chair, op)
 	if not State.apply(c.state, clean) then
 		return
 	end
+	unable[player] = nil
 	if clean.t == "paint" and clean.layer == "mask" then
 		c.maskAt = now()
 	end
@@ -557,7 +564,10 @@ local function stuck(player: Player, chair)
 	if not c or c.done then
 		return false
 	end
-	c.stuck[player] = true
+	if not c.stuck[player] then
+		c.stuck[player] = true
+		unable[player] = (unable[player] or 0) + 1
+	end
 	for p in present do
 		if not c.stuck[p] then
 			return false
@@ -565,6 +575,9 @@ local function stuck(player: Player, chair)
 	end
 	c.done = true
 	leave(chair, c, 0)
+	if unable[player] >= UNABLE_MAX then
+		return true, "This device is out of memory for customers. Close other apps, then rejoin."
+	end
 	return true, c.order.name .. " couldn't make it in. Sending the next customer."
 end
 
@@ -720,7 +733,7 @@ end
 local function onLeave(player: Player)
 	-- off the books before the last save (it yields): nothing may change a profile that is being handed over
 	local prof = profiles[player]
-	present[player], profiles[player], buckets[player], lastChair[player] = nil, nil, nil, nil
+	present[player], profiles[player], buckets[player], lastChair[player], unable[player] = nil, nil, nil, nil, nil
 	refreshShop()
 	if prof then
 		Save.save(player, prof, true)

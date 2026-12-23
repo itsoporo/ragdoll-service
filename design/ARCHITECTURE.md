@@ -37,7 +37,7 @@ src/shared/MeshData.luau                         [mesh]   decoder (pure, runs on
 src/client/MeshBuilder.luau                      [mesh]
 src/shared/Config.luau Orders.luau CustomerState.luau Net.luau   [server]
 src/server/init.server.luau World.luau Shift.luau Save.luau      [server]
-src/client/CustomerView.luau Hair.luau Skin.luau SoftBody.luau   [customer]
+src/client/CustomerView.luau Hair.luau Skin.luau Lumps.luau SoftBody.luau   [customer]
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
 audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
@@ -313,7 +313,12 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Raise them with any faster tool.
 - **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with a quarter of the work may finish. Alone: always. An overdue tutorial customer (`TUTORIAL_MAX`): anyone.
 - **Ways out**: `Request ("skipTutorial")` (SKIP on the note; sets `profile.noTutorial`), `Request ("stuck", chair)` (client could not build the
-  customer after 5 tries; sent off without pay once every present player says so).
+  customer after 4 tries; sent off without pay once every present player says so). When everyone present has failed `UNABLE_MAX` 2 in a row,
+  nobody new is seated and the client says to free memory and rejoin; any applied op resets the count.
+- **Low memory** (init.client `buildView`): the first failed build turns on `solo` for the session: only the chair in view is built, the others
+  are shelved (state kept in `infos[i].state`, partner ops queue up). A failure in solo turns on `spare`: no jelly, and `Lumps` (plain parts, no
+  editable budget) stands in for a skin image or hair that would not allocate. Without `spare`, a missing image or hair fails the build.
+- **Foam** is `Lumps` on every device: white balls on a spread of face cells, `view.lumps:wipe` while rinsing. The texture under it is flat white.
 - **Tilly**: `order.minLen` / `state.minLen`: the first customer's hair cannot be cut below the target.
 - **Pay**: goals pay `MetaConfig.GOAL_PAY` by shop tier; an unpaid visit earns no goals, stamps or bonus (`MetaConfig.visitStats`).
 - **Finale**: a regular's `finale` in MetaConfig turns the last beat into `finaleOrder` (a cut plus makeup or wash if the salon owns one). 3+ stars keeps `rec.cover` (hair

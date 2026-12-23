@@ -17,6 +17,7 @@ local Hair = require(script.Parent:WaitForChild("Hair"))
 local SoftBody = require(script.Parent:WaitForChild("SoftBody"))
 local Variety = require(script.Parent:WaitForChild("Variety"))
 local Accessories = require(script.Parent:WaitForChild("Accessories"))
+local Lumps = require(script.Parent:WaitForChild("Lumps"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local CustomerView = {}
@@ -144,7 +145,9 @@ end
 
 -- Builds in slices (Quality.yieldSlice) so a customer arriving costs several short frames, not one long one.
 -- `made` records every editable-backed piece so CustomerView.new can free them if a later step fails.
-local function create(chairIndex: number, info, made)
+-- spare = the device is short of memory: no jelly, and Lumps stand in for a skin image or hair that does not fit. Without it
+-- a missing one fails the build, so the caller can free something and try again.
+local function create(chairIndex: number, info, made, spare: boolean?)
 	local decoded = MeshData.decode(require(Shared:WaitForChild("meshes"):WaitForChild("HeadData")))
 	local order = info.order
 	local state = if info.state then State.restore(decoded, info.state) else State.new(decoded, order, info.seed)
@@ -158,6 +161,9 @@ local function create(chairIndex: number, info, made)
 	made.skin = skin
 	if not skin then
 		Quality.editableFailed("skin")
+		if not spare then
+			return nil
+		end
 	end
 	Quality.yieldSlice()
 	-- The head is drawn in pieces: `build` (all but the soft skin) and `face`, both static; `jelly` replaces `face` while
@@ -206,16 +212,17 @@ local function create(chairIndex: number, info, made)
 		Quality.editableFailed("head")
 		return nil -- CustomerView.new frees what was made
 	end
-	local jelly = piece("Jelly", softTris, true) -- nil on a full budget: the face just does not wobble
+	local jelly = not spare and piece("Jelly", softTris, true) or nil -- nil on a full budget: the face just does not wobble
 	if skin then
 		Variety.paint(skin, decoded, state, look) -- shirt pattern, bald-patch skin, stubble
-	else
-		warn("[CustomerView] no EditableImage budget: customer drawn without paint layers")
 	end
 	local hair = Hair.new(decoded, state, look, rng, decoded.looks ~= nil and Accessories.wearsHat(decoded.looks, order, state))
 	made.hair = hair
 	if not hair and #state.scalp > 0 then
 		Quality.editableFailed("hair")
+		if not spare then
+			return nil
+		end
 	end
 	Quality.yieldSlice()
 
@@ -258,6 +265,7 @@ local function create(chairIndex: number, info, made)
 	self:_initBits()
 	self:_place()
 	self:_kinematics()
+	self.lumps = Lumps.new(self, skin == nil, hair == nil)
 	self.extras = Accessories.new(self) -- hat, glasses, earrings, beard (nil if none)
 	model.Parent = Workspace
 	self.conn = RunService.PreSimulation:Connect(function(dt)
@@ -278,9 +286,9 @@ local function freePieces(pieces, query: EditableMesh?)
 	end
 end
 
-function CustomerView.new(chairIndex: number, info)
+function CustomerView.new(chairIndex: number, info, spare: boolean?)
 	local made = {}
-	local ok, view = pcall(create, chairIndex, info, made)
+	local ok, view = pcall(create, chairIndex, info, made, spare)
 	if ok and view then
 		return view
 	end
@@ -891,6 +899,7 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	if self.hair then
 		self.hair:update(dt, self:_world(self.iHead))
 	end
+	self.lumps:update()
 	if self.extras then
 		self.extras:update(dt)
 	end
@@ -928,6 +937,9 @@ function CustomerView:apply(op): boolean
 			self.skin:startPeel()
 		end
 		self.skin:sync()
+	end
+	if SKIN_OPS[t] or t == "cut" then
+		self.lumps:sync()
 	end
 	if CONTACT[t] then
 		self:_touched()
@@ -1359,6 +1371,9 @@ end
 function CustomerView:wipe(layer: string, cells: { number }, radiusScale: number?)
 	if self.skin then
 		self.skin:wipe(layer, cells, radiusScale)
+	end
+	if layer == "wash" then
+		self.lumps:wipe(cells, radiusScale)
 	end
 end
 

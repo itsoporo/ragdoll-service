@@ -1205,11 +1205,14 @@ function HUD.setCustomer(info, view, chair: number?)
 	end
 	HUD.order = info and info.order
 	cur.info, cur.view, cur.chair = info, view, chair
-	if newVisit and view and view.model then
-		-- the "before" polaroid: a clone of the customer as they arrived
+	if newVisit then
 		if cur.before and cur.before.model and not cur.before.model.Parent then
 			cur.before.model:Destroy() -- (one already shown on a cover goes with that cover)
 		end
+		cur.before = nil
+	end
+	if info and view and view.model and not cur.before then -- the view may come later than the visit
+		-- the "before" polaroid: a clone of the customer as they arrived
 		local before = {}
 		cur.before = before
 		-- a beat later: straight after creation the hair strands are not grown yet (the polaroid showed them bald)

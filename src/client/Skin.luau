@@ -780,8 +780,7 @@ function Skin:_composite(x0, y0, x1, y1)
 				local f = if box.wash then up(wash, li) else 0
 				if f > 0 then
 					local k = f / 255 * 0.93
-					local s = 0.9 + 0.1 * sin(x * 0.8 + sin(y * 0.45) * 2) * cos(y * 0.7 - x * 0.2)
-					r, g, b = r + (0.97 * s - r) * k, g + (0.98 * s - g) * k, b + (1.0 * s - b) * k
+					r, g, b = r + (0.98 - r) * k, g + (0.99 - g) * k, b + (1 - b) * k -- plain white: Lumps pile the lather on top
 				end
 				local m = if box.mask then up(mask, li) else 0
 				if m > 0 then

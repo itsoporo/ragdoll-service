@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
 local Orders = require(Shared:WaitForChild("Orders"))
+local State = require(Shared:WaitForChild("CustomerState"))
 
 local Sfx = require(script:WaitForChild("Sfx"))
 local Input = require(script:WaitForChild("Input"))
@@ -85,6 +86,97 @@ local function refreshTicket()
 	HUD.setCustomer(infos[chair], views[chair], chair)
 end
 
+-- A device whose memory for runtime meshes does not fit every customer draws only the one it looks at (`solo`, for the rest
+-- of the session) and, if even that fails, a simpler one (`spare`: no jelly, parts for hair or paint). Fails again: "stuck".
+local solo, spare = false, false
+local building = {} -- [chair] = the info being built
+
+-- Take a customer off screen but keep them: the picture goes, their state stays in infos and partners' ops queue up.
+local function shelve(chair: number)
+	local view = views[chair]
+	if view then
+		infos[chair].state = State.snapshot(view.state)
+		views[chair] = nil
+		view:destroy()
+	end
+end
+
+local function buildView(chair: number)
+	local info = infos[chair]
+	if not (CustomerView and info) or views[chair] or building[chair] == info then
+		return
+	end
+	building[chair] = info
+	local attempt = 0
+	while infos[chair] == info and not (solo and chair ~= currentChair()) do
+		if solo then
+			for i in Config.CHAIRS do
+				while i ~= chair and building[i] and chair == currentChair() do -- a half-built customer next door still holds memory
+					task.wait(0.1)
+				end
+			end
+			if infos[chair] ~= info or chair ~= currentChair() then
+				break
+			end
+		end
+		local wasSolo = solo
+		local ok, view = pcall(CustomerView.new, chair, info, spare) -- yields (CreateMeshPartAsync)
+		if infos[chair] ~= info then
+			-- replaced while building (sync and a "customer" message raced): drop this one
+			if ok and view then
+				view:destroy()
+			end
+			break
+		end
+		if ok and view then
+			views[chair] = view
+			for _, e in pendingOps[chair] or {} do -- partners kept working while we built
+				if e.seq > (info.seq or 0) then -- older ones are already in the snapshot
+					view:apply(e.op)
+				end
+			end
+			pendingOps[chair] = nil
+			if solo and chair ~= currentChair() then
+				shelve(chair) -- looked away meanwhile
+			end
+			break
+		end
+		-- out of editable memory, usually
+		warn("[Client] CustomerView.new failed:", view)
+		attempt += 1
+		if solo and chair ~= currentChair() then
+			break
+		elseif not solo then
+			solo = true
+			for i in Config.CHAIRS do
+				if i ~= currentChair() then
+					shelve(i)
+				end
+			end
+		elseif wasSolo and not spare then
+			spare = true
+		elseif attempt >= 4 then -- let the server send somebody else, or nobody if that keeps happening
+			task.spawn(function()
+				local called, _, message = pcall(net.Request.InvokeServer, net.Request, "stuck", chair)
+				if called and message then
+					repeat -- kept up while the chair stays empty: an empty salon with no reason given looks broken
+						HUD.toast(tostring(message))
+						task.wait(6)
+					until infos[chair]
+				end
+			end)
+			task.wait(5)
+		end
+		task.wait(math.min(attempt, 5) * 0.5)
+	end
+	if building[chair] == info then
+		building[chair] = nil
+	end
+	if views[chair] and chair == currentChair() then
+		refreshTicket()
+	end
+end
+
 local function setCustomer(chair: number, info)
 	info = info or nil -- sync sends `false` for empty chairs; HUD tests `~= nil`
 	local old = views[chair]
@@ -108,43 +200,9 @@ local function setCustomer(chair: number, info)
 	end
 	if info then
 		moods[chair] = { patience = info.patience or 1, thirsty = info.thirsty }
-		if CustomerView then
-			local attempt = 0
-			while not views[chair] do
-				local ok, view = pcall(CustomerView.new, chair, info) -- yields (CreateMeshPartAsync)
-				if infos[chair] ~= info then
-					-- replaced while building (sync and a "customer" message raced): drop this one
-					if ok and view then
-						view:destroy()
-					end
-					return
-				end
-				if ok and view then
-					views[chair] = view
-					for _, e in pendingOps[chair] or {} do -- partners kept working while we built
-						if e.seq > (info.seq or 0) then -- older ones are already in the snapshot
-							view:apply(e.op)
-						end
-					end
-					pendingOps[chair] = nil
-				else
-					-- out of editable memory, usually: a chair with a ticket and nobody in it is unplayable, so try again
-					warn("[Client] CustomerView.new failed:", view)
-					attempt += 1
-					if attempt >= 5 then -- ~10 s of trying: let the server send somebody else (said again each time, a partner may have left)
-						task.spawn(function()
-							local called, _, message = pcall(net.Request.InvokeServer, net.Request, "stuck", chair)
-							if called and message then
-								HUD.toast(tostring(message))
-							end
-						end)
-					end
-					task.wait(math.min(attempt, 5))
-					if infos[chair] ~= info then
-						return
-					end
-				end
-			end
+		buildView(chair)
+		if infos[chair] ~= info then
+			return
 		end
 		Sfx.play("bell", Config.CHAIRS[chair] and Config.CHAIRS[chair].Position, 0.8)
 	end
@@ -377,7 +435,12 @@ local function goChair(nextChair: number)
 		end
 	end
 	Tools.silence()
+	local last = currentChair()
 	CameraRig.setChair(nextChair)
+	if solo then
+		shelve(last)
+		task.spawn(buildView, nextChair)
+	end
 	hands.left.initialized, hands.right.initialized = false, false
 	refreshTicket()
 	HUD.toast("Chair " .. nextChair .. (if infos[nextChair] then ": " .. infos[nextChair].order.name else " (empty)"))
