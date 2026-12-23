@@ -17,11 +17,12 @@ local Hair = require(script.Parent:WaitForChild("Hair"))
 local SoftBody = require(script.Parent:WaitForChild("SoftBody"))
 local Variety = require(script.Parent:WaitForChild("Variety"))
 local Accessories = require(script.Parent:WaitForChild("Accessories"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local CustomerView = {}
 CustomerView.__index = CustomerView
 
-local DT, MAX_STEPS = 1 / 120, 12
+local DT = 1 / 120 -- substeps per frame come from Quality ("maxSteps")
 local ZERO = Vector3.zero
 local RAD = math.pi / 180
 local C = Color3.fromRGB
@@ -141,7 +142,9 @@ end
 
 ----------------------------------------------------------------------------------------------------
 
-function CustomerView.new(chairIndex: number, info)
+-- Builds in slices (Quality.yieldSlice) so a customer arriving costs several short frames, not one long one.
+-- `made` records every editable-backed piece so CustomerView.new can free them if a later step fails.
+local function create(chairIndex: number, info, made)
 	local decoded = MeshData.decode(require(Shared:WaitForChild("meshes"):WaitForChild("HeadData")))
 	local order = info.order
 	local state = if info.state then State.restore(decoded, info.state) else State.new(decoded, order, info.seed)
@@ -149,8 +152,14 @@ function CustomerView.new(chairIndex: number, info)
 	local rng = Random.new(info.seed or 1)
 	-- state stays on the base head (server-identical cells/scoring); visuals and raycasts use the morphed copy
 	decoded = Variety.morph(decoded, info.seed or 1, look)
+	Quality.yieldSlice()
 
 	local skin = Skin.new(decoded, state, look, rng)
+	made.skin = skin
+	if not skin then
+		Quality.editableFailed("skin")
+	end
+	Quality.yieldSlice()
 	local white = Color3.new(1, 1, 1)
 	local build = MeshBuilder.build(decoded, {
 		name = "Customer" .. chairIndex,
@@ -160,11 +169,11 @@ function CustomerView.new(chairIndex: number, info)
 		end,
 	})
 	if not build then
-		if skin then
-			skin:destroy()
-		end
-		return nil
+		Quality.editableFailed("head")
+		return nil -- CustomerView.new frees the skin
 	end
+	made.build = build
+	Quality.yieldSlice()
 	if skin then
 		skin:attach(build.part)
 		Variety.paint(skin, decoded, state, look) -- shirt pattern, bald-patch skin, stubble
@@ -172,8 +181,14 @@ function CustomerView.new(chairIndex: number, info)
 		warn("[CustomerView] no EditableImage budget: customer drawn without paint layers")
 	end
 	local hair = Hair.new(decoded, state, look, rng)
+	made.hair = hair
+	if not hair and #state.scalp > 0 then
+		Quality.editableFailed("hair")
+	end
+	Quality.yieldSlice()
 
 	local model = Instance.new("Model")
+	made.model = model
 	model.Name = "Customer" .. chairIndex
 	build.part.Parent = model
 	if hair then
@@ -193,23 +208,66 @@ function CustomerView.new(chairIndex: number, info)
 		droop = 0, lastTouch = 0, nextChat = 4 + rng:NextNumber() * 5, nextSnore = 0, tickleCD = 0,
 		squeeze = {}, squeezeT = {}, popAnim = {}, suckAnim = {}, pickAnim = nil,
 		melt = 0, maskT = -100, tongueOff = ZERO, tonguePull = nil, foodTug = nil, suckP = {}, suckPT = {}, gemBits = {},
-		rng = rng, pts = {}, inv = {}, moveParts = {}, moveCFs = {},
+		rng = rng, pts = {}, inv = {}, moveParts = {}, moveCFs = {}, offAcc = 0,
 	}, CustomerView)
 	self:_initRig()
 	self:_initGeometry()
-	-- jelly face (view.soft, nil if the mesh has no soft skin); coarse lattice on phones
+	Quality.yieldSlice()
+	-- jelly face (view.soft, nil if the mesh has no soft skin); coarse lattice below the high tier
 	self.soft = SoftBody.new(build, self.dom, self.iHead, function(bone)
 		return self:_invOf(bone)
-	end, game:GetService("UserInputService").PreferredInput == Enum.PreferredInput.Touch)
+	end, not Quality.get("fineSoft"))
+	Quality.yieldSlice()
 	self:_initBits()
 	self:_place()
 	self:_kinematics()
 	self.extras = Accessories.new(self) -- hat, glasses, earrings, beard (nil if none)
 	model.Parent = Workspace
 	self.conn = RunService.PreSimulation:Connect(function(dt)
-		self:_frame(dt)
+		self:_tick(dt)
 	end)
 	return self
+end
+
+function CustomerView.new(chairIndex: number, info)
+	local made = {}
+	local ok, view = pcall(create, chairIndex, info, made)
+	if ok and view then
+		return view
+	end
+	-- out of budget or failed part-way: free every editable already made so none of the budget leaks
+	if made.skin then
+		made.skin:destroy()
+	end
+	if made.hair then
+		made.hair:destroy()
+	end
+	if made.build then
+		made.build.part:Destroy()
+		made.build.mesh:Destroy()
+	end
+	if made.model then
+		made.model:Destroy()
+	end
+	if not ok then
+		error(view, 0)
+	end
+	return nil
+end
+
+-- The chair in view runs every frame; the others follow Quality "offscreen" (full, 20 Hz, or frozen).
+function CustomerView:_tick(dt: number)
+	local mode = if Quality.isFocus(self.chair) then "sim" else Quality.get("offscreen")
+	if mode == "sim" then
+		self.offAcc = 0
+		self:_frame(dt, Quality.get("maxSteps"), true)
+	elseif mode == "slow" then
+		self.offAcc += dt
+		if self.offAcc >= 0.05 then
+			self:_frame(self.offAcc, 2, false) -- unseen: slow-mo springs, jelly face asleep
+			self.offAcc = 0
+		end
+	end
 end
 
 function CustomerView:_initRig()
@@ -222,7 +280,7 @@ function CustomerView:_initRig()
 		local e = {
 			name = b.name, inst = bones[b.name], pos = pos, parent = parent,
 			rel = if parent then pos - self.bones[parent].pos else pos,
-			anim = rig ~= nil, xr = ZERO, vr = ZERO, xp = ZERO, vp = ZERO, tr = ZERO, tp = ZERO,
+			anim = rig ~= nil, xr = ZERO, vr = ZERO, xp = ZERO, vp = ZERO, tr = ZERO, tp = ZERO, wr = ZERO, wp = ZERO,
 			gain = GAIN[b.name] or 0, poseR = {}, poseP = {}, T = CFrame.identity,
 		}
 		if rig then
@@ -721,10 +779,11 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Frame
 
-function CustomerView:_frame(dt: number)
+function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	if self.dead then
 		return
 	end
+	debug.profilebegin("CustomerView")
 	dt = math.min(dt, 0.1)
 	self.t += dt
 	self:_personality(dt)
@@ -734,13 +793,13 @@ function CustomerView:_frame(dt: number)
 	end
 	self.acc += dt
 	local steps = 0
-	while self.acc >= DT and steps < MAX_STEPS do
+	while self.acc >= DT and steps < maxSteps do
 		self:_step(DT)
 		self.acc -= DT
 		steps += 1
 	end
-	if steps == MAX_STEPS then
-		self.acc = 0
+	if steps == maxSteps then
+		self.acc = 0 -- behind after a hitch: drop the backlog (slow-mo) instead of spiralling
 	end
 	-- tongue stuck to the suction wand: stretch it out past its rig limits toward the wand, else snap back
 	local pull = self.tonguePull
@@ -756,7 +815,12 @@ function CustomerView:_frame(dt: number)
 	for _, e in self.bones do
 		if e.anim and e.inst then
 			local extra = if e.name == "Tongue1" then self.tongueOff * 0.45 elseif e.name == "Tongue2" then self.tongueOff * 0.55 else ZERO
-			e.inst.Transform = CFrame.new(e.xp + extra) * CFrame.Angles(e.xr.X, e.xr.Y, e.xr.Z)
+			local p = e.xp + extra
+			-- Transform writes are the costly part: skip bones that moved < 0.1 degree / 0.001 stud since the last write
+			if (p - e.wp).Magnitude > 0.001 or (e.xr - e.wr).Magnitude > 0.0017 then
+				e.wp, e.wr = p, e.xr
+				e.inst.Transform = CFrame.new(p) * CFrame.Angles(e.xr.X, e.xr.Y, e.xr.Z)
+			end
 		end
 	end
 	if self.skin then
@@ -765,8 +829,8 @@ function CustomerView:_frame(dt: number)
 	end
 	self:_place()
 	self:_kinematics()
-	if self.soft then
-		self.soft:step(dt)
+	if self.soft and soft then
+		self.soft:step(math.min(dt, maxSteps * DT))
 	end
 	if self.hair then
 		self.hair:update(dt, self:_world(self.iHead))
@@ -778,6 +842,7 @@ function CustomerView:_frame(dt: number)
 	if self.skin then
 		self.skin:update(dt)
 	end
+	debug.profileend()
 end
 
 ----------------------------------------------------------------------------------------------------

@@ -2,11 +2,11 @@
 -- head bone. Cutting rewrites only the touched cards with one BatchSetValues call. Private to CustomerView.
 local AssetService = game:GetService("AssetService")
 local Looks = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Looks"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local Hair = {}
 Hair.__index = Hair
 
-local MAX_TRIS = 19500
 local TRIS_PER_CARD, VERTS_PER_CARD = 3, 5
 local MAX_LEN = 0.55 -- studs at hair = 1
 local GRAVITY = Vector3.new(0, -0.9, 0.18) -- droop per stud^2 (slightly backwards: customers face -Z)
@@ -21,11 +21,6 @@ function Hair.new(decoded, state, look, rng: Random)
 	if nCells == 0 then
 		return nil
 	end
-	local em = AssetService:CreateEditableMesh()
-	if not em then
-		return nil
-	end
-
 	-- card width from scalp area per cell
 	local isScalp = {}
 	for _, v in scalp do
@@ -38,10 +33,10 @@ function Hair.new(decoded, state, look, rng: Random)
 		end
 	end
 	local spacing = math.clamp(math.sqrt(area / nCells), 0.03, 0.25)
-	local perCell = math.clamp(math.floor(MAX_TRIS / (nCells * TRIS_PER_CARD)), 1, 4)
+	local perCell = math.clamp(math.floor(Quality.get("hairTris") / (nCells * TRIS_PER_CARD)), 1, 4)
 
 	local self = setmetatable({
-		mesh = em, state = state, perCell = perCell, color = look.hair,
+		state = state, perCell = perCell, color = look.hair,
 		root = {}, side = {}, dir = {}, len = {}, -- per card
 		ids = {}, -- per card: first vertex id index into self.vid
 		vid = {}, scratchIds = {}, scratchPos = {}, debris = {}, debrisNext = 1, headCF = CFrame.identity,
@@ -56,6 +51,7 @@ function Hair.new(decoded, state, look, rng: Random)
 	local positions, normals, colors, alphas = {}, {}, {}, {}
 	local card = 0
 	for cell, v in scalp do
+		Quality.yieldSlice()
 		local n = (N[v] or Vector3.yAxis).Unit
 		local t1 = n:Cross(if math.abs(n.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis).Unit
 		local t2 = n:Cross(t1)
@@ -101,6 +97,12 @@ function Hair.new(decoded, state, look, rng: Random)
 		positions[i] = p - self.center
 	end
 
+	-- created only now, so nothing above can leak it
+	local okMesh, em = pcall(AssetService.CreateEditableMesh, AssetService)
+	if not okMesh or not em then
+		return nil -- memory budget (nil or thrown)
+	end
+	self.mesh = em
 	local ok, err = pcall(function()
 		local vid = em:BatchAdd(Enum.MeshAttribute.Vertex, positions)
 		local nid = em:BatchAdd(Enum.MeshAttribute.Normal, normals)
@@ -136,7 +138,7 @@ function Hair.new(decoded, state, look, rng: Random)
 	part.Name = "Hair"
 	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
 	part.CastShadow = false
-	part.DoubleSided = true
+	part.DoubleSided = Quality.get("hairDoubleSided")
 	part.Color = Color3.new(1, 1, 1)
 	part.Material = Enum.Material.Fabric -- matte: plastic mirrors the sky onto card backs
 	return self

@@ -479,16 +479,30 @@ highlight.Parent = folder
 -- Ray against resting tools of a chair. Returns entry, distance.
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
+-- Called every frame: reuse the scratch tables and only hand the engine a new filter list when it changed.
+local pickList, pickByModel, pickSent = {}, {}, {}
 function Tools.pick(origin: Vector3, dir: Vector3, chair: number)
-	local list = {}
-	local byModel = {}
+	local list, byModel = pickList, pickByModel
+	table.clear(list)
+	table.clear(byModel)
 	for _, entry in stations[chair] or {} do
 		if not entry.heldBy then
 			table.insert(list, entry.model)
 			byModel[entry.model] = entry
 		end
 	end
-	rayParams.FilterDescendantsInstances = list
+	local same = #list == #pickSent
+	for i = 1, #list do
+		if not same or list[i] ~= pickSent[i] then
+			same = false
+			break
+		end
+	end
+	if not same then
+		table.clear(pickSent)
+		table.move(list, 1, #list, 1, pickSent)
+		rayParams.FilterDescendantsInstances = list
+	end
 	local res = workspace:Raycast(origin, dir, rayParams)
 	if not res then
 		-- generous: nearest tool within a small radius of the ray

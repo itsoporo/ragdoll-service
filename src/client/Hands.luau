@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local Hands = {}
 
@@ -757,7 +758,7 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 		end
 		remotes[userId] = r
 	end
-	r.last = os.clock()
+	r.last, r.chair = os.clock(), data.chair
 	local eye = Config.CHAIRS[data.chair] * Config.EYE
 	local yaw = ((data.view - 1) % 4) * math.pi / 2
 	eye = CFrame.new(eye.Position) * CFrame.Angles(0, yaw, 0) * eye.Rotation
@@ -780,15 +781,29 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 	end
 end
 
+-- Senders only send when something changed, so an idle player goes quiet: keep their hands (and the two
+-- EditableMeshes behind them) for a minute instead of destroying and rebuilding them; leaving removes them.
+local REMOTE_TIMEOUT = 60
+
 function Hands.updateRemotes(dt: number)
 	local now = os.clock()
+	local mode = Quality.get("offscreen")
 	for userId, r in remotes do
-		if now - r.last > 5 then
+		if now - r.last > REMOTE_TIMEOUT then
 			Hands.removeRemote(userId)
-		else
+		elseif r.chair == CameraRig.chair() or mode == "sim" then
+			r.acc = 0
 			Hands.step(r.hands[true], dt, false)
 			Hands.step(r.hands[false], dt, false)
-		end
+		elseif mode == "slow" then -- at another chair (off-screen): 20 Hz, capped at 2 sim steps (slow-mo)
+			r.acc = (r.acc or 0) + dt
+			if r.acc >= 0.05 then
+				local step = math.min(r.acc, 2 * STEP)
+				r.acc = 0
+				Hands.step(r.hands[true], step, false)
+				Hands.step(r.hands[false], step, false)
+			end
+		end -- "frozen": no work until it is in view
 	end
 end
 

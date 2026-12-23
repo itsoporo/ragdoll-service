@@ -2,6 +2,7 @@
 -- eyes/teeth colours) plus 256x256 coverage layers (foam, mask, cream, makeup) composited into dirty
 -- rectangles only. Private to CustomerView.
 local AssetService = game:GetService("AssetService")
+local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local Skin = {}
 Skin.__index = Skin
@@ -100,8 +101,14 @@ function Skin:_bake(decoded, look, rng)
 	-- background = skin tone so seams bleed into skin, never into black
 	local base = self.base
 	local bg = bit32.bor(floor(look.skin.R * 255), bit32.lshift(floor(look.skin.G * 255), 8), bit32.lshift(floor(look.skin.B * 255), 16), 0xFF000000)
-	for i = 0, SIZE * SIZE - 1 do
+	for i = 0, SIZE - 1 do -- one row, then copy it onto itself doubling (a few calls instead of 262k writes)
 		buffer.writeu32(base, i * 4, bg)
+	end
+	local filled, total = SIZE * 4, SIZE * SIZE * 4
+	while filled < total do
+		local n = min(filled, total - filled)
+		buffer.copy(base, filled, base, 0, n)
+		filled += n
 	end
 
 	local hr, hg, hb = look.hair.R * 0.75, look.hair.G * 0.75, look.hair.B * 0.75
@@ -110,7 +117,10 @@ function Skin:_bake(decoded, look, rng)
 	local toothBox, blushBox = self.toothBox, { SIZE, SIZE, -1, -1 }
 	local skinArea, E = 0, -0.03
 
-	for _, t in decoded.tris do
+	for ti, t in decoded.tris do
+		if ti % 128 == 0 then
+			Quality.yieldSlice() -- spread the bake over frames instead of one long hitch when a customer arrives
+		end
 		local a, b, c = t[1], t[2], t[3]
 		local ax, ay = uvToPx(UV[a])
 		local bx, by = uvToPx(UV[b])
@@ -184,12 +194,8 @@ end
 
 -- decoded = MeshData result, state = CustomerState, look = order.look
 function Skin.new(decoded, state, look, rng: Random)
-	local img = AssetService:CreateEditableImage({ Size = Vector2.new(SIZE, SIZE) })
-	if not img then
-		return nil
-	end
 	local self = setmetatable({
-		img = img, state = state, look = look,
+		state = state, look = look,
 		base = buffer.create(SIZE * SIZE * 4),
 		region = buffer.create(L * L), tooth = buffer.create(L * L), blush = buffer.create(L * L),
 		wash = buffer.create(L * L), mask = buffer.create(L * L), cream = buffer.create(L * L),
@@ -200,18 +206,31 @@ function Skin.new(decoded, state, look, rng: Random)
 		have = { wash = {}, mask = {}, cream = {}, makeup = {}, teeth = {} }, redness = 0,
 	}, Skin)
 
-	local skinArea = self:_bake(decoded, look, rng)
-	img:WritePixelsBuffer(Vector2.zero, Vector2.new(SIZE, SIZE), self.base) -- once, at creation
+	local skinArea = self:_bake(decoded, look, rng) -- yields in slices; the image is made after, so it can't leak
 
-	-- face cells -> pixel centres; brush radius from skin texel area per cell
-	self.cellX, self.cellY, self.cellPos = {}, {}, {}
-	for cell, v in state.face do
-		self.cellX[cell], self.cellY[cell] = uvToPx(decoded.uvs[v])
-		self.cellPos[cell] = decoded.positions[v]
+	local okImg, img = pcall(AssetService.CreateEditableImage, AssetService, { Size = Vector2.new(SIZE, SIZE) })
+	if not okImg or not img then
+		return nil -- memory budget (nil or thrown)
 	end
-	local r = math.sqrt(skinArea / max(#state.face, 1)) * 0.85
-	self.r = clamp(r, 2, 28) -- 512 px
-	self:sync()
+	self.img = img
+	local ok, err = pcall(function()
+		img:WritePixelsBuffer(Vector2.zero, Vector2.new(SIZE, SIZE), self.base) -- once, at creation
+
+		-- face cells -> pixel centres; brush radius from skin texel area per cell
+		self.cellX, self.cellY, self.cellPos = {}, {}, {}
+		for cell, v in state.face do
+			self.cellX[cell], self.cellY[cell] = uvToPx(decoded.uvs[v])
+			self.cellPos[cell] = decoded.positions[v]
+		end
+		local r = math.sqrt(skinArea / max(#state.face, 1)) * 0.85
+		self.r = clamp(r, 2, 28) -- 512 px
+		self:sync()
+	end)
+	if not ok then
+		warn("[Skin] build failed:", err)
+		img:Destroy()
+		return nil
+	end
 	return self
 end
 
@@ -543,9 +562,24 @@ function Skin:wet(cell: number?, radiusScale: number, amount: number)
 	end
 end
 
+local scratch, scratchCount = {}, 0 -- [byteSize] = buffer, shared by every skin (composites never overlap)
+
 function Skin:_composite(x0, y0, x1, y1)
 	local w, h = x1 - x0 + 1, y1 - y0 + 1
-	local out = buffer.create(w * h * 4)
+	-- WritePixelsBuffer wants an exact-size buffer: reuse one per byte size (brush rects repeat), small ones only
+	local n = w * h * 4
+	local out = scratch[n]
+	if not out then
+		out = buffer.create(n)
+		if n <= 65536 then
+			scratchCount += 1
+			if scratchCount > 32 then
+				table.clear(scratch)
+				scratchCount = 1
+			end
+			scratch[n] = out
+		end
+	end
 	local base, region, toothBuf, blushBuf = self.base, self.region, self.tooth, self.blush
 	local wash, mask, cream, mkA, mkC = self.wash, self.mask, self.cream, self.mkA, self.mkC
 	local teeth, red, marks, peelY = self.state.teeth or {}, self.redness * 0.55, self.marks, self.peelY
