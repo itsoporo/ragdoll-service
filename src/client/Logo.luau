@@ -13,11 +13,13 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local C, F = Ui.C, Ui.F
 local Logo = {}
 
--- Each sprite's pixels as an RGBA buffer, in pack.sprites order. pack = LogoData, or CardData of the same make.
-function Logo.unpack(pack): { buffer }
-	local raw = EncodingService:DecompressBuffer(EncodingService:Base64Decode(buffer.fromstring(pack.data)), Enum.CompressionAlgorithm.Zstd)
-	local out, at = {}, 0
-	for i, s in pack.sprites do
+-- data = a module written by tools/logo/sprites.py. Returns next() -> the pixels of its next sprite as an RGBA buffer.
+function Logo.unpack(data): () -> buffer
+	local raw = EncodingService:DecompressBuffer(EncodingService:Base64Decode(buffer.fromstring(data.data)), Enum.CompressionAlgorithm.Zstd)
+	local i, at = 0, 0
+	return function()
+		i += 1
+		local s = data.sprites[i]
 		local palette = table.create(256)
 		for c = 0, 255 do
 			palette[c + 1] = buffer.readu32(raw, at + c * 4)
@@ -29,9 +31,8 @@ function Logo.unpack(pack): { buffer }
 			buffer.writeu32(px, k * 4, palette[buffer.readu8(raw, at + k) + 1])
 		end
 		at += n
-		out[i] = px
+		return px
 	end
-	return out
 end
 
 local function plainText(holder: Instance, k: number)
@@ -71,8 +72,9 @@ function Logo.new(p)
 
 	task.spawn(function() -- freeze() yields
 		local ok, err = pcall(function()
-			for i, px in Logo.unpack(Data) do
-				local s = Data.sprites[i]
+			local pixels = Logo.unpack(Data)
+			for i, s in Data.sprites do
+				local px = pixels()
 				local size = Vector2.new(s.w, s.h)
 				local img = AssetService:CreateEditableImage({ Size = size })
 				assert(img, "no image memory")

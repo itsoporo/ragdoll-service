@@ -67,8 +67,9 @@ local function loadArt()
 	loading = true
 	task.spawn(function()
 		local ok, err = pcall(function()
-			for i, px in Logo.unpack(Data) do
-				local s = Data.sprites[i]
+			local pixels = Logo.unpack(Data)
+			for _, s in Data.sprites do
+				local px = pixels()
 				local size = Vector2.new(s.w, s.h)
 				local img = AssetService:CreateEditableImage({ Size = size })
 				assert(img, "no image memory")
