@@ -276,6 +276,29 @@ local function leave(chair: number, c, delay: number)
 	end)
 end
 
+-- The room lost unlocks (a franchise opened, or a co-op owner left): nobody can finish what some seated customers ordered,
+-- so they leave without pay or hard feelings. Any haircut stays: the starter kit cuts every style.
+local function dropImpossible()
+	local u, can = union(), {}
+	for id in u do
+		for _, s in (Config.UNLOCK_BY_ID[id] or { services = {} }).services do
+			can[s] = true
+		end
+	end
+	for i, c in chairs do
+		if not can.thirst then
+			c.thirstAt, c.thirsty, c.order.thirsty = nil, false, nil
+		end
+		for _, s in if c.done or c.order.tutorial then {} else c.order.services do
+			if s.kind ~= "haircut" and not can[s.kind] then
+				c.done = true
+				leave(i, c, 0)
+				break
+			end
+		end
+	end
+end
+
 local function walkOut(chair: number, c)
 	c.done = true
 	say(chair, Orders.line(rng, "walkout"))
@@ -673,6 +696,7 @@ local function franchise(player: Player)
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
 	refreshShop()
+	dropImpossible()
 	return true, string.format("New franchise opened! +%d%% pay forever.", math.round(prof.franchise * F.bonus * 100))
 end
 
@@ -751,6 +775,7 @@ local function onLeave(player: Player)
 	local prof = profiles[player]
 	present[player], profiles[player], buckets[player], lastChair[player], unable[player] = nil, nil, nil, nil, nil
 	refreshShop()
+	dropImpossible()
 	if prof then
 		Save.save(player, prof, true)
 	end
