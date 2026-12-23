@@ -35,6 +35,25 @@ The cape (teal) and gloves (lilac) must pop: yellow and terracotta are their com
 | left/right | plywood partition, cardboard patch + marker note, boarded window | white panel, hairstyle chart, clean blinds | walnut slats, round mirror shelf, sheer arched windows | built-in aquarium with fish and bubbles, emerald drapes |
 | back | hand-painted crooked sign, saggy taped sofa, CRT TV, vending machine (out of order), trash with flies | mint sign + awning, barber pole, oak bench, reception | pink neon script, boucle sofa, arc lamp, lit product wall | gold letters, chesterfield, chandeliers, rope stanchions, marble desk |
 
+## Room shells (design/maps)
+`t<N>_*_plan.png` and `_look.png` are the concept, `_views.png` and `_map.png` the built meshes. Violet boxes are placeholders for
+props (positions and sizes: `design/maps/placeholders.json`, floor-centred).
+| Tier | Personality | Signature |
+|---|---|---|
+| 1 | A one-car garage with a salon licence taped over the oil stain | parking bay round each chair, roll-up door, bare brick, shattered mirror |
+| 2 | The friendly barber on the corner | striped awnings, metro tile, streamlined partitions, checker mats |
+| 3 | Terracotta arches at golden hour | mirror alcoves, fluted walnut, arched steel windows, terrazzo |
+| 4 | A Roman bath that won the lottery | shell-crowned mirrors on tufted velvet, columns, aquarium walls, star medallions |
+
+| Tier | Meshes | Parts | Triangles stored / drawn | Largest editable while building | Frozen mesh memory |
+|---|---|---|---|---|---|
+| 1 | 23 | 118 | 3,831 / 19,968 | 237 KB | 254 KB |
+| 2 | 23 | 142 | 3,429 / 20,236 | 149 KB | 184 KB |
+| 3 | 21 | 121 | 3,541 / 12,953 | 153 KB | 184 KB |
+| 4 | 33 | 222 | 6,204 / 24,985 | 254 KB | 363 KB |
+
+Memory is an estimate (formula in build_shop.py); Roblox publishes no figures.
+
 ## Decor (Config.DECOR)
 | id | Name | Tier | Price | Tip | Where |
 |---|---|---|---|---|---|

@@ -490,7 +490,7 @@ def stylish(rng):
                 f = [(xa, .02, za), (xb, .02, zb), (xb, top(zb) - .05, zb), (xa, top(za) - .05, za)]
                 p.face(f if s < 0 else f[::-1], WAL if 0 < k < 4 else WAL2)
     path = [(9.5, 0)] + arc(7.1, 4.6, 2.4, 0, 90, 8) + [(-9.5, 7)]     # black steel edge with a brass line; drawn in -z
-    p.at(R=rotY(90)).sweep(path, [(-.1, -.56), (.12, -.56), (.2, -.48), (.2, .48), (.12, .56), (-.1, .56)], BLK)
+    p.at(R=rotY(90)).sweep(path, [(-.1, -.3), (-.1, -.56), (.12, -.56), (.2, -.48), (.2, .48), (.12, .56), (-.1, .56), (-.1, .3)], BLK)
     p.sweep(path, [(.2, -.1), (.235, -.1), (.235, .1), (.2, .1)], BRASS)
     p = T.piece("mframe", "Metal")
     p.sweep(pill(2.35, 4.4, 10.55), [(.28, -.6), (.28, -.3), (.2, -.2), (.08, -.2), (0, -.3), (0, -.42)], BRASS, closed=True)

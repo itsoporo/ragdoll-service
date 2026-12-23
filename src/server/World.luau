@@ -369,6 +369,7 @@ local function buildTier(tier: number)
 		end
 	end
 	table.clear(flickers)
+	root:SetAttribute("Tier", tier) -- clients lay the modelled room over this one (client/Scenery)
 	local room = Kit.model(root, "Room")
 	buildFloor(room, S)
 	buildWalls(room, S)

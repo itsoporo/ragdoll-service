@@ -255,7 +255,7 @@ def rays(tris, reach):
             f, s = 1 / det, o - a
             u, q = f * (h * s).sum(2), np.cross(s, e)
             v, t = f * (D @ q.T), f * (g * q).sum(1)
-        t = np.where((abs(det) > 1e-9) & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-4) & (t < reach), t, np.inf)
+            t = np.where((abs(det) > 1e-9) & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-4) & (t < reach), t, np.inf)
         return t.min(1, initial=np.inf)
     return cast
 
