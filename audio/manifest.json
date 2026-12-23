@@ -202,5 +202,251 @@
     "seconds": 1.887,
     "loop": false,
     "prompt": "Cash register cha-ching, drawer sliding open with a bright bell ring and coins jingle, crisp, dry, no music"
+  },
+  "music_dump": {
+    "file": "audio/music_dump.mp3",
+    "seconds": 28.5,
+    "loop": true,
+    "prompt": "Sparse lo-fi comedic shuffle: slightly out-of-tune honky-tonk upright piano, plucky muted bass, lazy brushed snare, a cheeky wobbly clarinet hint now and then. Grimy, playful and goofy, slow relaxed tempo around 80 bpm, quiet and minimal with lots of space. Steady even energy throughout, no intro, no build, no ending, instrumental background loop."
+  },
+  "music_clean": {
+    "file": "audio/music_clean.mp3",
+    "seconds": 28.5,
+    "loop": true,
+    "prompt": "Light cheerful ukulele and glockenspiel bossa, soft finger snaps and a gentle shaker, bright clean and friendly, easy mid tempo around 95 bpm. Sparse and quiet with lots of space. Steady even energy throughout, no intro, no build, no ending, instrumental background loop."
+  },
+  "music_stylish": {
+    "file": "audio/music_stylish.mp3",
+    "seconds": 16.5,
+    "loop": true,
+    "prompt": "Chill boutique lounge groove: warm Rhodes electric piano chords, soft round synth bass, laid-back lightly swung hip hop drums, a pinch of playful vibraphone. Stylish, cozy and a little cheeky, 85 bpm, sparse and mellow. Steady even energy throughout, no intro, no build, no ending, instrumental background loop."
+  },
+  "music_luxury": {
+    "file": "audio/music_luxury.mp3",
+    "seconds": 26.5,
+    "loop": true,
+    "prompt": "Elegant spa lounge: soft harp arpeggios, airy celesta, warm string pad and gentle brushed jazz kit, a touch of playful pizzicato. Luxurious, calm and a little whimsical, slow 70 bpm, sparse and quiet. Steady even energy throughout, no intro, no build, no ending, instrumental background loop."
+  },
+  "jingle_five_star": {
+    "file": "audio/jingle_five_star.mp3",
+    "seconds": 1.874,
+    "loop": false,
+    "prompt": "Very short triumphant cartoon fanfare jingle: bright brass stab, sparkly glockenspiel run and a cymbal shimmer, joyful celebratory final chord that rings out. Instrumental."
+  },
+  "jingle_one_star": {
+    "file": "audio/jingle_one_star.mp3",
+    "seconds": 2.213,
+    "loop": false,
+    "prompt": "Very short comedic sad trombone fail jingle: three deflating descending wah-wah-wah notes ending with a silly tuba plop. Cartoon, instrumental."
+  },
+  "jingle_unlock": {
+    "file": "audio/jingle_unlock.mp3",
+    "seconds": 3.278,
+    "loop": false,
+    "prompt": "Very short magical makeover reveal jingle: rising harp glissando into a bright sparkly chime chord with a playful xylophone flourish, cheerful ta-da ending. Instrumental."
+  },
+  "jingle_shift_start": {
+    "file": "audio/jingle_shift_start.mp3",
+    "seconds": 1.899,
+    "loop": false,
+    "prompt": "Very short upbeat cartoon opening sting: bouncy pizzicato and xylophone run ending on a perky muted horn hit, energetic, playful, ready-set-go feel. Instrumental."
+  },
+  "squeaky_happy": {
+    "file": "audio/squeaky_happy.mp3",
+    "seconds": 1.164,
+    "loop": false,
+    "prompt": "Tiny high-pitched squeaky cartoon critter voice, delighted happy wordless gibberish exclamation, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "squeaky_grumble": {
+    "file": "audio/squeaky_grumble.mp3",
+    "seconds": 1.129,
+    "loop": false,
+    "prompt": "Tiny high-pitched squeaky cartoon critter voice, annoyed grumpy gibberish grumble, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "squeaky_ouch": {
+    "file": "audio/squeaky_ouch.mp3",
+    "seconds": 0.564,
+    "loop": false,
+    "prompt": "Tiny high-pitched squeaky cartoon critter voice, short startled ouch yelp, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "squeaky_ooh": {
+    "file": "audio/squeaky_ooh.mp3",
+    "seconds": 1.02,
+    "loop": false,
+    "prompt": "Tiny high-pitched squeaky cartoon critter voice, impressed amazed ooooh, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "bubbly_happy": {
+    "file": "audio/bubbly_happy.mp3",
+    "seconds": 1.44,
+    "loop": false,
+    "prompt": "Bubbly bright mid-pitched cartoon lady voice, delighted happy wordless gibberish exclamation, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "bubbly_grumble": {
+    "file": "audio/bubbly_grumble.mp3",
+    "seconds": 1.324,
+    "loop": false,
+    "prompt": "Bubbly bright mid-pitched cartoon lady voice, annoyed grumpy gibberish grumble, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "bubbly_ouch": {
+    "file": "audio/bubbly_ouch.mp3",
+    "seconds": 0.819,
+    "loop": false,
+    "prompt": "Bubbly bright mid-pitched cartoon lady voice, short startled ouch yelp, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "bubbly_ooh": {
+    "file": "audio/bubbly_ooh.mp3",
+    "seconds": 1.48,
+    "loop": false,
+    "prompt": "Bubbly bright mid-pitched cartoon lady voice, impressed amazed ooooh, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "gruff_happy": {
+    "file": "audio/gruff_happy.mp3",
+    "seconds": 1.264,
+    "loop": false,
+    "prompt": "Deep gruff low-pitched cartoon grandpa voice, delighted happy wordless gibberish exclamation, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "gruff_grumble": {
+    "file": "audio/gruff_grumble.mp3",
+    "seconds": 1.311,
+    "loop": false,
+    "prompt": "Deep gruff low-pitched cartoon grandpa voice, annoyed grumpy gibberish grumble, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "gruff_ouch": {
+    "file": "audio/gruff_ouch.mp3",
+    "seconds": 0.937,
+    "loop": false,
+    "prompt": "Deep gruff low-pitched cartoon grandpa voice, short startled ouch yelp, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "gruff_ooh": {
+    "file": "audio/gruff_ooh.mp3",
+    "seconds": 1.238,
+    "loop": false,
+    "prompt": "Deep gruff low-pitched cartoon grandpa voice, impressed amazed ooooh, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "nasal_happy": {
+    "file": "audio/nasal_happy.mp3",
+    "seconds": 1.48,
+    "loop": false,
+    "prompt": "Nasal whiny goofy cartoon guy voice, delighted happy wordless gibberish exclamation, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "nasal_grumble": {
+    "file": "audio/nasal_grumble.mp3",
+    "seconds": 1.48,
+    "loop": false,
+    "prompt": "Nasal whiny goofy cartoon guy voice, annoyed grumpy gibberish grumble, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "nasal_ouch": {
+    "file": "audio/nasal_ouch.mp3",
+    "seconds": 0.777,
+    "loop": false,
+    "prompt": "Nasal whiny goofy cartoon guy voice, short startled ouch yelp, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "nasal_ooh": {
+    "file": "audio/nasal_ooh.mp3",
+    "seconds": 1.186,
+    "loop": false,
+    "prompt": "Nasal whiny goofy cartoon guy voice, impressed amazed ooooh, no real words, single short reaction, close-mic, dry, no music"
+  },
+  "clipper_cut_2": {
+    "file": "audio/clipper_cut_2.mp3",
+    "seconds": 0.873,
+    "loop": false,
+    "prompt": "Single short electric hair clipper cut, buzzing clipper snipping through a tuft of hair, quick, close-mic, crisp, dry ASMR, no music"
+  },
+  "clipper_cut_3": {
+    "file": "audio/clipper_cut_3.mp3",
+    "seconds": 0.875,
+    "loop": false,
+    "prompt": "Single short electric hair clipper cut, buzzing clipper snipping through a tuft of hair, quick, close-mic, crisp, dry ASMR, no music"
+  },
+  "pop_2": {
+    "file": "audio/pop_2.mp3",
+    "seconds": 0.398,
+    "loop": false,
+    "prompt": "Single satisfying cartoon pimple pop, tiny juicy wet plop, close-mic, crisp, dry ASMR, no music"
+  },
+  "pop_3": {
+    "file": "audio/pop_3.mp3",
+    "seconds": 0.351,
+    "loop": false,
+    "prompt": "Single satisfying cartoon pimple pop, tiny juicy wet plop, close-mic, crisp, dry ASMR, no music"
+  },
+  "slap_2": {
+    "file": "audio/slap_2.mp3",
+    "seconds": 0.253,
+    "loop": false,
+    "prompt": "Cartoon comedy slap, single exaggerated cartoony face slap smack, punchy, dry, no music"
+  },
+  "slap_3": {
+    "file": "audio/slap_3.mp3",
+    "seconds": 0.174,
+    "loop": false,
+    "prompt": "Cartoon comedy slap, single exaggerated cartoony face slap smack, punchy, dry, no music"
+  },
+  "scissors_2": {
+    "file": "audio/scissors_2.mp3",
+    "seconds": 0.582,
+    "loop": false,
+    "prompt": "Single metal hair scissors snip cutting hair, sharp crisp shears snip, close-mic, crisp, dry ASMR, no music"
+  },
+  "scissors_3": {
+    "file": "audio/scissors_3.mp3",
+    "seconds": 0.157,
+    "loop": false,
+    "prompt": "Single metal hair scissors snip cutting hair, sharp crisp shears snip, close-mic, crisp, dry ASMR, no music"
+  },
+  "flies_loop": {
+    "file": "audio/flies_loop.mp3",
+    "seconds": 8.0,
+    "loop": true,
+    "prompt": "A few houseflies buzzing lazily around a trash can, intermittent close and far fly buzz passes, continuous, dry, no music"
+  },
+  "drip_loop": {
+    "file": "audio/drip_loop.mp3",
+    "seconds": 8.0,
+    "loop": true,
+    "prompt": "Leaky ceiling dripping into a metal bucket of water, slow irregular single water drops plinking, quiet room, continuous, dry, no music"
+  },
+  "fluorescent_buzz_loop": {
+    "file": "audio/fluorescent_buzz_loop.mp3",
+    "seconds": 8.0,
+    "loop": true,
+    "prompt": "Old fluorescent tube light electrical buzz and hum, steady low mains hum with faint crackle and occasional tiny flicker tick, continuous, dry, no music"
+  },
+  "chandelier_chime": {
+    "file": "audio/chandelier_chime.mp3",
+    "seconds": 2.322,
+    "loop": false,
+    "prompt": "Crystal chandelier gently tinkling, delicate glass prisms clinking softly in a light breeze, a single sparkly shimmer, crisp, dry, no music"
+  },
+  "peel_long": {
+    "file": "audio/peel_long.mp3",
+    "seconds": 2.619,
+    "loop": false,
+    "prompt": "Very slowly peeling a long strip of rubbery peel-off face mask from skin, long satisfying sticky crackly tearing peel, close-mic, crisp, dry ASMR, no music"
+  },
+  "tooth_sparkle": {
+    "file": "audio/tooth_sparkle.mp3",
+    "seconds": 1.0,
+    "loop": false,
+    "prompt": "Cartoon tooth sparkle, single bright high glinting ting with a twinkly shimmer, like a gleaming smile flash, crisp, dry, no music"
+  },
+  "spill_splash": {
+    "file": "audio/spill_splash.mp3",
+    "seconds": 0.965,
+    "loop": false,
+    "prompt": "Cartoon cup of water spilling, quick wet splash and splatter onto a tile floor with a few drips, comedic, crisp, dry, no music"
+  },
+  "boop": {
+    "file": "audio/boop.mp3",
+    "seconds": 0.232,
+    "loop": false,
+    "prompt": "Cartoon nose boop, single tiny cute squeaky rubber honk boop from poking a nose, short, crisp, dry, no music"
+  },
+  "clap": {
+    "file": "audio/clap.mp3",
+    "seconds": 0.895,
+    "loop": false,
+    "prompt": "A few soft gloved hands clapping, short small happy applause of four or five claps, close, crisp, dry, no music, no voices"
   }
 }
