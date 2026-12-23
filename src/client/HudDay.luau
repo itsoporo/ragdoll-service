@@ -285,6 +285,7 @@ function Day.card(H)
 			end
 		end
 	end))
+	closing() -- makes `wait`
 	task.spawn(function()
 		while api.open do
 			local at = H.opensAt()
@@ -292,8 +293,6 @@ function Day.card(H)
 			task.wait(0.25)
 		end
 	end)
-
-	closing()
 	Ui.tw(holder, 0.5, { Position = REST }, Ui.BACK)
 	Ui.sfx("drop", 0.6)
 	return api
