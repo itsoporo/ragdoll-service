@@ -28,12 +28,14 @@ Hands.POSES = {
 	massage_flat = { Wrist = V(-12, 0, 0), Palm = V(0, 0, 0), Index1 = V(8, 6, 0), Index2 = V(4, 0, 0), Index3 = V(2, 0, 0), Middle1 = V(8, 0, 0), Middle2 = V(4, 0, 0), Middle3 = V(2, 0, 0), Ring1 = V(8, -6, 0), Ring2 = V(4, 0, 0), Ring3 = V(2, 0, 0), Thumb1 = V(0, 15, 0), Thumb2 = V(0, 0, 0), Thumb3 = V(0, 0, 0) },
 	massage_knead = { Wrist = V(-8, 0, 0), Palm = V(0, 0, 8), Index1 = V(-50, 0, 0), Index2 = V(-40, 0, 0), Index3 = V(-20, 0, 0), Middle1 = V(-55, 0, 0), Middle2 = V(-42, 0, 0), Middle3 = V(-22, 0, 0), Ring1 = V(-58, 0, 0), Ring2 = V(-45, 0, 0), Ring3 = V(-24, 0, 0), Thumb1 = V(0, -6, 25), Thumb2 = V(0, -6, 19), Thumb3 = V(0, -8, 5) },
 	apply_cream = { Wrist = V(-16, 0, 0), Index1 = V(-6, -4, 0), Index2 = V(-4, 0, 0), Index3 = V(0, 0, 0), Middle1 = V(-6, 3, 0), Middle2 = V(-4, 0, 0), Middle3 = V(0, 0, 0), Ring1 = V(-85, 0, 0), Ring2 = V(-95, 0, 0), Ring3 = V(-60, 0, 0), Thumb1 = V(0, -28, 45), Thumb2 = V(0, -22, 35), Thumb3 = V(0, -10, 25) },
+	-- cupped round a head; client/Grip replaces the fingers with ones closed on the shape under them (hand.grip.fingers)
+	grip_head = { Index1 = V(-14, 0, 0), Index2 = V(-10, 0, 0), Index3 = V(-8, 0, 0), Middle1 = V(-14, 0, 0), Middle2 = V(-10, 0, 0), Middle3 = V(-8, 0, 0), Ring1 = V(-14, 0, 0), Ring2 = V(-10, 0, 0), Ring3 = V(-8, 0, 0), Thumb1 = V(0, 0, 15), Thumb2 = V(0, 0, 8), Thumb3 = V(0, 0, 5) },
 	slap_follow_through = { Wrist = V(28, -18, 0), Palm = V(0, 0, -8), Index1 = V(18, 10, 0), Index2 = V(10, 0, 0), Index3 = V(6, 0, 0), Middle1 = V(14, 0, 0), Middle2 = V(8, 0, 0), Middle3 = V(4, 0, 0), Ring1 = V(10, -10, 0), Ring2 = V(6, 0, 0), Ring3 = V(3, 0, 0), Thumb1 = V(0, 28, -10), Thumb2 = V(0, 10, 0), Thumb3 = V(0, 6, 0) },
 }
 Hands.POSES.swat = Hands.POSES.massage_flat -- flat stiff palm while swinging fast
 Hands.POSE_NAMES = {
 	"rest_open", "hover", "point", "pinch", "grip_clippers", "grip_scissors", "grip_suction_wand",
-	"hold_glass", "massage_flat", "massage_knead", "apply_cream", "slap_follow_through", "swat",
+	"hold_glass", "massage_flat", "massage_knead", "apply_cream", "slap_follow_through", "swat", "grip_head",
 }
 local POSE_INDEX = {}
 for i, n in Hands.POSE_NAMES do
@@ -551,7 +553,7 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 	end
 
 	-- bones: springs toward the pose, plus the floppy secondary motion
-	local pose = Hands.POSES[h.pose] or Hands.POSES.rest_open
+	local pose = (h.grip and h.grip.fingers) or Hands.POSES[h.pose] or Hands.POSES.rest_open
 	local lv = q:VectorToObjectSpace(v)
 	local la = q:VectorToObjectSpace(h.accS)
 	local sec = if steady then 0.4 else 1
@@ -715,6 +717,13 @@ function Hands.step(h, dt: number, steady: boolean?)
 		local hv = simulate(h, steady, calm, obsC)
 		hitV = hitV or hv
 	end
+	if h.grip then -- (Grip) holding a head: once it got there the glove rides it instead of chasing it
+		h.glue = math.min(1, h.glue + dt * 4)
+		h.p, h.q = h.p:Lerp(h.tp, h.glue), h.q:Lerp(h.tq, h.glue)
+		if h.glue >= 1 then
+			h.pp, h.pq, h.v, h.w, hitV = h.p, h.q, ZERO, ZERO, nil
+		end
+	end
 	render(h, C, h.clock / STEP, dt)
 	h.vel = C:VectorToWorldSpace(hitV or h.v)
 	h.acc = C:VectorToWorldSpace(h.accS)
@@ -723,15 +732,28 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Net buffer. Layout: u8 chair, u8 viewIndex, u8 count, then per hand (21 bytes):
 -- f32 x,y,z (target position) | i8 look xyz | i8 up xyz | u8 pose | u8 tool (0 = none) | u8 flags
--- flags: bit0 left hand, bit1 using, bit2 active, bit3 pinching the jelly face
-local HAND_BYTES = 21
+-- flags: bit0 left hand, bit1 using, bit2 active, bit3 pinching the jelly face, bit4 holding the head
+-- and if one is holding the head (a player only ever holds with one hand):
+-- i8 tilt xyz (HeadGrip, over TILT_MAX) | i8 grip point from the middle of the head, in its frame (over POINT_MAX studs)
+local HAND_BYTES, HOLD_BYTES = 21, 6
+local TILT_MAX, POINT_MAX = 1.5, 2
 
 local function q(v)
 	return math.clamp(math.round(v * 127), -127, 127)
 end
 
 function Hands.encode(chair: number, viewIndex: number, list)
-	local b = buffer.create(3 + #list * HAND_BYTES)
+	local hold = nil -- entry.hold = {tilt, point}
+	for _, e in list do
+		hold = hold or e.hold
+	end
+	local b = buffer.create(3 + #list * HAND_BYTES + (if hold then HOLD_BYTES else 0))
+	if hold then
+		local t, p = hold.tilt / TILT_MAX, hold.point / POINT_MAX
+		for i, v in { t.X, t.Y, t.Z, p.X, p.Y, p.Z } do
+			buffer.writei8(b, 2 + #list * HAND_BYTES + i, q(v))
+		end
+	end
 	buffer.writeu8(b, 0, chair)
 	buffer.writeu8(b, 1, viewIndex)
 	buffer.writeu8(b, 2, #list)
@@ -749,7 +771,7 @@ function Hands.encode(chair: number, viewIndex: number, list)
 		buffer.writei8(b, o + 17, q(up.Z))
 		buffer.writeu8(b, o + 18, POSE_INDEX[e.pose] or 1)
 		buffer.writeu8(b, o + 19, e.tool or 0)
-		buffer.writeu8(b, o + 20, (if e.left then 1 else 0) + (if e.using then 2 else 0) + (if e.active then 4 else 0) + (if e.pinch then 8 else 0))
+		buffer.writeu8(b, o + 20, (if e.left then 1 else 0) + (if e.using then 2 else 0) + (if e.active then 4 else 0) + (if e.pinch then 8 else 0) + (if e.hold then 16 else 0))
 	end
 	return b
 end
@@ -763,6 +785,13 @@ function Hands.decode(b: buffer)
 		return nil
 	end
 	local out = { chair = chair, view = view, hands = {} }
+	local hold, at = nil, 3 + count * HAND_BYTES
+	if buffer.len(b) >= at + HOLD_BYTES then
+		local function vec(o: number)
+			return Vector3.new(buffer.readi8(b, o), buffer.readi8(b, o + 1), buffer.readi8(b, o + 2)) / 127
+		end
+		hold = { tilt = vec(at) * TILT_MAX, point = vec(at + 3) * POINT_MAX }
+	end
 	for i = 1, math.min(count, 2) do
 		local o = 3 + (i - 1) * HAND_BYTES
 		local p = Vector3.new(buffer.readf32(b, o), buffer.readf32(b, o + 4), buffer.readf32(b, o + 8))
@@ -779,9 +808,15 @@ function Hands.decode(b: buffer)
 			left = bit32.band(flags, 1) ~= 0,
 			using = bit32.band(flags, 2) ~= 0,
 			pinch = bit32.band(flags, 8) ~= 0,
+			hold = if bit32.band(flags, 16) ~= 0 then hold else nil,
 		})
 	end
 	return out
+end
+
+-- For a hand on top of the head: from below, the sleeve lay across the customer's face.
+function Hands.overhead(eyeCF: CFrame, left: boolean, head: Vector3): Vector3
+	return head + Vector3.new(0, 4, 0) + eyeCF.RightVector * (if left then -2.5 else 2.5)
 end
 
 -- Shoulder anchor for a stylist at an eye frame: off-screen below and to the side.
@@ -823,6 +858,7 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 		Hands.setTarget(h, e.cf, Hands.shoulderFor(eye, e.left))
 		Hands.setPose(h, e.pose)
 		h.chair, h.pinch = data.chair, e.pinch -- co-op soft-body pokes and stretches (init.client remoteSoft)
+		h.hold, h.wire, h.heardAt = e.hold, e.cf, r.last -- Grip puts a holding hand on the head
 		h.jitter = if e.using and e.tool ~= 0 then 0.02 else 0
 		if r.toolIds[e.left] ~= e.tool then
 			r.toolIds[e.left] = e.tool
