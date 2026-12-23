@@ -42,6 +42,7 @@ src/client/CustomerView.luau Hair.luau Skin.luau Lumps.luau SoftBody.luau   [cus
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
 audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
+src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png
 ```
@@ -326,7 +327,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   `decoded.solid` (Variety) = flat eye colours at their own texels.
 - **Hair**: see round 6. `hair:depth(cell)`, `view:hairDepth(vertex)`. Colours are per vertex: short hair blends to skin, the cut
   guide tints red/blue. No moustache on lipstick orders.
-- **Torso** is a barber's cape (Variety.morph); shirt patterns are gone, `shirt.color2` is the hem.
+- **Torso** is a barber's cape (Variety.morph), drawn only when the body did not fit in memory; shirt patterns are gone, `shirt.color2` is the hem.
 - **Memory**: `MeshBuilder.compact(em)` (fixed-size copy, same ids) after every build, `MeshBuilder.freeze(content)` (immutable, no
   editable budget) for accessories and cover photos. Create any new editable through these or phones lose the third customer.
 - **Light**: engine quality drops remove tone mapping and shadows, so lamps over range 12 are x0.4 (Kit.light), exposure 0, specular <= 0.35.
@@ -407,3 +408,25 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   brow shells of `view.decoded`, so Variety's shapes carry over; those shells are no longer drawn but rays still hit them. One vertex per cell.
   Frozen unless brows were ordered; the first cut makes that brow editable. No memory for it = one little block per column.
 - Unlock `brows` ($560, between mohawk and mask). The lucky cat moved right to clear bench slot 5.
+
+## Body, capes and chairs (2026-12-23, not yet run in Studio)
+Everything below the neck: `CustomerBody` and `CustomerCape`, two skinned parts per customer beside `CustomerN` and `Face`. Same data
+space and same Chest joint as the head, whose size and place did not change (standing they would be 4.6 heads tall). `BodyData` (6200
+triangles, 35 bones, five-digit hands) and `CapeData` (1620 worn, 3100 for gold) come from `tools/blender/build_body.py`, joints from
+`rig.json` `assets.body`, sheets 07-09 from `design/gen_body.py`, renders 10-13 from `python tools/blender/render_body.py`. Sheets and renders run
+the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
+- `Body.new(look, seed, chairId?, capeId?, woman?)` -> body | nil (yields; nil ids = stool, towel); `body:setChair(id)`; `body:setCape(id)` (yields, the
+  old cape stays until the new one is built); `body:show(parent)`; `body:update(dt, seatCF, chestDelta, expr, cup?)`; `body:hit(velocity)`; `body:destroy()`.
+- **Hook**: `CustomerView:_moveBody` reads the string attributes `Chair` and `Cape` of `ReplicatedStorage.Remotes` (the room's, set by
+  Shift.refreshShop) every frame and passes them on. Nothing else to call when somebody buys one.
+- **`Shared.Chairs`** is the one table for chairs: ids stool, wood, salon, barber, throne; `arm` = armrest pad or nil, `foot` = where the feet stand,
+  `parts` = shapes to build. `server/Seat.build(chairModel, id, i)` makes the `Stand` and `Swivel` models from it. All seats are at the same height (the head
+  cannot move). Change a number there and pose, props and sheets follow.
+- **`Shared.Capes`**: ids towel, cotton, striped, silk, gold; which cloth shape each uses and its pattern, painted into one frozen 256x128
+  image per cape. u runs round the neck (0.5 = front), v from neck to hem. A new pattern is one function in `PAINT`.
+- **`BodyPose`** is pure: face expression -> pose (`EXPR`, `POSES`), two-bone IK for arms and legs with 15% stretch, springs, finger grips (`GRIP`: first joint,
+  second joint, spread, thumb). Without armrests the hands rest on the thighs. `SILHOUETTES` (classic, broad for men, curvy for women, by seed) times `BUILDS` (slim, regular,
+  broad, round, from `Looks.body`) reshape the one mesh and the cape bone by bone. selfTest plays every chair through the real bone chain.
+- One frozen template per shape, cloned per chair; `KEEP` caps how many are held. Colours: a 32x4 palette image per customer
+  (`BodyPose.outfit`, column = tag index: skin shirt trim pants shoe sole).
+- The body takes no rays; tools still hit the head's own query mesh (which keeps the old bust; its `torso` and `collar` triangles are not drawn).

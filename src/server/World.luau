@@ -236,51 +236,7 @@ local function buildWorkLight(m, S, i: number)
 	Kit.light(bulb, "PointLight", W.color, 17, W.brightness, { Shadows = true })
 end
 
--- shortcut: stand-in chairs from a few parts, one more feature per rung; replace when the modelled chairs (Config.GEAR.chair) land.
-local function buildSeat(m, id: string, i: number)
-	for _, name in { "Stand", "Swivel" } do
-		local old = m:FindFirstChild(name)
-		if old then
-			old:Destroy()
-		end
-	end
-	local seat = Config.CHAIRS[i]
-	local floor = CFrame.new(seat.X, 0, seat.Z) * seat.Rotation
-	local g = Config.gearOf("chair", id)
-	local wooden, gold = g.index <= 2, g.index == 5
-	local seatMat = if id == "wood" then M.Wood else M.Leather
-	local metal, metalMat = C(210, 215, 220), M.Metal
-	if wooden then
-		metal, metalMat = C(110, 72, 44), M.Wood
-	elseif gold then
-		metal = C(230, 180, 60)
-	end
-	local stand = Kit.model(m, "Stand")
-	cyl(stand, "Base", if wooden then 2.4 else 3.2, 0.3, floor * CFrame.new(0, 0.15, 0.2), metal, metalMat)
-	cyl(stand, "Column", if wooden then 0.5 else 0.8, 1.4, floor * CFrame.new(0, 1, 0.2), metal, metalMat)
-	local swivel = Kit.model(m, "Swivel")
-	-- Kept below the shoulders and behind the bust so a spun customer never clips through it.
-	local seatCF = floor * CFrame.new(0, 1.9, 0.2)
-	swivel.PrimaryPart = if id == "stool"
-		then cyl(swivel, "Seat", 2.6, 0.6, seatCF, g.color, seatMat)
-		else box(swivel, "Seat", Vector3.new(3, 0.6, 2.6), seatCF, g.color, seatMat)
-	if g.index >= 2 then
-		box(swivel, "Back", Vector3.new(3, 2, 0.5), floor * CFrame.new(0, 3.1, 1.6), g.color, seatMat)
-		box(swivel, "BackTrim", Vector3.new(3.2, 0.3, 0.6), floor * CFrame.new(0, 4.15, 1.6), metal, metalMat)
-	end
-	if g.index >= 3 then
-		for _, sx in { -1.65, 1.65 } do
-			box(swivel, "Arm", Vector3.new(0.5, 0.35, 2.2), floor * CFrame.new(sx, 2.9, 0.4), if gold then metal else C(40, 36, 34), if gold then metalMat else M.Leather)
-			box(swivel, "ArmPost", Vector3.new(0.3, 0.7, 0.3), floor * CFrame.new(sx, 2.4, 0.9), metal, metalMat)
-		end
-		box(swivel, "Footrest", Vector3.new(2.4, 0.25, 0.8), floor * CFrame.new(0, 0.7, -1.4), metal, metalMat)
-	end
-	if gold then
-		for _, sx in { -1.4, 1.4 } do
-			ball(swivel, "Finial", 0.6, (floor * CFrame.new(sx, 4.5, 1.6)).Position, metal, metalMat)
-		end
-	end
-end
+local buildSeat = require(script.Parent.Seat).build
 
 local function buildChair(parent, S, i: number, id: string)
 	local m = Kit.model(parent, "Chair" .. i)

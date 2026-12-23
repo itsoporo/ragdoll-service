@@ -12,6 +12,9 @@ local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local BrowCut = require(Shared:WaitForChild("BrowCut"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
+local Body = require(script.Parent:WaitForChild("Body"))
+local Capes = require(Shared:WaitForChild("Capes"))
+local Net = require(Shared:WaitForChild("Net"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
 local Hair = require(script.Parent:WaitForChild("Hair"))
@@ -25,6 +28,8 @@ local Quality = require(script.Parent:WaitForChild("Quality"))
 local CustomerView = {}
 CustomerView.__index = CustomerView
 
+local room = Net.get().Op.Parent -- its attributes Chair and Cape are what everyone here sits on and wears (Shift.refreshShop)
+local BUST = { torso = true, collar = true } -- parts of the head mesh that Body stands in for
 local DT = 1 / 120 -- substeps per frame come from Quality ("maxSteps")
 local ZERO = Vector3.zero
 local RAD = math.pi / 180
@@ -173,10 +178,16 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	local query, idToIndex = MeshBuilder.query(decoded)
 	made.query = query
 	Quality.yieldSlice()
+	local body = Body.new(look, info.seed or 1, room:GetAttribute("Chair"), room:GetAttribute("Cape"), decoded.looks.woman)
+	made.body = body
+	Quality.yieldSlice()
 	local softTris, restTris, tags = {}, {}, decoded.tags
 	for _, t in decoded.tris do
 		if tags[t[1]] == "brow" then
 			continue -- rays still meet the brow shells; Brows.luau draws them
+		end
+		if body and BUST[tags[t[1]]] and BUST[tags[t[2]]] and BUST[tags[t[3]]] then
+			continue
 		end
 		local soft = SoftBody.TAGS[tags[t[1]]] and SoftBody.TAGS[tags[t[2]]] and SoftBody.TAGS[tags[t[3]]]
 		table.insert(if soft then softTris else restTris, t)
@@ -240,10 +251,13 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	if hair then
 		hair.part.Parent = model
 	end
+	if body then
+		body:show(model)
+	end
 
 	local self = setmetatable({
 		state = state, order = order, chair = chairIndex, decoded = decoded,
-		build = build, face = face, pieces = made.pieces, mesh = query, idToIndex = idToIndex, part = build.part, skin = skin, hair = hair, model = model,
+		build = build, face = face, pieces = made.pieces, mesh = query, idToIndex = idToIndex, part = build.part, skin = skin, hair = hair, body = body, model = model,
 		personality = order.personality or "chill",
 		seat = Config.CHAIRS[chairIndex] or CFrame.new(chairIndex * 20, 2.6, 0),
 		spin = state.spin or 0, spinV = 0, cf = CFrame.identity,
@@ -272,6 +286,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	self:_kinematics()
 	self.brows = Brows.new(self)
 	made.brows = self.brows
+	self:_moveBody(0) -- an unseen chair may never tick
 	self.lumps = Lumps.new(self, skin == nil, hair == nil)
 	self.extras = Accessories.new(self) -- hat, glasses, earrings, beard (nil if none)
 	model.Parent = Workspace
@@ -310,6 +325,9 @@ function CustomerView.new(chairIndex: number, info, spare: boolean?)
 		made.brows:destroy()
 	end
 	freePieces(made.pieces, made.query)
+	if made.body then
+		made.body:destroy()
+	end
 	if made.model then
 		made.model:Destroy()
 	end
@@ -483,6 +501,18 @@ function CustomerView:_kinematics()
 	table.clear(self.inv)
 end
 
+-- The body hangs off the chest. cupAt (world, set by Tools) is where the hand goes while they drink.
+function CustomerView:_moveBody(dt: number)
+	if self.body then
+		self.body:setChair(room:GetAttribute("Chair"))
+		if Capes.get(room:GetAttribute("Cape")) ~= self.body.capeId then
+			task.spawn(self.body.setCape, self.body, room:GetAttribute("Cape")) -- yields
+		end
+		local cup = self.cupAt and self.cf:PointToObjectSpace(self.cupAt)
+		self.body:update(dt, self.cf, self.bones[self.iChest].dl, self.expr, cup)
+	end
+end
+
 function CustomerView:_world(i: number): CFrame
 	return self.cf * self.bones[i].dl
 end
@@ -515,6 +545,9 @@ function CustomerView:_impulse(localPoint: Vector3, localVel: Vector3, scale: nu
 	end
 	for _, e in self.secondary do
 		e.vp -= localVel * 0.012 * e.gain * scale
+	end
+	if self.body then
+		self.body:hit(localVel * scale)
 	end
 end
 
@@ -903,6 +936,7 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	end
 	self:_place()
 	self:_kinematics()
+	self:_moveBody(math.min(dt, maxSteps * DT))
 	if self.soft then
 		self.soft:step(math.min(dt, maxSteps * DT), soft)
 	end

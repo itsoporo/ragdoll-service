@@ -416,12 +416,12 @@ def bl_render(objs, out, views, size=(900, 900), ortho_scale=5.0, look=(0, 2.4, 
         me = bpy.data.meshes.new("r%d" % i)
         me.from_pydata(bl(np.asarray(V)).tolist(), [], T.tolist())
         me.update()
+        me.shade_smooth()  # first: it drops custom normals
         if len(obj) > 3:
             me.normals_split_custom_set_from_vertices(bl(np.asarray(obj[3])).tolist())
         ca = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
         rgba = np.concatenate([RGB, np.ones((len(RGB), 1))], 1)
         ca.data.foreach_set("color", rgba.ravel().astype(np.float32))
-        me.shade_smooth()
         ob = bpy.data.objects.new("r%d" % i, me)
         sc.collection.objects.link(ob)
         made.append(ob)

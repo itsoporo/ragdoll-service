@@ -233,6 +233,14 @@ CF.fromEulerAnglesXYZ = CF.Angles
 function CF.fromEulerAnglesYXZ(rx, ry, rz)
 	return CF.Angles(0, ry, 0) * CF.Angles(rx, 0, 0) * CF.Angles(0, 0, rz)
 end
+function CF.fromMatrix(pos, right, up, back)
+	return fromAxes(pos, right, up, back or right:Cross(up))
+end
+function CF.fromAxisAngle(axis, angle)
+	local u, c, s = axis.Unit, math.cos(angle), math.sin(angle)
+	local x, y, z, k = u.X, u.Y, u.Z, 1 - c
+	return cf(V3.zero, { c + x * x * k, x * y * k - z * s, x * z * k + y * s, y * x * k + z * s, c + y * y * k, y * z * k - x * s, z * x * k - y * s, z * y * k + x * s, c + z * z * k })
+end
 function CF.lookAt(eye, target, up)
 	local back = (eye - target).Unit
 	local right = (up or V3.yAxis):Cross(back)
@@ -1394,9 +1402,9 @@ if SCENERY_SOURCE and Config then
 		}, { __index = _G })
 	end
 	local siblings = {}
-	for _, m in { { "Kit", KIT_SOURCE }, { "ShopTiers", SHOPTIERS_SOURCE }, { "Decor", DECOR_SOURCE }, { "World", WORLD_SOURCE } } do
+	for _, m in { { "Kit", KIT_SOURCE }, { "ShopTiers", SHOPTIERS_SOURCE }, { "Decor", DECOR_SOURCE }, { "Seat", SEAT_SOURCE }, { "World", WORLD_SOURCE } } do
 		local fn = assert(loadstring(string.gsub(m[2], "task%.spawn%(flickerLoop%)", "", 1), "=server/" .. m[1]))
-		setfenv(fn, env({ Parent = siblings }, { Shared = { Config = Config, Net = remotes } }))
+		setfenv(fn, env({ Parent = siblings }, { Shared = { Config = Config, Net = remotes, Chairs = loaded["shared/Chairs"] } }))
 		siblings[m[1]] = fn()
 	end
 	local World = siblings.World
@@ -1498,7 +1506,7 @@ if SCENERY_SOURCE and Config then
 				end
 			end
 			assert(hidden("Wall") and hidden("Mirror") and hidden("BenchTop") and hidden("Desk") and hidden("Counter") and hidden("Bulb"), "tier " .. tier .. ": a replaced part still shows")
-			for _, name in { "Seat", "BackTrim", "Stand_clippers", "Puddle" } do
+			for _, name in { "Chair", "Stand_clippers", "Puddle" } do
 				assert(#parts(name) == 0 or not hidden(name), "hid " .. name .. ", which no mesh replaces")
 			end
 			for _, inst in salon:GetDescendants() do

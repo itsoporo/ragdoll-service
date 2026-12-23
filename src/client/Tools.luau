@@ -1979,6 +1979,7 @@ function Tools.use(ctx)
 				if view and mouth and (ctx.tip - mouth).Magnitude < 0.75 then
 					cup.drunk += math.min(flow, GULP) * dt
 					view:express("drink", 0.4)
+					view.cupAt = entry.model:GetPivot().Position -- their hand comes up to help
 					if every("gulp", 0.55) then
 						play("gulp", mouth, 0.8)
 						haptic("soft")
