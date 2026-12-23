@@ -59,6 +59,10 @@ Only the instance holding this project (local `ragdoll-service.rbxlx` or the use
 other open places. One agent uses Studio at a time.
 
 ## Log
+- Perf research (research/mobile-perf.md): possible cap on runtime meshes per client (unconfirmed, TEST);
+  full editable head only on the chair in view, static elsewhere; pcall create calls in Hair/Skin; quality
+  tiers. Do as its own pass once CustomerView stops being edited.
+- Audio: 75 files (41 new music/jingles/voices). For integration: wire jingles and voice variants to events.
 - 02:20 Plan written; mesh agent resumed after a server restart.
 - 02:35 Static integration review done (startup crash, finish-drops-strokes and others fixed). For phase 3:
   accidental slaps after turn/Tab; touch drag + USE; reach upper teeth; chair seat does not rotate visibly;
