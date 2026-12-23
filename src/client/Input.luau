@@ -198,8 +198,10 @@ function Input.update(dt: number)
 	end
 	if Input.aim.X <= 0 then -- before the first mouse move the action reports (0, inset): use the cursor or the centre
 		local m = UserInputService:GetMouseLocation()
-		Input.aim = if m.X > 0 then m else vp / 2
+		Input.aim = if m.X > 0 and m.Y > 0 and m.X < vp.X and m.Y < vp.Y then m else vp / 2
 	end
+	-- a cursor parked outside the window sent the hand (and a screen-wide arm) off to nowhere
+	Input.aim = Vector2.new(math.clamp(Input.aim.X, 0, vp.X), math.clamp(Input.aim.Y, 0, vp.Y))
 
 	local down = useAction:GetState() == true
 	if down and not rawUse then

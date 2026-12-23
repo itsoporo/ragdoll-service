@@ -14,7 +14,7 @@ local COMB = Vector3.new(0, -1, 0.7).Unit
 local ZERO = Vector3.zero
 local DEBRIS = 36
 
-function Hair.new(decoded, state, look, rng: Random)
+function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 	local P, N = decoded.positions, decoded.normals
 	local scalp = state.scalp
 	local nCells = #scalp
@@ -69,6 +69,10 @@ function Hair.new(decoded, state, look, rng: Random)
 			self.side[card] = (t1 * math.cos(b) + t2 * math.sin(b)) * spacing * 0.55
 			self.dir[card] = (n * lift + comb * (1 - lift) + (t1 * (rng:NextNumber() - 0.5) + t2 * (rng:NextNumber() - 0.5)) * 0.35).Unit
 			self.len[card] = 0.85 + rng:NextNumber() * 0.3
+			if hatted and n.Y > 0.15 then -- under the hat: short and flat, or it spikes through the crown and brim
+				self.len[card] *= 0.3
+				self.dir[card] = if comb.Magnitude > 0 then comb else self.dir[card]
+			end
 			self.vis[card], self.stiff[card], self.curl[card] = S, stiff, curl
 			local ca = rng:NextNumber() * math.pi * 2
 			self.curlAxis[card] = t1 * math.cos(ca) + t2 * math.sin(ca)

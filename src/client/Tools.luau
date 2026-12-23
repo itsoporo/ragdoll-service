@@ -1096,6 +1096,12 @@ function Tools.use(ctx)
 	local id = entry and entry.id
 	local hit = ctx.hit
 	local touching = view ~= nil and hit ~= nil and ctx.using and (ctx.tip - hit.pos).Magnitude < 0.45
+	-- a press made while the hand was still on its way counts when the tip arrives (quick click-and-drag)
+	if ctx.pressed then
+		hand.pressAt = os.clock()
+	end
+	local landed = touching and not hand.wasTouching and os.clock() - (hand.pressAt or -10) < 1
+	hand.wasTouching = touching
 	local state = view and view.state
 	local meter = nil -- {p, lo, hi} shown this frame
 	hand.jitter = 0
@@ -1184,7 +1190,7 @@ function Tools.use(ctx)
 					CameraRig.bob(0.004 + math.min(load, 10) * 0.0005)
 					hooks.event("cut")
 				end
-			elseif hit.tag == "ear" or FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag] then
+			elseif FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag] then -- (not ears: a buzz cut goes round them all the time)
 				mistake(view, chair, "nick", "Ouch! Clippers belong on hair!")
 			end
 		end
@@ -1306,7 +1312,7 @@ function Tools.use(ctx)
 		-- pump a dollop where you press, then rub fast near it to lather it out
 		if touching and state and FACE_TAGS[hit.tag] then
 			local here = view.cf:PointToObjectSpace(ctx.tip)
-			if ctx.pressed then
+			if ctx.pressed or landed then
 				local cells = filterSet(state.wash, view:faceCells(ctx.tip, 0.12))
 				cellsOp(view, chair, "paint:wash", { t = "paint", layer = "wash" }, cells)
 				table.insert(foam.dollops, { p = here, budget = 420 })

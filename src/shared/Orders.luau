@@ -377,6 +377,11 @@ function Orders.score(state, order, waitSeconds: number)
 	local accuracy = if #steps > 0 then sum / #steps else 0
 	local P = order.patience or 100
 	local waitScore = 100 * math.clamp(1.5 - waitSeconds / P, 0, 1)
+	-- the tutorial is for learning: no clock, and slips (nicks, drops) are shown but not charged
+	local penalty = if order.tutorial then 0 else state.penalty
+	if order.tutorial then
+		waitScore = 100
+	end
 
 	-- Cutting hair nobody asked to have cut.
 	local damage = 0
@@ -392,7 +397,7 @@ function Orders.score(state, order, waitSeconds: number)
 
 	local slaps = state.slaps -- the client sends a session's first slap as a free bump (init.client send)
 	local slapCost = 10 * slaps - (if slaps > 0 and not order.tutorial then 4 else 0) -- first (often accidental) slap costs 6
-	local total = 0.8 * accuracy + 0.2 * waitScore - slapCost - state.penalty - damage
+	local total = 0.8 * accuracy + 0.2 * waitScore - slapCost - penalty - damage
 	total = math.clamp(math.floor(total + 0.5), 0, 100)
 	local S = Orders.STARS
 	local stars = if total >= S[1] then 5 elseif total >= S[2] then 4 elseif total >= S[3] then 3 elseif total >= S[4] then 2 else 1
@@ -573,6 +578,9 @@ function Orders.selfTest()
 	end
 	State.apply(tState, { t = "cut", cells = allCells, len = Config.GUARDS[Orders.guardFor("buzz")] })
 	assert(Orders.score(tState, tut, 10).stars == 5, "tutorial buzz on the picked guard should be 5 stars")
+	tState.penalty = 40
+	assert(Orders.score(tState, tut, 9999).stars == 5, "the tutorial charges neither time nor nicks")
+	tState.penalty = 0
 
 	-- Mask: a set one-piece peel beats a torn one; gems need clean teeth and are capped.
 	local maskOrder = { { kind = "mask", label = "Face Mask" } }

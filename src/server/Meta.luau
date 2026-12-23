@@ -13,6 +13,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Orders = require(Shared.Orders)
 local MC = require(Shared.MetaConfig)
+local State = require(Shared.CustomerState)
 local Net = require(Shared.Net)
 local Save = require(script.Parent.Save)
 
@@ -267,6 +268,9 @@ function Meta.onSpawn(c, head)
 	local rec = meta.regs[reg.id]
 	local kind = MC.visitKind(reg, rec)
 	local order = c.order
+	-- same face every visit: the look (Shared.Looks) and starting hair come from the seed
+	c.seed = MC.lookSeed(reg)
+	c.state = State.new(head, order, c.seed)
 
 	order.name = reg.name
 	order.look = MC.look(reg)

@@ -372,6 +372,19 @@ end
 
 ----------------------------------------------------------------------------------------------------
 
+-- Hat on? Not for a haircut (it would hide the scalp you cut) and not once slapped off. Hair squashes under it.
+function Accessories.wearsHat(t, order, state): boolean
+	if not t.hat or (state and (state.slaps or 0) > 0) then
+		return false
+	end
+	for _, s in order.services or {} do
+		if s.kind == "haircut" then
+			return false
+		end
+	end
+	return true
+end
+
 function Accessories.new(view)
 	local d = view.decoded
 	local t = d and d.looks
@@ -389,11 +402,7 @@ function Accessories.new(view)
 			table.insert(self.pieces, piece)
 		end
 	end
-	local haircut = false -- a hat would hide the scalp you have to cut
-	for _, s in view.order.services or {} do
-		haircut = haircut or s.kind == "haircut"
-	end
-	if t.hat and not knocked and not haircut then
+	if Accessories.wearsHat(t, view.order, view.state) then
 		add(hatMesh(d, L, t.hat, rad(6) * t.brows.tilt / 18), view.iHead, "hat")
 	end
 	if t.glasses and not knocked then

@@ -546,6 +546,7 @@ end)
 
 ----------------------------------------------------------------------------------------------------
 -- Aim: camera ray -> customer (hover above, touch when using) -> plane at customer depth -> station tools
+local FINE_TOOLS = { extractor = true, toothbrush = true, lipstick = true, blush = true, shadow = true }
 local function aimFrame(dt)
 	local camera = workspace.CurrentCamera
 	local chair = currentChair()
@@ -582,7 +583,7 @@ local function aimFrame(dt)
 		point, normal = entry.restCF.Position + Vector3.new(0, 0.35, 0), Vector3.yAxis
 	else
 		local depth = if view then (view:headPosition() - origin):Dot(camera.CFrame.LookVector) else 3.5
-		depth = math.clamp(depth, 1.5, 8)
+		depth = math.clamp(depth, 2.6, 8) -- turned to a bench the head is beside us: 1.5 put a screen-filling glove at our nose
 		local t = depth / math.max(ray.Direction:Dot(camera.CFrame.LookVector), 0.2)
 		point, normal = origin + ray.Direction * t, Vector3.yAxis
 	end
@@ -618,9 +619,10 @@ local function aimFrame(dt)
 	local tip = if active.held and def then (Hands.toolCFrame(active) * CFrame.new(def.tip)).Position else Hands.attachment(active, "IndexTip")
 
 	-- close-up: rest the aim on face detail (or hold RMB); CameraRig debounces and frames the whole face
-	-- (not while holding a cutting tool: a haircut needs the whole head in view)
-	local cutting = active.held and (active.held.id == "clippers" or active.held.id == "scissors")
-	local detail = hit and not cutting and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
+	-- only for the fine tools: zooming under a broad stroke (foam, towel, clippers) moved the face under the cursor,
+	-- and an empty hand opened every customer on a screen-filling eyeball. RMB still zooms anything.
+	local fine = active.held and FINE_TOOLS[active.held.id]
+	local detail = hit and fine and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
 	CameraRig.setZoom(if hit then hit.pos else point, if Input.zooming then 1 elseif detail then 0.45 else 0, view and view:headPosition())
 	Reticle.update(hit and hit.pos, hit and hit.normal, tip, using and hit ~= nil and (tip - hit.pos).Magnitude < 0.25)
 	Antics.step({

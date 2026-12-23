@@ -180,7 +180,7 @@ local function create(chairIndex: number, info, made)
 	else
 		warn("[CustomerView] no EditableImage budget: customer drawn without paint layers")
 	end
-	local hair = Hair.new(decoded, state, look, rng)
+	local hair = Hair.new(decoded, state, look, rng, decoded.looks ~= nil and Accessories.wearsHat(decoded.looks, order, state))
 	made.hair = hair
 	if not hair and #state.scalp > 0 then
 		Quality.editableFailed("hair")

@@ -303,8 +303,9 @@ local function startTutorial()
 end
 
 -- Viewport-pixel centre of a HUD object.
+-- GUI space -> viewport pixels: the HUD's own AbsolutePosition is (0, -inset), so subtract it (adding put rings 2x inset too high)
 local function screenCentre(obj: GuiObject): Vector2
-	return obj.AbsolutePosition + gui.AbsolutePosition + obj.AbsoluteSize / 2
+	return obj.AbsolutePosition - gui.AbsolutePosition + obj.AbsoluteSize / 2
 end
 
 -- Where the marker ring goes for this step, in viewport pixels.
@@ -386,7 +387,7 @@ local function updateRing(ctx)
 	end
 	local n = L.note and L.note.holder
 	if n then
-		local top = n.AbsolutePosition + gui.AbsolutePosition + Vector2.new(n.AbsoluteSize.X / 2, 0)
+		local top = n.AbsolutePosition - gui.AbsolutePosition + Vector2.new(n.AbsoluteSize.X / 2, 0)
 		local from = if target.Y < top.Y then top else top + Vector2.new(0, n.AbsoluteSize.Y) -- leave from the side facing the target
 		placeArrow(from, target)
 	end
@@ -797,6 +798,9 @@ local function build()
 		local box, context, tertiary = legend(root, UserInputService.PreferredInput == Enum.PreferredInput.Gamepad)
 		L.legend, L.context, L.tertiary = box, context, tertiary
 		L.legend.Visible = not isTouch
+		if workspace.CurrentCamera.ViewportSize.X / uiScale < 1650 then
+			box.Position = UDim2.new(0, 36, 1, -146) -- narrower than 16:9: lift it clear of the L hand tag
+		end
 		L.paused = Ui.text({ Parent = root, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 36, 1, -46), Size = UDim2.fromOffset(500, 30), Text = "patience is paused while you learn", TextSize = 23, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, Visible = false, ZIndex = 3 }, { Ui.outline(2) })
 
 		local tray, trayFace = Ui.card({ Name = "Tray", Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(600, 118), color = C.steel, corner = 22, shadow = 6, ZIndex = 3, Visible = false })
@@ -1005,7 +1009,18 @@ function HUD.setCustomer(info, view, chair: number?)
 		if cur.before and cur.before.model and not cur.before.model.Parent then
 			cur.before.model:Destroy() -- (one already shown on a cover goes with that cover)
 		end
-		cur.before = { model = Cover.snapshot(view.model), eye = (Config.CHAIRS[chair] or CFrame.identity) * Config.EYE, focus = view:headPosition() }
+		local before = { eye = (Config.CHAIRS[chair] or CFrame.identity) * Config.EYE }
+		cur.before = before
+		-- a beat later: straight after creation the hair strands are not grown yet (the polaroid showed them bald)
+		task.delay(1, function()
+			if cur.before == before and view.model and view.model.Parent then
+				before.focus = view:headPosition()
+				before.model = Cover.snapshot(view.model)
+				if cur.before ~= before and before.model and not before.model.Parent then
+					before.model:Destroy() -- the next visit started while we copied: free the mesh copies
+				end
+			end
+		end)
 	end
 	cur.slipInfo = slipInfoFor(info, chair)
 	if L.slip then
@@ -1016,6 +1031,14 @@ end
 
 function HUD.showResult(result, order)
 	local view = cur.view
+	if tutorial.active then
+		-- Tilly is done (or skipped): the lessons do not follow the player onto real customers
+		tutorial.active, tutorial.step = false, #TUTORIAL + 1
+		noteFor(tutorial.step)
+		ring.Visible = false
+		hideArrow()
+		applyDim()
+	end
 	local data: any = {
 		result = result, order = order or (cur.info and cur.info.order), served = profile.served or 0, cash = profile.cash or 0,
 		slaps = view and view.state and view.state.slaps or 0, before = cur.before,
@@ -1040,6 +1063,14 @@ function HUD.update(dt, ctx)
 	if L.slip then
 		L.slip.frame(t)
 		L.slip.tuck(CameraRig.view() ~= "front") -- out of the way of the bench tools
+	end
+	-- tutorial note: bottom centre over the customer, top centre over a bench (the tools sit low)
+	local nh = L.note and L.note.holder
+	local away = CameraRig.view() ~= "front"
+	if nh and not pocket and nh:GetAttribute("away") ~= away then
+		nh:SetAttribute("away", away)
+		nh.AnchorPoint = if away then Vector2.new(0.5, 0) else L.note.anchor
+		nh.Position = if away then UDim2.new(0.5, 0, 0, 190) else L.note.pos
 	end
 	if L.bell then
 		L.bell.Visible = ctx.order ~= nil

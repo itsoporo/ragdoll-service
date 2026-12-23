@@ -171,6 +171,15 @@ for i, r in M.REGULARS do
 	M.REG_BY_ID[r.id] = r
 end
 
+-- Fixed look seed per regular (string hash of the id), so they look the same every visit.
+function M.lookSeed(reg): number
+	local h = 7
+	for i = 1, #reg.id do
+		h = (h * 31 + string.byte(reg.id, i)) % 1000003
+	end
+	return h + 1
+end
+
 function M.look(reg)
 	local l = reg.look
 	local function c(t)
@@ -740,6 +749,13 @@ end
 
 ----------------------------------------------------------------------------------------------------
 function M.selfTest()
+	-- each regular keeps one look seed, and no two share one
+	local seeds = {}
+	for _, r in M.REGULARS do
+		local s = M.lookSeed(r)
+		assert(s == M.lookSeed(r) and not seeds[s], "regular look seeds stable and distinct")
+		seeds[s] = true
+	end
 	-- sanitize survives garbage and keeps good data
 	local m = M.sanitize({ regs = { gertrude = { hearts = 99, visits = 2, hair = "123x" }, nobody = {} }, book = { style_buzz = 2, junk = 1 },
 		owned = { ring_ruby = true, fake = true }, equip = { ring = "ring_ruby", glove = "glove_gold", tool = 5 }, streak = "x" })

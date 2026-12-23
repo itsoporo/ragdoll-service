@@ -22,6 +22,7 @@ local chairBlend = 1
 local fromCF: CFrame? = nil
 
 local BASE_FOV = 70
+local FRONT_PULL = 1.0
 
 local function chairCF(i)
 	return Config.CHAIRS[i] or Config.CHAIRS[1] or CFrame.new()
@@ -29,7 +30,11 @@ end
 
 function CameraRig.eyeCFrame(): CFrame
 	local eye = chairCF(chair) * Config.EYE
-	return CFrame.new(eye.Position) * CFrame.Angles(0, yaw, 0) * eye.Rotation
+	-- step back when facing the customer: at stylist distance the tool hand filled the screen in front of the head
+	-- (only toward the chair; the benches stay at arm's length)
+	local look = eye.LookVector
+	local back = Vector3.new(look.X, 0, look.Z).Unit * (FRONT_PULL * math.max(0, math.cos(yaw)))
+	return CFrame.new(eye.Position - back) * CFrame.Angles(0, yaw, 0) * eye.Rotation
 end
 
 function CameraRig.chair()
