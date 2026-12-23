@@ -133,7 +133,7 @@ function Title.new(H)
 		Ui.keycap(clockFace, "ENTER", UDim2.new(1, -14, 1, -10), 80, Vector2.new(1, 1), 92)
 	end
 	local firstShift = (p.served or 0) == 0
-	Ui.text({ Parent = canvas, Position = px(1250, 690), Size = px(400, 70), Text = "first shift? Mabel's cut\nis on the house", TextSize = sz(26, 14), TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, Visible = firstShift, ZIndex = 85 }, { Ui.outline(2) })
+	Ui.text({ Parent = canvas, Position = px(1250, 690), Size = px(400, 70), Text = "first shift? Tilly's cut\nis on the house", TextSize = sz(26, 14), TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, Visible = firstShift, ZIndex = 85 }, { Ui.outline(2) })
 
 	-- today's staff rack (co-op players) with an INVITE card
 	local rack = Ui.frame({ Parent = canvas, Position = px(1660, 60), Size = px(230, 600), ZIndex = 84 })

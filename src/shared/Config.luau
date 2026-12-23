@@ -13,7 +13,8 @@ Config.CHAIRS = {
 -- Stylist stands this far in front of the customer.
 Config.STYLIST_DIST = 3.2
 -- Stylist camera, relative to a chair CFrame, looking at the head (head centre ~2.9 above the bust origin).
-Config.EYE = CFrame.lookAt(Vector3.new(0, 3.4, -Config.STYLIST_DIST), Vector3.new(0, 2.9, 0))
+-- A little above the head, looking down: the scalp is in view and a hand working on top stays on screen.
+Config.EYE = CFrame.lookAt(Vector3.new(0, 4.3, -Config.STYLIST_DIST), Vector3.new(0, 2.6, 0))
 
 -- Yaw steps around the stylist spot; A turns left (+90 degrees each).
 Config.VIEWS = { "front", "left", "back", "right" }

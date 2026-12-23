@@ -1024,7 +1024,7 @@ local ShopTiers = {
 		lighting = {
 			ambient = C(122, 102, 92), outdoor = C(140, 120, 105), exposure = 0.1, diffuse = 0.6, specular = 0.5,
 			tint = C(255, 240, 226), saturation = 0.12, contrast = 0.08,
-			bloom = { 0.45, 26, 1.35 }, haze = { 0.12, 0.6, C(235, 200, 170) },
+			bloom = { 0.35, 26, 1.7 }, haze = { 0.12, 0.6, C(235, 200, 170) },
 		},
 		dress = dressStylish,
 	},
@@ -1051,7 +1051,7 @@ local ShopTiers = {
 		lighting = {
 			ambient = C(100, 85, 72), outdoor = C(130, 110, 90), exposure = 0.15, diffuse = 0.6, specular = 1,
 			tint = C(255, 238, 214), saturation = 0.16, contrast = 0.12,
-			bloom = { 0.6, 30, 1.15 }, haze = { 0.14, 0.8, C(240, 205, 160) },
+			bloom = { 0.3, 24, 1.7 }, haze = { 0.14, 0.8, C(240, 205, 160) },
 		},
 		partition = aquarium,
 		dress = dressLuxury,

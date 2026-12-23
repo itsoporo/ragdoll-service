@@ -18,6 +18,7 @@ local Shop = require(script.Parent:WaitForChild("HudShop"))
 local Cover = require(script.Parent:WaitForChild("HudCover"))
 local Title = require(script.Parent:WaitForChild("HudTitle"))
 local Input = require(script.Parent:WaitForChild("Input"))
+local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 
 local C, F = Ui.C, Ui.F
 local HUD = {}
@@ -215,7 +216,7 @@ local function noteFor(step)
 	end
 	local w = if pocket then 300 else 440
 	local holder, face = Ui.note({
-		Parent = n.parent, Size = UDim2.fromOffset(w, 0), Position = n.pos, AnchorPoint = Vector2.new(0.5, 0), auto = true, Rotation = -3, ZIndex = 20, tape = if pocket then 60 else 90,
+		Parent = n.parent, Size = UDim2.fromOffset(w, 0), Position = n.pos, AnchorPoint = n.anchor or Vector2.new(0.5, 0), auto = true, Rotation = -3, ZIndex = 20, tape = if pocket then 60 else 90,
 	})
 	local body = Ui.frame({ Parent = face, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 21 }, { Ui.list(if pocket then 2 else 6), Ui.pad(if pocket then 12 else 22) })
 	Ui.text({ Parent = body, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, if pocket then 26 else 46), Text = s.title, FontFace = F.marker, TextSize = if pocket then 22 else 40, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 })
@@ -320,7 +321,7 @@ local function tutorialTarget(ctx): Vector2?
 	if s.key == "grab:clippers" then
 		return world(Config.toolCFrame(ctx.chair or 1, "clippers").Position)
 	elseif (s.key == "cut" or s.key == "spin" or s.key == "check") and ctx.view then
-		return world(ctx.view:headPosition() + Vector3.new(0, 0.4, 0))
+		return world(ctx.view:headPosition() + Vector3.new(0, if s.key == "cut" then 1 else 0.4, 0)) -- cut: ring the hair, not the brow
 	elseif s.key == "finish" and L.bell and L.bell.Visible then
 		return screenCentre(L.bell)
 	end
@@ -385,7 +386,8 @@ local function updateRing(ctx)
 	end
 	local n = L.note and L.note.holder
 	if n then
-		local from = n.AbsolutePosition + gui.AbsolutePosition + Vector2.new(n.AbsoluteSize.X / 2, n.AbsoluteSize.Y)
+		local top = n.AbsolutePosition + gui.AbsolutePosition + Vector2.new(n.AbsoluteSize.X / 2, 0)
+		local from = if target.Y < top.Y then top else top + Vector2.new(0, n.AbsoluteSize.Y) -- leave from the side facing the target
 		placeArrow(from, target)
 	end
 end
@@ -815,7 +817,8 @@ local function build()
 	end
 
 	-- tutorial note anchor
-	L.note = { parent = root, pos = if pocket then UDim2.new(0.5, 30, 0, 64) else UDim2.new(0.5, 0, 0, 150), holder = nil }
+	-- desktop: bottom centre, over the customer's chest (top centre hid the scalp you are told to cut)
+	L.note = { parent = root, pos = if pocket then UDim2.new(0.5, 30, 0, 64) else UDim2.new(0.5, 0, 1, -150), anchor = if pocket then nil else Vector2.new(0.5, 1), holder = nil }
 
 	-- modals (catalogue, cover)
 	L.shop = Shop.new({
@@ -999,8 +1002,8 @@ function HUD.setCustomer(info, view, chair: number?)
 	cur.info, cur.view, cur.chair = info, view, chair
 	if newVisit and view and view.model then
 		-- the "before" polaroid: a clone of the customer as they arrived
-		if cur.before and cur.before.model then
-			cur.before.model:Destroy()
+		if cur.before and cur.before.model and not cur.before.model.Parent then
+			cur.before.model:Destroy() -- (one already shown on a cover goes with that cover)
 		end
 		cur.before = { model = Cover.snapshot(view.model), eye = (Config.CHAIRS[chair] or CFrame.identity) * Config.EYE, focus = view:headPosition() }
 	end
@@ -1036,6 +1039,7 @@ function HUD.update(dt, ctx)
 	Ui.sway(t)
 	if L.slip then
 		L.slip.frame(t)
+		L.slip.tuck(CameraRig.view() ~= "front") -- out of the way of the bench tools
 	end
 	if L.bell then
 		L.bell.Visible = ctx.order ~= nil

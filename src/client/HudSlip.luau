@@ -465,6 +465,16 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		end
 	end
 
+	-- turned away from the chair: slide off to the left, leaving a strip to show it is still there
+	local tucked = false
+	function api.tuck(on: boolean)
+		if on == tucked or not holder.Visible then
+			return
+		end
+		tucked = on
+		Ui.tw(holder, 0.25, { Position = if on then REST - UDim2.fromOffset(D.w - 40, 0) else REST }, Ui.QUAD)
+	end
+
 	function api.dim(on: boolean)
 		tint.BackgroundTransparency = if on then 0.45 else 1
 	end

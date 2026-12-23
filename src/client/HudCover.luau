@@ -2,6 +2,7 @@
 -- headline, pull-quote, cover lines, star sticker, tip flag, plus the till receipt and NEXT CUSTOMER / SAVE COVER.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local AssetService = game:GetService("AssetService")
 
 local Orders = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Orders"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
@@ -9,7 +10,10 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local C, F = Ui.C, Ui.F
 local Cover = {}
 
--- Clone a customer model into a ViewportFrame (WorldModel so skinned bones keep their pose). nil if it can't be cloned.
+-- Clone a customer model for a ViewportFrame (WorldModel so skinned bones keep their pose). nil if it can't be cloned.
+-- Runtime meshes/skin textures are deep-copied: a plain clone shares the customer's EditableMesh, which is destroyed
+-- when they leave, and the photo turned into grey boxes. The copies are freed when the clone is destroyed (it is
+-- parented into the photo, so closing the cover frees them). Yields (~10 ms per mesh).
 function Cover.snapshot(model: Instance?): Model?
 	if not model then
 		return nil
@@ -21,10 +25,46 @@ function Cover.snapshot(model: Instance?): Model?
 		model.Archivable = was
 		return c
 	end)
-	return if ok and clone then clone :: any else nil
+	if not (ok and clone) then
+		return nil
+	end
+	local owned = {}
+	for _, d in clone:GetDescendants() do
+		if d:IsA("MeshPart") and d.MeshContent.SourceType == Enum.ContentSourceType.Object then
+			local good = pcall(function()
+				local em = AssetService:CreateEditableMeshAsync(d.MeshContent)
+				table.insert(owned, em)
+				local np = AssetService:CreateMeshPartAsync(Content.fromObject(em))
+				np.Name, np.Size, np.CFrame, np.Color, np.Material = d.Name, d.Size, d.CFrame, d.Color, d.Material
+				np.Transparency, np.Anchored, np.CanCollide, np.CastShadow = d.Transparency, true, false, false
+				if d.TextureContent.SourceType == Enum.ContentSourceType.Object then
+					local img = AssetService:CreateEditableImageAsync(d.TextureContent)
+					table.insert(owned, img)
+					np.TextureContent = Content.fromObject(img)
+				else
+					np.TextureContent = d.TextureContent
+				end
+				for _, ch in d:GetChildren() do
+					ch.Parent = np
+				end
+				np.Parent = d.Parent
+			end)
+			-- a part that could not be copied is dropped rather than drawn as a box
+			d:Destroy()
+			if not good then
+				continue
+			end
+		end
+	end
+	clone.Destroying:Connect(function()
+		for _, e in owned do
+			e:Destroy()
+		end
+	end)
+	return clone :: any
 end
 
-local function photo(parent: Instance, model: Model?, eye: CFrame?, focus: Vector3?, z: number, gray: boolean?)
+local function photo(parent: Instance, model: Model?, eye: CFrame?, focus: Vector3?, z: number, gray: boolean?, dist: number?)
 	local vf = Ui.new("ViewportFrame", {
 		Name = "Photo", Parent = parent, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = z,
 		Ambient = Color3.fromRGB(170, 170, 180), LightColor = Color3.fromRGB(255, 250, 240), LightDirection = Vector3.new(-0.4, -1, -0.6),
@@ -33,12 +73,12 @@ local function photo(parent: Instance, model: Model?, eye: CFrame?, focus: Vecto
 	if model and eye and focus then
 		local world = Ui.new("WorldModel", { Parent = vf })
 		local ok = pcall(function()
-			model:Clone().Parent = world
+			model.Parent = world -- the snapshot itself (owns its mesh copies; freed with the cover)
 		end)
 		local cam = Ui.new("Camera", { Parent = vf, FieldOfView = 30 })
 		local dir = eye.Position - focus
 		dir = if dir.Magnitude > 1e-3 then dir.Unit else Vector3.new(0, 0, -1)
-		cam.CFrame = CFrame.lookAt(focus + dir * 4.4 + Vector3.new(0, 0.15, 0), focus - Vector3.new(0, 0.35, 0))
+		cam.CFrame = CFrame.lookAt(focus + dir * (dist or 4.4) + Vector3.new(0, 0.15, 0), focus - Vector3.new(0, 0.35, 0))
 		vf.CurrentCamera = cam
 		if ok then
 			return vf
@@ -120,7 +160,7 @@ function Cover.new(H)
 			end
 		end
 
-		root = Ui.frame({ Name = "Results", Parent = H.gui, Size = UDim2.fromScale(1, 1), ZIndex = 50 })
+		root = Ui.frame({ Name = "Results", Parent = H.gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.45, ZIndex = 50 }) -- dims the HUD under the buttons
 		local flash = Ui.frame({ Parent = root, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.white, BackgroundTransparency = 0, ZIndex = 99 })
 		go(flash, 0.25, { BackgroundTransparency = 1 })
 
@@ -142,7 +182,7 @@ function Cover.new(H)
 		end
 		-- cover photo behind the text
 		local photoBox = Ui.frame({ Parent = face, Position = UDim2.fromOffset(0, 170 * K), Size = UDim2.new(1, 0, 1, -230 * K), ZIndex = 55 })
-		photo(photoBox, data.model, data.eye, data.focus, 55)
+		photo(photoBox, data.model, data.eye, data.focus, 55, nil, 7) -- tall frame: back off so the whole head fits
 		T({ Position = UDim2.fromOffset(0, 18 * K), Size = UDim2.new(1, 0, 0, 20 * K), Text = string.format("THE SALON EVERYONE'S TALKING ABOUT · No. %d", data.served or 0), FontFace = F.till, TextSize = 15, TextColor3 = C.ink })
 		T({ Position = UDim2.fromOffset(0, 36 * K), Size = UDim2.new(1, 0, 0, 150 * K), Text = "GLOSSIP", FontFace = F.mast, TextSize = 150, TextColor3 = C.paper, ZIndex = 54 }, { Ui.outline(3) })
 		-- headline
@@ -237,21 +277,21 @@ function Cover.new(H)
 		end
 		local balance = rline("= " .. Ui.money(data.cash or 0), F.till, if pocket then 30 else 34, C.tealLo, 60)
 
-		-- buttons
+		-- buttons: pinned to the right edge (centre offsets fell off screen on viewports narrower than 16:9)
 		Ui.key({
 			Parent = root, Size = if pocket then UDim2.fromOffset(260, 72) else UDim2.fromOffset(330, 86), AnchorPoint = Vector2.new(1, 1),
-			Position = if pocket then UDim2.new(1, -16, 1, -84) else UDim2.new(0.5, 830, 0.5, 400), text = "NEXT CUSTOMER", textSize = if pocket then 22 else 26, ZIndex = 70,
+			Position = if pocket then UDim2.new(1, -16, 1, -84) else UDim2.new(1, -110, 0.5, 400), text = "NEXT CUSTOMER", textSize = if pocket then 22 else 26, ZIndex = 70,
 			onClick = function()
 				api.close()
 				H.onNext()
 			end,
 		})
 		if not pocket then
-			Ui.keycap(root, "SPACE", UDim2.new(0.5, 842, 0.5, 340), 70, Vector2.new(0, 0.5), 70)
+			Ui.keycap(root, "SPACE", UDim2.new(1, -98, 0.5, 340), 70, Vector2.new(0, 0.5), 70)
 		end
 		local saveKey = Ui.key({
 			Parent = root, Size = if pocket then UDim2.fromOffset(180, 52) else UDim2.fromOffset(240, 62), AnchorPoint = Vector2.new(1, 1),
-			Position = if pocket then UDim2.new(1, -56, 1, -18) else UDim2.new(0.5, 740, 0.5, 490), text = "SAVE COVER", textSize = if pocket then 17 else 20, variant = "paper", ZIndex = 70,
+			Position = if pocket then UDim2.new(1, -56, 1, -18) else UDim2.new(1, -200, 0.5, 490), text = "SAVE COVER", textSize = if pocket then 17 else 20, variant = "paper", ZIndex = 70,
 		})
 		saveKey.button.Activated:Connect(function()
 			local CaptureService = game:GetService("CaptureService")

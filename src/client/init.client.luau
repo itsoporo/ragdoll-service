@@ -596,11 +596,6 @@ local function aimFrame(dt)
 	local shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), active.left)
 	local reach = point - shoulder
 	local n = if normal.Y < -0.4 then (normal + Vector3.yAxis).Unit else normal
-	if active.held and hit then
-		-- tools: tilt the back of the hand toward the camera so the hand sits below/beside the tip, on screen
-		-- (along the scalp normal it floated above the head, out of view)
-		n = (n + (camera.CFrame.Position - point).Unit * 1.5).Unit
-	end
 	local fwd = reach - n * reach:Dot(n)
 	if fwd.Magnitude < 1e-3 then
 		fwd = camera.CFrame.LookVector

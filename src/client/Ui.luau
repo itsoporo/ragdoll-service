@@ -331,10 +331,10 @@ function Ui.key(p)
 	})
 	local h = p.Size.Y.Offset
 	local r = if p.round then UDim.new(0.5, 0) else UDim.new(0, math.min(18, h / 2))
-	local base = Ui.frame({ Name = "Base", Parent = btn, Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 1, -6), ZIndex = z }, { Ui.corner(r), Ui.stroke(3) })
+	local base = Ui.frame({ Name = "Base", Parent = btn, Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 1, -6), BackgroundTransparency = 0, ZIndex = z }, { Ui.corner(r), Ui.stroke(3) })
 	local REST = UDim2.fromScale(0.5, 0)
 	local SIZE = UDim2.new(1, 0, 1, -6)
-	local face = Ui.frame({ Name = "Face", Parent = btn, AnchorPoint = Vector2.new(0.5, 0), Position = REST, Size = SIZE, ZIndex = z + 1 }, { Ui.corner(r), Ui.stroke(3) })
+	local face = Ui.frame({ Name = "Face", Parent = btn, AnchorPoint = Vector2.new(0.5, 0), Position = REST, Size = SIZE, BackgroundTransparency = 0, ZIndex = z + 1 }, { Ui.corner(r), Ui.stroke(3) })
 	local gloss = Ui.frame({
 		Name = "Gloss", Parent = face, Position = UDim2.fromScale(0.12, 0.1), Size = UDim2.fromScale(0.58, 0.18),
 		BackgroundTransparency = 0.15, ZIndex = z + 2,

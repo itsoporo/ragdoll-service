@@ -314,7 +314,7 @@ function Hands.new(left: boolean, sleeveColor: Color3?)
 	h.arm = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 0.42, 0.42), Color = sleeve, Parent = h.model })
 	h.fore = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 0.38, 0.38), Color = sleeve, Parent = h.model })
 	h.elbow = part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.44, 0.44, 0.44), Color = sleeve, Parent = h.model })
-	h.cuff = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 0.6, 0.6), Color = GLOVE, Parent = h.model })
+	h.cuff = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.24, 0.44, 0.44), Color = GLOVE, Parent = h.model }) -- slim: a 0.6 disc filled the screen corner
 	return h
 end
 
