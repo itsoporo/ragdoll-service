@@ -374,3 +374,14 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Mouth**: the jaw's skin weights follow the smile line and the opening is an oval; the corner bones ride on half the jaw's movement
   (`e.corner`, `e.ride` in CustomerView). Weights and mouth UVs are baked by `tools/blender/build_head.py`; vertex order did not change.
 - **Text**: paper with text on it is not rotated and small text sits on plates instead of outlines: both were what made the UI look blurred.
+- **Taking a tool** is one function, `takeTool(id)` in init.client: tool panel (`HudTools`, mouse only, under the till), a tile on the slip, the
+  tool's own key (`Config.TOOL_KEYS`, also the panel's order; actions `Tool_<id>`), the R wheel. `Config.TOOLS` keeps its order: it is on the wire.
+- `ToolIcon` is the one picture of a tool (a photo of `Tools.factory`), so a new model shows up in the panel, wheel and slip by itself.
+- **Slip**: portraits (GOAL, NOW) and one row per service. `Orders.toolsFor(state, service)` = its tools and which is up now; `Orders.nextStep(state,
+  order, steps, held)` = the row and tool to point at (nil: ring the bell). A new service needs a line in `SERVICE_TOOLS`. `Orders.DONE` ticks it off.
+  `order.line` is no longer printed; customers say `Orders.hello(line)`.
+- **Input.aim waits** while the mouse is over a button or any GuiObject with `Active = true` (give panel backgrounds that), and such clicks never
+  use the tool. Coming back counts as a jump, so the hand glides.
+- **Resting hand**: with the cursor still, `aimFrame` eases the hand after the spot under it (the head lolls) instead of chasing it.
+- **Hair**: where short cells meet much longer ones they take the hair's own shadow colour, not a blend of guide tints.
+- The experience needs **Allow Mesh / Image APIs** (Experience Settings, Security); without it no customer, glove or logo can be built.
