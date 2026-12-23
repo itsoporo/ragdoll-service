@@ -672,6 +672,7 @@ end)
 -- Aim: camera ray -> customer (hover above, touch when using) -> plane at customer depth -> station tools
 local workingUntil = 0 -- a tool is on the customer: they hold still for it
 local lastAim, lastFlick, SWING = Vector2.zero, 0, 3.4 -- crossing the screen in under 0.3 s; reaching for things stays well below
+local aimRest, restHand, restPoint, restNormal = 0, nil, nil, Vector3.yAxis -- how long the cursor has been still, and where the hand waits
 local FINE_TOOLS = { extractor = true, toothbrush = true, lipstick = true, blush = true, shadow = true }
 local function aimFrame(dt)
 	local camera = workspace.CurrentCamera
@@ -737,6 +738,17 @@ local function aimFrame(dt)
 			point, skinPoint = foot, foot
 		end
 	end
+	-- A resting cursor gets a resting hand. The spot under it slides about on a lolling head (and jumps from nose to cheek),
+	-- so the hand chased it and pushed the head on: once the cursor is still, the hand eases after the spot instead.
+	aimRest = if flick < 0.02 and not CameraRig.turning() and not Input.jumped and active == restHand then aimRest + dt else 0
+	restHand = active
+	local ease = math.clamp((aimRest - 0.1) / 0.3, 0, 1)
+	if ease > 0 and restPoint and (restPoint - point).Magnitude < 2 then -- (further off: another chair)
+		local a = 1 - math.exp(-dt * (60 + ((if using then 8 else 1.5) - 60) * ease))
+		point, normal = restPoint:Lerp(point, a), restNormal:Lerp(normal, if using then a else a * 0.15) -- (nose to cheek flips it right round)
+		normal = if normal.Magnitude > 0.05 then normal.Unit else Vector3.yAxis
+	end
+	restPoint, restNormal = point, normal
 	-- forgiving grab: a press that lands just off a tool and slides onto it within 0.4 s still grabs
 	if entry and not hit and using and entry.heldBy == nil and (pressed or (not active.held and os.clock() - lastPressAt < 0.4)) then
 		Tools.grab(active, entry)

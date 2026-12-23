@@ -222,6 +222,8 @@ local FLOP_K, FLOP_C = (2 * math.pi * 2.5) ^ 2, 2 * 0.3 * 2 * math.pi * 2.5
 local LAG, LAG_MAX = 2.5, 500 -- fingers trail the cuff's acceleration (rad/s^2 per stud/s^2)
 local CALM_SPEED = 11 -- after a swap/turn/teleport the hand glides below Tools' slap speed (20)
 local NEAR_Z, EYE_R = 1.0, 1.25 -- the wrist never comes closer to the eye than this
+-- A resting cursor gets a resting hand: target slower than this (studs/s) eases damping up to 2x and drops finger lag.
+local REST_SPEED, BOUNCE_SPEED = 0.8, 3
 local PROBES = { ZERO, Vector3.new(0, -0.1, -0.45) } -- wrist and mid-palm keep out of the head sphere
 
 local obstacle: Vector3?, obstacleR = nil, 0.72
@@ -255,6 +257,7 @@ function Hands.new(left: boolean, sleeveColor: Color3?)
 		q = IDENT, w = ZERO, pq = IDENT, -- cuff rotation, angular velocity, previous step
 		tp = ZERO, tq = IDENT, -- target
 		accS = ZERO, -- smoothed acceleration
+		still = 0, settle = 0, -- how long the target has rested
 		clock = 0, t = 0, flopUntil = 0, calmUntil = 0, firm = 0,
 		-- world-space outputs read by the rest of the client
 		cf = CFrame.new(),
@@ -494,7 +497,7 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 		local a, b, f = ROOT.loose, ROOT.firm, h.firm
 		s = { k = a.k + (b.k - a.k) * f, c = a.c + (b.c - a.c) * f, kr = a.kr + (b.kr - a.kr) * f, cr = a.cr + (b.cr - a.cr) * f }
 	end
-	local v = h.v + ((h.tp - h.p) * s.k - h.v * s.c) * STEP
+	local v = h.v + ((h.tp - h.p) * s.k - h.v * math.min(s.c * (1 + h.settle), 90)) * STEP
 	if calm and v.Magnitude > CALM_SPEED then
 		v = v.Unit * CALM_SPEED
 	end
@@ -504,7 +507,7 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 	if angle > math.pi then
 		angle -= 2 * math.pi
 	end
-	local w = h.w + (axis * angle * s.kr - h.w * s.cr) * STEP
+	local w = h.w + (axis * angle * s.kr - h.w * math.min(s.cr * (1 + h.settle), 90)) * STEP
 	local q = h.q
 	local wm = w.Magnitude
 	if wm > 1e-5 then
@@ -535,7 +538,8 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 				local n = if dist > 1e-4 then d / dist else Vector3.yAxis
 				hitV = hitV or v
 				p += n * (obstacleR - dist)
-				v -= n * math.min(v:Dot(n), 0) * 1.25
+				local into = math.min(v:Dot(n), 0)
+				v -= n * into * (if into < -BOUNCE_SPEED then 1.25 else 1) -- a resting touch must not bounce forever
 			end
 		end
 	end
@@ -557,7 +561,7 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 		math.clamp(-la.Y * LAG, -LAG_MAX, LAG_MAX),
 		math.clamp(la.X * LAG * 0.6, -LAG_MAX, LAG_MAX),
 		0
-	) * sec
+	) * sec * (1 - h.settle)
 	for _, info in h.rig.bones do
 		if info.root then
 			continue
@@ -582,6 +586,9 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 		end
 		local a, av = h.ang[name], h.angVel[name]
 		h.angPrev[name] = a
+		if not limp then
+			c = math.min(c * (1 + h.settle), 90) -- 90 * STEP = 0.75, the stability margin above
+		end
 		av += ((goal - a) * k - av * c + force) * STEP
 		h.ang[name], h.angVel[name] = a + av * STEP, av
 	end
@@ -589,7 +596,7 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 	-- held tool lags and tilts against the hand's motion
 	if h.tool then
 		local goal = Vector3.new(math.clamp(lv.Z * 0.03, -0.5, 0.5), 0, math.clamp(-lv.X * 0.04, -0.5, 0.5))
-		h.toolTiltVel += ((goal - h.toolTilt) * 160 - h.toolTiltVel * 9) * STEP
+		h.toolTiltVel += ((goal - h.toolTilt) * 160 - h.toolTiltVel * 9 * (1 + h.settle)) * STEP
 		h.toolTilt += h.toolTiltVel * STEP
 	end
 	return hitV
@@ -691,6 +698,10 @@ function Hands.step(h, dt: number, steady: boolean?)
 		end
 		calm = turning or os.clock() < h.calmUntil
 	end
+	local speed = (h.tp - (h.lastTp or h.tp)).Magnitude / math.max(dt, 1e-3)
+	h.lastTp = h.tp
+	h.still = if speed < REST_SPEED then h.still + dt else 0
+	h.settle = math.clamp((h.still - 0.1) / 0.25, 0, 1) -- the follow-through after a flick still plays
 	h.clock += math.min(dt, 0.25) * timeScale()
 	local hitV, n = nil, 0
 	while h.clock >= STEP do

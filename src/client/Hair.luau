@@ -591,6 +591,17 @@ function Hair:_color(v: number): Color3
 		local d = len - self:_length(v, self.guide)
 		c = if d > 0.12 then c:Lerp(LONG_TINT, 0.6) elseif d < -0.12 then c:Lerp(SHORT_TINT, 0.6) else c
 	end
+	if len < KNEE - 0.15 then
+		-- cropped right beside long hair: the coat climbs a wall there, and blending both colours up it was a smear.
+		-- Its foot takes the shade under the long hair, so the step reads as a shadow.
+		local j, step = (v - 1) % self.A, 0
+		for _, u in { v - self.A, v + self.A, v - j + (j + 1) % self.A, v - j + (j - 1) % self.A } do
+			if u > 0 and u <= self.A * self.rows then
+				step = max(step, self:_length(u) - len)
+			end
+		end
+		c = c:Lerp(scaled(self.color, 0.3), smooth(0.12, 0.3, step))
+	end
 	return c
 end
 
@@ -631,12 +642,14 @@ end
 
 -- How long a strand is drawn (studs), from the cells it belongs to and the ones it lies over.
 function Hair:_run(st): (number, number)
-	local hair, sum = self.state.hair, 0
+	local hair, sum, low = self.state.hair, 0, 1
 	for _, cell in st.cells do
 		sum += hair[cell] or 0
+		low = min(low, hair[cell] or 0)
 	end
 	local len = sum / #st.cells
-	if len < GONE or self:_length(st.over[2]) < 0.15 then -- mown at the root, or rooted on a bald patch
+	-- mown at the root, half mown (a pale chip on the shaved skin) or rooted on a bald patch
+	if len < GONE or (low < 0.15 and len < KNEE) or self:_length(st.over[2]) < 0.15 then
 		return 0, len
 	end
 	local run = if len <= KNEE then st.tuft * len / KNEE else st.tuft + (st.L - st.tuft) * (len - KNEE) / (1 - KNEE)
@@ -644,7 +657,7 @@ function Hair:_run(st): (number, number)
 		if st.arc[i] >= run then
 			break
 		elseif v > 0 and st.arc[i] > 0.12 and self:_length(v) < 0.5 then
-			return st.arc[i], len
+			return if st.arc[i] < 0.25 then 0 else st.arc[i], len -- (a shorter stub is a thorn, not hair)
 		end
 	end
 	return run, len
@@ -665,7 +678,7 @@ function Hair:_draw(st, P: { Vector3 }, N: { Vector3 }, C: { Color3 })
 	local S, M, style = self.S, self.M, self.style
 	local run, len = self:_run(st)
 	st.run, st.len = run, len
-	local grow = smooth(GONE, 0.5, len)
+	local grow = if run > 0 then smooth(GONE, 0.5, len) else 0
 	local lie = clamp((len - KNEE) / 0.15, 0, 1)
 	local blunt = style.taper + 5 * (1 - run / st.L)
 	local stand = 0.03 + 0.022 * st.tier * lie + st.raise * lie
@@ -830,8 +843,6 @@ function Hair:refresh(cells: { number }, old: { [number]: number }?)
 		pos[v] = self:_point(v)
 		table.insert(vi, self.vid[v])
 		table.insert(vp, pos[v] - self.center)
-		table.insert(ci, self.cid[v])
-		table.insert(cc, self:_color(v))
 		local j = (v - 1) % A
 		near[v], near[v - j + (j + 1) % A], near[v - j + (j - 1) % A] = true, true, true
 		near[v - A], near[v + A] = true, true
@@ -840,6 +851,8 @@ function Hair:refresh(cells: { number }, old: { [number]: number }?)
 		if v > 0 and v <= count then
 			table.insert(ni, self.nid[v])
 			table.insert(nn, self:_normal(v))
+			table.insert(ci, self.cid[v])
+			table.insert(cc, self:_color(v)) -- (depends on the neighbours too)
 		end
 	end
 	local N, C = {}, {}
