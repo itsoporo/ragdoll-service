@@ -116,3 +116,5 @@ other open places. One agent uses Studio at a time.
   before; full beards bend with the jaw; the phone slip with six services stays above the turn keys; new launch pictures and `png/play/r6-*`.
   Desktop, 3 chairs: still 16.7 ms a frame, a hair build 16.0 -> 14.6 ms, one clipper stroke 0.08 -> 0.18 ms, about 6600 triangles a head
   (was 2700 to 5000). All styles built at every tier without a failure. Open: the new hair on a real phone and in co-op.
+- Merged the pre-publish fixes (c00ed15: save lease, leaderboards, orders, co-op bell rule) and checked in Studio: clean boot, two whole shifts,
+  the longer bell toast fits on the phone emulator.
