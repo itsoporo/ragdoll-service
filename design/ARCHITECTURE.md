@@ -181,7 +181,9 @@ Shifts (repeatable-r0): `Shop ("shift", {n, open, size, spawned, target})` at sh
 `Shop ("summary", {n, cash, bonus, target, hit, served, walkouts, stars (avg), best={name,total,stars}, nextIn})`
 per player at shift end (plus a plain toast until the new UI renders it); `Shop ("walkout", chair, name)` when
 patience hits 0 (customer leaves, no pay). `Request ("nextShift")` skips the break; `Request ("franchise")` ->
-`ok, message` (late-game reset, `profile.franchise` level). `sync` also returns `shift`. Co-op pay: full share to
+`ok, message` (late-game reset, `profile.franchise` level). Each level opens in a neighbourhood (`Config.HOODS`, no
+save field: it follows from the level): a kit unlock owned from day one, a customer mix, a house rule on tips or slips.
+The room uses the highest level present (`roomLevel` in Shift), `order.hood` carries it, `Orders.score` applies it; `sync` also returns `shift`. Co-op pay: full share to
 players who sent work ops to that customer, `Config.SHIFT.coopShare` to other present players.
 customerInfo also has `patience` and `thirsty`. In `sync`, `chairs` is a dense array: empty chair = `false`.
 `("finish", chair)` -> `result` or `nil, message`. Ops are ignored after Finish until the next customer.

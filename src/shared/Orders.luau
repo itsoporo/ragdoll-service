@@ -138,7 +138,19 @@ function Orders.guardFor(style: string): number
 	return best
 end
 
-function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: boolean?)
+-- What a salon at this franchise level owns from day one.
+function Orders.newSalon(level: number?): { [string]: boolean }
+	local hood = Config.hoodFor(level)
+	return if hood then { starter = true, [hood.kit] = true } else { starter = true }
+end
+
+local function hoodPatience(level: number?): number
+	local hood = Config.hoodFor(level)
+	return hood and hood.patience or 1
+end
+
+-- level: the room's franchise level (Config.hoodFor); kept as order.hood, so a customer keeps the rule they came in with.
+function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: boolean?, level: number?)
 	if first then
 		return tutorialOrder()
 	end
@@ -163,7 +175,8 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 		end
 	end
 
-	local personality = pick(rng, PERSONALITIES)
+	local hood = Config.hoodFor(level)
+	local personality = if hood and rng:NextNumber() < 0.5 then hood.who else pick(rng, PERSONALITIES)
 	local chosen = {}
 	local wantCut = #extras == 0 or rng:NextNumber() < 0.85
 	local style = if wantCut then pick(rng, styles) else nil
@@ -173,6 +186,16 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 	end
 	local nExtra = if #extras == 0 then 0 else rng:NextInteger(if wantCut then 0 else 1, math.min(3, #extras))
 	local pool = table.clone(extras)
+	-- unlocked, not just the kit: in co-op the franchise owner may have left with it
+	if hood and unlocked[hood.kit] and rng:NextNumber() < 0.5 then
+		if Orders.STYLES[hood.kit] then
+			style = hood.kit
+		else
+			chosen[hood.kit] = true
+			table.remove(pool, table.find(pool, hood.kit))
+			nExtra = math.max(0, nExtra - 1)
+		end
+	end
 	for _ = 1, nExtra do
 		local k = table.remove(pool, rng:NextInteger(1, #pool))
 		chosen[k] = true
@@ -237,7 +260,8 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 		},
 		services = services,
 		price = price,
-		patience = patience, -- full-mark waiting is half of this; the customer walks out at 1.5x
+		hood = if hood then level else nil,
+		patience = patience * hoodPatience(level), -- full-mark waiting is half of this; the customer walks out at 1.5x
 		canThirst = thirst, -- server may set order.thirsty during the visit
 	}
 end
@@ -303,7 +327,7 @@ function Orders.withFresh(order, rng: Random, unlocked, unlockId: string)
 	end
 	order.services, order.line = services, table.concat(parts, " ")
 	order.price = math.floor(price * Config.SHOP_TIERS[Config.tierFor(unlocked)].pay + 0.5)
-	order.patience, order.guide = patience, kind
+	order.patience, order.guide = patience * hoodPatience(order.hood), kind
 end
 
 local function smooth(e0: number, e1: number, x: number): number
@@ -425,6 +449,12 @@ local function stepScore(state, order, s): number
 	return 0
 end
 
+-- Tip factor of the neighbourhood's house rule.
+local function hoodTip(hood, state, stars: number, gems: number, inTime: boolean): number
+	return 1 + (hood.gem or 0) * gems + (hood.massage or 0) * state.massage + (if hood.rush and inTime then 1 else 0)
+		+ (if hood.press then (if stars == 5 then 1 else -0.5) else 0)
+end
+
 -- waitSeconds = effective waiting (the server drains it faster while the customer is thirsty).
 function Orders.score(state, order, waitSeconds: number)
 	local steps, sum, hasCut = {}, 0, false
@@ -443,7 +473,8 @@ function Orders.score(state, order, waitSeconds: number)
 	local P = order.patience or 100
 	local waitScore = 100 * math.clamp(1.5 - waitSeconds / P, 0, 1)
 	-- the tutorial is for learning: no clock, and slips (nicks, drops) are shown but not charged
-	local penalty = if order.tutorial then 0 else math.min(state.penalty, 25) -- slips sting, they never erase good work
+	local hood = Config.hoodFor(order.hood)
+	local penalty = if order.tutorial then 0 else math.min(state.penalty, 25) * (hood and hood.slips or 1) -- slips sting, they never erase good work
 	if order.tutorial then
 		waitScore = 100
 	end
@@ -471,10 +502,11 @@ function Orders.score(state, order, waitSeconds: number)
 	for _ in state.gems or {} do
 		gems += 1
 	end
-	local bling = if order.personality == "vip" then 0.06 * gems else 0.04 * math.min(gems, 2) - 0.06 * math.max(0, gems - 2)
+	local bling = if order.personality == "vip" or (hood and hood.gem) then 0.06 * gems else 0.04 * math.min(gems, 2) - 0.06 * math.max(0, gems - 2)
 	local mood = math.clamp((MOOD[order.personality] or 1) - 0.15 * slaps - 0.2 * state.redness + 0.2 * state.massage
 		+ (if state.steamed then 0.1 else 0) + bling, 0.5, 1.5)
-	local tip = math.floor(order.price * (total / 100) ^ 2 * mood) + (if stars >= 2 then 2 else 0)
+	local rule = if hood then hoodTip(hood, state, stars, gems, waitSeconds <= 0.75 * P) else 1 -- 0.75 P = half the candle
+	local tip = math.floor(order.price * (total / 100) ^ 2 * mood * rule) + (if stars >= 2 then 2 else 0)
 	return {
 		steps = steps,
 		accuracy = math.floor(accuracy + 0.5),
@@ -676,6 +708,78 @@ function Orders.selfTest()
 			assert(has and f.guide == u.services[1] and f.patience > 0, "fresh order for " .. u.id)
 		end
 	end
+
+	-- Neighbourhoods: every franchise level, at every step of its unlock row and with its kit gone (the owner left a co-op
+	-- room), only rolls orders the room can do; its kit and temperament show; the first salon rolls as if there were none.
+	local function rolls(level, owned)
+		local can, kits, who = {}, 0, 0
+		for id in owned do
+			for _, s in Config.UNLOCK_BY_ID[id].services do
+				can[s] = true
+			end
+		end
+		local hood = Config.hoodFor(level)
+		for _ = 1, 60 do
+			local h = Orders.generate(rng, owned, false, level)
+			local has = false
+			for _, s in h.services do
+				local need = if s.kind == "haircut" then s.style else s.kind
+				assert(can[need], hood.name .. " ordered " .. tostring(need) .. " without the unlock")
+				has = has or need == hood.kit
+			end
+			assert(#h.services >= 1 and #h.services <= 6 and h.hood == level and (can.thirst or not h.canThirst), "bad order in " .. hood.name)
+			kits += if has then 1 else 0
+			who += if h.personality == hood.who then 1 else 0
+		end
+		return kits, who
+	end
+	for level = 1, Config.FRANCHISE.max do
+		local hood, owned = Config.hoodFor(level), Orders.newSalon(level)
+		assert(#Config.hoodLine(level) <= 80 and hood ~= Config.hoodFor(level + 1), "one short line, and never the same place twice in a row")
+		assert(Config.UNLOCK_BY_ID[hood.kit].services[1] == hood.kit and MOOD[hood.who] and Config.tierFor(owned) == 1, "kit of " .. hood.name)
+		rolls(level, { starter = true })
+		local kits, who = rolls(level, owned)
+		assert(kits >= 20 and who >= 20, "you should notice you are in " .. hood.name)
+		for _, u in Config.UNLOCKS do
+			assert(owned[u.id] or Config.missingBefore(u, owned) == nil, "the next unlock is always for sale")
+			owned[u.id] = true
+			rolls(level, owned)
+			Orders.withFresh(Orders.generate(rng, owned, false, level), rng, owned, u.id)
+		end
+	end
+	assert(Config.missingBefore(Config.UNLOCK_BY_ID.makeup, Orders.newSalon(3)).id == "burstfade", "a kit does not open the row behind it")
+	for seed = 1, 50 do
+		local a, b = Orders.generate(Random.new(seed), all), Orders.generate(Random.new(seed), all, false, 0)
+		assert(a.line == b.line and a.name == b.name and a.price == b.price and a.patience == b.patience and not b.hood, "the first salon has no neighbourhood")
+	end
+	assert(Orders.generate(rng, all, true, 3).hood == nil and next(Orders.newSalon(nil), "starter") == nil, "no rule for Tilly, no kit for the first salon")
+	-- Each house rule, against the same perfect cut without it.
+	local function tipIn(level, wait, setup)
+		return run(cut, function(state, h)
+			perfectCut("lowfade")(state, h)
+			h.hood = level
+			if setup then
+				setup(state)
+			end
+		end, wait)
+	end
+	local function sixGems(state)
+		for i = 1, 6 do
+			state.gems[i] = true
+		end
+	end
+	local function rubbed(state)
+		state.massage = 1
+	end
+	local function nicked(state)
+		state.penalty = 10
+	end
+	assert(tipIn(1, 20, sixGems).tip > 1.5 * tipIn(0, 20, sixGems).tip and tipIn(1).tip == perfect.tip, "Glitter Mile: gems tip")
+	assert(tipIn(2, 74).tip > 1.9 * tipIn(0, 74).tip and tipIn(2, 76).tip == tipIn(0, 76).tip, "Rush Street: half the candle")
+	assert(tipIn(3, 20, rubbed).tip > 1.4 * tipIn(0, 20, rubbed).tip and tipIn(3).tip == perfect.tip, "Nap Quarter: massage tips")
+	assert(tipIn(4, 20, nicked).total == tipIn(0, 20, nicked).total - 10 and tipIn(4).tip == perfect.tip, "Razor Alley: slips cost double")
+	assert(tipIn(5).stars == 5 and tipIn(5).tip > 1.9 * perfect.tip, "Critics' Row: five stars double it")
+	assert(tipIn(5, 200).tip < 0.6 * tipIn(0, 200).tip, "Critics' Row: less halves it")
 
 	-- Mask: a set one-piece peel beats a torn one; gems need clean teeth and are capped.
 	local maskOrder = { { kind = "mask", label = "Face Mask" } }

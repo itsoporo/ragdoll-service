@@ -171,7 +171,7 @@ end
 
 local function addsLine(u)
 	if u.franchise then
-		return string.format("+ %d%% PAY FOREVER per licence", math.round(Config.FRANCHISE.bonus * 100))
+		return string.format("+ %d%% PAY FOREVER, unlocks reset", math.round(Config.FRANCHISE.bonus * 100))
 	end
 	if u.decor then
 		return "+ $" .. u.decor.tip .. " TIP on every 2+ star visit"
@@ -245,6 +245,15 @@ function Shop.new(H)
 		return kind, p.cash or 0
 	end
 
+	-- the licence says where the next salon opens and what the rule there is, before you order it
+	local function blurb(it): string
+		local level = H.profile().franchise or 0
+		if it.u.franchise and level < Config.FRANCHISE.max then
+			return "Next: " .. (Config.hoodLine(level + 1) :: string)
+		end
+		return BLURB[it.u.id] or ""
+	end
+
 	local function laterText(it)
 		if it.u.franchise then
 			local p = H.profile()
@@ -253,7 +262,7 @@ function Shop.new(H)
 		if it.u.decor then
 			return "needs " .. Config.SHOP_TIERS[it.u.decor.tier].name
 		end
-		local prev = Config.UNLOCKS[(it.u.index or 1) - 1]
+		local prev = Config.missingBefore(it.u, H.profile().unlocked or {})
 		return if prev then "after No. " .. (NO_OF[prev.id] or 0) else ""
 	end
 
@@ -308,7 +317,7 @@ function Shop.new(H)
 		end
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 8), Size = UDim2.fromOffset(200, 18), Text = "No. " .. it.no, FontFace = F.till, TextSize = 15, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1 })
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 26), Size = UDim2.fromOffset(w - 330, 40), Text = it.u.name, FontFace = F.print, TextSize = 31, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - 330, 40), Text = BLURB[it.u.id] or "", FontFace = F.gloss, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - 330, 40), Text = blurb(it), FontFace = F.gloss, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 120), Size = UDim2.fromOffset(w - 330, 18), Text = addsLine(it.u), FontFace = F.till, TextSize = 15, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
 		Ui.frame({ Parent = r, Position = UDim2.new(0, 0, 1, -4), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.75, ZIndex = z })
 		if kind == "owned" then
@@ -397,7 +406,7 @@ function Shop.new(H)
 			Ui.frame({ Parent = art, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper, BackgroundTransparency = 0.4, ZIndex = z + 8 }, { Ui.corner(4) })
 		end
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 74), Size = UDim2.fromOffset(330, 44), Text = it.u.name, FontFace = F.print, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
-		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 118), Size = UDim2.fromOffset(330, 40), Text = BLURB[it.u.id] or "", FontFace = F.gloss, TextSize = 14, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z })
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 118), Size = UDim2.fromOffset(330, 40), Text = blurb(it), FontFace = F.gloss, TextSize = 14, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z })
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 166), Size = UDim2.fromOffset(330, 18), Text = addsLine(it.u), FontFace = F.till, TextSize = 13, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
 		if kind == "owned" then
 			stampMark(parent, UDim2.fromOffset(640, 120), 24, z + 4, lastOwned[it.u.id] == false)

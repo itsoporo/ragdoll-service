@@ -534,7 +534,7 @@ do
 		assert(cloud.u_7.cash == 500, "written")
 	end)
 	check("server/Save: a server that starts during an outage waits for the store", function()
-		cloud, down, opens = { u_7 = { cash = 90 } }, true, 0
+		cloud, down, opens = { u_7 = { cash = 90, unlocked = { starter = true, wash = true } } }, true, 0
 		local B = newServer()
 		local p, got = join(B)
 		run(60)
@@ -542,10 +542,14 @@ do
 		down = false
 		run(30)
 		assert(got.profile and got.persistent and got.profile.cash == 90, "loaded once it is back")
-		got.profile.cash = 120
+		assert(got.profile.unlocked.wash and not got.profile.unlocked.teeth, "a first salon gets no kit")
+		got.profile.cash, got.profile.franchise = 120, 1
 		spawn(B.save, p, got.profile, true)
 		run(5)
 		assert(cloud.u_7.cash == 120 and cloud.u_7.lock == nil, "saved and released")
+		local _, again = join(newServer()) -- a franchise saved before neighbourhoods: keeps its unlocks, gains the kit
+		run(5)
+		assert(again.profile and again.profile.unlocked.wash and again.profile.unlocked.teeth, "old franchise save gets its kit")
 	end)
 end
 

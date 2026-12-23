@@ -145,6 +145,36 @@ Config.SHIFT = { size = 8, bonus = 0.25, coopShare = 0.3 }
 -- Late-game sink: with every unlock owned, pay `fee` x (level + 1) to reset unlocks for +bonus pay per level.
 Config.FRANCHISE = { fee = 3000, bonus = 0.1, max = 10 }
 
+-- Where each franchise opens (level 1, 2, ...; after the last one they come round again). The first salon has none.
+-- kit: unlock owned from day one, also ordered by about every second customer (never one that opens a shop tier).
+-- who: personality of about half the customers. line: shown in the catalogue, on the slip and at shift start.
+-- House rule (Orders): gem / massage = extra tip per tooth gem / full massage, rush = double tip at half candle,
+-- press = 5 stars doubles the tip and less halves it, slips = cost factor of mistakes, patience = clock factor.
+Config.HOODS = {
+	{ name = "Glitter Mile", kit = "teeth", who = "vip", gem = 0.1, line = "VIPs with dull teeth. Each tooth gem adds 10% to the tip." },
+	{ name = "Rush Street", kit = "highfade", who = "ticklish", patience = 0.8, rush = true, line = "short fuses. Done before the candle is half down: double tip." },
+	{ name = "Nap Quarter", kit = "massage", who = "sleepy", massage = 0.5, line = "sleepyheads. A full head massage adds 50% to any tip." },
+	{ name = "Razor Alley", kit = "mohawk", who = "chill", patience = 1.5, slips = 2, line = "mohawks and no hurry, but nicks and drops cost double." },
+	{ name = "Critics' Row", kit = "curtains", who = "chatty", press = true, line = "the press. 5 stars doubles the tip, anything less halves it." },
+}
+function Config.hoodFor(level: number?)
+	return if level and level > 0 then Config.HOODS[(level - 1) % #Config.HOODS + 1] else nil
+end
+function Config.hoodLine(level: number?): string?
+	local hood = Config.hoodFor(level)
+	return if hood then hood.name .. ": " .. hood.line else nil
+end
+
+-- The unlock to buy before `u`: the nearest earlier one not owned (a franchise kit leaves gaps in the row), or nil.
+function Config.missingBefore(u, unlocked)
+	for i = u.index - 1, 1, -1 do
+		if not unlocked[Config.UNLOCKS[i].id] then
+			return Config.UNLOCKS[i]
+		end
+	end
+	return nil
+end
+
 -- Buyable decorations: need the tier; each shown piece adds `tip` to every 2+ star customer.
 Config.DECOR = {
 	{ id = "plant", name = "Monstera Plants", tier = 1, price = 45, tip = 1 },
