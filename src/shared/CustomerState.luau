@@ -1,0 +1,363 @@
+-- Pure customer state shared by server (authority + scoring) and client (visuals). See design/ARCHITECTURE.md.
+local State = {}
+
+State.MAX_CELLS = 200
+-- Score points lost per reported mistake kind (unknown kinds cost DEFAULT_MISTAKE).
+State.MISTAKES = { nick = 3, drop = 3, wrongtool = 5, splash = 5, pinch = 8, eye = 10, ouch = 15 }
+State.DEFAULT_MISTAKE = 5
+State.MAKEUP_KINDS = { lips = true, blush = true, shadow = true }
+State.LAYERS = { wash = true, mask = true, cream = true }
+
+local function hasService(order, kind)
+	for _, s in order.services do
+		if s.kind == kind then
+			return true
+		end
+	end
+	return false
+end
+
+local function avg(list: { Vector3 }): Vector3?
+	if #list == 0 then
+		return nil
+	end
+	local sum = Vector3.zero
+	for _, p in list do
+		sum += p
+	end
+	return sum / #list
+end
+
+-- Cell lists and makeup zones derived from the head data only (never sent over the network).
+local function derive(state, head)
+	state.head = head
+	state.scalp, state.face = {}, {}
+	local faceTags = { face = true, nose = true, lip = true }
+	local eyesL, eyesR, nose, toothIds = {}, {}, {}, {}
+	for v, tag in head.tags do
+		if tag == "scalp" then
+			table.insert(state.scalp, v)
+		elseif faceTags[tag] then
+			table.insert(state.face, v)
+		end
+		local p = head.positions[v]
+		if tag == "eye" or tag == "eyewhite" or tag == "pupil" then
+			table.insert(if p.X < 0 then eyesL else eyesR, p)
+		elseif tag == "nose" then
+			table.insert(nose, p)
+		end
+		local n = string.match(tag, "^tooth(%d+)$")
+		if n then
+			toothIds[tonumber(n)] = true
+		end
+	end
+	state.toothIds = {}
+	for n in toothIds do
+		table.insert(state.toothIds, n)
+	end
+	table.sort(state.toothIds)
+
+	-- Makeup zones (face-cell indices): lips by tag, shadow just above each eye, blush on the cheeks.
+	local zones = { lips = {}, blush = {}, shadow = {} }
+	local eL, eR, noseC = avg(eyesL), avg(eyesR), avg(nose)
+	for c, v in state.face do
+		local p = head.positions[v]
+		if head.tags[v] == "lip" then
+			table.insert(zones.lips, c)
+		elseif eL and eR then
+			local spread = (eR - eL).Magnitude
+			local eye = if p.X < 0 then eL else eR
+			local d2 = Vector2.new(p.X - eye.X, p.Y - eye.Y).Magnitude
+			if p.Y > eye.Y and d2 < spread * 0.35 then
+				table.insert(zones.shadow, c)
+			elseif noseC then
+				local cheek = Vector2.new(eye.X * 1.15, noseC.Y - (eye.Y - noseC.Y) * 0.1)
+				if (Vector2.new(p.X, p.Y) - cheek).Magnitude < spread * 0.3 then
+					table.insert(zones.blush, c)
+				end
+			end
+		end
+	end
+	state.zones = zones
+end
+
+local function pickCells(rng: Random, head, pool: { number }, count: number, minDist: number)
+	local out = {}
+	for _ = 1, count * 20 do
+		if #out >= count or #pool == 0 then
+			break
+		end
+		local v = pool[rng:NextInteger(1, #pool)]
+		local ok = true
+		for _, e in out do
+			if (head.positions[e.v] - head.positions[v]).Magnitude < minDist then
+				ok = false
+				break
+			end
+		end
+		if ok then
+			table.insert(out, { v = v })
+		end
+	end
+	return out
+end
+
+function State.new(head, order, seed: number)
+	local rng = Random.new(seed)
+	local state = {}
+	derive(state, head)
+
+	state.hair = table.create(#state.scalp, 1)
+	state.wash, state.mask, state.cream = {}, {}, {}
+	state.rinsed, state.peeled = false, false
+
+	-- Pimples on plain face skin, blackheads on and around the nose.
+	local plain, nosey = {}, {}
+	for _, v in state.face do
+		local tag = head.tags[v]
+		if tag == "face" then
+			table.insert(plain, v)
+		end
+		if tag == "nose" then
+			table.insert(nosey, v)
+		end
+	end
+	if #nosey == 0 then
+		nosey = plain
+	end
+	state.pimples = {}
+	if hasService(order, "pimples") then
+		for _, p in pickCells(rng, head, plain, rng:NextInteger(3, 5), 0.25) do
+			table.insert(state.pimples, { v = p.v, popped = false })
+		end
+	end
+	state.blackheads = {}
+	if hasService(order, "pores") then
+		for _, p in pickCells(rng, head, nosey, rng:NextInteger(5, 8), 0.06) do
+			table.insert(state.blackheads, { v = p.v, out = false })
+		end
+	end
+
+	state.teeth, state.teeth0 = {}, {}
+	local dirty = hasService(order, "teeth")
+	for _, n in state.toothIds do
+		local s = if dirty then rng:NextNumber(0.6, 1) else rng:NextNumber(0, 0.15)
+		state.teeth[n], state.teeth0[n] = s, s
+	end
+	state.food = nil
+	if dirty and #state.toothIds > 0 and rng:NextNumber() < 0.6 then
+		state.food = state.toothIds[rng:NextInteger(1, #state.toothIds)]
+	end
+
+	state.makeup = { lips = {}, blush = {}, shadow = {} }
+	state.massage = 0
+	state.watered = false
+	state.slaps = 0
+	state.redness = 0
+	state.mistakes = 0 -- count
+	state.penalty = 0 -- score points lost to mistakes
+	state.spin = 0
+	return state
+end
+
+local function wrap(a: number): number
+	return (a + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- Assumes a validated op (the server sanitizes before applying). Returns whether anything changed.
+function State.apply(state, op): boolean
+	local t = op.t
+	if t == "cut" then
+		local changed = false
+		for _, c in op.cells do
+			local h = state.hair[c]
+			if h and h > op.len then
+				state.hair[c] = op.len
+				changed = true
+			end
+		end
+		return changed
+	elseif t == "paint" then
+		local set = state[op.layer]
+		local changed = false
+		for _, c in op.cells do
+			if state.face[c] and not set[c] then
+				set[c] = true
+				changed = true
+			end
+		end
+		if changed and op.layer == "wash" then
+			state.rinsed = false
+		elseif changed and op.layer == "mask" then
+			state.peeled = false
+		end
+		return changed
+	elseif t == "rinse" then
+		if next(state.wash) == nil or state.rinsed then
+			return false
+		end
+		state.rinsed = true
+		return true
+	elseif t == "peel" then
+		if next(state.mask) == nil or state.peeled then
+			return false
+		end
+		state.peeled = true
+		return true
+	elseif t == "suck" then
+		local b = state.blackheads[op.i]
+		if not b or b.out then
+			return false
+		end
+		b.out = true
+		return true
+	elseif t == "pop" then
+		local p = state.pimples[op.i]
+		if not p or p.popped then
+			return false
+		end
+		p.popped = math.clamp(op.q, 0, 1)
+		state.redness = math.min(1, state.redness + (1 - p.popped) * 0.1)
+		return true
+	elseif t == "brush" then
+		local s = state.teeth[op.tooth]
+		if not s or s <= 0 then
+			return false
+		end
+		state.teeth[op.tooth] = math.max(0, s - op.amt)
+		return true
+	elseif t == "pick" then
+		if not state.food then
+			return false
+		end
+		state.food = nil
+		return true
+	elseif t == "makeup" then
+		local layer = state.makeup[op.kind]
+		local changed = false
+		for _, c in op.cells do
+			if state.face[c] and layer[c] ~= op.color then
+				layer[c] = op.color
+				changed = true
+			end
+		end
+		return changed
+	elseif t == "massage" then
+		if state.massage >= 1 then
+			return false
+		end
+		state.massage = math.min(1, state.massage + op.amt)
+		return true
+	elseif t == "water" then
+		if state.watered then
+			return false
+		end
+		state.watered = true
+		return true
+	elseif t == "slap" then
+		state.slaps += 1
+		state.redness = math.min(1, state.redness + 0.25)
+		return true
+	elseif t == "bump" then
+		return true -- visual only; echoed so every client wobbles the head
+	elseif t == "mistake" then
+		state.mistakes += 1
+		state.penalty += State.MISTAKES[op.kind] or State.DEFAULT_MISTAKE
+		return true
+	elseif t == "spin" then
+		state.spin = wrap(op.angle)
+		return true
+	end
+	return false
+end
+
+-- Sets become arrays so the snapshot survives remote serialization (no sparse tables).
+local function setToList(set)
+	local out = {}
+	for k in set do
+		table.insert(out, k)
+	end
+	return out
+end
+
+local function mapToPairs(map)
+	local out = {}
+	for k, v in map do
+		table.insert(out, { k, v })
+	end
+	return out
+end
+
+function State.snapshot(state)
+	local teeth, teeth0 = {}, {}
+	for i, n in state.toothIds do
+		teeth[i], teeth0[i] = state.teeth[n], state.teeth0[n]
+	end
+	local pimples, blackheads = {}, {}
+	for i, p in state.pimples do
+		pimples[i] = { v = p.v, popped = p.popped }
+	end
+	for i, b in state.blackheads do
+		blackheads[i] = { v = b.v, out = b.out }
+	end
+	return {
+		hair = table.clone(state.hair),
+		wash = setToList(state.wash),
+		mask = setToList(state.mask),
+		cream = setToList(state.cream),
+		rinsed = state.rinsed,
+		peeled = state.peeled,
+		pimples = pimples,
+		blackheads = blackheads,
+		teeth = teeth, -- ordered like the sorted tooth numbers
+		teeth0 = teeth0,
+		food = state.food or false,
+		lips = mapToPairs(state.makeup.lips),
+		blush = mapToPairs(state.makeup.blush),
+		shadow = mapToPairs(state.makeup.shadow),
+		massage = state.massage,
+		watered = state.watered,
+		slaps = state.slaps,
+		redness = state.redness,
+		mistakes = state.mistakes,
+		penalty = state.penalty,
+		spin = state.spin,
+	}
+end
+
+function State.restore(head, snap)
+	local state = {}
+	derive(state, head)
+	state.hair = table.clone(snap.hair)
+	state.wash, state.mask, state.cream = {}, {}, {}
+	for _, layer in { "wash", "mask", "cream" } do
+		for _, c in snap[layer] do
+			state[layer][c] = true
+		end
+	end
+	state.rinsed, state.peeled = snap.rinsed, snap.peeled
+	state.pimples, state.blackheads = {}, {}
+	for i, p in snap.pimples do
+		state.pimples[i] = { v = p.v, popped = p.popped }
+	end
+	for i, b in snap.blackheads do
+		state.blackheads[i] = { v = b.v, out = b.out }
+	end
+	state.teeth, state.teeth0 = {}, {}
+	for i, n in state.toothIds do
+		state.teeth[n], state.teeth0[n] = snap.teeth[i] or 0, snap.teeth0[i] or 0
+	end
+	state.food = snap.food or nil
+	state.makeup = { lips = {}, blush = {}, shadow = {} }
+	for kind, layer in state.makeup do
+		for _, pair in snap[kind] do
+			layer[pair[1]] = pair[2]
+		end
+	end
+	for _, k in { "massage", "watered", "slaps", "redness", "mistakes", "penalty", "spin" } do
+		state[k] = snap[k]
+	end
+	return state
+end
+
+return State

@@ -73,6 +73,17 @@ or `nil`. `part` is Anchored, CanCollide false, not parented. `part.CFrame` plac
   `state.food = toothN|nil` (spinach), `state.makeup = {lips={[cell]=colorIndex}, blush={}, shadow={}}`,
   `state.massage = 0..1`, `state.watered`, `state.slaps`, `state.redness`, `state.mistakes`, `state.spin` (radians).
 `State.apply(state, op) -> boolean changed`. `State.snapshot(state)`/`State.restore(head, snap)` for late joiners.
+Details fixed by the server agent (2026-12-23):
+- Face cells = vertices tagged `face`, `nose`, `lip`. Scalp cells = `scalp`. Cell index = index into `state.scalp`/`state.face`.
+- `pimples[i] = {v=vertexIndex, popped=false|quality 0..1}`, `blackheads[i] = {v=vertexIndex, out=bool}`.
+- `teeth` is keyed by the tooth number from the tag (`tooth03` -> 3); `teeth0` = starting stains.
+- Extra fields: `rinsed` (wash foam rinsed off; new foam resets it), `peeled` (mask peeled; new mask resets it),
+  `mistakes` = count, `penalty` = score points lost, `zones = {lips, blush, shadow}` (face cells, makeup targets).
+- `makeup` colour = index into `Orders.MAKEUP`. `spin.angle` is absolute radians. `mistake.kind` is one of
+  `State.MISTAKES` (`nick drop wrongtool splash pinch eye ouch`). Head-local = mesh data space (bust origin).
+- Limits the server enforces: `cut.len` 0..1, `brush.amt` 0..0.5, `massage.amt` 0..0.05, `pop.q` 0..1,
+  `|at|` <= 10, `|v|` <= 200. Ops need the matching unlock owned by any present player (cut: starter,
+  wash/rinse: wash, mask/peel/cream: mask, suck: pores, pop: pimples, brush/pick: teeth, makeup, massage, water: cooler).
 
 Ops (`cells` = arrays of cell indices, max 200 per op):
 ```
@@ -93,6 +104,11 @@ Haircut styles: `buzz lowfade highfade taper mohawk burstfade curtains`.
 `Orders.hairTarget(style, headLocalPos, normal) -> 0..1` (also used to draw the ticket reference).
 `Orders.score(state, order, waitSeconds) -> {steps={ {label, score=0..100} }, total=0..100, stars=1..5, tip=int}`
 `Orders.selfTest()` asserts the scoring behaves (perfect cut = high, untouched = low, slaps lower it).
+Additions: makeup services are one entry per part `{kind="makeup", style="lips"|"blush"|"shadow", color=index}`.
+`order.patience` (seconds; full wait marks up to half of it), `order.canThirst`, `order.thirsty` (set by the server
+when the customer asks for water). `Orders.MAKEUP = { {name, color=Color3} }`, `Orders.STYLES = {[style]=label}`,
+`Orders.KIND_LABEL`, `Orders.LINES`, `Orders.stubHead()` (test head). Result also has `accuracy`, `wait`,
+`cash` (= price * accuracy/100 + tip, paid to every present player; the +2 minimum tip needs 2 stars), and the server adds `name` and `line` (reaction).
 
 ## Config (`Shared.Config`)
 `CHAIRS` = array of CFrames (seat: customer mesh origin, facing -Z of the CFrame toward the stylist).
@@ -103,6 +119,16 @@ cream toothbrush lipstick blush shadow cup spray`. Bare hand does pimple pops, m
 `toolCFrame(chairIndex, tool) -> CFrame` resting spot on the station.
 `UNLOCKS = { {id, name, price, tools={}, services={}} }`, first one free. `SFX = {[name]=assetIdString or ""}`.
 `GUARDS = {0.05, 0.2, 0.4, 0.6, 0.8}` clipper lengths.
+Additions: `TOOL_BY_ID`, `UNLOCK_BY_ID` (unlocks also get `.index`; buying needs the previous one), `VIEW_YAW`,
+`DOOR` (CFrame, floor level, where customers walk in), `stylistCFrame(chair)` (seat-origin height, -Z toward the
+customer), `benchCFrame(chair, view)` (bench top centre), `walkPath(chair) -> {Vector3}` floor waypoints from
+the door around the benches to the seat (last point = seat position at floor level). `toolCFrame` is on the bench surface, Y up, -Z pointing
+away from the stylist. Floor top is y = 0; seat origin y = 2.6.
+
+## World (server)
+`World.build()` makes `workspace.Salon` (Parts only). `Salon.Chair<i>.Swivel` is the rotating part of chair i
+(client may pivot it by `state.spin` around the seat CFrame). `Salon.Station<i>` holds the benches and
+`Stand_<toolId>` pads at `toolCFrame`. Mirrors are named `Mirror`.
 
 ## Net
 `Net.get()` returns `{Op, Hands, Shop, Request}` from `ReplicatedStorage.Remotes` (server creates, client waits).
@@ -115,6 +141,11 @@ cream toothbrush lipstick blush shadow cup spray`. Bare hand does pimple pops, m
 - `Request` RemoteFunction: `("sync")` -> `{profile, chairs={[i]=customerInfo}}`; `("finish", chair)`;
   `("buy", unlockId)` -> `ok, message`.
 Server validates every argument type and range, and rate-limits ops.
+Additions: `Shop ("say", chair, text)` customer speech (arrival, thirst, impatience, slap, reaction);
+`Shop ("mood", chair, {patience=0..1, thirsty=bool})` about once a second per occupied chair.
+customerInfo also has `patience` and `thirsty`. In `sync`, `chairs` is a dense array: empty chair = `false`.
+`("finish", chair)` -> `result` or `nil, message`. Ops are ignored after Finish until the next customer.
+The result is followed ~6 s later by `("customer", chair, nil)`, then a new customer ~3 s after that.
 
 ## CustomerView (client)
 ```
