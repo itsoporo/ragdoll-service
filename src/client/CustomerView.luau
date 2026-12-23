@@ -1,0 +1,972 @@
+-- CustomerView: renders one seated customer and makes it react. Springy head and face (Bone.Transform in
+-- PreSimulation, fixed timestep), expressions from design/rig.json key poses, blinking, eye/head look-at,
+-- personality behaviours, hair cards, painted skin, pimples, blackheads, spinach. Contract: ARCHITECTURE.md.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MeshData = require(Shared:WaitForChild("MeshData"))
+local State = require(Shared:WaitForChild("CustomerState"))
+local Config = require(Shared:WaitForChild("Config"))
+local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local Skin = require(script.Parent:WaitForChild("Skin"))
+local Hair = require(script.Parent:WaitForChild("Hair"))
+
+local CustomerView = {}
+CustomerView.__index = CustomerView
+
+local DT, MAX_STEPS = 1 / 120, 12
+local ZERO = Vector3.zero
+local RAD = math.pi / 180
+local C = Color3.fromRGB
+local abs, sin, clamp, noise, atan2 = math.abs, math.sin, math.clamp, math.noise, math.atan2
+
+-- From design/rig.json: name = { f_hz, zeta, rot limits deg {x,y,z}, pos limits studs {x,y,z} }.
+-- Bones with no spring (lids, mouth corners) follow their pose through a stiff critically damped spring.
+local RIG_BONES = {
+	Chest = { 1.8, 0.35, { { -15, 25 }, { -25, 25 }, { -20, 20 } }, { { -0.1, 0.1 }, { -0.05, 0.05 }, { -0.1, 0.25 } } },
+	Neck = { 3, 0.3, { { -25, 30 }, { -35, 35 }, { -25, 25 } } },
+	Head = { 3.5, 0.35, { { -30, 35 }, { -60, 60 }, { -30, 30 } } },
+	Jaw = { 6, 0.45, { { -35, 3 }, { -10, 10 }, { -6, 6 } } },
+	Tongue1 = { 5, 0.3, { { -25, 25 }, { -20, 20 }, { -15, 15 } } },
+	Tongue2 = { 6, 0.25, { { -35, 35 }, { -25, 25 }, { -15, 15 } } },
+	EyeL = { 14, 1, { { -30, 30 }, { -35, 35 }, { 0, 0 } } },
+	EyeR = { 14, 1, { { -30, 30 }, { -35, 35 }, { 0, 0 } } },
+	LidUpperL = { nil, nil, { { -80, 25 }, { 0, 0 }, { -10, 10 } } },
+	LidUpperR = { nil, nil, { { -80, 25 }, { 0, 0 }, { -10, 10 } } },
+	LidLowerL = { nil, nil, { { -10, 30 }, { 0, 0 }, { -10, 10 } } },
+	LidLowerR = { nil, nil, { { -10, 30 }, { 0, 0 }, { -10, 10 } } },
+	BrowL = { 8, 0.5, { { -10, 10 }, { -10, 10 }, { -30, 30 } }, { { -0.06, 0.06 }, { -0.08, 0.16 }, { -0.04, 0.04 } } },
+	BrowR = { 8, 0.5, { { -10, 10 }, { -10, 10 }, { -30, 30 } }, { { -0.06, 0.06 }, { -0.08, 0.16 }, { -0.04, 0.04 } } },
+	CheekL = { 6, 0.2, { { 0, 0 }, { 0, 0 }, { 0, 0 } }, { { -0.1, 0.1 }, { -0.05, 0.1 }, { -0.05, 0.12 } } },
+	CheekR = { 6, 0.2, { { 0, 0 }, { 0, 0 }, { 0, 0 } }, { { -0.1, 0.1 }, { -0.05, 0.1 }, { -0.05, 0.12 } } },
+	Nose = { 7, 0.25, { { -15, 15 }, { -15, 15 }, { -10, 10 } }, { { -0.05, 0.05 }, { -0.03, 0.06 }, { -0.03, 0.06 } } },
+	LipUpper = { 8, 0.5, { { 0, 0 }, { 0, 0 }, { 0, 0 } }, { { -0.05, 0.05 }, { -0.02, 0.08 }, { -0.1, 0.02 } } },
+	LipLower = { 8, 0.5, { { 0, 0 }, { 0, 0 }, { 0, 0 } }, { { -0.05, 0.05 }, { -0.06, 0.04 }, { -0.1, 0.02 } } },
+	MouthCornerL = { nil, nil, { { 0, 0 }, { 0, 0 }, { 0, 0 } }, { { -0.14, 0.08 }, { -0.14, 0.16 }, { -0.05, 0.08 } } },
+	MouthCornerR = { nil, nil, { { 0, 0 }, { 0, 0 }, { 0, 0 } }, { { -0.08, 0.14 }, { -0.14, 0.16 }, { -0.05, 0.08 } } },
+	EarL = { 4, 0.15, { { -20, 20 }, { -15, 15 }, { -25, 25 } } },
+	EarR = { 4, 0.15, { { -20, 20 }, { -15, 15 }, { -25, 25 } } },
+}
+
+-- From design/rig.json poses (degrees / studs), plus "bite" (teeth-baring grin) defined here.
+local RIG_POSES = {
+	neutral_idle = { Chest = { r = { 2, 0, 0 } }, Head = { r = { -3, 0, 2 } }, MouthCornerL = { p = { 0, 0.02, 0 } }, MouthCornerR = { p = { 0, 0.02, 0 } } },
+	ordering_talking = { Head = { r = { 4, -8, 7 } }, Jaw = { r = { -13, 0, 0 } }, LipUpper = { p = { 0, 0.03, 0 } }, BrowL = { p = { 0, 0.07, 0 } }, BrowR = { p = { 0, 0.07, 0 } }, MouthCornerL = { p = { 0.03, 0, 0 } }, MouthCornerR = { p = { -0.03, 0, 0 } }, EyeL = { r = { 3, -8, 0 } }, EyeR = { r = { 3, 8, 0 } } },
+	happy_reveal = { Chest = { r = { -4, 0, 0 } }, Head = { r = { 10, 0, -6 } }, Jaw = { r = { -16, 0, 0 } }, LipUpper = { p = { 0, 0.05, 0 } }, BrowL = { r = { 0, 0, 8 }, p = { 0, 0.12, 0 } }, BrowR = { r = { 0, 0, -8 }, p = { 0, 0.12, 0 } }, CheekL = { p = { -0.02, 0.08, -0.03 } }, CheekR = { p = { 0.02, 0.08, -0.03 } }, LidLowerL = { r = { 18, 0, 0 } }, LidLowerR = { r = { 18, 0, 0 } }, LidUpperL = { r = { 6, 0, 0 } }, LidUpperR = { r = { 6, 0, 0 } }, MouthCornerL = { p = { -0.06, 0.15, 0.02 } }, MouthCornerR = { p = { 0.06, 0.15, 0.02 } } },
+	annoyed = { Head = { r = { -6, 10, -4 } }, Jaw = { r = { 1, 0, 0 } }, LipLower = { p = { 0, 0.02, -0.03 } }, BrowL = { r = { 0, 0, -20 }, p = { 0, -0.03, 0 } }, BrowR = { r = { 0, 0, 20 }, p = { 0, -0.03, 0 } }, LidUpperL = { r = { -32, 0, 0 } }, LidUpperR = { r = { -32, 0, 0 } }, MouthCornerL = { p = { 0.02, -0.1, 0 } }, MouthCornerR = { p = { -0.02, -0.1, 0 } }, EyeL = { r = { -4, -22, 0 } }, EyeR = { r = { -4, -22, 0 } } },
+	surprised = { Chest = { r = { 6, 0, 0 } }, Head = { r = { 12, 0, 0 } }, Jaw = { r = { -30, 0, 0 } }, BrowL = { r = { 0, 0, 10 }, p = { 0, 0.16, 0 } }, BrowR = { r = { 0, 0, -10 }, p = { 0, 0.16, 0 } }, LidUpperL = { r = { 20, 0, 0 } }, LidUpperR = { r = { 20, 0, 0 } }, LidLowerL = { r = { -8, 0, 0 } }, LidLowerR = { r = { -8, 0, 0 } }, MouthCornerL = { p = { 0.12, -0.1, 0.03 } }, MouthCornerR = { p = { -0.12, -0.1, 0.03 } } },
+	slapped_left = { Chest = { r = { 0, -8, -6 } }, Neck = { r = { 0, -14, -10 } }, Head = { r = { -4, -38, -18 } }, Jaw = { r = { -14, 8, 4 } }, Nose = { r = { 0, -10, 0 }, p = { 0.05, 0, 0 } }, Tongue1 = { r = { 0, 15, 0 } }, CheekL = { p = { 0.09, 0.02, 0.1 } }, CheekR = { p = { 0.04, 0, -0.03 } }, EarL = { r = { 0, 0, -20 } }, EarR = { r = { 0, 0, -20 } }, LidUpperL = { r = { -78, 0, 0 } }, LidLowerL = { r = { 22, 0, 0 } }, LidUpperR = { r = { -35, 0, 0 } }, BrowL = { r = { 0, 0, 18 }, p = { 0, -0.06, 0 } }, BrowR = { r = { 0, 0, 6 }, p = { 0, 0.1, 0 } }, MouthCornerL = { p = { 0.08, 0.06, 0 } }, MouthCornerR = { p = { 0.02, -0.12, 0 } } },
+	slapped_right = { Chest = { r = { 0, 8, 6 } }, Neck = { r = { 0, 14, 10 } }, Head = { r = { -4, 38, 18 } }, Jaw = { r = { -14, -8, -4 } }, Nose = { r = { 0, 10, 0 }, p = { -0.05, 0, 0 } }, Tongue1 = { r = { 0, -15, 0 } }, CheekR = { p = { -0.09, 0.02, 0.1 } }, CheekL = { p = { -0.04, 0, -0.03 } }, EarR = { r = { 0, 0, 20 } }, EarL = { r = { 0, 0, 20 } }, LidUpperR = { r = { -78, 0, 0 } }, LidLowerR = { r = { 22, 0, 0 } }, LidUpperL = { r = { -35, 0, 0 } }, BrowR = { r = { 0, 0, -18 }, p = { 0, -0.06, 0 } }, BrowL = { r = { 0, 0, -6 }, p = { 0, 0.1, 0 } }, MouthCornerR = { p = { -0.08, 0.06, 0 } }, MouthCornerL = { p = { -0.02, -0.12, 0 } } },
+	knocked_back = { Chest = { r = { 20, 0, 0 }, p = { 0, 0, 0.15 } }, Neck = { r = { 12, 0, 0 } }, Head = { r = { 22, 0, 8 } }, Jaw = { r = { -26, 0, 0 } }, Tongue1 = { r = { 10, 0, 0 } }, Tongue2 = { r = { 15, 0, 0 } }, EyeL = { r = { 24, 25, 0 } }, EyeR = { r = { -10, -25, 0 } }, EarL = { r = { 0, 0, -22 } }, EarR = { r = { 0, 0, 22 } }, BrowL = { p = { 0, 0.14, 0 } }, BrowR = { p = { 0, 0.14, 0 } }, LidUpperL = { r = { 14, 0, 0 } }, LidUpperR = { r = { 14, 0, 0 } }, MouthCornerL = { p = { 0.05, -0.1, 0 } }, MouthCornerR = { p = { -0.05, -0.1, 0 } } },
+	relaxed_massage = { Chest = { r = { 5, 0, 0 } }, Head = { r = { 8, 0, 12 } }, Jaw = { r = { -4, 0, 0 } }, LidUpperL = { r = { -76, 0, 0 } }, LidUpperR = { r = { -76, 0, 0 } }, LidLowerL = { r = { 10, 0, 0 } }, LidLowerR = { r = { 10, 0, 0 } }, BrowL = { r = { 0, 0, 8 }, p = { 0, 0.05, 0 } }, BrowR = { r = { 0, 0, -8 }, p = { 0, 0.05, 0 } }, MouthCornerL = { p = { 0, 0.07, 0 } }, MouthCornerR = { p = { 0, 0.07, 0 } }, CheekL = { p = { 0, 0.03, 0 } }, CheekR = { p = { 0, 0.03, 0 } } },
+	mouth_wide_open = { Head = { r = { 14, 0, 0 } }, Jaw = { r = { -34, 0, 0 } }, LipUpper = { p = { 0, 0.05, 0 } }, Tongue2 = { r = { 8, 0, 0 } }, BrowL = { p = { 0, 0.08, 0 } }, BrowR = { p = { 0, 0.08, 0 } }, MouthCornerL = { p = { -0.02, -0.12, 0 } }, MouthCornerR = { p = { 0.02, -0.12, 0 } }, EyeL = { r = { -10, 0, 0 } }, EyeR = { r = { -10, 0, 0 } } },
+	drinking = { Head = { r = { 16, 0, 0 } }, Jaw = { r = { -6, 0, 0 } }, LipUpper = { p = { 0, 0, -0.07 } }, LipLower = { p = { 0, 0, -0.07 } }, MouthCornerL = { p = { 0.13, 0, -0.03 } }, MouthCornerR = { p = { -0.13, 0, -0.03 } }, EyeL = { r = { -22, 0, 0 } }, EyeR = { r = { -22, 0, 0 } }, LidUpperL = { r = { -26, 0, 0 } }, LidUpperR = { r = { -26, 0, 0 } }, CheekL = { p = { 0.03, 0, -0.04 } }, CheekR = { p = { -0.03, 0, -0.04 } } },
+	pop_wince = { Head = { r = { -6, 12, 5 } }, Jaw = { r = { -5, 0, 0 } }, Nose = { p = { 0, 0.05, 0.02 } }, LipUpper = { p = { 0, 0.06, 0 } }, LidUpperL = { r = { -78, 0, 0 } }, LidUpperR = { r = { -78, 0, 0 } }, LidLowerL = { r = { 26, 0, 0 } }, LidLowerR = { r = { 26, 0, 0 } }, BrowL = { r = { 0, 0, 16 }, p = { 0, -0.04, 0 } }, BrowR = { r = { 0, 0, -16 }, p = { 0, -0.04, 0 } }, CheekL = { p = { 0, 0.07, -0.02 } }, CheekR = { p = { 0, 0.07, -0.02 } }, MouthCornerL = { p = { -0.07, -0.03, 0 } }, MouthCornerR = { p = { 0.07, -0.03, 0 } } },
+	bite = { Jaw = { r = { 2, 0, 0 } }, LipUpper = { p = { 0, 0.06, 0 } }, LipLower = { p = { 0, -0.05, 0 } }, MouthCornerL = { p = { -0.08, 0.02, 0 } }, MouthCornerR = { p = { 0.08, 0.02, 0 } }, CheekL = { p = { 0, 0.04, 0 } }, CheekR = { p = { 0, 0.04, 0 } }, BrowL = { p = { 0, -0.02, 0 } }, BrowR = { p = { 0, -0.02, 0 } } },
+}
+
+local EXPR = {
+	idle = "neutral_idle", happy = "happy_reveal", annoyed = "annoyed", surprised = "surprised",
+	relaxed = "relaxed_massage", openwide = "mouth_wide_open", talk = "ordering_talking", drink = "drinking",
+	wince = "pop_wince", bite = "bite", slapL = "slapped_left", slapR = "slapped_right", knocked = "knocked_back",
+}
+
+-- How much the head's angular acceleration throws each face bone around (secondary jiggle).
+local GAIN = {
+	Jaw = 0.6, Tongue1 = 1.3, Tongue2 = 1.7, EarL = 1.9, EarR = 1.9, Nose = 1.0, CheekL = 1.4, CheekR = 1.4,
+	LipUpper = 1.1, LipLower = 1.2, BrowL = 0.5, BrowR = 0.5, MouthCornerL = 0.6, MouthCornerR = 0.6,
+}
+local PUSH_SHARE = { Chest = 0.2, Neck = 0.35, Head = 0.45 }
+local PUSH_GAIN, MAX_SPIN = 0.6, 14 -- rad/s cap on one knock
+local STEADY_K, STEADY_C, STEADY_PUSH = 2.5, 2.2, 0.35
+local LID_CLOSED, LID_LOWER_CLOSED = -78 * RAD, 22 * RAD
+
+local CONTACT = { cut = true, paint = true, brush = true, makeup = true, massage = true, suck = true, pop = true, pick = true, rinse = true, peel = true }
+local SKIN_OPS = { paint = true, rinse = true, peel = true, makeup = true, brush = true, slap = true, pop = true }
+
+local function v3(t)
+	return if t then Vector3.new(t[1], t[2], t[3]) else ZERO
+end
+
+local function wrap(a)
+	return (a + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- Clamp one axis with a bouncy wall.
+local function wall(x, v, lo, hi)
+	if x < lo then
+		return lo, if v < 0 then -v * 0.35 else v
+	elseif x > hi then
+		return hi, if v > 0 then -v * 0.35 else v
+	end
+	return x, v
+end
+
+local function clampVec(x: Vector3, v: Vector3, lim)
+	if not lim then
+		return ZERO, ZERO
+	end
+	local x1, v1 = wall(x.X, v.X, lim[1][1], lim[1][2])
+	local x2, v2 = wall(x.Y, v.Y, lim[2][1], lim[2][2])
+	local x3, v3_ = wall(x.Z, v.Z, lim[3][1], lim[3][2])
+	return Vector3.new(x1, x2, x3), Vector3.new(v1, v2, v3_)
+end
+
+local function newBit(parent, shape, size, color, material)
+	local p = Instance.new("Part")
+	p.Shape = shape
+	p.Size = size
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Parent = parent
+	return p
+end
+
+local function basis(pos: Vector3, n: Vector3): CFrame -- +Y along n
+	local t = n:Cross(if abs(n.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis).Unit
+	return CFrame.fromMatrix(pos, t, n)
+end
+
+----------------------------------------------------------------------------------------------------
+
+function CustomerView.new(chairIndex: number, info)
+	local decoded = MeshData.decode(require(Shared:WaitForChild("meshes"):WaitForChild("HeadData")))
+	local order = info.order
+	local state = if info.state then State.restore(decoded, info.state) else State.new(decoded, order, info.seed)
+	local look = order.look
+	local rng = Random.new(info.seed or 1)
+
+	local skin = Skin.new(decoded, state, look, rng)
+	local white = Color3.new(1, 1, 1)
+	local build = MeshBuilder.build(decoded, {
+		name = "Customer" .. chairIndex,
+		-- with a skin texture every colour lives in the image; without one fall back to flat tag colours
+		colorOverride = function(_, tag)
+			return if skin then white else Skin.tagColor(tag, look)
+		end,
+	})
+	if not build then
+		if skin then
+			skin:destroy()
+		end
+		return nil
+	end
+	if skin then
+		skin:attach(build.part)
+	else
+		warn("[CustomerView] no EditableImage budget: customer drawn without paint layers")
+	end
+	local hair = Hair.new(decoded, state, look, rng)
+
+	local model = Instance.new("Model")
+	model.Name = "Customer" .. chairIndex
+	build.part.Parent = model
+	if hair then
+		hair.part.Parent = model
+	end
+
+	local self = setmetatable({
+		state = state, order = order, chair = chairIndex, decoded = decoded,
+		build = build, mesh = build.mesh, part = build.part, skin = skin, hair = hair, model = model,
+		personality = order.personality or "chill",
+		seat = Config.CHAIRS[chairIndex] or CFrame.new(chairIndex * 20, 2.6, 0),
+		spin = state.spin or 0, spinV = 0, cf = CFrame.identity,
+		t = 0, acc = 0, steady = false, lastW = ZERO,
+		expr = "idle", exprUntil = 0, w = {}, thenExpr = nil, thenSecs = 0,
+		nextBlink = 1 + rng:NextNumber() * 3, blinkT = -1,
+		saccade = ZERO, nextSaccade = 0, lastHitT = -10, lookT = -10,
+		droop = 0, lastTouch = 0, nextChat = 4 + rng:NextNumber() * 5, nextSnore = 0, tickleCD = 0,
+		squeeze = {}, squeezeT = {}, popAnim = {}, suckAnim = {}, pickAnim = nil,
+		rng = rng, pts = {}, inv = {}, moveParts = {}, moveCFs = {},
+	}, CustomerView)
+	self:_initRig()
+	self:_initGeometry()
+	self:_initBits()
+	self:_place()
+	self:_kinematics()
+	model.Parent = Workspace
+	self.conn = RunService.PreSimulation:Connect(function(dt)
+		self:_frame(dt)
+	end)
+	return self
+end
+
+function CustomerView:_initRig()
+	local decoded, bones = self.decoded, self.build.bones
+	self.bones, self.boneIndex = {}, {}
+	for i, b in decoded.bones do
+		local rig = RIG_BONES[b.name]
+		local parent = b.parent and self.boneIndex[b.parent]
+		local pos = b.position
+		local e = {
+			name = b.name, inst = bones[b.name], pos = pos, parent = parent,
+			rel = if parent then pos - self.bones[parent].pos else pos,
+			anim = rig ~= nil, xr = ZERO, vr = ZERO, xp = ZERO, vp = ZERO, tr = ZERO, tp = ZERO,
+			gain = GAIN[b.name] or 0, poseR = {}, poseP = {}, T = CFrame.identity,
+		}
+		if rig then
+			local w = 2 * math.pi * (rig[1] or 12)
+			e.k, e.c = w * w, 2 * (rig[2] or 1) * w
+			e.lim = {}
+			for a = 1, 3 do
+				e.lim[a] = { rig[3][a][1] * RAD, rig[3][a][2] * RAD }
+			end
+			e.plim = rig[4]
+			for key, pose in RIG_POSES do
+				local p = pose[b.name]
+				if p then
+					e.poseR[key] = v3(p.r) * RAD
+					e.poseP[key] = v3(p.p)
+				end
+			end
+		end
+		self.bones[i] = e
+		self.boneIndex[b.name] = i
+	end
+	local idx = self.boneIndex
+	self.iRoot = 1
+	self.iChest, self.iNeck = idx.Chest, idx.Neck
+	self.iHead = idx.Head or idx.Neck or 1
+	self.iJaw = idx.Jaw or self.iHead
+	self.eyes = { idx.EyeL, idx.EyeR }
+	self.primary, self.secondary = {}, {}
+	for i, e in self.bones do
+		if e.anim then
+			table.insert(if PUSH_SHARE[e.name] then self.primary else self.secondary, e)
+		end
+	end
+	for key in RIG_POSES do
+		self.w[key] = 0
+	end
+end
+
+function CustomerView:_initGeometry()
+	local d, st = self.decoded, self.state
+	local P, T = d.positions, d.tags
+	-- dominant bone per vertex: queries and attached bits follow it
+	self.dom = table.create(#P, self.iHead)
+	if d.skin then
+		for v, s in d.skin do
+			local best, bw = self.iHead, -1
+			for k, id in s.ids do
+				if s.weights[k] > bw then
+					best, bw = id, s.weights[k]
+				end
+			end
+			self.dom[v] = best
+		end
+	end
+	self.idToIndex = {}
+	for i, id in self.build.vertexId do
+		self.idToIndex[id] = i
+	end
+	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+	local mouthSum, mouthN = ZERO, 0
+	self.toothC, self.toothFront, self.toothBone = {}, {}, {}
+	local toothSum, toothN = {}, {}
+	for v, tag in T do
+		local p = P[v]
+		if tag == "face" or tag == "scalp" or tag == "ear" or tag == "nose" then
+			lo, hi = lo:Min(p), hi:Max(p)
+		end
+		if tag == "mouth" then
+			mouthSum += p
+			mouthN += 1
+		end
+		local n = tonumber(string.match(tag, "^tooth(%d+)$"))
+		if n then
+			toothSum[n] = (toothSum[n] or ZERO) + p
+			toothN[n] = (toothN[n] or 0) + 1
+			self.toothFront[n] = math.min(self.toothFront[n] or math.huge, p.Z)
+			self.toothBone[n] = self.dom[v]
+		end
+	end
+	for n, s in toothSum do
+		self.toothC[n] = s / toothN[n]
+	end
+	self.headC = if lo.X < math.huge then (lo + hi) * 0.5 else Vector3.new(0, 3, 0)
+	self.mouthC = if mouthN > 0 then mouthSum / mouthN else Vector3.new(0, 2.48, -0.98) -- rig MouthCenter
+	self.mouthBoneUsesJaw = self.iJaw ~= self.iHead
+	self.faceCount = #st.face
+end
+
+function CustomerView:_initBits()
+	local st, model = self.state, self.model
+	local look = self.order.look
+	self.pimpleBits = {}
+	for i, p in st.pimples do
+		local bump = newBit(model, Enum.PartType.Ball, Vector3.one * 0.1, look.skin:Lerp(C(240, 95, 110), 0.5))
+		local tip = newBit(model, Enum.PartType.Ball, Vector3.one * 0.04, C(255, 246, 214))
+		self.pimpleBits[i] = { bump = bump, tip = tip }
+	end
+	self.blackBits = {}
+	for i in st.blackheads do
+		self.blackBits[i] = newBit(model, Enum.PartType.Cylinder, Vector3.new(0.09, 0.035, 0.035), C(48, 36, 30))
+	end
+	self.spinach = newBit(model, Enum.PartType.Block, Vector3.new(0.085, 0.06, 0.015), C(60, 150, 50), Enum.Material.Plastic)
+
+	local att = Instance.new("Attachment")
+	att.Parent = self.part
+	local pe = Instance.new("ParticleEmitter")
+	pe.Enabled = false
+	pe.Speed = NumberRange.new(3, 7)
+	pe.SpreadAngle = Vector2.new(40, 40)
+	pe.Lifetime = NumberRange.new(0.45, 0.85)
+	pe.Acceleration = Vector3.new(0, -24, 0)
+	pe.Drag = 2
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(1, 0.02) })
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.RotSpeed = NumberRange.new(-240, 240)
+	pe.LightEmission = 0.6
+	pe.Parent = att
+	self.fxAtt, self.fx = att, pe
+end
+
+----------------------------------------------------------------------------------------------------
+-- Kinematics
+
+function CustomerView:_place()
+	self.cf = self.seat * CFrame.Angles(0, self.spin, 0)
+	self.build.pivot(self.cf)
+end
+
+-- Forward kinematics in data space; dl[i] maps a bind-pose data point onto the posed bone i.
+function CustomerView:_kinematics()
+	for _, e in self.bones do
+		local localCF = CFrame.new(e.rel)
+		if e.anim then
+			localCF *= CFrame.new(e.xp) * CFrame.Angles(e.xr.X, e.xr.Y, e.xr.Z)
+		end
+		e.T = if e.parent then self.bones[e.parent].T * localCF else localCF
+		e.dl = e.T * CFrame.new(-e.pos)
+	end
+	table.clear(self.inv)
+end
+
+function CustomerView:_world(i: number): CFrame
+	return self.cf * self.bones[i].dl
+end
+
+-- World -> bind-pose data space through bone i (cached per frame).
+function CustomerView:_invOf(i: number): CFrame
+	local m = self.inv[i]
+	if not m then
+		m = self:_world(i):Inverse()
+		self.inv[i] = m
+	end
+	return m
+end
+
+function CustomerView:_impulse(localPoint: Vector3, localVel: Vector3, scale: number)
+	local pivot = self.bones[self.iNeck or self.iHead].pos
+	local r = localPoint - pivot
+	local w = r:Cross(localVel) * (PUSH_GAIN * scale / (r:Dot(r) + 0.3))
+	if w.Magnitude > MAX_SPIN then
+		w = w.Unit * MAX_SPIN
+	end
+	if self.steady then
+		w *= STEADY_PUSH
+	end
+	for _, e in self.primary do
+		e.vr += w * PUSH_SHARE[e.name]
+		if e.plim then
+			e.vp += localVel * 0.02 * scale
+		end
+	end
+	for _, e in self.secondary do
+		e.vp -= localVel * 0.012 * e.gain * scale
+	end
+end
+
+function CustomerView:_targets(dt: number)
+	local t, w = self.t, self.w
+	if self.t > self.exprUntil and self.expr ~= "idle" then
+		if self.thenExpr then
+			self.expr, self.exprUntil, self.thenExpr = self.thenExpr, self.t + self.thenSecs, nil
+		else
+			self.expr = "idle"
+		end
+	end
+	local active = EXPR[self.expr]
+	local p = self.personality
+	local base = if p == "chill" then 0.25 elseif p == "sleepy" then 0.2 else 0
+	local ease = math.min(1, dt * 10)
+	for key, cur in w do
+		local target = if key == active or key == "neutral_idle" then 1 elseif key == "relaxed_massage" then base else 0
+		w[key] = cur + (target - cur) * ease
+	end
+
+	-- procedural layers
+	local period = if p == "sleepy" then 5.5 elseif p == "chill" then 4.6 else 3.8
+	local breath = sin(t * 2 * math.pi / period)
+	local sway = noise(t * 0.23, self.chair)
+	local talking = self.expr == "talk"
+	local flap = if talking then abs(sin(t * 13 + noise(t * 2.3) * 4)) * (0.55 + 0.45 * noise(t * 3.1, 7)) else 0
+	local chinUp = if p == "vip" then 5 * RAD else 0
+
+	if t > self.nextBlink then
+		self.blinkT, self.nextBlink = t, t + (if p == "sleepy" then 3.5 else 1.8) + self.rng:NextNumber() * 3.5
+	end
+	local bt = (t - self.blinkT) / 0.14
+	local blink = if bt >= 0 and bt <= 1 then sin(bt * math.pi) else 0
+	local lidRest = if p == "sleepy" then 0.3 + 0.65 * self.droop elseif p == "chill" then 0.12 else 0
+	local lid = math.max(blink, lidRest)
+
+	-- look target: explicit lookAt, else the spot being worked on, else the camera; plus saccades
+	local target
+	if t - self.lookT < 0.6 then
+		target = self.lookTarget
+	elseif t - self.lastHitT < 1.2 then
+		target = self.lastHit
+	else
+		local cam = Workspace.CurrentCamera
+		target = if cam then cam.CFrame.Position else self.cf * Vector3.new(0, 3, -4)
+	end
+	if t > self.nextSaccade then
+		self.nextSaccade = t + 0.4 + self.rng:NextNumber() * 1.6
+		self.saccade = Vector3.new(self.rng:NextNumber() - 0.5, self.rng:NextNumber() - 0.5, 0) * 0.25
+	end
+	target += self.saccade
+	local aim = self:_invOf(self.iChest or self.iRoot) * target - self.headC
+	local aimYaw = clamp(atan2(-aim.X, -aim.Z), -0.8, 0.8)
+	local aimPitch = clamp(atan2(aim.Y, Vector2.new(aim.X, aim.Z).Magnitude), -0.5, 0.5)
+	local headLocal = self:_invOf(self.iHead) * target
+
+	for _, e in self.bones do
+		if e.anim then
+			local tr, tp = ZERO, ZERO
+			for key, wk in w do
+				if wk > 0.002 then
+					local r, pp = e.poseR[key], e.poseP[key]
+					if r then
+						tr += r * wk
+						tp += pp * wk
+					end
+				end
+			end
+			local n = e.name
+			if n == "Chest" then
+				tr += Vector3.new(breath * 1.5 * RAD, 0, 0)
+				tp += Vector3.new(0, breath * 0.012, 0)
+			elseif n == "Neck" then
+				tr += Vector3.new(-self.droop * 0.42 + chinUp + breath * 0.6 * RAD, sway * 0.06, self.droop * 0.14 + sway * 0.03)
+			elseif n == "Head" then
+				local follow = if p == "sleepy" then 0.12 else 0.3
+				tr += Vector3.new(aimPitch * follow + chinUp + (if talking then sin(t * 5) * 0.03 else 0), aimYaw * follow * 1.2, 0)
+			elseif n == "Jaw" then
+				tr += Vector3.new(-flap * 0.28 - (if p == "sleepy" then self.droop * 0.12 else 0), 0, 0)
+			elseif n == "EyeL" or n == "EyeR" then
+				local dd = headLocal - e.pos
+				local yaw = atan2(-dd.X, -dd.Z)
+				local pitch = atan2(dd.Y, Vector2.new(dd.X, dd.Z).Magnitude) - self.droop * 0.3
+				tr += Vector3.new(pitch, yaw, 0)
+			elseif n == "LidUpperL" or n == "LidUpperR" then
+				tr = tr:Lerp(Vector3.new(LID_CLOSED, 0, 0), lid)
+			elseif n == "LidLowerL" or n == "LidLowerR" then
+				tr = tr:Lerp(Vector3.new(LID_LOWER_CLOSED, 0, 0), blink * 0.8)
+			elseif n == "LipLower" or n == "LipUpper" then
+				tp += Vector3.new(0, if n == "LipLower" then -flap * 0.02 else flap * 0.012, 0)
+			end
+			e.tr, e.tp = tr, tp
+		end
+	end
+end
+
+function CustomerView:_step(dt: number)
+	-- chair spin follows state.spin; its acceleration flings the head (inertia)
+	local target = self.state.spin or 0
+	local spinAcc = (wrap(target - self.spin) * 220 - self.spinV * 28)
+	self.spinV += spinAcc * dt
+	self.spin = wrap(self.spin + self.spinV * dt)
+	local fling = Vector3.new(0, -spinAcc * dt * 0.3, 0)
+
+	local kMul, cMul = 1, 1
+	if self.steady then
+		kMul, cMul = STEADY_K, STEADY_C
+	end
+	for _, e in self.primary do
+		e.vr += fling * PUSH_SHARE[e.name] + ((e.tr - e.xr) * (e.k * kMul) - e.vr * (e.c * cMul)) * dt
+		e.xr += e.vr * dt
+		e.xr, e.vr = clampVec(e.xr, e.vr, e.lim)
+		if e.plim then
+			e.vp += ((e.tp - e.xp) * (e.k * kMul) - e.vp * (e.c * cMul)) * dt
+			e.xp += e.vp * dt
+			e.xp, e.vp = clampVec(e.xp, e.vp, e.plim)
+		end
+	end
+	local W = ZERO
+	for _, e in self.primary do
+		W += e.vr
+	end
+	local dW = W - self.lastW
+	self.lastW = W
+	local headPos = self.bones[self.iHead].pos
+	for _, e in self.secondary do
+		if e.gain > 0 then
+			e.vr -= dW * e.gain
+			e.vp -= dW:Cross(e.pos - headPos) * e.gain
+		end
+		e.vr += ((e.tr - e.xr) * e.k - e.vr * e.c) * dt
+		e.xr += e.vr * dt
+		e.xr, e.vr = clampVec(e.xr, e.vr, e.lim)
+		e.vp += ((e.tp - e.xp) * e.k - e.vp * e.c) * dt
+		e.xp += e.vp * dt
+		e.xp, e.vp = clampVec(e.xp, e.vp, e.plim)
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Personality
+
+function CustomerView:_touched()
+	local p = self.personality
+	self.lastTouch = self.t
+	if p == "sleepy" and self.droop > 0.45 then
+		self.droop = 0
+		self:express("surprised", 0.6)
+		Sfx.play("gasp", self:headPosition(), 0.6, 1.1)
+		self.bones[self.iNeck or self.iHead].vr += Vector3.new(4, 0, 0)
+	elseif p == "ticklish" and self.t > self.tickleCD and self.rng:NextNumber() < 0.22 then
+		self.tickleCD = self.t + 1.2
+		local r = self.rng
+		local w = Vector3.new(r:NextNumber(-3, 3), r:NextNumber(-7, 7), r:NextNumber(-5, 5))
+		for _, e in self.primary do
+			e.vr += w * PUSH_SHARE[e.name] * (if self.steady then STEADY_PUSH else 1)
+		end
+		self:express("happy", 0.9)
+		Sfx.play("giggle", self:headPosition(), 0.8, 0.95 + r:NextNumber() * 0.2)
+	end
+end
+
+function CustomerView:_personality(dt: number)
+	local p, t = self.personality, self.t
+	if p == "sleepy" then
+		if t - self.lastTouch > 2.5 then
+			self.droop = math.min(1, self.droop + dt * 0.07)
+		end
+		if self.droop >= 1 and t > self.nextSnore then
+			self.nextSnore = t + 2.8
+			Sfx.play("snore", self:headPosition(), 0.5)
+		end
+		if self.droop > 0.85 and self.rng:NextNumber() < dt * 0.12 then -- nodding-off jolt
+			self.droop = 0.3
+			self.bones[self.iNeck or self.iHead].vr += Vector3.new(5, 0, 0)
+			self:express("surprised", 0.4)
+		end
+	elseif p == "chatty" and t > self.nextChat then
+		self.nextChat = t + 5 + self.rng:NextNumber() * 6
+		if self.expr == "idle" then
+			self:express("talk", 1.5 + self.rng:NextNumber() * 2)
+			Sfx.play("hum", self:headPosition(), 0.5, 1.1 + self.rng:NextNumber() * 0.2)
+		end
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Attached bits (pimples, blackheads, spinach)
+
+function CustomerView:_bits(dt: number)
+	local d, st, t = self.decoded, self.state, self.t
+	local P, N = d.positions, d.normals
+	local parts, cfs = self.moveParts, self.moveCFs
+	table.clear(parts)
+	table.clear(cfs)
+
+	for i, p in st.pimples do
+		local bit = self.pimpleBits[i]
+		local v = p.v
+		local pressure = self.squeeze[i] or 0
+		if t - (self.squeezeT[i] or 0) > 0.25 then
+			pressure *= math.max(0, 1 - dt * 6)
+			self.squeeze[i] = pressure
+		end
+		local scale = 1 + 0.9 * pressure + sin(t * 32) * 0.05 * pressure
+		local visible = p.popped == false
+		local pa = self.popAnim[i]
+		if pa then
+			local k = (t - pa) / 0.16
+			visible = k < 1
+			scale = (1 + 0.9 * pressure) * (1 + 0.4 * k) * (1 - k)
+		end
+		if visible and scale > 0.02 then
+			local s = 0.1 * scale
+			local n = N[v] or Vector3.zAxis
+			local world = self:_world(self.dom[v]) * basis(P[v] + n * s * 0.15, n)
+			bit.bump.Size = Vector3.one * s
+			bit.tip.Size = Vector3.one * (0.1 * (0.32 + 0.45 * pressure) * scale)
+			bit.bump.Transparency, bit.tip.Transparency = 0, 0
+			table.insert(parts, bit.bump)
+			table.insert(cfs, world)
+			table.insert(parts, bit.tip)
+			table.insert(cfs, world * CFrame.new(0, s * 0.4, 0))
+		elseif bit.bump.Transparency < 1 then
+			bit.bump.Transparency, bit.tip.Transparency = 1, 1
+		end
+	end
+
+	for i, b in st.blackheads do
+		local part = self.blackBits[i]
+		local v = b.v
+		local slide, visible = 0, b.out == false
+		local sa = self.suckAnim[i]
+		if sa then
+			local k = (t - sa) / 0.35
+			visible = k < 1
+			slide = 0.34 * k * k
+		end
+		if visible then
+			local n = N[v] or Vector3.zAxis
+			local world = self:_world(self.dom[v]) * CFrame.fromMatrix(P[v] + n * (slide - 0.03), n, n:Cross(Vector3.yAxis).Unit)
+			part.Transparency = 0
+			table.insert(parts, part)
+			table.insert(cfs, world)
+		elseif part.Transparency < 1 then
+			part.Transparency = 1
+		end
+	end
+
+	local food, pick = st.food, self.pickAnim
+	local spot = food or (pick and pick.tooth)
+	local c = spot and self.toothC[spot]
+	if c then
+		local k = if pick and not food then (t - pick.t) / 0.45 else 0
+		if k < 1 then
+			local pos = Vector3.new(c.X, c.Y, self.toothFront[spot] - 0.008)
+			local fly = CFrame.new(0, 0.9 * k - 1.4 * k * k, -1.2 * k) * CFrame.Angles(k * 9, k * 5, 0)
+			self.spinach.Transparency = k * k
+			table.insert(parts, self.spinach)
+			table.insert(cfs, self:_world(self.toothBone[spot]) * CFrame.new(pos) * fly)
+		else
+			self.spinach.Transparency, self.pickAnim = 1, nil
+		end
+	elseif self.spinach.Transparency < 1 then
+		self.spinach.Transparency = 1
+	end
+
+	if #parts > 0 then
+		Workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
+function CustomerView:_burst(dataPos: Vector3, n: Vector3, bone: number, count: number, color: ColorSequence)
+	self.fxAtt.WorldCFrame = self:_world(bone) * basis(dataPos, n)
+	self.fx.Color = color
+	self.fx:Emit(count)
+end
+
+----------------------------------------------------------------------------------------------------
+-- Frame
+
+function CustomerView:_frame(dt: number)
+	if self.dead then
+		return
+	end
+	dt = math.min(dt, 0.1)
+	self.t += dt
+	self:_personality(dt)
+	self:_targets(dt)
+	self.acc += dt
+	local steps = 0
+	while self.acc >= DT and steps < MAX_STEPS do
+		self:_step(DT)
+		self.acc -= DT
+		steps += 1
+	end
+	if steps == MAX_STEPS then
+		self.acc = 0
+	end
+	for _, e in self.bones do
+		if e.anim and e.inst then
+			e.inst.Transform = CFrame.new(e.xp) * CFrame.Angles(e.xr.X, e.xr.Y, e.xr.Z)
+		end
+	end
+	self:_place()
+	self:_kinematics()
+	if self.hair then
+		self.hair:update(dt, self:_world(self.iHead))
+	end
+	self:_bits(dt)
+	if self.skin then
+		self.skin:update(dt)
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Public API (ARCHITECTURE.md)
+
+function CustomerView:apply(op): boolean
+	local st, t = self.state, op.t
+	local oldHair
+	if t == "cut" and self.hair then
+		oldHair = {}
+		for _, c in op.cells do
+			oldHair[c] = st.hair[c]
+		end
+	end
+	local foodBefore = st.food
+	local changed = State.apply(st, op)
+	if not changed then
+		return false
+	end
+	local d = self.decoded
+	if t == "cut" and self.hair then
+		self.hair:refresh(op.cells, oldHair)
+	end
+	if self.skin and SKIN_OPS[t] then
+		if t == "peel" then
+			self.skin:startPeel()
+		end
+		self.skin:sync()
+	end
+	if CONTACT[t] then
+		self:_touched()
+	end
+
+	if t == "pop" then
+		local p = st.pimples[op.i]
+		local v, q = p.v, tonumber(p.popped) or 0.5
+		self.popAnim[op.i] = self.t
+		local goo = ColorSequence.new(C(255, 250, 205), C(255, 215, 240))
+		self:_burst(d.positions[v], d.normals[v] or Vector3.zAxis, self.dom[v], 10 + math.floor(q * 16), goo)
+		if self.skin then
+			self.skin:mark(self.skin:nearestCell(d.positions[v]), 1.4, 0.25 + (1 - q) * 0.35)
+		end
+		self:express("wince", 0.45, if q > 0.5 then "happy" else "annoyed", 1.2)
+	elseif t == "suck" then
+		local b = st.blackheads[op.i]
+		self.suckAnim[op.i] = self.t
+		local pos = self:_world(self.dom[b.v]) * d.positions[b.v]
+		Sfx.play("suction_pop", pos, 0.8, 0.9 + self.rng:NextNumber() * 0.3)
+		task.delay(0.3, function()
+			if not self.dead then
+				self:_burst(d.positions[b.v], d.normals[b.v] or Vector3.zAxis, self.dom[b.v], 4, ColorSequence.new(C(255, 255, 255)))
+			end
+		end)
+		self:express("surprised", 0.3, "happy", 0.6)
+	elseif t == "pick" then
+		self.pickAnim = { t = self.t, tooth = foodBefore }
+		self:express("happy", 1.2)
+	elseif t == "peel" then
+		self:express("wince", 0.5, "happy", 1)
+	elseif t == "brush" then
+		self:express("openwide", 0.8)
+	elseif t == "water" then
+		self:express("drink", 1.4, "happy", 1)
+	elseif t == "massage" then
+		self:express("relaxed", 1.5)
+	elseif t == "slap" or t == "bump" then
+		local at = if typeof(op.at) == "Vector3" then op.at else self.headC
+		local vel = if typeof(op.v) == "Vector3" then op.v else ZERO
+		self:_impulse(at, vel, if t == "slap" then 1.3 else 1)
+		if t == "slap" then
+			self:express(if at.X < 0 then "slapL" else "slapR", 0.35, "annoyed", 2.2)
+			if self.skin then
+				self.skin:mark(self.skin:nearestCell(at), 4, 0.6)
+			end
+			self.droop = 0
+		elseif vel.Magnitude > 18 then
+			self:express("knocked", 0.5, "surprised", 0.6)
+		elseif vel.Magnitude > 8 then
+			self:express("surprised", 0.6)
+		end
+	elseif t == "mistake" then
+		self:express("annoyed", 1.6)
+		Sfx.play("grumble", self:headPosition(), 0.7)
+	end
+	return true
+end
+
+-- Ray in world space against the posed head; tries the head and jaw frames, then refines through the hit
+-- vertex's own bone (nose, cheeks, lips...).
+function CustomerView:_cast(origin: Vector3, dir: Vector3, bone: number)
+	local inv = self:_invOf(bone)
+	local face, p, bary, a, b, c = self.mesh:RaycastLocal(inv * origin, inv:VectorToWorldSpace(dir))
+	if not face then
+		return nil
+	end
+	local ia, ib, ic = self.idToIndex[a], self.idToIndex[b], self.idToIndex[c]
+	if not (ia and ib and ic) then
+		return nil
+	end
+	local v = if bary.X >= bary.Y and bary.X >= bary.Z then ia elseif bary.Y >= bary.Z then ib else ic
+	return v, p, bary, ia, ib, ic
+end
+
+function CustomerView:raycast(origin: Vector3, dir: Vector3)
+	local best, bestDist
+	local function try(bone)
+		local v, p, bary, ia, ib, ic = self:_cast(origin, dir, bone)
+		if not v then
+			return
+		end
+		local vb = self.dom[v]
+		if vb ~= bone then
+			local v2, p2, bary2, ia2, ib2, ic2 = self:_cast(origin, dir, vb)
+			if v2 and self.dom[v2] == vb then
+				v, p, bary, ia, ib, ic, bone = v2, p2, bary2, ia2, ib2, ic2, vb
+			end
+		end
+		local world = self:_world(bone)
+		local pos = world * p
+		local dist = (pos - origin).Magnitude
+		if not bestDist or dist < bestDist then
+			local N = self.decoded.normals
+			local n = (N[ia] or ZERO) * bary.X + (N[ib] or ZERO) * bary.Y + (N[ic] or ZERO) * bary.Z
+			n = if n.Magnitude > 1e-6 then world:VectorToWorldSpace(n).Unit else -dir.Unit
+			best = { pos = pos, normal = n, vertex = v, tag = self.decoded.tags[v], dist = dist }
+			bestDist = dist
+		end
+	end
+	try(self.iHead)
+	if self.iJaw ~= self.iHead then
+		try(self.iJaw)
+	end
+	if best then
+		self.lastHit, self.lastHitT = best.pos, self.t
+	end
+	return best
+end
+
+-- World point mapped into bind space through bone i, cached per query.
+function CustomerView:_pt(worldPos: Vector3, bone: number): Vector3
+	local q = self.pts[bone]
+	if not q then
+		q = self:_invOf(bone) * worldPos
+		self.pts[bone] = q
+	end
+	return q
+end
+
+function CustomerView:hairCells(worldPos: Vector3, radius: number): { number }
+	local p = self:_invOf(self.iHead) * worldPos
+	if self.hair then
+		return self.hair:cellsNear(p, radius)
+	end
+	local out, P = {}, self.decoded.positions
+	for cell, v in self.state.scalp do
+		if (P[v] - p).Magnitude <= radius then
+			table.insert(out, cell)
+		end
+	end
+	return out
+end
+
+function CustomerView:faceCells(worldPos: Vector3, radius: number): { number }
+	table.clear(self.pts)
+	local out, P, dom, r2 = {}, self.decoded.positions, self.dom, radius * radius
+	for cell, v in self.state.face do
+		local dv = P[v] - self:_pt(worldPos, dom[v])
+		if dv:Dot(dv) <= r2 then
+			table.insert(out, cell)
+			if #out >= 200 then
+				break
+			end
+		end
+	end
+	return out
+end
+
+function CustomerView:_nearest(list, flag: string, worldPos: Vector3, radius: number, lift: number): number?
+	table.clear(self.pts)
+	local P, N = self.decoded.positions, self.decoded.normals
+	local best, bd = nil, radius
+	for i, e in list do
+		if e[flag] == false then
+			local v = e.v
+			local d = (P[v] + (N[v] or ZERO) * lift - self:_pt(worldPos, self.dom[v])).Magnitude
+			if d <= bd then
+				best, bd = i, d
+			end
+		end
+	end
+	return best
+end
+
+function CustomerView:pimpleAt(worldPos: Vector3, radius: number): number?
+	return self:_nearest(self.state.pimples, "popped", worldPos, radius + 0.05, 0.03)
+end
+
+function CustomerView:blackheadAt(worldPos: Vector3, radius: number): number?
+	return self:_nearest(self.state.blackheads, "out", worldPos, radius + 0.02, 0)
+end
+
+function CustomerView:toothAt(worldPos: Vector3, radius: number): number?
+	table.clear(self.pts)
+	local best, bd = nil, radius
+	for n, c in self.toothC do
+		local d = (c - self:_pt(worldPos, self.toothBone[n])).Magnitude
+		if d <= bd then
+			best, bd = n, d
+		end
+	end
+	return best
+end
+
+function CustomerView:mouthPosition(): Vector3
+	local c = self.mouthC
+	return (self:_world(self.iHead) * c):Lerp(self:_world(self.iJaw) * c, 0.5)
+end
+
+function CustomerView:headPosition(): Vector3
+	return self:_world(self.iHead) * self.headC
+end
+
+-- Extra (not in the contract): explicit eye/head look target, e.g. the active hand. Lasts 0.6 s per call.
+function CustomerView:lookAt(worldPos: Vector3)
+	self.lookTarget, self.lookT = worldPos, self.t
+end
+
+function CustomerView:push(worldPos: Vector3, worldVelocity: Vector3)
+	self:_impulse(self.cf:PointToObjectSpace(worldPos), self.cf:VectorToObjectSpace(worldVelocity), 1)
+	local speed = worldVelocity.Magnitude
+	if speed > 10 and self.expr ~= "surprised" then
+		self:express("surprised", 0.5)
+	end
+	if speed > 2 then
+		self:_touched()
+	end
+end
+
+function CustomerView:setSteadied(on: boolean)
+	self.steady = on and true or false
+end
+
+function CustomerView:express(name: string, seconds: number?, thenName: string?, thenSeconds: number?)
+	if not EXPR[name] then
+		return
+	end
+	self.expr, self.exprUntil = name, self.t + (seconds or 1.5)
+	self.thenExpr, self.thenSecs = if thenName and EXPR[thenName] then thenName else nil, thenSeconds or 1
+end
+
+function CustomerView:setSqueeze(i: number, pressure: number)
+	if not self.state.pimples[i] then
+		return
+	end
+	self.squeeze[i], self.squeezeT[i] = clamp(pressure, 0, 1), self.t
+end
+
+-- Driven internally from RunService.PreSimulation; kept for the contract.
+function CustomerView:update(_dt: number) end
+
+function CustomerView:destroy()
+	if self.dead then
+		return
+	end
+	self.dead = true
+	self.conn:Disconnect()
+	if self.skin then
+		self.skin:destroy()
+	end
+	if self.hair then
+		self.hair:destroy()
+	end
+	self.model:Destroy()
+	self.mesh:Destroy()
+end
+
+return CustomerView

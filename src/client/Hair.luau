@@ -1,0 +1,255 @@
+-- Hair: one EditableMesh of tapered hair cards grown from the scalp vertices, rigidly following the
+-- head bone. Cutting rewrites only the touched cards with one BatchSetValues call. Private to CustomerView.
+local AssetService = game:GetService("AssetService")
+
+local Hair = {}
+Hair.__index = Hair
+
+local MAX_TRIS = 19500
+local TRIS_PER_CARD, VERTS_PER_CARD = 3, 5
+local MAX_LEN = 0.55 -- studs at hair = 1
+local GRAVITY = Vector3.new(0, -0.9, 0.18) -- droop per stud^2 (slightly backwards: customers face -Z)
+local COMB = Vector3.new(0, -1, 0.7).Unit
+local ZERO = Vector3.zero
+local DEBRIS = 36
+
+function Hair.new(decoded, state, look, rng: Random)
+	local P, N = decoded.positions, decoded.normals
+	local scalp = state.scalp
+	local nCells = #scalp
+	if nCells == 0 then
+		return nil
+	end
+	local em = AssetService:CreateEditableMesh()
+	if not em then
+		return nil
+	end
+
+	-- card width from scalp area per cell
+	local isScalp = {}
+	for _, v in scalp do
+		isScalp[v] = true
+	end
+	local area = 0
+	for _, t in decoded.tris do
+		if isScalp[t[1]] and isScalp[t[2]] and isScalp[t[3]] then
+			area += (P[t[2]] - P[t[1]]):Cross(P[t[3]] - P[t[1]]).Magnitude * 0.5
+		end
+	end
+	local spacing = math.clamp(math.sqrt(area / nCells), 0.03, 0.25)
+	local perCell = math.clamp(math.floor(MAX_TRIS / (nCells * TRIS_PER_CARD)), 1, 4)
+
+	local self = setmetatable({
+		mesh = em, state = state, perCell = perCell, color = look.hair,
+		root = {}, side = {}, dir = {}, len = {}, -- per card
+		ids = {}, -- per card: first vertex id index into self.vid
+		vid = {}, scratchIds = {}, scratchPos = {}, debris = {}, debrisNext = 1, headCF = CFrame.identity,
+	}, Hair)
+
+	local positions, normals, colors, alphas = {}, {}, {}, {}
+	local card = 0
+	for cell, v in scalp do
+		local n = (N[v] or Vector3.yAxis).Unit
+		local t1 = n:Cross(if math.abs(n.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis).Unit
+		local t2 = n:Cross(t1)
+		-- combed down and back along the scalp so long hair lies on the head instead of spiking out
+		local comb = COMB - n * n:Dot(COMB)
+		comb = if comb.Magnitude > 1e-3 then comb.Unit else ZERO
+		local len = state.hair[cell] or 1
+		for _ = 1, perCell do
+			card += 1
+			local a = rng:NextNumber() * math.pi * 2
+			local jitter = (t1 * math.cos(a) + t2 * math.sin(a)) * rng:NextNumber() * spacing * 0.45
+			local b = rng:NextNumber() * math.pi
+			self.root[card] = P[v] + jitter
+			self.side[card] = (t1 * math.cos(b) + t2 * math.sin(b)) * spacing * 0.55
+			self.dir[card] = (n * 0.6 + comb * 0.5 + (t1 * (rng:NextNumber() - 0.5) + t2 * (rng:NextNumber() - 0.5)) * 0.35).Unit
+			self.len[card] = 0.85 + rng:NextNumber() * 0.3
+			self:_cardPositions(card, len, positions, (card - 1) * VERTS_PER_CARD)
+			normals[card] = n
+			local shade = 0.82 + rng:NextNumber() * 0.28
+			local c = look.hair
+			local root, tip = shade * 0.7, math.min(shade * 1.15, 1.4)
+			local base = (card - 1) * VERTS_PER_CARD
+			for k = 1, VERTS_PER_CARD do
+				local s = if k <= 2 then root elseif k <= 4 then shade else tip
+				colors[base + k] = Color3.new(math.min(c.R * s, 1), math.min(c.G * s, 1), math.min(c.B * s, 1))
+				alphas[base + k] = 1
+			end
+		end
+	end
+	self.cards = card
+
+	-- recentre so the MeshPart (centred on the mesh bounds) has its origin at our local origin
+	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+	for _, p in positions do
+		lo, hi = lo:Min(p), hi:Max(p)
+	end
+	self.center = (lo + hi) * 0.5
+	for i, p in positions do
+		positions[i] = p - self.center
+	end
+
+	local ok, err = pcall(function()
+		local vid = em:BatchAdd(Enum.MeshAttribute.Vertex, positions)
+		local nid = em:BatchAdd(Enum.MeshAttribute.Normal, normals)
+		local cid = em:BatchAdd(Enum.MeshAttribute.Color, colors, alphas)
+		local faces, fNormals, fColors = {}, {}, {}
+		for c = 1, card do
+			local o = (c - 1) * VERTS_PER_CARD
+			local r0, r1, m0, m1, tp = o + 1, o + 2, o + 3, o + 4, o + 5
+			for _, f in { { r0, r1, m1 }, { r0, m1, m0 }, { m0, m1, tp } } do
+				table.insert(faces, { vid[f[1]], vid[f[2]], vid[f[3]] })
+				table.insert(fNormals, { nid[c], nid[c], nid[c] })
+				table.insert(fColors, { cid[f[1]], cid[f[2]], cid[f[3]] })
+			end
+		end
+		local fid = em:BatchAdd(Enum.MeshAttribute.Face, faces)
+		em:BatchSetFaceAttributes(fid, fNormals)
+		em:BatchSetFaceAttributes(fid, fColors)
+		self.vid = vid
+		self.part = AssetService:CreateMeshPartAsync(Content.fromObject(em), {
+			CollisionFidelity = Enum.CollisionFidelity.Box,
+		})
+	end)
+	if not ok then
+		warn("[Hair] build failed:", err)
+		em:Destroy()
+		return nil
+	end
+	local part = self.part
+	part.Name = "Hair"
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+	part.CastShadow = false
+	part.DoubleSided = true
+	part.Color = Color3.new(1, 1, 1)
+	part.Material = Enum.Material.Fabric -- matte: plastic mirrors the sky onto card backs
+	return self
+end
+
+-- Positions of one card at hair length `len` (0..1), written into out[base+1..base+5] (data space).
+function Hair:_cardPositions(card, len, out, base)
+	local root, side, dir = self.root[card], self.side[card], self.dir[card]
+	local l = len * self.len[card] * MAX_LEN
+	if l < 0.012 then -- shaved: collapse to an invisible point, stubble is painted by Skin
+		for k = 1, VERTS_PER_CARD do
+			out[base + k] = root
+		end
+		return
+	end
+	local m = l * 0.55
+	local pm = root + dir * m + GRAVITY * (m * m)
+	out[base + 1], out[base + 2] = root - side, root + side
+	out[base + 3], out[base + 4] = pm - side * 0.75, pm + side * 0.75
+	out[base + 5] = root + dir * l + GRAVITY * (l * l)
+end
+
+-- Data-space tip of a cell's first card at its current length.
+function Hair:tip(cell: number): Vector3
+	local card = (cell - 1) * self.perCell + 1
+	local l = (self.state.hair[cell] or 0) * self.len[card] * MAX_LEN
+	return self.root[card] + self.dir[card] * l + GRAVITY * (l * l)
+end
+
+-- Cells whose hair (root to tip) passes within radius of a data-space point.
+function Hair:cellsNear(p: Vector3, radius: number): { number }
+	local out, r2, per = {}, radius * radius, self.perCell
+	local hair = self.state.hair
+	for cell = 1, #self.state.scalp do
+		local card = (cell - 1) * per + 1
+		local root, dir = self.root[card], self.dir[card]
+		local l = (hair[cell] or 0) * self.len[card] * MAX_LEN
+		local t = math.clamp((p - root):Dot(dir), 0, l) -- ignores droop: close enough for a brush radius
+		local d = p - (root + dir * t)
+		if d:Dot(d) <= r2 then
+			table.insert(out, cell)
+		end
+	end
+	return out
+end
+
+-- Rebuild the touched cells from state.hair; `old` = {[cell]=previousLength} spawns clippings.
+function Hair:refresh(cells: { number }, old: { [number]: number }?)
+	local ids, pos = self.scratchIds, self.scratchPos
+	table.clear(ids)
+	table.clear(pos)
+	local per, hair, vid = self.perCell, self.state.hair, self.vid
+	local spawned = 0
+	for _, cell in cells do
+		local len = hair[cell] or 0
+		for k = 1, per do
+			local card = (cell - 1) * per + k
+			local base = #pos
+			self:_cardPositions(card, len, pos, base)
+			for j = 1, VERTS_PER_CARD do
+				pos[base + j] -= self.center
+				ids[base + j] = vid[(card - 1) * VERTS_PER_CARD + j]
+			end
+		end
+		local was = old and old[cell]
+		if was and was - len > 0.03 and spawned < 10 then
+			spawned += 1
+			local card = (cell - 1) * per + 1
+			local cutLen = (was - len) * self.len[card] * MAX_LEN
+			self:_spawnClipping(self:tip(cell) + self.dir[card] * cutLen * 0.5, cutLen)
+		end
+	end
+	if #ids > 0 then
+		self.mesh:BatchSetValues(ids, pos)
+	end
+end
+
+function Hair:_spawnClipping(dataPos: Vector3, length: number)
+	if not self.part.Parent then
+		return
+	end
+	local d = self.debris[self.debrisNext]
+	if not d then
+		local p = Instance.new("Part")
+		p.Name = "Clipping"
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Material = Enum.Material.SmoothPlastic
+		p.Color = self.color
+		p.Parent = self.part.Parent
+		d = { part = p }
+		self.debris[self.debrisNext] = d
+	end
+	self.debrisNext = self.debrisNext % DEBRIS + 1
+	local world = self.headCF * dataPos
+	d.part.Size = Vector3.new(0.03, 0.03, math.clamp(length, 0.05, 0.3))
+	d.pos = world
+	d.vel = Vector3.new((math.random() - 0.5) * 3, math.random() * 2, (math.random() - 0.5) * 3)
+	d.spin = Vector3.new(math.random() * 10 - 5, math.random() * 10 - 5, math.random() * 10 - 5)
+	d.rot = CFrame.Angles(math.random() * 6, math.random() * 6, 0)
+	d.life = 1.3
+	d.part.Transparency = 0
+end
+
+-- headCF = world CFrame of the posed head frame in data space (dataCF * boneDelta).
+function Hair:update(dt: number, headCF: CFrame)
+	self.headCF = headCF
+	self.part.CFrame = headCF * CFrame.new(self.center)
+	for _, d in self.debris do
+		if d.life and d.life > 0 then
+			d.life -= dt
+			d.vel += Vector3.new(0, -28, 0) * dt
+			d.vel *= 1 - 1.5 * dt -- air drag: clippings flutter
+			d.pos += d.vel * dt
+			d.rot *= CFrame.Angles(d.spin.X * dt, d.spin.Y * dt, d.spin.Z * dt)
+			d.part.CFrame = CFrame.new(d.pos) * d.rot
+			if d.life <= 0 then
+				d.part.Transparency = 1
+			end
+		end
+	end
+end
+
+function Hair:destroy()
+	for _, d in self.debris do
+		d.part:Destroy()
+	end
+	self.part:Destroy()
+	self.mesh:Destroy()
+end
+
+return Hair
