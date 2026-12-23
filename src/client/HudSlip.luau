@@ -405,7 +405,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		local function refit()
 			local k = holder.AbsoluteSize.X / fit.Scale / D.w
 			local natural = holder.AbsoluteSize.Y / fit.Scale
-			local room = area.AbsoluteSize.Y - (holder.AbsolutePosition.Y - area.AbsolutePosition.Y) - 110 * k
+			local room = area.AbsoluteSize.Y - (topY + 118) * k -- from where it rests: it is measured while still sliding in
 			if natural > 0 then
 				fit.Scale = math.clamp(room / natural, 0.6, 1)
 			end

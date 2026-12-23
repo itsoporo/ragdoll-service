@@ -1185,7 +1185,9 @@ function HUD.setCustomer(info, view, chair: number?)
 		task.delay(1, function()
 			if cur.before == before and view.model and view.model.Parent then
 				before.focus = view:headPosition()
+				view:posing(true) -- the next customer often arrives with the clippers already in hand
 				before.model = Cover.snapshot(view.model)
+				view:posing(false)
 				if cur.before ~= before and before.model and not before.model.Parent then
 					before.model:Destroy() -- the next visit started while we copied: free the mesh copies
 				end

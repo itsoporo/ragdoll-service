@@ -1196,7 +1196,19 @@ function CustomerView:takeOffGlasses(): boolean
 	return self.extras ~= nil and self.extras:takeOff("glasses")
 end
 
+-- Photo time: no red "still too long" tint and no makeup stripes until posing(false).
+function CustomerView:posing(on: boolean)
+	if on then
+		self:setHairGuide(false)
+		self:setMakeupGuide(nil)
+	end
+	self.isPosing = on
+end
+
 function CustomerView:setMakeupGuide(kind: string?, color: number?)
+	if self.isPosing then
+		return
+	end
 	local key = if kind then kind .. tostring(color) else nil
 	if not self.skin or key == self.makeupGuide then
 		return
@@ -1276,7 +1288,9 @@ function CustomerView:setHairGuide(on: boolean)
 			self.guideTargets[cell] = Orders.hairTarget(style, P[v], N[v])
 		end
 	end
-	self.hair:setGuide(if style then self.guideTargets else nil)
+	if not self.isPosing then
+		self.hair:setGuide(if style then self.guideTargets else nil)
+	end
 end
 
 -- Target length at a scalp vertex for the ordered style (nil if no haircut was ordered).
