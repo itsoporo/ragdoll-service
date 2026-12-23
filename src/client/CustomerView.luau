@@ -59,8 +59,8 @@ local RIG_BONES = {
 -- From design/rig.json poses (degrees / studs), plus "bite" (teeth-baring grin) defined here.
 local RIG_POSES = {
 	neutral_idle = { Chest = { r = { 2, 0, 0 } }, Head = { r = { -3, 0, 2 } }, MouthCornerL = { p = { 0, 0.02, 0 } }, MouthCornerR = { p = { 0, 0.02, 0 } } },
-	ordering_talking = { Head = { r = { 4, -8, 7 } }, Jaw = { r = { -13, 0, 0 } }, LipUpper = { p = { 0, 0.03, 0 } }, BrowL = { p = { 0, 0.07, 0 } }, BrowR = { p = { 0, 0.07, 0 } }, MouthCornerL = { p = { 0.03, 0, 0 } }, MouthCornerR = { p = { -0.03, 0, 0 } }, EyeL = { r = { 3, -8, 0 } }, EyeR = { r = { 3, 8, 0 } } },
-	happy_reveal = { Chest = { r = { -4, 0, 0 } }, Head = { r = { 10, 0, -6 } }, Jaw = { r = { -16, 0, 0 } }, LipUpper = { p = { 0, 0.05, 0 } }, BrowL = { r = { 0, 0, 8 }, p = { 0, 0.12, 0 } }, BrowR = { r = { 0, 0, -8 }, p = { 0, 0.12, 0 } }, CheekL = { p = { -0.02, 0.08, -0.03 } }, CheekR = { p = { 0.02, 0.08, -0.03 } }, LidLowerL = { r = { 18, 0, 0 } }, LidLowerR = { r = { 18, 0, 0 } }, LidUpperL = { r = { 6, 0, 0 } }, LidUpperR = { r = { 6, 0, 0 } }, MouthCornerL = { p = { -0.06, 0.15, 0.02 } }, MouthCornerR = { p = { 0.06, 0.15, 0.02 } } },
+	ordering_talking = { Head = { r = { 4, -8, 7 } }, Jaw = { r = { -2, 0, 0 } }, LipUpper = { p = { 0, 0.03, 0 } }, BrowL = { p = { 0, 0.07, 0 } }, BrowR = { p = { 0, 0.07, 0 } }, MouthCornerL = { p = { 0.03, 0, 0 } }, MouthCornerR = { p = { -0.03, 0, 0 } }, EyeL = { r = { 3, -8, 0 } }, EyeR = { r = { 3, 8, 0 } } },
+	happy_reveal = { Chest = { r = { -4, 0, 0 } }, Head = { r = { 10, 0, -6 } }, Jaw = { r = { -8, 0, 0 } }, LipUpper = { p = { 0, 0.05, 0 } }, BrowL = { r = { 0, 0, 8 }, p = { 0, 0.12, 0 } }, BrowR = { r = { 0, 0, -8 }, p = { 0, 0.12, 0 } }, CheekL = { p = { -0.02, 0.08, -0.03 } }, CheekR = { p = { 0.02, 0.08, -0.03 } }, LidLowerL = { r = { 18, 0, 0 } }, LidLowerR = { r = { 18, 0, 0 } }, LidUpperL = { r = { 6, 0, 0 } }, LidUpperR = { r = { 6, 0, 0 } }, MouthCornerL = { p = { -0.06, 0.15, 0.02 } }, MouthCornerR = { p = { 0.06, 0.15, 0.02 } } },
 	annoyed = { Head = { r = { -6, 10, -4 } }, Jaw = { r = { 1, 0, 0 } }, LipLower = { p = { 0, 0.02, -0.03 } }, BrowL = { r = { 0, 0, -20 }, p = { 0, -0.03, 0 } }, BrowR = { r = { 0, 0, 20 }, p = { 0, -0.03, 0 } }, LidUpperL = { r = { -32, 0, 0 } }, LidUpperR = { r = { -32, 0, 0 } }, MouthCornerL = { p = { 0.02, -0.1, 0 } }, MouthCornerR = { p = { -0.02, -0.1, 0 } }, EyeL = { r = { -4, -22, 0 } }, EyeR = { r = { -4, -22, 0 } } },
 	surprised = { Chest = { r = { 6, 0, 0 } }, Head = { r = { 12, 0, 0 } }, Jaw = { r = { -30, 0, 0 } }, BrowL = { r = { 0, 0, 10 }, p = { 0, 0.16, 0 } }, BrowR = { r = { 0, 0, -10 }, p = { 0, 0.16, 0 } }, LidUpperL = { r = { 20, 0, 0 } }, LidUpperR = { r = { 20, 0, 0 } }, LidLowerL = { r = { -8, 0, 0 } }, LidLowerR = { r = { -8, 0, 0 } }, MouthCornerL = { p = { 0.12, -0.1, 0.03 } }, MouthCornerR = { p = { -0.12, -0.1, 0.03 } } },
 	slapped_left = { Chest = { r = { 0, -8, -6 } }, Neck = { r = { 0, -14, -10 } }, Head = { r = { -4, -38, -18 } }, Jaw = { r = { -14, 8, 4 } }, Nose = { r = { 0, -10, 0 }, p = { 0.05, 0, 0 } }, Tongue1 = { r = { 0, 15, 0 } }, CheekL = { p = { 0.09, 0.02, 0.1 } }, CheekR = { p = { 0.04, 0, -0.03 } }, EarL = { r = { 0, 0, -20 } }, EarR = { r = { 0, 0, -20 } }, LidUpperL = { r = { -78, 0, 0 } }, LidLowerL = { r = { 22, 0, 0 } }, LidUpperR = { r = { -35, 0, 0 } }, BrowL = { r = { 0, 0, 18 }, p = { 0, -0.06, 0 } }, BrowR = { r = { 0, 0, 6 }, p = { 0, 0.1, 0 } }, MouthCornerL = { p = { 0.08, 0.06, 0 } }, MouthCornerR = { p = { 0.02, -0.12, 0 } } },
@@ -550,7 +550,7 @@ function CustomerView:_targets(dt: number)
 				local follow = (if p == "sleepy" then 0.12 else 0.3) * still
 				tr += Vector3.new(aimPitch * follow + chinUp + (if talking then sin(t * 5) * 0.03 else 0), aimYaw * follow * 1.2, 0)
 			elseif n == "Jaw" then
-				tr += Vector3.new(-flap * 0.28 - (if p == "sleepy" then self.droop * 0.12 else 0), 0, 0)
+				tr += Vector3.new(-flap * 0.2 - (if p == "sleepy" then self.droop * 0.12 else 0), 0, 0)
 			elseif n == "EyeL" or n == "EyeR" then
 				local dd = headLocal - e.pos
 				local yaw = atan2(-dd.X, -dd.Z)
@@ -889,6 +889,9 @@ function CustomerView:apply(op): boolean
 	if CONTACT[t] then
 		self:_touched()
 	end
+	if t == "makeup" and op.kind == "shadow" then
+		self:takeOffGlasses()
+	end
 
 	if t == "pop" then
 		local p = st.pimples[op.i]
@@ -962,9 +965,7 @@ function CustomerView:apply(op): boolean
 		end
 		if t == "slap" then
 			self:express(if at.X < 0 then "slapL" else "slapR", 0.35, "annoyed", 2.2)
-			if self.skin then
-				self.skin:mark(self.skin:nearestCell(at), 4, 0.6)
-			end
+			self:handprint(at)
 			self.droop, self.melt = 0, 0
 		elseif vel.Magnitude > 18 then
 			self:express("knocked", 0.5, "surprised", 0.6)
@@ -1185,6 +1186,16 @@ end
 -- Extras for Tools (not in the original contract; see ARCHITECTURE.md "Service feel")
 
 -- Hatch the ordered makeup zone in its colour, so "eyeshadow goes here" needs no words. kind nil = off.
+function CustomerView:handprint(at: Vector3)
+	if self.skin then
+		self.skin:handprint(if at.X < 0 then -1 else 1)
+	end
+end
+
+function CustomerView:takeOffGlasses(): boolean
+	return self.extras ~= nil and self.extras:takeOff("glasses")
+end
+
 function CustomerView:setMakeupGuide(kind: string?, color: number?)
 	local key = if kind then kind .. tostring(color) else nil
 	if not self.skin or key == self.makeupGuide then

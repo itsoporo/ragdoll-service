@@ -247,6 +247,20 @@ local function flush(skin, box)
 	skin.img:WritePixelsBuffer(Vector2.new(box[1], box[2]), Vector2.new(w, h), out)
 end
 
+-- Painted lips on the base head: 1 inside, 0 outside, a crisp edge between (`grow` studs wider for keep-clear zones).
+-- Follows tools/blender/build_head.py's lip band, tapering to a point at each corner: as wide as its cells there, the lip
+-- was pulled into a red panel every time the jaw dropped.
+function Variety.lip(p: Vector3, grow: number?): number
+	if p.Z > -0.72 then
+		return 0
+	end
+	local g = grow or 0
+	local ym = p.Y - 0.25 * p.X * p.X - 2.47
+	local u = clamp(1 - (p.X / (0.375 + g)) ^ 2, 0, 1)
+	local d = if ym >= 0 then 0.078 * u ^ 0.8 + g - ym else 0.088 * u + g + ym
+	return smooth(-0.004, 0.006, if u > 0 then d else -1)
+end
+
 -- Beard zone on the base head (stubble paint and Accessories' cards share it).
 function Variety.beardZone(kind: string, p: Vector3, n: Vector3, tag: string): number
 	if tag ~= "face" and tag ~= "neck" then
@@ -320,8 +334,8 @@ function Variety.paint(skin, decoded, state, look)
 		end
 	end
 
-	-- painted shadow under every beard; stubble is paint only
-	if t.beard then
+	-- painted shadow under every beard (a lone moustache is a solid roll: speckles beside it read as dirt); stubble is paint only
+	if t.beard and t.beard ~= "moustache" and t.beard ~= "handlebar" then
 		local zone, hr = {}, look.hair
 		local any = false
 		for v, tag in T do
@@ -341,6 +355,7 @@ function Variety.paint(skin, decoded, state, look)
 				if hash(px * 1.7, py * 1.3) > 0.45 then
 					k *= 1.5
 				end
+				k *= 1 - Variety.lip(B.positions[a] * w0 + B.positions[b] * w1 + B.positions[c] * w2, 0.03) -- never on the lips
 				return r + (hr.R * 0.7 - r) * k, g + (hr.G * 0.7 - g) * k, bl + (hr.B * 0.7 - bl) * k
 			end))
 		end

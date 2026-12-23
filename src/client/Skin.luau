@@ -3,6 +3,7 @@
 -- rectangles only. Private to CustomerView.
 local AssetService = game:GetService("AssetService")
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local Variety = require(script.Parent:WaitForChild("Variety"))
 
 local Skin = {}
 Skin.__index = Skin
@@ -21,7 +22,7 @@ local COLORS = {
 }
 local MAKEUP = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Orders")).MAKEUP
 local EMPTY = table.freeze({})
-local MAKEUP_ALPHA = { lips = 0.88, blush = 0.38, shadow = 0.6 }
+local MAKEUP_ALPHA = { lips = 0.88, blush = 0.38, shadow = 0.92 }
 local MAKEUP_REGION = { blush = 1, shadow = 1 } -- 1 = skin only; lipstick shows wherever it lands (a hidden smear cost score)
 local LAYERS = { "wash", "mask", "cream" }
 
@@ -64,8 +65,9 @@ end
 -- Rasterise every triangle into the base buffer (Gouraud colours + per-pixel detail), plus the
 -- region / tooth / blush helper buffers at layer resolution.
 function Skin:_bake(decoded, look, rng)
-	local P, N, UV, T = decoded.positions, decoded.normals, decoded.uvs, decoded.tags
+	local P, UV, T = decoded.positions, decoded.uvs, decoded.tags
 	local nv = #P
+	local BP = (decoded.base or decoded).positions
 
 	-- face box -> cheek / freckle centres (customer faces -Z, character left is -X)
 	local x0, x1, y0, y1 = math.huge, -math.huge, math.huge, -math.huge
@@ -88,7 +90,7 @@ function Skin:_bake(decoded, look, rng)
 		vRegion[i] = if skin then 1 elseif tag == "lip" then 2 elseif tag == "lid" then 3 else 0
 		vScalp[i] = if tag == "scalp" then 1 else 0
 		vTooth[i] = if string.sub(tag, 1, 5) == "tooth" then (tonumber(string.sub(tag, 6)) or 0) else 0
-		local front = clamp(-(N[i] and N[i].Z or -1), 0, 1)
+		local front = clamp((-p.Z - 0.25) / 0.45, 0, 1) -- by position: the normals in the eye sockets are crumpled and mottled the blush
 		if skin and tag ~= "scalp" then
 			local s = fw * 0.15
 			vBlush[i] = max(gauss(p.X - (x0 + fw * 0.2), p.Y - cheekY, s), gauss(p.X - (x1 - fw * 0.2), p.Y - cheekY, s)) * front
@@ -120,7 +122,19 @@ function Skin:_bake(decoded, look, rng)
 		tagCells[T[i]] = (tagCells[T[i]] or 0) + 1
 	end
 
-	for ti, t in decoded.tris do
+	-- lips go on last, and only ever add: under the lip's roll the atlas folds over itself, and skin drawn there later left flecks
+	local lipDrawn, order, nearLip = buffer.create(SIZE * SIZE), {}, {}
+	for i = 1, nv do
+		nearLip[i] = T[i] == "lip" or (T[i] == "face" and Variety.lip(BP[i], 0.01) > 0)
+	end
+	for pass = 1, 2 do
+		for _, t in decoded.tris do
+			if (nearLip[t[1]] or nearLip[t[2]] or nearLip[t[3]]) == (pass == 2) then
+				table.insert(order, t)
+			end
+		end
+	end
+	for ti, t in order do
 		if ti % 128 == 0 then
 			Quality.yieldSlice() -- spread the bake over frames instead of one long hitch when a customer arrives
 		end
@@ -135,6 +149,11 @@ function Skin:_bake(decoded, look, rng)
 			if T[a] == T[b] and T[b] == T[c] then
 				tagArea[T[a]] = (tagArea[T[a]] or 0) + math.abs(area) * 0.5
 			end
+			-- lips are drawn from their shape, pixel by pixel: colours fading over whole triangles put a smeared ring round
+			-- every mouth. (Vertices are skin-coloured; the mouth wall ends in a line too.)
+			local lipTri = nearLip[a] or nearLip[b] or nearLip[c]
+			local wallA, wallB, wallC = T[a] == "mouth", T[b] == "mouth", T[c] == "mouth"
+			local lipCol = COLORS.lip
 			local tooth = if vTooth[a] == vTooth[b] and vTooth[b] == vTooth[c] then vTooth[a] else 0
 			local inv = 1 / area
 			local px0, px1 = max(0, floor(min(ax, bx, cx))), min(SIZE - 1, floor(max(ax, bx, cx)))
@@ -151,6 +170,19 @@ function Skin:_bake(decoded, look, rng)
 						local g = w0 * vg[a] + w1 * vg[b] + w2 * vg[c]
 						local bl = w0 * vb[a] + w1 * vb[b] + w2 * vb[c]
 						local li = (py // 2) * L + px // 2
+						if lipTri then
+							if (if wallA then w0 else 0) + (if wallB then w1 else 0) + (if wallC then w2 else 0) > 0.5 then
+								r, g, bl = COLORS.mouth.R, COLORS.mouth.G, COLORS.mouth.B
+								tri_region = 0
+							else
+								local k = Variety.lip(BP[a] * w0 + BP[b] * w1 + BP[c] * w2)
+								k = max(k, readu8(lipDrawn, py * SIZE + px) / 255)
+								writeu8(lipDrawn, py * SIZE + px, floor(k * 255))
+								local s = look.skin
+								r, g, bl = s.R + (lipCol.R - s.R) * 0.5 * k, s.G + (lipCol.G - s.G) * 0.5 * k, s.B + (lipCol.B - s.B) * 0.5 * k
+								tri_region = if k > 0.5 then 2 else 1
+							end
+						end
 						if tri_region == 3 then
 							lidBox[1], lidBox[2], lidBox[3], lidBox[4] = min(lidBox[1], px), min(lidBox[2], py), max(lidBox[3], px), max(lidBox[4], py)
 						end
@@ -166,8 +198,14 @@ function Skin:_bake(decoded, look, rng)
 								blushBox[3], blushBox[4] = max(blushBox[3], px), max(blushBox[4], py)
 							end
 							local fr = w0 * vFreck[a] + w1 * vFreck[b] + w2 * vFreck[c]
-							if fr > 0.08 and hash(px // 3, py // 3) > 1 - 0.13 * fr then
-								r, g, bl = r * 0.8, g * 0.72, bl * 0.66
+							if fr > 0.08 then -- one round dot in some of the 7 px squares
+								local gx, gy = px // 7, py // 7
+								local roll = hash(gx, gy)
+								if roll > 1 - 0.5 * fr then
+									local dx, dy = px - gx * 7 - 2 - 2 * hash(gx + 31, gy), py - gy * 7 - 2 - 2 * hash(gx, gy + 17)
+									local k = clamp(1.2 + 1.2 * hash(gx + 5, gy + 9) - math.sqrt(dx * dx + dy * dy), 0, 1)
+									r, g, bl = r * (1 - 0.2 * k), g * (1 - 0.28 * k), bl * (1 - 0.34 * k)
+								end
 							end
 							local sc = w0 * vScalp[a] + w1 * vScalp[b] + w2 * vScalp[c]
 							if sc > 0.05 then -- stubble shading under the hair
@@ -239,10 +277,19 @@ function Skin.new(decoded, state, look, rng: Random)
 			self.cellX[cell], self.cellY[cell] = uvToPx(decoded.uvs[v])
 			self.cellPos[cell] = decoded.positions[v]
 		end
-		-- one radius for the whole head painted the nose and lips (3 px per cell) four cells wide (playtest r1)
+		-- Each cell paints out to its own neighbours: one radius per tag left bare scales on the chin and forehead (cells far
+		-- apart in the texture), one for the whole head painted the nose and lips (3 px per cell) four cells wide.
 		self.cellR = {}
+		local reach = {}
+		for _, t in decoded.tris do
+			for k = 1, 3 do
+				local a, b = t[k], t[k % 3 + 1]
+				local e = (decoded.uvs[a] - decoded.uvs[b]).Magnitude * SIZE
+				reach[a], reach[b] = max(reach[a] or 0, e), max(reach[b] or 0, e)
+			end
+		end
 		for cell, v in state.face do
-			self.cellR[cell] = clamp(tagR[decoded.tags[v]] or 6, 3, 28)
+			self.cellR[cell] = clamp((reach[v] or 6) * 0.8, 3, 28)
 		end
 		self.r = clamp(tagR.face or 6, 2, 28) -- 512 px
 		self:sync()
@@ -335,8 +382,10 @@ function Skin:_stamp(name, cell, color: Color3?, alpha: number, only: number?)
 end
 
 local function makeupColor(_kind, value): Color3
-	local entry = MAKEUP[tonumber(value) or 1] or MAKEUP[1]
-	return entry.color
+	local c = (MAKEUP[tonumber(value) or 1] or MAKEUP[1]).color
+	-- the salon's warm light eats blue (Sky turned grey-green on a face): cool colours give up red and green to match their swatch
+	local cool = c.B / math.max(c.R, c.G, c.B)
+	return Color3.new(c.R * (1 - 0.42 * cool), c.G * (1 - 0.26 * cool), c.B)
 end
 
 -- Hatched "colour me in" cells in `color`; nil clears them.
@@ -496,16 +545,36 @@ function Skin:nearestCell(localPos: Vector3): number?
 end
 
 -- Temporary red splat (slaps, pops) that fades out.
-function Skin:mark(cell: number?, radiusScale: number, amount: number)
+function Skin:mark(cell: number?, radiusScale: number, amount: number, seg: { number }?, fade: number?)
 	if not cell or not self.cellX[cell] then
 		return
 	end
-	local m = { x = self.cellX[cell], y = self.cellY[cell], r = self.r * radiusScale, a = amount }
+	local s, r = seg or { 0, 0, 0, 0 }, self.r -- a dot, or a capsule from (1,2) to (3,4) in brush radii off the cell
+	local m = {
+		x = self.cellX[cell] + s[1] * r, y = self.cellY[cell] + s[2] * r, r = r * radiusScale, a = amount, fade = fade or 0.18,
+		ux = (s[3] - s[1]) * r, uy = (s[4] - s[2]) * r,
+	}
 	table.insert(self.marks, m)
-	if #self.marks > 8 then
+	if #self.marks > 12 then
 		table.remove(self.marks, 1)
 	end
-	self:_dirty(m.x - m.r, m.y - m.r, m.x + m.r, m.y + m.r)
+	self:_dirtyMark(m)
+end
+
+function Skin:_dirtyMark(m)
+	self:_dirty(m.x + min(m.ux, 0) - m.r, m.y + min(m.uy, 0) - m.r, m.x + max(m.ux, 0) + m.r, m.y + max(m.uy, 0) + m.r)
+end
+
+-- A slap leaves a whole hand on that cheek: palm by the mouth, fingers to the ear, thumb up. Always the same spot: it is
+-- the one patch of skin big and flat enough in the texture for a hand to read as one. side = -1 / 1 (sign of X).
+function Skin:handprint(side: number)
+	local cell = self:nearestCell(Vector3.new(0.6 * side, 2.55, -0.95))
+	self:mark(cell, 2, 0.75, { 0, -0.9, 0, 0.9 }, 0.09)
+	for i = 1, 4 do
+		local y = i - 2.5
+		self:mark(cell, 0.75, 0.75, { side * 1.5, y * 1.35, side * (6 - 0.7 * math.abs(i - 2.3)), y * 1.9 }, 0.09)
+	end
+	self:mark(cell, 0.8, 0.75, { -side * 0.6, -2, side * 1.6, -4.2 }, 0.09)
 end
 
 function Skin:startPeel()
@@ -640,7 +709,7 @@ function Skin:_composite(x0, y0, x1, y1)
 	local mR, mG, mB = 0.42 + 0.3 * set, 0.78 + 0.08 * set, 0.5 + 0.2 * set
 	local nm = #marks
 	local guide, gc = self.guide, self.guideColor
-	local lidC, lidK = self.lidShade and makeupColor("shadow", self.lidShade), (self.lidStep or 0) * 0.13
+	local lidC, lidK = self.lidShade and makeupColor("shadow", self.lidShade), (self.lidStep or 0) * 0.184
 	local sR, sG, sB = COLORS.stain.R, COLORS.stain.G, COLORS.stain.B
 	-- coverage layers are half size: blend with the nearest neighbours (9:3:3:1) so brush edges are smooth, not stepped
 	local box, sx, sy = self.box, 0, 0
@@ -664,9 +733,14 @@ function Skin:_composite(x0, y0, x1, y1)
 				for k = 1, nm do
 					local m = marks[k]
 					local dx, dy = x - m.x, y - m.y
+					local ux, uy = m.ux, m.uy
+					if ux ~= 0 or uy ~= 0 then
+						local t = clamp((dx * ux + dy * uy) / (ux * ux + uy * uy), 0, 1)
+						dx, dy = dx - ux * t, dy - uy * t
+					end
 					local d2 = (dx * dx + dy * dy) / (m.r * m.r)
 					if d2 < 1 then
-						rd += m.a * (1 - d2)
+						rd = max(rd, m.a * min(1, 2.5 * (1 - d2)))
 					end
 				end
 				if rd > 0 then
@@ -713,7 +787,7 @@ function Skin:_composite(x0, y0, x1, y1)
 				if m > 0 then
 					local k = m / 255 * 0.95
 					local mr, mg, mb = mR, mG, mB
-					if set >= 1 and hash(x // 3, y // 3) > 0.97 then -- dried cracks
+					if set >= 1 and math.abs(sin(x * 0.11 + sin(y * 0.07) * 2.2) * sin(y * 0.1 + sin(x * 0.06) * 2.5)) < 0.03 then -- dried hairline cracks
 						mr, mg, mb = mr * 0.8, mg * 0.85, mb * 0.8
 					end
 					if peelY then
@@ -789,8 +863,8 @@ function Skin:update(dt: number)
 		if self.markClock > 0.1 then
 			for i = #self.marks, 1, -1 do
 				local m = self.marks[i]
-				m.a -= self.markClock * 0.18
-				self:_dirty(m.x - m.r, m.y - m.r, m.x + m.r, m.y + m.r)
+				m.a -= self.markClock * m.fade
+				self:_dirtyMark(m)
 				if m.a <= 0.01 then
 					table.remove(self.marks, i)
 				end

@@ -106,7 +106,7 @@ function Title.new(H)
 		end
 	end
 	appointments()
-	local firstNote = Ui.text({ Parent = canvas, Position = px(1250, 690), Size = px(400, 70), Text = "first shift? Tilly's cut\nis on the house", TextSize = sz(26, 14), TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, Visible = firstShift, ZIndex = 85 }, { Ui.outline(2) })
+	local firstNote = Ui.text({ Parent = canvas, Position = px(1250, 690), Size = px(400, 70), Text = "first shift? Tilly is\nin no hurry", TextSize = sz(26, 14), TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, Visible = firstShift, ZIndex = 85 }, { Ui.outline(2) })
 	firstNote.Name = "FirstShift"
 
 	-- today's staff rack (co-op players) with an INVITE card

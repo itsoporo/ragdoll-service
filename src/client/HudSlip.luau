@@ -84,7 +84,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 	local onHouse = Ui.frame({ Parent = grid, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.42, 0.62), Size = UDim2.fromOffset(0, if pocket then 26 else 44), AutomaticSize = Enum.AutomaticSize.X, Rotation = -18, ZIndex = 9, Visible = false }, {
 		Ui.corner(4), Ui.stroke(3, C.teal), Ui.pad(10, 0),
 	})
-	Ui.text({ Parent = onHouse, Size = UDim2.fromOffset(0, if pocket then 26 else 44), AutomaticSize = Enum.AutomaticSize.X, Text = "ON THE HOUSE", FontFace = F.print, TextSize = if pocket then 16 else 30, TextColor3 = C.teal, ZIndex = 9 })
+	Ui.text({ Parent = onHouse, Size = UDim2.fromOffset(0, if pocket then 26 else 44), AutomaticSize = Enum.AutomaticSize.X, Text = "TAKE YOUR TIME", FontFace = F.print, TextSize = if pocket then 16 else 30, TextColor3 = C.teal, ZIndex = 9 })
 
 	Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.6, ZIndex = 3 })
 	local checklist = Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, { Ui.list(2) })

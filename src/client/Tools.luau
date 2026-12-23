@@ -2,6 +2,8 @@
 -- hand contact into CustomerState ops (applied locally at once, sent to the server in batches).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -902,6 +904,50 @@ end
 
 -- A stroke may cross an eye; resting on it is the mistake (every crossing cost 10 points in round 1).
 local eyeAt, eyeT = 0, 0
+-- Massage at 100%: the customer turns to jelly.
+local function meltdown(view)
+	local pos = view:headPosition()
+	view.melt = 1
+	view:express("melt", 4)
+	view:vocal("ooh", 1)
+	view:push(pos + Vector3.new(0.3, 0.5, 0), Vector3.new(4, -5, 0))
+	emit("stars", pos + Vector3.new(0, 0.8, 0), 30)
+	emit("sparkle", pos, 24)
+	Tools.popText(pos + Vector3.new(0, 1.1, 0), "JELLY MODE!", C(255, 170, 220))
+	play("ding", pos, 0.8, 1)
+	task.delay(0.12, Sfx.play, "boing", pos, 0.9, 0.6)
+	CameraRig.punch(8)
+	haptic("pop")
+end
+
+-- A perfect pop hits the "camera": a few creamy blobs that slide down the screen.
+local function lensSplat()
+	local gui = Instance.new("ScreenGui")
+	gui.Name, gui.IgnoreGuiInset, gui.DisplayOrder = "LensSplat", true, 5
+	local r = Random.new()
+	local cx, cy = r:NextNumber(0.3, 0.7), r:NextNumber(0.25, 0.45)
+	for i = 1, 7 do
+		local size = if i == 1 then 0.13 else r:NextNumber(0.02, 0.06)
+		local a, d = r:NextNumber(0, 2 * math.pi), if i == 1 then 0 else r:NextNumber(0.08, 0.16)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromScale(cx + math.cos(a) * d * 0.7, cy + math.sin(a) * d)
+		f.Size = UDim2.fromScale(size, size * r:NextNumber(0.8, 1.2))
+		f.SizeConstraint = Enum.SizeConstraint.RelativeYY
+		f.BackgroundColor3 = C(255, 246, 190)
+		f.BackgroundTransparency = 0.12
+		Instance.new("UICorner", f).CornerRadius = UDim.new(0.5, 0)
+		local s = Instance.new("UIStroke", f)
+		s.Color, s.Thickness, s.Transparency = C(255, 214, 130), 3, 0.3
+		f.Parent = gui
+		local info = TweenInfo.new(r:NextNumber(0.9, 1.4), Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.25)
+		TweenService:Create(f, info, { Position = f.Position + UDim2.fromScale(0, 0.25 + size), Size = f.Size + UDim2.fromScale(-size * 0.4, size * 0.9), BackgroundTransparency = 1 }):Play()
+		TweenService:Create(s, info, { Transparency = 1 }):Play()
+	end
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	task.delay(1.8, gui.Destroy, gui)
+end
+
 local function eyePoke(view, chair, dt, text, kind)
 	local now = os.clock()
 	eyeT = if now - eyeAt < 0.15 then eyeT + dt else 0
@@ -1158,6 +1204,10 @@ function Tools.use(ctx)
 		local part = if id == "lipstick" then "lips" elseif id == "blush" or id == "shadow" then id else nil
 		local want = part and not mk.done[part] and orderedColor(ctx.order, part) or nil
 		view:setMakeupGuide(if want then part else nil, want)
+		if want and part == "shadow" and view:takeOffGlasses() then
+			Tools.popText(view:headPosition() + Vector3.new(0, 0.9, 0), "GLASSES OFF!", C(255, 230, 90))
+			hooks.toast("Glasses off! Now paint the striped lids.")
+		end
 	end
 	Tools.guardHint = nil
 	if view and hit and hit.tag == "scalp" and (id == "clippers" or id == "scissors") then
@@ -1947,7 +1997,7 @@ function Tools.use(ctx)
 			if squeeze.i ~= i then
 				squeeze.i, squeeze.p, squeeze.core, squeeze.strain = i, 0, 0, 0
 				squeeze.center = 0.5 + ((i * 37) % 10) / 40 -- each pimple wants its own pressure
-				squeeze.width = if state.steamed then 0.16 else 0.11
+				squeeze.width = if state.steamed then 0.19 else 0.14
 			end
 			if hit then
 				squeeze.pos, squeeze.n = hit.pos, hit.normal
@@ -1962,12 +2012,12 @@ function Tools.use(ctx)
 				squeeze.p = math.max(0, squeeze.p - dt * (if ripe then 0.45 else 1.5))
 			end
 			if squeeze.p >= lo and squeeze.p <= hi then
-				squeeze.core += dt * 0.85
+				squeeze.core += dt
 				if every("ripen", 0.3) then
 					play("squeeze", squeeze.pos, 0.35, 0.6 + squeeze.core * 0.5)
 				end
 			elseif squeeze.p > hi then
-				squeeze.strain += dt * (squeeze.p - hi) * 6
+				squeeze.strain += dt * (squeeze.p - hi) * 4
 				if every("strain", 0.6) then
 					view:express("wince", 0.4)
 				end
@@ -1982,11 +2032,11 @@ function Tools.use(ctx)
 			end
 			local pos, n = squeeze.pos or ctx.tip, squeeze.n or Vector3.yAxis
 			if squeeze.core >= 1 then
-				local q = math.clamp(1 - squeeze.strain, 0.15, 1)
+				local perfect = squeeze.strain < 0.2
+				local q = if perfect then 1 else math.clamp(1.1 - squeeze.strain, 0.15, 1) -- a clean squeeze is full marks
 				squeeze.i = nil
 				view:setSqueeze(i, 0)
 				hooks.send(chair, { t = "pop", i = i, q = q })
-				local perfect = q > 0.8
 				play("pop", pos, 1, (0.8 + q * 0.4) * combo("pop"))
 				play("squeeze", pos, 0.35, 0.6)
 				emit("sparkle", pos, if perfect then 18 else 6)
@@ -1994,6 +2044,9 @@ function Tools.use(ctx)
 				Tools.popText(pos + n * 0.4, if perfect then "PERFECT POP!" else "pop.", C(255, 250, 180))
 				CameraRig.shake(if perfect then 0.45 else 0.2)
 				if perfect then
+					CameraRig.punch(9)
+					lensSplat()
+					emit("stars", pos, 14)
 					task.delay(0.18, Sfx.play, "ding", pos, 0.5, combo("zone"))
 				end
 				hooks.event("pop")
@@ -2092,19 +2145,30 @@ function Tools.use(ctx)
 				if massage.acc == 0 then
 					massage.t0 = os.clock()
 				end
-				massage.acc += math.abs(da)
+				-- any slow rub counts, circles just count best: a floppy hand rarely draws a clean one
+				massage.acc += math.max(math.abs(da), (ctx.tip - (massage.tip or ctx.tip)).Magnitude * 2.5)
 			end
+			massage.tip = ctx.tip
 			massage.last = ang
 			hand.squeeze = 0.25 + 0.25 * math.sin(ang * 2) -- kneading fingers
 			loop("cream_rub", ctx.tip, math.clamp(speed / 8, 0, 0.35), 0.8)
 			if massage.acc > 1.5 and every("massage", 0.3) then
 				local tempo = massage.acc / math.max(0.1, os.clock() - massage.t0)
-				if tempo > 14 then
+				if tempo > 24 then
 					if every("tooFast", 4) then
 						hooks.toast("Slower... big, gentle circles.")
 					end
 				else
-					hooks.send(chair, { t = "massage", amt = math.min(massage.acc / (2 * math.pi) * 0.2, 0.05) }) -- server caps at 0.05
+					local before = state.massage
+					if before < 1 then
+						hooks.send(chair, { t = "massage", amt = math.min(massage.acc / (2 * math.pi) * 0.2, 0.05) }) -- server caps at 0.05
+					end
+					if before < 1 and state.massage >= 1 then
+						meltdown(view)
+					elseif before < 0.5 and state.massage >= 0.5 then
+						Tools.popText(view:headPosition() + Vector3.new(0, 1, 0), "mmmmh...", C(255, 200, 230))
+						view:vocal("ooh", 0.8)
+					end
 					haptic("soft")
 					if every("hum", 2.5) then
 						Sfx.play("hum", view:headPosition(), 0.6, 1.1 - (view.melt or 0) * 0.3) -- the hum sinks as they melt
@@ -2118,7 +2182,7 @@ function Tools.use(ctx)
 			end
 		else
 			pick.active = false
-			massage.last, massage.center, massage.acc = nil, nil, 0
+			massage.last, massage.center, massage.tip, massage.acc = nil, nil, nil, 0
 			if peel.active then
 				peel.active = false -- let go mid-peel: the flap stays lifted, pinch again to carry on
 			end
@@ -2226,6 +2290,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 				task.delay(0.08, Sfx.play, "boing", p, 0.9, 0.9 + math.random() * 0.3)
 				Tools.popText(p + n * 0.5, "SLAP!", C(255, 90, 90))
 				CameraRig.shake(0.6)
+				CameraRig.punch(10)
 				Hands.impulse(hand, n * vIn * 0.6) -- recoil
 				hooks.toast("SLAP! The customer will remember that... (-10)")
 				hooks.event("slap")

@@ -303,9 +303,20 @@ function HUD.event(name: string)
 	if not tutorial.active then
 		return
 	end
-	local step = TUTORIAL[tutorial.step]
+	-- Doing a later step's work skips the notes before it ("Look around!" used to stay up through a whole visit).
+	-- Turning and spinning prove nothing about the steps they jump over.
+	local at = tutorial.step
+	if name ~= "turn" and name ~= "turnback" and name ~= "spin" then
+		for i = tutorial.step, #TUTORIAL do
+			if TUTORIAL[i].key == name then
+				at = i
+				break
+			end
+		end
+	end
+	local step = TUTORIAL[at]
 	if step and step.key == name then
-		tutorial.step += 1
+		tutorial.step = at + 1
 		tutorial.shownAt = os.clock()
 		if not TUTORIAL[tutorial.step] then
 			tutorial.active = false
@@ -1143,6 +1154,10 @@ function HUD.setCustomer(info, view, chair: number?)
 	local newVisit = info ~= nil and (cur.info == nil or cur.info.seed ~= info.seed)
 	if newVisit and info.order.guide and GUIDES[info.order.guide] then
 		startTutorial(GUIDES[info.order.guide])
+	elseif newVisit and tutorial.active and not info.order.tutorial then
+		tutorial.active = false -- whoever the lesson was about has left
+		noteFor(0)
+		applyDim()
 	end
 	HUD.order = info and info.order
 	cur.info, cur.view, cur.chair = info, view, chair

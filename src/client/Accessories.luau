@@ -34,8 +34,8 @@ local function quad(m, a, b, c, d)
 	table.insert(m.tris, { a, c, d })
 end
 
--- Tube along a polyline (closed = loop). `ref` should be off the path's tangents (plane normal for loops).
-local function tube(m, pts, closed: boolean, r: number, color: Color3, ref: Vector3, sides: number?)
+-- Tube along a polyline (closed = loop; r = one radius or one per point). `ref` should be off the path's tangents (plane normal for loops).
+local function tube(m, pts, closed: boolean, r: number | { number }, color: Color3, ref: Vector3, sides: number?)
 	sides = sides or 6
 	local n, first = #pts, {}
 	for i = 1, n do
@@ -49,7 +49,7 @@ local function tube(m, pts, closed: boolean, r: number, color: Color3, ref: Vect
 		for s = 0, sides - 1 do
 			local a = s / sides * 2 * pi
 			local d = u * cos(a) + w * sin(a)
-			vert(m, pts[i] + d * r, d, color)
+			vert(m, pts[i] + d * (if typeof(r) == "table" then r[i] else r), d, color)
 		end
 	end
 	for i = 1, if closed then n else n - 1 do
@@ -314,6 +314,41 @@ local function glassesMesh(d, L, g)
 	return build(m, "Glasses")
 end
 
+-- One fat clay roll under the nose, following the (stretched) face from the philtrum to past the mouth corners.
+-- The face mesh has only a row or two of cells there: raising those left two black shards on the cheeks.
+local STACHE = { moustache = true, handlebar = true, goatee = true, full = true }
+local function moustacheMesh(d, kind: string, hair: Color3)
+	local B, near = d.base or d, {}
+	for v, tag in d.tags do
+		local b = B.positions[v]
+		if (tag == "face" or tag == "lip") and b.Z < -0.6 and abs(b.X) < 0.75 and b.Y > 2.3 and b.Y < 2.95 then
+			table.insert(near, v)
+		end
+	end
+	local pts, radii = {}, {}
+	local N = 8 -- rings each side
+	for i = -N, N do
+		local u = abs(i) / N
+		local curl = if kind == "handlebar" then max(0, u / 0.3 - 7 / 3) ^ 2 else 0 -- the last 30% turns up
+		local x = (if kind == "handlebar" then 0.5 else 0.43) * u * (if i < 0 then -1 else 1)
+		local y = 2.6 - 0.09 * u * u + 0.2 * curl
+		local at, n, w = Vector3.zero, Vector3.zero, 0
+		for _, v in near do
+			local b = B.positions[v]
+			local k = 1 / ((b.X - x) ^ 2 + (b.Y - y) ^ 2 + 4e-4) ^ 2
+			at += (d.positions[v] + V(x - b.X, y - b.Y, 0)) * k
+			n += d.normals[v] * k
+			w += k
+		end
+		local r = 0.075 * (1 - u ^ 3) * (0.8 + min(0.2, u)) + 0.008
+		table.insert(pts, at / w + n.Unit * (r * 0.45 + 0.06 * curl))
+		table.insert(radii, r)
+	end
+	local m = newMesh()
+	tube(m, pts, false, radii, darker(hair, 0.96), V(0, 0, -1), 10)
+	return build(m, "FacialHair")
+end
+
 -- Beards are raised clay patches of the face (thin cards stabbed through the lips): the beard zone's own triangles,
 -- pushed out, with the outline tucked under the skin. An ordered lipstick job never comes with a moustache.
 local function beardMeshes(view, d, kind: string, look)
@@ -323,11 +358,22 @@ local function beardMeshes(view, d, kind: string, look)
 	for _, s in view.order.services or {} do
 		lips = lips or s.style == "lips"
 	end
-	local zone, key = {}, {}
+	local out, zone, key = {}, {}, {}
+	if STACHE[kind] and not lips then
+		local roll = moustacheMesh(d, kind, look.hair)
+		if roll then
+			roll.bone = view.iHead
+			table.insert(out, roll)
+		end
+	end
+	if kind == "moustache" or kind == "handlebar" then
+		return out
+	end
 	for v, tag in T do
 		if (tag == "face" or tag == "neck") and Variety.beardZone(kind, B.positions[v], B.normals[v], tag) > 0 then
 			local b = B.positions[v]
-			if not (lips and abs(b.X) < 0.6 and b.Y > 2.32 and b.Z < -0.55) then
+			local mouth = abs(b.X) < 0.5 and b.Y > 2.45 and b.Z < -0.7 -- the moustache's own ground
+			if not mouth and not (lips and abs(b.X) < 0.6 and b.Y > 2.32 and b.Z < -0.55) then
 				zone[v] = true
 				key[v] = string.format("%.3f,%.3f,%.3f", b.X, b.Y, b.Z)
 			end
@@ -361,7 +407,7 @@ local function beardMeshes(view, d, kind: string, look)
 			local th = 0.12
 			if kind == "chinstrap" then
 				th = 0.07
-			elseif b.Y < 2.35 and kind ~= "moustache" and kind ~= "handlebar" then
+			elseif b.Y < 2.35 then
 				th = 0.17
 			end
 			local lump = 1 + 0.4 * math.noise(b.X * 5, b.Y * 5, b.Z * 5)
@@ -376,7 +422,6 @@ local function beardMeshes(view, d, kind: string, look)
 		local which = if onJaw then "jaw" else "head"
 		table.insert(meshes[which].tris, { corner(which, t[1]), corner(which, t[2]), corner(which, t[3]) })
 	end
-	local out = {}
 	for _, pair in { { meshes.head, view.iHead }, { meshes.jaw, view.iJaw } } do
 		local piece = if #pair[1].tris > 0 then build(pair[1], "FacialHair") else nil
 		if piece then
@@ -422,7 +467,7 @@ function Accessories.new(view)
 	if Accessories.wearsHat(t, view.order, view.state) then
 		add(hatMesh(d, L, t.hat, rad(6) * t.brows.tilt / 18), view.iHead, "hat")
 	end
-	if t.glasses and not knocked then
+	if t.glasses and not knocked and next(view.state.makeup.shadow) == nil then
 		add(glassesMesh(d, L, t.glasses), view.iHead, "glasses")
 	end
 	if t.beard and t.beard ~= "stubble" then -- stubble is painted (Variety.paint)
@@ -476,23 +521,39 @@ function Accessories:update(_dt: number)
 	end
 end
 
+local function fling(pc, vel: Vector3, spin: number)
+	pc.off = true
+	local part, r = pc.part, Random.new()
+	part.Anchored = false
+	part.CanCollide = true -- lands and tumbles on the floor (client-side physics, local part)
+	part.AssemblyLinearVelocity = vel
+	part.AssemblyAngularVelocity = V(r:NextNumber(-1, 1), r:NextNumber(-1, 1), r:NextNumber(-1, 1)) * spin
+	Sfx.play("whoosh", part.Position, 0.5, 1.1 + r:NextNumber() * 0.3)
+end
+
+-- The customer whips them off themselves (eye work is impossible under dark lenses). True if there was one to take off.
+function Accessories:takeOff(kind: string): boolean
+	for _, pc in self.pieces do
+		if pc.kind == kind and not pc.off then
+			local cf = self.view.cf
+			fling(pc, cf.LookVector * 1.5 + cf.RightVector * 5 + V(0, 11, 0), 6)
+			return true
+		end
+	end
+	return false
+end
+
 -- kind "slap" | "bump"; at/vel in the customer's seat frame (view.cf), like CustomerView:apply.
 function Accessories:hit(kind: string, at: Vector3, vel: Vector3)
 	local view, speed = self.view, vel.Magnitude
 	for _, pc in self.pieces do
 		local need = KNOCK[pc.kind]
 		if need and not pc.off and (kind == "slap" or speed >= need) then
-			pc.off = true
 			local part = pc.part
 			local hitWorld = view.cf * at
 			local away = part.Position - hitWorld
 			away = if away.Magnitude > 1e-3 then away.Unit else -view.cf.LookVector
-			part.Anchored = false
-			part.CanCollide = true -- lands and tumbles on the floor (client-side physics, local part)
-			part.AssemblyLinearVelocity = view.cf:VectorToWorldSpace(vel) * 0.3 + away * 7 + V(0, 10, 0)
-			local r = Random.new()
-			part.AssemblyAngularVelocity = V(r:NextNumber(-1, 1), r:NextNumber(-1, 1), r:NextNumber(-1, 1)) * 9
-			Sfx.play("whoosh", part.Position, 0.5, 1.1 + r:NextNumber() * 0.3)
+			fling(pc, view.cf:VectorToWorldSpace(vel) * 0.3 + away * 7 + V(0, 10, 0), 9)
 		end
 	end
 end

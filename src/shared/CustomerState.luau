@@ -77,8 +77,8 @@ local function derive(state, head)
 			local spread = (eR - eL).Magnitude
 			local eye = if p.X < 0 then eL else eR
 			local d2 = Vector2.new(p.X - eye.X, p.Y - eye.Y).Magnitude
-			-- the arch above the eyelid (cells inside 0.3 sit behind the lid shell: no brush could reach them)
-			if p.Y > eye.Y + spread * 0.08 and d2 > spread * 0.3 and d2 < spread * 0.62 then
+			-- the arch above the eyelid, short of the brow (cells inside 0.3 sit behind the lid shell: no brush could reach them)
+			if p.Y > eye.Y + spread * 0.08 and d2 > spread * 0.3 and d2 < spread * 0.53 then
 				table.insert(zones.shadow, c)
 			elseif noseC then
 				local cheek = Vector2.new(eye.X * 1.15, noseC.Y - (eye.Y - noseC.Y) * 0.1)
@@ -112,6 +112,15 @@ local function pickCells(rng: Random, head, pool: { number }, count: number, min
 	return out
 end
 
+-- A pimple sits where the stylist can see and pinch it: not edge-on, behind the nose, in an eye socket or under a moustache.
+local function pimpleSpot(p: Vector3, n: Vector3): boolean
+	local x, y = math.abs(p.X), p.Y
+	return n.Z < -0.6
+		and not (x < 0.38 and y > 2.55 and y < 3.05)
+		and not (x < 0.66 and y > 2.78 and y < 3.36)
+		and not (x < 0.46 and y > 2.36 and y < 2.62)
+end
+
 function State.new(head, order, seed: number)
 	local rng = Random.new(seed)
 	local state = {}
@@ -129,7 +138,7 @@ function State.new(head, order, seed: number)
 	local plain, nosey = {}, {}
 	for _, v in state.face do
 		local tag = head.tags[v]
-		if tag == "face" and head.normals[v].Z < -0.45 then -- facing the stylist: on a temple you only ever saw them edge-on
+		if tag == "face" and pimpleSpot(head.positions[v], head.normals[v]) then
 			table.insert(plain, v)
 		end
 		if tag == "nose" and head.normals[v].Y > -0.2 then -- not the underside: the stylist looks down and a moustache hides it

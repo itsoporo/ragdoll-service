@@ -56,6 +56,9 @@ local function send(chair: number, op)
 			-- the first slap of a session is a warning, not a -10 (sent as a bump: same wobble, no penalty)
 			freeSlap, freeSlapAt = false, os.clock()
 			op = { t = "bump", at = op.at, v = op.v }
+			if views[chair] then
+				views[chair]:handprint(op.at) -- the mark is still funny when the slap is free
+			end
 			HUD.toast("That was a SLAP! Customers hate it. Free this time, -10 next time.")
 		end
 	elseif op.t == "pop" then

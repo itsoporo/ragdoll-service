@@ -12,6 +12,7 @@ local viewIndex = 1 -- index into Config.VIEWS
 local yaw, yawVel, yawTarget = 0, 0, 0
 local t = 0
 local shake = 0
+local punch = 0 -- degrees of FOV snapped in by a hit, easing back out
 local bobKick = Vector3.zero
 local zoomPoint: Vector3? = nil -- latched focus: re-latching only on big moves avoids chasing the cursor
 local zoom, zoomTarget = 0, 0
@@ -86,6 +87,11 @@ end
 
 function CameraRig.shake(amount: number)
 	shake = math.min(shake + amount, 1)
+end
+
+-- The view snaps in on a big moment and eases back.
+function CameraRig.punch(degrees: number)
+	punch = math.max(punch, degrees)
 end
 
 -- Haptic-like bob: a soft downward nudge
@@ -167,7 +173,8 @@ function CameraRig.update(dt: number)
 		local look = CFrame.lookAt(cf.Position, zoomPoint)
 		cf = cf:Lerp(look, zoom * 0.6) + lean
 	end
-	camera.FieldOfView = BASE_FOV - zoom * 25
+	punch *= math.exp(-dt * 6)
+	camera.FieldOfView = BASE_FOV - zoom * 25 - punch
 
 	if reveal then
 		local a = (os.clock() - reveal.start) / reveal.duration

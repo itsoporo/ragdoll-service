@@ -425,6 +425,9 @@ if MeshData and State and Orders and SOURCES["shared/meshes/HeadData"] then
 		for seed = 1, 25 do
 			local order = Orders.generate(rng, if seed % 5 == 0 then {} else all)
 			local state = State.new(head, order, seed)
+			for _, s in order.services do
+				assert(s.kind ~= "pimples" or #state.pimples >= 3, "too few reachable pimples for seed " .. seed)
+			end
 			local a = Orders.score(state, order, 10)
 			local b = Orders.score(State.restore(head, State.snapshot(state)), order, 10)
 			assert(a.total == a.total and a.stars >= 1 and a.stars <= 5, "bad score for seed " .. seed)
