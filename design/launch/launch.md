@@ -6,18 +6,19 @@ Nothing here has been uploaded or published. Every step below is for the owner o
 
 | File | Size | Shows |
 |---|---|---|
-| `icon_512.png` | 512x512 | Screaming customer, clippers in a floppy glove. Checked at 150 and 64 px. |
-| `thumb1_foam.png` | 1920x1080 | Pink curls, face half covered in foam |
-| `thumb2_haircut.png` | 1920x1080 | Haircut panic, half the hair gone |
-| `thumb3_mask.png` | 1920x1080 | Blue hair and moustache, green face mask half painted |
-| `spare_slap.png` | 1920x1080 | Slap with a red handprint. **Do not lead with this one:** Roblox does not allow "violent contact" in icons or thumbnails, so moderation may reject it. |
+| `icon_512.png` | 512x512 | Screaming face held by two floppy gloves on a plain teal background. Shot on its own, checked at 150 and 64 px. |
+| `thumb1_fumble.png` | 1920x1080 | The Dump: one glove flopped on the head, the other flailing, clippers in the air. Seen from the side. |
+| `thumb2_glowup.png` | 1920x1080 | The same customer before in the Dump and after in the Grand Spa |
+| `thumb3_closeup.png` | 1920x1080 | Extreme close-up: white foam beard, unimpressed look |
 
-All four thumbnails are real frames of the running game in the top salon, HUD and aiming ring hidden, customers dressed for the shot
-(skin, hair and cape colours picked by hand). No paint-over, no text.
+No picture shows a slap: Roblox does not allow violent contact in icons or thumbnails.
 
-**True resolution:** the Studio capture tool gives 1893x1064 at most, as JPG. The thumbnails are that picture enlarged by 1.4 % to
-1920x1080; the icon is a 910 px square of one, scaled down. For a pixel-exact set: publish, play on a 1920x1080 or larger screen at graphics quality 10 (free
-camera: Shift + P in a Studio solo test), take a full-screen screenshot, crop to 16:9.
+These are posed renders of the running game, not plain screenshots. HUD and aiming ring are hidden, customer colours were picked by hand,
+the gloves were placed by hand (the arm is the full one other players see), and an extra lamp or a plain backdrop was added. `thumb2` is two
+renders side by side with a white line. No text, no paint-over.
+
+**True resolution:** Studio's capture gave about 1408 px wide. `thumb1` is enlarged 1.35x, `thumb3` 1.67x, `thumb2` and the icon not at all.
+All look clean at the size Roblox shows them; full screen, 1 and 3 are a little soft.
 
 ## Title options
 
@@ -42,15 +43,24 @@ Promotional text, if the form has the field: "Floppy hands. Real customers. Good
 
 ## Publish, step by step
 
+Nobody but you, editors and testers you invite can play a new game until step 10.
+
 1. **Build the file.** In the project folder run `rojo build -o ragdoll-service.rbxlx`, open it in Studio, press Play once.
-2. **File > Publish.** Fill in name, description, genre (Simulation), icon and thumbnails. It stays private to you and editors.
+2. **First time: File > Publish.** Fill in name, description, genre (Simulation), icon and thumbnails. This creates the game.
+   **Every later build: File > Publish As**, click the tile of the same game, choose its start place, **Overwrite**. A freshly built file does not
+   know which game it belongs to: publishing it as a new game starts with empty saves, and "Add as a new place" leaves players on the old version.
+   If the game is live, restart its servers afterwards (Creator Dashboard).
 3. **Turn on the mesh and image APIs. Without this no customer, hand or haircut can be built outside Studio.** Studio: Experience Settings >
    Security > **Allow Mesh / Image APIs**. Or Creator Dashboard > the game > Configure > Settings > **Enable Mesh / Image APIs**.
    Roblox may ask for age or ID verification.
 4. **Players per server:** set it to 3. There are three chairs, and three is the most that was ever tested together.
 5. **Upload the sounds** (the game is silent until then): Asset Manager > **Import**, pick the mp3 files in `audio/`. Unverified accounts get
-   100 audio imports per 30 days, enough for all of them once. Upload with the account or group that owns the game, or the game has no
-   permission to play them.
+   100 audio imports per 30 days, enough for all of them once. Then:
+   - **Wait for moderation.** Each file goes through a review queue; until it passes, only you can see it and it does not play in the game.
+     Check Creator Dashboard > Development Items > Audio before going on. A rejected file needs a new upload and a new id.
+   - **Let the game use them.** Uploaded audio is restricted. If the account or group that owns the game uploaded it, it should just work. If
+     another account did, or a sound stays silent: Creator Dashboard > the game > Configurations > **Permissions**, paste all the audio ids
+     separated by commas, Add, Save Changes. A grant to a game cannot be taken back.
 6. **Enter the ids** in `src/shared/Config.luau`, right after the two `Config.SFX` loops. The name is the file name without `.mp3`; a plain
    number works, and a name left out stays silent (`cash` has no file and is not used):
    ```lua
@@ -58,34 +68,69 @@ Promotional text, if the form has the field: "Floppy hands. Real customers. Good
        Config.SFX[name] = tostring(id)
    end
    ```
-   Build and publish again, then listen for one sound per tool and the music in each shop.
-7. **Test on a real phone** while the game is still private. Only the Studio phone emulator has been used so far.
-8. **Test the saves** (next section).
-9. **Content questionnaire:** answer for cartoon goo (pimples, spinach in teeth) and slapstick slaps; no blood, no needles. The one-question
-   short form reaches 16+ only. Everyone else needs the full form, 2FA, ID or age verification, and either 2 months of Roblox Plus/Premium
-   or a refundable 1,000 Robux fee, plus Roblox's Kids and Select review.
-10. **Go public:** Publish settings > Manage Audience > Manage access. Then Places > the place > Thumbnails > **Home Page** tab: activate all
-    three thumbnails and start personalization. Leave it alone for a week.
+   Build and overwrite again (step 2).
+7. **Listen as somebody else.** Your own account may hear a sound the game has no permission for. Invite a second account that is not an editor
+   (File > **Invite early testers**, up to 10 friends) and have it join the game from the Roblox app: one sound per tool, the voices, and the music in
+   each shop. F9 shows an error for a sound that failed to load.
+8. **Test on a real phone** while the game is still private, the oldest one you can find. Only the Studio phone emulator has been used so far. A
+   phone short of memory draws one customer at a time and, below that, simpler ones made of balls and discs; that is meant to happen. "This
+   device is out of memory for customers" means even that did not fit.
+9. **Test the saves** (next section), before anybody else can play.
+10. **Choose who can play:** Creator Dashboard > the game > Publish settings > **Manage Audience** > **Manage access**.
+    - *Playtest* tab: early testers, and **Playtesters** (accounts with Playtest access).
+    - *Public* tab: with **Friends** on, only your friends and testers; with it off, everybody the next section allows.
+11. **After it is public:** Places > the place > Thumbnails > **Home Page** tab: activate all three thumbnails and start personalization. Leave it
+    alone for a week. Private servers can only be switched on now (Audience > Advanced Settings > Allow private servers).
 
-## Save lock test in a private server
+## Who will be able to play
 
-One profile may be open on one server at a time. A server renews its claim every 60 s; a claim nobody renews for 180 s can be taken over.
-This has only been tested as plain code, never against live data stores. Use the published game, not Studio.
+From Roblox's docs as they stand on 2026-12-23. The rules changed this year, so read the two pages again on the day.
 
-Setup: turn on private servers (free) for the game, make one, and have a phone and a PC with the **same account**.
+| Audience | What Roblox asks for |
+|---|---|
+| Age-checked players 16 and over, plus your Trusted Friends | Account in good standing and at least 2 days old, your own age check, and the first question of the content questionnaire. Free. Rating: "Content May Vary". |
+| Everyone under 16 (**Roblox Kids** 5 to 8, **Roblox Select** 9 to 15) | All of the above, plus: ID (18 and over) or facial age check, 2-step verification, the **whole** questionnaire, and either 2 months of Roblox Plus/Premium in a row or a refundable 1,000 Robux fee. Then the game must pass an evaluation. |
+
+- **The evaluation needs players first.** The game starts with 16+ only. It becomes eligible after 100 unique plays by "highly engaged" age-checked players
+  within 60 days, plus a safety review. Progress is shown under Manage Audience. Paying 50,000 Robux (refundable) speeds up the review.
+- **So plan for a 16+ launch.** This game is likely to appeal most to younger players, and they cannot see it on day one.
+- **Rating:** Kids needs Minimal or Mild; Select also takes Moderate. Answer the questionnaire for cartoon goo (pimples, dirty teeth) and
+  slapstick slaps; no blood, no needles. The rating is Roblox's decision, not checked here.
+
+## Save test, before the game is public
+
+One profile may be open on one server at a time. A server saves and renews its claim every 60 s; a claim nobody renews for 180 s can be taken
+over. All of this has only run as plain code against a fake data store, never against Roblox's. Private servers cannot be used for the test:
+Roblox only allows them once a game is public.
+
+**Setup**
+1. Publish a second, separate game, "Salon staging" (File > Publish with the same file; its saves are its own). Turn on the mesh and image APIs
+   there too, and set **players per server to 1**, so every further join opens another server.
+2. Have a PC and a phone on **your** account, and a second account (an early tester) to fill a server.
+3. To see which server you are on: F9 > Log > **Server**, and in the command bar at the bottom type `print(game.JobId)`. You need edit access.
+4. To see the save: Creator Dashboard > the staging game > Configurations > **Data stores manager** > `FloppySalon_v1` > key `u_<your user id>`. It shows
+   the value and its version history.
 
 | # | Do | Expect |
 |---|---|---|
-| 1 | Private server: finish a customer, buy something, note the cash. Leave, and join a public server at once. | Same cash and unlocks. At most a short "Your last visit is still being saved. One moment..." |
-| 2 | Play in the private server on PC. Join a public server on the phone with the same account. | Roblox disconnects the PC. The phone gets the PC's latest cash, not an older amount. |
-| 3 | Earn money, then shut the servers down from the Creator Dashboard while playing. Rejoin. | Nothing lost. |
-| 4 | Earn money, then pull the PC's network cable. Wait for the disconnect and rejoin. | Nothing lost. Joining may take up to about 3 minutes, never a fresh $0 salon. |
+| 1 | PC: join, note the JobId. Finish a customer, buy something, note the cash. Wait a minute and open the key. | `cash` matches; `lock` has a value and `lockAt` moves on about every 60 s. |
+| 2 | Leave normally, then open the key. | The last cash is there; `lock` and `lockAt` are **gone**. |
+| 3 | Join with the second account first (it takes the old server), then with yours. | Another JobId, the same cash and unlocks. |
+| 4 | Still playing on the PC, join on the phone with the same account. Compare JobIds. | Two different servers. Roblox disconnects the PC; the phone shows the PC's latest cash, after at most a short "Your last visit is still being saved". |
+| 5 | Earn money and shut the servers down from the Creator Dashboard while playing. Rejoin. | Nothing lost. |
+| 6 | Earn money, pull the PC's network cable, wait for the disconnect, rejoin. | Nothing lost. Joining can take up to about 3 minutes, never a fresh $0 salon. |
 
-Stop the launch if any row shows an older amount, an empty salon, or the waiting message for more than 4 minutes. Look at the profile in the
-data store `FloppySalon_v1`, key `u_<your user id>`: `lock` and `lockAt` must be gone after a normal leave. The server log (F9 > Server)
-shows `[Save]` lines when a load or save fails.
+If row 3 or 4 shows the same JobId twice, it was not a test of two servers: do it again.
 
-A real server crash cannot be triggered by hand; the 180 s takeover is covered by the headless self-test only.
+Stop the launch if any row shows an older amount, an empty salon, or the waiting message for more than 4 minutes. The server log (F9 > Log > Server)
+has a `[Save]` line for every load or save that failed.
 
-Sources, read 2026-12-23: create.roblox.com/docs, pages production/publishing/publish-games-and-places, thumbnails, experience-icons,
-audio/assets, and reference/engine/classes/EditableMesh.
+**What can still be lost**
+- **A server crash** loses whatever changed since that server's last write: up to about 60 s of play, more if saves were failing. The player then
+  waits up to 3 minutes for the dead server's claim to run out. A real crash cannot be triggered by hand.
+- **A data store outage** loses nothing while the server lives: the last save is tried again every 5 s, also after the player left. If Roblox shuts the server
+  down during the outage there are about 25 s left; if saving still fails then, changes since the last good write are gone.
+
+Sources, read 2026-12-23: create.roblox.com/docs, pages production/publishing/publish-games-and-places, kids-and-select, thumbnails and
+experience-icons, production/monetization/private-servers, cloud-services/data-stores/data-stores-manager, projects/assets/privacy, audio/assets,
+studio/developer-console and reference/engine/classes/EditableMesh.
