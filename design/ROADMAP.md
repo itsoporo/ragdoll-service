@@ -23,6 +23,11 @@ Use **Opus subagents** for implementation. Commit after every finished piece on 
 - When it seems finished: **run a council with several AI models** on whether it is fun, repeatable,
   intuitive and unique, and act on the verdict.
 
+## Usage
+User (02:35): the session limit reset; put it to full use by 7 AM on 2026-12-23 (limit resets 07:10).
+Run many Opus agents in parallel on real work (no padding), each owning separate files; one Studio user at a
+time. If the limit is hit, work resumes after 07:10 from this file.
+
 ## Decisions
 Mild maturity rating (cartoon goo, no blood/needles). Meshes built at runtime with EditableMesh from Blender
 exports (no uploads). Contract: `ARCHITECTURE.md`. Rig: `rig.json`. Glove has thumb + 3 fingers.
@@ -51,3 +56,6 @@ other open places. One agent uses Studio at a time.
 
 ## Log
 - 02:20 Plan written; mesh agent resumed after a server restart.
+- 02:35 Static integration review done (startup crash, finish-drops-strokes and others fixed). For phase 3:
+  accidental slaps after turn/Tab; touch drag + USE; reach upper teeth; chair seat does not rotate visibly;
+  co-op tool unlocks use only your own purchases.
