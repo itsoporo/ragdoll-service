@@ -75,7 +75,7 @@ Mesh details fixed by the mesh agent (2026-12-23):
 - UV atlas (v down): skin island v 0..0.74 (face u 0.13..0.87, v 0.14..0.57); bottom strip holds cape, ears,
   mouth wall, collar, tongue, brows, 12 teeth, 4 lids, 2 eyes, each in its own box.
 - Hand tags: `glove`, `cuff` (cuff is a separate rigid shell on Forearm). Right hand only; Hands.luau mirrors.
-- MeshBuilder sets `part.Color` white (vertex colours and TextureContent multiply it), Material SmoothPlastic,
+- MeshBuilder sets `part.Color` white (vertex colours and TextureContent multiply it), Material SmoothPlastic (CustomerView sets the textured head to Rubber),
   `PivotOffset` so `part:PivotTo(cf)` equals `result.pivot(cf)`; `result.center` = data-space bbox centre.
   Bones are added with identity bind rotation and nested Bone instances (CFrame relative to the parent).
 
@@ -274,3 +274,29 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - Leaderboards: OrderedDataStore `FloppySalon_Stars` (key = UserId string, lifetime stars; registrable in Creator Hub as the
   platform Friends/Global board) and `FloppySalon_WeekStars` scope `w<week>`; flushed every 60 s and on leave; silent when
   unpublished or failing.
+
+## Round 2 additions (2026-12-23, played)
+- **Working point.** `Tools.use(ctx)`: with a tool on the head `ctx.tip` is the cursor's surface point plus at most 0.06 stud of
+  wobble (`ctx.rawTip` = the real floppy tip, used for stroke speed). `hand.lean` steers the tip onto the spot. Paint, never the
+  floppy tip, decides scores. `view:setWorking(on)` makes the customer hold still; `Hands.fadeGhost` fades the glove.
+- **Slaps**: a bare-hand flick (over 3.4 screen heights/s for two frames, init.client `SWING`) sets `hand.swingUntil`; the hand goes in instead of hovering.
+- **Zones**: `zones.shadow` is the arch above the lid (the old zone sat behind the lid shell). A stroke touching a zone colours
+  only inside it. `view:setMakeupGuide(kind?, color?)` hatches the zone (Skin `setGuide`).
+- **Skin**: `cellR` = brush radius per tag; coverage is upsampled 2x; region 3 = eyelids (tinted as shadow fills in);
+  `decoded.solid` (Variety) = flat eye colours at their own texels.
+- **Hair** is a raised shell of the scalp plus fat locks (above 0.67). `hair:depth(cell)`, `view:hairDepth(vertex)`. Colours are per
+  vertex: short hair blends to skin, the cut guide tints red/blue. Beards are raised face patches; no moustache on lipstick orders.
+- **Torso** is a barber's cape (Variety.morph); shirt patterns are gone, `shirt.color2` is the hem.
+- **Memory**: `MeshBuilder.compact(em)` (fixed-size copy, same ids) after every build, `MeshBuilder.freeze(content)` (immutable, no
+  editable budget) for accessories and cover photos. Create any new editable through these or phones lose the third customer.
+- **Light**: engine quality drops remove tone mapping and shadows, so lamps over range 12 are x0.4 (Kit.light), exposure 0, specular <= 0.35.
+  Check new lighting at `settings().Rendering.QualityLevel` 4 and 21.
+- **Orders**: `Orders.withFresh(order, rng, unlocked, unlockId)`; `profile.fresh` = last purchase, used by the next spawn; `order.guide`
+  = kind, starts HUD `GUIDES[kind]`. `result.unpaid` = reason text when a finish pays nothing.
+- **Tutorial**: `finish` returns nil + message until the cut is 75% (`TUTORIAL_DONE`); no patience drain.
+- **Regulars**: `rec.appt` = day booked; `MetaConfig.expected` (Gertrude third, then due bookings), `nextBooking` (title); `order.booked` pays x1.25.
+- **HUD** `on("modal", on)`: results, time card and title hide the HUD, wheel and BOOK and disable input. One paper at a time.
+- **Touch**: `HUD.settings.twoThumb` (House Rules) is the only thing that switches schemes.
+- **Join**: the sync snapshot never overwrites a chair that already had a live `customer` message (`heardLive`).
+- **Co-op tests**: `StudioTestService:ExecuteMultiplayerTestAsync(n, "x")` works from MCP execute_luau (Edit). Do not call `GetTestArgs`
+  on the server: it hung the test server. Flag the test with an attribute instead.

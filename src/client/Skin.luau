@@ -16,7 +16,7 @@ local floor, clamp, min, max, sin, cos = math.floor, math.clamp, math.min, math.
 
 local C = Color3.fromRGB
 local COLORS = {
-	lip = C(205, 80, 95), eyewhite = C(248, 248, 244), pupil = C(18, 18, 26), mouth = C(110, 28, 40),
+	lip = C(205, 80, 95), eyewhite = C(248, 248, 244), pupil = C(18, 18, 26), mouth = C(74, 18, 28),
 	tongue = C(236, 112, 124), tooth = C(252, 250, 240), blush = C(240, 110, 125), stain = C(196, 160, 70),
 }
 local MAKEUP = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Orders")).MAKEUP

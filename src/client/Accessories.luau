@@ -15,7 +15,6 @@ Accessories.__index = Accessories
 local V = Vector3.new
 local abs, cos, sin, rad, pi, max, min = math.abs, math.cos, math.sin, math.rad, math.pi, math.max, math.min
 local KNOCK = { hat = 10, glasses = 20 } -- bump speed (studs/s) that sends it flying; a slap always does
-local MAX_BEARD_CARDS = 700
 
 ----------------------------------------------------------------------------------------------------
 -- Tiny mesh builder (data space, per-vertex normal and colour)

@@ -526,6 +526,7 @@ function Shop.new(H)
 		end
 		local W, Hh = if pocket then 780 else 1568, if pocket then 306 else 920
 		root = Ui.frame({ Name = "Catalogue", Parent = H.gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, if pocket then 24 else 10), Size = UDim2.fromOffset(W, Hh), Rotation = if pocket then 0 else -0.8, ZIndex = 40 })
+		root.Active = true -- blank paper must not pass clicks through to the HUD behind it
 		Ui.frame({ Parent = root, Position = UDim2.fromOffset(if pocket then -12 else 0, if pocket then -12 else 0), Size = UDim2.new(1, if pocket then 24 else 0, 1, if pocket then 24 else 0), BackgroundColor3 = C.tealLo, ZIndex = 40 }, { Ui.corner(if pocket then 18 else 24), Ui.stroke(4) })
 		Ui.frame({ Parent = root, Position = UDim2.fromOffset(12, 12), Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.65, ZIndex = 39 }, { Ui.corner(24) })
 		pages, contents = {}, {}

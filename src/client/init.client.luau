@@ -45,6 +45,7 @@ local infos = {} -- [chair] = {order, seed, state, patience, thirsty}
 local moods = {} -- [chair] = {patience 0..1, thirsty}
 local pendingOps = {} -- [chair] = partners' ops that arrived while the view was still building (replayed after)
 local bubbles = {} -- [chair] = {gui, label, untilT}
+local heardLive = {} -- [chair] = true once a live "customer" message arrived (newer than the join snapshot)
 
 local freeSlap, freeSlapAt = true, -10
 local function send(chair: number, op)
@@ -507,6 +508,7 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 	if kind == "profile" then
 		onProfile(a)
 	elseif kind == "customer" and type(a) == "number" then
+		heardLive[a] = true
 		setCustomer(a, b)
 	elseif kind == "result" and type(a) == "number" and type(b) == "table" then
 		onResult(a, b)
@@ -573,6 +575,7 @@ end)
 ----------------------------------------------------------------------------------------------------
 -- Aim: camera ray -> customer (hover above, touch when using) -> plane at customer depth -> station tools
 local workingUntil = 0 -- a tool is on the customer: they hold still for it
+local lastAim, lastFlick, SWING = Vector2.zero, 0, 3.4 -- crossing the screen in under 0.3 s; reaching for things stays well below
 local FINE_TOOLS = { extractor = true, toothbrush = true, lipstick = true, blush = true, shadow = true }
 local function aimFrame(dt)
 	local camera = workspace.CurrentCamera
@@ -601,11 +604,21 @@ local function aimFrame(dt)
 		Hands.calm(active) -- touch-down far from the hand: glide there, never slap on the way
 	end
 
+	-- a fast bare-hand flick is a swing: the palm goes in instead of hovering over the skin (hovering made slaps impossible)
+	local flick = (Input.aim - lastAim).Magnitude / math.max(dt, 1e-3) / camera.ViewportSize.Y -- screen heights per second
+	lastAim = Input.aim
+	-- two frames running: one jump of the cursor (a tap, alt-tab, a lag spike) is not a swing
+	if flick > SWING and lastFlick > SWING and not active.held and not Input.jumped then
+		active.swingUntil = os.clock() + 0.12
+	end
+	lastFlick = flick
+	local swinging = os.clock() < (active.swingUntil or 0)
+
 	local def = active.held and Tools.def(active.held.id)
 	local point, normal
 	local skinPoint, hairGap = nil, 0
 	if hit then
-		local gap = if using then (if def then def.gap else 0.02) else 0.35
+		local gap = if swinging then -0.25 elseif using then (if def then def.gap else 0.02) else 0.35
 		skinPoint = hit.pos + hit.normal * gap
 		hairGap = if hit.tag == "scalp" then view:hairDepth(hit.vertex) else 0 -- ride on top of the hair, not inside it
 		point, normal = skinPoint + hit.normal * hairGap, hit.normal
@@ -622,7 +635,7 @@ local function aimFrame(dt)
 		local m = view:mouthPosition()
 		local foot = origin + ray.Direction * (m - origin):Dot(ray.Direction)
 		if (foot - m).Magnitude < 0.4 then
-			point = foot
+			point, skinPoint = foot, foot
 		end
 	end
 	-- forgiving grab: a press that lands just off a tool and slides onto it within 0.4 s still grabs
@@ -930,7 +943,11 @@ task.spawn(function()
 		if ok and type(data) == "table" then
 			onProfile(data.profile)
 			for chair, info in data.chairs or {} do
-				setCustomer(tonumber(chair) or chair, info)
+				chair = tonumber(chair) or chair
+				-- each customer takes a while to build: someone who walked in meanwhile must not be erased by this older snapshot
+				if not heardLive[chair] then
+					setCustomer(chair, info)
+				end
 			end
 			return
 		end

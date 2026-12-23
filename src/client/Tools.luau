@@ -1651,16 +1651,17 @@ function Tools.use(ctx)
 			local mouth = view:mouthPosition()
 			if (ctx.tip - mouth).Magnitude < 0.8 then
 				if every("openwide", 0.5) then
-					view:express("openwide", 0.8)
+					view:express("bite", 0.8) -- a big grin: both rows together (wide open, the nose hid one and the jaw dropped the other)
 				end
 				if ctx.using then
-					local tooth = view:toothAt(ctx.tip, 0.28)
+					local under = view:teethNear(ctx.tip, workspace.CurrentCamera.CFrame)
+					local tooth = view:toothAt(ctx.tip, 0.45) or under[1]
 					if tooth then
 												if speed > 0.6 then
 							-- every tooth under the bristles gets cleaner while the brush moves; a scrub (reversal) counts extra
 							local dir = tip.vel.Unit
 							local scrub = brush.dir ~= nil and dir:Dot(brush.dir) < -0.3
-							for _, n in view:teethNear(ctx.tip, 0.24) do
+							for _, n in under do
 								brush.acc[n] = (brush.acc[n] or 0) + dt * (0.12 + math.min(speed, 6) * 0.05) + (if scrub then 0.05 else 0)
 							end
 							if scrub and every("brushfoam", 0.15) then
@@ -1946,21 +1947,22 @@ function Tools.use(ctx)
 			if squeeze.i ~= i then
 				squeeze.i, squeeze.p, squeeze.core, squeeze.strain = i, 0, 0, 0
 				squeeze.center = 0.5 + ((i * 37) % 10) / 40 -- each pimple wants its own pressure
-				squeeze.width = if state.steamed then 0.12 else 0.075
+				squeeze.width = if state.steamed then 0.16 else 0.11
 			end
 			if hit then
 				squeeze.pos, squeeze.n = hit.pos, hit.normal
 			end
 			pose = "pinch"
+			local lo, hi = squeeze.center - squeeze.width, squeeze.center + squeeze.width
+			local ripe = squeeze.p >= lo and squeeze.p <= hi -- in the green everything slows down, so a person can ride it
 			if ctx.using then
-				squeeze.p = math.min(1, squeeze.p + dt * (0.75 + 0.15 * math.sin(os.clock() * 9)))
+				squeeze.p = math.min(1, squeeze.p + dt * (if ripe then 0.3 else 0.7) * (1 + 0.2 * math.sin(os.clock() * 9)))
 				squeeze.lastHold = os.clock()
 			else
-				squeeze.p = math.max(0, squeeze.p - dt * 1.8)
+				squeeze.p = math.max(0, squeeze.p - dt * (if ripe then 0.45 else 1.5))
 			end
-			local lo, hi = squeeze.center - squeeze.width, squeeze.center + squeeze.width
 			if squeeze.p >= lo and squeeze.p <= hi then
-				squeeze.core += dt * 0.7
+				squeeze.core += dt * 0.85
 				if every("ripen", 0.3) then
 					play("squeeze", squeeze.pos, 0.35, 0.6 + squeeze.core * 0.5)
 				end
@@ -2102,7 +2104,7 @@ function Tools.use(ctx)
 						hooks.toast("Slower... big, gentle circles.")
 					end
 				else
-					hooks.send(chair, { t = "massage", amt = math.min(massage.acc / (2 * math.pi) * 0.14, 0.05) }) -- server caps at 0.05
+					hooks.send(chair, { t = "massage", amt = math.min(massage.acc / (2 * math.pi) * 0.2, 0.05) }) -- server caps at 0.05
 					haptic("soft")
 					if every("hum", 2.5) then
 						Sfx.play("hum", view:headPosition(), 0.6, 1.1 - (view.melt or 0) * 0.3) -- the hum sinks as they melt
@@ -2178,6 +2180,7 @@ end
 -- Contact: hand or tool tip overlapping the head pushes it; a fast swipe is a slap.
 local HEAD_R = 1.05
 local SLAP_SPEED = 20
+local SWING_SPEED = 9 -- hand speed that counts once the cursor has been flicked (init.client SWING)
 local lastSlap = 0
 
 -- Ops carry head-local points: the customer's spun seat frame (CustomerView.cf when available).
@@ -2191,6 +2194,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 		return false
 	end
 	local c = view:headPosition()
+	local now0 = os.clock()
 	local touching = false
 	for i, p in points do
 		local d = p - c
@@ -2199,6 +2203,9 @@ function Tools.contact(hand, view, chair, points, steady, active)
 			touching = true
 			local n = d / dist
 			local vIn = -hand.vel:Dot(n)
+			if not hand.held and now0 < (hand.swingUntil or 0) + 0.1 and hand.vel.Magnitude > SWING_SPEED then
+				vIn = math.max(vIn, SLAP_SPEED + 0.1, hand.vel.Magnitude) -- a flick across the cheek is a slap from any angle
+			end
 			if not active then
 				continue
 			end

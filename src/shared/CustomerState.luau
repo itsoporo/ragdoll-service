@@ -124,7 +124,7 @@ function State.new(head, order, seed: number)
 	local plain, nosey = {}, {}
 	for _, v in state.face do
 		local tag = head.tags[v]
-		if tag == "face" then
+		if tag == "face" and head.normals[v].Z < -0.45 then -- facing the stylist: on a temple you only ever saw them edge-on
 			table.insert(plain, v)
 		end
 		if tag == "nose" and head.normals[v].Y > -0.2 then -- not the underside: the stylist looks down and a moustache hides it

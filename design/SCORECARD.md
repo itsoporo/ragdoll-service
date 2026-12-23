@@ -25,5 +25,6 @@ about it. Evidence required (file:line, screenshot, or computed number); unplaye
 |---|---|---|---|---|---|---|---|---|---|---|
 | 0 (code only) | 4 | 3 | 3 | 5 | 4 | 3 | | 4 | | Loop too close to other barber games (add fight-back); tutorial earns 1 star; phone touch never uses tools |
 | 1 (first play) | 6 | 4 | 5 | 6 | 6 | 5 | 6 | 6 | 6 | Played desktop + phone emulator. Squeeze, vacuum, mask, lipstick all show and score; covers have hair; shop/decor/renovation/shift card work. Eyeshadow/moisturiser hard to land (head bobs), tutorial rush pays $0, garage tier drab, co-op and slap knock-offs untested. Shots: design/png/play |
+| 2 (played) | 7 | 6 | 7 | 7 | 7 | 6 | 6 | 7 | 7 | Played desktop + iPhone 17 Pro emulator + 3-client Studio test, with a scripted "average player" (380 px/s, 12 px aim noise). Lips 0->100, moisturiser 8->100, eyeshadow 0->100, wash 100, mask 90; tutorial cut 97% in 40 s. Teeth 47->100 in 12 s once both rows count. Weaker: pimples 75, massage about 60% in 20 s. Capped at 6: Mobile (no real phone, no real fingers), ASMR (no sound ids, silent), Repeatable (next-day booking only unit-tested). Shots: design/png/play/r2-* |
 
 Reviews go in `design/reviews/<lens>-r<round>.md`.

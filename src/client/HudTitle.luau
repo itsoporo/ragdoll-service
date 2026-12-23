@@ -43,6 +43,10 @@ function Title.new(H)
 	local root = Ui.frame({ Name = "Title", Parent = H.gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.72, Active = true, ZIndex = 80 }) -- the live salon shows through: today's first customer is already in the chair
 	-- design canvas: 1920x1080 desktop, the same picture at 0.36 on a phone (sizes kept readable by mins)
 	local canvas = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(1920 * k, 1080 * k), ZIndex = 81 })
+	if not pocket then -- squarer than 16:9: shrink the picture so the staff rack stays on screen
+		local scale = H.gui:FindFirstChildOfClass("UIScale")
+		Ui.scaleOf(canvas).Scale = math.min(1, workspace.CurrentCamera.ViewportSize.X / (if scale then scale.Scale else 1) / 1920)
+	end
 	local function px(x, y)
 		return UDim2.fromOffset(x * k, y * k)
 	end

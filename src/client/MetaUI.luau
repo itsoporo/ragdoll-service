@@ -624,8 +624,9 @@ local function build()
 	make("UIListLayout", { Parent = notes, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right })
 
 	-- the book: a paper card with a hard shadow, printed header and ink rule
-	local holder, face = Ui.card({ Name = "SalonLife", Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(820, 640), Rotation = -0.8, corner = 6, shadow = 8, Visible = false, ZIndex = 20 })
+	local holder, face = Ui.card({ Name = "SalonLife", Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(820, 640), corner = 6, shadow = 8, Visible = false, ZIndex = 20 })
 	panel = holder
+	holder.Active = true -- blank paper must not pass taps through to the ticket behind it
 	make("UISizeConstraint", { Parent = holder, MaxSize = Vector2.new(820, 640) })
 	text({ Parent = face, Text = "SALON LIFE", FontFace = Ui.F.print, TextSize = 34, Position = UDim2.fromOffset(26, 14), Size = UDim2.new(1, -110, 0, 42) })
 	make("Frame", { Parent = face, BackgroundColor3 = INK, BorderSizePixel = 0, Position = UDim2.fromOffset(26, 58), Size = UDim2.new(1, -52, 0, 3) })

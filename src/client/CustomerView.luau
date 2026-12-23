@@ -72,7 +72,7 @@ local RIG_POSES = {
 	pop_wince = { Head = { r = { -6, 12, 5 } }, Jaw = { r = { -5, 0, 0 } }, Nose = { p = { 0, 0.05, 0.02 } }, LipUpper = { p = { 0, 0.06, 0 } }, LidUpperL = { r = { -78, 0, 0 } }, LidUpperR = { r = { -78, 0, 0 } }, LidLowerL = { r = { 26, 0, 0 } }, LidLowerR = { r = { 26, 0, 0 } }, BrowL = { r = { 0, 0, 16 }, p = { 0, -0.04, 0 } }, BrowR = { r = { 0, 0, -16 }, p = { 0, -0.04, 0 } }, CheekL = { p = { 0, 0.07, -0.02 } }, CheekR = { p = { 0, 0.07, -0.02 } }, MouthCornerL = { p = { -0.07, -0.03, 0 } }, MouthCornerR = { p = { 0.07, -0.03, 0 } } },
 	-- massage melt: everything sags, lids heavy, head lolls (blended by view.melt on top of any expression)
 	melted = { Chest = { r = { 8, 0, 0 } }, Neck = { r = { 10, 0, 6 } }, Head = { r = { 14, 0, 16 } }, Jaw = { r = { -10, 0, 0 } }, LipLower = { p = { 0, -0.04, 0 } }, LidUpperL = { r = { -70, 0, 0 } }, LidUpperR = { r = { -70, 0, 0 } }, LidLowerL = { r = { 12, 0, 0 } }, LidLowerR = { r = { 12, 0, 0 } }, CheekL = { p = { 0, -0.05, 0.02 } }, CheekR = { p = { 0, -0.05, 0.02 } }, MouthCornerL = { p = { 0.02, -0.06, 0 } }, MouthCornerR = { p = { -0.02, -0.06, 0 } }, BrowL = { r = { 0, 0, 10 }, p = { 0, 0.04, 0 } }, BrowR = { r = { 0, 0, -10 }, p = { 0, 0.04, 0 } }, EarL = { r = { 0, 0, -12 } }, EarR = { r = { 0, 0, 12 } } },
-	bite = { Jaw = { r = { 2, 0, 0 } }, LipUpper = { p = { 0, 0.06, 0 } }, LipLower = { p = { 0, -0.05, 0 } }, MouthCornerL = { p = { -0.08, 0.02, 0 } }, MouthCornerR = { p = { 0.08, 0.02, 0 } }, CheekL = { p = { 0, 0.04, 0 } }, CheekR = { p = { 0, 0.04, 0 } }, BrowL = { p = { 0, -0.02, 0 } }, BrowR = { p = { 0, -0.02, 0 } } },
+	bite = { Head = { r = { 6, 0, 0 } }, Jaw = { r = { -12, 0, 0 } }, LipUpper = { p = { 0, 0.08, 0 } }, LipLower = { p = { 0, -0.06, 0 } }, MouthCornerL = { p = { -0.08, 0.02, 0 } }, MouthCornerR = { p = { 0.08, 0.02, 0 } }, CheekL = { p = { 0, 0.04, 0 } }, CheekR = { p = { 0, 0.04, 0 } }, BrowL = { p = { 0, -0.02, 0 } }, BrowR = { p = { 0, -0.02, 0 } } },
 }
 
 local EXPR = {
@@ -921,7 +921,7 @@ function CustomerView:apply(op): boolean
 	elseif t == "paint" and op.layer == "mask" then
 		self.maskT = self.t
 	elseif t == "brush" then
-		self:express("openwide", 0.8)
+		self:express("bite", 0.8)
 		if stainBefore and stainBefore > 0 and st.teeth[op.tooth] <= 0 then
 			self:_toothSparkle(op.tooth, 14)
 			Sfx.play("ding", self:mouthPosition(), 0.6, 1.7 + self.rng:NextNumber() * 0.3)
@@ -1119,12 +1119,13 @@ function CustomerView:toothAt(worldPos: Vector3, radius: number): number?
 	return best
 end
 
--- Every tooth under a brush head.
-function CustomerView:teethNear(worldPos: Vector3, radius: number): { number }
-	table.clear(self.pts)
+-- Teeth under a brush as the stylist sees it: a narrow column, tall enough for both rows (the nose hides the upper one,
+-- and depth along the view ray does not matter).
+function CustomerView:teethNear(worldPos: Vector3, view: CFrame): { number }
 	local out = {}
-	for n, c in self.toothC do
-		if (c - self:_pt(worldPos, self.toothBone[n])).Magnitude <= radius then
+	for n in self.toothC do
+		local d = (self:toothPosition(n) :: Vector3) - worldPos
+		if (d:Dot(view.RightVector) / 0.24) ^ 2 + (d:Dot(view.UpVector) / 0.45) ^ 2 <= 1 then
 			table.insert(out, n)
 		end
 	end

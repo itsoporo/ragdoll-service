@@ -86,3 +86,10 @@ other open places. One agent uses Studio at a time.
   Open: eyeshadow/moisturiser rarely land, rushed tutorial pays $0, garage tier drab, transient washout during
   massage, phone catalogue unverified (MCP cannot tap under the top bar), co-op and slap knock-offs untested.
   Score row 1 in SCORECARD.
+- Round 2 fixes (played; row 2 in SCORECARD, contract notes at the end of ARCHITECTURE): every service completable, work visible,
+  washout explained (engine quality drop) and re-lit, clay hair, capes, live title, gated tutorial, till shows the next unlock,
+  guided first use, Gertrude third + bookings, one touch scheme, phone HUD slimmed, BOOK usable on phones, three chairs fit the
+  phone mesh budget, slaps connect, soft-body face confirmed (real vertex edits, 0.52 stud nose pull), first co-op test (3 clients;
+  fixed a late joiner missing a chair). Open: council item E (two-service finale kept in the Book), real phone + real fingers,
+  sound (needs uploads), next-day booking in play, two-thumb layout and phone catalogue not looked at, mouth-corner slivers,
+  early goals pay a lot ($340 after one perfect Gertrude visit: check pacing).
