@@ -41,12 +41,12 @@ R.VOICE = {
 	giggle = { rank = 2, tts = "Hee hee hee!" },
 	happy = { rank = 2, tts = "Woo hoo!" },
 	ooh = { rank = 2, tts = "Oooh!" },
-	grumble = { rank = 2, tts = "Hmph!" },
+	grumble = { rank = 2, tts = "Ugh!" },
 	yuck = { rank = 2, tts = "Eew! Bleh!" },
-	drink = { rank = 2, tts = "Glug, glug. Aah!" },
+	drink = { rank = 2 },
 	aah = { rank = 2, tts = "Aaah..." },
-	hum = { rank = 1, tts = "Mmm hmm.", shut = true },
-	snore = { rank = 1, tts = "Honk, shoo.", shut = true },
+	hum = { rank = 1, shut = true },
+	snore = { rank = 1, shut = true },
 	babble = { rank = 1, tts = "Blah, blah, bibbity blah!" },
 }
 -- May `kind` start while `current` (nil = silence) has been sounding for `age` seconds?

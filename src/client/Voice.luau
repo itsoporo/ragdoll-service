@@ -117,6 +117,9 @@ end
 
 -- A reaction in text-to-speech: made once per voice, then replayed.
 local function sample(voice: string, kind: string): AudioTextToSpeech?
+	if not Rules.VOICE[kind].tts then
+		return nil -- a noise it would read out as words ("Honk, shoo."): silent until there is a recording
+	end
 	local key = voice .. " " .. kind
 	if spoken[key] == nil then
 		spoken[key] = false

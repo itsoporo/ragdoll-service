@@ -158,9 +158,11 @@ local function buildView(chair: number)
 		elseif wasSolo and not spare then
 			spare = true
 		elseif attempt >= 4 then -- let the server send somebody else, or nobody if that keeps happening
+			local off = string.find(tostring(view), "not accessible", 1, true) ~= nil -- not the device: the experience's own setting
 			task.spawn(function()
 				local called, _, message = pcall(net.Request.InvokeServer, net.Request, "stuck", chair)
 				if called and message then
+					message = if off then "No customers: turn on Allow Mesh / Image APIs in Experience Settings, Security." else message
 					repeat -- kept up while the chair stays empty: an empty salon with no reason given looks broken
 						HUD.toast(tostring(message))
 						task.wait(6)
