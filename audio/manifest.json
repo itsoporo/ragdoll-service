@@ -448,5 +448,17 @@
     "seconds": 0.47,
     "loop": false,
     "prompt": "A few soft gloved hands clapping, short small happy applause of four or five claps, close, crisp, dry, no music, no voices"
+  },
+  "sneeze": {
+    "file": "audio/sneeze.mp3",
+    "seconds": 2.79,
+    "loop": false,
+    "prompt": "Wordless cute cartoon sneeze with a short wind-up, \"ah... ah... choo!\", high-pitched adorable character, dry, no music"
+  },
+  "bell": {
+    "file": "audio/bell.mp3",
+    "seconds": 2.0,
+    "loop": false,
+    "prompt": "Small shop counter service bell single ding, bright clear metallic ring with short natural decay, close-mic, dry, no music"
   }
 }
