@@ -11,6 +11,7 @@ local Orders = require(Shared:WaitForChild("Orders"))
 local State = require(Shared:WaitForChild("CustomerState"))
 
 local Sfx = require(script:WaitForChild("Sfx"))
+local Voice = require(script:WaitForChild("Voice"))
 local Input = require(script:WaitForChild("Input"))
 local CameraRig = require(script:WaitForChild("CameraRig"))
 local Hands = require(script:WaitForChild("Hands"))
@@ -253,7 +254,7 @@ local function say(chair: number, text: string)
 	b.label.Text = text
 	b.untilT = os.clock() + math.clamp(#text / 14, 2.5, 7)
 	b.label.Parent.Enabled = true
-	view:express("talk", math.clamp(#text / 18, 1, 4))
+	Voice.say(view, text, math.clamp(#text / 18, 1, 4)) -- moves the mouth too
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -584,7 +585,7 @@ local function onResult(chair, result)
 		Sfx.play("whoosh", view:headPosition(), 0.8, 0.7)
 		CameraRig.reveal(view:headPosition(), 3.2, function()
 			HUD.showResult(result, order)
-			Sfx.play(if (result.stars or 1) >= 3 then "happy" else "grumble", nil, 0.8)
+			view:vocal(if (result.stars or 1) >= 3 then "happy" else "grumble", 0.8)
 			Sfx.play("register", nil, 0.8)
 			local stars = result.stars or 1
 			if stars >= 5 or stars <= 1 then
@@ -1005,7 +1006,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	-- speech bubbles follow heads
 	for c, b in bubbles do
 		local v = views[c]
-		if v and os.clock() < (b.untilT or 0) then
+		if v and (os.clock() < (b.untilT or 0) or Voice.speaking(v)) then
 			b.att.WorldPosition = v:headPosition()
 		else
 			b.label.Parent.Enabled = false

@@ -30,6 +30,34 @@ R.HELMET = { chance = 0.25, keep = 5, forgiveStars = 4, trustSecs = 25, dodgeRad
 R.STEADY_RADIUS = 1.5 -- a co-op partner's bare hand this close to the head holds it still
 R.BONUS = { bless = 3, held = 2, teamwork = 4, boop = 1, cap = 12 } -- tip dollars, capped per customer
 
+-- One mouth per customer: what may cut in on what. rank 4 = pain, 3 = a spoken line, 2 = reaction, 1 = idle noise.
+-- tts = what Roblox text-to-speech says while there is no uploaded clip; shut = made with the mouth closed.
+R.VOICE = {
+	scream = { rank = 4, tts = "Waaah!" },
+	ouch = { rank = 4, tts = "Ow!" },
+	sneeze = { rank = 4, tts = "Ah, choo!" },
+	line = { rank = 3 },
+	gasp = { rank = 2, tts = "Huh!" },
+	giggle = { rank = 2, tts = "Hee hee hee!" },
+	happy = { rank = 2, tts = "Woo hoo!" },
+	ooh = { rank = 2, tts = "Oooh!" },
+	grumble = { rank = 2, tts = "Hmph!" },
+	yuck = { rank = 2, tts = "Eew! Bleh!" },
+	drink = { rank = 2, tts = "Glug, glug. Aah!" },
+	aah = { rank = 2, tts = "Aaah..." },
+	hum = { rank = 1, tts = "Mmm hmm.", shut = true },
+	snore = { rank = 1, tts = "Honk, shoo.", shut = true },
+	babble = { rank = 1, tts = "Blah, blah, bibbity blah!" },
+}
+-- May `kind` start while `current` (nil = silence) has been sounding for `age` seconds?
+function R.voiceWins(kind: string, current: string?, age: number): boolean
+	if not current then
+		return true
+	end
+	local new, old = R.VOICE[kind].rank, R.VOICE[current].rank
+	return new > old or (new == old and new >= 3 and age > 0.4) -- a fresh slap restarts the "ow"
+end
+
 -- Head data space (design/rig.json): customer faces -Z.
 R.POINTS = {
 	noseTip = Vector3.new(0, 2.76, -1.25),
@@ -107,6 +135,9 @@ function R.selfTest()
 	assert(R.sanitize({ t = "react", k = "nuke" }) == nil, "unknown kind rejected")
 	assert(R.sanitize({ t = "react", k = "held", id = 0.5 }) == nil, "fractional id rejected")
 	assert(R.sanitize({ t = "cut" }) == nil, "other ops rejected")
+	assert(R.voiceWins("ouch", "line", 0) and not R.voiceWins("giggle", "line", 9), "only pain interrupts a sentence")
+	assert(not R.voiceWins("ouch", "scream", 0.1) and R.voiceWins("ouch", "scream", 1), "pain restarts, but not at once")
+	assert(R.voiceWins("hum", nil, 0) and not R.voiceWins("hum", "babble", 9), "idle noise never cuts in")
 	local rec = {}
 	local total = 0
 	for _ = 1, 10 do

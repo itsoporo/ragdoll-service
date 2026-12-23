@@ -253,99 +253,99 @@
   },
   "squeaky_happy": {
     "file": "audio/squeaky_happy.mp3",
-    "seconds": 1.164,
+    "seconds": 1.67,
     "loop": false,
-    "prompt": "Tiny high-pitched squeaky cartoon critter voice, delighted happy wordless gibberish exclamation, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [delighted] Wah hah haaay!"
   },
   "squeaky_grumble": {
     "file": "audio/squeaky_grumble.mp3",
-    "seconds": 1.129,
+    "seconds": 2.16,
     "loop": false,
-    "prompt": "Tiny high-pitched squeaky cartoon critter voice, annoyed grumpy gibberish grumble, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [grumpy muttering] Hrrmm, grubba mubba hmph."
   },
   "squeaky_ouch": {
     "file": "audio/squeaky_ouch.mp3",
-    "seconds": 0.564,
+    "seconds": 0.79,
     "loop": false,
-    "prompt": "Tiny high-pitched squeaky cartoon critter voice, short startled ouch yelp, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [yelps in pain] OW!"
   },
   "squeaky_ooh": {
     "file": "audio/squeaky_ooh.mp3",
-    "seconds": 1.02,
+    "seconds": 1.41,
     "loop": false,
-    "prompt": "Tiny high-pitched squeaky cartoon critter voice, impressed amazed ooooh, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [amazed] Ooooooh!"
   },
   "bubbly_happy": {
     "file": "audio/bubbly_happy.mp3",
-    "seconds": 1.44,
+    "seconds": 1.63,
     "loop": false,
-    "prompt": "Bubbly bright mid-pitched cartoon lady voice, delighted happy wordless gibberish exclamation, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [delighted] Wee hee haaay!"
   },
   "bubbly_grumble": {
     "file": "audio/bubbly_grumble.mp3",
-    "seconds": 1.324,
+    "seconds": 1.96,
     "loop": false,
-    "prompt": "Bubbly bright mid-pitched cartoon lady voice, annoyed grumpy gibberish grumble, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [grumpy muttering] Mmmf, nubba fubba hmph."
   },
   "bubbly_ouch": {
     "file": "audio/bubbly_ouch.mp3",
-    "seconds": 0.819,
+    "seconds": 0.91,
     "loop": false,
-    "prompt": "Bubbly bright mid-pitched cartoon lady voice, short startled ouch yelp, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [yelps in pain] OW!"
   },
   "bubbly_ooh": {
     "file": "audio/bubbly_ooh.mp3",
-    "seconds": 1.48,
+    "seconds": 1.42,
     "loop": false,
-    "prompt": "Bubbly bright mid-pitched cartoon lady voice, impressed amazed ooooh, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [amazed] Ooooooh!"
   },
   "gruff_happy": {
     "file": "audio/gruff_happy.mp3",
-    "seconds": 1.264,
+    "seconds": 2.0,
     "loop": false,
-    "prompt": "Deep gruff low-pitched cartoon grandpa voice, delighted happy wordless gibberish exclamation, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [delighted] Hah haaa, hoo hoo!"
   },
   "gruff_grumble": {
     "file": "audio/gruff_grumble.mp3",
-    "seconds": 1.311,
+    "seconds": 2.09,
     "loop": false,
-    "prompt": "Deep gruff low-pitched cartoon grandpa voice, annoyed grumpy gibberish grumble, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [grumpy muttering] Hrrrmm, grubba mubba bah."
   },
   "gruff_ouch": {
     "file": "audio/gruff_ouch.mp3",
-    "seconds": 0.937,
+    "seconds": 0.78,
     "loop": false,
-    "prompt": "Deep gruff low-pitched cartoon grandpa voice, short startled ouch yelp, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [yelps in pain] OW!"
   },
   "gruff_ooh": {
     "file": "audio/gruff_ooh.mp3",
-    "seconds": 1.238,
+    "seconds": 1.34,
     "loop": false,
-    "prompt": "Deep gruff low-pitched cartoon grandpa voice, impressed amazed ooooh, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [amazed] Ooooooh!"
   },
   "nasal_happy": {
     "file": "audio/nasal_happy.mp3",
-    "seconds": 1.48,
+    "seconds": 1.55,
     "loop": false,
-    "prompt": "Nasal whiny goofy cartoon guy voice, delighted happy wordless gibberish exclamation, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [delighted] Nyah hah haaay!"
   },
   "nasal_grumble": {
     "file": "audio/nasal_grumble.mp3",
-    "seconds": 1.48,
+    "seconds": 2.21,
     "loop": false,
-    "prompt": "Nasal whiny goofy cartoon guy voice, annoyed grumpy gibberish grumble, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [grumpy muttering] Nnngh, snibba fibba hmph."
   },
   "nasal_ouch": {
     "file": "audio/nasal_ouch.mp3",
-    "seconds": 0.777,
+    "seconds": 0.84,
     "loop": false,
-    "prompt": "Nasal whiny goofy cartoon guy voice, short startled ouch yelp, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [yelps in pain] OW!"
   },
   "nasal_ooh": {
     "file": "audio/nasal_ooh.mp3",
-    "seconds": 1.186,
+    "seconds": 1.4,
     "loop": false,
-    "prompt": "Nasal whiny goofy cartoon guy voice, impressed amazed ooooh, no real words, single short reaction, close-mic, dry, no music"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [amazed] Ooooooh!"
   },
   "clipper_cut_2": {
     "file": "audio/clipper_cut_2.mp3",
@@ -460,5 +460,245 @@
     "seconds": 2.0,
     "loop": false,
     "prompt": "Small shop counter service bell single ding, bright clear metallic ring with short natural decay, close-mic, dry, no music"
+  },
+  "squeaky_babble": {
+    "file": "audio/squeaky_babble.mp3",
+    "seconds": 2.51,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [excited] Meeba dooba fim fam, woppa nee?"
+  },
+  "squeaky_babble_2": {
+    "file": "audio/squeaky_babble_2.mp3",
+    "seconds": 2.58,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [curious] Flibba noo, giddy wabba zim zim!"
+  },
+  "squeaky_babble_3": {
+    "file": "audio/squeaky_babble_3.mp3",
+    "seconds": 2.58,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [cheerful] Oopa leeba, momo tikka bim bam."
+  },
+  "squeaky_hum": {
+    "file": "audio/squeaky_hum.mp3",
+    "seconds": 3.82,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [humming happily] Hmm hm hmmm, hm hmmm."
+  },
+  "squeaky_scream": {
+    "file": "audio/squeaky_scream.mp3",
+    "seconds": 1.6,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [screaming] AAAAAAAH!"
+  },
+  "squeaky_gasp": {
+    "file": "audio/squeaky_gasp.mp3",
+    "seconds": 1.07,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [gasps] Huh!"
+  },
+  "squeaky_giggle": {
+    "file": "audio/squeaky_giggle.mp3",
+    "seconds": 1.96,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [giggles] Hee hee hee hee!"
+  },
+  "squeaky_aah": {
+    "file": "audio/squeaky_aah.mp3",
+    "seconds": 1.89,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [relaxed sigh] Aaaaahhh..."
+  },
+  "squeaky_yuck": {
+    "file": "audio/squeaky_yuck.mp3",
+    "seconds": 1.71,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [disgusted] Eeeeew, bleh!"
+  },
+  "squeaky_drink": {
+    "file": "audio/squeaky_drink.mp3",
+    "seconds": 1.91,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [gulps] [swallows] Aaah!"
+  },
+  "bubbly_babble": {
+    "file": "audio/bubbly_babble.mp3",
+    "seconds": 2.63,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [cheerful] Loola bella binka boo, tooti fay?"
+  },
+  "bubbly_babble_2": {
+    "file": "audio/bubbly_babble_2.mp3",
+    "seconds": 3.15,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [gossiping] Ooda nooni, wella shoosha pim pim!"
+  },
+  "bubbly_babble_3": {
+    "file": "audio/bubbly_babble_3.mp3",
+    "seconds": 2.88,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [excited] Yabba doola, fizza mizza loo!"
+  },
+  "bubbly_hum": {
+    "file": "audio/bubbly_hum.mp3",
+    "seconds": 2.28,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [humming happily] Hmm hm hmmm, hm hmmm."
+  },
+  "bubbly_scream": {
+    "file": "audio/bubbly_scream.mp3",
+    "seconds": 1.36,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [screaming] AAAAAAAH!"
+  },
+  "bubbly_gasp": {
+    "file": "audio/bubbly_gasp.mp3",
+    "seconds": 1.19,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [gasps] Huh!"
+  },
+  "bubbly_giggle": {
+    "file": "audio/bubbly_giggle.mp3",
+    "seconds": 1.76,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [giggles] Hee hee hee hee!"
+  },
+  "bubbly_aah": {
+    "file": "audio/bubbly_aah.mp3",
+    "seconds": 2.1,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [relaxed sigh] Aaaaahhh..."
+  },
+  "bubbly_yuck": {
+    "file": "audio/bubbly_yuck.mp3",
+    "seconds": 1.75,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [disgusted] Eeeeew, bleh!"
+  },
+  "bubbly_drink": {
+    "file": "audio/bubbly_drink.mp3",
+    "seconds": 2.16,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [gulps] [swallows] Aaah!"
+  },
+  "gruff_babble": {
+    "file": "audio/gruff_babble.mp3",
+    "seconds": 2.86,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [grumbling] Harruh bumba grob, dugga mog?"
+  },
+  "gruff_babble_2": {
+    "file": "audio/gruff_babble_2.mp3",
+    "seconds": 3.19,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [rambling] Mubba wubba, borga dum, hrum hrum."
+  },
+  "gruff_babble_3": {
+    "file": "audio/gruff_babble_3.mp3",
+    "seconds": 2.96,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [cheerful] Ho ho, gubba lubba, dorka boom!"
+  },
+  "gruff_hum": {
+    "file": "audio/gruff_hum.mp3",
+    "seconds": 2.72,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [humming happily] Hmm hm hmmm, hm hmmm."
+  },
+  "gruff_scream": {
+    "file": "audio/gruff_scream.mp3",
+    "seconds": 1.71,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [screaming] AAAAAAAH!"
+  },
+  "gruff_gasp": {
+    "file": "audio/gruff_gasp.mp3",
+    "seconds": 0.97,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [gasps] Huh!"
+  },
+  "gruff_giggle": {
+    "file": "audio/gruff_giggle.mp3",
+    "seconds": 1.41,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [chuckles] Heh heh heh heh!"
+  },
+  "gruff_aah": {
+    "file": "audio/gruff_aah.mp3",
+    "seconds": 2.14,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [relaxed sigh] Aaaaahhh..."
+  },
+  "gruff_yuck": {
+    "file": "audio/gruff_yuck.mp3",
+    "seconds": 1.62,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [disgusted] Eeeeugh, bleh!"
+  },
+  "gruff_drink": {
+    "file": "audio/gruff_drink.mp3",
+    "seconds": 2.34,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [gulps] [swallows] Aaah!"
+  },
+  "nasal_babble": {
+    "file": "audio/nasal_babble.mp3",
+    "seconds": 2.91,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [whiny] Neeba snib nob, wenka deek?"
+  },
+  "nasal_babble_2": {
+    "file": "audio/nasal_babble_2.mp3",
+    "seconds": 3.38,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [explaining] Skibba nerf, plinka vex, ennie nennie nood."
+  },
+  "nasal_babble_3": {
+    "file": "audio/nasal_babble_3.mp3",
+    "seconds": 2.16,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [excited] Zibba noink, gleeka deek deek!"
+  },
+  "nasal_hum": {
+    "file": "audio/nasal_hum.mp3",
+    "seconds": 2.26,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [humming happily] Hmm hm hmmm, hm hmmm."
+  },
+  "nasal_scream": {
+    "file": "audio/nasal_scream.mp3",
+    "seconds": 2.26,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [screaming] AAAAAAAH!"
+  },
+  "nasal_gasp": {
+    "file": "audio/nasal_gasp.mp3",
+    "seconds": 0.97,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [gasps] Huh!"
+  },
+  "nasal_giggle": {
+    "file": "audio/nasal_giggle.mp3",
+    "seconds": 2.03,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [giggles] Hee hee hee hee!"
+  },
+  "nasal_aah": {
+    "file": "audio/nasal_aah.mp3",
+    "seconds": 2.08,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [relaxed sigh] Aaaaahhh..."
+  },
+  "nasal_yuck": {
+    "file": "audio/nasal_yuck.mp3",
+    "seconds": 1.67,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [disgusted] Eeeeew, bleh!"
+  },
+  "nasal_drink": {
+    "file": "audio/nasal_drink.mp3",
+    "seconds": 2.31,
+    "loop": false,
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [gulps] [swallows] Aaah!"
   }
 }

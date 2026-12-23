@@ -1340,7 +1340,7 @@ function Tools.use(ctx)
 			elseif view and hit and FACE_TAGS[hit.tag] then
 				view:wetAt(hit.pos, 1.3, 0.6)
 				view:express("surprised", 0.6)
-				play("gasp", view:headPosition(), 0.5, 1.2)
+				view:vocal("gasp", 0.5)
 			end
 		else
 			hand.squeeze = math.max(0, (hand.squeeze or 0) - dt * 8)
@@ -1362,7 +1362,6 @@ function Tools.use(ctx)
 					mistake(view, chair, "hot", "Too hot! Wave the towel around to cool it first.")
 					view:push(hit.pos, -hit.normal * 10)
 					view:express("wince", 0.6)
-					play("gasp", view:headPosition(), 0.8, 1.15)
 				end
 			elseif towel.temp >= 0.45 then
 				towel.press = if speed < 3 then towel.press + dt else math.max(0, towel.press - dt)
@@ -1462,7 +1461,7 @@ function Tools.use(ctx)
 						rinse.done, rinse.frac = {}, 0
 						Tools.popText(hit.pos + hit.normal * 0.4, "SQUEAKY CLEAN!", C(140, 210, 255))
 						emit("sparkle", hit.pos, 12)
-						Sfx.play("happy", view:headPosition(), 0.8, 1)
+						view:vocal("happy")
 						haptic("pop")
 						hooks.event("rinse")
 					end
@@ -1510,7 +1509,7 @@ function Tools.use(ctx)
 					task.delay(0.06, play, "boing", mouth, 0.8, 1.2)
 					Tools.popText(mouth + Vector3.new(0, 0.4, 0), "THWOP!", C(255, 150, 200))
 					view:express("surprised", 0.5, "happy", 1.2)
-					task.delay(0.2, Sfx.play, "giggle", view:headPosition(), 0.7)
+					task.delay(0.2, view.vocal, view, "giggle", 0.7)
 					CameraRig.shake(0.25)
 					Hands.hitstop(40)
 					haptic("pop")
@@ -1872,7 +1871,7 @@ function Tools.use(ctx)
 						end
 						if every("sputter", 1) then
 							play("spill_splash", chin, 0.6)
-							play("gasp", view:headPosition(), 0.6, 1.3)
+							view:vocal("gasp", 0.6)
 							view:express("surprised", 0.4)
 						end
 					end
@@ -2161,7 +2160,8 @@ function Tools.use(ctx)
 					end
 					haptic("soft")
 					if every("hum", 2.5) then
-						Sfx.play("hum", view:headPosition(), 0.6, 1.1 - (view.melt or 0) * 0.3) -- the hum sinks as they melt
+						local melt = view.melt or 0
+						view:vocal(if melt > 0.5 then "aah" else "hum", 0.6, 1.1 - melt * 0.3) -- the voice sinks as they melt
 					end
 					if (view.melt or 0) > 0.7 and every("zzz", 4) then
 						Tools.popText(view:headPosition() + Vector3.new(0.4, 1, 0), "z z z", C(180, 200, 255))

@@ -53,8 +53,8 @@ Nobody but you, editors and testers you invite can play a new game until step 10
    Security > **Allow Mesh / Image APIs**. Or Creator Dashboard > the game > Configure > Settings > **Enable Mesh / Image APIs**.
    Roblox may ask for age or ID verification.
 4. **Players per server:** set it to 3. There are three chairs, and three is the most that was ever tested together.
-5. **Upload the sounds** (the game is silent until then): Asset Manager > **Import**, pick the mp3 files in `audio/`. Unverified accounts get
-   100 audio imports per 30 days, enough for all of them once. Then:
+5. **Upload the sounds** (until then the game is silent except for customers, who use Roblox text-to-speech): Asset Manager > **Import**, pick the mp3 files in `audio/`. Unverified accounts get
+   100 audio imports per 30 days, but there are 117: leave 17 for the next month. Upload each customer voice (14 files: `gruff_*` and so on) whole or not at all. Then:
    - **Wait for moderation.** Each file goes through a review queue; until it passes, only you can see it and it does not play in the game.
      Check Creator Dashboard > Development Items > Audio before going on. A rejected file needs a new upload and a new id.
    - **Let the game use them.** Uploaded audio is restricted. If the account or group that owns the game uploaded it, it should just work. If

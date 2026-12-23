@@ -38,6 +38,10 @@ local function assetFor(name)
 	return id
 end
 
+function Sfx.has(name: string): boolean
+	return assetFor(name) ~= nil
+end
+
 local function template(name)
 	local t = templates[name]
 	if t then
@@ -73,6 +77,22 @@ local function wire(src, dst, parent)
 	w.TargetInstance = dst
 	w.Parent = parent
 	return w
+end
+
+-- Starts any audio source (AudioPlayer, AudioTextToSpeech) at a point. Destroy the returned attachment to unplug it.
+function Sfx.start(source, at: Vector3, volume: number, pitch: number): Attachment
+	local em, att = makeEmitter(at)
+	source.Volume = volume * master
+	source.PlaybackSpeed = pitch
+	wire(source, em, att)
+	source:Play()
+	return att
+end
+
+-- A fresh player for a sound the caller starts itself (Voice), or nil while its id is empty.
+function Sfx.player(name: string): AudioPlayer?
+	local t = template(name)
+	return if t then t:Clone() else nil
 end
 
 function Sfx.play(name: string, at: Vector3?, volume: number?, pitch: number?)

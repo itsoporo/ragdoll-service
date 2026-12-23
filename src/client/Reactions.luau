@@ -284,6 +284,7 @@ local function boop(s, mine: boolean)
 	if s.boops > R.BOOP.free then
 		s.annoy += 0.3
 		view:express("annoyed", 0.8)
+		view:vocal("grumble", 0.7)
 	else
 		view:express("happy", 0.8)
 	end
@@ -296,8 +297,7 @@ local function giggle(s, mine: boolean)
 	local view = s.view
 	s.fitUntil, s.tickle, s.tickleRest = os.clock() + R.GIGGLE.dur, 0, os.clock() + R.GIGGLE.dur + R.GIGGLE.rest
 	view:express("happy", R.GIGGLE.dur)
-	Sfx.play("giggle", view:headPosition(), 0.9, 1.05)
-	task.delay(0.8, Sfx.play, "giggle", view:headPosition(), 0.8, 1.2)
+	view:vocal("giggle", 0.9)
 	Tools.popText(view:headPosition() + Vector3.new(0, 1.5, 0), "HEE HEE HEE", C(255, 200, 90))
 	if mine then
 		send(view.chair, "giggle")
@@ -314,6 +314,7 @@ local function dodge(s, fromPos: Vector3, mine: boolean)
 	kick(view, head + Vector3.new(0, 0.6, 0), side * 28 * s.amp, 1)
 	view:express("surprised", 0.5)
 	Sfx.play("whoosh", head, 0.6, 1.3)
+	view:vocal("gasp", 0.7)
 	Tools.popText(head + Vector3.new(0, 1.5, 0), "nope!", C(255, 120, 90))
 	if mine then
 		send(view.chair, "dodge")
@@ -328,7 +329,7 @@ local function achoo(s)
 	kick(view, nose, (Vector3.new(0, -14, 0) + fwd * 10) * s.amp, 1.2)
 	view:express("knocked", 0.4, "surprised", 0.6)
 	view:_burst(P.noseTip, Vector3.new(0, -0.2, -1).Unit, view.boneIndex.Nose or view.iHead, 30, ColorSequence.new(C(255, 255, 255), C(225, 235, 255)))
-	Sfx.play("sneeze", nose, 1)
+	view:vocal("sneeze", 1)
 	Sfx.play("whoosh", nose, 0.9, 0.6)
 	Tools.popText(nose + Vector3.new(0, 0.6, 0), "ACHOO!", C(140, 200, 255))
 	return nose
@@ -353,12 +354,12 @@ function Reactions.onServer(chair: number, ev)
 	local head = view:headPosition()
 	if k == "squirm" then
 		s.squirm = { id = ev.id, t0 = now, lead = ev.lead or 1, dur = ev.dur or 2, amp = ev.amp or s.amp, held = 0 }
-		Sfx.play("hum", head, 0.5, 1.3)
+		view:vocal("hum", 0.6, 1.2)
 		Tools.popText(head + Vector3.new(0, 1.5, 0), "?!", C(255, 230, 120))
 		hint(s, "squirm", "Squirmy customer! Rest your OTHER hand on their head to hold them still.")
 	elseif k == "sneeze" then
 		s.sneeze = { id = ev.id, t0 = now, lead = ev.lead or 1.6 }
-		Sfx.play("gasp", head, 0.6, 1.4)
+		view:vocal("gasp", 0.6, 1.2)
 		Tools.popText(at(view, "Nose", P.noseTip) + Vector3.new(0, 0.5, 0), "ah... ahh...", C(140, 200, 255))
 		hint(s, "sneeze", "A sneeze is coming! Put a finger under their nose!")
 	elseif k == "achoo" then
@@ -537,7 +538,7 @@ local function local_(s, dt: number, ctx)
 		local lead = R.lead(R.SWAT.lead, s.level)
 		s.swat = { t0 = now, lead = lead }
 		view:express("annoyed", lead + 0.8)
-		Sfx.play("grumble", head, 0.7)
+		view:vocal("grumble", 0.7)
 		Tools.popText(head + Vector3.new(0, 1.5, 0), "Hey.", C(255, 120, 90))
 		hint(s, "swat", "They've had enough! Pull your hand back.")
 	elseif sw then
@@ -575,7 +576,7 @@ local function local_(s, dt: number, ctx)
 		s.deepT = if deep then s.deepT + dt else math.max(0, s.deepT - dt * 2)
 		if s.served >= R.GATE.chomp and s.deepT > R.CHOMP.after and now > s.chompCD then
 			s.chomp = { phase = "warn", t0 = now, lead = R.lead(R.CHOMP.lead, s.level) }
-			Sfx.play("hum", view:mouthPosition(), 0.6, 0.7)
+			view:vocal("hum", 0.6, 0.8)
 			Tools.popText(view:mouthPosition() + Vector3.new(0, 0.5, 0), "mmm...?", C(255, 200, 90))
 			hint(s, "chomp", "Their jaw is closing! Pull out of the mouth.")
 		end

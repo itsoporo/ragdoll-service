@@ -96,9 +96,16 @@ Config.SFX = {}
 for _, n in string.split("clipper_loop clipper_cut scissors foam_loop rinse_loop towel suction_loop suction_pop squeeze pop mask_spread mask_peel cream_rub brush_teeth pick lipstick powder gulp spray slap boing grab drop whoosh giggle gasp grumble happy hum snore chomp ding cash register bell ambience", " ") do
 	Config.SFX[n] = ""
 end
--- Music (music_<SHOP_TIERS id>), jingles, voiced reactions (<voice>_<mood>), variations (<name>_2/_3), extras.
-for _, n in string.split("music_dump music_clean music_stylish music_luxury jingle_five_star jingle_one_star jingle_unlock jingle_shift_start squeaky_happy squeaky_grumble squeaky_ouch squeaky_ooh bubbly_happy bubbly_grumble bubbly_ouch bubbly_ooh gruff_happy gruff_grumble gruff_ouch gruff_ooh nasal_happy nasal_grumble nasal_ouch nasal_ooh clipper_cut_2 clipper_cut_3 pop_2 pop_3 slap_2 slap_3 scissors_2 scissors_3 flies_loop drip_loop fluorescent_buzz_loop chandelier_chime peel_long tooth_sparkle spill_splash boop clap sneeze", " ") do
+-- Music (music_<SHOP_TIERS id>), jingles, variations (<name>_2/_3), extras.
+for _, n in string.split("music_dump music_clean music_stylish music_luxury jingle_five_star jingle_one_star jingle_unlock jingle_shift_start clipper_cut_2 clipper_cut_3 pop_2 pop_3 slap_2 slap_3 scissors_2 scissors_3 flies_loop drip_loop fluorescent_buzz_loop chandelier_chime peel_long tooth_sparkle spill_splash boop clap sneeze", " ") do
 	Config.SFX[n] = ""
+end
+
+-- Customer voices (client/Voice.luau): <voice>_<kind>. While a voice's ids are empty, Roblox text-to-speech speaks instead.
+for _, v in { "squeaky", "bubbly", "gruff", "nasal" } do
+	for _, k in string.split("babble babble_2 babble_3 happy grumble ooh hum ouch scream gasp giggle aah yuck drink", " ") do
+		Config.SFX[v .. "_" .. k] = ""
+	end
 end
 
 -- Stylist spot for a chair: at seat-origin height, looking at the customer (-Z = toward the chair).
