@@ -354,3 +354,4 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   usable for every style: `gridOf` folds a leftover clump narrower than 3 columns into its neighbour.
 - **Beards** (full, goatee, chinstrap) are one skinned, frozen mesh made from the head's own triangles, so they follow the jaw. Moustaches stay rigid.
 - **Phone slip**: tapped open it is 290 wide with the four heads in one row, so six services end above the turn keys.
+- **Results cover**: `CustomerView:tidy()` rinses and peels the client's own copy just before the photo; the server has already scored.
