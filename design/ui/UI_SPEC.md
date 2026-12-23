@@ -237,7 +237,7 @@ A stroked ellipse (UICorner 0.5 scale, `UIStroke` 9 px cuff, no fill) at -8°, p
 
 ### 6.15 Catalogue (shop)
 Desktop: a teal cover board 1568x920 with an open two-page spread (paper pages 770 + 760, a linear-gradient spine
-shadow) at -0.8°. Coloured index tabs on the right edge: CUTS / SPA / SKIN / GLAM, which jump to sections. Left page:
+shadow) at -0.8°. Coloured index tabs on the right edge: CUTS / SPA / SKIN / GLAM / DECOR / COMFY / HQ, which jump to sections. Left page:
 "FLOPPY & CO. PROFESSIONAL BEAUTY SUPPLY" TILL, "The Catalogue" MAST 84, tagline GLOSS, section header PRINT 24 cuff-lo.
 **Item row** (one per `Config.UNLOCKS` entry, in order): illustration box 124x112 (white, built from frames: a head with
 the cut, a cooler, a wand, a jar), "No. 1xx" TILL 15, name PRINT 31, blurb GLOSS 15 (drawn from the order lines), "+ what
@@ -247,7 +247,7 @@ it adds" TILL 15 teal-lo. State:
 - later: faded illustration, grey burst, "after No. 1xx" PEN muted
 Order coupon at the bottom right: dashed border, "ORDER FORM · account" TILL, balance TILL 58, "next up: X, $N" PEN.
 Close: a round rubber key with a cross (64) and an ESC keycap.
-Phone (frame c2): one item per page in a 780x306 page, tabs across the top (96x48), prev/next rubber keys 56x52, swipe
+Phone (frame c2): one item per page in a 780x306 page, tabs across the top (84x58), prev/next rubber keys 56x52, swipe
 also turns the page, ORDER 170x60, close 52x48.
 
 ### 6.16 GLOSSIP cover (results)

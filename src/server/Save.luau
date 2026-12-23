@@ -4,6 +4,7 @@ local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Lock = require(ReplicatedStorage.Shared.SaveLock)
 local Orders = require(ReplicatedStorage.Shared.Orders)
 
@@ -30,7 +31,7 @@ local loading = 0
 local closing = false
 
 function Save.default()
-	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {} }
+	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, chair = "stool", cape = "towel" }
 end
 
 local function sanitize(data)
@@ -71,6 +72,7 @@ local function sanitize(data)
 			end
 		end
 	end
+	p.chair, p.cape = Config.gearOf("chair", data.chair).id, Config.gearOf("cape", data.cape).id
 	return p
 end
 

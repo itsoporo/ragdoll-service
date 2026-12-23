@@ -493,7 +493,7 @@ do
 					return tostring(clock) .. "-" .. guid .. "-" .. math.random()
 				end,
 			},
-			ReplicatedStorage = { Shared = { SaveLock = loaded["shared/SaveLock"], Orders = Orders } },
+			ReplicatedStorage = { Shared = { SaveLock = loaded["shared/SaveLock"], Orders = Orders, Config = Config } },
 			RunService = { IsStudio = function() return false end },
 		}
 		local fn = assert(loadstring(SAVE_SOURCE, "=server/Save"))
@@ -553,6 +553,18 @@ do
 		local _, again = join(newServer()) -- a franchise saved before neighbourhoods: keeps its unlocks, gains the kit
 		run(5)
 		assert(again.profile and again.profile.unlocked.wash and again.profile.unlocked.teeth, "old franchise save gets its kit")
+		assert(again.profile.chair == "stool" and again.profile.cape == "towel", "saved before chairs and capes: the starting ones")
+	end)
+	check("server/Save: chair and cape are kept, junk falls back to the starting ones", function()
+		cloud, down = { u_7 = { cash = 5, chair = "barber", cape = "stool" } }, false
+		local C = newServer()
+		local p, got = join(C)
+		run(5)
+		assert(got.profile.chair == "barber" and got.profile.cape == "towel" and got.profile.cash == 5, "a chair is no cape")
+		got.profile.cape = "silk"
+		spawn(C.save, p, got.profile, true)
+		run(5)
+		assert(cloud.u_7.chair == "barber" and cloud.u_7.cape == "silk", "written")
 	end)
 	check("server/Save: rejoining another server after a long outage waits for the old one's save", function()
 		for _, stays in { false, true } do -- the old server knows the player left (last save), or has not noticed (60 s rounds)
@@ -631,7 +643,10 @@ do
 		}
 	end
 	local function newRoom()
-		local players, folder = {}, { SetAttribute = function() end }
+		local players, attrs, folder = {}, {}, {}
+		function folder.SetAttribute(_, name, value)
+			attrs[name] = value
+		end
 		function folder.FindFirstChild(_, name)
 			local r = folder[name]
 			if not r then
@@ -717,7 +732,7 @@ do
 			return fn()
 		end
 		siblings.Meta = load("Meta", META_SOURCE)
-		local room = { Meta = siblings.Meta, players = players }
+		local room = { Meta = siblings.Meta, players = players, attrs = attrs }
 		function room.start()
 			load("Shift", SHIFT_SOURCE).start()
 		end
@@ -865,18 +880,71 @@ do
 		assert(room.request(host, "finish", 2))
 		assert(host.profile.served == 7 and mate.profile.served == 6, "a real rub does")
 	end)
+	check("server/Shift: chairs and capes are bought in order, and the best one present works for the room", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host = room.join(1)
+		run(1)
+		assert(room.attrs.Chair == "stool" and room.attrs.Cape == "towel", "starting gear")
+		assert(not room.request(host, "buy", "wood") and host.profile.cash == 0, "needs the cash")
+		host.profile.cash = 1000
+		for _, id in { "salon", "stool", "towel", "silk", "nope" } do
+			assert(not room.request(host, "buy", id), id .. " is not for sale yet")
+		end
+		run(1)
+		assert(host.profile.cash == 1000, "a refusal costs nothing")
+		local ok, line = room.request(host, "buy", "wood")
+		assert(ok and string.find(line, "10%% PATIENCE") and room.request(host, "buy", "cotton"), "bought, and told what it does")
+		run(1)
+		assert(not room.request(host, "buy", "wood"), "once")
+		assert(host.profile.cash == 1000 - 110 - 70 and host.profile.chair == "wood" and host.profile.cape == "cotton", "paid and owned")
+		run(10)
+		local c = seated(host, 1)
+		assert(math.abs(c.order.patience - 110) < 1e-6, "a haircut customer waits 10% longer: " .. c.order.patience)
+		local groups, scalp = {}, State.new(Orders.stubHead(), c.order, c.seed)
+		for cell, v in scalp.scalp do -- a decent cut, one stroke per clipper guard
+			local want, best = Orders.hairTarget(c.order.services[1].style, scalp.head.positions[v], scalp.head.normals[v]), 1
+			for i, len in Config.GUARDS do
+				best = if math.abs(len - want) < math.abs(Config.GUARDS[best] - want) then i else best
+			end
+			groups[best] = groups[best] or {}
+			table.insert(groups[best], cell)
+		end
+		for i, cells in groups do
+			for k = 1, #cells, 20 do
+				room.op(host, 1, { t = "cut", cells = table.move(cells, k, math.min(k + 19, #cells), 1, {}), len = Config.GUARDS[i] })
+				run(0.5)
+			end
+		end
+		run(5)
+		local result = room.request(host, "finish", 1)
+		assert(result and result.stars >= 2 and result.decorTip == 1, "the cape tips")
+		local mate = room.join(2)
+		mate.profile.chair = "throne"
+		mate.profile.cash = 1000
+		run(1)
+		room.request(mate, "buy", "cotton") -- any purchase refreshes the room
+		assert(room.attrs.Chair == "throne" and room.attrs.Cape == "cotton", "the best present")
+		ok, line = room.request(host, "buy", "salon")
+		assert(ok and host.profile.chair == "salon" and room.attrs.Chair == "throne" and string.find(line, "Throne"), "bought, but the better one stays")
+		room.quit(mate)
+		assert(room.attrs.Chair == "salon", "it leaves with its owner")
+	end)
 end
 
 -- Economy pacing with everything that pays: orders, shift bonus, goals, streaks, book pages, friend tips. Player model from
 -- design/reviews/repeatable-r0.md ("average": cut 60 s, skin step 22 s, accuracy 76 +- 10, 13 s between customers), greedy
--- buying, one evening of play per day. Goals once paid $340 around one good visit and bought four unlocks in minutes.
+-- buying (the cheapest of the next unlock, chair and cape), one evening of play per day. Goals once paid $340 around one good visit and bought four unlocks in minutes.
 if Config and MC and Orders then
+	local lastUnlock = {} -- [player] = median minute of the last unlock without chairs and capes
+	for _, withGear in { false, true } do
 	for _, who in { { name = "average", cut = 60, skin = 22, acc = 76 }, { name = "great", cut = 35, skin = 14, acc = 92 } } do
-	check("economy: the unlock ladder lasts, " .. who.name .. " player", function()
+	check("economy: the unlock ladder lasts, " .. who.name .. " player" .. (if withGear then ", chairs and capes too" else ""), function()
 		local great = who.name == "great"
 		local early = {}
 		local MOOD = { chill = 1.1, ticklish = 1.0, sleepy = 0.9, chatty = 1.0, vip = 1.35 }
-		local at, goalShare = {}, {}
+		local at, goalShare, waits = {}, {}, {}
 		local RUNS = 15
 		for run = 1, RUNS do
 			local rng = RandomShim.new(run * 101)
@@ -884,7 +952,17 @@ if Config and MC and Orders then
 			local meta = MC.new()
 			local nextU, shiftCash, inShift = 2, 0, 0
 			local earned, goals = 0, 0
-			while nextU <= #Config.UNLOCKS and t < 40 * 3600 do
+			local own = { chair = 1, cape = 1 }
+			local lastBuy, longest = 0, 0
+			local function nextBuy() -- the cheapest thing on sale, or nil when everything is owned
+				local best = Config.UNLOCKS[nextU]
+				for kind, i in if withGear then own else {} do
+					local g = Config.GEAR[kind][i + 1]
+					best = if g and (not best or g.price < best.price) then g else best
+				end
+				return best
+			end
+			while nextBuy() and t < 40 * 3600 do
 				MC.refresh(meta, day + math.floor(t / 5400), unlocked) -- 90 minutes a day
 				local order = Orders.generate(rng, unlocked, served == 0)
 				local acc = math.clamp(who.acc + (rng:NextNumber() - 0.5) * 35, 30, 100)
@@ -892,9 +970,9 @@ if Config and MC and Orders then
 					t += if s.kind == "haircut" then who.cut else who.skin
 				end
 				t += 13
-				local total = 0.8 * acc + 0.2 * 75 - 3
+				local total = 0.8 * acc + 20 * math.clamp(1.5 - 0.75 / Config.GEAR.chair[own.chair].patience, 0, 1) - 3
 				local stars = if total >= 88 then 5 elseif total >= 72 then 4 elseif total >= 55 then 3 elseif total >= 35 then 2 else 1
-				local pay = math.floor(order.price * acc / 100 + 0.5) + math.floor(order.price * (total / 100) ^ 2 * MOOD[order.personality]) + 2
+				local pay = math.floor(order.price * acc / 100 + 0.5) + math.floor(order.price * (total / 100) ^ 2 * MOOD[order.personality]) + 2 + (if stars >= 2 then Config.GEAR.cape[own.cape].tip else 0)
 				local steps = {}
 				for i in order.services do
 					steps[i] = { score = acc + (rng:NextNumber() - 0.5) * 20 }
@@ -945,15 +1023,22 @@ if Config and MC and Orders then
 				if served == 3 then
 					table.insert(early, goals)
 				end
-				while nextU <= #Config.UNLOCKS and cash >= Config.UNLOCKS[nextU].price do
-					local u = Config.UNLOCKS[nextU]
+				local u = nextBuy()
+				while u and cash >= u.price do
 					cash -= u.price
-					unlocked[u.id] = true
+					if u.kind then
+						own[u.kind] += 1
+					else
+						unlocked[u.id] = true
+						nextU += 1
+					end
 					at[u.id] = at[u.id] or {}
 					table.insert(at[u.id], t / 60)
-					nextU += 1
+					longest, lastBuy = math.max(longest, t / 60 - lastBuy), t / 60
+					u = nextBuy()
 				end
 			end
+			table.insert(waits, longest)
 			table.insert(goalShare, goals / math.max(earned, 1))
 		end
 		local function median(list)
@@ -963,6 +1048,14 @@ if Config and MC and Orders then
 		local line = {}
 		for i = 2, #Config.UNLOCKS do
 			table.insert(line, string.format("%s %d", Config.UNLOCKS[i].id, math.floor(median(at[Config.UNLOCKS[i].id] or {}) + 0.5)))
+		end
+		if withGear then
+			for _, kind in { "chair", "cape" } do
+				for i = 2, #Config.GEAR[kind] do
+					local id = Config.GEAR[kind][i].id
+					table.insert(line, string.format("%s %d", id, math.floor(median(at[id] or {}) + 0.5)))
+				end
+			end
 		end
 		local share = median(goalShare)
 		print("       median minutes: " .. table.concat(line, ", ") .. string.format(" | goals+book = %d%% of income", math.floor(share * 100 + 0.5)))
@@ -982,9 +1075,18 @@ if Config and MC and Orders then
 			within("makeup", 100, 200)
 			within("curtains", 125, 240)
 		end
+		if withGear then
+			local slower = median(at.curtains) / lastUnlock[who.name]
+			assert(slower >= 1 and slower <= 1.35, "chairs and capes move the last unlock by x" .. slower)
+			within("throne", if great then 100 else 200, if great then 200 else 330) -- something is left to save for after the last unlock
+			assert(median(waits) <= 60, "too long between purchases: " .. median(waits))
+		else
+			lastUnlock[who.name] = median(at.curtains)
+		end
 		assert(median(early) <= 60, "the first three customers complete goals worth $" .. median(early))
 		assert(share < 0.25, "goals should season the pay, not replace it: " .. share)
 	end)
+	end
 	end
 end
 

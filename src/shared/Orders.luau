@@ -667,6 +667,17 @@ function Orders.selfTest()
 		assert(i == 1 or (t.pay > Config.SHOP_TIERS[i - 1].pay and t.target > Config.SHOP_TIERS[i - 1].target), "tiers should pay more")
 	end
 
+	-- Chairs and capes: every rung costs and gives more; the "buy" request tells items apart by id alone; one short line each.
+	for kind, list in Config.GEAR do
+		assert(#list == 5 and list[1].price == 0 and Config.gearOf(kind, nil) == list[1] and Config.gearOf(kind, 7) == list[1], kind .. " starts free")
+		for i, g in list do
+			assert(Config.GEAR_BY_ID[g.id] == g and not Config.UNLOCK_BY_ID[g.id] and not Config.DECOR_BY_ID[g.id], "id taken: " .. g.id)
+			local prev = list[i - 1]
+			assert(not prev or (g.price > prev.price and (g.patience or g.tip) > (prev.patience or prev.tip)), g.id .. " should beat the one before")
+			assert(#Config.gearLine(g) <= 33, "one catalogue line: " .. Config.gearLine(g))
+		end
+	end
+
 	-- Tutorial: buzz on guard 2 scores 5 stars, the first slap is free.
 	local tut = Orders.generate(rng, all, true)
 	assert(tut.tutorial and tut.services[1].style == "buzz" and not tut.canThirst, "tutorial order")

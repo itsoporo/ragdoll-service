@@ -15,6 +15,7 @@ local SECTIONS = {
 	{ id = "skin", name = "SKIN", line = "faces with a past", color = C.note },
 	{ id = "glam", name = "GLAM", line = "the sparkle counter", color = C.pink },
 	{ id = "decor", name = "DECOR", line = "tips that sit on shelves", color = C.star },
+	{ id = "comfy", name = "COMFY", line = "for bottoms and shoulders", color = C.pink },
 	{ id = "hq", name = "HQ", line = "open another salon", color = C.teal },
 }
 local SECTION_OF = {
@@ -48,6 +49,14 @@ local BLURB = {
 	fountain = "Trickle trickle. Instant spa.",
 	piano = "Grand. Mostly played by elbows.",
 	statue = "A golden glove. Bow before it.",
+	wood = "Four legs. All the same length. Luxury!",
+	salon = "Padded. Nobody has asked for a cushion since.",
+	barber = "Red leather, chrome, a lever that goes pssht.",
+	throne = "Everyone who sits here starts saying 'we'.",
+	cotton = "Finally, a cape. No more bath towel.",
+	striped = "Slimming. Also hides the clippings.",
+	silk = "Hair slides right off. So do phones.",
+	gold = "Weighs nine pounds. They tip like royalty.",
 	franchise = "Sell the lot, open a fresh salon. Every unlock resets; the pay bonus stays forever.",
 }
 
@@ -70,7 +79,14 @@ do
 	end
 	-- buyable decorations (design/SHOP.md): any order once the shop tier allows; same "buy" request
 	for n, d in Config.DECOR do
-		table.insert(ITEMS, { u = { id = d.id, name = d.name, price = d.price, tools = {}, services = {}, decor = d }, section = #SECTIONS - 1, no = (#SECTIONS - 1) * 100 + n })
+		table.insert(ITEMS, { u = { id = d.id, name = d.name, price = d.price, tools = {}, services = {}, decor = d }, section = #SECTIONS - 2, no = (#SECTIONS - 2) * 100 + n })
+	end
+	-- chairs, then capes (one page each): in order, the starting ones are not for sale; same "buy" request
+	for k, kind in { "chair", "cape" } do
+		for i = 2, #Config.GEAR[kind] do
+			local g = Config.GEAR[kind][i]
+			table.insert(ITEMS, { u = { id = g.id, name = g.name, price = g.price, tools = {}, services = {}, gear = g }, section = #SECTIONS - 1, no = (#SECTIONS - 1) * 100 + k * 10 + i - 1 })
+		end
 	end
 	-- late-game franchise (Request "franchise"): price is set per profile in itemState
 	table.insert(ITEMS, { u = { id = "franchise", name = "Franchise Licence", price = Config.FRANCHISE.fee, tools = {}, services = {}, franchise = true }, section = #SECTIONS, no = #SECTIONS * 100 + 1 })
@@ -161,6 +177,14 @@ local function illustrate(parent: Instance, id: string, z: number)
 	elseif id == "statue" then
 		blob(0.5, 0.42, 0.4, 0.42, C.star)
 		blob(0.5, 0.8, 0.5, 0.16, C.ink, UDim.new(0.1, 0)).ZIndex = z + 3
+	elseif Config.GEAR_BY_ID[id] and Config.GEAR_BY_ID[id].kind == "chair" then
+		local color = Config.GEAR_BY_ID[id].color
+		blob(0.5, 0.76, 0.1, 0.3, C.steel, UDim.new(0.1, 0))
+		blob(0.5, 0.36, 0.46, 0.48, color, UDim.new(0.15, 0))
+		blob(0.5, 0.62, 0.62, 0.16, color, UDim.new(0.3, 0)).ZIndex = z + 3
+	elseif Config.GEAR_BY_ID[id] then
+		blob(0.5, 0.3, 0.26, 0.32, skin)
+		blob(0.5, 0.68, 0.7, 0.48, Config.GEAR_BY_ID[id].color, UDim.new(0.4, 0)).ZIndex = z + 3
 	else
 		-- claw, jukebox, fountain, piano: a cabinet with a lit window
 		blob(0.5, 0.56, 0.52, 0.66, if id == "fountain" then C.glass elseif id == "piano" then C.ink else C.stamp, UDim.new(0.18, 0))
@@ -175,6 +199,9 @@ local function addsLine(u)
 	end
 	if u.decor then
 		return "+ $" .. u.decor.tip .. " TIP on every 2+ star visit"
+	end
+	if u.gear then
+		return Config.gearLine(u.gear)
 	end
 	local what = {}
 	for _, t in u.tools do
@@ -224,6 +251,9 @@ function Shop.new(H)
 		if it.u.decor then
 			return (p.decor and p.decor[it.u.id]) == true
 		end
+		if it.u.gear then
+			return Config.gearOf(it.u.gear.kind, p[it.u.gear.kind]).index >= it.u.gear.index
+		end
 		return (p.unlocked and p.unlocked[it.u.id]) == true or it.u.price == 0
 	end
 
@@ -239,6 +269,8 @@ function Shop.new(H)
 			kind = "owned"
 		elseif it.u.decor then
 			kind = if Config.tierFor(p.unlocked) >= it.u.decor.tier then "open" else "later"
+		elseif it.u.gear then
+			kind = if Config.gearOf(it.u.gear.kind, p[it.u.gear.kind]).index == it.u.gear.index - 1 then "open" else "later"
 		else
 			kind = if nextIndex() == it.u.index then "next" else "later"
 		end
@@ -261,6 +293,9 @@ function Shop.new(H)
 		end
 		if it.u.decor then
 			return "needs " .. Config.SHOP_TIERS[it.u.decor.tier].name
+		end
+		if it.u.gear then
+			return "after No. " .. it.no - 1
 		end
 		local prev = Config.missingBefore(it.u, H.profile().unlocked or {})
 		return if prev then "after No. " .. (NO_OF[prev.id] or 0) else ""
@@ -557,11 +592,11 @@ function Shop.new(H)
 		for si, sec in SECTIONS do
 			local tab = Ui.new("TextButton", {
 				Parent = root, AutoButtonColor = false, Text = "", BackgroundColor3 = sec.color, BorderSizePixel = 0, ZIndex = if pocket then 39 else 38,
-				Size = if pocket then UDim2.fromOffset(96, 58) else UDim2.fromOffset(84, 108),
-				Position = if pocket then UDim2.fromOffset(110 + (si - 1) * 104, -60) else UDim2.new(1, -14, 0, 80 + (si - 1) * 120),
+				Size = if pocket then UDim2.fromOffset(84, 58) else UDim2.fromOffset(84, 96),
+				Position = if pocket then UDim2.fromOffset(110 + (si - 1) * 90, -60) else UDim2.new(1, -14, 0, 80 + (si - 1) * 105),
 			}, { Ui.corner(10), Ui.stroke(3) })
 			Ui.text({
-				Parent = tab, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, if pocket then 0 else 6, if pocket then 0.4 else 0.5, 0), Size = UDim2.fromOffset(96, 40),
+				Parent = tab, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, if pocket then 0 else 6, if pocket then 0.4 else 0.5, 0), Size = UDim2.fromOffset(if pocket then 84 else 96, 40),
 				Rotation = if pocket then 0 else 90, Text = sec.name, FontFace = F.print, TextSize = if pocket then 22 else 24, ZIndex = 39,
 			})
 			tab.Activated:Connect(function()
