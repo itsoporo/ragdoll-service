@@ -78,7 +78,7 @@ end
 
 local function refreshTicket()
 	local chair = currentChair()
-	HUD.setCustomer(infos[chair], views[chair])
+	HUD.setCustomer(infos[chair], views[chair], chair)
 end
 
 local function setCustomer(chair: number, info)
@@ -340,9 +340,10 @@ end)
 Input.on("WheelDown", function()
 	setGuard((guard - 2) % #Config.GUARDS + 1)
 end)
-Input.on("Chair", function()
-	local n = #Config.CHAIRS
-	local nextChair = currentChair() % n + 1
+local function goChair(nextChair: number)
+	if nextChair == currentChair() or not Config.CHAIRS[nextChair] then
+		return
+	end
 	for _, hand in { hands.left, hands.right } do
 		if hand.held then
 			Tools.drop(hand)
@@ -353,7 +354,11 @@ Input.on("Chair", function()
 	hands.left.initialized, hands.right.initialized = false, false
 	refreshTicket()
 	HUD.toast("Chair " .. nextChair .. (if infos[nextChair] then ": " .. infos[nextChair].order.name else " (empty)"))
+end
+Input.on("Chair", function()
+	goChair(currentChair() % #Config.CHAIRS + 1)
 end)
+HUD.on("chair", goChair) -- ticket rail chips jump straight to a chair
 
 local function finish()
 	if os.clock() - lastFinishAt < 1 then
@@ -394,6 +399,23 @@ end)
 HUD.on("settings", function(s)
 	Sfx.setMaster(s.volume)
 end)
+-- end-of-shift card's NEXT SHIFT, and the catalogue's franchise licence
+for _, kind in { "nextShift", "franchise" } do
+	HUD.on(kind, function()
+		task.spawn(function()
+			local ok, success, message = pcall(net.Request.InvokeServer, net.Request, kind)
+			if not ok then
+				HUD.toast("Couldn't reach the salon. Try again!")
+			elseif message then
+				HUD.toast(tostring(message))
+			end
+			if ok and success and kind == "franchise" then
+				Sfx.play("register", nil, 0.9)
+				Sfx.play("jingle_unlock", nil, 0.8, 1)
+			end
+		end)
+	end)
+end
 
 ----------------------------------------------------------------------------------------------------
 -- Server messages
@@ -424,7 +446,7 @@ local function onProfile(p)
 	require(script:WaitForChild("Music")).profile(profile) -- first call starts the music
 	applyUnlocks()
 	if (p.cash or 0) > (before or 0) then
-		Sfx.play("cash", nil, 0.8)
+		Sfx.play("register", nil, 0.8) -- "cash" is not in the audio manifest
 	end
 end
 
@@ -464,6 +486,8 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 		onResult(a, b)
 	elseif kind == "toast" and type(a) == "string" then
 		HUD.toast(a)
+	elseif kind == "summary" and type(a) == "table" then
+		HUD.showSummary(a)
 	elseif kind == "renovate" and type(b) == "string" then -- server swaps the room at peak dust (~0.9 s)
 		Sfx.play("whoosh", nil, 1, 0.6)
 		task.delay(1, function()
@@ -572,6 +596,11 @@ local function aimFrame(dt)
 	local shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), active.left)
 	local reach = point - shoulder
 	local n = if normal.Y < -0.4 then (normal + Vector3.yAxis).Unit else normal
+	if active.held and hit then
+		-- tools: tilt the back of the hand toward the camera so the hand sits below/beside the tip, on screen
+		-- (along the scalp normal it floated above the head, out of view)
+		n = (n + (camera.CFrame.Position - point).Unit * 1.5).Unit
+	end
 	local fwd = reach - n * reach:Dot(n)
 	if fwd.Magnitude < 1e-3 then
 		fwd = camera.CFrame.LookVector
@@ -594,7 +623,9 @@ local function aimFrame(dt)
 	local tip = if active.held and def then (Hands.toolCFrame(active) * CFrame.new(def.tip)).Position else Hands.attachment(active, "IndexTip")
 
 	-- close-up: rest the aim on face detail (or hold RMB); CameraRig debounces and frames the whole face
-	local detail = hit and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
+	-- (not while holding a cutting tool: a haircut needs the whole head in view)
+	local cutting = active.held and (active.held.id == "clippers" or active.held.id == "scissors")
+	local detail = hit and not cutting and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
 	CameraRig.setZoom(if hit then hit.pos else point, if Input.zooming then 1 elseif detail then 0.45 else 0, view and view:headPosition())
 	Reticle.update(hit and hit.pos, hit and hit.normal, tip, using and hit ~= nil and (tip - hit.pos).Magnitude < 0.25)
 	Antics.step({
@@ -742,6 +773,7 @@ end
 
 CameraRig.init()
 HUD.init()
+HUD.bindChairs(infos, moods) -- ticket rail reads every chair
 Input.bindButtons(HUD.touchButtons())
 Tools.buildStations()
 Tools.setUnlocked(profile.unlocked)
@@ -813,6 +845,8 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		guardHint = Tools.guardHint,
 		color = colorIndex,
 		chair = currentChair(),
+		left = active == hands.left, -- hand tags
+		other = parked.held,
 	})
 
 	-- 20 Hz hands

@@ -139,6 +139,8 @@ function CameraRig.update(dt: number)
 	end
 
 	local cf = CameraRig.eyeCFrame()
+	-- look down at the benches when turned away from the customer (tools sat on the bottom edge)
+	cf = cf * CFrame.Angles(-0.25 * math.min(1, 1 - math.cos(yaw)), 0, 0)
 
 	-- breathing + bob springs
 	bobKick = bobKick:Lerp(Vector3.zero, 1 - math.exp(-dt * 7))

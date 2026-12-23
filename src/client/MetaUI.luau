@@ -15,8 +15,9 @@ local MetaUI = {}
 
 local player = Players.LocalPlayer
 local C = Color3.fromRGB
-local INK, PAPER, ACCENT, MUTED, GOLD = C(60, 40, 70), C(255, 248, 236), C(120, 200, 190), C(150, 135, 150), C(230, 170, 30)
-local FONT = Enum.Font.FredokaOne
+-- styled with the HUD's "Paper & Rubber" kit (design/ui/UI_SPEC.md): paper to read, lilac rubber to press
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local INK, PAPER, ACCENT, MUTED, GOLD = Ui.C.ink, Ui.C.paper, Ui.C.glove, Ui.C.muted, Ui.C.starInk
 
 local state = { meta = nil, cash = 0, served = 0, tab = "goals", board = "global" }
 local req -- MetaRequest RemoteFunction
@@ -63,9 +64,9 @@ local function text(props)
 	local button = props.Activatable -- our own flag: TextButton instead of TextLabel
 	props.Activatable = nil
 	props.BackgroundTransparency = props.BackgroundTransparency or 1
-	props.Font = FONT
+	props.FontFace = props.FontFace or Ui.F.pen
 	props.TextColor3 = props.TextColor3 or INK
-	props.TextSize = props.TextSize or 16
+	props.TextSize = props.TextSize or 19
 	if props.TextWrapped == nil then
 		props.TextWrapped = true
 	end
@@ -80,7 +81,7 @@ local function nextOrder()
 end
 
 local function heading(s: string)
-	text({ Parent = content, Text = s, TextSize = 19, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = nextOrder() })
+	text({ Parent = content, Text = s, TextSize = 22, FontFace = Ui.F.print, TextColor3 = Ui.C.cuffLo, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = nextOrder() })
 end
 
 local function line(s: string, color: Color3?)
@@ -89,23 +90,20 @@ end
 
 -- Row: label on the left, optional button (or right-hand label) on the right, optional colour swatch.
 local function row(label: string, right: string?, onClick, swatch: Color3?, rightColor: Color3?)
-	local f = make("Frame", { Parent = content, BackgroundColor3 = C(255, 255, 255), Size = UDim2.new(1, 0, 0, 34), LayoutOrder = nextOrder() }, { corner(8) })
-	local x = 8
+	local f = make("Frame", { Parent = content, BackgroundColor3 = Ui.C.white, Size = UDim2.new(1, -6, 0, 44), LayoutOrder = nextOrder() }, { corner(4), Ui.stroke(2) })
+	local x = 10
 	if swatch then
-		make("Frame", { Parent = f, BackgroundColor3 = swatch, Size = UDim2.fromOffset(20, 20), Position = UDim2.fromOffset(8, 7) }, { corner(10) })
-		x = 34
+		make("Frame", { Parent = f, BackgroundColor3 = swatch, Size = UDim2.fromOffset(24, 24), Position = UDim2.fromOffset(10, 10) }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2) })
+		x = 42
 	end
-	text({ Parent = f, Text = label, Size = UDim2.new(1, -x - 120, 1, 0), Position = UDim2.fromOffset(x, 0), TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, TextScaled = false })
-	if right then
-		local b = text({
-			Parent = f, Text = right, Activatable = onClick ~= nil, Size = UDim2.new(0, 108, 1, -8), Position = UDim2.new(1, -112, 0, 4),
-			TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = if onClick then 0 else 1,
-			BackgroundColor3 = ACCENT, TextColor3 = rightColor or INK, TextSize = 15,
+	text({ Parent = f, Text = label, Size = UDim2.new(1, -x - 130, 1, 0), Position = UDim2.fromOffset(x, 0), TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, TextScaled = false })
+	if right and onClick then
+		Ui.key({ Parent = f, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, -1), Size = UDim2.fromOffset(118, 38), text = right, textSize = 14, onClick = onClick })
+	elseif right then
+		text({
+			Parent = f, Text = right, Size = UDim2.new(0, 120, 1, 0), Position = UDim2.new(1, -128, 0, 0), FontFace = Ui.F.till,
+			TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = rightColor or INK, TextSize = 17,
 		})
-		if onClick then
-			corner(8).Parent = b
-			b.Activated:Connect(onClick)
-		end
 	end
 	return f
 end
@@ -114,13 +112,15 @@ local function note(s: string, color: Color3?)
 	if not notes then
 		return
 	end
+	-- visit notes are sticky notes (information is paper)
 	local l = text({
-		Parent = notes, Text = s, TextColor3 = color or INK, BackgroundTransparency = 0.05, BackgroundColor3 = PAPER,
-		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = nextOrder(), TextSize = 15,
+		Parent = notes, Text = s, TextColor3 = color or INK, BackgroundTransparency = 0, BackgroundColor3 = Ui.C.note,
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = nextOrder(), TextSize = 19,
+		Rotation = if order % 2 == 0 then -1.5 else 1.2,
 	})
-	corner(10).Parent = l
-	make("UIPadding", { Parent = l, PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6) })
-	make("UIStroke", { Parent = l, Color = INK, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+	corner(3).Parent = l
+	make("UIPadding", { Parent = l, PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) })
+	Ui.stroke(2.5).Parent = l
 	task.delay(6, function()
 		l:Destroy()
 	end)
@@ -208,16 +208,15 @@ end
 
 local boardToken = 0
 function render.boards()
-	local bar = make("Frame", { Parent = content, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = nextOrder() })
+	local bar = make("Frame", { Parent = content, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 46), LayoutOrder = nextOrder() })
 	make("UIListLayout", { Parent = bar, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) })
 	for _, b in { { "global", "All time" }, { "week", "This week" }, { "friends", "Friends" } } do
-		local btn = text({ Parent = bar, Activatable = true, Text = b[2], Size = UDim2.new(1 / 3, -4, 1, 0), BackgroundTransparency = 0,
-			BackgroundColor3 = if state.board == b[1] then ACCENT else C(255, 255, 255), TextXAlignment = Enum.TextXAlignment.Center })
-		corner(8).Parent = btn
-		btn.Activated:Connect(function()
-			state.board = b[1]
-			MetaUI.refresh()
-		end)
+		local k = Ui.key({ Parent = bar, Size = UDim2.fromOffset(170, 40), text = string.upper(b[2]), textSize = 14, variant = if state.board == b[1] then "paper" else "glove",
+			onClick = function()
+				state.board = b[1]
+				MetaUI.refresh()
+			end })
+		k.button.LayoutOrder = #bar:GetChildren()
 	end
 	local loading = line("Loading stars leaderboard...", MUTED)
 	boardToken += 1
@@ -273,8 +272,8 @@ function MetaUI.refresh()
 			ch:Destroy()
 		end
 	end
-	for id, b in tabButtons do
-		b.BackgroundColor3 = if id == state.tab then ACCENT else C(255, 255, 255)
+	for id, k in tabButtons do
+		k.set(if id == state.tab then "paper" else "glove") -- the open tab is pressed paper, the rest push-me rubber
 	end
 	if not state.meta then
 		line("Loading your salon book...", MUTED)
@@ -587,51 +586,73 @@ local function onArrival(info)
 end
 
 local function build()
-	gui = make("ScreenGui", { Name = "MetaUI", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 5, Parent = player:WaitForChild("PlayerGui") })
-
-	local launch = text({ Parent = gui, Activatable = true, Text = "Salon Life", TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0,
-		BackgroundColor3 = PAPER, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 64), Size = UDim2.fromOffset(110, 36) })
-	corner(12).Parent = launch
-	make("UIStroke", { Parent = launch, Color = INK, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
-
-	notes = make("Frame", { Parent = gui, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 108), Size = UDim2.fromOffset(300, 0), AutomaticSize = Enum.AutomaticSize.Y })
-	make("UIListLayout", { Parent = notes, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right })
-
-	panel = make("Frame", { Parent = gui, Visible = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.94, 0.86), BackgroundColor3 = PAPER }, {
-		corner(16), make("UISizeConstraint", { MaxSize = Vector2.new(640, 500) }),
-		make("UIStroke", { Color = INK, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+	gui = make("ScreenGui", {
+		Name = "MetaUI", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 5,
+		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, Parent = player:WaitForChild("PlayerGui"),
 	})
-	text({ Parent = panel, Text = "Salon Life", TextSize = 22, Position = UDim2.fromOffset(14, 6), Size = UDim2.new(1, -70, 0, 32) })
-	local close = text({ Parent = panel, Activatable = true, Text = "X", TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0, BackgroundColor3 = C(255, 255, 255),
-		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 6), Size = UDim2.fromOffset(44, 32) })
-	corner(8).Parent = close
-
-	local tabs = make("Frame", { Parent = panel, BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 44), Size = UDim2.new(1, -20, 0, 34) })
-	make("UIListLayout", { Parent = tabs, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder })
-	for i, t in { { "goals", "Goals" }, { "regulars", "Regulars" }, { "book", "Book" }, { "boards", "Boards" }, { "style", "Style" } } do
-		local b = text({ Parent = tabs, Activatable = true, Text = t[2], LayoutOrder = i, TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0,
-			BackgroundColor3 = C(255, 255, 255), Size = UDim2.new(0.2, -4, 1, 0), TextSize = 15 })
-		corner(8).Parent = b
-		tabButtons[t[1]] = b
-		b.Activated:Connect(function()
-			state.tab = t[1]
-			MetaUI.refresh()
-		end)
+	-- same two layouts as the HUD: Counter (1920x1080 design px) and Pocket (phone, 844x390 pt)
+	local uiScale = make("UIScale", { Parent = gui })
+	local UserInputService = game:GetService("UserInputService")
+	local launch, launchHolder
+	local function layout()
+		local vp = workspace.CurrentCamera.ViewportSize
+		local pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or vp.Y < 500
+		uiScale.Scale = if pocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3)
+		-- BOOK key: left of the HUD's SHOP/settings keys on a phone, under the till receipt on desktop
+		launchHolder.Position = if pocket then UDim2.new(1, -272, 0, 8) else UDim2.new(1, -36, 0, 236)
+		launchHolder.Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(140, 56)
+		launch.label.TextSize = if pocket then 13 else 18
+		notes.Position = if pocket then UDim2.new(1, -8, 0, 120) else UDim2.new(1, -36, 0, 310)
 	end
 
-	content = make("ScrollingFrame", { Parent = panel, BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(10, 84), Size = UDim2.new(1, -20, 1, -94),
-		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 6, ScrollBarImageColor3 = INK })
-	make("UIListLayout", { Parent = content, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
-	make("UIPadding", { Parent = content, PaddingRight = UDim.new(0, 8) })
+	launch = Ui.key({ Name = "BookKey", Parent = gui, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(140, 56), text = "BOOK", textSize = 18 })
+	launchHolder = launch.button
 
-	launch.Activated:Connect(function()
+	notes = make("Frame", { Parent = gui, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -36, 0, 310), Size = UDim2.fromOffset(300, 0), AutomaticSize = Enum.AutomaticSize.Y })
+	make("UIListLayout", { Parent = notes, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right })
+
+	-- the book: a paper card with a hard shadow, printed header and ink rule
+	local holder, face = Ui.card({ Name = "SalonLife", Parent = gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(820, 640), Rotation = -0.8, corner = 6, shadow = 8, Visible = false, ZIndex = 20 })
+	panel = holder
+	make("UISizeConstraint", { Parent = holder, MaxSize = Vector2.new(820, 640) })
+	text({ Parent = face, Text = "SALON LIFE", FontFace = Ui.F.print, TextSize = 34, Position = UDim2.fromOffset(26, 14), Size = UDim2.new(1, -110, 0, 42) })
+	make("Frame", { Parent = face, BackgroundColor3 = INK, BorderSizePixel = 0, Position = UDim2.fromOffset(26, 58), Size = UDim2.new(1, -52, 0, 3) })
+	local close = Ui.key({ Parent = face, Size = UDim2.fromOffset(56, 56), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -6, 0, 6), ZIndex = 30 })
+	Ui.glyph(close.face, "cross", 22, INK, nil, 36)
+
+	local tabs = make("Frame", { Parent = face, BackgroundTransparency = 1, Position = UDim2.fromOffset(26, 72), Size = UDim2.new(1, -52, 0, 52) })
+	make("UIListLayout", { Parent = tabs, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
+	for i, t in { { "goals", "GOALS" }, { "regulars", "REGULARS" }, { "book", "BOOK" }, { "boards", "BOARDS" }, { "style", "STYLE" } } do
+		local k = Ui.key({ Parent = tabs, Size = UDim2.fromOffset(146, 48), text = t[2], textSize = 15, onClick = function()
+			state.tab = t[1]
+			MetaUI.refresh()
+		end })
+		k.button.LayoutOrder = i
+		tabButtons[t[1]] = k
+	end
+
+	content = make("ScrollingFrame", { Parent = face, BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(26, 134), Size = UDim2.new(1, -40, 1, -150),
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 6, ScrollBarImageColor3 = INK })
+	make("UIListLayout", { Parent = content, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
+	make("UIPadding", { Parent = content, PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8) })
+
+	layout()
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
+
+	local rest = holder.Position
+	launch.button.Activated:Connect(function()
 		panel.Visible = not panel.Visible
 		if panel.Visible then
+			-- rises from below like the catalogue
+			holder.Position = rest + UDim2.fromOffset(0, 700)
+			Ui.tw(holder, 0.4, { Position = rest }, Ui.BACK)
+			Ui.sfx("whoosh", 0.5, 0.8)
 			MetaUI.fetch()
 			MetaUI.refresh()
 		end
 	end)
-	close.Activated:Connect(function()
+	close.button.Activated:Connect(function()
 		panel.Visible = false
 	end)
 end

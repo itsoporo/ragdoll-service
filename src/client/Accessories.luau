@@ -389,7 +389,11 @@ function Accessories.new(view)
 			table.insert(self.pieces, piece)
 		end
 	end
-	if t.hat and not knocked then
+	local haircut = false -- a hat would hide the scalp you have to cut
+	for _, s in view.order.services or {} do
+		haircut = haircut or s.kind == "haircut"
+	end
+	if t.hat and not knocked and not haircut then
 		add(hatMesh(d, L, t.hat, rad(6) * t.brows.tilt / 18), view.iHead, "hat")
 	end
 	if t.glasses and not knocked then

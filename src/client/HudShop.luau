@@ -15,6 +15,7 @@ local SECTIONS = {
 	{ id = "skin", name = "SKIN", line = "faces with a past", color = C.note },
 	{ id = "glam", name = "GLAM", line = "the sparkle counter", color = C.pink },
 	{ id = "decor", name = "DECOR", line = "tips that sit on shelves", color = C.star },
+	{ id = "hq", name = "HQ", line = "open another salon", color = C.teal },
 }
 local SECTION_OF = {
 	starter = "cuts", taper = "cuts", highfade = "cuts", mohawk = "cuts", burstfade = "cuts", curtains = "cuts",
@@ -47,6 +48,7 @@ local BLURB = {
 	fountain = "Trickle trickle. Instant spa.",
 	piano = "Grand. Mostly played by elbows.",
 	statue = "A golden glove. Bow before it.",
+	franchise = "Sell the lot, open a fresh salon. Every unlock resets; the pay bonus stays forever.",
 }
 
 -- Items in catalogue order: by section, then unlock order. Each gets a catalogue number (section x 100 + n).
@@ -68,8 +70,10 @@ do
 	end
 	-- buyable decorations (design/SHOP.md): any order once the shop tier allows; same "buy" request
 	for n, d in Config.DECOR do
-		table.insert(ITEMS, { u = { id = d.id, name = d.name, price = d.price, tools = {}, services = {}, decor = d }, section = #SECTIONS, no = #SECTIONS * 100 + n })
+		table.insert(ITEMS, { u = { id = d.id, name = d.name, price = d.price, tools = {}, services = {}, decor = d }, section = #SECTIONS - 1, no = (#SECTIONS - 1) * 100 + n })
 	end
+	-- late-game franchise (Request "franchise"): price is set per profile in itemState
+	table.insert(ITEMS, { u = { id = "franchise", name = "Franchise Licence", price = Config.FRANCHISE.fee, tools = {}, services = {}, franchise = true }, section = #SECTIONS, no = #SECTIONS * 100 + 1 })
 end
 local NO_OF = {}
 for _, it in ITEMS do
@@ -166,6 +170,9 @@ local function illustrate(parent: Instance, id: string, z: number)
 end
 
 local function addsLine(u)
+	if u.franchise then
+		return string.format("+ %d%% PAY FOREVER per licence", math.round(Config.FRANCHISE.bonus * 100))
+	end
 	if u.decor then
 		return "+ $" .. u.decor.tip .. " TIP on every 2+ star visit"
 	end
@@ -201,7 +208,19 @@ function Shop.new(H)
 	end
 
 	-- one item row (desktop) or the whole page body (phone)
+	local function allUnlocked(p)
+		for _, u in Config.UNLOCKS do
+			if not (p.unlocked and p.unlocked[u.id]) and u.price > 0 then
+				return false
+			end
+		end
+		return true
+	end
+
 	local function ownedOf(p, it)
+		if it.u.franchise then
+			return false
+		end
 		if it.u.decor then
 			return (p.decor and p.decor[it.u.id]) == true
 		end
@@ -212,7 +231,11 @@ function Shop.new(H)
 	local function itemState(it)
 		local p = H.profile()
 		local kind
-		if ownedOf(p, it) then
+		if it.u.franchise then
+			local level = p.franchise or 0
+			it.u.price = Config.FRANCHISE.fee * (level + 1)
+			kind = if level < Config.FRANCHISE.max and allUnlocked(p) then "open" else "later"
+		elseif ownedOf(p, it) then
 			kind = "owned"
 		elseif it.u.decor then
 			kind = if Config.tierFor(p.unlocked) >= it.u.decor.tier then "open" else "later"
@@ -223,6 +246,10 @@ function Shop.new(H)
 	end
 
 	local function laterText(it)
+		if it.u.franchise then
+			local p = H.profile()
+			return if (p.franchise or 0) >= Config.FRANCHISE.max then "franchise maxed out" else "own every page first"
+		end
 		if it.u.decor then
 			return "needs " .. Config.SHOP_TIERS[it.u.decor.tier].name
 		end
@@ -258,7 +285,11 @@ function Shop.new(H)
 			Parent = parent, Size = size, Position = pos, AnchorPoint = anchor, text = "ORDER", textSize = if pocket then 24 else 22,
 			variant = if short > 0 then "off" else "stamp", ZIndex = z,
 			onClick = function()
-				H.buy(it.u.id)
+				if it.u.franchise then
+					H.franchise()
+				else
+					H.buy(it.u.id)
+				end
 			end,
 		})
 		return k, short

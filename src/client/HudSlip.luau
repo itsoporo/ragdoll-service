@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Orders = require(Shared:WaitForChild("Orders"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local C, F = Ui.C, Ui.F
 local Slip = {}
@@ -194,7 +195,8 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 			minV, maxV = minV:Min(p), maxV:Max(p)
 		end
 		local size = maxV - minV
-		local step = math.max(1, math.floor(#st.scalp / (if pocket then 110 else 160)))
+		local step = math.max(1, math.floor(#st.scalp / (Quality.get("refDots") or 160)))
+		local round = Quality.get("refCorners") ~= false
 		for c = 1, #st.scalp, step do
 			local v = st.scalp[c]
 			local p, n = head.positions[v], head.normals[v]
@@ -210,7 +212,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 					local d = Ui.frame({
 						Parent = pnl.head, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.1 + u * 0.8, 0.03 + y * 0.6),
 						Size = UDim2.fromOffset(s, s), BackgroundColor3 = skin:Lerp(hair, math.clamp(len * 1.6, 0, 1)), ZIndex = 7,
-					}, { Ui.corner(UDim.new(0.5, 0)) })
+					}, { if round then Ui.corner(UDim.new(0.5, 0)) else nil :: any })
 					table.insert(refDots[key], { frame = d, cell = c, target = target })
 				end
 			end
@@ -382,6 +384,16 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 			dropIn()
 		end
 	end
+
+	-- the performance tier sets the dot count; rebuild when it changes
+	local qconn = Quality.changed:Connect(function()
+		if info and state then
+			buildReference(state, info.order)
+		end
+	end)
+	holder.Destroying:Connect(function()
+		qconn:Disconnect()
+	end)
 
 	if tap then
 		tap.Activated:Connect(function()

@@ -129,26 +129,22 @@ function Cover.new(H)
 		local W, Hh = 640 * K, 960 * K
 		local REST = if pocket then UDim2.new(0.5, -30, 0.5, 0) else UDim2.new(0.5, 0, 0.5, 0)
 		local cover = Ui.frame({ Name = "Cover", Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = REST, Size = UDim2.fromOffset(W, Hh), Rotation = -2.5, ZIndex = 51 })
-		local Hscale = if pocket then 1 else 1
-		local _ = Hscale
 		Ui.frame({ Parent = cover, Position = UDim2.fromOffset(14 * K, 16 * K), Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.65, ZIndex = 51 })
 		local face = Ui.frame({ Parent = cover, Size = UDim2.fromScale(1, 1), BackgroundColor3 = if scandal then C.sore else C.teal, ZIndex = 52 }, { Ui.stroke(4) })
 		Ui.frame({ Parent = face, Position = UDim2.fromOffset(40 * K, 200 * K), Size = UDim2.new(1, -80 * K, 1, -300 * K), BackgroundColor3 = if scandal then Color3.fromRGB(255, 133, 133) else Color3.fromRGB(44, 196, 180), ZIndex = 52 })
-		local function T(props)
+		local function T(props, children: { Instance }?)
 			props.Parent = props.Parent or face
 			props.ZIndex = props.ZIndex or 60
 			if props.TextSize then
 				props.TextSize = math.max(if pocket then 9 else 13, math.floor(props.TextSize * K))
 			end
-			return Ui.text(props)
+			return Ui.text(props, children)
 		end
 		-- cover photo behind the text
 		local photoBox = Ui.frame({ Parent = face, Position = UDim2.fromOffset(0, 170 * K), Size = UDim2.new(1, 0, 1, -230 * K), ZIndex = 55 })
 		photo(photoBox, data.model, data.eye, data.focus, 55)
 		T({ Position = UDim2.fromOffset(0, 18 * K), Size = UDim2.new(1, 0, 0, 20 * K), Text = string.format("THE SALON EVERYONE'S TALKING ABOUT · No. %d", data.served or 0), FontFace = F.till, TextSize = 15, TextColor3 = C.ink })
 		T({ Position = UDim2.fromOffset(0, 36 * K), Size = UDim2.new(1, 0, 0, 150 * K), Text = "GLOSSIP", FontFace = F.mast, TextSize = 150, TextColor3 = C.paper, ZIndex = 54 }, { Ui.outline(3) })
-		local mast = face:FindFirstChild("TextLabel", false)
-		local _ = mast
 		-- headline
 		local headText = if scandal then "SALON\nDISASTER" elseif style then first .. "'S\nSHOCK\n" .. string.upper(style) else first .. "'S\nGLOW-UP"
 		local headline = T({
@@ -242,7 +238,7 @@ function Cover.new(H)
 		local balance = rline("= " .. Ui.money(data.cash or 0), F.till, if pocket then 30 else 34, C.tealLo, 60)
 
 		-- buttons
-		local nextKey = Ui.key({
+		Ui.key({
 			Parent = root, Size = if pocket then UDim2.fromOffset(260, 72) else UDim2.fromOffset(330, 86), AnchorPoint = Vector2.new(1, 1),
 			Position = if pocket then UDim2.new(1, -16, 1, -84) else UDim2.new(0.5, 830, 0.5, 400), text = "NEXT CUSTOMER", textSize = if pocket then 22 else 26, ZIndex = 70,
 			onClick = function()
@@ -250,7 +246,6 @@ function Cover.new(H)
 				H.onNext()
 			end,
 		})
-		local _ = nextKey
 		if not pocket then
 			Ui.keycap(root, "SPACE", UDim2.new(0.5, 842, 0.5, 340), 70, Vector2.new(0, 0.5), 70)
 		end

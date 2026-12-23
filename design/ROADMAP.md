@@ -59,6 +59,8 @@ Only the instance holding this project (local `ragdoll-service.rbxlx` or the use
 other open places. One agent uses Studio at a time.
 
 ## Log
+- Security review committed (f9c8918). BEFORE ANY RELEASE: confirm the playtest's DEBUG_Salon hook is gone
+  from Shift.luau. Open: no cross-server session lock.
 - 02:58 Shop tiers, services, hands, meta, reactions, economy, soft body committed. Running: integration
   playtest (owns Studio), UI build, customer variety.
 - Soft-body face built (client/SoftBody.luau), unplayed. Integration: run the probe at the end of the file

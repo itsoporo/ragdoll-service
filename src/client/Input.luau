@@ -196,8 +196,9 @@ function Input.update(dt: number)
 		virtualAim = Vector2.new(math.clamp(virtualAim.X, 0, vp.X), math.clamp(virtualAim.Y, 0, vp.Y))
 		Input.aim = virtualAim
 	end
-	if Input.aim.X <= 0 and Input.aim.Y <= 0 then
-		Input.aim = vp / 2
+	if Input.aim.X <= 0 then -- before the first mouse move the action reports (0, inset): use the cursor or the centre
+		local m = UserInputService:GetMouseLocation()
+		Input.aim = if m.X > 0 then m else vp / 2
 	end
 
 	local down = useAction:GetState() == true
