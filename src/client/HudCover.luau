@@ -1,0 +1,364 @@
+-- HudCover: results as the cover of GLOSSIP (UI_SPEC 6.16): cover photo and "before" polaroid (ViewportFrames),
+-- headline, pull-quote, cover lines, star sticker, tip flag, plus the till receipt and NEXT CUSTOMER / SAVE COVER.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Orders = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Orders"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+
+local C, F = Ui.C, Ui.F
+local Cover = {}
+
+-- Clone a customer model into a ViewportFrame (WorldModel so skinned bones keep their pose). nil if it can't be cloned.
+function Cover.snapshot(model: Instance?): Model?
+	if not model then
+		return nil
+	end
+	local ok, clone = pcall(function()
+		local was = model.Archivable
+		model.Archivable = true
+		local c = model:Clone()
+		model.Archivable = was
+		return c
+	end)
+	return if ok and clone then clone :: any else nil
+end
+
+local function photo(parent: Instance, model: Model?, eye: CFrame?, focus: Vector3?, z: number, gray: boolean?)
+	local vf = Ui.new("ViewportFrame", {
+		Name = "Photo", Parent = parent, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = z,
+		Ambient = Color3.fromRGB(170, 170, 180), LightColor = Color3.fromRGB(255, 250, 240), LightDirection = Vector3.new(-0.4, -1, -0.6),
+		ImageColor3 = if gray then Color3.fromRGB(205, 205, 215) else Color3.new(1, 1, 1),
+	})
+	if model and eye and focus then
+		local world = Ui.new("WorldModel", { Parent = vf })
+		local ok = pcall(function()
+			model:Clone().Parent = world
+		end)
+		local cam = Ui.new("Camera", { Parent = vf, FieldOfView = 30 })
+		local dir = eye.Position - focus
+		dir = if dir.Magnitude > 1e-3 then dir.Unit else Vector3.new(0, 0, -1)
+		cam.CFrame = CFrame.lookAt(focus + dir * 4.4 + Vector3.new(0, 0.15, 0), focus - Vector3.new(0, 0.35, 0))
+		vf.CurrentCamera = cam
+		if ok then
+			return vf
+		end
+	end
+	-- fallback: a paper silhouette so the frame never shows empty
+	Ui.frame({ Parent = vf, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromScale(0.5, 0.55), BackgroundColor3 = Color3.fromRGB(245, 190, 150), ZIndex = z }, {
+		Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3),
+	})
+	Ui.frame({ Parent = vf, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(0.8, 0.28), BackgroundColor3 = C.teal, ZIndex = z }, {
+		Ui.corner(UDim.new(0.4, 0)), Ui.stroke(3),
+	})
+	return vf
+end
+
+-- H: {gui, pocket, profile(), onNext()}
+function Cover.new(H)
+	local pocket = H.pocket
+	local api = { open = false }
+	local root, conns = nil, {}
+	local skip = false
+
+	local function go(obj, t, goal, style, dir)
+		if skip then
+			for k, v in goal do
+				obj[k] = v
+			end
+		else
+			Ui.tw(obj, t, goal, style, dir)
+		end
+	end
+	local function pause(t)
+		local t0 = os.clock()
+		while not skip and os.clock() - t0 < t do
+			task.wait()
+		end
+	end
+	local function run(t, fn)
+		Ui.run(if skip then 0 else t, Ui.QUAD, Ui.OUT, fn)
+	end
+
+	function api.close()
+		if not api.open then
+			return
+		end
+		api.open = false
+		for _, c in conns do
+			c:Disconnect()
+		end
+		conns = {}
+		local r = root
+		if r then
+			Ui.tw(r, 0.3, { Position = r.Position - UDim2.fromScale(0, 1.2) }, Ui.QUAD, Ui.IN)
+			task.delay(0.3, function()
+				r:Destroy()
+			end)
+		end
+	end
+
+	-- data: {result, order, served, slaps, cash, model, eye, focus, before = {model, eye, focus}}
+	function api.show(data)
+		if root then
+			root:Destroy()
+		end
+		for _, c in conns do
+			c:Disconnect()
+		end
+		conns = {}
+		api.open = true
+		skip = false
+		local result, order = data.result, data.order or {}
+		local stars = result.stars or 1
+		local scandal = stars <= 2
+		local first = string.upper(string.match(order.name or "Customer", "^(%S+)") or "CUSTOMER")
+		local style
+		for _, s in order.services or {} do
+			if s.kind == "haircut" then
+				style = Orders.STYLES[s.style] or s.style
+			end
+		end
+
+		root = Ui.frame({ Name = "Results", Parent = H.gui, Size = UDim2.fromScale(1, 1), ZIndex = 50 })
+		local flash = Ui.frame({ Parent = root, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.white, BackgroundTransparency = 0, ZIndex = 99 })
+		go(flash, 0.25, { BackgroundTransparency = 1 })
+
+		-- cover
+		local K = if pocket then 240 / 640 else 1
+		local W, Hh = 640 * K, 960 * K
+		local REST = if pocket then UDim2.new(0.5, -30, 0.5, 0) else UDim2.new(0.5, 0, 0.5, 0)
+		local cover = Ui.frame({ Name = "Cover", Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = REST, Size = UDim2.fromOffset(W, Hh), Rotation = -2.5, ZIndex = 51 })
+		local Hscale = if pocket then 1 else 1
+		local _ = Hscale
+		Ui.frame({ Parent = cover, Position = UDim2.fromOffset(14 * K, 16 * K), Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.65, ZIndex = 51 })
+		local face = Ui.frame({ Parent = cover, Size = UDim2.fromScale(1, 1), BackgroundColor3 = if scandal then C.sore else C.teal, ZIndex = 52 }, { Ui.stroke(4) })
+		Ui.frame({ Parent = face, Position = UDim2.fromOffset(40 * K, 200 * K), Size = UDim2.new(1, -80 * K, 1, -300 * K), BackgroundColor3 = if scandal then Color3.fromRGB(255, 133, 133) else Color3.fromRGB(44, 196, 180), ZIndex = 52 })
+		local function T(props)
+			props.Parent = props.Parent or face
+			props.ZIndex = props.ZIndex or 60
+			if props.TextSize then
+				props.TextSize = math.max(if pocket then 9 else 13, math.floor(props.TextSize * K))
+			end
+			return Ui.text(props)
+		end
+		-- cover photo behind the text
+		local photoBox = Ui.frame({ Parent = face, Position = UDim2.fromOffset(0, 170 * K), Size = UDim2.new(1, 0, 1, -230 * K), ZIndex = 55 })
+		photo(photoBox, data.model, data.eye, data.focus, 55)
+		T({ Position = UDim2.fromOffset(0, 18 * K), Size = UDim2.new(1, 0, 0, 20 * K), Text = string.format("THE SALON EVERYONE'S TALKING ABOUT · No. %d", data.served or 0), FontFace = F.till, TextSize = 15, TextColor3 = C.ink })
+		T({ Position = UDim2.fromOffset(0, 36 * K), Size = UDim2.new(1, 0, 0, 150 * K), Text = "GLOSSIP", FontFace = F.mast, TextSize = 150, TextColor3 = C.paper, ZIndex = 54 }, { Ui.outline(3) })
+		local mast = face:FindFirstChild("TextLabel", false)
+		local _ = mast
+		-- headline
+		local headText = if scandal then "SALON\nDISASTER" elseif style then first .. "'S\nSHOCK\n" .. string.upper(style) else first .. "'S\nGLOW-UP"
+		local headline = T({
+			Position = UDim2.fromOffset(28 * K, 200 * K), Size = UDim2.fromOffset(420 * K, 190 * K), Text = headText, FontFace = F.print, TextSize = 52,
+			TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.92, MaxVisibleGraphemes = 0,
+		})
+		Ui.outline(math.max(1.5, 3 * K)).Parent = headline
+		-- pull-quote
+		local quoteBox = Ui.frame({ Parent = face, Position = UDim2.fromOffset(34 * K, (if scandal then 316 else 392) * K), Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.X, Rotation = -3, BackgroundColor3 = C.paper, ZIndex = 61 }, {
+			Ui.stroke(math.max(2, 3 * K)), Ui.pad(math.floor(12 * K), 0),
+		})
+		local lines = Orders.LINES[stars] or Orders.LINES[3]
+		local quote = T({ Parent = quoteBox, Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.X, Text = "“" .. lines[math.random(1, #lines)] .. "”", FontFace = F.gloss, TextSize = 21, ZIndex = 62, MaxVisibleGraphemes = 0 })
+		-- cover lines (desktop only; phone puts them on the receipt)
+		local coverLines = {}
+		if not pocket then
+			local y = 430
+			local steps = table.clone(result.steps or {})
+			if result.wait then
+				table.insert(steps, { label = "Speed", score = result.wait })
+			end
+			for _, s in steps do
+				local holder = Ui.frame({ Parent = face, Position = UDim2.fromOffset(440, y), Size = UDim2.fromOffset(180, 66), ZIndex = 62 })
+				local l1 = T({ Parent = holder, Size = UDim2.new(1, 0, 0, 28), Text = string.upper(s.label), FontFace = F.print, TextSize = 22, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Right, TextTransparency = 1, ZIndex = 62 })
+				local st1 = Ui.outline(2)
+				st1.Transparency = 1
+				st1.Parent = l1
+				local l2 = T({ Parent = holder, Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 0, 36), Text = s.score .. "%", FontFace = F.marker, TextSize = 30, TextColor3 = Ui.band(s.score), TextXAlignment = Enum.TextXAlignment.Right, TextTransparency = 1, ZIndex = 62 })
+				local st2 = Ui.outline(2)
+				st2.Transparency = 1
+				st2.Parent = l2
+				table.insert(coverLines, { holder = holder, labels = { l1, l2 }, strokes = { st1, st2 } })
+				y += 64
+				if y > 820 then
+					break
+				end
+			end
+		end
+		-- star sticker
+		local bad = (result.total or 0) < 40
+		local sticker = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(470 * K, 290 * K), Size = UDim2.fromOffset(170 * K, 170 * K), Rotation = 8, ZIndex = 63, Visible = false })
+		Ui.burst(sticker, math.floor(170 * K), if bad then C.steel else C.note, UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), 63)
+		local starRow = T({ Parent = sticker, Position = UDim2.fromScale(0, 0.22), Size = UDim2.new(1, 0, 0, 24 * K), Text = "", FontFace = F.key, TextSize = 22, RichText = true, ZIndex = 68 })
+		local total = T({ Parent = sticker, Position = UDim2.fromScale(0, 0.36), Size = UDim2.new(1, 0, 0, 50 * K), Text = "0%", FontFace = F.print, TextSize = 44, ZIndex = 68 })
+		T({ Parent = sticker, Position = UDim2.fromScale(0, 0.64), Size = UDim2.new(1, 0, 0, 16 * K), Text = "TOTAL", FontFace = F.till, TextSize = 13, ZIndex = 68 })
+		local stickerScale = Ui.scaleOf(sticker)
+		-- before polaroid
+		local pol = Ui.frame({ Parent = face, Position = UDim2.fromOffset(40 * K, 640 * K), Size = UDim2.fromOffset(150 * K, 180 * K), Rotation = -7, BackgroundColor3 = C.white, ZIndex = 64 }, { Ui.stroke(math.max(2, 3 * K)) })
+		local polPhoto = Ui.frame({ Parent = pol, Position = UDim2.fromOffset(10 * K, 10 * K), Size = UDim2.new(1, -20 * K, 1, -50 * K), BackgroundColor3 = Color3.fromRGB(122, 136, 178), ZIndex = 64 }, { Ui.stroke(math.max(1, 2 * K)) })
+		local before = data.before or {}
+		photo(polPhoto, before.model, before.eye, before.focus, 65, true)
+		T({ Parent = pol, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -6 * K), Size = UDim2.new(1, 0, 0, 30 * K), Text = "before", FontFace = F.pen, TextSize = 26, ZIndex = 66 })
+		-- tip flag
+		local tip = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -2 * K, 1, -18 * K), Size = UDim2.fromOffset(150 * K, 0), BackgroundColor3 = C.paper, ZIndex = 66, ClipsDescendants = false }, { Ui.stroke(math.max(2, 3 * K)) })
+		T({ Parent = tip, Position = UDim2.fromOffset(0, 6 * K), Size = UDim2.new(1, 0, 0, 18 * K), Text = "TIP", FontFace = F.till, TextSize = 16, ZIndex = 67 })
+		T({ Parent = tip, Position = UDim2.fromOffset(0, 24 * K), Size = UDim2.new(1, 0, 0, 50 * K), Text = Ui.money(result.tip or 0), FontFace = F.till, TextSize = 40, ZIndex = 67 })
+		tip.Visible = false
+		-- footer
+		T({
+			AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 200 * K, 1, -20 * K), Size = UDim2.fromOffset(300 * K, 26 * K), Rotation = -3,
+			Text = if scandal then string.format("%d SLAPS. WE ASKED WHY.", data.slaps or 0) else string.format("STYLIST TELLS ALL: %d SLAPS", data.slaps or 0),
+			FontFace = F.print, TextSize = 20, TextColor3 = C.paper, ZIndex = 62,
+		}, { Ui.outline(2) })
+
+		-- till receipt on the left
+		local rw = if pocket then 196 else 284
+		local receipt, rface = Ui.card({ Parent = root, Position = if pocket then UDim2.fromOffset(12, 30) else UDim2.fromOffset(160, 90), Size = UDim2.fromOffset(rw, 0), auto = true, shadow = if pocket then 4 else 6, ZIndex = 52 })
+		Ui.scallops(receipt, rw, if pocket then 18 else 22)
+		local rbody = Ui.frame({ Parent = rface, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 53 }, { Ui.list(2), Ui.pad(14, 12, 14, 18) })
+		local function rline(text, font, size, color, order2, h)
+			return Ui.text({ Parent = rbody, LayoutOrder = order2, Size = UDim2.new(1, 0, 0, h or size + 6), Text = text, FontFace = font, TextSize = size, TextColor3 = color or C.ink, TextXAlignment = Enum.TextXAlignment.Left, RichText = true, ZIndex = 54 })
+		end
+		rline("TILL", F.print, 15, C.muted, 1)
+		if pocket then
+			local n = 2
+			local steps = table.clone(result.steps or {})
+			if result.wait then
+				table.insert(steps, { label = "Speed", score = result.wait })
+			end
+			for _, s in steps do
+				local hex = Ui.band(s.score):ToHex()
+				rline(string.format('%s <font face="PermanentMarker" color="#%s">%d%%</font>', s.label, hex, s.score), F.pen, 18, nil, n)
+				n += 1
+			end
+			Ui.frame({ Parent = rbody, LayoutOrder = 50, Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.6, ZIndex = 54 })
+			rline(string.format("cut %s + tip %s", Ui.money(order.price or 0), Ui.money(result.tip or 0)), F.till, 15, nil, 51)
+		else
+			rline(string.format("%s's cut ... %s", first:sub(1, 1) .. first:sub(2):lower(), Ui.money(order.price or 0)), F.till, 19, nil, 2)
+			rline(string.format("tip ......... %s", Ui.money(result.tip or 0)), F.till, 19, nil, 3)
+		end
+		local balance = rline("= " .. Ui.money(data.cash or 0), F.till, if pocket then 30 else 34, C.tealLo, 60)
+
+		-- buttons
+		local nextKey = Ui.key({
+			Parent = root, Size = if pocket then UDim2.fromOffset(260, 72) else UDim2.fromOffset(330, 86), AnchorPoint = Vector2.new(1, 1),
+			Position = if pocket then UDim2.new(1, -16, 1, -84) else UDim2.new(0.5, 830, 0.5, 400), text = "NEXT CUSTOMER", textSize = if pocket then 22 else 26, ZIndex = 70,
+			onClick = function()
+				api.close()
+				H.onNext()
+			end,
+		})
+		local _ = nextKey
+		if not pocket then
+			Ui.keycap(root, "SPACE", UDim2.new(0.5, 842, 0.5, 340), 70, Vector2.new(0, 0.5), 70)
+		end
+		local saveKey = Ui.key({
+			Parent = root, Size = if pocket then UDim2.fromOffset(180, 52) else UDim2.fromOffset(240, 62), AnchorPoint = Vector2.new(1, 1),
+			Position = if pocket then UDim2.new(1, -56, 1, -18) else UDim2.new(0.5, 740, 0.5, 490), text = "SAVE COVER", textSize = if pocket then 17 else 20, variant = "paper", ZIndex = 70,
+		})
+		saveKey.button.Activated:Connect(function()
+			local CaptureService = game:GetService("CaptureService")
+			pcall(function()
+				CaptureService:CaptureScreenshot(function(contentId)
+					pcall(function()
+						CaptureService:PromptSaveCapturesToGallery({ contentId }, function() end)
+					end)
+				end)
+			end)
+		end)
+
+		-- any input completes the sequence instantly; SPACE / ENTER / A also mean NEXT once it has landed
+		local landed = false
+		table.insert(conns, UserInputService.InputBegan:Connect(function(input)
+			local kc = input.KeyCode
+			if landed and (kc == Enum.KeyCode.Space or kc == Enum.KeyCode.Return or kc == Enum.KeyCode.ButtonA) then
+				api.close()
+				H.onNext()
+				return
+			end
+			if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Focus then
+				skip = true
+			end
+		end))
+
+		function api.setCash(cash)
+			balance.Text = "= " .. Ui.money(cash)
+		end
+
+		task.spawn(function()
+			-- cover drops from above
+			cover.Position = REST - UDim2.fromScale(0, 1.3)
+			cover.Rotation = -12
+			pause(0.15)
+			go(cover, 0.55, { Position = REST, Rotation = -2.5 }, Ui.BACK)
+			Ui.sfx("drop", 0.7)
+			pause(0.55)
+			-- headline then quote type on
+			local hn, qn = utf8.len(headline.Text) or #headline.Text, utf8.len(quote.Text) or #quote.Text
+			run(0.4, function(a)
+				headline.MaxVisibleGraphemes = math.floor(a * hn + 0.5)
+			end)
+			pause(0.4)
+			run(0.3, function(a)
+				quote.MaxVisibleGraphemes = math.floor(a * qn + 0.5)
+			end)
+			pause(0.3)
+			-- cover lines one by one
+			for _, cl in coverLines do
+				local pos = cl.holder.Position
+				cl.holder.Position = pos + UDim2.fromOffset(12, 0)
+				go(cl.holder, 0.15, { Position = pos })
+				for i, l in cl.labels do
+					go(l, 0.15, { TextTransparency = 0 })
+					go(cl.strokes[i], 0.15, { Transparency = 0 })
+				end
+				if not skip then
+					Ui.sfx("pick", 0.3)
+				end
+				pause(0.12)
+			end
+			-- star sticker stamps in, stars fill one by one, TOTAL counts up
+			sticker.Visible = true
+			stickerScale.Scale = 2
+			go(stickerScale, 0.18, { Scale = 1 }, Ui.QUAD, Ui.IN)
+			pause(0.18)
+			local totalN = result.total or 0
+			run(0.6, function(a)
+				total.Text = math.floor(a * totalN + 0.5) .. "%"
+			end)
+			local ink, empty = C.ink:ToHex(), C.muted:ToHex()
+			for i = 0, 5 do
+				local filled = math.min(i, stars)
+				starRow.Text = string.format('<font color="#%s">%s</font><font color="#%s">%s</font>', ink, string.rep("★", filled), empty, string.rep("☆", 5 - filled))
+				if i >= 1 and i <= stars and not skip then
+					Ui.sfx("ding", 0.5, 1 + 0.06 * i)
+				end
+				if i < 5 then
+					pause(0.12)
+				end
+			end
+			-- tip flag flips in
+			tip.Visible = true
+			tip.Size = UDim2.fromOffset(150 * K, 0)
+			go(tip, 0.2, { Size = UDim2.fromOffset(150 * K, 90 * K) }, Ui.BACK)
+			landed = true
+		end)
+	end
+
+	function api.destroy()
+		if root then
+			root:Destroy()
+			root = nil
+		end
+		for _, c in conns do
+			c:Disconnect()
+		end
+		api.open = false
+	end
+
+	return api
+end
+
+return Cover

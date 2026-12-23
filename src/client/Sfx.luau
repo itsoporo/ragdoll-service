@@ -14,8 +14,13 @@ folder.Parent = SoundService
 local output = Instance.new("AudioDeviceOutput")
 output.Parent = folder
 
--- 3D sounds are heard from the camera
-SoundService.DefaultListenerLocation = Enum.ListenerLocation.Camera
+-- 3D sounds are heard from the camera (DefaultListenerLocation is not script-writable at runtime)
+local listener = Instance.new("AudioListener")
+listener.Parent = workspace.CurrentCamera
+local listenWire = Instance.new("Wire")
+listenWire.SourceInstance = listener
+listenWire.TargetInstance = output
+listenWire.Parent = listener
 
 local templates = {} -- [name] = AudioPlayer (preloaded, never played)
 local loops = {} -- [name] = {player, emitter?, wire, base}

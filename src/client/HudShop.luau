@@ -14,6 +14,7 @@ local SECTIONS = {
 	{ id = "spa", name = "SPA", line = "the squishy section", color = C.glass },
 	{ id = "skin", name = "SKIN", line = "faces with a past", color = C.note },
 	{ id = "glam", name = "GLAM", line = "the sparkle counter", color = C.pink },
+	{ id = "decor", name = "DECOR", line = "tips that sit on shelves", color = C.star },
 }
 local SECTION_OF = {
 	starter = "cuts", taper = "cuts", highfade = "cuts", mohawk = "cuts", burstfade = "cuts", curtains = "cuts",
@@ -35,6 +36,17 @@ local BLURB = {
 	massage = "Finish with a head rub. They've earned it.",
 	makeup = "Cherry, Bubblegum, Plum, Gold. Make it pop!",
 	curtains = "It's 1997 and you're in a boy band.",
+	plant = "Leafy, judgemental, very good for business.",
+	lavalamp = "Goo goes up. Goo comes down. Customers relax.",
+	luckycat = "Waves at everyone. Brings luck, allegedly.",
+	art = "Tasteful prints of tasteful haircuts.",
+	neon = "Glowing scissors above every mirror. Very rock.",
+	claw = "Nobody has ever won. Nobody will stop trying.",
+	jukebox = "Plays three songs. All bangers.",
+	disco = "For when the fade is that good.",
+	fountain = "Trickle trickle. Instant spa.",
+	piano = "Grand. Mostly played by elbows.",
+	statue = "A golden glove. Bow before it.",
 }
 
 -- Items in catalogue order: by section, then unlock order. Each gets a catalogue number (section x 100 + n).
@@ -53,6 +65,10 @@ do
 		if not SECTION_OF[u.id] then
 			table.insert(ITEMS, { u = u, section = 1, no = 190 + u.index })
 		end
+	end
+	-- buyable decorations (design/SHOP.md): any order once the shop tier allows; same "buy" request
+	for n, d in Config.DECOR do
+		table.insert(ITEMS, { u = { id = d.id, name = d.name, price = d.price, tools = {}, services = {}, decor = d }, section = #SECTIONS, no = #SECTIONS * 100 + n })
 	end
 end
 local NO_OF = {}
@@ -120,13 +136,39 @@ local function illustrate(parent: Instance, id: string, z: number)
 	elseif id == "makeup" then
 		blob(0.5, 0.36, 0.2, 0.28, C.stamp, UDim.new(0.3, 0))
 		blob(0.5, 0.66, 0.26, 0.34, C.steel, UDim.new(0.12, 0)).ZIndex = z + 3
+	elseif id == "plant" then
+		blob(0.5, 0.74, 0.34, 0.3, C.cuff, UDim.new(0.15, 0)).ZIndex = z + 3
+		for i, x in { 0.32, 0.5, 0.68 } do
+			blob(x, 0.36 + (i % 2) * 0.08, 0.26, 0.4, C.teal, UDim.new(0.5, 0), (i - 2) * 25)
+		end
+	elseif id == "lavalamp" then
+		blob(0.5, 0.48, 0.3, 0.56, C.pink, UDim.new(0.45, 0))
+		blob(0.5, 0.82, 0.36, 0.14, C.steel, UDim.new(0.2, 0)).ZIndex = z + 3
+	elseif id == "luckycat" then
+		blob(0.5, 0.62, 0.5, 0.48, C.white, UDim.new(0.4, 0))
+		blob(0.5, 0.36, 0.42, 0.34, C.white).ZIndex = z + 3
+		blob(0.74, 0.4, 0.14, 0.22, C.white, UDim.new(0.5, 0), 20).ZIndex = z + 4
+	elseif id == "art" or id == "neon" then
+		blob(0.5, 0.52, 0.66, 0.6, if id == "neon" then C.ink else C.star, UDim.new(0.05, 0))
+		blob(0.5, 0.52, 0.44, 0.38, if id == "neon" then C.pink else C.glass, UDim.new(if id == "neon" then 0.5 else 0.05, 0)).ZIndex = z + 3
+	elseif id == "disco" then
+		blob(0.5, 0.56, 0.56, 0.56, C.steel)
+		blob(0.42, 0.48, 0.14, 0.14, C.white).ZIndex = z + 3
+	elseif id == "statue" then
+		blob(0.5, 0.42, 0.4, 0.42, C.star)
+		blob(0.5, 0.8, 0.5, 0.16, C.ink, UDim.new(0.1, 0)).ZIndex = z + 3
 	else
-		blob(0.5, 0.55, 0.5, 0.5, C.paper2, UDim.new(0.2, 0))
+		-- claw, jukebox, fountain, piano: a cabinet with a lit window
+		blob(0.5, 0.56, 0.52, 0.66, if id == "fountain" then C.glass elseif id == "piano" then C.ink else C.stamp, UDim.new(0.18, 0))
+		blob(0.5, 0.44, 0.36, 0.26, C.note, UDim.new(0.3, 0)).ZIndex = z + 3
 	end
 	return box
 end
 
 local function addsLine(u)
+	if u.decor then
+		return "+ $" .. u.decor.tip .. " TIP on every 2+ star visit"
+	end
 	local what = {}
 	for _, t in u.tools do
 		table.insert(what, string.upper((Config.TOOL_BY_ID[t] or { name = t }).name))
@@ -159,12 +201,33 @@ function Shop.new(H)
 	end
 
 	-- one item row (desktop) or the whole page body (phone)
+	local function ownedOf(p, it)
+		if it.u.decor then
+			return (p.decor and p.decor[it.u.id]) == true
+		end
+		return (p.unlocked and p.unlocked[it.u.id]) == true or it.u.price == 0
+	end
+
+	-- owned | next (the one unlock you can order now) | open (decor your tier allows) | later
 	local function itemState(it)
 		local p = H.profile()
-		local owned = (p.unlocked and p.unlocked[it.u.id]) or it.u.price == 0
-		local ni = nextIndex()
-		local kind = if owned then "owned" elseif ni == it.u.index then "next" else "later"
+		local kind
+		if ownedOf(p, it) then
+			kind = "owned"
+		elseif it.u.decor then
+			kind = if Config.tierFor(p.unlocked) >= it.u.decor.tier then "open" else "later"
+		else
+			kind = if nextIndex() == it.u.index then "next" else "later"
+		end
 		return kind, p.cash or 0
+	end
+
+	local function laterText(it)
+		if it.u.decor then
+			return "needs " .. Config.SHOP_TIERS[it.u.decor.tier].name
+		end
+		local prev = Config.UNLOCKS[(it.u.index or 1) - 1]
+		return if prev then "after No. " .. (NO_OF[prev.id] or 0) else ""
 	end
 
 	local function stampMark(parent, pos, size, z, animate)
@@ -183,7 +246,7 @@ function Shop.new(H)
 	end
 
 	local function priceBurst(parent, it, kind, size, pos, z)
-		local col = if kind == "next" then C.cuff else C.paper2
+		local col = if kind == "next" or kind == "open" then C.cuff else C.paper2
 		local b = Ui.burst(parent, size, col, pos, Vector2.new(0.5, 0.5), z)
 		Ui.text({ Parent = b.frame, Size = UDim2.fromScale(1, 1), Text = Ui.money(it.u.price), FontFace = F.till, TextSize = math.floor(size * 0.24), ZIndex = z + 3 })
 		return b
@@ -219,7 +282,7 @@ function Shop.new(H)
 		Ui.frame({ Parent = r, Position = UDim2.new(0, 0, 1, -4), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.75, ZIndex = z })
 		if kind == "owned" then
 			stampMark(r, UDim2.new(1, -90, 0, 62), 22, z + 4, lastOwned[it.u.id] == false)
-		elseif kind == "next" then
+		elseif kind == "next" or kind == "open" then
 			priceBurst(r, it, kind, 96, UDim2.new(1, -90, 0, 50), z + 2)
 			local _, short = orderKey(r, it, cash, UDim2.fromOffset(138, 56), UDim2.new(1, -20, 1, -16), Vector2.new(1, 1), z + 4)
 			if short > 0 then
@@ -227,10 +290,7 @@ function Shop.new(H)
 			end
 		else
 			priceBurst(r, it, kind, 86, UDim2.new(1, -90, 0, 50), z + 2)
-			local prev = Config.UNLOCKS[it.u.index - 1]
-			if prev then
-				Ui.text({ Parent = r, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -12), Size = UDim2.fromOffset(160, 22), Text = "after No. " .. (NO_OF[prev.id] or 0), TextSize = 18, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z + 1 })
-			end
+			Ui.text({ Parent = r, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -12), Size = UDim2.fromOffset(220, 22), Text = laterText(it), TextSize = 18, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z + 1 })
 		end
 	end
 
@@ -312,7 +372,7 @@ function Shop.new(H)
 			stampMark(parent, UDim2.fromOffset(640, 120), 24, z + 4, lastOwned[it.u.id] == false)
 		else
 			priceBurst(parent, it, kind, 96, UDim2.fromOffset(640, 66), z + 1)
-			if kind == "next" then
+			if kind == "next" or kind == "open" then
 				local _, short = orderKey(parent, it, cash, UDim2.fromOffset(170, 60), UDim2.fromOffset(640, 150), Vector2.new(0.5, 0), z + 3)
 				Ui.text({
 					Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 214), Size = UDim2.fromOffset(200, 22),
@@ -320,8 +380,7 @@ function Shop.new(H)
 					TextSize = 17, TextColor3 = if short > 0 then C.stamp else C.ink, ZIndex = z + 3,
 				})
 			else
-				local prev = Config.UNLOCKS[it.u.index - 1]
-				Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 150), Size = UDim2.fromOffset(200, 22), Text = if prev then "after No. " .. (NO_OF[prev.id] or 0) else "", TextSize = 17, TextColor3 = C.muted, ZIndex = z + 3 })
+				Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 150), Size = UDim2.fromOffset(240, 22), Text = laterText(it), TextSize = 17, TextColor3 = C.muted, ZIndex = z + 3 })
 			end
 		end
 		Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(300, 18), Text = string.format("%d / %d · swipe the page", pageIndex, #ITEMS), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, ZIndex = z })
@@ -337,7 +396,7 @@ function Shop.new(H)
 			drawPage(contents[2], PAGES[pageIndex + 1] or { section = 0, items = {} }, false, 760, 43)
 		end
 		for _, it in ITEMS do
-			lastOwned[it.u.id] = (p.unlocked and p.unlocked[it.u.id]) == true or it.u.price == 0
+			lastOwned[it.u.id] = ownedOf(p, it)
 		end
 	end
 

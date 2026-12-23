@@ -40,6 +40,7 @@ src/server/init.server.luau World.luau Shift.luau Save.luau      [server]
 src/client/CustomerView.luau Hair.luau Skin.luau SoftBody.luau   [customer]
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
 audio/*.mp3, audio/manifest.json                                 [audio]
+src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 ```
 Rojo: `src/shared` = `ReplicatedStorage.Shared`, `src/server/init.server.luau` = `ServerScriptService.Server`
 (siblings are its children), `src/client` likewise = `StarterPlayerScripts.Client`.
@@ -86,6 +87,8 @@ or `nil`. `part` is Anchored, CanCollide false, not parented. `part.CFrame` plac
 ## CustomerState (pure, identical on server and client)
 `State.new(head, order, seed)` -> state. `head` = decoded HeadData.
 - `state.scalp = {vertexIndex}`; `state.hair = {0..1}` per scalp cell (1 = long, 0 = bald).
+  `state.hair0` = starting lengths (in the snapshot): `Looks.startHair(head, scalp, seed)`, 1 or 0 for bald-patch
+  styles. Cells with `hair0 == 0` are excluded from haircut scoring; unordered-cut damage is `hair0 - hair`.
 - `state.face = {vertexIndex}` (paintable skin); `state.wash/mask/cream = {[faceCell]=true}`.
 - `state.pimples = { {v, popped} }`, `state.blackheads = { {v, out} }`, `state.teeth = { [n]=stain 0..1 }`,
   `state.food = toothN|nil` (spinach), `state.makeup = {lips={[cell]=colorIndex}, blush={}, shadow={}}`,
@@ -196,6 +199,15 @@ view:setSteadied(bool)                               view:express(name, seconds)
 view:setSqueeze(i, pressure 0..1)                    view:update(dt)   view:destroy()
 ```
 CustomerView hooks sounds only through `Sfx`.
+
+Variety (2026-12-23): `Looks.get(seed)` (shared, pure, cached) picks every trait. `view.decoded` is
+`Variety.morph(baseHead, seed, order.look)`: a copy with deformed positions/normals/bones plus `.looks` and `.base`;
+MeshBuilder, Skin, Hair, SoftBody and raycasts use it, while `view.state.head` stays the undeformed head so
+cells, zones and scores match the server. `Variety.paint` writes shirt patterns, bald-patch skin and stubble into
+the Skin base after the bake. `view.extras` (Accessories) = hat/glasses/earrings/beard parts under `view.model`,
+moved after the kinematics each frame; slap (any) or bump (hat >= 10, glasses >= 20 studs/s) knocks hat and
+glasses off with local physics. Hair styles only change lengths above 0.65 (the knee), so every haircut target
+looks identical whatever the starting style.
 
 `view.soft` (SoftBody, or nil): jelly face, per-vertex sim on the soft tags `face nose lip ear` (borders with
 other tags and twins of non-soft vertices are pinned). Rest positions/normals are read from the built

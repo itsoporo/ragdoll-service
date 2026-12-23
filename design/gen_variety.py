@@ -329,8 +329,8 @@ def ranges(x, y):
     rows = [
         "head scale = order.look.scale (x 0.9-1.12, y 0.94-1.08, z 0.92-1.08), pivot at the chin, fades out over the neck",
         "jaw width -18..+22%   forehead -12..+15%   chin drop 0..0.14 / jut 0..0.1   cheeks 0..+0.1 bulge",
-        "nose size 0.8-1.6, width 0.85-1.4, length +0..0.18, droop 0..0.06   eyes size 0.88-1.18, spacing -0.03..+0.05",
-        "ears size 0.8-1.45, stick-out 0..28 deg   mouth width 0.9-1.15   shoulders 0.88-1.15, belly 0..0.15",
+        "nose size 0.8-1.6, width x size <= 1.6, length +0..0.18, droop 0..0.04   eyes 0.88-1.18, spacing -0.03..+0.04",
+        "ears size 0.8-1.45, stick-out 0..24 deg   mouth width 0.93-1.1   shoulders 0.88-1.15, belly 0..0.15",
         "brows (own shells): thickness 0.6-1.9, length 0.85-1.25, tilt -18..18 deg, arch 0..0.05, unibrow 8%",
     ]
     for i, r in enumerate(rows):

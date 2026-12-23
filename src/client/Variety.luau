@@ -271,7 +271,9 @@ function Variety.beardZone(kind: string, p: Vector3, n: Vector3, tag: string): n
 	elseif kind == "goatee" then
 		return max(stache, if ax < 0.28 and y < 2.37 and y > 1.9 and z < -0.5 then 1 else 0)
 	elseif kind == "chinstrap" then
-		return if y < 2.95 and y > 1.85 and z < 0.3 and (n.Y < -0.35 or abs(n.X) > 0.8) then 1 else 0
+		local under = n.Y < -0.45 and y > 1.9 -- along the underside of the jaw
+		local strap = abs(n.X) > 0.85 and z > -0.3 and z < 0.15 -- thin strip up the back of the jaw
+		return if y < 2.95 and z < 0.3 and (under or strap) then 1 else 0
 	end
 	-- full / stubble: lower face, cheeks below the cheekbones, sideburns, under the chin
 	if tag == "neck" then

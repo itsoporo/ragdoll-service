@@ -45,7 +45,8 @@ function Looks.get(seed: number)
 	if hit then
 		return hit
 	end
-	local r = Random.new(seed * 3 + 11) -- own stream: never disturbs State/Orders draws
+	-- own stream (never disturbs State/Orders draws); the hash spreads neighbouring seeds for LCG-like RNGs
+	local r = Random.new((seed * 40503 + 7919) % 2147483647)
 	local function n(a, b)
 		return r:NextNumber(a, b)
 	end
