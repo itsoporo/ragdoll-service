@@ -1,0 +1,423 @@
+-- Runs the real catalogue and supply truck (HudShop, HudDay, PageTurn, CatalogueArt) without Studio and prints what is on the
+-- screen, for preview.py, which puts SOURCES, PICTURES and SHOTS in front of this and draws the result.
+-- shortcut: only the parts of Roblox's GUI these screens use; add members when a script stops on one.
+
+local clock, timers, tweens, preRender = 0, {}, {}, {}
+
+-- data types -------------------------------------------------------------------------------------------------------------
+local function class(name, methods, ops)
+	local mt = ops or {}
+	mt.__type = name
+	mt.__index = methods or {}
+	return mt
+end
+local UD, UD2, V2, C3
+local udMt, ud2Mt, v2Mt, c3Mt
+udMt = class("UDim")
+UD = { new = function(s, o) return setmetatable({ Scale = s or 0, Offset = o or 0 }, udMt) end }
+ud2Mt = class("UDim2", nil, {
+	__add = function(a, b) return UD2.new(a.X.Scale + b.X.Scale, a.X.Offset + b.X.Offset, a.Y.Scale + b.Y.Scale, a.Y.Offset + b.Y.Offset) end,
+	__sub = function(a, b) return UD2.new(a.X.Scale - b.X.Scale, a.X.Offset - b.X.Offset, a.Y.Scale - b.Y.Scale, a.Y.Offset - b.Y.Offset) end,
+})
+UD2 = {
+	new = function(a, b, c, d) return setmetatable({ X = UD.new(a, b), Y = UD.new(c, d) }, ud2Mt) end,
+	fromOffset = function(x, y) return UD2.new(0, x, 0, y) end,
+	fromScale = function(x, y) return UD2.new(x, 0, y, 0) end,
+}
+v2Mt = class("Vector2", nil, { __sub = function(a, b) return V2.new(a.X - b.X, a.Y - b.Y) end })
+V2 = { new = function(x, y) return setmetatable({ X = x or 0, Y = y or 0, Magnitude = math.sqrt((x or 0) ^ 2 + (y or 0) ^ 2) }, v2Mt) end }
+V2.zero = V2.new(0, 0)
+c3Mt = class("Color3", { Lerp = function(a, b, t) return C3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t) end })
+C3 = { new = function(r, g, b) return setmetatable({ R = r or 0, G = g or 0, B = b or 0 }, c3Mt) end }
+C3.fromRGB = function(r, g, b) return C3.new(r / 255, g / 255, b / 255) end
+local function plain(name)
+	return setmetatable({}, { __index = function() return function(...) return setmetatable({ args = { ... } }, class(name)) end end })
+end
+local function enum(path)
+	return setmetatable({}, { __tostring = function() return path end, __type = "EnumItem", __index = function(t, k)
+		local v = enum(path .. "." .. k)
+		rawset(t, k, v)
+		return v
+	end })
+end
+local Enum = enum("Enum")
+local v3 = { new = function(...) return setmetatable({}, class("Vector3")) end }
+local cfMt = class("CFrame", { Position = { X = 0 } })
+local cf = setmetatable({}, { __index = function() return function() return setmetatable({}, cfMt) end end })
+local function typeofShim(v)
+	local mt = getmetatable(v)
+	return if type(mt) == "table" and mt.__type then mt.__type else typeof(v)
+end
+
+local function resume(co, ...)
+	local ok, err = coroutine.resume(co, ...)
+	if not ok then
+		error(debug.traceback(co, err), 0)
+	end
+end
+
+-- instances --------------------------------------------------------------------------------------------------------------
+local function signal()
+	local s = { list = {} }
+	function s.Connect(_, f)
+		local c = { Connected = true }
+		s.list[c] = f
+		function c.Disconnect()
+			c.Connected = false
+			s.list[c] = nil
+		end
+		return c
+	end
+	function s.Wait()
+		local co = coroutine.running()
+		local c
+		c = s.Connect(s, function()
+			c.Disconnect()
+			resume(co)
+		end)
+		coroutine.yield()
+	end
+	function s.fire(...)
+		for _, f in table.clone(s.list) do
+			f(...)
+		end
+	end
+	return s
+end
+local EVENTS = { InputBegan = 1, InputEnded = 1, InputChanged = 1, MouseEnter = 1, MouseLeave = 1, Activated = 1, Destroying = 1, Changed = 1, Ended = 1 }
+local DEFAULT = {
+	Size = UD2.new(), Position = UD2.new(), AnchorPoint = V2.zero, Rotation = 0, ZIndex = 1, BackgroundTransparency = 0, Visible = true, Scale = 1, LayoutOrder = 0,
+	BackgroundColor3 = C3.new(1, 1, 1), GroupTransparency = 0, ImageTransparency = 0, Name = "",
+}
+local Inst = {}
+local instMt
+local function scaleOf(o)
+	local s = 1
+	while o do
+		for _, c in rawget(o, "kids") do
+			if c.ClassName == "UIScale" then
+				s *= c.Scale
+			end
+		end
+		o = o.Parent
+	end
+	return s
+end
+local function sizeOf(o)
+	local size, up = o.Size, o.Parent
+	if not up then
+		return V2.new(size.X.Offset, size.Y.Offset)
+	end
+	local s, p = scaleOf(o), sizeOf(up)
+	return V2.new(size.X.Scale * p.X * s / scaleOf(up) + size.X.Offset * s, size.Y.Scale * p.Y * s / scaleOf(up) + size.Y.Offset * s)
+end
+instMt = {
+	__type = "Instance",
+	__index = function(o, k)
+		if Inst[k] then
+			return Inst[k]
+		elseif EVENTS[k] then
+			local s = signal()
+			rawset(o, k, s)
+			return s
+		elseif k == "AbsoluteSize" then
+			return sizeOf(o)
+		end
+		local v = rawget(o, "props")[k]
+		if v ~= nil then
+			return v
+		end
+		if k == "Parent" then
+			return nil
+		end
+		return Inst.FindFirstChild(o, k) or DEFAULT[k]
+	end,
+	__newindex = function(o, k, v)
+		if k == "Parent" then
+			assert(not (rawget(o, "dead") and v), "Parent of a destroyed " .. o.ClassName .. " is locked")
+			local old = rawget(o, "props").Parent
+			if old then
+				table.remove(old.kids, table.find(old.kids, o))
+			end
+			if v then
+				table.insert(v.kids, o)
+			end
+		end
+		rawget(o, "props")[k] = v
+	end,
+}
+local function new(className)
+	return setmetatable({ props = { ClassName = className, Name = className }, kids = {} }, instMt)
+end
+function Inst.GetChildren(o)
+	return table.clone(rawget(o, "kids"))
+end
+function Inst.FindFirstChild(o, name)
+	for _, c in rawget(o, "kids") do
+		if c.Name == name then
+			return c
+		end
+	end
+	return nil
+end
+function Inst.FindFirstChildOfClass(o, name)
+	for _, c in rawget(o, "kids") do
+		if c.ClassName == name then
+			return c
+		end
+	end
+	return nil
+end
+function Inst.IsA(o, name)
+	return o.ClassName == name
+end
+function Inst.Destroy(o)
+	if rawget(o, "Destroying") then
+		o.Destroying.fire()
+	end
+	for _, c in Inst.GetChildren(o) do
+		c:Destroy()
+	end
+	o.Parent = nil
+	rawset(o, "dead", true)
+end
+function Inst.ClearAllChildren(o)
+	for _, c in Inst.GetChildren(o) do
+		c:Destroy()
+	end
+end
+
+-- time -------------------------------------------------------------------------------------------------------------------
+local function delay(t, f, ...)
+	table.insert(timers, { at = clock + t, f = f, args = table.pack(...) })
+end
+local task = {
+	spawn = function(f, ...) resume(coroutine.create(f), ...) end,
+	delay = function(t, f, ...) delay(t, f, ...) end,
+	wait = function(t)
+		local co = coroutine.running()
+		delay(math.max(t or 0, 1 / 60), function() resume(co) end)
+		coroutine.yield()
+	end,
+}
+task.defer = task.spawn
+local function lerp(a, b, t)
+	local kind = typeofShim(a)
+	if kind == "number" then
+		return a + (b - a) * t
+	elseif kind == "UDim2" then
+		return UD2.new(lerp(a.X.Scale, b.X.Scale, t), lerp(a.X.Offset, b.X.Offset, t), lerp(a.Y.Scale, b.Y.Scale, t), lerp(a.Y.Offset, b.Y.Offset, t))
+	end
+	return b
+end
+local function advance(dt)
+	clock += dt
+	for i = #tweens, 1, -1 do
+		local w = tweens[i]
+		local a = math.min(1, (clock - w.t0) / w.time)
+		for k, v in w.goal do
+			w.o[k] = lerp(w.from[k], v, a)
+		end
+		if a >= 1 then
+			table.remove(tweens, i)
+		end
+	end
+	local due = {}
+	for i = #timers, 1, -1 do
+		if timers[i].at <= clock then
+			table.insert(due, 1, table.remove(timers, i))
+		end
+	end
+	for _, d in due do
+		task.spawn(d.f, table.unpack(d.args, 1, d.args.n))
+	end
+	preRender.fire(dt)
+end
+preRender = signal()
+
+-- services ---------------------------------------------------------------------------------------------------------------
+local reduced, touch = false, false
+local images, made = {}, {}
+local services = {
+	TweenService = { GetValue = function(_, a) return a end, Create = function(_, o, info, goal)
+		return { Play = function()
+			local from = {}
+			for k in goal do
+				from[k] = o[k]
+			end
+			table.insert(tweens, { o = o, goal = goal, from = from, t0 = clock, time = math.max(info.args[1], 1e-3) })
+		end }
+	end },
+	RunService = { PreRender = preRender, Heartbeat = preRender },
+	UserInputService = setmetatable({ InputBegan = signal(), InputEnded = signal() }, { __index = function(_, k) return if k == "TouchEnabled" then touch else nil end }),
+	GuiService = setmetatable({}, { __index = function(_, k) return if k == "ReducedMotionEnabled" then reduced else nil end }),
+	EncodingService = {
+		Base64Decode = function(_, text) return buffer.tostring(text) end,
+		DecompressBuffer = function(_, text) -- preview.py did it: PICTURES[data] = bytes in hex
+			local hex = assert(PICTURES[string.sub(text, 1, 200)], "no such picture")
+			local out = buffer.create(#hex // 2)
+			for i = 0, #hex // 2 - 1 do
+				buffer.writeu8(out, i, tonumber(string.sub(hex, i * 2 + 1, i * 2 + 2), 16))
+			end
+			return out
+		end,
+	},
+	AssetService = { CreateEditableImage = function(_, p)
+		local img = { Size = p.Size }
+		function img.WritePixelsBuffer(_, _, _, px)
+			assert(buffer.len(px) == p.Size.X * p.Size.Y * 4)
+			img.px = px
+		end
+		function img.Destroy() end
+		return img
+	end },
+}
+
+-- modules ----------------------------------------------------------------------------------------------------------------
+local loaded = {
+	MeshBuilder = { freeze = function(c) return c end }, Sfx = { play = function() end },
+}
+local function node(path)
+	return setmetatable({ path = path, WaitForChild = function(_, name) return node(if name == "Shared" then "" else name) end }, { __index = function(_, k) return if k == "Parent" then node("") else nil end })
+end
+local env
+local function requireShim(n)
+	if loaded[n.path] == nil then
+		local fn = assert(loadstring(assert(SOURCES[n.path], "no module " .. n.path), "=" .. n.path))
+		loaded[n.path] = setfenv(fn, setmetatable({ script = node(n.path) }, { __index = env }))()
+	end
+	return loaded[n.path]
+end
+env = setmetatable({
+	game = { GetService = function(_, name) return services[name] or node("") end },
+	Instance = { new = new }, UDim = UD, UDim2 = UD2, Vector2 = V2, Vector3 = v3, CFrame = cf, Color3 = C3, Enum = Enum, Font = {
+		new = function(f, w, s) return { file = f, weight = tostring(w) } end, fromEnum = function(e) return { file = tostring(e), weight = "" } end,
+	},
+	NumberSequence = { new = function(k) return k end }, NumberSequenceKeypoint = { new = function(t, v) return { t, v } end }, TweenInfo = plain("TweenInfo"),
+	Content = { fromObject = function(img)
+		local id = #images + 1
+		images[id] = img
+		return id
+	end },
+	require = requireShim, typeof = typeofShim, task = task, warn = function(...) print("warn", ...) end,
+	os = setmetatable({ clock = function() return clock end }, { __index = os }),
+}, { __index = getfenv() })
+
+-- output: one object a line, depth first ------------------------------------------------------------------------------------
+local function str(v)
+	local kind = typeofShim(v)
+	if kind == "UDim2" then
+		return string.format("[%g,%g,%g,%g]", v.X.Scale, v.X.Offset, v.Y.Scale, v.Y.Offset)
+	elseif kind == "UDim" then
+		return string.format("[%g,%g]", v.Scale, v.Offset)
+	elseif kind == "Vector2" then
+		return string.format("[%g,%g]", v.X, v.Y)
+	elseif kind == "Color3" then
+		return string.format("[%g,%g,%g]", v.R * 255, v.G * 255, v.B * 255)
+	elseif kind == "string" or kind == "EnumItem" then
+		return '"' .. string.gsub(string.gsub(tostring(v), "\\", "\\\\"), '"', '\\"') .. '"'
+	elseif kind == "table" then
+		if v.file then
+			return string.format('["%s","%s"]', v.file, v.weight)
+		end
+		local out = {}
+		for _, k in v do
+			table.insert(out, string.format("[%g,%g]", k[1], k[2]))
+		end
+		return "[" .. table.concat(out, ",") .. "]"
+	end
+	return tostring(v)
+end
+local function dump(o, depth)
+	local out = {}
+	for k, v in rawget(o, "props") do
+		if k ~= "Parent" and type(v) ~= "function" then
+			table.insert(out, '"' .. k .. '":' .. str(v))
+			if k == "ImageContent" and not made[v] then
+				made[v] = true
+				local px = images[v].px
+				print("image", v, images[v].Size.X, images[v].Size.Y, (string.gsub(buffer.tostring(px), ".", function(c) return string.format("%02x", string.byte(c)) end)))
+			end
+		end
+	end
+	print("obj", depth, "{" .. table.concat(out, ",") .. "}")
+	for _, c in rawget(o, "kids") do
+		dump(c, depth + 1)
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------------
+local function run(seconds)
+	for _ = 1, math.round(seconds * 60) do
+		advance(1 / 60)
+	end
+end
+local function count(o)
+	local n = 1
+	for _, c in rawget(o, "kids") do
+		n += count(c)
+	end
+	return n
+end
+
+for _, shot in SHOTS do
+	loaded = { MeshBuilder = loaded.MeshBuilder, Sfx = loaded.Sfx }
+	reduced, touch = shot.reduced == true, shot.phone == true
+	local gui = new("Frame")
+	gui.Size, gui.BackgroundTransparency = UD2.fromOffset(shot.w, shot.h), 1
+	if shot.scale then
+		local s = new("UIScale")
+		s.Scale, s.Parent = shot.scale, gui
+	end
+	local bought = {}
+	local H = { gui = gui, pocket = shot.phone, profile = function() return shot.profile end, buy = function(id) table.insert(bought, id) end, onClose = function() end, franchise = function() end, opensAt = function() return nil end, onNext = function() end }
+	local open
+	if shot.truck then
+		H.data = { n = 1, cash = 35, bonus = 0, target = 60, hit = false, visits = {} }
+		open = requireShim(node("HudDay")).card(H)
+		run(1)
+		for _, f in services.UserInputService.InputBegan.list do
+			f({ KeyCode = Enum.KeyCode.Return })
+		end
+		run(2)
+	else
+		open = requireShim(node("HudShop")).new(H)
+		open.show()
+		run(1.2)
+	end
+	local book = gui:FindFirstChild("Catalogue")
+	local before = book and count(book)
+	for _, act in shot.acts or {} do
+		if type(act) == "number" then
+			run(act)
+		elseif act == "frame" then
+			print("frame", shot.name)
+			dump(gui, 0)
+		elseif act == "refresh" then
+			open.refresh()
+		elseif act == "settled" then
+			-- a page may hold more or fewer rows than the first one, but no leaf, window or shadow may be left behind
+			for _, c in book.kids do
+				assert(c.Name ~= "Leaf" and c.Name ~= "Shade" and c.Name ~= "Fade", shot.name .. ": left behind: " .. c.Name)
+			end
+			local sheets = 0
+			for _, c in book.kids do
+				sheets += if c.Name == "Sheet" then 1 else 0
+			end
+			assert(sheets == (if shot.phone then 1 else 2), shot.name .. ": " .. sheets .. " sheets")
+		elseif act == "home" then
+			assert(count(book) == before, shot.name .. ": not the same page again")
+		else
+			for _, f in services.UserInputService.InputBegan.list do
+				f({ KeyCode = Enum.KeyCode[act] })
+			end
+		end
+	end
+	if not shot.acts then
+		print("frame", shot.name)
+		dump(gui, 0)
+	end
+	print("ok", shot.name)
+	services.UserInputService.InputBegan.list = {}
+	timers, tweens, preRender.list = {}, {}, {}
+end

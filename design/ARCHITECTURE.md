@@ -449,3 +449,17 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - **Checks**: selftest.luau plays days through the real Shift (closing, truck, mixed co-op, waiting, empty salon) and Save (old saves), Orders.selfTest
   covers tips and stock, and the pacing sim asserts a first purchase on day 1 and no two evenings in a row with nothing to buy in the first nine
   days (a clumsy player: no three).
+
+## Catalogue art and page turn
+- **Pictures**: every item sold (`UNLOCKS`, `DECOR`, `GEAR`, franchise) has a drawn picture, sheet `design/png/14_catalogue.png`. They are data, not assets:
+  `tools/art/make.py` builds little sets in Blender from the game's own heads, capes, chairs, decorations and gloves (`cast.py`, `people.py`, `figures.py`, `draw.py`),
+  inks and paints them (`ink.py`) and writes `src/client/CatalogueData1-2.luau` (`pack.py`: 248x224, 56 colours, zstd; it stops if an item has no picture).
+  New item: a function named after its id in `draw.py`, its section in `make.py`, then `python tools/art/make.py`. `--cast` first when heads, capes, chairs or
+  decorations changed (`ART_TREE` = another checkout to take them from).
+- **Showing them**: `HudShop.illustrate(parent, id, z, locked)` is the one way in (catalogue rows, phone page, supply truck, review icons). `CatalogueArt` makes a
+  picture when it is first shown, one a frame, freezes it and keeps the last 26 (10 on touch screens, up to 222 KB each); `locked` = grey with a padlock. No picture or no image
+  memory: the old frame-built icon.
+- **Page turn**: `PageTurn` owns the pages. A leaf is two finished pages in clipped windows that meet at the fold; the free edge runs from the outer edge to the other outer
+  edge, the fold halfway behind it. Up to three leaves in the air, a click the other way sends the last one back, `refresh` waits for the landing, reduced motion cross-fades.
+- **Without Studio**: `python tools/art/preview.py` runs the real HudShop, HudDay, PageTurn and CatalogueArt and draws the spread, the phone page, the truck and frames of the turn;
+  it fails if a turn leaves anything behind.
