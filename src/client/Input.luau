@@ -12,6 +12,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 
 local Input = {}
 Input.aim = Vector2.new(0, 0) -- viewport pixels
+Input.pointer = Vector2.new(0, 0) -- the finger or cursor itself: aim floats above a moving finger and waits while over buttons
 Input.using = false
 Input.zooming = false
 Input.jumped = false -- true for the frame the aim teleported (touch-down): Hands should glide, not swing
@@ -82,7 +83,7 @@ action("Drop", Bool, { { KeyCode = K.G }, { KeyCode = K.ButtonB } })
 action("Finish", Bool, { { KeyCode = K.F }, { KeyCode = K.ButtonSelect } })
 action("Chair", Bool, { { KeyCode = K.C } })
 action("GuardCycle", Bool, { { KeyCode = K.ButtonX } })
-action("Steady", Bool, { { KeyCode = K.H }, { KeyCode = K.ButtonL3 } }) -- off hand rests on the head
+action("Steady", Bool, { { KeyCode = K.H }, { KeyCode = K.ButtonL3 } }) -- hold the head / let go
 action("ToolWheel", Bool, { { KeyCode = K.R }, { KeyCode = K.ButtonR3 } })
 for i, key in { K.One, K.Two, K.Three, K.Four, K.Five, K.Six, K.Seven } do -- 6-7: makeup swatches only
 	action("Guard" .. i, Bool, { { KeyCode = key } })
@@ -236,6 +237,7 @@ function Input.update(dt: number)
 	end
 	-- a cursor parked outside the window sent the hand (and a screen-wide arm) off to nowhere
 	cursor = Vector2.new(math.clamp(cursor.X, 0, vp.X), math.clamp(cursor.Y, 0, vp.Y))
+	Input.pointer = if finger then finger.pos else cursor
 
 	local down = useAction:GetState() == true
 	local onButton = not useButtonDown and overButton(cursor - GuiService:GetGuiInset())
@@ -268,6 +270,17 @@ end
 
 function Input.preferred()
 	return UserInputService.PreferredInput
+end
+
+-- What the controls for holding the head are called on this device, for hints.
+function Input.holdNames(): { hold: string, swap: string, drag: string, click: string }
+	local pref = UserInputService.PreferredInput
+	if pref == Enum.PreferredInput.Touch then
+		return { hold = "Hold head", swap = "SWAP", drag = "Drag", click = "a tap" }
+	elseif pref == Enum.PreferredInput.Gamepad then
+		return { hold = "L3", swap = "Y", drag = "RT + stick", click = "a tap of RT" }
+	end
+	return { hold = "H", swap = "TAB", drag = "Drag", click = "a click" }
 end
 
 function Input.setEnabled(on: boolean)

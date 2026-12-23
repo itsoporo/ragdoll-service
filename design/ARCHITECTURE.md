@@ -45,7 +45,9 @@ src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyeb
 src/client/Pores.luau                                           [pores]    the vacuum's pore field
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
-src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16
+src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
+src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
+src/shared/HeadGrip.luau src/client/Grip.luau                   [grip]    holding the customer's head
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png 14_noses.png
 ```
@@ -235,6 +237,7 @@ view:toothAt(worldPos, radius) -> n|nil              view:mouthPosition() -> Vec
 view:headPosition() -> Vector3                       view:push(worldPos, worldVelocity)  -- spring impulse
 view:setSteadied(bool)                               view:express(name, seconds)  -- "happy" "annoyed" "surprised" "relaxed" "openwide" "talk" "drink" "wince" "bite" "idle"
 view:setSqueeze(i, pressure 0..1)                    view:update(dt)   view:destroy()
+view:setHeld(tilt | nil)                             -- a hand holds the head (only Grip calls it, every frame)
 ```
 CustomerView hooks sounds only through `Sfx`.
 
@@ -291,20 +294,20 @@ Once a voice's `babble` id is filled in, its lines are gibberish: upload all 14 
 
 ## Player side notes
 PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand (the parked hand stays where
-you left it; parked on the head it steadies it); W A S D walk (see "Walking round");
+you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); W A S D walk (see "Walking round");
 left/right arrows turn to the benches; Q/E spin the chair; 1-5 = clipper guard; wheel = distance;
 G drop; F finish. Touch: drag = aim, hold = use, two fingers = walk, buttons for turn, spin, swap, drop, guard, finish.
 Accessibility: a "Steady hands" toggle (stiffer springs, less knockback), on by default for touch.
 Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`view.cf`, same as `view:push`).
 Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, u8 orbit (256ths of a circle), then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
-u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags). Hand poses use design/rig.json `poses.hand`.
+u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags); while a hand holds the head 6 bytes more (i8 tilt, i8 grip point). Hand poses use design/rig.json `poses.hand`.
 The client also handles Shop `("say", chair, text)` and `("mood", chair, {patience, thirsty})` sent by Shift.
 Hands (2026-12-23): fixed 120 Hz sim in the `CameraRig.eyeCFrame()` body frame, interpolated. `hand.vel` is relative
 to the body (a turn is not a swing) and, on a frame that hits the head, the speed going in. `Hands.calm(h, s?)`
 (glide under slap speed; auto while `CameraRig.turning()`), `Hands.setObstacle(headPos, r)`, `Hands.follow(h, anchor?)`
 (pin a parked hand on the head), `Hands.workOffset(h, attach?, toolTip?)` (aim from the goal pose), `Hands.hitstop(ms)`,
 `Hands.remoteList()`. Input: touch finger on the scene aims + uses (56 px offset once it moves; holding HUD USE
-switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H),
+switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H, L3: hold the head),
 `ToolWheel` (R). `CameraRig.setZoom(point, amount, face?)` debounces and latches its focus. New client modules:
 `Reticle` (depth ring), `ToolWheel` (tool tray + touch Tools/Hold head buttons), `Antics` (clap, high-five, boop,
 ear tug, bench clutter). The first slap per session is sent as a bump (init.client `send`).
@@ -314,7 +317,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - Server-timed (same wind-up on every co-op client): Shop `("react", chair, {k, id, lead?, dur?, amp?, bonus?, by?})`,
   k = `squirm sneeze achoo blessed steadied teamwork dizzy forgive`.
 - Client counters/cosmetics: Op `{t="react", k, id?}`, k = `bless held` (scored, matched to the event id) or
-  `boop giggle chomp unchomp swat dodge helmetoff` (echoed to other clients, boop pays up to 3x). Never applied to state.
+  `boop giggle chomp unchomp swat dodge helmetoff wriggle yank slip` (echoed to other clients, boop pays up to 3x). Never applied to state.
 - Shift hooks: `decorate(order)` at spawn (adds `order.react={served, level}`, maybe `order.grudge={owner}`),
   `onReact` (react ops), `observe` (every applied op), `onFinish` (adds `result.reactionBonus` to tip/cash; slappers
   gain `profile.grudges`, a 4+ star visit forgives). `CustomerView.onTargets(dt)` runs after `_targets` each step.
@@ -526,7 +529,7 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   `Transparency0`, `Material0` attributes keep the real look; MetaUI skins write to those while a tool is locked.
 
 ## Walking in, sitting down, the line outside (2026-12-23, not yet run in Studio)
-Sheets 14-16 (`python tools/blender/render_walk.py`) are drawn from the game's own Motion and Street, like 10-13.
+Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the game's own Motion and Street, like 10-13.
 - **`Shared.Motion`** (pure): `Motion.arrive(chair, chairId, personality, queueSeat?)`, `Motion.leave(...)`, `Motion.wait(seat)` -> plan;
   `plan.sample(t, o)` gives the root, joint turns, feet and arms at any time, so a late joiner only needs `walk`. Feet are footprints along the
   path, never sliding (selfTest measures it for every chair, style and way). `STYLES` = one walk per personality, plus `angry`.
@@ -539,3 +542,39 @@ Sheets 14-16 (`python tools/blender/render_walk.py`) are drawn from the game's o
   view on its way out. Short of memory, leavers and title extras are freed first (`freeSpare`), before `solo`.
 - **`Shared.Street`** (data) + **`Intro`** (client only): shop front, three seats, title camera, the flight in after the first customer (`Street.FLY` s, any
   input skips it). Extras fill the line up to 3 / 2 / 0 customers in all on high / mid / low. Everything is destroyed when the flight ends.
+
+## Catalogue art and page turn
+- **Pictures**: every item sold (`UNLOCKS`, `DECOR`, `GEAR`, franchise) has a drawn picture, sheet `design/png/14_catalogue.png`. They are data, not assets:
+  `tools/art/make.py` builds little sets in Blender from the game's own heads, capes, chairs, decorations and gloves (`cast.py`, `people.py`, `figures.py`, `draw.py`),
+  inks and paints them (`ink.py`) and writes `src/client/CatalogueData1-2.luau` (`pack.py`: 248x224, 56 colours, zstd; it stops if an item has no picture).
+  New item: a function named after its id in `draw.py`, its section in `make.py`, then `python tools/art/make.py`. `--cast` first when heads, capes, chairs or
+  decorations changed (`ART_TREE` = another checkout to take them from).
+- **Showing them**: `HudShop.illustrate(parent, id, z, locked)` is the one way in (catalogue rows, phone page, supply truck, review icons). `CatalogueArt` makes a
+  picture when it is first shown, one a frame, freezes it and keeps the last 26 (10 on touch screens, up to 222 KB each); `locked` = grey with a padlock. No picture or no image
+  memory: the old frame-built icon.
+- **Page turn**: `PageTurn` owns the pages. A leaf is two finished pages in clipped windows that meet at the fold; the free edge runs from the outer edge to the other outer
+  edge, the fold halfway behind it. Up to three leaves in the air, a click the other way sends the last one back, `refresh` waits for the landing, reduced motion cross-fades.
+- **Without Studio**: `python tools/art/preview.py` runs the real HudShop, HudDay, PageTurn and CatalogueArt and draws the spread, the phone page, the truck and frames of the turn;
+  it fails if a turn leaves anything behind.
+- **Seats outside** are `Chairs.HIGH`: `high_stool`, `high_wood`, `high_salon` = the same chairs on legs long enough for level thighs. They are not in
+  `Chairs.ORDER` and never sold. The salon's own chairs keep their height (benches and the fixed head depend on it).
+- **The wait** is `ACTS` (what one person does: beats with joint turns, face, gaze) and `SHOW` (who does what, scene by scene, one row per seat) in Motion.
+  An act `with` a neighbour has a partner act of the same length (`peek`/`peeked`). Everybody plays on `os.clock()`, so pairs meet without messages;
+  `Motion.wait(n, there)` fidgets instead when the partner's seat is empty. New bit: add to `ACTS`, put it in `SHOW`, selfTest checks both halves.
+- **`Street.art(tier)`** says which pictures hang where: drips and grime until tier 3, bare brick and worn doors on tier 1, SALE posters and a dirty pavement
+  always. `StreetArt` unpacks them (`Logo.unpack`) and freezes each one (2.2 MB, no editable budget kept); until then, or if that fails, posters are plain
+  paper with typed words. Low quality skips the dirt. Redraw: `python tools/street/art.py <Studio's content/fonts folder>`.
+## Holding the head (2026-12-23, checked headlessly, not yet run in Studio)
+- **Controls**: empty hand on the head, press and keep still 0.22 s (a rub is still a rub): it grips there and stays after the button comes up.
+  Drag with that hand = tilt; a click with it, G or H = let go. Tab to the other hand and work on; taking a tool while the active hand holds puts the
+  tool in the other one. `Steady` (H / L3 / touch "Hold head") = grip where the empty active hand points, else the free other hand takes the crown.
+  Where a press already means something (pimple, mask to peel, ordered massage, spinach: `handJob` in init.client) only `Steady` grips.
+- **`Shared.HeadGrip`** (pure, selfTest): limits, drag -> tilt, the press rules, patience, finger curl. A tilt is radians in the seat frame
+  (X chin up, Y turn, Z roll), neck and head together, always inside the bones' rig.json limits.
+- **`client/Grip`**: `hand.grip` = the hold of any hand, partners' too (`hand.hold` from the buffer). `Grip.frame` runs between aiming and `Hands.step`
+  and is the only place that calls `view:setHeld`. The chair can be spun while holding: the head slides round under the hand.
+- **Held head**: `CustomerView` replaces the neck and head targets by the tilt (`HELD_*`: stiff, no swing, knocks at 8 %), counts as steadied for reactions.
+- **It ends** by letting go, a slap, a swat, Finish, changing chairs, pulling twice past the limit ("slip"), or a customer who has had enough
+  (`HeadGrip.FUSS`: ticklish, vip and chatty ones bent for long, after `GATE.squirm` customers): 1.8 s of "wriggle", ease the head back or they are free.
+  A pull over `YANK` rad/s hurts: they complain, and it counts toward a swat. All cosmetic: nothing is scored, `CustomerState` does not know about it.
+- **Squash**: `Hair:press(p)` flattens the hair round the hand (redrawn once per grip); on skin the fingertips dent the jelly every frame.

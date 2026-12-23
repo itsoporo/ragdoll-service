@@ -17,7 +17,7 @@ local PULL = 1
 -- the stylist and of the mirror behind the customer, under the lamp. Past OVER studs to the side or BEHIND the
 -- stylist it stays TALL enough to clear what stands on the benches (lucky cat, water cooler).
 local LO, HI = Vector3.new(-8, 2.9, -7.1), Vector3.new(8, 6.5, 7.5)
-local OVER, BEHIND, TALL = 3.2, 5.9, 3.8
+local OVER, BEHIND, TALL = 3.2, 5.9, 4.3
 local HEAD, CLEAR = Vector3.new(0, 2.9, 0), 2.4 -- the customer's head with room for hair and lolling
 
 -- The stylist's eye. orbit = radians walked to the left round the customer, yaw = turned to a bench: benches are used from the

@@ -176,7 +176,7 @@ function Day.card(H)
 			crate.LayoutOrder = i
 			local side = if pocket then 78 else 170
 			local art = Ui.frame({ Parent = inside, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if pocket then 8 else 16), Size = UDim2.fromOffset(side * 1.1, side), ZIndex = 2 })
-			Shop.illustrate(art, it.id, 2)
+			Shop.illustrate(art, it.id, 2, not s.stock)
 			local y = side + (if pocket then 9 else 20)
 			Ui.text({ Parent = inside, Position = UDim2.fromOffset(4, y), Size = UDim2.new(1, -8, 0, if pocket then 20 else 38), Text = it.name, FontFace = F.print, TextSize = if pocket then 16 else 27, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
 			if s.stock then
@@ -187,7 +187,6 @@ function Day.card(H)
 				end })
 				first = first or (short <= 0 and k.button)
 			else
-				Ui.frame({ Parent = art, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper2, BackgroundTransparency = 0.35, ZIndex = 40 }, { Ui.corner(4) })
 				if Config.inStock(it, p.day) then -- it only waits for the one before it
 					Ui.text({ Parent = inside, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then -14 else -30), Size = UDim2.new(1, 0, 0, if pocket then 30 else 50), Text = "up next", TextSize = if pocket then 15 else 24, TextColor3 = C.muted, ZIndex = 3 })
 				else
@@ -285,6 +284,7 @@ function Day.card(H)
 			end
 		end
 	end))
+	closing() -- makes `wait`
 	task.spawn(function()
 		while api.open do
 			local at = H.opensAt()
@@ -295,8 +295,6 @@ function Day.card(H)
 			task.wait(0.25)
 		end
 	end)
-
-	closing()
 	Ui.tw(holder, 0.5, { Position = REST }, Ui.BACK)
 	Ui.sfx("drop", 0.6)
 	return api

@@ -14,3 +14,4 @@ __pycache__/
 /tools/analysis/globalTypes.d.luau
 /tools/analysis/.gen/
 /tools/blender/_out/
+/tools/art/_out/

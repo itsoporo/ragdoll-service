@@ -158,7 +158,6 @@ local C3 = {
 
 -- CFrame (position + row-major 3x3) -----------------------------------------
 local CFmt
-local CF = {}
 local function cf(p, m)
 	return setmetatable({ p = p, m = m }, CFmt)
 end
@@ -194,19 +193,21 @@ CFmt = shimType("CFrame", {
 	end,
 	PointToWorldSpace = function(c, v) return c.p + rotV(c.m, v) end,
 	VectorToWorldSpace = function(c, v) return rotV(c.m, v) end,
-	ToObjectSpace = function(c, o) return c:Inverse() * o end,
 	PointToObjectSpace = function(c, v) return rotV(transpose(c.m), v - c.p) end,
 	VectorToObjectSpace = function(c, v) return rotV(transpose(c.m), v) end,
-	Lerp = function(a, b, t) -- the short way round, like Roblox
-		local r = mulM(transpose(a.m), b.m)
-		local axis = v3(r[8] - r[6], r[3] - r[7], r[4] - r[2])
-		local s, c = axis.Magnitude / 2, (r[1] + r[5] + r[9] - 1) / 2
-		local p = a.p + (b.p - a.p) * t
-		if s < 1e-6 then
-			assert(c > 0, "CFrame:Lerp across half a turn: not shimmed")
-			return cf(p, a.m)
-		end
-		return cf(p, mulM(a.m, CF.fromAxisAngle(axis, math.atan2(s, c) * t).m))
+	ToObjectSpace = function(c, d) return c:Inverse() * d end,
+	Orthonormalize = function(c) return c end,
+	ToAxisAngle = function(c)
+		local m = c.m
+		local axis = v3(m[8] - m[6], m[3] - m[7], m[4] - m[2])
+		return if axis.Magnitude > 1e-9 then axis.Unit else V3.yAxis, math.acos(math.clamp((m[1] + m[5] + m[9] - 1) / 2, -1, 1))
+	end,
+	Lerp = function(c, d, t)
+		local axis, angle = (d.Rotation * c.Rotation:Inverse()):ToAxisAngle()
+		local x, y, z, co, s = axis.X, axis.Y, axis.Z, math.cos(angle * t), math.sin(angle * t)
+		local k = 1 - co
+		local turn = { co + x * x * k, x * y * k - z * s, x * z * k + y * s, y * x * k + z * s, co + y * y * k, y * z * k - x * s, z * x * k - y * s, z * y * k + x * s, co + z * z * k }
+		return cf(c.p:Lerp(d.p, t), mulM(turn, c.m))
 	end,
 }, {
 	__mul = function(a, b)
@@ -221,6 +222,7 @@ CFmt = shimType("CFrame", {
 local function fromAxes(pos, right, up, back)
 	return cf(pos, { right.X, up.X, back.X, right.Y, up.Y, back.Y, right.Z, up.Z, back.Z })
 end
+local CF = {}
 CF.identity = cf(V3.zero, I3)
 function CF.new(x, y, z, ...)
 	if x == nil then
@@ -261,6 +263,10 @@ function CF.lookAt(eye, target, up)
 	end
 	right = right.Unit
 	return fromAxes(eye, right, back:Cross(right), back)
+end
+
+function CF.lookAlong(pos, dir, up)
+	return CF.lookAt(pos, pos + dir, up)
 end
 
 -- Random (Park-Miller; deterministic, not Roblox's sequence) ---------------------
@@ -868,6 +874,23 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		assert(glow.part.Parent == nil, "dark until the clippers are in hand")
 		hair:setGuide(goals)
 		assert(glow.part.Parent == "model", "shown")
+		-- a hand on the crown (Grip) squashes the hair under it, leaves the rest alone, and it stands up again after
+		local before, crown = table.clone(hair.pos), hair.middle + V3.yAxis
+		hair:press(crown)
+		local moved, lower = 0, 0
+		for v = 1, hair.A * hair.rows do
+			local far = (before[v] - crown).Magnitude
+			if (hair.pos[v] - before[v]).Magnitude > 0.01 then
+				moved += 1
+				lower += (before[v] - hair.pos[v]):Dot(hair.out[v])
+				assert(far < 0.8, "hair away from the hand moved")
+			end
+		end
+		assert(moved > 10 and lower / moved > 0.03, `the hair under the hand is not squashed: {moved} points, {lower} studs`)
+		hair:press(nil)
+		for v, p in before do
+			assert((hair.pos[v] - p).Magnitude < 1e-6, "and does not come back up")
+		end
 		local all = look("untouched")
 		for side, count in all do
 			assert(count > 20, "nothing glows on the " .. side)
@@ -2103,7 +2126,8 @@ if SCENERY_SOURCE and Config then
 				local near = {}
 				for _, inst in salon:GetDescendants() do
 					if inst.ClassName == "Part" and (inst.Transparency or 0) < 1 and (inst.Position - chair.Position).Magnitude - inst.Size.Magnitude / 2 < 14 then
-						table.insert(near, inst)
+						local at = inst.Position
+						table.insert(near, { part = inst, x = at.X, y = at.Y, z = at.Z, r2 = (inst.Size.Magnitude / 2 + 0.4) ^ 2 })
 					end
 				end
 				assert(#near > 20, "the salon is there")
@@ -2111,7 +2135,12 @@ if SCENERY_SOURCE and Config then
 					local yaw, zoom = rng:NextInteger(0, 3) * math.pi / 2, if rng:NextNumber() < 0.5 then 0 else rng:NextNumber()
 					local cam = Orbit.eye(chair, rng:NextNumber(-math.pi, math.pi), yaw) * CF.new(0, 0, Orbit.back(rng:NextNumber(), yaw, zoom))
 					cam = Orbit.safe(chair, Orbit.zoom(cam, chair * v3(rng:NextNumber(-12, 12), rng:NextNumber(-6, 10), rng:NextNumber(-12, 12)), zoom)).Position
-					for _, part in near do
+					local x, y, z = cam.X, cam.Y, cam.Z
+					for _, n in near do
+						if (n.x - x) ^ 2 + (n.y - y) ^ 2 + (n.z - z) ^ 2 > n.r2 then
+							continue
+						end
+						local part = n.part
 						local p, half = part.CFrame:PointToObjectSpace(cam), part.Size * 0.5
 						if math.max(math.abs(p.X) - half.X, math.abs(p.Y) - half.Y, math.abs(p.Z) - half.Z) < 0.2 then
 							local at, key = chair:PointToObjectSpace(cam), "tier " .. tier .. " chair " .. c .. " " .. part.Parent.Name .. "/" .. part.Name
@@ -2219,7 +2248,7 @@ if GAIT_SOURCE and loaded["shared/Motion"] then
 		local view = customer()
 		Gait.wait(view, 1)
 		run(view, 20)
-		assert(view.motion.root and view.body.bare and not view.body.up and view.motion.sits == "wood", "sitting outside, no cape")
+		assert(view.motion.root and view.body.bare and not view.body.up and view.motion.sits == "high_wood", "sitting outside, no cape")
 		Gait.arrive(view, 0, 1)
 		run(view, 3)
 		assert(view.body.bare and view.body.up and view.motion.sits == "salon", "on the way")
@@ -2239,6 +2268,199 @@ if GAIT_SOURCE and loaded["shared/Motion"] then
 		Gait.wait(away, 2)
 		Gait.leave(away, false, function() gone += 1 end)
 		assert(gone == 2, "whoever never sat down is just gone")
+	end)
+end
+
+-- client/Grip and client/Hands on the real head and gloves: each hand takes hold everywhere, tilts, lets go, and a partner sees it.
+if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
+	check("client/Grip: both hands hold the head, tilt it, let go, and a partner sees it", function()
+		local G, Config = loaded["shared/HeadGrip"], loaded["shared/Config"]
+		local clock = 100
+		local eye = Config.CHAIRS[1] * Config.EYE
+		local camera = { CFrame = eye, ViewportSize = V2.new(1600, 900), FieldOfView = 70 }
+		local input = { pointer = V2.new(800, 450), haptic = function() end }
+		local fakes = {
+			CameraRig = { eyeCFrame = function() return eye end, turning = function() return false end, chair = function() return 1 end },
+			Quality = { get = function() return "sim" end }, Input = input, Sfx = { play = function() end }, MeshBuilder = { build = function() return nil end },
+		}
+		local shared = find("shared")
+		local function client(source, name)
+			local fn = assert(loadstring(source, name))
+			setfenv(fn, setmetatable({
+				game = { GetService = function() return { WaitForChild = function() return shared end } end },
+				script = { Parent = { WaitForChild = function(_, module) return fakes[module] end } },
+				require = function(m) return if getmetatable(m) == Node then requireShim(m) else m end,
+				workspace = { CurrentCamera = camera },
+				Instance = { new = function() return { Destroy = function() end } end },
+				Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, item) return item end }) end }),
+				os = { clock = function() return clock end },
+			}, { __index = makeEnv(root) }))
+			return fn()
+		end
+		local Hands = client(HANDS_SOURCE, "=client/Hands")
+		fakes.Hands = Hands
+		local Grip = client(GRIP_SOURCE, "=client/Grip")
+		local fuss = {}
+		Grip.init(function(_, kind)
+			table.insert(fuss, kind)
+		end)
+
+		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
+		local P, bones, at = head.positions, {}, {}
+		for i, b in head.bones do
+			bones[i], at[b.name] = { pos = b.position, xr = V3.zero }, i
+		end
+		local view = {
+			chair = 1, personality = "ticklish", spin = 0, state = { spin = 0, slaps = 0 }, order = { react = { served = 5 } }, cf = Config.CHAIRS[1],
+			iNeck = at.Neck, iHead = at.Head, iJaw = at.Jaw, bones = bones, dom = {}, headC = v3(0, 3.05, -0.05),
+			express = function() end, hairDepth = function() return 0 end, setHeld = function(self, tilt) self.heldTilt = tilt end,
+		}
+		function view._world(self, i) -- the head turns about the neck
+			local t, neck = self.heldTilt or V3.zero, bones[at.Neck].pos
+			return if i == at.Head or i == at.Jaw then self.cf * CF.new(neck) * CF.Angles(t.X, t.Y, t.Z) * CF.new(-neck) else self.cf
+		end
+		function view.headPosition(self) return self:_world(self.iHead) * self.headC end
+		function view.raycast(self, from, dir)
+			local world = self:_world(self.iHead)
+			local o, d, best, hit = world:PointToObjectSpace(from), world:VectorToObjectSpace(dir.Unit), math.huge, nil
+			for _, t in head.tris do
+				local a, b, c = P[t[1]], P[t[2]], P[t[3]]
+				local e1, e2 = b - a, c - a
+				local h = d:Cross(e2)
+				local det = e1:Dot(h)
+				if det > 1e-9 then -- (front faces only)
+					local s = o - a
+					local u, q = s:Dot(h) / det, s:Cross(e1)
+					local w, k = d:Dot(q) / det, e2:Dot(q) / det
+					if u >= 0 and w >= 0 and u + w <= 1 and k > 0 and k < best then
+						best, hit = k, { pos = world * (o + d * k), normal = world:VectorToWorldSpace(e1:Cross(e2).Unit), vertex = t[1], tag = head.tags[t[1]] }
+					end
+				end
+			end
+			return hit
+		end
+		local views, hands = { view }, { right = Hands.new(false), left = Hands.new(true) }
+		local seatedView = function(chair) return views[chair] end
+		local function run(seconds, list)
+			for _ = 1, math.max(1, math.floor(seconds * 60 + 0.5)) do
+				clock += 1 / 60
+				Grip.frame(1 / 60, list or hands, views, seatedView)
+				for _, h in list or hands do
+					if not h.initialized then
+						Hands.setTarget(h, eye * CF.new(0, -1, -2), eye.Position)
+					end
+					Hands.step(h, 1 / 60, false)
+				end
+			end
+		end
+		-- how far a point is off the skin (+ = outside), by the nearest vertices
+		local function off(p)
+			local q, near, best = view:_world(view.iHead):PointToObjectSpace(p), nil, math.huge
+			for v, a in P do
+				local d = (a - q).Magnitude
+				if d < best and head.tags[v] ~= "mouth" and not string.find(head.tags[v], "^t[oe]") then
+					near, best = v, d
+				end
+			end
+			return (q - P[near]):Dot(head.normals[near])
+		end
+
+		local spots = { crown = false, forehead = v3(0, 0.6, -1), cheek = v3(0.8, -0.2, -0.7), side = v3(-1, 0.2, 0), chin = v3(0, -0.85, -0.9), back = v3(0, 0.2, 1) }
+		for name, h in hands do
+			for spot, dir in spots do
+				local hit = if dir then view:raycast(view:headPosition() + view.cf:VectorToWorldSpace(dir.Unit * 2.6), view.cf:VectorToWorldSpace(-dir)) else nil
+				assert((hit ~= nil or not dir) and Grip.take(h, view, hit), spot .. ": nothing to hold")
+				run(0.05)
+				assert(view.heldTilt == nil, "the head is not held before the hand is there")
+				run(1)
+				assert(view.heldTilt and h.glue == 1, spot .. ": the hand never arrived")
+				local palm = off(Hands.palmPosition(h))
+				assert(palm > -0.15 and palm < 0.2, `{name} hand on the {spot}: the palm is {palm} off the skin`)
+				for _, tip in { "IndexTip", "MiddleTip", "ThumbTip" } do
+					local d = off(Hands.attachment(h, tip))
+					assert(d > -0.2 and d < 0.3, `{name} hand on the {spot}: {tip} is {d} off the skin`)
+				end
+				Grip.release(h)
+				run(0.02)
+				assert(view.heldTilt == nil and h.grip == nil, "let go")
+			end
+		end
+
+		-- grab the chin, drag it to the side, take the finger off the button: it stays there, on the hand
+		local h = hands.left
+		local function chin()
+			Grip.take(h, view, view:raycast(view:headPosition() + view.cf:VectorToWorldSpace(spots.chin * 2.5), view.cf:VectorToWorldSpace(-spots.chin)))
+			run(1)
+		end
+		local function drag(pixels, seconds)
+			local steps = seconds * 60
+			for i = 1, steps do
+				input.pointer = V2.new(800 + pixels * i / steps, 450)
+				if h.grip and Grip.press(h, true, true, 1 / 60) == "drag" then
+					Grip.steer(h, 1 / 60)
+				end
+				run(0.01)
+			end
+			Grip.press(h, false, true, 1 / 60)
+		end
+		chin()
+		local before = Hands.palmPosition(h)
+		drag(150, 0.6)
+		local tilt = h.grip.tilt
+		run(0.5)
+		local moved = (Hands.palmPosition(h) - before):Dot(eye.RightVector)
+		assert(moved > 0.2 and math.abs(tilt.Y) > math.abs(tilt.Z), `the chin dragged to the camera's right goes there: {moved}, {tilt}`)
+		assert(#fuss == 0, "gently: no complaint")
+		run(1)
+		assert(h.grip.tilt == tilt and view.heldTilt == tilt, "the tilt stays when the button comes up")
+		assert(math.abs(off(Hands.palmPosition(h))) < 0.2, "the hand rides the tilted head")
+
+		-- what a partner gets
+		local sent = Hands.encode(1, 1, 0.5, { { cf = h.target, pose = h.pose, left = true, hold = h.grip }, { cf = hands.right.target, pose = "rest_open", left = false } })
+		local mine = view.heldTilt
+		Grip.release(h)
+		run(0.02)
+		Hands.receive(7, sent)
+		Grip.frame(1 / 60, hands, views, seatedView)
+		for _ = 1, 60 do
+			clock += 1 / 60
+			Grip.frame(1 / 60, hands, views, seatedView)
+			Hands.updateRemotes(1 / 60)
+		end
+		assert(view.heldTilt and (view.heldTilt - mine).Magnitude < 0.03, "a partner sees the same tilt")
+		for _, r in Hands.remoteList() do
+			assert((r.grip ~= nil) == r.left, "in the same hand")
+		end
+		run(2)
+		assert(view.heldTilt == nil, "a partner who went silent does not hold on for ever")
+
+		-- limits: a slap, a yank, a pull far past the end, and a customer who has had enough
+		chin()
+		view.state.slaps += 1
+		run(0.02)
+		assert(h.grip == nil, "a slap knocks the head out of the hand")
+		chin()
+		drag(260, 0.05)
+		assert(fuss[1] == "yank", "a yank: they complain")
+		Grip.release(h)
+		table.clear(fuss)
+		chin()
+		drag(790, 1.5)
+		assert(h.grip == nil and fuss[#fuss] == "slip", "pulled much too far: it slips out")
+		table.clear(fuss)
+		chin()
+		drag(330, 1)
+		local _, far = G.limit(h.grip.tilt)
+		assert(far <= 1 + 1e-6 and far > 0.9, "never past the limit: " .. far)
+		run(G.FUSS.ticklish + G.WRIGGLE + 1)
+		assert(h.grip == nil and fuss[1] == "wriggle" and fuss[2] == "slip", "ticklish and bent for long: warns, then squirms free")
+		view.personality = "chill"
+		chin()
+		run(30)
+		assert(h.grip, "a calm one in a comfortable grip stays")
+		views[1] = nil
+		run(0.02)
+		assert(h.grip == nil, "a customer who leaves is let go")
 	end)
 end
 

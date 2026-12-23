@@ -11,6 +11,7 @@ local CustomerView = require(script.Parent:WaitForChild("CustomerView"))
 local Gait = require(script.Parent:WaitForChild("Gait"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local StreetArt = require(script.Parent:WaitForChild("StreetArt"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local Intro = {}
@@ -23,6 +24,16 @@ local folder, leaves, open = nil, {}, 0
 local extras = {} -- [seat] = CustomerView: people in the line who are only there to be seen
 local taken = {} -- [seat] = the view of a real customer, or true while it is being built
 local gui, light
+local onLeaf = {} -- pictures on the doors: { part, leaf, cf from that leaf's middle }
+
+local function swing()
+	for i, cf in Street.leaves(open) do
+		leaves[i].CFrame = cf
+	end
+	for _, a in onLeaf do
+		a.part.CFrame = leaves[a.leaf].CFrame * a.cf
+	end
+end
 
 local function part(parent: Instance, name: string, shape: string, size: Vector3, cf: CFrame, color: Color3, material: string): Part
 	local p = Instance.new("Part")
@@ -50,8 +61,18 @@ local function build(tier: number)
 		part(folder, "Street", p.shape, p.size, p.cf, p.color, p.material)
 	end
 	for i, cf in Street.leaves(open) do
-		leaves[i] = part(folder, "Leaf", "box", Street.LEAF, cf, Street.look(tier).door, "SmoothPlastic")
+		leaves[i] = part(folder, "Leaf", "box", Street.LEAF, cf, Street.look(tier).door, "WoodPlanks")
 	end
+	table.clear(onLeaf)
+	for _, a in Street.art(tier) do
+		local p = StreetArt.hang(folder, a)
+		if a.leaf then
+			table.insert(onLeaf, { part = p, leaf = a.leaf, cf = a.cf })
+		else
+			p.CFrame = a.cf
+		end
+	end
+	swing()
 	folder.Parent = workspace
 end
 
@@ -81,6 +102,12 @@ function Intro.take(n: number, view: any)
 	end
 end
 
+-- Somebody sits in the line on seat n.
+function Intro.waits(n: number): boolean
+	local view = extras[n] or taken[n]
+	return view ~= nil and view ~= true and not view.dead and view.motion ~= nil and view.motion.kind == "wait"
+end
+
 local function fill(real: () -> number?)
 	for n = 1, #Street.SEATS do
 		local others = real()
@@ -98,7 +125,7 @@ local function fill(real: () -> number?)
 				view:destroy()
 			else
 				extras[n] = view
-				Gait.wait(view, n)
+				Gait.wait(view, n, Intro.waits)
 			end
 		end
 	end
@@ -113,6 +140,7 @@ function Intro.start(real: () -> number?)
 			return
 		end
 		build(salon:GetAttribute("Tier") or 1)
+		task.spawn(StreetArt.load)
 		local changed = salon:GetAttributeChangedSignal("Tier"):Connect(function()
 			if active then
 				build(salon:GetAttribute("Tier") or 1)
@@ -141,6 +169,7 @@ local function finish()
 		folder:Destroy()
 		folder = nil
 	end
+	StreetArt.drop()
 	if gui then
 		gui:Destroy()
 	end
@@ -199,9 +228,7 @@ function Intro.update(dt: number)
 			Sfx.play("bell", Street.DOOR + Vector3.new(0, 8, 0), 0.7)
 		end
 		open += math.clamp(want - open, -dt * 2, dt * 5)
-		for i, cf in Street.leaves(open) do
-			leaves[i].CFrame = cf
-		end
+		swing()
 	end
 	if not playing then
 		-- the title: standing there, breathing
