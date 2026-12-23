@@ -706,6 +706,24 @@ do
 		run(5)
 		assert(cloud.u_7.chair == "barber" and cloud.u_7.cape == "silk", "written")
 	end)
+	check("server/Save: the day is kept; a save from before days starts where its salon is", function()
+		cloud, down = { u_7 = { cash = 5, served = 9, unlocked = { wash = true, taper = true, pores = true } } }, false
+		local C = newServer()
+		local p, got = join(C)
+		run(5)
+		assert(got.profile.day == 4 and got.profile.cash == 5 and got.profile.unlocked.pores, "three kits bought: day 4, nothing lost")
+		got.profile.day = 12
+		spawn(C.save, p, got.profile, true)
+		run(5)
+		assert(cloud.u_7.day == 12, "written")
+		local _, again = join(newServer())
+		run(5)
+		assert(again.profile.day == 12, "and read")
+		cloud = { u_7 = { day = "x" } }
+		_, again = join(newServer())
+		run(5)
+		assert(again.profile.day == 1, "junk is day 1")
+	end)
 	check("server/Save: rejoining another server after a long outage waits for the old one's save", function()
 		for _, stays in { false, true } do -- the old server knows the player left (last save), or has not noticed (60 s rounds)
 			cloud, down = {}, false
@@ -1048,6 +1066,96 @@ do
 		assert(room.request(host, "finish", 2))
 		assert(host.profile.served == 7 and mate.profile.served == 6, "a real rub does")
 	end)
+	check("server/Shift: a day closes, sells tomorrow's kit, and opens when everybody is ready", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local function last(p, kind)
+			for i = #p.got, 1, -1 do
+				if p.got[i][1] == kind then
+					return p.got[i][2], i
+				end
+			end
+			return nil
+		end
+		local function serve(p, chair) -- whoever sits there, badly but honestly
+			for _ = 1, 60 do
+				if seated(p, chair) then
+					break
+				end
+				run(1)
+			end
+			run(6)
+			room.op(p, chair, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+			run(60)
+			assert(room.request(p, "finish", chair), "served")
+			run(10)
+		end
+		local host = room.join(1)
+		host.profile.cash = 500
+		run(5)
+		local info = last(host, "shift")
+		assert(info.n == 1 and info.size == 3 and info.done == 0 and info.cash == 0 and info.open, "day 1 has three customers")
+		assert(not room.request(host, "buy", "wash") and host.profile.cash == 500, "no truck during the day")
+		serve(host, 1)
+		assert(last(host, "today").done == 1 and last(host, "today").cash == host.profile.cash - 500, "one down")
+		serve(host, 1)
+		assert(not last(host, "summary"), "not closed yet")
+		serve(host, 1)
+		local sum = last(host, "summary")
+		assert(sum and sum.n == 1 and #sum.visits == 3 and host.profile.day == 2, "closed: on to day 2")
+		run(120)
+		assert(not seated(host, 1), "nobody comes while you shop")
+		run(1)
+		assert(not room.request(host, "buy", "taper"), "the first kit first")
+		assert(room.request(host, "buy", "wash") and host.profile.unlocked.wash, "tonight's kit")
+		assert(not room.request(host, "buy", "taper") and not host.profile.unlocked.taper, "tomorrow's is not on the truck")
+		-- a partner far ahead joins at night: the room plays their day, everybody moves on by one day of their own
+		local mate = room.join(2)
+		mate.profile.day = 9
+		run(5)
+		assert(not seated(host, 1), "the shopper is waited for")
+		assert(room.request(host, "nextShift"))
+		run(8)
+		info = last(host, "shift")
+		assert(info.n == 9 and info.size == 12 and seated(host, 2), "day 9 for two")
+		run(1)
+		room.quit(mate)
+		for _ = 1, 12 do -- two chairs stay booked; one of them walks out, which is not a visit
+			if last(host, "summary").n == 9 then
+				break
+			end
+			run(300)
+		end
+		sum = last(host, "summary")
+		assert(sum.n == 9 and sum.served == 0 and sum.cash == 0, "nobody served anybody")
+		assert(host.profile.day == 2, "a day you only watched does not count")
+		-- co-op closing: the first one ready starts the clock for the other
+		mate = room.join(3)
+		run(2)
+		assert(room.request(host, "nextShift"))
+		run(5)
+		serve(host, 1)
+		for _ = 1, 12 do
+			if last(host, "summary").n ~= 9 then
+				break
+			end
+			run(300)
+		end
+		assert(last(host, "summary").n == 2 and host.profile.day == 3 and (mate.profile.day or 1) == 1, "only who worked moves on")
+		local before = select(2, last(host, "shift"))
+		assert(room.request(host, "nextShift"))
+		run(5)
+		assert(last(mate, "opening") == 45 and select(2, last(host, "shift")) == before, "the partner is still shopping")
+		run(45)
+		assert(select(2, last(host, "shift")) > before, "but not forever")
+		room.quit(host)
+		room.quit(mate)
+		run(5)
+		local new = room.join(4)
+		run(8)
+		assert(last(new, "shift").n == 1 and last(new, "shift").size == 3 and last(new, "shift").done == 0, "an empty salon starts over with whoever comes")
+	end)
 	check("server/Shift: chairs and capes are bought in order, and the best one present works for the room", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -1087,7 +1195,19 @@ do
 		end
 		run(5)
 		local result = room.request(host, "finish", 1)
-		assert(result and result.stars >= 2 and result.decorTip == 1, "the cape tips")
+		assert(result and result.stars >= Orders.TIP_STARS and result.decorTip == 1 and result.tip > 1, "the cape makes a tip bigger")
+		run(10)
+		for _ = 1, 20 do
+			if seated(host, 1) then
+				break
+			end
+			run(1)
+		end
+		run(6)
+		room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+		run(20)
+		result = room.request(host, "finish", 1)
+		assert(result and result.stars < Orders.TIP_STARS and result.tip == 0 and not result.decorTip, "poor work: no tip, cape or not")
 		local mate = room.join(2)
 		mate.profile.chair = "throne"
 		mate.profile.cash = 1000
@@ -1101,46 +1221,53 @@ do
 	end)
 end
 
--- Economy pacing with everything that pays: orders, shift bonus, goals, streaks, book pages, friend tips. Player model from
--- design/reviews/repeatable-r0.md ("average": cut 60 s, skin step 22 s, accuracy 76 +- 10, 13 s between customers), greedy
--- buying (the cheapest of the next unlock, chair and cape), one evening of play per day. Goals once paid $340 around one good visit and bought four unlocks in minutes.
+-- Economy pacing with everything that pays: orders, tips, day goals, goals, streaks, book pages, friend tips. Player model from
+-- design/reviews/repeatable-r0.md ("average": cut 60 s, skin step 22 s, accuracy 76 +- 17, 13 s between customers), greedy
+-- buying at closing time (the cheapest thing on the truck: next unlock, chair, cape), 90 minutes of play per real day. Goals once paid $340 around one good visit and bought four unlocks in minutes.
 if Config and MC and Orders then
 	local lastUnlock = {} -- [player] = median minute of the last unlock without chairs and capes
 	for _, withGear in { false, true } do
-	for _, who in { { name = "average", cut = 60, skin = 22, acc = 76 }, { name = "great", cut = 35, skin = 14, acc = 92 } } do
+	for _, who in { { name = "average", cut = 60, skin = 22, acc = 76 }, { name = "great", cut = 35, skin = 14, acc = 92 }, { name = "clumsy", cut = 80, skin = 30, acc = 52 } } do
+	if who.name == "clumsy" and withGear then
+		continue -- money is short enough without them
+	end
 	check("economy: the unlock ladder lasts, " .. who.name .. " player" .. (if withGear then ", chairs and capes too" else ""), function()
 		local great = who.name == "great"
 		local early = {}
 		local MOOD = { chill = 1.1, ticklish = 1.0, sleepy = 0.9, chatty = 1.0, vip = 1.35 }
-		local at, goalShare, waits = {}, {}, {}
+		local at, onDay, goalShare, waits, idles, hits, days = {}, {}, {}, {}, {}, 0, 0
 		local RUNS = 15
 		for run = 1, RUNS do
 			local rng = RandomShim.new(run * 101)
 			local cash, t, served, unlocked, day = 0, 0, 0, { starter = true }, 1000 + run
 			local meta = MC.new()
 			local nextU, shiftCash, inShift = 2, 0, 0
+			local campaign = 1 -- profile.day
 			local earned, goals = 0, 0
 			local own = { chair = 1, cape = 1 }
-			local lastBuy, longest = 0, 0
+			local lastBuy, longest, idle, longestIdle = 0, 0, 0, 0
 			local function nextBuy() -- the cheapest thing on sale, or nil when everything is owned
 				local best = Config.UNLOCKS[nextU]
+				best = if best and Config.inStock(best, campaign) then best else nil
 				for kind, i in if withGear then own else {} do
 					local g = Config.GEAR[kind][i + 1]
 					best = if g and (not best or g.price < best.price) then g else best
 				end
 				return best
 			end
-			while nextBuy() and t < 40 * 3600 do
+			while (nextU <= #Config.UNLOCKS or nextBuy()) and t < 40 * 3600 do
 				MC.refresh(meta, day + math.floor(t / 5400), unlocked) -- 90 minutes a day
 				local order = Orders.generate(rng, unlocked, served == 0)
 				local acc = math.clamp(who.acc + (rng:NextNumber() - 0.5) * 35, 30, 100)
+				acc = if order.tutorial then math.max(acc, 75) else acc -- Tilly does not leave before that
 				for _, s in order.services do
 					t += if s.kind == "haircut" then who.cut else who.skin
 				end
 				t += 13
 				local total = 0.8 * acc + 20 * math.clamp(1.5 - 0.75 / Config.GEAR.chair[own.chair].patience, 0, 1) - 3
 				local stars = if total >= 88 then 5 elseif total >= 72 then 4 elseif total >= 55 then 3 elseif total >= 35 then 2 else 1
-				local pay = math.floor(order.price * acc / 100 + 0.5) + math.floor(order.price * (total / 100) ^ 2 * MOOD[order.personality]) + 2 + (if stars >= 2 then Config.GEAR.cape[own.cape].tip else 0)
+				local pay = math.floor(order.price * acc / 100 + 0.5)
+					+ (if stars >= Orders.TIP_STARS then math.floor(order.price * (total / 100) ^ 2 * MOOD[order.personality]) + 2 + Config.GEAR.cape[own.cape].tip else 0)
 				local steps = {}
 				for i in order.services do
 					steps[i] = { score = acc + (rng:NextNumber() - 0.5) * 20 }
@@ -1176,14 +1303,17 @@ if Config and MC and Orders then
 				served += 1
 				inShift += 1
 				shiftCash += pay
-				if inShift == Config.SHIFT.size then
-					local tier = Config.SHOP_TIERS[Config.tierFor(unlocked)]
-					if shiftCash >= tier.target then
+				local closing = inShift == Config.daySize(campaign)
+				if closing then
+					days += 1
+					if shiftCash >= Config.dayTarget(Config.tierFor(unlocked), campaign, 1) then
+						hits += 1
 						extra += math.floor(shiftCash * Config.SHIFT.bonus)
 						goals -= math.floor(shiftCash * Config.SHIFT.bonus) -- the shift bonus is wages, not a goal
 					end
 					inShift, shiftCash = 0, 0
-					t += 10
+					campaign += 1
+					t += 25 -- the closing card and the truck
 				end
 				cash += pay + extra
 				earned += pay + extra
@@ -1191,7 +1321,11 @@ if Config and MC and Orders then
 				if served == 3 then
 					table.insert(early, goals)
 				end
-				local u = nextBuy()
+				local u = if closing then nextBuy() else nil
+				if closing and campaign <= 9 then -- the first nine evenings: how many in a row with nothing to buy
+					idle = if u and cash >= u.price then 0 else idle + 1
+					longestIdle = math.max(longestIdle, idle)
+				end
 				while u and cash >= u.price do
 					cash -= u.price
 					if u.kind then
@@ -1202,11 +1336,14 @@ if Config and MC and Orders then
 					end
 					at[u.id] = at[u.id] or {}
 					table.insert(at[u.id], t / 60)
+					onDay[u.id] = onDay[u.id] or {}
+					table.insert(onDay[u.id], campaign - 1)
 					longest, lastBuy = math.max(longest, t / 60 - lastBuy), t / 60
 					u = nextBuy()
 				end
 			end
 			table.insert(waits, longest)
+			table.insert(idles, longestIdle)
 			table.insert(goalShare, goals / math.max(earned, 1))
 		end
 		local function median(list)
@@ -1215,7 +1352,8 @@ if Config and MC and Orders then
 		end
 		local line = {}
 		for i = 2, #Config.UNLOCKS do
-			table.insert(line, string.format("%s %d", Config.UNLOCKS[i].id, math.floor(median(at[Config.UNLOCKS[i].id] or {}) + 0.5)))
+			local id = Config.UNLOCKS[i].id
+			table.insert(line, string.format("%s %d (day %d)", id, math.floor(median(at[id] or {}) + 0.5), median(onDay[id] or {})))
 		end
 		if withGear then
 			for _, kind in { "chair", "cape" } do
@@ -1226,11 +1364,25 @@ if Config and MC and Orders then
 			end
 		end
 		local share = median(goalShare)
-		print("       median minutes: " .. table.concat(line, ", ") .. string.format(" | goals+book = %d%% of income", math.floor(share * 100 + 0.5)))
+		print("       median minutes: " .. table.concat(line, ", ") .. string.format(" | goals+book = %d%% of income | day goal reached %d%%", math.floor(share * 100 + 0.5), math.floor(hits / days * 100 + 0.5)))
 		local function within(id, lo, hi)
 			local m = median(at[id] or {})
 			assert(m >= lo and m <= hi, string.format("%s unlocks at minute %.0f, want %d-%d", id, m, lo, hi))
 		end
+		-- the campaign: whoever plays, the first evening buys the first kit; then something new every day or two (clumsy: three)
+		assert(median(onDay.wash) == 1, "nothing to buy after day 1")
+		assert(median(idles) <= (if who.name == "clumsy" then 2 else 1), "evenings in a row with nothing to buy: " .. median(idles))
+		for i = 2, #Config.UNLOCKS do
+			table.sort(onDay[Config.UNLOCKS[i].id])
+			assert(onDay[Config.UNLOCKS[i].id][1] >= Config.UNLOCKS[i].day, Config.UNLOCKS[i].id .. " was sold before the truck had it")
+		end
+		local reached = hits / days
+		if who.name == "clumsy" then
+			within("wash", 2, 7)
+			within("pores", 20, 45)
+			return
+		end
+		assert(if great then reached >= 0.85 else reached >= 0.6 and reached <= 0.93, "the day goal is reached on " .. reached)
 		if great then -- skill is faster, but it must not empty the shop in one sitting
 			within("wash", 1, 5)
 			within("mask", 28, 70)
@@ -1238,9 +1390,9 @@ if Config and MC and Orders then
 		else
 			within("wash", 2, 7) -- the first purchase comes fast
 			within("pores", 9, 20) -- first new building
-			within("pimples", 28, 50)
-			within("mask", 45, 85)
-			within("makeup", 100, 200)
+			within("pimples", 28, if withGear then 60 else 50)
+			within("mask", 45, if withGear then 95 else 85)
+			within("makeup", 100, if withGear then 220 else 200)
 			within("curtains", 125, 240)
 		end
 		if withGear then

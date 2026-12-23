@@ -1,7 +1,7 @@
 -- HUD: "Paper & Rubber" (design/ui/UI_SPEC.md). Everything you read is the salon's paperwork (slip, till tape,
 -- Dymo toasts, catalogue, GLOSSIP cover); everything you press is the lilac glove (rubber keys, the touch glove).
 -- Two layouts: Counter (mouse/gamepad, 1920x1080 design px) and Pocket (phone, 844x390 pt), rebuilt on change.
--- Pieces: HudSlip (order slip), HudShop (catalogue), HudCover (results), HudTitle (title + house rules), Ui (kit).
+-- Pieces: HudSlip (order slip), HudShop (catalogue), HudCover (results), HudDay (day strip, closing card), HudTitle (title + house rules), Ui (kit).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -17,6 +17,7 @@ local Slip = require(script.Parent:WaitForChild("HudSlip"))
 local Shop = require(script.Parent:WaitForChild("HudShop"))
 local Cover = require(script.Parent:WaitForChild("HudCover"))
 local Title = require(script.Parent:WaitForChild("HudTitle"))
+local Day = require(script.Parent:WaitForChild("HudDay"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 
@@ -46,6 +47,7 @@ local cur = { info = nil, view = nil, before = nil, slipInfo = nil, chair = 1 }
 local chairInfos, chairMoods = {}, {}
 local L: any = {} -- widgets of the current layout
 local pocket, isTouch, uiScale = false, false, 1
+local day, dayOpensAt = nil, nil -- the running day (server "shift" / "today"); when the next one opens without us
 
 local function isMakeupId(id)
 	return id == "lipstick" or id == "blush" or id == "shadow"
@@ -819,6 +821,9 @@ local function build()
 
 	L.slip = Slip.new(root, pocket, topY())
 
+	L.day = Day.strip(root, pocket)
+	L.day.set(day)
+
 	-- ticket rail
 	local railY = if pocket then 4 else 74
 	local tight = tightRail() -- squarer than 16:9: full chips ran under the slip and the SHOP key
@@ -1013,7 +1018,9 @@ local function refreshTill(animate: boolean)
 	L.goalTrack.Visible = nextUp ~= nil
 	if nextUp then
 		local ready = cash >= nextUp.price
-		L.goal.Text = if ready then "BUY: " .. nextUp.name .. "!" else string.format("%s %s / %s", nextUp.name, Ui.money(cash), Ui.money(nextUp.price))
+		-- new kit comes with the supply truck when the day closes (HudDay)
+		L.goal.Text = if not Config.inStock(nextUp, profile.day) then string.format("%s: day %d", nextUp.name, nextUp.day)
+			elseif ready then nextUp.name .. ": at closing!" else string.format("%s %s / %s", nextUp.name, Ui.money(cash), Ui.money(nextUp.price))
 		L.goal.TextColor3 = if ready then C.tealLo else C.muted
 		L.goalFill.Size = UDim2.fromScale(math.clamp(cash / nextUp.price, 0, 1), 1)
 	else
@@ -1098,6 +1105,9 @@ local function makeTitle()
 			L.title = nil
 			L.toasts.Parent = home
 			setModal(false)
+			if day and day.open then
+				L.day.banner(day)
+			end
 			if tutorial.pending and (cur.info == nil or cur.info.order.tutorial) then -- a partner's customer is no lesson
 				startTutorial()
 			end
@@ -1119,7 +1129,7 @@ applyLayout = function()
 	Ui.floor = if newPocket then 12 else math.ceil(14 / math.min(uiScale, modalScale.Scale))
 	local key = tostring(Ui.floor) .. tostring(newPocket) .. tostring(UserInputService.PreferredInput) .. tostring(not newPocket and vp.X / uiScale < RAIL_FULL) .. tostring(vp.X / uiScale < TAGS_CLEAR)
 	-- never under an open cover: rebuilding throws it away without its close callback, and the HUD stayed off for good
-	if key ~= layoutKey and not (L.cover and L.cover.open) then
+	if key ~= layoutKey and not (L.cover and L.cover.open) and not (L.summary and L.summary.open) then
 		layoutKey = key
 		pocket = newPocket
 		build()
@@ -1175,6 +1185,9 @@ function HUD.setProfile(p)
 	refreshTill(true)
 	if L.shop then
 		L.shop.refresh()
+	end
+	if L.summary then
+		L.summary.refresh()
 	end
 	if L.cover and L.cover.open and L.cover.setCash then
 		L.cover.setCash(profile.cash or 0)
@@ -1346,30 +1359,71 @@ function HUD.update(dt, ctx)
 	updateRing(ctx)
 end
 
--- End of shift: a clocked-out time card with the shift's numbers and NEXT SHIFT (summary from the server).
+-- The running day: info from the server's "shift" (a day opens) or "today" (somebody left).
+function HUD.setDay(info, opens: boolean?)
+	day = info
+	if not L.day then
+		return -- still starting up: build() draws it
+	end
+	if opens then -- whoever is still shopping is called back to the chairs
+		L.pendingSummary, dayOpensAt = nil, nil
+		if L.summary then
+			L.summary.close()
+		end
+		if not L.title then
+			L.day.banner(info)
+		end
+	end
+	L.day.set(info)
+end
+
+-- A partner is ready for the next day: it opens in this many seconds.
+function HUD.dayOpening(seconds: number)
+	dayOpensAt = os.clock() + seconds
+end
+
+-- Closing time: the day's card, then the supply truck (summary from the server). It stays until the next day opens.
 function HUD.showSummary(summary)
 	if type(summary) ~= "table" then
 		return
 	end
-	if L.summary then
-		L.summary.close()
-	end
-	if L.cover and L.cover.open then
-		summary.at = os.clock()
-		L.pendingSummary = summary -- one paper at a time: the time card waits for the cover to be read
+	if L.title then -- never punched in: nothing to read, and nobody has to wait for us
+		if callbacks.nextShift then
+			callbacks.nextShift()
+		end
 		return
 	end
-	summary.nextIn = math.max(4, (tonumber(summary.nextIn) or 20) - (os.clock() - (summary.at or os.clock())))
+	if L.cover and L.cover.open then
+		L.pendingSummary = summary -- one paper at a time: the card waits for the cover to be read
+		return
+	end
+	if L.shop and L.shop.open then
+		L.shop.close()
+	end
 	setModal(true)
-	L.summary = Title.summary({
+	L.toasts.Parent = modal -- "Need $5 more" has to be readable over the card
+	L.summary = Day.card({
 		gui = modal, pocket = pocket, data = summary,
-		onClose = function()
-			setModal(false)
+		profile = function()
+			return profile
+		end,
+		opensAt = function()
+			return dayOpensAt
+		end,
+		buy = function(id)
+			if callbacks.buy then
+				callbacks.buy(id)
+			end
 		end,
 		onNext = function()
 			if callbacks.nextShift then
 				callbacks.nextShift()
 			end
+		end,
+		onClose = function()
+			L.toasts.Parent = L.root
+			setModal(false)
+			applyLayout() -- a rebuild that was waiting for the card
 		end,
 	})
 end

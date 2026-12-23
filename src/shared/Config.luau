@@ -68,23 +68,24 @@ for _, t in Config.TOOLS do
 end
 
 -- Bought in this order (each needs the previous one). services: haircut styles and service kinds it enables.
+-- day: the supply truck carries it from the close of that day on (Config.inStock); new kit is only sold between days.
 -- Skincare is spread through the hair styles; each shop tier opens on a skincare unlock (design/reviews/repeatable-r0.md).
 Config.UNLOCKS = {
-	{ id = "starter", name = "Starter Kit", price = 0, tools = { "clippers", "scissors", "spray" }, services = { "buzz", "lowfade" } },
-	{ id = "wash", name = "Face Wash + Towel", price = 60, tools = { "foam", "rinse", "towel" }, services = { "wash" } },
-	{ id = "taper", name = "Taper", price = 90, tools = {}, services = { "taper" } },
-	{ id = "pores", name = "Pore Suction", price = 160, tools = { "suction", "extractor" }, services = { "pores" } },
-	{ id = "cooler", name = "Water Cooler", price = 200, tools = { "cup" }, services = { "thirst" } },
-	{ id = "highfade", name = "High Fade", price = 260, tools = {}, services = { "highfade" } },
-	{ id = "pimples", name = "Pimple Popping", price = 380, tools = {}, services = { "pimples" } },
-	{ id = "mohawk", name = "Mohawk", price = 480, tools = {}, services = { "mohawk" } },
-	{ id = "brows", name = "Eyebrow Slits", price = 560, tools = { "trimmer", "browpencil" }, services = { "brows" } },
-	{ id = "mask", name = "Mask + Moisturizer", price = 640, tools = { "maskbrush", "cream" }, services = { "mask", "moisturize" } },
-	{ id = "teeth", name = "Teeth Cleaning", price = 850, tools = { "toothbrush" }, services = { "teeth" } },
-	{ id = "burstfade", name = "Burst Fade", price = 1050, tools = {}, services = { "burstfade" } },
-	{ id = "massage", name = "Head Massage", price = 1300, tools = {}, services = { "massage" } },
-	{ id = "makeup", name = "Makeup", price = 1600, tools = { "lipstick", "blush", "shadow" }, services = { "makeup" } },
-	{ id = "curtains", name = "Curtains", price = 1900, tools = {}, services = { "curtains" } },
+	{ id = "starter", name = "Starter Kit", day = 0, price = 0, tools = { "clippers", "scissors", "spray" }, services = { "buzz", "lowfade" } },
+	{ id = "wash", name = "Face Wash + Towel", day = 1, price = 40, tools = { "foam", "rinse", "towel" }, services = { "wash" } },
+	{ id = "taper", name = "Taper", day = 2, price = 90, tools = {}, services = { "taper" } },
+	{ id = "pores", name = "Pore Suction", day = 3, price = 160, tools = { "suction", "extractor" }, services = { "pores" } },
+	{ id = "cooler", name = "Water Cooler", day = 4, price = 200, tools = { "cup" }, services = { "thirst" } },
+	{ id = "highfade", name = "High Fade", day = 5, price = 260, tools = {}, services = { "highfade" } },
+	{ id = "pimples", name = "Pimple Popping", day = 6, price = 380, tools = {}, services = { "pimples" } },
+	{ id = "mohawk", name = "Mohawk", day = 7, price = 480, tools = {}, services = { "mohawk" } },
+	{ id = "brows", name = "Eyebrow Slits", day = 8, price = 560, tools = { "trimmer", "browpencil" }, services = { "brows" } },
+	{ id = "mask", name = "Mask + Moisturizer", day = 9, price = 640, tools = { "maskbrush", "cream" }, services = { "mask", "moisturize" } },
+	{ id = "teeth", name = "Teeth Cleaning", day = 11, price = 850, tools = { "toothbrush" }, services = { "teeth" } },
+	{ id = "burstfade", name = "Burst Fade", day = 13, price = 1050, tools = {}, services = { "burstfade" } },
+	{ id = "massage", name = "Head Massage", day = 15, price = 1300, tools = {}, services = { "massage" } },
+	{ id = "makeup", name = "Makeup", day = 17, price = 1600, tools = { "lipstick", "blush", "shadow" }, services = { "makeup" } },
+	{ id = "curtains", name = "Curtains", day = 19, price = 1900, tools = {}, services = { "curtains" } },
 }
 Config.UNLOCK_BY_ID = {}
 for i, u in Config.UNLOCKS do
@@ -126,11 +127,11 @@ function Config.toolCFrame(chairIndex: number, tool): CFrame
 end
 
 -- Shop building look (design/SHOP.md): the highest tier whose `from` unlock is owned.
--- pay: order price multiplier (nicer shop, richer customers). target: per-player shift cash for the bonus.
+-- pay: order price multiplier (nicer shop, richer customers). target: per-player cash goal of a day with 8 customers (Config.dayTarget).
 Config.SHOP_TIERS = {
 	{ id = "dump", name = "The Dump", from = "starter", pay = 1.0, target = 160 },
-	{ id = "clean", name = "Corner Shop", from = "pores", pay = 1.15, target = 280 },
-	{ id = "stylish", name = "Studio Salon", from = "mask", pay = 1.3, target = 400 },
+	{ id = "clean", name = "Corner Shop", from = "pores", pay = 1.2, target = 280 },
+	{ id = "stylish", name = "Studio Salon", from = "mask", pay = 1.35, target = 400 },
 	{ id = "luxury", name = "Floppy Grand Spa", from = "makeup", pay = 1.5, target = 500 },
 }
 function Config.tierFor(unlocked): number
@@ -143,8 +144,30 @@ function Config.tierFor(unlocked): number
 	return tier
 end
 
--- Shift: SIZE customers per chair open at the start; hitting the tier target pays BONUS of the shift's cash.
-Config.SHIFT = { size = 8, bonus = 0.25, coopShare = 0.3 }
+-- The campaign: a shift is a numbered day with customers[day] customers per chair (the last entry from then on). Reaching the
+-- day's goal pays `bonus` of what you earned that day. Every day somebody worked in counts, goal or not.
+Config.SHIFT = { customers = { 3, 3, 4, 4, 5, 5, 6 }, bonus = 0.25, coopShare = 0.3 }
+function Config.daySize(day: number): number
+	local list = Config.SHIFT.customers
+	return list[math.clamp(day, 1, #list)]
+end
+-- Per-player goal, to the nearest $5: raised in co-op by the share earned from the other chairs.
+function Config.dayTarget(tier: number, day: number, chairs: number): number
+	local target = Config.SHOP_TIERS[tier].target * Config.daySize(day) / 8 * (1 + Config.SHIFT.coopShare * (chairs - 1))
+	return math.floor(target / 5 + 0.5) * 5
+end
+-- profile.day = the day a player is on: closing day N makes it N + 1, and the truck then sells what is marked N.
+function Config.inStock(u, day: number?): boolean
+	return (day or 1) > u.day
+end
+-- The day for a save from before days were counted: never earlier than what it already owns, or its visits, would take.
+function Config.startDay(unlocked, served: number?): number
+	local day = 1 + (served or 0) // 8
+	for id in unlocked do
+		day = math.max(day, (Config.UNLOCK_BY_ID[id] or { day = 0 }).day + 1)
+	end
+	return day
+end
 -- Late-game sink: with every unlock owned, pay `fee` x (level + 1) to reset unlocks for +bonus pay per level.
 Config.FRANCHISE = { fee = 3000, bonus = 0.1, max = 10 }
 
@@ -178,7 +201,7 @@ function Config.missingBefore(u, unlocked)
 	return nil
 end
 
--- Buyable decorations: need the tier; each shown piece adds `tip` to every 2+ star customer.
+-- Buyable decorations: need the tier; each shown piece adds `tip` to every tip (Orders.TIP_STARS).
 Config.DECOR = {
 	{ id = "plant", name = "Monstera Plants", tier = 1, price = 45, tip = 1 },
 	{ id = "lavalamp", name = "Lava Lamps", tier = 1, price = 70, tip = 1 },
@@ -198,7 +221,7 @@ for _, d in Config.DECOR do
 end
 
 -- The customer's chair and cape: one rung at a time, each replacing the last (profile.chair / profile.cape = the best id owned).
--- The room uses the best one present. patience = clock factor of every customer, tip = extra $ from every 2+ star customer.
+-- The room uses the best one present. patience = clock factor of every customer, tip = extra $ on every tip (Orders.TIP_STARS).
 Config.GEAR = {
 	chair = {
 		{ id = "stool", name = "Wobbly Stool", price = 0, patience = 1, color = Color3.fromRGB(170, 80, 70) },
@@ -232,7 +255,34 @@ function Config.gearLine(g): string
 	local was = Config.GEAR[g.kind][math.max(g.index - 1, 1)]
 	return if g.kind == "chair"
 		then string.format("+%d%% PATIENCE, was %d%%", math.round(g.patience * 100 - 100), math.round(was.patience * 100 - 100))
-		else string.format("+$%d TIP at 2+ stars, was $%d", g.tip, was.tip)
+		else string.format("+$%d TIP at 4+ stars, was $%d", g.tip, was.tip)
+end
+
+-- What the supply truck shows at closing time: the next unlock and the one behind it, the next chair, cape and decoration.
+-- stock = can be bought tonight (money aside).
+function Config.supplies(profile)
+	local out, owned = {}, profile.unlocked or {}
+	for _, u in Config.UNLOCKS do
+		if u.price > 0 and not owned[u.id] then
+			table.insert(out, { item = u, stock = #out == 0 and Config.inStock(u, profile.day) })
+			if #out == 2 then
+				break
+			end
+		end
+	end
+	for _, kind in { "chair", "cape" } do
+		local g = Config.GEAR[kind][Config.gearOf(kind, profile[kind]).index + 1]
+		if g then
+			table.insert(out, { item = g, stock = true })
+		end
+	end
+	for _, d in Config.DECOR do
+		if d.tier <= Config.tierFor(owned) and not (profile.decor or {})[d.id] then
+			table.insert(out, { item = d, stock = true })
+			break
+		end
+	end
+	return out
 end
 
 return Config

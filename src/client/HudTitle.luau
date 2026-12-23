@@ -93,7 +93,7 @@ function Title.new(H)
 	local function stats()
 		local pr = H.profile()
 		local served = pr.served or 0
-		return if served > 0 then string.format("%s  ·  ★ %.1f", Ui.money(pr.cash or 0), (pr.stars or 0) / served) else "first day on the job"
+		return if served > 0 then string.format("Day %d  ·  %s", pr.day or 1, Ui.money(pr.cash or 0)) else "first day on the job"
 	end
 	cardStats.Text = stats()
 	local punch = Ui.key({ Parent = clockFace, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 300 * ck), Size = UDim2.fromOffset(math.max(200, 320 * ck), math.max(60, 100 * ck)), text = "PUNCH IN", textSize = csz(34, 20), ZIndex = 90 })
@@ -323,111 +323,6 @@ function Title.rules(H)
 	holder.Position = REST + UDim2.fromOffset(700, 0)
 	Ui.tw(holder, 0.3, { Position = REST }, Ui.BACK)
 	Ui.sfx("whoosh", 0.4)
-	return api
-end
-
-----------------------------------------------------------------------------------------------------
--- End-of-shift time card: clocked out, the shift's numbers on till lines, a target stamp, NEXT SHIFT.
--- H: {gui, pocket, data = {n, cash, bonus, target, hit, served, walkouts, stars, best?, nextIn}, onNext()}
-function Title.summary(H)
-	local d = H.data
-	local api = { open = true }
-	local conns = {}
-	local REST = UDim2.fromScale(0.5, 0.5)
-	local holder, face = Ui.card({ Name = "ShiftCard", Parent = H.gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = REST, Size = UDim2.fromOffset(460, 0), auto = true, Rotation = -2, corner = 3, shadow = 7, ZIndex = 75 })
-	if H.pocket then
-		Ui.scaleOf(holder).Scale = 0.62
-	end
-	Ui.scallops(holder, 460, 22)
-	local body = Ui.frame({ Parent = face, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 76 }, { Ui.list(4), Ui.pad(28, 22, 28, 26) })
-	local n = 0
-	local function line(text, font, size, color, h, align)
-		n += 1
-		return Ui.text({
-			Parent = body, LayoutOrder = n, Size = UDim2.new(1, 0, 0, h or size + 8), Text = text, FontFace = font, TextSize = size, TextColor3 = color or C.ink,
-			TextXAlignment = align or Enum.TextXAlignment.Left, RichText = true, ZIndex = 77,
-		})
-	end
-	local function rule()
-		n += 1
-		Ui.frame({ Parent = body, LayoutOrder = n, Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.5, ZIndex = 77 })
-	end
-	line("TIME CARD", F.till, 17, C.muted)
-	line(string.format("SHIFT %d · CLOCKED OUT", tonumber(d.n) or 0), F.print, 34, C.ink, 44)
-	rule()
-	local function row(label, value)
-		line(string.format("%s %s %s", label, string.rep(".", math.max(2, 26 - #label - #value)), value), F.till, 21)
-	end
-	row("earned", Ui.money(tonumber(d.cash) or 0))
-	row("target", Ui.money(tonumber(d.target) or 0))
-	row("served", tostring(tonumber(d.served) or 0))
-	row("walkouts", tostring(tonumber(d.walkouts) or 0))
-	row("stars", string.format("%.1f", tonumber(d.stars) or 0))
-	rule()
-	-- target stamp
-	n += 1
-	local stampRow = Ui.frame({ Parent = body, LayoutOrder = n, Size = UDim2.new(1, 0, 0, 70), ZIndex = 77 })
-	local hit = d.hit == true
-	local stamp = Ui.frame({ Parent = stampRow, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, 50), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 78 }, {
-		Ui.corner(4), Ui.stroke(3, if hit then C.tealLo else C.stamp), Ui.pad(14, 0),
-	})
-	Ui.text({ Parent = stamp, Size = UDim2.fromOffset(0, 50), AutomaticSize = Enum.AutomaticSize.X, Text = if hit then "TARGET HIT  +" .. Ui.money(tonumber(d.bonus) or 0) else "TARGET MISSED", FontFace = F.print, TextSize = 28, TextColor3 = if hit then C.tealLo else C.stamp, ZIndex = 78 })
-	local ss = Ui.scaleOf(stamp)
-	ss.Scale = 2.2
-	Ui.tw(ss, 0.16, { Scale = 1 }, Ui.QUAD, Ui.IN)
-	task.delay(0.16, function()
-		Ui.sfx(if hit then "register" else "boing", 0.7)
-	end)
-	local countdown = line("", F.body, 19, C.muted, 30, Enum.TextXAlignment.Center)
-	n += 1
-	local keyRow = Ui.frame({ Parent = body, LayoutOrder = n, Size = UDim2.new(1, 0, 0, 74), ZIndex = 77 })
-
-	function api.close()
-		if not api.open then
-			return
-		end
-		api.open = false
-		H.onClose()
-		for _, c in conns do
-			c:Disconnect()
-		end
-		Ui.tw(holder, 0.3, { Position = REST - UDim2.fromScale(0, 1.2), Rotation = -12 }, Ui.QUAD, Ui.IN)
-		task.delay(0.3, function()
-			holder:Destroy()
-		end)
-	end
-	local function goNext()
-		if api.open then
-			H.onNext()
-			api.close()
-		end
-	end
-	Ui.key({ Parent = keyRow, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(280, 70), text = "NEXT SHIFT", textSize = 24, ZIndex = 80, onClick = goNext })
-	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
-		local kc = input.KeyCode
-		if kc == Enum.KeyCode.Return or kc == Enum.KeyCode.Space or kc == Enum.KeyCode.ButtonA then
-			goNext()
-		end
-	end))
-	-- the break runs out by itself; the card goes when it does
-	local endsAt = os.clock() + (tonumber(d.nextIn) or 20)
-	task.spawn(function()
-		while api.open do
-			local left = math.ceil(endsAt - os.clock())
-			if left <= 0 then
-				api.close()
-				break
-			end
-			countdown.Text = string.format("next shift starts in %ds", left)
-			task.wait(0.25)
-		end
-	end)
-
-	-- drops in like the cover
-	holder.Position = REST - UDim2.fromScale(0, 1.2)
-	holder.Rotation = -12
-	Ui.tw(holder, 0.5, { Position = REST, Rotation = 0 }, Ui.BACK)
-	Ui.sfx("drop", 0.6)
 	return api
 end
 

@@ -31,7 +31,7 @@ local loading = 0
 local closing = false
 
 function Save.default()
-	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, chair = "stool", cape = "towel" }
+	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, chair = "stool", cape = "towel", day = 1 }
 end
 
 local function sanitize(data)
@@ -65,6 +65,8 @@ local function sanitize(data)
 		end
 	end
 	p.fresh = Orders.cleanFresh(data.fresh, p.unlocked)
+	-- saves from before the campaign have no day
+	p.day = if type(data.day) == "number" and data.day >= 1 then math.floor(data.day) else Config.startDay(p.unlocked, p.served)
 	if type(data.decor) == "table" then -- bought decorations (Config.DECOR ids)
 		for id, v in data.decor do
 			if type(id) == "string" and v == true and #id <= 20 then

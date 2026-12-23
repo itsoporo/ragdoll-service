@@ -622,6 +622,11 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 		Sfx.play("ding", b, 0.9, 1.2)
 	elseif kind == "shift" then
 		Sfx.play("jingle_shift_start", nil, 0.8, 1)
+		HUD.setDay(a, true)
+	elseif kind == "today" then
+		HUD.setDay(a)
+	elseif kind == "opening" and type(a) == "number" then
+		HUD.dayOpening(a)
 	elseif kind == "walkout" and type(a) == "number" then
 		local view = views[a]
 		if view then
@@ -1048,6 +1053,9 @@ task.spawn(function()
 		local ok, data = pcall(net.Request.InvokeServer, net.Request, "sync")
 		if ok and type(data) == "table" then
 			onProfile(data.profile)
+			if data.shift then
+				HUD.setDay(data.shift)
+			end
 			for chair, info in data.chairs or {} do
 				chair = tonumber(chair) or chair
 				-- each customer takes a while to build: someone who walked in meanwhile must not be erased by this older snapshot

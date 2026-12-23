@@ -37,9 +37,11 @@ local memoryAt = 0 -- when to say so again: an empty salon with no reason given 
 local buckets = {}
 local lastChair = {} -- [Player] = chair they last worked at
 local opSeq = 0 -- counts every relayed op; a snapshot says which ones it already holds
--- Room-wide shift: Config.SHIFT.size customers per chair open at the start, then a summary and a break.
-local SHIFT_BREAK = 20 -- seconds of summary before the next shift starts by itself (or Request "nextShift")
-local shift = { n = 0, open = false, size = 0, spawned = 0, tier = 1, chairs = 1, nextAt = 0 }
+-- Room-wide shift = one day of the campaign, shared: the furthest day of anyone present (as the best chair and shop are). Whoever
+-- served somebody moves on by one day of their own. At closing time everybody gets their summary and the supply truck.
+local OPEN_WAIT = 45 -- co-op: seconds the others may still shop once the first stylist asked for the next day
+local shopping = {} -- [Player] = true from closing time until they asked for the next day (Request "nextShift")
+local shift = { n = 1, open = false, size = 0, spawned = 0, tier = 1, chairs = 1, nextAt = 0 }
 local tally = {} -- [Player] = this shift's numbers for the summary
 local gear = { chair = Config.GEAR.chair[1], cape = Config.GEAR.cape[1] } -- the best chair and cape present: everyone works with those
 local roomLevel = 0 -- highest franchise level here: everyone works in that neighbourhood (Config.hoodFor)
@@ -235,52 +237,68 @@ local function say(chair: number, text: string)
 end
 
 local function tallyFor(p: Player)
-	tally[p] = tally[p] or { cash = 0, served = 0, stars = 0, walkouts = 0 }
+	tally[p] = tally[p] or { cash = 0, served = 0, stars = 0, walkouts = 0, visits = {} }
 	return tally[p]
 end
 
--- Per-player shift target: tier target, raised in co-op by the share earned from the other chairs.
 local function targetFor(): number
-	return math.floor(Config.SHOP_TIERS[shift.tier].target * (1 + Config.SHIFT.coopShare * (shift.chairs - 1)) + 0.5)
+	return Config.dayTarget(shift.tier, shift.n, shift.chairs)
 end
 
-local function shiftInfo()
-	return { n = shift.n, open = shift.open, size = shift.size, spawned = shift.spawned, target = targetFor() }
+-- The day as one player sees it: done = customers gone, cash = their own earnings today.
+local function shiftInfo(p: Player)
+	local done = shift.spawned
+	for _, c in chairs do
+		done -= if c.done then 0 else 1
+	end
+	return { n = shift.n, open = shift.open, size = shift.size, done = done, target = targetFor(), cash = tallyFor(p).cash }
 end
 
 local function startShift(active: number)
-	shift.n += 1
+	shift.n = 1
+	for p in present do
+		shift.n = math.max(shift.n, profiles[p].day or 1)
+	end
 	shift.open, shift.spawned, shift.chairs = true, 0, active
-	shift.size = Config.SHIFT.size * active
+	shift.size = Config.daySize(shift.n) * active
 	shift.tier = Config.tierFor(union())
 	table.clear(tally)
-	remotes.Shop:FireAllClients("shift", shiftInfo())
-	remotes.Shop:FireAllClients("toast", string.format("Shift %d: %d customers. Earn $%d for a +%d%% bonus!",
-		shift.n, shift.size, targetFor(), math.round(Config.SHIFT.bonus * 100)))
+	table.clear(shopping)
+	for p in present do
+		remotes.Shop:FireClient(p, "shift", shiftInfo(p))
+	end
 	tellHood()
 end
 
 local function endShift()
 	shift.open = false
-	shift.nextAt = now() + SHIFT_BREAK
+	shift.nextAt = math.huge -- until somebody asks for the next day
 	local target = targetFor()
 	for p in present do
 		local tl, prof = tallyFor(p), profiles[p]
 		local hit = tl.cash >= target
 		local bonus = if hit then math.floor(tl.cash * Config.SHIFT.bonus) else 0
 		prof.cash += bonus
+		if tl.served > 0 then -- a day you only watched is not a day of your campaign
+			prof.day = (prof.day or 1) + 1
+		end
+		shopping[p] = true
 		local summary = {
 			n = shift.n, cash = tl.cash, bonus = bonus, target = target, hit = hit, served = tl.served,
 			walkouts = tl.walkouts, stars = if tl.served > 0 then tl.stars / tl.served else 0, best = tl.best,
-			nextIn = SHIFT_BREAK,
+			visits = tl.visits, -- stars of each customer they helped, 0 = walked out
 		}
 		remotes.Shop:FireClient(p, "profile", prof)
 		remotes.Shop:FireClient(p, "summary", summary)
+		task.spawn(Save.save, p, prof)
 	end
 end
 
--- Clears the chair after `delay`; the last customer of a shift ends it.
+-- Clears the chair after `delay` (c.done is set by now); the last customer of a day ends it.
 local function leave(chair: number, c, delay: number)
+	for p in present do
+		remotes.Shop:FireClient(p, "today", shiftInfo(p))
+	end
 	task.delay(delay, function()
 		if chairs[chair] ~= c then
 			return
@@ -324,6 +342,7 @@ local function walkOut(chair: number, c)
 	Meta.onWalkout(c) -- a regular remembers being left waiting
 	for p in present do
 		tallyFor(p).walkouts += 1
+		table.insert(tallyFor(p).visits, 0)
 	end
 	leave(chair, c, 2.5)
 end
@@ -398,7 +417,7 @@ local function tick(dt: number)
 		memoryAt = t + 6
 		remotes.Shop:FireAllClients("toast", NO_MEMORY)
 	end
-	if canSeat and not shift.open and t >= shift.nextAt and not next(chairs) then
+	if canSeat and not shift.open and (t >= shift.nextAt or not next(shopping)) and not next(chairs) then
 		startShift(active)
 	end
 	for i = 1, #Config.CHAIRS do
@@ -565,7 +584,9 @@ local function finish(player: Player, chair)
 	Reactions.onFinish(chair, c, result)
 	c.helpers[player] = true
 	Meta.onFinish(c, result) -- friend bonus into result.cash; helpers' regulars, book, goals, streak
-	if result.stars >= 2 then -- decor and cape tip, same 2-star gate as the minimum tip
+	if result.stars < Orders.TIP_STARS then
+		result.tip = 0 -- a friend's or a teamwork bonus still counts, as part of the pay
+	else -- decor and cape make a tip bigger, they do not make one
 		local decorTip = gear.cape.tip
 		for id in shopDecor() do
 			decorTip += Config.DECOR_BY_ID[id] and Config.DECOR_BY_ID[id].tip or 0
@@ -593,6 +614,7 @@ local function finish(player: Player, chair)
 			prof.served += 1
 			tl.served += 1
 			tl.stars += result.stars
+			table.insert(tl.visits, result.stars)
 			if not tl.best or result.total > tl.best.total then
 				tl.best = { name = result.name, total = result.total, stars = result.stars }
 			end
@@ -711,6 +733,12 @@ local function buy(player: Player, id)
 	if prev then
 		return false, "Unlock " .. prev.name .. " first"
 	end
+	if not Config.inStock(u, prof.day) then
+		return false, u.name .. " can't come before the close of day " .. u.day
+	end
+	if shift.open then
+		return false, "The supply truck comes at closing time. Closed until then!"
+	end
 	if prof.cash < u.price then
 		return false, "Need $" .. (u.price - prof.cash) .. " more"
 	end
@@ -767,16 +795,20 @@ local function onRequest(player: Player, kind, arg)
 			local c = chairs[i]
 			list[i] = if c and not c.done then info(c) else false
 		end
-		return { profile = profiles[player], chairs = list, shift = shiftInfo() }
+		return { profile = profiles[player], chairs = list, shift = if present[player] then shiftInfo(player) else nil }
 	elseif kind == "finish" then
 		return finish(player, arg)
 	elseif kind == "buy" then
 		return buy(player, arg)
-	elseif kind == "nextShift" then -- skip the rest of the break
-		if not present[player] or shift.open then
-			return false, "Shift already running"
+	elseif kind == "nextShift" then -- done shopping: opens once everybody is, or OPEN_WAIT after the first
+		if not present[player] or shift.open or not shopping[player] then
+			return true
 		end
-		shift.nextAt = 0
+		shopping[player] = nil
+		if next(shopping) and shift.nextAt == math.huge then
+			shift.nextAt = now() + OPEN_WAIT
+			remotes.Shop:FireAllClients("opening", OPEN_WAIT)
+		end
 		return true
 	elseif kind == "franchise" then
 		return franchise(player)
@@ -818,6 +850,9 @@ local function onPlayer(player: Player)
 		end
 	end
 	remotes.Shop:FireClient(player, "profile", profile)
+	if shift.open then
+		remotes.Shop:FireClient(player, "shift", shiftInfo(player))
+	end
 	if not persistent and game.PlaceId ~= 0 then
 		remotes.Shop:FireClient(player, "toast", "Saving is unavailable right now. Progress this session may not be kept.")
 	end
@@ -827,6 +862,11 @@ local function onLeave(player: Player)
 	-- off the books before the last save (it yields): nothing may change a profile that is being handed over
 	local prof = profiles[player]
 	present[player], profiles[player], buckets[player], lastChair[player], unable[player] = nil, nil, nil, nil, nil
+	shopping[player], tally[player] = nil, nil
+	if not next(present) then -- whoever comes next starts a day of their own, not the rest of this one
+		table.clear(chairs)
+		shift.open, shift.nextAt = false, 0
+	end
 	refreshShop()
 	dropImpossible()
 	if prof then
