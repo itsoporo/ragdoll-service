@@ -7,7 +7,7 @@ Nothing here has been uploaded or published. Every step below is for the owner o
 | File | Size | Shows |
 |---|---|---|
 | `icon_512.png` | 512x512 | Screaming face held by two floppy gloves on a plain teal background. Shot on its own, checked at 150 and 64 px. |
-| `thumb1_fumble.png` | 1920x1080 | The Dump: one glove flopped on the head, the other flailing, clippers in the air. Seen from the side. |
+| `thumb1_fumble.png` | 1920x1080 | The Dump: one glove flopped on a spiky teal head, the other flailing, clippers in the air. Seen from the side. |
 | `thumb2_glowup.png` | 1920x1080 | The same customer before in the Dump and after in the Grand Spa |
 | `thumb3_closeup.png` | 1920x1080 | Extreme close-up: white foam beard, unimpressed look |
 
@@ -17,8 +17,7 @@ These are posed renders of the running game, not plain screenshots. HUD and aimi
 the gloves were placed by hand (the arm is the full one other players see), and an extra lamp or a plain backdrop was added. `thumb2` is two
 renders side by side with a white line. No text, no paint-over.
 
-**True resolution:** Studio's capture gave about 1408 px wide. `thumb1` is enlarged 1.35x, `thumb3` 1.67x, `thumb2` and the icon not at all.
-All look clean at the size Roblox shows them; full screen, 1 and 3 are a little soft.
+**True resolution:** all four were captured at full size (Studio's HD 1080 device); nothing is enlarged.
 
 ## Title options
 

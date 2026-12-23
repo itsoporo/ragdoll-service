@@ -287,8 +287,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   only inside it. `view:setMakeupGuide(kind?, color?)` hatches the zone (Skin `setGuide`).
 - **Skin**: `cellR` = brush radius per tag; coverage is upsampled 2x; region 3 = eyelids (tinted as shadow fills in);
   `decoded.solid` (Variety) = flat eye colours at their own texels.
-- **Hair** is a raised shell of the scalp plus fat locks (above 0.67). `hair:depth(cell)`, `view:hairDepth(vertex)`. Colours are per
-  vertex: short hair blends to skin, the cut guide tints red/blue. Beards are raised face patches; no moustache on lipstick orders.
+- **Hair**: see round 6. `hair:depth(cell)`, `view:hairDepth(vertex)`. Colours are per vertex: short hair blends to skin, the cut
+  guide tints red/blue. No moustache on lipstick orders.
 - **Torso** is a barber's cape (Variety.morph); shirt patterns are gone, `shirt.color2` is the hem.
 - **Memory**: `MeshBuilder.compact(em)` (fixed-size copy, same ids) after every build, `MeshBuilder.freeze(content)` (immutable, no
   editable budget) for accessories and cover photos. Create any new editable through these or phones lose the third customer.
@@ -327,7 +327,6 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   digits before/after, style, makeup; `cleanCover` drops junk), under 3 it is run again. MetaUI re-photographs covers from those numbers.
   `reg.seed` fixes a look; seeds must stay distinct (selfTest).
 - **Skin**: lips have their own mask, `cellR` caps the brush per cell, pimples only where `pimpleSpot` allows, `view:handprint(at)` after a slap.
-- **Hair**: normals are relaxed over neighbours; `rim[cell]` lays down cells hemmed in by the hairline (no lone thorns).
 - **Photos**: wrap a `Cover.snapshot` in `view:posing(true/false)` or the cut guide's red tint ends up in the picture.
 - **Hands**: `Hands.show(h, on)` parks glove and held tool in ReplicatedStorage; the `modal` handler calls it.
 - **HUD**: `ToolWheel` is now a two-row tray on a dimmed backdrop (name kept). `tightRail()` (squarer than 16:9) uses small chair chips.
@@ -340,9 +339,17 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   `Jelly` swap Transparency. `view.pieces` lists them.
 - `RaycastLocal` rebuilds its search tree after every edit (2.8 ms), so rays use `view.mesh`, the `MeshBuilder.query` copy.
 - `CustomerN` also holds the first ring of `Face` triangles, so no light shows through the seam of the moving `Jelly`.
-- **Hair** replaces the lock layout above: the default comb flows from a crown whorl, locks are seeded in staggered rows round it and
-  come in three shapes (`LEAF`, `SPIKE`, `CURL`). Hairline cells carry no locks except front curls and spikes.
 - **Photos** find their own camera: `Cover.photo(parent, model, z, gray?, fill?)` frames head, hair and hat from the customer's front.
   `fill` = share of width and height to use, and the centre's height. `Cover.snapshot` copies `Bone.Transform` (Clone forgets it).
 - **Finale** words come from `MetaConfig.finaleText(reg, stars)`: 4+ stars wins, 3 is third place, less is a miss.
 - `SalonLife` (the book) opens over a dark `Backdrop`; a tap there closes it.
+
+## Round 6 additions (2026-12-23, played)
+- **Hair** (sheet: `design/png/06_hair.png`) is one closed, smooth shape per style, not separate locks: a polar grid round the crown whorl,
+  columns along the strands, a few rows hanging free past the hairline. `Looks` names the style, `STYLES` in Hair.luau shapes it. Every
+  grid point blends between a short cut and the full style by the lengths of the scalp cells under it, so a cut only moves the points it
+  touched. Cells, lengths, targets and scoring did not change.
+- `Quality.hairGrid = {columns, scalp rows, hanging rows}` per tier: about 6600 / 4100 / 2100 triangles a head. The low tier must stay
+  usable for every style: `gridOf` folds a leftover clump narrower than 3 columns into its neighbour.
+- **Beards** (full, goatee, chinstrap) are one skinned, frozen mesh made from the head's own triangles, so they follow the jaw. Moustaches stay rigid.
+- **Phone slip**: tapped open it is 290 wide with the four heads in one row, so six services end above the turn keys.

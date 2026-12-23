@@ -111,4 +111,8 @@ other open places. One agent uses Studio at a time.
   launch.md corrected; new icon and three thumbnails; co-op bell rule told up front; HUD fits narrow windows; moustaches sit on the skin.
   Franchise neighbourhoods merged (800c798) and played at level 1; customers whose order the new salon cannot do now leave. The economy
   sim does not cover the franchise tip rules (at most about 1.7x the usual pay). Open: real phone and fingers, sound, live data stores,
-  a device really out of memory, full beards crack at the jaw when the mouth opens, name (owner decides).
+  a device really out of memory, name (owner decides).
+- Art pass, seen in Studio: hair is one sculpted cartoon shape per style (sheet `png/06_hair.png`) instead of blobs, cuts and scoring as
+  before; full beards bend with the jaw; the phone slip with six services stays above the turn keys; new launch pictures and `png/play/r6-*`.
+  Desktop, 3 chairs: still 16.7 ms a frame, a hair build 16.0 -> 14.6 ms, one clipper stroke 0.08 -> 0.18 ms, about 6600 triangles a head
+  (was 2700 to 5000). All styles built at every tier without a failure. Open: the new hair on a real phone and in co-op.
