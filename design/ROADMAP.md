@@ -47,8 +47,8 @@ exports (no uploads). Contract: `ARCHITECTURE.md`. Rig: `rig.json`. Glove has th
 - [x] 8. Code review: remote validation, co-op sync, data safety (2-client test)
 - [x] 8b. Launch kit in `launch/` (research/growth.md): icon + thumbnails from real Studio renders (no thumbnail = no Home
       recommendations), title, description; laugh within 60 s, finished makeover within 3 min
-- [ ] 9. AI council (several providers): fun / repeatable / intuitive / unique, with screenshots
-- [ ] 10. Act on council findings, re-test, repeat 9 while time remains and findings are material
+- [x] 9. AI council (several providers): fun / repeatable / intuitive / unique, with screenshots
+- [x] 10. Act on council findings, re-test, repeat 9 while time remains and findings are material
 
 ## Blocked on the user
 Publish the place; allow Mesh/Image APIs; grant asset:read/write + upload folder (then upload `audio/` and
@@ -122,3 +122,4 @@ other open places. One agent uses Studio at a time.
   reaches in from above, not across the face; the results cover takes off foam and mask, score unchanged; phone HUD: labels and stamp off the
   drawings, tool tray along the bottom, chips only for the other chairs. New icon with clippers and new thumbnails. Not a bug: quotes that did
   not match the ticket and the odd bell toasts in the r6 shots came from forced test orders (25,200 generated orders, no mismatch).
+- Autonomous run closed 2026-12-23. Every phase done, last code review had no must-fix. Left for the owner: play it, publish (launch/launch.md), audio upload, save test on a private server, real phone, name. Scores below 8 (fun, visuals, thumbnail appeal) need a human playtest before more work.
