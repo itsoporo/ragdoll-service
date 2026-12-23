@@ -54,6 +54,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Toasts: Dymo label tape, newest on top, max 3, 3.2 s each.
 local toastN = 0
+local TAGS_CLEAR = 1310 -- UI units of width under which the right hand tag would sit on the bell
 local ERROR_WORDS = { "can't", "couldn't", "try again", "no customer", "closed", "need $", "first", "unknown", "slap" }
 function HUD.toast(text: string, kind: string?)
 	local list = L.toasts
@@ -584,7 +585,7 @@ local function railChip(parent: Instance, i: number, small: boolean, pos: UDim2,
 	local btn = Ui.new("TextButton", { Name = "Chair" .. i, Parent = parent, Size = UDim2.fromOffset(w, h), Position = pos, AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Rotation = ({ -1.2, 0.8, -0.4 })[i] or 0, ZIndex = 3 })
 	local _, face = Ui.card({ Parent = btn, Size = UDim2.fromScale(1, 1), corner = 4, stroke = 3, shadow = if small then 3 else 5, ZIndex = 3 })
 	local stroke = face:FindFirstChildOfClass("UIStroke")
-	Ui.frame({ Parent = btn, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(if small then 0.7 else 0.5, 0, 0, 0), Size = UDim2.fromOffset(if small then 14 else 22, if small then 12 else 20), BackgroundColor3 = C.cuff, ZIndex = 9 }, { Ui.corner(5), Ui.stroke(2) })
+	Ui.frame({ Parent = btn, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(if small then 0.3 else 0.5, 0, 0, if small then -3 else 0), Size = UDim2.fromOffset(if small then 14 else 22, if small then 12 else 20), BackgroundColor3 = C.cuff, ZIndex = 9 }, { Ui.corner(5), Ui.stroke(2) })
 	local chairLbl = Ui.text({ Parent = face, Position = UDim2.fromOffset(if small then 5 else 14, if small then 4 else 10), Size = UDim2.fromOffset(100, if small then 12 else 18), Text = "CHAIR " .. i, FontFace = F.till, TextSize = if small then 12 else 15, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
 	local name = Ui.text({ Parent = face, Position = UDim2.fromOffset(if small then 5 else 14, if small then 16 else 30), Size = UDim2.new(1, if small then -8 else -70, 0, if small then 18 else 34), Text = "", TextSize = if small then 16 else 26, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
 	local candle, bar
@@ -936,13 +937,15 @@ local function build()
 			L.cards[i] = guardCard(trayFace, i, 64, 76, UDim2.fromOffset(80 + (i - 1) * 96, 14), false)
 		end
 		L.compact = compact(trayFace, 36, UDim2.fromScale(0.5, 0.42), Vector2.new(0.5, 0.5), false)
+		local narrow = workspace.CurrentCamera.ViewportSize.X / uiScale < TAGS_CLEAR -- then keep off the bell, not off the middle
+		local rightX = if narrow then UDim2.new(1, -270, 1, 0) else UDim2.new(0.5, 385, 1, 0)
 		L.tags = {
-			L = handTag(root, "L", UDim2.new(0.5, -385, 1, -14)),
-			R = handTag(root, "R", UDim2.new(0.5, 385, 1, -14)),
+			L = handTag(root, "L", if narrow then UDim2.new(0, 270, 1, -14) else UDim2.new(0.5, -385, 1, -14)),
+			R = handTag(root, "R", rightX + UDim2.fromOffset(0, -14)),
 		}
 		L.tags.L.set(false, nil, false)
 		L.tags.R.set(true, nil, false)
-		L.tab = Ui.keycap(root, "TAB", UDim2.new(0.5, 385, 1, -158), 52, Vector2.new(0.5, 1), 5) -- clear of the bell and the key hints
+		L.tab = Ui.keycap(root, "TAB", rightX + UDim2.fromOffset(0, -158), 52, Vector2.new(0.5, 1), 5) -- clear of the bell and the key hints
 	end
 
 	-- tutorial note anchor
@@ -1106,7 +1109,7 @@ applyLayout = function()
 	touchScale.Scale = math.clamp(vp.Y / 390, 1, 1.3)
 	touchGui.Enabled = isTouch and not modalOn
 	touchCluster()
-	local key = tostring(newPocket) .. tostring(UserInputService.PreferredInput) .. tostring(not newPocket and vp.X / uiScale < 1960)
+	local key = tostring(newPocket) .. tostring(UserInputService.PreferredInput) .. tostring(not newPocket and vp.X / uiScale < 1960) .. tostring(vp.X / uiScale < TAGS_CLEAR)
 	-- never under an open cover: rebuilding throws it away without its close callback, and the HUD stayed off for good
 	if key ~= layoutKey and not (L.cover and L.cover.open) then
 		layoutKey = key
@@ -1254,6 +1257,7 @@ end
 
 local acc, lastActiveLeft = 0, nil
 -- ctx = {view, order, waited, patience, held, guard, guardHint, color, chair, left (active hand is the left), other (parked hand's held)}
+local coopSaid = false
 function HUD.update(dt, ctx)
 	acc += dt
 	local t = os.clock()
@@ -1272,6 +1276,17 @@ function HUD.update(dt, ctx)
 	end
 	if L.bell then
 		L.bell.Visible = ctx.order ~= nil
+		-- the co-op bell rule (Orders.mayFinish), said before anybody is refused
+		local coop = #Players:GetPlayers() > 1
+		if L.bellHint then
+			L.bellHint.Text = if coop then "help first, then ring" else "ring when it's done"
+		end
+		if ctx.order and not modalOn and coop ~= coopSaid then
+			coopSaid = coop
+			if coop then
+				HUD.toast("You can ring for any customer you helped.")
+			end
+		end
 	end
 
 	local held = ctx.held
