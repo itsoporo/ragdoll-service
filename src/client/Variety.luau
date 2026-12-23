@@ -1,13 +1,14 @@
 -- Variety: turns Shared.Looks traits into a distinct character at build time (client only).
 --   Variety.morph(decoded, seed, look, name) -> copy of decoded with deformed positions/normals/bones, plus
---     .looks (traits, face by Shared.Faces) and .base (the undeformed head). Feed it to MeshBuilder/Skin/Hair; keep CustomerState on
---     the base head so cells and scoring match the server exactly. Raycasts hit the built (morphed) mesh.
+--     .looks (traits, face by Shared.Faces), .base (the undeformed head) and .points (noseTip, underNose on this face).
+--     Feed it to MeshBuilder/Skin/Hair; keep CustomerState on the base head so cells and scoring match the server exactly. Raycasts hit the built (morphed) mesh.
 --   Variety.paint(skin, decoded, state, look) -> shirt pattern, clean skin on bald patches, painted stubble, Faces' marks.
 -- The map is position-only (except brow shells), so twin vertices on UV seams stay welded.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Looks = require(Shared:WaitForChild("Looks"))
 local Faces = require(Shared:WaitForChild("Faces"))
+local Points = require(Shared:WaitForChild("ReactionRules")).POINTS
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local Variety = {}
@@ -26,7 +27,6 @@ local function bell(x: number, c: number, s: number): number
 end
 
 -- Landmarks of the base head (HeadData / rig.json, studs, data space).
-local NOSE_C, NOSE_PIVOT_Y = V(0, 2.8, -1.05), 2.64
 local EYE_C = { V(-0.36, 3.06, -0.83), V(0.36, 3.06, -0.83) }
 local EAR_R = { V(-0.98, 2.95, 0.1), V(0.98, 2.95, 0.1) }
 local CHEEK_C = { V(-0.62, 2.62, -0.55), V(0.62, 2.62, -0.55) }
@@ -34,8 +34,7 @@ local HEAD_PIVOT = V(0, 2.0, 0.05)
 local BROW_C = { V(-0.4, 3.545, 0), V(0.4, 3.545, 0) }
 
 local function makeMap(t, scale: Vector3)
-	local f, nose, eyes, ears, brows, body = t.face, t.nose, t.eyes, t.ears, t.brows, t.body
-	local nS, nW = nose.size - 1, min(nose.size * nose.width, 1.6) - 1
+	local f, eyes, ears, brows, body = t.face, t.eyes, t.ears, t.brows, t.body
 	local eS = eyes.size - 1
 	local earS, earA = ears.size - 1, rad(ears.out)
 	local tilt = math.tan(rad(brows.tilt))
@@ -59,17 +58,6 @@ local function makeMap(t, scale: Vector3)
 		-- Local features: displacements are summed from the same input point (no compounding, so no folds;
 		-- checked with every trait at its extreme: Jacobian determinant stays > 0.19 on every vertex).
 		local X, Y, Z = x, y, z
-		-- nose: grow forward and sideways about its base (bottom stays above the lip), tip forward and down
-		do
-			local dx, dy, dz = X / 0.34, (Y - NOSE_C.Y) / 0.42, (Z - NOSE_C.Z) / 0.4
-			local w = (1 - smooth(0.45, 1.05, sqrt(dx * dx + dy * dy + dz * dz))) * smooth(2.47, 2.6, Y)
-			if w > 0 then
-				local fwd = clamp((-0.97 - Z) / 0.3, 0, 1)
-				x += X * nW * w
-				y += ((Y - NOSE_PIVOT_Y) * nS * 0.5 - nose.droop * fwd) * w
-				z += ((Z + 1.0) * nS - nose.len * fwd) * w
-			end
-		end
 		-- eyes: size about each eyeball centre plus spacing; sockets, lids and pupils move together
 		for i = 1, 2 do
 			local c = EYE_C[i]
@@ -180,6 +168,7 @@ function Variety.morph(decoded, seed: number, look, name: string?)
 	local out = table.clone(decoded)
 	out.positions, out.normals, out.bones = np, nn, bones
 	out.looks, out.base = t, decoded
+	out.points = { noseTip = map(Points.noseTip), underNose = map(Points.underNose) }
 	-- eyes are a few texels wide in the atlas and rendered as blocks: point each flat-coloured eye part at its own solid
 	-- patch instead (Skin fills it), so the mesh edge draws a crisp iris and pupil
 	local lo = Vector2.one

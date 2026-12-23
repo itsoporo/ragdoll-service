@@ -15,6 +15,7 @@ BLENDER = os.environ.get("BLENDER", r"C:\Program Files\Blender Foundation\Blende
 Q, STYLIST = ((5, 4.2, -10), (0, 0.8, -0.3), 7.4), ((0, 6.2, -8), (0, 1.0, -0.4), 6.6)
 FRONT, SIDE, BACK = ((0, 1.6, -12), (0, 0.8, -0.3), 7.4), ((12, 1.6, -0.3), (0, 0.8, -0.3), 7.4), ((-4, 3.4, 11), (0, 0.8, -0.3), 7.4)
 UPPER = ((3.5, 3.2, -10), (0, 1.6, -0.1), 5.2)
+TIERS = (("stool", "classic", "towel"), ("wood", "curvy", "cotton"), ("salon", "broad", "striped"), ("barber", "curvy", "silk"), ("throne", "classic", "gold"))
 # sheet: (columns, [(caption, silhouette, build, chair, cape, expression, view)])
 SHEETS = {
     "body": ("10_body_mesh.jpg", 4, [
@@ -24,15 +25,13 @@ SHEETS = {
         ("Classic, slim build", "classic", "slim", "wood", None, "idle", Q), ("Broad, round build", "broad", "round", "wood", None, "idle", Q),
         ("Flinch", "curvy", "regular", "salon", None, "surprised", Q), ("Slapped", "classic", "regular", "stool", None, "slapL", Q),
         ("Annoyed", "broad", "regular", "barber", None, "annoyed", Q), ("Delighted", "curvy", "regular", "throne", None, "happy", Q)]),
-    "chairs": ("12_chairs_capes.jpg", 5, [
-        ("1 stool + towel", "classic", "regular", "stool", "towel", "idle", Q), ("2 wood + cotton", "curvy", "regular", "wood", "cotton", "idle", Q),
-        ("3 salon + striped", "broad", "regular", "salon", "striped", "idle", Q), ("4 barber + silk", "curvy", "regular", "barber", "silk", "idle", Q),
-        ("5 throne + gold", "classic", "regular", "throne", "gold", "idle", Q)]
-        + [(n, None, None, n, None, None, ((5, 4.2, -10), (0, -0.4, 0), 5.8)) for n in ("stool", "wood", "salon", "barber", "throne")]
-        + [(n, s, "regular", "stool", n, "idle", UPPER) for n, s in (("towel", "classic"), ("cotton", "curvy"), ("striped", "broad"), ("silk", "curvy"), ("gold", "classic"))]
-        + [("from the stylist: " + n, s, "regular", n, c, "idle", STYLIST) for n, s, c in (("stool", "classic", "towel"), ("wood", "curvy", "cotton"), ("salon", "broad", "striped"), ("barber", "curvy", "silk"), ("throne", "classic", "gold"))]),
+    "chairs": ("12_chairs_capes.jpg", 5, [(f"{k + 1} {n} + {c}", b, "regular", n, c, "idle", Q) for k, (n, b, c) in enumerate(TIERS)]
+        + [("side", "classic", "regular", n, None, "idle", SIDE) for n, _, _ in TIERS] + [("", "classic", "regular", n, None, "idle", Q) for n, _, _ in TIERS]
+        + [("from the stylist: " + n, b, "regular", n, c, "idle", STYLIST) for n, b, c in TIERS]
+        + [(n, None, None, n, None, None, ((5, 4.2, -10), (0, -0.4, 0), 5.8)) for n, _, _ in TIERS]),
     "capes": ("11_cape.jpg", 5, [(f"{c}, {e}", s, b, ch, c, e, v) for c, s, b, ch in (("towel", "broad", "round", "stool"), ("cotton", "classic", "regular", "salon"), ("gold", "curvy", "slim", "throne"))
-                                 for e, v in (("surprised", Q), ("annoyed", Q), ("happy", Q), ("drink", Q), ("idle", BACK))]),
+                                 for e, v in (("surprised", Q), ("annoyed", Q), ("happy", Q), ("drink", Q), ("idle", BACK))]
+        + [(c, s, "regular", "stool", c, "idle", UPPER) for c, s in (("towel", "classic"), ("cotton", "curvy"), ("striped", "broad"), ("silk", "curvy"), ("gold", "classic"))]),
     "hands": ("13_hands.jpg", 4, [
         ("On the thigh", "classic", "regular", "stool", None, "idle", ((3, 5, -7), (0.62, 0.0, -1.0), 1.9)), ("From above", "classic", "regular", "stool", None, "idle", ((0.62, 9, -2.6), (0.62, 0, -1.0), 1.9)),
         ("On an armrest", "classic", "regular", "salon", None, "idle", ((5, 3.0, -8), (1.7, -0.5, -1.0), 1.9)), ("Armrest, front", "classic", "regular", "salon", None, "idle", ((1.7, 0.5, -10), (1.7, -0.5, -1.0), 1.9)),

@@ -1,6 +1,6 @@
 -- Faces: who a customer is, from the neck up. Pure. Sheet: design/png/12_faces.png (tools/blender/render_faces.py).
 --   Faces.traits(looks, look, name) -> a copy of the Shared.Looks traits with a face picked for this person: woman, age 0..1,
---     face/nose/eyes/ears/mouth/brows (Variety's morph ranges), shape (Faces.warp), marks, freckles and lipTone (paint).
+--     face/eyes/ears/mouth/brows (Variety's morph ranges), nose and shape (Faces.warp), marks, freckles and lipTone (paint).
 --     Picked from the name and the skin, hair and eye colours, which regulars and helmet grudges keep, so a returning
 --     customer has the same face on every client. Own generator: the same person here, in the sheet and in the tests.
 --   Faces.hair(looks, look, name) -> the starting hairstyle: the seed's, but women do not go bald. The server grows it too.
@@ -45,19 +45,26 @@ local HEADS = {
 	{ m = 1.2, w = 0.8, crown = 0.2, temple = 0.09, jaw = -0.12, chinW = -0.2, long = -0.04 }, -- egg
 	{ m = 2, w = 0.3, jaw = 0.05, corner = 0.08, chinW = 0.55, chinDrop = 0.07, jut = 0.12, gaunt = 0.03, long = 0.04 }, -- lantern jaw
 }
--- size, width, len, droop go to Variety; bridge = hump, tip = narrower or wider point, tri = wide base and thin top,
--- flat = pressed in, flare = nostrils
+-- size = all of it; wide / fwd = width factor / studs forward at the root, the bridge, the ball and the base (NOSE_Y below);
+-- deep = how far it sticks out, tall = height, turn = tip up (+) or down, drop = tip lower, tip = narrower point,
+-- flare = nostrils, lump = knobbly, crook = bent to one side (else now and then a little)
 local NOSES = {
-	{ m = 1, w = 3, size = 0.66, width = 1.05, droop = -0.03 }, -- button
-	{ m = 2, w = 1, size = 1.02, width = 1.1 }, -- ball
-	{ m = 2, w = 0.5, size = 1.5, width = 1.05, len = 0.05, droop = 0.02 }, -- bulb
-	{ m = 1.5, w = 1, size = 1.0, width = 0.72, len = 0.16, droop = 0.07, tip = -0.25, bridge = 0.05 }, -- long
-	{ m = 1.5, w = 0.8, size = 1.12, width = 0.8, len = 0.06, droop = 0.07, bridge = 0.12, tip = -0.15 }, -- hook
-	{ m = 1.5, w = 1.5, size = 1.0, width = 1.4, flat = 0.35, flare = 0.05 }, -- wide
-	{ m = 0.7, w = 2, size = 0.82, width = 0.78, len = 0.08, droop = -0.07, tip = -0.25 }, -- ski jump
-	{ m = 1.5, w = 1, size = 1.08, width = 0.95, tri = 0.4, bridge = 0.06, flare = 0.03 }, -- triangle
-	{ m = 0.7, w = 1, size = 0.78, width = 0.7, len = 0.17, tip = -0.4, bridge = 0.03 }, -- point
+	{ name = "button", m = 1, w = 3, wide = { 0.7, 0.75, 0.8, 0.8 }, fwd = { 0, -0.02, 0, 0 }, deep = 0.75, tall = 0.9, turn = 0.2 },
+	{ name = "tiny", m = 0.7, w = 2, wide = { 0.4, 0.4, 0.45, 0.5 }, fwd = { -0.02, -0.04, 0, 0 }, deep = 0.45, tall = 0.6, turn = 0.1 },
+	{ name = "ball", m = 1.5, w = 1, wide = { 0.8, 0.85, 1.15, 1.05 }, fwd = { 0, 0, 0.02, 0 } },
+	{ name = "clown", m = 1.2, w = 0.4, wide = { 0.7, 0.9, 1.6, 1.45 }, fwd = { 0, 0, 0.05, 0.02 }, deep = 1.5, tall = 1.25 },
+	{ name = "potato", m = 1.5, w = 0.5, wide = { 1.1, 1.45, 1.6, 1.75 }, fwd = { 0.02, 0.08, 0.05, 0.02 }, deep = 1.05, drop = 0.02, lump = 0.045, flare = 0.03, tip = -0.25 },
+	{ name = "long", m = 1.5, w = 0.8, wide = { 0.7, 0.7, 0.7, 0.7 }, fwd = { 0.08, 0.14, 0.14, 0.02 }, deep = 1.05, tall = 1.15, turn = -0.3, drop = 0.2 },
+	{ name = "hook", m = 1.5, w = 0.8, wide = { 0.7, 0.75, 0.75, 0.95 }, fwd = { 0.14, 0.27, 0.12, 0 }, deep = 1, turn = -0.3, drop = 0.16, tip = 0.4 },
+	{ name = "roman", m = 1.8, w = 1, wide = { 1.3, 1.15, 0.8, 1 }, fwd = { 0.26, 0.18, 0.07, 0 }, deep = 0.95, turn = -0.1, tip = 0.1 },
+	{ name = "wide", m = 1.5, w = 1.5, wide = { 1.0, 1.2, 1.55, 1.8 }, fwd = { 0, 0, -0.03, 0 }, deep = 0.65, flare = 0.06 },
+	{ name = "ski jump", m = 0.6, w = 2, wide = { 0.6, 0.6, 0.65, 0.8 }, fwd = { 0, -0.03, 0.1, 0.04 }, deep = 1.1, turn = 0.55, tip = 0.3 },
+	{ name = "upturned", m = 1, w = 1.5, wide = { 0.8, 0.85, 1.2, 1.4 }, fwd = { 0, -0.04, -0.03, 0.06 }, deep = 0.9, tall = 0.95, turn = 0.64, flare = 0.03 },
+	{ name = "triangle", m = 1.5, w = 1, wide = { 0.4, 0.5, 1.05, 1.75 }, fwd = { 0.08, 0.12, 0.07, 0 }, deep = 1, flare = 0.04 },
+	{ name = "pointy", m = 0.8, w = 0.8, wide = { 0.7, 0.8, 0.95, 0.95 }, fwd = { 0, 0.02, 0.06, 0 }, deep = 2.2, turn = -0.05, tip = 0.75 },
+	{ name = "broken", m = 1.2, w = 0.2, wide = { 1, 1.4, 1, 1.25 }, fwd = { 0.06, 0.13, 0, 0 }, deep = 0.9, crook = 0.1 },
 }
+Faces.NOSES = NOSES -- the sheets draw one of each
 -- hood / low = degrees the upper lid comes down / the lower one up, tilt = slant of the upper lid, + = outer corner up, iris = iris scale
 local EYES = {
 	{ m = 1, w = 2.5, size = 1.2, iris = 1.18 }, -- big
@@ -173,10 +180,15 @@ function Faces.traits(looks, look, name: string?)
 		jaw = jaw * 0.6, forehead = of(h, "temple", 0.02) * 0.6, cheek = max(0, of(h, "puff", 0.02) * (1 - 0.5 * old)),
 		chinDrop = max(0, of(h, "chinDrop", 0.02)), chinJut = of(h, "jut", 0.02),
 	}
+	local size = n(0.92, 1.08) * (if woman then 0.92 else 1.04) * (1 + 0.1 * old)
 	t.nose = {
-		size = clamp(of(no, "size", 0.08) * (if woman then 0.92 else 1.04) * (1 + 0.1 * old), 0.6, 1.6), width = of(no, "width", 0.06),
-		len = max(0, of(no, "len", 0.02)), droop = clamp(of(no, "droop", 0.015) + 0.02 * old, -0.08, 0.1),
+		name = no.name, wide = {}, fwd = {}, deep = (no.deep or 1) * size, tall = (no.tall or 1) * (1 + (size - 1) * 0.5),
+		turn = (no.turn or 0) + n(-0.05, 0.05) - 0.08 * old, drop = no.drop or 0, tip = no.tip or 0, flare = no.flare or 0, lump = no.lump or 0,
+		crook = (no.crook or if n(0, 1) < 0.2 then 0.035 else 0) * (if n(0, 1) < 0.5 then -1 else 1),
 	}
+	for i = 1, 4 do
+		t.nose.wide[i], t.nose.fwd[i] = no.wide[i] * size * n(0.95, 1.05), no.fwd[i] * size + n(-0.01, 0.01)
+	end
 	t.eyes = { size = clamp(of(e, "size", 0.04) * (if woman then 1.03 else 0.98), 0.76, 1.24), spacing = n(-0.035, 0.06) }
 	t.eyes.spacing = max(t.eyes.spacing, (t.eyes.size - 1.05) * 0.2) -- big eyes keep clear of the nose
 	t.ears = { size = n(0.75, 1.3) * (1 + 0.15 * old) * (if woman then 0.9 else 1), out = if n(0, 1) < 0.3 then n(10, 24) else n(0, 6) }
@@ -191,7 +203,6 @@ function Faces.traits(looks, look, name: string?)
 		chinW = of(h, "chinW", 0.06), long = of(h, "long", 0.02), crown = of(h, "crown", 0.03),
 		gaunt = of(h, "gaunt", 0.01) + 0.035 * old * n(0.3, 1), bone = of(h, "bone", 0.01) + 0.02 * old, jowl = of(h, "jowl", 0.01) + 0.05 * old * n(0.4, 1),
 		neck = of(h, "neck", 0.03) + (if woman then -0.12 else 0.04), ridge = if woman then 0 else n(0, 0.045), cleft = if not woman and n(0, 1) < 0.25 then 0.035 else 0,
-		bridge = of(no, "bridge", 0.015), tip = of(no, "tip", 0.05), tri = of(no, "tri", 0.04), flat = no.flat or 0, flare = of(no, "flare", 0.008), crook = if n(0, 1) < 0.25 then n(-0.04, 0.04) else 0,
 		hood = clamp(of(e, "hood", 3) + 7 * old, 0, 26), low = clamp(of(e, "low", 1.5), 0, 17), tilt = of(e, "tilt", 2.5) - 4 * old, iris = of(e, "iris", 0.05, 1),
 		eyeY = n(-0.035, 0.035), bags = 0.04 * smooth(0.35, 0.9, age) * n(0.3, 1), lash = if woman then n(0.05, 0.09) else 0,
 		upper = of(mo, "upper", 0.07) * lips, lower = of(mo, "lower", 0.07) * lips, corner2 = of(mo, "corner", 0.012) - 0.015 * old, smirk = n(-0.4, 0.4),
@@ -250,10 +261,39 @@ end
 
 local EX, EY, EZ = 0.36, 3.06, -0.83 -- eye centre
 local LID_EDGE = 48 -- degrees above and below the forward axis where the resting lids end
+local NOSE_Y, FACE_Z = { 3.08, 2.95, 2.8, 2.64 }, -0.97 -- root, bridge, ball, base; the nose is what sticks out past FACE_Z
 local EYE_TAGS = { eye = true, eyewhite = true, pupil = true }
 
 function Faces.warp(t)
-	local f = t.shape
+	local f, o = t.shape, t.nose
+	-- How far a point of the nose moves. Its rim, the lip below and the eye sockets beside it stay put.
+	local function nose(X: number, Y: number, Z: number, eye: number): (number, number, number)
+		local rx, ry, rz = X / 0.34, (Y - 2.8) / 0.4, max(0, Z + 1.02) / 0.36
+		local w = (1 - smooth(0.65, 1.1, sqrt(rx * rx + ry * ry + rz * rz))) * smooth(2.49, 2.6, Y) * smooth(0.27, 0.4, eye)
+		local ax, s = abs(X), if X < 0 then -1 else 1
+		-- a wide nose pushes the cheeks aside, less and less out to 0.6: ending it any sooner folded the skin
+		local spread = min(ax, 0.2, max(0, 0.6 - ax) * 0.5) * smooth(2.46, 2.64, Y) * (1 - smooth(2.9, 3.12, Y)) * smooth(0.18, 0.5, eye) * smooth(-0.78, -0.92, Z)
+		if w == 0 and spread == 0 then
+			return 0, 0, 0
+		end
+		local wide, fwd, sum = 0, 0, 0
+		for i, y in NOSE_Y do
+			local k = bell(Y, y, 0.09) + 1e-6
+			wide, fwd, sum = wide + o.wide[i] * k, fwd + o.fwd[i] * k, sum + k
+		end
+		wide, fwd = wide / sum, fwd / sum
+		local out = max(0, FACE_Z - Z)
+		local q = min(out / 0.3, 1) -- 0 at the face, 1 at the tip
+		local ridge = bell(X, 0, 0.11) * smooth(2.78, 2.9, Y) -- the bridge hardly sticks out by itself
+		fwd = fwd * (q + ridge * (1 - q)) + out * (o.deep - 1) + (if o.turn > 0 then o.turn else 0.3 * o.turn) * (2.85 - Y) * q
+		local lump = o.lump * q * sin(X * 12 + 1) * sin(Y * 15)
+		local dx = if wide > 1 then spread * (wide - 1) else w * ax * (wide - 1)
+		dx += w * (o.flare * exp(-((ax - 0.15) ^ 2 + (Y - 2.66) ^ 2 + (Z + 1) ^ 2) / 0.011) * min(ax * 5, 1) - ax * wide * o.tip * q * q)
+		local dy = w * ((Y - 2.64) * (o.tall - 1) * q + o.turn * out - o.drop * smooth(0.35, 1, q))
+		return s * dx + w * (o.crook * bell(Y, 2.86, 0.13) * (q + ridge * (1 - q)) + lump),
+			if dy > 0 then dy else dy * smooth(2.48, 2.92, Y), -- the underside stays over the lips: they are worked on
+			-w * (fwd + lump)
+	end
 	-- Lids and eyeballs turn on their own sphere, so lids never cut into the eye and still close when their bone turns.
 	local function shell(ex: number, ey: number, ez: number, tag: string): (number, number, number)
 		local r = sqrt(ex * ex + ey * ey + ez * ez)
@@ -294,7 +334,8 @@ function Faces.warp(t)
 			return V((EX + ex) * s, EY + ey + f.eyeY, EZ + ez)
 		end
 		-- the socket moves with the eye; everything else fades out round it
-		local free = smooth(0.3, 0.55, sqrt(ex * ex + ey * ey + ez * ez))
+		local eye = sqrt(ex * ex + ey * ey + ez * ez)
+		local free = smooth(0.3, 0.55, eye)
 		if free == 0 then
 			return V(X, Y + f.eyeY, Z)
 		end
@@ -336,15 +377,6 @@ function Faces.warp(t)
 		if Z < -0.5 then
 			-- bags under the eyes
 			dz -= f.bags * bell(sqrt(ex * ex + ey * ey), 0.37, 0.055) * smooth(-0.1, -0.25, ey)
-			-- nose, about the axis of the ball; the lip below stays put
-			local nx, ny, nz = X / 0.32, (Y - 2.8) / 0.38, (Z + 1.02) / 0.36
-			local w = (1 - smooth(0.65, 1.1, sqrt(nx * nx + ny * ny + nz * nz))) * smooth(2.49, 2.6, Y)
-			if w > 0 then
-				dx += ax * w * (f.tip * smooth(-1.0, -1.2, Z) + f.tri * clamp((2.8 - Y) / 0.18, -1, 1))
-				dz += w * (-(Z + 0.94) * f.flat * smooth(-0.94, -1.0, Z) - f.bridge * bell(Y, 2.96, 0.1) * bell(ax, 0, 0.13))
-				dx += f.flare * exp(-((ax - 0.15) ^ 2 + (Y - 2.66) ^ 2 + (Z + 1.0) ^ 2) / 0.011) * off
-				dx += s * f.crook * w * bell(Y, 2.84, 0.14)
-			end
 			-- mouth: d = height above the lip line, which smiles and wraps back with the face
 			local d, zm = Y - 2.48 - 0.25 * X * X, Z - 0.55 * X * X
 			if abs(d) < 0.6 and ax < 0.75 then
@@ -360,7 +392,11 @@ function Faces.warp(t)
 				end
 			end
 		end
-		return V((ax + dx * free) * s, Y + dy * free + f.eyeY * (1 - free), Z + dz * free)
+		local nx, ny, nz = 0, 0, 0
+		if Z < -0.75 and tag ~= "brow" then
+			nx, ny, nz = nose(X, Y, Z, eye)
+		end
+		return V((ax + dx * free) * s + nx, Y + dy * free + f.eyeY * (1 - free) + ny, Z + dz * free + nz)
 	end
 end
 
@@ -422,7 +458,7 @@ end
 
 ----------------------------------------------------------------------------------------------------
 
-local MOST = 0.3 -- studs any point of the head may move here
+local MOST, MOST_NOSE = 0.3, 0.65 -- studs any point of the head, or of the nose, may move here
 
 -- Checks one face on a decoded head (selfTest uses a grid, tools/analysis/selftest.luau the real HeadData).
 function Faces.check(t, points: { Vector3 }, tags: { string }?)
@@ -431,8 +467,8 @@ function Faces.check(t, points: { Vector3 }, tags: { string }?)
 		local tag = tags and tags[i]
 		local q = warp(p, tag)
 		local moved = (q - p).Magnitude
-		assert(moved == moved and moved < MOST, `face point {p} ({tag}) moved {moved}`)
-		assert(tag or (warp(V(-p.X, p.Y, p.Z)) - q * V(-1, 1, 1)).Magnitude < 0.12, "a face is nearly symmetrical")
+		assert(moved == moved and moved < (if p.Z < -0.75 and abs(p.X) < 0.61 and p.Y > 2.49 then MOST_NOSE else MOST), `face point {p} ({tag}) moved {moved}`)
+		assert(tag or (warp(V(-p.X, p.Y, p.Z)) - q * V(-1, 1, 1)).Magnitude < 0.24, "a face is nearly symmetrical")
 	end
 end
 
@@ -466,7 +502,7 @@ function Faces.selfTest()
 			end
 		end
 	end
-	local seen, women, oldest = {}, 0, 0
+	local seen, women, oldest, noses = {}, 0, 0, {}
 	for i = 1, 300 do
 		local t = Faces.traits(looks, look(i), "Somebody " .. i)
 		local id = flat(t)
@@ -475,7 +511,8 @@ function Faces.selfTest()
 		seen[id] = true
 		-- resting lids meet when they close (CustomerView: 78 degrees down, 17.6 up)
 		assert(abs(t.shape.tilt) <= t.shape.hood + t.shape.low + 1.001 and t.shape.hood >= 0 and t.shape.low >= -1 and LID_EDGE * 2 - t.shape.hood - t.shape.low > 45, "eyes open and shut")
-		assert(t.nose.size >= 0.6 and t.nose.size <= 1.6 and t.eyes.size >= 0.76 and t.eyes.size <= 1.24, "nose and eye size in range")
+		noses[t.nose.name] = true
+		assert(t.eyes.size >= 0.76 and t.eyes.size <= 1.24, "eye size in range")
 		assert(t.brows.thick >= 0.4 and t.brows.thick <= 1.95 and t.shape.upper > 0.25 and t.shape.lower > 0.3, "brows and lips are there")
 		oldest = max(oldest, t.age)
 		if i % 15 == 0 then
@@ -486,6 +523,9 @@ function Faces.selfTest()
 	end
 	assert(women > 100 and women < 200, "as many women as men")
 	assert(oldest > 0.9, "old faces turn up")
+	for _, no in NOSES do
+		assert(noses[no.name], "nobody has the nose: " .. no.name)
+	end
 	assert(looks.beard == "full" and looks.shape == nil, "Looks' own table is left alone")
 	assert(Faces.traits(looks, look(1), "Boris Pinecone").beard == "full" and Faces.traits(looks, look(1), "Agnes Pinecone").beard == nil, "beards")
 	for _, bald in { "crown", "horseshoe" } do

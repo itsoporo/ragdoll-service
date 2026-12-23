@@ -1,16 +1,16 @@
 """Contact sheet of customer faces, drawn from what the game's own Luau builds (morphs, 512x512 skin, hair, extras).
 
-    python tools/blender/render_faces.py [--bald | --pose] [--out design/png/12_faces.png] [--blender path/to/blender.exe]
+    python tools/blender/render_faces.py [--bald | --pose | --noses] [--out design/png/12_faces.png] [--blender path/to/blender.exe]
 
 Needs tools/analysis/bin/luau.exe (check.ps1 downloads it) and Blender 4+. The faces are the ones these names and colours get
 in the game; hairstyle, beard and glasses come from Shared.Looks through a stand-in for Roblox's Random, so those differ.
 --bald: everyone in one skin tone, no hair or extras: only the shapes and marks tell them apart. --pose: the same with eyes shut and mouth wide open.
+--noses: one head with each nose of Faces.NOSES, front and side, as design/png/14_noses.png.
 """
 import glob, os, re, subprocess, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 GEN = os.path.join(ROOT, "tools", "analysis", ".gen")
-COLS = 5
 SKIN = [(255, 220, 185), (120, 80, 50), (240, 195, 150), (210, 160, 115), (85, 55, 35), (250, 228, 212), (170, 115, 75), (232, 178, 138),
         (66, 42, 28), (224, 170, 150), (198, 134, 88)]
 HAIR = [(35, 25, 20), (90, 55, 30), (200, 150, 70), (240, 220, 150), (180, 60, 30), (35, 25, 20)]
@@ -21,6 +21,14 @@ NAMES = ["Priya Wafflecone", "Boris Pinecone", "Mabel Crumpet", "Lorenzo Quibble
          "Percival Fernsby", "Wanda Kerfuffle", "Kwame Sprocket", "Ingrid Jellybean", "Rufus Butterbean", "Agnes Featherstone",
          "Hector Muffintop", "Lulu Puddlefoot", "Mortimer Snoozington", "Marisol Tumbleweed", "Desmond McFluff", "Penelope Bobbleton",
          "Ignatius Fizzlewick"]
+
+
+def noses():
+    text = open(os.path.join(ROOT, "src", "shared", "Faces.luau"), encoding="utf-8").read()
+    names = re.findall(r'\{ name = "([^"]+)", m =', text)
+    one = dict(name="Hank", seed=101, skin=SKIN[2], hair=HAIR[1], eyes=EYES[0], shirt=SHIRT[0], scale=(1, 1, 1), bald=True, pose=False)
+    row = 7
+    return [dict(one, nose=n, yaw=yaw) for i in range(0, len(names), row) for yaw in (0, 90) for n in names[i:i + row]]
 
 
 def people(bald, pose):
@@ -40,7 +48,7 @@ def lua(v):
     return '"%s"' % v if isinstance(v, str) else str(v).lower()
 
 
-def dump(*mode):
+def dump(who):
     read = lambda p: open(p, encoding="utf-8").read()
     src = ["local SOURCES = {"]
     paths = glob.glob(os.path.join(ROOT, "src", "shared", "**", "*.luau"), recursive=True)
@@ -53,7 +61,7 @@ def dump(*mode):
     os.makedirs(GEN, exist_ok=True)
     runner = os.path.join(GEN, "faces.gen.luau")
     with open(runner, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(src) + "\n}\n" + shims + "\nlocal PEOPLE = " + lua(people(*mode)) + "\n" +
+        f.write("\n".join(src) + "\n}\n" + shims + "\nlocal PEOPLE = " + lua(who) + "\n" +
                 read(os.path.join(ROOT, "tools", "blender", "faces_dump.luau")))
     out = os.path.join(GEN, "faces.txt")
     with open(out, "w") as f:
@@ -61,7 +69,7 @@ def dump(*mode):
     return out
 
 
-def render(path, out):    # inside Blender
+def render(path, out, close=""):    # inside Blender; close = heads only, no necks (--noses)
     import bpy
     import numpy as np
     from mathutils import Euler, Matrix
@@ -112,11 +120,11 @@ def render(path, out):    # inside Blender
         sc.collection.objects.link(ob)
 
     lines = iter(open(path).read().split("\n"))
-    n, W, H = 0, 3.2, 4.15
+    n, W, H, COLS = (0, 2.5, 2.6, 7) if close else (0, 3.2, 4.15, 5)
     for line in lines:
         if not line.startswith("head"):
             continue
-        _, name, woman, age = line.split("\t")
+        _, name, woman, age, nose, yaw = line.split("\t")
         P, N, UV, T = nums(next(lines), 3), nums(next(lines), 3), nums(next(lines), 2), nums(next(lines), 3, int)
         tags = np.array(next(lines).split())
         rgb = np.frombuffer(bytes.fromhex(next(lines)), np.uint8).reshape(512, 512, 3)[::-1] / 255.0
@@ -125,9 +133,11 @@ def render(path, out):    # inside Blender
         col, row = n % COLS, n // COLS
         holder = bpy.data.objects.new(name, None)
         x, z = (col - (COLS - 1) / 2) * W, -row * H
-        holder.location, holder.rotation_euler = (x, 0, z), Euler((0, 0, np.radians(14 if col % 2 else -14)))
+        holder.location, holder.rotation_euler = (x - 0.25 * (yaw == "90"), 0, z), Euler((0, 0, np.radians(float(yaw) if close else 14 if col % 2 else -14)))
         sc.collection.objects.link(holder)
         T = T[~(tags[T] == "torso").any(1)]
+        if close:
+            T = T[(P[T][:, :, 1] > 1.95).all(1)]
         me = mesh(P, N, T, holder, material(name, img))
         layer = me.uv_layers.new()
         layer.data.foreach_set("uv", (UV[T.ravel()] * [1, -1] + [0, 1]).ravel())
@@ -138,7 +148,7 @@ def render(path, out):    # inside Blender
             me = mesh(P, N, T, holder, flat)
             ca = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
             ca.data.foreach_set("color", np.concatenate([C ** 2.2, np.ones((len(C), 1))], 1).ravel().astype(np.float32))
-        label("%s, %s" % (name.split()[0], "woman" if woman == "true" else "man"), x, z + 0.9, 0.2)
+        label(nose if close else "%s, %s" % (name.split()[0], "woman" if woman == "true" else "man"), x, z + (1.78 if close else 0.9), 0.17 if close else 0.2)
         n += 1
     rows = -(-n // COLS)
     print("faces", n)
@@ -158,11 +168,12 @@ def render(path, out):    # inside Blender
     cam = bpy.data.cameras.new("c")
     cam.type = "ORTHO"
     ob = bpy.data.objects.new("c", cam)
-    ob.location = (0, -30, 2.83 - (rows - 1) * H / 2)
+    ob.location = (0, -30, (3.0 if close else 2.83) - (rows - 1) * H / 2)
     ob.rotation_euler = (np.pi / 2, 0, 0)
     sc.collection.objects.link(ob)
     sc.camera = ob
-    sc.render.resolution_x, sc.render.resolution_y = 2000, int(2000 * rows * H / (COLS * W))
+    wide = 2800 if close else 2000
+    sc.render.resolution_x, sc.render.resolution_y = wide, int(wide * rows * H / (COLS * W))
     cam.ortho_scale = max(COLS * W, rows * H)
     sc.render.engine = "CYCLES"
     sc.cycles.samples = 32
@@ -177,8 +188,9 @@ if __name__ == "__main__":
         render(*sys.argv[sys.argv.index("--") + 1:])
     else:
         opt = lambda k, d: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
-        out = os.path.abspath(opt("--out", os.path.join(ROOT, "design", "png", "12_faces.png")))
+        close = "--noses" in sys.argv
+        out = os.path.abspath(opt("--out", os.path.join(ROOT, "design", "png", "14_noses.png" if close else "12_faces.png")))
         exes = sorted(glob.glob(r"C:\Program Files\Blender Foundation\Blender [4-9].*\blender.exe"))
-        path = dump("--bald" in sys.argv, "--pose" in sys.argv)
+        path = dump(noses() if close else people("--bald" in sys.argv, "--pose" in sys.argv))
         subprocess.run([opt("--blender", exes[-1] if exes else "blender"), "--background", "--factory-startup", "--python", __file__,
-                        "--", path, out], check=True)
+                        "--", path, out, *["close"] * close], check=True)

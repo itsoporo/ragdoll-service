@@ -44,7 +44,7 @@ audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
-src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png
+src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png 14_noses.png
 ```
 Rojo: `src/shared` = `ReplicatedStorage.Shared`, `src/server/init.server.luau` = `ServerScriptService.Server`
 (siblings are its children), `src/client` likewise = `StarterPlayerScripts.Client`.
@@ -247,7 +247,10 @@ map; `Variety.paint` ends with moles, wrinkles and lash lines (`Faces.tint`); Sk
 Vertices are picked by position and tag, never by index, so a rebuilt HeadData works while its landmarks stay put. Lids and
 eyeballs are only scaled, moved and turned about the eye centre: anything else leaves a gap when they shut.
 Brows: `view.decoded.looks.brows = { thick, len (factors), tilt (degrees, + = cross), arch, raise (studs), uni }`.
-Sheet without Studio: `python tools/blender/render_faces.py [--bald | --pose]` (`--pose` = eyes shut, jaw open).
+Noses: `Faces.NOSES` (14), one row each: width and reach at root, bridge, ball and base, plus tip, turn, drop, flare, lumps. All of a nose's shape
+is there, none in Variety. `view.decoded.points = { noseTip, underNose }` = where boop and sneeze aim on this customer's nose.
+Sheets without Studio: `python tools/blender/render_faces.py [--bald | --pose | --noses]` (`--pose` = eyes shut, jaw open; `--noses` = every
+nose, front and side).
 
 `view.soft` (SoftBody, or nil): jelly face, per-vertex sim on the soft tags `face nose lip ear` (borders with
 other tags and twins of non-soft vertices are pinned). Rest positions/normals are read from the built
@@ -411,21 +414,26 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 
 ## Body, capes and chairs (2026-12-23, not yet run in Studio)
 Everything below the neck: `CustomerBody` and `CustomerCape`, two skinned parts per customer beside `CustomerN` and `Face`. Same data
-space and same Chest joint as the head, whose size and place did not change (standing they would be 4.6 heads tall). `BodyData` (6200
-triangles, 35 bones, five-digit hands) and `CapeData` (1620 worn, 3100 for gold) come from `tools/blender/build_body.py`, joints from
+space and same Chest joint as the head, whose size and place did not change (standing they would be 4.6 heads tall). `BodyData` (6300
+triangles, 37 bones, five-digit hands) and `CapeData` (1620 worn, 3100 for gold) come from `tools/blender/build_body.py`, joints from
 `rig.json` `assets.body`, sheets 07-09 from `design/gen_body.py`, renders 10-13 from `python tools/blender/render_body.py`. Sheets and renders run
 the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - `Body.new(look, seed, chairId?, capeId?, woman?)` -> body | nil (yields; nil ids = stool, towel); `body:setChair(id)`; `body:setCape(id)` (yields, the
-  old cape stays until the new one is built); `body:show(parent)`; `body:update(dt, seatCF, chestDelta, expr, cup?)`; `body:hit(velocity)`; `body:destroy()`.
+  old cape stays until the new one is built); `body:show(parent)`; `body:update(dt, seatCF, chestDelta, expr, cup?, spin?)`; `body:hit(velocity)`; `body:destroy()`.
 - **Hook**: `CustomerView:_moveBody` reads the string attributes `Chair` and `Cape` of `ReplicatedStorage.Remotes` (the room's, set by
   Shift.refreshShop) every frame and passes them on. Nothing else to call when somebody buys one.
-- **`Shared.Chairs`** is the one table for chairs: ids stool, wood, salon, barber, throne; `arm` = armrest pad or nil, `foot` = where the feet stand,
-  `parts` = shapes to build. `server/Seat.build(chairModel, id, i)` makes the `Stand` and `Swivel` models from it. All seats are at the same height (the head
+- **`Shared.Chairs`** is the one table for chairs: ids stool, wood, salon, barber, throne; `arm` = armrest pad or nil, `sit` = how comfortable it is,
+  `parts` = shapes to build (133 for a throne; three are drawn at once). `server/Seat.build(chairModel, id, i)` makes the `Stand` and `Swivel` models from it. All seats are at the same height (the head
   cannot move). Change a number there and pose, props and sheets follow.
+- **Comfort** is all in `sit` (fields in the header of Chairs.luau): legs, arms, shoulders, belly and idle motion. Stool: on tiptoe, shoulders up,
+  fidgets. Wood: upright. Salon: forearms down, a finger drums. Barber: legs out on the rest. Throne: legs crossed, one hand in the air. Head
+  and hips are the same for all. `tuck` = where a leg that sticks out goes while the chair is turned (`spin`), or it would hit the benches.
+- `DrapeR/L` (cape only) follow the upper arm's place but not its turn, so the cape's side hangs down when an arm goes up. Where the cape lies on
+  the shirt it has the shirt's own weights (`cape_w`): change one with the other or the shirt shows through.
 - **`Shared.Capes`**: ids towel, cotton, striped, silk, gold; which cloth shape each uses and its pattern, painted into one frozen 256x128
   image per cape. u runs round the neck (0.5 = front), v from neck to hem. A new pattern is one function in `PAINT`.
 - **`BodyPose`** is pure: face expression -> pose (`EXPR`, `POSES`), two-bone IK for arms and legs with 15% stretch, springs, finger grips (`GRIP`: first joint,
-  second joint, spread, thumb). Without armrests the hands rest on the thighs. `SILHOUETTES` (classic, broad for men, curvy for women, by seed) times `BUILDS` (slim, regular,
+  second joint, spread, thumb). `SILHOUETTES` (classic, broad for men, curvy for women, by seed) times `BUILDS` (slim, regular,
   broad, round, from `Looks.body`) reshape the one mesh and the cape bone by bone. selfTest plays every chair through the real bone chain.
 - One frozen template per shape, cloned per chair; `KEEP` caps how many are held. Colours: a 32x4 palette image per customer
   (`BodyPose.outfit`, column = tag index: skin shirt trim pants shoe sole).

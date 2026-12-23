@@ -511,7 +511,7 @@ function CustomerView:_moveBody(dt: number)
 			task.spawn(self.body.setCape, self.body, room:GetAttribute("Cape")) -- yields
 		end
 		local cup = self.cupAt and self.cf:PointToObjectSpace(self.cupAt)
-		self.body:update(dt, self.cf, self.bones[self.iChest].dl, self.expr, cup)
+		self.body:update(dt, self.cf, self.bones[self.iChest].dl, self.expr, cup, self.spin)
 	end
 end
 
