@@ -10,8 +10,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local R = require(Shared:WaitForChild("ReactionRules"))
+local G = require(Shared:WaitForChild("HeadGrip"))
 local Net = require(Shared:WaitForChild("Net"))
 local Hands = require(script.Parent:WaitForChild("Hands"))
+local Grip = require(script.Parent:WaitForChild("Grip"))
+local Input = require(script.Parent:WaitForChild("Input"))
 local Tools = require(script.Parent:WaitForChild("Tools"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local HUD = require(script.Parent:WaitForChild("HUD"))
@@ -217,6 +220,12 @@ local function targets(s, _dt)
 		addR(view, "EyeR", Vector3.new(-0.25, 0.4, 0))
 	end
 
+	if now < s.wriggleUntil and view.heldTilt then -- squirming in the hand that holds the head, harder and harder
+		local w = 1 - 0.6 * (s.wriggleUntil - now) / G.WRIGGLE
+		addR(view, "Head", Vector3.new(sin(now * 13) * 0.08, sin(now * 17) * 0.2, sin(now * 11) * 0.1) * w)
+		addR(view, "Chest", Vector3.new(0, sin(now * 9) * 0.12, sin(now * 7) * 0.08) * w)
+	end
+
 	local sw = s.swat
 	if sw then -- wind-up: rears back, glares
 		local k = clamp((now - sw.t0) / sw.lead, 0, 1)
@@ -255,7 +264,7 @@ local function get(view)
 		view = view, served = react.served or 0, level = level, amp = R.amp(level),
 		dizzyUntil = 0, fitUntil = 0, crossUntil = 0, tickle = 0, tickleRest = 0,
 		boopT = -10, boops = 0, noseFar = true, annoy = 0, swatCD = 0, slaps = view.state.slaps or 0,
-		deepT = 0, chompCD = 0, dodgeCD = 0, wasSteady = false,
+		wriggleUntil = 0, deepT = 0, chompCD = 0, dodgeCD = 0, wasSteady = false,
 	}
 	if view.order and view.order.grudge then
 		s.helmet = buildHelmet(view)
@@ -321,6 +330,33 @@ local function dodge(s, fromPos: Vector3, mine: boolean)
 	end
 end
 
+-- Held by the head (Grip): "yank" = pulled about, "wriggle" = about to get out, "slip" = got out of the hand.
+local function grip(s, kind: string, mine: boolean)
+	local view = s.view
+	local over = view:headPosition() + Vector3.new(0, 1.5, 0)
+	if kind == "yank" then
+		s.annoy += 0.45 -- (a swat follows if this goes on)
+		view:express("wince", 0.4, "annoyed", 1.4)
+		view:vocal("ouch", 0.8)
+		Tools.popText(over, "OW! My neck!", C(255, 120, 90))
+	elseif kind == "wriggle" then
+		s.wriggleUntil = os.clock() + G.WRIGGLE
+		view:express(if view.personality == "ticklish" then "happy" else "annoyed", G.WRIGGLE)
+		view:vocal(if view.personality == "ticklish" then "giggle" else "grumble", 0.8)
+		Tools.popText(over, "lemme gooo!", C(255, 200, 90))
+		hint(s, "wriggle", "They're wriggling free! Ease the head back to the middle.")
+	else
+		s.wriggleUntil = 0
+		kick(view, view:headPosition() + Vector3.new(0, 0.6, 0), view.cf.RightVector * (if math.random() < 0.5 then 22 else -22), 1)
+		view:express("happy", 0.9)
+		Sfx.play("boing", view:headPosition(), 0.9, 1.1)
+		Tools.popText(over, "FREE!", C(120, 220, 140))
+	end
+	if mine then
+		send(view.chair, kind)
+	end
+end
+
 local function achoo(s)
 	local view = s.view
 	s.sneeze = nil
@@ -341,6 +377,9 @@ end
 function Reactions.init(viewTable)
 	views = viewTable
 	net = Net.get()
+	Grip.init(function(view, kind: string)
+		grip(get(view), kind, true)
+	end)
 end
 
 -- Server events for any chair (co-op sees every customer react in sync).
@@ -356,7 +395,7 @@ function Reactions.onServer(chair: number, ev)
 		s.squirm = { id = ev.id, t0 = now, lead = ev.lead or 1, dur = ev.dur or 2, amp = ev.amp or s.amp, held = 0 }
 		view:vocal("hum", 0.6, 1.2)
 		Tools.popText(head + Vector3.new(0, 1.5, 0), "?!", C(255, 230, 120))
-		hint(s, "squirm", "Squirmy customer! Rest your OTHER hand on their head to hold them still.")
+		hint(s, "squirm", "Squirmy customer! " .. Input.holdNames().hold .. " holds their head still.")
 	elseif k == "sneeze" then
 		s.sneeze = { id = ev.id, t0 = now, lead = ev.lead or 1.6 }
 		view:vocal("gasp", 0.6, 1.2)
@@ -418,6 +457,8 @@ function Reactions.onOp(chair: number, op, userId: number)
 		dodge(s, view:headPosition() + view.cf.RightVector * (if math.random() < 0.5 then 1 else -1), false)
 	elseif k == "helmetoff" then
 		helmetOff(s, false)
+	elseif k == "yank" or k == "wriggle" or k == "slip" then
+		grip(s, k, false)
 	end
 end
 
@@ -427,19 +468,23 @@ function Reactions.remoteHands(userId: number, buf)
 	if not d then
 		return
 	end
-	local pts = {}
+	local pts, holds = {}, false
 	for _, h in d.hands do
+		holds = holds or h.hold ~= nil
 		if h.tool == 0 then -- only a bare hand holds a head
 			table.insert(pts, h.cf.Position + h.cf.LookVector * 0.5)
 		end
 	end
-	remote[userId] = { chair = d.chair, points = pts, t = os.clock() }
+	remote[userId] = { chair = d.chair, points = pts, holds = holds, t = os.clock() }
 end
 
 local function partnerSteadies(view): boolean
 	local head, now = view:headPosition(), os.clock()
 	for _, r in remote do
 		if r.chair == view.chair and now - r.t < 0.6 then
+			if r.holds then
+				return true
+			end
 			for _, p in r.points do
 				if (p - head).Magnitude < R.STEADY_RADIUS then
 					return true
@@ -548,6 +593,7 @@ local function local_(s, dt: number, ctx)
 			if near < R.SWAT.reach then
 				local away = (hand - head)
 				away = if away.Magnitude > 1e-3 then away.Unit else -view.cf.LookVector
+				Grip.release(active)
 				Hands.impulse(active, (away + Vector3.new(0, 0.4, 0)) * R.SWAT.force * s.amp)
 				Sfx.play("slap", hand, 0.5, 1.5)
 				Tools.popText(hand, "swat!", C(255, 120, 90))

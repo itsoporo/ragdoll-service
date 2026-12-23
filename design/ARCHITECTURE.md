@@ -45,6 +45,7 @@ src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyeb
 src/client/Pores.luau                                           [pores]    the vacuum's pore field
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16
+src/shared/HeadGrip.luau src/client/Grip.luau                   [grip]    holding the customer's head
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png 14_noses.png
 ```
@@ -234,6 +235,7 @@ view:toothAt(worldPos, radius) -> n|nil              view:mouthPosition() -> Vec
 view:headPosition() -> Vector3                       view:push(worldPos, worldVelocity)  -- spring impulse
 view:setSteadied(bool)                               view:express(name, seconds)  -- "happy" "annoyed" "surprised" "relaxed" "openwide" "talk" "drink" "wince" "bite" "idle"
 view:setSqueeze(i, pressure 0..1)                    view:update(dt)   view:destroy()
+view:setHeld(tilt | nil)                             -- a hand holds the head (only Grip calls it, every frame)
 ```
 CustomerView hooks sounds only through `Sfx`.
 
@@ -290,19 +292,19 @@ Once a voice's `babble` id is filled in, its lines are gibberish: upload all 14 
 
 ## Player side notes
 PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand (the parked hand stays where
-you left it; parked on the head it steadies it); A/D turn; Q/E spin the chair; 1-5 or scroll = clipper guard;
+you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); A/D turn; Q/E spin the chair; 1-5 or scroll = clipper guard;
 G drop; F finish. Touch: drag = aim, hold = use, buttons for turn, spin, swap, drop, guard, finish.
 Accessibility: a "Steady hands" toggle (stiffer springs, less knockback), on by default for touch.
 Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`view.cf`, same as `view:push`).
 Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
-u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags). Hand poses use design/rig.json `poses.hand`.
+u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags); while a hand holds the head 6 bytes more (i8 tilt, i8 grip point). Hand poses use design/rig.json `poses.hand`.
 The client also handles Shop `("say", chair, text)` and `("mood", chair, {patience, thirsty})` sent by Shift.
 Hands (2026-12-23): fixed 120 Hz sim in the `CameraRig.eyeCFrame()` body frame, interpolated. `hand.vel` is relative
 to the body (a turn is not a swing) and, on a frame that hits the head, the speed going in. `Hands.calm(h, s?)`
 (glide under slap speed; auto while `CameraRig.turning()`), `Hands.setObstacle(headPos, r)`, `Hands.follow(h, anchor?)`
 (pin a parked hand on the head), `Hands.workOffset(h, attach?, toolTip?)` (aim from the goal pose), `Hands.hitstop(ms)`,
 `Hands.remoteList()`. Input: touch finger on the scene aims + uses (56 px offset once it moves; holding HUD USE
-switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H),
+switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H, L3: hold the head),
 `ToolWheel` (R). `CameraRig.setZoom(point, amount, face?)` debounces and latches its focus. New client modules:
 `Reticle` (depth ring), `ToolWheel` (tool tray + touch Tools/Hold head buttons), `Antics` (clap, high-five, boop,
 ear tug, bench clutter). The first slap per session is sent as a bump (init.client `send`).
@@ -312,7 +314,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - Server-timed (same wind-up on every co-op client): Shop `("react", chair, {k, id, lead?, dur?, amp?, bonus?, by?})`,
   k = `squirm sneeze achoo blessed steadied teamwork dizzy forgive`.
 - Client counters/cosmetics: Op `{t="react", k, id?}`, k = `bless held` (scored, matched to the event id) or
-  `boop giggle chomp unchomp swat dodge helmetoff` (echoed to other clients, boop pays up to 3x). Never applied to state.
+  `boop giggle chomp unchomp swat dodge helmetoff wriggle yank slip` (echoed to other clients, boop pays up to 3x). Never applied to state.
 - Shift hooks: `decorate(order)` at spawn (adds `order.react={served, level}`, maybe `order.grudge={owner}`),
   `onReact` (react ops), `observe` (every applied op), `onFinish` (adds `result.reactionBonus` to tip/cash; slappers
   gain `profile.grudges`, a 4+ star visit forgives). `CustomerView.onTargets(dt)` runs after `_targets` each step.
@@ -526,3 +528,18 @@ Sheets 14-16 (`python tools/blender/render_walk.py`) are drawn from the game's o
   view on its way out. Short of memory, leavers and title extras are freed first (`freeSpare`), before `solo`.
 - **`Shared.Street`** (data) + **`Intro`** (client only): shop front, three seats, title camera, the flight in after the first customer (`Street.FLY` s, any
   input skips it). Extras fill the line up to 3 / 2 / 0 customers in all on high / mid / low. Everything is destroyed when the flight ends.
+
+## Holding the head (2026-12-23, checked headlessly, not yet run in Studio)
+- **Controls**: empty hand on the head, press and keep still 0.22 s (a rub is still a rub): it grips there and stays after the button comes up.
+  Drag with that hand = tilt; a click with it, G or H = let go. Tab to the other hand and work on; taking a tool while the active hand holds puts the
+  tool in the other one. `Steady` (H / L3 / touch "Hold head") = grip where the empty active hand points, else the free other hand takes the crown.
+  Where a press already means something (pimple, mask to peel, ordered massage, spinach: `handJob` in init.client) only `Steady` grips.
+- **`Shared.HeadGrip`** (pure, selfTest): limits, drag -> tilt, the press rules, patience, finger curl. A tilt is radians in the seat frame
+  (X chin up, Y turn, Z roll), neck and head together, always inside the bones' rig.json limits.
+- **`client/Grip`**: `hand.grip` = the hold of any hand, partners' too (`hand.hold` from the buffer). `Grip.frame` runs between aiming and `Hands.step`
+  and is the only place that calls `view:setHeld`. The chair can be spun while holding: the head slides round under the hand.
+- **Held head**: `CustomerView` replaces the neck and head targets by the tilt (`HELD_*`: stiff, no swing, knocks at 8 %), counts as steadied for reactions.
+- **It ends** by letting go, a slap, a swat, Finish, changing chairs, pulling twice past the limit ("slip"), or a customer who has had enough
+  (`HeadGrip.FUSS`: ticklish, vip and chatty ones bent for long, after `GATE.squirm` customers): 1.8 s of "wriggle", ease the head back or they are free.
+  A pull over `YANK` rad/s hurts: they complain, and it counts toward a swat. All cosmetic: nothing is scored, `CustomerState` does not know about it.
+- **Squash**: `Hair:press(p)` flattens the hair round the hand (redrawn once per grip); on skin the fingertips dent the jelly every frame.

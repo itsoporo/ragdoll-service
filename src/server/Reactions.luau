@@ -177,6 +177,9 @@ function Reactions.onReact(player: Player, chair: number, c, op)
 			if r.boops <= R.BOOP.free then
 				R.award(r, "boop")
 			end
+		elseif k == "yank" and t - (r.yankSaid or -10) > 6 then -- held by the head and pulled about
+			r.yankSaid = t
+			say(chair, R.pick(rng, R.LINES.yank))
 		end
 		remotes.Op:FireAllClients(chair, { t = "react", k = k }, player.UserId)
 	end
