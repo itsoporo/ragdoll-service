@@ -43,9 +43,9 @@ exports (no uploads). Contract: `ARCHITECTURE.md`. Rig: `rig.json`. Glove has th
 - [x] 5. Game feel: hands, wobble, camera, ASMR feedback, tool behaviour, first 60 seconds
 - [x] 6. Depth and hooks: before/after reveal, teeth play, regulars who remember you, collection book,
       daily goals, leaderboards, hand/tool cosmetics
-- [ ] 7. Mobile pass (Device Simulator) and performance (MicroProfiler), steady hands default on touch
+- [x] 7. Mobile pass (Device Simulator) and performance (MicroProfiler), steady hands default on touch; real phone still open
 - [x] 8. Code review: remote validation, co-op sync, data safety (2-client test)
-- [ ] 8b. Launch kit (research/growth.md): icon + thumbnails from real Studio renders (no thumbnail = no Home
+- [x] 8b. Launch kit in `launch/` (research/growth.md): icon + thumbnails from real Studio renders (no thumbnail = no Home
       recommendations), title, description; laugh within 60 s, finished makeover within 3 min
 - [ ] 9. AI council (several providers): fun / repeatable / intuitive / unique, with screenshots
 - [ ] 10. Act on council findings, re-test, repeat 9 while time remains and findings are material
@@ -101,3 +101,7 @@ other open places. One agent uses Studio at a time.
   Open: real phone + real fingers, sound (needs uploads), live DataStore session lock, a flopped finale in play, co-op saving of the
   finale cover, tiny white slivers at closed lid corners.
 - 09:45 Rounds 1-3 and two council reviews done. Still open: 7 (MicroProfiler pass), 8b (launch kit), 9/10 (council on round 3, act on it).
+- Performance: touching a face cost 51 ms a frame, now 17 ms (desktop, 3 chairs; head split into still skinned parts and a jelly shell).
+  iPhone 17 Pro emulator, top salon: 18 ms average, render CPU 5.8 ms. Round 3 council findings fixed and seen in play (hair, covers,
+  third-place finale, eyeshadow, glasses, book, HUD overlaps, pimple pop). Launch kit written: `launch/launch.md`. Open: title screen says
+  RAGDOLL SERVICE while the kit suggests Floppy Salon (owner decides), real phone, sound ids, save lock on live data stores.
