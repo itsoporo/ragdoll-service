@@ -1,20 +1,14 @@
--- HudTitle: the title / join screen (UI_SPEC 6.17: the live salon, RAGDOLL SERVICE wordmark, time clock with your time
+-- HudTitle: the title / join screen (UI_SPEC 6.17: the live salon, RAGDOLL SERVICE logo, time clock with your time
 -- card, PUNCH IN, today's staff rack with INVITE) and the House Rules settings card (6.18).
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
 
+local Logo = require(script.Parent:WaitForChild("Logo"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local MetaConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("MetaConfig"))
 
 local C, F = Ui.C, Ui.F
 local Title = {}
-
-local function loop(obj: Instance, t: number, goal)
-	local tw = TweenService:Create(obj, TweenInfo.new(t, Ui.SINE, Enum.EasingDirection.InOut, -1, true), goal)
-	tw:Play()
-	return tw
-end
 
 local function colorFor(userId: number): Color3
 	local hues = { C.glove, C.teal, C.cuff, C.star, C.pink, C.glass }
@@ -39,7 +33,7 @@ function Title.new(H)
 	local pocket = H.pocket
 	local k = if pocket then 390 / 1080 else 1
 	local api = { open = true }
-	local conns, loops = {}, {}
+	local conns = {}
 	local root = Ui.frame({ Name = "Title", Parent = H.gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.72, Active = true, ZIndex = 80 }) -- the live salon shows through: today's first customer is already in the chair
 	-- design canvas: 1920x1080 desktop, the same picture at 0.36 on a phone (sizes kept readable by mins)
 	local canvas = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(1920 * k, 1080 * k), ZIndex = 81 })
@@ -54,14 +48,10 @@ function Title.new(H)
 		return math.max(min or 12, math.floor(n * k))
 	end
 
-	-- wordmark: RAGDOLL in glove over a cuff copy offset (+10,+10), SERVICE in star; both stroked
-	local mark = Ui.frame({ Parent = canvas, Position = px(50, 90), Size = px(780, 300), ZIndex = 86 })
-	loop(Ui.scaleOf(mark), 2.4, { Scale = 1.02 })
-	for i, spec in { { C.cuff, 10 }, { C.glove, 0 } } do
-		Ui.text({ Parent = mark, Position = UDim2.fromOffset(spec[2] * k, spec[2] * k), Size = px(780, 140), Text = "RAGDOLL", FontFace = F.rubber, TextSize = sz(138, 40), TextColor3 = spec[1], ZIndex = 86 + i }, { Ui.outline(math.max(1.5, 3 * k)) })
-	end
-	Ui.text({ Parent = mark, Position = px(0, 140), Size = px(780, 130), Text = "SERVICE", FontFace = F.mast, TextSize = sz(124, 36), TextColor3 = C.star, ZIndex = 89 }, { Ui.outline(math.max(1.5, 3 * k)) })
-	local strapHolder = Ui.frame({ Parent = canvas, AnchorPoint = Vector2.new(0.5, 0), Position = px(440, 392), Size = px(10, 44), ZIndex = 89 }, { Ui.list(0, true, Enum.HorizontalAlignment.Center) })
+	-- logo top left, clear of the Roblox buttons (they reach further down the picture on a phone)
+	local ly = if pocket then 142 else 66
+	Logo.new({ Parent = canvas, Position = px(18, ly), width = 735 * k, ZIndex = 86 })
+	local strapHolder = Ui.frame({ Parent = canvas, AnchorPoint = Vector2.new(0.5, 0), Position = px(330, ly + 378), Size = px(10, 44), Rotation = -3.5, ZIndex = 87 }, { Ui.list(0, true, Enum.HorizontalAlignment.Center) })
 	Ui.dymo(strapHolder, "SALON · SPA · SLAPSTICK", sz(44, 22), sz(22, 12))
 
 	-- time clock with your time card in the slot
@@ -187,9 +177,6 @@ function Title.new(H)
 			task.wait(0.15)
 			Ui.tw(root, 0.35, { Position = UDim2.fromScale(0, -1.1) }, Ui.QUAD, Ui.IN)
 			task.wait(0.35)
-			for _, tw in loops do
-				tw:Cancel()
-			end
 			root:Destroy()
 			H.onPunch()
 		end)

@@ -45,7 +45,7 @@ built from two squares in §4.16). Ticks, crosses, chevrons and spin arrows are 
 | stamp | #D9576B | 217,87,107 | rubber-stamp ink, personality stamp, error toast (rig `lips`). Paper text on stamp is 3.5:1, so 18 px bold or larger only |
 | steel | #C9D2DC | 201,210,220 | tool tray, rail, bell dome (rig `steel`) |
 | glass | #BFE8FF | 191,232,255 | thirst note (rig `glass`) |
-| star | #FFC83D | 255,200,61 | stars, the SERVICE wordmark |
+| star | #FFC83D | 255,200,61 | stars, the stripe on the logo's clippers |
 
 Score bands, used everywhere a score shows (comb meters, cover lines, till): below 40 `sore`, 40-79 `star`,
 80 and up `teal`. Done (80 and up) also gets the marker tick.
@@ -64,9 +64,9 @@ no fallback flash); `Merriweather` Italic is the one bundled Merriweather face b
 | PEN | `Enum.Font.PatrickHand` | the receptionist's handwriting: customer name, quote, checklist, hints, annotations |
 | MARKER | `Enum.Font.PermanentMarker` | grease pencil: GOAL / NOW, tutorial titles, scores on the cover, "POP!", "WATER!" |
 | TILL | `Enum.Font.SpecialElite` | typewriter / till: cash, ticket numbers, catalogue codes, prices, receipts, time cards |
-| RUBBER | `Font.new("rbxasset://fonts/families/BuilderExtended.json", Enum.FontWeight.Bold)` | rubber key labels: USE, SHOP, ORDER, PUNCH IN, NEXT CUSTOMER, the RAGDOLL wordmark |
+| RUBBER | `Font.new("rbxasset://fonts/families/BuilderExtended.json", Enum.FontWeight.Bold)` | rubber key labels: USE, SHOP, ORDER, PUNCH IN, NEXT CUSTOMER, the logo's text fallback |
 | KEY | `Enum.Font.BuilderSansExtraBold` | keycaps, guard numbers, hand-tag cuff labels, Dymo toasts, finger labels |
-| MAST | `Font.new("rbxasset://fonts/families/AccanthisADFStd.json")` (the face behind `Enum.Font.Bodoni`) | GLOSSIP masthead, "The Catalogue", the SERVICE wordmark |
+| MAST | `Font.new("rbxasset://fonts/families/AccanthisADFStd.json")` (the face behind `Enum.Font.Bodoni`) | GLOSSIP masthead, "The Catalogue" |
 | GLOSS | `Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Regular, Enum.FontStyle.Italic)` | magazine pull-quote, catalogue blurbs, settings sub-lines |
 
 Roblox has no letter-spacing, and the mockups use none.
@@ -76,7 +76,6 @@ Roblox has no letter-spacing, and the mockups use none.
 | step | desktop | phone | face |
 |---|---|---|---|
 | masthead | 150 | 56 (cover at 240 wide) | MAST |
-| wordmark | 138 | n/a | RUBBER |
 | display | 52 | 30 | PRINT (headline), TILL (cash 48 / 25) |
 | title | 38 | 22 | PEN (customer name), PRINT 31-38 (catalogue item) |
 | heading | 24 | 15 | PRINT |
@@ -274,8 +273,9 @@ To check on device: a `ViewportFrame` under a rotated parent. If it does not rot
 keep the tilt on the polaroid and sticker only.
 
 ### 6.17 Title and join (frame f)
-A round-top salon window (navy glass, steel frame 10 + ink 4) with the wordmark: "RAGDOLL" RUBBER 138 in glove with a
-second label behind it in cuff offset (+10,+10), both stroked 3, and "SERVICE" MAST 124 in star with stroke. Under them
+A round-top salon window (navy glass, steel frame 10 + ink 4) with the logo (`Logo.luau`, 735 wide): RAGDOLL in
+floppy glove-rubber letters, the last L is the glove itself (index up, thumb out, orange cuff), over the clippers with
+SERVICE on their yellow stripe. Rendered offline by `tools/logo/`; concepts and mock-ups in `design/ui/logo/`. Under it
 a Dymo strip, "SALON · SPA · SLAPSTICK". A customer waits behind the glass and the two gloves wave from the bottom corners.
 Right side: the **time clock** (teal body 380x460, clock face, slot) with **your time card** in the slot (TILL "TIME
 CARD", PEN name, the stats line in TILL, a glove dot). PUNCH IN rubber 320x100 (ENTER keycap). **Today's staff** rack:
@@ -334,7 +334,7 @@ completes it instantly.
 | Rail chip | chair change | current outline moves to the new chip | 0.2 Quad Out | `whoosh` vol .4 (already in code) |
 | Rail chip | co-op player takes a chair | badge pops in, scale 0 to 1 | 0.25 Back Out | `ding` vol .3 p .9 |
 | Title gloves | idle | Rotation ±8° on a sine | 1.6 loop | `ambience` playing underneath |
-| Title wordmark | idle | UIScale 1 to 1.02 breathing | 2.4 Sine loop | none |
+| Title logo | idle | letters sway ±2° in a wave, the clippers ±0.5° and buzz 0.5 s every 6 s; still with Reduced Motion | 3.3 sine | none |
 | Time card | PUNCH IN | card slides down into the slot (behind the body by ZIndex), clock jolts 4 px; then the whole title slides away and the camera flies to the chair | 0.25 Quad In / 0.35 Quad In | `chomp` vol .7 (the punch), then `ding` |
 | Staff card | co-op player joins | slides into the rack | 0.3 Back Out | `pick` vol .4 |
 | Settings card | open | slides in from the right | 0.3 Back Out | `whoosh` vol .4 |
