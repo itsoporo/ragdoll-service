@@ -468,7 +468,7 @@ local function onOp(player: Player, chair, op)
 	if not State.apply(c.state, clean) then
 		return
 	end
-	unable[player] = nil
+	unable[player], c.stuck[player] = nil, nil -- they can see this one after all
 	if clean.t == "paint" and clean.layer == "mask" then
 		c.maskAt = now()
 	end
@@ -603,7 +603,7 @@ local function skipTutorial(player: Player)
 end
 
 -- A client could not build this customer after several tries (out of mesh memory): nobody can work on them there. Send them
--- off without pay or hard feelings once everyone here says so; while a partner still sees them, patience is the way out.
+-- off without pay or hard feelings once everyone here is stuck; while a partner still sees them, patience is the way out.
 local function stuck(player: Player, chair)
 	local c = present[player] and int(chair, 1, #Config.CHAIRS) and chairs[chair]
 	if not c or c.done then
@@ -611,8 +611,13 @@ local function stuck(player: Player, chair)
 	end
 	c.stuck[player] = true
 	for p in present do
-		if not c.stuck[p] then
-			return false
+		-- a device short of memory builds only the chair it looks at: two of them, stuck at different chairs, are both stuck
+		local isStuck = c.stuck[p]
+		for _, other in if c.helpers[p] then {} else chairs do -- whoever has worked on this customer does see them
+			isStuck = isStuck or (not other.done and other.stuck[p])
+		end
+		if not isStuck then
+			return false, "This device can't show " .. c.order.name .. ". Your partner still can."
 		end
 	end
 	c.done = true
