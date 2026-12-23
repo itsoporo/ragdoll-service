@@ -520,7 +520,7 @@ local function finish(player: Player, chair)
 	end
 	local overdue = c.order.tutorial and now() - c.arriveAt >= TUTORIAL_MAX
 	if not Orders.mayFinish(c.work, player, present, overdue) then
-		return nil, "Help " .. c.order.name .. " first: only their stylists ring this bell."
+		return nil, "Do at least a quarter of the work on " .. c.order.name .. " first, then ring."
 	end
 	local result = Orders.score(c.state, c.order, c.drained)
 	if c.order.tutorial and result.accuracy < TUTORIAL_DONE and not overdue then -- the first customer always leaves with a real haircut
