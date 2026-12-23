@@ -7,6 +7,7 @@ State.MAX_CELLS = 200
 State.MISTAKES = { nick = 3, drop = 3, wrongtool = 5, splash = 4, pinch = 5, eye = 4, ouch = 15, hot = 5 }
 State.MASK_SET = 8 -- seconds after the last brush stroke until a mask is set (peeling earlier tears it)
 State.MAX_GEMS = 12
+State.MIN_RUB = 0.01 -- a brush or massage op below this does nothing (Tools never sends one), so it cannot pass for help
 State.DEFAULT_MISTAKE = 5
 State.MAKEUP_KINDS = { lips = true, blush = true, shadow = true }
 State.LAYERS = { wash = true, mask = true, cream = true }
@@ -281,7 +282,7 @@ function State.apply(state, op): boolean
 		return true
 	elseif t == "brush" then
 		local s = state.teeth[op.tooth]
-		if not s or s <= 0 then
+		if not s or s <= 0 or op.amt < State.MIN_RUB then
 			return false
 		end
 		state.teeth[op.tooth] = math.max(0, s - op.amt)
@@ -303,7 +304,7 @@ function State.apply(state, op): boolean
 		end
 		return changed
 	elseif t == "massage" then
-		if state.massage >= 1 then
+		if state.massage >= 1 or op.amt < State.MIN_RUB then
 			return false
 		end
 		state.massage = math.min(1, state.massage + op.amt)

@@ -306,6 +306,9 @@ function Orders.withFresh(order, rng: Random, unlocked, unlockId: string)
 	for _, s in order.services do
 		style = style or (if s.kind == "haircut" then s.style else nil)
 	end
+	if not PRICE[kind] then -- the cooler sells no service: without a cut there would be nothing to do or pay for but the water
+		style = style or "buzz"
+	end
 	local services, parts, price, patience = {}, { pick(rng, OPEN[order.personality]) }, 0, PATIENCE_BASE
 	if style then
 		table.insert(services, { kind = "haircut", style = style, label = Orders.STYLES[style] })
@@ -699,13 +702,16 @@ function Orders.selfTest()
 	-- A fresh purchase is on the next order, whatever was rolled.
 	for _, u in Config.UNLOCKS do
 		if u.price > 0 then
-			local f = Orders.generate(rng, all)
-			Orders.withFresh(f, rng, all, u.id)
-			local has = u.services[1] == "thirst"
-			for _, s in f.services do
-				has = has or s.kind == u.services[1] or s.style == u.services[1]
+			for _ = 1, 40 do -- often enough to roll orders without a haircut
+				local f = Orders.generate(rng, all)
+				Orders.withFresh(f, rng, all, u.id)
+				local has = u.services[1] == "thirst"
+				for _, s in f.services do
+					has = has or s.kind == u.services[1] or s.style == u.services[1]
+				end
+				assert(has and f.guide == u.services[1] and f.patience > 0, "fresh order for " .. u.id)
+				assert(#f.services > 0 and f.price > 0, "nothing to do on the first visit for " .. u.id)
 			end
-			assert(has and f.guide == u.services[1] and f.patience > 0, "fresh order for " .. u.id)
 		end
 	end
 

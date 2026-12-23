@@ -436,6 +436,8 @@ if MeshData and State and Orders and SOURCES["shared/meshes/HeadData"] then
 	end)
 end
 
+local Config, MC = loaded["shared/Config"], loaded["shared/MetaConfig"]
+
 -- server/Save against a fake data store that can go down, on a virtual clock (threads sleep in task.wait).
 do
 	local clock, sleepers = 0, {}
@@ -466,7 +468,8 @@ do
 		clock = stop
 	end
 	local cloud, down, opens = {}, false, 0
-	local function newServer()
+	local function newServer(net) -- net.down = only this server cannot reach the store
+		net = net or {}
 		local guid = 0
 		local services = {
 			DataStoreService = {
@@ -476,7 +479,7 @@ do
 					return {
 						UpdateAsync = function(_, key, transform)
 							coroutine.yield(0.2)
-							assert(not down, "outage")
+							assert(not down and not net.down, "outage")
 							local new = transform(if cloud[key] then table.clone(cloud[key]) else nil)
 							cloud[key] = if new then table.clone(new) else cloud[key]
 							return new
@@ -551,12 +554,299 @@ do
 		run(5)
 		assert(again.profile and again.profile.unlocked.wash and again.profile.unlocked.teeth, "old franchise save gets its kit")
 	end)
+	check("server/Save: rejoining another server after a long outage waits for the old one's save", function()
+		for _, stays in { false, true } do -- the old server knows the player left (last save), or has not noticed (60 s rounds)
+			cloud, down = {}, false
+			local A, B = newServer(), newServer()
+			local p, got = join(A)
+			run(1)
+			local playing = true
+			spawn(function()
+				while playing do
+					coroutine.yield(60)
+					if playing then
+						spawn(A.save, p, got.profile)
+					end
+				end
+			end)
+			run(30)
+			down = true
+			got.profile.cash = 500
+			if not stays then
+				playing, p.Parent = false, nil
+				spawn(A.save, p, got.profile, true)
+			end
+			run(400)
+			local _, again = join(B)
+			run(100)
+			assert(not again.profile, "the store is still down")
+			down = false
+			run(70)
+			assert(cloud.u_7.cash == 500, "the old server's save got in first")
+			if stays then
+				playing = false
+				spawn(A.save, p, got.profile, true)
+			end
+			run(10)
+			assert(again.profile and again.profile.cash == 500, "and the new server has it")
+		end
+	end)
+	check("server/Save: a server cut off alone loses to the newer session, once, and never undoes it", function()
+		cloud, down = {}, false
+		local net = {}
+		local A, B = newServer(net), newServer()
+		local p, got = join(A)
+		run(1)
+		got.profile.cash = 100
+		spawn(A.save, p, got.profile)
+		run(1)
+		net.down, got.profile.cash, p.Parent = true, 500, nil
+		spawn(A.save, p, got.profile, true)
+		local q, again = join(B)
+		run(170)
+		assert(not again.profile, "the lease still holds")
+		run(20)
+		assert(again.profile and again.profile.cash == 100, "last good write, no longer wait than the lease")
+		again.profile.cash = 130
+		spawn(B.save, q, again.profile)
+		run(1)
+		net.down = false
+		run(30)
+		assert(cloud.u_7.cash == 130, "the late save is refused")
+	end)
+
+	-- server/Shift + server/Meta: a whole room on fake remotes, the stub head and one shared set of leaderboards.
+	local boards, boardsDown, epoch = {}, false, 0
+	local function signal()
+		local fns = {}
+		return {
+			Connect = function(_, f)
+				table.insert(fns, f)
+			end,
+			fire = function(...)
+				for _, f in fns do
+					spawn(f, ...)
+				end
+			end,
+		}
+	end
+	local function newRoom()
+		local players, folder = {}, { SetAttribute = function() end }
+		function folder.FindFirstChild(_, name)
+			local r = folder[name]
+			if not r then
+				r = { OnServerEvent = signal() }
+				function r.FireClient(_, p, ...)
+					table.insert(p.got, { ... })
+				end
+				function r.FireAllClients(_, ...)
+					for p in players do
+						r:FireClient(p, ...)
+					end
+				end
+				folder[name] = r
+			end
+			r.Parent = folder
+			return r
+		end
+		local remotes = {}
+		for _, name in { "Op", "Hands", "Shop", "Request" } do
+			remotes[name] = folder:FindFirstChild(name)
+		end
+		local shared = {
+			Config = loaded["shared/Config"], Orders = Orders, CustomerState = State, SaveLock = loaded["shared/SaveLock"],
+			MetaConfig = loaded["shared/MetaConfig"], Net = { get = function() return remotes end },
+			MeshData = { decode = Orders.stubHead }, meshes = { WaitForChild = function() return {} end },
+		}
+		function shared.WaitForChild(_, name)
+			return shared[name]
+		end
+		local function openBoard(_, name, scope)
+			assert(not boardsDown, "outage")
+			local key = name .. (scope or "")
+			local board = boards[key] or {}
+			boards[key] = board
+			local function call(f)
+				return function(_, id, arg)
+					coroutine.yield(0.2)
+					assert(not boardsDown, "outage")
+					board[id] = f(board[id], arg)
+				end
+			end
+			return {
+				SetAsync = call(function(_, v) return v end),
+				IncrementAsync = call(function(old, n) return (old or 0) + n end),
+				UpdateAsync = call(function(old, f)
+					local new = f(old)
+					return if new == nil then old else new
+				end),
+			}
+		end
+		local services = {
+			Players = { PlayerAdded = signal(), PlayerRemoving = signal(), GetPlayers = function() return {} end },
+			ReplicatedStorage = { Shared = shared },
+			DataStoreService = { GetOrderedDataStore = openBoard },
+			UserService = {},
+		}
+		local nop = function() end
+		local siblings = {
+			Save = { save = nop, close = nop, load = function(p) return p.profile, true end },
+			Reactions = { start = nop, decorate = nop, observe = nop, onReact = nop, onFinish = nop },
+			World = { setShop = nop },
+		}
+		local function load(name, source)
+			local fn = assert(loadstring(source, "=server/" .. name))
+			setfenv(fn, setmetatable({
+				game = { PlaceId = 1, GetService = function(_, s) return services[s] end, BindToClose = nop },
+				script = { Parent = siblings },
+				require = function(m) return m end,
+				task = {
+					wait = function(s) return coroutine.yield(s) end,
+					spawn = spawn,
+					delay = function(s, f)
+						spawn(function()
+							coroutine.yield(s)
+							f()
+						end)
+					end,
+				},
+				os = { clock = function() return clock end, time = function() return epoch + math.floor(clock) end },
+				Random = RandomShim, Vector3 = V3, typeof = typeofShim,
+				Enum = { PlayerPresence = { Connected = 1 } },
+			}, { __index = _G }))
+			return fn()
+		end
+		siblings.Meta = load("Meta", META_SOURCE)
+		local room = { Meta = siblings.Meta, players = players }
+		function room.start()
+			load("Shift", SHIFT_SOURCE).start()
+		end
+		function room.join(uid, unlocked)
+			local p = { UserId = uid, Parent = true, Presence = 1, SetAttribute = nop, got = {} }
+			p.profile = { cash = 0, unlocked = unlocked or { starter = true }, stars = 0, served = 5, decor = {} }
+			players[p] = true
+			services.Players.PlayerAdded.fire(p)
+			return p
+		end
+		function room.quit(p)
+			p.Parent, players[p] = nil, nil
+			services.Players.PlayerRemoving.fire(p)
+		end
+		function room.op(p, chair, op)
+			remotes.Op.OnServerEvent.fire(p, chair, op)
+		end
+		function room.request(p, ...)
+			return remotes.Request.OnServerInvoke(p, ...)
+		end
+		return room
+	end
+	local function count(p, kind, text) -- messages of a kind this client got; for toasts, only those that say `text`
+		local n = 0
+		for _, m in p.got do
+			n += if m[1] == kind and (if text then string.find(m[2], text, 1, true) ~= nil else m[3] ~= nil) then 1 else 0
+		end
+		return n
+	end
+
+	check("server/Meta: leaderboard retries keep the newest total and the week the stars were earned in", function()
+		table.clear(sleepers)
+		local head = Orders.stubHead()
+		local function server()
+			local room, p = newRoom(), { UserId = 7, SetAttribute = function() end, got = {} }
+			local profiles, present = { [p] = { cash = 0, stars = 0, served = 5, unlocked = { starter = true } } }, { [p] = true }
+			room.Meta.start({ profiles = profiles, present = present })
+			return function(stars) -- one finished customer
+				local order = Orders.generate(RandomShim.new(1), {})
+				room.Meta.onFinish({ order = order, state = State.new(head, order, 1), helpers = { [p] = true } },
+					{ stars = stars, cash = 10, tip = 1, total = 80, accuracy = 80, steps = {} })
+				profiles[p].stars += stars
+			end, profiles[p]
+		end
+		local WEEK = 7 * 86400
+		epoch = 100 * WEEK + 4 * 86400 - 90 - math.floor(clock) -- 90 s before a Monday
+		local week = MC.weekOf(MC.dayOf(epoch + clock))
+		assert(MC.weekOf(MC.dayOf(epoch + clock + 91)) == week + 1, "test setup")
+		boardsDown = true
+		local finishA, profA = server()
+		finishA(5)
+		run(65) -- first try fails in the old week
+		run(60) -- so does the second, in the new one
+		finishA(3)
+		boards.FloppySalon_Stars = { ["7"] = 40 } -- meanwhile another server wrote a newer total
+		boardsDown = false
+		run(65)
+		local old, new = boards["FloppySalon_WeekStarsw" .. week] or {}, boards["FloppySalon_WeekStarsw" .. week + 1] or {}
+		assert(boards.FloppySalon_Stars["7"] == 40, "an old total overwrote a newer one: " .. boards.FloppySalon_Stars["7"])
+		assert(old["7"] == 5 and new["7"] == 3, "week credit " .. tostring(old["7"]) .. " / " .. tostring(new["7"]))
+		profA.stars = 60
+		finishA(4)
+		run(65)
+		assert(boards.FloppySalon_Stars["7"] == 64 and new["7"] == 7, "a normal flush still counts, once")
+	end)
+	local function seated(p, chair) -- the customer this client sees there: {order, seed, state} or nil
+		for i = #p.got, 1, -1 do
+			if p.got[i][1] == "customer" and p.got[i][2] == chair then
+				return p.got[i][3]
+			end
+		end
+		return nil
+	end
+	check("server/Shift: a phone's failures beside a partner who serves do not empty the salon", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local phone, phone2, partner = room.join(1), room.join(2), room.join(3)
+		run(10)
+		for chair = 1, 3 do
+			assert(seated(partner, chair), "customers for three")
+			for _, p in { phone, phone2 } do
+				assert(room.request(p, "stuck", chair) == false, "the partner still sees them")
+				run(0.5)
+			end
+			room.op(partner, chair, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+			assert(room.request(partner, "finish", chair), "the partner serves them")
+		end
+		room.quit(partner)
+		run(15)
+		assert(seated(phone, 1) and seated(phone, 2), "the phones get customers of their own to try")
+		for chair = 1, 2 do
+			assert(room.request(phone, "stuck", chair) == false, "the other phone may still manage")
+			assert(room.request(phone2, "stuck", chair) == true, "sent off")
+		end
+		run(30)
+		assert(not seated(phone, 1) and not seated(phone, 2), "two failures in a row for everyone: nobody new")
+		for _, p in { phone, phone2 } do
+			assert(count(p, "toast", "out of memory") >= 4, "and every phone keeps being told why")
+		end
+		room.join(4)
+		run(10)
+		assert(seated(phone, 1), "somebody who can work: open again")
+	end)
+	check("server/Shift: rubbing by nothing is no help", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1, { starter = true, teeth = true, massage = true }), room.join(2)
+		run(10)
+		local tooth = next(seated(host, 1).state.teeth)
+		for _, amt in { 0, -1, 1e-6 } do
+			room.op(mate, 1, { t = "massage", amt = amt })
+			room.op(mate, 1, { t = "brush", tooth = tooth, amt = amt })
+		end
+		room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+		assert(not room.request(mate, "finish", 1), "no work, no bell")
+		assert(room.request(host, "finish", 1))
+		assert(host.profile.served == 6 and mate.profile.served == 5, "nothing done must not count as served")
+		room.op(host, 2, { t = "massage", amt = 0.05 })
+		room.op(mate, 2, { t = "massage", amt = 0.05 })
+		assert(room.request(host, "finish", 2))
+		assert(host.profile.served == 7 and mate.profile.served == 6, "a real rub does")
+	end)
 end
 
 -- Economy pacing with everything that pays: orders, shift bonus, goals, streaks, book pages, friend tips. Player model from
 -- design/reviews/repeatable-r0.md ("average": cut 60 s, skin step 22 s, accuracy 76 +- 10, 13 s between customers), greedy
 -- buying, one evening of play per day. Goals once paid $340 around one good visit and bought four unlocks in minutes.
-local Config, MC = loaded["shared/Config"], loaded["shared/MetaConfig"]
 if Config and MC and Orders then
 	for _, who in { { name = "average", cut = 60, skin = 22, acc = 76 }, { name = "great", cut = 35, skin = 14, acc = 92 } } do
 	check("economy: the unlock ladder lasts, " .. who.name .. " player", function()

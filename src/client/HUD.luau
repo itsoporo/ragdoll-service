@@ -1284,7 +1284,7 @@ function HUD.update(dt, ctx)
 		if ctx.order and not modalOn and coop ~= coopSaid then
 			coopSaid = coop
 			if coop then
-				HUD.toast("You can ring for any customer you helped.")
+				HUD.toast("Do at least a quarter of the work on a customer to ring for them.")
 			end
 		end
 	end

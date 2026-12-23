@@ -103,7 +103,7 @@ Details fixed by the server agent (2026-12-23):
   `mistakes` = count, `penalty` = score points lost, `zones = {lips, blush, shadow}` (face cells, makeup targets).
 - `makeup` colour = index into `Orders.MAKEUP`. `spin.angle` is absolute radians. `mistake.kind` is one of
   `State.MISTAKES` (`nick drop wrongtool splash pinch eye ouch`). Head-local = mesh data space (bust origin).
-- Limits the server enforces: `cut.len` 0..1, `brush.amt` 0..0.5, `massage.amt` 0..0.05, `pop.q` 0..1,
+- Limits the server enforces: `cut.len` 0..1, `brush.amt` 0..0.5, `massage.amt` 0..0.05 (both: under `State.MIN_RUB` 0.01 is a no-op), `pop.q` 0..1,
   `|at|` <= 10, `|v|` <= 200. Ops need the matching unlock owned by any present player (cut: starter,
   wash/rinse: wash, mask/peel/cream: mask, suck: pores, pop: pimples, brush/pick: teeth, makeup, massage, water: cooler).
 
@@ -275,7 +275,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - Remotes (made by Meta in `Remotes`): `MetaRequest` RF `("get")`, `("buy"|"equip", itemId)`, `("board", "global"|"week"|"friends")`;
   `MetaEvent` RE `("visit", summary)`. Player attribute `MetaEquip` = equipped ids (for showing cosmetics on co-op hands).
 - Leaderboards: OrderedDataStore `FloppySalon_Stars` (key = UserId string, lifetime stars; registrable in Creator Hub as the
-  platform Friends/Global board) and `FloppySalon_WeekStars` scope `w<week>`; flushed every 60 s and on leave; silent when
+  platform Friends/Global board) and `FloppySalon_WeekStars` scope `w<week>`; flushed every 60 s and on leave (a total never goes
+  down, stars count in the week they were earned, however late the write); silent when
   unpublished or failing.
 
 ## Round 2 additions (2026-12-23, played)
@@ -308,15 +309,15 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Op sequence**: Shift numbers every relayed op (`Op` 4th argument) and a chair snapshot carries `seq`; a joining client replays only newer ops.
 - **Save**: `Shared.SaveLock` (pure, selfTest) is the UpdateAsync transform: one session owns a profile, a late save from a session
   that lost it is refused. The lock is a lease (`lock`, `lockAt`): each profile is saved every `RENEW` 60 s, changed or not, and only a lease
-  older than `LEASE` 180 s is taken over. `Save.load(player, tell)` keeps trying (toast each time) and returns nil if the player leaves; only
+  older than `LEASE` 180 s, watched for `WATCH` 75 s without a renewal while the store answers (an outage ages leases of live servers too), is taken over. `Save.load(player, tell)` keeps trying (toast each time) and returns nil if the player leaves; only
   Studio without API access plays on defaults. Leaving and shutdown take the profile out of `profiles` before the last save, so nothing
   can change it. The last save retries for as long as the server lives (a shutdown gives it 25 s) and a rejoin on that server waits for it; a store
   that would not open is opened again on every use. `selftest.luau` runs Save against a fake store. Not tried against live DataStores.
 - **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Raise them with any faster tool.
 - **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with a quarter of the work may finish. Alone: always. The hint over the bell and one toast say so in co-op. An overdue tutorial customer (`TUTORIAL_MAX`): anyone.
 - **Ways out**: `Request ("skipTutorial")` (SKIP on the note; sets `profile.noTutorial`), `Request ("stuck", chair)` (client could not build the
-  customer after 4 tries; sent off without pay once every present player says so). When everyone present has failed `UNABLE_MAX` 2 in a row,
-  nobody new is seated and the client says to free memory and rejoin; any applied op resets the count.
+  customer after 4 tries; sent off without pay once every present player says so). Only such a send-off counts as a failure, for everyone present. When
+  everyone present has `UNABLE_MAX` 2 in a row, nobody new is seated and the server tells every client each 6 s to free memory and rejoin; any applied op resets the count.
 - **Low memory** (init.client `buildView`): the first failed build turns on `solo` for the session: only the chair in view is built, the others
   are shelved (state kept in `infos[i].state`, partner ops queue up). A failure in solo turns on `spare`: no jelly, and `Lumps` (plain parts, no
   editable budget) stands in for a skin image or hair that would not allocate. Without `spare`, a missing image or hair fails the build.
