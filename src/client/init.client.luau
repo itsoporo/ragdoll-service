@@ -61,6 +61,7 @@ local function refreshTicket()
 end
 
 local function setCustomer(chair: number, info)
+	info = info or nil -- sync sends `false` for empty chairs; HUD tests `~= nil`
 	local old = views[chair]
 	if info and infos[chair] and infos[chair].seed == info.seed and old then
 		-- same visit re-sent (e.g. thirst): keep the view, refresh the order
@@ -80,8 +81,14 @@ local function setCustomer(chair: number, info)
 	if info then
 		moods[chair] = { patience = info.patience or 1, thirsty = info.thirsty }
 		if CustomerView then
-			local ok, view = pcall(CustomerView.new, chair, info)
-			if ok and view then
+			local ok, view = pcall(CustomerView.new, chair, info) -- yields (CreateMeshPartAsync)
+			if infos[chair] ~= info then
+				-- replaced while building (sync and a "customer" message raced): drop this one
+				if ok and view then
+					view:destroy()
+				end
+				return
+			elseif ok and view then
 				views[chair] = view
 			elseif not ok then
 				warn("[Client] CustomerView.new failed:", view)
@@ -269,6 +276,7 @@ local function finish()
 		HUD.toast("No customer in this chair.")
 		return
 	end
+	Tools.flush()
 	task.spawn(function()
 		local ok, result, message = pcall(net.Request.InvokeServer, net.Request, "finish", chair)
 		if not ok then

@@ -58,12 +58,12 @@ local function pad(px)
 		PaddingTop = UDim.new(0, px), PaddingBottom = UDim.new(0, px), PaddingLeft = UDim.new(0, px), PaddingRight = UDim.new(0, px),
 	})
 end
-local function label(props)
+local function label(props, children)
 	props.BackgroundTransparency = props.BackgroundTransparency or 1
 	props.Font = props.Font or FONT
 	props.TextColor3 = props.TextColor3 or INK
 	props.TextScaled = if props.TextScaled == nil then false else props.TextScaled
-	return new("TextLabel", props)
+	return new("TextLabel", props, children)
 end
 local function button(props, onClick)
 	props.Font = props.Font or FONT

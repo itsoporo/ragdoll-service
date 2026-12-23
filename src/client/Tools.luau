@@ -1168,6 +1168,8 @@ function Tools.use(ctx)
 	hand.pose = pose
 end
 
+Tools.flush = flush -- send queued cells now (before Finish, so the last strokes count)
+
 function Tools.step()
 	if os.clock() - lastFlush >= BATCH then
 		lastFlush = os.clock()
