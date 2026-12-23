@@ -475,7 +475,7 @@ function Accessories.wearsHat(t, order, state): boolean
 		return false
 	end
 	for _, s in order.services or {} do
-		if s.kind == "haircut" then
+		if s.kind == "haircut" or s.kind == "brows" then -- a brim hides them
 			return false
 		end
 	end

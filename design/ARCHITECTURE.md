@@ -40,6 +40,7 @@ src/server/init.server.luau World.luau Shift.luau Save.luau      [server]
 src/client/CustomerView.luau Hair.luau Skin.luau Lumps.luau SoftBody.luau   [customer]
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
 audio/*.mp3, audio/manifest.json                                 [audio]
+src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 ```
 Rojo: `src/shared` = `ReplicatedStorage.Shared`, `src/server/init.server.luau` = `ServerScriptService.Server`
@@ -115,6 +116,7 @@ Ops (`cells` = arrays of cell indices, max 200 per op):
 {t="massage", amt}             {t="water"}        {t="slap", at=Vector3, v=Vector3}   -- head-local
 {t="bump", at, v}              {t="mistake", kind}  {t="spin", angle}
 {t="peel", q=0..1}             {t="towel"}        {t="gem", tooth}
+{t="brow", cells, to=0|2}      -- 0 shaves hair and pencil, 2 (pencil) fills shaved cells; unlock brows
 ```
 Service feel (2026-12-23): `peel.q` = peel quality (`state.peeled` holds it; server caps q at 0.5 when the
 mask was painted less than 0.75 x `State.MASK_SET` s ago); `towel` sets `state.steamed` (unlock wash; +0.1 tip
@@ -133,7 +135,7 @@ CustomerView extras for Tools: `setHairGuide(on)`, `hairTargetAt(v)`, `setSuck(i
 `order = {name, line (spoken request text), personality="chill"|"ticklish"|"sleepy"|"chatty"|"vip",
   look={skin=Color3, hair=Color3, eyes=Color3, shirt=Color3, scale=Vector3},
   services={ {kind, style?, color?, label} }, price}`
-kinds: `haircut wash pores pimples mask moisturize massage teeth makeup`.
+kinds: `haircut brows wash pores pimples mask moisturize massage teeth makeup`.
 Haircut styles: `buzz lowfade highfade taper mohawk burstfade curtains`.
 `Orders.hairTarget(style, headLocalPos, normal) -> 0..1` (also used to draw the ticket reference).
 `Orders.score(state, order, waitSeconds) -> {steps={ {label, score=0..100} }, total=0..100, stars=1..5, tip=int}`
@@ -149,7 +151,7 @@ when the customer asks for water). `Orders.MAKEUP = { {name, color=Color3} }`, `
 `EYE` = CFrame offset from a chair CFrame for the stylist camera, looking at the head.
 `VIEWS = {"front","left","back","right"}` yaw steps of 90 degrees (A turns left).
 `TOOLS = { {id, name, view, slot, unlock} }` ids: `clippers scissors towel foam rinse suction extractor maskbrush
-cream toothbrush lipstick blush shadow cup spray`. Bare hand does pimple pops, massage, peeling, slapping.
+cream toothbrush lipstick blush shadow cup spray trimmer browpencil` (list order is the hands' net index: append only). Bare hand does pimple pops, massage, peeling, slapping.
 `toolCFrame(chairIndex, tool) -> CFrame` resting spot on the station.
 `UNLOCKS = { {id, name, price, tools={}, services={}} }`, first one free. `SFX = {[name]=assetIdString or ""}`.
 `GUARDS = {0.05, 0.2, 0.4, 0.6, 0.8}` clipper lengths.
@@ -355,3 +357,19 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Beards** (full, goatee, chinstrap) are one skinned, frozen mesh made from the head's own triangles, so they follow the jaw. Moustaches stay rigid.
 - **Phone slip**: tapped open it is 290 wide with the four heads in one row, so six services end above the turn keys.
 - **Results cover**: `CustomerView:tidy()` rinses and peels the client's own copy just before the photo; the server has already scored.
+
+## Eyebrow slits (2026-12-23, not played yet)
+- **Grid**: `Shared.BrowCut` (pure, selfTest) holds both brows as one list of 320 cells, 32 columns (nose to temple) x 5 rows, 1 hair, 0 shaved,
+  2 pencilled: `state.brow`, a 320-character string in the snapshot (missing = whole brows). It does not depend on the brow's shape.
+  **Side 1 = "left" = as the stylist faces the customer** (+X, bone `BrowR`), on orders, ticket and score alike.
+- **Order**: `{kind="brows", style="left"|"right"|"both", slits={{side, at=0..1, slant=-1|0|1}}, label}`: one slit, two on a brow, or one on each.
+  slant 1 = the top leans to the temple. The first one after the purchase is a single straight slit.
+- **Score**: `BrowCut.patches` finds the bare patches; each ordered slit takes its best one (goes right through x position x width x lean). Position is
+  free up to 4 columns off and worth 0 at 11. Hair gone elsewhere costs 0.0125 a cell (a stray slit about 0.2), pencil at most 0.1. Brows nobody
+  ordered cost up to 20 points off the total (`BrowCut.harm`).
+- **Tools**: `trimmer` (about 4 columns, the width asked for), clippers once `brows` is owned (8 columns; before that they still only nick), `browpencil`.
+  `browStroke` in Tools sweeps from the last tip position, so slips are the hand's own wobble.
+- **Drawing**: `Brows.new(view, shapes?, color?)` is the only place that knows brow geometry; contract at the top of the file. By default it measures the
+  brow shells of `view.decoded`, so Variety's shapes carry over; those shells are no longer drawn but rays still hit them. One vertex per cell.
+  Frozen unless brows were ordered; the first cut makes that brow editable. No memory for it = one little block per column.
+- Unlock `brows` ($560, between mohawk and mask). The lucky cat moved right to clear bench slot 5.

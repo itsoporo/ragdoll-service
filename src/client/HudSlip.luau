@@ -1,10 +1,11 @@
 -- HudSlip: the salon-pad order slip (UI_SPEC 6.3): duckbill clip, header, name, patience candle, personality stamp,
--- price, quote, the GOAL/NOW style chart (dot plot on head silhouettes), checklist with comb meters, thirst note.
+-- price, quote, the GOAL/NOW style chart (dot plot on head silhouettes) and brow chart (both brows as you face them), checklist with comb meters, thirst note.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
+local BrowCut = require(Shared:WaitForChild("BrowCut"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
@@ -95,6 +96,24 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		Ui.corner(4), Ui.stroke(3, C.teal), Ui.pad(10, 0),
 	})
 	Ui.text({ Parent = onHouseBox, Size = UDim2.fromOffset(0, stampH), AutomaticSize = Enum.AutomaticSize.X, Text = "TAKE YOUR TIME", FontFace = F.print, TextSize = if pocket then 14 else 24, TextColor3 = C.teal, ZIndex = 9 })
+
+	-- brow chart: GOAL and NOW, side by side (phone: one above the other, or a slit would be two pixels wide)
+	local browChart = Ui.frame({ Name = "Brows", Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, ZIndex = 3 }, { Ui.list(4) })
+	local browTitle = Ui.text({ Parent = browChart, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "", FontFace = F.print, TextSize = D.chartTitle, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+	local browH = if pocket then 32 else 58
+	local browGrid = Ui.frame({ Parent = browChart, LayoutOrder = 2, Size = UDim2.new(1, 0, 0, if pocket then browH * 2 + 4 else browH), ZIndex = 3 })
+	local browPanels = {}
+	for i, text in { "GOAL", "NOW" } do
+		local panel = Ui.frame({
+			Parent = browGrid, Position = if pocket then UDim2.fromOffset(0, (i - 1) * (browH + 4)) else UDim2.new((i - 1) * 0.5, (i - 1) * 4, 0, 0),
+			Size = if pocket then UDim2.new(1, 0, 0, browH) else UDim2.new(0.5, -4, 0, browH), BackgroundColor3 = C.white, ZIndex = 4,
+		}, { Ui.corner(6), Ui.stroke(2) })
+		Ui.text({
+			Parent = panel, Position = UDim2.fromOffset(5, 2), Size = UDim2.fromOffset(60, D.mark + 4), Text = text, FontFace = F.marker, TextSize = D.mark,
+			TextColor3 = if i == 1 then C.tealLo else C.stamp, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9,
+		}, { Ui.outline(2, C.white) })
+		browPanels[i] = panel
+	end
 
 	Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.6, ZIndex = 3 })
 	local checklist = Ui.frame({ Parent = body, LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, { Ui.list(2) })
@@ -190,7 +209,76 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		return panels
 	end
 
+	-- Both brows as the stylist faces them, bare cells in skin colour, one strip per row; `goal` marks what was cut elsewhere.
+	local function drawBrows(panel, brow, o, goal)
+		local old = panel:FindFirstChild("Pair")
+		if old then
+			old:Destroy()
+		end
+		local skin, hair = o.look and o.look.skin or Color3.fromRGB(245, 190, 150), hairColor(o):Lerp(Color3.new(), 0.25)
+		if (Vector3.new(skin.R, skin.G, skin.B) - Vector3.new(hair.R, hair.G, hair.B)).Magnitude < 0.5 then
+			skin = skin:Lerp(Color3.new(1, 1, 1), 0.5) -- dark hair on dark skin (or grey on pale green): the gap must still show
+		end
+		panel.BackgroundColor3 = skin
+		local top = if pocket then 0 else D.mark
+		local pair = Ui.frame({ Name = "Pair", Parent = panel, Position = UDim2.fromOffset(if pocket then 42 else 8, top), Size = UDim2.new(1, if pocket then -48 else -16, 1, -top), ZIndex = 5 })
+		for side = 1, 2 do
+			local box = Ui.frame({
+				Parent = pair, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(if side == 1 then 0.22 else 0.78, 0.5), Size = UDim2.new(0.44, 0, 0, if pocket then 14 else 20),
+				Rotation = if side == 1 then -4 else 4, BackgroundColor3 = hair, ZIndex = 6,
+			}, { Ui.corner(5) })
+			for row = 1, BrowCut.ROWS do
+				local col = 1
+				while col <= BrowCut.COLS do
+					local first, cell = col, BrowCut.cell(side, col, row)
+					local value, stray = brow[cell], goal ~= nil and not goal[cell]
+					repeat
+						col += 1
+						cell = BrowCut.cell(side, col, row)
+					until col > BrowCut.COLS or brow[cell] ~= value or (goal ~= nil and not goal[cell]) ~= stray
+					if value ~= 1 then
+						local from, to = (first - 1) / BrowCut.COLS, (col - 1) / BrowCut.COLS -- from the nose, which is in the middle
+						Ui.frame({
+							Parent = box, Position = UDim2.fromScale(if side == 1 then 1 - to else from, 1 - row / BrowCut.ROWS), Size = UDim2.new(to - from, 0, 1 / BrowCut.ROWS, 1),
+							BackgroundColor3 = if value == 2 then hair:Lerp(Color3.fromRGB(80, 55, 45), 0.45) elseif stray then skin:Lerp(C.sore, 0.6) else skin, ZIndex = 7,
+						})
+					end
+				end
+			end
+		end
+	end
+
+	local browSeen, browGoal = nil, nil -- what NOW shows, and {[cell] = true} asked for (two columns of slack each way)
+	local function refreshBrows(st, o)
+		local seen = BrowCut.encode(st.brow)
+		if browGoal and seen ~= browSeen then
+			browSeen = seen
+			drawBrows(browPanels[2], st.brow, o, browGoal)
+		end
+	end
+	local function buildBrows(st, o)
+		browSeen, browGoal = nil, nil
+		for _, s in o.services do
+			if s.kind == "brows" then
+				local goal, brow = BrowCut.target(s.slits), BrowCut.full()
+				browGoal = {}
+				for cell in goal do
+					brow[cell] = 0
+					local side, col, row = BrowCut.at(cell)
+					for c = math.max(1, col - 2), math.min(BrowCut.COLS, col + 2) do
+						browGoal[BrowCut.cell(side, c, row)] = true
+					end
+				end
+				browTitle.Text = (if pocket then "" else "BROWS — ") .. BrowCut.describe(s)
+				drawBrows(browPanels[1], brow, o, nil)
+				refreshBrows(st or { brow = BrowCut.full() }, o)
+			end
+		end
+		browChart.Visible = browGoal ~= nil
+	end
+
 	local function buildReference(st, o)
+		buildBrows(st, o)
 		refDots = { goal = {}, now = {} }
 		refState = nil
 		refFor = st
@@ -279,7 +367,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 		for i, s in steps do
 			local r = row(i)
 			r.frame.Visible = true
-			r.label.Text = if pocket then string.gsub(string.gsub(s.label, "Lipstick: ", "Lips "), "Eyeshadow: ", "Shadow ") else s.label -- the shade is the part that matters
+			r.label.Text = if pocket then string.gsub(string.gsub(string.gsub(s.label, "Lipstick: ", "Lips "), "Eyeshadow: ", "Shadow "), "Brow Slit", "Slit") else s.label -- the shade is the part that matters
 			local done = s.score >= 80
 			r.comb.set(s.score, animate)
 			if done then
@@ -321,7 +409,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 			stampLabel.Text = string.upper(o.personality or "")
 			price.Text = Ui.money(o.price or 0)
 			quote.Text = "“" .. (o.line or "") .. "”"
-			quote.Visible = #o.services < 6 -- with the house rule, the longest order ran into the key hints; they say it aloud anyway
+			quote.Visible = #o.services + (if BrowCut.slitsOf(o) then 2 else 0) < 6 -- the brow chart is two rows high; with the house rule, the longest order ran into the key hints; they say it aloud anyway
 		end
 		showHood(o)
 		onHouse.Visible = o.tutorial == true
@@ -460,6 +548,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number)
 				buildReference(v.state, ctx.order)
 			end
 			refreshNow()
+			refreshBrows(v.state, ctx.order)
 			local wantThirst = ctx.order.thirsty == true and not v.state.watered
 			if wantThirst ~= thirstOn then
 				thirstOn = wantThirst

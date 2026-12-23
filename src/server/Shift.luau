@@ -107,6 +107,11 @@ local function sanitize(op, st)
 		if cells and finite(op.len) and op.len >= 0 and op.len <= 1 then
 			return { t = t, cells = cells, len = op.len }
 		end
+	elseif t == "brow" then
+		local cells = cellList(op.cells, #st.brow)
+		if cells and (op.to == 0 or op.to == 2) then
+			return { t = t, cells = cells, to = op.to }
+		end
 	elseif t == "paint" then
 		local cells = cellList(op.cells, #st.face)
 		if cells and type(op.layer) == "string" and State.LAYERS[op.layer] then
@@ -158,7 +163,7 @@ local function sanitize(op, st)
 end
 
 local OP_UNLOCK = { cut = "starter", rinse = "wash", peel = "mask", suck = "pores", pop = "pimples",
-	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler", towel = "wash", gem = "teeth" }
+	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler", towel = "wash", gem = "teeth", brow = "brows" }
 local PAINT_UNLOCK = { wash = "wash", mask = "mask", cream = "mask" }
 
 local function union()

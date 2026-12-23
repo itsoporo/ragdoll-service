@@ -59,6 +59,8 @@ Config.TOOLS = {
 	{ id = "blush", name = "Blush", view = "right", slot = 10, unlock = "makeup" },
 	{ id = "shadow", name = "Eyeshadow", view = "right", slot = 11, unlock = "makeup" },
 	{ id = "cup", name = "Water Cup", view = "back", slot = 1, unlock = "cooler" },
+	{ id = "trimmer", name = "Brow Trimmer", view = "left", slot = 4, unlock = "brows" },
+	{ id = "browpencil", name = "Brow Pencil", view = "left", slot = 5, unlock = "brows" },
 }
 Config.TOOL_BY_ID = {}
 for _, t in Config.TOOLS do
@@ -76,6 +78,7 @@ Config.UNLOCKS = {
 	{ id = "highfade", name = "High Fade", price = 260, tools = {}, services = { "highfade" } },
 	{ id = "pimples", name = "Pimple Popping", price = 380, tools = {}, services = { "pimples" } },
 	{ id = "mohawk", name = "Mohawk", price = 480, tools = {}, services = { "mohawk" } },
+	{ id = "brows", name = "Eyebrow Slits", price = 560, tools = { "trimmer", "browpencil" }, services = { "brows" } },
 	{ id = "mask", name = "Mask + Moisturizer", price = 640, tools = { "maskbrush", "cream" }, services = { "mask", "moisturize" } },
 	{ id = "teeth", name = "Teeth Cleaning", price = 850, tools = { "toothbrush" }, services = { "teeth" } },
 	{ id = "burstfade", name = "Burst Fade", price = 1050, tools = {}, services = { "burstfade" } },

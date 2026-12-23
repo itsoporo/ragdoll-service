@@ -10,6 +10,7 @@ local MeshData = require(Shared:WaitForChild("MeshData"))
 local State = require(Shared:WaitForChild("CustomerState"))
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
+local BrowCut = require(Shared:WaitForChild("BrowCut"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
@@ -18,6 +19,7 @@ local SoftBody = require(script.Parent:WaitForChild("SoftBody"))
 local Variety = require(script.Parent:WaitForChild("Variety"))
 local Accessories = require(script.Parent:WaitForChild("Accessories"))
 local Lumps = require(script.Parent:WaitForChild("Lumps"))
+local Brows = require(script.Parent:WaitForChild("Brows"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local CustomerView = {}
@@ -94,7 +96,7 @@ local STEADY_K, STEADY_C, STEADY_PUSH = 2.5, 2.2, 0.35
 local LID_CLOSED, LID_LOWER_CLOSED = -78 * RAD, 22 * RAD
 
 -- massage and towel are not "contact": they must not wake a dozing customer
-local CONTACT = { cut = true, paint = true, brush = true, makeup = true, suck = true, pop = true, pick = true, rinse = true, peel = true }
+local CONTACT = { cut = true, brow = true, paint = true, brush = true, makeup = true, suck = true, pop = true, pick = true, rinse = true, peel = true }
 local SKIN_OPS = { paint = true, rinse = true, peel = true, makeup = true, brush = true, slap = true, pop = true, gem = true }
 
 local function v3(t)
@@ -173,6 +175,9 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	Quality.yieldSlice()
 	local softTris, restTris, tags = {}, {}, decoded.tags
 	for _, t in decoded.tris do
+		if tags[t[1]] == "brow" then
+			continue -- rays still meet the brow shells; Brows.luau draws them
+		end
 		local soft = SoftBody.TAGS[tags[t[1]]] and SoftBody.TAGS[tags[t[2]]] and SoftBody.TAGS[tags[t[3]]]
 		table.insert(if soft then softTris else restTris, t)
 	end
@@ -265,6 +270,8 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	self:_initBits()
 	self:_place()
 	self:_kinematics()
+	self.brows = Brows.new(self)
+	made.brows = self.brows
 	self.lumps = Lumps.new(self, skin == nil, hair == nil)
 	self.extras = Accessories.new(self) -- hat, glasses, earrings, beard (nil if none)
 	model.Parent = Workspace
@@ -298,6 +305,9 @@ function CustomerView.new(chairIndex: number, info, spare: boolean?)
 	end
 	if made.hair then
 		made.hair:destroy()
+	end
+	if made.brows then
+		made.brows:destroy()
 	end
 	freePieces(made.pieces, made.query)
 	if made.model then
@@ -899,6 +909,7 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	if self.hair then
 		self.hair:update(dt, self:_world(self.iHead))
 	end
+	self.brows:update(dt)
 	self.lumps:update()
 	if self.extras then
 		self.extras:update(dt)
@@ -915,11 +926,11 @@ end
 
 function CustomerView:apply(op): boolean
 	local st, t = self.state, op.t
-	local oldHair
-	if t == "cut" and self.hair then
-		oldHair = {}
+	local before -- hair or brow cells as they were: what falls off depends on it
+	if t == "brow" or (t == "cut" and self.hair) then
+		before = {}
 		for _, c in op.cells do
-			oldHair[c] = st.hair[c]
+			before[c] = (if t == "brow" then st.brow else st.hair)[c]
 		end
 	end
 	local foodBefore = st.food
@@ -930,7 +941,15 @@ function CustomerView:apply(op): boolean
 	end
 	local d = self.decoded
 	if t == "cut" and self.hair then
-		self.hair:refresh(op.cells, oldHair)
+		self.hair:refresh(op.cells, before)
+	elseif t == "brow" then
+		self.brows:apply(op.cells, before)
+		self:takeOffGlasses()
+		local i = self.boneIndex[if BrowCut.at(op.cells[1]) == 1 then "BrowR" else "BrowL"]
+		if i then
+			self.bones[i].vp += Vector3.new(self.rng:NextNumber(-0.3, 0.3), self.rng:NextNumber(0.2, 0.8), 0) -- it twitches under the blade
+		end
+		self:express(if op.to == 0 then "bite" else "relaxed", 0.4) -- a nervous grin: poses that move the brows would spoil the cut
 	end
 	if self.skin and SKIN_OPS[t] then
 		if t == "peel" then
@@ -1261,6 +1280,7 @@ function CustomerView:posing(on: boolean)
 	if on then
 		self:setHairGuide(false)
 		self:setMakeupGuide(nil)
+		self:setBrowGuide(false)
 	end
 	self.isPosing = on
 end
@@ -1275,6 +1295,13 @@ function CustomerView:tidy()
 		self.skin:update(0) -- draw it now
 	end
 	self.lumps:sync()
+end
+
+-- Tint the slits still to be cut in the ordered brows.
+function CustomerView:setBrowGuide(on: boolean)
+	if not self.isPosing then
+		self.brows:setGuide(if on then BrowCut.slitsOf(self.order) else nil)
+	end
 end
 
 function CustomerView:setMakeupGuide(kind: string?, color: number?)
@@ -1429,6 +1456,7 @@ function CustomerView:destroy()
 	if self.hair then
 		self.hair:destroy()
 	end
+	self.brows:destroy()
 	if self.extras then
 		self.extras:destroy()
 	end

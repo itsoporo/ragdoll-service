@@ -8,6 +8,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
+local BrowCut = require(Shared:WaitForChild("BrowCut"))
 
 local Hands = require(script.Parent.Hands)
 local Sfx = require(script.Parent.Sfx)
@@ -295,6 +296,35 @@ DEFS.shadow = {
 		add(m, CYL, Vector3.new(0.85, 0.07, 0.07), FWDCYL + Vector3.new(0, 0, -0.1), C(250, 250, 250))
 		local head = add(m, BALL, Vector3.new(0.12, 0.08, 0.2), at(0, 0, -0.62), C(125, 40, 110))
 		return { colorParts = { head } }
+	end,
+}
+DEFS.trimmer = {
+	pose = "grip_suction_wand",
+	grip = PENCIL,
+	tip = Vector3.new(0, 0, -0.82),
+	rest = at(0, 0.09, 0),
+	gap = 0.01,
+	build = function(m)
+		add(m, CYL, Vector3.new(0.85, 0.16, 0.16), FWDCYL + Vector3.new(0, 0, -0.05), C(255, 120, 90))
+		add(m, BALL, Vector3.new(0.16, 0.16, 0.16), at(0, 0, 0.37), C(255, 120, 90))
+		add(m, CYL, Vector3.new(0.06, 0.18, 0.18), FWDCYL + Vector3.new(0, 0, -0.42), C(255, 220, 80))
+		add(m, BLOCK, Vector3.new(0.07, 0.05, 0.3), at(0, 0, -0.6), C(200, 205, 215), METAL)
+		add(m, BLOCK, Vector3.new(0.05, 0.1, 0.05), at(0, 0, -0.78), C(230, 230, 240), METAL) -- narrow blade: one stroke, one slit
+		return {}
+	end,
+}
+DEFS.browpencil = {
+	pose = "grip_suction_wand",
+	grip = PENCIL,
+	tip = Vector3.new(0, 0, -0.8),
+	rest = at(0, 0.05, 0),
+	gap = 0.01,
+	build = function(m)
+		add(m, CYL, Vector3.new(1.0, 0.08, 0.08), FWDCYL + Vector3.new(0, 0, -0.1), C(110, 70, 50))
+		add(m, CYL, Vector3.new(0.1, 0.09, 0.09), FWDCYL + Vector3.new(0, 0, 0.42), C(230, 185, 60), METAL)
+		add(m, CYL, Vector3.new(0.12, 0.05, 0.05), FWDCYL + Vector3.new(0, 0, -0.66), C(225, 180, 130))
+		add(m, BALL, Vector3.new(0.05, 0.05, 0.12), at(0, 0, -0.74), C(60, 40, 35))
+		return {}
 	end,
 }
 DEFS.cup = {
@@ -816,7 +846,8 @@ end
 -- towel = cool to the green then press still, vacuum = seal + pellets up the tube, extractor = swipe through,
 -- pimple = feather the pressure in the band, mask = brush, wait for it to set, peel slowly from an edge,
 -- cream = streak then rub in, massage = steady circles, teeth = scrub back and forth + pinch spinach + gems,
--- makeup = steady strokes in the zone, cup = tip gently so they can gulp.
+-- makeup = steady strokes in the zone, cup = tip gently so they can gulp,
+-- brow trimmer = one straight pull per slit (the pencil draws a slip back in).
 local throttle = {}
 local function every(name: string, seconds: number)
 	local now = os.clock()
@@ -1032,6 +1063,7 @@ local cream = { view = nil, budget = 0, rub = {}, glowed = false }
 local brush = { dir = nil, still = 0, acc = {}, cleanSaid = nil }
 local pick = { active = false, start = nil }
 local mk = { still = 0, done = {}, view = nil, zoneSets = nil }
+local brow = { last = nil, best = 0, done = false } -- slits: where the blade was, best score so far
 local cup = { level = 1, tilt = 0, drunk = 0, spill = 0, splashed = false, said = false }
 local pinch = { soft = nil, view = nil } -- bare-hand pinch-and-stretch of the jelly face (view.soft)
 -- The SoftBody the local hand is stretching, or nil (sent in the hands stream; co-op pinches yield to it).
@@ -1162,6 +1194,60 @@ local function flySheet(pos: Vector3, normal: Vector3)
 end
 
 ----------------------------------------------------------------------------------------------------
+-- Shave (to = 0) or draw in (to = 2) the brow between the last tip position and this one, so a quick pull leaves no gaps.
+-- Returns how many cells changed.
+local function browStroke(ctx, radius: number, to: number): number
+	local view, chair, cells = ctx.view, ctx.chair, {}
+	for _, c in view.brows:cellsAt(brow.last or ctx.tip, ctx.tip, radius) do
+		if BrowCut.takes(view.state.brow[c], to) then
+			table.insert(cells, c)
+		end
+	end
+	brow.last = ctx.tip
+	if view.soft then
+		view.soft:touch(ctx.tip, 0.12, tip.vel, 0.4) -- the skin under the blade gives and drags along
+	end
+	if not cellsOp(view, chair, "brow:" .. to, { t = "brow", to = to }, cells) then
+		return 0
+	end
+	if to == 0 and every("browcut", 0.09) then
+		play("clipper_cut", ctx.tip, 0.4, 1.35)
+		haptic("tick")
+		CameraRig.bob(0.004)
+	end
+	local slits = BrowCut.slitsOf(view.order)
+	if to == 0 and not slits then
+		if every("browslip", 8) then
+			play("gasp", view:headPosition(), 0.7, 1.2)
+			hooks.toast("Oops, that was an eyebrow! The brow pencil draws it back in.")
+		end
+	elseif slits then
+		local score = BrowCut.score(view.state.brow, slits)
+		if to == 0 and score < brow.best - 0.08 then
+			brow.best = score
+			if every("browslip", 8) then
+				play("gasp", view:headPosition(), 0.6, 1.25)
+				hooks.toast("Slipped! The brow pencil draws hair back in.")
+			end
+		end
+		brow.best = math.max(brow.best, score)
+	end
+	hooks.event("brow")
+	return #cells
+end
+
+-- The blade is off the brow: all slits in place earns a little reward (a happy face lifts the brows, so never mid-cut).
+local function browLifted(view)
+	brow.last = nil
+	if view and not brow.done and BrowCut.slitsOf(view.order) and brow.best >= 0.8 then
+		brow.done = true
+		Sfx.play("ding", view:headPosition(), 0.7, combo("zone"))
+		Tools.popText(view:headPosition() + Vector3.new(0, 0.9, 0), "SLICK!", C(255, 230, 90))
+		view:express("happy", 1.2)
+	end
+end
+
+----------------------------------------------------------------------------------------------------
 -- ctx = {hand, view, chair, order, hit, tip, using, pressed, guard, color, dt}
 function Tools.use(ctx)
 	local hand, view, chair, dt = ctx.hand, ctx.view, ctx.chair, ctx.dt
@@ -1193,7 +1279,11 @@ function Tools.use(ctx)
 			peel.view:peelTo(nil)
 		end
 		peel.view, peel.active, peel.progress, peel.tears = view, false, 0, 0
+		brow.last, brow.best, brow.done = nil, 0, false
 		foam.dollops, rinse.done, cream.rub, cream.glowed, brush.cleanSaid, mk.done, mk.zoneSets = {}, {}, {}, false, nil, {}, nil
+	end
+	if brow.last and not touching then
+		browLifted(view)
 	end
 	if tongue.stuck and (id ~= "suction" or tongue.stuck.view ~= view) then
 		tongue.stuck.view:tongueTo(nil)
@@ -1204,9 +1294,10 @@ function Tools.use(ctx)
 		local part = if id == "lipstick" then "lips" elseif id == "blush" or id == "shadow" then id else nil
 		local want = part and not mk.done[part] and orderedColor(ctx.order, part) or nil
 		view:setMakeupGuide(if want then part else nil, want)
-		if want and part == "shadow" and view:takeOffGlasses() then
+		view:setBrowGuide(id == "trimmer")
+		if ((want and part == "shadow") or (id == "trimmer" and BrowCut.slitsOf(view.order))) and view:takeOffGlasses() then
 			Tools.popText(view:headPosition() + Vector3.new(0, 0.9, 0), "GLASSES OFF!", C(255, 230, 90))
-			hooks.toast("Glasses off! Now paint the striped lids.")
+			hooks.toast(if id == "trimmer" then "Glasses off! Now slit the red part of the brow." else "Glasses off! Now paint the striped lids.")
 		end
 	end
 	Tools.guardHint = nil
@@ -1271,6 +1362,8 @@ function Tools.use(ctx)
 					CameraRig.bob(0.004 + math.min(load, 10) * 0.0005)
 					hooks.event("cut")
 				end
+			elseif hit.tag == "brow" and unlocked.brows then
+				load = browStroke(ctx, 0.065, 0) -- they shave brows too, just far too wide
 			elseif FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag] then -- (not ears: a buzz cut goes round them all the time)
 				eyePoke(view, chair, dt, "Ouch! Clippers belong on hair!", "nick")
 			end
@@ -1281,6 +1374,24 @@ function Tools.use(ctx)
 		hand.jitter = 0.012 + clip.load * 0.03
 		if entry.parts.light then
 			entry.parts.light.Color = if load > 0 then C(255, 200, 60) else C(90, 255, 120)
+		end
+	elseif id == "trimmer" then
+		local n = 0
+		if touching and state then
+			n = browStroke(ctx, 0.032, 0)
+			if EYE_TAGS[hit.tag] then
+				eyePoke(view, chair, dt, "Brows, not eyeballs!", "nick")
+			end
+		end
+		loop("clipper_loop", ctx.tip, if touching then 0.4 else 0.22, 1.5 - math.min(n, 8) * 0.03)
+		hand.jitter = 0.01 + math.min(n, 8) * 0.002
+	elseif id == "browpencil" then
+		if touching and state then
+			if browStroke(ctx, 0.035, 2) > 0 then
+				loop("lipstick", ctx.tip, 0.5, 1.2)
+			elseif ctx.pressed and hit.tag == "brow" and every("browfull", 20) then
+				hooks.toast("The pencil fills gaps: draw where hair is missing.")
+			end
 		end
 	elseif id == "scissors" then
 		scis.snip = math.max(0, scis.snip - dt * 7)

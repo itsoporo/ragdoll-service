@@ -19,7 +19,7 @@ local SECTIONS = {
 }
 local SECTION_OF = {
 	starter = "cuts", taper = "cuts", highfade = "cuts", mohawk = "cuts", burstfade = "cuts", curtains = "cuts",
-	wash = "spa", cooler = "spa", massage = "spa", pores = "skin", pimples = "skin", mask = "skin", teeth = "skin", makeup = "glam",
+	wash = "spa", cooler = "spa", massage = "spa", pores = "skin", pimples = "skin", mask = "skin", teeth = "skin", makeup = "glam", brows = "glam",
 }
 -- Blurbs drawn from the order lines.
 local BLURB = {
@@ -31,6 +31,7 @@ local BLURB = {
 	highfade = "Daylight above the ears. Sharp enough to slice bread.",
 	pimples = "Gently. They have names.",
 	mohawk = "Tall. Majestic. Like a startled rooster. Bands love it.",
+	brows = "Speed lines for the face. Steady hands sold separately.",
 	mask = "Slap on a mask. Not literally slap, please.",
 	teeth = "For people who had spinach. For a week.",
 	burstfade = "A sunrise over the ears.",
@@ -129,6 +130,11 @@ local function illustrate(parent: Instance, id: string, z: number)
 	elseif id == "mask" then
 		blob(0.5, 0.55, 0.5, 0.66, Color3.fromRGB(150, 220, 160))
 		blob(0.76, 0.3, 0.2, 0.24, C.paper, UDim.new(0.2, 0)).ZIndex = z + 3
+	elseif id == "brows" then
+		blob(0.5, 0.55, 0.64, 0.6, skin)
+		blob(0.36, 0.46, 0.2, 0.12, hair, UDim.new(0.4, 0), 8).ZIndex = z + 3
+		blob(0.59, 0.45, 0.09, 0.12, hair, UDim.new(0.3, 0)).ZIndex = z + 3 -- the gap is the slit
+		blob(0.72, 0.46, 0.1, 0.11, hair, UDim.new(0.4, 0), 8).ZIndex = z + 3
 	elseif id == "teeth" then
 		for i = 1, 4 do
 			blob(0.2 + i * 0.12, 0.55, 0.12, 0.24, C.white, UDim.new(0.25, 0))
