@@ -59,6 +59,7 @@ Only the instance holding this project (local `ragdoll-service.rbxlx` or the use
 other open places. One agent uses Studio at a time.
 
 ## Log
+- Fight-back reactions built (unplayed). Integration: merge its grudge list with Meta regulars; add a sneeze sfx.
 - Economy retune done. Franchise reset does not trigger the renovation yet (integration pass).
 - Perf research (research/mobile-perf.md): possible cap on runtime meshes per client (unconfirmed, TEST);
   full editable head only on the chair in view, static elsewhere; pcall create calls in Hair/Skin; quality

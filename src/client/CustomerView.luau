@@ -616,7 +616,7 @@ function CustomerView:_bits(dt: number)
 		if visible and scale > 0.02 then
 			local s = 0.1 * scale
 			local n = N[v] or Vector3.zAxis
-			local world = self:_world(self.dom[v]) * basis(P[v] + n * s * 0.15, n)
+			local world = self:_world(self.dom[v]) * basis(P[v] + (if self.soft then self.soft:offset(v) else ZERO) + n * s * 0.15, n)
 			bit.bump.Size = Vector3.one * s
 			bit.tip.Size = Vector3.one * (0.1 * (0.32 + 0.45 * pressure) * scale)
 			bit.bump.Transparency, bit.tip.Transparency = 0, 0
@@ -649,7 +649,7 @@ function CustomerView:_bits(dt: number)
 		end
 		if visible then
 			local n = N[v] or Vector3.zAxis
-			local world = self:_world(self.dom[v]) * CFrame.fromMatrix(P[v] + n * (slide - 0.03), n, n:Cross(Vector3.yAxis).Unit)
+			local world = self:_world(self.dom[v]) * CFrame.fromMatrix(P[v] + (if self.soft then self.soft:offset(v) else ZERO) + n * (slide - 0.03), n, n:Cross(Vector3.yAxis).Unit)
 			part.Transparency = 0
 			table.insert(parts, part)
 			table.insert(cfs, world)
@@ -866,6 +866,9 @@ function CustomerView:apply(op): boolean
 		local at = if typeof(op.at) == "Vector3" then op.at else self.headC
 		local vel = if typeof(op.v) == "Vector3" then op.v else ZERO
 		self:_impulse(at, vel, if t == "slap" then 1.3 else 1)
+		if self.soft then -- shockwave through the jelly face (at/v are in the seat frame)
+			self.soft:shock(self.cf * at, self.cf:VectorToWorldSpace(vel) * (if t == "slap" then 1 else 0.4))
+		end
 		if t == "slap" then
 			self:express(if at.X < 0 then "slapL" else "slapR", 0.35, "annoyed", 2.2)
 			if self.skin then

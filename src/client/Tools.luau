@@ -826,6 +826,8 @@ local bh = { i = nil, t = 0 } -- blackhead hold
 local squeeze = { i = nil, p = 0, center = 0.7, width = 0.09, vel = 0 }
 local massage = { last = nil, acc = 0 }
 local peel = { start = nil }
+local pinch = { soft = nil, view = nil } -- bare-hand pinch-and-stretch of the jelly face (view.soft)
+local PINCH_TAGS = { face = true, nose = true, lip = true, ear = true }
 local rinseTime = 0
 local brushAcc = {}
 local foodTime = 0
@@ -1076,6 +1078,32 @@ function Tools.use(ctx)
 		end
 	end
 
+	-- pinch-and-stretch (bare hand, mouse or touch): press on skin grabs it, drag stretches it, let go = boing
+	if pinch.soft and (id or not ctx.using or pinch.view ~= view) then
+		local stretch = pinch.soft:release()
+		if stretch > 0.2 and pinch.view then
+			Sfx.play("boing", ctx.tip, 0.9, 1.4 - stretch * 0.6)
+			pinch.view:express("surprised", 0.4)
+		end
+		pinch.soft, pinch.view = nil, nil
+	end
+	if pinch.soft then
+		if pinch.soft:drag(ctx.tip) > 1.4 then -- pulled way past the limit: it slips out of the fingers
+			pinch.soft:release()
+			Sfx.play("boing", ctx.tip, 1, 0.8)
+			Tools.popText(ctx.tip, "BOING!", C(255, 170, 220))
+			CameraRig.shake(0.2)
+			pinch.view:express("surprised", 0.6)
+			pinch.soft, pinch.view = nil, nil
+		end
+	elseif not id and ctx.pressed and view and view.soft and hit and state and PINCH_TAGS[hit.tag]
+		and not view:pimpleAt(hit.pos, 0.22) and not (next(state.mask) and not state.peeled)
+		and view.soft:grab(hit.pos, 0.3)
+	then
+		pinch.soft, pinch.view = view.soft, view
+		Sfx.play("grab", hit.pos, 0.5, 1.5)
+	end
+
 	if id then
 		hand.pose = DEFS[id].pose
 		return
@@ -1185,6 +1213,9 @@ function Tools.use(ctx)
 	if hand.vel.Magnitude > 14 then
 		pose = "swat"
 	end
+	if pinch.soft then
+		pose = "pinch"
+	end
 	hand.pose = pose
 end
 
@@ -1222,7 +1253,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 	end
 	local c = view:headPosition()
 	local touching = false
-	for _, p in points do
+	for i, p in points do
 		local d = p - c
 		local dist = d.Magnitude
 		if dist < HEAD_R and dist > 1e-3 then
@@ -1231,6 +1262,11 @@ function Tools.contact(hand, view, chair, points, steady, active)
 			local vIn = -hand.vel:Dot(n)
 			if not active then
 				continue
+			end
+			-- dent the jelly face (fingertips, palm = 3rd point, tool tip); a pinching hand only pulls
+			if view.soft and pinch.soft ~= view.soft then
+				local r = if hand.held then 0.07 elseif i == 3 then 0.16 else 0.1
+				view.soft:touch(p, r, hand.vel, if hand.pose == "massage_knead" then 1 else 0.2)
 			end
 			local now = os.clock()
 			if vIn > SLAP_SPEED and not hand.held and now - lastSlap > 0.6 then

@@ -15,6 +15,9 @@ local Hands = require(script:WaitForChild("Hands"))
 local Tools = require(script:WaitForChild("Tools"))
 local HUD = require(script:WaitForChild("HUD"))
 local Reactions = require(script:WaitForChild("Reactions"))
+local Reticle = require(script:WaitForChild("Reticle"))
+local ToolWheel = require(script:WaitForChild("ToolWheel"))
+local Antics = require(script:WaitForChild("Antics"))
 
 local CustomerView
 do
@@ -41,7 +44,21 @@ local infos = {} -- [chair] = {order, seed, state, patience, thirsty}
 local moods = {} -- [chair] = {patience 0..1, thirsty}
 local bubbles = {} -- [chair] = {gui, label, untilT}
 
+local freeSlap, freeSlapAt = true, -10
 local function send(chair: number, op)
+	if op.t == "slap" then
+		Hands.hitstop(90)
+		Input.haptic("slap")
+		if freeSlap then
+			-- the first slap of a session is a warning, not a -10 (sent as a bump: same wobble, no penalty)
+			freeSlap, freeSlapAt = false, os.clock()
+			op = { t = "bump", at = op.at, v = op.v }
+			HUD.toast("That was a SLAP! Customers hate it. Free this time, -10 next time.")
+		end
+	elseif op.t == "pop" then
+		Hands.hitstop(if (op.q or 0) > 0.8 then 70 else 40)
+		Input.haptic(if (op.q or 0) > 0.8 then "popPerfect" else "pop")
+	end
 	local view = views[chair]
 	if view then
 		view:apply(op)
@@ -174,12 +191,19 @@ end
 Tools.init({
 	send = send,
 	sendOnly = sendOnly,
-	toast = HUD.toast,
+	toast = function(text)
+		-- the free first slap already explained itself; drop Tools' "(-10)" line for it
+		if os.clock() - freeSlapAt < 0.2 and string.find(text, "SLAP", 1, true) then
+			return
+		end
+		HUD.toast(text)
+	end,
 	meter = HUD.meter,
 	event = function(name)
 		HUD.event(name)
 		if string.sub(name, 1, 5) == "grab:" then
 			makeupDefault()
+			Input.haptic("grab")
 		end
 	end,
 })
@@ -217,6 +241,7 @@ local function spin(dir)
 		return
 	end
 	send(chair, { t = "spin", angle = (view.state.spin or 0) + dir * math.pi / 2 })
+	Hands.calm(active)
 	Sfx.play("whoosh", view:headPosition(), 0.6, 0.8)
 	HUD.event("spin")
 end
@@ -229,9 +254,46 @@ end)
 Input.on("Swap", function()
 	-- the parked hand stays where it is; parked on the head it steadies it
 	active = if active == hands.right then hands.left else hands.right
+	Hands.calm(active) -- it glides to the cursor instead of slapping through the head
+	steadyAssist = false
 	Tools.silence()
 	Sfx.play("whoosh", nil, 0.25, 1.4)
 end)
+-- H / "Hold head": the off hand goes to rest on the customer's crown (steadies the head); again lets go.
+Input.on("Steady", function()
+	steadyAssist = not steadyAssist and views[currentChair()] ~= nil
+	ToolWheel.setSteadyLabel(steadyAssist)
+	local parked = if active == hands.right then hands.left else hands.right
+	Hands.calm(parked)
+	if not steadyAssist then
+		parked.initialized = false -- back to its resting spot
+	end
+end)
+-- Tool wheel (R, or the touch "Tools" button): the picked tool hops straight into the active hand.
+ToolWheel.init(function(id)
+	if not id then
+		if active.held then
+			Tools.drop(active)
+			Tools.silence()
+		end
+		return
+	end
+	local chair = currentChair()
+	local t = Config.TOOL_BY_ID[id]
+	if not t then
+		return
+	end
+	local at = Config.toolCFrame(chair, t).Position
+	local entry = Tools.pick(at + Vector3.new(0, 2, 0), Vector3.new(0, -3, 0), chair)
+	if entry and entry.id == id and entry.heldBy ~= active then
+		Tools.grab(active, entry)
+	end
+end, function()
+	for _, fn in { "Steady" } do
+		Input.fire(fn)
+	end
+end)
+Input.on("ToolWheel", ToolWheel.toggle)
 Input.on("Drop", function()
 	if active.held then
 		Tools.drop(active)

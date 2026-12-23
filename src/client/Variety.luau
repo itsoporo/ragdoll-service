@@ -1,0 +1,362 @@
+-- Variety: turns Shared.Looks traits into a distinct character at build time (client only).
+--   Variety.morph(decoded, seed, look) -> copy of decoded with deformed positions/normals/bones, plus
+--     .looks (traits) and .base (the undeformed head). Feed it to MeshBuilder/Skin/Hair; keep CustomerState on
+--     the base head so cells and scoring match the server exactly. Raycasts hit the built (morphed) mesh.
+--   Variety.paint(skin, decoded, state, look) -> shirt pattern, clean skin on bald patches, painted stubble.
+-- The map is position-only (except brow shells), so twin vertices on UV seams stay welded.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Looks = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Looks"))
+
+local Variety = {}
+
+local clamp, exp, sqrt, rad, abs, floor, min, max = math.clamp, math.exp, math.sqrt, math.rad, math.abs, math.floor, math.min, math.max
+local V = Vector3.new
+
+local function smooth(e0: number, e1: number, x: number): number
+	local t = clamp((x - e0) / (e1 - e0), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+local function bell(x: number, c: number, s: number): number
+	local d = (x - c) / s
+	return exp(-d * d)
+end
+
+-- Landmarks of the base head (HeadData / rig.json, studs, data space).
+local NOSE_C, NOSE_PIVOT_Y = V(0, 2.8, -1.05), 2.62
+local EYE_C = { V(-0.36, 3.06, -0.83), V(0.36, 3.06, -0.83) }
+local EAR_R = { V(-0.98, 2.95, 0.1), V(0.98, 2.95, 0.1) }
+local CHEEK_C = { V(-0.62, 2.62, -0.55), V(0.62, 2.62, -0.55) }
+local HEAD_PIVOT = V(0, 2.0, 0.05)
+local BROW_C = { V(-0.4, 3.545, 0), V(0.4, 3.545, 0) }
+
+local function makeMap(t, scale: Vector3)
+	local f, nose, eyes, ears, brows, body = t.face, t.nose, t.eyes, t.ears, t.brows, t.body
+	local nS, nW = nose.size - 1, nose.size * nose.width - 1
+	local eS = eyes.size - 1
+	local earS, earA = ears.size - 1, rad(ears.out)
+	local tilt = math.tan(rad(brows.tilt))
+	local bLen = brows.len * (if brows.uni then 1.3 else 1)
+	local mouthK = t.mouth - 1
+	local sh = body.shoulders - 1
+
+	return function(p: Vector3, tag: string?): Vector3
+		local x, y, z = p.X, p.Y, p.Z
+		if tag == "brow" then -- own shells: reshape freely, then slide along the forehead
+			local s = if x < 0 then -1 else 1
+			local c = BROW_C[if s < 0 then 1 else 2]
+			local dx, dy = (x - c.X) * bLen, (y - c.Y) * brows.thick
+			local u = clamp(dx / 0.32, -1, 1)
+			dy += brows.arch * (1 - u * u) + dx * tilt * s -- arch, then tilt (inner end down = cross)
+			local nx = c.X + dx + (if brows.uni then -0.07 * s else 0)
+			local ny = c.Y + dy + brows.raise
+			z += 0.5 * (nx * nx - x * x) + 0.69 * (ny - y) -- forehead curves back to the sides and upwards
+			x, y = nx, ny
+		end
+		-- nose: grow about its base (bottom stays above the lip), push the tip forward and down
+		do
+			local dx, dy, dz = x / 0.34, (y - NOSE_C.Y) / 0.32, (z - NOSE_C.Z) / 0.4
+			local w = (1 - smooth(0.55, 1, sqrt(dx * dx + dy * dy + dz * dz))) * smooth(2.47, 2.6, y)
+			if w > 0 then
+				local fwd = clamp((-0.97 - z) / 0.3, 0, 1)
+				x += x * nW * w
+				y += ((y - NOSE_PIVOT_Y) * nS - nose.droop * fwd) * w
+				z += ((z + 1.0) * nS - nose.len * fwd) * w
+			end
+		end
+		-- eyes: size about each eyeball centre plus spacing; sockets, lids and pupils move together
+		for i = 1, 2 do
+			local c = EYE_C[i]
+			local d = sqrt((x - c.X) ^ 2 + (y - c.Y) ^ 2 + (z - c.Z) ^ 2)
+			local w = 1 - smooth(0.3, 0.5, d)
+			if w > 0 then
+				x += ((x - c.X) * eS + eyes.spacing * (if i == 1 then -1 else 1)) * w
+				y += (y - c.Y) * eS * w
+				z += (z - c.Z) * eS * w
+			end
+		end
+		-- ears: scale about the root, swing the front edge outwards
+		for i = 1, 2 do
+			local c, s = EAR_R[i], if i == 1 then -1 else 1
+			local d = sqrt((x - c.X) ^ 2 + (y - c.Y) ^ 2 + (z - c.Z) ^ 2)
+			local w = (1 - smooth(0.25, 0.45, d)) * smooth(0.86, 0.97, abs(x))
+			if w > 0 then
+				x += (x - c.X) * earS * w
+				y += (y - c.Y) * earS * w
+				z += (z - c.Z) * earS * w
+				local a = -earA * s * w
+				local rx, rz = x - c.X, z - 0.28
+				local ca, sa = math.cos(a), math.sin(a)
+				x, z = c.X + rx * ca + rz * sa, 0.28 - rx * sa + rz * ca
+			end
+		end
+		-- mouth width (lips, teeth rows, corners)
+		do
+			local dx, dy, dz = x / 0.62, (y - 2.47) / 0.38, (z + 0.6) / 0.6
+			local w = 1 - smooth(0.7, 1.1, sqrt(dx * dx + dy * dy + dz * dz))
+			x += x * mouthK * w
+		end
+		-- chubby cheeks: bulge away from the head axis
+		if f.cheek > 0 then
+			for i = 1, 2 do
+				local c = CHEEK_C[i]
+				local g = exp(-((x - c.X) ^ 2 + (y - c.Y) ^ 2 + (z - c.Z) ^ 2) / 0.078)
+				local r = Vector2.new(x, z - 0.05)
+				if g > 0.01 and r.Magnitude > 1e-3 then
+					r = r.Unit * f.cheek * g
+					x, z = x + r.X, z + r.Y
+				end
+			end
+		end
+		-- chin drop / jut (front of the lower face only; neck below 1.75 untouched)
+		do
+			local w = smooth(2.3, 2.0, y) * smooth(1.75, 2.0, y) * smooth(-0.2, -0.6, z)
+			y -= f.chinDrop * w
+			z -= f.chinJut * w
+		end
+		-- jaw and forehead width
+		x *= 1 + f.jaw * bell(y, 2.25, 0.32) * smooth(1.7, 2.05, y) + f.forehead * bell(y, 3.7, 0.35)
+		-- whole head (order.look.scale), pivot at the chin, fading out down the neck
+		do
+			local w = smooth(1.55, 2.05, y)
+			x = HEAD_PIVOT.X + (x - HEAD_PIVOT.X) * (1 + (scale.X - 1) * w)
+			y = HEAD_PIVOT.Y + (y - HEAD_PIVOT.Y) * (1 + (scale.Y - 1) * w)
+			z = HEAD_PIVOT.Z + (z - HEAD_PIVOT.Z) * (1 + (scale.Z - 1) * w)
+		end
+		-- body: shoulders and belly
+		x *= 1 + sh * smooth(1.62, 1.3, y)
+		if body.belly > 0 then
+			z -= body.belly * exp(-((y - 0.55) ^ 2 + x * x * 0.5) / 0.3) * smooth(0, -0.5, z)
+		end
+		return V(x, y, z)
+	end
+end
+
+local EPS = 0.01
+local EX, EY, EZ = V(EPS, 0, 0), V(0, EPS, 0), V(0, 0, EPS)
+
+function Variety.morph(decoded, seed: number, look)
+	local t = Looks.get(seed)
+	local scale = if look and typeof(look.scale) == "Vector3" then look.scale else Vector3.one
+	local map = makeMap(t, scale)
+	local P, N, T = decoded.positions, decoded.normals, decoded.tags
+	local np, nn = table.create(#P), table.create(#P)
+	for i, p in P do
+		local tag = T[i]
+		local q = map(p, tag)
+		-- normal through the inverse-transpose Jacobian (finite differences)
+		local a, b, c = map(p + EX, tag) - q, map(p + EY, tag) - q, map(p + EZ, tag) - q
+		local n = N[i]
+		local m = b:Cross(c) * n.X + c:Cross(a) * n.Y + a:Cross(b) * n.Z
+		np[i], nn[i] = q, if m.Magnitude > 1e-12 then m.Unit else n
+	end
+	local bones = table.create(#decoded.bones)
+	for i, b in decoded.bones do
+		local tag = if string.sub(b.name, 1, 4) == "Brow" then "brow" else nil
+		bones[i] = { name = b.name, parent = b.parent, position = map(b.position, tag) }
+	end
+	local out = table.clone(decoded)
+	out.positions, out.normals, out.bones = np, nn, bones
+	out.looks, out.base = t, decoded
+	return out
+end
+
+----------------------------------------------------------------------------------------------------
+-- Texture pass (writes the Skin's baked base buffer + image once at build)
+
+local SIZE = 512
+
+local function hash(x: number, y: number): number
+	local n = math.sin(x * 12.9898 + y * 78.233) * 43758.5453
+	return n - floor(n)
+end
+
+local function lum(c: Color3): number
+	return 0.3 * c.R + 0.59 * c.G + 0.11 * c.B
+end
+
+-- 0 = shirt colour, 1 = second colour, 2 = flower centre.
+local function shirtPattern(kind: string, p: Vector3): number
+	local u, v = math.atan2(p.X, -p.Z) * 1.2, p.Y
+	if kind == "stripes" then
+		return if (v / 0.3) % 1 < 0.4 then 1 else 0
+	elseif kind == "pinstripe" then
+		return if (u / 0.18) % 1 < 0.2 then 1 else 0
+	elseif kind == "dots" then
+		local row = floor(v / 0.28)
+		local cu = (u / 0.32 + (if row % 2 == 1 then 0.5 else 0)) % 1 - 0.5
+		local cv = (v / 0.28) % 1 - 0.5
+		return if cu * cu * 0.1024 + cv * cv * 0.0784 < 0.0056 then 1 else 0
+	elseif kind == "plaid" then
+		local a = if (u / 0.42) % 1 < 0.33 then 0.5 else 0
+		local b = if (v / 0.42) % 1 < 0.33 then 0.5 else 0
+		return a + b
+	elseif kind == "hawaiian" then
+		local gu, gv = floor(u / 0.45), floor(v / 0.45)
+		local cu = (gu + 0.25 + 0.5 * hash(gu, gv)) * 0.45
+		local cv = (gv + 0.25 + 0.5 * hash(gv + 7, gu)) * 0.45
+		local du, dv = u - cu, v - cv
+		local r = sqrt(du * du + dv * dv)
+		if r < 0.035 then
+			return 2
+		end
+		return if r < 0.11 * (0.62 + 0.38 * math.cos(5 * math.atan2(dv, du))) then 1 else 0
+	elseif kind == "zigzag" then
+		local tri = abs((u / 0.2) % 2 - 1)
+		return if ((v + 0.1 * tri) / 0.34) % 1 < 0.25 then 1 else 0
+	end
+	return 0
+end
+
+-- Rasterise triangles accepted by `want` into base; shade(px, py, w0, w1, w2, a, b, c, r, g, b) -> r, g, b (0..1).
+local function raster(base: buffer, decoded, want, shade)
+	local UV, box = decoded.uvs, { SIZE, SIZE, -1, -1 }
+	local readu8, writeu8 = buffer.readu8, buffer.writeu8
+	for _, t in decoded.tris do
+		local a, b, c = t[1], t[2], t[3]
+		if want(a, b, c) then
+			local ax, ay = UV[a].X * SIZE, UV[a].Y * SIZE
+			local bx, by = UV[b].X * SIZE, UV[b].Y * SIZE
+			local cx, cy = UV[c].X * SIZE, UV[c].Y * SIZE
+			local area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+			if abs(area) > 1e-6 then
+				local inv = 1 / area
+				local x0, x1 = max(0, floor(min(ax, bx, cx))), min(SIZE - 1, floor(max(ax, bx, cx)))
+				local y0, y1 = max(0, floor(min(ay, by, cy))), min(SIZE - 1, floor(max(ay, by, cy)))
+				for py = y0, y1 do
+					local yy = py + 0.5
+					for px = x0, x1 do
+						local xx = px + 0.5
+						local w0 = ((bx - xx) * (cy - yy) - (cx - xx) * (by - yy)) * inv
+						local w1 = ((cx - xx) * (ay - yy) - (ax - xx) * (cy - yy)) * inv
+						local w2 = 1 - w0 - w1
+						if w0 >= -0.03 and w1 >= -0.03 and w2 >= -0.03 then
+							local i = (py * SIZE + px) * 4
+							local r, g, bl = shade(px, py, w0, w1, w2, a, b, c, readu8(base, i) / 255, readu8(base, i + 1) / 255, readu8(base, i + 2) / 255)
+							writeu8(base, i, floor(clamp(r, 0, 1) * 255))
+							writeu8(base, i + 1, floor(clamp(g, 0, 1) * 255))
+							writeu8(base, i + 2, floor(clamp(bl, 0, 1) * 255))
+							box[1], box[2], box[3], box[4] = min(box[1], px), min(box[2], py), max(box[3], px), max(box[4], py)
+						end
+					end
+				end
+			end
+		end
+	end
+	return box
+end
+
+local function flush(skin, box)
+	if box[3] < box[1] then
+		return
+	end
+	local w, h = box[3] - box[1] + 1, box[4] - box[2] + 1
+	local out = buffer.create(w * h * 4)
+	for row = 0, h - 1 do
+		buffer.copy(out, row * w * 4, skin.base, ((box[2] + row) * SIZE + box[1]) * 4, w * 4)
+	end
+	skin.img:WritePixelsBuffer(Vector2.new(box[1], box[2]), Vector2.new(w, h), out)
+end
+
+-- Beard zone on the base head (stubble paint and Accessories' cards share it).
+function Variety.beardZone(kind: string, p: Vector3, n: Vector3, tag: string): number
+	if tag ~= "face" and tag ~= "neck" then
+		return 0
+	end
+	local x, y, z, ax = p.X, p.Y, p.Z, abs(p.X)
+	local stache = if ax < 0.46 and y > 2.5 and y < 2.7 and z < -0.7 then 1 else 0
+	if kind == "moustache" or kind == "handlebar" then
+		return stache
+	elseif kind == "goatee" then
+		return max(stache, if ax < 0.28 and y < 2.37 and y > 1.9 and z < -0.5 then 1 else 0)
+	elseif kind == "chinstrap" then
+		return if y < 2.95 and y > 1.85 and z < 0.3 and (n.Y < -0.35 or abs(n.X) > 0.8) then 1 else 0
+	end
+	-- full / stubble: lower face, cheeks below the cheekbones, sideburns, under the chin
+	if tag == "neck" then
+		return if y > 1.85 and z < -0.3 then 1 else 0
+	end
+	if ax < 0.46 and y > 2.37 and y < 2.5 and z < -0.75 then
+		return 0 -- under the lower lip stays clear of the mouth
+	end
+	local cheek = y < 2.72 - 0.25 * smooth(0.5, 0.0, ax) and z < 0.3
+	local burns = ax > 0.85 and y < 3.0 and z > -0.35 and z < 0.25
+	return if cheek or burns or stache > 0 then 1 else 0
+end
+
+function Variety.paint(skin, decoded, state, look)
+	local t = decoded.looks
+	if not (t and skin and typeof(skin.base) == "buffer" and buffer.len(skin.base) == SIZE * SIZE * 4 and skin.img) then
+		return
+	end
+	local base, P, T = skin.base, decoded.positions, decoded.tags
+	local B = decoded.base or decoded
+
+	-- shirt pattern on the torso
+	local pattern = t.shirt.pattern
+	if pattern ~= "solid" then
+		local c1, c2 = look.shirt, t.shirt.color2
+		if abs(lum(c1) - lum(c2)) < 0.18 then
+			c2 = if lum(c1) > 0.5 then Color3.fromRGB(43, 43, 51) else Color3.new(1, 1, 1)
+		end
+		local yellow = Color3.fromRGB(255, 216, 74)
+		flush(skin, raster(base, decoded, function(a, b, c)
+			return T[a] == "torso" and T[b] == "torso" and T[c] == "torso"
+		end, function(_, _, w0, w1, w2, a, b, c)
+			local k = shirtPattern(pattern, P[a] * w0 + P[b] * w1 + P[c] * w2)
+			local col = if k >= 2 then yellow else c1:Lerp(c2, k)
+			return col.R, col.G, col.B
+		end))
+	end
+
+	-- bald patches: clean skin with a little shine instead of the stubble shading
+	local hair0 = state and state.hair0
+	if hair0 then
+		local hairy, anyBald = {}, false
+		for cell, v in state.scalp do
+			hairy[v] = hair0[cell] or 1
+			anyBald = anyBald or hairy[v] == 0
+		end
+		if anyBald then
+			local s = look.skin
+			flush(skin, raster(base, decoded, function(a, b, c)
+				local ha, hb, hc = hairy[a], hairy[b], hairy[c]
+				return ha ~= nil and hb ~= nil and hc ~= nil and (ha + hb + hc) < 3
+			end, function(px, py, w0, w1, w2, a, b, c, r, g, bl)
+				local h = hairy[a] * w0 + hairy[b] * w1 + hairy[c] * w2
+				local n = B.normals[a] * w0 + B.normals[b] * w1 + B.normals[c] * w2
+				local shine = 0.12 * smooth(0.75, 0.98, n.Y) + 0.02 * hash(px, py)
+				local sr, sg, sb = s.R + (1 - s.R) * shine, s.G + (1 - s.G) * shine, s.B + (1 - s.B) * shine
+				return sr + (r - sr) * h, sg + (g - sg) * h, sb + (bl - sb) * h
+			end))
+		end
+	end
+
+	-- painted shadow under every beard; stubble is paint only
+	if t.beard then
+		local zone, hr = {}, look.hair
+		local any = false
+		for v, tag in T do
+			if tag == "face" or tag == "neck" then
+				local z = Variety.beardZone(if t.beard == "stubble" then "full" else t.beard, B.positions[v], B.normals[v], tag)
+				if z > 0 then
+					zone[v], any = z, true
+				end
+			end
+		end
+		if any then
+			local amt = if t.beard == "stubble" then 0.55 else 0.35
+			flush(skin, raster(base, decoded, function(a, b, c)
+				return (zone[a] or zone[b] or zone[c]) ~= nil
+			end, function(px, py, w0, w1, w2, a, b, c, r, g, bl)
+				local k = ((zone[a] or 0) * w0 + (zone[b] or 0) * w1 + (zone[c] or 0) * w2) * amt
+				if hash(px * 1.7, py * 1.3) > 0.45 then
+					k *= 1.5
+				end
+				return r + (hr.R * 0.7 - r) * k, g + (hr.G * 0.7 - g) * k, bl + (hr.B * 0.7 - bl) * k
+			end))
+		end
+	end
+end
+
+return Variety

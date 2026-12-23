@@ -37,7 +37,7 @@ src/shared/MeshData.luau                         [mesh]   decoder (pure, runs on
 src/client/MeshBuilder.luau                      [mesh]
 src/shared/Config.luau Orders.luau CustomerState.luau Net.luau   [server]
 src/server/init.server.luau World.luau Shift.luau Save.luau      [server]
-src/client/CustomerView.luau Hair.luau Skin.luau                 [customer]
+src/client/CustomerView.luau Hair.luau Skin.luau SoftBody.luau   [customer]
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
 audio/*.mp3, audio/manifest.json                                 [audio]
 ```
@@ -185,6 +185,19 @@ view:setSqueeze(i, pressure 0..1)                    view:update(dt)   view:dest
 ```
 CustomerView hooks sounds only through `Sfx`.
 
+`view.soft` (SoftBody, or nil): jelly face, per-vertex sim on the soft tags `face nose lip ear` (borders with
+other tags and twins of non-soft vertices are pinned). Rest positions/normals are read from the built
+EditableMesh, so build-time face morphs are respected. All points are world space, mapped through the bones:
+```
+soft:touch(pos, radius, vel?, friction 0..1?)   -- a contact this frame (Tools.contact calls it per point)
+soft:shock(pos, vel)                            -- slap/bump shockwave (CustomerView:apply does it)
+soft:grab(pos, maxDist?) -> bool   soft:drag(pos) -> stretch ratio (>1 past the limit)   soft:release() -> studs
+soft:offset(vertexIndex) -> Vector3             -- bind-space displacement (pimples/blackheads ride it)
+```
+CustomerView steps it from `_frame` after `_kinematics`. Raycasts hit the deformed surface (RaycastLocal
+uses the edited bind positions). Phones (PreferredInput Touch) simulate a 0.1-stud lattice and blend.
+`tools/analysis/bin/luau.exe tools/analysis/softbody_check.luau` runs its pure-math selfTest.
+
 ## Sfx (client)
 `Sfx.play(name, at: Vector3?, volume?, pitch?)`, `Sfx.loop(name, on: boolean, at?)`. Silent no-op when
 `Config.SFX[name] == ""`. Names: `clipper_loop clipper_cut scissors foam_loop rinse_loop towel suction_loop
@@ -212,3 +225,18 @@ The client also handles Shop `("say", chair, text)` and `("mood", chair, {patien
   gain `profile.grudges`, a 4+ star visit forgives). `CustomerView.onTargets(dt)` runs after `_targets` each step.
 - Gentle start: nothing but boop/giggle/dizzy until `ReactionRules.GATE` customers served; amplitude and wind-up
   scale with `level`. Every reaction times out; a held hand/helmet never blocks a service.
+
+## Meta: regulars, book, goals, cosmetics, leaderboards (`Meta.luau`, `MetaConfig.luau`, `MetaUI.luau`)
+- Data + pure rules in `Shared.MetaConfig` (`selfTest()` runs at server start). Saved as `profile.meta` (Save keeps the
+  table, `MetaConfig.sanitize` cleans it on first use): `regs[id]={hearts 0..10, visits, beat, slaps, stars, best, style,
+  hair (digit string per scalp cell)}`, `book[entry]=1|2`, `paid`, `owned`, `equip[slot]`, `daily/weekly={day|week, goals}`, `streak`.
+- Shift hooks: `Meta.start{profiles, present, dirty}`, `Meta.onSpawn(c, head)` (35% of non-tutorial, non-helmet customers
+  become a regular: fixed name/look/personality, `order.regular=id`, memory line + request as `order.line`; a botched cut
+  comes back as a fix-it order; the last cut is regrown into `state.hair` (never below the new target)),
+  `Meta.onFinish(c, result)` before pay (adds `result.friendBonus` to cash/tip, regular reaction `result.line`; helpers
+  get hearts, book stamps, goal/streak/page cash). Reactions skips helmet grudges for `order.regular`.
+- Remotes (made by Meta in `Remotes`): `MetaRequest` RF `("get")`, `("buy"|"equip", itemId)`, `("board", "global"|"week"|"friends")`;
+  `MetaEvent` RE `("visit", summary)`. Player attribute `MetaEquip` = equipped ids (for showing cosmetics on co-op hands).
+- Leaderboards: OrderedDataStore `FloppySalon_Stars` (key = UserId string, lifetime stars; registrable in Creator Hub as the
+  platform Friends/Global board) and `FloppySalon_WeekStars` scope `w<week>`; flushed every 60 s and on leave; silent when
+  unpublished or failing.

@@ -69,7 +69,7 @@ local function buildClutter(chair: number)
 			p.CanQuery = false
 			p.CanTouch = false
 			p.Anchored = true -- asleep until knocked
-			local home = bench * CFrame.new(x, kind[2].Y / 2 + 0.02, 0.55) * CFrame.Angles(0, i * 0.7, 0)
+			local home = bench * CFrame.new(x, kind[2].Y / 2 + 0.02, 0.85) * CFrame.Angles(0, i * 0.7, 0)
 			p.CFrame = home
 			p.Parent = folder
 			table.insert(props, { part = p, home = home })
@@ -142,26 +142,24 @@ function Antics.step(ctx)
 
 	-- bare-hand silliness on the customer: boop the nose, tug an ear
 	local hit = ctx.hit
-	if view and hit and not active.held then
-		if ctx.pressed and hit.tag == "nose" and ready("boop", 0.5) then
-			view:push(hit.pos, -hit.normal * 4)
-			view:express("surprised", 0.5)
-			Sfx.play("boing", hit.pos, 0.6, 1.8)
-			popText(hit.pos + hit.normal * 0.4, "boop!", Color3.fromRGB(255, 140, 190))
-			Input.haptic("soft")
-		end
-		if ctx.using and hit.tag == "ear" then
-			tug = tug or { start = hit.pos }
-			local pull = Hands.palmPosition(active) - tug.start
-			if pull.Magnitude > 0.15 and ready("tug", 0.12) then
-				view:push(tug.start, pull.Unit * math.min(pull.Magnitude * 6, 5))
-				if ready("tugface", 1.5) then
-					view:express("wince", 0.6)
-					Sfx.play("boing", hit.pos, 0.5, 0.7)
-				end
+	local bare = view ~= nil and not active.held
+	if bare and hit and ctx.pressed and hit.tag == "nose" and ready("boop", 0.5) then
+		view:push(hit.pos, -hit.normal * 4)
+		view:express("surprised", 0.5)
+		Sfx.play("boing", hit.pos, 0.6, 1.8)
+		popText(hit.pos + hit.normal * 0.4, "boop!", Color3.fromRGB(255, 140, 190))
+		Input.haptic("soft")
+	end
+	-- the tug holds once started, even after the aim slides off the ear
+	if bare and ctx.using and (tug or (hit and hit.tag == "ear")) then
+		tug = tug or { start = hit.pos }
+		local pull = Hands.palmPosition(active) - tug.start
+		if pull.Magnitude > 0.15 and ready("tug", 0.12) then
+			view:push(tug.start, pull.Unit * math.min(pull.Magnitude * 6, 5))
+			if ready("tugface", 1.5) then
+				view:express("wince", 0.6)
+				Sfx.play("boing", tug.start, 0.5, 0.7)
 			end
-		else
-			tug = nil
 		end
 	else
 		tug = nil
