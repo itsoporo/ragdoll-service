@@ -65,7 +65,7 @@ env.Content = { fromObject = function(em) return em end }
 env.Enum = setmetatable({}, { __index = function(_, _) return setmetatable({}, { __index = function(_, k) return k end }) end })
 env.Instance = { new = any }
 env.warn = function() end -- "freeze failed" is expected here and would land among the numbers
-loaded["client/Quality"] = { tier = "high", yieldSlice = function() end, get = function() return { 96, 16, 3, 9, 5 } end }
+loaded["client/Quality"] = { tier = "high", yieldSlice = function() end, get = function() return GRIDS[loaded["client/Quality"].tier] end } -- GRIDS: the hairGrid rows of Quality.luau
 loaded["client/Sfx"] = {}
 
 local function vec(list)

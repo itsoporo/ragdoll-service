@@ -374,7 +374,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   = kind, starts HUD `GUIDES[kind]`. `result.unpaid` = reason text when a finish pays nothing.
 - **Tutorial**: `finish` returns nil + message until the cut is 75% (`TUTORIAL_DONE`); no patience drain.
 - **Tutorial glow**: on `order.tutorial` the hair gets `hair:addGlow()`, a second mesh (Neon, `HairGlow`) over the hair that `Orders.lengthOff` calls too
-  long; everywhere else its points hide inside the head. `setHairGuide` shows it, so it needs clippers or scissors in hand. The pulse is Transparency and
+  long. Next to it the points sit 0.03 under their own hair (never deep in the head: that drew spikes); strands with nothing too long fold away. Its
+  vertex colours shade the locks. `setHairGuide` shows it, so it needs clippers or scissors in hand. The pulse is Transparency and
   Color only; cuts edit the mesh at most every 0.1 s. Reduced motion holds it still. No memory: the plain red tint. `selftest.luau` checks what lights up.
 - **Regulars**: `rec.appt` = day booked; `MetaConfig.expected` (Gertrude third, then due bookings), `nextBooking` (title); `order.booked` pays x1.25.
 - **HUD** `on("modal", on)`: results, time card and title hide the HUD, wheel and BOOK and disable input. One paper at a time.
@@ -431,14 +432,18 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 
 ## Round 8 additions (2026-12-23, seen in Studio)
 - **Hair is strands** (sheets: `design/png/06_hair.png` silhouettes, `07_strands.png` strands). One EditableMesh per head, two layers: a dark
-  undercoat (polar grid round the crown whorl; stubble, fades, everything up to length 0.65) and 40 to 52 tapered locks in four tiers over it.
+  undercoat (polar grid round the crown whorl; stubble, fades, everything up to length 0.65) and tapered locks in four tiers over it (about 70 on high, 45 on low).
   Each scalp cell belongs to the nearest root; a strand is as long as the mean of its cells, ends early where the hair under it was mown below
-  0.5, and is gone below 0.3. State, ops, scoring, sync and covers still only know cells and lengths.
+  0.5, and is gone below 0.4. State, ops, scoring, sync and covers still only know cells and lengths.
 - **Scissors**: `view:hairSnip(worldPos, radius, trim) -> {[new length] = {cell}}`: every strand between the blades ends where they close, never
   shorter than a tuft (0.65) in one snip; hair already that short loses `trim`, down to 0.25. `view:hairHit(origin, dir, skinHit)` is the
   hanging strand under the cursor (a hit with tag `hair`), so hair in front of the face or neck can be cut. Clippers still work on cells.
 - What comes off falls as one lock (`Hair:_drop`): 36 pooled parts sharing one frozen mesh; it lands on whatever is below and fades.
-- `Quality.hairGrid = {undercoat columns, scalp rows, hanging rows, strand rings, points per ring}`: about 7200 / 5300 / 2400 triangles a head.
+- `Quality.hairGrid = {undercoat columns, scalp rows, hanging rows, strand rings, points per ring, strand count factor}`: about 15600 / 6300 / 2400
+  triangles a head on high / mid / low (selftest holds every style on high between 10000 and 20000, the limit of an EditableMesh).
+- `Quality.roundHead` (high): `MeshBuilder.rounded` draws scalp and neck with four times the triangles (10100 -> 13900 for the frozen head pieces).
+  Cells, rays and scores still use HeadData as it is.
+- Sheets: `python tools/blender/render_hair.py [tutorial head tiers styles cuts]` -> `design/png/18_hair_*.jpg`, built by Hair.luau itself; prints triangle counts.
 - **Mouth**: the jaw's skin weights follow the smile line and the opening is an oval; the corner bones ride on half the jaw's movement
   (`e.corner`, `e.ride` in CustomerView). Weights and mouth UVs are baked by `tools/blender/build_head.py`; vertex order did not change.
 - **Text**: paper with text on it is not rotated and small text sits on plates instead of outlines: both were what made the UI look blurred.
@@ -495,7 +500,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 
 ## Body, capes and chairs (2026-12-23, not yet run in Studio)
 Everything below the neck: `CustomerBody` and `CustomerCape`, two skinned parts per customer beside `CustomerN` and `Face`. Same data
-space and same Chest joint as the head, whose size and place did not change (standing they would be 4.6 heads tall). `BodyData` (6300
+space and same Chest joint as the head, whose size and place did not change (standing they would be 4.6 heads tall). `BodyData` (7200
 triangles, 37 bones, five-digit hands) and `CapeData` (1620 worn, 3100 for gold) come from `tools/blender/build_body.py`, joints from
 `rig.json` `assets.body`, sheets 07-09 from `design/gen_body.py`, renders 10-13 from `python tools/blender/render_body.py`. Sheets and renders run
 the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
@@ -518,6 +523,8 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   broad, round, from `Looks.body`) reshape the one mesh and the cape bone by bone. selfTest plays every chair through the real bone chain.
 - One frozen template per shape, cloned per chair; `KEEP` caps how many are held. Colours: a 32x4 palette image per customer
   (`BodyPose.outfit`, column = tag index: skin shirt trim pants shoe sole).
+- **Hips**: the trousers are meshed in a half squat and bent back to the bind pose (`squat`, `unbend` in build_body.py), so one closed shell is smooth
+  sitting, squatting and walking. Close-ups of every pose: `python tools/blender/render_walk.py hips` -> `design/png/17_hips.jpg`.
 - The body takes no rays; tools still hit the head's own query mesh (which keeps the old bust; its `torso` and `collar` triangles are not drawn).
 
 ## Campaign: days, supply truck, reviews (checked headlessly, not yet seen in Studio)
@@ -558,8 +565,7 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 - **The chair waits with its back to the stylist** (spin pi). They come round behind it, drop in, and it swings them to the front; leaving is the reverse.
   They sit down into, and get up out of, the chair's own comfort pose (`Chairs` `sit`, read through `BodyPose.legOf`); `stand` is where the feet go in front of it.
 - **`Gait`** plays a plan on a view as `view.motion`: `view.cf` becomes the plan's root, so head, hair, jelly and hat follow; `rig.free` takes over
-  BodyPose's legs and resting arms, expressions still go on top. The jelly sleeps and the cape is off until they sit. `Body:setOut(bare, up)`; `up` adds a
-  trouser-coloured ball, because the body mesh is open underneath (made sitting).
+  BodyPose's legs and resting arms, expressions still go on top. The jelly sleeps and the cape is off until they sit. `Body:setOut(bare)`.
 - **init.client**: `seated(chair)` / `seatedView(chair)` = nil until they sit; use these for anything the player does to a customer. `leavers[chair]` = the old
   view on its way out. Short of memory, leavers and title extras are freed first (`freeSpare`), before `solo`.
 - **`Shared.Street`** (data) + **`Intro`** (client only): shop front, three seats, title camera, the flight in after the first customer (`Street.FLY` s, any

@@ -905,6 +905,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 				at = {},
 				BatchAdd = function(em, kind, list)
 					local ids = {}
+					em.faces = if kind == "Face" then #list else em.faces
 					for i, value in list do
 						ids[i] = i
 						em.at[i] = if kind == "Vertex" then value else em.at[i]
@@ -932,7 +933,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 					return { mesh = em, Destroy = function() end }
 				end,
 			},
-			Quality = { get = function() return { 80, 12, 3, 7, 5 } end, yieldSlice = function() end },
+			Quality = { get = function() return { 112, 20, 3, 12, 7, 1.6 } end, yieldSlice = function() end },
 			MeshBuilder = { compact = function(em) return em end, freeze = function(em) return em end },
 		}
 		local function client(source, name)
@@ -951,7 +952,15 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
 		local order = Orders.generate(RandomShim.new(1), {}, true)
 		local state = State.new(head, order, 328) -- (328: Shift's Tilly)
-		local hair = assert(Hair.new(Variety.morph(head, 328, order.look, order.name), state, order.look, RandomShim.new(1)))
+		local tilly = Variety.morph(head, 328, order.look, order.name)
+		local real = tilly.looks.hair
+		for _, name in { "classic", "long", "curly", "spiky", "horseshoe", "mullet", "rattail", "quiff", "bowl" } do
+			tilly.looks.hair = name
+			local mesh = assert(Hair.new(tilly, state, order.look, RandomShim.new(1))).mesh
+			assert(mesh.faces > 10000 and mesh.faces < 20000, name .. " at the highest quality: " .. mesh.faces .. " triangles; the engine takes 20000 a mesh")
+		end
+		tilly.looks.hair = real
+		local hair = assert(Hair.new(tilly, state, order.look, RandomShim.new(1)))
 		hair:addGlow()
 		local glow = hair.glow
 		glow.mesh.glows = true
@@ -977,7 +986,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			end
 			for v = 1, hair.A * hair.rows do
 				local over = (glow.mesh.at[v] + hair.center - hair.pos[v]):Dot(hair.out[v])
-				assert(over < 0.02, "the glow floats off the hair")
+				assert(over < 0.02 and over > -0.04, "the glow leaves the hair: a triangle between a lit point and a deep one is a spike")
 				judge(over > 0, hair.grid.cells[v], hair.out[v], "undercoat")
 			end
 			for _, st in hair.strands do
@@ -2549,10 +2558,27 @@ if GAIT_SOURCE and loaded["shared/Motion"] then
 		Instance = { new = function() return { Destroy = function(s) s.gone = true end } end },
 	}, { __index = _G }))
 	local Gait = fn()
-	local bones = MeshData.decode(find("shared/meshes/BodyData") and requireShim(find("shared/meshes/BodyData"))).bones
+	local mesh = MeshData.decode(find("shared/meshes/BodyData") and requireShim(find("shared/meshes/BodyData")))
+	local bones = mesh.bones
+	do -- the trousers are one closed shell: nothing fills them when somebody stands up
+		local edges = {}
+		for _, t in mesh.tris do
+			if mesh.tags[t[1]] == "pants" then
+				for k = 1, 3 do
+					local a, b = t[k], t[k % 3 + 1]
+					local key = math.min(a, b) * 1e5 + math.max(a, b)
+					edges[key] = (edges[key] or 0) + 1
+				end
+			end
+		end
+		assert(next(edges), "no trousers")
+		for _, n in edges do
+			assert(n == 2, "hole in the trousers")
+		end
+	end
 	local function customer()
 		local view = { chair = 1, personality = "vip", spin = 0, spinV = 0, bones = { { tr = V3.zero }, { tr = V3.zero }, { tr = V3.zero } }, iChest = 1, iNeck = 2, iHead = 3, headC = V3.zero, cf = CF.new(), impulses = 0 }
-		view.body = { rig = BodyPose.new(bones, Chairs.get("salon"), 1), setOut = function(b, bare, up) b.bare, b.up = bare, up end }
+		view.body = { rig = BodyPose.new(bones, Chairs.get("salon"), 1), setOut = function(b, bare) b.bare = bare end }
 		function view._impulse() view.impulses += 1 end
 		function view.headPosition() return V3.zero end
 		function view.lookAt() end
@@ -2578,12 +2604,12 @@ if GAIT_SOURCE and loaded["shared/Motion"] then
 		local view = customer()
 		Gait.wait(view, 1)
 		run(view, 20)
-		assert(view.motion.root and view.body.bare and not view.body.up and view.motion.sits == "high_wood", "sitting outside, no cape")
+		assert(view.motion.root and view.body.bare and view.motion.sits == "high_wood", "sitting outside, no cape")
 		Gait.arrive(view, 0, 1)
 		run(view, 3)
-		assert(view.body.bare and view.body.up and view.motion.sits == "salon", "on the way")
+		assert(view.body.bare and view.motion.sits == "salon", "on the way")
 		run(view, M.QUEUE - 2.9)
-		assert(view.motion == nil and view.body.rig.free == nil and not view.body.bare and not view.body.up, "sitting, cape on")
+		assert(view.motion == nil and view.body.rig.free == nil and not view.body.bare, "sitting, cape on")
 		assert(view.impulses == 1 and sounds.boing == 1 and sounds.drop > 8, "a plop and footsteps")
 		local gone = 0
 		Gait.leave(view, true, function() gone += 1 end)

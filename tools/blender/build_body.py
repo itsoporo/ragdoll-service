@@ -69,9 +69,10 @@ NECKLINE = lambda p: p[:, 1] - 1.27 - 0.25 * (p[:, 2] - 0.07)       # lower in f
 def shirt(p):
     q = np.abs(p) * [1, 0, 0] + p * [0, 1, 1]
     s = plane_cut(sleeve(p), (q - SH) @ UP - SLEEVE_END, 0.05)
-    d = smin(smin(smin(trunk(p), chest(p), 0.2), shoulder(p), 0.28), s, 0.1)
+    tuck = -0.1 * smoothstep(WAIST, WAIST - 0.25, p[:, 1])         # slimmer under the belt, so no bend pushes it through the trousers
+    d = smin(smin(smin(trunk(p, tuck), chest(p), 0.2), shoulder(p), 0.28), s, 0.1)
     d = plane_cut(d, NECKLINE(p), 0.05)
-    return plane_cut(d, -0.86 - p[:, 1], 0.03)                      # tucked into the trousers
+    return plane_cut(d, WAIST - 0.22 - p[:, 1], 0.03)              # tucked into the trousers
 
 
 seat = ellipsoid((0, -1.0, 0.27), (0.9, 0.4, 0.6))
@@ -82,10 +83,38 @@ WAIST = -0.56
 
 
 def trousers(p):
+    """As they sit (what the capes lie on)."""
     leg = smin(smin(thigh(p), shin(p), 0.09), kneecap(p), 0.06)
     leg = plane_cut(leg, ANKLE[1] + 0.02 - p[:, 1], 0.03)
     top = plane_cut(trunk(p, 0.035), p[:, 1] - WAIST, 0.03)
     return smin(smin(top, seat(p), 0.1), leg, 0.13)
+
+
+# The trousers' mesh is made in a half squat, halfway between sitting and standing, and bent back to the bind pose: so hips and
+# seat are smooth in both, where cloth made on a seat tears open when they get up. The thigh turns about the hip, the shin only moves.
+SQUAT = np.radians(-56)
+TURN = np.array([[1, 0, 0], [0, np.cos(SQUAT), -np.sin(SQUAT)], [0, np.sin(SQUAT), np.cos(SQUAT)]])
+KNEE2 = HIP + TURN @ (KNEE - HIP)
+MOVED = (KNEE2 - KNEE) * [0, 1, 1]
+seat2 = ellipsoid((0, -1.0, 0.22), (0.87, 0.4, 0.54))
+thigh2 = both(capsule(HIP, KNEE2, 0.385, 0.30))
+
+
+def squat(p):
+    s = p - MOVED
+    leg = smin(smin(thigh2(p), shin(s), 0.09), kneecap(s), 0.06)
+    leg = plane_cut(leg, ANKLE[1] + 0.02 - s[:, 1], 0.03)
+    top = plane_cut(plane_cut(trunk(p, 0.035), p[:, 1] - WAIST, 0.03), -0.95 - p[:, 1], 0.35)
+    return smin(smin(top, seat2(p), 0.16), leg, 0.2)
+
+
+def unbend(P, N, W):
+    """Half squat -> bind pose: the inverse of the skinning that would bring it there."""
+    th, sh = (W[:, [BI[b + "R"], BI[b + "L"]]].sum(1)[:, None, None] for b in ("Thigh", "Shin"))
+    M = np.eye(3) * (1 - th) + TURN * th
+    back = lambda v: np.linalg.solve(M, v[:, :, None])[:, :, 0]
+    N = back(N)
+    return back(P - th[:, 0] * (HIP - TURN @ HIP) * [0, 1, 1] - sh[:, 0] * MOVED), N / np.linalg.norm(N, axis=1, keepdims=True)
 
 
 def digits(p):
@@ -289,17 +318,20 @@ def bend(p, joint, a, b, w):
 
 
 def trousers_w(p):
+    """For the half squat; round the waist, where nothing bends, for the bind pose just as well."""
     q = np.abs(p) * [1, 0, 0] + p * [0, 1, 1]
     W = trunk_w(p) * smoothstep(-0.9, -0.6, p[:, 1])[:, None]
     W[:, BI["Pelvis"]] += 1 - W.sum(1)
-    along = (KNEE - HIP) / np.linalg.norm(KNEE - HIP)
-    th = smoothstep(0.1, 0.65, (q - HIP) @ along) * smoothstep(0.06, 0.2, q[:, 0])
-    sn = bend(q, KNEE, KNEE - HIP, ANKLE - KNEE, 0.19) * smoothstep(-0.9, -1.2, p[:, 2])
+    along = (KNEE2 - HIP) / np.linalg.norm(KNEE2 - HIP)
+    t = (q - HIP) @ along
+    th = bend(q, HIP, np.array([0, -1.0, 0]), along, 0.5) * smoothstep(-0.62, -1.05, p[:, 1])
+    sn = bend(q, KNEE2, KNEE2 - HIP, ANKLE - KNEE, 0.19) * smoothstep(1.1, 1.4, t)
     W *= (1 - th)[:, None]
-    for s, n in ((1, "R"), (-1, "L")):
-        m = p[:, 0] * s > 0
-        W[m, BI["Thigh" + n]] = (th * (1 - sn))[m]
-        W[m, BI["Shin" + n]] = (th * sn)[m]
+    split = 0.24 - 0.22 * smoothstep(0.15, 0.6, t)                  # between the legs the cloth follows both
+    right = smoothstep(-split, split, p[:, 0])
+    for share, n in ((right, "R"), (1 - right, "L")):
+        W[:, BI["Thigh" + n]] = th * (1 - sn) * share
+        W[:, BI["Shin" + n]] = th * sn * share
     return W
 
 
@@ -364,7 +396,7 @@ def build():
         assert np.abs(P).max() < 4, "%s: a vertex flew off: %s" % (tag, P[np.abs(P).max(1).argmax()])
         print("%-8s %4d verts %4d tris%s" % (tag, len(P), len(T), " x2" if sides else ""))
 
-    V, T = mesh_of(shirt, (-1.95, -1.0, -0.8), (1.95, 1.5, 0.9), 0.03, 430)
+    V, T = mesh_of(shirt, (-1.95, -1.0, -0.8), (1.95, 1.5, 0.9), 0.03, 520)
     add(V, T, "shirt", shirt_w(V), whole, f=shirt)
     V, T = neck()
     add(V, T, "skin", rigid(len(V), "Chest"), shirt)
@@ -374,10 +406,14 @@ def build():
     V, T = cuff()
     add(V, T, "trim", shirt_w(V), lambda p: shirt(p) + 0.05, True)
     C = slice_ring(lambda p: trunk(p, 0.035), lambda a: ((0, WAIST - 0.05, 0.14), (np.cos(a), 0, np.sin(a))), 24)
-    V, T = tube(C, 0.075, 5, 0.55)
+    V, T = tube(C, 0.08, 6, 0.8)
     add(V, T, "shoe", trousers_w(V), lambda p: trousers(p) + 0.05)
-    V, T = mesh_of(trousers, (-1.2, -2.3, -2.2), (1.2, 0.4, 1.0), 0.03, 560)
-    add(V, T, "pants", trousers_w(V), whole, f=trousers)
+    V, T = mesh_of(squat, (-1.2, -4.6, -2.2), (1.2, 0.0, 1.1), 0.03, 900)
+    N, W = mk.normals_of(squat, V), trousers_w(V)
+    s = np.maximum(shade(squat, V, N), 3)                          # the dark cut ends would bleed up the long triangles
+    V, N = unbend(V, N, W)
+    shells.append((V, N, T, "pants", W, s))
+    print("pants    %4d verts %4d tris" % (len(V), len(T)))
     V, T = mesh_of(arm, (0.95, -0.75, -2.36), (2.05, 0.75, 0.6), 0.0125, (150, 470), lambda V: (V[:, 2] < WR[2] + 0.02).astype(int))
     add(V, T, "skin", arm_w(V), None, True, arm)
     V, T = mesh_of(shoe, (0.4, -2.6, -2.8), (1.15, -1.95, -1.4), 0.025, 120)
