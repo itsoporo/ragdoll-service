@@ -1707,7 +1707,13 @@ do
 		run(5)
 		local info = last(host, "shift")
 		assert(info.n == 1 and info.size == 3 and info.done == 0 and info.cash == 0 and info.open, "day 1 has three customers")
-		assert(not room.request(host, "buy", "wash") and host.profile.cash == 500, "no truck during the day")
+		for _, id in { "wash", "wood", "cotton", "plant" } do
+			assert(not room.request(host, "buy", id) and host.profile.cash == 500, "nothing is sold during the day: " .. id)
+		end
+		assert(room.request(host, "distance", 0.8) and host.profile.distance == 0.8, "how far back they stand is kept")
+		for _, bad in { -0.1, 1.1, 0 / 0, "1" } do
+			assert(not room.request(host, "distance", bad) and host.profile.distance == 0.8, "a distance that is none")
+		end
 		serve(host, 1)
 		assert(last(host, "today").done == 1 and last(host, "today").cash == host.profile.cash - 500, "one down")
 		serve(host, 1)
@@ -1805,20 +1811,16 @@ do
 		table.clear(sleepers)
 		local room = newRoom()
 		room.start()
-		local host = room.join(1)
-		run(1)
+		local host = room.join(1) -- (the clock stands still until all is bought: then the day opens and the truck is gone)
 		assert(room.attrs.Chair == "stool" and room.attrs.Cape == "towel", "starting gear")
 		assert(not room.request(host, "buy", "wood") and host.profile.cash == 0, "needs the cash")
 		host.profile.cash = 1000
 		for _, id in { "salon", "stool", "towel", "silk", "nope" } do
 			assert(not room.request(host, "buy", id), id .. " is not for sale yet")
 		end
-		run(1)
 		assert(host.profile.cash == 1000, "a refusal costs nothing")
 		local ok, line = room.request(host, "buy", "wood")
 		assert(ok and string.find(line, "10%% PATIENCE") and room.request(host, "buy", "cotton"), "bought, and told what it does")
-		run(1)
-		assert(not room.request(host, "buy", "wood"), "once")
 		assert(host.profile.cash == 1000 - 110 - 70 and host.profile.chair == "wood" and host.profile.cape == "cotton", "paid and owned")
 		run(10)
 		local c = seated(host, 1)
@@ -1856,6 +1858,17 @@ do
 		run(20)
 		result = room.request(host, "finish", 1)
 		assert(result and result.stars < Orders.TIP_STARS and result.tip == 0 and not result.decorTip, "poor work: no tip, cape or not")
+		for _ = 1, 30 do -- the third and last of the day
+			if not seated(host, 1) then
+				run(1)
+			end
+		end
+		run(6)
+		room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+		run(20)
+		assert(not room.request(host, "buy", "salon") and room.request(host, "finish", 1), "not before closing time")
+		run(10)
+		assert(not room.request(host, "buy", "wood"), "once")
 		local mate = room.join(2)
 		mate.profile.chair = "throne"
 		mate.profile.cash = 1000
@@ -2339,6 +2352,45 @@ if SCENERY_SOURCE and Config then
 			end
 		end
 	end)
+	check("shared/Orbit: the camera meets nothing in any salon, from anywhere, looking at anything", function()
+		local Orbit, rng, hits = loaded["shared/Orbit"], RandomShim.new(5), {}
+		for tier = 1, 4 do
+			World.setShop(tier, owned(tier), "throne")
+			for c, chair in Config.CHAIRS do
+				local near = {}
+				for _, inst in salon:GetDescendants() do
+					if inst.ClassName == "Part" and (inst.Transparency or 0) < 1 and (inst.Position - chair.Position).Magnitude - inst.Size.Magnitude / 2 < 14 then
+						local at = inst.Position
+						table.insert(near, { part = inst, x = at.X, y = at.Y, z = at.Z, r2 = (inst.Size.Magnitude / 2 + 0.4) ^ 2 })
+					end
+				end
+				assert(#near > 20, "the salon is there")
+				for _ = 1, 1500 do
+					local yaw, zoom = rng:NextInteger(0, 3) * math.pi / 2, if rng:NextNumber() < 0.5 then 0 else rng:NextNumber()
+					local cam = Orbit.eye(chair, rng:NextNumber(-math.pi, math.pi), yaw) * CF.new(0, 0, Orbit.back(rng:NextNumber(), yaw, zoom))
+					cam = Orbit.safe(chair, Orbit.zoom(cam, chair * v3(rng:NextNumber(-12, 12), rng:NextNumber(-6, 10), rng:NextNumber(-12, 12)), zoom)).Position
+					local x, y, z = cam.X, cam.Y, cam.Z
+					for _, n in near do
+						if (n.x - x) ^ 2 + (n.y - y) ^ 2 + (n.z - z) ^ 2 > n.r2 then
+							continue
+						end
+						local part = n.part
+						local p, half = part.CFrame:PointToObjectSpace(cam), part.Size * 0.5
+						if math.max(math.abs(p.X) - half.X, math.abs(p.Y) - half.Y, math.abs(p.Z) - half.Z) < 0.2 then
+							local at, key = chair:PointToObjectSpace(cam), "tier " .. tier .. " chair " .. c .. " " .. part.Parent.Name .. "/" .. part.Name
+							hits[key] = string.format("%s at %.1f %.1f %.1f", key, at.X, at.Y, at.Z)
+						end
+					end
+				end
+			end
+		end
+		local list = {}
+		for _, line in hits do
+			table.insert(list, line)
+		end
+		table.sort(list)
+		assert(#list == 0, "the camera is inside " .. table.concat(list, "\n       "))
+	end)
 	check("client/Scenery: decor comes and goes, late parts, failures and overtaken builds", function()
 		World.setShop(3, {})
 		assert(total() == expected(3, {}), "bare tier 3")
@@ -2615,7 +2667,7 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 		assert(math.abs(off(Hands.palmPosition(h))) < 0.2, "the hand rides the tilted head")
 
 		-- what a partner gets
-		local sent = Hands.encode(1, 1, { { cf = h.target, pose = h.pose, left = true, hold = h.grip }, { cf = hands.right.target, pose = "rest_open", left = false } })
+		local sent = Hands.encode(1, 1, 0.5, { { cf = h.target, pose = h.pose, left = true, hold = h.grip }, { cf = hands.right.target, pose = "rest_open", left = false } })
 		local mine = view.heldTilt
 		Grip.release(h)
 		run(0.02)

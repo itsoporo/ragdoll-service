@@ -27,7 +27,7 @@ local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 
 local C, F = Ui.C, Ui.F
 local HUD = {}
-HUD.settings = { steady = false, volume = 0.8, twoThumb = false }
+HUD.settings = { steady = false, volume = 0.8, twoThumb = false, distance = 0.5 } -- distance: init.client keeps it at the camera's
 
 local callbacks = {} -- tool(id), buy(id), settings(s), finish(), chair(i), nextShift(), franchise(), skipTutorial(), play(go): Play pressed, go() = open the salon
 function HUD.on(name, fn)
@@ -660,8 +660,8 @@ end
 -- Key legend (desktop / gamepad): one dark plate, a line on what the hand can do now and only the keys that do something now.
 -- Third field: shown only while holding a tool ("held") or a tool with guards ("guard").
 local LEGEND = {
-	mouse = { { { { "A", "D" }, "turn" }, { { "Q", "E" }, "spin chair" } }, { { { "R" }, "tools" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" } }, { { { "RMB" }, "zoom" }, { { "G" }, "drop", "held" }, { { "1-5" }, "guard", "guard" } } },
-	pad = { { { { "RT" }, "use" }, { { "LB RB" }, "spin" } }, { { { "R3" }, "tools" }, { { "Y" }, "swap" }, { { "L3" }, "hold head" } }, { { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } } },
+	mouse = { { { { "W", "A", "S", "D" }, "walk" }, { { "Q", "E" }, "spin chair" } }, { { { "R" }, "tools" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "<", ">" }, "benches" } }, { { { "RMB" }, "zoom" }, { { "G" }, "drop", "held" }, { { "1-5" }, "guard", "guard" } } },
+	pad = { { { { "RT" }, "use" }, { { "RS" }, "walk" }, { { "LB RB" }, "spin" } }, { { { "R3" }, "tools" }, { { "Y" }, "swap" }, { { "L3" }, "hold head" } }, { { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } } },
 }
 local function legend(parent: Instance, pad: boolean)
 	local box = Ui.frame({ Name = "Legend", Parent = parent, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 36, 1, -20), AutomaticSize = Enum.AutomaticSize.XY, BackgroundColor3 = C.ink, BackgroundTransparency = 0.15, ZIndex = 3 }, {

@@ -44,6 +44,7 @@ audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
 src/client/Pores.luau                                           [pores]    the vacuum's pore field
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
+src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
 src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
 src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
@@ -159,7 +160,7 @@ when the customer asks for water). `Orders.MAKEUP = { {name, color=Color3} }`, `
 ## Config (`Shared.Config`)
 `CHAIRS` = array of CFrames (seat: customer mesh origin, facing -Z of the CFrame toward the stylist).
 `EYE` = CFrame offset from a chair CFrame for the stylist camera, looking at the head.
-`VIEWS = {"front","left","back","right"}` yaw steps of 90 degrees (A turns left).
+`VIEWS = {"front","left","back","right"}` yaw steps of 90 degrees (left arrow turns left).
 `TOOLS = { {id, name, view, slot, unlock} }` ids: `clippers scissors towel foam rinse suction extractor maskbrush
 cream toothbrush lipstick blush shadow cup spray trimmer browpencil` (list order is the hands' net index: append only). Bare hand does pimple pops, massage, peeling, slapping.
 `toolCFrame(chairIndex, tool) -> CFrame` resting spot on the station.
@@ -307,11 +308,12 @@ Once a voice's `babble` id is filled in, its lines are gibberish: upload all 14 
 
 ## Player side notes
 PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand (the parked hand stays where
-you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); A/D turn; Q/E spin the chair; 1-5 or scroll = clipper guard;
-G drop; F finish. Touch: drag = aim, hold = use, buttons for turn, spin, swap, drop, guard, finish.
+you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); W A S D walk (see "Walking round");
+left/right arrows turn to the benches; Q/E spin the chair; 1-5 = clipper guard; wheel = distance;
+G drop; F finish. Touch: drag = aim, hold = use, two fingers = walk, buttons for turn, spin, swap, drop, guard, finish.
 Accessibility: a "Steady hands" toggle (stiffer springs, less knockback), on by default for touch.
 Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`view.cf`, same as `view:push`).
-Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
+Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, u8 orbit (256ths of a circle), then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
 u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags); while a hand holds the head 6 bytes more (i8 tilt, i8 grip point). Hand poses use design/rig.json `poses.hand`.
 The client also handles Shop `("say", chair, text)` and `("mood", chair, {patience, thirsty})` sent by Shift.
 Hands (2026-12-23): fixed 120 Hz sim in the `CameraRig.eyeCFrame()` body frame, interpolated. `hand.vel` is relative
@@ -523,8 +525,8 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - **Saved** as `profile.day` (the day you are on). Saves without it start at `Config.startDay(unlocked, served)`, so what they could buy
   before is at most one day away. Franchises keep counting days.
 - **Closing time**: `endShift` pays the bonus, moves everybody who served somebody to their next day, saves, and sends `summary`. Client:
-  `HudDay.card` (page 1 the day, page 2 the truck from `Config.supplies(profile)`). `buy` of an unlock is refused while a day is open and
-  before its `day` has closed; the first customer of the next day wants it (`profile.fresh`).
+  `HudDay.card` (page 1 the day, page 2 the truck from `Config.supplies(profile)`). `buy` of anything is refused while a day is open, and of an unlock
+  before its `day` has closed; the SHOP book only says what the truck brings (the franchise licence is the one thing ordered there); the first customer of the next day wants it (`profile.fresh`).
 - **Co-op**: the room plays the furthest day of anyone present, like the best chair and shop, so the tools of the room fit it. Everybody
   moves on by one day of their own, buys for themselves, and sees only their own truck. The next day opens when all are ready, or
   45 s after the first (`OPEN_WAIT`). Alone there is no clock. When the salon empties the day is dropped and the next visitor starts their own.
@@ -535,6 +537,17 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - **Checks**: selftest.luau plays days through the real Shift (closing, truck, mixed co-op, waiting, empty salon) and Save (old saves), Orders.selfTest
   covers tips and stock, and the pacing sim asserts a first purchase on day 1 and no two evenings in a row with nothing to buy in the first nine
   days (a clumsy player: no three).
+
+## Walking round, distance, locked tools (2026-12-23, not yet run in Studio)
+- **`Shared.Orbit`** (pure) holds the camera maths. `CameraRig.eyeCFrame()` = the stylist's eye on a circle round the customer: hands and shoulders hang
+  from it. The camera is up to `Orbit.FAR` studs behind (`CameraRig.back()`), 0 in a full close-up. Anything that compares screen and hands needs `back()`.
+- **`Orbit.safe` has the last word** on the camera every frame: a box of free air round each chair and a ball round the head. selftest.luau sweeps it
+  through the real parts of all four salons with all decor; if new decor or furniture fails there, move it or change the box.
+- **Input**: `Input.left` / `Input.away` = this frame's walk (A/D W/S, right stick, two fingers drag/pinch, wheel). `Input.strolling` at a bench turns back
+  to the customer. While somebody walks in or out, `CameraRig.setCrowded` keeps the stylist off the path behind the chair.
+- **Distance** 0..1 is saved as `profile.distance` (`Request ("distance", share)`, sent 1.5 s after the last change); House Rules has the slider.
+- **Locked tools** (`setLocked` in Tools): solid grey, padlock, no price; the tag shown while pointing says when the truck brings it. `Color0`,
+  `Transparency0`, `Material0` attributes keep the real look; MetaUI skins write to those while a tool is locked.
 
 ## Walking in, sitting down, the line outside (2026-12-23, not yet run in Studio)
 Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the game's own Motion and Street, like 10-13.
