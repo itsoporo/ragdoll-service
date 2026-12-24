@@ -56,7 +56,7 @@ def lua(v):
 
 def run():
     src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2")}
-    for n in ("Config", "Repairs", "MetaConfig"):
+    for n in ("Config", "Repairs", "MetaConfig", "Faces", "Looks"):
         src[n] = read("src", "shared", n + ".luau")
     src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {} }"                      # MetaConfig loads it, the day card uses nothing of it
     src["ToolIcon"] = "return { photo = function() end }"
