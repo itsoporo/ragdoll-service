@@ -28,6 +28,7 @@ SHOTS = [
     dict(name="truck", truck=True, w=1360, h=800, profile=START),
     dict(name="truck_phone", truck=True, phone=True, w=812, h=375, profile=START),
     dict(name="spread", w=1740, h=1000, profile=RICH),
+    dict(name="repairs", w=1740, h=1000, profile={**START, "repairs": dict(sweep=True)}, acts=["PageDown", 1, "PageDown", 1, "PageDown", 1.5, "frame"]),
     dict(name="turn", w=1740, h=1000, profile=RICH, acts=["frame", "PageDown", *STEPS, "settled", "PageUp", 1, "settled", "home"]),
     dict(name="back", w=1740, h=1000, profile=RICH, acts=["PageDown", 1, "PageUp", 0.15, "frame", 1, "settled"]),
     dict(name="fast", w=1740, h=1000, profile=RICH, acts=["PageUp", 1, "PageDown", 0.1, "PageDown", 0.1, "PageDown", 0.05, "frame", 0.05, "PageDown", 0.05, "PageDown", "refresh", 1, "settled"]),
@@ -48,10 +49,11 @@ def lua(v):
 
 
 def run():
-    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2")}
-    src["Config"] = read("src", "shared", "Config.luau")
+    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueDataRepairs")}
+    for n in ("Config", "Repairs"):
+        src[n] = read("src", "shared", n + ".luau")
     pics = {}
-    for text in re.findall(r'\t\w+ = "([^"]+)"', src["CatalogueData1"] + src["CatalogueData2"]):
+    for text in re.findall(r'\t\w+ = "([^"]+)"', src["CatalogueData1"] + src["CatalogueData2"] + src["CatalogueDataRepairs"]):
         pics[text[:200]] = subprocess.run(["zstd", "-dcq"], input=base64.b64decode(text), check=True, capture_output=True).stdout.hex()
     path = os.path.join(OUT, "preview.gen.luau")
     with open(path, "w", encoding="utf-8", newline="\n") as f:

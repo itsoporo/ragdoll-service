@@ -47,16 +47,38 @@ props (positions and sizes: `design/maps/placeholders.json`, floor-centred).
 
 | Tier | Meshes | Parts | Triangles stored / drawn | Largest editable while building | Frozen mesh memory |
 |---|---|---|---|---|---|
-| 1 | 15 | 61 | 3,343 / 16,764 | 237 KB | 222 KB |
+| 1 (with both states of every repair) | - | 88 | - / 19,978 | - | 311 KB |
 | 2 | 15 | 78 | 2,587 / 16,368 | 149 KB | 141 KB |
 | 3 | 13 | 57 | 2,625 / 9,011 | 153 KB | 135 KB |
 | 4 | 23 | 148 | 5,202 / 20,317 | 254 KB | 310 KB |
 
 Memory is an estimate (formula in build_shop.py); Roblox publishes no figures.
 
-Shell + props + every decor of the tier, drawn (printed by the selftest): 167 mesh parts and 52,665 triangles, 199 and 60,558,
+Shell + props + every decor of the tier, drawn (printed by the selftest): 194 mesh parts and 55,879 triangles, 199 and 60,558,
 215 and 65,465, 332 and 100,468.
-Server parts still drawn under them, with three thrones (133 parts each): 653, 542, 528, 583 of 1,326, 1,263, 1,821, 2,143.
+Server parts still drawn under them, with three thrones (133 parts each): 548, 565, 528, 583 of 1,224, 1,288, 1,821, 2,143.
+
+## Repairs (Shared.Repairs)
+The Dump starts broken and filthy, outside and in. Each fix takes away its own damage (sheet: `design/png/31_repairs.jpg`), costs little, is kept until a
+franchise, and makes customers wait 1% longer. Sold when the shop is closed, the cheapest first. A renovation does the ones it covers for free (no patience for
+those). What tier 2 does not cover stays visible in the Corner Shop until it is fixed or the Studio Salon opens.
+
+| Repair | Price | Done by tier | Takes away |
+|---|---|---|---|
+| Deep Clean | 8 | 3 | hair, litter, trash and flies, dye splats, cobwebs, roaches |
+| New Tubes | 10 | 2 | dead and flickering light tubes, the buzz |
+| Fill Potholes | 14 | 3 | potholes out front (a patch stays) |
+| Patch Holes | 18 | 2 | bare brick in the walls, cardboard, foil |
+| Fix Drains | 22 | 3 | puddles out front, the sludge by the door |
+| New Mirrors | 28 | 2 | cracks, tape, WASH ME |
+| Fresh Paint | 35 | 2 | nicotine yellow, peeling paint, handprints, scratched doors |
+| Fix the Roof | 40 | 3 | ceiling leak, stains, bucket, wet floor sign, the drip |
+| New Floor | 45 | 2 | oil-stained slab, broken tiles, grime |
+| New Windows | 50 | 3 | cracked, taped and boarded panes, outside and in |
+| Kill the Mold | 55 | 3 | mold inside, green grime and drips outside |
+
+Pacing sim: an average player who also puts every spare dollar into repairs gets Pore Suction at minute 25 instead of 19 (chairs and capes, no repairs), and the last
+unlock at 231 instead of 233.
 
 ## Decor (Config.DECOR)
 | id | Name | Tier | Price | Tip | Where |

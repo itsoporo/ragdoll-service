@@ -174,7 +174,7 @@ function Day.card(H)
 			now[it.id] = true
 			local crate, inside = Ui.card({ Parent = row, Size = UDim2.fromOffset(w, h), color = if s.stock then C.white else C.paper2, corner = 8, shadow = if pocket then 3 else 5, stroke = if pocket then 2 else 3, ZIndex = 3 })
 			crate.LayoutOrder = i
-			local side = if pocket then 78 else 170
+			local side = if pocket then 78 else math.min(170, (w - 20) // 1.1)
 			local art = Ui.frame({ Parent = inside, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if pocket then 8 else 16), Size = UDim2.fromOffset(side * 1.1, side), ZIndex = 2 })
 			Shop.illustrate(art, it.id, 2, not s.stock)
 			local y = side + (if pocket then 9 else 20)

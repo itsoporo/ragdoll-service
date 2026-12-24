@@ -47,6 +47,7 @@ src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   
 src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
 src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
+src/shared/Repairs.luau src/client/Filth.luau FilthData.luau tools/blender/render_repairs.py   [repairs]  design/png/31_repairs.jpg 31_filth_art.jpg
 src/shared/HeadGrip.luau src/client/Grip.luau                   [grip]    holding the customer's head
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png 14_noses.png
@@ -195,6 +196,20 @@ attribute, and `Scenery` lays the modelled shell of that tier over it, then the 
 - `MeshData.decode(data, pause?)`: Scenery passes `Quality.yieldSlice`, so a big set is decoded over several frames.
 - Rebuild: `python tools/blender/build_shop.py`. Pictures only: `blender -b -P tools/blender/build_shop.py -- [tier] --render`.
   Props: `blender -b --factory-startup -P tools/blender/build_props.py`.
+
+## Repairs (2026-12-23, checked headlessly, not yet run in Studio)
+- **One table**: `Shared.Repairs.LIST` = what is broken, its price and `covered`, the tier whose renovation does it for free. `Repairs.fixed(tier, owned)` is what is
+  in order; the damage is everything else, a layer of its own over the tier's look. Each bit belongs to one repair: `PARTS` (server part names), `PROPS` (prop
+  meshes), `Repairs.art` (pictures inside), `Street.art` (pictures outside), `fix` / `unless` / `paint` on a `place` row of the shell. New bit of damage: give it an owner there.
+- **Server**: `profile.repairs = {[id] = true}`, bought with the same `buy` request but only while the shop is closed (`Repairs.buy`). `Shift` hands the union of everybody
+  present to `World.setShop`, which rebuilds `Salon.Dressing` alone in a cloud of dust. `Salon` attributes: `Fixed` = ids in order, comma separated, set before the
+  new parts arrive; `Busy` while builders are at work. A franchise starts broken again.
+- **Client**: `Scenery` flips transparency and tint of shell pieces and drops or rebuilds props; `Filth` hangs the pictures inside (2.4 MB of frozen images, dropped once the
+  shop is clean); `Music` stops flies, drip and buzz with their repair; `Intro.reveal` shows the front before and after (about 4 s, any key skips) when NEXT DAY is
+  pressed and something outside got better, because nobody sees the street otherwise.
+- **Shop**: `Config.supplies` puts the cheapest open repair in the supply truck's free places (six crates at most); the catalogue lists all under FIX-IT.
+- **Rebuild**: pictures `python tools/street/art.py <Studio's content/fonts folder>`; shell `python tools/blender/build_shop.py`; before/after sheet
+  `python tools/blender/render_repairs.py [ids] [--tier2]`.
 
 ## ClipperModel (client): the modelled electric clippers (2026-12-23, not yet run in Studio)
 `Tools.luau` `DEFS` builds the tools from Parts; `ClipperModel` swaps the clippers for meshes. Sheets 14, 15 (`design/gen_clippers.py`, which holds the
@@ -556,9 +571,9 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   Two number tables (DESK, PHONE), one drawing. Art is `CardData`, the format of `LogoData` (`Logo.unpack`), made by `python tools/card/build_card.py`.
 
 ## Catalogue art and page turn
-- **Pictures**: every item sold (`UNLOCKS`, `DECOR`, `GEAR`, franchise) has a drawn picture, sheet `design/png/14_catalogue.png`. They are data, not assets:
+- **Pictures**: every item sold (`UNLOCKS`, `DECOR`, `GEAR`, `Repairs.LIST`, franchise) has a drawn picture, sheet `design/png/14_catalogue.png`. They are data, not assets:
   `tools/art/make.py` builds little sets in Blender from the game's own heads, capes, chairs, decorations and gloves (`cast.py`, `people.py`, `figures.py`, `draw.py`),
-  inks and paints them (`ink.py`) and writes `src/client/CatalogueData1-2.luau` (`pack.py`: 248x224, 56 colours, zstd; it stops if an item has no picture).
+  inks and paints them (`ink.py`) and writes `src/client/CatalogueData1-2.luau`, the repairs into `CatalogueDataRepairs.luau` (`pack.py`: 248x224, 56 colours, zstd; it stops if an item has no picture).
   New item: a function named after its id in `draw.py`, its section in `make.py`, then `python tools/art/make.py`. `--cast` first when heads, capes, chairs or
   decorations changed (`ART_TREE` = another checkout to take them from).
 - **Showing them**: `HudShop.illustrate(parent, id, z, locked)` is the one way in (catalogue rows, phone page, supply truck, review icons). `CatalogueArt` makes a
@@ -573,9 +588,9 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 - **The wait** is `ACTS` (what one person does: beats with joint turns, face, gaze) and `SHOW` (who does what, scene by scene, one row per seat) in Motion.
   An act `with` a neighbour has a partner act of the same length (`peek`/`peeked`). Everybody plays on `os.clock()`, so pairs meet without messages;
   `Motion.wait(n, there)` fidgets instead when the partner's seat is empty. New bit: add to `ACTS`, put it in `SHOW`, selfTest checks both halves.
-- **`Street.art(tier)`** says which pictures hang where: drips and grime until tier 3, bare brick and worn doors on tier 1, SALE posters and a dirty pavement
-  always. `StreetArt` unpacks them (`Logo.unpack`) and freezes each one (2.2 MB, no editable budget kept); until then, or if that fails, posters are plain
-  paper with typed words. Low quality skips the dirt. Redraw: `python tools/street/art.py <Studio's content/fonts folder>`.
+- **`Street.art(tier, fixed)`** says which pictures hang where: the damage until it is repaired (see Repairs), SALE posters and a dirty pavement
+  always. `StreetArt` unpacks them (`Logo.unpack`) and freezes each one (2.9 MB, no editable budget kept); until then, or if that fails, posters are plain
+  paper with typed words. Low quality skips the dirt, not the damage. Redraw: `python tools/street/art.py <Studio's content/fonts folder>`.
 ## Holding the head (2026-12-23, checked headlessly, not yet run in Studio)
 - **Controls**: empty hand on the head, press and keep still 0.22 s (a rub is still a rub): it grips there and stays after the button comes up.
   Drag with that hand = tilt; a click with it, G or H = let go. Tab to the other hand and work on; taking a tool while the active hand holds puts the

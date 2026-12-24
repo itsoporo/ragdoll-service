@@ -266,8 +266,8 @@ local BEFORE, SWAP, AFTER = 1.1, 1.6, 3.8 -- seconds: the dust starts, the front
 local preparing = false
 function Intro.reveal(done: () -> ())
 	local salon = workspace:FindFirstChild("Salon")
-	if preparing then
-		return
+	if preparing or showing then
+		return -- asked twice
 	elseif active or not salon or not seen then
 		done()
 		return
@@ -288,6 +288,7 @@ function Intro.reveal(done: () -> ())
 		StreetArt.load()
 		loaded = true
 	end)
+	open = 0
 	build(seen.tier, seen.fixed)
 	asked = os.clock()
 	while not loaded and os.clock() - asked < 2 do

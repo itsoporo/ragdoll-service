@@ -278,7 +278,7 @@ local loaded = {
 	MeshBuilder = { freeze = function(c) return c end }, Sfx = { play = function() end },
 }
 local function node(path)
-	return setmetatable({ path = path, WaitForChild = function(_, name) return node(if name == "Shared" then "" else name) end }, { __index = function(_, k) return if k == "Parent" then node("") else nil end })
+	return setmetatable({ path = path, WaitForChild = function(_, name) return node(if name == "Shared" then "" else name) end }, { __index = function(_, k) return if k == "Parent" or k == "Shared" then node("") elseif SOURCES[k] then node(k) else nil end })
 end
 local env
 local function requireShim(n)

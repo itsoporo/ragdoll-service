@@ -249,7 +249,7 @@ local function addsLine(u)
 		return string.format("+ %d%% PAY FOREVER, unlocks reset", math.round(Config.FRANCHISE.bonus * 100))
 	end
 	if u.decor then
-		return "+ $" .. u.decor.tip .. " TIP on every 4+ star visit"
+		return "+$" .. u.decor.tip .. " TIP at 4+ stars"
 	end
 	if u.gear then
 		return Config.gearLine(u.gear)
@@ -665,8 +665,8 @@ function Shop.new(H)
 		for si, sec in SECTIONS do
 			local tab = Ui.new("TextButton", {
 				Parent = root, AutoButtonColor = false, Text = "", BackgroundColor3 = sec.color, BorderSizePixel = 0, ZIndex = if pocket then 39 else 38,
-				Size = if pocket then UDim2.fromOffset(74, 58) else UDim2.fromOffset(84, 96),
-				Position = if pocket then UDim2.fromOffset(110 + (si - 1) * 79, -60) else UDim2.new(1, -14, 0, 80 + (si - 1) * 105),
+				Size = if pocket then UDim2.fromOffset(74, 58) else UDim2.fromOffset(84, 88),
+				Position = if pocket then UDim2.fromOffset(110 + (si - 1) * 79, -60) else UDim2.new(1, -14, 0, 80 + (si - 1) * 96),
 			}, { Ui.corner(10), Ui.stroke(3) })
 			Ui.text({
 				Parent = tab, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, if pocket then 0 else 6, if pocket then 0.4 else 0.5, 0), Size = UDim2.fromOffset(if pocket then 74 else 96, 40),

@@ -2054,10 +2054,10 @@ if Config and MC and Orders then
 			within("curtains", 80, 200)
 		else
 			within("wash", 2, 7) -- the first purchase comes fast
-			local late = if fixing then 6 else 0 -- whoever puts every last dollar into repairs gets the early kits an evening later
+			local late = if fixing then 6 else 0 -- whoever puts every last dollar into repairs gets the kits of the first half an evening later
 			within("pores", 9, 20 + late) -- first new building
 			within("pimples", 28, (if withGear then 60 else 50) + late)
-			within("mask", 45, if withGear then 95 else 85)
+			within("mask", 45, (if withGear then 95 else 85) + late)
 			within("makeup", 100, if withGear then 220 else 200)
 			within("curtains", 125, 240)
 		end
