@@ -927,7 +927,7 @@ end)
 -- With an empty hand a press on the head is often meant for something else there.
 local function handJob(view, order, hit): boolean
 	local st = view.state
-	if view:pimpleAt(hit.pos, 0.22) or (next(st.mask) and not st.peeled) then
+	if view:pimpleAt(hit.pos, 0.22) or st.strip or (next(st.mask) and not st.peeled) then
 		return true
 	end
 	for _, s in order and order.services or {} do
@@ -1008,6 +1008,8 @@ local function aimFrame(dt)
 		lastPressAt = os.clock()
 	end
 	holdSpot = if view and not active.held and Grip.canHold(hit) then hit else nil
+	-- an empty hand on a nose strip has hold of that, not of the face behind it
+	local tug = Tools.tugStrip(view, chair, if using and not active.held and not active.grip then ray else nil, pressed, dt)
 	local grip = Grip.press(active, using, holdSpot ~= nil and not handJob(view, infos[chair] and infos[chair].order, holdSpot), dt)
 	if grip == "grab" then
 		holdHead(active, view, holdSpot)
@@ -1023,6 +1025,9 @@ local function aimFrame(dt)
 			lastPressAt = -10
 		end
 		hit, using, pressed = nil, false, false
+	end
+	if tug then
+		hit, entry, using, pressed = nil, nil, false, false
 	end
 	local fresh = os.clock() - lastAimAt > 0.3 -- first frame at the chair: the cursor did not travel here, it was somewhere else
 	lastAimAt = os.clock()
@@ -1044,7 +1049,9 @@ local function aimFrame(dt)
 	local def = active.held and Tools.def(active.held.id)
 	local point, normal
 	local skinPoint, hairGap = nil, 0
-	if hit then
+	if tug then
+		point, normal = tug, -camera.CFrame.LookVector
+	elseif hit then
 		local gap = if swinging then -0.25 elseif using then (if def then def.gap else 0.02) else 0.35
 		skinPoint = hit.pos + hit.normal * gap
 		hairGap = if hit.tag == "scalp" then view:hairDepth(hit.vertex) else 0 -- ride on top of the hair, not inside it
@@ -1145,6 +1152,9 @@ local function aimFrame(dt)
 	if detail and not signing and (active.held.id == "suction" or active.held.id == "extractor") and view.pores then -- the skin tools' own close-up: framed on the pore field, not chasing the cursor
 		field, nearer = view.pores:closeUp(hit.pos)
 	end
+	if view and view.strip and view.pores and not active.held and (hit or tug or view.strip.offAt) and CameraRig.view() == "front" then -- the same for a nose strip, off the skin as well
+		field, nearer = view.pores:closeUp(view:headPosition())
+	end
 	if field then
 		CameraRig.setZoom(field, nearer, nil)
 	else
@@ -1156,7 +1166,7 @@ local function aimFrame(dt)
 		workingUntil = os.clock() + 0.6
 	end
 	local close = CameraRig.closeUp() -- there glove and sleeve would fill the picture, and with the zoom held so would the tool (the pore tools have their own close-up)
-	Hands.fadeGhost(active, math.max(if not working then 0 elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85, 0.85 * close), dt)
+	Hands.fadeGhost(active, math.max(if tug then 0.6 elseif not working then 0 elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85, 0.85 * close), dt)
 	Hands.fadeTool(active, if Input.zooming and not field then close * (if working then 0.35 else 0.7) else 0, dt)
 	-- what the cursor points at is what gets worked: the wobble only scatters a stroke by a few hundredths of a stud
 	local workTip = tip
@@ -1189,6 +1199,7 @@ local function aimFrame(dt)
 		rawTip = tip,
 		using = using,
 		pressed = pressed,
+		tugging = tug ~= nil,
 		guard = guard,
 		color = colorIndex,
 		dt = dt,

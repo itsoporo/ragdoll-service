@@ -27,6 +27,7 @@ local Accessories = require(script.Parent:WaitForChild("Accessories"))
 local Lumps = require(script.Parent:WaitForChild("Lumps"))
 local Brows = require(script.Parent:WaitForChild("Brows"))
 local Pores = require(script.Parent:WaitForChild("Pores"))
+local NoseStrip = require(script.Parent:WaitForChild("NoseStrip"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local CustomerView = {}
@@ -106,7 +107,7 @@ local HELD_K, HELD_C, HELD_PUSH = 4, 6, 0.08 -- a hand holds the head: about 7 H
 local LID_CLOSED, LID_LOWER_CLOSED = -78 * RAD, 22 * RAD
 
 -- massage and towel are not "contact": they must not wake a dozing customer
-local CONTACT = { cut = true, brow = true, paint = true, sweep = true, brush = true, makeup = true, suck = true, vac = true, pop = true, pick = true, rinse = true, peel = true }
+local CONTACT = { cut = true, brow = true, paint = true, sweep = true, brush = true, makeup = true, suck = true, vac = true, pop = true, pick = true, rinse = true, peel = true, strip = true, tug = true }
 local SKIN_OPS = { paint = true, rinse = true, peel = true, makeup = true, brush = true, slap = true, pop = true, gem = true }
 
 local function v3(t)
@@ -302,6 +303,9 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	if skin then
 		skin.pores = self.pores
 	end
+	if state.strip then
+		self.strip = NoseStrip.new(self)
+	end
 	self:_moveBody(0) -- an unseen chair may never tick
 	self.shed = Shed.new(self) -- cut hair on the clothes
 	if hair then
@@ -479,9 +483,23 @@ function CustomerView:_initBits()
 	local look = self.order.look
 	self.pimpleBits = {}
 	for i, p in st.pimples do
-		local bump = newBit(model, Enum.PartType.Ball, Vector3.one * 0.1, look.skin:Lerp(C(240, 95, 110), 0.5))
-		local tip = newBit(model, Enum.PartType.Ball, Vector3.one * 0.04, C(255, 246, 214))
+		local bump = newBit(model, Enum.PartType.Ball, Vector3.one * 0.1, look.skin:Lerp(C(240, 95, 110), 0.32))
+		local tip = newBit(model, Enum.PartType.Ball, Vector3.one * 0.04, C(255, 248, 222))
 		self.pimpleBits[i] = { bump = bump, tip = tip }
+		if self.skin and not p.popped then
+			self.skin:halo(i, self.skin:nearestCell(self.decoded.positions[p.v]), if i == 1 then 2.4 else 1.7)
+		end
+	end
+	if st.pimples[1] then -- the first one is the big one, and gets a patch once it is out
+		local tape = C(150, 232, 212)
+		self.gauze = {
+			{ newBit(model, Enum.PartType.Block, Vector3.new(0.19, 0.022, 0.17), C(255, 255, 255), Enum.Material.Fabric), CFrame.new(0, 0.012, 0) },
+			{ newBit(model, Enum.PartType.Block, Vector3.new(0.29, 0.008, 0.042), tape), CFrame.new(0, 0.026, 0.066) },
+			{ newBit(model, Enum.PartType.Block, Vector3.new(0.29, 0.008, 0.042), tape), CFrame.new(0, 0.026, -0.066) },
+		}
+		for _, g in self.gauze do
+			g[1].Transparency = 1
+		end
 	end
 	self.blackBits = {}
 	for i in st.blackheads do
@@ -806,27 +824,50 @@ function CustomerView:_bits(dt: number)
 			pressure *= math.max(0, 1 - dt * 6)
 			self.squeeze[i] = pressure
 		end
-		local scale = 1 + 0.9 * pressure + sin(t * 32) * 0.05 * pressure
+		local big = if i == 1 then 1.55 else 1
+		local scale = big * (1 + 0.9 * pressure + sin(t * 32) * 0.05 * pressure)
 		local visible = p.popped == false
 		local pa = self.popAnim[i]
 		if pa then
 			local k = (t - pa) / 0.16
 			visible = k < 1
-			scale = (1 + 0.9 * pressure) * (1 + 0.4 * k) * (1 - k)
+			scale = big * (1 + 0.9 * pressure) * (1 + 0.4 * k) * (1 - k)
 		end
 		if visible and scale > 0.02 then
 			local s = 0.1 * scale
 			local n = N[v] or Vector3.zAxis
-			local world = self:_world(self.dom[v]) * basis(P[v] + (if self.soft then self.soft:offset(v) else ZERO) + n * s * 0.15, n)
+			local world = self:_world(self.dom[v]) * basis(P[v] + (if self.soft then self.soft:offset(v) else ZERO) - n * s * 0.18, n) -- a mound, with the white head filling most of it
 			bit.bump.Size = Vector3.one * s
-			bit.tip.Size = Vector3.one * (0.1 * (0.32 + 0.45 * pressure) * scale)
+			bit.tip.Size = Vector3.one * (0.1 * (0.74 + 0.2 * pressure) * scale)
 			bit.bump.Transparency, bit.tip.Transparency = 0, 0
 			table.insert(parts, bit.bump)
 			table.insert(cfs, world)
 			table.insert(parts, bit.tip)
-			table.insert(cfs, world * CFrame.new(0, s * 0.4, 0))
+			table.insert(cfs, world * CFrame.new(0, s * 0.24, 0))
 		elseif bit.bump.Transparency < 1 then
 			bit.bump.Transparency, bit.tip.Transparency = 1, 1
+		end
+	end
+
+	if self.gauze and st.pimples[1].popped then -- slapped on a moment after the pop
+		local k = (t - (self.popAnim[1] or -10) - 0.5) / 0.12
+		if k > 0 then
+			local v = st.pimples[1].v
+			local n = N[v] or Vector3.zAxis
+			local on = self:_world(self.dom[v]) * basis(P[v] + (if self.soft then self.soft:offset(v) else ZERO) + n * 0.25 * math.max(0, 1 - k), n) * CFrame.Angles(0, 0.14, 0)
+			if not self.patched then
+				self.patched = true
+				for _, g in self.gauze do
+					g[1].Transparency = 0
+				end
+				if self.popAnim[1] then
+					Sfx.play("towel", on.Position, 0.35, 1.9)
+				end
+			end
+			for _, g in self.gauze do
+				table.insert(parts, g[1])
+				table.insert(cfs, on * g[2])
+			end
 		end
 	end
 
@@ -848,7 +889,7 @@ function CustomerView:_bits(dt: number)
 			visible = k < 1
 			slide = 0.34 * k * k
 		end
-		if visible then
+		if visible and not (st.strip and State.alongStrip(st.head.positions[v])) then -- (it would poke through the paper)
 			local n = N[v] or Vector3.zAxis
 			local world = self:_world(self.dom[v]) * CFrame.fromMatrix(P[v] + (if self.soft then self.soft:offset(v) else ZERO) + n * (slide - 0.03), n, n:Cross(Vector3.yAxis).Unit)
 			part.Transparency = 0
@@ -994,6 +1035,12 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	if self.pores then
 		self.pores:update(dt)
 	end
+	if self.strip then
+		self.strip:update(dt)
+		if self.strip.gone then
+			self.strip = nil
+		end
+	end
 	if self.skin then
 		self.skin:update(dt)
 	end
@@ -1014,7 +1061,7 @@ function CustomerView:apply(op): boolean
 	end
 	local foodBefore = st.food
 	local stainBefore = if t == "brush" then st.teeth[op.tooth] else nil
-	local stuck = if t == "peel" then { pores = table.clone(st.pores), blackheads = {}, pimples = {} } else nil
+	local stuck = if t == "peel" or t == "tug" then { pores = table.clone(st.pores), blackheads = {}, pimples = {} } else nil
 	for _, list in if stuck then { "blackheads", "pimples" } else {} do
 		for i, p in st[list] do
 			stuck[list][i] = p.out == false or p.popped == false
@@ -1063,6 +1110,13 @@ function CustomerView:apply(op): boolean
 		self:takeOffGlasses()
 	end
 
+	if t == "peel" or t == "pop" then
+		for i, p in if self.skin then st.pimples else {} do
+			if p.popped then
+				self.skin:calm(i)
+			end
+		end
+	end
 	if t == "pop" then
 		local p = st.pimples[op.i]
 		local v, q = p.v, tonumber(p.popped) or 0.5
@@ -1087,6 +1141,40 @@ function CustomerView:apply(op): boolean
 	elseif t == "vac" then
 		self.pores:pull(op.cells)
 		self:takeOffGlasses()
+	elseif t == "strip" then
+		if self.strip then
+			self.strip:destroy() -- the last one, still falling
+			self.strip = nil
+		end
+		task.spawn(function() -- yields
+			local strip = NoseStrip.new(self)
+			if strip and (self.dead or not st.strip) then
+				strip:destroy()
+			else
+				self.strip = strip
+			end
+		end)
+		self:takeOffGlasses()
+		self:express("surprised", 0.4, "relaxed", 1.2)
+	elseif t == "tug" then
+		local cells = {}
+		for i, was in stuck.pores do
+			if was ~= st.pores[i] then
+				table.insert(cells, i)
+			end
+		end
+		if self.pores then
+			self.pores:pull(cells, true)
+		end
+		if st.strip then
+			self:express("bite", 0.5)
+		else
+			if self.strip then
+				self.strip:off()
+			end
+			self:express("wince", 0.35, "happy", 2.2)
+			task.delay(0.3, self.vocal, self, "ooh", 0.8)
+		end
 	elseif t == "pick" then
 		self.pickAnim = { t = self.t, tooth = foodBefore }
 		self:express("happy", 1.2)
@@ -1351,7 +1439,8 @@ function CustomerView:pimpleAt(worldPos: Vector3, radius: number): number?
 end
 
 function CustomerView:blackheadAt(worldPos: Vector3, radius: number): number?
-	return self:_nearest(self.state.blackheads, "out", worldPos, radius + 0.02, 0)
+	local i = self:_nearest(self.state.blackheads, "out", worldPos, radius + 0.02, 0)
+	return if i and self.state.strip and State.alongStrip(self.state.head.positions[self.state.blackheads[i].v]) then nil else i -- a strip is over it
 end
 
 function CustomerView:toothAt(worldPos: Vector3, radius: number): number?
@@ -1629,6 +1718,9 @@ function CustomerView:destroy()
 		self.hair:destroy()
 	end
 	self.brows:destroy()
+	if self.strip then
+		self.strip:destroy()
+	end
 	if self.extras then
 		self.extras:destroy()
 	end

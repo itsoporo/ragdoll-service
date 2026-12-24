@@ -44,6 +44,7 @@ src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.
 audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
 src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the vacuum's pore field  design/png/31_pore_pop.jpg
+src/client/NoseStrip.luau                                        [pores]    the peel-off nose strip  design/png/40_nose_strip.jpg
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/ArmPath.luau tools/blender/render_hands.py hands_dump.luau   [hands]   the sleeves  design/png/36_sleeves.jpg
 src/shared/Reading.luau                                          [player]   how long timed text stays up
@@ -121,7 +122,7 @@ Details fixed by the server agent (2026-12-23):
   `State.MISTAKES` (`nick drop wrongtool splash pinch eye ouch`). Head-local = mesh data space (bust origin).
 - Limits the server enforces: `cut.len` 0..1, `brush.amt` 0..0.5, `massage.amt` 0..0.05 (both: under `State.MIN_RUB` 0.01 is a no-op), `pop.q` 0..1,
   `|at|` <= 10, `|v|` <= 200. Ops need the matching unlock owned by any present player (cut: starter, towel: hottowel,
-  wash/rinse: wash, mask/peel: clay or mask, cream: pores or mask, suck/vac: pores, sweep: starter, pop: pimples, brush/pick: teeth, makeup, massage, water: cooler).
+  wash/rinse: wash, mask/peel: clay or mask, cream: pores or mask, suck/vac: pores, strip/tug: strips, sweep: starter, pop: pimples, brush/pick: teeth, makeup, massage, water: cooler).
 
 Ops (`cells` = arrays of cell indices, max 200 per op):
 ```
@@ -132,6 +133,8 @@ Ops (`cells` = arrays of cell indices, max 200 per op):
 {t="bump", at, v}              {t="mistake", kind}  {t="spin", angle}
 {t="peel", q=0..1}             {t="towel"}        {t="gem", tooth}
 {t="vac", cells, left=0..3}    -- small pores (indices into state.pores) cleared by any skin tool down to `left` plugs (hand tools: 0); unlock pores
+{t="strip"}                    -- a nose strip goes on (State.mayStrip); unlock strips
+{t="tug", side=-1|1, p=0..1}   -- peeled from the -X / +X end as far as p; 1 = off
 {t="sweep", spots, upto}       -- cut hair off the clothes, spot by spot, as far as it had fallen when the sender swept
 {t="brow", cells, to=0|2}      -- 0 shaves hair and pencil, 2 (pencil) fills shaved cells; only the pencil needs unlock brows
 ```
@@ -168,7 +171,7 @@ when the customer asks for water). `Orders.MAKEUP = { {name, color=Color3} }`, `
 `EYE` = CFrame offset from a chair CFrame for the stylist camera, looking at the head.
 `VIEWS = {"front","left","back","right"}` yaw steps of 90 degrees (left arrow turns left).
 `TOOLS = { {id, name, view, slot, unlock} }` ids: `clippers scissors towel foam rinse suction extractor maskbrush
-cream toothbrush lipstick blush shadow cup spray trimmer browpencil safetyscissors handtrimmer hairbrush fan leafblower airblower` (list order is the hands' net index: append only). Bare hand does pimple pops, massage, peeling, slapping.
+cream toothbrush lipstick blush shadow cup spray trimmer browpencil safetyscissors handtrimmer hairbrush fan leafblower airblower strip` (list order is the hands' net index: append only). Bare hand does pimple pops, massage, peeling, slapping.
 `toolCFrame(chairIndex, tool) -> CFrame` resting spot on the station.
 `UNLOCKS = { {id, name, day, price, tools={}, services={}} }`, first one free. `SFX = {[name]=assetIdString or ""}`.
 `GUARDS = {0.05, 0.2, 0.4, 0.6, 0.8}` clipper lengths.
@@ -517,8 +520,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - Unlock `brows` ($560, between mohawk and mask). The lucky cat moved right to clear bench slot 5.
 
 ## Pore field (2026-12-23, not played yet)
-- **State**: `state.pores[i]` = plugs left in the pore, `State.VAC.layers` (4) .. 0, for the vertex `state.poreAt[i]` (nose and the cheeks beside it, 262 on the
-  head, so 1048 plugs), both empty unless pores were ordered. The spots follow from the head alone, so the snapshot only carries `pores = "4434..."`.
+- **State**: `state.pores[i]` = plugs left in the pore, `State.VAC.layers` (4) .. 0, for the vertex `state.poreAt[i]` (nose and the cheeks beside it, between
+  the brows, chin: 256, so 1024 plugs; a goatee, full beard or chinstrap leaves the chin out: 225), both empty unless pores were ordered. The spots follow from the head alone, so the snapshot only carries `pores = "4434..."`.
   `State.poresLeft(state)` counts plugs; `State.poreTop(state)` = the fullest pore = the layer being cleared (4 = first, 0 = done).
 - **Op** `vac` lowers its cells to `left` plugs, like a cut to a length: late or doubled ops from partners change nothing. Relayed and rate-capped in plugs
   (`CELL_RATE.vac`). `State.VAC` = nozzle radius and how much wider it gets per layer, plugs a second per layer, the bonus for a steamed face, the finale.
@@ -528,10 +531,10 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   image. **That corner is taken: nothing else may use it** (the self-check fails if the head does). Skin calls `pores:shade` after each composite and
   `pores:flush` once a frame. SoftBody's `riders` keep the pentagons on the dented skin. Without a skin image pores count but are not drawn.
 - **Hand tools** (`pores:pluck`, `State.SKIN`): cream and tweezers empty a whole pore at once, whatever its layer; a peeled mask empties every pore under it. All of
-  the field takes 22 s of dragging with cream, 17 s with tweezers (self-check). Tools `clearSkin` runs all of it, with the blackheads and pimples.
-- **Vacuum** (`pores:suck`): bursts on a 0.11 s beat, only from the layer being cleared; its last 14 come at once from anywhere. When a
+  the field takes 22 s of dragging with cream, 18 s with tweezers (self-check). Tools `clearSkin` runs all of it, with the blackheads and pimples.
+- **Vacuum** (`pores:suck`): bursts on a 0.11 s beat, only from the layer being cleared; its last 30 come at once from anywhere. When a
   layer is clear the next comes up in a ring from the nozzle. `pores:pull` (every client) launches the plugs and plays the sounds; emptied pores gleam, then stay as
-  soft dimples in the skin's own colour (never red or dark: they read as wounds) that close when the last layer is done. A full clean is about 13 s of dragging (self-check).
+  soft dimples in the skin's own colour (never red or dark: they read as wounds) that close when the last layer is done. A full clean is about 16 s of dragging (self-check).
 - **Plugs** (`PoreStream.luau`): stretch, snap, up the clear nozzle, into the wand's chamber. One pooled part each, one frozen mesh for all (cylinders without
   it); caps are Quality `plugs` (56 / 32 / 14 in the air) and `beads` (42 / 28 / 14 in the chamber). `PoreStream.dress(model, tip)` puts nozzle and chamber on **any**
   tool model in tool space; a plug flies to the dressed wand nearest its pore, so partners' wands work. The skin vacuum itself stays on the bench and runs along
@@ -589,12 +592,28 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   covers tips and stock, and the pacing sim asserts a first purchase on day 1 and no two evenings in a row with nothing to buy in the first nine
   days (a clumsy player: no three).
 
+- **Look**: a pore is painted as a raised waxy bead, half of them with a dark head. The camera frames nose, brow or chin, whichever the tool is at.
+- **Whiteheads** have a red halo in the skin image (`Skin:halo`, `Skin:calm` after the pop). Pimple 1 is the big one and gets a gauze patch half a second after it is popped.
+
+## Nose strip (2026-12-24, not played yet)
+- **Playing it**: unlock `strips` (day 5, $112, tool `strip`, key -). Click it onto the nose; it sets in `State.STRIP.set` (4) s, damp to white. Then press on it with an
+  empty hand and drag towards the other end (`Tools.tugStrip`): it goes as far as the drag (1.3 studs for all of it), at most 0.75 of it a second, and stays where it is when
+  you let go. Off, it is held up with its underside to the camera for 1.9 s while the count runs up (`HudPores`), then it drops.
+- **State**: `state.strip` = false or `{side, p, pores, heads}` (indices it holds; in the snapshot). It covers what `State.alongStrip(basePosition)` says, the same on every face.
+  A `tug` empties the pores and blackheads it has passed, whole, so `Orders.score` counts them like any other tool's. `p` only grows; the first side stays, but p = 1 from anybody takes it
+  off. The server drops tugs before 0.75 x `set`. It is no rung of the skin ladder: brow and chin are left for the cream. `Orders.toolsFor` offers it before the cream.
+- **Drawing** (`NoseStrip.luau`): one skinned mesh, one draw call, built when it goes on: 29 columns of sheet, each with a bone for the paper and one for its plugs (these wait
+  inside the head until their column lifts). `NoseStrip.pose` bends the columns round the line where it lets go. Budget `MAX_TRIS` 6500 (self-check, 28 faces: 6344 high, 5219 mid, 3020 low
+  by `Quality.tier`). A frame writes only the bones that moved, at most 58.
+- The pores behind it are dark holes that close in 9 s (`Pores:pull(cells, true)`). Covered blackheads are not drawn: they would poke through the paper.
+- Preview: `python tools/blender/render_strip.py` (the game's own code headless, without hands and HUD).
+
 ## Tool ladders and hair on the clothes (2026-12-23, not yet run in Studio)
 Sheets 15, 24-26 and 31 (exploded, with every joint), 32-34 (key frames of every tool in use), 35 (hair on every cape). All but 24-26 are drawn by the game's own Luau.
 - **Ladders** (`Config.LADDERS`, worst first; any rung does the job): cut = safety scissors, kitchen scissors, hand trimmer, clippers. sweep = (hands), brush, fan, leaf
   blower, pressure blower. skin = cream, clay mask, tweezers, vacuum. A tool with `after` replaces that one on the bench, in the panel, the tray and on its
   key: `Config.rung(id, unlocked)`, `usable`, `bestOf(ladder, unlocked)`. Scissors and trimmers are two slots (V, Z); all sweepers share one (X); skin tools keep a slot each.
-- **Day 1** of a new salon is two bare hands and the safety scissors. Everything else comes off the truck, one a day (`day` = the evening it is first sold). The first four
+- **Day 1** of a new salon is two bare hands and the safety scissors. Everything else comes off the truck, one a day (two on day 5: an evening more would push everything behind it back; `day` = the evening it is first sold). The first four
   evenings each bring another kind of work (popping with bare hands, a mohawk, sweeping up, cream and a new building), better tools for the same work come after that:
 
 | day | id | name | $ | tools | orders |
@@ -604,6 +623,7 @@ Sheets 15, 24-26 and 31 (exploded, with every joint), 32-34 (key frames of every
 | 2 | `mohawk` | Mohawk | 40 |  | mohawk |
 | 3 | `brush` | Brush | 65 | hairbrush |  |
 | 4 | `pores` | Pore Care | 95 | cream | pores |
+| 5 | `strips` | Nose Strips | 112 | strip |  |
 | 5 | `kitchen` | Kitchen Scissors | 130 | scissors |  |
 | 6 | `spray` | Spray Bottle | 160 | spray |  |
 | 7 | `wash` | Face Wash | 195 | foam, rinse | wash |

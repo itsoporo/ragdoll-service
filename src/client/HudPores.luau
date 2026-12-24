@@ -1,5 +1,6 @@
 -- HudPores: the big count over the vacuum's close-up: plugs to go, which layer, the size of each burst, and the end of it.
--- It only watches view.pores and the state, so partners on the same customer see the same count.
+-- And a nose strip's: pores emptied so far, then the whole count run up while it is held to the camera.
+-- It only watches view.pores, view.strip and the state, so partners on the same customer see the same count.
 --   HudPores.new(parent) -> { update = (ctx, dt, scale, pocket) -> height }     height it takes under its top edge, 0 = hidden (viewport px)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
@@ -8,6 +9,7 @@ local State = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Cus
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local PoreStream = require(script.Parent:WaitForChild("PoreStream"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local C, F = Ui.C, Ui.F
 local TOP = Vector2.new(0.5, 0)
@@ -34,10 +36,49 @@ function HudPores.new(parent: Instance)
 
 	local seen: any, shown, top, beat = nil, 0, 0, 0
 	local kick, flash = 0, 0 -- the number and the layer line jump and settle
+	local stripShown = 0
+
+	local function place(scale: number, pocket: boolean): number
+		local size = scale * (if pocket then 0.62 else 1)
+		boxScale.Scale = size
+		box.Position = UDim2.new(0.5, 0, 0, (if pocket then 50 else 192) * scale)
+		return 150 * size
+	end
+	local function stripCount(strip, dt: number)
+		local n = strip:pulled()
+		if strip.offAt then -- once more from nothing, over the bristling underside
+			local k = math.clamp((strip.view.t - strip.offAt - 0.25) / 0.9, 0, 1)
+			n = math.floor(n * k + 0.5)
+			if k >= 1 and stripShown < n then
+				kick = if GuiService.ReducedMotionEnabled then 0 else 1.6
+				Sfx.play("ding", nil, 0.6, 1.5)
+			elseif n // 8 ~= stripShown // 8 then
+				Sfx.play("pick", nil, 0.3, 0.9 + 0.9 * k)
+			end
+		elseif n > stripShown then
+			kick = if GuiService.ReducedMotionEnabled then 0 else math.max(kick, 0.35)
+		end
+		stripShown = n
+		kick *= math.exp(-dt * 9)
+		title.Visible, count.Visible, layerLine.Visible, done.Visible, burst.Visible, row.Visible = true, true, true, false, false, false
+		title.Text = "PORES EMPTIED"
+		count.Text = tostring(n)
+		count.TextColor3 = C.star:Lerp(C.white, math.min(kick * 0.5, 1))
+		layerLine.Text = if strip.offAt then "ALL IN ONE STRIP!" else string.format("OF %d UNDER IT", strip.count)
+		layerLine.TextColor3 = C.paper
+		countScale.Scale, layerScale.Scale = 1 + 0.22 * kick, 1
+	end
 
 	local function update(ctx, dt: number, scale: number, pocket: boolean): number
 		local pores = ctx.view and ctx.view.pores
 		local t = ctx.view and ctx.view.t or 0
+		local strip = ctx.view and ctx.view.strip
+		if strip and strip.p > 0 and CameraRig.view() == "front" then
+			box.Visible, seen = true, nil
+			stripCount(strip, dt)
+			return place(scale, pocket)
+		end
+		stripShown = 0
 		local on = pores ~= nil and ctx.held ~= nil and ctx.held.id == "suction" and CameraRig.view() == "front"
 			and (pores.top > 0 or t - (pores.doneAt or -10) < SHOW_END)
 		box.Visible = on
@@ -68,6 +109,7 @@ function HudPores.new(parent: Instance)
 
 		local finished = top == 0
 		local layer = State.VAC.layers + 1 - math.max(top, 1)
+		title.Text = "PORES TO GO"
 		title.Visible, count.Visible, layerLine.Visible, done.Visible = not finished, not finished, not finished, finished
 		count.Text = string.sub(Ui.money(math.ceil(shown)), 2)
 		count.TextColor3 = PoreStream.PALETTE[layer][1]:Lerp(C.white, math.max(kick * 0.5, flash))
@@ -81,10 +123,7 @@ function HudPores.new(parent: Instance)
 		row.Visible = not finished and pores.chain >= 40 and fresh < 0.8
 		row.Text = pores.chain .. " IN A ROW"
 
-		local size = scale * (if pocket then 0.62 else 1)
-		boxScale.Scale = size
-		box.Position = UDim2.new(0.5, 0, 0, (if pocket then 50 else 192) * scale)
-		return 150 * size
+		return place(scale, pocket)
 	end
 	return { update = update }
 end

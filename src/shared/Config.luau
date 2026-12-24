@@ -70,6 +70,7 @@ Config.TOOLS = {
 	{ id = "fan", name = "Hand Fan", view = "back", slot = 2, unlock = "fan", after = "hairbrush" },
 	{ id = "leafblower", name = "Leaf Blower", view = "back", slot = 2, unlock = "leafblower", after = "fan" },
 	{ id = "airblower", name = "Pressure Blower", view = "back", slot = 2, unlock = "airblower", after = "leafblower" },
+	{ id = "strip", name = "Nose Strips", view = "right", slot = 12, unlock = "strips" },
 }
 Config.TOOL_BY_ID = {}
 for _, t in Config.TOOLS do
@@ -122,7 +123,7 @@ Config.TOOL_KEYS = {
 	{ "hands", "G" }, { "handtrimmer", "Z" }, { "clippers", "Z" }, { "safetyscissors", "V" }, { "scissors", "V" }, { "spray", "0", "Zero" },
 	{ "hairbrush", "X" }, { "fan", "X" }, { "leafblower", "X" }, { "airblower", "X" },
 	{ "trimmer", "9", "Nine" }, { "browpencil", "8", "Eight" }, { "foam", "B" }, { "rinse", "N" }, { "towel", "M" },
-	{ "suction", "T" }, { "extractor", "Y" }, { "toothbrush", "U" }, { "maskbrush", "I" }, { "cream", "O" }, { "cup", "P" },
+	{ "suction", "T" }, { "extractor", "Y" }, { "toothbrush", "U" }, { "maskbrush", "I" }, { "cream", "O" }, { "strip", "-", "Minus" }, { "cup", "P" },
 	{ "lipstick", "J" }, { "blush", "K" }, { "shadow", "L" },
 }
 Config.TOOL_KEY = {}
@@ -135,13 +136,14 @@ end
 -- Skincare and tools are spread through the hair styles; each shop tier opens on a skincare unlock (design/reviews/repeatable-r0.md).
 -- A new salon has two hands and the safety scissors; every other tool comes on the truck, one step an evening (things that are no use
 -- apart come together). The first evenings each bring something that looks and feels different: pimples to pop with bare hands, a mohawk,
--- sweeping up, cream and a new building. Only then better tools for the same job. Tools for a service they already sell have a `job`: job = what the first customer after the purchase wants done with them.
+-- sweeping up, cream and a new building, nose strips. Only then better tools for the same job. Tools for a service they already sell have a `job`: job = what the first customer after the purchase wants done with them.
 Config.UNLOCKS = {
 	{ id = "starter", name = "Safety Scissors", day = 0, price = 0, tools = { "safetyscissors" }, services = { "trim" } },
 	{ id = "pimples", name = "Pimple Popping", day = 1, price = 20, tools = {}, services = { "pimples" } },
 	{ id = "mohawk", name = "Mohawk", day = 2, price = 40, tools = {}, services = { "mohawk" } },
 	{ id = "brush", name = "Brush", day = 3, price = 65, tools = { "hairbrush" }, services = {}, job = "haircut" },
 	{ id = "pores", name = "Pore Care", day = 4, price = 95, tools = { "cream" }, services = { "pores" } },
+	{ id = "strips", name = "Nose Strips", day = 5, price = 112, tools = { "strip" }, services = {}, job = "pores" },
 	{ id = "kitchen", name = "Kitchen Scissors", day = 5, price = 130, tools = { "scissors" }, services = {}, job = "haircut" },
 	{ id = "spray", name = "Spray Bottle", day = 6, price = 160, tools = { "spray" }, services = {}, job = "haircut" },
 	{ id = "wash", name = "Face Wash", day = 7, price = 195, tools = { "foam", "rinse" }, services = { "wash" } },

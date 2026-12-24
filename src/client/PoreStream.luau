@@ -102,7 +102,7 @@ function PoreStream.dress(model: Model, tip: Vector3)
 	local function clear(from: number, to: number, r: number, see: number)
 		part({ Shape = CYL, Size = V(to - from, 2 * r, 2 * r), CFrame = along + V(tip.X, tip.Y, (from + to) / 2), Color = C(214, 242, 255), Transparency = see, CanQuery = r == RADIUS, Parent = model })
 	end
-	-- a bell as wide as State.VAC.radius, a throat, the chamber
+	-- a bell (State.VAC.radius reaches a little past its lip), a throat, the chamber
 	clear(z + 0.005, z + 0.03, 0.12, 0.92) -- next to nothing: the pores being pulled are behind it
 	clear(z + 0.03, z + 0.055, 0.09, 0.9)
 	clear(z + 0.055, FRONT, 0.055, 0.8)

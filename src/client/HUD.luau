@@ -260,6 +260,7 @@ local GUIDES = {
 	leafblower = mop("leafblower", "Leaf Blower", "Full blast!", "Hold it on their clothes. Mind the face. Or don't."),
 	airblower = mop("airblower", "Pressure Blower", "Pssst... BANG!", "Hold to charge it, let go to fire."),
 	clay = { pickStep("maskbrush", "Clay Mask"), useStep("mask", "Paint it on!", "Cover the dots, then let it dry pale."), useStep("peel", "Peel!", "Put it down. Pinch an edge and pull slowly: the dots come along."), bell },
+	strips = { pickStep("strip", "Nose Strips"), useStep("strip", "Stick it on!", "Press it across the nose, then wait until it is white and stiff."), useStep("tug", "Peel!", "Empty hands: grab an end and drag it slowly across the nose."), bell },
 	tweezers = { pickStep("extractor", "Tweezers"), useStep("vac", "Pluck!", "Hold them on the dots, all over the nose and beside it."), bell },
 	skinvac = { pickStep("suction", "Skin Vacuum"), useStep("vac", "Sweep!", "Rub the nozzle over the nose and cheeks. Clear a layer and the next one comes up!"), bell },
 	wash = { pickStep("foam", "Foam"), useStep("wash", "Lather up!", "Hold and rub the whole face. Skip the eyes!"), pickStep("rinse", "Rinse Bottle"), useStep("rinse", "Rinse it off!", "Sweep the water over the foam."), bell },

@@ -129,6 +129,36 @@ DEFS.towel = {
 		move("flap", 0.35 + 0.35 * math.sin(s.t * 9) * s.on)
 	end,
 }
+-- Nose strips: the box stays on the bench, what you take is one strip, flat under the fingers.
+local stripBox = {
+	pose = "massage_knead",
+	grip = at(0, 0.12, 0.05),
+	tip = Vector3.new(0, -0.1, -0.5),
+	rest = at(0, 0.17, 0) * CFrame.Angles(0, 0.25, 0),
+	gap = 0.05,
+	build = function(m)
+		add(m, BLOCK, Vector3.new(0.78, 0.34, 0.5), at(0, 0, 0), C(150, 232, 212))
+		add(m, BLOCK, Vector3.new(0.8, 0.07, 0.52), at(0, 0.15, 0), C(255, 150, 190))
+		add(m, BLOCK, Vector3.new(0.5, 0.01, 0.1), at(0, 0.187, 0), C(60, 50, 80)) -- the slot, and the next one looking out of it
+		add(m, BLOCK, Vector3.new(0.42, 0.2, 0.015), at(0, 0.26, 0) * CFrame.Angles(0.3, 0, 0), C(255, 255, 255))
+		add(m, BALL, Vector3.new(0.17, 0.17, 0.17), at(0, -0.04, 0.24), C(255, 206, 170)) -- a nose with a strip on it
+		add(m, BLOCK, Vector3.new(0.34, 0.07, 0.02), at(0, -0.03, 0.325), C(255, 255, 255))
+		return {}
+	end,
+}
+DEFS.strip = {
+	bench = stripBox,
+	stays = true,
+	pose = stripBox.pose, grip = stripBox.grip, tip = stripBox.tip, rest = stripBox.rest, gap = stripBox.gap,
+	build = function(m)
+		add(m, BLOCK, Vector3.new(0.8, 0.012, 0.24), at(0, -0.1, -0.5), C(252, 252, 252))
+		add(m, BLOCK, Vector3.new(0.34, 0.014, 0.34), at(0, -0.1, -0.5), C(252, 252, 252)) -- taller over the nose
+		for _, x in { -0.43, 0.43 } do
+			add(m, BLOCK, Vector3.new(0.07, 0.013, 0.24), at(x, -0.1, -0.5), C(150, 232, 212))
+		end
+		return {}
+	end,
+}
 DEFS.foam = {
 	pose = "grip_clippers",
 	grip = aim(Vector3.new(0, -0.3, -1), Vector3.new(-1, 0, 0)),

@@ -18,7 +18,7 @@ WHO = dict(name="Hank", seed=101, skin=rf.SKIN[2], hair=rf.HAIR[1])
 flying = lambda lo, hi, n: "local k = 0 for _, q in p.stream.plugs do local a = view.t - q.t0 if a > %g and a < %g then k += 1 end end return k >= %d" % (lo, hi, n)
 layer = lambda n, left: "p.top == %d and p.rest < %g * #st.pores" % (5 - n, left)
 SHOTS = [
-    ("arrive", "1  Close-up: 262 pores, 4 plugs deep", "return view.t > 0.98"),
+    ("arrive", "1  Close-up: 256 pores, 4 plugs deep", "return view.t > 0.98"),
     ("stretch", "2  Stretch: noodles strain up the bell", flying(.17, .23, 5)),
     ("snap", "3  Snap: fat beans, clean pores behind", flying(.245, .31, 5)),
     ("fly", "4  Up the clear throat, into the chamber", flying(.36, .5, 6)),
@@ -27,7 +27,7 @@ SHOTS = [
     ("deep", "7  Layer 2: candy colours", "if not (" + layer(2, .5) + ") then return false end " + flying(.16, .32, 9)),
     ("jumbo", "8  Layer 3: jumbos, bigger bursts", "if not (" + layer(3, .6) + ") then return false end " + flying(.18, .34, 11)),
     ("gold", "9  Layer 4: the gold rush", "if not (" + layer(4, .35) + ") then return false end " + flying(.18, .34, 11)),
-    ("finale", "10  Finale: the last 14 come from everywhere", "return p.top == 0 and view.t - p.doneAt > .19"),
+    ("finale", "10  Finale: the last 30 come from everywhere", "return p.top == 0 and view.t - p.doneAt > .19"),
     ("clean", "11  Squeaky clean: pores close, chamber full", "return p.top == 0 and view.t - p.doneAt > 1.55"),
 ]
 
@@ -110,7 +110,16 @@ def render(path, out, fast):                                                  # 
     bp = np.array([[x, y, z] for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)])
     box = bpy.data.meshes.new("b")
     box.from_pydata((bp @ flip.T).tolist(), [], [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
-    shapes = {"Plug": plug, "Cylinder": tube, "Block": box}
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=0.5)
+    ball = bpy.context.object.data
+    ball.polygons.foreach_set("use_smooth", np.full(len(ball.polygons), True))
+    bpy.data.objects.remove(bpy.context.object)
+    shapes = {"Plug": plug, "Cylinder": tube, "Block": box, "Ball": ball}
+    paint = material((1, 1, 1))                                               # vertex colours
+    colour = paint.node_tree.nodes.new("ShaderNodeVertexColor")
+    colour.layer_name = "Col"
+    paint.node_tree.links.new(colour.outputs["Color"], paint.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
+    paint.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.45
 
     def light(loc, energy, size):
         d = bpy.data.lights.new("l", "SUN")
@@ -141,6 +150,12 @@ def render(path, out, fast):                                                  # 
         made = []
         for line in lines:
             q = line.split("\t")
+            if q[0] == "strip":                                               # render_strip.py: a mesh with vertex colours
+                sP, sN, sC, sT = nums(next(lines), 3), nums(next(lines), 3), nums(next(lines), 3), nums(next(lines), 3, int)
+                me = mesh(sP, sN, sT, paint)
+                me.color_attributes.new("Col", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.concatenate([sC ** 2.2, np.ones((len(sC), 1))], 1).ravel())
+                made.append(add(me))
+                continue
             if q[0] != "part":
                 break
             size, at, col = [float(x) for x in q[2].split()], [float(x) for x in q[3].split()], [float(x) for x in q[4].split()]

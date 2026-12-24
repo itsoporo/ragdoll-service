@@ -6,8 +6,9 @@
 --   pores:suck(tip, dt) -> cells, touching        what the nozzle draws out this frame (see State.VAC); send it as a "vac" op with
 --                                                 left = pores.top - 1. touching = there is something under it, due or not
 --   pores:pluck(tip, dt, T) -> cells, touching    the same for cream and tweezers: whole pores, left = 0
---   pores:pull(cells)                             after State.apply of a "vac" op: plugs stretch, snap and fly (PoreStream), holes stay
---                                                 open and gleam for a moment; a layer that is clear lets the next one come up
+--   pores:pull(cells, strip?)                     after State.apply of a "vac" op: plugs stretch, snap and fly (PoreStream), holes stay
+--                                                 open and gleam for a moment; a layer that is clear lets the next one come up.
+--                                                 strip = the plugs left on a nose strip: nothing flies, the holes gape for a while
 --   pores:closeUp(hitPos) -> point?, amount       where the camera should be while there is work here (nil = nothing special)
 --   pores.top, chain, burst, burstAt, doneAt      for the HUD: State.poreTop, plugs in a row, size and time of the last beat, view.t of the end
 --   pores:shade(x0, y0, x1, y1, out)  pores:flush()    called by Skin   pores:update(dt)    once per frame
@@ -30,6 +31,7 @@ local CORNERS, LIFT = 5, 0.006
 local SOFT = { face = true, nose = true }
 local V = State.VAC
 local HEAL, BEAT, RISE = 3, 0.11, 0.2 -- seconds gleaming, seconds between bursts, seconds a new plug takes to come up
+local GAPE = 9 -- seconds until a pore a strip has emptied is an ordinary clean one
 local readu8, floor, clamp, sqrt, max = buffer.readu8, math.floor, math.clamp, math.sqrt, math.max
 
 local function hash(i: number, k: number): number
@@ -152,20 +154,29 @@ function Pores.new(view, grafted)
 	if #st.pores == 0 then
 		return nil
 	end
-	local d, n = view.decoded, #st.pores
+	local d = view.decoded
 	local self = setmetatable({
-		view = view, spots = {}, had = table.clone(st.pores), heal = {}, rise = {}, clock = 0, open = 1, dirty = false,
+		view = view, spots = {}, had = table.clone(st.pores), heal = {}, gape = {}, rise = {}, clock = 0, open = 1, dirty = false,
 		top = State.poreTop(st), rest = 0, budget = 0, nextBeat = 0, chain = 0, burst = 0, burstAt = -10, nextTick = 0, nextLand = 0,
 		stream = PoreStream.new(view),
 	}, Pores)
-	local sum = Vector3.zero
+	local zones = { { Vector3.zero, 0 }, { Vector3.zero, 0 }, { Vector3.zero, 0 } } -- nose and cheeks, between the brows, chin: what the camera frames
 	for i, v in st.poreAt do
 		local s = grafted and grafted.poreAt[i]
 		self.spots[i] = { v = v, pos = if s then s.pos else d.positions[v], n = if s then s.n else d.normals[v] }
 		self.rest += if st.pores[i] == self.top then 1 else 0
-		sum += self.spots[i].pos
+		local y = st.head.positions[v].Y
+		self.spots[i].covered = State.alongStrip(st.head.positions[v]) ~= nil
+		local z = zones[if y > 3.2 then 2 elseif y < 2.4 then 3 else 1]
+		z[1], z[2] = z[1] + self.spots[i].pos, z[2] + 1
 	end
-	self.center = sum / n
+	self.centers = {}
+	for _, z in zones do
+		if z[2] > 0 then
+			table.insert(self.centers, z[1] / z[2])
+		end
+	end
+	self.center = self.centers[1]
 	self.world = function(s): CFrame
 		return view:_world(view.dom[s.v]) * CFrame.new(if view.soft then view.soft:offset(s.v) else Vector3.zero)
 	end
@@ -184,7 +195,7 @@ function Pores.new(view, grafted)
 		end
 	end
 	if skin and grafted then
-		local w, h = COLS * PX, math.ceil(n / COLS) * PX
+		local w, h = COLS * PX, math.ceil(#self.spots / COLS) * PX
 		self.w, self.h, self.buf = w, h, buffer.create(w * h * 4)
 		for i, s in self.spots do
 			local at = grafted.poreAt[i]
@@ -199,9 +210,9 @@ function Pores.new(view, grafted)
 	return self
 end
 
--- One sprite, round. Plugged: the head of the plug in a shaded rim, a glint up left: blackheads on the first layer (creamy on dark
--- skin), then the colour of what is coming, bigger every time. Pulled: a soft dimple in the skin's own colour, gleaming clean
--- at first. (It was a dark hole, red all round: a face full of wounds.)
+-- One sprite, round. Plugged: a raised dot (lit up left, in its own shade down right: painted, because the bump has to go when the plug
+-- does), on the first layer waxy, half of them with a dark head; then the colour of what is coming, bigger every time. Pulled: a soft
+-- dimple in the skin's own colour, gleaming clean at first; under a strip a dark hole that closes. (All dark, and red all round, it was a face full of wounds.)
 function Pores:_draw(i: number)
 	local s, w, buf = self.spots[i], self.w, self.buf
 	if not s.px then
@@ -213,12 +224,13 @@ function Pores:_draw(i: number)
 	if not s.hidden and self.view.state.pores[i] < V.layers then
 		heal, open = self.heal[i] or 0, self.open
 	end
-	local cr, cg, cb = 58, 42, 34
+	local gape = if s.hidden then 0 else clamp((self.gape[i] or 0) * 1.6, 0, 1)
+	local cr, cg, cb, dark = s.r * 0.62 + 84, s.g * 0.62 + 58, s.b * 0.62 + 26, 0 -- wax: the skin, yellower
 	if layer > 1 and up > 0 then
 		local c = PoreStream.color(i, layer)
 		cr, cg, cb = c.R * 255, c.G * 255, c.B * 255
-	elseif 0.3 * s.r + 0.59 * s.g + 0.11 * s.b < 105 or hash(i, 5) > 0.85 then
-		cr, cg, cb = 236, 214, 160
+	elseif hash(i, 5) > 0.5 then
+		dark = 0.55 + 0.35 * hash(i, 6)
 	end
 	local wide = 2 + 0.05 * layer
 	local o0 = ((i - 1) // COLS * PX * w + (i - 1) % COLS * PX) * 4
@@ -231,7 +243,10 @@ function Pores:_draw(i: number)
 				local k = heal * clamp(1.6 - dist, 0, 1) * 0.6 -- (narrower than the rim: pale corners were fish scales)
 				r, g, b = r + (255 - r) * k, g + (246 - g) * k, b + (236 - b) * k
 			end
-			if open > 0 then
+			if gape > 0 then
+				local k = gape * clamp(1.7 - dist, 0, 1) * 0.74
+				r, g, b = r * (1 - k * 0.9), g * (1 - k * 1.08), b * (1 - k * 1.08)
+			elseif open > 0 then
 				local k = 1 - open * clamp(1.4 - dist, 0, 1) * 0.15 -- small and in the colour of the skin: a blackhead must not look like one
 				r, g, b = r * k, g * k, b * k
 				if x == 3 and y == 3 then
@@ -240,12 +255,15 @@ function Pores:_draw(i: number)
 				end
 			end
 			if up > 0 then
-				local shadow = 1 - rim * 0.45 * up
+				local side = (x + y - 4) / 2.8 -- -1 towards the light .. 1 away from it
+				local shadow = 1 - rim * (0.34 + 0.26 * side) * up
 				r, g, b = r * shadow, g * shadow * shadow, b * shadow * shadow
-				local k = clamp(wide * up - dist, 0, 1)
-				r, g, b = r + (cr - r) * k, g + (cg - g) * k, b + (cb - b) * k
+				local k, lit = clamp(wide * up - dist, 0, 1), 1 - 0.16 * side
+				r, g, b = r + (math.min(cr * lit, 255) - r) * k, g + (math.min(cg * lit, 255) - g) * k, b + (math.min(cb * lit, 255) - b) * k
+				k = dark * clamp(1.35 - dist, 0, 1) * up
+				r, g, b = r + (58 - r) * k, g + (42 - g) * k, b + (34 - b) * k
 				if x == 1 and y == 1 then
-					k = (if layer > 1 then 0.6 else 0.35) * up
+					k = 0.6 * up
 					r, g, b = r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k
 				end
 			end
@@ -287,11 +305,11 @@ end
 -- Pores of the layer being cleared within `radius` of the nozzle, nearest first.
 -- whole = any pore that has something in it, whatever its layer.
 function Pores:near(worldPos: Vector3, radius: number, whole: boolean?): { number }
-	local view, plugs = self.view, self.view.state.pores
+	local view, plugs, strip = self.view, self.view.state.pores, self.view.state.strip
 	table.clear(view.pts)
 	local out, dist = {}, {}
 	for i, s in self.spots do
-		if if whole then plugs[i] > 0 else plugs[i] == self.top and not self.rise[i] then
+		if not (strip and s.covered) and (if whole then plugs[i] > 0 else plugs[i] == self.top and not self.rise[i]) then
 			local d = view:_pt(worldPos, view.dom[s.v]) - s.pos
 			local over = d:Dot(s.n)
 			local across = (d - s.n * over).Magnitude -- the nozzle hovers: only the distance along the skin counts
@@ -353,18 +371,30 @@ end
 
 function Pores:closeUp(hitPos: Vector3): (Vector3?, number)
 	local view = self.view
+	local strip = view.strip
+	if strip then
+		return view:_world(view.iHead) * self.center + Vector3.new(0, 0.1, 0), if strip.offAt then 1.02 else 1.2 -- a step back while it is held up
+	end
 	if self.top == 0 and view.t - (self.doneAt or -10) > 1.6 then -- (stay for the payoff)
 		return nil, 0
 	end
-	local at = view:_world(view.iHead) * self.center
-	if (hitPos - at).Magnitude > 0.8 then
+	local head, zone, dist = view:_world(view.iHead), nil, 0.8
+	for _, c in self.centers do -- nose, brow or chin, whichever the tool is at; the one in view keeps it a little longer
+		local d = (hitPos - head * c).Magnitude - (if c == self.framed then 0.12 else 0)
+		if d < dist then
+			zone, dist = c, d
+		end
+	end
+	self.framed = zone
+	if not zone then
 		return nil, 0
 	end
+	local at = head * zone
 	-- in two stages: close when the nozzle arrives (under 1: CameraRig waits a moment first), right in once it bites, nearer every layer
 	return at + Vector3.new(0, 0.1, 0), if view.t - self.burstAt > 2 then 0.9 else 1.2 + 0.05 * (V.layers - math.max(self.top, 1))
 end
 
-function Pores:pull(cells: { number })
+function Pores:pull(cells: { number }, strip: boolean?)
 	local view = self.view
 	local st, now = view.state, view.t
 	local total, left, n = #st.pores * V.layers, State.poresLeft(st), 0
@@ -373,9 +403,10 @@ function Pores:pull(cells: { number })
 		local plugs = st.pores[i]
 		if plugs < self.had[i] then
 			first, layer = first or self.spots[i], V.layers + 1 - self.had[i] -- (the plug on top: a hand tool takes the rest with it)
-			self.had[i], self.heal[i], self.rise[i] = plugs, 1, nil
+			self.had[i], self.heal[i], self.rise[i] = plugs, if strip then nil else 1, nil
+			self.gape[i] = if strip then 1 else nil
 			self:_draw(i)
-			if Quality.isFocus(view.chair) then
+			if not strip and Quality.isFocus(view.chair) then
 				self.stream:launch(self.spots[i], i, layer, n * 0.01, 1 - left / total)
 			end
 			n += 1
@@ -387,7 +418,7 @@ function Pores:pull(cells: { number })
 	local pos = self.world(first) * first.pos
 	self.chain = if now - self.burstAt > 0.8 then n else self.chain + n
 	self.burst, self.burstAt = n, now
-	if n >= 4 then -- the thup under the ticks: deeper with every layer, and a wet one now and then
+	if n >= 4 and not strip then -- the thup under the ticks: deeper with every layer, and a wet one now and then
 		Sfx.play("suction_pop", pos, 0.16 + 0.012 * math.min(n, 20), 1.75 - 0.2 * layer + math.random() * 0.2)
 		if n >= 9 then
 			Sfx.play(if math.random() < 0.5 then "pop_2" else "pop_3", pos, 0.22, 1.5 - 0.12 * layer + math.random() * 0.15)
@@ -426,6 +457,11 @@ function Pores:update(dt: number)
 		for i, k in self.heal do
 			k -= self.clock / HEAL
 			self.heal[i] = if k > 0 then k else nil
+			self:_draw(i)
+		end
+		for i, k in self.gape do
+			k -= self.clock / GAPE
+			self.gape[i] = if k > 0 then k else nil
 			self:_draw(i)
 		end
 		for i, k in self.rise do
