@@ -1307,11 +1307,6 @@ function CustomerView:blackheadAt(worldPos: Vector3, radius: number): number?
 	return self:_nearest(self.state.blackheads, "out", worldPos, radius + 0.02, 0)
 end
 
--- Plugged small pores under a nozzle, nearest first.
-function CustomerView:poresAt(worldPos: Vector3, radius: number): { number }
-	return if self.pores then self.pores:near(worldPos, radius) else {}
-end
-
 function CustomerView:toothAt(worldPos: Vector3, radius: number): number?
 	table.clear(self.pts)
 	local best, bd = nil, radius
