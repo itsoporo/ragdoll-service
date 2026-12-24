@@ -1,5 +1,5 @@
 -- HudSlip: the order, as a thought bubble over the customer's name: their face with the goal on it, and beside it the same head as a
--- map that says which clipper guard goes where. Under it the NOW strip (tool, guard, place, how far) and the other steps, in order.
+-- map that says which clipper guard goes where (before there is a trimmer: the tools for the job). Under it the NOW strip (tool, guard, place, how far) and the other steps, in order.
 -- Folded away, only the NOW strip stays. The guard on the strip follows the hair under the clippers (api.point).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -13,22 +13,24 @@ local ToolIcon = require(script.Parent:WaitForChild("ToolIcon"))
 
 local C, F = Ui.C, Ui.F
 local Slip = {}
-local WATER = { kind = "water", label = "Water" }
 
 -- The ticket's lines: a haircut is one per guard step, every other service one. Pure.
--- {key, step = index into order.services, tool, guards, guard, color, text, score = 0..100, done}
-local function linesOf(state, order, steps)
+-- Scissors stop at the ordered length by themselves: with them in hand, or nothing better owned, a cut has no guards.
+-- {key, step = index into Orders.jobs, tool, guards, guard, color, text, score = 0..100, done}
+local function linesOf(state, order, steps, held: string)
 	local lines = {}
-	for i, st in steps do
-		local s = order.services[i] or WATER
+	for i, s in Orders.jobs(order) do
+		local st = steps[i]
 		local tools, at = Orders.toolsFor(state, s)
+		local tool = if at == 1 and Orders.alsoDoes(held, s.kind) then held else tools[at]
 		if s.kind == "haircut" then
 			for n, g in Orders.guardSteps(state, s.style) do
-				table.insert(lines, { key = "cut" .. n, step = i, tool = "clippers", guards = g.guards, guard = g.guard, text = g.place, score = g.score, done = g.done })
+				local guarded = Orders.guarded(tool)
+				table.insert(lines, { key = "cut" .. n, step = i, tool = tool, guards = guarded and g.guards or nil, guard = guarded and g.guard or nil, text = g.place, score = g.score, done = g.done })
 			end
 		else
 			local color = s.color and Orders.MAKEUP[s.color]
-			table.insert(lines, { key = s.kind .. i, step = i, tool = tools[at], color = color and color.color, text = if color then color.name else s.label, score = math.min(100, st.score / Orders.DONE * 100), done = st.score >= Orders.DONE })
+			table.insert(lines, { key = s.kind .. i, step = i, tool = tool, color = color and color.color, text = if color then color.name else s.label, score = math.min(100, st.score / Orders.DONE * 100), done = st.score >= Orders.DONE })
 		end
 	end
 	return lines
@@ -206,11 +208,11 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			Ui.text({ Parent = face, Size = UDim2.fromScale(1, 1), Text = if style then Orders.STYLES[style] else "", FontFace = F.print, TextSize = D.name, TextWrapped = true, ZIndex = 6 })
 		end)
 		local side = box(222, 46)
-		if style then
+		if style and Orders.guarded(Config.bestOf("cut", Orders.kit)) then
 			mapPoint = Art.map(side, o.look, style, D.pin, 4)
 			return
 		end
-		local shown = math.min(#o.services, 4) -- nothing to cut: what they came for instead
+		local shown = math.min(#o.services, 4) -- nothing to cut, or no guard to cut it with: the tools for what they came for
 		local size = px / (if shown > 1 then 2 else 1.4)
 		for i = 1, shown do
 			local tools = if state then Orders.toolsFor(state, o.services[i]) else { "hands" }
@@ -270,8 +272,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		end
 		if line and stripBar then
 			stripBar.set(if line.done then 1 else line.score / 100, animate)
-			local has = heldTool == line.tool or heldTool == "scissors" and line.tool == "clippers"
-			stripTile.set(if has then "held" else "next")
+			stripTile.set(if heldTool == line.tool then "held" else "next")
 		end
 	end
 
@@ -338,7 +339,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		end
 		local now, tool = Orders.nextStep(state, o, result.steps, held)
 		local before = #lines
-		lines, nowAt, heldTool = linesOf(state, o, result.steps), nil, held
+		lines, nowAt, heldTool = linesOf(state, o, result.steps, held), nil, held
 		if animate and #lines > before and before > 0 then
 			Ui.sfx("towel", 0.5, 1.4) -- they just got thirsty
 		end

@@ -57,7 +57,7 @@ def data(ids, src):
         if sum(map(len, modules[-1])) + len(line) > LIMIT:
             modules.append([])
         modules[-1].append(line)
-    assert len(modules) == 2, "CatalogueArt.luau reads two modules, this needs %d" % len(modules)
+    assert len(modules) == 3, "CatalogueArt.luau reads three modules, this needs %d" % len(modules)
     folder = os.path.join(ROOT, "src", "client")
     for f in os.listdir(folder):
         if re.fullmatch(r"CatalogueData\d+\.luau", f):

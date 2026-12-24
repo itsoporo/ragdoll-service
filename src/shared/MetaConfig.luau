@@ -34,7 +34,7 @@ M.REGULARS = {
 			"RACE DAY! The cameras are outside. Fast on top, fierce down front. Go!",
 		},
 		finale = {
-			styles = { "mohawk", "burstfade", "highfade", "taper", "lowfade", "buzz" }, -- the boldest one the salon can do
+			styles = { "mohawk", "burstfade", "highfade", "taper", "lowfade", "buzz", "trim" }, -- the boldest one the salon can do
 			good = "FIRST PLACE, nineties division! This cover is going over my fireplace.",
 			ok = "Third! Bronze suits me. The hair came second on its own.",
 			bad = "Fourth. The seagulls laughed at my hair. We race again, sweetie.",
@@ -257,9 +257,9 @@ function M.reactionLine(reg, stars: number, slaps: number, rng, other)
 	return fill(text, nil, other)
 end
 
--- The big day: the boldest cut and one face job the salon can do (a salon without any gets the cut alone). has = {[style or service kind] = true}.
+-- The big day: the boldest cut and one face job the salon can do (before the face wash: the cut alone). has = {[style or service kind] = true}.
 function M.finaleOrder(reg, order, has)
-	local style = "buzz"
+	local style = "trim"
 	for _, s in reg.finale.styles do
 		if has[s] then
 			style = s
@@ -269,7 +269,7 @@ function M.finaleOrder(reg, order, has)
 	order.services = { { kind = "haircut", style = style, label = Orders.STYLES[style] } }
 	if has.makeup then
 		table.insert(order.services, { kind = "makeup", style = "lips", color = 1, label = "War Paint: Cherry" })
-	elseif has.wash then -- the first unlock, so whoever owns any face job owns this one
+	elseif has.wash then
 		table.insert(order.services, { kind = "wash", label = Orders.KIND_LABEL.wash })
 	end
 	order.price = 120 -- prize money: about two good customers
@@ -930,7 +930,7 @@ function M.selfTest()
 		M.recordVisit(fin, gert, { stars = 4, slaps = 0, kind = "beat" })
 	end
 	assert(M.visitKind(gert, fin.regs.gertrude) == "finale", "race day")
-	for _, has in { { buzz = true }, { buzz = true, wash = true, taper = true }, { wash = true, makeup = true, mohawk = true, taper = true } } do
+	for _, has in { { trim = true }, { buzz = true, wash = true, taper = true }, { wash = true, makeup = true, mohawk = true, taper = true } } do
 		local o = { patience = 50, services = {} }
 		M.finaleOrder(gert, o, has)
 		assert(#o.services == (if has.wash then 2 else 1) and o.finale and o.patience >= 170, "a cut and a face job if there is one")

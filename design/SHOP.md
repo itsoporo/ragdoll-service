@@ -54,9 +54,9 @@ props (positions and sizes: `design/maps/placeholders.json`, floor-centred).
 
 Memory is an estimate (formula in build_shop.py); Roblox publishes no figures.
 
-Shell + props + every decor of the tier, drawn (printed by the selftest): 194 mesh parts and 55,879 triangles, 199 and 60,558,
+Shell + props + every decor of the tier, drawn (printed by the selftest): 236 mesh parts and 50,825 triangles, 199 and 60,558,
 215 and 65,465, 332 and 100,468.
-Server parts still drawn under them, with three thrones (133 parts each): 548, 565, 528, 583 of 1,224, 1,288, 1,821, 2,143.
+Server parts still drawn under them, with three thrones (133 parts each): 552, 568, 531, 586 of 1,228, 1,291, 1,824, 2,146.
 
 ## Repairs (Shared.Repairs)
 The Dump starts broken and filthy, outside and in. Each fix takes away its own damage (sheet: `design/png/31_repairs.jpg`), costs little, is kept until a
@@ -78,8 +78,8 @@ those). What tier 2 does not cover stays visible in the Corner Shop until it is 
 | New Windows | 50 | 3 | cracked, taped and boarded panes, outside and in |
 | Kill the Mold | 55 | 3 | mold inside, green grime and drips outside |
 
-Pacing sim: an average player who also puts every spare dollar into repairs gets Pore Suction at minute 25 instead of 19 (chairs and capes, no repairs), and the last
-unlock at 231 instead of 233.
+Pacing sim: an average player who also puts every spare dollar into repairs gets Pore Care at minute 26, the same as with chairs and capes alone, and the last
+unlock at 285 instead of 288; the repairs push the first wooden chair from minute 26 to 35 and the first cape from 6 to 26.
 
 ## Decor (Config.DECOR)
 | id | Name | Tier | Price | Tip | Where |

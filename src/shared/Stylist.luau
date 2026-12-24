@@ -146,7 +146,7 @@ function Stylist.selfTest()
 	-- a save from before the card: what it owns counts as earned, nothing else is made up
 	local old = { cash = 100, stars = 40, served = 10, day = 4, franchise = 0, unlocked = { starter = true, wash = true }, decor = { plant = true }, chair = "wood", cape = "towel" }
 	local s = Stylist.stats(old)
-	assert(s.earned == 100 + 40 + 45 + 110 and s.rating == 4 and s.days == 3 and s.time == 0, "old save")
+	assert(s.earned == 100 + Config.UNLOCK_BY_ID.wash.price + Config.DECOR_BY_ID.plant.price + Config.GEAR_BY_ID.wood.price and s.rating == 4 and s.days == 3 and s.time == 0, "old save")
 	assert(old.life.earned == s.earned and s ~= old.life, "counters start in the profile; the stats are a copy")
 	-- junk never gets in; good numbers survive
 	local life = Stylist.clean({ time = 0 / 0, slaps = -4, pops = "9", hairs = 12, evil = 1, earned = math.huge }, old)

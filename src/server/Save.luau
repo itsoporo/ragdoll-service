@@ -33,7 +33,22 @@ local loading = 0
 local closing = false
 
 function Save.default()
-	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, repairs = {}, chair = "stool", cape = "towel", day = 1, receipts = {} }
+	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, repairs = {}, chair = "stool", cape = "towel", day = 1, kit = 2, receipts = {} }
+end
+
+-- Before kit 2 a new salon had clippers, kitchen scissors, a spray bottle, buzz cuts and low fades; face wash brought the towel, and pore
+-- suction the vacuum and an extractor. Whoever had those keeps them, with the rungs below.
+local function keepOldTools(unlocked)
+	local had = { "kitchen", "spray", "handtrim", "clippers" }
+	if unlocked.wash then
+		table.insert(had, "hottowel")
+	end
+	if unlocked.pores then
+		table.move({ "clay", "tweezers", "skinvac" }, 1, 3, #had + 1, had)
+	end
+	for _, id in had do
+		unlocked[id] = true
+	end
 end
 
 local function sanitize(data)
@@ -88,7 +103,11 @@ local function sanitize(data)
 		end
 	end
 	p.chair, p.cape = Config.gearOf("chair", data.chair).id, Config.gearOf("cape", data.cape).id
-	p.life = Stylist.clean(data.life, p) -- last: a save from before the card gets its numbers from the rest
+	p.life = Stylist.clean(data.life, p) -- a save from before the card gets its numbers from the rest
+	-- last: old tools say nothing about the day they got to or what they earned. (Nobody served yet: they start like anybody new.)
+	if data.kit ~= 2 and p.served > 0 then
+		keepOldTools(p.unlocked)
+	end
 	return p
 end
 

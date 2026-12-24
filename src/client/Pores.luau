@@ -5,6 +5,7 @@
 --   Pores.new(view, grafted?) -> pores | nil      nil when pores were not ordered; without `grafted` (no skin image) nothing is drawn
 --   pores:suck(tip, dt) -> cells, touching        what the nozzle draws out this frame (see State.VAC); send it as a "vac" op with
 --                                                 left = pores.top - 1. touching = there is something under it, due or not
+--   pores:pluck(tip, dt, T) -> cells, touching    the same for cream and tweezers: whole pores, left = 0
 --   pores:pull(cells)                             after State.apply of a "vac" op: plugs stretch, snap and fly (PoreStream), holes stay
 --                                                 open, the skin flushes; a layer that is clear lets the next one come up
 --   pores:closeUp(hitPos) -> point?, amount       where the camera should be while there is work here (nil = nothing special)
@@ -283,12 +284,13 @@ function Pores:flush()
 end
 
 -- Pores of the layer being cleared within `radius` of the nozzle, nearest first.
-function Pores:near(worldPos: Vector3, radius: number): { number }
+-- whole = any pore that has something in it, whatever its layer.
+function Pores:near(worldPos: Vector3, radius: number, whole: boolean?): { number }
 	local view, plugs = self.view, self.view.state.pores
 	table.clear(view.pts)
 	local out, dist = {}, {}
 	for i, s in self.spots do
-		if plugs[i] == self.top and not self.rise[i] then
+		if if whole then plugs[i] > 0 else plugs[i] == self.top and not self.rise[i] then
 			local d = view:_pt(worldPos, view.dom[s.v]) - s.pos
 			local over = d:Dot(s.n)
 			local across = (d - s.n * over).Magnitude -- the nozzle hovers: only the distance along the skin counts
@@ -331,6 +333,23 @@ function Pores:suck(tip: Vector3, dt: number): ({ number }, boolean)
 	return table.move(near, 1, n, 1, {}), true
 end
 
+-- The hand tools of the ladder (T = State.SKIN[id]) empty whole pores, a few at a time.
+function Pores:pluck(tip: Vector3, dt: number, T): ({ number }, boolean)
+	local st, left = self.view.state, 0
+	for _, plugs in st.pores do
+		left += if plugs > 0 then 1 else 0
+	end
+	self.budget = math.min(self.budget + dt * T.rate * (if st.steamed then V.steamed else 1), 9)
+	local near = self:near(tip, if left <= V.finale then T.radius * 1.8 else T.radius, true) -- no hunting for the last few
+	if #near == 0 then
+		self.budget = math.min(self.budget, 1)
+		return {}, false
+	end
+	local n = math.min(#near, floor(self.budget))
+	self.budget -= n
+	return table.move(near, 1, n, 1, {}), true
+end
+
 function Pores:closeUp(hitPos: Vector3): (Vector3?, number)
 	local view = self.view
 	if self.top == 0 and view.t - (self.doneAt or -10) > 1.6 then -- (stay for the payoff)
@@ -352,8 +371,8 @@ function Pores:pull(cells: { number })
 	for _, i in cells do
 		local plugs = st.pores[i]
 		if plugs < self.had[i] then
+			first, layer = first or self.spots[i], V.layers + 1 - self.had[i] -- (the plug on top: a hand tool takes the rest with it)
 			self.had[i], self.heal[i], self.rise[i] = plugs, 1, nil
-			first, layer = first or self.spots[i], V.layers - plugs
 			self:_draw(i)
 			if Quality.isFocus(view.chair) then
 				self.stream:launch(self.spots[i], i, layer, n * 0.01, 1 - left / total)

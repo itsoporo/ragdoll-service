@@ -302,7 +302,9 @@ local function buildStation(parent, S, i: number)
 		end
 	end
 	for _, t in Config.TOOLS do
-		cyl(m, "Stand_" .. t.id, 0.95, 0.08, Config.toolCFrame(i, t) * CFrame.new(0, 0.04, 0), B.stand)
+		if not t.after then -- (an upgrade takes the stand of the tool it replaces)
+			cyl(m, "Stand_" .. t.id, 0.95, 0.08, Config.toolCFrame(i, t) * CFrame.new(0, 0.04, 0), B.stand)
+		end
 	end
 	return m
 end

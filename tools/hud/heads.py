@@ -9,7 +9,7 @@ patch sits. All pictures share one canvas per view, so they stack.
 import glob, json, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-STYLES = ["buzz", "lowfade", "highfade", "taper", "mohawk", "burstfade", "curtains", "long"]     # long = nobody cuts it (hairTarget 1)
+STYLES = ["trim", "buzz", "lowfade", "highfade", "taper", "mohawk", "burstfade", "curtains", "long"]     # long = nobody cuts it (hairTarget 1)
 GUARDS = [0.05, 0.2, 0.4, 0.6, 0.8]                                     # Config.GUARDS
 GUARD_COLORS = ["#F7F4EC", "#9BE04A", "#FF7A59", "#F0559B", "#4C7DF0"]      # the snap-on guards of design/gen_clippers.py; Ui.GUARD
 YAW = {"front": 0, "side": -118}     # side: from behind their ear, where every fade is

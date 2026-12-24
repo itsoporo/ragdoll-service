@@ -266,7 +266,7 @@ def main():
     im.save(os.path.join(here, "png", "14_clippers_sides.png"))
 
     im, t = page(1400, 1000, "15 · Clippers: exploded view", [
-        "Same direction as the inset. Everything is rigid: nothing bends, the whole tool shakes with the hand. Grey names are the MeshParts they end up in;",
+        "Same direction as the inset. Two joints, in pink: the cutter shuttles while the motor runs, the switch slides on. Grey names are the MeshParts they end up in;",
         "each has one colour of its own, so tool skins, the locked grey and the light keep working. The guard is the only piece that is swapped."])
     k, at, W, H = 400, np.array([0, .12, -.12]), 1000, 880
     yaw, pitch = 58, 24
@@ -281,10 +281,14 @@ def main():
     P = lambda p: (200 + W / 2 + (np.array(p) - at) @ r * k, 100 + H / 2 - (np.array(p) - at) @ u * k)
     dash = lambda a, b: [t.line([tuple(np.array(P(a)) + (np.array(P(b)) - P(a)) * s), tuple(np.array(P(a)) + (np.array(P(b)) - P(a)) * (s + .02))], "#8a86a0", 2) for s in np.arange(0, .98, .04)]
     dash((0, -.2, .05), (0, .12, .05)); dash((0, .47, .1), (0, .82, .1)); dash((0, .0, .6), (0, 0, .92)); dash((0, -.03, -.56), (0, -.03, -.92)); dash((0, .07, -.5), (0, .16, -.9))
-    LAB = [((0, .84, .45), "Racing stripe", "trim", 1), ((-.05, 1.0, -.29), "Slide switch in a dark slot", "trim, rubber", 0), ((.23, .94, -.29), "Power light: green, amber under load", "light (Neon)", 0),
+    LAB = [((0, .84, .45), "Racing stripe", "trim", 1), ((-.05, 1.0, -.29), "Slide switch in a dark slot", "switch: slides along Z, 0 to -0.036", 0), ((.23, .94, -.29), "Power light: green, amber under load", "light (Neon)", 0),
            ((0, .42, .45), "Upper shell: dips for the glove", "shell", 1), ((0, -.42, .4), "Tray, screwed on from below", "rubber", 1), ((0, -.02, .97), "Strain relief, cord and plug", "rubber, steel", 1),
-           ((-.1, .40, -.90), "Blade clamp, two screws", "steel, rubber", 0), ((-.12, .13, -1.06), "Cutter, 6 teeth", "steel", 0), ((-.15, -.08, -1.18), "Fixed blade, 7 teeth: the tip point", "steel", 0),
+           ((-.1, .40, -.90), "Blade clamp, two screws", "steel, rubber", 0), ((-.12, .13, -1.06), "Cutter, 6 teeth", "cutter: slides along X, -0.024 to 0.024", 0), ((-.15, -.08, -1.18), "Fixed blade, 7 teeth: the tip point", "steel", 0),
            ((-.2, -.60, -1.2), "Snap-on guard: band, arms, comb", "guard1..guard5", 0)]
+    for a, b in (((-.27, .13, -1.06), (.27, .13, -1.06)), ((-.055, 1.0, -.45), (-.055, 1.0, -.13))):       # the two slides
+        t.line([P(a), P(b)], "#C22F62", 4)
+        for q in (P(a), P(b)):
+            t.ellipse((q[0] - 5, q[1] - 5, q[0] + 5, q[1] + 5), "#C22F62")
     for side in (0, 1):
         rows = sorted((l for l in LAB if l[3] == side), key=lambda l: P(l[0])[1])
         for i, (p, n, m, _) in enumerate(rows):
@@ -293,7 +297,7 @@ def main():
             t.line([(x + (len(n) * 7.6 + 6 if side == 0 else -6), y + 11), q], "#b9a7e8", 2)
             t.ellipse((q[0] - 4, q[1] - 4, q[0] + 4, q[1] + 4), "#9A7BFF", INK)
             t.text((x, y), n, INK, F(15, True))
-            t.text((x, y + 20), m, "#777", F(13))
+            t.text((x, y + 20), m, "#C22F62" if ":" in m else "#777", F(13))
     im.save(os.path.join(here, "png", "15_clippers_exploded.png"))
 
 

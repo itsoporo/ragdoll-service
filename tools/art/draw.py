@@ -27,16 +27,17 @@ def portrait(lo=0.95, hi=4.6, half=1.3, **view):
 
 
 # ------------------------------------------------------------------------------------------------------------------------ tools
-def clippers(g):
-    g.pil(0.95, 2.3, 0.62, col=C["teal"], n=6, e=4)
-    g.pil(0.99, 0.30, 0.66, y=-0.72, col=C["yellow"], n=5, e=5)
-    g.box(0.98, 0.42, 0.55, y=1.22, col=C["dark"], b=0.05)
-    g.box(0.92, 0.34, 0.12, y=1.50, z=-0.16, col=C["steel"], mat="metal", b=0.02)
-    for i in range(8):
-        g.box(0.07, 0.22, 0.10, x=(i - 3.5) * 0.118, y=1.72, z=-0.16, col=C["steel"], mat="metal", b=0.015, top=0.4)
-    g.pil(0.30, 0.62, 0.16, y=0.28, z=-0.33, col=C["white"], n=4, e=4)
-    g.ball(0.24, 0.24, 0.12, y=0.42, z=-0.42, col=C["red"], n=3)
-    g.tube([(0, -1.1, 0), (0, -1.35, 0), (0.15, -1.6, 0), (0.5, -1.75, 0.1), (0.95, -1.6, 0.1), (1.25, -1.2, 0.1)], 0.075, C["dark"], seg=8, sub=4)
+def clippings(g, where, s=1.0, col="#3A2A24"):
+    """Bits of hair in the air."""
+    for i, (x, y) in enumerate(where):
+        k = 1 if i % 2 else -1
+        g.tube([(x, y, -1.5), (x - 0.1 * s, y + 0.07 * s * k, -1.5), (x - 0.22 * s, y + 0.02 * s, -1.5)], 0.028 * s, hexc(col), seg=6, sub=3)
+
+
+def wind(g, y, x0, x1, curl=0.22, col="sky"):
+    """A gust from x0 to x1 (+X = the picture's left), its end curled up."""
+    turn = [(x1 + math.copysign(curl, x1 - x0) * math.sin(a), y + curl * (1 - math.cos(a)), -2) for a in np.linspace(0, 4.4, 9)]
+    g.tube([(x0, y, -2), ((x0 + x1) / 2, y - 0.06, -2)] + turn, 0.055, C[col], seg=8, sub=2)
 
 
 def scissors(g, a=16):
@@ -85,11 +86,57 @@ def brush(g, stick, hair, w=0.42, metal="gold"):
 @portrait(0.95, 4.7, 1.6, az=-14, roll=-3, shift=(-0.07, 0))
 def starter(st):
     person(st, "buzz", [cropped(-30, 0, 0.05)], "#3FA7A0")
+    tool(st, "safetyscissors", (-1.36, 2.45, -1.8), -75, 1.45)
     g = Geo()
-    with g.at(-1.55, 2.55, -1.6, r=(0, 0.25, 0.30), s=0.78):
-        clippers(g)
-    for x, y in ((-0.6, 4.55), (-1.0, 4.75), (-1.45, 4.45), (-0.95, 4.35)):
-        g.tube([(x, y, -1.5), (x - 0.1, y + 0.07, -1.5), (x - 0.22, y + 0.02, -1.5)], 0.028, hexc("#3A2A24"), seg=6, sub=3)
+    clippings(g, ((-0.6, 4.5), (-1.0, 4.65), (-1.5, 4.4), (-0.95, 4.25)))
+    st.geo(g)
+
+
+@item(floor=False, fill=0.88)
+def kitchen(st):
+    tool(st, "kitchenscissors", roll=-32)
+    g = Geo()
+    clippings(g, ((-1.55, 1.1), (-1.5, 0.5), (-0.95, 0.1), (-1.9, 0.75)), 1.6)
+    star(g, 1.1, 1.25, 0.34)
+    st.geo(g)
+
+
+@item(floor=False, fill=0.90)
+def spray(st):
+    g = Geo()
+    with g.at(0.35, -1.3, 0, r=(0, 0, 0.12)):
+        g.lathe([(0, 0), (0.62, 0), (0.7, 0.1), (0.7, 1.2), (0.62, 1.5), (0.3, 1.75), (0.28, 1.95), (0, 1.95)], col=C["sky"], mat="glass", seg=28)
+        g.lathe([(0, 0.06), (0.60, 0.06), (0.64, 0.14), (0.64, 0.95), (0, 0.95)], col=C["blue"], seg=28)
+        g.cyl(0.34, 0.2, y=1.98, col=C["orange"], seg=20)
+        g.pil(1.25, 0.46, 0.5, x=0.2, y=2.32, col=C["orange"], n=4, e=4)
+        g.cyl(0.13, 0.2, x=0.9, y=2.36, r=(0, 0, PI / 2), col=C["white"], seg=14)
+        g.tube([(0.42, 2.15, 0), (0.58, 1.9, 0), (0.52, 1.62, 0)], 0.09, C["white"], seg=10, sub=3)
+    for i, (x, y) in enumerate(((1.75, 1.3), (2.1, 1.6), (2.15, 1.05), (2.5, 1.35), (2.55, 0.8), (2.6, 1.85))):      # psst
+        g.ball(0.26 - 0.03 * (i % 3), x=x, y=y, z=-0.4, col=C["sky"], n=4)
+    st.geo(g)
+
+
+@item(floor=False, fill=0.88)
+def handtrim(st):
+    tool(st, "handtrimmer", roll=-32)
+    g = Geo()
+    clippings(g, ((-1.35, 1.3), (-1.5, 0.75), (0.75, 1.45)), 1.6)
+    for s in (-1, 1):                                           # squeeze, squeeze
+        for r in (0.30, 0.52):
+            a = -0.55 + (0 if s > 0 else PI)
+            g.ring(r, 0.04, x=0.25 + 0.75 * s, y=-0.6, z=-2, col=C["orange"], seg=10, a0=a - 0.2, a1=a + 1.2)
+    st.geo(g)
+
+
+@item(floor=False, fill=0.90)
+def clippers(st):
+    tool(st, "clippers", roll=-32)
+    g = Geo()
+    clippings(g, ((-1.75, 1.3), (-1.9, 0.75), (0.75, 1.75)), 1.6)
+    for s in (-1, 1):                                           # bzzzz
+        for r in (0.30, 0.52):
+            a = -0.5 + (0 if s > 0 else PI)
+            g.ring(r, 0.04, x=-0.35 + 0.7 * s, y=0.55 + 0.45 * s, z=-2, col=C["purple"], seg=10, a0=a + 0.4, a1=a + 1.6)
     st.geo(g)
 
 
@@ -153,14 +200,30 @@ def curtains(st):
 
 
 # -------------------------------------------------------------------------------------------------------------------------- spa
+@item(floor=False, fill=0.90)
+def brush(st):
+    tool(st, "hairbrush")
+    g = Geo()
+    clippings(g, ((-1.5, -1.0), (-0.9, -1.25), (-2.0, -0.6), (-0.3, -0.95), (-2.1, -1.2)), 1.6)
+    wind(g, -0.75, 1.9, 0.6)
+    st.geo(g)
+
+
+@item(az=16, el=16, fill=0.86)
+def hottowel(st):
+    g = Geo()
+    towel(g)
+    for x, h in ((-0.7, 2.5), (0, 3.0), (0.7, 2.6)):            # steam
+        g.tube([(x, 1.25, 0), (x + 0.16, 1.25 + (h - 1.25) * 0.33, 0), (x - 0.14, 1.25 + (h - 1.25) * 0.66, 0), (x + 0.06, h, 0)], 0.055, C["sky"], seg=8, sub=4)
+    st.geo(g)
+
+
 @item(az=16, el=16, fill=0.86)
 def wash(st):
     g = Geo()
     with g.at(0.55, 0, 0.1, s=1.05):
         pump(g)
-    with g.at(-1.15, 0, 0.15, r=(0, -0.35, 0), s=0.95):
-        towel(g)
-    foam(g, -1.0, 1.15, -0.1, 0.62, 3)
+    foam(g, -1.0, 0.3, -0.1, 0.72, 3)
     foam(g, 0.75, 0.12, -1.0, 0.45, 5)
     for x, y, r in ((1.75, 2.1, 0.24), (1.55, 2.75, 0.13), (-0.75, 2.45, 0.17), (-1.55, 2.6, 0.28), (-2.1, 2.05, 0.12)):
         g.ball(r * 2, x=x, y=y, z=-1.6, col=C["sky"], mat="glass", n=5)
@@ -200,6 +263,36 @@ def massage(st):
     st.geo(g)
 
 
+@item(floor=False, fill=0.92)
+def fan(st):
+    tool(st, "fan", (-0.7, 0, 0), roll=6)
+    g = Geo()
+    for y, a, b in ((1.25, 0.7, 1.9), (0.55, 0.8, 2.3), (-0.15, 0.7, 1.7)):
+        wind(g, y, a, b)
+    clippings(g, ((2.55, 1.75), (2.75, 0.2), (1.6, 0.0)), 1.6)
+    st.geo(g)
+
+
+@item(floor=False, fill=0.92)
+def leafblower(st):
+    tool(st, "leafblower")
+    g = Geo()
+    for y, a, b in ((1.45, -1.9, -2.8), (0.85, -2.1, -3.2), (0.25, -1.9, -2.6)):
+        wind(g, y, a, b)
+    clippings(g, ((-3.3, 1.75), (-2.7, -0.15), (-3.6, 0.55)), 1.6)
+    st.geo(g)
+
+
+@item(floor=False, fill=0.92)
+def airblower(st):
+    tool(st, "airblower")
+    g = Geo()
+    at = [(0.62 if i % 2 else 0.30) * (1.15 if i % 4 == 1 else 1) for i in range(20)]      # pow
+    g.ext([(-2.75 + r * 1.25 * math.cos(i * PI / 10), 0.75 + r * 1.25 * math.sin(i * PI / 10)) for i, r in enumerate(at)], 0.05, z=-1.6, col=C["yellow"], b=0.01)
+    clippings(g, ((-3.5, 1.7), (-3.7, 0.3), (-3.2, -0.25), (-2.6, 1.85)), 1.6)
+    st.geo(g)
+
+
 # ------------------------------------------------------------------------------------------------------------------------- skin
 def spots(st, id, where, r, col, tip=None):
     k = Locks(st, id)
@@ -216,13 +309,37 @@ def spots(st, id, where, r, col, tip=None):
 def pores(st):
     person(st, "pores", (), "#5B6BD8")
     spots(st, "pores", [(0.05, 2.92), (-0.10, 2.80), (0.13, 2.76), (0.02, 2.68), (-0.05, 3.04), (0.45, 2.75), (0.62, 2.62), (0.38, 2.58), (0.58, 2.82)], 0.028, "#3A2430")
-    g = Geo()                                                   # the pore vacuum, on the picture's right side of the nose
-    with g.at(-0.30, 2.62, -1.42, r=(-0.5, 0, 1.0), s=0.36):
-        with g.at(r=(0, 0, PI)):
-            g.lathe([(0.16, 0), (0.2, 0.05), (0.3, 0.6), (0.3, 0.75), (0, 0.75)], col=C["glass"], seg=20)
-            g.lathe([(0, 0.7), (0.42, 0.7), (0.5, 0.9), (0.48, 2.9), (0.36, 3.2), (0, 3.2)], col=C["white"], seg=24)
-            g.lathe([(0.5, 1.0), (0.53, 1.0), (0.53, 1.2), (0.5, 1.2)], col=C["green"], seg=24, b=0)
-            g.ball(0.3, 0.44, 0.2, y=1.8, z=-0.46, col=C["mint"], mat="glow", n=3)
+    spots(st, "pores", [(0.10, 2.86), (0.50, 2.70), (0.56, 2.66), (-0.50, 2.74), (-0.56, 2.70)], 0.075, "#FFFFFF")       # dabs of cream
+    tool(st, "creamjar", (-0.48, 2.50, -1.7), 0, 0.72)
+
+
+@item(floor=False, fill=0.90)
+def clay(st):
+    tool(st, "masktub", (0.55, -0.45, 0))
+    tool(st, "maskspreader", (-1.05, 0.45, -1.2), 38)
+    g = Geo()
+    star(g, 1.6, 1.0, 0.30)
+    st.geo(g)
+
+
+@item(floor=False, fill=0.86)
+def tweezers(st):
+    tool(st, "tweezers", roll=-28)
+    g = Geo()
+    g.ball(0.26, x=-1.15, y=1.5, z=-1, col=hexc("#3A2430"), n=3)      # one plug, out
+    g.tube([(-1.15, 1.5, -1), (-1.3, 1.25, -1), (-1.5, 1.15, -1)], 0.05, hexc("#3A2430"), seg=6, sub=3)
+    star(g, 1.1, 0.9, 0.36)
+    star(g, 1.5, 0.35, 0.2)
+    st.geo(g)
+
+
+@item(floor=False, fill=0.90)
+def skinvac(st):
+    tool(st, "skinvac")
+    g = Geo()
+    for x, y, r in ((-2.1, 1.0, 0.10), (-2.45, 0.6, 0.08), (-2.4, 1.45, 0.07), (-2.85, 1.05, 0.09)):      # plugs on their way in
+        g.ball(r * 2, x=x, y=y, z=-1, col=hexc("#3A2430"), n=3)
+        g.tube([(x - 0.18, y + 0.02, -1), (x - 0.45, y + 0.05, -1)], 0.03, C["purple"], seg=6, sub=2)
     st.geo(g)
 
 

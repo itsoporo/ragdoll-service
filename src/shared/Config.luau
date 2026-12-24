@@ -44,18 +44,19 @@ Config.BENCH_DIST = 3.6
 Config.BENCH_TOP = 1.2
 
 -- view: which bench (left = hair, right = skincare, back = cooler + register). slot: position on that bench
--- (1-6 front row, 7-12 raised back row). unlock: Config.UNLOCKS id.
+-- (1-6 front row, 7-12 raised back row). unlock: Config.UNLOCKS id (also: another one that brings it too).
+-- after: the tool it replaces: they share a slot and a key, and only the best one owned lies there (Config.rung).
 Config.TOOLS = {
-	{ id = "clippers", name = "Clippers", view = "left", slot = 1, unlock = "starter" },
-	{ id = "scissors", name = "Scissors", view = "left", slot = 2, unlock = "starter" },
-	{ id = "spray", name = "Spray Bottle", view = "left", slot = 3, unlock = "starter" },
-	{ id = "towel", name = "Towel", view = "right", slot = 1, unlock = "wash" },
+	{ id = "clippers", name = "Electric Clippers", view = "left", slot = 1, unlock = "clippers", after = "handtrimmer" },
+	{ id = "scissors", name = "Kitchen Scissors", view = "left", slot = 2, unlock = "kitchen", after = "safetyscissors" },
+	{ id = "spray", name = "Spray Bottle", view = "left", slot = 3, unlock = "spray" },
+	{ id = "towel", name = "Hot Towel", view = "right", slot = 1, unlock = "hottowel" },
 	{ id = "foam", name = "Foam", view = "right", slot = 2, unlock = "wash" },
 	{ id = "rinse", name = "Rinse Bottle", view = "right", slot = 3, unlock = "wash" },
-	{ id = "suction", name = "Pore Vacuum", view = "right", slot = 4, unlock = "pores" },
-	{ id = "extractor", name = "Extractor", view = "right", slot = 5, unlock = "pores" },
-	{ id = "maskbrush", name = "Mask Brush", view = "right", slot = 6, unlock = "mask" },
-	{ id = "cream", name = "Moisturizer", view = "right", slot = 7, unlock = "mask" },
+	{ id = "suction", name = "Skin Vacuum", view = "right", slot = 4, unlock = "skinvac" },
+	{ id = "extractor", name = "Tweezers", view = "right", slot = 5, unlock = "tweezers" },
+	{ id = "maskbrush", name = "Clay Mask", view = "right", slot = 6, unlock = "clay", also = "mask" },
+	{ id = "cream", name = "Face Cream", view = "right", slot = 7, unlock = "pores", also = "mask" },
 	{ id = "toothbrush", name = "Toothbrush", view = "right", slot = 8, unlock = "teeth" },
 	{ id = "lipstick", name = "Lipstick", view = "right", slot = 9, unlock = "makeup" },
 	{ id = "blush", name = "Blush", view = "right", slot = 10, unlock = "makeup" },
@@ -63,15 +64,63 @@ Config.TOOLS = {
 	{ id = "cup", name = "Water Cup", view = "back", slot = 1, unlock = "cooler" },
 	{ id = "trimmer", name = "Brow Trimmer", view = "left", slot = 4, unlock = "brows" },
 	{ id = "browpencil", name = "Brow Pencil", view = "left", slot = 5, unlock = "brows" },
+	{ id = "safetyscissors", name = "Safety Scissors", view = "left", slot = 2, unlock = "starter" },
+	{ id = "handtrimmer", name = "Hand Trimmer", view = "left", slot = 1, unlock = "handtrim" },
+	{ id = "hairbrush", name = "Brush", view = "back", slot = 2, unlock = "brush" },
+	{ id = "fan", name = "Hand Fan", view = "back", slot = 2, unlock = "fan", after = "hairbrush" },
+	{ id = "leafblower", name = "Leaf Blower", view = "back", slot = 2, unlock = "leafblower", after = "fan" },
+	{ id = "airblower", name = "Pressure Blower", view = "back", slot = 2, unlock = "airblower", after = "leafblower" },
 }
 Config.TOOL_BY_ID = {}
 for _, t in Config.TOOLS do
 	Config.TOOL_BY_ID[t.id] = t
 end
+for _, t in Config.TOOLS do
+	if t.after then
+		Config.TOOL_BY_ID[t.after].next = t.id
+	end
+end
+function Config.owns(t, unlocked): boolean
+	return unlocked[t.unlock] == true or (t.also ~= nil and unlocked[t.also] == true)
+end
+-- The tool that lies in this one's slot: the best one owned, or (still locked) the first of them.
+function Config.rung(id: string, unlocked): string
+	local first = Config.TOOL_BY_ID[id]
+	while first.after do
+		first = Config.TOOL_BY_ID[first.after]
+	end
+	local best, t = first, first
+	while t do
+		best = if Config.owns(t, unlocked) then t else best
+		t = Config.TOOL_BY_ID[t.next]
+	end
+	return best.id
+end
+-- In the tool panel and the tray: owned, and nothing better has taken its place.
+function Config.usable(t, unlocked): boolean
+	return Config.owns(t, unlocked) and Config.rung(t.id, unlocked) == t.id
+end
+-- The upgrade ladders, worst tool first: any of them does the job. skin = blackheads, pores and pimples.
+Config.LADDERS = {
+	cut = { "safetyscissors", "scissors", "handtrimmer", "clippers" },
+	sweep = { "hairbrush", "fan", "leafblower", "airblower" },
+	skin = { "cream", "maskbrush", "extractor", "suction" },
+}
+-- The best rung owned; before the first one it is bare hands (they brush hair off clothes, slowly).
+function Config.bestOf(ladder: string, unlocked): string
+	local list = Config.LADDERS[ladder]
+	for i = #list, 1, -1 do
+		if Config.owns(Config.TOOL_BY_ID[list[i]], unlocked) then
+			return list[i]
+		end
+	end
+	return "hands"
+end
 -- The tool panel, in the order shown, and the key that takes each one, with its KeyCode name if that differs ("hands" = put the tool down). None of them is used
--- elsewhere in play (W A S D walk). (TOOLS itself keeps its order: a tool's index goes over the network.)
+-- elsewhere in play (W A S D walk); tools that share a slot share a key. (TOOLS itself keeps its order: a tool's index goes over the network.)
 Config.TOOL_KEYS = {
-	{ "hands", "G" }, { "clippers", "Z" }, { "scissors", "V" }, { "spray", "0", "Zero" },
+	{ "hands", "G" }, { "handtrimmer", "Z" }, { "clippers", "Z" }, { "safetyscissors", "V" }, { "scissors", "V" }, { "spray", "0", "Zero" },
+	{ "hairbrush", "X" }, { "fan", "X" }, { "leafblower", "X" }, { "airblower", "X" },
 	{ "trimmer", "9", "Nine" }, { "browpencil", "8", "Eight" }, { "foam", "B" }, { "rinse", "N" }, { "towel", "M" },
 	{ "suction", "T" }, { "extractor", "Y" }, { "toothbrush", "U" }, { "maskbrush", "I" }, { "cream", "O" }, { "cup", "P" },
 	{ "lipstick", "J" }, { "blush", "K" }, { "shadow", "L" },
@@ -83,23 +132,37 @@ end
 
 -- Bought in this order (each needs the previous one). services: haircut styles and service kinds it enables.
 -- day: the supply truck carries it from the close of that day on (Config.inStock); new kit is only sold between days.
--- Skincare is spread through the hair styles; each shop tier opens on a skincare unlock (design/reviews/repeatable-r0.md).
+-- Skincare and tools are spread through the hair styles; each shop tier opens on a skincare unlock (design/reviews/repeatable-r0.md).
+-- A new salon has two hands and the safety scissors; every other tool comes on the truck, one step an evening (things that are no use
+-- apart come together). Tools for a service they already sell have a `job`: job = what the first customer after the purchase wants done with them.
 Config.UNLOCKS = {
-	{ id = "starter", name = "Starter Kit", day = 0, price = 0, tools = { "clippers", "scissors", "spray" }, services = { "buzz", "lowfade" } },
-	{ id = "wash", name = "Face Wash + Towel", day = 1, price = 40, tools = { "foam", "rinse", "towel" }, services = { "wash" } },
-	{ id = "taper", name = "Taper", day = 2, price = 90, tools = {}, services = { "taper" } },
-	{ id = "pores", name = "Pore Suction", day = 3, price = 160, tools = { "suction", "extractor" }, services = { "pores" } },
-	{ id = "cooler", name = "Water Cooler", day = 4, price = 200, tools = { "cup" }, services = { "thirst" } },
-	{ id = "highfade", name = "High Fade", day = 5, price = 260, tools = {}, services = { "highfade" } },
-	{ id = "pimples", name = "Pimple Popping", day = 6, price = 380, tools = {}, services = { "pimples" } },
-	{ id = "mohawk", name = "Mohawk", day = 7, price = 480, tools = {}, services = { "mohawk" } },
-	{ id = "brows", name = "Eyebrow Slits", day = 8, price = 560, tools = { "trimmer", "browpencil" }, services = { "brows" } },
-	{ id = "mask", name = "Mask + Moisturizer", day = 9, price = 640, tools = { "maskbrush", "cream" }, services = { "mask", "moisturize" } },
-	{ id = "teeth", name = "Teeth Cleaning", day = 11, price = 850, tools = { "toothbrush" }, services = { "teeth" } },
-	{ id = "burstfade", name = "Burst Fade", day = 13, price = 1050, tools = {}, services = { "burstfade" } },
-	{ id = "massage", name = "Head Massage", day = 15, price = 1300, tools = {}, services = { "massage" } },
-	{ id = "makeup", name = "Makeup", day = 17, price = 1600, tools = { "lipstick", "blush", "shadow" }, services = { "makeup" } },
-	{ id = "curtains", name = "Curtains", day = 19, price = 1900, tools = {}, services = { "curtains" } },
+	{ id = "starter", name = "Safety Scissors", day = 0, price = 0, tools = { "safetyscissors" }, services = { "trim" } },
+	{ id = "brush", name = "Brush", day = 1, price = 20, tools = { "hairbrush" }, services = {}, job = "haircut" },
+	{ id = "kitchen", name = "Kitchen Scissors", day = 2, price = 40, tools = { "scissors" }, services = {}, job = "haircut" },
+	{ id = "taper", name = "Taper", day = 3, price = 65, tools = {}, services = { "taper" } },
+	{ id = "pores", name = "Pore Care", day = 4, price = 95, tools = { "cream" }, services = { "pores" } },
+	{ id = "spray", name = "Spray Bottle", day = 5, price = 125, tools = { "spray" }, services = {}, job = "haircut" },
+	{ id = "wash", name = "Face Wash", day = 6, price = 155, tools = { "foam", "rinse" }, services = { "wash" } },
+	{ id = "fan", name = "Hand Fan", day = 7, price = 185, tools = { "fan" }, services = {}, job = "haircut" },
+	{ id = "handtrim", name = "Hand Trimmer", day = 8, price = 215, tools = { "handtrimmer" }, services = { "buzz", "lowfade" }, job = "haircut" },
+	{ id = "cooler", name = "Water Cooler", day = 9, price = 245, tools = { "cup" }, services = { "thirst" } },
+	{ id = "hottowel", name = "Hot Towel", day = 10, price = 275, tools = { "towel" }, services = {}, job = "pores" },
+	{ id = "clippers", name = "Electric Clippers", day = 11, price = 305, tools = { "clippers" }, services = {}, job = "haircut" },
+	{ id = "clay", name = "Clay Mask", day = 12, price = 335, tools = { "maskbrush" }, services = {}, job = "pores" },
+	{ id = "highfade", name = "High Fade", day = 13, price = 365, tools = {}, services = { "highfade" } },
+	{ id = "pimples", name = "Pimple Popping", day = 14, price = 395, tools = {}, services = { "pimples" } },
+	{ id = "leafblower", name = "Leaf Blower", day = 15, price = 430, tools = { "leafblower" }, services = {}, job = "haircut" },
+	{ id = "mask", name = "Facial Spa", day = 16, price = 465, tools = { "maskbrush", "cream" }, services = { "mask", "moisturize" } },
+	{ id = "mohawk", name = "Mohawk", day = 17, price = 500, tools = {}, services = { "mohawk" } },
+	{ id = "tweezers", name = "Tweezers", day = 18, price = 540, tools = { "extractor" }, services = {}, job = "pores" },
+	{ id = "brows", name = "Eyebrow Slits", day = 19, price = 580, tools = { "trimmer", "browpencil" }, services = { "brows" } },
+	{ id = "teeth", name = "Teeth Cleaning", day = 20, price = 620, tools = { "toothbrush" }, services = { "teeth" } },
+	{ id = "airblower", name = "Pressure Blower", day = 21, price = 670, tools = { "airblower" }, services = {}, job = "haircut" },
+	{ id = "burstfade", name = "Burst Fade", day = 22, price = 720, tools = {}, services = { "burstfade" } },
+	{ id = "skinvac", name = "Skin Vacuum", day = 23, price = 780, tools = { "suction" }, services = {}, job = "pores" },
+	{ id = "makeup", name = "Makeup", day = 24, price = 850, tools = { "lipstick", "blush", "shadow" }, services = { "makeup" } },
+	{ id = "massage", name = "Head Massage", day = 25, price = 960, tools = {}, services = { "massage" } },
+	{ id = "curtains", name = "Curtains", day = 26, price = 1150, tools = {}, services = { "curtains" } },
 }
 Config.UNLOCK_BY_ID = {}
 for i, u in Config.UNLOCKS do

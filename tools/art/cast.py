@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TREE = os.environ.get("ART_TREE", os.path.dirname(os.path.dirname(HERE)))
 OUT = os.path.join(HERE, "_out")
 sys.path[:0] = [os.path.join(TREE, "tools", "blender"), os.path.join(TREE, "design"), HERE]
-import luau_body, render_body, render_faces   # noqa: E402
+import luau_body, render_body, render_faces, render_tools   # noqa: E402
 import gen_sheets as g                        # noqa: E402
 from people import PEOPLE, CAPES, HANDS       # noqa: E402
 
@@ -122,18 +122,39 @@ for _, id in string.split("%s", " ") do
 end""" % " ".join(DECOR))
     out = {}
     for p in d:
-        q = out[p["id"]] = {k: np.array(p[k]) for k in "PNCTM"}
-        # parts = what hangs together and has one colour
-        _, w = np.unique(np.round(np.c_[q["P"] * 200, q["C"] * 40], 0), axis=0, return_inverse=True)
-        T = w.ravel()[q["T"]]
-        ends = np.r_[T[:, 0], T[:, 1]], np.r_[T[:, 1], T[:, 2]]
-        q["I"] = connected_components(coo_matrix((np.ones(len(ends[0])), ends), (w.max() + 1,) * 2), False)[1][w.ravel()]
+        out[p["id"]] = parted({k: np.array(p[k]) for k in "PNCTM"})
+    return out
+
+
+def parted(q):
+    """Number the parts of a mesh: what hangs together and has one colour."""
+    _, w = np.unique(np.round(np.c_[q["P"] * 200, q["C"] * 40], 0), axis=0, return_inverse=True)
+    T = w.ravel()[q["T"]]
+    ends = np.r_[T[:, 0], T[:, 1]], np.r_[T[:, 1], T[:, 2]]
+    q["I"] = connected_components(coo_matrix((np.ones(len(ends[0])), ends), (w.max() + 1,) * 2), False)[1][w.ravel()]
+    return q
+
+
+def tools():
+    """The modelled tools, turned the way the tool panel shows them (their `icon` direction): facing -Z like everything else."""
+    rt, out = render_tools, {}
+    rt.OUT = OUT
+    for id, t in rt.shipped()[0].items():
+        out[id] = (rt.posed(id, rt.rest(id)), t["icon"])
+    out["clippers"] = (rt.clippers({}, {}, "guard4"), (.6, 1.5, .5))
+    for id, (path, eye) in out.items():
+        q = dict(np.load(path))
+        q["M"] = np.array(rt.MATS)[q["M"]]
+        r, u, f = rt.basis(np.array(eye, float))
+        R = np.stack([-r, u, f])
+        q["P"], q["N"] = (q["P"] - (q["P"].min(0) + q["P"].max(0)) / 2) @ R.T, q["N"] @ R.T
+        out[id] = parted(q)
     return out
 
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     b, chairs, cloth = bodies()
-    data = dict(heads=heads(), bodies=b, chairs=chairs, cloth=cloth, hands=hands(), decor=decor())
+    data = dict(heads=heads(), bodies=b, chairs=chairs, cloth=cloth, hands=hands(), decor=decor(), tools=tools())
     pickle.dump(data, open(os.path.join(OUT, "cast.pkl"), "wb"), 4)
     print("cast:", {k: list(v) for k, v in data.items()})

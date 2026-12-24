@@ -8,6 +8,7 @@ local Repairs = require(ReplicatedStorage.Shared:WaitForChild("Repairs"))
 local CatalogueArt = require(script.Parent:WaitForChild("CatalogueArt"))
 local PageTurn = require(script.Parent:WaitForChild("PageTurn"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local ToolIcon = require(script.Parent:WaitForChild("ToolIcon"))
 
 local C, F = Ui.C, Ui.F
 local Shop = {}
@@ -24,14 +25,27 @@ local SECTIONS = {
 }
 local SECTION_OF = {
 	starter = "cuts", taper = "cuts", highfade = "cuts", mohawk = "cuts", burstfade = "cuts", curtains = "cuts",
+	kitchen = "cuts", spray = "cuts", handtrim = "cuts", clippers = "cuts", brush = "spa", hottowel = "spa", fan = "spa", leafblower = "spa", airblower = "spa", clay = "skin", tweezers = "skin", skinvac = "skin",
 	wash = "spa", cooler = "spa", massage = "spa", pores = "skin", pimples = "skin", mask = "skin", teeth = "skin", makeup = "glam", brows = "glam",
 }
 -- Blurbs drawn from the order lines.
 local BLURB = {
-	starter = "Clippers, scissors, a spray bottle. A fuzzy tennis ball awaits.",
-	wash = "Foam, rinse, pat. For faces that fell asleep in a sandbox.",
+	starter = "Round tips, bright handles. Barely legal as a tool.",
+	brush = "Sweeps the hair off their lap. Your palms say thanks.",
+	spray = "Damp hair gives in: scissors take bigger bites.",
+	hottowel = "Hot, folded, steaming. Pores surrender.",
+	kitchen = "Bigger bites, straight from the drawer. Smells of parsley.",
+	handtrim = "Squeeze, squeeze: buzz cuts and low fades. Free forearm workout.",
+	clippers = "Bzzzz. Whole lawns in one pass.",
+	fan = "Waft the clippings off. Very regal.",
+	leafblower = "Clears a cape in seconds. Cheeks may flap.",
+	airblower = "Charge it. Let go. Never find the hair again.",
+	clay = "Paint it on, let it set, peel it all out at once.",
+	tweezers = "Pluck, pluck, pluck. Dots gone, one pinch at a time.",
+	skinvac = "Three thousand thwops of suction. Does everything.",
+	wash = "Foam, then rinse. For faces that fell asleep in a sandbox.",
 	taper = "A pencil that went to finishing school.",
-	pores = "Vacuums the polka dots off a nose. Very thwop.",
+	pores = "A cream that rubs the polka dots off a nose.",
 	cooler = "Thirsty customers stop grumbling. Glug glug.",
 	highfade = "Daylight above the ears. Sharp enough to slice bread.",
 	pimples = "Gently. They have names.",
@@ -126,6 +140,10 @@ local CUT_HAIR = {
 	burstfade = { { 0.5, 0.2, 0.6, 0.16 }, { 0.5, 0.62, 0.8, 0.14 } },
 	curtains = { { 0.34, 0.24, 0.32, 0.26 }, { 0.66, 0.24, 0.32, 0.26 } },
 }
+local PHOTO = { pores = "cream", sweep = "hairbrush" } -- plain picture = a photo of the tool, like every tool upgrade; sweeping (a line of the review) has no drawn one
+for _, u in Config.UNLOCKS do
+	PHOTO[u.id] = if u.job then u.tools[1] else PHOTO[u.id]
+end
 local function plainPicture(box: Instance, id: string, z: number)
 	local function blob(x, y, w, h, color, r, rot)
 		return Ui.frame({
@@ -156,9 +174,8 @@ local function plainPicture(box: Instance, id: string, z: number)
 	elseif id == "wash" then
 		blob(0.5, 0.58, 0.5, 0.56, C.glass, UDim.new(0.18, 0))
 		blob(0.5, 0.3, 0.56, 0.14, C.glass, UDim.new(0.3, 0)).ZIndex = z + 3
-	elseif id == "pores" then
-		blob(0.42, 0.6, 0.62, 0.14, C.steel, UDim.new(0.5, 0), -35)
-		blob(0.74, 0.34, 0.18, 0.2, C.glass).ZIndex = z + 3
+	elseif PHOTO[id] then
+		ToolIcon.photo(box, PHOTO[id], UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.9, 0.9), z + 2)
 	elseif id == "pimples" then
 		blob(0.5, 0.55, 0.64, 0.46, skin)
 		blob(0.5, 0.55, 0.2, 0.22, C.note).ZIndex = z + 3
@@ -260,7 +277,10 @@ local function addsLine(u)
 	end
 	local what = {}
 	for _, t in u.tools do
-		table.insert(what, string.upper((Config.TOOL_BY_ID[t] or { name = t }).name))
+		local tool = Config.TOOL_BY_ID[t]
+		if tool and tool.unlock == u.id then -- (the Facial Spa only brings what most already have)
+			table.insert(what, string.upper(tool.name))
+		end
 	end
 	local svc = u.services[1]
 	if #what == 0 and svc then

@@ -1,5 +1,5 @@
 -- CatalogueArt: the drawn pictures of the catalogue, the supply truck and the review. Made offline by tools/art into
--- CatalogueData1-2 and CatalogueDataRepairs, turned into images here (nothing is uploaded). Pictures are made when something shows them, one a frame, and
+-- CatalogueData1-3 and CatalogueDataRepairs, turned into images here (nothing is uploaded). Pictures are made when something shows them, one a frame, and
 -- the last few are kept, so a page that is drawn again shows them at once.
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
@@ -7,6 +7,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Data1 = require(script.Parent:WaitForChild("CatalogueData1"))
 local Data2 = require(script.Parent:WaitForChild("CatalogueData2"))
+local Data3 = require(script.Parent:WaitForChild("CatalogueData3"))
 local DataRepairs = require(script.Parent:WaitForChild("CatalogueDataRepairs"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
@@ -20,6 +21,9 @@ local TOUCH = UserInputService.TouchEnabled
 local KEEP = if TOUCH then 10 else 26 -- pictures, up to 222 KB each: three spreads, or a phone page with its neighbours
 
 local Art = {}
+local function data(id: string): string?
+	return Data1[id] or Data2[id] or Data3[id] or DataRepairs[id]
+end
 local cache = {} -- "id/shrink/grey" -> Content, or false when it could not be made
 local recent = {} -- cache keys, the latest last
 local jobs = {} -- not started yet: {key, id, shrink, grey, waiting = {callbacks}}
@@ -28,7 +32,7 @@ local working = false
 
 -- The picture as RGBA pixels, every shrink x shrink block averaged: images made at run time have no mip levels.
 local function pixels(id: string, shrink: number, grey: boolean): (buffer, Vector2)
-	local raw = EncodingService:DecompressBuffer(EncodingService:Base64Decode(buffer.fromstring(packed(id) :: string)), Enum.CompressionAlgorithm.Zstd)
+	local raw = EncodingService:DecompressBuffer(EncodingService:Base64Decode(buffer.fromstring(data(id) :: string)), Enum.CompressionAlgorithm.Zstd)
 	local first = buffer.len(raw) - W * H -- the palette comes before the pixels
 	if grey then -- a pencil drawing on the catalogue's darker paper
 		for c = 0, first - 4, 4 do
@@ -150,7 +154,7 @@ end
 
 -- Fills `box` (already in the tree) with the picture of an item, grey = not for sale yet; plain() draws something else if there is none.
 function Art.show(box: GuiObject, id: string, z: number, grey: boolean, plain: () -> ())
-	if not packed(id) then
+	if not data(id) then
 		plain()
 		return
 	end
@@ -181,7 +185,7 @@ end
 -- Makes a picture ahead for a box `px` wide, so the next page has it when it is turned.
 function Art.prepare(id: string, px: number, grey: boolean)
 	local shrink = shrinkFor(px)
-	if packed(id) and cache[keyOf(id, shrink, grey)] == nil then
+	if data(id) and cache[keyOf(id, shrink, grey)] == nil then
 		request(id, shrink, grey)
 	end
 end

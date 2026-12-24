@@ -3,9 +3,10 @@
     blender -b --factory-startup --python tools/hud/props.py -- <out dir> <LuckiestGuy-Regular.ttf> [name ...]
 
 Two pictures per prop: <name>.png (colour, transparent) and <name>_id.png (one flat colour per piece). tools/hud/lines.py turns the
-borders of the second into ink lines, so a prop reads as a drawing at 60 px. One function per prop, about 2 units tall, y = depth.
+borders of the second into ink lines, so a prop reads as a drawing at 60 px. One function per prop, about 2 units tall, y = depth. The ladder
+tools are the models of the game: run tools/art/make.py --cast once first.
 """
-import base64, math, os, re, sys
+import base64, math, os, pickle, re, sys
 import bpy, bmesh
 import numpy as np
 from mathutils import Matrix, Vector
@@ -300,28 +301,6 @@ def clip():
     tube([[(-0.5, 0, 0.0, 0.08), (-0.42, -0.1, 0.42, 0.08), (0, -0.14, 0.56, 0.08), (0.42, -0.1, 0.42, 0.08), (0.5, 0, 0.0, 0.08)]], GLOVE)
 
 
-def clippers():
-    box((0, 0, -0.2), (0.86, 0.52, 1.6), TEAL, 0.24)
-    box((0, -0.26, -0.1), (0.5, 0.1, 0.95), STAR, 0.09)
-    box((0, -0.33, 0.12), (0.2, 0.07, 0.3), CUFF, 0.05)
-    box((0, 0, 0.68), (0.96, 0.46, 0.22), STEEL, 0.05, metal=0.6)
-    for i in range(6):
-        box((-0.4 + i * 0.16, -0.05, 0.86), (0.09, 0.26, 0.28), STEEL, 0.03, metal=0.6)
-    tube([[(0, 0, -1.0, 0.1), (0.05, 0, -1.2, 0.07), (0.3, 0, -1.28, 0.06)]], INK)
-    turn(22, 0, 32, 0.95)
-
-
-def scissors():
-    for s in (-1, 1):
-        plate([(-0.09, -0.15), (0.11, -0.15), (0.13, 0.5), (0.02, 1.15), (-0.09, 0.6)], (0.0, 0.05 * s, 0), 0.05, STEEL, 0.025, (0, 17 * s, 0), metal=0.65, rough=0.2)
-        a = math.radians(17 * s)
-        x, z = -0.62 * math.sin(a), -0.62 * math.cos(a)
-        tube([[(0, 0.05 * s, 0, 0.09), (x * 0.6, 0.05 * s, z * 0.6, 0.09), (x * 1.0, 0.05 * s, z * 0.85, 0.09)]], GLOVE)
-        ring((x * 1.75, 0.05 * s, z * 1.3), 0.29, 0.1, GLOVE)
-    cyl((0, -0.12, 0), 0.1, 0.1, STAR, "y")
-    turn(0, 0, 28, 1.0, (0.02, 0, -0.05))
-
-
 def spray():
     lathe((0, 0, -1.1), [(0, 0), (0.5, 0), (0.56, 0.08), (0.56, 0.9), (0.52, 1.08), (0.4, 1.24), (0.22, 1.33), (0.2, 1.45), (0, 1.45)], "#59C8F5", rough=0.15)
     cyl((0, 0, -0.62), 0.575, 0.5, PAPER, r=0.02)
@@ -522,42 +501,11 @@ def towel():
     turn(-24, 20, 0, 0.92)
 
 
-def suction():
-    tube([[(0, 0, -0.95, 0.28), (0, 0, 0.25, 0.3)]], WHITE)
-    cyl((0, 0, 0.55), 0.24, 0.12, "#5CC75F")
-    cyl((0, 0, 0.8), 0.22, 0.42, GLASS, r2=0.13)
-    box((0, -0.29, -0.2), (0.16, 0.08, 0.5), "#3FE08A", 0.06, emit=0.4)
-    turn(0, 0, -38)
-
-
-def extractor():
-    cyl((0, 0, 0), 0.06, 1.6, STEEL, metal=0.5)
-    tube([[(0, 0, -0.4, 0.13), (0, 0, 0.35, 0.13)]], "#FF78A0")
-    for z, s in ((1.0, 0.24), (-0.98, 0.2)):
-        ring((0, 0, z), s, 0.055, STEEL, metal=0.5)
-    turn(0, 0, -36)
-
-
 def toothbrush():
     tube([[(0, 0, -1.1, 0.13), (0, 0, -0.3, 0.12), (0.03, 0, 0.35, 0.08), (0, 0, 0.95, 0.12)]], "#5ABEFF")
     for i in range(5):
         box((-0.26, 0, 0.5 + i * 0.13), (0.34, 0.2, 0.11), WHITE if i % 2 else "#78E6C8", 0.03)
     turn(0, 0, 36, 1.0, (0.05, 0, 0))
-
-
-def maskbrush():
-    tube([[(0, 0, -1.15, 0.09), (0, 0, -0.1, 0.11)]], "#BE8250")
-    box((0, 0, 0.12), (0.4, 0.24, 0.42), STEEL, 0.05, metal=0.5)
-    tube([[(-0.08, 0, 0.45, 0.17), (-0.1, 0, 0.8, 0.17), (0, 0, 1.0, 0.1)], [(0.08, 0, 0.45, 0.17), (0.1, 0, 0.8, 0.17), (0, 0, 1.0, 0.1)]], "#78D278")
-    turn(0, 0, 38)
-
-
-def cream():
-    lathe((0, 0, -0.85), [(0, 0), (0.8, 0), (0.9, 0.1), (0.9, 0.7), (0.82, 0.78), (0, 0.78)], WHITE)
-    cyl((0, 0, -0.45), 0.91, 0.3, "#B4DCFF", r=0.02)
-    ball((0, 0, -0.02), 0.74, CREAM, (1, 1, 0.36))
-    tube([[(-0.3, 0, 0.14, 0.26), (0.1, -0.1, 0.32, 0.22), (0.05, 0, 0.6, 0.12), (-0.1, 0, 0.74, 0.04)]], CREAM)
-    turn(0, 14)
 
 
 def cup():
@@ -600,8 +548,44 @@ def browpencil():
     turn(0, 0, 38)
 
 
+def tool(name):
+    """One of the ladder tools: the game's own model as its icon stands (tools/art/cast.py takes it from the game)."""
+    def build():
+        with open(os.path.join(ROOT, "tools", "art", "_out", "cast.pkl"), "rb") as f:
+            m = pickle.load(f)["tools"][name]
+        P, N, C = [m[k] @ np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]], float) if k != "C" else m[k] for k in "PNC"]
+        P = (P - (P.max(0) + P.min(0)) / 2) * 2.3 / (P.max(0) - P.min(0))[[0, 2]].max()
+        groups = {}                             # pieces of one colour are one object, so ink runs only where colours meet
+        for i in np.unique(m["I"]):
+            sel = m["I"] == i
+            groups.setdefault((m["M"][sel][0], *np.round(C[sel].mean(0) * 3).astype(int)), []).append(i)
+        for (kind, *_), ids in groups.items():
+            T = m["T"][np.isin(m["I"][m["T"][:, 0]], ids)]
+            used, T = np.unique(T, return_inverse=True)
+            T = T.reshape(-1, 3)
+            p, n = P[used], N[used]
+            away = (np.cross(p[T[:, 1]] - p[T[:, 0]], p[T[:, 2]] - p[T[:, 0]]) * n[T].sum(1)).sum(1) < 0
+            T[away] = T[away][:, ::-1]
+            me = bpy.data.meshes.new(name)
+            me.from_pydata(p.tolist(), [], T.tolist())
+            ob = put(bpy.data.objects.new(name, me), "#FFFFFF")
+            me.normals_split_custom_set_from_vertices(n.tolist())
+            me.color_attributes.new("Col", "FLOAT_COLOR", "POINT").data.foreach_set(
+                "color", np.c_[np.where(C[used] <= 0.04045, C[used] / 12.92, ((C[used] + 0.055) / 1.055) ** 2.4), np.ones(len(used))].astype(np.float32).ravel())
+            mt = mat("#FFFFFF", 0.6 if kind == "metal" else 0.0, 0.3).copy()
+            v = mt.node_tree.nodes.new("ShaderNodeVertexColor")
+            v.layer_name = "Col"
+            mt.node_tree.links.new(v.outputs["Color"], mt.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
+            ob.data.materials.clear()
+            ob.data.materials.append(mt)
+    return build
+
+
 PROPS = {k: v for k, v in list(globals().items()) if callable(v) and getattr(v, "__module__", "") == "__main__"
-         and k not in "srgb mat put box cyl ball ring lathe curve tube plate word star_pts rpts turn hand_mesh Matrix Vector light".split()}
+         and k not in "srgb mat put box cyl ball ring lathe curve tube plate word star_pts rpts turn hand_mesh tool Matrix Vector light".split()}
+for _id, _model in dict(safetyscissors="safetyscissors", scissors="kitchenscissors", handtrimmer="handtrimmer", clippers="clippers", hairbrush="hairbrush", fan="fan",
+                        leafblower="leafblower", airblower="airblower", cream="creamjar", maskbrush="maskspreader", extractor="tweezers", suction="skinvac").items():
+    PROPS[_id] = tool(_model)
 
 
 def light(at, size, power, color):

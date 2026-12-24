@@ -2,6 +2,7 @@
 local Looks = require(script.Parent.Looks)
 local Faces = require(script.Parent.Faces)
 local BrowCut = require(script.Parent.BrowCut)
+local Clippings = require(script.Parent.Clippings)
 local State = {}
 
 State.MAX_CELLS = 200
@@ -16,13 +17,38 @@ State.LAYERS = { wash = true, mask = true, cream = true }
 -- Per-player ops/second the server accepts for ops that always change state (no progress cap), so one client
 -- can't spam mistakes/slaps to zero the team's score or flood every client with bumps. Burst = 2x.
 -- Honest client: bump every 0.15 s, slap at most every 0.6 s, spin per key press, mistakes rare.
-State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2, pop = 1, suck = 3, massage = 5 }
+State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2, pop = 4, suck = 6, massage = 5, sweep = 12 }
 -- Cells per second one player may change (burst = 1 s worth): a hand sweeps, it cannot do a whole head in one packet.
 State.CELL_RATE = { cut = 200, paint = 1500, makeup = 700, brow = 400, vac = 370 }
 -- The pore field: small plugs on the nose and the cheeks beside it, pulled by dragging the vacuum over them. Every pore holds
 -- `layers` plugs; a layer has to be clear before the next one comes up. `rate` = plugs a second on each layer (x `steamed` after a
 -- hot towel) from under a nozzle of `radius` studs, `reach` wider with every layer; the last `finale` of a layer all come at once, from wherever they are.
 State.VAC = { radius = 0.12, reach = 0.2, layers = 4, rate = { 80, 105, 130, 160 }, steamed = 1.5, finale = 14 }
+-- The skin ladder (Config.LADDERS.skin) below and above the vacuum. The hand tools empty a whole pore at once: `rate` pores a second
+-- (x VAC.steamed) within `radius` studs; the vacuum follows VAC. out, pop = seconds held on a blackhead, a pimple. The clay mask is
+-- not here: it pulls what lies under it when it is peeled (State.apply).
+State.SKIN = {
+	cream = { radius = 0.2, rate = 12, out = 0.9, pop = 1.8 },
+	extractor = { radius = 0.13, rate = 16, out = 0.3, pop = 0.7 },
+	suction = { radius = State.VAC.radius, out = 0.2, pop = 0.35 },
+}
+-- The cutting ladder (clippers mow instead: Tools). One bite takes the hair within `radius` studs of the tip. Scissors: long hair
+-- ends where the blades close, short hair loses `trim`, and both stop at the length that was ordered, so no guard to learn yet.
+-- The trimmer: straight down to the guard. beat = bites a second while the button is held.
+State.CUT = {
+	safetyscissors = { radius = 0.29, trim = 0.3, beat = 3.4 },
+	scissors = { radius = 0.31, trim = 0.45, beat = 4 },
+	handtrimmer = { radius = 0.26, beat = 4.6 },
+}
+-- The sweeping ladder: hair on the clothes within `radius` studs is gone after `time` seconds in the stroke or the wind. The
+-- pressure blower goes off all at once. hands = before there is a brush.
+State.SWEEP = {
+	hands = { radius = 0.3, time = 0.8 },
+	hairbrush = { radius = 0.36, time = 0.5 },
+	fan = { radius = 0.55, time = 0.65 },
+	leafblower = { radius = 0.9, time = 0.45 },
+	airblower = { radius = 1.5 },
+}
 State.MAX_PORES = 288 -- Pores.luau has room for so many in the skin image
 
 local function hasService(order, kind)
@@ -48,7 +74,7 @@ end
 -- Cell lists and makeup zones derived from the head data only (never sent over the network).
 local function derive(state, head)
 	state.head = head
-	state.scalp, state.face = {}, {}
+	state.scalp, state.face, state.cellAt = {}, {}, {} -- cellAt[vertexIndex] = face cell
 	local faceTags = { face = true, nose = true, lip = true }
 	local eyesL, eyesR, nose, toothIds = {}, {}, {}, {}
 	for v, tag in head.tags do
@@ -56,6 +82,7 @@ local function derive(state, head)
 			table.insert(state.scalp, v)
 		elseif faceTags[tag] then
 			table.insert(state.face, v)
+			state.cellAt[v] = #state.face
 		end
 		local p = head.positions[v]
 		if tag == "eye" or tag == "eyewhite" or tag == "pupil" then
@@ -73,6 +100,8 @@ local function derive(state, head)
 		table.insert(state.toothIds, n)
 	end
 	table.sort(state.toothIds)
+
+	state.spotOf = Clippings.map(head, state.scalp) -- [scalp cell] = where on the clothes its hair lands
 
 	-- Makeup zones (face-cell indices): lips by tag, shadow just above each eye, blush on the cheeks.
 	local zones = { lips = {}, blush = {}, shadow = {} }
@@ -135,6 +164,68 @@ function State.poresLeft(state): number -- plugs, of every layer
 	return n
 end
 
+-- Hair that has fallen on each spot of the clothes so far, in cells cut from full length to nothing. What is still there is
+-- this minus state.swept.
+function State.fallen(state): { number }
+	local out = table.create(#Clippings.SPOTS, 0)
+	for c, h in state.hair do
+		out[state.spotOf[c]] += math.max(0, state.hair0[c] - h)
+	end
+	return out
+end
+
+-- Nothing lies on the clothes. Also for a regular who comes in with their last cut half grown out (Meta).
+function State.clean(state)
+	state.swept, state.fell0 = State.fallen(state), 0 -- swept = per spot: how much of the fallen hair is gone from the clothes
+	for _, amount in state.swept do
+		state.fell0 += amount
+	end
+end
+
+-- What was cut this visit, and how much of it still lies on the clothes.
+function State.litter(state): (number, number)
+	local fell, loose = -state.fell0, 0
+	for s, amount in State.fallen(state) do
+		fell += amount
+		loose += math.max(0, amount - state.swept[s])
+	end
+	return fell, loose
+end
+
+-- Everything that is still in the skin, as f(vertexIndex, list, index).
+local function eachPlug(state, f)
+	for i, b in state.blackheads do
+		if not b.out then
+			f(b.v, "blackheads", i)
+		end
+	end
+	for i, p in state.pimples do
+		if not p.popped then
+			f(p.v, "pimples", i)
+		end
+	end
+	for i, plugged in state.pores do
+		if plugged > 0 then
+			f(state.poreAt[i], "pores", i)
+		end
+	end
+end
+
+-- Spots, plugs and pores left, and how many of them lie under a mask that is still on.
+function State.plugsLeft(state): (number, number)
+	local n, under = 0, 0
+	eachPlug(state, function(v)
+		n += 1
+		under += if not state.peeled and state.mask[state.cellAt[v]] then 1 else 0
+	end)
+	return n, under
+end
+
+-- A peeled mask may go on again if it tore or something is left to pull.
+function State.mayRecoat(state): boolean
+	return state.peeled ~= false and (state.peeled < 0.95 or State.plugsLeft(state) > 0)
+end
+
 -- Plugs still in the fullest pore: VAC.layers on the first layer, 1 on the last, 0 = done. Only the fullest pores are pulled.
 function State.poreTop(state): number
 	local top = 0
@@ -182,6 +273,7 @@ function State.new(head, order, seed: number)
 	-- bald patches start at 0 (Shared.Looks); same name fallback as Variety.morph, so the hair drawn is the hair grown
 	state.hair = Looks.startHair(head, state.scalp, Faces.hair(Looks.get(seed), order.look, order.name or tostring(seed)))
 	state.hair0 = table.clone(state.hair)
+	State.clean(state)
 	-- the tutorial buzz never goes below the length it asks for: hair cannot grow back, so one swipe with guard 1 would
 	-- leave a first customer who can never be finished
 	state.minLen = order.minLen or 0
@@ -248,6 +340,13 @@ end
 
 -- How much a validated op would really change: cells for strokes, 1 for anything else.
 function State.workIn(state, op): number
+	if op.t == "sweep" then
+		local n = 0
+		for k, s in op.spots do
+			n += if op.upto[k] > state.swept[s] then 1 else 0
+		end
+		return n
+	end
 	if not op.cells then
 		return 1
 	end
@@ -261,7 +360,7 @@ function State.workIn(state, op): number
 			n += math.max((state.pores[c] or 0) - op.left, 0)
 		elseif state.face[c] then
 			local layer = if op.t == "makeup" then state.makeup[op.kind] else state[op.layer]
-			n += if layer[c] ~= (if op.t == "makeup" then op.color else true) then 1 else 0
+			n += if (op.again and state.peeled) or layer[c] ~= (if op.t == "makeup" then op.color else true) then 1 else 0
 		end
 	end
 	return n
@@ -298,9 +397,22 @@ function State.apply(state, op): boolean
 			end
 		end
 		return changed
-	elseif t == "paint" then
-		local set = state[op.layer]
+	elseif t == "sweep" then
+		-- an amount, not "all of it": clients and server end up the same whichever way a sweep and a partner's cut cross
 		local changed = false
+		for k, s in op.spots do
+			if op.upto[k] > state.swept[s] then
+				state.swept[s] = op.upto[k]
+				changed = true
+			end
+		end
+		return changed
+	elseif t == "paint" then
+		local changed = false
+		if op.again and op.layer == "mask" and state.peeled then -- a new coat
+			state.mask, state.peeled, changed = {}, false, true
+		end
+		local set = state[op.layer]
 		for _, c in op.cells do
 			if state.face[c] and not set[c] then
 				set[c] = true
@@ -323,7 +435,19 @@ function State.apply(state, op): boolean
 		if next(state.mask) == nil or state.peeled then
 			return false
 		end
-		state.peeled = math.clamp(tonumber(op.q) or 1, 0, 1) -- peel quality: 1 = set and in one piece
+		local q = math.clamp(tonumber(op.q) or 1, 0, 1) -- peel quality: 1 = set and in one piece
+		eachPlug(state, function(v, list, i) -- what was under it comes off with it; a torn mask leaves some, the same for everybody
+			if state.mask[state.cellAt[v]] and (q >= 0.95 or i * 0.618034 % 1 < q) then
+				if list == "pores" then
+					state.pores[i] = 0
+				elseif list == "pimples" then
+					state.pimples[i].popped = 0.6 + 0.4 * q
+				else
+					state.blackheads[i].out = true
+				end
+			end
+		end)
+		state.peeled = q
 		return true
 	elseif t == "towel" then
 		if state.steamed then
@@ -442,6 +566,8 @@ function State.snapshot(state)
 		hair = table.clone(state.hair),
 		hair0 = table.clone(state.hair0),
 		minLen = state.minLen,
+		swept = table.clone(state.swept),
+		fell0 = state.fell0,
 		brow = BrowCut.encode(state.brow),
 		wash = setToList(state.wash),
 		mask = setToList(state.mask),
@@ -475,6 +601,7 @@ function State.restore(head, snap)
 	state.hair = table.clone(snap.hair)
 	state.hair0 = if snap.hair0 then table.clone(snap.hair0) else table.create(#state.scalp, 1)
 	state.minLen = snap.minLen or 0
+	state.swept, state.fell0 = table.clone(snap.swept), snap.fell0
 	state.brow = BrowCut.decode(snap.brow)
 	state.wash, state.mask, state.cream = {}, {}, {}
 	for _, layer in { "wash", "mask", "cream" } do

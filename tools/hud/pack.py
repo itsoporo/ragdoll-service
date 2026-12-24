@@ -18,10 +18,10 @@ LIMIT, ROOT, zstd = art.LIMIT, art.ROOT, art.zstd
 
 COLOURS = 64
 TOOLS = {"hand": "hands"}
-TOOLS.update((n, n) for n in "clippers scissors spray trimmer browpencil foam rinse towel suction extractor toothbrush maskbrush cream cup lipstick blush shadow".split())
+TOOLS.update((n, n) for n in "safetyscissors scissors handtrimmer clippers hairbrush fan leafblower airblower spray trimmer browpencil foam rinse towel suction extractor toothbrush maskbrush cream cup lipstick blush shadow".split())
 SIZES = dict(clock=440, bell=200, pointer=230, friends=120, shop=112, book=112, gear=112, coin=80, tick=56)      # the longest side
 FACE = 224                  # a whole portrait; its layers are cut to what they cover
-HAIR = "buzz lowfade taper highfade mohawk burstfade curtains".split()
+HAIR = "trim buzz lowfade taper highfade mohawk burstfade curtains".split()
 PIN_CELLS = 44              # a guard with fewer hairs than this is only the blend between two others
 
 

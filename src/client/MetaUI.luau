@@ -557,6 +557,21 @@ local function skinAll(equip)
 	end
 end
 
+-- A better tool in a slot, or a mesh that was not ready yet, arrives without the skin.
+local skinDue = false
+workspace:WaitForChild("SalonTools").DescendantAdded:Connect(function(d)
+	if skinDue or not d:IsA("BasePart") or d.Name == "Plug" then
+		return
+	end
+	skinDue = true
+	task.defer(function()
+		skinDue = false
+		if state.meta then
+			skinAll(state.meta.equip)
+		end
+	end)
+end)
+
 local function applyCosmetics()
 	local m = state.meta
 	if not m then
