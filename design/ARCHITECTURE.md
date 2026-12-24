@@ -45,6 +45,7 @@ audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
 src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the vacuum's pore field  design/png/31_pore_pop.jpg
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
+src/shared/ArmPath.luau tools/blender/render_hands.py hands_dump.luau   [hands]   the sleeves  design/png/36_sleeves.jpg
 src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
 src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
@@ -347,7 +348,11 @@ Hands (2026-12-23): fixed 120 Hz sim in the `CameraRig.eyeCFrame()` body frame, 
 to the body (a turn is not a swing) and, on a frame that hits the head, the speed going in. `Hands.calm(h, s?)`
 (glide under slap speed; auto while `CameraRig.turning()`), `Hands.setObstacle(headPos, r)`, `Hands.follow(h, anchor?)`
 (pin a parked hand on the head), `Hands.workOffset(h, attach?, toolTip?)` (aim from the goal pose), `Hands.hitstop(ms)`,
-`Hands.remoteList()`. Input: touch finger on the scene aims + uses (56 px offset once it moves; holding HUD USE
+`Hands.remoteList()`. **Sleeves** (`ArmPath`, pure; `Hands.drawArm`): a curve of up to 24 clones of one frozen link mesh that always
+ends outside the picture, whatever the camera does (self-check), and goes round the head; a partner's ends at their shoulder and
+fades out there. No arm ever ends in view. `Hands.fadeGhost` = glove and sleeve, `Hands.fadeTool` = what it holds; both fade in a
+close-up (`CameraRig.closeUp()` 0..1, init.client). `Hands.pointing(h, tip, dir, up)` = goal rotation that points a tool. Preview:
+`python tools/blender/render_hands.py [scene ...] [--draft]`. A first frame back at the chair counts as `jumped`: no flick, no slap. Input: touch finger on the scene aims + uses (56 px offset once it moves; holding HUD USE
 switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H, L3: hold the head),
 `ToolWheel` (R). `CameraRig.setZoom(point, amount, face?)` debounces and latches its focus. New client modules:
 `Reticle` (depth ring), `ToolWheel` (tool tray + touch Tools/Hold head buttons), `Antics` (clap, high-five, boop,
@@ -518,12 +523,13 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Hand tools** (`pores:pluck`, `State.SKIN`): cream and tweezers empty a whole pore at once, whatever its layer; a peeled mask empties every pore under it. All of
   the field takes 22 s of dragging with cream, 17 s with tweezers (self-check). Tools `clearSkin` runs all of it, with the blackheads and pimples.
 - **Vacuum** (`pores:suck`): bursts on a 0.11 s beat, only from the layer being cleared; its last 14 come at once from anywhere. When a
-  layer is clear the next comes up in a ring from the nozzle. `pores:pull` (every client) launches the plugs, plays the sounds, flushes the skin; holes stay open and
-  close when the last layer is done. A full clean is about 13 s of dragging (self-check).
+  layer is clear the next comes up in a ring from the nozzle. `pores:pull` (every client) launches the plugs and plays the sounds; emptied pores gleam, then stay as
+  soft dimples in the skin's own colour (never red or dark: they read as wounds) that close when the last layer is done. A full clean is about 13 s of dragging (self-check).
 - **Plugs** (`PoreStream.luau`): stretch, snap, up the clear nozzle, into the wand's chamber. One pooled part each, one frozen mesh for all (cylinders without
   it); caps are Quality `plugs` (56 / 32 / 14 in the air) and `beads` (42 / 28 / 14 in the chamber). `PoreStream.dress(model, tip)` puts nozzle and chamber on **any**
   tool model in tool space; a plug flies to the dressed wand nearest its pore, so partners' wands work. The skin vacuum itself stays on the bench and runs along
-  (`DEFS.suction.bench`; held up to a nose it hid the nose); the wand hangs on its hose (Tools `updateHoses`).
+  (`DEFS.suction.bench`; held up to a nose it hid the nose); the wand hangs on its hose (Tools `updateHoses`). `PoreStream.lean` (`DEFS.suction.aside`)
+  has it come in from the hand's side, from below on the far cheek, so chamber, glove and hose lie beside the pores.
 - **Camera and count**: `pores:closeUp` frames the field (init.client), closer once it bites and with every layer. `HudPores.luau` shows plugs to go, the layer, bursts.
 - Preview: `python tools/blender/render_pores.py` plays all of this headless on a real head. The blackheads keep their hold-to-pop; they rattle down the hose into the machine's tank.
 

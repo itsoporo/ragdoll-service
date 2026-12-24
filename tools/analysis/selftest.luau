@@ -715,6 +715,12 @@ local function checkVacuum(Pores, PoreStream, State, head, d, order, parts, hear
 	local tip = pores.spots[1].pos
 	wand.GetPivot = function() return CF.Angles(0, math.pi, 0) + (tip - CF.Angles(0, math.pi, 0) * nozzle) end
 	assert(pores:closeUp(tip), "the camera comes in")
+	for _, left in { false, true } do -- the chamber (0.35 to 0.8 behind the nozzle) lies beside the pores, whichever hand and cheek
+		for x = -0.6, 0.6, 0.1 do
+			local back = -PoreStream.lean(CF.identity, left, V3.new(x, 0, 0), V3.new(x, 0, 1).Unit)
+			assert(math.sqrt(back.X ^ 2 + back.Y ^ 2) > 0.6 and back.Y < 0 and back.Z > 0.1, "the wand covers its own work")
+		end
+	end
 	local total, most, all, waves, landed, gap = #state.pores * V.layers, nil, nil, 0, 0, 0
 	assert(State.poresLeft(state) == total and total >= 800, "a big number to run down")
 	local fill = rig.fill
@@ -763,7 +769,7 @@ local function checkVacuum(Pores, PoreStream, State, head, d, order, parts, hear
 	assert(waves == V.layers and pores.top == 0 and pores.doneAt, "every layer cleared once")
 	assert(most > 8 and all < 17, string.format("a full clean is about 13 s, not %.1f / %.1f", most, all))
 	local r, gr = core(1)
-	assert(r > gr, "red where a plug came out")
+	assert(r > 180 and math.abs(r - gr) < 25, "a clean gleam where a plug came out, not a wound")
 	assert(pores:closeUp(tip), "the camera stays for the payoff")
 	for _ = 1, 400 do
 		view.t += 1 / 60
@@ -999,6 +1005,10 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			assert(mesh.faces > 10000 and mesh.faces < 20000, name .. " at the highest quality: " .. mesh.faces .. " triangles; the engine takes 20000 a mesh")
 		end
 		tilly.looks.hair = real
+		for _, job in { { 35, 25, 20 }, { 180, 60, 30, true }, { 255, 100, 190, true }, { 200, 150, 70 }, { 240, 220, 150 } } do
+			local c = Color3.fromRGB(job[1], job[2], job[3])
+			assert((Hair.longTint(c).G > 0.5) == (job[4] == true), "yellow says too long on red and pink hair, red on the rest")
+		end
 		local hair = assert(Hair.new(tilly, state, order.look, RandomShim.new(1)))
 		hair:addGlow()
 		local glow = hair.glow

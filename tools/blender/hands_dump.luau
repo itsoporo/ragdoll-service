@@ -112,7 +112,7 @@ local function playing(s)
 	end
 	for _ = 1, 150 do
 		clock += 1 / 60
-		CameraRig.setZoom(seat * HEAD, pl.zoom or 0, seat * HEAD)
+		if pl.field then CameraRig.setZoom(seat * vec(pl.field), pl.zoom, nil) else CameraRig.setZoom(seat * HEAD, pl.zoom or 0, seat * HEAD) end
 		CameraRig.update(1 / 60)
 		local eye = CameraRig.eyeCFrame()
 		Hands.setObstacle(seat * HEAD, 0.72)
@@ -138,7 +138,7 @@ local function playing(s)
 				local n = if normal.Y < -0.4 then (normal + V3.yAxis).Unit else normal
 				local reach = point - shoulder
 				local rot3 = CF.lookAlong(V3.zero, (reach - n * reach:Dot(n)).Unit, n)
-				target = CF.new(point - turned(rot3, V3.zAxis) * 0) * rot3
+				if def and def.aside then rot3 = Hands.pointing(h, def.tip, PoreStream.lean(camera.CFrame, g.left, point - seat * HEAD, normal), camera.CFrame.UpVector) end
 				local work = if def then Hands.workOffset(h, nil, def.tip) else Hands.workOffset(h, "IndexTip")
 				target = CF.new(point - (rot3 * work)) * rot3
 			end

@@ -855,6 +855,8 @@ end
 
 -- Aim: camera ray -> customer (hover above, touch when using) -> plane at customer depth -> station tools
 local workingUntil = 0 -- a tool is on the customer: they hold still for it
+local lap = false -- a bare hand is rubbing hair off the clothes: the camera bends over
+local lastAimAt = -10 -- the title, a cover or a reveal has had the cursor since
 local lastAim, lastFlick, SWING = Vector2.zero, 0, 3.4 -- crossing the screen in under 0.3 s; reaching for things stays well below
 local aimRest, restHand, restPoint, restNormal = 0, nil, nil, Vector3.yAxis -- how long the cursor has been still, and where the hand waits
 local FINE_TOOLS = { suction = true, extractor = true, toothbrush = true, lipstick = true, blush = true, shadow = true, trimmer = true, browpencil = true }
@@ -874,8 +876,13 @@ local function aimFrame(dt)
 			hit = cloth
 		end
 	end
-	-- the lap is at the bottom edge (bare hands look down only while they are the best broom there is)
-	CameraRig.lookDown(view ~= nil and if active.held then State.SWEEP[active.held.id] ~= nil else view.shed.lying > 0 and not active.grip and Config.bestOf("sweep", kit) == "hands")
+	-- the lap is at the bottom edge. Bare hands look down once they rub there: a tool put down must not drop the view
+	if not view or active.held or active.grip or view.shed.lying == 0 or (hit and hit.tag ~= "cloth" and not Input.using) then
+		lap = false
+	elseif hit and hit.tag == "cloth" and Input.using then
+		lap = true
+	end
+	CameraRig.lookDown(view ~= nil and if active.held then State.SWEEP[active.held.id] ~= nil else lap)
 	local entry, entryDist = Tools.pick(origin, dir, chair)
 	if hit and entry and entryDist and entryDist < hit.dist then
 		hit = nil
@@ -908,18 +915,21 @@ local function aimFrame(dt)
 		end
 		hit, using, pressed = nil, false, false
 	end
-	if Input.jumped then
-		Hands.calm(active) -- touch-down far from the hand: glide there, never slap on the way
+	local fresh = os.clock() - lastAimAt > 0.3 -- first frame at the chair: the cursor did not travel here, it was somewhere else
+	lastAimAt = os.clock()
+	local jumped = Input.jumped or fresh
+	if jumped then
+		Hands.calm(active, if fresh then 1.2 else nil) -- touch-down far from the hand: glide there, never slap on the way
 	end
 
 	-- a fast bare-hand flick is a swing: the palm goes in instead of hovering over the skin (hovering made slaps impossible)
 	local flick = (Input.aim - lastAim).Magnitude / math.max(dt, 1e-3) / camera.ViewportSize.Y -- screen heights per second
 	lastAim = Input.aim
 	-- two frames running: one jump of the cursor (a tap, alt-tab, a lag spike) is not a swing
-	if flick > SWING and lastFlick > SWING and not active.held and not (hit and hit.tag == "cloth") and not active.grip and not Input.jumped then
+	if flick > SWING and lastFlick > SWING and not active.held and not (hit and hit.tag == "cloth") and not active.grip and not jumped then
 		active.swingUntil = os.clock() + 0.12
 	end
-	lastFlick = flick
+	lastFlick = if jumped then 0 else flick -- (a jump is not the first half of a swing either)
 	local swinging = os.clock() < (active.swingUntil or 0)
 
 	local def = active.held and Tools.def(active.held.id)
@@ -949,7 +959,7 @@ local function aimFrame(dt)
 	end
 	-- A resting cursor gets a resting hand. The spot under it slides about on a lolling head (and jumps from nose to cheek),
 	-- so the hand chased it and pushed the head on: once the cursor is still, the hand eases after the spot instead.
-	aimRest = if flick < 0.02 and not CameraRig.turning() and not CameraRig.moving() and not Input.jumped and active == restHand then aimRest + dt else 0
+	aimRest = if flick < 0.02 and not CameraRig.turning() and not CameraRig.moving() and not jumped and active == restHand then aimRest + dt else 0
 	restHand = active
 	local ease = math.clamp((aimRest - 0.1) / 0.3, 0, 1)
 	if ease > 0 and restPoint and (restPoint - point).Magnitude < 2 then -- (further off: another chair)
@@ -982,6 +992,9 @@ local function aimFrame(dt)
 	end
 	-- (what is held like a pistol points where the arm does: along the skin, its handle would be in the customer)
 	local rot = if def and def.points then CFrame.lookAlong(Vector3.zero, reach.Unit, Vector3.yAxis) else CFrame.lookAlong(Vector3.zero, fwd.Unit, n)
+	if view and def and def.aside then
+		rot = Hands.pointing(active, def.tip, def.aside(camera.CFrame, active.left, fromHead, if hit then normal else -camera.CFrame.LookVector), camera.CFrame.UpVector)
+	end
 
 	-- aim the working point (tool tip or fingertip), not the wrist
 	-- (from the goal pose, so the floppy wrist never feeds back into its own target)
@@ -1032,7 +1045,9 @@ local function aimFrame(dt)
 	if working then
 		workingUntil = os.clock() + 0.6
 	end
-	Hands.fadeGhost(active, if not working then 0 elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85, dt)
+	local close = CameraRig.closeUp() -- there glove and sleeve would fill the picture, and with the zoom held so would the tool (the pore tools have their own close-up)
+	Hands.fadeGhost(active, math.max(if not working then 0 elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85, 0.85 * close), dt)
+	Hands.fadeTool(active, if Input.zooming and not field then close * (if working then 0.35 else 0.7) else 0, dt)
 	-- what the cursor points at is what gets worked: the wobble only scatters a stroke by a few hundredths of a stud
 	local workTip = tip
 	if working then
@@ -1075,7 +1090,7 @@ end
 local function parkedFrame(view, parked, dt)
 	-- a holding hand turns see-through while the other works right beside it
 	local beside = parked.grip and os.clock() < workingUntil and (Hands.palmPosition(active) - Hands.palmPosition(parked)).Magnitude < 1.6
-	Hands.fadeGhost(parked, if beside then 0.55 else 0, dt)
+	Hands.fadeGhost(parked, math.max(if beside then 0.55 else 0, 0.85 * CameraRig.closeUp()), dt)
 	if parked.grip then
 		return true
 	elseif not parked.initialized or parked.goRest or (parked.restAt and parked.restAt ~= CameraRig.distance())

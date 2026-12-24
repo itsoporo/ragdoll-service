@@ -544,6 +544,12 @@ function Hands.workOffset(h, attach: string?, toolTip: Vector3?): Vector3
 	return attachCF(h, attach or "IndexTip", bones, IDENT).Position
 end
 
+-- The goal rotation that points the held tool along dir (from its grip to its tip), back of the hand toward up.
+function Hands.pointing(h, toolTip: Vector3, dir: Vector3, up: Vector3): CFrame
+	local axis = Hands.workOffset(h, nil, toolTip) - Hands.workOffset(h, nil, Vector3.zero)
+	return CFrame.lookAlong(Vector3.zero, dir, up) * CFrame.lookAlong(Vector3.zero, axis.Unit, Vector3.yAxis):Inverse()
+end
+
 -- One fixed step. Returns the velocity going into an obstacle if the hand hit one.
 local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 	h.t += STEP

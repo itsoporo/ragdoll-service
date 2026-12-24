@@ -16,6 +16,7 @@ WHO = dict(rl.MARI, style="classic", hair=(180, 60, 30), chair="stool", cape="to
 PARK = dict(left=True, parked=True, pose="rest_open")
 TOP, CHEEK, FAR_CHEEK, SIDE = [-.55, .75, -.6], [-.45, -.15, -1], [.6, -.1, -.9], [-1, .25, -.2]    # the customer faces -Z: -X is on the right of the picture
 GLOVE, TOOL = .85, .7
+FIELD = [0, 2.85, -.95]                                                     # what the pores' own close-up looks at
 
 
 def scene(title, hands, size=(1280, 720), **play):
@@ -36,7 +37,9 @@ rl.SCENES = {
     "partner": scene("A partner across from you (blue)", [dict(left=False, at=TOP, tool="clippers"), PARK, dict(left=False, at=[.7, .6, .3], remote=110), dict(left=True, at=[.9, .3, -.3], remote=110)]),
     "phone": scene("Phone held upright", [dict(left=False, at=CHEEK), PARK], size=(540, 960)),
     "zoom": scene("Right-click zoom, tool held", [dict(left=False, at=CHEEK, tool="clippers", ghost=GLOVE, toolGhost=TOOL), dict(PARK, ghost=GLOVE)], zoom=1),
-    "zoomcut": scene("Right-click zoom, cutting", [dict(left=False, at=TOP, tool="clippers", ghost=GLOVE, toolGhost=TOOL / 2), dict(PARK, ghost=GLOVE)], zoom=1, using=True),
+    "zoomcut": scene("Right-click zoom, cutting", [dict(left=False, at=[-.45, .4, -1], tool="clippers", ghost=GLOVE, toolGhost=TOOL / 2), dict(PARK, ghost=GLOVE)], zoom=1, using=True),
+    "vacuum": scene("Pore vacuum: chamber and glove beside the work", [dict(left=False, at=[-.12, -.3, -1], tool="suction", ghost=GLOVE), dict(PARK, ghost=GLOVE)], zoom=1.25, field=FIELD, using=True),
+    "vacfar": scene("Pore vacuum on the far cheek", [dict(left=False, at=FAR_CHEEK, tool="suction", ghost=GLOVE), dict(PARK, ghost=GLOVE)], zoom=1.25, field=FIELD, using=True),
 }
 
 

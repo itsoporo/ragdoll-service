@@ -799,7 +799,7 @@ local TANK, PORT = Vector3.new(0, 0.62, 0.4), Vector3.new(0, 0.62, 0.72)
 local function hoseAt(entry, s: number): Vector3
 	local a = (entry.heldBy.heldModel:GetPivot() * CFrame.new(0, 0, 0.36)).Position
 	local b = entry.model:GetPivot() * PORT
-	local m = (a + b) * 0.5 - Vector3.new(0, 0.9, 0)
+	local m = a:Lerp(b, 0.2) - Vector3.new(0, 1.4, 0) -- straight down from the hand first: it ran across the face it was cleaning
 	local u = 1 - s
 	return a * (u * u) + m * (2 * u * s) + b * (s * s)
 end
@@ -808,7 +808,7 @@ function hoseTo(hand)
 	hand.hose = {}
 	for i = 1, 8 do
 		local p = Instance.new("Part")
-		p.Name, p.Shape, p.Material, p.Color, p.Transparency = "Plug", Enum.PartType.Cylinder, Enum.Material.SmoothPlastic, C(200, 235, 255), 0.45 -- ("Plug": no tool skin)
+		p.Name, p.Shape, p.Material, p.Color, p.Transparency = "Plug", Enum.PartType.Cylinder, Enum.Material.SmoothPlastic, C(200, 235, 255), 0.6 -- ("Plug": no tool skin)
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 		p.Parent = hand.heldModel
 		hand.hose[i] = p

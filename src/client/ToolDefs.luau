@@ -48,7 +48,7 @@ local PENCIL = CFrame.new(-0.12, 0.05, 0) * aim(Vector3.new(-0.25, -0.55, -0.8))
 
 local DEFS = {}
 -- def fields: build(model) -> parts table | grip (tool pivot in hand-grip space) | tip (tool space) |
--- rest (pivot on the bench spot) | stays = it stays there and something else goes into the hand (bench = the def of what stays) | pose | gap (hover distance from the surface while touching) | points = held like a pistol, barrel along the arm
+-- rest (pivot on the bench spot) | stays = it stays there and something else goes into the hand (bench = the def of what stays) | pose | gap (hover distance from the surface while touching) | points = held like a pistol, barrel along the arm | aside(eye, left, from the head's middle, normal) = the direction it points in, instead of along the skin
 -- joints[name] = moving parts of that name (as in ToolData): { kind = "turn" (degrees) | "slide" (studs), at, axis, range, rest }
 -- load() = build has to wait for this (yields), unless ready() | play(move, s) poses them: move(name, amount), s = the driver's state (ToolDefs.step). beat = strokes a second while used
 local PI2 = 2 * math.pi
@@ -382,12 +382,13 @@ DEFS.suction = {
 	stays = true,
 	pose = "grip_suction_wand",
 	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.82),
+	tip = Vector3.new(0, 0, -1),
+	aside = PoreStream.lean,
 	rest = machine.rest,
 	gap = 0.02,
 	build = function(m)
 		add(m, CYL, Vector3.new(0.48, 0.15, 0.15), FWDCYL + Vector3.new(0, 0, 0.06), C(250, 250, 255)) -- thin: the chamber shows past it
-		PoreStream.dress(m, Vector3.new(0, 0, -0.82))
+		PoreStream.dress(m, Vector3.new(0, 0, -1))
 		add(m, BLOCK, Vector3.new(0.05, 0.03, 0.2), at(0, 0.08, 0.06), C(90, 255, 160), NEON).Name = "button"
 		for i = 0, 2 do -- the fan at its tail, where the stylist sees it
 			add(m, BLOCK, Vector3.new(0.07, 0.13, 0.03), CFrame.new(0, 0, 0.33) * CFrame.Angles(0, 0, i * PI2 / 3) * CFrame.new(0, 0.085, 0) * CFrame.Angles(0, 0.5, 0), if i == 0 then C(255, 200, 40) else C(255, 92, 158)).Name = "rotor"

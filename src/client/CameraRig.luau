@@ -161,6 +161,11 @@ function CameraRig.setZoom(point: Vector3?, amount: number, face: Vector3?)
 	end
 end
 
+-- How far into a close-up the view is, 0..1 (0 up to half way in: the fine tools' own small one is none).
+function CameraRig.closeUp(): number
+	return math.clamp((zoom - 0.5) / 0.35, 0, 1)
+end
+
 function CameraRig.lookDown(on: boolean)
 	downWant = on
 end

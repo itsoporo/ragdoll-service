@@ -7,7 +7,7 @@
 --                                                 left = pores.top - 1. touching = there is something under it, due or not
 --   pores:pluck(tip, dt, T) -> cells, touching    the same for cream and tweezers: whole pores, left = 0
 --   pores:pull(cells)                             after State.apply of a "vac" op: plugs stretch, snap and fly (PoreStream), holes stay
---                                                 open, the skin flushes; a layer that is clear lets the next one come up
+--                                                 open and gleam for a moment; a layer that is clear lets the next one come up
 --   pores:closeUp(hitPos) -> point?, amount       where the camera should be while there is work here (nil = nothing special)
 --   pores.top, chain, burst, burstAt, doneAt      for the HUD: State.poreTop, plugs in a row, size and time of the last beat, view.t of the end
 --   pores:shade(x0, y0, x1, y1, out)  pores:flush()    called by Skin   pores:update(dt)    once per frame
@@ -29,7 +29,7 @@ Pores.AREA = { X0, Y0, X0 + COLS * PX - 1, Y0 + ROWS * PX - 1 }
 local CORNERS, LIFT = 5, 0.006
 local SOFT = { face = true, nose = true }
 local V = State.VAC
-local HEAL, BEAT, RISE = 3, 0.11, 0.2 -- seconds red, seconds between bursts, seconds a new plug takes to come up
+local HEAL, BEAT, RISE = 3, 0.11, 0.2 -- seconds gleaming, seconds between bursts, seconds a new plug takes to come up
 local readu8, floor, clamp, sqrt, max = buffer.readu8, math.floor, math.clamp, math.sqrt, math.max
 
 local function hash(i: number, k: number): number
@@ -155,7 +155,7 @@ function Pores.new(view, grafted)
 	local d, n = view.decoded, #st.pores
 	local self = setmetatable({
 		view = view, spots = {}, had = table.clone(st.pores), heal = {}, rise = {}, clock = 0, open = 1, dirty = false,
-		top = State.poreTop(st), rest = 0, budget = 0, nextBeat = 0, chain = 0, burst = 0, burstAt = -10, nextTick = 0, nextLand = 0, nextMark = 0,
+		top = State.poreTop(st), rest = 0, budget = 0, nextBeat = 0, chain = 0, burst = 0, burstAt = -10, nextTick = 0, nextLand = 0,
 		stream = PoreStream.new(view),
 	}, Pores)
 	local sum = Vector3.zero
@@ -200,7 +200,8 @@ function Pores.new(view, grafted)
 end
 
 -- One sprite, round. Plugged: the head of the plug in a shaded rim, a glint up left: blackheads on the first layer (creamy on dark
--- skin), then the colour of what is coming, bigger every time. Pulled: an open hole with a lit lower lip, red round it at first.
+-- skin), then the colour of what is coming, bigger every time. Pulled: a soft dimple in the skin's own colour, gleaming clean
+-- at first. (It was a dark hole, red all round: a face full of wounds.)
 function Pores:_draw(i: number)
 	local s, w, buf = self.spots[i], self.w, self.buf
 	if not s.px then
@@ -227,13 +228,13 @@ function Pores:_draw(i: number)
 			local dist = sqrt((x - 2) ^ 2 + (y - 2) ^ 2)
 			local rim = clamp(1.9 - dist, 0, 1) -- fades out before the edge: the corners of the pentagon must not show
 			if heal > 0 then
-				local k = heal * rim * 0.8
-				r, g, b = r + (205 - r) * k, g + (50 - g) * k, b + (60 - b) * k
+				local k = heal * clamp(1.6 - dist, 0, 1) * 0.6 -- (narrower than the rim: pale corners were fish scales)
+				r, g, b = r + (255 - r) * k, g + (246 - g) * k, b + (236 - b) * k
 			end
 			if open > 0 then
-				local k = 1 - open * clamp(1.4 - dist, 0, 1) * 0.55 -- small and in the colour of the skin: a blackhead must not look like one
-				r, g, b = r * k, g * k * k, b * k * k
-				if x + y == 6 and x > 1 and y > 1 then
+				local k = 1 - open * clamp(1.4 - dist, 0, 1) * 0.15 -- small and in the colour of the skin: a blackhead must not look like one
+				r, g, b = r * k, g * k, b * k
+				if x == 3 and y == 3 then
 					k = 0.3 * open
 					r, g, b = r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k
 				end
@@ -391,10 +392,6 @@ function Pores:pull(cells: { number })
 		if n >= 9 then
 			Sfx.play(if math.random() < 0.5 then "pop_2" else "pop_3", pos, 0.22, 1.5 - 0.12 * layer + math.random() * 0.15)
 		end
-	end
-	if view.skin and now >= self.nextMark then -- the whole field is a few dozen pixels wide in the skin image: marks are cheap here
-		self.nextMark = now + 0.3
-		view.skin:mark(view.skin:nearestCell(first.pos), 2, 0.55, nil, 0.18)
 	end
 
 	local top = State.poreTop(st)
