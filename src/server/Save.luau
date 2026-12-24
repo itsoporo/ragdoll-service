@@ -64,6 +64,7 @@ local function sanitize(data)
 	p.unlocked = Orders.newSalon(p.franchise) -- franchises opened before neighbourhoods existed get their kit too
 	p.distance = if type(data.distance) == "number" and data.distance >= 0 and data.distance <= 1 then data.distance else nil -- camera (Shared/Orbit); nil = never touched
 	p.voices = if data.voices == false then false else nil -- customers' voices switched off (House Rules)
+	p.zoomHold = if data.zoomHold == true then true else nil -- zoom only while the button is held (House Rules)
 	p.meta = if type(data.meta) == "table" then data.meta else nil -- regulars, book, goals, cosmetics; Meta.luau sanitizes it
 	if type(data.grudges) == "table" then -- slapped customers who come back in a helmet (Reactions.luau)
 		p.grudges = {}

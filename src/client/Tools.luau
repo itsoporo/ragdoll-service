@@ -231,7 +231,7 @@ function Tools.pick(origin: Vector3, dir: Vector3, chair: number)
 	local res = workspace:Raycast(origin, dir, rayParams)
 	if not res then
 		-- generous: nearest tool within a small radius of the ray
-		local best, bestD = nil, 0.45
+		local best, bestD = nil, 0.7
 		for _, entry in byModel do
 			local p = entry.restCF.Position
 			local tAlong = (p - origin):Dot(dir.Unit)
@@ -1133,9 +1133,9 @@ local function sweepWith(ctx, speed: number)
 		end
 	end
 	if id == "hairbrush" or not entry then
-		if cloth and ctx.using and (ctx.tip - cloth.pos).Magnitude < (if entry then 0.6 else 1) and speed > 0.6 then
+		if cloth and ctx.using and (ctx.tip - cloth.pos).Magnitude < 1.1 and speed > 0.15 then
 			view.shed.wind = { dir = tip.vel.Unit, power = 2.5, at = view.t }
-			work(dt / T.time * math.clamp(speed / 3, 0.5, 1.4))
+			work(dt / T.time * math.clamp(speed / 2, 0.7, 1.4))
 			loop("brush_teeth", ctx.tip, math.clamp(speed / 7, 0.1, 0.7), if entry then 0.7 else 0.45)
 			if #near > 0 and every("brushbits", 0.12) then
 				bits(ctx.tip, hairColor(ctx), 1, 0.05, tip.vel * 0.4)

@@ -12,7 +12,7 @@ sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path
 import numpy as np
 import meshkit as mk
 from build_props import quantise
-from gen_clippers import (BLADE, BODY, COLORS, CORD, CUTTER, DIGIT, DIGITS, DROP, EXP, GUARD, GUARD_COLORS, LIGHT, PLUG, REACH, SEAM, STRIPE, SWITCH)
+from gen_clippers import (BLADE, BODY, COLORS, CUTTER, DIGIT, DIGITS, DROP, EXP, GUARD, GUARD_COLORS, LIGHT, REACH, SEAM, STRIPE, SWITCH)
 from propkit import Geo, PI, WHITE, smooth_path, unit
 
 BUDGET = 2500                                    # triangles in the hand: the clippers and one guard
@@ -169,18 +169,11 @@ def clippers():
             g.on("rubber").lathe([(.028, -.01), (.028, .014), (0, .019)], seg=8, b=.006)
             g.on("steel").box(.040, .006, .009, 0, .018, 0, b=0, r=(0, s * .7, 0))
 
-    # strain relief and cord
+    # tail cap: cordless (a cord ending in mid air read as "unplugged")
     g.on("rubber")
     prof = [(.062, 0), (.062, .026), (.043, .034), (.055, .042), (.055, .066), (.038, .074), (.048, .082), (.048, .104), (.030, .110)]
     with g.at(0, -.006, .600, (PI / 2 + .16, 0, 0)):
         g.lathe(prof, seg=8, b=0)
-    g.tube(CORD, .029, seg=6, sub=2)
-    x, y, z, a = PLUG
-    with g.at(x, y, z, (0, -math.radians(a) - 1, 0)):
-        g.box(.10, .066, .10, 0, 0, -.045, b=.016, top=.9)
-        g.on("steel")
-        for s in (-1, 1):
-            g.box(.012, .026, .060, s * .024, 0, -.12, b=0)
     return g
 
 

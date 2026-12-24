@@ -344,10 +344,13 @@ key; bubbles and moving mouths stay. Saved as `profile.voices` (`Request ("voice
 follows whoever said it out of the door; the next line on that chair replaces it.
 
 ## Player side notes
-PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand (the parked hand stays where
+PC: mouse aims the active hand; hold LMB = use/grab/touch; a click with an empty hand on their head takes hold of it;
+RMB zooms on the spot under the cursor and stays (again = back; House Rules "Hold to zoom"); Tab swaps active hand (the parked hand stays where
 you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); the mouse at a side edge walks round (see "Walking round");
-A/D turn to the benches (never arrow keys); Q/E spin the chair by 45 degrees; 1-5 = clipper guard; wheel = distance;
-G drop; F finish; SPACE hand signs (see "Hand signs"). Touch: drag = aim, hold = use, two fingers = walk, buttons for turn, spin, swap, drop, guard, finish.
+A/D walk round, W/S look from higher or lower (never arrow keys);
+the benches are the two arrows at the bottom (D-pad on a gamepad); Q/E spin the chair by 45 degrees; 1-5 = clipper guard; wheel = distance;
+G drop; F finish; SPACE hand signs (see "Hand signs"). Touch: drag = aim, hold = use, two fingers = walk, tilt (drag up/down) and distance (pinch), buttons for turn, spin,
+zoom, swap, drop, guard, finish.
 Accessibility: a "Steady hands" toggle (stiffer springs, less knockback), on by default for touch.
 Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`view.cf`, same as `view:push`).
 Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, u8 orbit (256ths of a circle), then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
@@ -363,7 +366,9 @@ fades out there. No arm ever ends in view. `Hands.fadeGhost` = glove and sleeve,
 close-up (`CameraRig.closeUp()` 0..1, init.client). `Hands.pointing(h, tip, dir, up)` = goal rotation that points a tool. Preview:
 `python tools/blender/render_hands.py [scene ...] [--draft]`. A first frame back at the chair counts as `jumped`: no flick, no slap. Input: touch finger on the scene aims + uses (56 px offset once it moves; holding HUD USE
 switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H, L3: hold the head),
-`ToolWheel` (R). `CameraRig.setZoom(point, amount, face?)` debounces and latches its focus. New client modules:
+`ToolWheel` (R). `CameraRig.setZoom(point, amount, face?, pinned?)` debounces the fine tools' own
+close-up and latches its focus; pinned (the player's zoom) comes and goes at once. A pimple under the cursor turns glove
+and tool see-through; a slow mouse gets the steady hand springs and the hover gap grows with mouse speed. New client modules:
 `Reticle` (depth ring), `ToolWheel` (tool tray + touch Tools/Hold head buttons), `Antics` (clap, high-five, boop,
 ear tug, bench clutter). The first slap per session is sent as a bump (init.client `send`).
 
@@ -676,7 +681,8 @@ Sheets 15, 24-26 and 31 (exploded, with every joint), 32-34 (key frames of every
   from it. The camera is up to `Orbit.FAR` studs behind (`CameraRig.back()`), 0 in a full close-up. Anything that compares screen and hands needs `back()`.
 - **`Orbit.safe` has the last word** on the camera every frame: a box of free air round each chair and a ball round the head. selftest.luau sweeps it
   through the real parts of all four salons with all decor; if new decor or furniture fails there, move it or change the box.
-- **Input**: `Input.left` / `Input.away` = this frame's walk (right stick, two fingers drag/pinch, wheel). `Input.strolling` at a bench turns back
+- **Input**: `Input.left` / `Input.up` / `Input.away` = this frame's walk (WASD, right stick, two fingers drag/pinch, wheel).
+  Up tilts the whole stylist about the head (`Orbit.eye` tilt, `TILT_LO`..`TILT_HI`, front only). `Input.strolling` at a bench turns back
   to the customer. `Input.edge` = the mouse in the left or right 5% of the screen: `CameraRig.edge` walks round, up to 60 degrees, and at a bench
   glances along it. While somebody walks in or out, `CameraRig.setCrowded` keeps the stylist off the path behind the chair.
 - **Distance** 0..1 is saved as `profile.distance` (`Request ("distance", share)`, sent 1.5 s after the last change); House Rules has the slider.
@@ -730,8 +736,8 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   always. `StreetArt` unpacks them (`Logo.unpack`) and freezes each one (3.5 MB, no editable budget kept); until then, or if that fails, posters are plain
   paper with typed words. Low quality skips the dirt, not the damage. Redraw: `python tools/street/art.py <Studio's content/fonts folder>`.
 ## Holding the head (2026-12-23, checked headlessly, not yet run in Studio)
-- **Controls**: `Steady` (H / L3 / touch "Hold head") takes hold and lets go; the mouse button never takes hold, it only acts while it is down
-  (pinch, rub, pull). Drag with the holding hand = tilt; a click with it, G or H = let go. Tab to the other hand and work on; taking a tool while the active hand holds puts the
+- **Controls**: `Steady` (H / L3 / touch "Hold head") takes hold and lets go; so does a short, still click of an empty hand on the head
+  (held, dragged or rubbed it pinches, massages and squeezes as before; nose and pimples keep their own click). Drag with the holding hand = tilt; a click with it, G or H = let go. Tab to the other hand and work on; taking a tool while the active hand holds puts the
   tool in the other one. `Steady` grips where the empty active hand points, else the free other hand takes the crown.
 - **`Shared.HeadGrip`** (pure, selfTest): limits, drag -> tilt, the press rules, patience, finger curl. A tilt is radians in the seat frame
   (X chin up, Y turn, Z roll), neck and head together, always inside the bones' rig.json limits.
@@ -796,7 +802,7 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   still too long. The bell is only pointed at after the last step: the top of a fade alone scores over 80.
 - **Guard cards**: the one on the clippers stands up and says IN USE. The one needed (`Tools.guardHint` over hair, else the ticket's), if it is another, pulses in a yellow ring and says TAKE; one that is both has a
   teal ring; the rest are dimmed.
-- **First customers**: until `HUD.settled()` (3 served) there is no shop, cash form, book, stylist card or, on touch, bench arrows, hand swap and zoom keys.
+- **First customers**: until `HUD.settled()` (3 served) there is no shop, cash form, book, stylist card or, on touch, the hand swap key.
 - **Reveal**: `HUD.reveal()` puts the whole HUD away while the finished customer turns before the camera; `HUD.showResult` must follow.
 - **Folding**: `[` / D-pad up folds the ticket to its NOW strip, `]` folds the tools, or click / tap the coral tab. Kept in `folded` (HUD.luau) through rebuilds, for this visit only.
 - **The key legend** is shown for the first 6 customers (`LEARNT`).

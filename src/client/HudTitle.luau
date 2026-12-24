@@ -237,14 +237,18 @@ function Title.rules(H)
 			Ui.sfx("pick", 0.4)
 			H.changed()
 		end)
-		y += 80
+		y += if H.pocket then 70 else 80
 	end
 	toggle("steady", "Steady hands", "less wobble, easier aim")
 	toggle("voices", "Voices", "off: bubbles only, no talking")
+	toggle("zoomHold", "Hold to zoom", "off: press to zoom, again to leave")
 	if H.touch then
 		toggle("twoThumb", "Two-thumb controls", "drag aims, USE button works")
 	end
-	local x, vy = if H.pocket then 480 else 28, if H.pocket then 84 else 256
+	local x, vy = if H.pocket then 480 else 28, if H.pocket then 84 else y + 12
+	if not H.pocket then
+		holder.Size = UDim2.fromOffset(480, vy + 324) -- the sliders and CLOSE under however many toggles
+	end
 	local function slider(vy: number, key: string, name: string)
 		Ui.text({ Parent = face, Position = UDim2.fromOffset(x, vy), Size = UDim2.fromOffset(300, 34), Text = name, FontFace = F.pen, TextSize = 30, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
 		local vtrack = Ui.new("TextButton", { Parent = face, Position = UDim2.fromOffset(x, vy + 50), Size = UDim2.fromOffset(424, 14), Text = "", AutoButtonColor = false, BackgroundColor3 = C.paper2, BorderSizePixel = 0, ZIndex = 72 }, {

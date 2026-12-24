@@ -15,6 +15,7 @@ local viewIndex = 1 -- index into Config.VIEWS
 local yaw, yawVel, yawTarget = 0, 0, 0
 local orbit, orbitTarget = 0, 0 -- radians walked round the customer, to the left
 local distance, distanceTarget = Orbit.START, Orbit.START -- 0..1 of Orbit.FAR
+local tilt, tiltTarget = 0, 0 -- radians swung up (or down) about the customer's head
 local crowded = false
 local t = 0
 local shake = 0
@@ -23,6 +24,7 @@ local bobKick = Vector3.zero
 local zoomPoint: Vector3? = nil -- latched focus: re-latching only on big moves avoids chasing the cursor
 local zoom, zoomTarget = 0, 0
 local zoomWant, zoomSince = 0, 0 -- requested amount and since when (dwell before it changes)
+local zoomPinned = false -- the last request was the player's own zoom
 local lastTurnAt = -10
 local reveal = nil -- {center, start, duration, done}
 local chairBlend = 1
@@ -39,15 +41,16 @@ end
 
 -- The stylist's eye: hands and shoulders hang from it. The camera itself may be up to Orbit.FAR behind (CameraRig.back).
 function CameraRig.eyeCFrame(): CFrame
-	return Orbit.eye(chairCF(chair), orbit, yaw + peek)
+	return Orbit.eye(chairCF(chair), orbit, yaw + peek, tilt)
 end
 
 function CameraRig.back(): number
-	return Orbit.back(distance, yaw, zoom)
+	return Orbit.back(distance, yaw, zoom, Orbit.tilted(orbit, tilt))
 end
 
--- One frame's walk: radians to the left, and share of Orbit.FAR away from the customer.
-function CameraRig.move(left: number, away: number)
+-- One frame's walk: radians to the left, share of Orbit.FAR away from the customer, radians higher.
+function CameraRig.move(left: number, away: number, up: number)
+	tiltTarget = math.clamp(tiltTarget + up, Orbit.TILT_LO, Orbit.TILT_HI)
 	orbitTarget += left
 	distanceTarget = math.clamp(distanceTarget + away, 0, 1)
 end
@@ -79,7 +82,7 @@ end
 
 -- Still walking: what the cursor points at changes although it rests.
 function CameraRig.moving(): boolean
-	return math.abs(orbitTarget - orbit) > 0.005 or math.abs(distanceTarget - distance) > 0.005
+	return math.abs(orbitTarget - orbit) > 0.005 or math.abs(distanceTarget - distance) > 0.005 or math.abs(tiltTarget - tilt) > 0.005
 end
 
 -- Somebody is walking in or out behind the chair: stay out of their way.
@@ -108,6 +111,7 @@ function CameraRig.setChair(i: number)
 	chair = i
 	viewIndex, yaw, yawTarget, yawVel = 1, 0, 0, 0
 	orbit, orbitTarget = 0, 0
+	tilt, tiltTarget = 0, 0
 	peek, peekWant = 0, 0
 end
 
@@ -155,22 +159,27 @@ function CameraRig.turning(): boolean
 	return math.abs(yawTarget - yaw) > 0.05 or os.clock() - lastTurnAt < 0.5
 end
 
--- Close-up for detail work. Called every frame; the amount changes only after it has been asked for
--- steadily (0.25 s in, 0.5 s out), so sweeping across the face does not pump the camera. face = head
--- centre: the frame centres between it and the point, so the whole face stays in view.
-function CameraRig.setZoom(point: Vector3?, amount: number, face: Vector3?)
+-- Close-up for detail work. Called every frame; the fine tools' own amount changes only after it has been asked
+-- for steadily (0.25 s in, 0.5 s out), so sweeping across the face does not pump the camera. The player's zoom
+-- (pinned: the frame goes to that spot and stays) comes and goes at once. face = head centre: the frame centres
+-- between it and the point, so the whole face stays in view.
+function CameraRig.setZoom(point: Vector3?, amount: number, face: Vector3?, pinned: boolean?)
 	local now = os.clock()
 	if amount ~= zoomWant then
 		zoomWant, zoomSince = amount, now
 	end
-	if amount >= 1 or now - zoomSince > (if amount > zoomTarget then 0.25 else 0.5) then
-		zoomTarget = amount -- RMB (1) is immediate
+	local snap = pinned or zoomPinned
+	zoomPinned = pinned == true
+	if snap or amount >= 1 or zoomTarget >= 1 or now - zoomSince > (if amount > zoomTarget then 0.25 else 0.5) then
+		zoomTarget = amount
 	end
 	if point then
 		local focus = if face then face:Lerp(point, 0.5) else point
 		-- a click on the floor used to drag the camera down through it: the close-up stays near the standing eye
 		focus = Vector3.new(focus.X, math.max(focus.Y, CameraRig.eyeCFrame().Position.Y - 1.6), focus.Z)
-		if not zoomPoint or zoom < 0.02 or (focus - zoomPoint).Magnitude > 0.9 then
+		if pinned then
+			zoomPoint = if zoomPoint and zoom >= 0.02 then zoomPoint:Lerp(focus, 0.2) else focus
+		elseif not zoomPoint or zoom < 0.02 or (focus - zoomPoint).Magnitude > 0.9 then
 			zoomPoint = if zoomPoint and zoom >= 0.02 then zoomPoint:Lerp(focus, 0.1) else focus
 		end
 	end
@@ -218,6 +227,7 @@ function CameraRig.update(dt: number)
 	orbit += (orbitTarget - orbit) * ease
 	peek += (peekWant - peek) * ease
 	distance += (distanceTarget - distance) * ease
+	tilt += (tiltTarget - tilt) * ease
 	-- past the back of the head: same place, small number (not in mid-turn, where only a part of it counts)
 	local whole = if math.cos(yaw) > 0.999 then orbitTarget - Orbit.wrap(orbitTarget) else 0
 	orbit, orbitTarget = orbit - whole, orbitTarget - whole
@@ -240,7 +250,7 @@ function CameraRig.update(dt: number)
 	end
 
 	-- close-up: lean toward the detail and narrow the FOV
-	zoom += (zoomTarget - zoom) * (1 - math.exp(-dt * 5))
+	zoom += (zoomTarget - zoom) * (1 - math.exp(-dt * 8))
 	if zoomPoint and zoom > 0.001 then
 		cf = Orbit.zoom(cf, zoomPoint, zoom)
 	end

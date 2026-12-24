@@ -30,7 +30,7 @@ local Tools = require(script.Parent:WaitForChild("Tools"))
 
 local C, F = Ui.C, Ui.F
 local HUD = {}
-HUD.settings = { steady = false, voices = true, volume = 0.8, twoThumb = false, distance = 0.5 } -- distance: init.client keeps it at the camera's; it and voices are saved
+HUD.settings = { steady = false, voices = true, zoomHold = false, volume = 0.8, twoThumb = false, distance = 0.5 } -- distance: init.client keeps it at the camera's; it, voices and zoomHold are saved
 -- shortcut: folded away until opened again, for this visit; save it with the profile if players ask
 local folded = { ticket = false, tools = false }
 
@@ -246,8 +246,8 @@ local bell = { key = "finish", title = "Ring the bell!", text = "All ticked off?
 local function useStep(key: string, title: string, text: string)
 	return { key = key, title = title, text = text, touch = text, mouse = true }
 end
-local function mop(id: string, name: string, title: string, text: string) -- something has to be cut off before it can be swept off
-	return { useStep("cut", "Cut first!", "Some hair has to land on their clothes."), pickStep(id, name), useStep("sweep", title, text), bell }
+local function mop(id: string, name: string, title: string, text: string) -- sweeping is for after the haircut: the notes wait for it
+	return { pickStep(id, name), useStep("sweep", title, text), bell, afterCut = true }
 end
 local GUIDES = {
 	brush = mop("hairbrush", "Brush", "Sweep!", "Hold and rub over the hair on their clothes. Q / E spins them for the rest."),
@@ -458,6 +458,11 @@ end
 
 -- The cut is good enough to ring (Shift TUTORIAL_DONE): skip whatever lessons are left, on to the bell.
 local function tutorialProgress(ctx)
+	local later = tutorial.later
+	if later and ctx.view and ctx.order and ctx.view == later.view and Orders.score(ctx.view.state, ctx.order, 0).steps[1].score >= 75 then
+		tutorial.later = nil
+		startTutorial(later.steps)
+	end
 	if not (tutorial.active and TUTORIAL == FIRST and ctx.view and ctx.order and ctx.order.tutorial) or tutorial.step < 2 or tutorial.step >= #FIRST then
 		return
 	end
@@ -727,8 +732,8 @@ end
 -- Key legend (desktop / gamepad), for a player's first customers: a sticky note with only the keys that do something now.
 -- Third field: shown only while holding a tool ("held") or a tool with guards ("guard").
 local LEGEND = {
-	mouse = { { { "Q", "E" }, "spin chair" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "A", "D" }, "benches" }, { { "RMB" }, "zoom" }, { { "SPACE" }, "signs" }, { { "1-5" }, "guard", "guard" } },
-	pad = { { { "RT" }, "use" }, { { "RS" }, "walk" }, { { "LB RB" }, "spin" }, { { "R3" }, "tools" }, { { "Y" }, "swap" }, { { "L3" }, "hold head" }, { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } },
+	mouse = { { { "A", "D" }, "walk round" }, { { "W", "S" }, "high / low" }, { { "Q", "E" }, "spin chair" }, { { "RMB" }, "zoom spot" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "SPACE" }, "signs" }, { { "1-5" }, "guard", "guard" } },
+	pad = { { { "RT" }, "use" }, { { "RS" }, "look" }, { { "LB RB" }, "spin" }, { { "R3" }, "tools" }, { { "Y" }, "swap" }, { { "L3" }, "hold head" }, { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } },
 }
 local function legend(parent: Instance, pad: boolean)
 	local box, face = Ui.note({ Name = "Legend", Parent = parent, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 28, 1, -24), Size = UDim2.fromOffset(384, 0), auto = true, Rotation = -2, ZIndex = 3, tape = 90 })
@@ -750,7 +755,7 @@ local function legend(parent: Instance, pad: boolean)
 		end
 	end
 	if not pad then
-		Ui.text({ Parent = body, LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 26), Text = "mouse to the screen's edge = look around", FontFace = F.pen, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
+		Ui.text({ Parent = body, LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 26), Text = "under the chin? aim there, right click", FontFace = F.pen, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
 	end
 	local function show(held: boolean, guard: boolean)
 		for _, e in extra do
@@ -794,7 +799,7 @@ do
 	Ui.spinArrow(sl.face, 28, false, 9)
 	local sr = key("SpinRight", "", UDim2.fromOffset(56, 56), UDim2.new(0, 254, 1, -44), 0, { round = true })
 	Ui.spinArrow(sr.face, 28, true, 9)
-	T.later = { tl.button, tr.button, T.swapKey.button, T.zoomKey.button } -- the tool wheel and one hand do for a start
+	T.later = { T.swapKey.button } -- the tool wheel and one hand do for a start
 	-- guard combs / compact, bottom-centre-right (left of the thumb); tapping one picks it (Guard1..5)
 	T.combs = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -250, 1, -10), Size = UDim2.fromOffset(5 * 52 + 4 * 6, 70), Visible = false, ZIndex = 3 })
 	T.cards = {}
@@ -1003,6 +1008,13 @@ local function build()
 	-- desktop: legend, guard cards and make-up
 	if not pocket then
 		L.legend, L.showKeys = legend(root, UserInputService.PreferredInput == Enum.PreferredInput.Gamepad)
+		-- to the benches and back: an arrow either side of the guard cards
+		for _, side in { { "TurnLeft", "left", -300 }, { "TurnRight", "right", 300 } } do
+			local k = Ui.key({ Name = side[1], Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, side[3], 1, -24), Size = UDim2.fromOffset(68, 68), text = "", ZIndex = 3, onClick = function()
+				Input.fire(side[1])
+			end })
+			Ui.glyph(k.face, side[2], 30, C.ink, nil, 9)
+		end
 		L.paused = Ui.plate({ Parent = root, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 36, 1, -40), Text = "patience is paused while you learn", Visible = false, ZIndex = 3 })
 
 		local tray = Ui.frame({ Name = "Tray", Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -20), Size = UDim2.fromOffset(5 * 78 + 4 * 24, 112), ZIndex = 3, Visible = false })
@@ -1284,7 +1296,12 @@ function HUD.setCustomer(info, view, chair: number?)
 		end
 	end
 	local newVisit = info ~= nil and (cur.info == nil or cur.info.seed ~= info.seed)
-	if newVisit and info.order.guide and GUIDES[info.order.guide] then
+	if newVisit then
+		tutorial.later = nil
+	end
+	if newVisit and info.order.guide and GUIDES[info.order.guide] and GUIDES[info.order.guide].afterCut then
+		tutorial.later = { steps = GUIDES[info.order.guide], view = view }
+	elseif newVisit and info.order.guide and GUIDES[info.order.guide] then
 		startTutorial(GUIDES[info.order.guide])
 	elseif newVisit and tutorial.active and not info.order.tutorial then
 		tutorial.active = false -- whoever the lesson was about has left

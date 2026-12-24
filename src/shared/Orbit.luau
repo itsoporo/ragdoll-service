@@ -17,21 +17,40 @@ local PULL = 1
 -- the stylist and of the mirror behind the customer, under the lamp. Past OVER studs to the side or BEHIND the
 -- stylist it stays TALL enough to clear what stands on the benches (lucky cat, water cooler).
 local LO, HI = Vector3.new(-8, 2.9, -7.1), Vector3.new(8, 6.5, 7.5)
+local CHIN = 1.5 -- lower than LO, only well in front of the customer: to look up under their chin (behind is the chair's back)
 local OVER, BEHIND, TALL = 3.2, 5.9, 4.3
 local HEAD, CLEAR = Vector3.new(0, 2.9, 0), 2.4 -- the customer's head with room for hair and lolling
 
--- The stylist's eye. orbit = radians walked to the left round the customer, yaw = turned to a bench: benches are used from the
+Orbit.TILT_LO, Orbit.TILT_HI = math.rad(-32), math.rad(30) -- from under the chin to over the crown
+
+-- Looking from below works in front of them: round past the side it levels out again (the chair's back is in the way).
+function Orbit.tilted(orbit: number, tilt: number?): number
+	local t = tilt or 0
+	return if t < 0 then t * math.clamp(3 * math.cos(orbit) - 2, 0, 1) else t
+end
+
+-- The stylist's eye. tilt = swung about the head, up is positive (the whole stylist, so the hands keep their place in the
+-- picture); in front of the chair only. orbit = radians walked to the left round the customer, yaw = turned to a bench: benches are used from the
 -- stylist's own spot, so turning walks back there.
-function Orbit.eye(chair: CFrame, orbit: number, yaw: number): CFrame
+function Orbit.eye(chair: CFrame, orbit: number, yaw: number, tilt: number?): CFrame
 	local front = math.max(0, math.cos(yaw))
 	local look = Config.EYE.LookVector
 	local spot = Config.EYE.Position - Vector3.new(look.X, 0, look.Z).Unit * (PULL * front)
-	return chair * CFrame.Angles(0, -orbit * front, 0) * CFrame.new(spot) * CFrame.Angles(0, yaw, 0) * Config.EYE.Rotation
+	local eye = chair * CFrame.Angles(0, -orbit * front, 0) * CFrame.new(spot) * CFrame.Angles(0, yaw, 0) * Config.EYE.Rotation
+	local angle = Orbit.tilted(orbit, tilt) * front
+	if angle == 0 then
+		return eye
+	end
+	local head = chair * HEAD
+	return CFrame.new(head) * CFrame.fromAxisAngle(eye.RightVector, -angle) * CFrame.new(-head) * eye
 end
 
--- Studs the camera is behind the eye: less at the benches (the customer is right behind you), none in a full close-up.
-function Orbit.back(distance: number, yaw: number, zoom: number): number
-	return distance * Orbit.FAR * (0.65 + 0.35 * math.cos(yaw)) * (1 - zoom)
+-- Studs the camera is behind the eye: less at the benches (the customer is right behind you), none in a full close-up,
+-- and coming in as the view tilts (farther back it would meet the lamp above, or what stands behind the stylist).
+function Orbit.back(distance: number, yaw: number, zoom: number, tilt: number?): number
+	local t = tilt or 0 -- all the way in by a third of the way down, or two thirds of the way up
+	local pull = math.clamp(if t < 0 then 3 * t / Orbit.TILT_LO else 1.5 * t / Orbit.TILT_HI, 0, 1) * math.max(0, math.cos(yaw))
+	return distance * Orbit.FAR * (0.65 + 0.35 * math.cos(yaw)) * (1 - zoom) * (1 - pull)
 end
 
 -- Close-up: down to the height of the spot (from the standing eye a big nose hid the lips and teeth), turn to it, lean in.
@@ -43,7 +62,8 @@ end
 
 function Orbit.safe(chair: CFrame, cf: CFrame): CFrame
 	local p = chair:PointToObjectSpace(cf.Position)
-	local floor = LO.Y + (TALL - LO.Y) * math.clamp(math.max(math.abs(p.X) - OVER, -p.Z - BEHIND) + 1, 0, 1)
+	local low = LO.Y - (LO.Y - CHIN) * math.clamp((-p.Z - 1.5) / 1, 0, 1)
+	local floor = low + (TALL - low) * math.clamp(math.max(math.abs(p.X) - OVER, -p.Z - BEHIND) + 1, 0, 1)
 	p = Vector3.new(math.clamp(p.X, LO.X, HI.X), math.clamp(p.Y, floor, HI.Y), math.clamp(p.Z, LO.Z, HI.Z))
 	local off = p - HEAD
 	if off.Magnitude < CLEAR then -- out sideways: up or down could leave the box again
@@ -64,6 +84,14 @@ function Orbit.selfTest()
 	local eye0 = Orbit.eye(chair, 0, 0)
 	assert((Orbit.eye(chair, 0.4, 0).Position - eye0.Position):Dot(eye0.RightVector) < -1, "walking left goes left")
 	assert(math.abs(Orbit.eye(chair, 2, math.pi / 2).Position.X - chair.X) < 1e-3, "a bench is used from the stylist's spot")
+	for _, tilt in { Orbit.TILT_LO, Orbit.TILT_HI } do
+		local eye = Orbit.eye(chair, 0.4, 0, tilt)
+		assert((eye.Position.Y - Orbit.eye(chair, 0.4, 0).Position.Y) * tilt > 0, "tilting up raises the eye")
+		for distance = 0, 1, 0.25 do
+			local cam = eye * CFrame.new(0, 0, Orbit.back(distance, 0, 0, Orbit.tilted(0.4, tilt)))
+			assert((Orbit.safe(chair, cam).Position - cam.Position).Magnitude < 1e-3, "tilted " .. math.deg(tilt) .. " is cut short")
+		end
+	end
 	for step = 0, 35 do
 		local orbit = Orbit.wrap(step * math.pi / 18)
 		for distance = 0, 1, 0.25 do
@@ -88,7 +116,8 @@ function Orbit.selfTest()
 		local cf = Orbit.eye(chair, some(-math.pi, math.pi), yaw) * CFrame.new(0, 0, Orbit.back(some(0, 1), yaw, zoom))
 		local spot = chair * Vector3.new(some(-15, 15), some(-12, 12), some(-15, 15))
 		local p = chair:PointToObjectSpace(Orbit.safe(chair, Orbit.zoom(cf, spot, zoom)).Position)
-		assert(p:Max(LO - Vector3.one * 1e-3) == p and p:Min(HI + Vector3.one * 1e-3) == p, "out of the free air round the chair")
+		local lo = Vector3.new(LO.X, CHIN, LO.Z)
+		assert(p:Max(lo - Vector3.one * 1e-3) == p and p:Min(HI + Vector3.one * 1e-3) == p, "out of the free air round the chair")
 		assert((p - HEAD).Magnitude > CLEAR - 1e-3, "inside the head")
 	end
 	assert((Orbit.safe(chair, chair * CFrame.new(HEAD)).Position - chair * HEAD).Magnitude > CLEAR - 1e-3, "even from its very middle")

@@ -25,6 +25,9 @@ local working = false
 
 local function make(name: string): Content
 	local d = Data1[name] or Data2[name] or Data3[name]
+	if not d then
+		return false :: any -- no picture of this one: the caller's plain drawing
+	end
 	local raw = EncodingService:DecompressBuffer(EncodingService:Base64Decode(buffer.fromstring(d.data)), Enum.CompressionAlgorithm.Zstd)
 	local out = buffer.create(d.w * d.h * 4)
 	for k = 0, d.w * d.h - 1 do

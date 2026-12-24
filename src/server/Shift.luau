@@ -931,11 +931,11 @@ local function onRequest(player: Player, kind, arg)
 		end
 		profiles[player].distance = arg
 		return true
-	elseif kind == "voices" then -- House Rules: do customers make a sound; saved with the rest
+	elseif kind == "voices" or kind == "zoomHold" then -- House Rules: customer voices, hold-to-zoom; saved with the rest
 		if not profiles[player] or type(arg) ~= "boolean" then
 			return false
 		end
-		profiles[player].voices = arg
+		profiles[player][kind] = arg
 		return true
 	end
 	return nil, "Unknown request"

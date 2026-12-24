@@ -426,10 +426,12 @@ local function setGuard(i)
 end
 
 Input.on("TurnLeft", function()
+	Input.unzoom()
 	CameraRig.turn(1)
 	Sfx.play("whoosh", nil, 0.4)
 end)
 Input.on("TurnRight", function()
+	Input.unzoom()
 	CameraRig.turn(-1)
 	Sfx.play("whoosh", nil, 0.4)
 end)
@@ -476,7 +478,7 @@ local function swapHands()
 	Hands.flash(active)
 	if not active.held and not active.grip and not otherHand().grip and seatedView(currentChair()) then
 		local k = Input.holdNames()
-		hintOnce("empty", "Empty hand: " .. k.hold .. " holds their head still.")
+		hintOnce("empty", "Empty hand: " .. k.click .. " on their head holds it still.")
 	end
 end
 Input.on("Swap", swapHands)
@@ -691,14 +693,18 @@ HUD.on("buy", function(id)
 		end
 	end)
 end)
-local savedVoices: boolean? = nil -- as the profile has it, nil = not read yet
+local saved = {} -- House Rules kept in the profile, as it has them; nil = not read yet
 HUD.on("settings", function(s)
 	Sfx.setMaster(s.volume)
 	Voice.setOn(s.voices)
-	if savedVoices ~= nil and savedVoices ~= s.voices then
-		savedVoices = s.voices
-		task.spawn(pcall, net.Request.InvokeServer, net.Request, "voices", s.voices)
+	for _, name in { "voices", "zoomHold" } do
+		if saved[name] ~= nil and saved[name] ~= s[name] then
+			saved[name] = s[name]
+			task.spawn(pcall, net.Request.InvokeServer, net.Request, name, s[name])
+		end
 	end
+	Input.zoomHold = s.zoomHold
+	Input.unzoom()
 	Input.twoThumb = s.twoThumb
 	CameraRig.setDistance(s.distance)
 	ToolWheel.setTwoThumb(s.twoThumb)
@@ -785,10 +791,11 @@ local function onProfile(p)
 		savedDistance = p.distance or Orbit.START
 		CameraRig.setDistance(savedDistance)
 	end
-	if savedVoices == nil then
-		savedVoices = p.voices ~= false
-		HUD.settings.voices = savedVoices
-		Voice.setOn(HUD.settings.voices)
+	if saved.voices == nil then
+		saved.voices, saved.zoomHold = p.voices ~= false, p.zoomHold == true
+		HUD.settings.voices, HUD.settings.zoomHold = saved.voices, saved.zoomHold
+		Voice.setOn(saved.voices)
+		Input.zoomHold = saved.zoomHold
 	end
 	local before = profile.cash
 	profile = p
@@ -933,6 +940,10 @@ local workingUntil = 0 -- a tool is on the customer: they hold still for it
 local lap = false -- a bare hand is rubbing hair off the clothes: the camera bends over
 local lastAimAt = -10 -- the title, a cover or a reveal has had the cursor since
 local lastAim, lastFlick, SWING = Vector2.zero, 0, 3.4 -- crossing the screen in under 0.3 s; reaching for things stays well below
+local mouseSpeed = 0 -- screen heights a second, up at once and down over a moment: a moving mouse keeps the glove off the face
+local pinned, pinnedOn = nil, nil -- the player's zoom: the spot from the head's middle, and whose head
+local tap = nil -- an empty hand's press on the head that may turn out to be a click
+local clearUntil = 0 -- a pimple under the cursor: see-through glove and tool until then
 local aimRest, restHand, restPoint, restNormal = 0, nil, nil, Vector3.yAxis -- how long the cursor has been still, and where the hand waits
 local FINE_TOOLS = { suction = true, extractor = true, toothbrush = true, lipstick = true, blush = true, shadow = true, trimmer = true, browpencil = true }
 -- The active hand makes a sign (Gesture): nothing under the cursor is worked on. A press ends it, but the pointing finger's pokes.
@@ -971,7 +982,8 @@ local function aimFrame(dt)
 		hit = view:hairHit(origin, dir, hit) or hit -- the blades close on the strand under the cursor, wherever it hangs
 	elseif view and State.SWEEP[if active.held then active.held.id else "hands"] and (active.held or view.shed.lying > 0) then
 		local cloth = view.shed:hit(origin, dir)
-		if cloth and not (hit and hit.dist < cloth.dist) then
+		-- (with a brush or a blower, hair hanging down over the shoulders does not hide what lies under it)
+		if cloth and not (hit and hit.dist < cloth.dist - (if active.held then 0.8 else 0)) then
 			hit = cloth
 		end
 	end
@@ -1006,6 +1018,27 @@ local function aimFrame(dt)
 	elseif grip == "drag" then
 		Grip.steer(active, dt)
 	end
+	-- an empty hand's click on their head takes hold of it and stays (a click lets go: HeadGrip). Rubbing, dragging and
+	-- holding the button do what they did (pinch, massage, squeeze).
+	if pressed and view and not active.held and not active.grip and not otherHand().grip and not tug and not entry then
+		local at = hit
+		if not at then -- a near miss still grabs
+			local head = view:headPosition()
+			local near = origin + ray.Direction * math.max(0, (head - origin):Dot(ray.Direction))
+			at = if (near - head).Magnitude < 1.7 then view:raycast(origin, (near:Lerp(head, 0.6) - origin).Unit * 30) else nil
+		end
+		local free = at and Grip.canHold(at) and at.tag ~= "nose" -- (the nose boops)
+			and not view:pimpleAt(at.pos, 0.25) and not (view.state.food and view:toothAt(at.pos, 0.22))
+		tap = if free then { at = Input.pointer, t = os.clock(), hit = at, view = view } else nil
+	elseif tap then
+		local moved = (Input.pointer - tap.at).Magnitude > camera.ViewportSize.Y * 0.02
+		if moved or os.clock() - tap.t > 0.3 or tap.view ~= view or active.held or active.grip then
+			tap = nil
+		elseif not using then
+			holdHead(active, view, tap.hit)
+			tap = nil
+		end
+	end
 	if active.grip then
 		if pressed and entry and not entry.heldBy and not entry.locked then -- a tool off the bench goes to the free hand
 			swapHands()
@@ -1032,6 +1065,7 @@ local function aimFrame(dt)
 		active.swingUntil = os.clock() + 0.12
 	end
 	lastFlick = if jumped then 0 else flick -- (a jump is not the first half of a swing either)
+	mouseSpeed = math.max(if jumped then 0 else flick, mouseSpeed * math.exp(-dt * 4))
 	local swinging = os.clock() < (active.swingUntil or 0)
 
 	local def = active.held and Tools.def(active.held.id)
@@ -1040,10 +1074,15 @@ local function aimFrame(dt)
 	if tug then
 		point, normal = tug, -camera.CFrame.LookVector
 	elseif hit then
-		local gap = if swinging then -0.25 elseif using then (if def then def.gap else 0.02) else 0.35
-		skinPoint = hit.pos + hit.normal * gap
+		local gap = if swinging then -0.25 elseif using then (if def then def.gap else 0.02) elseif hit.tag == "cloth" then 0.1
+			else 0.5 + 0.6 * math.clamp((mouseSpeed - 0.2) / 1.2, 0, 1) -- the faster the mouse, the farther off
+		local out = hit.normal
+		if view and (hit.tag == "scalp" or hit.tag == "hair") then -- strands and partings face this way and that: go by the round of the head
+			out = (out * 0.3 + (hit.pos - view:headPosition()).Unit).Unit
+		end
+		skinPoint = hit.pos + out * gap
 		hairGap = if hit.tag == "scalp" then view:hairDepth(hit.vertex) else 0 -- ride on top of the hair, not inside it
-		point, normal = skinPoint + hit.normal * hairGap, hit.normal
+		point, normal = skinPoint + out * hairGap, out
 	elseif entry then
 		point, normal = entry.restCF.Position + Vector3.new(0, 0.35, 0), Vector3.yAxis
 	else
@@ -1091,6 +1130,9 @@ local function aimFrame(dt)
 	local reach = point - shoulder
 	local n = if normal.Y < -0.4 then (normal + Vector3.yAxis).Unit else normal
 	local fwd = reach - n * reach:Dot(n)
+	-- where the skin faces the arm that flat part is next to nothing and points left or right by a hair: lean it upward
+	local up = camera.CFrame.UpVector
+	fwd += (up - n * up:Dot(n)) * reach.Magnitude * 0.5
 	if fwd.Magnitude < 1e-3 then
 		fwd = camera.CFrame.LookVector
 	end
@@ -1099,6 +1141,9 @@ local function aimFrame(dt)
 	if view and def and def.aside then
 		rot = Hands.pointing(active, def.tip, def.aside(camera.CFrame, active.left, fromHead, if hit then normal else -camera.CFrame.LookVector), camera.CFrame.UpVector)
 	end
+	-- and turns into place instead of flicking there (cutting down the middle swung it from side to side)
+	rot = if active.rot and not jumped then active.rot:Lerp(rot, 1 - math.exp(-dt * 8)) else rot
+	active.rot = rot
 
 	-- aim the working point (tool tip or fingertip), not the wrist
 	-- (from the goal pose, so the floppy wrist never feeds back into its own target)
@@ -1135,15 +1180,26 @@ local function aimFrame(dt)
 	local fine = active.held and FINE_TOOLS[active.held.id]
 	local detail = hit and fine and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
 	local signing = otherHand().sign ~= nil -- the other hand holds one up: that needs room
-	local face, near = view and view:headPosition(), if signing then 0 elseif Input.zooming then 1 elseif detail then 0.45 else 0
+	local face, near = view and view:headPosition(), if signing then 0 elseif detail then 0.45 else 0
 	local field, nearer = nil, 0
-	if detail and not signing and (active.held.id == "suction" or active.held.id == "extractor") and view.pores then -- the skin tools' own close-up: framed on the pore field, not chasing the cursor
+	if not view or (pinned and pinnedOn ~= view) then
+		pinned = nil
+		Input.unzoom()
+	end
+	if Input.zooming and face then -- the spot picked stays picked (under the chin, an ear) until the button says otherwise
+		pinned, pinnedOn = pinned or (if hit then hit.pos - face else Vector3.zero), view
+	else
+		pinned = nil
+	end
+	if detail and not pinned and not signing and (active.held.id == "suction" or active.held.id == "extractor") and view.pores then -- the skin tools' own close-up: framed on the pore field, not chasing the cursor
 		field, nearer = view.pores:closeUp(hit.pos)
 	end
-	if view and view.strip and view.pores and not active.held and (hit or tug or view.strip.offAt) and CameraRig.view() == "front" then -- the same for a nose strip, off the skin as well
+	if not pinned and view and view.strip and view.pores and not active.held and (hit or tug or view.strip.offAt) and CameraRig.view() == "front" then -- the same for a nose strip, off the skin as well
 		field, nearer = view.pores:closeUp(view:headPosition())
 	end
-	if field then
+	if pinned then
+		CameraRig.setZoom(face + pinned, if signing then 0 else 0.85, face, true)
+	elseif field then
 		CameraRig.setZoom(field, nearer, nil)
 	else
 		CameraRig.setZoom(if hit then hit.pos else point, near, face)
@@ -1154,8 +1210,14 @@ local function aimFrame(dt)
 		workingUntil = os.clock() + 0.6
 	end
 	local close = CameraRig.closeUp() -- there glove and sleeve would fill the picture, and with the zoom held so would the tool (the pore tools have their own close-up)
-	Hands.fadeGhost(active, math.max(if tug then 0.6 elseif not working then (if hit and active.held and FINE_TOOLS[active.held.id] then 0.5 else 0) elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85, 0.85 * close), dt)
-	Hands.fadeTool(active, if Input.zooming and not field then close * (if working then 0.35 else 0.7) else 0, dt)
+	-- a spot being popped has to be seen: glove and tool turn to glass over it, and a beat longer for the pop
+	if view and hit and view:pimpleAt(hit.pos, 0.3) then
+		clearUntil = os.clock() + 0.7
+	end
+	local spotting = os.clock() < clearUntil
+	local glove = if tug then 0.6 elseif not working then (if hit and active.held and FINE_TOOLS[active.held.id] then 0.5 else 0) elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85
+	Hands.fadeGhost(active, math.max(glove, 0.85 * close, if spotting then 0.75 else 0), dt)
+	Hands.fadeTool(active, math.max(if pinned then close * (if working then 0.35 else 0.7) else 0, if spotting then 0.55 else 0), dt)
 	-- what the cursor points at is what gets worked: the wobble only scatters a stroke by a few hundredths of a stud
 	local workTip = tip
 	if working then
@@ -1358,7 +1420,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		if Input.strolling and CameraRig.view() ~= "front" then
 			CameraRig.faceView("front") -- walking on from a bench goes back to the customer
 		end
-		CameraRig.move(Input.left, Input.away)
+		CameraRig.move(Input.left, Input.away, Input.up)
 		CameraRig.edge(if modalUp then 0 else Input.edge, dt)
 	else
 		CameraRig.edge(0, dt)
@@ -1388,6 +1450,11 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	local hair = parked.grip ~= nil and parked.grip.fringe == true
 	ToolWheel.setSteadyLabel(active.grip ~= nil or (parked.grip ~= nil and not hair))
 	ToolWheel.setFringe(kit.brows == true and view ~= nil and view.hair ~= nil and view.hair:fringe() ~= nil, hair)
+	if view and CameraRig.view() == "front" and not modalUp and not CameraRig.revealing() and not Intro.active() and (profile.served or 0) < 6 then
+		local pref = Input.preferred()
+		hintOnce("zoom", if pref == Enum.PreferredInput.Touch then "ZOOM goes in on the spot you touched and stays there (try under the chin). Tap it again to step back."
+			else (if pref == Enum.PreferredInput.Gamepad then "LT" else "Right click") .. " zooms in on a spot and stays there (try under the chin). Press again to step back.")
+	end
 	if view and view.brows.slits and view.hair and view.hair:fringe() and not hinted.fringe and not hair and not CameraRig.revealing() then
 		hintOnce("fringe", "Fringe in the way? " .. Input.holdNames().fringe .. ": your other hand holds it back.")
 	end
@@ -1400,7 +1467,8 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 
 	local steady = HUD.settings.steady
 	Hands.setObstacle(view and view:headPosition(), 0.72) -- hands never pass through the head
-	Hands.step(active, dt, steady)
+	-- a slow mouse (popping, fine work) gets a hand that does not flop; a slapped one still goes limp
+	Hands.step(active, dt, steady or (view ~= nil and mouseSpeed < 0.4 and active.t >= active.flopUntil))
 	Hands.step(parked, dt, steady)
 	Hands.updateRemotes(dt)
 	remoteSoft()
