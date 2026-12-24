@@ -357,6 +357,10 @@ function M.nextBooking(meta, day: number)
 	return best, if bd then math.max(0, bd - day) else nil
 end
 
+function M.bookedText(days: number): string
+	return if days == 0 then "is booked today" elseif days == 1 then "comes tomorrow" else "comes back soon"
+end
+
 -- Updates the regular's record after a visit; returns the heart change.
 -- info = {stars, slaps, style = haircut style or nil, hair = encoded hair or nil, kind = visitKind, cover = finale photo data}
 -- or {walked = true, slaps} when they ran out of patience and left (no stars, no cut, last cut kept).

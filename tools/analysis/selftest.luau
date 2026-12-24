@@ -1110,7 +1110,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 	end)
 	check("client/Hair: every cutter of the ladder finishes a haircut, each faster than the last", function()
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
-		for _, job in { { "trim", 328, { 10, 30 } }, { "buzz", 328, { 20, 45 } }, { "lowfade", 12, { 15, 45 } }, { "taper", 40, { 10, 45 } } } do
+		for _, job in { { "trim", 328, { 10, 30 } }, { "mohawk", 328, { 10, 45 } }, { "buzz", 328, { 20, 45 } }, { "lowfade", 12, { 15, 45 } }, { "taper", 40, { 10, 45 } } } do
 			local took, order = {}, Orders.generate(RandomShim.new(1), {}, true)
 			order.tutorial, order.minLen = nil, nil
 			order.services = { { kind = "haircut", style = job[1], label = job[1] } }
@@ -1151,6 +1151,64 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			print(string.format("  %s: %d s with safety scissors, %d kitchen scissors, %d hand trimmer", job[1], took[1], took[2], took[3]))
 			assert(took[1] > took[2] and took[2] > took[3], job[1] .. ": each cutter faster than the last")
 			assert(took[1] >= job[3][1] and took[1] <= job[3][2], job[1] .. ": the first scissors take a reasonable time")
+		end
+	end)
+	check("client/Hair: scissors that go on over a finished cut warn first, then take too much, but never a disaster", function()
+		local head, O, beat = MeshData.decode(requireShim(find("shared/meshes/HeadData"))), State.OVERCUT, 1 / State.CUT.safetyscissors.beat
+		local bite = { n = 0, at = 0 }
+		assert(State.overBite(bite, 1, false) == nil and State.overBite(bite, 1 + beat, false) == "warn", "one bite on finished hair says nothing, the next one does")
+		assert(State.overBite(bite, 1 + 2 * beat, true) == nil and State.overBite(bite, 1 + 3 * beat, false) == nil, "useful work starts it over")
+		assert(State.overBite(bite, 1 + 3 * beat + O.forget + 1, false) == nil and bite.n == 1, "so does letting go")
+		for _, style in { "trim", "mohawk" } do
+			local order = Orders.generate(RandomShim.new(1), {}, true)
+			order.tutorial, order.minLen = nil, nil
+			order.services = { { kind = "haircut", style = style, label = style } }
+			local state = State.new(head, order, 328)
+			local hair = assert(Hair.new(Variety.morph(head, 328, order.look, order.name), state, order.look, RandomShim.new(1)))
+			local tool, goals, short = State.CUT.safetyscissors, {}, {}
+			for cell, v in state.scalp do
+				goals[cell] = Orders.hairTarget(style, head.positions[v], head.normals[v])
+				short[cell] = math.max(0, goals[cell] - O.depth)
+			end
+			local rng, run, t, warned, first = RandomShim.new(5), { n = 0, at = 0 }, 0, nil, nil
+			local function snip(cell: number, trim: number, least)
+				local n, old = 0, table.clone(state.hair)
+				for len, cells in hair:snip(hair.p[cell] + hair.nrm[cell] * 0.05, tool.radius, trim, least) do
+					n += State.workIn(state, { t = "cut", len = len, cells = cells })
+					State.apply(state, { t = "cut", len = len, cells = cells })
+					hair:refresh(cells, old)
+				end
+				return n
+			end
+			for _ = 1, 8 do
+				for cell in state.scalp do
+					if state.hair[cell] > goals[cell] + 0.05 then
+						snip(cell, tool.trim, goals)
+					end
+				end
+			end
+			local clean = Orders.score(state, order, 0).steps[1].score
+			assert(clean >= 95, style .. ": stopping at the ordered length is a clean cut, got " .. clean)
+			local function careless(seconds: number)
+				for _ = 1, seconds / beat do
+					t += beat
+					local cell = rng:NextInteger(1, #state.scalp)
+					local what = State.overBite(run, t, snip(cell, tool.trim, goals) > 0)
+					warned = warned or (what == "warn" and t)
+					if what == "cut" then
+						first = first or t
+						snip(cell, O.step, short)
+					end
+				end
+				return Orders.score(state, order, 0).steps[1].score
+			end
+			local some, lots = careless(10), careless(80)
+			print(string.format("  %s: %d%%, 10 s too long %d%%, 90 s too long %d%%", style, clean, some, lots))
+			assert(first and warned and first - warned >= 0.6, "time to let go after the warning")
+			assert(some < clean and some >= clean - 25 and lots <= clean - 12 and lots >= 35, style .. ": it costs, but it is no disaster")
+			for cell, len in state.hair do
+				assert(len >= short[cell] - 0.05, "never much too short")
+			end
 		end
 	end)
 end
@@ -1295,7 +1353,7 @@ do
 		local C = newServer()
 		local p, got = join(C)
 		run(5)
-		assert(got.profile.day == 7 and got.profile.cash == 5 and got.profile.unlocked.pores, "as far as its last kit, nothing lost: day " .. got.profile.day)
+		assert(got.profile.day == 9 and got.profile.cash == 5 and got.profile.unlocked.pores, "as far as its last kit, nothing lost: day " .. got.profile.day)
 		got.profile.day = 12
 		spawn(C.save, p, got.profile, true)
 		run(5)
@@ -1327,8 +1385,8 @@ do
 			end
 		end
 		assert(sells.buzz and sells.lowfade and sells.trim, "lost a haircut")
-		assert(prof.day == 6 and not prof.unlocked.fan and not prof.unlocked.brush, "sweeping is new to everybody")
-		assert(Config.supplies(prof)[1].item.id == "brush", "what is new in between is for sale")
+		assert(prof.day == 6 and not prof.unlocked.fan and not prof.unlocked.brush, "sweeping up is new to everybody")
+		assert(Config.supplies(prof)[1].item.id == "pimples", "what is new in between is for sale")
 		prof.unlocked = { starter = true } -- a franchise starts over
 		spawn(C.save, p, prof, true)
 		run(5)
@@ -1988,7 +2046,7 @@ do
 		run(5)
 		local info = last(host, "shift")
 		assert(info.n == 1 and info.size == 3 and info.done == 0 and info.cash == 0 and info.open, "day 1 has three customers")
-		for _, id in { "brush", "wash", "wood", "cotton", "plant", "sweep" } do
+		for _, id in { "pimples", "wash", "wood", "cotton", "plant", "sweep" } do
 			assert(not room.request(host, "buy", id) and host.profile.cash == 500, "nothing is sold during the day: " .. id)
 		end
 		assert(room.request(host, "distance", 0.8) and host.profile.distance == 0.8, "how far back they stand is kept")
@@ -2005,9 +2063,9 @@ do
 		run(120)
 		assert(not seated(host, 1), "nobody comes while you shop")
 		run(1)
-		assert(not room.request(host, "buy", "kitchen"), "the first kit first")
-		assert(room.request(host, "buy", "brush") and host.profile.unlocked.brush, "tonight's kit")
-		assert(not room.request(host, "buy", "kitchen") and not host.profile.unlocked.kitchen, "tomorrow's is not on the truck")
+		assert(not room.request(host, "buy", "mohawk"), "the first kit first")
+		assert(room.request(host, "buy", "pimples") and host.profile.unlocked.pimples, "tonight's kit")
+		assert(not room.request(host, "buy", "mohawk") and not host.profile.unlocked.mohawk, "tomorrow's is not on the truck")
 		run(3) -- (no more than so many requests at once)
 		local cash = host.profile.cash
 		assert(room.request(host, "buy", "mold") and room.request(host, "buy", "sweep") and not room.request(host, "buy", "sweep"), "repairs, once each")
@@ -2219,9 +2277,9 @@ if Config and MC and Orders then
 				end
 				for _, s in order.services do -- better tools are faster; the third one of each ladder is what `who` was measured with
 					if s.kind == "haircut" then
-						t += who.cut * (({ 1.4, 1.2, 1, 0.85 })[rung("cut")] + ({ [0] = 0.3, 0.22, 0.14, 0.09, 0.06 })[rung("sweep")])
+						t += who.cut * (({ 1.4, 1.2, 1, 0.85 })[rung("cut")] + ({ [0] = 0, 0.22, 0.14, 0.09, 0.06 })[rung("sweep")])
 					elseif s.kind == "pores" or s.kind == "pimples" then
-						t += who.skin * ({ 1.4, 1.2, 1, 0.7 })[rung("skin")]
+						t += who.skin * ({ [0] = 1.4, 1.4, 1.2, 1, 0.7 })[rung("skin")]
 					else
 						t += who.skin
 					end
@@ -2335,7 +2393,7 @@ if Config and MC and Orders then
 			assert(m >= lo and m <= hi, string.format("%s unlocks at minute %.0f, want %d-%d", id, m, lo, hi))
 		end
 		-- the campaign: whoever plays, the first evening buys the first kit; then something new every day or two (clumsy: three)
-		assert(median(onDay.brush) == 1, "nothing to buy after day 1")
+		assert(median(onDay.pimples) == 1, "nothing to buy after day 1")
 		assert(median(idles) <= (if who.name == "clumsy" then 2 else 1), "evenings in a row with nothing to buy: " .. median(idles))
 		for i = 2, #Config.UNLOCKS do
 			table.sort(onDay[Config.UNLOCKS[i].id])
@@ -2343,17 +2401,17 @@ if Config and MC and Orders then
 		end
 		local reached = hits / days
 		if who.name == "clumsy" then
-			within("brush", 2, 9)
+			within("pimples", 2, 9)
 			within("pores", 20, 45)
 			return
 		end
 		assert(if great then reached >= 0.85 else reached >= 0.6 and reached <= 0.93, "the day goal is reached on " .. reached)
 		if great then -- skill is faster, but it must not empty the shop in one sitting
-			within("brush", 1, 6)
+			within("pimples", 1, 6)
 			within("mask", 45, 110)
 			within("curtains", 80, 200)
 		else
-			within("brush", 2, 7) -- the first purchase comes fast
+			within("pimples", 2, 7) -- the first purchase comes fast
 			within("pores", 12, 27) -- first new building
 			within("clippers", 50, 110)
 			within("mask", 80, if withGear then 165 else 150)

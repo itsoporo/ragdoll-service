@@ -1252,15 +1252,28 @@ function CustomerView:hairCells(worldPos: Vector3, radius: number): { number }
 end
 
 -- What a snip at a world point leaves: {[new length] = cells}. trim = what hair that is already short loses (nil = all),
--- then nothing goes below the `least` length; scissors stop at what was ordered.
-function CustomerView:hairSnip(worldPos: Vector3, radius: number, trim: number?, least: number): { [number]: { number } }
+-- then nothing goes below the `least` length; scissors stop at what was ordered. over = go on that much further (State.OVERCUT).
+function CustomerView:hairSnip(worldPos: Vector3, radius: number, trim: number?, least: number, over: number?): { [number]: { number } }
+	local floors = if trim then self:_goals() else nil
+	if over then
+		if not floors then
+			return {} -- no haircut ordered: every snip is one too many already
+		end
+		if not self.overFloors then
+			self.overFloors = {}
+			for cell, goal in floors do
+				self.overFloors[cell] = math.max(0, goal - over)
+			end
+		end
+		floors = self.overFloors
+	end
 	if self.hair then
-		return self.hair:snip(self:_invOf(self.iHead) * worldPos, radius, trim, if trim then self.guideTargets or least else least)
+		return self.hair:snip(self:_invOf(self.iHead) * worldPos, radius, trim, floors or least)
 	end
 	local groups = {}
 	for _, c in self:hairCells(worldPos, radius) do
 		local h = self.state.hair[c] or 0
-		local len = math.max(least, math.floor((h - (trim or 1)) * 50) / 50)
+		local len = math.max(if floors then floors[c] else least, math.floor((h - (trim or 1)) * 50) / 50)
 		if h > len then
 			groups[len] = groups[len] or {}
 			table.insert(groups[len], c)
@@ -1518,28 +1531,30 @@ function CustomerView:tugFood(worldPos: Vector3?)
 	self.foodTug = worldPos
 end
 
+-- The ordered length of every scalp cell; nil if no haircut was ordered.
+function CustomerView:_goals(): { number }?
+	if not self.guideTargets then
+		for _, s in self.order.services do
+			if s.kind == "haircut" then
+				local P, N = self.decoded.positions, self.decoded.normals
+				self.guideTargets = {}
+				for cell, v in self.state.scalp do
+					self.guideTargets[cell] = Orders.hairTarget(s.style, P[v], N[v])
+				end
+				break
+			end
+		end
+	end
+	return self.guideTargets
+end
+
 -- While clippers/scissors are out: tint hair longer than the ordered style red, shorter blue. On Tilly the red also glows.
 function CustomerView:setHairGuide(on: boolean)
 	if not self.hair then
 		return
 	end
-	local style
-	if on then
-		for _, s in self.order.services do
-			if s.kind == "haircut" then
-				style = s.style
-			end
-		end
-	end
-	if style and not self.guideTargets then
-		local P, N = self.decoded.positions, self.decoded.normals
-		self.guideTargets = {}
-		for cell, v in self.state.scalp do
-			self.guideTargets[cell] = Orders.hairTarget(style, P[v], N[v])
-		end
-	end
 	if not self.isPosing then
-		self.hair:setGuide(if style then self.guideTargets else nil)
+		self.hair:setGuide(if on then self:_goals() else nil)
 	end
 end
 

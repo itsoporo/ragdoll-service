@@ -140,7 +140,7 @@ function Title.new(H)
 		dayText.Text = "DAY " .. n
 		goalText.Text = Ui.money(if today then today.target else Config.dayTarget(Config.tierFor(pr.unlocked or {}), n, 1))
 		local reg, days = MetaConfig.nextBooking(pr.meta, MetaConfig.dayOf(os.time()))
-		bookText.Text = if reg then reg.name .. (if days == 0 then " is booked today" elseif days == 1 then " comes tomorrow" else " comes back soon")
+		bookText.Text = if reg then reg.name .. " " .. MetaConfig.bookedText(days)
 			elseif (pr.served or 0) == 0 then "first day on the job!" else ""
 		waiting()
 	end

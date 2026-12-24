@@ -373,13 +373,15 @@ for _, shot in SHOTS do
 	local H = { gui = gui, pocket = shot.phone, profile = function() return shot.profile end, buy = function(id) table.insert(bought, id) end, onClose = function() end, franchise = function() end, opensAt = function() return nil end, onNext = function() end }
 	local open
 	if shot.truck then
-		H.data = { n = 1, cash = 35, bonus = 0, target = 60, hit = false, visits = {} }
+		H.data = shot.data or { n = 1, cash = 35, bonus = 0, target = 60, hit = false, visits = {} }
 		open = requireShim(node("HudDay")).card(H)
-		run(1)
-		for _, f in services.UserInputService.InputBegan.list do
-			f({ KeyCode = Enum.KeyCode.Return })
+		run(if shot.closing then 4 else 1)
+		if not shot.closing then
+			for _, f in services.UserInputService.InputBegan.list do
+				f({ KeyCode = Enum.KeyCode.Return })
+			end
+			run(2)
 		end
-		run(2)
 	else
 		open = requireShim(node("HudShop")).new(H)
 		open.show()

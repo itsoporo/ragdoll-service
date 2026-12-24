@@ -1,12 +1,13 @@
 -- Antics: free, penalty-free comedy that falls out of having two floppy hands. Clap your own hands, high-five
 -- a co-op partner, boop the customer's nose, tug an ear, sweep loose clutter off the benches.
--- Uses only public interfaces (Hands, CustomerView, Sfx, Tools.popText).
+-- Uses only public interfaces (Hands, CustomerView, Sfx, HUD, Tools.popText).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Hands = require(script.Parent:WaitForChild("Hands"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Input = require(script.Parent:WaitForChild("Input"))
+local HUD = require(script.Parent:WaitForChild("HUD"))
 
 local Antics = {}
 
@@ -149,6 +150,7 @@ function Antics.step(ctx)
 		Sfx.play("boing", hit.pos, 0.6, 1.8)
 		popText(hit.pos + hit.normal * 0.4, "boop!", Color3.fromRGB(255, 140, 190))
 		Input.haptic("soft")
+		HUD.event("boop")
 	end
 	-- the tug holds once started, even after the aim slides off the ear
 	if bare and ctx.using and (tug or (hit and hit.tag == "ear")) then
