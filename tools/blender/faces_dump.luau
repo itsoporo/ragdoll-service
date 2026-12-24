@@ -101,7 +101,23 @@ local head = loaded["shared/MeshData"] or requireShim(find("shared/MeshData"))
 head = head.decode(requireShim(find("shared/meshes/HeadData")))
 local State = requireShim(find("shared/CustomerState"))
 local Variety, Skin, Hair, Accessories = requireShim(find("client/Variety")), requireShim(find("client/Skin")), requireShim(find("client/Hair")), requireShim(find("client/Accessories"))
+local Faces, sitter = requireShim(find("shared/Faces")), nil
+local traits = Faces.traits
+function Faces.traits(...) -- who.traits: their own values over the ones picked from the name
+	local t = traits(...)
+	for k, v in sitter and sitter.traits or {} do
+		if type(v) == "table" and t[k] then
+			for f, x in v do
+				t[k][f] = x
+			end
+		else
+			t[k] = v
+		end
+	end
+	return t
+end
 for _, who in PEOPLE do
+	sitter = who
 	local c = C3.fromRGB
 	local look = { skin = c(table.unpack(who.skin)), hair = c(table.unpack(who.hair)), eyes = c(table.unpack(who.eyes)), shirt = c(table.unpack(who.shirt)), scale = V3.new(table.unpack(who.scale)) }
 	local order = { name = who.name, look = look, services = {} }
@@ -116,6 +132,9 @@ for _, who in PEOPLE do
 			state.hair[c] = requireShim(find("shared/Orders")).hairTarget(who.cut, head.positions[v], head.normals[v])
 		end
 	end
+	if who.wears then -- a hairstyle of Looks.HAIR, uncut (tools/hud/heads.py)
+		state.hair = requireShim(find("shared/Looks")).startHair(head, state.scalp, who.wears)
+	end
 	if who.nose then -- the only one to pick from
 		table.clear(NOSES)
 		for _, no in allNoses do
@@ -127,6 +146,10 @@ for _, who in PEOPLE do
 	local d = Variety.morph(head, who.seed, look, who.name)
 	if who.beard then -- whatever the seed says (tools/hud/heads.py)
 		d.looks.beard = who.beard
+	end
+	d.looks.hair = who.wears or d.looks.hair
+	if d.looks.glasses then
+		d.looks.glasses.color = d.looks.glasses.color or C3.new(1, 1, 1)
 	end
 	local skin = Skin.new(d, state, look, RandomShim.new(who.seed))
 	Variety.paint(skin, d, state, look)
@@ -157,7 +180,7 @@ for _, who in PEOPLE do
 	print((string.gsub(buffer.tostring(skin.base), "(.)(.)(.).", function(r, g, b)
 		return string.format("%02x%02x%02x", string.byte(r), string.byte(g), string.byte(b))
 	end)))
-	if who.cut then
+	if who.cut or who.wears then
 		local at, len = {}, {}
 		for c, v in state.scalp do
 			at[c], len[c] = d.positions[v], string.format("%.3f", state.hair[c])

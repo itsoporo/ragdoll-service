@@ -200,14 +200,14 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			end
 		end
 		local px = 186 * D.k
-		local function box(x: number, y: number)
-			return Ui.frame({ Parent = pictures, Position = UDim2.fromOffset(x * D.k, y * D.k), Size = UDim2.fromOffset(px, px), ZIndex = 4 })
+		local function box(x: number, y: number, side: number)
+			return Ui.frame({ Parent = pictures, Position = UDim2.fromOffset(x * D.k, y * D.k), Size = UDim2.fromOffset(side, side), ZIndex = 4 })
 		end
-		local face = box(34, 40)
+		local face = box(9, 6, 246 * D.k) -- mostly air round the head: room for big hair
 		Art.face(face, o, seed, style, paint, 4, function() -- no pictures: say it
 			Ui.text({ Parent = face, Size = UDim2.fromScale(1, 1), Text = if style then Orders.STYLES[style] else "", FontFace = F.print, TextSize = D.name, TextWrapped = true, ZIndex = 6 })
 		end)
-		local side = box(222, 46)
+		local side = box(222, 46, px)
 		if style and Orders.guarded(Config.bestOf("cut", Orders.kit)) then
 			mapPoint = Art.map(side, o.look, style, D.pin, 4)
 			return

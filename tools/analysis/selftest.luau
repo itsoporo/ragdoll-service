@@ -3359,6 +3359,41 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 	end)
 end
 
+check("client/HudData: a picture of every haircut, hairstyle, beard and pair of glasses a portrait can ask for", function()
+	local Looks, Orders = requireShim(find("shared/Looks")), requireShim(find("shared/Orders"))
+	local pictures, pins = {}, nil
+	for _, source in HUDDATA_SOURCES do
+		for name, d in assert(loadstring(source))() do
+			if name == "pins" then
+				pins = d
+			else
+				pictures[name] = d
+			end
+		end
+	end
+	local want = { skin_front = true, eyes_front = true, iris_front = true, lips_front = true, lids_front = true, brow_front = true, skin_side = true, eyes_side = true }
+	for style in Orders.STYLES do
+		want["hair_" .. style .. "_front"], want["map_" .. style .. "_side"] = true, true
+		assert(pins[style], "no guard numbers on the map of " .. style)
+	end
+	for _, style in Looks.HAIR do
+		want["own_" .. style .. "_front"] = true
+	end
+	for seed = 1, 400 do
+		local t = Looks.get(seed)
+		if t.beard then
+			want["beard_" .. t.beard .. "_front"] = true
+		end
+		if t.glasses then
+			want["glasses_" .. t.glasses.kind .. "_front"] = true
+		end
+	end
+	for name in want do
+		local d = assert(pictures[name], "not drawn: " .. name .. " (tools/hud/heads.py, pack.py)")
+		assert(d.x and d.y and d.x + d.w <= 224 and d.y + d.h <= 224, name .. " reaches out of the portrait")
+	end
+end)
+
 print(if failures == 0 then "selftest: all passed" else "selftest: " .. failures .. " failed")
 if failures > 0 then
 	error("selftest failed", 0)

@@ -3,15 +3,15 @@
     python tools/hud/pack.py <props dir | -> <heads dir>       (what props.py and heads.py wrote; - keeps the props already packed)
 
 Per sprite, zstd and base64: a palette of COLOURS RGBA colours, then w*h palette indices."""
-import base64, importlib.util, json, os, re, sys
+import base64, importlib.util, io, json, os, re, sys
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.cluster.vq import kmeans2, vq
 from scipy.ndimage import label
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-from heads import BEARDS  # noqa: E402
-from lines import INK, crop, image, inked, outlined  # noqa: E402
+from heads import BEARDS, GLASSES, OWN, STYLES  # noqa: E402
+from lines import INK, crop, image, inked, outlined, over  # noqa: E402
 spec = importlib.util.spec_from_file_location("art_pack", os.path.join(HERE, "..", "art", "pack.py"))      # by path: three folders have a pack.py
 art = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(art)
@@ -22,7 +22,7 @@ TOOLS = {"hand": "hands"}
 TOOLS.update((n, n) for n in "safetyscissors scissors handtrimmer clippers hairbrush fan leafblower airblower spray trimmer browpencil foam rinse towel suction extractor toothbrush maskbrush cream cup lipstick blush shadow".split())
 SIZES = dict(clock=440, bell=200, pointer=230, friends=120, shop=112, book=112, gear=112, coin=80, tick=56)      # the longest side
 FACE = 224                  # a whole portrait; its layers are cut to what they cover
-HAIR = "trim buzz lowfade taper highfade mohawk burstfade curtains".split()
+NECK_SHADE = 0.72           # the neck lies in the shadow of the chin
 PIN_CELLS = 44              # a guard with fewer hairs than this is only the blend between two others
 
 
@@ -62,13 +62,22 @@ def sprites(props, heads):
     out["cloud"] = cloud(), None
 
     def layer(name, rim, gain=1.0):
-        a = outlined(os.path.join(heads, name + ".png"), rim)
+        path = os.path.join(heads, name + ".png")
+        if name.startswith(("hair", "own", "beard")):        # loose specks go before they get a rim of their own
+            a = np.array(Image.open(path).convert("RGBA"))
+            parts, n = label(a[..., 3] > 8)
+            for i in range(1, n + 1):
+                if (parts == i).sum() < 1000:
+                    a[parts == i] = 0
+            path = io.BytesIO()
+            Image.fromarray(a).save(path, "PNG")
+        a = outlined(path, rim)
+        if name == "skin_front":                             # the head over its neck, so the jaw gets a line of its own
+            a[..., :3] = INK + (a[..., :3] - INK) * NECK_SHADE
+            a = over(a, outlined(os.path.join(heads, "chin_front.png"), 9))
         a[..., :3] = np.clip(a[..., :3] * gain, 0, 255)      # these are white in the render and get the customer's colour in the game
-        parts, n = label(a[..., 3] > 8)
-        for i in range(1, n + 1):
-            if (parts == i).sum() < (1500 if name.startswith("hair") else 4000 if name.startswith("beard") and rim else 0):      # a loose speck
-                a[parts == i] = 0
         a = small(image(a), FACE / a.shape[0])
+        assert max(e.max() for e in (a[0, :, 3], a[-1, :, 3], a[:, 0, 3], a[:, -1, 3])) < 8, name + " is cut off by its picture: see VIEWS in heads.py"
         ys, xs = np.where(a[..., 3] > 2)
         box = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
         out[name] = a[box[1]:box[3], box[0]:box[2]], box[:2]
@@ -81,9 +90,12 @@ def sprites(props, heads):
         layer("beard_%s_front" % b, 0 if b == "stubble" else 7, 1.18)
     layer("lips_front", 0, 1.18)
     layer("lids_front", 0, 1.18)
-    for h in HAIR + ["long"]:
-        layer("hair_%s_front" % h, 9, 1.18)
-    for h in HAIR:
+    layer("brow_front", 5, 1.18)
+    for g in GLASSES:
+        layer("glasses_%s_front" % g, 5, 1.18)
+    for h in ["hair_" + s for s in STYLES] + ["own_" + s for s in OWN]:
+        layer(h + "_front", 9, 1.18)
+    for h in STYLES:
         layer("map_%s_side" % h, 9)
     return out
 
@@ -139,7 +151,7 @@ if __name__ == "__main__":
             f.write("-- sprite -> size, place in a %d px portrait, zstd + base64: %d RGBA colours, then w*h indices.\nreturn {\n" % (FACE, COLOURS) + "".join(lines))
             if n == 1:
                 f.write("\t-- style -> {guard, x, y, thin}: where its number sits on the map, 0-1 of the portrait; thin = a band too narrow to wear it all the time\n\tpins = {\n")
-                for h in HAIR:
+                for h in STYLES:
                     f.write("\t\t%s = { %s },\n" % (h, ", ".join("{ %d, %s, %s%s }" % (*z[:3], ", true" if z[3] < PIN_CELLS else "") for z in zones[h])))
                 f.write("\t},\n")
             f.write("}\n")
