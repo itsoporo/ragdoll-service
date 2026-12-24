@@ -17,6 +17,8 @@ Ui.C = {
 	starInk = rgb(201, 138, 0), dim = rgb(140, 134, 166), quote = rgb(74, 64, 96), pink = rgb(242, 159, 192),
 }
 local C = Ui.C
+-- One colour per clipper guard: those of the snap-on guards on the clippers (design/gen_clippers.py), which the map of the haircut wears too (tools/hud/heads.py).
+Ui.GUARD = { rgb(247, 244, 236), rgb(155, 224, 74), rgb(255, 122, 89), rgb(240, 85, 155), rgb(76, 125, 240) }
 
 Ui.F = {
 	print = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.Bold),
@@ -27,6 +29,7 @@ Ui.F = {
 	rubber = Font.new("rbxasset://fonts/families/BuilderExtended.json", Enum.FontWeight.Bold),
 	key = Font.fromEnum(Enum.Font.BuilderSansExtraBold),
 	mast = Font.new("rbxasset://fonts/families/AccanthisADFStd.json"),
+	comic = Font.fromEnum(Enum.Font.LuckiestGuy), -- the few big words and numbers on drawn things, always with Ui.outline
 	gloss = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Regular, Enum.FontStyle.Italic),
 }
 
@@ -455,6 +458,58 @@ function Ui.plate(props)
 	props.AutomaticSize = Enum.AutomaticSize.X
 	props.Size = props.Size or UDim2.fromOffset(0, 32)
 	return Ui.text(props, { Ui.corner(8), Ui.pad(12, 0) })
+end
+
+-- A big word or number on something drawn: white, fat ink outline.
+function Ui.comic(props, outline: number?)
+	props.FontFace, props.TextColor3 = Ui.F.comic, props.TextColor3 or C.white
+	return Ui.text(props, { Ui.outline(outline or 3) })
+end
+
+-- One clipper guard: its colour, a comb with teeth of its length, its number.
+function Ui.guard(parent: Instance, i: number, w: number, h: number, pos: UDim2?, z: number?)
+	z = z or 5
+	local f = Ui.frame({ Name = "Guard" .. i, Parent = parent, Size = UDim2.fromOffset(w, h), Position = pos or UDim2.new(), BackgroundColor3 = Ui.GUARD[i], ZIndex = z }, { Ui.corner(math.floor(w * 0.18)), Ui.stroke(if w > 44 then 3 else 2) })
+	Ui.new("UIGradient", { Parent = f, Rotation = 90, Color = ColorSequence.new(C.white, rgb(214, 208, 226)) })
+	local spine = Ui.frame({ Parent = f, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.1), Size = UDim2.fromScale(0.68, 0.09), BackgroundColor3 = C.ink, ZIndex = z + 1 }, { Ui.corner(2) })
+	for t = 0, 5 do
+		Ui.frame({ Parent = spine, Position = UDim2.fromScale(0.03 + t * 0.176, 0.9), Size = UDim2.new(0.08, 0, 0, h * (0.05 + 0.06 * i)), BackgroundColor3 = C.ink, ZIndex = z + 1 })
+	end
+	Ui.comic({ Parent = f, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(1, 0.5), Text = tostring(i), TextSize = math.floor(h * 0.42), ZIndex = z + 2 }, if h > 50 then 3 else 2)
+	return f
+end
+
+-- A progress bar: api.set(0..1, animate)
+function Ui.bar(parent: Instance, size: UDim2, pos: UDim2, z: number)
+	local round = UDim.new(0.5, 0)
+	local track = Ui.frame({ Name = "Bar", Parent = parent, Position = pos, Size = size, BackgroundColor3 = C.white, ZIndex = z }, { Ui.corner(round), Ui.stroke(2) })
+	local fill = Ui.frame({ Parent = track, Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.star, ZIndex = z + 1 }, { Ui.corner(round) })
+	return { frame = track, set = function(frac: number, animate: boolean?)
+		frac = math.clamp(frac, 0, 1)
+		fill.BackgroundColor3 = if frac >= 1 then C.teal else C.star
+		local goal = { Size = UDim2.fromScale(frac, 1) }
+		if animate then
+			Ui.tw(fill, 0.3, goal)
+		else
+			fill.Size = goal.Size
+		end
+	end }
+end
+
+-- The coral tab that folds a piece of the HUD away and brings it back. key: its keyboard key, nil on touch. side: the way it folds.
+function Ui.foldTab(parent: Instance, pos: UDim2, anchor: Vector2, key: string?, side: string, z: number, onClick: () -> ())
+	local size = if key then Vector2.new(34, 66) else Vector2.new(44, 44)
+	local b = Ui.new("TextButton", { Name = "Fold", Parent = parent, AnchorPoint = anchor, Position = pos, Size = UDim2.fromOffset(size.X, size.Y), BackgroundColor3 = C.cuff, AutoButtonColor = true, Text = "", ZIndex = z }, { Ui.corner(if key then 9 else UDim.new(0.5, 0)), Ui.stroke(3) })
+	local at = UDim2.new(0.5, 0, if key then 0.27 else 0.5, 0)
+	local arrows = { [true] = Ui.glyph(b, if side == "left" then "right" else "left", 20, C.white, at, z + 1), [false] = Ui.glyph(b, side, 20, C.white, at, z + 1) }
+	if key then
+		local cap = Ui.frame({ Parent = b, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -5), Size = UDim2.fromOffset(24, 24), BackgroundColor3 = C.paper, ZIndex = z + 1 }, { Ui.corner(6), Ui.stroke(2) })
+		Ui.text({ Parent = cap, Size = UDim2.fromScale(1, 1), Text = key, FontFace = Ui.F.key, TextSize = 17, ZIndex = z + 2 })
+	end
+	b.Activated:Connect(onClick)
+	return { button = b, set = function(folded: boolean)
+		arrows[true].Visible, arrows[false].Visible = folded, not folded
+	end }
 end
 
 ----------------------------------------------------------------------------------------------------

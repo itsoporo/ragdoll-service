@@ -1141,7 +1141,7 @@ local pinch = { soft = nil, view = nil } -- bare-hand pinch-and-stretch of the j
 function Tools.pinching()
 	return pinch.soft
 end
-Tools.guardHint = nil -- guard index matching the scalp under the cursor (HUD gold ring)
+Tools.guardHint = nil -- guard index matching the scalp under the cursor (the HUD marks its card)
 
 function Tools.onGrab(entry)
 	local id = entry.id
@@ -1411,13 +1411,7 @@ function Tools.use(ctx)
 	if view and hit and hit.tag == "scalp" and (id == "clippers" or id == "scissors") then
 		local target = view:hairTargetAt(hit.vertex)
 		if target then
-			local best, bd = 1, math.huge
-			for i, g in Config.GUARDS do
-				if math.abs(g - target) < bd then
-					best, bd = i, math.abs(g - target)
-				end
-			end
-			Tools.guardHint = best
+			Tools.guardHint = Orders.nearestGuard(target)
 		end
 	end
 
