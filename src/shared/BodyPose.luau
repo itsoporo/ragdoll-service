@@ -335,10 +335,10 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: 
 				a.p = V(a.p.X, floor, a.p.Z)
 				a.v = V(a.v.X, abs(a.v.Y) * 0.3, a.v.Z)
 			end
-			for _, leg in self.legs do -- (where they were last step)
+			for _, leg in self.legs do -- (where they were last step). Resting hands only: a pose knows where it goes
 				if leg.K then
-					a.p, a.v = clear(a.p, a.v, leg.H, leg.K, THIGH + WRIST - 0.04)
-					a.p, a.v = clear(a.p, a.v, leg.K, leg.A, THIGH + WRIST - 0.08)
+					a.p, a.v = clear(a.p, a.v, leg.H, leg.K, (THIGH + WRIST - 0.04) * w.rest)
+					a.p, a.v = clear(a.p, a.v, leg.K, leg.A, (THIGH + WRIST - 0.08) * w.rest)
 				end
 			end
 			-- the hand is heavy: it lags behind whatever the wrist just did
