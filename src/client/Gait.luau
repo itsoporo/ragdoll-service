@@ -36,10 +36,10 @@ function Gait.arrive(view, elapsed: number, queue: number?)
 	end
 end
 
--- In the line, on seat n.
-function Gait.wait(view, n: number)
+-- In the line, on seat n; there(m) = somebody waits on seat m. All go by the same clock, so neighbours act together.
+function Gait.wait(view, n: number, there: ((m: number) -> boolean)?)
 	if view.body then
-		play(view, Motion.wait(n), 0, "wait")
+		play(view, Motion.wait(n, there), os.clock(), "wait")
 		view.motion.outside = true
 	end
 end
@@ -93,7 +93,7 @@ function Gait:step(view)
 			self.phone = p
 		end
 		self.phone.CFrame = view.cf * Motion.phone(body.rig.arms.R)
-		view:lookAt(self.phone.Position)
+		view:lookAt(o.look or self.phone.Position)
 	elseif self.phone then
 		self.phone:Destroy()
 		self.phone = nil
@@ -102,6 +102,8 @@ function Gait:step(view)
 		view:lookAt(o.root * Vector3.new(0, 2.4, -9)) -- where they are going
 	elseif self.watch and not o.prop and not self.watch.dead then
 		view:lookAt(self.watch:headPosition())
+	elseif o.look then
+		view:lookAt(o.look)
 	end
 
 	if o.steps > self.steps and o.steps < 1000 then

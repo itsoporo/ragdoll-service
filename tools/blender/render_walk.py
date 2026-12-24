@@ -1,10 +1,10 @@
-"""Key poses of walking in, sitting down, getting up and waiting in line, straight from the game's Motion and Street: design/png/14-16.
+"""Key poses of walking in, sitting down, getting up and waiting in line, straight from the game's Motion and Street: design/png/14-16 and 18.
 
-    python tools/blender/render_walk.py [keys line title]        (default: all)
+    python tools/blender/render_walk.py [keys line pairs title]        (default: all)
 
     python tools/blender/render_walk.py hips                     waist and hips close up, from four sides: design/png/17_hips.jpg
 
-Same people, tools and paths as render_body.py.
+Same people, tools and paths as render_body.py. The title is drawn with its dirt and posters: run tools/street/art.py first.
 """
 import json, os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -13,7 +13,7 @@ import render_body as rb
 Z = 400
 
 # sheet: (file, columns, tile size, [(caption, view, street?, [(who, plan, time)])]). who = index in CAST.
-# time: a number (seconds), or "walk 3.25" = 3.25 steps into the walk, "sit 0.4" / "rise 0.4" = that share of it.
+# time: a number (seconds), "=lua" (at("peek", 3) = 3 s into that act, for everybody in the line), or "walk 3.25" = 3.25 steps into the walk, "sit 0.4" / "rise 0.4" = that share of it.
 # view: a name = seen from the person's side / front / quarter / back, turned with them; "title" = the title camera.
 CAST = [("classic", "regular", "#F2C6A0", "#5B3A29", "#F2B632"), ("broad", "regular", "#B77B52", "#241C1C", "#3FA7A0"), ("curvy", "regular", "#E9B48C", "#A5452B", "#D8607E")]
 IN, OUT = 'M.arrive(1,"%s","%s")', 'M.leave(1,"%s","%s")'
@@ -39,19 +39,38 @@ SHEETS = {
         ("Squat", 0, IN % ("wood", "chatty"), "sit 0.4"), ("Squat", 1, IN % ("salon", "chatty"), "sit 0.55"), ("Squat", 2, IN % ("stool", "chatty"), "sit 0.55"),
         ("Push", 1, OUT % ("barber", "chatty"), "rise 0.55"), *((c, i % 3, IN % (c, "chatty"), "sit 2.2") for i, c in enumerate(("stool", "wood", "salon", "barber", "throne"))))
         for v in ("side", "quarter", "back", "front")]),
-    "line": ("15_waiting_line.jpg", 4, (Z, Z),
-        [("%s" % n, "quarter", 0, [(w, "M.wait(%d)" % s, '"%s"' % a)]) for w, s, n, a in ((0, 1, "Fidget: the knee", "fidget"), (0, 1, "Yawn", "yawn"), (0, 1, "Look round", "look"), (1, 2, "Phone", "phone"), (2, 3, "Stretch", "stretch"), (2, 3, "Phone, salon chair", "phone"))]
-        + [("Phone, front", "front", 0, [(1, "M.wait(2)", '"phone"')]), ("Yawn, front", "front", 0, [(0, "M.wait(1)", '"yawn"')])]),
+    "line": ("15_waiting_line.jpg", 5, (Z, Z),
+        [(n, "quarter", 0, [(s - 1, "M.wait(%d)" % s, '"%s"' % a)]) for s, n, a in ((1, "Fidget: the knee", "fidget"), (1, "Yawn", "yawn"), (2, "Phone", "phone"), (3, "Stretch", "stretch"), (1, "Drums on the knees", "drum 2.2"),
+            (2, "A song in the head", "bop 1.8"), (2, "Legs dangling", "swing 1.5"), (1, "Huff, toes tapping", "huff 1.1"), (1, "The time?", "watch 1"), (1, "Taps the watch", "watch 2.2"), (3, "Scratch", "scratch"), (3, "Ah...", "sneeze 1.2"), (3, "...choo", "sneeze 1.9"), (3, "Sniff", "sneeze 3"),
+            (2, "Phone, hidden", "peeked 6.5"))]),
+    "pairs": ("18_neighbours.jpg", 3, (640, 440),
+        [(n, "pair", 1, [(i, "M.wait(%d)" % (i + 1), "=at(\"%s\", %g)" % (a, x)) for i in range(3)]) for n, a, x in (
+            ("Yawns are catching", "yawn", 2.3), ("Reading along", "peek", 3.5), ("Caught", "peek", 6.4), ("A chat", "chat", 1.8), ("High five", "chat", 8.2), ("Agreed", "chat", 9),
+            ("Nods off", "doze", 1.2), ("On the shoulder", "doze", 3.9), ("Deadpan", "doze", 5.2), ("Shove", "doze", 7.6), ("Achoo", "sneeze", 2.1), ("Offended", "sneeze", 3.4), ("That is why there is a line", "point", 1.2), ("Oh!", "point", 2.6), ("Sold", "point", 4.4))]),
     "title": ("16_title_line.jpg", 2, (960, 540),
-        [("Title", "title", 1, [(0, "M.wait(1)", '"yawn"'), (1, "M.wait(2)", '"phone"'), (2, "M.wait(3)", '"look"')])]
+        [("Title", "title", 1, [(i, "M.wait(%d)" % (i + 1), "=at(\"peek\", 3.5)") for i in range(3)])]
         + [("Play + %.1f s" % t, "flight %g" % t, 1, [(0, 'M.arrive(1,"wood","chatty",1)', t), (1, "M.wait(2)", '"look"'), (2, "M.wait(3)", '"phone"')]) for t in (0.8, 1.6, 2.15, 5.4, 6.7)]),
 }
 
 LUA = rb.MESHES + """
 local M, St, Cfg = load("shared/Motion"), load("shared/Street"), load("shared/Config")
-emit({ street = St.parts(1), leaves = { St.leaves(0), St.leaves(1) }, leaf = St.LEAF, phone = M.PHONE, cam = St.CAMERA, fov = St.FOV })
+local pictures = {}
+for i, a in St.art(1) do
+	pictures[i] = { art = a.art, w = a.size.X, h = a.size.Y, cf = if a.leaf then St.leaves(0)[a.leaf] * a.cf else a.cf, open = if a.leaf then St.leaves(1)[a.leaf] * a.cf else a.cf }
+end
+emit({ art = pictures, street = St.parts(1), leaves = { St.leaves(0), St.leaves(1) }, leaf = St.LEAF, phone = M.PHONE, cam = St.CAMERA, fov = St.FOV })
 local at = CF.new(V3.new(0, 0.6, 0.05))
 local function turn(v) return { math.deg(v.X), math.deg(v.Y), math.deg(v.Z) } end
+local function at_(act, x)
+	local o = {}
+	for t = 0, 200, 0.01 do
+		for n in St.SEATS do
+			M.wait(n).sample(t, o)
+			if o.act == act then return t + x end
+		end
+	end
+	error(act)
+end
 local function person(sil, build, skin, shirt, seed, plan, when, queue)
 	local w, o, t = plan.walk, {}, when
 	if type(when) == "string" then
@@ -69,7 +88,7 @@ local function person(sil, build, skin, shirt, seed, plan, when, queue)
 		else
 			local run = 0
 			t = 0
-			while run < M.ACTS[kind].time * 0.27 do
+			while run < (k or M.ACTS[kind].time * 0.27) do
 				plan.sample(t, o)
 				run = if o.act == kind then run + 1 / 60 else 0
 				t += 1 / 60
@@ -104,7 +123,7 @@ def dump(names):
             for who, plan, when in people:
                 sil, build, skin, _, shirt = CAST[who]
                 q = plan[plan.index("wait(") + 5] if "wait" in plan else "nil"
-                w = when if isinstance(when, (int, float)) or when[0] == '"' else '"%s"' % when
+                w = when if isinstance(when, (int, float)) or when[0] == '"' else when[1:].replace("at(", "at_(") if when[0] == "=" else '"%s"' % when
                 lines.append('person("%s","%s","%s","%s",%d,%s,%s,%s)' % (sil, build, skin, shirt, 4 + who, plan, w, q))
             if view.startswith("flight"):
                 lines.append("emit({ St.flight(%s, Cfg.CHAIRS[1]*Cfg.EYE*CF.new(0,0,1), 70) })" % view[7:])
@@ -125,7 +144,7 @@ def pictures(names):
     for name in names:
         file, _, size, shots = SHEETS[name]
         for i, (cap, view, street, people) in enumerate(shots):
-            objs = []
+            objs, art = [], None
             for who, plan, _ in people:
                 s = next(rest); sil, _, skin, hair, _ = CAST[who]
                 face = s["face"]
@@ -138,13 +157,18 @@ def pictures(names):
                     p, *ax = (A(v) for v in s["seat"]); R = np.stack(ax, 1) @ A([[c, 0, sn], [0, 1, 0], [-sn, 0, c]])
                     objs += move([prim(q) for q in chairs[s["chair"]]], [p, *R.T])
             if street:
-                objs += [prim(q) for q in S["street"]]
+                for q in S["street"]:
+                    o = prim(q); objs.append((*o[:2], np.concatenate([o[2], np.full((len(o[2]), 1), 1.8 if q["material"] == "Neon" else 1)], 1)))
                 t = float(view[7:]) if view[0] == "f" else 0
                 objs += [box(cf, S["leaf"], [0.75, 0.5, 0.35]) for cf in S["leaves"][1 if t > 0.9 else 0]]
+                art = []
+                for a in S["art"]:
+                    p, x, y, z = (A(v) for v in a["open" if t > 0.9 else "cf"]); x, y = x * a["w"] / 2, y * a["h"] / 2
+                    art.append((os.path.join(rb.OUT, "art_%s.png" % a["art"]), [p + x + y, p - x + y, p - x - y, p + x - y]))
                 objs.append(box([[0, -0.1, -5.5], [1, 0, 0], [0, 1, 0], [0, 0, 1]], [68, 0.2, 31], [0.72, 0.66, 0.6]))
                 cam, fov, glow["%s_%02d" % (name, i)] = next(rest) if t else (S["cam"], S["fov"], 0)
                 p, x, y, z = (A(v) for v in cam)
-                shot = (p, p - z, 1, fov)
+                shot = (p, p - z, 1, fov) if view != "pair" else (p + 0.42 * (A([10, 5, -23.6]) - p), A([10, 4.6, -23.6]), 1, 42)
             else:
                 objs.append(box([[0, -0.1, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], [80, 0.2, 80], [0.72, 0.66, 0.6]))
                 p, x, y, z = (A(v) for v in s["root"]); f = A([z[0], 0, z[2]]); f /= np.linalg.norm(f); r = A([f[2], 0, -f[0]])
@@ -154,7 +178,7 @@ def pictures(names):
                 c = p if near else A([p[0], 4.6, p[2]])
                 way = {"side": r, "front": -f, "back": f + 0.5 * r, "quarter": -f + 0.55 * r, "fixed": 0.9 * f + 0.5 * r}[view]
                 shot = (c + way * 40 + A([0, 6, 0]), c, 3.6) if near else (c + way * 40 + A([0, {"side": 5, "fixed": 22}.get(view, 9), 0]), c, 11.4 if view != "fixed" else 12.5)
-            mk.bl_render(objs, os.path.join(rb.OUT, "%s_%02d" % (name, i)), [("x", *shot)], size=(size[0] * 3 // 2, size[1] * 3 // 2))
+            mk.bl_render(objs, os.path.join(rb.OUT, "%s_%02d" % (name, i)), [("x", *shot)], size=(size[0] * 3 // 2, size[1] * 3 // 2), art=art)
     json.dump(glow, open(os.path.join(rb.OUT, "glow.json"), "w"))
 
 
@@ -173,7 +197,7 @@ def main():
         im = Image.new("RGB", (cols * w, -(-len(shots) // cols) * h)); d = ImageDraw.Draw(im)
         for i, s in enumerate(shots):
             at = (i % cols * w, i // cols * h)
-            shot = ImageEnhance.Brightness(Image.open(os.path.join(rb.OUT, "%s_%02d_x.png" % (n, i))).convert("RGB")).enhance(1.4).resize((w, h), Image.LANCZOS)
+            shot = ImageEnhance.Brightness(Image.open(os.path.join(rb.OUT, "%s_%02d_x.png" % (n, i))).convert("RGB")).enhance(1 if s[2] else 1.4).resize((w, h), Image.LANCZOS)
             im.paste(Image.blend(shot, Image.new("RGB", (w, h), (255, 240, 206)), glow.get("%s_%02d" % (n, i), 0)), at)
             d.text((at[0] + 10, at[1] + 8), s[0], font=font, fill="white", stroke_width=2, stroke_fill="#2a2140")
         im.save(os.path.join(rb.ROOT, "design", "png", file), quality=88); print("wrote", file)

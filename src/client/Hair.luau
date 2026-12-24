@@ -22,6 +22,7 @@ local FRONT = CROWN:Cross(Vector3.xAxis).Unit -- grid angle 0; the nape is at pi
 local SWIRL = 0.3 -- radians the strands turn per radian away from the whorl
 local DOWN, ZERO, WHITE = -Vector3.yAxis, Vector3.zero, Color3.new(1, 1, 1)
 local TUFT = 0.55 -- studs of strand left at length KNEE (less at the hairline)
+local PRESS = 0.75 -- studs round a hand holding the head where the hair lies flat
 local GONE = 0.4 -- strands on shorter cells are gone: only the undercoat is left (nearer to 0.3 they were thin as wire)
 local UNDER = 0.08 -- studs the undercoat lies below the style's surface
 local TIERS = { 0.87, 0.6, 0.33, 0.08 } -- where the strands root: share of the way from the whorl to the hairline
@@ -671,7 +672,32 @@ function Hair:_off(v: number): number
 	return Orders.lengthOff(self:_length(v), self:_length(v, self.guide))
 end
 
+-- A hand holds the head there (data space, nil = gone): the hair under it is squashed flat and stands up round the edge.
+function Hair:press(p: Vector3?)
+	local was = self.pressed
+	if p == was then
+		return
+	end
+	self.pressed = p
+	local cells = if p then self:cellsNear(p, PRESS) else {}
+	if was then
+		table.move(self:cellsNear(was, PRESS), 1, self.n, #cells + 1, cells)
+	end
+	self:refresh(cells)
+end
+
+-- How flat the hair is squashed at a point, 0..1.
+function Hair:_flat(p: Vector3): number
+	return if self.pressed then 0.85 * smooth(PRESS, PRESS * 0.45, (p - self.pressed).Magnitude) else 0
+end
+
 function Hair:_point(v: number): Vector3
+	local p = self:_stand(v)
+	local flat = self:_flat(p)
+	return if flat > 0 then p:Lerp(self.base[v] + self.out[v] * 0.03, flat) else p
+end
+
+function Hair:_stand(v: number): Vector3
 	local len = self:_length(v)
 	local root = self.R * self.A
 	if v > root + self.A then -- the coat hangs down only where the hair beside it does too: a few missed cells made a red ribbon
@@ -808,6 +834,9 @@ function Hair:_draw(st, P: { Vector3 }, N: { Vector3 }, C: { Color3 })
 		local f = run * t / st.L
 		local p = kn:Lerp(fu, lie) + o * (fl * (sink + (stand - sink) * smooth(0, 0.3, t) - 0.09 * (1 - lie) * smooth(0.45, 1, t)) + -- short tips melt into the coat
 			style.lift * f * f * lie * fl)
+		if self.pressed and run > 0 then
+			p = p:Lerp(kn - o * 0.12, self:_flat(p)) -- (kn stands a crop's length off the scalp)
+		end
 		mids[k], outs[k], flats[k] = p, o, fl
 	end
 	local across = st.wide * grow * (if len > KNEE then 1 else 0.85) * min(1, run / st.wide * 0.6) -- (a stub wider than long was a bow tie)

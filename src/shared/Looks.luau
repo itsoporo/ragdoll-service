@@ -110,7 +110,10 @@ end
 -- -> voice set (Config.SFX "<voice>_<kind>"), playback speed (small bodies speak higher).
 function Looks.voice(t): (string, number)
 	local bulk = t.body.shoulders + t.body.belly
-	local voice = if t.nose.size * t.nose.width > 1.35 then "nasal"
+	-- a plain Looks nose has size/width; a Shared.Faces nose has four widths and a depth instead
+	local no = t.nose
+	local bigNose = if no.size then no.size * no.width > 1.35 else (no.wide[1] + no.wide[2] + no.wide[3] + no.wide[4]) / 4 * no.deep > 1.1
+	local voice = if bigNose then "nasal"
 		elseif bulk > 1.1 or (t.beard and t.beard ~= "stubble") then "gruff"
 		elseif t.eyes.size > 1.03 then "squeaky"
 		else "bubbly"

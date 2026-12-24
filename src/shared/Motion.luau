@@ -6,6 +6,7 @@
 --   o.spin  = how far that chair is turned (the salon's own, also while they are elsewhere)
 --   o.free  = what BodyPose's Rig takes as `rig.free`: { R / L = { foot = ankle, pole, turn }, arms = { R, L }? }, data space
 --   o.chest / o.neck / o.head = extra turn of those joints (radians); the springs of the head rig carry them out
+--   in the line outside also o.act (its name), o.face = expression, o.look = the point they look at, o.prop = what the right hand holds
 --   o.steps = footfalls so far, o.s = studs walked, o.landed = in the chair, o.done = over
 -- The chair meets people with its back to the stylist (spin pi): they come round behind it, drop in and are swung to the front.
 local BodyPose = require(script.Parent:WaitForChild("BodyPose"))
@@ -25,7 +26,7 @@ Motion.IN, Motion.QUEUE, Motion.OUT = 6.6, 8.2, 5.6
 local RISE, SIT, SETTLE, SWIVEL = 0.85, 0.8, 0.95, 0.5
 
 local HIP = V(0, -1.02, 0.25) -- hip line in data space
-local ANKLE, FLOOR = BodyPose.ANKLE, Chairs.FLOOR
+local ANKLE = BodyPose.ANKLE
 local STAND = 3.8 -- hip over ankle on straight-ish legs (4.12 long)
 local STANCE = 0.58 -- a foot is down from 0.58 of a step before the body is over it to 0.58 after
 local ROUND = 2.4 -- how early corners are cut
@@ -203,7 +204,7 @@ end
 
 -- Hips between seat (up = 0) and standing (up = 1): back = 0 on the seat .. 1 over the feet; pitch in degrees, + = back.
 local function bend(chair, S: CFrame, up: number, back: number, pitch: number): CFrame
-	local hip = V(0, lerp(HIP.Y, FLOOR + ANKLE + STAND, up), lerp(HIP.Z, chair.stand, back))
+	local hip = V(0, lerp(HIP.Y, chair.floor + ANKLE + STAND, up), lerp(HIP.Z, chair.stand, back))
 	return S * CFrame.new(hip) * CFrame.Angles(pitch * RAD, 0, 0) * CFrame.new(-HIP)
 end
 
@@ -213,7 +214,7 @@ local function legs(o, chair, S: CFrame?, up: number, kR: number, kL: number, hi
 	for name, m in SIDES do
 		local k = if name == "R" then kR else kL
 		local l, ankle, knee, tuck = BodyPose.legOf(chair.sit, name)
-		local at = lerp(V(APART * m, FLOOR + ANKLE, chair.stand), ankle:Lerp(tuck, BodyPose.turned(o.spin)), k) + V(0, high, -0.5 * high) * sin(PI * k)
+		local at = lerp(V(APART * m, chair.floor + ANKLE, chair.stand), ankle:Lerp(tuck, BodyPose.turned(o.spin)), k) + V(0, high, -0.5 * high) * sin(PI * k)
 		o.free[name] = {
 			foot = inv * at,
 			pole = lerp(knee, V(0.12 * m, 0.1, -1), up),
@@ -360,76 +361,216 @@ function Motion.leave(i: number, chairId: string?, who: string?)
 end
 
 ----------------------------------------------------------------------------------------------------
--- In the line outside: small acts, one after another
+-- In the line outside: small acts, alone and with whoever sits beside you
 
 local GRIP = BodyPose.GRIP
+local arm = BodyPose.arm
 local function mirrored(R)
 	return { R = R, L = BodyPose.mirror(R) }
 end
--- seconds, arms (nil = hands on the thighs), chest / head in degrees, knee = the leg that cannot keep still, face = expression
-local ACTS = {
-	fidget = { time = 4.5, knee = 1, head = V(-4, 0, 3) },
-	look = { time = 3.6, look = 1 },
-	phone = {
-		time = 8, prop = "phone", chest = V(-5, 0, 0), head = V(-24, -8, 0),
-		arms = {
-			R = BodyPose.arm(V(0.5, 0.15, -1.5), V(1, -0.8, 0.3), V(-0.25, 0.85, -0.5), V(-0.15, 0.45, 0.9), GRIP.cup),
-			L = BodyPose.arm(V(-0.62, 0.0, -1.35), V(-1, -0.8, 0.3), V(0.45, 0.75, -0.4), V(0.7, 0.2, 0.5), GRIP.relax),
-		},
-	},
-	yawn = {
-		time = 2.8, face = "openwide", chest = V(8, 0, 0), head = V(10, 0, 5),
-		arms = {
-			R = BodyPose.arm(V(0.5, 1.45, -1.25), V(1, -0.6, 0.2), V(-0.75, 0.75, -0.1), V(-0.3, 0.1, 1), GRIP.relax),
-			L = BodyPose.arm(V(-1.75, 2.5, 0.1), V(-1, 0.2, 0.6), V(-0.3, 1, 0), V(0.2, 0, -1), GRIP.open),
-		},
-	},
-	stretch = {
-		time = 2.6, face = "relaxed", chest = V(10, 0, 0), head = V(14, 0, -5),
-		arms = mirrored(BodyPose.arm(V(1.35, 3.1, 0.1), V(1, 0.1, 0.5), V(-0.35, 1, 0), V(0, 0, -1), GRIP.open)),
-	},
+local PHONE = {
+	R = arm(V(0.5, 0.15, -1.5), V(1, -0.8, 0.3), V(-0.25, 0.85, -0.5), V(-0.15, 0.45, 0.9), GRIP.cup),
+	L = arm(V(-0.62, 0.0, -1.35), V(-1, -0.8, 0.3), V(0.45, 0.75, -0.4), V(0.7, 0.2, 0.5), GRIP.relax),
 }
-local LINE = { { "fidget", "yawn", "look" }, { "phone", "look", "phone", "yawn" }, { "look", "fidget", "stretch", "phone" } }
+local HIDDEN = { -- the phone held to the chest, away from the neighbour on the left
+	R = arm(V(1.0, 0.75, -1.05), V(1, -0.8, 0.5), V(-0.35, 0.9, -0.1), V(-0.1, 0.1, 1), GRIP.cup),
+	L = arm(V(0.05, 0.65, -1.25), V(-1, -0.6, 0.2), V(0.8, 0.5, 0), V(0.1, 0, 1), GRIP.open),
+}
+local TALK = mirrored(arm(V(0.95, 0.3, -1.5), V(1, -0.8, 0.4), V(0.25, 0.3, -1), V(-0.3, 1, 0.1), GRIP.open))
+local POINT = { L = arm(V(-2.55, 0.75, -1.75), V(-0.4, -1, 0.3), V(-0.72, -0.1, -0.7), V(0, -1, 0), GRIP.open) }
+local WATCH = { L = arm(V(-0.12, 0.75, -1.4), V(-1, -0.5, 0.2), V(1, 0.05, -0.1), V(0.05, -0.35, 0.95), GRIP.fold) }
+local WATCH2 = { L = WATCH.L, R = arm(V(0.5, 1.2, -1.85), V(1, -0.4, 0.3), V(-0.75, -0.5, 0.3), V(-0.2, -0.8, 0.5), GRIP.relax) }
+local FIVE_R = arm(V(1.72, 1.75, -0.95), V(0.6, -1, 0.3), V(0, 1, -0.1), V(1, 0, 0), GRIP.open) -- half way to the next seat
+local BACK_R = arm(V(1.0, 2.0, -0.5), V(1, -0.8, 0.3), V(-0.2, 1, 0.1), V(1, 0, -0.2), GRIP.open)
+
+-- An act is a row of beats, each from `at` seconds on until the next. In a beat (all optional):
+--   chest / neck / head = degrees: + pitch = back, + yaw = to their left, + roll = leaning left; head also swings by `nod` at `rate`
+--   arms (a side left out, or none = at rest), pat = how far both hands go up and down in turns, rub = the right hand alone, at `rate`
+--   face = expression, to = what they look at (TO), prop = in the right hand, feet = "jig" (one heel), "tap" (toes), "swing" (both, dangling)
+-- with = the neighbour it is played with (+1 = the next seat, on their right); if nobody sits there they do something else.
+local ACTS = {
+	fidget = { time = 4.5, { at = 0, feet = "jig", head = V(-4, 0, 3) } },
+	look = { time = 3.6, { at = 0, nod = V(0, 42, 0), rate = 2 * PI / 3.6 } },
+	phone = { time = 8, { at = 0, prop = "phone", chest = V(-5, 0, 0), head = V(-24, -8, 0), arms = PHONE } },
+	yawn = { time = 2.8, { at = 0, face = "openwide", chest = V(8, 0, 0), head = V(10, 0, 5), arms = {
+		R = arm(V(0.5, 1.45, -1.25), V(1, -0.6, 0.2), V(-0.75, 0.75, -0.1), V(-0.3, 0.1, 1), GRIP.relax),
+		L = arm(V(-1.75, 2.5, 0.1), V(-1, 0.2, 0.6), V(-0.3, 1, 0), V(0.2, 0, -1), GRIP.open),
+	} } },
+	stretch = { time = 2.6, { at = 0, face = "relaxed", chest = V(10, 0, 0), head = V(14, 0, -5),
+		arms = mirrored(arm(V(1.35, 3.1, 0.1), V(1, 0.1, 0.5), V(-0.35, 1, 0), V(0, 0, -1), GRIP.open)) } },
+	-- hands drumming on the knees, toes along with them
+	drum = { time = 4.6, { at = 0, chest = V(-4, 0, 0), nod = V(5, 0, 3), rate = 9, pat = V(0, 0.3, 0), feet = "tap",
+		arms = mirrored(arm(V(0.6, -0.3, -1.35), V(1, 0.1, 0.5), V(-0.1, -0.1, -1), V(0, -1, 0), GRIP.thigh)) } },
+	-- a song in the head
+	bop = { time = 5.6, { at = 0, face = "relaxed", nod = V(9, 0, 5), rate = 6, feet = "tap" } },
+	swing = { time = 5, { at = 0, feet = "swing", head = V(4, 0, 0), nod = V(0, 12, 7), rate = 2.2 } },
+	-- arms crossed (the expression does that), toes tapping, a look at the door
+	huff = { time = 4.2, { at = 0, face = "annoyed", feet = "tap", rate = 9 }, { at = 1.6, face = "annoyed", feet = "tap", rate = 9, head = V(4, 36, 0), to = "door" } },
+	watch = { time = 4.4, { at = 0, arms = WATCH, chest = V(-4, 0, 0), head = V(-22, 2, 0) }, { at = 1.3, arms = WATCH2, rub = V(-0.05, 0.14, 0.05), rate = 11, chest = V(-6, 0, 0), head = V(-26, 2, 4) },
+		{ at = 2.7, face = "talk", head = V(2, 0, 0), nod = V(0, 16, 0), rate = 8 } },
+	scratch = { time = 3, { at = 0, head = V(-4, 6, 9), rub = V(0.05, 0.14, 0.16), rate = 17,
+		arms = { R = arm(V(1.28, 3.3, -0.15), V(1, -0.1, 0.4), V(-0.8, 0.55, 0), V(-0.6, -0.8, 0), GRIP.cup) } } },
+	-- seat 1 reads along on 2's phone until 2 notices
+	peek = { time = 8, with = 1, { at = 0, head = V(0, -14, 0), to = "next" }, { at = 1.3, chest = V(-8, -16, -15), neck = V(0, 0, -7), head = V(-12, -24, -10), to = "nextPhone" },
+		{ at = 5.2, chest = V(5, 8, 7), head = V(18, 24, 4), to = "sky" } },
+	peeked = { time = 8, with = -1, { at = 0, prop = "phone", chest = V(-5, 0, 0), head = V(-24, -8, 0), arms = PHONE },
+		{ at = 4.7, prop = "phone", chest = V(-3, 4, 0), head = V(-4, 40, 0), arms = PHONE, to = "previous" },
+		{ at = 5.2, prop = "phone", chest = V(3, -16, -10), head = V(0, 48, 0), arms = HIDDEN, face = "talk", to = "previous" } },
+	-- 1 and 2 have a chat, and agree
+	chat = { time = 10, with = 1, { at = 0, chest = V(0, -14, -3), head = V(0, -32, 0), arms = TALK, pat = V(0, 0.32, 0), rate = 5, face = "talk", to = "next" },
+		{ at = 2.8, chest = V(0, -10, -4), head = V(0, -32, -5), nod = V(8, 0, 0), rate = 6, to = "next" },
+		{ at = 5.4, chest = V(-6, -14, -5), head = V(-2, -32, 0), arms = { R = TALK.R }, pat = V(0, 0.4, 0), rate = 7, face = "talk", to = "next" },
+		{ at = 7.4, chest = V(0, -10, 0), head = V(4, -28, 0), arms = { R = BACK_R }, to = "next" }, { at = 7.8, chest = V(0, -10, -4), head = V(4, -28, 0), arms = { R = FIVE_R }, to = "next" },
+		{ at = 8.4, chest = V(8, -4, 0), head = V(14, -12, 0), nod = V(5, 0, 0), rate = 15, face = "happy", to = "next" } },
+	chatted = { time = 10, with = -1, { at = 0, chest = V(0, 10, 3), head = V(0, 32, 5), nod = V(8, 0, 0), rate = 5, to = "previous" },
+		{ at = 2.8, chest = V(0, 14, 3), head = V(0, 32, 0), arms = TALK, pat = V(0, 0.36, 0), rate = 6, face = "talk", to = "previous" },
+		{ at = 5.4, chest = V(3, 10, 4), head = V(4, 32, 4), nod = V(6, 0, 4), rate = 4, to = "previous" },
+		{ at = 7.4, chest = V(0, 10, 0), head = V(4, 28, 0), arms = { L = BodyPose.mirror(BACK_R) }, to = "previous" }, { at = 7.8, chest = V(0, 10, 4), head = V(4, 28, 0), arms = { L = BodyPose.mirror(FIVE_R) }, to = "previous" },
+		{ at = 8.4, chest = V(8, 4, 0), head = V(14, 12, 0), nod = V(5, 0, 0), rate = 13, face = "happy", to = "previous" } },
+	-- 3 nods off on 2's shoulder
+	doze = { time = 9.4, with = -1, { at = 0, face = "relaxed", chest = V(-5, 0, 0), neck = V(-9, 0, 0), head = V(-16, 0, -5) }, { at = 1.7, chest = V(4, 0, 0), head = V(8, 0, 0) },
+		{ at = 2.4, face = "relaxed", chest = V(-3, 6, 20), neck = V(-4, 0, 13), head = V(-6, 0, 16), nod = V(1.5, 0, 0), rate = 1.6 },
+		{ at = 7.4, face = "surprised", chest = V(7, 0, -6), head = V(8, 0, 0) }, { at = 8.2, head = V(2, 30, 0), to = "previous" } },
+	dozedOn = { time = 9.4, with = 1, { at = 0 }, { at = 3.1, chest = V(0, 0, 6), head = V(-2, -30, 6), to = "next" }, { at = 4.3, chest = V(0, 0, 6), head = V(0, 0, 0) }, -- deadpan, to the camera
+		{ at = 5.8, chest = V(0, 0, 6), head = V(-2, -30, 6), to = "next" }, { at = 6.9, chest = V(0, 4, 13), head = V(0, -24, -8), to = "next" }, -- winds up
+		{ at = 7.25, chest = V(0, -6, -9), head = V(0, -14, 6), to = "next" }, { at = 7.8, chest = V(3, 5, 3), head = V(16, 26, 4), to = "sky" } },
+	-- 3 sneezes, 2 is in the way
+	sneeze = { time = 4.4, { at = 0, face = "openwide", chest = V(9, 0, 0), head = V(16, 0, 0), nod = V(3, 0, 0), rate = 18 }, { at = 1.5, face = "wince", chest = V(-26, 10, 4), head = V(-16, 8, 0) },
+		{ at = 2.3, chest = V(-4, 0, 0), head = V(-6, 0, 6), rub = V(0.12, 0.03, 0), rate = 16, arms = { R = arm(V(0.55, 2.0, -1.55), V(1, -0.7, 0.2), V(-0.85, 0.4, 0.2), V(-0.2, 0.1, 1), GRIP.relax) } } },
+	sneezedOn = { time = 4.4, with = 1, { at = 0.4, head = V(0, -26, 0), to = "next" }, { at = 1.55, face = "surprised", chest = V(6, 8, 10), head = V(4, -30, 3), to = "next" },
+		{ at = 2.6, face = "annoyed", chest = V(0, 6, 5), head = V(0, -34, 0), to = "next" } },
+	lean = { time = 3.6, { at = 0, chest = V(-13, -10, -8), neck = V(-4, 0, -4), head = V(2, -28, -4), to = "nextButOne" } }, -- what was that?
+	-- "that is why": 1 shows 2 the sale on the A-board
+	point = { time = 5.4, with = 1, { at = 0, chest = V(-3, 13, 4), head = V(-3, 34, 0), arms = POINT, face = "talk", to = "board" }, { at = 1.7, chest = V(0, 2, 0), head = V(0, -32, 0), arms = POINT, nod = V(7, 0, 0), rate = 8, face = "talk", to = "next" },
+		{ at = 3.4, chest = V(4, -4, 0), head = V(6, -20, 0), face = "happy", to = "next" } },
+	pointed = { time = 5.4, with = -1, { at = 0.5, chest = V(-8, 10, 6), head = V(-4, 28, 0), to = "board" }, { at = 1.7, chest = V(-6, 10, 5), head = V(0, 26, 0), face = "surprised", to = "board" },
+		{ at = 3.4, chest = V(4, 4, 0), head = V(6, 24, 0), nod = V(6, 0, 0), rate = 14, face = "happy", to = "previous" } },
+}
+-- What they do outside, scene by scene: one row per seat, played in turn; a number = seconds of just sitting there.
+local SHOW = {
+	{ { "fidget" }, { 0.7, "bop" }, { 1.3, "drum" } },
+	{ { "yawn" }, { 1.3, "yawn" }, { 2.6, "yawn" } }, -- catching
+	{ { "peek" }, { "peeked" }, { 1, "look", 0.6, "scratch" } },
+	{ { 0.5, "huff", "watch" }, { "swing", 0.8, "look" }, { 1.4, "phone" } },
+	{ { "chat" }, { "chatted" }, { 1.8, "stretch", 0.7, "fidget" } },
+	{ { 0.6, "drum", 0.8, "scratch" }, { "dozedOn" }, { "doze" } },
+	{ { 1.7, "lean" }, { "sneezedOn" }, { "sneeze" } },
+	{ { "point" }, { "pointed" }, { 0.8, "drum" } },
+	{ { 0.4, "drum", "look" }, { "phone" }, { 0.9, "huff", "look" } },
+}
 Motion.ACTS = ACTS
 Motion.PHONE = V(0.5, 0.95, 0.09)
+
+-- Everybody's acts on one clock, so neighbours stay in step: { act = name, from, to } per seat, and how long it all lasts.
+local score, SCORE = {}, 0
+for n in Street.SEATS do
+	score[n] = {}
+end
+for _, scene in SHOW do
+	local last = SCORE
+	for n, row in score do
+		local t = SCORE
+		for _, x in scene[n] do
+			if type(x) == "number" then
+				t += x
+			else
+				table.insert(row, { act = x, from = t, to = t + ACTS[x].time })
+				t += ACTS[x].time
+			end
+		end
+		last = max(last, t)
+	end
+	SCORE = last + 0.6
+end
+
+-- What a beat's `to` means for seat n, in the world.
+local function gaze(to: string, n: number): Vector3
+	local at = Street.SEATS[n].at
+	if to == "sky" then
+		return at * V(-3, 7, -8)
+	elseif to == "door" then
+		return Street.DOOR + V(0, 5, 0)
+	elseif to == "board" then
+		return Street.BOARD * V(0, 2, 0)
+	end
+	local other = Street.SEATS[n + (if to == "previous" then -1 elseif to == "nextButOne" then 2 else 1)]
+	return if other then other.at * (if to == "nextPhone" then V(0.4, 0.8, -1.5) else V(0, 2.95, -0.9)) else at * V(0, 3, -9)
+end
 
 -- Where the phone is, given the arm that holds it (Rig.arms.R): data space, screen to -Z.
 function Motion.phone(a): CFrame
 	return CFrame.lookAt(a.p + a.fingers * 0.62 + a.palm * 0.2, a.p + a.fingers * 0.62 + a.palm * 1.2, a.fingers)
 end
 
--- What seat n does at time t.
-function Motion.wait(n: number)
-	local acts, loop = LINE[(n - 1) % #LINE + 1], 0
-	for _, a in acts do
-		loop += ACTS[a].time
-	end
-	local chair = Chairs.get(Street.SEATS[n].chair)
-	local plan = { total = math.huge, bench = Street.SEATS[n].chair, chair = Street.SEATS[n].chair }
+local function moved(a, by: Vector3)
+	return a and arm(a.at + by, a.pole, a.fingers, a.palm, a.grip, a.on)
+end
+
+-- What seat n does. t = any clock, the same one for everybody in the line. there(m) = somebody sits on seat m (nil = always).
+function Motion.wait(n: number, there: ((m: number) -> boolean)?)
+	local row, bench = score[n], Street.SEATS[n].chair
+	local chair = Chairs.get(bench)
+	local plan = { total = math.huge, bench = bench, chair = bench }
 	function plan.sample(t: number, o)
 		clear(o)
-		t += n * 1.7
-		local x, name = t % loop, acts[1]
-		for _, a in acts do
-			name = a
-			if x < ACTS[a].time then
-				break
-			end
-			x -= ACTS[a].time
-		end
-		local act = ACTS[name]
-		o.root, o.spin, o.landed, o.act, o.prop = Street.SEATS[n].at, PI, true, name, act.prop
-		local fade = smooth(0, 0.4, x) * (1 - smooth(act.time - 0.4, act.time, x))
-		o.face = if act.face and x > 0.35 and x < act.time - 0.7 then act.face else nil
-		o.chest = (act.chest or Vector3.zero) * (RAD * fade)
-		o.head = (act.head or Vector3.zero) * (RAD * fade) + V(0, (act.look or 0) * 42 * RAD * sin(x / act.time * 2 * PI) * fade, 0)
+		t %= SCORE
+		o.root, o.spin, o.landed, o.act, o.prop, o.face, o.look = Street.SEATS[n].at, PI, true, nil, nil, nil, nil
 		legs(o, chair, nil, 0, 1, 1, 0)
-		if act.knee then -- up and down on the ball of one foot
-			local lift = 0.17 * abs(sin(t * 16)) * fade
-			o.free.R.foot += V(0, lift, 0)
-			o.free.R.turn *= CFrame.Angles(-lift * 1.9, 0, 0)
+		local act, x = nil, 0
+		for _, e in row do
+			if t >= e.from and t < e.to then
+				o.act, act, x = e.act, ACTS[e.act], t - e.from
+			end
 		end
-		o.free.arms = if x < act.time - 0.3 then act.arms else nil
+		if act and act.with and there and not there(n + act.with) then
+			o.act, act = "fidget", ACTS.fidget
+		end
+		if not act or x >= act.time then
+			return
+		end
+		local b, before = nil, nil
+		for _, beat in act do
+			if type(beat) == "table" and x >= beat.at then
+				before, b = b, beat
+			end
+		end
+		if not b then
+			return
+		end
+		local into = x - b.at
+		local k, out = smooth(0, 0.4, into), 1 - smooth(act.time - 0.4, act.time, x)
+		local swing = sin(into * (b.rate or 0)) * k * out
+		for _, joint in { "chest", "neck", "head" } do
+			local from = before and before[joint] or Vector3.zero
+			o[joint] = (from + ((b[joint] or Vector3.zero) - from) * k) * (out * RAD)
+		end
+		o.head += (b.nod or Vector3.zero) * (swing * RAD)
+		o.look, o.prop = b.to and gaze(b.to, n), b.prop
+		if b.face and (into > 0.35 or before) and x < act.time - 0.7 then
+			o.face = b.face
+		end
+		local R, L = o.free.R, o.free.L
+		if b.feet == "jig" then -- up and down on the ball of one foot
+			local lift = 0.17 * abs(sin(t * 16)) * k * out
+			R.foot += V(0, lift, 0)
+			R.turn *= CFrame.Angles(-lift * 1.9, 0, 0)
+		elseif b.feet == "tap" then -- the heel stays down
+			local up = CFrame.Angles(0.42 * abs(sin(into * (b.rate or 6) / 2)) * k * out, 0, 0)
+			R.foot += R.turn * (HEEL - up * HEEL)
+			R.turn *= up
+		elseif b.feet == "swing" then
+			for side, leg in { [1] = R, [-1] = L } do
+				local a = sin(into * 4.6 + side * 0.7)
+				leg.foot += V(0, 0.3 + 0.12 * a * a, -0.1 - 0.5 * a) * (k * out)
+				leg.turn *= CFrame.Angles(0.35 * a * k * out, 0, 0)
+			end
+		end
+		local arms = if x < act.time - 0.3 then b.arms else nil
+		if arms and (b.pat or b.rub) then
+			local beat = into * b.rate / 2
+			arms = { R = moved(arms.R, if b.pat then b.pat * abs(sin(beat)) else b.rub * sin(beat * 2)), L = moved(arms.L, if b.pat then b.pat * abs(cos(beat)) else Vector3.zero) }
+		end
+		o.free.arms = arms
 	end
 	return plan
 end
@@ -451,6 +592,8 @@ function Motion.selfTest()
 			if o.root then
 				local p = o.root.Position
 				assert(p.X == p.X and abs(p.X) < 34 and p.Y > 1.5 and p.Y < 7, where .. ": the body left the shop")
+				local b = Street.BOARD:PointToObjectSpace(p)
+				assert(abs(b.X) > 1.9 or abs(b.Z) > 1.4, string.format("%s: walks into the A-board (%.2f, %.2f)", where, b.X, b.Z))
 				if lastRoot then
 					assert((p - lastRoot).Magnitude < 0.3, where .. ": the body jumps " .. (p - lastRoot).Magnitude)
 				end
@@ -505,11 +648,33 @@ function Motion.selfTest()
 		plan.sample(plan.total - SETTLE - SIT * 0.3 + 1e-3, o)
 		assert(o.landed and (o.root.Position - Config.CHAIRS[1].Position).Magnitude < 0.4, id .. ": lands beside the seat")
 	end
-	for n in Street.SEATS do
-		for t = 0, 40, 0.5 do
-			Motion.wait(n).sample(t, o)
-			assert(o.act and ACTS[o.act] and o.free.R.foot.Y >= FLOOR + ANKLE - 1e-6, "the line")
+	assert(SCORE > 45, "the line repeats itself")
+	local seen = {}
+	for n, seat in Street.SEATS do
+		local plan, alone = Motion.wait(n), Motion.wait(n, function() return false end)
+		local last = {}
+		for t = 0, SCORE, 1 / 30 do
+			plan.sample(t, o)
+			for name in SIDES do
+				local foot = o.free[name].foot
+				assert(foot.Y >= Chairs.get(seat.chair).floor + ANKLE - 1e-6 and foot.Y == foot.Y, "the line: a foot in the pavement")
+				assert(not last[name] or (foot - last[name]).Magnitude < 0.2, "the line: a foot jumps in " .. tostring(o.act))
+				last[name] = foot
+			end
+			if o.act then
+				seen[o.act] = true
+			end
+			local mate = o.act and ACTS[o.act].with
+			alone.sample(t, o)
+			assert(not (o.act and ACTS[o.act].with), "talking to an empty chair")
+			if mate then -- the neighbour starts and ends the matching act at the same time
+				Motion.wait(n + mate).sample(t, o)
+				assert(o.act and (ACTS[o.act].with == -mate or o.act == "sneeze"), "nobody plays along at " .. t)
+			end
 		end
+	end
+	for name in ACTS do
+		assert(seen[name], "nobody ever does " .. name)
 	end
 	return true
 end
