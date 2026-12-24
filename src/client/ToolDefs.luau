@@ -4,6 +4,7 @@
 -- for your own hands and for a partner's: all it needs to know is whether the tool is being used. Key frames: design/png/32-34.
 local ToolModels = require(script.Parent:WaitForChild("ToolModels"))
 local ClipperModel = require(script.Parent:WaitForChild("ClipperModel"))
+local PoreStream = require(script.Parent:WaitForChild("PoreStream"))
 local State = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("CustomerState"))
 
 local ToolDefs = {}
@@ -47,7 +48,7 @@ local PENCIL = CFrame.new(-0.12, 0.05, 0) * aim(Vector3.new(-0.25, -0.55, -0.8))
 
 local DEFS = {}
 -- def fields: build(model) -> parts table | grip (tool pivot in hand-grip space) | tip (tool space) |
--- rest (pivot on the bench spot) | pose | gap (hover distance from the surface while touching)
+-- rest (pivot on the bench spot) | stays = it stays there and something else goes into the hand (bench = the def of what stays) | pose | gap (hover distance from the surface while touching) | points = held like a pistol, barrel along the arm
 -- joints[name] = moving parts of that name (as in ToolData): { kind = "turn" (degrees) | "slide" (studs), at, axis, range, rest }
 -- load() = build has to wait for this (yields), unless ready() | play(move, s) poses them: move(name, amount), s = the driver's state (ToolDefs.step). beat = strokes a second while used
 local PI2 = 2 * math.pi
@@ -311,7 +312,9 @@ local function modelled(id: string, model: string, def)
 	local held = if on.held then ToolModels.info(on.held) else on
 	def.model, def.heldModel, def.stays = model, on.held, on.held ~= nil
 	def.pose, def.grip, def.tip, def.gap, def.rest, def.joints = held.pose, held.grip, held.tip, held.gap, on.rest, ToolModels.joints(on.held or model)
+	def.points = def.pose == "hold_glass"
 	DEFS[id] = def
+	return def
 end
 modelled("safetyscissors", "safetyscissors", { beat = State.CUT.safetyscissors.beat, jaw = "bladeA", play = snips })
 modelled("scissors", "kitchenscissors", { beat = State.CUT.scissors.beat, jaw = "bladeA", play = snips })
@@ -365,14 +368,60 @@ modelled("extractor", "tweezers", {
 		move("prongB", s.shut)
 	end,
 })
-modelled("suction", "skinvac", {
-	up = 4, down = 1.5, spin = 2.6, beat = 2, jaw = "button", -- it pumps: every beat the turret clicks on to its next cup
+local machine = modelled("suction", "skinvac", {
+	up = 4, down = 1.5, spin = 2.6,
 	play = function(move, s)
 		move("button", if s.using then 1 else 0)
 		move("swirl", s.turns)
-		move("turret", (s.beats + s.phase ^ 3) / 3)
+		move("turret", 1 - s.on) -- one whirl round as it starts, one back as it stops
 	end,
 })
+-- The machine is far too big for a close-up of a nose: it works on the bench, and what you take is its wand, on a hose (Tools).
+DEFS.suction = {
+	bench = machine,
+	stays = true,
+	pose = "grip_suction_wand",
+	grip = PENCIL,
+	tip = Vector3.new(0, 0, -0.82),
+	rest = machine.rest,
+	gap = 0.02,
+	build = function(m)
+		add(m, CYL, Vector3.new(0.48, 0.15, 0.15), FWDCYL + Vector3.new(0, 0, 0.06), C(250, 250, 255)) -- thin: the chamber shows past it
+		PoreStream.dress(m, Vector3.new(0, 0, -0.82))
+		add(m, BLOCK, Vector3.new(0.05, 0.03, 0.2), at(0, 0.08, 0.06), C(90, 255, 160), NEON).Name = "button"
+		for i = 0, 2 do -- the fan at its tail, where the stylist sees it
+			add(m, BLOCK, Vector3.new(0.07, 0.13, 0.03), CFrame.new(0, 0, 0.33) * CFrame.Angles(0, 0, i * PI2 / 3) * CFrame.new(0, 0.085, 0) * CFrame.Angles(0, 0.5, 0), if i == 0 then C(255, 200, 40) else C(255, 92, 158)).Name = "rotor"
+		end
+		add(m, CYL, Vector3.new(0.05, 0.09, 0.09), FWDCYL + Vector3.new(0, 0, 0.33), C(255, 200, 40), METAL).Name = "rotor"
+		return {}
+	end,
+	joints = {
+		rotor = { kind = "turn", at = { 0, 0, 0.33 }, axis = { 0, 0, 1 }, range = { 0, 360 }, rest = 0 },
+		button = { kind = "slide", at = { 0, 0.08, 0.06 }, axis = { 0, 0, 1 }, range = { 0, -0.06 }, rest = 0 },
+	},
+	up = 4, down = 1.2, spin = 4,
+	play = function(move, s)
+		move("rotor", s.turns)
+		move("button", if s.using then 1 else 0)
+	end,
+}
+
+-- A padlock as long as a finger, standing on the near edge of the tool's pad and leaning back to face the stylist.
+function ToolDefs.padlock(parent, spot: CFrame)
+	local m = Instance.new("Model")
+	m.Name = "Padlock"
+	local cf = spot * at(0, 0.26, 0.46) * CFrame.Angles(-0.5, 0, 0)
+	local brass, steel, hole = C(255, 196, 40), C(70, 70, 82), C(45, 35, 30)
+	add(m, BLOCK, Vector3.new(0.4, 0.32, 0.15), cf, brass)
+	for _, x in { -0.12, 0.12 } do
+		add(m, CYL, Vector3.new(0.2, 0.07, 0.07), cf * at(x, 0.24, 0) * UPCYL, steel)
+		add(m, BALL, Vector3.new(0.07, 0.07, 0.07), cf * at(x, 0.34, 0), steel)
+	end
+	add(m, CYL, Vector3.new(0.24, 0.07, 0.07), cf * at(0, 0.34, 0), steel)
+	add(m, CYL, Vector3.new(0.02, 0.11, 0.11), cf * at(0, 0.03, 0.075) * FWDCYL, hole)
+	add(m, BLOCK, Vector3.new(0.045, 0.12, 0.02), cf * at(0, -0.05, 0.075), hole)
+	m.Parent = parent
+end
 
 ToolDefs.DEFS = DEFS
 function ToolDefs.def(id: string)
@@ -385,6 +434,7 @@ end
 --   phase, shut, bites, beats: tools with a beat: 0..1 through one stroke; how closed the jaws are; how often they have met
 --   turns: rotor; pressure, power, blasts, kick: the pressure blower
 local states = setmetatable({}, { __mode = "k" })
+local defOf = setmetatable({}, { __mode = "k" }) -- [model] = the def it was built from
 
 -- Jaws over one stroke: open wide, snap shut at BITE, stay a moment, back to where they rest.
 ToolDefs.BITE = 0.5
@@ -469,7 +519,7 @@ end
 
 -- Every frame after model:PivotTo (Hands.render). A tool that lies still in the hand costs nothing.
 function ToolDefs.step(model: Model, using: boolean, dt: number)
-	local def = DEFS[model.Name]
+	local def = defOf[model]
 	if not def or not def.play then
 		return
 	end
@@ -484,7 +534,7 @@ end
 
 -- Back on the bench: everything as it was built.
 function ToolDefs.rest(model: Model)
-	local def = DEFS[model.Name]
+	local def = defOf[model]
 	states[model] = nil
 	if def.joints then
 		pose(model, { joints = def.joints, play = function(move)
@@ -513,8 +563,10 @@ end
 -- A modelled tool that has not been built yet comes empty (its parts table too) and is filled in a moment later: `ready` is called then.
 function ToolDefs.build(id: string, held: boolean?, ready: ((Model) -> ())?): (Model, { [string]: any })
 	local def = DEFS[id]
+	def = if def.bench and not held then def.bench else def
 	local m = Instance.new("Model")
 	m.Name = id
+	defOf[m] = def
 	local pivot = Instance.new("Part")
 	pivot.Name = "Pivot"
 	pivot.Size = Vector3.new(0.05, 0.05, 0.05)

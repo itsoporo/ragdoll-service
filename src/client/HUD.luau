@@ -28,7 +28,7 @@ local Tools = require(script.Parent:WaitForChild("Tools"))
 
 local C, F = Ui.C, Ui.F
 local HUD = {}
-HUD.settings = { steady = false, volume = 0.8, twoThumb = false }
+HUD.settings = { steady = false, volume = 0.8, twoThumb = false, distance = 0.5 } -- distance: init.client keeps it at the camera's
 
 local callbacks = {} -- tool(id), buy(id), settings(s), finish(), chair(i), nextShift(), franchise(), skipTutorial(), play(go): Play pressed, go() = open the salon
 function HUD.on(name, fn)
@@ -190,17 +190,28 @@ function HUD.meter(p: number?, lo: number?, hi: number?)
 	meter.holder.Rotation = if meter.inside then 2 * math.sin(os.clock() * 2 * math.pi / 0.1) else 0
 end
 
--- Small pores still to vacuum: rides above the hand while a tool that takes them out is held.
-local poresLeft = Ui.text({ Name = "PoresLeft", Parent = overlay, AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(220, 34), FontFace = F.marker, TextSize = 26, TextColor3 = C.paper, Visible = false, ZIndex = 9 }, { Ui.outline(2) })
-local poresScale = Ui.scaleOf(poresLeft)
-local function showPores(ctx)
-	local on = ctx.view and ctx.held and ctx.held.id ~= "maskbrush" and table.find(Config.LADDERS.skin, ctx.held.id) and CameraRig.view() == "front"
-	local n = if on then State.poresLeft(ctx.view.state) else 0
-	poresLeft.Visible = n > 0
+-- What is still in the skin: rides above the hand while a hand tool that takes it out is held.
+local dotsLeft = Ui.text({ Name = "DotsLeft", Parent = overlay, AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(220, 34), FontFace = F.marker, TextSize = 26, TextColor3 = C.paper, Visible = false, ZIndex = 9 }, { Ui.outline(2) })
+local dotsScale = Ui.scaleOf(dotsLeft)
+local function showDots(ctx)
+	local on = ctx.view and ctx.held and (ctx.held.id == "cream" or ctx.held.id == "extractor") and CameraRig.view() == "front"
+	local n = if on then State.plugsLeft(ctx.view.state) else 0
+	dotsLeft.Visible = n > 0
 	if n > 0 then
-		poresLeft.Text = n .. (if n == 1 then " pore left" else " pores left")
-		poresLeft.Position = UDim2.fromOffset(Input.aim.X, Input.aim.Y - 90 * uiScale)
-		poresScale.Scale = uiScale
+		dotsLeft.Text = n .. (if n == 1 then " dot left" else " dots left")
+		dotsLeft.Position = UDim2.fromOffset(Input.aim.X, Input.aim.Y - 90 * uiScale)
+		dotsScale.Scale = uiScale
+	end
+end
+
+-- The vacuum's count sits where the toasts start: they move down under it.
+local porePanel = require(script.Parent:WaitForChild("HudPores")).new(overlay)
+local toastDrop = 0
+local function showPores(ctx, dt: number)
+	local h = porePanel.update(ctx, dt, uiScale, pocket)
+	if L.toasts and h ~= toastDrop then
+		toastDrop = h
+		L.toasts.Position = UDim2.new(0.5, 0, 0, (if pocket then 60 else 200) + h / uiScale)
 	end
 end
 
@@ -235,7 +246,7 @@ local GUIDES = {
 	airblower = mop("airblower", "Pressure Blower", "Pssst... BANG!", "Hold to charge it, let go to fire."),
 	clay = { pickStep("maskbrush", "Clay Mask"), useStep("mask", "Paint it on!", "Cover the dots, then let it dry pale."), useStep("peel", "Peel!", "Put it down. Pinch an edge and pull slowly: the dots come along."), bell },
 	tweezers = { pickStep("extractor", "Tweezers"), useStep("vac", "Pluck!", "Hold them on the dots, all over the nose and beside it."), bell },
-	skinvac = { pickStep("suction", "Skin Vacuum"), useStep("vac", "Sweep!", "Rub the cup all over the nose. It takes everything."), bell },
+	skinvac = { pickStep("suction", "Skin Vacuum"), useStep("vac", "Sweep!", "Rub the nozzle over the nose and cheeks. Clear a layer and the next one comes up!"), bell },
 	wash = { pickStep("foam", "Foam"), useStep("wash", "Lather up!", "Hold and rub the whole face. Skip the eyes!"), pickStep("rinse", "Rinse Bottle"), useStep("rinse", "Rinse it off!", "Sweep the water over the foam."), bell },
 	pores = { pickStep("cream", "Face Cream"), useStep("vac", "Rub it in!", "Cream the nose, and keep rubbing until the dots are gone."), bell },
 	pimples = { useStep("pop", "Pop it!", "Empty hands: hold on a pimple and ease off to stay in the green."), bell },
@@ -690,8 +701,8 @@ end
 -- Key legend (desktop / gamepad): one dark plate, a line on what the hand can do now and only the keys that do something now.
 -- Third field: shown only while holding a tool ("held") or a tool with guards ("guard").
 local LEGEND = {
-	mouse = { { { { "A", "D" }, "turn" }, { { "Q", "E" }, "spin chair" } }, { { { "R" }, "tools" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" } }, { { { "RMB" }, "zoom" }, { { "G" }, "drop", "held" }, { { "1-5" }, "guard", "guard" } } },
-	pad = { { { { "RT" }, "use" }, { { "LB RB" }, "spin" } }, { { { "R3" }, "tools" }, { { "Y" }, "swap" }, { { "L3" }, "hold head" } }, { { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } } },
+	mouse = { { { { "W", "A", "S", "D" }, "walk" }, { { "Q", "E" }, "spin chair" } }, { { { "R" }, "tools" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "<", ">" }, "benches" } }, { { { "RMB" }, "zoom" }, { { "G" }, "drop", "held" }, { { "1-5" }, "guard", "guard" } } },
+	pad = { { { { "RT" }, "use" }, { { "RS" }, "walk" }, { { "LB RB" }, "spin" } }, { { { "R3" }, "tools" }, { { "Y" }, "swap" }, { { "L3" }, "hold head" } }, { { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } } },
 }
 local function legend(parent: Instance, pad: boolean)
 	local box = Ui.frame({ Name = "Legend", Parent = parent, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 36, 1, -20), AutomaticSize = Enum.AutomaticSize.XY, BackgroundColor3 = C.ink, BackgroundTransparency = 0.15, ZIndex = 3 }, {
@@ -1414,7 +1425,8 @@ function HUD.update(dt, ctx)
 		end
 	end
 
-	showPores(ctx)
+	showDots(ctx)
+	showPores(ctx, dt)
 	local held = ctx.held
 	local showGuard = held ~= nil and Tools.guarded(held.id)
 	local showColor = held ~= nil and isMakeupId(held.id)

@@ -2,6 +2,7 @@
 -- Touch: a finger on the scene aims AND uses (hold to buzz, rub to scrub, tap a bench tool to grab it). Once it
 -- moves, the aim eases to TOUCH_OFFSET above the fingertip so the finger never covers the work. House Rules can turn
 -- on two-thumb mode (Input.twoThumb): then a scene finger only aims and the HUD USE button works.
+-- Walking round the customer: W A S D, the right stick, two fingers on the scene (drag round, pinch), the mouse wheel.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
@@ -16,6 +17,8 @@ Input.using = false
 Input.zooming = false
 Input.jumped = false -- true for the frame the aim teleported (touch-down): Hands should glide, not swing
 Input.twoThumb = false
+Input.left, Input.away = 0, 0 -- this frame's walk: radians round the customer to the left, share of the camera's range back
+Input.strolling = false -- A / D or the stick sideways: somebody turned to a bench wants the customer back
 
 local handlers = {} -- [actionName] = {fn}
 local actions = {} -- [actionName] = InputAction
@@ -72,8 +75,8 @@ local stickAction = action("AimStick", Enum.InputActionType.Direction2D, { { Key
 local useAction = action("Use", Bool, { { KeyCode = K.MouseLeftButton }, { KeyCode = K.ButtonR2 } })
 local zoomAction = action("Zoom", Bool, { { KeyCode = K.MouseRightButton }, { KeyCode = K.ButtonL2 } })
 action("Swap", Bool, { { KeyCode = K.Tab }, { KeyCode = K.ButtonY } })
-action("TurnLeft", Bool, { { KeyCode = K.A }, { KeyCode = K.Left }, { KeyCode = K.DPadLeft } })
-action("TurnRight", Bool, { { KeyCode = K.D }, { KeyCode = K.Right }, { KeyCode = K.DPadRight } })
+action("TurnLeft", Bool, { { KeyCode = K.Left }, { KeyCode = K.DPadLeft } })
+action("TurnRight", Bool, { { KeyCode = K.Right }, { KeyCode = K.DPadRight } })
 action("SpinLeft", Bool, { { KeyCode = K.Q }, { KeyCode = K.ButtonL1 } })
 action("SpinRight", Bool, { { KeyCode = K.E }, { KeyCode = K.ButtonR1 } })
 action("Drop", Bool, { { KeyCode = K.G }, { KeyCode = K.ButtonB } })
@@ -90,6 +93,7 @@ for _, k in Config.TOOL_KEYS do -- one key per slot (G is Drop above): init.clie
 		action("Tool_" .. k[1], Bool, { { KeyCode = K[k[3] or k[2]] } })
 	end
 end
+local moveAction = action("Move", Enum.InputActionType.Direction2D, { { Up = K.W, Down = K.S, Left = K.A, Right = K.D }, { KeyCode = K.Thumbstick2 } })
 local wheelAction = action("Wheel", Enum.InputActionType.Direction1D, { { KeyCode = K.MouseWheel } })
 
 function Input.on(name: string, fn: () -> ())
@@ -134,7 +138,18 @@ end
 -- Touch: the first finger that lands on the scene (not on a button) owns the aim.
 local TOUCH_OFFSET = 56 -- px (logical points on phones, ~9 mm): aim this far above a moving finger
 local TOUCH_SLOP = 10 -- px of movement before the offset eases in (taps and holds act right under the finger)
-local finger = nil -- {io, start: Vector2, pos: Vector2, moved: boolean, offset: 0..1}
+local finger = nil -- {io, start: Vector2, pos: Vector2, moved: boolean, offset: 0..1, at: seconds}
+local PAIR = 0.25 -- s: a second finger this soon after the first makes a pair that walks; later, the first is already at work
+local pair = nil -- {[InputObject] = Vector2}: neither aims nor uses
+local dragged, pinched = 0, 0 -- px since the last frame: both fingers to the right, and closer together
+local function pairShape(): (number, number) -- centre X, distance between them
+	local _, a = next(pair)
+	local b = a
+	for _, p in pair do
+		b = if p ~= a then p else b
+	end
+	return (a.X + b.X) / 2, (a - b).Magnitude
+end
 local pendingJump = false
 
 local function touchPos(io: InputObject): Vector2
@@ -143,20 +158,29 @@ local function touchPos(io: InputObject): Vector2
 end
 
 UserInputService.TouchStarted:Connect(function(io, processed)
-	if finger or processed then
+	if processed or pair or (finger and os.clock() - finger.at > PAIR) then
 		return
 	end
 	local pos = touchPos(io)
 	if overButton(pos - GuiService:GetGuiInset()) then
 		return
 	end
-	finger = { io = io, start = pos, pos = pos, moved = false, offset = 0 }
+	if finger then
+		pair, finger = { [finger.io] = finger.pos, [io] = pos }, nil
+		return
+	end
+	finger = { io = io, start = pos, pos = pos, moved = false, offset = 0, at = os.clock() }
 	if (pos - Input.aim).Magnitude > 40 then
 		pendingJump = true
 	end
 end)
 UserInputService.TouchMoved:Connect(function(io)
-	if finger and finger.io == io then
+	if pair and pair[io] then
+		local x, gap = pairShape()
+		pair[io] = touchPos(io)
+		local x2, gap2 = pairShape()
+		dragged, pinched = dragged + x2 - x, pinched + gap - gap2
+	elseif finger and finger.io == io then
 		finger.pos = touchPos(io)
 		if (finger.pos - finger.start).Magnitude > TOUCH_SLOP then
 			finger.moved = true
@@ -166,11 +190,13 @@ end)
 UserInputService.TouchEnded:Connect(function(io)
 	if finger and finger.io == io then
 		finger = nil
+	elseif pair and pair[io] then
+		pair = nil -- the one still down does nothing until it lifts
 	end
 end)
 
 ----------------------------------------------------------------------------------------------------
-local wheelAccum = 0
+local WALK, STEP = 2, 1.1 -- a second with a key held: radians round the customer, share of the camera's range
 local cursor = Vector2.zero -- where the player points; Input.aim follows it, except over the HUD's buttons
 local parked = false
 local lastAimState = Vector2.zero
@@ -229,17 +255,16 @@ function Input.update(dt: number)
 	Input.using = (down and not blockUse) or (finger ~= nil and not Input.twoThumb)
 	Input.zooming = zoomAction:GetState() == true
 
-	-- MouseWheel reports notches per second; integrate into notches
+	local move = moveAction:GetState()
+	move = if typeof(move) == "Vector2" and move.Magnitude > 0.15 then move else Vector2.zero
+	Input.strolling = math.abs(move.X) > 0.3 or math.abs(dragged) > 4
+	-- dragging the scene to the right is walking to the left
+	Input.left, Input.away = dragged / vp.Y * 2.4 - move.X * WALK * dt, pinched / vp.Y * 1.8 - move.Y * STEP * dt
+	dragged, pinched = 0, 0
+	-- MouseWheel reports notches per second; over a panel it belongs to the panel
 	local w = wheelAction:GetState()
-	if typeof(w) == "number" and w ~= 0 then
-		wheelAccum += w * dt
-		if math.abs(wheelAccum) >= 1 then
-			local step = if wheelAccum > 0 then "WheelUp" else "WheelDown"
-			wheelAccum = 0
-			fire(step)
-		end
-	else
-		wheelAccum = 0
+	if typeof(w) == "number" and not onButton then
+		Input.away -= w * dt * 0.1
 	end
 end
 
@@ -261,7 +286,7 @@ end
 function Input.setEnabled(on: boolean)
 	context.Enabled = on
 	if not on then
-		finger = nil
+		finger, pair = nil, nil
 	end
 end
 

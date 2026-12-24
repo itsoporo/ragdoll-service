@@ -12,7 +12,6 @@ local Capes = require(Shared:WaitForChild("Capes"))
 local Clippings = require(Shared:WaitForChild("Clippings"))
 local Chairs = require(Shared:WaitForChild("Chairs"))
 local Looks = require(Shared:WaitForChild("Looks"))
-local Motion = require(Shared:WaitForChild("Motion"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 
 local Body = {}
@@ -121,7 +120,7 @@ function Body.new(look, seed: number, chair: string?, cape: string?, woman: bool
 	end
 	local self = setmetatable({
 		part = part, bones = bonesOf(part), shape = t, chest = chest, chestInv = chest:Inverse(), silhouette = silhouette, build = build,
-		trousers = colors[4], chair = chair, rig = BodyPose.new(t.bones, Chairs.get(chair), seed),
+		chair = chair, rig = BodyPose.new(t.bones, Chairs.get(chair), seed),
 	}, Body)
 	self:setCape(cape)
 	return self
@@ -171,24 +170,11 @@ function Body:setCape(id: string?)
 	end
 end
 
--- bare = no cape (on the way in and out); up = off the seat, where the open underside of the mesh would show.
-function Body:setOut(bare: boolean, up: boolean)
+-- bare = no cape (on the way in and out).
+function Body:setOut(bare: boolean)
 	self.bare = bare
 	if self.cape then
 		self.cape.Transparency = if bare then 1 else 0
-	end
-	if up and not self.hips then
-		local at, size = Motion.hips(self.silhouette, self.build)
-		local p = Instance.new("Part")
-		p.Name, p.Size, p.Color, p.Material = "Hips", size, self.trousers, self.part.Material
-		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-		Instance.new("SpecialMesh", p).MeshType = Enum.MeshType.Sphere
-		p.CFrame = (self.cf or self.part.CFrame) * at
-		p.Parent = self.part.Parent
-		self.hips, self.hipsAt = p, at
-	elseif self.hips and not up then
-		self.hips:Destroy()
-		self.hips = nil
 	end
 end
 
@@ -201,7 +187,6 @@ end
 
 function Body:destroy()
 	self.capeId = nil -- a cape still being built is dropped
-	self:setOut(true, false)
 	self.part:Destroy()
 	if self.cape then
 		self.cape:Destroy()
@@ -225,9 +210,6 @@ function Body:update(dt: number, cf: CFrame, chest: CFrame, expr: string, cup: V
 		self.part:PivotTo(cf)
 		if self.cape then
 			self.cape:PivotTo(cf)
-		end
-		if self.hips then
-			self.hips.CFrame = cf * self.hipsAt
 		end
 	end
 	local bones, cape = self.bones, self.capeBones

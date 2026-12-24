@@ -311,7 +311,7 @@ function Shop.new(H)
 		return (p.unlocked and p.unlocked[it.u.id]) == true or it.u.price == 0
 	end
 
-	-- owned | next (the one unlock the supply truck brings next, sold at closing time) | open (order it now) | later
+	-- owned | next (on the supply truck at closing time, the one place to buy things) | open (the licence: order it now) | later
 	local function itemState(it)
 		local p = H.profile()
 		local kind
@@ -321,12 +321,13 @@ function Shop.new(H)
 			kind = if level < Config.FRANCHISE.max and allUnlocked(p) then "open" else "later"
 		elseif ownedOf(p, it) then
 			kind = "owned"
-		elseif it.u.decor then
-			kind = if Config.tierFor(p.unlocked) >= it.u.decor.tier then "open" else "later"
-		elseif it.u.gear then
-			kind = if Config.gearOf(it.u.gear.kind, p[it.u.gear.kind]).index == it.u.gear.index - 1 then "open" else "later"
 		else
-			kind = if nextIndex() == it.u.index then "next" else "later"
+			kind = "later"
+			for _, s in Config.supplies(p) do
+				if s.item.id == it.u.id and (s.stock or nextIndex() == it.u.index) then
+					kind = "next"
+				end
+			end
 		end
 		return kind, p.cash or 0
 	end
@@ -340,21 +341,23 @@ function Shop.new(H)
 		return BLURB[it.u.id] or ""
 	end
 
-	local function laterText(it)
+	local function laterText(it, kind)
+		if kind == "next" and not (it.u.index and not Config.inStock(it.u, H.profile().day)) then
+			return "sold at closing time"
+		end
 		if it.u.franchise then
 			local p = H.profile()
 			return if (p.franchise or 0) >= Config.FRANCHISE.max then "franchise maxed out" else "own every page first"
 		end
 		if it.u.decor then
-			return "needs " .. Config.SHOP_TIERS[it.u.decor.tier].name
+			return if Config.tierFor(H.profile().unlocked) < it.u.decor.tier then "needs " .. Config.SHOP_TIERS[it.u.decor.tier].name else "later on the truck"
 		end
 		if it.u.gear then
 			return "after No. " .. it.no - 1
 		end
 		local prev = Config.missingBefore(it.u, H.profile().unlocked or {})
 		return if prev then "after No. " .. (NO_OF[prev.id] or 0)
-			elseif Config.inStock(it.u, H.profile().day) then "sold at closing time"
-			else "sold from day " .. it.u.day
+			else "sold at the end of day " .. it.u.day
 	end
 
 	local function stampMark(parent, pos, size, z, animate)
@@ -418,7 +421,7 @@ function Shop.new(H)
 			end
 		else
 			priceBurst(r, it, kind, 86, UDim2.new(1, -90, 0, 50), z + 2)
-			Ui.text({ Parent = r, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -12), Size = UDim2.fromOffset(220, 22), Text = laterText(it), TextSize = 18, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z + 1 })
+			Ui.text({ Parent = r, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -12), Size = UDim2.fromOffset(220, 22), Text = laterText(it, kind), TextSize = 18, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z + 1 })
 		end
 	end
 
@@ -448,7 +451,7 @@ function Shop.new(H)
 		local nu: any = ni and Config.UNLOCKS[ni]
 		if not nu then -- every service is yours: then the cheapest chair, cape or decoration still for sale
 			for _, it in ITEMS do
-				if not it.u.franchise and itemState(it) == "open" and (not nu or it.u.price < nu.price) then
+				if not it.u.franchise and itemState(it) == "next" and (not nu or it.u.price < nu.price) then
 					nu = it.u
 				end
 			end
@@ -511,7 +514,7 @@ function Shop.new(H)
 					TextSize = 17, TextColor3 = if short > 0 then C.stamp else C.ink, ZIndex = z + 3,
 				})
 			else
-				Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 150), Size = UDim2.fromOffset(240, 22), Text = laterText(it), TextSize = 17, TextColor3 = C.muted, ZIndex = z + 3 })
+				Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 150), Size = UDim2.fromOffset(240, 22), Text = laterText(it, kind), TextSize = 17, TextColor3 = C.muted, ZIndex = z + 3 })
 			end
 		end
 		Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(300, 18), Text = string.format("%d / %d · swipe the page", index, #ITEMS), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, ZIndex = z })

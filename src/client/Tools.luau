@@ -76,55 +76,72 @@ local folder = Instance.new("Folder")
 folder.Name = "SalonTools"
 folder.Parent = workspace
 
--- [chair] = {[id] = entry}; entry = {id, chair, model, decor, parts, restCF, locked, heldBy}. Tools of one ladder share a spot:
+-- [chair] = {[id] = entry}; entry = {id, chair, tool, model, decor, parts, spot, restCF, locked, heldBy}. Tools of one ladder share a spot:
 -- only the best one owned is there (Config.rung).
 local stations = {}
 local places = {} -- [chair] = the Model its tools are in
 local unlocked = {}
-local GREY = C(150, 150, 160)
 
-local function setLocked(entry, locked)
-	entry.locked = locked
-	for _, p in entry.model:GetDescendants() do
-		if p:IsA("BasePart") and p.Name ~= "Pivot" then
-			if not p:GetAttribute("Color0") then
-				p:SetAttribute("Color0", p.Color)
-				p:SetAttribute("Transparency0", p.Transparency)
+-- Not bought yet: a solid dark stand-in with a padlock. No price: the supply truck sells it, once the day is over.
+local function eachLook(entry, f) -- its parts and those of its jar
+	for _, m in { entry.model, if entry.id ~= "cup" then entry.decor else nil } do -- (the water cooler is furniture)
+		for _, p in m:GetChildren() do
+			if p:IsA("BasePart") and p.Name ~= "Pivot" and p.Name ~= "Plug" then
+				f(p)
 			end
-			p.Color = if locked then (p:GetAttribute("Color0") :: Color3):Lerp(GREY, 0.8) else p:GetAttribute("Color0")
-			p.Transparency = if locked then math.max(0.45, p:GetAttribute("Transparency0")) else p:GetAttribute("Transparency0")
 		end
 	end
+end
+local function setLocked(entry, locked)
+	entry.locked = locked
+	eachLook(entry, function(p)
+		if not p:GetAttribute("Color0") then
+			p:SetAttribute("Color0", p.Color)
+			p:SetAttribute("Transparency0", p.Transparency)
+			p:SetAttribute("Material0", p.Material.Name)
+		end
+		local color: Color3 = p:GetAttribute("Color0")
+		-- light and dark parts still tell the shape; a mesh has that in its vertices, which this only darkens
+		local light = if p:IsA("MeshPart") then 0.38 else 0.3 + 0.35 * (0.3 * color.R + 0.59 * color.G + 0.11 * color.B)
+		p.Color = if locked then Color3.new(light, light, light + 0.03) else color
+		p.Transparency = if locked then 0 else p:GetAttribute("Transparency0")
+		p.Material = if locked then Enum.Material.SmoothPlastic else Enum.Material[p:GetAttribute("Material0")]
+	end)
 	local tag = entry.model:FindFirstChild("LockTag")
 	if locked and not tag then
+		ToolDefs.padlock(entry.model, entry.spot)
 		tag = Instance.new("BillboardGui")
 		tag.Name = "LockTag"
-		tag.Size = UDim2.fromOffset(200, 28)
+		tag.Size = UDim2.fromOffset(400, 28)
 		tag.StudsOffset = Vector3.new(0, 0.6, 0)
 		tag.AlwaysOnTop = false
 		tag.Enabled = false -- shown while you point at the tool (one over every bench was noise)
 		tag.Adornee = entry.model.PrimaryPart
 		local l = Instance.new("TextLabel")
-		l.Size = UDim2.fromScale(1, 1)
+		l.AnchorPoint, l.Position = Vector2.new(0.5, 0), UDim2.fromScale(0.5, 0)
+		l.Size, l.AutomaticSize = UDim2.fromScale(0, 1), Enum.AutomaticSize.X
 		l.BackgroundColor3 = C(40, 40, 50)
 		l.BackgroundTransparency = 0.2
 		l.TextColor3 = C(255, 255, 255)
 		l.FontFace = require(script.Parent:WaitForChild("Ui")).F.key
 		l.TextSize = 17
 		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
-		l.Text = if u then string.format("%s · $%d", u.name, u.price) else "LOCKED"
+		l.Text = entry.tool.name .. (if u then " · supply truck, end of day " .. u.day else " · locked")
+		local pad = Instance.new("UIPadding", l)
+		pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 14), UDim.new(0, 14)
 		Instance.new("UICorner", l).CornerRadius = UDim.new(0.5, 0)
 		l.Parent = tag
 		tag.Parent = entry.model
 	elseif not locked and tag then
 		tag:Destroy()
+		entry.model.Padlock:Destroy()
 	end
 end
 
 local function place(chair: number, t)
 	local def = DEFS[t.id]
 	local spot = Config.toolCFrame(chair, t)
-	local entry = { id = t.id, chair = chair, tool = t, restCF = spot * def.rest }
+	local entry = { id = t.id, chair = chair, tool = t, spot = spot, restCF = spot * def.rest }
 	entry.model, entry.parts = ToolDefs.build(t.id, false, function()
 		setLocked(entry, entry.locked) -- (its parts have only just arrived)
 	end)
@@ -138,6 +155,7 @@ local function place(chair: number, t)
 		task.spawn(function()
 			def.decor(decor, spot) -- may yield
 			ghost(decor)
+			setLocked(entry, entry.locked)
 		end)
 	end
 	stations[chair][t.id] = entry
@@ -250,10 +268,11 @@ function Tools.hover(entry)
 end
 
 -- hand.held = entry; entry.heldBy = hand
+local hoseTo
 function Tools.grab(hand, entry)
 	if entry.locked then
 		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
-		hooks.toast(entry.tool.name .. " is locked. " .. (if u then "The truck sells " .. u.name .. " after day " .. u.day else "It comes with an upgrade") .. ".")
+		hooks.toast(entry.tool.name .. " is locked. " .. (if u then "The supply truck sells " .. u.name .. " at the end of day " .. u.day else "It comes with an upgrade") .. ".")
 		Sfx.play("grumble", nil, 0.5)
 		return false
 	end
@@ -267,6 +286,9 @@ function Tools.grab(hand, entry)
 		hand.heldModel = ToolDefs.build(entry.id, true, ghost)
 		hand.heldModel.Parent = folder
 		Hands.attachTool(hand, hand.heldModel, def.grip, false)
+		if entry.id == "suction" then
+			hoseTo(hand)
+		end
 	else
 		Hands.attachTool(hand, entry.model, def.grip, false)
 	end
@@ -775,18 +797,61 @@ function Tools.onGrab(entry)
 end
 
 ----------------------------------------------------------------------------------------------------
--- What the skin vacuum pulls out shoots into its glass tank and whirls round in there until it is put down.
-local TANK = Vector3.new(0, 0.62, 0.4)
+-- The skin vacuum's clear hose sags from the wand in your hand to the machine on the bench, which runs along with it. Blackheads and
+-- pimples rattle through it into the glass tank and whirl round in there until the wand is put down.
+local TANK, PORT = Vector3.new(0, 0.62, 0.4), Vector3.new(0, 0.62, 0.72)
+local function hoseAt(entry, s: number): Vector3
+	local a = (entry.heldBy.heldModel:GetPivot() * CFrame.new(0, 0, 0.36)).Position
+	local b = entry.model:GetPivot() * PORT
+	local m = (a + b) * 0.5 - Vector3.new(0, 0.9, 0)
+	local u = 1 - s
+	return a * (u * u) + m * (2 * u * s) + b * (s * s)
+end
+
+function hoseTo(hand)
+	hand.hose = {}
+	for i = 1, 8 do
+		local p = Instance.new("Part")
+		p.Name, p.Shape, p.Material, p.Color, p.Transparency = "Plug", Enum.PartType.Cylinder, Enum.Material.SmoothPlastic, C(200, 235, 255), 0.45 -- ("Plug": no tool skin)
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Parent = hand.heldModel
+		hand.hose[i] = p
+	end
+end
+
+local hoseParts, hoseCFs = {}, {}
+local function updateHoses(dt: number)
+	table.clear(hoseParts)
+	table.clear(hoseCFs)
+	for _, list in stations do
+		local hand = list.suction and list.suction.heldBy
+		if hand then
+			ToolDefs.step(list.suction.model, hand.using == true, dt)
+			local prev = hoseAt(list.suction, 0)
+			for i, part in hand.hose do
+				local p = hoseAt(list.suction, i / #hand.hose)
+				part.Size = Vector3.new((p - prev).Magnitude + 0.03, 0.07, 0.07)
+				table.insert(hoseParts, part)
+				table.insert(hoseCFs, CFrame.lookAt((p + prev) * 0.5, p) * CFrame.Angles(0, math.pi / 2, 0))
+				prev = p
+			end
+		end
+	end
+	if #hoseParts > 0 then
+		workspace:BulkMoveTo(hoseParts, hoseCFs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
 local pellets = {}
 
-local function launchPellet(entry, small: boolean?)
+local function launchPellet(entry)
 	local p = Instance.new("Part")
 	p.Shape = BALL
-	p.Size = Vector3.one * (if small then 0.045 else 0.07)
-	p.Color = if small and math.random() < 0.7 then C(232, 208, 156) else C(55, 42, 36)
+	p.Size = Vector3.one * 0.07
+	p.Color = C(55, 42, 36)
 	p.Material = Enum.Material.SmoothPlastic
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-	p.Position = (entry.model:GetPivot() * CFrame.new(DEFS.suction.tip)).Position
+	p.Position = hoseAt(entry, 0)
 	p.Parent = fxFolder
 	table.insert(pellets, { part = p, entry = entry, t0 = os.clock(), seed = math.random() })
 	if #pellets > 30 then
@@ -808,16 +873,20 @@ local function updatePellets()
 		local t = now - pl.t0
 		local round = pl.seed * 6.28 + ToolDefs.state(pl.entry.model).turns * 6.28 * (0.6 + 0.5 * pl.seed)
 		local r = 0.05 + 0.05 * pl.seed
-		local at = TANK + Vector3.new(math.cos(round) * r, math.sin(round) * r, (pl.seed * 7 % 1 - 0.5) * 0.14)
-		if t < 0.22 then
-			at = DEFS.suction.tip:Lerp(at, t / 0.22)
+		local at = pl.entry.model:GetPivot() * (TANK + Vector3.new(math.cos(round) * r, math.sin(round) * r, (pl.seed * 7 % 1 - 0.5) * 0.14))
+		if t < 0.7 then
+			local s = t / 0.7
+			at = hoseAt(pl.entry, s * s * (3 - 2 * s)) + Vector3.new(math.noise(now * 30, pl.seed * 10), math.noise(pl.seed * 10, now * 30), 0) * 0.025
+			if every("hosetick", 0.16) then
+				play("pick", at, 0.18, 1.8)
+			end
 		elseif not pl.landed then
 			pl.landed = true
 			if every("tink", 0.09) then
-				play("drop", pl.part.Position, 0.2, 2.2) -- glass tink
+				play("drop", at, 0.2, 2.2) -- glass tink
 			end
 		end
-		pl.part.CFrame = pl.entry.model:GetPivot() * CFrame.new(at)
+		pl.part.CFrame = CFrame.new(at)
 	end
 end
 
@@ -826,7 +895,7 @@ end
 local function clearSkin(ctx, dt: number): (boolean, boolean)
 	local entry, view, state, chair = ctx.hand.held, ctx.view, ctx.view.state, ctx.chair
 	local T = State.SKIN[entry.id]
-	local fast = if state.steamed then State.STEAMED else 1
+	local fast = if state.steamed then State.VAC.steamed else 1
 	if next(state.mask) and not state.peeled and view:maskOver(ctx.hit.vertex) then
 		if every("undermask", 6) then
 			hooks.toast("It is under the mask. Let that set, then peel it off.")
@@ -885,42 +954,39 @@ local function clearSkin(ctx, dt: number): (boolean, boolean)
 		end
 	end
 
-	-- the pore field
-	local left = State.poresLeft(state)
-	if left == 0 then
+	-- the pore field: Pores decides which let go, shows and sounds them
+	local pores = view.pores
+	if not pores or pores.top == 0 then
 		return i ~= nil, false
 	end
-	spot.budget = math.min(spot.budget + dt * T.rate * fast, 9)
-	local near = view:poresAt(ctx.tip, if left <= 12 then T.radius * 1.8 else T.radius) -- no hunting for the last few
-	if #near == 0 then
-		spot.budget = math.min(spot.budget, 2)
-		return i ~= nil, false
+	local top, left = pores.top, 0
+	local cells, touching
+	if entry.id == "suction" then
+		cells, touching = pores:suck(ctx.tip, dt)
+		left = top - 1
+	else
+		cells, touching = pores:pluck(ctx.tip, dt, T)
 	end
-	local n = math.min(#near, math.floor(spot.budget))
-	if n == 0 or not cellsOp(view, chair, "vac", { t = "vac" }, table.move(near, 1, n, 1, {})) then
-		return i ~= nil, true -- still pouring, nothing due this frame
+	if #cells == 0 or not cellsOp(view, chair, "vac:" .. left, { t = "vac", left = left }, cells) then
+		return i ~= nil, touching
 	end
-	spot.budget -= n
-	for _ = 1, if entry.id == "suction" then n else 0 do
-		spot.count += 1
-		if spot.count % 3 == 0 then
-			launchPellet(entry, true)
-		end
-	end
-	if every("vactick", 0.08) then
-		haptic("tick")
-	end
-	left -= n
-	if left <= #state.pores * 0.1 then
+	haptic("tick")
+	CameraRig.bob(0.0012 * #cells)
+	if State.poresLeft(state) <= #state.pores * State.VAC.layers * 0.1 then
 		hooks.event("vac")
 	end
-	if left == 0 then
-		Tools.popText(ctx.tip + ctx.hit.normal * 0.4, "SQUEAKY CLEAN!", C(150, 240, 255))
-		emit("sparkle", ctx.tip, 14)
-		play("ding", ctx.tip, 0.7, 1.7)
+	if pores.top == 0 then
+		emit("stars", ctx.tip, 16)
+		emit("sparkle", ctx.tip, 24)
+		CameraRig.punch(7)
 		haptic("popPerfect")
 		view:express("happy", 1.6)
 		view:vocal("ooh", 0.8)
+	elseif pores.top < top then -- layer clear
+		emit("sparkle", ctx.tip, 10)
+		CameraRig.punch(4)
+		haptic("pop")
+		view:express("surprised", 0.4, "relaxed", 0.8)
 	end
 	return i ~= nil, true
 end
@@ -2241,11 +2307,12 @@ end
 
 Tools.flush = flush -- send queued cells now (before Finish, so the last strokes count)
 
-function Tools.step()
+function Tools.step(dt: number)
 	if os.clock() - lastFlush >= BATCH then
 		lastFlush = os.clock()
 		flush()
 	end
+	updateHoses(dt)
 	updatePellets()
 end
 
@@ -2280,6 +2347,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 	end
 	local c = view:headPosition()
 	local now0 = os.clock()
+	local slapSpeed = SLAP_SPEED * (1 + CameraRig.back() / 4.4) -- from farther back the same mouse move sweeps the hand faster
 	local touching = false
 	for i, p in points do
 		local d = p - c
@@ -2289,7 +2357,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 			local n = d / dist
 			local vIn = -hand.vel:Dot(n)
 			if not hand.held and now0 < (hand.swingUntil or 0) + 0.1 and hand.vel.Magnitude > SWING_SPEED then
-				vIn = math.max(vIn, SLAP_SPEED + 0.1, hand.vel.Magnitude) -- a flick across the cheek is a slap from any angle
+				vIn = math.max(vIn, slapSpeed + 0.1, hand.vel.Magnitude) -- a flick across the cheek is a slap from any angle
 			end
 			if not active then
 				continue
@@ -2300,7 +2368,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 				view.soft:touch(p, r, hand.vel, if hand.pose == "massage_knead" then 1 else 0.2)
 			end
 			local now = os.clock()
-			if vIn > SLAP_SPEED and not hand.held and now - lastSlap > 0.6 then
+			if vIn > slapSpeed and not hand.held and now - lastSlap > 0.6 then
 				lastSlap = now
 				local seat = seatFrame(view, chair)
 				local v = seat:VectorToObjectSpace(hand.vel)

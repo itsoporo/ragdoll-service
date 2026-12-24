@@ -452,7 +452,7 @@ local function stepScore(state, order, s): number
 			n += if b.out then 1 else 0
 		end
 		local big = if #state.blackheads > 0 then n / #state.blackheads else 1
-		local field = if #state.pores > 0 then math.min(1, (1 - State.poresLeft(state) / #state.pores) / 0.9) else 1
+		local field = if #state.pores > 0 then math.min(1, (1 - State.poresLeft(state) / (#state.pores * State.VAC.layers)) / 0.9) else 1
 		return 0.5 * big + 0.5 * field
 	elseif s.kind == "pimples" then
 		if #state.pimples == 0 then
@@ -853,12 +853,12 @@ function Orders.selfTest()
 		for i = 1, math.floor(#state.pores * share) do
 			cells[i] = i
 		end
-		return { t = "vac", cells = cells }
+		return { t = "vac", cells = cells, left = 0 }
 	end
 	local clean = run(skin, function(state)
 		suckAll(state)
-		local op, n = vacuum(state, 1), #state.pores
-		assert(n >= 4 and State.poresLeft(state) == n and State.workIn(state, op) == n, "a field to clear")
+		local op, n = vacuum(state, 1), #state.pores * State.VAC.layers
+		assert(n >= 16 and State.poresLeft(state) == n and State.workIn(state, op) == n, "a field to clear")
 		assert(State.apply(state, op) and State.poresLeft(state) == 0, "cleared")
 		assert(State.workIn(state, op) == 0 and not State.apply(state, op), "once")
 	end)
@@ -868,17 +868,20 @@ function Orders.selfTest()
 	end), run(skin)
 	assert(none.accuracy == 0 and bigOnly.accuracy == 50 and half.accuracy > 60 and half.accuracy < 95, "blackheads are half the job, the field the other")
 	local ps = select(2, run(skin, function(state)
-		State.apply(state, { t = "vac", cells = { 1, 3 } })
+		State.apply(state, { t = "vac", cells = { 1, 3 }, left = 3 })
+		State.apply(state, { t = "vac", cells = { 3 }, left = 1 })
+		assert(State.poreTop(state) == 4 and not State.apply(state, { t = "vac", cells = { 1, 3 }, left = 3 }), "a partner's late op puts nothing back")
 	end))
 	local late = State.restore(head, State.snapshot(ps))
-	assert(late.pores[1] == 0 and late.pores[2] == 1 and late.pores[3] == 0 and #late.pores == #ps.pores and late.poreAt[2] == ps.poreAt[2], "late joiners see the same field")
+	assert(late.pores[1] == 3 and late.pores[2] == 4 and late.pores[3] == 1 and #late.pores == #ps.pores and late.poreAt[2] == ps.poreAt[2], "late joiners see the same field")
 	assert(#select(2, run(cut)).pores == 0 and #State.restore(head, State.snapshot(select(2, run(cut)))).pores == 0, "no field unless ordered")
-	local before
+	local V, before = State.VAC, nil
+	assert(State.CELL_RATE.vac > math.max(table.unpack(V.rate)) * V.steamed * 1.5, "the server cap leaves room for an honest vacuum")
 	for _, id in { "cream", "extractor", "suction" } do
 		local T = State.SKIN[id]
-		assert(State.CELL_RATE.vac > T.rate * State.STEAMED * 1.5, "the server cap leaves room for an honest " .. id)
+		assert(not T.rate or State.CELL_RATE.vac > T.rate * V.layers * V.steamed * 1.5, "and for an honest " .. id)
 		assert(State.OP_RATE.suck >= 1 / T.out and State.OP_RATE.pop >= 1 / T.pop, "and for its blackheads and pimples")
-		assert(not before or (T.rate > before.rate and T.out < before.out and T.pop < before.pop), id .. " should beat the one before")
+		assert(not before or (T.out < before.out and T.pop < before.pop and (T.rate or 1 / 0) > before.rate), id .. " should beat the one before")
 		before = T
 	end
 	local buzzed = run(skin, function(state)

@@ -55,6 +55,87 @@ function MeshBuilder.query(decoded): (EditableMesh?, { [number]: number })
 	return MeshBuilder.compact(em), index
 end
 
+local ROUND = { scalp = true, neck = true }
+local BULGE = 0.7 -- how far a new vertex moves out to the curve through its neighbours (Hair rounds its grid by the same share)
+
+-- A copy of `decoded` in which every scalp and neck triangle of `tris` is four, bent to follow the normals, and the new list of
+-- triangles. Only for a mesh that is drawn: cells, scores and rays keep the vertices of `decoded`, which come first and do not
+-- move. An edge shared with any other triangle stays straight, so nothing opens up beside the face, the ears or the body.
+function MeshBuilder.rounded(decoded, tris)
+	local P, N, T = decoded.positions, decoded.normals, decoded.tags
+	local first, at = {}, {} -- both sides of a UV seam count as one vertex
+	for v, p in P do
+		local key = (math.floor(p.X * 2000 + 0.5) * 65536 + math.floor(p.Y * 2000 + 0.5)) * 65536 + math.floor(p.Z * 2000 + 0.5)
+		at[key] = at[key] or v
+		first[v] = at[key]
+	end
+	local function edge(a: number, b: number): number
+		return math.min(a, b) * 65536 + math.max(a, b)
+	end
+	local straight = {}
+	for _, t in decoded.tris do
+		if not (ROUND[T[t[1]]] and ROUND[T[t[2]]] and ROUND[T[t[3]]]) then
+			for k = 1, 3 do
+				straight[edge(first[t[k]], first[t[k % 3 + 1]])] = true
+			end
+		end
+	end
+	local out = {
+		positions = table.clone(P), normals = table.clone(N), uvs = table.clone(decoded.uvs), colors = table.clone(decoded.colors),
+		tags = table.clone(T), skin = table.clone(decoded.skin), bones = decoded.bones,
+	}
+	local middles = {}
+	local function middle(a: number, b: number): number
+		local key = edge(a, b)
+		if not middles[key] then
+			local p = (P[a] + P[b]) * 0.5
+			if not straight[edge(first[a], first[b])] then
+				p -= (N[a] * (p - P[a]):Dot(N[a]) + N[b] * (p - P[b]):Dot(N[b])) * 0.5 * BULGE
+			end
+			local v = #out.positions + 1
+			out.positions[v], out.normals[v], out.tags[v] = p, (N[a] + N[b]).Unit, T[a]
+			out.uvs[v], out.colors[v] = (out.uvs[a] + out.uvs[b]) * 0.5, out.colors[a]:Lerp(out.colors[b], 0.5)
+			local share, ids, sum = {}, {}, 0
+			for _, s in { decoded.skin[a], decoded.skin[b] } do
+				for i, bone in s.ids do
+					if not share[bone] then
+						table.insert(ids, bone)
+					end
+					share[bone] = (share[bone] or 0) + s.weights[i]
+				end
+			end
+			table.sort(ids, function(x, y)
+				return share[x] > share[y]
+			end)
+			local weights = {}
+			for i = 1, math.min(4, #ids) do -- (the engine takes four)
+				weights[i] = share[ids[i]]
+				sum += weights[i]
+			end
+			for i, w in weights do
+				weights[i] = w / sum
+			end
+			out.skin[v] = { ids = table.move(ids, 1, #weights, 1, {}), weights = weights }
+			middles[key] = v
+		end
+		return middles[key]
+	end
+	local list = {}
+	for _, t in tris do
+		local a, b, c = t[1], t[2], t[3]
+		if ROUND[T[a]] and ROUND[T[b]] and ROUND[T[c]] then
+			local ab, bc, ca = middle(a, b), middle(b, c), middle(c, a)
+			for _, small in { { a, ab, ca }, { ab, b, bc }, { ca, bc, c }, { ab, bc, ca } } do
+				table.insert(list, small)
+			end
+		else
+			table.insert(list, t)
+		end
+	end
+	out.tris = list
+	return out, list
+end
+
 function MeshBuilder.build(decoded, opts)
 	opts = opts or {}
 	local P, N, UV, COL, T, TAGS, SKIN = decoded.positions, decoded.normals, decoded.uvs, decoded.colors, decoded.tris,

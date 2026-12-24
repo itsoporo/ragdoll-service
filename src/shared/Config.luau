@@ -114,11 +114,11 @@ function Config.bestOf(ladder: string, unlocked): string
 	return list[1]
 end
 -- The tool panel, in the order shown, and the key that takes each one, with its KeyCode name if that differs ("hands" = put the tool down). None of them is used
--- elsewhere in play; tools that share a slot share a key. (TOOLS itself keeps its order: a tool's index goes over the network.)
+-- elsewhere in play (W A S D walk); tools that share a slot share a key. (TOOLS itself keeps its order: a tool's index goes over the network.)
 Config.TOOL_KEYS = {
-	{ "hands", "G" }, { "handtrimmer", "Z" }, { "clippers", "Z" }, { "safetyscissors", "V" }, { "scissors", "V" }, { "spray", "S" },
+	{ "hands", "G" }, { "handtrimmer", "Z" }, { "clippers", "Z" }, { "safetyscissors", "V" }, { "scissors", "V" }, { "spray", "0", "Zero" },
 	{ "hairbrush", "X" }, { "fan", "X" }, { "leafblower", "X" }, { "airblower", "X" },
-	{ "trimmer", "W" }, { "browpencil", "8", "Eight" }, { "foam", "B" }, { "rinse", "N" }, { "towel", "M" },
+	{ "trimmer", "9", "Nine" }, { "browpencil", "8", "Eight" }, { "foam", "B" }, { "rinse", "N" }, { "towel", "M" },
 	{ "suction", "T" }, { "extractor", "Y" }, { "toothbrush", "U" }, { "maskbrush", "I" }, { "cream", "O" }, { "cup", "P" },
 	{ "lipstick", "J" }, { "blush", "K" }, { "shadow", "L" },
 }

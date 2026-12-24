@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
 local Motion = require(Shared:WaitForChild("Motion"))
+local Orbit = require(Shared:WaitForChild("Orbit"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local Street = require(Shared:WaitForChild("Street"))
 local State = require(Shared:WaitForChild("CustomerState"))
@@ -545,12 +546,6 @@ Input.on("GuardCycle", function()
 	local isMakeup = active.held and (active.held.id == "lipstick" or active.held.id == "blush" or active.held.id == "shadow")
 	setGuard(if isMakeup then colorIndex % 7 + 1 else guard % #Config.GUARDS + 1)
 end)
-Input.on("WheelUp", function()
-	setGuard((guard % #Config.GUARDS) + 1)
-end)
-Input.on("WheelDown", function()
-	setGuard((guard - 2) % #Config.GUARDS + 1)
-end)
 local function goChair(nextChair: number)
 	if nextChair == currentChair() or not Config.CHAIRS[nextChair] then
 		return
@@ -623,6 +618,7 @@ end)
 HUD.on("settings", function(s)
 	Sfx.setMaster(s.volume)
 	Input.twoThumb = s.twoThumb
+	CameraRig.setDistance(s.distance)
 	ToolWheel.setTwoThumb(s.twoThumb)
 end)
 local metaUI = nil
@@ -679,9 +675,27 @@ local function applyUnlocks()
 end
 net.Op.Parent:GetAttributeChangedSignal("Unlocks"):Connect(applyUnlocks)
 
+-- How far back the camera stands is kept in the profile: read once, sent when it has been left alone for a moment.
+local savedDistance, lastDistance, distanceAt = nil, nil, 0
+local function keepDistance()
+	local now = CameraRig.distance()
+	if now ~= lastDistance then
+		lastDistance, distanceAt = now, os.clock()
+		HUD.settings.distance = now -- walked or wheeled: the slider in the House Rules shows it
+	end
+	if savedDistance and math.abs(now - savedDistance) > 0.01 and os.clock() - distanceAt > 1.5 then
+		savedDistance = now
+		task.spawn(pcall, net.Request.InvokeServer, net.Request, "distance", now)
+	end
+end
+
 local function onProfile(p)
 	if type(p) ~= "table" then
 		return
+	end
+	if not savedDistance then
+		savedDistance = p.distance or Orbit.START
+		CameraRig.setDistance(savedDistance)
 	end
 	local before = profile.cash
 	profile = p
@@ -912,8 +926,9 @@ local function aimFrame(dt)
 	elseif entry then
 		point, normal = entry.restCF.Position + Vector3.new(0, 0.35, 0), Vector3.yAxis
 	else
-		local depth = if view then (view:headPosition() - origin):Dot(camera.CFrame.LookVector) else 3.5
-		depth = math.clamp(depth, 2.6, 8) -- turned to a bench the head is beside us: 1.5 put a screen-filling glove at our nose
+		local behind = CameraRig.back() -- everything the hands may reach starts that much farther away
+		local depth = if view then (view:headPosition() - origin):Dot(camera.CFrame.LookVector) else 3.5 + behind
+		depth = math.clamp(depth, 2.6 + behind, 8 + behind) -- turned to a bench the head is beside us: 1.5 put a screen-filling glove at our nose
 		local t = depth / math.max(ray.Direction:Dot(camera.CFrame.LookVector), 0.2)
 		point, normal = origin + ray.Direction * t, Vector3.yAxis
 	end
@@ -927,7 +942,7 @@ local function aimFrame(dt)
 	end
 	-- A resting cursor gets a resting hand. The spot under it slides about on a lolling head (and jumps from nose to cheek),
 	-- so the hand chased it and pushed the head on: once the cursor is still, the hand eases after the spot instead.
-	aimRest = if flick < 0.02 and not CameraRig.turning() and not Input.jumped and active == restHand then aimRest + dt else 0
+	aimRest = if flick < 0.02 and not CameraRig.turning() and not CameraRig.moving() and not Input.jumped and active == restHand then aimRest + dt else 0
 	restHand = active
 	local ease = math.clamp((aimRest - 0.1) / 0.3, 0, 1)
 	if ease > 0 and restPoint and (restPoint - point).Magnitude < 2 then -- (further off: another chair)
@@ -958,7 +973,8 @@ local function aimFrame(dt)
 	if fwd.Magnitude < 1e-3 then
 		fwd = camera.CFrame.LookVector
 	end
-	local rot = CFrame.lookAlong(Vector3.zero, fwd.Unit, n)
+	-- (what is held like a pistol points where the arm does: along the skin, its handle would be in the customer)
+	local rot = if def and def.points then CFrame.lookAlong(Vector3.zero, reach.Unit, Vector3.yAxis) else CFrame.lookAlong(Vector3.zero, fwd.Unit, n)
 
 	-- aim the working point (tool tip or fingertip), not the wrist
 	-- (from the goal pose, so the floppy wrist never feeds back into its own target)
@@ -978,11 +994,12 @@ local function aimFrame(dt)
 	local wristTarget = point - rot:VectorToWorldSpace(work) + active.lean
 	-- keep the reach believable from the shoulder
 	local toWrist = wristTarget - shoulder
-	if toWrist.Magnitude > 7 then
-		wristTarget = shoulder + toWrist.Unit * 7
+	local longest = 7 + CameraRig.back() -- from farther back the corners of the screen are farther apart; the arms are rubber
+	if toWrist.Magnitude > longest then
+		wristTarget = shoulder + toWrist.Unit * longest
 	end
 	if not active.grip then -- (Grip.frame places a holding hand)
-		active.goRest = nil
+		active.goRest, active.restAt, active.stood = nil, nil, CameraRig.orbit()
 		Hands.setTarget(active, CFrame.new(wristTarget) * rot, shoulder)
 	end
 
@@ -993,7 +1010,16 @@ local function aimFrame(dt)
 	-- and an empty hand opened every customer on a screen-filling eyeball. RMB still zooms anything.
 	local fine = active.held and FINE_TOOLS[active.held.id]
 	local detail = hit and fine and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
-	CameraRig.setZoom(if hit then hit.pos else point, if Input.zooming then 1 elseif detail then 0.45 else 0, view and view:headPosition())
+	local face, near = view and view:headPosition(), if Input.zooming then 1 elseif detail then 0.45 else 0
+	local field, nearer = nil, 0
+	if detail and (active.held.id == "suction" or active.held.id == "extractor") and view.pores then -- the skin tools' own close-up: framed on the pore field, not chasing the cursor
+		field, nearer = view.pores:closeUp(hit.pos)
+	end
+	if field then
+		CameraRig.setZoom(field, nearer, nil)
+	else
+		CameraRig.setZoom(if hit then hit.pos else point, near, face)
+	end
 	-- a tool on the face: the glove and sleeve fade out of the way, the tool itself stays solid
 	local working = using and hit ~= nil and active.held ~= nil and (tip - point).Magnitude < 0.7
 	if working then
@@ -1045,11 +1071,13 @@ local function parkedFrame(view, parked, dt)
 	Hands.fadeGhost(parked, if beside then 0.55 else 0, dt)
 	if parked.grip then
 		return true
-	elseif not parked.initialized or parked.goRest then
-		parked.goRest = nil
+	elseif not parked.initialized or parked.goRest or (parked.restAt and parked.restAt ~= CameraRig.distance())
+		or math.abs(Orbit.wrap(CameraRig.orbit() - (parked.stood or 0))) > (if parked.restAt then 0.02 else 0.6) then -- walked off: it comes along
+		parked.goRest, parked.restAt, parked.stood = nil, CameraRig.distance(), CameraRig.orbit()
 		local shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), parked.left)
 		local eye = CameraRig.eyeCFrame()
-		Hands.setTarget(parked, CFrame.new((eye * CFrame.new(if parked.left then -1.1 else 1.1, -1.2, -2)).Position) * eye.Rotation, shoulder)
+		local wide = 1 + parked.restAt * Orbit.FAR * 0.33 -- the camera farther back: farther out too, or it lies across the customer
+		Hands.setTarget(parked, CFrame.new((eye * CFrame.new((if parked.left then -1.1 else 1.1) * wide, -1.2 * wide, -2)).Position) * eye.Rotation, shoulder)
 	else
 		parked.shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), parked.left)
 	end
@@ -1148,7 +1176,7 @@ local function encodeHands(chair)
 			hold = h.grip,
 		})
 	end
-	return Hands.encode(chair, CameraRig.viewIndex(), list)
+	return Hands.encode(chair, CameraRig.viewIndex(), CameraRig.orbit(), list)
 end
 
 CameraRig.init()
@@ -1191,7 +1219,16 @@ end)
 RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	dt = math.min(dt, 0.1)
 	Input.update(dt)
+	if not CameraRig.revealing() and not Intro.active() then
+		if Input.strolling and CameraRig.view() ~= "front" then
+			CameraRig.faceView("front") -- walking on from a bench goes back to the customer
+		end
+		CameraRig.move(Input.left, Input.away)
+	end
+	local here = currentChair()
+	CameraRig.setCrowded(leavers[here] ~= nil or (infos[here] ~= nil and not seated(here)))
 	CameraRig.update(dt)
+	keepDistance()
 	if Intro.active() then
 		Intro.update(dt)
 	end
@@ -1234,7 +1271,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 			else { Hands.attachment(active, "IndexTip"), Hands.attachment(active, "MiddleTip"), Hands.palmPosition(active) }
 		Tools.contact(active, view, chair, points, steady, true)
 	end
-	Tools.step()
+	Tools.step(dt)
 
 	for _, v in views do
 		v:update(dt)

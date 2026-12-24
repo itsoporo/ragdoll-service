@@ -1,8 +1,11 @@
--- CameraRig: scriptable first-person camera at Config.EYE of the current chair.
--- Smooth 90-degree turns, head bob, shake, close-up zoom and the mirror-reveal orbit.
+-- CameraRig: scriptable first-person camera at the current chair. The stylist walks round the customer (move), stands closer
+-- or farther (setDistance), turns to the benches; head bob, shake, close-up zoom and the mirror-reveal orbit come on top.
+-- The maths, and the limits no camera position gets past, are in Shared/Orbit.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Orbit = require(Shared:WaitForChild("Orbit"))
 
 local CameraRig = {}
 
@@ -10,6 +13,9 @@ local camera = workspace.CurrentCamera
 local chair = 1
 local viewIndex = 1 -- index into Config.VIEWS
 local yaw, yawVel, yawTarget = 0, 0, 0
+local orbit, orbitTarget = 0, 0 -- radians walked round the customer, to the left
+local distance, distanceTarget = Orbit.START, Orbit.START -- 0..1 of Orbit.FAR
+local crowded = false
 local t = 0
 local shake = 0
 local punch = 0 -- degrees of FOV snapped in by a hit, easing back out
@@ -24,19 +30,47 @@ local fromCF: CFrame? = nil
 
 local down, downWant = 0, false -- bent over a little to see the lap
 local BASE_FOV = 70
-local FRONT_PULL = 1.0
 
 local function chairCF(i)
 	return Config.CHAIRS[i] or Config.CHAIRS[1] or CFrame.new()
 end
 
+-- The stylist's eye: hands and shoulders hang from it. The camera itself may be up to Orbit.FAR behind (CameraRig.back).
 function CameraRig.eyeCFrame(): CFrame
-	local eye = chairCF(chair) * Config.EYE
-	-- step back when facing the customer: at stylist distance the tool hand filled the screen in front of the head
-	-- (only toward the chair; the benches stay at arm's length)
-	local look = eye.LookVector
-	local back = Vector3.new(look.X, 0, look.Z).Unit * (FRONT_PULL * math.max(0, math.cos(yaw)))
-	return CFrame.new(eye.Position - back) * CFrame.Angles(0, yaw, 0) * eye.Rotation
+	return Orbit.eye(chairCF(chair), orbit, yaw)
+end
+
+function CameraRig.back(): number
+	return Orbit.back(distance, yaw, zoom)
+end
+
+-- One frame's walk: radians to the left, and share of Orbit.FAR away from the customer.
+function CameraRig.move(left: number, away: number)
+	orbitTarget += left
+	distanceTarget = math.clamp(distanceTarget + away, 0, 1)
+end
+
+function CameraRig.distance(): number
+	return distanceTarget
+end
+
+function CameraRig.setDistance(share: number)
+	distanceTarget = math.clamp(share, 0, 1)
+end
+
+-- Where round the customer the stylist stands right now (0 at the benches).
+function CameraRig.orbit(): number
+	return orbit * math.max(0, math.cos(yaw))
+end
+
+-- Still walking: what the cursor points at changes although it rests.
+function CameraRig.moving(): boolean
+	return math.abs(orbitTarget - orbit) > 0.005 or math.abs(distanceTarget - distance) > 0.005
+end
+
+-- Somebody is walking in or out behind the chair: stay out of their way.
+function CameraRig.setCrowded(on: boolean)
+	crowded = on
 end
 
 function CameraRig.chair()
@@ -59,6 +93,7 @@ function CameraRig.setChair(i: number)
 	chairBlend = 0
 	chair = i
 	viewIndex, yaw, yawTarget, yawVel = 1, 0, 0, 0
+	orbit, orbitTarget = 0, 0
 end
 
 -- dir = +1 turns left (A), -1 turns right (D)
@@ -156,7 +191,17 @@ function CameraRig.update(dt: number)
 		yaw += yawVel * (dt / n)
 	end
 
-	local cf = CameraRig.eyeCFrame()
+	if crowded then
+		orbitTarget = math.clamp(orbitTarget, -Orbit.CROWD, Orbit.CROWD)
+	end
+	local ease = 1 - math.exp(-dt * 9)
+	orbit += (orbitTarget - orbit) * ease
+	distance += (distanceTarget - distance) * ease
+	-- past the back of the head: same place, small number (not in mid-turn, where only a part of it counts)
+	local whole = if math.cos(yaw) > 0.999 then orbitTarget - Orbit.wrap(orbitTarget) else 0
+	orbit, orbitTarget = orbit - whole, orbitTarget - whole
+
+	local cf = CameraRig.eyeCFrame() * CFrame.new(0, 0, CameraRig.back())
 
 	down += ((if downWant then math.max(0, math.cos(yaw)) else 0) - down) * (1 - math.exp(-dt * 5))
 	cf *= CFrame.new(0, 0.25 * down, 0.35 * down) * CFrame.Angles(-0.2 * down, 0, 0)
@@ -176,12 +221,7 @@ function CameraRig.update(dt: number)
 	-- close-up: lean toward the detail and narrow the FOV
 	zoom += (zoomTarget - zoom) * (1 - math.exp(-dt * 5))
 	if zoomPoint and zoom > 0.001 then
-		-- and drop toward its height: from the standing eye a big nose hid the lips and teeth (playtest r1)
-		cf += Vector3.new(0, math.min(0, zoomPoint.Y + 0.5 - cf.Position.Y) * 1.2 * zoom, 0)
-		local toward = (zoomPoint - cf.Position)
-		local lean = toward * 0.35 * zoom
-		local look = CFrame.lookAt(cf.Position, zoomPoint)
-		cf = cf:Lerp(look, zoom * 0.6) + lean
+		cf = Orbit.zoom(cf, zoomPoint, zoom)
 	end
 	punch *= math.exp(-dt * 6)
 	camera.FieldOfView = BASE_FOV - zoom * 25 - punch
@@ -198,7 +238,7 @@ function CameraRig.update(dt: number)
 			-- ease in/out orbit around the customer, like spinning them to a mirror
 			local e = a * a * (3 - 2 * a)
 			local base = chairCF(chair)
-			local ang = e * math.pi * 2
+			local ang = CameraRig.orbit() + e * math.pi * 2 -- from where the stylist stands: a straight line from behind goes through the head
 			local radius = 4.2
 			local offset = base:VectorToWorldSpace(Vector3.new(math.sin(ang) * radius, 0.6, -math.cos(ang) * radius))
 			local orbit = CFrame.lookAt(reveal.center + offset, reveal.center)
@@ -207,10 +247,11 @@ function CameraRig.update(dt: number)
 		end
 	end
 
+	cf = Orbit.safe(chairCF(chair), cf)
 	if chairBlend < 1 and fromCF then
 		chairBlend = math.min(1, chairBlend + dt * 2.2)
 		local e = chairBlend * chairBlend * (3 - 2 * chairBlend)
-		cf = fromCF:Lerp(cf, e)
+		cf = fromCF:Lerp(cf, e) + Vector3.new(0, math.sin(e * math.pi) * 2.5, 0) -- over the partition, not through it
 	end
 
 	camera.CFrame = cf

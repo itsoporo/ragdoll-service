@@ -598,19 +598,19 @@ KEYS = {
     "lipstick": (1, (0, .1, .2, .3, .5), 0), "blush": (1, (0, .1, .2, .32, .44), 0), "shadow": (1, (0, .1, .18, .26, .36), 0), "cup": (3, (0, .6, 1.2, 1.8, 2.8), 0),
     "safetyscissors": (.2, (0, .044, .08, .12, .25), 0), "scissors": (.2, (0, .037, .07, .1, .2), 0), "handtrimmer": (.2, (0, .05, .075, .12, .17), 0),
     "hairbrush": (1, (0, .08, .16, .25, .33), 0), "fan": (1, (0, .2, .4, .8, 2), 0), "leafblower": (1, (0, .2, .4, .8, 2), 0), "airblower": (.8, (0, .3, .6, .76, .85), 0),
-    "maskbrush": (1, (0, .14, .3, .43, .6), .7), "extractor": (.2, (0, .037, .07, .1, .2), 0), "suction": (1, (0, .2, .4, .6, .9), 0),
+    "maskbrush": (1, (0, .14, .3, .43, .6), .7), "extractor": (.2, (0, .037, .07, .1, .2), 0), "suction": (.8, (0, .1, .3, .6, 1.1), 0), "skinvac": (.8, (0, .06, .14, .5, 1.1), 0),
 }
-SHEETS = [("32_tools_motion_parts.png", "32 · Key frames: the tools built from Parts", ["clippers", "trimmer", "toothbrush", "spray", "foam", "rinse", "towel", "lipstick", "blush", "shadow", "cup"]),
-          ("33_tools_motion_cut_skin.png", "33 · Key frames: cutting and skin ladders", ["safetyscissors", "scissors", "handtrimmer", "maskbrush", "extractor", "suction"]),
+SHEETS = [("32_tools_motion_parts.png", "32 · Key frames: the tools built from Parts", ["clippers", "trimmer", "toothbrush", "spray", "foam", "rinse", "towel", "lipstick", "blush", "shadow", "cup", "suction"]),
+          ("33_tools_motion_cut_skin.png", "33 · Key frames: cutting and skin ladders", ["safetyscissors", "scissors", "handtrimmer", "maskbrush", "extractor", "skinvac"]),
           ("34_tools_motion_sweep.png", "34 · Key frames: sweeping ladder", ["hairbrush", "fan", "leafblower", "airblower"])]
 
 
 def played():
     """[tool] = its Parts (none if it is modelled), joints and the amounts ToolDefs.advance + play give at each moment of KEYS."""
     import luau_body
-    src = {n: open(os.path.join(ROOT, "src", "client", n + ".luau"), encoding="utf-8").read() for n in ("ToolModels", "ToolDefs")}
+    src = {n: open(os.path.join(ROOT, "src", "client", n + ".luau"), encoding="utf-8").read() for n in ("PoreStream", "ToolModels", "ToolDefs")}
     keys = ",".join("%s={%g,{%s}}" % (k, v[0], ",".join("%g" % t for t in v[1])) for k, v in KEYS.items())
-    tools = luau_body.dump("local KEYS = {%s}\nlocal SRC = { ToolModels = [==[%s]==], ToolDefs = [==[%s]==] }\n" % (keys, src["ToolModels"], src["ToolDefs"]) + """
+    tools = luau_body.dump("local KEYS = {%s}\nlocal SRC = { PoreStream = [==[%s]==], ToolModels = [==[%s]==], ToolDefs = [==[%s]==] }\n" % (keys, *src.values()) + """
 local function kids(t) t.WaitForChild = function(s, k) return s[k] end return t end
 local shared = kids({ MeshData = load("shared/MeshData"), CustomerState = load("shared/CustomerState"), meshes = kids({ ToolData = load("shared/meshes/ToolData") }) })
 local siblings = kids({ MeshBuilder = {}, Quality = {}, ClipperModel = { modelled = function() return false end } })
@@ -621,14 +621,15 @@ local G = setmetatable({
 	game = { GetService = function() return kids({ Shared = shared }) end }, script = { Parent = siblings }, require = function(m) return m end,
 	Instance = { new = function(class) return setmetatable({ ClassName = class, a = {}, kids = {} }, PART) end },
 	Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, k) return k end }) end }),
-	Vector3 = V3, CFrame = CF, Color3 = C3, task = {}, warn = print,
+	Vector3 = V3, CFrame = CF, Color3 = C3, task = { spawn = function() end }, warn = print,
 }, { __index = _G })
-for _, name in { "ToolModels", "ToolDefs" } do
+for _, name in { "PoreStream", "ToolModels", "ToolDefs" } do
 	local f = assert(loadstring(SRC[name], "=" .. name))
 	setfenv(f, G)
 	siblings[name] = f()
 end
 local D, out = siblings.ToolDefs, {}
+D.DEFS.skinvac = D.DEFS.suction.bench
 for id, def in D.DEFS do
 	local e = { model = def.model or "", parts = {}, joints = def.joints or {}, frames = {}, gap = def.gap }
 	if def.build then
