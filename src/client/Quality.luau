@@ -16,11 +16,12 @@ local Quality = {}
 -- maxSteps: spring substeps per frame. The 1/120 step itself stays: the stiff eye/lid springs (12-14 Hz,
 -- zeta 1) go unstable under semi-implicit Euler above ~1/100, so low tiers run slow-mo after a hitch instead.
 -- hairGrid: undercoat columns, rows on the scalp, rows hanging free; strand rings, points per ring (Hair).
+-- plugs: pore plugs in the air at once, beads: pellets in the vacuum's chamber (PoreStream).
 -- offscreen: "sim" = full rate, "slow" = 20 Hz with 2 substeps and no soft body, "frozen" = no work at all.
 local KNOBS = {
-	high = { maxSteps = 12, offscreen = "sim", hairGrid = { 96, 16, 3, 9, 5 }, fineSoft = true, shadows = true, smallLights = true, particleScale = 1, bloom = true, refDots = 160, refCorners = true },
-	mid = { maxSteps = 8, offscreen = "slow", hairGrid = { 80, 12, 3, 7, 5 }, fineSoft = false, shadows = true, smallLights = true, particleScale = 1, bloom = true, refDots = 80, refCorners = true },
-	low = { maxSteps = 5, offscreen = "frozen", hairGrid = { 56, 10, 2, 5, 3 }, fineSoft = false, shadows = false, smallLights = false, particleScale = 0.35, bloom = false, refDots = 40, refCorners = false },
+	high = { maxSteps = 12, offscreen = "sim", hairGrid = { 96, 16, 3, 9, 5 }, fineSoft = true, plugs = 56, beads = 42, shadows = true, smallLights = true, particleScale = 1, bloom = true, refDots = 160, refCorners = true },
+	mid = { maxSteps = 8, offscreen = "slow", hairGrid = { 80, 12, 3, 7, 5 }, fineSoft = false, plugs = 32, beads = 28, shadows = true, smallLights = true, particleScale = 1, bloom = true, refDots = 80, refCorners = true },
+	low = { maxSteps = 5, offscreen = "frozen", hairGrid = { 56, 10, 2, 5, 3 }, fineSoft = false, plugs = 14, beads = 14, shadows = false, smallLights = false, particleScale = 0.35, bloom = false, refDots = 40, refCorners = false },
 }
 local ORDER = { "low", "mid", "high" }
 local RANK = { low = 1, mid = 2, high = 3 }
