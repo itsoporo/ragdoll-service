@@ -88,7 +88,7 @@ local function newPlug(): BasePart
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 		return p
 	end
-	return part({ Shape = Enum.PartType.Cylinder })
+	return part({ Name = "Plug", Shape = Enum.PartType.Cylinder })
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -110,7 +110,7 @@ function PoreStream.dress(model: Model, tip: Vector3)
 	for i = 1, 24 do -- the lip of the bell and the light round the chamber: a cylinder would close them, and hide what is inside
 		local lip = i <= 12
 		local r = if lip then 0.12 else RADIUS
-		local p = part({ Shape = Enum.PartType.Block, Size = V(r * 0.54, 0.013, if lip then 0.013 else 0.035), Color = if lip then C(240, 252, 255) else MINT, Parent = model,
+		local p = part({ Shape = Enum.PartType.Block, Name = "Plug", Size = V(r * 0.54, 0.013, if lip then 0.013 else 0.035), Color = if lip then C(240, 252, 255) else MINT, Parent = model,
 			CFrame = CFrame.new(tip.X, tip.Y, if lip then z + 0.006 else BACK) * CFrame.Angles(0, 0, i * math.pi / 6) * CFrame.new(0, r, 0) })
 		if not lip then
 			p.Material = Enum.Material.Neon

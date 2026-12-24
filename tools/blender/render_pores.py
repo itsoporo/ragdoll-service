@@ -23,7 +23,7 @@ SHOTS = [
     ("snap", "3  Snap: fat beans, open holes behind", flying(.245, .31, 5)),
     ("fly", "4  Up the clear throat, into the chamber", flying(.36, .5, 6)),
     ("path", "5  Swept path: holes, red flush, strata", "return " + layer(1, .35)),
-    ("rise", "6  Layer clear: the next one comes up in a ring", "if p.top ~= 3 then return false end local k = 0 for _, r in p.rise do if r < 1 then k += 1 end end return k > 40 and next(p.rise) ~= nil"),
+    ("rise", "6  Layer clear: the next one comes up in a ring", "if p.top ~= 3 then return false end local k = 0 for _, r in p.rise do if r < 1 then k += 1 end end return k > 60 and next(p.rise) ~= nil"),
     ("deep", "7  Layer 2: candy colours", "if not (" + layer(2, .5) + ") then return false end " + flying(.16, .32, 9)),
     ("jumbo", "8  Layer 3: jumbos, bigger bursts", "if not (" + layer(3, .6) + ") then return false end " + flying(.18, .34, 11)),
     ("gold", "9  Layer 4: the gold rush", "if not (" + layer(4, .35) + ") then return false end " + flying(.18, .34, 11)),
