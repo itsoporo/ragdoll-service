@@ -345,8 +345,8 @@ follows whoever said it out of the door; the next line on that chair replaces it
 
 ## Player side notes
 PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand (the parked hand stays where
-you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); W A S D walk (see "Walking round");
-left/right arrows turn to the benches; Q/E spin the chair; 1-5 = clipper guard; wheel = distance;
+you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); the mouse at a side edge walks round (see "Walking round");
+A/D turn to the benches (never arrow keys); Q/E spin the chair by 45 degrees; 1-5 = clipper guard; wheel = distance;
 G drop; F finish; SPACE hand signs (see "Hand signs"). Touch: drag = aim, hold = use, two fingers = walk, buttons for turn, spin, swap, drop, guard, finish.
 Accessibility: a "Steady hands" toggle (stiffer springs, less knockback), on by default for touch.
 Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`view.cf`, same as `view:push`).
@@ -676,8 +676,9 @@ Sheets 15, 24-26 and 31 (exploded, with every joint), 32-34 (key frames of every
   from it. The camera is up to `Orbit.FAR` studs behind (`CameraRig.back()`), 0 in a full close-up. Anything that compares screen and hands needs `back()`.
 - **`Orbit.safe` has the last word** on the camera every frame: a box of free air round each chair and a ball round the head. selftest.luau sweeps it
   through the real parts of all four salons with all decor; if new decor or furniture fails there, move it or change the box.
-- **Input**: `Input.left` / `Input.away` = this frame's walk (A/D W/S, right stick, two fingers drag/pinch, wheel). `Input.strolling` at a bench turns back
-  to the customer. While somebody walks in or out, `CameraRig.setCrowded` keeps the stylist off the path behind the chair.
+- **Input**: `Input.left` / `Input.away` = this frame's walk (right stick, two fingers drag/pinch, wheel). `Input.strolling` at a bench turns back
+  to the customer. `Input.edge` = the mouse in the left or right 5% of the screen: `CameraRig.edge` walks round, up to 60 degrees, and at a bench
+  glances along it. While somebody walks in or out, `CameraRig.setCrowded` keeps the stylist off the path behind the chair.
 - **Distance** 0..1 is saved as `profile.distance` (`Request ("distance", share)`, sent 1.5 s after the last change); House Rules has the slider.
 - **Locked tools** (`setLocked` in Tools): solid grey, padlock, no price; the tag shown while pointing says when the truck brings it. `Color0`,
   `Transparency0`, `Material0` attributes keep the real look; MetaUI skins write to those while a tool is locked.
@@ -729,14 +730,14 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   always. `StreetArt` unpacks them (`Logo.unpack`) and freezes each one (3.5 MB, no editable budget kept); until then, or if that fails, posters are plain
   paper with typed words. Low quality skips the dirt, not the damage. Redraw: `python tools/street/art.py <Studio's content/fonts folder>`.
 ## Holding the head (2026-12-23, checked headlessly, not yet run in Studio)
-- **Controls**: empty hand on the head, press and keep still 0.22 s (a rub is still a rub): it grips there and stays after the button comes up.
-  Drag with that hand = tilt; a click with it, G or H = let go. Tab to the other hand and work on; taking a tool while the active hand holds puts the
-  tool in the other one. `Steady` (H / L3 / touch "Hold head") = grip where the empty active hand points, else the free other hand takes the crown.
-  Where a press already means something (pimple, mask to peel, ordered massage, spinach: `handJob` in init.client) only `Steady` grips.
+- **Controls**: `Steady` (H / L3 / touch "Hold head") takes hold and lets go; the mouse button never takes hold, it only acts while it is down
+  (pinch, rub, pull). Drag with the holding hand = tilt; a click with it, G or H = let go. Tab to the other hand and work on; taking a tool while the active hand holds puts the
+  tool in the other one. `Steady` grips where the empty active hand points, else the free other hand takes the crown.
 - **`Shared.HeadGrip`** (pure, selfTest): limits, drag -> tilt, the press rules, patience, finger curl. A tilt is radians in the seat frame
   (X chin up, Y turn, Z roll), neck and head together, always inside the bones' rig.json limits.
 - **`client/Grip`**: `hand.grip` = the hold of any hand, partners' too (`hand.hold` from the buffer). `Grip.frame` runs between aiming and `Hands.step`
-  and is the only place that calls `view:setHeld`. The chair can be spun while holding: the head slides round under the hand.
+  and is the only place that calls `view:setHeld`. The chair can be spun while holding: the hand goes round with its spot, over the top once it
+  is on the far side.
 - **Held head**: `CustomerView` replaces the neck and head targets by the tilt (`HELD_*`: stiff, no swing, knocks at 8 %), counts as steadied for reactions.
 - **It ends** by letting go, a slap, a swat, Finish, changing chairs, pulling twice past the limit ("slip"), or a customer who has had enough
   (`HeadGrip.FUSS`: ticklish, vip and chatty ones bent for long, after `GATE.squirm` customers): 1.8 s of "wriggle", ease the head back or they are free.

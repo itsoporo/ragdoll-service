@@ -29,6 +29,8 @@ local chairBlend = 1
 local fromCF: CFrame? = nil
 
 local down, downWant = 0, false -- bent over a little to see the lap
+local peek, peekWant = 0, 0 -- a glance along a bench, with the mouse at the edge
+local EDGE_SPEED, EDGE_REACH, PEEK = 1.2, math.rad(60), math.rad(14) -- walking round with the mouse at the edge: rad/s, how far
 local BASE_FOV = 70
 
 local function chairCF(i)
@@ -37,7 +39,7 @@ end
 
 -- The stylist's eye: hands and shoulders hang from it. The camera itself may be up to Orbit.FAR behind (CameraRig.back).
 function CameraRig.eyeCFrame(): CFrame
-	return Orbit.eye(chairCF(chair), orbit, yaw)
+	return Orbit.eye(chairCF(chair), orbit, yaw + peek)
 end
 
 function CameraRig.back(): number
@@ -48,6 +50,18 @@ end
 function CameraRig.move(left: number, away: number)
 	orbitTarget += left
 	distanceTarget = math.clamp(distanceTarget + away, 0, 1)
+end
+
+-- The mouse at the left (-1) or right (+1) edge of the screen: round the customer a little that way; at a bench, a look along it.
+function CameraRig.edge(push: number, dt: number)
+	if viewIndex == 1 then
+		peekWant = 0
+		if push ~= 0 then -- (never pulls back somebody a stick or two fingers took further)
+			orbitTarget = math.clamp(orbitTarget - push * EDGE_SPEED * dt, math.min(-EDGE_REACH, orbitTarget), math.max(EDGE_REACH, orbitTarget))
+		end
+	else
+		peekWant = -push * PEEK
+	end
 end
 
 function CameraRig.distance(): number
@@ -94,9 +108,10 @@ function CameraRig.setChair(i: number)
 	chair = i
 	viewIndex, yaw, yawTarget, yawVel = 1, 0, 0, 0
 	orbit, orbitTarget = 0, 0
+	peek, peekWant = 0, 0
 end
 
--- dir = +1 turns left (A), -1 turns right (D)
+-- dir = +1 turns left (A), -1 turns right (D): to the benches
 function CameraRig.turn(dir: number)
 	local n = #Config.VIEWS
 	viewIndex = (viewIndex - 1 + dir) % n + 1
@@ -201,6 +216,7 @@ function CameraRig.update(dt: number)
 	end
 	local ease = 1 - math.exp(-dt * 9)
 	orbit += (orbitTarget - orbit) * ease
+	peek += (peekWant - peek) * ease
 	distance += (distanceTarget - distance) * ease
 	-- past the back of the head: same place, small number (not in mid-turn, where only a part of it counts)
 	local whole = if math.cos(yaw) > 0.999 then orbitTarget - Orbit.wrap(orbitTarget) else 0

@@ -13,7 +13,7 @@ G.CALM = 0.35 -- share of the limits: at less than this nobody minds being held
 G.FUSS = { ticklish = 9, vip = 14, chatty = 18 } -- seconds bent all the way before they wriggle; the others put up with it
 G.WRIGGLE = 1.8 -- seconds of wriggling: ease the head back in that time or it is free
 
-local GRAB, TAP, SLOP = 0.22, 0.25, 0.03 -- seconds held still to grip, longest click that lets go, screen heights that count as moving
+local TAP, SLOP = 0.25, 0.03 -- longest click that lets go (seconds), screen heights that count as moving
 local ARM = 1.2 -- studs of drag for a radian, when the pull is square to the grip
 local PAD = 0.04 -- half a finger, less what sinks in
 
@@ -30,22 +30,21 @@ function G.turn(lever: Vector3, drag: Vector3): Vector3
 	return lever:Cross(drag) / (math.max(lever.Magnitude, 0.1) * ARM)
 end
 
--- The use button with an empty hand. p = a table kept between calls, far = screen heights from where the press began.
--- "grab": held still on the head. "drag": the holding hand pulls. "release": a click of the holding hand. A rub is none of them.
-function G.press(p, on: boolean, far: number, onHead: boolean, holding: boolean, dt: number): string?
+-- The use button on a hand that holds the head (taking hold is a key, H: the button itself only ever acts while it is down).
+-- p = a table kept between calls, far = screen heights from where the press began.
+-- "drag": the holding hand pulls. "release": a click of the holding hand.
+function G.press(p, on: boolean, far: number, holding: boolean, dt: number): string?
 	local event
 	if on and not p.on then
-		p.t, p.far, p.made = 0, 0, false
+		p.t, p.far = 0, 0
 	end
 	if on then
 		p.t += dt
 		p.far = math.max(p.far, far)
 		if holding then
 			event = if p.far > SLOP or p.t > TAP then "drag" else nil
-		elseif onHead and p.far <= SLOP and p.t >= GRAB then
-			p.made, event = true, "grab" -- letting go of the button now keeps the grip
 		end
-	elseif p.on and holding and not p.made and p.far <= SLOP and p.t <= TAP then
+	elseif p.on and holding and p.far <= SLOP and p.t <= TAP then
 		event = "release"
 	end
 	p.on = on
@@ -96,42 +95,30 @@ function G.wrap(height: (number, number) -> number?): { [string]: Vector3 }
 end
 
 function G.selfTest()
-	-- hold and release
+	-- drag and release
 	local p, holding, log = {}, false, {}
-	local function run(on: boolean, seconds: number, far: number, onHead: boolean)
+	local function run(on: boolean, seconds: number, far: number)
 		for _ = 1, math.max(1, math.floor(seconds * 60 + 0.5)) do
-			local e = G.press(p, on, far, onHead, holding, 1 / 60)
+			local e = G.press(p, on, far, holding, 1 / 60)
 			if e then
-				holding = if e == "grab" then true elseif e == "release" then false else holding
+				holding = if e == "release" then false else holding
 				log[#log + 1] = e
 			end
 		end
 	end
-	run(true, 0.1, 0, true)
-	run(false, 0.1, 0, true)
-	assert(#log == 0, "a click on the head is not a grip")
-	run(true, 0.1, 0.1, true)
-	run(true, 1, 0, true)
-	run(false, 0.1, 0, true)
-	assert(#log == 0, "a rub is not a grip, even when it pauses")
-	run(true, 1, 0, false)
-	run(false, 0.1, 0, false)
-	assert(#log == 0, "holding the button beside the head grips nothing")
-	run(true, 0.24, 0, true)
-	assert(holding and log[1] == "grab", "held still on the head: grips")
-	run(false, 0.5, 0, true)
-	assert(holding and #log == 1, "the grip stays when the button comes up")
-	run(true, 0.1, 0.2, true)
-	run(false, 0.1, 0, true)
+	run(true, 1, 0)
+	run(false, 0.1, 0)
+	assert(#log == 0, "holding the button still takes hold of nothing")
+	holding = true
+	run(true, 0.1, 0.2)
+	run(false, 0.1, 0)
 	assert(holding and log[#log] == "drag", "a quick drag tilts and keeps the grip")
-	run(true, 0.6, 0, true)
-	run(false, 0.1, 0, true)
+	run(true, 0.6, 0)
+	run(false, 0.1, 0)
 	assert(holding, "a long press keeps the grip")
-	run(true, 0.1, 0, true)
-	run(false, 0.1, 0, true)
+	run(true, 0.1, 0)
+	run(false, 0.1, 0)
 	assert(not holding and log[#log] == "release", "a click lets go")
-	run(false, 1, 0, true)
-	assert(not holding, "and it does not grip again by itself")
 
 	-- limits: whatever the drag, the tilt stays inside, and each bone inside its rig.json limits (degrees)
 	local NECK, HEAD = { -25, 30, 35, 25 }, { -30, 35, 60, 30 }

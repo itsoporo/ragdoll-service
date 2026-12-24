@@ -292,6 +292,21 @@ local function hideArrow()
 	end
 end
 
+-- TAB: which hand you have now, by the cursor, for a moment.
+local swapTag: GuiObject? = nil
+function HUD.swapped(left: boolean, at: Vector2)
+	if swapTag then
+		swapTag:Destroy()
+	end
+	local tag = Ui.dymo(overlay, if left then "< left hand" else "right hand >", 40, 24, C.cuff)
+	tag.AnchorPoint, tag.Position, tag.ZIndex = Vector2.new(0.5, 1), UDim2.fromOffset(at.X, at.Y - 56 * uiScale), 30
+	local scale = Ui.scaleOf(tag)
+	scale.Scale = 0.6 * uiScale
+	Ui.tw(scale, 0.18, { Scale = uiScale }, Ui.BACK)
+	swapTag = tag
+	task.delay(0.8, tag.Destroy, tag)
+end
+
 local function noteFor(step)
 	local n = L.note
 	if not n then
@@ -709,27 +724,33 @@ local function railChip(parent: Instance, i: number, small: boolean, pos: UDim2,
 	return chip
 end
 
--- Key legend (desktop / gamepad), for a player's first customers: one dark line with only the keys that do something now.
+-- Key legend (desktop / gamepad), for a player's first customers: a sticky note with only the keys that do something now.
 -- Third field: shown only while holding a tool ("held") or a tool with guards ("guard").
 local LEGEND = {
-	mouse = { { { "W", "A", "S", "D" }, "walk" }, { { "Q", "E" }, "spin chair" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "<", ">" }, "benches" }, { { "RMB" }, "zoom" }, { { "SPACE" }, "signs" }, { { "1-5" }, "guard", "guard" } },
+	mouse = { { { "Q", "E" }, "spin chair" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "A", "D" }, "benches" }, { { "RMB" }, "zoom" }, { { "SPACE" }, "signs" }, { { "1-5" }, "guard", "guard" } },
 	pad = { { { "RT" }, "use" }, { { "RS" }, "walk" }, { { "LB RB" }, "spin" }, { { "R3" }, "tools" }, { { "Y" }, "swap" }, { { "L3" }, "hold head" }, { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } },
 }
 local function legend(parent: Instance, pad: boolean)
-	local box = Ui.frame({ Name = "Legend", Parent = parent, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 24, 1, -20), AutomaticSize = Enum.AutomaticSize.Y, Size = UDim2.fromOffset(440, 0), BackgroundColor3 = C.ink, BackgroundTransparency = 0.15, ZIndex = 3 }, {
-		Ui.corner(18), Ui.pad(16, 10, 12, 12),
-		Ui.new("UIListLayout", { Padding = UDim.new(0, 16), SortOrder = Enum.SortOrder.LayoutOrder, FillDirection = Enum.FillDirection.Horizontal, Wraps = true }),
+	local box, face = Ui.note({ Name = "Legend", Parent = parent, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 28, 1, -24), Size = UDim2.fromOffset(384, 0), auto = true, Rotation = -2, ZIndex = 3, tape = 90 })
+	Ui.scaleOf(box).Scale = 0.86 -- a long ticket comes down to meet it
+	local body = Ui.frame({ Parent = face, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 4 }, { Ui.list(6), Ui.pad(16, 14, 8, 12) })
+	Ui.text({ Parent = body, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 26), Text = "cheat sheet", FontFace = F.marker, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
+	local grid = Ui.frame({ Parent = body, LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 4 }, {
+		Ui.new("UIGridLayout", { CellSize = UDim2.fromOffset(178, 36), CellPadding = UDim2.fromOffset(4, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 	local extra = {}
 	for i, entry in LEGEND[if pad then "pad" else "mouse"] do
-		local group = Ui.frame({ Parent = box, LayoutOrder = i, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 36), ZIndex = 3 }, { Ui.list(6, true) })
+		local group = Ui.frame({ Parent = grid, LayoutOrder = i, ZIndex = 4 }, { Ui.list(6, true) })
 		for n, k in entry[1] do
-			Ui.keycap(group, k, nil, nil, nil, 3).LayoutOrder = n
+			Ui.keycap(group, k, nil, nil, nil, 5).LayoutOrder = n
 		end
-		Ui.text({ Parent = group, LayoutOrder = 9, Size = UDim2.fromOffset(0, 34), AutomaticSize = Enum.AutomaticSize.X, Text = entry[2], TextColor3 = C.paper, ZIndex = 3 })
+		Ui.text({ Parent = group, LayoutOrder = 9, Size = UDim2.fromOffset(0, 34), AutomaticSize = Enum.AutomaticSize.X, Text = entry[2], FontFace = F.pen, TextSize = 24, ZIndex = 5 })
 		if entry[3] then
 			table.insert(extra, { group = group, when = entry[3] })
 		end
+	end
+	if not pad then
+		Ui.text({ Parent = body, LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 26), Text = "mouse to the screen's edge = look around", FontFace = F.pen, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
 	end
 	local function show(held: boolean, guard: boolean)
 		for _, e in extra do

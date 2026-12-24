@@ -1,5 +1,5 @@
 -- Grip: a hand holding the customer's head. It grips where it was put, fingers closed round the shape, and rides the head
--- (hand.grip) until it lets go; dragging it tilts the head. Partners' grips arrive in the Hands buffer and run through here too.
+-- (hand.grip), round with the chair too, until it lets go; dragging it tilts the head. Partners' grips arrive in the Hands buffer and run through here too.
 -- Rules and limits: Shared.HeadGrip. The head's side of it: CustomerView:setHeld, Hair:press.
 -- The other hold is the fringe (Grip.fringe, hand.grip.fringe): a fist takes it at the forehead and keeps it up and back
 -- (Hair:hold) while the other hand works on what was under it. That also keeps the head upright, but it is not for steering.
@@ -39,9 +39,8 @@ local function shoulderOf(h, view, up: number): Vector3
 	return Hands.shoulderFor(eye, h.left):Lerp(Hands.overhead(eye, h.left, view:headPosition()), up)
 end
 
--- Puts the hand on the head at a raycast hit. look = roughly where the fingers point. sliding = the head is turning under
--- the hand: only move it, the fingers and the hair wait until it stops.
-local function attach(h, view, hit, look: Vector3, tilt: Vector3, sliding: boolean?)
+-- Puts the hand on the head at a raycast hit. look = roughly where the fingers point.
+local function attach(h, view, hit, look: Vector3, tilt: Vector3)
 	local head = view:_world(view.iHead)
 	local at, n = hit.pos, hit.normal
 	local out = head:PointToObjectSpace(at) - view.headC
@@ -68,9 +67,6 @@ local function attach(h, view, hit, look: Vector3, tilt: Vector3, sliding: boole
 	g.bone = if view.dom[hit.vertex] == view.iJaw then view.iJaw else view.iHead -- a hand on the chin rides the jaw
 	g.cf = view:_world(g.bone):ToObjectSpace(cf)
 	g.soft = hit.tag ~= "scalp"
-	if sliding then
-		return
-	end
 	g.fingers = G.wrap(function(x: number, z: number): number?
 		local over = view:raycast(cf * Vector3.new(if h.left then -x else x, 0.9, z), cf.UpVector * -2.4)
 		return if over then cf:PointToObjectSpace(over.pos).Y + (if over.tag == "scalp" then view:hairDepth(over.vertex) * 0.35 else 0) else nil
@@ -147,13 +143,13 @@ function Grip.release(h)
 end
 
 local press: any = { at = Vector2.zero }
--- The use button, every frame, for the active hand: HeadGrip.press's event. onHead = there is a head here to take hold of.
-function Grip.press(h, using: boolean, onHead: boolean, dt: number): string?
+-- The use button, every frame, for the active hand: HeadGrip.press's event, for a hand that holds the head.
+function Grip.press(h, using: boolean, dt: number): string?
 	if using and not press.on then
 		press.at = Input.pointer
 	end
 	local far = (Input.pointer - press.at).Magnitude / workspace.CurrentCamera.ViewportSize.Y
-	local event = G.press(press, using, far, onHead, h.grip ~= nil, dt)
+	local event = G.press(press, using, far, h.grip ~= nil, dt)
 	if h.grip and event ~= "drag" then
 		h.grip.from = nil
 	end
@@ -280,26 +276,11 @@ function Grip.frame(dt: number, mine, views, seatedView)
 				h.overhead = 1
 				cf = g.low:Lerp(cf, math.clamp(view.hair.swing.w, 0, 1.1)) -- the hair goes up with the hand
 			elseif not h.remote then
-				-- the chair turns: the hand stays and the head slides round under it
-				if math.abs(wrapAngle((view.state.spin or 0) - view.spin)) > 0.04 then
-					if not g.dir then
-						g.dir = (Hands.palmPosition(h) - view:headPosition()).Unit
-						if view.hair then
-							view.hair:press(nil)
-						end
-					end
-					local hit = view:raycast(view:headPosition() + g.dir * REACH, g.dir * -REACH)
-					if hit then
-						attach(h, view, hit, h.target.LookVector, g.tilt, true)
-					end
-				elseif g.dir then
-					g.dir = nil
-					local hit = view:raycast(Hands.palmPosition(h) + h.target.UpVector * 0.8, h.target.UpVector * -REACH)
-					if hit then
-						attach(h, view, hit, h.target.LookVector, g.tilt)
-					end
-				end
-				h.overhead = math.clamp(g.point.Y * 2, 0, 1)
+				-- the hand stays on its spot when the chair turns; a spot gone round to the far side is reached over the top
+				local head = view:_world(view.iHead)
+				local out, eye = head:VectorToWorldSpace(g.point), CameraRig.eyeCFrame().Position - head.Position
+				local away = -Vector3.new(out.X, 0, out.Z):Dot(Vector3.new(eye.X, 0, eye.Z).Unit)
+				h.overhead = math.clamp(math.max(g.point.Y * 2, away * 2), 0, 1)
 			end
 			Hands.setTarget(h, view:_world(g.bone) * cf, if h.remote then h.shoulder else shoulderOf(h, view, h.overhead))
 			h.pose, h.squeeze, h.jitter = if g.fringe then "grip_clippers" else "grip_head", 0, 0

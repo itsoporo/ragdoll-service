@@ -1684,8 +1684,10 @@ function CustomerView:smear(cells: { number })
 end
 
 function CustomerView:wetAt(worldPos: Vector3, radiusScale: number, amount: number)
+	local at = self:_invOf(self.iHead) * worldPos
+	self.lumps:splash(at, 0.18 * radiusScale)
 	if self.skin then
-		self.skin:wet(self.skin:nearestCell(self:_invOf(self.iHead) * worldPos), radiusScale, amount)
+		self.skin:wet(self.skin:nearestCell(at), radiusScale, amount)
 	end
 end
 

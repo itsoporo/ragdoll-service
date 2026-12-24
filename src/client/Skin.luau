@@ -723,7 +723,7 @@ function Skin:smearOn(cells: { number })
 	end
 end
 
--- Soaked skin (spilled water, rinse): darker and glinting, dries over ~9 s.
+-- Soaked skin (spilled water, rinse): a shade darker, dries over ~9 s. The water itself is beads (Lumps:splash).
 function Skin:wet(cell: number?, radiusScale: number, amount: number)
 	if not cell then
 		return
@@ -831,10 +831,9 @@ function Skin:_composite(x0, y0, x1, y1)
 					r, g, b = r + (0.99 - r) * k, g + (0.98 - g) * k, b + (0.96 - b) * k
 				end
 				local wt = readu8(wetBuf, li)
-				if wt > 0 then -- soaked: darker, with glints
+				if wt > 0 then -- soaked: a shade darker (white specks on top of that read as grit)
 					local k = wt / 255
-					local gl = if hash(x // 2 + 7, y // 2) > 0.94 then 0.5 * k else 0
-					r, g, b = r * (1 - 0.22 * k) + gl, g * (1 - 0.2 * k) + gl, b * (1 - 0.12 * k) + gl
+					r, g, b = r * (1 - 0.09 * k), g * (1 - 0.07 * k), b * (1 - 0.03 * k)
 				end
 				local f = if box.wash then up(wash, li) else 0
 				if f > 0 then

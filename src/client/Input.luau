@@ -2,7 +2,8 @@
 -- Touch: a finger on the scene aims AND uses (hold to buzz, rub to scrub, tap a bench tool to grab it). Once it
 -- moves, the aim eases to TOUCH_OFFSET above the fingertip so the finger never covers the work. House Rules can turn
 -- on two-thumb mode (Input.twoThumb): then a scene finger only aims and the HUD USE button works.
--- Walking round the customer: W A S D, the right stick, two fingers on the scene (drag round, pinch), the mouse wheel.
+-- Walking round the customer: the mouse at the left or right edge of the screen (Input.edge), the right stick, two fingers
+-- on the scene (drag round, pinch), the mouse wheel for distance. Never arrow keys.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
@@ -18,7 +19,8 @@ Input.zooming = false
 Input.jumped = false -- true for the frame the aim teleported (touch-down): Hands should glide, not swing
 Input.twoThumb = false
 Input.left, Input.away = 0, 0 -- this frame's walk: radians round the customer to the left, share of the camera's range back
-Input.strolling = false -- A / D or the stick sideways: somebody turned to a bench wants the customer back
+Input.strolling = false -- the stick or two fingers sideways: somebody turned to a bench wants the customer back
+Input.edge = 0 -- -1..1: how far the mouse is into the left or right edge of the screen (0 while the button is down or over the HUD)
 
 local handlers = {} -- [actionName] = {fn}
 local actions = {} -- [actionName] = InputAction
@@ -75,8 +77,8 @@ local stickAction = action("AimStick", Enum.InputActionType.Direction2D, { { Key
 local useAction = action("Use", Bool, { { KeyCode = K.MouseLeftButton }, { KeyCode = K.ButtonR2 } })
 local zoomAction = action("Zoom", Bool, { { KeyCode = K.MouseRightButton }, { KeyCode = K.ButtonL2 } })
 action("Swap", Bool, { { KeyCode = K.Tab }, { KeyCode = K.ButtonY } })
-action("TurnLeft", Bool, { { KeyCode = K.Left }, { KeyCode = K.DPadLeft } })
-action("TurnRight", Bool, { { KeyCode = K.Right }, { KeyCode = K.DPadRight } })
+action("TurnLeft", Bool, { { KeyCode = K.A }, { KeyCode = K.DPadLeft } })
+action("TurnRight", Bool, { { KeyCode = K.D }, { KeyCode = K.DPadRight } })
 action("SpinLeft", Bool, { { KeyCode = K.Q }, { KeyCode = K.ButtonL1 } })
 action("SpinRight", Bool, { { KeyCode = K.E }, { KeyCode = K.ButtonR1 } })
 action("Drop", Bool, { { KeyCode = K.G }, { KeyCode = K.ButtonB } })
@@ -97,7 +99,7 @@ for _, k in Config.TOOL_KEYS do -- one key per slot (G is Drop above): init.clie
 		action("Tool_" .. k[1], Bool, { { KeyCode = K[k[3] or k[2]] } })
 	end
 end
-local moveAction = action("Move", Enum.InputActionType.Direction2D, { { Up = K.W, Down = K.S, Left = K.A, Right = K.D }, { KeyCode = K.Thumbstick2 } })
+local moveAction = action("Move", Enum.InputActionType.Direction2D, { { KeyCode = K.Thumbstick2 } })
 local wheelAction = action("Wheel", Enum.InputActionType.Direction1D, { { KeyCode = K.MouseWheel } })
 
 function Input.on(name: string, fn: () -> ())
@@ -200,7 +202,8 @@ UserInputService.TouchEnded:Connect(function(io)
 end)
 
 ----------------------------------------------------------------------------------------------------
-local WALK, STEP = 2, 1.1 -- a second with a key held: radians round the customer, share of the camera's range
+local WALK, STEP = 2, 1.1 -- a second at full stick: radians round the customer, share of the camera's range
+local EDGE = 0.05 -- share of the screen's width at each side where the mouse looks round
 local cursor = Vector2.zero -- where the player points; Input.aim follows it, except over the HUD's buttons
 local parked = false
 local lastAimState = Vector2.zero
@@ -258,6 +261,10 @@ function Input.update(dt: number)
 	parked = wait
 	Input.using = (down and not blockUse) or (finger ~= nil and not Input.twoThumb)
 	Input.zooming = zoomAction:GetState() == true
+	local x = cursor.X / math.max(vp.X, 1)
+	local rim = x < 0.012 or x > 0.988 -- the very edge counts even where the ticket or the tools lie along it
+	local free = not down and (rim or not onButton) and finger == nil and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+	Input.edge = if not free then 0 elseif x < EDGE then x / EDGE - 1 elseif x > 1 - EDGE then 1 - (1 - x) / EDGE else 0
 
 	local move = moveAction:GetState()
 	move = if typeof(move) == "Vector2" and move.Magnitude > 0.15 then move else Vector2.zero

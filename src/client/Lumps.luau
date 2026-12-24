@@ -1,6 +1,7 @@
 -- Lumps: plain parts riding on the customer's head, one per face or scalp cell. Always the foam (real, thick, white lather),
 -- and everything Skin and Hair would have drawn when the device had no memory left for them: masks, cream, makeup, dirty
--- teeth, hair. Parts cost no editable budget, so work stays visible. Private to CustomerView.
+-- teeth, hair. Also always the water: clear beads where it lands, which run a little and dry. Parts cost no editable budget,
+-- so work stays visible. Private to CustomerView.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local MAKEUP = require(Shared:WaitForChild("Orders")).MAKEUP
 local Quality = require(script.Parent:WaitForChild("Quality"))
@@ -10,6 +11,7 @@ Lumps.__index = Lumps
 
 local C = Color3.fromRGB
 local FOAM, MASK, MASK_SET, CREAM, STAIN = C(235, 244, 255), C(100, 205, 125), C(178, 222, 172), C(255, 250, 236), C(196, 160, 70)
+local WATER, DRY_FROM, DRY_FOR = C(205, 236, 255), 2, 4 -- seconds a bead sits, then shrinks away
 
 local function anchor(model: Model)
 	local p = Instance.new("Part")
@@ -29,6 +31,7 @@ function Lumps.new(view, noSkin: boolean, noHair: boolean)
 		parts = {}, -- [key] = {part, weld, kind, size}
 		maskStep = 0,
 		wiped = {}, -- [face cell] = 0..1 of its foam rinsed off (seen before the rinse op lands)
+		beads = {}, -- [face cell] = {born, size, run}: water on the skin
 		foamCells = {},
 	}, Lumps)
 	self.foam = Instance.new("Model")
@@ -78,23 +81,43 @@ function Lumps:_put(key, v: number, shape: string, size: number?, color: Color3?
 		local d, view = self.view.decoded, self.view
 		local part = Instance.new("Part")
 		part.Name = "Lump"
-		part.Shape = if shape == "ball" then Enum.PartType.Ball else Enum.PartType.Cylinder
+		part.Shape = if shape == "ball" then Enum.PartType.Ball elseif shape == "drop" then Enum.PartType.Block else Enum.PartType.Cylinder
 		part.Material = Enum.Material.SmoothPlastic
 		part.Massless, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
 		local n = d.normals[v]
 		local up = n:Cross(if math.abs(n.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis).Unit
+		if shape == "drop" then
+			up = if math.abs(n.Y) > 0.9 then up else (Vector3.yAxis - n * n.Y).Unit -- long side up and down the skin
+			local round = Instance.new("SpecialMesh") -- a Ball part is always a true sphere
+			round.MeshType = Enum.MeshType.Sphere
+			round.Parent = part
+			part.Material, part.Transparency, part.Reflectance = Enum.Material.Glass, 0.35, 0.15
+		end
 		local root = if view.dom[v] == view.iJaw then self.jaw else self.head
 		local weld = Instance.new("Weld")
 		weld.C0 = CFrame.fromMatrix(d.positions[v] + n * (lift or 0), n, up) -- X out of the skin: a cylinder's axis
 		part.CFrame = root.CFrame * weld.C0
 		weld.Part0, weld.Part1, weld.Parent = root, part, part
 		part.Parent = if color == FOAM then self.foam else self.view.model
-		e = { part = part, shape = shape }
+		e = { part = part, shape = shape, weld = weld, c0 = weld.C0 }
+		if shape == "drop" then -- the glint is what says water
+			local glint = Instance.new("Part")
+			glint.Shape, glint.Size, glint.Color = Enum.PartType.Ball, Vector3.one * size * 0.3, Color3.new(1, 1, 1)
+			glint.Material = Enum.Material.Neon
+			glint.Massless, glint.CanCollide, glint.CanQuery, glint.CanTouch, glint.CastShadow = true, false, false, false, false
+			local stick = Instance.new("Weld")
+			stick.C0 = CFrame.new(size * 0.34, size * 0.28, -size * 0.18)
+			glint.CFrame = part.CFrame * stick.C0
+			stick.Part0, stick.Part1, stick.Parent = part, glint, glint
+			glint.Parent = part
+		end
 		self.parts[key] = e
 	end
 	if e.size ~= size then
 		e.size = size
-		e.part.Size = if shape == "ball" then Vector3.one * size else Vector3.new(0.035, size, size)
+		e.part.Size = if shape == "ball" then Vector3.one * size
+			elseif shape == "drop" then Vector3.new(size * 0.7, size * 1.3, size)
+			else Vector3.new(0.035, size, size)
 	end
 	e.part.Color = color
 end
@@ -119,6 +142,29 @@ function Lumps:wipe(cells: { number }, radiusScale: number?)
 				self:_foam(cell)
 				break
 			end
+		end
+	end
+end
+
+-- Water landed at `at` (mesh data space): a few more beads within `reach`.
+function Lumps:splash(at: Vector3, reach: number)
+	local P, st, near, n = self.view.decoded.positions, self.view.state, {}, 0
+	for _, cell in self.foamCells do
+		if (P[st.face[cell]] - at).Magnitude < reach then
+			table.insert(near, cell)
+		end
+	end
+	for _ in self.beads do
+		n += 1
+	end
+	for _ = 1, math.min(3, #near) do
+		local cell = near[math.random(#near)]
+		local bead = self.beads[cell]
+		if bead then
+			bead.born = self.view.t
+		elseif n < (if Quality.tier == "low" then 14 else 36) then
+			n += 1
+			self.beads[cell] = { born = self.view.t, size = 0.035 + 0.05 * math.random() ^ 2, run = if math.random() < 0.3 then 1 else 0 }
 		end
 	end
 end
@@ -186,6 +232,18 @@ function Lumps:update()
 	local view = self.view
 	self.head.CFrame = view:_world(view.iHead)
 	self.jaw.CFrame = view:_world(view.iJaw)
+	for cell, bead in self.beads do
+		local age = view.t - bead.born
+		local left = 1 - math.clamp((age - DRY_FROM) / DRY_FOR, 0, 1)
+		local key = "drop" .. cell
+		self:_put(key, view.state.face[cell], "drop", if left > 0.25 then bead.size * left else nil, WATER, 0.008)
+		local e = self.parts[key]
+		if not e then
+			self.beads[cell] = nil
+		elseif bead.run > 0 then
+			e.weld.C0 = e.c0 * CFrame.new(0, -math.clamp((age - 0.4) * 0.05, 0, 0.09), 0)
+		end
+	end
 	local set = if self.noSkin and next(view.state.mask) then math.floor(view:maskSetFraction() * 4) else 0
 	if set ~= self.maskStep then -- a drying mask turns pale
 		self.maskStep = set

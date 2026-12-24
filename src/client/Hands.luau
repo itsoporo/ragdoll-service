@@ -417,6 +417,21 @@ function Hands.show(h, on: boolean)
 	end
 end
 
+-- A short glow on a glove: this is the one you are working with now.
+function Hands.flash(h)
+	local old = h.model:FindFirstChildOfClass("Highlight")
+	if old then
+		old:Destroy()
+	end
+	local glow = Instance.new("Highlight")
+	glow.FillColor, glow.OutlineColor, glow.FillTransparency = Color3.fromRGB(255, 122, 89), Color3.new(1, 1, 1), 0.4
+	glow.DepthMode = Enum.HighlightDepthMode.Occluded
+	glow.Parent = h.model
+	local fade = TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	game:GetService("TweenService"):Create(glow, fade, { FillTransparency = 1, OutlineTransparency = 1 }):Play()
+	task.delay(0.8, glow.Destroy, glow)
+end
+
 function Hands.destroy(h)
 	if h.tool and h.toolOwned then
 		h.tool:Destroy()

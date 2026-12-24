@@ -185,8 +185,10 @@ function Day.card(H)
 		for i, s in list do
 			local it = s.item
 			now[it.id] = true
-			local crate, inside = Ui.card({ Parent = row, Size = UDim2.fromOffset(w, h), color = if s.stock then C.white else C.paper2, corner = 8, shadow = if pocket then 3 else 5, stroke = if pocket then 2 else 3, ZIndex = 3 })
-			crate.LayoutOrder = i
+			-- the card sits in the middle of a slot of its own, so that it grows and tips about its centre
+			local slot = Ui.frame({ Parent = row, LayoutOrder = i, Size = UDim2.fromOffset(w, h), ZIndex = 3 })
+			local crate, inside = Ui.card({ Parent = slot, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(w, h), color = if s.stock then C.white else C.paper2, corner = 8, shadow = if pocket then 3 else 5, stroke = if pocket then 2 else 3, ZIndex = 3 })
+			Ui.lift(slot, crate)
 			local side = if pocket then 78 else math.min(170, (w - 20) // 1.1)
 			local art = Ui.frame({ Parent = inside, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if pocket then 8 else 16), Size = UDim2.fromOffset(side * 1.1, side), ZIndex = 2 })
 			Shop.illustrate(art, it.id, 2, not s.stock)

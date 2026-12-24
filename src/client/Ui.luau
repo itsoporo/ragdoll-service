@@ -141,6 +141,31 @@ function Ui.scaleOf(obj: Instance): UIScale
 	return obj:FindFirstChildOfClass("UIScale") or Ui.new("UIScale", { Parent = obj })
 end
 
+-- Hover: a card pops out a little and tips right, left, and straight again. over = what is hovered (it stays put), card =
+-- what moves, anchored at its centre.
+function Ui.lift(over: GuiObject, card: GuiObject)
+	local scale, turn = Ui.scaleOf(card), 0
+	over.MouseEnter:Connect(function()
+		turn += 1
+		local mine = turn
+		Ui.tw(scale, 0.18, { Scale = 1.05 }, Ui.BACK)
+		task.spawn(function()
+			for _, step in { { 2.5, 0.08 }, { -2, 0.11 }, { 0, 0.12 } } do
+				if turn ~= mine then
+					return
+				end
+				Ui.tw(card, step[2], { Rotation = step[1] }, Ui.SINE)
+				task.wait(step[2])
+			end
+		end)
+	end)
+	over.MouseLeave:Connect(function()
+		turn += 1
+		Ui.tw(scale, 0.14, { Scale = 1 })
+		Ui.tw(card, 0.14, { Rotation = 0 })
+	end)
+end
+
 -- UI sound budget: at most 2 UI sounds in any 100 ms (tool sounds stay in charge).
 local recent = {}
 function Ui.sfx(name: string, volume: number?, pitch: number?)

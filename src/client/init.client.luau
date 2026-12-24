@@ -352,7 +352,7 @@ end
 -- Player state
 local hands = { right = Hands.new(false), left = Hands.new(true) }
 local active = hands.right
-local holdSpot = nil -- where the empty active hand would take hold of the head (a raycast hit)
+local holdSpot = nil -- where the empty active hand would take hold of the head with H (a raycast hit)
 local guard = 3
 local colorIndex = 1
 local lastUse = false
@@ -439,7 +439,7 @@ local function spin(dir)
 	if not view then
 		return
 	end
-	send(chair, { t = "spin", angle = (view.state.spin or 0) + dir * math.pi / 2 })
+	send(chair, { t = "spin", angle = (view.state.spin or 0) + dir * math.pi / 4 })
 	Hands.calm(active)
 	Sfx.play("whoosh", view:headPosition(), 0.6, 0.8)
 	HUD.event("spin")
@@ -472,9 +472,11 @@ local function swapHands()
 	holdSpot = nil
 	Tools.silence()
 	Sfx.play("whoosh", nil, 0.25, 1.4)
+	HUD.swapped(active.left, Input.aim)
+	Hands.flash(active)
 	if not active.held and not active.grip and not otherHand().grip and seatedView(currentChair()) then
 		local k = Input.holdNames()
-		hintOnce("empty", "Empty hand: press on their head and keep still to hold it (or " .. k.hold .. ").")
+		hintOnce("empty", "Empty hand: " .. k.hold .. " holds their head still.")
 	end
 end
 Input.on("Swap", swapHands)
@@ -703,7 +705,9 @@ HUD.on("settings", function(s)
 end)
 local metaUI = nil
 local StylistCard = require(script:WaitForChild("StylistCard"))
+local modalUp = false
 HUD.on("modal", function(on)
+	modalUp = on
 	-- your own gloves stay out of the title, the cover and the time card
 	for _, h in hands do
 		Hands.show(h, not on)
@@ -924,20 +928,6 @@ Players.PlayerRemoving:Connect(function(p)
 end)
 
 ----------------------------------------------------------------------------------------------------
--- With an empty hand a press on the head is often meant for something else there.
-local function handJob(view, order, hit): boolean
-	local st = view.state
-	if view:pimpleAt(hit.pos, 0.22) or st.strip or (next(st.mask) and not st.peeled) then
-		return true
-	end
-	for _, s in order and order.services or {} do
-		if s.kind == "massage" and st.massage < 1 then
-			return true -- (H still holds)
-		end
-	end
-	return st.food ~= nil and (hit.pos - view:mouthPosition()).Magnitude < 0.4
-end
-
 -- Aim: camera ray -> customer (hover above, touch when using) -> plane at customer depth -> station tools
 local workingUntil = 0 -- a tool is on the customer: they hold still for it
 local lap = false -- a bare hand is rubbing hair off the clothes: the camera bends over
@@ -1010,10 +1000,8 @@ local function aimFrame(dt)
 	holdSpot = if view and not active.held and Grip.canHold(hit) then hit else nil
 	-- an empty hand on a nose strip has hold of that, not of the face behind it
 	local tug = Tools.tugStrip(view, chair, if using and not active.held and not active.grip then ray else nil, pressed, dt)
-	local grip = Grip.press(active, using, holdSpot ~= nil and not handJob(view, infos[chair] and infos[chair].order, holdSpot), dt)
-	if grip == "grab" then
-		holdHead(active, view, holdSpot)
-	elseif grip == "release" then
+	local grip = Grip.press(active, using, dt)
+	if grip == "release" then
 		Grip.release(active)
 	elseif grip == "drag" then
 		Grip.steer(active, dt)
@@ -1371,6 +1359,9 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 			CameraRig.faceView("front") -- walking on from a bench goes back to the customer
 		end
 		CameraRig.move(Input.left, Input.away)
+		CameraRig.edge(if modalUp then 0 else Input.edge, dt)
+	else
+		CameraRig.edge(0, dt)
 	end
 	local here = currentChair()
 	CameraRig.setCrowded(leavers[here] ~= nil or (infos[here] ~= nil and not seated(here)))

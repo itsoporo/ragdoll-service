@@ -3533,12 +3533,12 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 			local steps = seconds * 60
 			for i = 1, steps do
 				input.pointer = V2.new(800 + pixels * i / steps, 450)
-				if h.grip and Grip.press(h, true, true, 1 / 60) == "drag" then
+				if h.grip and Grip.press(h, true, 1 / 60) == "drag" then
 					Grip.steer(h, 1 / 60)
 				end
 				run(0.01)
 			end
-			Grip.press(h, false, true, 1 / 60)
+			Grip.press(h, false, 1 / 60)
 		end
 		chin()
 		local before = Hands.palmPosition(h)
