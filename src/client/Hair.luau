@@ -29,7 +29,7 @@ local TIERS = { 0.87, 0.6, 0.33, 0.08 } -- where the strands root: share of the 
 local FALL = 6 -- steps of a strand past the hairline
 local RINGS = 1.35 -- how much closer together a strand's rings are at its tip (1 = evenly spread)
 local DEBRIS = 36
-local LONG_TINT, SHORT_TINT = Color3.new(1, 0.25, 0.22), Color3.new(0.3, 0.55, 1)
+local LONG_TINT, SHORT_TINT, LONG_ON_RED = Color3.new(1, 0.25, 0.22), Color3.new(0.3, 0.55, 1), Color3.new(1, 0.85, 0.1)
 -- the lesson's glow swings in brightness, not only in redness, so it also reads without red vision
 local GLOW_DIM, GLOW_LIT = Color3.fromRGB(225, 30, 25), Color3.fromRGB(255, 135, 110)
 local GLOW_LIFT = 0.015 -- studs it lies over the hair
@@ -321,6 +321,14 @@ local function dress(part: MeshPart)
 	part.DoubleSided = true -- strands are open on the side of the head
 end
 
+-- "Too long" is red, except on hair that is nearly that red already: yellow there.
+function Hair.longTint(hair: Color3): Color3
+	local function far(c: Color3): number
+		return Vector3.new(c.R - hair.R, c.G - hair.G, c.B - hair.B).Magnitude
+	end
+	return if far(LONG_TINT) < 0.6 and far(LONG_ON_RED) > far(LONG_TINT) then LONG_ON_RED else LONG_TINT
+end
+
 function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 	local P, N, scalp = decoded.positions, decoded.normals, state.scalp
 	local n = #scalp
@@ -337,7 +345,7 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 	local style, dye = STYLES[looks and looks.hair] or STYLES.classic, looks and looks.tips
 	local rows = R + H + 2 -- 0..R on the scalp, H hanging, one back on the skin
 	local self = setmetatable({
-		state = state, color = look.hair, skin = look.skin, dye = dye, style = style, n = n, grid = g, A = A, R = R, rows = rows, beside = floor(A / 28), S = S, M = M,
+		state = state, color = look.hair, long = Hair.longTint(look.hair), skin = look.skin, dye = dye, style = style, n = n, grid = g, A = A, R = R, rows = rows, beside = floor(A / 28), S = S, M = M,
 		ring = {}, arch = {}, -- how far down its strand each ring lies (0..1, closer together at the tip); {across, up} per point of a ring
 		p = {}, nrm = {}, -- per cell
 		base = {}, out = {}, tap = {}, knee = {}, full = {}, coat = {}, tone = {}, pos = {}, -- per grid point (pos: strands follow)
@@ -720,7 +728,7 @@ function Hair:_color(v: number): Color3
 	c = c:Lerp(scaled(self.color, if v > self.A * (self.rows - 1) then 0.45 else 0.76), smooth(KNEE - 0.15, KNEE + 0.1, len)) -- shade under the strands
 	if self.guide then
 		local off = self:_off(v)
-		c = if off > 0 then c:Lerp(LONG_TINT, 0.6) elseif off < 0 then c:Lerp(SHORT_TINT, 0.6) else c
+		c = if off > 0 then c:Lerp(self.long, 0.6) elseif off < 0 then c:Lerp(SHORT_TINT, 0.6) else c
 	end
 	if len < KNEE - 0.15 then
 		-- cropped right beside long hair: the coat climbs a wall there, and blending both colours up it was a smear.
@@ -823,7 +831,7 @@ function Hair:_draw(st, P: { Vector3 }, N: { Vector3 }, C: { Color3 })
 			want += self.guide[cell] or 0
 		end
 		st.off = Orders.lengthOff(len, want / #st.cells)
-		tint = if st.off > 0 then LONG_TINT elseif st.off < 0 then SHORT_TINT else nil
+		tint = if st.off > 0 then self.long elseif st.off < 0 then SHORT_TINT else nil
 	end
 	local mids, outs, flats, from = {}, {}, {}, 1
 	local sink = if st.tier == #TIERS - 1 then 0 else -0.06 -- roots tuck under the lock above; at the whorl there is none
@@ -1034,7 +1042,7 @@ function Hair:refresh(cells: { number }, old: { [number]: number }?)
 	end
 end
 
--- targets = {[cell] = target length 0..1} tints hair longer than its target red and shorter blue; nil = natural.
+-- targets = {[cell] = target length 0..1} tints hair longer than its target red (yellow on red hair) and shorter blue; nil = natural.
 function Hair:setGuide(targets: { number }?)
 	if targets == self.guide then
 		return

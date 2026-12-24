@@ -1,6 +1,7 @@
 -- PoreStream: what comes out of the pores. Each plug stretches out like a noodle, snaps free, shoots up the clear nozzle and
 -- lands in the wand's chamber, which fills as the field empties. Private to Pores, except dress() (Tools builds the wand with it).
 --   PoreStream.dress(model, tip) -> rig        clear nozzle and chamber on any tool model in tool space (-Z = working end)
+--   PoreStream.lean(eye, left, off, n) -> dir which way a hand holds it so that it lies beside the pores, not over them
 --   rig:fill(share, layer)                     how full the chamber looks (0..1) and the colour of its ring
 --   PoreStream.new(view) -> stream   stream:launch(spot, i, layer, delay, share) -> bool   stream:update(world)
 --   stream.onSnap(pos, layer)  stream.onLand(pos)      sounds (Pores)
@@ -102,15 +103,15 @@ function PoreStream.dress(model: Model, tip: Vector3)
 		part({ Shape = CYL, Size = V(to - from, 2 * r, 2 * r), CFrame = along + V(tip.X, tip.Y, (from + to) / 2), Color = C(214, 242, 255), Transparency = see, CanQuery = r == RADIUS, Parent = model })
 	end
 	-- a bell as wide as State.VAC.radius, a throat, the chamber
-	clear(z + 0.005, z + 0.035, 0.12, 0.76)
-	clear(z + 0.035, z + 0.065, 0.1, 0.8)
-	clear(z + 0.065, FRONT, 0.075, 0.76)
+	clear(z + 0.005, z + 0.03, 0.12, 0.92) -- next to nothing: the pores being pulled are behind it
+	clear(z + 0.03, z + 0.055, 0.09, 0.9)
+	clear(z + 0.055, FRONT, 0.055, 0.8)
 	clear(FRONT, BACK, RADIUS, 0.8)
 	local ring = {}
 	for i = 1, 24 do -- the lip of the bell and the light round the chamber: a cylinder would close them, and hide what is inside
 		local lip = i <= 12
 		local r = if lip then 0.12 else RADIUS
-		local p = part({ Shape = Enum.PartType.Block, Name = "Plug", Size = V(r * 0.54, 0.013, if lip then 0.013 else 0.035), Color = if lip then C(240, 252, 255) else MINT, Parent = model,
+		local p = part({ Shape = Enum.PartType.Block, Name = "Plug", Size = V(r * 0.54, if lip then 0.009 else 0.013, if lip then 0.009 else 0.035), Color = if lip then C(240, 252, 255) else MINT, Parent = model,
 			CFrame = CFrame.new(tip.X, tip.Y, if lip then z + 0.006 else BACK) * CFrame.Angles(0, 0, i * math.pi / 6) * CFrame.new(0, r, 0) })
 		if not lip then
 			p.Material = Enum.Material.Neon
@@ -120,6 +121,14 @@ function PoreStream.dress(model: Model, tip: Vector3)
 	local rig = setmetatable({ model = model, tip = tip, ring = ring, beads = {}, shown = 0 }, Rig)
 	table.insert(rigs, rig)
 	return rig
+end
+
+-- In from the hand's own side, a little from below and standing off the skin: chamber, glove and hose were between the eye and the pores.
+-- off = from the middle of the head to the pore, n = out of the skin there.
+function PoreStream.lean(eye: CFrame, left: boolean?, off: Vector3, n: Vector3): Vector3
+	local side = if left then -1 else 1
+	local over = clamp(-2.5 * side * off:Dot(eye.RightVector), 0, 1) -- the far cheek: up from the chin instead of across the nose
+	return -(eye:VectorToWorldSpace(V(side * (0.9 - 0.6 * over), -0.35 - 0.55 * over, 0.3)) + n * 0.35).Unit
 end
 
 -- The dressed wand whose nozzle is over this point, if any.

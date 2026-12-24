@@ -51,7 +51,7 @@ function view:_pt(p) return seat:PointToObjectSpace(p) end
 local pores = Pores.new(view, g)
 skin.pores = pores
 
--- the wand as Tools builds it (DEFS.suction), held the way init.client and Hands.grip_suction_wand hold it
+-- the wand as Tools builds it (DEFS.suction), held the way init.client holds it
 local model, wand = thing("Model"), {}
 model.cf, model.Parent = CF.new(0, 0, 0), true
 env.Instance.new = function(class)
@@ -59,19 +59,16 @@ env.Instance.new = function(class)
 	table.insert(wand, p)
 	return p
 end
-local tip = V3.new(0, 0, -0.82)
+local tip = V3.new(0, 0, -1)
 PoreStream.dress(model, tip)
 local barrel = thing("Part")
-barrel.Size, barrel.Color, barrel.CFrame, barrel.Shape = V3.new(0.42, 0.15, 0.15), c(250, 250, 255), CF.Angles(0, math.pi / 2, 0) + V3.new(0, 0, 0.05), "Cylinder"
+barrel.Size, barrel.Color, barrel.CFrame, barrel.Shape = V3.new(0.48, 0.15, 0.15), c(250, 250, 255), CF.Angles(0, math.pi / 2, 0) + V3.new(0, 0, 0.06), "Cylinder"
 barrel.Parent = model
 table.insert(wand, barrel)
-local PENCIL = CF.new(-0.12, 0.05, 0) * CF.lookAlong(V3.zero, V3.new(-0.25, -0.55, -0.8).Unit) * CF.new(0, 0, 0.15)
-local shoulder = (CameraRig.eyeCFrame() * CF.new(2.5, -2.9, 0.3)).Position
 local function hold(point, n)
-	local fwd = point - shoulder
-	fwd -= n * fwd:Dot(n)
-	local r = CF.lookAlong(V3.zero, fwd.Unit, n) * CF.Angles(math.rad(-14), 0, 0) * PENCIL
-	model.cf = r.Rotation + (point - r.Rotation * tip)
+	local eye = camera.CFrame or CameraRig.eyeCFrame()
+	local r = CF.lookAlong(V3.zero, PoreStream.lean(eye, false, point - seat * pores.center, n), eye.UpVector)
+	model.cf = r + (point - r * tip)
 end
 
 local function out(cf)

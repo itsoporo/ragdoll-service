@@ -20,15 +20,15 @@ layer = lambda n, left: "p.top == %d and p.rest < %g * #st.pores" % (5 - n, left
 SHOTS = [
     ("arrive", "1  Close-up: 262 pores, 4 plugs deep", "return view.t > 0.98"),
     ("stretch", "2  Stretch: noodles strain up the bell", flying(.17, .23, 5)),
-    ("snap", "3  Snap: fat beans, open holes behind", flying(.245, .31, 5)),
+    ("snap", "3  Snap: fat beans, clean pores behind", flying(.245, .31, 5)),
     ("fly", "4  Up the clear throat, into the chamber", flying(.36, .5, 6)),
-    ("path", "5  Swept path: holes, red flush, strata", "return " + layer(1, .35)),
+    ("path", "5  Swept path: clean skin, strata", "return " + layer(1, .35)),
     ("rise", "6  Layer clear: the next one comes up in a ring", "if p.top ~= 3 then return false end local k = 0 for _, r in p.rise do if r < 1 then k += 1 end end return k > 60 and next(p.rise) ~= nil"),
     ("deep", "7  Layer 2: candy colours", "if not (" + layer(2, .5) + ") then return false end " + flying(.16, .32, 9)),
     ("jumbo", "8  Layer 3: jumbos, bigger bursts", "if not (" + layer(3, .6) + ") then return false end " + flying(.18, .34, 11)),
     ("gold", "9  Layer 4: the gold rush", "if not (" + layer(4, .35) + ") then return false end " + flying(.18, .34, 11)),
     ("finale", "10  Finale: the last 14 come from everywhere", "return p.top == 0 and view.t - p.doneAt > .19"),
-    ("clean", "11  Squeaky clean: holes close, chamber full", "return p.top == 0 and view.t - p.doneAt > 1.55"),
+    ("clean", "11  Squeaky clean: pores close, chamber full", "return p.top == 0 and view.t - p.doneAt > 1.55"),
 ]
 
 
@@ -96,7 +96,7 @@ def render(path, out, fast):                                                  # 
     skin = bpy.data.images.new("skin", 512, 512)
     look = material((1, 1, 1), image=skin)
     add(mesh(P, N, T, look, UV))
-    add(mesh(P, N, PT, look, UV))
+    add(mesh(P, N, PT, look, UV)).visible_shadow = False                      # 0.006 studs up: no shadow map in the game sees that
     assert next(lines) == "sausage"
     sp, sn, st = nums(next(lines), 3), nums(next(lines), 3), nums(next(lines), 3, int)
     span = sp.max(0) - sp.min(0)
@@ -215,7 +215,7 @@ def zoom_at(path, name, w, h):                                                # 
                 cam = [float(x) for x in q[2].split()], float(q[3])
         elif on and q[0] == "part" and q[1] == "Block":
             pts.append([float(x) for x in q[3].split()[:3]])
-    p = [sum(c) / len(pts) for c in zip(*pts)]
+    p = [sum(c) / 12 for c in zip(*pts[:12])]
     e, r, u = cam[0][:3], cam[0][3:6], cam[0][6:9]
     v = [a - b for a, b in zip(p, e)]
     k = [r[1] * u[2] - r[2] * u[1], r[2] * u[0] - r[0] * u[2], r[0] * u[1] - r[1] * u[0]]
