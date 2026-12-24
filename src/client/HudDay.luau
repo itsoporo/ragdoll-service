@@ -300,6 +300,9 @@ function Day.card(H)
 	task.spawn(function()
 		while api.open do
 			local at = H.opensAt()
+			if at and page == 1 and at - os.clock() < 30 then
+				supplies() -- the next day is coming: nobody misses the truck
+			end
 			wait.Text = if at then string.format("next day in %d", math.max(0, math.ceil(at - os.clock()))) else ""
 			task.wait(0.25)
 		end

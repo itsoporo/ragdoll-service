@@ -20,6 +20,16 @@ quarter of their contrast) and **size** (under about 15 real pixels, worst in th
   do something now (guard and drop appear with a tool in hand). Hand tags are chips either side of the tray: lilac on paper = working hand,
   dark plate = parked. Toasts sit beside the top bar unless the co-op rail is up. The open catalogue dims the HUD.
 
+## 0b. Drawn things over the scene (overrides 6.3, 6.6 to 6.10, 6.17 and the Counter layout in 0)
+
+Paper is for reading between customers (catalogue, cover, day card). While you work there are only drawn things, loose over the scene.
+
+- **Ticket** = a thought bubble: the goal face, the guard map, name, pay, patience candle. Under it the NOW strip (tool, guard, place, bar), then the other steps in order with ticks. Folds to the strip.
+- **Big words and numbers** on drawn things are `Ui.F.comic`, white with a fat ink outline, never under about 17 px. Everything else keeps the rules in 0.
+- **Tools** hang loose down the right edge with their key: lilac disc = in hand, orange ring = take this next. **Guard cards** stand bottom centre and lift when chosen; a ring marks the one the hair needs.
+- **Top**: day pill in the middle, card / book / shop / rules right, own money with + CASH under them. **Bell** bottom right (phone: under the rules key).
+- **Title, right side**: today's card in a punch clock, PUNCH IN with a poking glove, a note with who is waiting and their cut, INVITE. Nothing else.
+
 ## 1. The idea in one rule
 
 **Everything you read is the salon's paperwork. Everything you press is the glove.**

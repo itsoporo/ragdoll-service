@@ -42,8 +42,9 @@ src/client/CustomerView.luau Hair.luau Skin.luau Lumps.luau SoftBody.luau   [cus
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
 audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
-src/client/Pores.luau                                           [pores]    the vacuum's pore field
+src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the vacuum's pore field  design/png/31_pore_pop.jpg
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
+src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
 src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
 src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
@@ -125,7 +126,7 @@ Ops (`cells` = arrays of cell indices, max 200 per op):
 {t="massage", amt}             {t="water"}        {t="slap", at=Vector3, v=Vector3}   -- head-local
 {t="bump", at, v}              {t="mistake", kind}  {t="spin", angle}
 {t="peel", q=0..1}             {t="towel"}        {t="gem", tooth}
-{t="vac", cells}               -- small pores (indices into state.pores) cleared by the vacuum; unlock pores
+{t="vac", cells, left=0..3}    -- small pores (indices into state.pores) vacuumed down to `left` plugs; unlock pores
 {t="brow", cells, to=0|2}      -- 0 shaves hair and pencil, 2 (pencil) fills shaved cells; only the pencil needs unlock brows
 ```
 Service feel (2026-12-23): `peel.q` = peel quality (`state.peeled` holds it; server caps q at 0.5 when the
@@ -138,7 +139,7 @@ served 0 and freezes its patience until the first cut). `Orders.guardFor(style)`
 CustomerView extras for Tools: `setHairGuide(on)`, `hairTargetAt(v)`, `setSuck(i,p)`, `tongueTo(pos?)`,
 `tugFood(pos?)`, `toothPosition(n)`, `maskSetFraction()`, `wipe(layer,cells)`, `smear(cells)`,
 `wetAt(pos,r,amt)`, `markAt(pos,r,amt)`, `peelTo(frac?)`, `vocal(kind)`; `view.melt` (massage, drowsy).
-`Tools.guardHint` = guard index matching the scalp under the cursor (HUD orange bar).
+`Tools.guardHint` = guard index matching the scalp under the cursor (the ticket's NOW strip and the ringed guard card follow it).
 
 ## Orders
 `Orders.generate(rng: Random, unlocked: {[string]=true}) -> order`
@@ -159,7 +160,7 @@ when the customer asks for water). `Orders.MAKEUP = { {name, color=Color3} }`, `
 ## Config (`Shared.Config`)
 `CHAIRS` = array of CFrames (seat: customer mesh origin, facing -Z of the CFrame toward the stylist).
 `EYE` = CFrame offset from a chair CFrame for the stylist camera, looking at the head.
-`VIEWS = {"front","left","back","right"}` yaw steps of 90 degrees (A turns left).
+`VIEWS = {"front","left","back","right"}` yaw steps of 90 degrees (left arrow turns left).
 `TOOLS = { {id, name, view, slot, unlock} }` ids: `clippers scissors towel foam rinse suction extractor maskbrush
 cream toothbrush lipstick blush shadow cup spray trimmer browpencil` (list order is the hands' net index: append only). Bare hand does pimple pops, massage, peeling, slapping.
 `toolCFrame(chairIndex, tool) -> CFrame` resting spot on the station.
@@ -307,11 +308,12 @@ Once a voice's `babble` id is filled in, its lines are gibberish: upload all 14 
 
 ## Player side notes
 PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand (the parked hand stays where
-you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); A/D turn; Q/E spin the chair; 1-5 or scroll = clipper guard;
-G drop; F finish. Touch: drag = aim, hold = use, buttons for turn, spin, swap, drop, guard, finish.
+you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); W A S D walk (see "Walking round");
+left/right arrows turn to the benches; Q/E spin the chair; 1-5 = clipper guard; wheel = distance;
+G drop; F finish. Touch: drag = aim, hold = use, two fingers = walk, buttons for turn, spin, swap, drop, guard, finish.
 Accessibility: a "Steady hands" toggle (stiffer springs, less knockback), on by default for touch.
 Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`view.cf`, same as `view:push`).
-Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
+Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, u8 orbit (256ths of a circle), then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
 u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags); while a hand holds the head 6 bytes more (i8 tilt, i8 grip point). Hand poses use design/rig.json `poses.hand`.
 The client also handles Shop `("say", chair, text)` and `("mood", chair, {patience, thirsty})` sent by Shift.
 Hands (2026-12-23): fixed 120 Hz sim in the `CameraRig.eyeCFrame()` body frame, interpolated. `hand.vel` is relative
@@ -442,9 +444,9 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Text**: paper with text on it is not rotated and small text sits on plates instead of outlines: both were what made the UI look blurred.
 - **Taking a tool** is one function, `takeTool(id)` in init.client: tool panel (`HudTools`, mouse only, under the till), a tile on the slip, the
   tool's own key (`Config.TOOL_KEYS`, also the panel's order: every tool needs an entry; actions `Tool_<id>`), the R wheel. `Config.TOOLS` keeps its order: it is on the wire.
-- `ToolIcon` is the one picture of a tool (a photo of `Tools.factory`), so a new model shows up in the panel, wheel and slip by itself.
-- **Slip**: portraits (GOAL, NOW) and one row per service. `Orders.toolsFor(state, service)` = its tools and which is up now; `Orders.nextStep(state,
-  order, steps, held)` = the row and tool to point at (nil: ring the bell). A new service needs a line in `SERVICE_TOOLS`. `Orders.DONE` ticks it off.
+- `ToolIcon` is the one picture of a tool, in the panel, wheel and slip: its drawing (`HudArt`), or a photo of `Tools.factory` when there is none. A new tool model needs `tools/hud` run again.
+- **Slip**: see "Drawn HUD" for its look. `Orders.toolsFor(state, service)` = its tools and which is up now; `Orders.nextStep(state,
+  order, steps, held)` = the row and tool to point at (nil: ring the bell). A new service needs a line in `SERVICE_TOOLS`. `Orders.DONE` ticks it off (a haircut: when every one of its guard steps is done).
   Brow slits add a close-up of both brows, GOAL and NOW; hair gone outside `BrowCut.near` is red. `BrowCut.slipped` puts the pencil before the trimmer.
   `order.line` is no longer printed; customers say `Orders.hello(line)`.
 - **Input.aim waits** while the mouse is over a button or any GuiObject with `Active = true` (give panel backgrounds that), and such clicks never
@@ -472,16 +474,24 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - Unlock `brows` ($560, between mohawk and mask). The lucky cat moved right to clear bench slot 5.
 
 ## Pore field (2026-12-23, not played yet)
-- **State**: `state.pores[i]` = 1 plugged, 0 clear, for the vertex `state.poreAt[i]` (nose and the cheeks beside it, 262 on the head), both empty unless pores
-  were ordered. The spots follow from the head alone, so the snapshot only carries `pores = "1101..."`. `State.poresLeft(state)`.
-- **Op** `vac`, relayed and rate-capped like a stroke (`CELL_RATE.vac`). `State.VAC` = nozzle radius, plugs a second, and the bonus for a steamed face.
-- **Score**: half the `pores` step is the big blackheads, half the field; 90% of the field counts as all of it.
+- **State**: `state.pores[i]` = plugs left in the pore, `State.VAC.layers` (4) .. 0, for the vertex `state.poreAt[i]` (nose and the cheeks beside it, 262 on the
+  head, so 1048 plugs), both empty unless pores were ordered. The spots follow from the head alone, so the snapshot only carries `pores = "4434..."`.
+  `State.poresLeft(state)` counts plugs; `State.poreTop(state)` = the fullest pore = the layer being cleared (4 = first, 0 = done).
+- **Op** `vac` lowers its cells to `left` plugs, like a cut to a length: late or doubled ops from partners change nothing. Relayed and rate-capped in plugs
+  (`CELL_RATE.vac`). `State.VAC` = nozzle radius and how much wider it gets per layer, plugs a second per layer, the bonus for a steamed face, the finale.
+- **Score**: half the `pores` step is the big blackheads, half the plugs; 90% of them counts as all of them.
 - **Drawing** (`Pores.luau`): the skin image has about 1 px per pore, so each pore is a pentagon lying on the skin, added to the `Face` and `Jelly` meshes only
   (`Pores.graft`; no parts, no draw calls; `view.decoded` and the query mesh do not have them). Its UVs point at 5x5 px of its own at x 452..511, y 390..509 of the skin
   image. **That corner is taken: nothing else may use it** (the self-check fails if the head does). Skin calls `pores:shade` after each composite and
   `pores:flush` once a frame. SoftBody's `riders` keep the pentagons on the dented skin. Without a skin image pores count but are not drawn.
-- **Vacuum** (Tools `vacuumPores`): takes the nearest pores under the tip while it touches; every third plug goes up the hose. Sounds, lifting plugs and
-  red skin are in `pores:pull`, so partners get them too. The blackheads keep their hold-to-pop.
+- **Pull** (`pores:suck`, called by Tools `vacuumPores`): bursts on a 0.11 s beat, only from the layer being cleared; its last 14 come at once from anywhere. When a
+  layer is clear the next comes up in a ring from the nozzle. `pores:pull` (every client) launches the plugs, plays the sounds, flushes the skin; holes stay open and
+  close when the last layer is done. A full clean is about 13 s of dragging (self-check).
+- **Plugs** (`PoreStream.luau`): stretch, snap, up the clear nozzle, into the wand's chamber. One pooled part each, one frozen mesh for all (cylinders without
+  it); caps are Quality `plugs` (56 / 32 / 14 in the air) and `beads` (42 / 28 / 14 in the chamber). `PoreStream.dress(model, tip)` puts nozzle and chamber on **any**
+  tool model in tool space; a plug flies to the dressed wand nearest its pore, so partners' wands work and new vacuum tiers only need that one call.
+- **Camera and count**: `pores:closeUp` frames the field (init.client), closer once it bites and with every layer. `HudPores.luau` shows plugs to go, the layer, bursts.
+- Preview: `python tools/blender/render_pores.py` plays all of this headless on a real head. The blackheads keep their hold-to-pop and the hose to the bench jar.
 
 ## Body, capes and chairs (2026-12-23, not yet run in Studio)
 Everything below the neck: `CustomerBody` and `CustomerCape`, two skinned parts per customer beside `CustomerN` and `Face`. Same data
@@ -516,18 +526,29 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - **Saved** as `profile.day` (the day you are on). Saves without it start at `Config.startDay(unlocked, served)`, so what they could buy
   before is at most one day away. Franchises keep counting days.
 - **Closing time**: `endShift` pays the bonus, moves everybody who served somebody to their next day, saves, and sends `summary`. Client:
-  `HudDay.card` (page 1 the day, page 2 the truck from `Config.supplies(profile)`). `buy` of an unlock is refused while a day is open and
-  before its `day` has closed; the first customer of the next day wants it (`profile.fresh`).
+  `HudDay.card` (page 1 the day, page 2 the truck from `Config.supplies(profile)`). `buy` of anything is refused while a day is open, and of an unlock
+  before its `day` has closed; the SHOP book only says what the truck brings (the franchise licence is the one thing ordered there); the first customer of the next day wants it (`profile.fresh`).
 - **Co-op**: the room plays the furthest day of anyone present, like the best chair and shop, so the tools of the room fit it. Everybody
   moves on by one day of their own, buys for themselves, and sees only their own truck. The next day opens when all are ready, or
   45 s after the first (`OPEN_WAIT`). Alone there is no clock. When the salon empties the day is dropped and the next visitor starts their own.
-- **HUD**: `HudDay.strip` (day, a pip per customer, goal bar) lives in the HUD root; `banner` drops in when a day opens. `HUD.setDay`, `HUD.dayOpening`.
+- **HUD**: `HudDay.strip` (pill: day money of the goal, day, a dot per customer) lives in the HUD root; `banner` drops in when a day opens. `HUD.setDay`, `HUD.dayOpening`.
 - **Review**: `HudCover` tells it in order: percent per service with its picture (`HudShop.icon`), total and stars, their line (`result.line`), pay,
   then the tip on its own. Steps carry `kind` and `style` for the picture. Under 4 stars `result.tip` is 0 and nothing says "tip"; friend and
   teamwork bonuses then count as pay.
 - **Checks**: selftest.luau plays days through the real Shift (closing, truck, mixed co-op, waiting, empty salon) and Save (old saves), Orders.selfTest
   covers tips and stock, and the pacing sim asserts a first purchase on day 1 and no two evenings in a row with nothing to buy in the first nine
   days (a clumsy player: no three).
+
+## Walking round, distance, locked tools (2026-12-23, not yet run in Studio)
+- **`Shared.Orbit`** (pure) holds the camera maths. `CameraRig.eyeCFrame()` = the stylist's eye on a circle round the customer: hands and shoulders hang
+  from it. The camera is up to `Orbit.FAR` studs behind (`CameraRig.back()`), 0 in a full close-up. Anything that compares screen and hands needs `back()`.
+- **`Orbit.safe` has the last word** on the camera every frame: a box of free air round each chair and a ball round the head. selftest.luau sweeps it
+  through the real parts of all four salons with all decor; if new decor or furniture fails there, move it or change the box.
+- **Input**: `Input.left` / `Input.away` = this frame's walk (A/D W/S, right stick, two fingers drag/pinch, wheel). `Input.strolling` at a bench turns back
+  to the customer. While somebody walks in or out, `CameraRig.setCrowded` keeps the stylist off the path behind the chair.
+- **Distance** 0..1 is saved as `profile.distance` (`Request ("distance", share)`, sent 1.5 s after the last change); House Rules has the slider.
+- **Locked tools** (`setLocked` in Tools): solid grey, padlock, no price; the tag shown while pointing says when the truck brings it. `Color0`,
+  `Transparency0`, `Material0` attributes keep the real look; MetaUI skins write to those while a tool is locked.
 
 ## Walking in, sitting down, the line outside (2026-12-23, not yet run in Studio)
 Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the game's own Motion and Street, like 10-13.
@@ -600,3 +621,16 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 - **`HudCash`** ("Cash by Post") opens from the + CASH key on the till and nowhere else. No timers, no "best value", no prompts.
 - **Checks**: selftest.luau, server/Purchases: outage, crash before and after the write, leaving with saves queued, another server, early and unknown receipts.
 - Store pictures: `python tools/blender/render_launch.py` (design/launch), drawn from the game's own models.
+
+## Drawn HUD
+Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud_variants.jpg`; the real code drawn without Studio: `hud_result.jpg`.
+- **Pictures** are data, not assets: `python tools/hud/props.py` (tools, bell, clock, keys) and `heads.py` (faces, hair, guard maps) render in Blender, `pack.py <props> <heads> [preview folder]`
+  writes `src/client/HudData1-2.luau` (64 colours, zstd, 275 KB). `HudArt` makes a picture when it is first shown, one a frame, and freezes it. All 49 at once are 5 MB; `Art.forget` drops
+  the title's. One that cannot be made leaves plain shapes and words.
+- **Faces** are layers in the customer's own colours (`Art.face`). `Art.map` is the same head from the side, each patch in the colour of its guard: `Ui.GUARD`, the same five as the clippers' snap-on
+  guards (`design/gen_clippers.py`) and `heads.py`. Change one, change all three. A new hair style needs a `GUARD_STEPS` entry, a map and a front picture.
+- **Which guard**: `Orders.GUARD_STEPS[style]` = the cut in clipper steps, longest first; `Orders.guardSteps(state, style)` = how far each is and the guard to use now. A step is done with 20% of its hair
+  still too long. The bell is only pointed at after the last step: the top of a fade alone scores over 80.
+- **Guard cards**: the one on the clippers stands up. The one needed (`Tools.guardHint` over hair, else the ticket's) has a ring: teal when it is on, pulsing yellow when not.
+- **Folding**: `[` / D-pad up folds the ticket to its NOW strip, `]` folds the tools, or click / tap the coral tab. Kept in `folded` (HUD.luau) through rebuilds, for this visit only.
+- **The key legend** is shown for the first 6 customers (`LEARNT`).

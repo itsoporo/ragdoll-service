@@ -522,7 +522,7 @@ if MeshData and State and Orders and SOURCES["shared/meshes/HeadData"] then
 	check("real head: every guard on the ticket has hair to cut", function()
 		local realHead = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
 		for style, steps in Orders.GUARD_STEPS do
-			local order = { services = { { kind = "haircut", style = style, label = style } }, personality = "chill", patience = 100 }
+			local order = { services = { { kind = "haircut", style = style, label = style } }, price = 30, personality = "chill", patience = 100 }
 			local state = State.new(realHead, order, 1)
 			local now = Orders.guardSteps(state, style)
 			assert(#now == #steps, style .. ": every step is there")
@@ -672,19 +672,20 @@ local function checkPores(Pores, d, spots, who)
 	assert(hidden <= 0.05 * #spots, `{who}: {hidden} pores face away from the stylist`) -- 90% of the field counts as all of it
 end
 
--- Dragging the nozzle to the nearest pore still plugged at a stroking pace, and what the skin image shows of it.
-local function checkVacuum(Pores, State, head, d, order)
-	local state = State.new(head, order, 1)
+-- Dragging the nozzle to the nearest pore still plugged at a stroking pace, through the real Pores and PoreStream: what the skin
+-- image shows, layer after layer, and where every plug ends up. `parts` = every Part they made, `heard` = sounds played.
+local function checkVacuum(Pores, PoreStream, State, head, d, order, parts, heard, Quality)
+	local V, state = State.VAC, State.new(head, order, 1)
 	local L = 256
 	local skin = { base = buffer.create(512 * 512 * 4), wash = buffer.create(L * L), mask = buffer.create(L * L), marks = 0, writes = 0 }
 	buffer.fill(skin.base, 0, 200)
 	skin.img = { WritePixelsBuffer = function() skin.writes += 1 end }
 	function skin:nearestCell() return 1 end
 	function skin:mark() self.marks += 1 end
-	local view = { state = state, skin = skin, decoded = d, dom = {}, pts = {}, t = 0 }
+	local view = { state = state, skin = skin, decoded = d, dom = {}, pts = {}, t = 0, chair = 1, iHead = 1, model = {} }
 	function view:_pt(p) return p end
-	local g = Pores.graft(d, state.poreAt)
-	local pores = Pores.new(view, g)
+	function view._world() return CF.identity end
+	local pores = Pores.new(view, Pores.graft(d, state.poreAt))
 	local function core(i) -- red, green in the middle of pore i's sprite
 		local o = (((i - 1) // 12 * 5 + 2) * pores.w + (i - 1) % 12 * 5 + 2) * 4
 		return buffer.readu8(pores.buf, o), buffer.readu8(pores.buf, o + 1)
@@ -702,34 +703,51 @@ local function checkVacuum(Pores, State, head, d, order)
 	pores:shade(0, 0, 511, 511, patch)
 	assert(core(1) ~= 180, "back after the rinse")
 
-	pores.pull = function(self, cells) -- the parts and sounds need Studio
-		for _, i in cells do
-			self.plugged[i], self.heal[i] = 0, 1
-			self:_draw(i)
-		end
+	-- a wand that points straight at the face, with its nozzle on the tip
+	local wand = { Parent = {} }
+	local nozzle = V3.new(0, 0, -0.82)
+	local rig = PoreStream.dress(wand, nozzle)
+	local tip = pores.spots[1].pos
+	wand.GetPivot = function() return CF.Angles(0, math.pi, 0) + (tip - CF.Angles(0, math.pi, 0) * nozzle) end
+	assert(pores:closeUp(tip), "the camera comes in")
+	local total, most, all, waves, landed, gap = #state.pores * V.layers, nil, nil, 0, 0, 0
+	assert(State.poresLeft(state) == total and total >= 800, "a big number to run down")
+	local fill = rig.fill
+	function rig:fill(share, layer)
+		landed += 1
+		fill(self, share, layer)
 	end
-	local V, total = State.VAC, #state.pores
-	local tip, budget, most, all = pores.spots[1].pos, 0, nil, nil
 	while not all do
 		view.t += 1 / 60
-		budget = math.min(budget + V.rate / 60, 6)
-		local left = State.poresLeft(state)
-		local cells = pores:near(tip, if left <= 12 then V.radius * 1.8 else V.radius)
-		for k = #cells, math.floor(budget) + 1, -1 do
-			cells[k] = nil
+		local top = pores.top
+		local cells, touching = pores:suck(tip, 1 / 60)
+		assert(#cells == 0 or touching)
+		for _, i in cells do
+			assert(state.pores[i] == top, "only the layer being cleared")
 		end
-		budget -= #cells
 		if #cells > 0 then
-			State.apply(state, { t = "vac", cells = cells })
+			assert(#cells <= V.rate[V.layers + 1 - top] * 0.3, "no faster than the pressure builds")
+			assert(State.apply(state, { t = "vac", cells = cells, left = top - 1 }), "every plug offered can be pulled")
 			pores:pull(cells)
+			assert(core(cells[1]) ~= 180, "an open hole")
+		end
+		waves += if pores.top < top then 1 else 0
+		pores:update(1 / 60)
+		assert(#pores.stream.plugs <= Quality.get("plugs"), "too many plugs in the air")
+		for _, pl in pores.stream.plugs do
+			local p = pl.part
+			if p.CFrame then
+				local far = (p.CFrame.Position - pl.spot.pos).Magnitude
+				assert(far < 2.5 and p.Size.X > 0 and p.Size.X < 0.5 and p.Size.Y > 0 and p.Size.Y < 0.1, "a plug lost its shape") -- NaN fails
+			end
 		end
 		local goal, gd = nil, math.huge
 		for i, s in pores.spots do
-			if state.pores[i] == 1 and (s.pos - tip).Magnitude < gd then
+			if state.pores[i] == pores.top and (s.pos - tip).Magnitude < gd then
 				goal, gd = s.pos, (s.pos - tip).Magnitude
 			end
 		end
-		left = State.poresLeft(state)
+		local left = State.poresLeft(state)
 		most = most or (left <= total * 0.1 and view.t or nil)
 		all = left == 0 and view.t or nil
 		if goal then
@@ -737,15 +755,40 @@ local function checkVacuum(Pores, State, head, d, order)
 		end
 		assert(view.t < 60, "the vacuum never gets there")
 	end
-	assert(most > 5 and all < 14, string.format("a full clean is about 10 s, not %.1f / %.1f", most, all))
+	assert(waves == V.layers and pores.top == 0 and pores.doneAt, "every layer cleared once")
+	assert(most > 8 and all < 17, string.format("a full clean is about 13 s, not %.1f / %.1f", most, all))
 	local r, gr = core(1)
 	assert(r > gr, "red where a plug came out")
-	for _ = 1, 40 do
-		pores:update(0.11)
+	assert(pores:closeUp(tip), "the camera stays for the payoff")
+	for _ = 1, 400 do
+		view.t += 1 / 60
+		pores:update(1 / 60)
 	end
 	r, gr = core(1)
-	assert(r == 180 and gr == 180 and next(pores.heal) == nil, "then calm")
-	print(string.format("       %d pores: 90%% after %.1f s of dragging, all after %.1f s", total, most, all))
+	assert(math.abs(r - gr) < 25 and r > 150 and next(pores.heal) == nil and next(pores.rise) == nil, "then calm, the holes all but shut")
+	assert(not pores:closeUp(tip), "and goes back")
+	assert(#pores.stream.plugs == 0 and rig.shown == Quality.get("beads") and landed > total * 0.4, "everything in the chamber, and it is full")
+	for name, n in heard do
+		assert(find("shared/Config") and loaded["shared/Config"].SFX[name] ~= nil, "no sound called " .. name)
+		assert(n / all < 20, name .. " plays " .. n .. " times")
+	end
+	print(string.format("       %d plugs in %d pores: 90%% after %.1f s of dragging, all after %.1f s; %d parts, %d plugs seen to land", total, #state.pores, most, all, #parts, landed))
+	-- a fresh customer empties the chamber; a wand put away is forgotten
+	fill(rig, 0.01, 1)
+	assert(rig.shown == 1, "emptied")
+	wand.Parent = nil
+	local late = State.restore(head, State.snapshot(State.new(head, order, 1)))
+	State.apply(late, { t = "vac", cells = { 1, 2 }, left = 2 })
+	view.state = late
+	local joined = Pores.new(view, Pores.graft(d, late.poreAt))
+	assert(joined.top == 4 and joined.rest == #late.pores - 2, "whoever joins late picks up the same layer")
+	State.apply(late, { t = "vac", cells = { 3 }, left = 3 })
+	joined:pull({ 3 })
+	for _ = 1, 60 do
+		view.t += 1 / 60
+		joined:update(1 / 60)
+	end
+	assert(#joined.stream.plugs == 0, "a plug with no nozzle over it still goes away")
 end
 
 -- Faces on the real head, through the real client/Variety.
@@ -762,7 +805,35 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			return fn()
 		end
 		local Variety, Brows = client(VARIETY_SOURCE, "=client/Variety"), client(BROWS_SOURCE, "=client/Brows")
-		local Pores, State = client(PORES_SOURCE, "=client/Pores"), loaded["shared/CustomerState"]
+		local State, made, heard = loaded["shared/CustomerState"], {}, {}
+		local tier = { tier = "mid", isFocus = function() return true end, get = function(k) return ({ plugs = 32, beads = 28 })[k] end }
+		local function vacuumModule(source, name, others) -- Pores and PoreStream: parts that only remember what they are told
+			local fn = assert(loadstring(source, name))
+			local bulk = { BulkMoveTo = function(_, list, cfs)
+				for i, p in list do
+					p.CFrame = cfs[i]
+				end
+			end }
+			setfenv(fn, setmetatable({
+				game = { GetService = function(_, s) return if s == "Workspace" then bulk else { WaitForChild = function() return find("shared") end } end },
+				script = { Parent = { WaitForChild = function(_, n) return n end } },
+				require = function(m) return if type(m) == "string" then others[m] else requireShim(m) end,
+				task = { spawn = function(f, ...) f(...) end, delay = function(_, f, ...) f(...) end },
+				Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, k) return k end }) end }),
+				Instance = { new = function()
+					local p = {}
+					table.insert(made, p)
+					return p
+				end },
+			}, { __index = makeEnv(root) }))
+			return fn()
+		end
+		local PoreStream = vacuumModule(PORESTREAM_SOURCE, "=client/PoreStream", { MeshBuilder = { build = function() return nil end }, Quality = tier })
+		local Pores = vacuumModule(PORES_SOURCE, "=client/Pores", { PoreStream = PoreStream, Quality = tier, Sfx = { play = function(n) heard[n] = (heard[n] or 0) + 1 end } })
+		local sausage = PoreStream.sausage()
+		for i, n in sausage.normals do
+			assert(math.abs(n.Magnitude - 1) < 1e-3 and sausage.positions[i].Magnitude < 0.8, "a plug's mesh")
+		end
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
 		local P, T = head.positions, head.tags
 		local poreOrder = { services = { { kind = "pores" } }, personality = "chill", patience = 100 }
@@ -801,7 +872,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			checkBrows(Brows, d, name)
 			checkPores(Pores, d, spots, name)
 			if i == 1 then
-				checkVacuum(Pores, State, head, d, poreOrder)
+				checkVacuum(Pores, PoreStream, State, head, d, poreOrder, made, heard, tier)
 				local again = Variety.morph(head, i, look, name)
 				for v, q in again.positions do
 					assert(q == d.positions[v], "same person, same head")
@@ -1668,15 +1739,19 @@ do
 			return room.request(p, "sync").chairs[chair].state.pores
 		end
 		local whole = seated(host, chair).state.pores
-		assert(#whole >= 4 and not string.find(whole, "0", 1, true), "all plugged")
+		assert(#whole >= 4 and whole == string.rep("4", #whole), "all plugged, four deep")
 		for _, cells in { { 0 }, { #whole + 1 }, { 1.5 }, {}, "all" } do
-			room.op(host, chair, { t = "vac", cells = cells })
+			room.op(host, chair, { t = "vac", cells = cells, left = 3 })
 		end
+		for _, left in { -1, 4, 0.5, 0 / 0, "3" } do
+			room.op(host, chair, { t = "vac", cells = { 1 }, left = left })
+		end
+		room.op(host, chair, { t = "vac", cells = { 1 } })
 		assert(pores(host) == whole, "bad vac ops are thrown away")
-		room.op(mate, chair, { t = "vac", cells = { 1, 3 } })
+		room.op(mate, chair, { t = "vac", cells = { 1, 3 }, left = 3 })
 		local late = room.join(3)
 		run(1)
-		assert(pores(late) == "010" .. string.sub(whole, 4), "whoever joins late sees the same pores")
+		assert(pores(late) == "343" .. string.sub(whole, 4), "whoever joins late sees the same pores")
 	end)
 	check("server/Shift: rubbing by nothing is no help", function()
 		table.clear(sleepers)
@@ -1728,7 +1803,13 @@ do
 		run(5)
 		local info = last(host, "shift")
 		assert(info.n == 1 and info.size == 3 and info.done == 0 and info.cash == 0 and info.open, "day 1 has three customers")
-		assert(not room.request(host, "buy", "wash") and host.profile.cash == 500, "no truck during the day")
+		for _, id in { "wash", "wood", "cotton", "plant" } do
+			assert(not room.request(host, "buy", id) and host.profile.cash == 500, "nothing is sold during the day: " .. id)
+		end
+		assert(room.request(host, "distance", 0.8) and host.profile.distance == 0.8, "how far back they stand is kept")
+		for _, bad in { -0.1, 1.1, 0 / 0, "1" } do
+			assert(not room.request(host, "distance", bad) and host.profile.distance == 0.8, "a distance that is none")
+		end
 		serve(host, 1)
 		assert(last(host, "today").done == 1 and last(host, "today").cash == host.profile.cash - 500, "one down")
 		serve(host, 1)
@@ -1826,20 +1907,16 @@ do
 		table.clear(sleepers)
 		local room = newRoom()
 		room.start()
-		local host = room.join(1)
-		run(1)
+		local host = room.join(1) -- (the clock stands still until all is bought: then the day opens and the truck is gone)
 		assert(room.attrs.Chair == "stool" and room.attrs.Cape == "towel", "starting gear")
 		assert(not room.request(host, "buy", "wood") and host.profile.cash == 0, "needs the cash")
 		host.profile.cash = 1000
 		for _, id in { "salon", "stool", "towel", "silk", "nope" } do
 			assert(not room.request(host, "buy", id), id .. " is not for sale yet")
 		end
-		run(1)
 		assert(host.profile.cash == 1000, "a refusal costs nothing")
 		local ok, line = room.request(host, "buy", "wood")
 		assert(ok and string.find(line, "10%% PATIENCE") and room.request(host, "buy", "cotton"), "bought, and told what it does")
-		run(1)
-		assert(not room.request(host, "buy", "wood"), "once")
 		assert(host.profile.cash == 1000 - 110 - 70 and host.profile.chair == "wood" and host.profile.cape == "cotton", "paid and owned")
 		run(10)
 		local c = seated(host, 1)
@@ -1877,6 +1954,17 @@ do
 		run(20)
 		result = room.request(host, "finish", 1)
 		assert(result and result.stars < Orders.TIP_STARS and result.tip == 0 and not result.decorTip, "poor work: no tip, cape or not")
+		for _ = 1, 30 do -- the third and last of the day
+			if not seated(host, 1) then
+				run(1)
+			end
+		end
+		run(6)
+		room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+		run(20)
+		assert(not room.request(host, "buy", "salon") and room.request(host, "finish", 1), "not before closing time")
+		run(10)
+		assert(not room.request(host, "buy", "wood"), "once")
 		local mate = room.join(2)
 		mate.profile.chair = "throne"
 		mate.profile.cash = 1000
@@ -2360,6 +2448,45 @@ if SCENERY_SOURCE and Config then
 			end
 		end
 	end)
+	check("shared/Orbit: the camera meets nothing in any salon, from anywhere, looking at anything", function()
+		local Orbit, rng, hits = loaded["shared/Orbit"], RandomShim.new(5), {}
+		for tier = 1, 4 do
+			World.setShop(tier, owned(tier), "throne")
+			for c, chair in Config.CHAIRS do
+				local near = {}
+				for _, inst in salon:GetDescendants() do
+					if inst.ClassName == "Part" and (inst.Transparency or 0) < 1 and (inst.Position - chair.Position).Magnitude - inst.Size.Magnitude / 2 < 14 then
+						local at = inst.Position
+						table.insert(near, { part = inst, x = at.X, y = at.Y, z = at.Z, r2 = (inst.Size.Magnitude / 2 + 0.4) ^ 2 })
+					end
+				end
+				assert(#near > 20, "the salon is there")
+				for _ = 1, 1500 do
+					local yaw, zoom = rng:NextInteger(0, 3) * math.pi / 2, if rng:NextNumber() < 0.5 then 0 else rng:NextNumber()
+					local cam = Orbit.eye(chair, rng:NextNumber(-math.pi, math.pi), yaw) * CF.new(0, 0, Orbit.back(rng:NextNumber(), yaw, zoom))
+					cam = Orbit.safe(chair, Orbit.zoom(cam, chair * v3(rng:NextNumber(-12, 12), rng:NextNumber(-6, 10), rng:NextNumber(-12, 12)), zoom)).Position
+					local x, y, z = cam.X, cam.Y, cam.Z
+					for _, n in near do
+						if (n.x - x) ^ 2 + (n.y - y) ^ 2 + (n.z - z) ^ 2 > n.r2 then
+							continue
+						end
+						local part = n.part
+						local p, half = part.CFrame:PointToObjectSpace(cam), part.Size * 0.5
+						if math.max(math.abs(p.X) - half.X, math.abs(p.Y) - half.Y, math.abs(p.Z) - half.Z) < 0.2 then
+							local at, key = chair:PointToObjectSpace(cam), "tier " .. tier .. " chair " .. c .. " " .. part.Parent.Name .. "/" .. part.Name
+							hits[key] = string.format("%s at %.1f %.1f %.1f", key, at.X, at.Y, at.Z)
+						end
+					end
+				end
+			end
+		end
+		local list = {}
+		for _, line in hits do
+			table.insert(list, line)
+		end
+		table.sort(list)
+		assert(#list == 0, "the camera is inside " .. table.concat(list, "\n       "))
+	end)
 	check("client/Scenery: decor comes and goes, late parts, failures and overtaken builds", function()
 		World.setShop(3, {})
 		assert(total() == expected(3, {}), "bare tier 3")
@@ -2619,7 +2746,7 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 		assert(math.abs(off(Hands.palmPosition(h))) < 0.2, "the hand rides the tilted head")
 
 		-- what a partner gets
-		local sent = Hands.encode(1, 1, { { cf = h.target, pose = h.pose, left = true, hold = h.grip }, { cf = hands.right.target, pose = "rest_open", left = false } })
+		local sent = Hands.encode(1, 1, 0.5, { { cf = h.target, pose = h.pose, left = true, hold = h.grip }, { cf = hands.right.target, pose = "rest_open", left = false } })
 		local mine = view.heldTilt
 		Grip.release(h)
 		run(0.02)
