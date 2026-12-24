@@ -358,6 +358,10 @@ local function noteFor(step)
 end
 
 local LEARNT = 6 -- customers after which nobody needs the key legend any more
+local SETTLED = 3 -- (day 1) customers before the shop, the cash form, the book, the card and the spare touch keys show up
+function HUD.settled(): boolean
+	return (profile.served or 0) >= SETTLED
+end
 local function applyDim()
 	local on = tutorial.active and TUTORIAL == FIRST and cur.info ~= nil and cur.info.order.tutorial == true
 	if L.legend then
@@ -365,6 +369,16 @@ local function applyDim()
 	end
 	if L.paused then
 		L.paused.Visible = on
+	end
+	local settled = HUD.settled()
+	for _, key in L.later or {} do
+		key.Visible = settled
+	end
+	if L.walletPad then
+		L.walletPad.PaddingRight = if settled then UDim.new(0, if pocket then 4 else 5) else L.walletPad.PaddingLeft
+	end
+	for _, key in T.later do
+		key.Visible = settled
 	end
 	if not tutorial.active then
 		ring.Visible = false
@@ -540,8 +554,8 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Building blocks of the play screen
 
--- Guard card: the guard, big. set(selected, need): the one on the clippers stands up; the one the hair needs wears a ring, teal when
--- it is on, else yellow and pulsing.
+-- Guard card: the guard, big. set(selected, need): the one on the clippers stands up and says IN USE; the one the hair needs, if that
+-- is another, pulses in a yellow ring and says TAKE. One that is both has a teal ring; the rest are dimmed.
 local function guardCard(parent: Instance, i: number, w: number, h: number, pos: UDim2)
 	local holder = Ui.new("TextButton", {
 		Name = "Guard" .. i, Parent = parent, Size = UDim2.fromOffset(w, h + 10), Position = pos, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 5,
@@ -554,7 +568,14 @@ local function guardCard(parent: Instance, i: number, w: number, h: number, pos:
 	local edge = Ui.stroke(gap)
 	edge.Parent = halo
 	local ring = TweenService:Create(edge, TweenInfo.new(0.4, Ui.SINE, Enum.EasingDirection.InOut, -1, true), { Thickness = gap * 1.8 })
-	local card = { holder = holder, selected = false, state = "" }
+	local shade = Ui.frame({ Name = "Shade", Parent = face, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.45, ZIndex = 10 }, { Ui.corner(math.floor(w * 0.18)) })
+	local big = h > 70
+	local tag = Ui.text({
+		Name = "Tag", Parent = face, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(0, if big then 24 else 17), AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 0, FontFace = F.key, TextSize = if big then 16 else 11, Text = "", Visible = false, ZIndex = 12,
+	}, { Ui.corner(6), Ui.pad(if big then 8 else 4, 0) })
+	Ui.stroke(if big then 3 else 2).Parent = tag
+	local card = { holder = holder, selected = false, state = nil }
 	local over = false
 	local function lift()
 		Ui.tw(face, 0.12, { Position = UDim2.fromOffset(0, if card.selected then -h * 0.16 elseif over then 4 else 10) }, Ui.BACK)
@@ -567,9 +588,12 @@ local function guardCard(parent: Instance, i: number, w: number, h: number, pos:
 		end)
 	end
 	function card.set(selected: boolean, need: boolean)
-		local state = if not need then "" elseif selected then "right" else "take"
+		local state = if selected then (if need then "right" else "use") elseif need then "take" else "off"
 		if state ~= card.state then
 			card.state = state
+			shade.Visible, tag.Visible = state == "off", state ~= "off"
+			tag.Text = if selected then "IN USE" else "TAKE"
+			tag.BackgroundColor3, tag.TextColor3 = if selected then C.ink else C.star, if selected then C.paper else C.ink
 			halo.Visible = need
 			edge.Color = if selected then C.teal else C.star
 			ring:Cancel()
@@ -745,6 +769,7 @@ do
 	Ui.spinArrow(sl.face, 28, false, 9)
 	local sr = key("SpinRight", "", UDim2.fromOffset(56, 56), UDim2.new(0, 254, 1, -44), 0, { round = true })
 	Ui.spinArrow(sr.face, 28, true, 9)
+	T.later = { tl.button, tr.button, T.swapKey.button, T.zoomKey.button } -- the tool wheel and one hand do for a start
 	-- guard combs / compact, bottom-centre-right (left of the thumb); tapping one picks it (Guard1..5)
 	T.combs = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -250, 1, -10), Size = UDim2.fromOffset(5 * 52 + 4 * 6, 70), Visible = false, ZIndex = 3 })
 	T.cards = {}
@@ -911,22 +936,24 @@ local function build()
 		Name = "Wallet", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -98, 0, 60) else UDim2.new(1, -36, 0, 144), Size = UDim2.fromOffset(0, if pocket then 40 else 46),
 		AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.ink, BackgroundTransparency = 0.12, ZIndex = 3,
 	}, { Ui.corner(UDim.new(0.5, 0)), Ui.list(if pocket then 6 else 10, true), Ui.pad(if pocket then 12 else 18, 0, if pocket then 4 else 5, 0) })
-	L.walletScale = Ui.scaleOf(wallet)
+	L.walletScale, L.walletPad = Ui.scaleOf(wallet), wallet:FindFirstChildOfClass("UIPadding")
 	L.cash = Ui.text({ Name = "Cash", Parent = wallet, LayoutOrder = 1, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "$0", FontFace = F.key, TextSize = if pocket then 17 else 26, TextColor3 = C.paper, ZIndex = 4 })
-	Ui.key({
+	local cashKey = Ui.key({
 		Name = "CashKey", Parent = wallet, Size = if pocket then UDim2.fromOffset(40, 38) else UDim2.fromOffset(84, 40),
 		text = if pocket then "+" else "+ CASH", textSize = if pocket then 20 else 15, variant = "paper", ZIndex = 5, onClick = function()
 			L.cashShop.show()
 		end,
-	}).button.LayoutOrder = 2
+	}).button
+	cashKey.LayoutOrder = 2
 
 	-- shop and settings; the book (MetaUI) and the stylist card (StylistCard.KEYS) stand left of them
 	local icon = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(66, 66)
-	Art.button({ Name = "ShopKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -62, 0, 6) else UDim2.new(1, -112, 0, 70), Size = icon, art = "shop", text = "SHOP", ZIndex = 4, onClick = function()
+	local shopKey = Art.button({ Name = "ShopKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -62, 0, 6) else UDim2.new(1, -112, 0, 70), Size = icon, art = "shop", text = "SHOP", ZIndex = 4, onClick = function()
 		if L.shop and not L.shop.open then
 			L.shop.show()
 		end
-	end })
+	end }).button
+	L.later = { cashKey, shopKey } -- (applyDim)
 	Art.button({ Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -8, 0, 6) else UDim2.new(1, -36, 0, 70), Size = icon, art = "gear", text = "RULES", ZIndex = 4, onClick = openRules })
 
 	-- service bell (Finish)
@@ -1067,7 +1094,7 @@ local function slipInfoFor(info, chair)
 end
 
 -- Results, time card and title own the screen: the paperwork, keys and gloves underneath are put away.
-local modalOn = false
+local modalOn, revealing = false, false
 setModal = function(on: boolean)
 	modalOn = on
 	gui.Enabled = not on
@@ -1137,7 +1164,7 @@ applyLayout = function()
 	Ui.floor = if newPocket then 12 else math.ceil(14 / math.min(uiScale, modalScale.Scale))
 	local key = tostring(Ui.floor) .. tostring(newPocket) .. tostring(UserInputService.PreferredInput) .. tostring(not newPocket and vp.X / uiScale < RAIL_FULL)
 	-- never under an open cover: rebuilding throws it away without its close callback, and the HUD stayed off for good
-	if key ~= layoutKey and not (L.cover and L.cover.open) and not (L.summary and L.summary.open) then
+	if key ~= layoutKey and not revealing and not (L.cover and L.cover.open) and not (L.summary and L.summary.open) then
 		layoutKey = key
 		pocket = newPocket
 		build()
@@ -1283,6 +1310,19 @@ function HUD.foldTools()
 	end
 end
 
+-- The finished customer turns before the camera: nothing over them. showResult follows.
+function HUD.reveal()
+	revealing = true
+	if L.shop.open then
+		L.shop.close()
+	end
+	L.cashShop.close()
+	if L.rules then
+		L.rules.close()
+	end
+	setModal(true)
+end
+
 function HUD.showResult(result, order)
 	local view = cur.view
 	HUD.endTutorial()
@@ -1294,11 +1334,8 @@ function HUD.showResult(result, order)
 		view:tidy()
 		data.model = Cover.snapshot(view.model)
 	end
-	if L.shop and L.shop.open then
-		L.shop.close()
-	end
-	L.cashShop.close()
-	setModal(true)
+	HUD.reveal()
+	revealing = false
 	L.cover.show(data)
 end
 
@@ -1391,6 +1428,9 @@ function HUD.setDay(info, opens: boolean?)
 	if not L.day then
 		return -- still starting up: build() draws it
 	end
+	if L.title and L.title.refresh then
+		L.title.refresh() -- its card says which day it is
+	end
 	if opens then -- whoever is still shopping is called back to the chairs
 		L.pendingSummary, dayOpensAt = nil, nil
 		if L.summary then
@@ -1419,7 +1459,7 @@ function HUD.showSummary(summary)
 		end
 		return
 	end
-	if L.cover and L.cover.open then
+	if revealing or (L.cover and L.cover.open) then
 		L.pendingSummary = summary -- one paper at a time: the card waits for the cover to be read
 		return
 	end

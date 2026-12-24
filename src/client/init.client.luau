@@ -205,6 +205,13 @@ local function buildView(chair: number)
 		end
 		-- out of editable memory, usually
 		warn("[Client] CustomerView.new failed:", view)
+		if Intro.free() then -- the people who are only there to be seen were in the way: that says nothing about the device
+			task.wait()
+			continue
+		end
+		if ok or wasSolo then
+			Quality.editableFailed("customer")
+		end
 		if freeSpare() then
 			continue
 		end
@@ -633,8 +640,8 @@ HUD.on("modal", function(on)
 	end
 	ToolWheel.setHidden(on)
 	if metaUI then
-		metaUI.setHidden(on)
-		StylistCard.place(if on then nil else "game")
+		metaUI.setHidden(on, not HUD.settled())
+		StylistCard.place(if on or not HUD.settled() then nil else "game")
 	end
 end)
 -- end-of-shift card's NEXT SHIFT, the catalogue's franchise licence, SKIP on the tutorial note
@@ -738,6 +745,7 @@ local function onResult(chair, result)
 		view:apply({ t = "spin", angle = 0 }) -- face the camera for the reveal and the cover photo
 		view:express(if (result.stars or 1) >= 3 then "happy" else "annoyed", 3)
 		Sfx.play("whoosh", view:headPosition(), 0.8, 0.7)
+		HUD.reveal()
 		CameraRig.reveal(view:headPosition(), 3.2, function()
 			HUD.showResult(result, order)
 			view:vocal(if (result.stars or 1) >= 3 then "happy" else "grumble", 0.8)

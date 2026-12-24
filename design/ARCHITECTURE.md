@@ -138,7 +138,7 @@ mood; client widens the pimple band and speeds suction); `gem` needs a clean too
 `State.MAX_GEMS`, unlock teeth; 6 upper gems = gold grill; gems move tip mood (VIP likes many, others past 2
 dislike). Mistake kind `hot` = 5. `Orders.generate(rng, unlocked, first)` with `first` returns the scripted
 tutorial order (`order.tutorial`, a `trim`; Shift uses it for chair 1 while any present player has
-served 0 and freezes its patience until the first cut). `Orders.guardFor(style)` = starting guard index.
+served 0 and freezes its patience until the first cut). `Orders.guardFor(state, style)` = the guard the ticket asks for now, which a trimmer starts on.
 CustomerView extras for Tools: `setHairGuide(on)`, `hairTargetAt(v)`, `setSuck(i,p)`, `tongueTo(pos?)`,
 `tugFood(pos?)`, `toothPosition(n)`, `maskSetFraction()`, `wipe(layer,cells)`, `smear(cells)`,
 `wetAt(pos,r,amt)`, `markAt(pos,r,amt)`, `peelTo(frac?)`, `vocal(kind)`; `view.melt` (massage, drowsy).
