@@ -104,6 +104,7 @@ foreach ($m in "Save", "Purchases", "Meta", "Cards", "Shift", "World", "Kit", "S
     [void]$sb.AppendLine("local $($m.ToUpper())_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/server/$m.luau") + "]==]")
 }
 [void]$sb.AppendLine("local SCENERY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Scenery.luau") + "]==]")
+[void]$sb.AppendLine("local MESHBUILDER_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/MeshBuilder.luau") + "]==]")
 [void]$sb.AppendLine("local GAIT_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Gait.luau") + "]==]")
 [void]$sb.AppendLine("local GRIP_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Grip.luau") + "]==]")
 [void]$sb.AppendLine("local HANDS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Hands.luau") + "]==]")

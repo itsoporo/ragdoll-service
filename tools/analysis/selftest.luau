@@ -2428,6 +2428,45 @@ if SCENERY_SOURCE and Config then
 		return true
 	end
 
+	check("client/MeshBuilder: a rigid mesh is centred on its part, a skinned one keeps its bind pose", function()
+		local V, verts = V3.new, nil
+		local em = setmetatable({ BatchAdd = function(_, kind, list)
+			if kind == "Vertex" then
+				verts = list
+			end
+			return table.create(#list, 1)
+		end }, { __index = function() return function() return 1 end end })
+		local same = function(k) return k end
+		local fakes = {
+			AssetService = {
+				CreateEditableMesh = function() return em end,
+				CreateEditableMeshAsync = function() return em end,
+				CreateMeshPartAsync = function() return {} end,
+				CreateDataModelContentAsync = function() return true, {} end,
+			},
+		}
+		local fn = assert(loadstring(MESHBUILDER_SOURCE, "=client/MeshBuilder"))
+		setfenv(fn, setmetatable({
+			game = { GetService = function(_, service) return fakes[service] end },
+			Content = { fromObject = same },
+			Enum = setmetatable({ MeshAttribute = setmetatable({}, { __index = function(_, k) return k end }) }, { __index = function() return setmetatable({}, { __index = function() return true end }) end }),
+			Instance = { new = function() return {} end },
+			Vector3 = V3, CFrame = CF, Color3 = C3,
+		}, { __index = getfenv() }))
+		local build, up = fn().build, V(0, 1, 0)
+		local data = {
+			positions = { V(-5, 0, 0), V(5, 0, 0), V(5, 4.2, 0) }, normals = { up, up, up }, uvs = { up, up, up }, colors = { up, up, up }, -- a wall that stands on the floor
+			tris = { { 1, 2, 3 } }, tags = {}, bones = { { name = "Root", position = V(0, 0, 0) } },
+			skin = { { ids = { 1 }, weights = { 1 } }, { ids = { 1 }, weights = { 1 } }, { ids = { 1 }, weights = { 1 } } },
+		}
+		local wall = build(data, { rigid = true, static = true })
+		for i, p in data.positions do
+			assert(((verts[i] + wall.center) - p).Magnitude < 1e-5, "the wall does not stand where it was modelled")
+		end
+		assert(math.abs(verts[1].Y + 2.1) < 1e-5 and math.abs(wall.part.PivotOffset.Position.Y + 2.1) < 1e-5)
+		build(data, { static = true })
+		assert((verts[1] - data.positions[1]).Magnitude < 1e-5, "a skinned mesh moved off its bones")
+	end)
 	check("client/Scenery: every prop stands in for real parts, benches where the tools are", function()
 		fn().init()
 		for tier = 1, 4 do
