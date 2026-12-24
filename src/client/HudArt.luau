@@ -1,0 +1,167 @@
+-- HudArt: the drawn pictures of the HUD and the title. Made offline by tools/hud into HudData1-2, turned into images here
+-- (nothing is uploaded) when something first shows them, one a frame. What cannot be made leaves its words standing.
+local AssetService = game:GetService("AssetService")
+local EncodingService = game:GetService("EncodingService")
+
+local Data1 = require(script.Parent:WaitForChild("HudData1"))
+local Data2 = require(script.Parent:WaitForChild("HudData2"))
+local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+
+local C = Ui.C
+local COLOURS, FACE = 64, 224 -- as in tools/hud/pack.py
+local MID, ROUND = Vector2.new(0.5, 0.5), UDim.new(0.5, 0)
+
+local Art = {}
+local cache = {} -- name -> Content, or false when it could not be made
+local waiting = {} -- name -> {callbacks} until then
+local queue = {}
+local working = false
+
+local function make(name: string): Content
+	local d = Data1[name] or Data2[name]
+	local raw = EncodingService:DecompressBuffer(EncodingService:Base64Decode(buffer.fromstring(d.data)), Enum.CompressionAlgorithm.Zstd)
+	local out = buffer.create(d.w * d.h * 4)
+	for k = 0, d.w * d.h - 1 do
+		buffer.writeu32(out, k * 4, buffer.readu32(raw, buffer.readu8(raw, COLOURS * 4 + k) * 4))
+	end
+	local size = Vector2.new(d.w, d.h)
+	local img = AssetService:CreateEditableImage({ Size = size })
+	assert(img, "no image memory")
+	img:WritePixelsBuffer(Vector2.zero, size, out)
+	local content = Content.fromObject(img)
+	local frozen = MeshBuilder.freeze(content) -- gives the editable budget back to the customers
+	if frozen then
+		img:Destroy()
+	end
+	return frozen or content
+end
+
+local function work()
+	if working then
+		return
+	end
+	working = true
+	task.spawn(function()
+		while #queue > 0 do
+			local name = table.remove(queue, 1) :: string
+			task.spawn(function()
+				local ok, content = pcall(make, name)
+				if not ok then
+					warn("[HudArt]", name, content)
+				end
+				cache[name] = if ok then content else false
+				local list = waiting[name]
+				waiting[name] = nil
+				for _, done in list do
+					done(cache[name])
+				end
+			end)
+			task.wait()
+		end
+		working = false
+	end)
+end
+
+local function get(name: string, done: (any) -> ())
+	if cache[name] ~= nil then
+		done(cache[name])
+	elseif waiting[name] then
+		table.insert(waiting[name], done)
+	else
+		waiting[name] = { done }
+		table.insert(queue, name)
+		work()
+	end
+end
+
+-- Pictures nobody needs for now (the title's): what still shows them keeps them alive.
+function Art.forget(names: { string })
+	for _, name in names do
+		cache[name] = nil
+	end
+end
+
+-- An ImageLabel with the picture, filled in as soon as it is there. plain(label) draws something else if it cannot be made.
+function Art.put(props, name: string, plain: ((ImageLabel) -> ())?): ImageLabel
+	props.BackgroundTransparency, props.ScaleType = 1, Enum.ScaleType.Fit
+	props.Name = props.Name or name
+	local label = Ui.new("ImageLabel", props)
+	get(name, function(content)
+		if content then
+			label.ImageContent = content
+		elseif plain and label.Parent then
+			plain(label)
+		end
+	end)
+	return label
+end
+
+-- A drawn thing you press: it grows under the cursor and gives when pressed. p: Name, Parent, Size, Position, AnchorPoint, ZIndex,
+-- art, text (stands in for a missing picture), textSize, onClick
+function Art.button(p)
+	local b = Ui.new("TextButton", { Name = p.Name, Parent = p.Parent, Size = p.Size, Position = p.Position, AnchorPoint = p.AnchorPoint, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = p.ZIndex })
+	local pic = Art.put({ Parent = b, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), ZIndex = p.ZIndex }, p.art, function(label)
+		Ui.frame({ Parent = label, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.glove, ZIndex = p.ZIndex }, { Ui.corner(12), Ui.stroke(3) })
+		Ui.text({ Parent = label, Size = UDim2.fromScale(1, 1), Text = p.text, FontFace = Ui.F.key, TextSize = p.textSize or 14, ZIndex = p.ZIndex + 1 })
+	end)
+	local scale = Ui.scaleOf(pic)
+	for signal, to in { MouseEnter = 1.12, MouseLeave = 1, MouseButton1Down = 0.88, MouseButton1Up = 1 } do
+		b[signal]:Connect(function()
+			Ui.tw(scale, 0.12, { Scale = to }, Ui.BACK)
+		end)
+	end
+	b.Activated:Connect(function()
+		Ui.sfx("grab", 0.25, 1.5)
+		p.onClick()
+	end)
+	return { button = b, picture = pic }
+end
+
+----------------------------------------------------------------------------------------------------
+-- The customer drawn from layers in their own colours. The box is square; a layer covers only its part of it.
+local function layer(box: Instance, name: string, color: Color3?, z: number, plain: (() -> ())?)
+	local d = Data1[name] or Data2[name]
+	Art.put({ Parent = box, Position = UDim2.fromScale(d.x / FACE, d.y / FACE), Size = UDim2.fromScale(d.w / FACE, d.h / FACE), ImageColor3 = color or C.white, ZIndex = z }, name, plain and function()
+		plain()
+	end)
+end
+
+-- The goal: their face with the ordered haircut (nil = nobody cuts it) and make-up (paint = {lips, blush, shadow = Color3}).
+function Art.face(box: Instance, look, style: string?, paint, z: number, plain: () -> ())
+	local skin = look.skin
+	layer(box, "skin_front", skin, z, plain)
+	if paint.shadow then
+		layer(box, "lids_front", paint.shadow, z + 1)
+	end
+	layer(box, "eyes_front", nil, z + 1)
+	layer(box, "lips_front", paint.lips or skin:Lerp(Color3.fromRGB(190, 60, 80), 0.45), z + 1)
+	if paint.blush then
+		for _, x in { 0.27, 0.73 } do
+			Ui.frame({ Parent = box, AnchorPoint = MID, Position = UDim2.fromScale(x, 0.64), Size = UDim2.fromScale(0.15, 0.1), BackgroundColor3 = paint.blush, BackgroundTransparency = 0.25, ZIndex = z + 1 }, { Ui.corner(ROUND) })
+		end
+	end
+	layer(box, "hair_" .. (style or "long") .. "_front", look.hair, z + 2)
+end
+
+-- The same head from the side as a map of the haircut: every patch in the colour of its guard, with the number on it.
+-- set(guard) enlarges the number of the guard in use.
+function Art.map(box: Instance, look, style: string, px: number, z: number)
+	layer(box, "skin_side", look.skin, z)
+	layer(box, "eyes_side", nil, z + 1)
+	layer(box, "map_" .. style .. "_side", nil, z + 1)
+	local pins = {}
+	for _, p in Data1.pins[style] do
+		local pin = Ui.circle(box, px, Ui.GUARD[p[1]], UDim2.fromScale(p[2], p[3]), 0, z + 3)
+		Ui.stroke(math.max(2, px // 9), C.white).Parent = pin
+		Ui.comic({ Parent = pin, Size = UDim2.fromScale(1, 1), Text = tostring(p[1]), TextSize = math.floor(px * 0.72), ZIndex = z + 4 }, if px > 26 then 3 else 2)
+		pins[p[1]] = Ui.scaleOf(pin)
+	end
+	return function(guard: number?)
+		for g, scale in pins do
+			Ui.tw(scale, 0.15, { Scale = if g == guard then 1.3 else 1 }, Ui.BACK)
+		end
+	end
+end
+
+return Art

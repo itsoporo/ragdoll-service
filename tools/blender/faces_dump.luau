@@ -64,7 +64,8 @@ env.game = { GetService = function(_, name) return services[name] end }
 env.Content = { fromObject = function(em) return em end }
 env.Enum = setmetatable({}, { __index = function(_, _) return setmetatable({}, { __index = function(_, k) return k end }) end })
 env.Instance = { new = any }
-loaded["client/Quality"] = { tier = "high", yieldSlice = function() end, get = function() return { 112, 22, 7 } end }
+env.warn = function() end -- "freeze failed" is expected here and would land among the numbers
+loaded["client/Quality"] = { tier = "high", yieldSlice = function() end, get = function() return { 96, 16, 3, 9, 5 } end }
 loaded["client/Sfx"] = {}
 
 local function vec(list)
@@ -110,6 +111,11 @@ for _, who in PEOPLE do
 			state.hair[i] = 0
 		end
 	end
+	if who.cut then -- fresh from the chair: every cell at its target (tools/hud/heads.py)
+		for c, v in state.scalp do
+			state.hair[c] = requireShim(find("shared/Orders")).hairTarget(who.cut, head.positions[v], head.normals[v])
+		end
+	end
 	if who.nose then -- the only one to pick from
 		table.clear(NOSES)
 		for _, no in allNoses do
@@ -148,6 +154,15 @@ for _, who in PEOPLE do
 	print((string.gsub(buffer.tostring(skin.base), "(.)(.)(.).", function(r, g, b)
 		return string.format("%02x%02x%02x", string.byte(r), string.byte(g), string.byte(b))
 	end)))
+	if who.cut then
+		local at, len = {}, {}
+		for c, v in state.scalp do
+			at[c], len[c] = d.positions[v], string.format("%.3f", state.hair[c])
+		end
+		print("cut")
+		print(vec(at))
+		print(table.concat(len, " "))
+	end
 	if not who.bald then
 		local wearsHat = Accessories.wearsHat(d.looks, order, state)
 		local hair = Hair.new(d, state, look, RandomShim.new(who.seed), wearsHat)

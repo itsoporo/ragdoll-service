@@ -132,9 +132,8 @@ local function tutorialOrder()
 	}
 end
 
--- Clipper guard (index into Config.GUARDS) to start a style with: the length low on the side of the head.
-function Orders.guardFor(style: string): number
-	local want = Orders.hairTarget(style, Vector3.zero, Vector3.new(1, -0.3, 0).Unit)
+-- The clipper guard (index into Config.GUARDS) that leaves hair closest to this length.
+function Orders.nearestGuard(want: number): number
 	local best, bd = 1, math.huge
 	for i, g in Config.GUARDS do
 		if math.abs(g - want) < bd - 1e-6 then
@@ -142,6 +141,11 @@ function Orders.guardFor(style: string): number
 		end
 	end
 	return best
+end
+
+-- The guard to start a style with: the length low on the side of the head.
+function Orders.guardFor(style: string): number
+	return Orders.nearestGuard(Orders.hairTarget(style, Vector3.zero, Vector3.new(1, -0.3, 0).Unit))
 end
 
 -- What a salon at this franchise level owns from day one.
@@ -377,6 +381,59 @@ function Orders.lengthOff(len: number, goal: number): number
 	return if d > 0.12 then 1 elseif d < -0.12 then -1 else 0
 end
 
+-- Each haircut in clipper steps, longest guard first (a short one run over the top cannot be taken back): the guards and where they go.
+Orders.GUARD_STEPS = {
+	buzz = { { guards = { 2 }, place = "all over" } },
+	lowfade = { { guards = { 4 }, place = "on top" }, { guards = { 3, 2 }, place = "blend down" }, { guards = { 1 }, place = "at the neck" } },
+	taper = { { guards = { 4 }, place = "on top" }, { guards = { 3, 2 }, place = "at the neck" } }, -- too thin a blend to be a step
+	highfade = { { guards = { 4 }, place = "on top" }, { guards = { 3, 2 }, place = "blend down" }, { guards = { 1 }, place = "the sides" } },
+	mohawk = { { guards = { 4 }, place = "the strip" }, { guards = { 3, 2 }, place = "blend down" }, { guards = { 1 }, place = "the sides" } },
+	burstfade = { { guards = { 4 }, place = "most of it" }, { guards = { 3, 2 }, place = "blend down" }, { guards = { 1 }, place = "by the ears" } },
+	curtains = { { guards = { 4 }, place = "on top" }, { guards = { 3 }, place = "blend down" }, { guards = { 2 }, place = "at the neck" } },
+}
+local STRAY = 0.1 -- this share of a patch may still be too long: nobody hunts for the last hairs
+
+-- How far a haircut is: its GUARD_STEPS, each {guards, place, guard = the one to use now, score = 0..100, done}.
+function Orders.guardSteps(state, style: string)
+	local total, long = table.create(#Config.GUARDS, 0), table.create(#Config.GUARDS, 0)
+	local head, hair0 = state.head, state.hair0
+	for c, v in state.scalp do
+		if not hair0 or hair0[c] > 0 then
+			local target = Orders.hairTarget(style, head.positions[v], head.normals[v])
+			local g = Orders.nearestGuard(target)
+			total[g] += 1
+			long[g] += if Orders.lengthOff(state.hair[c], target) == 1 then 1 else 0
+		end
+	end
+	local out = {}
+	for i, step in Orders.GUARD_STEPS[style] or {} do
+		local n, left, use = 0, 0, nil
+		for _, g in step.guards do
+			n += total[g]
+			left += long[g]
+			if not use and long[g] > STRAY * total[g] then
+				use = g
+			end
+		end
+		local share = if n > 0 then left / n else 0
+		out[i] = { guards = step.guards, place = step.place, guard = use or step.guards[1], score = 100 * (1 - share), done = share <= STRAY }
+	end
+	return out
+end
+
+-- Nothing left to clip: the rest of a low score is hair cut too short, which no tool brings back.
+local function clipped(state, s): boolean
+	if s.kind ~= "haircut" then
+		return false
+	end
+	for _, step in Orders.guardSteps(state, s.style) do
+		if not step.done then
+			return false
+		end
+	end
+	return true
+end
+
 local function coverage(set, total: number): number
 	if total == 0 then
 		return 0
@@ -499,7 +556,7 @@ function Orders.nextStep(state, order, steps, held: string?): (number?, string?)
 	local job = SAME_JOB[held :: string] or held
 	local best, bestTool, bestRank = nil, nil, 0
 	for i, st in steps do
-		if st.score < Orders.DONE then
+		if st.score < Orders.DONE and not clipped(state, order.services[i] or WATER) then
 			local tools, at = Orders.toolsFor(state, order.services[i] or WATER)
 			local rank = if job and job ~= "hands" and table.find(tools, job) then 4 elseif at > 1 then 3 elseif i > #order.services then 2 else 1
 			if rank > bestRank then
@@ -711,6 +768,48 @@ function Orders.selfTest()
 			State.apply(browState, { t = "brow", cells = { c }, to = 0 })
 		end
 		assert(browTool("trimmer") == "browpencil", "a slip takes the pencil first")
+		-- the guard on the ticket: every hair of every style is somebody's step, and clipping them in order finishes the cut
+		for style in Orders.STYLES do
+			local job = { services = { { kind = "haircut", style = style } }, price = 30, personality = "chill" }
+			local st = State.new(head, job, 42)
+			local named = {}
+			for i, step in Orders.guardSteps(st, style) do
+				assert(not step.done and step.score == 0, style .. ": nothing cut yet, step " .. i)
+				for _, g in step.guards do
+					named[g] = true
+				end
+			end
+			for c, v in st.scalp do
+				local g = Orders.nearestGuard(Orders.hairTarget(style, head.positions[v], head.normals[v]))
+				assert(named[g], style .. " needs a guard the ticket leaves out: " .. g)
+				if st.hair0[c] == 0 then
+					st.hair[c] = 0
+				end
+			end
+			local last = 6
+			for i in Orders.GUARD_STEPS[style] do
+				for _ = 1, #Config.GUARDS do
+					local step = Orders.guardSteps(st, style)[i]
+					if step.done then
+						break
+					end
+					assert(step.guard < last, style .. ": longest guard first")
+					last = step.guard
+					for c, v in st.scalp do
+						if Orders.nearestGuard(Orders.hairTarget(style, head.positions[v], head.normals[v])) == step.guard then
+							st.hair[c] = math.min(st.hair[c], Config.GUARDS[step.guard])
+						end
+					end
+				end
+				assert(Orders.guardSteps(st, style)[i].done, style .. ": step " .. i .. " done")
+			end
+			assert(Orders.nextStep(st, job, Orders.score(st, job, 0).steps) == nil, style .. ": then the bell")
+			for c in st.scalp do
+				st.hair[c] = 0
+			end
+			local shaved = Orders.score(st, job, 0).steps
+			assert(shaved[1].score < Orders.DONE and Orders.nextStep(st, job, shaved) == nil, style .. ": cut too short, nothing left to clip")
+		end
 		local thirsty = { services = cut, price = 30, personality = "chill", thirsty = true }
 		local state = State.new(head, thirsty, 42)
 		local i, tool = Orders.nextStep(state, thirsty, Orders.score(state, thirsty, 0).steps)
