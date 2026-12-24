@@ -250,8 +250,9 @@ and a teal sweet zone with a 3 px teal-lo outline between `lo` and `hi` (MARKER 
 bar 12 tall across the whole meter and turns teal-lo inside the zone. "SQUEEZE" PRINT 20 with outline above it.
 
 ### 6.12 Dymo toast
-An ink strip 40 tall (26 on phone), UICorner 3, two faint end slots, text KEY 20 in paper, upper case, padding 22.
-Errors use a stamp-coloured strip. At most 3, the newest on top, each held 3.2 s.
+An ink strip 40 tall (26 on phone; taller when the text wraps), UICorner 3, two faint end slots, text KEY 20 in paper, upper case, padding 22.
+Errors use a stamp-coloured strip. At most 3 (4 lines in all), the newest on top, each held
+`Reading.seconds(text)`. They wrap to stay between the thought bubble and the CARD key, 640 wide at most.
 
 ### 6.13 Sticky note (tutorial, thirst)
 Note (or glass) fill, stroke 2.5, shadow 6, Rotation -3 to +7, with a translucent tape strip on top (white at 0.45).
@@ -310,8 +311,8 @@ a steel bar holding co-op players' cards (name, colour dot, chair and served cou
 key (`SocialService:PromptGameInvite`). First visit: "first shift? Mabel's cut is on the house" PEN.
 
 ### 6.18 House rules card (settings)
-Paper 480x380 with shadow. "HOUSE RULES" PRINT 34 over an ink rule. "Steady hands" PEN 30 with a GLOSS 17 sub-line, and a
-toggle (a 110x52 track, teal when on, holding a rubber knob 48). "Volume" PEN 30 with a 14 tall track, glove fill and a
+Paper 480x580 with shadow (phone: 932x400 at 0.76, sliders beside the toggles). "HOUSE RULES" PRINT 34 over an ink rule. "Steady hands" PEN 30 with a GLOSS 17 sub-line, and a
+toggle (a 110x52 track, teal when on, holding a rubber knob 48). "Voices" the same, on by default, saved. "Volume" PEN 30 with a 14 tall track, glove fill and a
 rubber knob (drag, or tap the track; steps of 0.1 as now), "80%" TILL 22. CLOSE rubber 154x54.
 
 ## 7. Motion
@@ -332,7 +333,7 @@ completes it instantly.
 | Candle, low | patience below 0.3 | flame 1.4x and sore; slip wobbles ±1.2° at 4 Hz for 0.4 every 3 s | Sine | `grumble` once when it crosses 0.3 |
 | Thirst note | `order.thirsty` turns true | scale 1.6 to 1, Rotation 20 to 7 | 0.22 Back Out | `towel` vol .5 p 1.4 |
 | Thirst note | watered | peels off: Rotation +30, fades | 0.3 Quad In | (the cup's `gulp`) |
-| Toast | `HUD.toast` | slides in 20 px from the left, transparency 1 to 0; holds 3.2; then slides up and fades | 0.18 Quad Out / 0.3 Quad In | errors: `boing` vol .3; co-op join: `ding` vol .4 p .9 |
+| Toast | `HUD.toast` | slides in 20 px from the left, transparency 1 to 0; holds `Reading.seconds`; then slides up and fades | 0.18 Quad Out / 0.3 Quad In | errors: `boing` vol .3; co-op join: `ding` vol .4 p .9 |
 | Rubber key | press / release | face drops 5 px with Size X +4% / Y -6%; release returns with overshoot | 0.06 Quad Out / 0.18 Back Out | `grab` vol .25 p 1.5 |
 | Rubber key | hover (mouse) | face lifts 2 px | 0.1 Quad Out | none |
 | Rubber key | press while disabled | shake ±4 px three times | 0.25 Linear | `boing` vol .2 |

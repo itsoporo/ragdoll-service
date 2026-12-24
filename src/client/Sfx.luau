@@ -2,9 +2,11 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local MOUTH = require(Shared:WaitForChild("ReactionRules")).VOICE
 
-local Sfx = {}
+local Sfx = { voices = true } -- voices: Voice.setOn
 
 local master = 0.8
 local folder = Instance.new("Folder")
@@ -96,6 +98,9 @@ function Sfx.player(name: string): AudioPlayer?
 end
 
 function Sfx.play(name: string, at: Vector3?, volume: number?, pitch: number?)
+	if MOUTH[name] and not Sfx.voices then
+		return -- a cheer or a grumble is a voice too, whoever makes it
+	end
 	local t = template(name)
 	if not t then
 		return

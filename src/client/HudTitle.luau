@@ -198,23 +198,25 @@ function Title.new(H)
 end
 
 ----------------------------------------------------------------------------------------------------
--- House rules card: steady hands toggle, camera distance and volume sliders, CLOSE. H: {gui, pocket, settings, changed()}
+-- House rules card: a toggle for steady hands, voices (and two thumbs on touch), camera distance and volume sliders, CLOSE. On a phone the
+-- sliders stand beside the toggles. H: {gui, pocket, touch, settings, changed()}
 function Title.rules(H)
 	local s = H.settings
 	local api = { open = true }
 	local conns = {}
 	local REST = if H.pocket then UDim2.new(1, -16, 0.5, 0) else UDim2.new(1, -60, 0.5, 0)
-	local holder, face = Ui.card({ Name = "HouseRules", Parent = H.gui, AnchorPoint = Vector2.new(1, 0.5), Position = REST, Size = UDim2.fromOffset(480, if H.touch then 580 else 500), corner = 6, shadow = 6, ZIndex = 70 })
+	local holder, face = Ui.card({ Name = "HouseRules", Parent = H.gui, AnchorPoint = Vector2.new(1, 0.5), Position = REST, Size = if H.pocket then UDim2.fromOffset(932, 400) else UDim2.fromOffset(480, 580), corner = 6, shadow = 6, ZIndex = 70 })
 	if H.pocket then
-		Ui.scaleOf(holder).Scale = if H.touch then 0.62 else 0.7
+		Ui.scaleOf(holder).Scale = 0.76
 	end
 	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 18), Size = UDim2.fromOffset(400, 44), Text = "HOUSE RULES", FontFace = F.print, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
 	Ui.frame({ Parent = face, Position = UDim2.fromOffset(28, 64), Size = UDim2.new(1, -56, 0, 3), BackgroundColor3 = C.ink, ZIndex = 72 })
-	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 84), Size = UDim2.fromOffset(260, 34), Text = "Steady hands", FontFace = F.pen, TextSize = 30, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
-	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 116), Size = UDim2.fromOffset(260, 22), Text = "less wobble, easier aim", TextSize = 18, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
 	-- toggle: a track (teal when on) holding a rubber knob
-	local function toggle(y: number, key: string)
-		local track = Ui.new("TextButton", { Parent = face, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -28, 0, y), Size = UDim2.fromOffset(110, 52), Text = "", AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 72 }, {
+	local y = 84
+	local function toggle(key: string, name: string, about: string)
+		Ui.text({ Parent = face, Position = UDim2.fromOffset(28, y), Size = UDim2.fromOffset(300, 34), Text = name, FontFace = F.pen, TextSize = 30, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
+		Ui.text({ Parent = face, Position = UDim2.fromOffset(28, y + 32), Size = UDim2.fromOffset(300, 22), Text = about, TextSize = 18, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
+		local track = Ui.new("TextButton", { Name = key, Parent = face, Position = UDim2.fromOffset(342, y + 2), Size = UDim2.fromOffset(110, 52), Text = "", AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 72 }, {
 			Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3),
 		})
 		local knob = Ui.frame({ Parent = track, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(48, 48), BackgroundColor3 = C.glove, ZIndex = 73 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
@@ -235,24 +237,23 @@ function Title.rules(H)
 			Ui.sfx("pick", 0.4)
 			H.changed()
 		end)
+		y += 80
 	end
-	toggle(86, "steady")
-	local vy = 176
+	toggle("steady", "Steady hands", "less wobble, easier aim")
+	toggle("voices", "Voices", "off: bubbles only, no talking")
 	if H.touch then
-		vy = 256
-		Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 164), Size = UDim2.fromOffset(300, 34), Text = "Two-thumb controls", FontFace = F.pen, TextSize = 30, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
-		Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 196), Size = UDim2.fromOffset(300, 22), Text = "drag aims, USE button works", TextSize = 18, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
-		toggle(166, "twoThumb")
+		toggle("twoThumb", "Two-thumb controls", "drag aims, USE button works")
 	end
+	local x, vy = if H.pocket then 480 else 28, if H.pocket then 84 else 256
 	local function slider(vy: number, key: string, name: string)
-		Ui.text({ Parent = face, Position = UDim2.fromOffset(28, vy), Size = UDim2.fromOffset(300, 34), Text = name, FontFace = F.pen, TextSize = 30, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
-		local vtrack = Ui.new("TextButton", { Parent = face, Position = UDim2.fromOffset(28, vy + 50), Size = UDim2.new(1, -56, 0, 14), Text = "", AutoButtonColor = false, BackgroundColor3 = C.paper2, BorderSizePixel = 0, ZIndex = 72 }, {
+		Ui.text({ Parent = face, Position = UDim2.fromOffset(x, vy), Size = UDim2.fromOffset(300, 34), Text = name, FontFace = F.pen, TextSize = 30, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
+		local vtrack = Ui.new("TextButton", { Parent = face, Position = UDim2.fromOffset(x, vy + 50), Size = UDim2.fromOffset(424, 14), Text = "", AutoButtonColor = false, BackgroundColor3 = C.paper2, BorderSizePixel = 0, ZIndex = 72 }, {
 			Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3),
 		})
 		local vfill = Ui.frame({ Parent = vtrack, Size = UDim2.fromScale(s[key], 1), BackgroundColor3 = C.glove, ZIndex = 73 }, { Ui.corner(UDim.new(0.5, 0)) })
 		local vknob = Ui.frame({ Parent = vtrack, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(s[key], 0.5), Size = UDim2.fromOffset(44, 44), BackgroundColor3 = C.glove, ZIndex = 74 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
 		Ui.frame({ Parent = vknob, Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.5, 0.2), BackgroundColor3 = C.gloveHi, ZIndex = 75 }, { Ui.corner(UDim.new(0.5, 0)) })
-		local vlabel = Ui.text({ Parent = face, Position = UDim2.fromOffset(28, vy + 76), Size = UDim2.fromOffset(100, 28), Text = "", FontFace = F.till, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
+		local vlabel = Ui.text({ Parent = face, Position = UDim2.fromOffset(x, vy + 76), Size = UDim2.fromOffset(100, 28), Text = "", FontFace = F.till, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
 		local function draw()
 			vfill.Size = UDim2.fromScale(s[key], 1)
 			vknob.Position = UDim2.fromScale(s[key], 0.5)

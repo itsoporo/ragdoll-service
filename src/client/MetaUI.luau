@@ -11,6 +11,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local MC = require(Shared:WaitForChild("MetaConfig"))
 local Net = require(Shared:WaitForChild("Net"))
 local Orders = require(Shared:WaitForChild("Orders"))
+local Reading = require(Shared:WaitForChild("Reading"))
 
 local MetaUI = {}
 
@@ -122,7 +123,7 @@ local function note(s: string, color: Color3?)
 	corner(3).Parent = l
 	make("UIPadding", { Parent = l, PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) })
 	Ui.stroke(2.5).Parent = l
-	task.delay(6, function()
+	task.delay(math.max(6, Reading.seconds(s)), function() -- (they come several at a time)
 		l:Destroy()
 	end)
 end

@@ -18,9 +18,10 @@ local TTS = { -- VoiceId list: create.roblox.com/docs/audio/objects (Pitch in se
 }
 local TTS_PER_MIN = 6 -- Roblox allows 1 + 6 x players a minute for the whole server, so this is one client's share
 local LINE_RESERVE = 2 -- requests a minute that reactions leave for spoken lines
+local LATE = 5 -- seconds; a line that could not start by then is dropped
 local MAX_LEN = 12 -- seconds; nobody holds a note longer, so a lost Ended event cannot mute a customer
 
-local states = setmetatable({}, { __mode = "k" }) -- [view] = { voice, pitch, now, again, lineId }
+local states = setmetatable({}, { __mode = "k" }) -- [view] = { voice, pitch, now, again, lineId, dueBy }
 local spoken = {} -- ["voice kind"] = loaded AudioTextToSpeech, replayed for free; false while loading
 local asked = {} -- times of the last minute's text-to-speech requests
 local offUntil = 0 -- text-to-speech failed: leave it alone until then
@@ -33,7 +34,7 @@ local function get(view)
 	local s = states[view]
 	if not s then
 		local voice, pitch = Looks.voice(view.decoded.looks)
-		s = { voice = voice, pitch = pitch, now = nil, again = {}, lineId = 0 }
+		s = { voice = voice, pitch = pitch, now = nil, again = {}, lineId = 0, dueBy = 0 }
 		states[view] = s
 	end
 	return s
@@ -51,6 +52,16 @@ local function hush(s)
 			now.source:Destroy()
 		end
 		now.att:Destroy()
+	end
+end
+
+-- The House Rules switch. Off = nobody makes a sound with their mouth; the bubbles and the moving mouths stay.
+function Voice.setOn(on: boolean)
+	Sfx.voices = on
+	if not on then
+		for _, s in states do
+			hush(s)
+		end
 	end
 end
 
@@ -130,7 +141,7 @@ end
 
 -- kind = a ReactionRules.VOICE key. pitch multiplies the customer's own.
 function Voice.react(view, kind: string, volume: number?, pitch: number?)
-	if view.dead then
+	if view.dead or not Sfx.voices then
 		return
 	end
 	local s, t = get(view), os.clock()
@@ -151,7 +162,7 @@ function Voice.react(view, kind: string, volume: number?, pitch: number?)
 	task.spawn(function()
 		local tts = sample(s.voice, kind)
 		-- the first one of its kind has to be made: if that took too long the moment is gone, the next one is instant
-		if tts and not tts.IsPlaying and not view.dead and os.clock() - t < 0.6 and free() then
+		if tts and not tts.IsPlaying and not view.dead and Sfx.voices and os.clock() - t < 0.6 and free() then
 			begin(view, s, kind, tts, vol, speed, true)
 		end
 	end)
@@ -166,11 +177,16 @@ function Voice.say(view, text: string?, seconds: number)
 	end
 	local s, t0 = get(view), os.clock()
 	local kind = if text then "line" else "babble"
-	if not text and current(s) then
+	if not text and (current(s) or not Sfx.voices) then
 		return
 	end
 	s.lineId += 1
 	local id = s.lineId
+	if not Sfx.voices then
+		view:express("talk", seconds)
+		return
+	end
+	s.dueBy = if text then t0 + LATE else 0
 	task.spawn(function()
 		local clips = clipName(s, "babble") ~= nil
 		local tts
@@ -181,8 +197,11 @@ function Voice.say(view, text: string?, seconds: number)
 		while text and current(s) and Rules.VOICE[s.now.kind].rank ~= 1 and s.now.kind ~= "line" and os.clock() - t0 < 4 do
 			task.wait()
 		end
-		local late = os.clock() - t0 > 5
-		if view.dead or s.lineId ~= id or late or (not text and current(s)) then
+		local late = os.clock() - t0 > LATE
+		if s.lineId == id then
+			s.dueBy = 0
+		end
+		if view.dead or s.lineId ~= id or late or not Sfx.voices or (not text and current(s)) then
 			if tts and text then
 				tts:Destroy()
 			end
@@ -221,10 +240,10 @@ function Voice.say(view, text: string?, seconds: number)
 	end)
 end
 
--- True while a line is being spoken (the bubble stays up for it).
+-- True while a line is being spoken or waits for an "ow!" to end (the bubble stays up for it).
 function Voice.speaking(view): boolean
 	local s = states[view]
-	return s ~= nil and s.now ~= nil and s.now.kind == "line" and os.clock() - s.now.t < MAX_LEN
+	return s ~= nil and (os.clock() < s.dueBy or s.now ~= nil and s.now.kind == "line" and os.clock() - s.now.t < MAX_LEN)
 end
 
 -- Called every frame by CustomerView: keeps the sound at the head and returns how open the mouth is (0-1) from its
