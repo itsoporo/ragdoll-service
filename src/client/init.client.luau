@@ -103,13 +103,13 @@ local function send(chair: number, op)
 		Hands.hitstop(90)
 		Input.haptic("slap")
 		if freeSlap then
-			-- the first slap of a session is a warning, not a -10 (sent as a bump: same wobble, no penalty)
+			-- the first slap of a session is a warning and costs nothing (sent as a bump: same wobble, no penalty)
 			freeSlap, freeSlapAt = false, os.clock()
 			op = { t = "bump", at = op.at, v = op.v }
 			if views[chair] then
 				views[chair]:handprint(op.at) -- the mark is still funny when the slap is free
 			end
-			HUD.toast("That was a SLAP! Customers hate it. Free this time, -10 next time.")
+			HUD.toast("That was a SLAP! Customers hate it. Free this time, the next one costs you.")
 		end
 	elseif op.t == "pop" then
 		Hands.hitstop(if (op.q or 0) > 0.8 then 70 else 40)
@@ -205,6 +205,13 @@ local function buildView(chair: number)
 		end
 		-- out of editable memory, usually
 		warn("[Client] CustomerView.new failed:", view)
+		if Intro.free() then -- the people who are only there to be seen were in the way: that says nothing about the device
+			task.wait()
+			continue
+		end
+		if ok or wasSolo then
+			Quality.editableFailed("customer")
+		end
 		if freeSpare() then
 			continue
 		end
@@ -366,7 +373,7 @@ local function makeupDefault()
 	end
 end
 
--- Trimmers start on the guard for the ordered style (buzz -> 2); 1-5 still changes it.
+-- Trimmers start on the guard the ticket asks for now; 1-5 changes it.
 local function guardDefault()
 	local info = infos[currentChair()]
 	local held = active.held
@@ -375,7 +382,7 @@ local function guardDefault()
 	end
 	for _, s in info.order.services do
 		if s.kind == "haircut" and s.style then
-			guard = Orders.guardFor(s.style)
+			guard = Orders.guardFor(views[currentChair()] and views[currentChair()].state, s.style)
 		end
 	end
 end
@@ -384,7 +391,7 @@ Tools.init({
 	send = send,
 	sendOnly = sendOnly,
 	toast = function(text)
-		-- the free first slap already explained itself; drop Tools' "(-10)" line for it
+		-- the free first slap already explained itself; drop Tools' "(-6)" line for it
 		if os.clock() - freeSlapAt < 0.2 and string.find(text, "SLAP", 1, true) then
 			return
 		end
@@ -633,8 +640,8 @@ HUD.on("modal", function(on)
 	end
 	ToolWheel.setHidden(on)
 	if metaUI then
-		metaUI.setHidden(on)
-		StylistCard.place(if on then nil else "game")
+		metaUI.setHidden(on, not HUD.settled())
+		StylistCard.place(if on or not HUD.settled() then nil else "game")
 	end
 end)
 -- end-of-shift card's NEXT SHIFT, the catalogue's franchise licence, SKIP on the tutorial note
@@ -738,6 +745,7 @@ local function onResult(chair, result)
 		view:apply({ t = "spin", angle = 0 }) -- face the camera for the reveal and the cover photo
 		view:express(if (result.stars or 1) >= 3 then "happy" else "annoyed", 3)
 		Sfx.play("whoosh", view:headPosition(), 0.8, 0.7)
+		HUD.reveal()
 		CameraRig.reveal(view:headPosition(), 3.2, function()
 			HUD.showResult(result, order)
 			view:vocal(if (result.stars or 1) >= 3 then "happy" else "grumble", 0.8)
@@ -1289,6 +1297,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 			info.told = true
 			if c == currentChair() then
 				refreshTicket()
+				guardDefault() -- the clippers may still be in hand from somebody who walked out
 			end
 		end
 	end

@@ -145,11 +145,6 @@ function Orders.nearestGuard(want: number): number
 	return best
 end
 
--- The guard to start a style with: the length low on the side of the head.
-function Orders.guardFor(style: string): number
-	return Orders.nearestGuard(Orders.hairTarget(style, Vector3.zero, Vector3.new(1, -0.3, 0).Unit))
-end
-
 -- What a salon at this franchise level owns from day one.
 function Orders.newSalon(level: number?): { [string]: boolean }
 	local hood = Config.hoodFor(level)
@@ -379,10 +374,12 @@ function Orders.hairTarget(style: string, _headLocalPos: Vector3, normal: Vector
 	return 1
 end
 
--- Hair against its goal: 1 = still too long, 0 = right, -1 = too short. The ticket's red dots and the glow on the head agree.
+-- Hair against its goal: 1 = still too long, 0 = right, -1 = too short. The ticket's red dots and the glow on the head agree,
+-- and the score with them: right hair earns everything, hair SPOILT or more off earns nothing.
+local RIGHT, SPOILT = 0.12, 0.25
 function Orders.lengthOff(len: number, goal: number): number
 	local d = len - goal
-	return if d > 0.12 then 1 elseif d < -0.12 then -1 else 0
+	return if d > RIGHT then 1 elseif d < -RIGHT then -1 else 0
 end
 
 -- Each haircut in clipper steps, longest guard first (a short one run over the top cannot be taken back): the guards and where they go.
@@ -424,6 +421,16 @@ function Orders.guardSteps(state, style: string)
 		out[i] = { guards = step.guards, place = step.place, guard = use or step.guards[1], score = 100 * (1 - share), done = share <= STRAY }
 	end
 	return out
+end
+
+-- The guard the ticket asks for now: its first step that is not done (nobody in the chair yet: its first).
+function Orders.guardFor(state, style: string): number
+	for _, step in if state then Orders.guardSteps(state, style) else {} do
+		if not step.done then
+			return step.guard
+		end
+	end
+	return Orders.GUARD_STEPS[style][1].guards[1]
 end
 
 -- Nothing left to do. A haircut goes by its guards, not its score: the top of a fade alone scores over 80, and hair cut too short
@@ -478,7 +485,7 @@ local function stepScore(state, order, s): number
 		for c, v in state.scalp do
 			if not hair0 or hair0[c] > 0 then -- bald-patch cells (Shared.Looks) can't be cut: not part of the job
 				local target = Orders.hairTarget(s.style, head.positions[v], head.normals[v])
-				sum += math.max(0, 1 - math.abs(state.hair[c] - target) / 0.25)
+				sum += 1 - math.clamp((math.abs(state.hair[c] - target) - RIGHT) / (SPOILT - RIGHT), 0, 1)
 				n += 1
 			end
 		end
@@ -644,6 +651,11 @@ local function hoodTip(hood, state, stars: number, gems: number, inTime: boolean
 		+ (if hood.press then (if stars == 5 then 1 else -0.5) else 0)
 end
 
+-- What the n-th slap costs: the first (often accidental) one less, except on Tilly, whose free one the client keeps to itself.
+function Orders.slapCost(n: number, tutorial: boolean?): number
+	return if n == 1 and not tutorial then 6 else 10
+end
+
 -- waitSeconds = effective waiting (the server drains it faster while the customer is thirsty).
 function Orders.score(state, order, waitSeconds: number)
 	local steps, sum, weights, hasCut, hasBrows = {}, 0, 0, false, false
@@ -682,8 +694,15 @@ function Orders.score(state, order, waitSeconds: number)
 	end
 
 	local slaps = state.slaps -- the client sends a session's first slap as a free bump (init.client send)
-	local slapCost = 10 * slaps - (if slaps > 0 and not order.tutorial then 4 else 0) -- first (often accidental) slap costs 6
+	local slapCost = if slaps > 0 then Orders.slapCost(1, order.tutorial) + 10 * (slaps - 1) else 0
 	local total = 0.8 * accuracy + 0.2 * waitScore - slapCost - penalty - damage
+	local lost = {} -- the lines under the scores: what came off the total, and for what
+	for _, l in { { if slaps == 1 then "1 slap" else slaps .. " slaps", slapCost }, { "Slips", penalty }, { "Not ordered", damage } } do
+		local points = math.floor(l[2] + 0.5)
+		if points > 0 then
+			table.insert(lost, { label = l[1], points = points })
+		end
+	end
 	total = math.clamp(math.floor(total + 0.5), 0, 100)
 	local S = Orders.STARS
 	local stars = if total >= S[1] then 5 elseif total >= S[2] then 4 elseif total >= S[3] then 3 elseif total >= S[4] then 2 else 1
@@ -702,6 +721,7 @@ function Orders.score(state, order, waitSeconds: number)
 		accuracy = math.floor(accuracy + 0.5),
 		wait = math.floor(waitScore + 0.5),
 		total = total,
+		lost = lost,
 		stars = stars,
 		tip = tip,
 		-- Base pay follows accuracy so finishing untouched customers is not a cash farm.
@@ -1138,13 +1158,26 @@ function Orders.selfTest()
 	-- Tutorial: a trim to the ordered length scores 5 stars, the first slap is free.
 	local tut = Orders.generate(rng, all, true)
 	assert(tut.tutorial and tut.services[1].style == "trim" and not tut.canThirst, "tutorial order")
-	assert(Config.GUARDS[Orders.guardFor("buzz")] == 0.2 and Orders.guardFor("lowfade") == 1, "guard picker")
+	for style, list in Orders.GUARD_STEPS do -- what comes up in the hand is what the ticket says, step after step
+		local fs = State.new(head, { services = { { kind = "haircut", style = style } } }, 5)
+		assert(Orders.guardFor(nil, style) == list[1].guards[1] and Orders.guardFor(fs, style) == Orders.guardSteps(fs, style)[1].guard, style .. ": first guard")
+		for _ = 1, 9 do
+			local use = Orders.guardFor(fs, style)
+			for c, v in fs.scalp do
+				if Orders.nearestGuard(Orders.hairTarget(style, head.positions[v], head.normals[v])) == use then
+					fs.hair[c] = math.min(fs.hair[c], Config.GUARDS[use])
+				end
+			end
+		end
+		local r = Orders.score(fs, { services = { { kind = "haircut", style = style, label = "" } }, price = 30, personality = "chill" }, 0)
+		assert(r.steps[1].score == 100, style .. ": the ticket's guards, each on its own patch, are a perfect cut, got " .. r.steps[1].score)
+	end
 	local tState = State.new(head, tut, 1)
 	local allCells = {}
 	for c in tState.scalp do
 		table.insert(allCells, c)
 	end
-	State.apply(tState, { t = "cut", cells = allCells, len = Config.GUARDS[Orders.guardFor("trim")] })
+	State.apply(tState, { t = "cut", cells = allCells, len = Config.GUARDS[Orders.guardFor(tState, "trim")] })
 	assert(Orders.score(tState, tut, 10).accuracy >= 75, "Tilly may leave before anybody has swept")
 	sweepAll(tState)
 	assert(Orders.score(tState, tut, 10).stars == 5, "Tilly's trim should be 5 stars")
