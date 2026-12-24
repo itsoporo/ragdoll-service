@@ -670,7 +670,7 @@ function M.streakNow(meta, day: number): number
 end
 
 ----------------------------------------------------------------------------------------------------
--- Cosmetics, bought with earned cash only. price 0 = owned by default; book = only from that book page.
+-- Cosmetics, bought with salon cash, each at its own price (nothing random: cash can be bought for Robux). price 0 = owned by default; book = only from that book page.
 -- glove: base colour. pattern: accent drawn over the glove (base overrides the glove colour).
 -- ring: band + gem on the ring finger. nails: fingertip colour. tool: tool skin (a, b = dark/light ramp).
 M.SLOTS = { "glove", "pattern", "ring", "nails", "tool" }
