@@ -3,702 +3,819 @@
     "file": "audio/clipper_loop.mp3",
     "seconds": 5.0,
     "loop": true,
-    "prompt": "Electric hair clipper buzzing steadily, continuous even motor hum, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Electric hair clipper buzzing steadily, continuous even motor hum, close-mic, crisp, dry ASMR, no music",
+    "id": "72522773457056"
   },
   "foam_loop": {
     "file": "audio/foam_loop.mp3",
     "seconds": 5.0,
     "loop": true,
-    "prompt": "Soft squishy shampoo foam lather being massaged in hair, gentle wet bubbly crackle, continuous, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Soft squishy shampoo foam lather being massaged in hair, gentle wet bubbly crackle, continuous, close-mic, crisp, dry ASMR, no music",
+    "id": "124722712929364"
   },
   "rinse_loop": {
     "file": "audio/rinse_loop.mp3",
     "seconds": 5.0,
     "loop": true,
-    "prompt": "Gentle salon sink shower head rinsing water over hair, steady soft splashing water stream, continuous, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Gentle salon sink shower head rinsing water over hair, steady soft splashing water stream, continuous, close-mic, crisp, dry ASMR, no music",
+    "id": "93147764739050"
   },
   "suction_loop": {
     "file": "audio/suction_loop.mp3",
     "seconds": 5.0,
     "loop": true,
-    "prompt": "Small cosmetic suction vacuum tool sucking steadily on skin, continuous airy whirring suction hiss, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Small cosmetic suction vacuum tool sucking steadily on skin, continuous airy whirring suction hiss, close-mic, crisp, dry ASMR, no music",
+    "id": "81985480300667"
   },
   "ambience": {
     "file": "audio/ambience.mp3",
     "seconds": 15.0,
     "loop": true,
-    "prompt": "Cozy quiet beauty salon room tone, soft distant air conditioning hum, faint occasional muffled clink of bottles, calm warm indoor ambience, no voices, no music"
+    "prompt": "Cozy quiet beauty salon room tone, soft distant air conditioning hum, faint occasional muffled clink of bottles, calm warm indoor ambience, no voices, no music",
+    "id": "140501016142512"
   },
   "clipper_cut": {
     "file": "audio/clipper_cut.mp3",
     "seconds": 0.949,
     "loop": false,
-    "prompt": "Single short electric hair clipper cut, buzzing clipper snipping through a tuft of hair, quick, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Single short electric hair clipper cut, buzzing clipper snipping through a tuft of hair, quick, close-mic, crisp, dry ASMR, no music",
+    "id": "104725369004064"
   },
   "scissors": {
     "file": "audio/scissors.mp3",
     "seconds": 0.692,
     "loop": false,
-    "prompt": "Single metal hair scissors snip cutting hair, sharp crisp shears snip, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Single metal hair scissors snip cutting hair, sharp crisp shears snip, close-mic, crisp, dry ASMR, no music",
+    "id": "116777676837731"
   },
   "towel": {
     "file": "audio/towel.mp3",
     "seconds": 0.716,
     "loop": false,
-    "prompt": "Soft fluffy cotton towel rubbing and patting dry hair, short fabric swish, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Soft fluffy cotton towel rubbing and patting dry hair, short fabric swish, close-mic, crisp, dry ASMR, no music",
+    "id": "75572421871518"
   },
   "suction_pop": {
     "file": "audio/suction_pop.mp3",
     "seconds": 0.24,
     "loop": false,
-    "prompt": "Suction cup popping off skin, single wet satisfying thwop pop as suction releases, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Suction cup popping off skin, single wet satisfying thwop pop as suction releases, close-mic, crisp, dry ASMR, no music",
+    "id": "110215139270908"
   },
   "squeeze": {
     "file": "audio/squeeze.mp3",
     "seconds": 1.0,
     "loop": false,
-    "prompt": "Squeezing a soft plastic lotion tube, cream squirting out with a short wet squelch, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Squeezing a soft plastic lotion tube, cream squirting out with a short wet squelch, close-mic, crisp, dry ASMR, no music",
+    "id": "76503071057143"
   },
   "pop": {
     "file": "audio/pop.mp3",
     "seconds": 0.95,
     "loop": false,
-    "prompt": "Single satisfying cartoon pimple pop, tiny juicy wet plop, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Single satisfying cartoon pimple pop, tiny juicy wet plop, close-mic, crisp, dry ASMR, no music",
+    "id": "109068236129598"
   },
   "mask_spread": {
     "file": "audio/mask_spread.mp3",
     "seconds": 1.772,
     "loop": false,
-    "prompt": "Spreading thick creamy clay face mask with a spatula onto skin, soft sticky smooth smearing strokes, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Spreading thick creamy clay face mask with a spatula onto skin, soft sticky smooth smearing strokes, close-mic, crisp, dry ASMR, no music",
+    "id": "120146795982225"
   },
   "mask_peel": {
     "file": "audio/mask_peel.mp3",
     "seconds": 1.625,
     "loop": false,
-    "prompt": "Slowly peeling off a rubbery peel-off face mask from skin, satisfying sticky crackly peel, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Slowly peeling off a rubbery peel-off face mask from skin, satisfying sticky crackly peel, close-mic, crisp, dry ASMR, no music",
+    "id": "104796646555670"
   },
   "cream_rub": {
     "file": "audio/cream_rub.mp3",
     "seconds": 1.489,
     "loop": false,
-    "prompt": "Hands rubbing moisturizing cream into skin, soft slick lotion rubbing, gentle circular strokes, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Hands rubbing moisturizing cream into skin, soft slick lotion rubbing, gentle circular strokes, close-mic, crisp, dry ASMR, no music",
+    "id": "94679580201113"
   },
   "brush_teeth": {
     "file": "audio/brush_teeth.mp3",
     "seconds": 1.915,
     "loop": false,
-    "prompt": "Toothbrush scrubbing teeth with foamy toothpaste, quick bristle brushing strokes, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Toothbrush scrubbing teeth with foamy toothpaste, quick bristle brushing strokes, close-mic, crisp, dry ASMR, no music",
+    "id": "108662348825957"
   },
   "pick": {
     "file": "audio/pick.mp3",
     "seconds": 0.656,
     "loop": false,
-    "prompt": "Tweezers plucking a tiny hair or picking out a splinter, small sharp tick and pluck, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Tweezers plucking a tiny hair or picking out a splinter, small sharp tick and pluck, close-mic, crisp, dry ASMR, no music",
+    "id": "87108841734333"
   },
   "lipstick": {
     "file": "audio/lipstick.mp3",
     "seconds": 0.56,
     "loop": false,
-    "prompt": "Lipstick cap pulled off with a soft pop, then waxy lipstick gliding across lips, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Lipstick cap pulled off with a soft pop, then waxy lipstick gliding across lips, close-mic, crisp, dry ASMR, no music",
+    "id": "90584037780615"
   },
   "powder": {
     "file": "audio/powder.mp3",
     "seconds": 0.419,
     "loop": false,
-    "prompt": "Soft fluffy makeup brush dabbing powder on a cheek, airy powder puff tap and brush swish, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Soft fluffy makeup brush dabbing powder on a cheek, airy powder puff tap and brush swish, close-mic, crisp, dry ASMR, no music",
+    "id": "101377212867764"
   },
   "gulp": {
     "file": "audio/gulp.mp3",
     "seconds": 0.905,
     "loop": false,
-    "prompt": "Single cartoon gulp swallow, cute exaggerated throat gulp, close-mic, crisp, dry, no music"
+    "prompt": "Single cartoon gulp swallow, cute exaggerated throat gulp, close-mic, crisp, dry, no music",
+    "id": "82054276939281"
   },
   "spray": {
     "file": "audio/spray.mp3",
     "seconds": 1.0,
     "loop": false,
-    "prompt": "Single short pump spray bottle mist spritz, fine water mist psst, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Single short pump spray bottle mist spritz, fine water mist psst, close-mic, crisp, dry ASMR, no music",
+    "id": "98538937158311"
   },
   "slap": {
     "file": "audio/slap.mp3",
     "seconds": 0.809,
     "loop": false,
-    "prompt": "Cartoon comedy slap, single exaggerated cartoony face slap smack, punchy, dry, no music"
+    "prompt": "Cartoon comedy slap, single exaggerated cartoony face slap smack, punchy, dry, no music",
+    "id": "116051447385274"
   },
   "boing": {
     "file": "audio/boing.mp3",
     "seconds": 1.311,
     "loop": false,
-    "prompt": "Cartoon comedy boing, single springy bouncy spring boing wobble, classic cartoon sound effect, dry, no music"
+    "prompt": "Cartoon comedy boing, single springy bouncy spring boing wobble, classic cartoon sound effect, dry, no music",
+    "id": "107592537198060"
   },
   "grab": {
     "file": "audio/grab.mp3",
     "seconds": 0.761,
     "loop": false,
-    "prompt": "Hand quickly grabbing a soft plush object, short cloth rustle and squeeze grab, close-mic, crisp, dry, no music"
+    "prompt": "Hand quickly grabbing a soft plush object, short cloth rustle and squeeze grab, close-mic, crisp, dry, no music",
+    "id": "113147097748141"
   },
   "drop": {
     "file": "audio/drop.mp3",
     "seconds": 0.872,
     "loop": false,
-    "prompt": "Soft plush cartoon ragdoll dropped onto a cushioned salon chair, single soft padded thud, close-mic, crisp, dry, no music"
+    "prompt": "Soft plush cartoon ragdoll dropped onto a cushioned salon chair, single soft padded thud, close-mic, crisp, dry, no music",
+    "id": "140413927348130"
   },
   "whoosh": {
     "file": "audio/whoosh.mp3",
     "seconds": 0.632,
     "loop": false,
-    "prompt": "Quick light cartoon whoosh swish through the air, short airy swoosh, crisp, dry, no music"
+    "prompt": "Quick light cartoon whoosh swish through the air, short airy swoosh, crisp, dry, no music",
+    "id": "107150964380408"
   },
   "giggle": {
     "file": "audio/giggle.mp3",
     "seconds": 2.0,
     "loop": false,
-    "prompt": "Cute small cartoon character giggling, high-pitched playful ticklish giggle, wordless gibberish, no words, close-mic, dry, no music"
+    "prompt": "Cute small cartoon character giggling, high-pitched playful ticklish giggle, wordless gibberish, no words, close-mic, dry, no music",
+    "id": "102169632399276"
   },
   "gasp": {
     "file": "audio/gasp.mp3",
     "seconds": 1.0,
     "loop": false,
-    "prompt": "Cute small cartoon character gasping in surprise, short sharp high-pitched inhale gasp, wordless, no words, close-mic, dry, no music"
+    "prompt": "Cute small cartoon character gasping in surprise, short sharp high-pitched inhale gasp, wordless, no words, close-mic, dry, no music",
+    "id": "92058358025280"
   },
   "grumble": {
     "file": "audio/grumble.mp3",
     "seconds": 2.0,
     "loop": false,
-    "prompt": "Cute small cartoon character grumbling grumpily, annoyed muttering gibberish, wordless cartoon grumble, no real words, close-mic, dry, no music"
+    "prompt": "Cute small cartoon character grumbling grumpily, annoyed muttering gibberish, wordless cartoon grumble, no real words, close-mic, dry, no music",
+    "id": "133053410865473"
   },
   "happy": {
     "file": "audio/happy.mp3",
     "seconds": 1.48,
     "loop": false,
-    "prompt": "Cute small cartoon character happy delighted exclamation, cheerful wordless gibberish yay sound, no real words, close-mic, dry, no music"
+    "prompt": "Cute small cartoon character happy delighted exclamation, cheerful wordless gibberish yay sound, no real words, close-mic, dry, no music",
+    "id": "129101925519645"
   },
   "hum": {
     "file": "audio/hum.mp3",
     "seconds": 3.0,
     "loop": false,
-    "prompt": "Cute small cartoon character contentedly humming a little wordless tune, relaxed mm-hmm humming, no words, close-mic, dry"
+    "prompt": "Cute small cartoon character contentedly humming a little wordless tune, relaxed mm-hmm humming, no words, close-mic, dry",
+    "id": "76930583255418"
   },
   "snore": {
     "file": "audio/snore.mp3",
     "seconds": 2.76,
     "loop": false,
-    "prompt": "Cute small cartoon character snoring softly, one gentle snore inhale and a little whistling exhale, wordless, close-mic, dry, no music"
+    "prompt": "Cute small cartoon character snoring softly, one gentle snore inhale and a little whistling exhale, wordless, close-mic, dry, no music",
+    "id": "121247192726198"
   },
   "chomp": {
     "file": "audio/chomp.mp3",
     "seconds": 0.9,
     "loop": false,
-    "prompt": "Cartoon character taking a big crunchy chomp bite, single snappy munch, close-mic, crisp, dry, no music"
+    "prompt": "Cartoon character taking a big crunchy chomp bite, single snappy munch, close-mic, crisp, dry, no music",
+    "id": "125174581804012"
   },
   "ding": {
     "file": "audio/ding.mp3",
     "seconds": 1.48,
     "loop": false,
-    "prompt": "Single bright cheerful bell ding, clean sparkly service bell chime, crisp, dry, no music"
+    "prompt": "Single bright cheerful bell ding, clean sparkly service bell chime, crisp, dry, no music",
+    "id": "104485231655990"
   },
   "register": {
     "file": "audio/register.mp3",
     "seconds": 1.4,
     "loop": false,
-    "prompt": "Cash register cha-ching, drawer sliding open with a bright bell ring and coins jingle, crisp, dry, no music"
+    "prompt": "Cash register cha-ching, drawer sliding open with a bright bell ring and coins jingle, crisp, dry, no music",
+    "id": "116773938048138"
   },
   "music_dump": {
     "file": "audio/music_dump.mp3",
     "seconds": 28.5,
     "loop": true,
-    "prompt": "Sparse lo-fi comedic shuffle: slightly out-of-tune honky-tonk upright piano, plucky muted bass, lazy brushed snare, a cheeky wobbly clarinet hint now and then. Grimy, playful and goofy, slow relaxed tempo around 80 bpm, quiet and minimal with lots of space. Steady even energy throughout, no intro, no build, no ending, instrumental background loop."
+    "prompt": "Sparse lo-fi comedic shuffle: slightly out-of-tune honky-tonk upright piano, plucky muted bass, lazy brushed snare, a cheeky wobbly clarinet hint now and then. Grimy, playful and goofy, slow relaxed tempo around 80 bpm, quiet and minimal with lots of space. Steady even energy throughout, no intro, no build, no ending, instrumental background loop.",
+    "id": "106814001289433"
   },
   "music_clean": {
     "file": "audio/music_clean.mp3",
     "seconds": 28.5,
     "loop": true,
-    "prompt": "Light cheerful ukulele and glockenspiel bossa, soft finger snaps and a gentle shaker, bright clean and friendly, easy mid tempo around 95 bpm. Sparse and quiet with lots of space. Steady even energy throughout, no intro, no build, no ending, instrumental background loop."
+    "prompt": "Light cheerful ukulele and glockenspiel bossa, soft finger snaps and a gentle shaker, bright clean and friendly, easy mid tempo around 95 bpm. Sparse and quiet with lots of space. Steady even energy throughout, no intro, no build, no ending, instrumental background loop.",
+    "id": "75370573317517"
   },
   "music_stylish": {
     "file": "audio/music_stylish.mp3",
     "seconds": 16.5,
     "loop": true,
-    "prompt": "Chill boutique lounge groove: warm Rhodes electric piano chords, soft round synth bass, laid-back lightly swung hip hop drums, a pinch of playful vibraphone. Stylish, cozy and a little cheeky, 85 bpm, sparse and mellow. Steady even energy throughout, no intro, no build, no ending, instrumental background loop."
+    "prompt": "Chill boutique lounge groove: warm Rhodes electric piano chords, soft round synth bass, laid-back lightly swung hip hop drums, a pinch of playful vibraphone. Stylish, cozy and a little cheeky, 85 bpm, sparse and mellow. Steady even energy throughout, no intro, no build, no ending, instrumental background loop.",
+    "id": "133286591609603"
   },
   "music_luxury": {
     "file": "audio/music_luxury.mp3",
     "seconds": 26.5,
     "loop": true,
-    "prompt": "Elegant spa lounge: soft harp arpeggios, airy celesta, warm string pad and gentle brushed jazz kit, a touch of playful pizzicato. Luxurious, calm and a little whimsical, slow 70 bpm, sparse and quiet. Steady even energy throughout, no intro, no build, no ending, instrumental background loop."
+    "prompt": "Elegant spa lounge: soft harp arpeggios, airy celesta, warm string pad and gentle brushed jazz kit, a touch of playful pizzicato. Luxurious, calm and a little whimsical, slow 70 bpm, sparse and quiet. Steady even energy throughout, no intro, no build, no ending, instrumental background loop.",
+    "id": "119274740775727"
   },
   "jingle_five_star": {
     "file": "audio/jingle_five_star.mp3",
     "seconds": 1.874,
     "loop": false,
-    "prompt": "Very short triumphant cartoon fanfare jingle: bright brass stab, sparkly glockenspiel run and a cymbal shimmer, joyful celebratory final chord that rings out. Instrumental."
+    "prompt": "Very short triumphant cartoon fanfare jingle: bright brass stab, sparkly glockenspiel run and a cymbal shimmer, joyful celebratory final chord that rings out. Instrumental.",
+    "id": "127294868035879"
   },
   "jingle_one_star": {
     "file": "audio/jingle_one_star.mp3",
     "seconds": 2.213,
     "loop": false,
-    "prompt": "Very short comedic sad trombone fail jingle: three deflating descending wah-wah-wah notes ending with a silly tuba plop. Cartoon, instrumental."
+    "prompt": "Very short comedic sad trombone fail jingle: three deflating descending wah-wah-wah notes ending with a silly tuba plop. Cartoon, instrumental.",
+    "id": "129193930109473"
   },
   "jingle_unlock": {
     "file": "audio/jingle_unlock.mp3",
     "seconds": 3.278,
     "loop": false,
-    "prompt": "Very short magical makeover reveal jingle: rising harp glissando into a bright sparkly chime chord with a playful xylophone flourish, cheerful ta-da ending. Instrumental."
+    "prompt": "Very short magical makeover reveal jingle: rising harp glissando into a bright sparkly chime chord with a playful xylophone flourish, cheerful ta-da ending. Instrumental.",
+    "id": "104197492387569"
   },
   "jingle_shift_start": {
     "file": "audio/jingle_shift_start.mp3",
     "seconds": 1.899,
     "loop": false,
-    "prompt": "Very short upbeat cartoon opening sting: bouncy pizzicato and xylophone run ending on a perky muted horn hit, energetic, playful, ready-set-go feel. Instrumental."
+    "prompt": "Very short upbeat cartoon opening sting: bouncy pizzicato and xylophone run ending on a perky muted horn hit, energetic, playful, ready-set-go feel. Instrumental.",
+    "id": "83614797317556"
   },
   "squeaky_happy": {
     "file": "audio/squeaky_happy.mp3",
     "seconds": 1.67,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [delighted] Wah hah haaay!"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [delighted] Wah hah haaay!",
+    "id": "91654802640218"
   },
   "squeaky_grumble": {
     "file": "audio/squeaky_grumble.mp3",
     "seconds": 2.16,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [grumpy muttering] Hrrmm, grubba mubba hmph."
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [grumpy muttering] Hrrmm, grubba mubba hmph.",
+    "id": "88983165585380"
   },
   "squeaky_ouch": {
     "file": "audio/squeaky_ouch.mp3",
     "seconds": 0.79,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [yelps in pain] OW!"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [yelps in pain] OW!",
+    "id": "114970119938101"
   },
   "squeaky_ooh": {
     "file": "audio/squeaky_ooh.mp3",
     "seconds": 1.41,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [amazed] Ooooooh!"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [amazed] Ooooooh!",
+    "id": "90506487042642"
   },
   "bubbly_happy": {
     "file": "audio/bubbly_happy.mp3",
     "seconds": 1.63,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [delighted] Wee hee haaay!"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [delighted] Wee hee haaay!",
+    "id": "117390470836071"
   },
   "bubbly_grumble": {
     "file": "audio/bubbly_grumble.mp3",
     "seconds": 1.96,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [grumpy muttering] Mmmf, nubba fubba hmph."
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [grumpy muttering] Mmmf, nubba fubba hmph.",
+    "id": "73724800896655"
   },
   "bubbly_ouch": {
     "file": "audio/bubbly_ouch.mp3",
     "seconds": 0.91,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [yelps in pain] OW!"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [yelps in pain] OW!",
+    "id": "75778517795839"
   },
   "bubbly_ooh": {
     "file": "audio/bubbly_ooh.mp3",
     "seconds": 1.42,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [amazed] Ooooooh!"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [amazed] Ooooooh!",
+    "id": "94517207860580"
   },
   "gruff_happy": {
     "file": "audio/gruff_happy.mp3",
     "seconds": 2.0,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [delighted] Hah haaa, hoo hoo!"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [delighted] Hah haaa, hoo hoo!",
+    "id": "104058555100381"
   },
   "gruff_grumble": {
     "file": "audio/gruff_grumble.mp3",
     "seconds": 2.09,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [grumpy muttering] Hrrrmm, grubba mubba bah."
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [grumpy muttering] Hrrrmm, grubba mubba bah.",
+    "id": "112974150980157"
   },
   "gruff_ouch": {
     "file": "audio/gruff_ouch.mp3",
     "seconds": 0.78,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [yelps in pain] OW!"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [yelps in pain] OW!",
+    "id": "124532738760453"
   },
   "gruff_ooh": {
     "file": "audio/gruff_ooh.mp3",
     "seconds": 1.34,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [amazed] Ooooooh!"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [amazed] Ooooooh!",
+    "id": "102410580140456"
   },
   "nasal_happy": {
     "file": "audio/nasal_happy.mp3",
     "seconds": 1.55,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [delighted] Nyah hah haaay!"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [delighted] Nyah hah haaay!",
+    "id": "108908974426049"
   },
   "nasal_grumble": {
     "file": "audio/nasal_grumble.mp3",
     "seconds": 2.21,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [grumpy muttering] Nnngh, snibba fibba hmph."
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [grumpy muttering] Nnngh, snibba fibba hmph.",
+    "id": "75003809007360"
   },
   "nasal_ouch": {
     "file": "audio/nasal_ouch.mp3",
     "seconds": 0.84,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [yelps in pain] OW!"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [yelps in pain] OW!",
+    "id": "117414956350251"
   },
   "nasal_ooh": {
     "file": "audio/nasal_ooh.mp3",
     "seconds": 1.4,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [amazed] Ooooooh!"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [amazed] Ooooooh!",
+    "id": "100587969021046"
   },
   "clipper_cut_2": {
     "file": "audio/clipper_cut_2.mp3",
     "seconds": 0.873,
     "loop": false,
-    "prompt": "Single short electric hair clipper cut, buzzing clipper snipping through a tuft of hair, quick, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Single short electric hair clipper cut, buzzing clipper snipping through a tuft of hair, quick, close-mic, crisp, dry ASMR, no music",
+    "id": "72894693447387"
   },
   "clipper_cut_3": {
     "file": "audio/clipper_cut_3.mp3",
     "seconds": 0.875,
     "loop": false,
-    "prompt": "Single short electric hair clipper cut, buzzing clipper snipping through a tuft of hair, quick, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Single short electric hair clipper cut, buzzing clipper snipping through a tuft of hair, quick, close-mic, crisp, dry ASMR, no music",
+    "id": "124159025862013"
   },
   "pop_2": {
     "file": "audio/pop_2.mp3",
     "seconds": 0.398,
     "loop": false,
-    "prompt": "Single satisfying cartoon pimple pop, tiny juicy wet plop, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Single satisfying cartoon pimple pop, tiny juicy wet plop, close-mic, crisp, dry ASMR, no music",
+    "id": "93415046712399"
   },
   "pop_3": {
     "file": "audio/pop_3.mp3",
     "seconds": 0.351,
     "loop": false,
-    "prompt": "Single satisfying cartoon pimple pop, tiny juicy wet plop, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Single satisfying cartoon pimple pop, tiny juicy wet plop, close-mic, crisp, dry ASMR, no music",
+    "id": "75642423116541"
   },
   "slap_2": {
     "file": "audio/slap_2.mp3",
     "seconds": 0.253,
     "loop": false,
-    "prompt": "Cartoon comedy slap, single exaggerated cartoony face slap smack, punchy, dry, no music"
+    "prompt": "Cartoon comedy slap, single exaggerated cartoony face slap smack, punchy, dry, no music",
+    "id": "76941009095366"
   },
   "slap_3": {
     "file": "audio/slap_3.mp3",
     "seconds": 0.174,
     "loop": false,
-    "prompt": "Cartoon comedy slap, single exaggerated cartoony face slap smack, punchy, dry, no music"
+    "prompt": "Cartoon comedy slap, single exaggerated cartoony face slap smack, punchy, dry, no music",
+    "id": "82394728096974"
   },
   "scissors_2": {
     "file": "audio/scissors_2.mp3",
     "seconds": 0.49,
     "loop": false,
-    "prompt": "Single metal hair scissors snip cutting hair, sharp crisp shears snip, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Single metal hair scissors snip cutting hair, sharp crisp shears snip, close-mic, crisp, dry ASMR, no music",
+    "id": "121549308261104"
   },
   "scissors_3": {
     "file": "audio/scissors_3.mp3",
     "seconds": 0.157,
     "loop": false,
-    "prompt": "Single metal hair scissors snip cutting hair, sharp crisp shears snip, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Single metal hair scissors snip cutting hair, sharp crisp shears snip, close-mic, crisp, dry ASMR, no music",
+    "id": "133806738752561"
   },
   "flies_loop": {
     "file": "audio/flies_loop.mp3",
     "seconds": 8.0,
     "loop": true,
-    "prompt": "A few houseflies buzzing lazily around a trash can, intermittent close and far fly buzz passes, continuous, dry, no music"
+    "prompt": "A few houseflies buzzing lazily around a trash can, intermittent close and far fly buzz passes, continuous, dry, no music",
+    "id": "92041797073858"
   },
   "drip_loop": {
     "file": "audio/drip_loop.mp3",
     "seconds": 8.0,
     "loop": true,
-    "prompt": "Leaky ceiling dripping into a metal bucket of water, slow irregular single water drops plinking, quiet room, continuous, dry, no music"
+    "prompt": "Leaky ceiling dripping into a metal bucket of water, slow irregular single water drops plinking, quiet room, continuous, dry, no music",
+    "id": "81231405551506"
   },
   "fluorescent_buzz_loop": {
     "file": "audio/fluorescent_buzz_loop.mp3",
     "seconds": 8.0,
     "loop": true,
-    "prompt": "Old fluorescent tube light electrical buzz and hum, steady low mains hum with faint crackle and occasional tiny flicker tick, continuous, dry, no music"
+    "prompt": "Old fluorescent tube light electrical buzz and hum, steady low mains hum with faint crackle and occasional tiny flicker tick, continuous, dry, no music",
+    "id": "125386161588308"
   },
   "chandelier_chime": {
     "file": "audio/chandelier_chime.mp3",
     "seconds": 2.13,
     "loop": false,
-    "prompt": "Crystal chandelier gently tinkling, delicate glass prisms clinking softly in a light breeze, a single sparkly shimmer, crisp, dry, no music"
+    "prompt": "Crystal chandelier gently tinkling, delicate glass prisms clinking softly in a light breeze, a single sparkly shimmer, crisp, dry, no music",
+    "id": "119345234025621"
   },
   "peel_long": {
     "file": "audio/peel_long.mp3",
     "seconds": 2.619,
     "loop": false,
-    "prompt": "Very slowly peeling a long strip of rubbery peel-off face mask from skin, long satisfying sticky crackly tearing peel, close-mic, crisp, dry ASMR, no music"
+    "prompt": "Very slowly peeling a long strip of rubbery peel-off face mask from skin, long satisfying sticky crackly tearing peel, close-mic, crisp, dry ASMR, no music",
+    "id": "128748129523235"
   },
   "tooth_sparkle": {
     "file": "audio/tooth_sparkle.mp3",
     "seconds": 1.0,
     "loop": false,
-    "prompt": "Cartoon tooth sparkle, single bright high glinting ting with a twinkly shimmer, like a gleaming smile flash, crisp, dry, no music"
+    "prompt": "Cartoon tooth sparkle, single bright high glinting ting with a twinkly shimmer, like a gleaming smile flash, crisp, dry, no music",
+    "id": "92071341783316"
   },
   "spill_splash": {
     "file": "audio/spill_splash.mp3",
     "seconds": 0.965,
     "loop": false,
-    "prompt": "Cartoon cup of water spilling, quick wet splash and splatter onto a tile floor with a few drips, comedic, crisp, dry, no music"
+    "prompt": "Cartoon cup of water spilling, quick wet splash and splatter onto a tile floor with a few drips, comedic, crisp, dry, no music",
+    "id": "138499416587921"
   },
   "boop": {
     "file": "audio/boop.mp3",
     "seconds": 0.232,
     "loop": false,
-    "prompt": "Cartoon nose boop, single tiny cute squeaky rubber honk boop from poking a nose, short, crisp, dry, no music"
+    "prompt": "Cartoon nose boop, single tiny cute squeaky rubber honk boop from poking a nose, short, crisp, dry, no music",
+    "id": "122373586343662"
   },
   "clap": {
     "file": "audio/clap.mp3",
     "seconds": 0.47,
     "loop": false,
-    "prompt": "A few soft gloved hands clapping, short small happy applause of four or five claps, close, crisp, dry, no music, no voices"
+    "prompt": "A few soft gloved hands clapping, short small happy applause of four or five claps, close, crisp, dry, no music, no voices",
+    "id": "86285140963838"
   },
   "sneeze": {
     "file": "audio/sneeze.mp3",
     "seconds": 2.79,
     "loop": false,
-    "prompt": "Wordless cute cartoon sneeze with a short wind-up, \"ah... ah... choo!\", high-pitched adorable character, dry, no music"
+    "prompt": "Wordless cute cartoon sneeze with a short wind-up, \"ah... ah... choo!\", high-pitched adorable character, dry, no music",
+    "id": "84039135678427"
   },
   "bell": {
     "file": "audio/bell.mp3",
     "seconds": 2.0,
     "loop": false,
-    "prompt": "Small shop counter service bell single ding, bright clear metallic ring with short natural decay, close-mic, dry, no music"
+    "prompt": "Small shop counter service bell single ding, bright clear metallic ring with short natural decay, close-mic, dry, no music",
+    "id": "118643669738980"
   },
   "squeaky_babble": {
     "file": "audio/squeaky_babble.mp3",
     "seconds": 2.51,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [excited] Meeba dooba fim fam, woppa nee?"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [excited] Meeba dooba fim fam, woppa nee?",
+    "id": "125213140396738"
   },
   "squeaky_babble_2": {
     "file": "audio/squeaky_babble_2.mp3",
     "seconds": 2.58,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [curious] Flibba noo, giddy wabba zim zim!"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [curious] Flibba noo, giddy wabba zim zim!",
+    "id": "125150168250797"
   },
   "squeaky_babble_3": {
     "file": "audio/squeaky_babble_3.mp3",
     "seconds": 2.58,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [cheerful] Oopa leeba, momo tikka bim bam."
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [cheerful] Oopa leeba, momo tikka bim bam.",
+    "id": "127920942622946"
   },
   "squeaky_hum": {
     "file": "audio/squeaky_hum.mp3",
     "seconds": 3.82,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [humming happily] Hmm hm hmmm, hm hmmm."
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [humming happily] Hmm hm hmmm, hm hmmm.",
+    "id": "116395741312518"
   },
   "squeaky_scream": {
     "file": "audio/squeaky_scream.mp3",
     "seconds": 1.6,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [screaming] AAAAAAAH!"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [screaming] AAAAAAAH!",
+    "id": "138502025912664"
   },
   "squeaky_gasp": {
     "file": "audio/squeaky_gasp.mp3",
     "seconds": 1.07,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [gasps] Huh!"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [gasps] Huh!",
+    "id": "110188895252322"
   },
   "squeaky_giggle": {
     "file": "audio/squeaky_giggle.mp3",
     "seconds": 1.96,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [giggles] Hee hee hee hee!"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [giggles] Hee hee hee hee!",
+    "id": "78355540017445"
   },
   "squeaky_aah": {
     "file": "audio/squeaky_aah.mp3",
     "seconds": 1.89,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [relaxed sigh] Aaaaahhh..."
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [relaxed sigh] Aaaaahhh...",
+    "id": "140418503038614"
   },
   "squeaky_yuck": {
     "file": "audio/squeaky_yuck.mp3",
     "seconds": 1.71,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [disgusted] Eeeeew, bleh!"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [disgusted] Eeeeew, bleh!",
+    "id": "113553067012992"
   },
   "squeaky_drink": {
     "file": "audio/squeaky_drink.mp3",
     "seconds": 1.91,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [gulps] [swallows] Aaah!"
+    "prompt": "eleven_v4 speech, voice Alfwyn - Excitable & Squeaky (o7bn7T3k6h58H9hn9j3y): [gulps] [swallows] Aaah!",
+    "id": "111931054027895"
   },
   "bubbly_babble": {
     "file": "audio/bubbly_babble.mp3",
     "seconds": 2.63,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [cheerful] Loola bella binka boo, tooti fay?"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [cheerful] Loola bella binka boo, tooti fay?",
+    "id": "83926639045854"
   },
   "bubbly_babble_2": {
     "file": "audio/bubbly_babble_2.mp3",
     "seconds": 3.15,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [gossiping] Ooda nooni, wella shoosha pim pim!"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [gossiping] Ooda nooni, wella shoosha pim pim!",
+    "id": "88557394743609"
   },
   "bubbly_babble_3": {
     "file": "audio/bubbly_babble_3.mp3",
     "seconds": 2.88,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [excited] Yabba doola, fizza mizza loo!"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [excited] Yabba doola, fizza mizza loo!",
+    "id": "96887894953443"
   },
   "bubbly_hum": {
     "file": "audio/bubbly_hum.mp3",
     "seconds": 2.28,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [humming happily] Hmm hm hmmm, hm hmmm."
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [humming happily] Hmm hm hmmm, hm hmmm.",
+    "id": "77802285801776"
   },
   "bubbly_scream": {
     "file": "audio/bubbly_scream.mp3",
     "seconds": 1.36,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [screaming] AAAAAAAH!"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [screaming] AAAAAAAH!",
+    "id": "88866217604349"
   },
   "bubbly_gasp": {
     "file": "audio/bubbly_gasp.mp3",
     "seconds": 1.19,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [gasps] Huh!"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [gasps] Huh!",
+    "id": "80149698513242"
   },
   "bubbly_giggle": {
     "file": "audio/bubbly_giggle.mp3",
     "seconds": 1.76,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [giggles] Hee hee hee hee!"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [giggles] Hee hee hee hee!",
+    "id": "106611851859815"
   },
   "bubbly_aah": {
     "file": "audio/bubbly_aah.mp3",
     "seconds": 2.1,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [relaxed sigh] Aaaaahhh..."
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [relaxed sigh] Aaaaahhh...",
+    "id": "130320070418400"
   },
   "bubbly_yuck": {
     "file": "audio/bubbly_yuck.mp3",
     "seconds": 1.75,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [disgusted] Eeeeew, bleh!"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [disgusted] Eeeeew, bleh!",
+    "id": "132334345148295"
   },
   "bubbly_drink": {
     "file": "audio/bubbly_drink.mp3",
     "seconds": 2.16,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [gulps] [swallows] Aaah!"
+    "prompt": "eleven_v4 speech, voice Daisy Sweetwood (DVP0tUPMxAGcT3nZxz0b): [gulps] [swallows] Aaah!",
+    "id": "96271725029912"
   },
   "gruff_babble": {
     "file": "audio/gruff_babble.mp3",
     "seconds": 2.86,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [grumbling] Harruh bumba grob, dugga mog?"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [grumbling] Harruh bumba grob, dugga mog?",
+    "id": "105955308215574"
   },
   "gruff_babble_2": {
     "file": "audio/gruff_babble_2.mp3",
     "seconds": 3.19,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [rambling] Mubba wubba, borga dum, hrum hrum."
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [rambling] Mubba wubba, borga dum, hrum hrum.",
+    "id": "83671766964105"
   },
   "gruff_babble_3": {
     "file": "audio/gruff_babble_3.mp3",
     "seconds": 2.96,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [cheerful] Ho ho, gubba lubba, dorka boom!"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [cheerful] Ho ho, gubba lubba, dorka boom!",
+    "id": "88210622005762"
   },
   "gruff_hum": {
     "file": "audio/gruff_hum.mp3",
     "seconds": 2.72,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [humming happily] Hmm hm hmmm, hm hmmm."
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [humming happily] Hmm hm hmmm, hm hmmm.",
+    "id": "123176217708769"
   },
   "gruff_scream": {
     "file": "audio/gruff_scream.mp3",
     "seconds": 1.71,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [screaming] AAAAAAAH!"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [screaming] AAAAAAAH!",
+    "id": "129101202580255"
   },
   "gruff_gasp": {
     "file": "audio/gruff_gasp.mp3",
     "seconds": 0.97,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [gasps] Huh!"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [gasps] Huh!",
+    "id": "131334222182726"
   },
   "gruff_giggle": {
     "file": "audio/gruff_giggle.mp3",
     "seconds": 1.41,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [chuckles] Heh heh heh heh!"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [chuckles] Heh heh heh heh!",
+    "id": "85089499433311"
   },
   "gruff_aah": {
     "file": "audio/gruff_aah.mp3",
     "seconds": 2.14,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [relaxed sigh] Aaaaahhh..."
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [relaxed sigh] Aaaaahhh...",
+    "id": "79971423420948"
   },
   "gruff_yuck": {
     "file": "audio/gruff_yuck.mp3",
     "seconds": 1.62,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [disgusted] Eeeeugh, bleh!"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [disgusted] Eeeeugh, bleh!",
+    "id": "125687340726879"
   },
   "gruff_drink": {
     "file": "audio/gruff_drink.mp3",
     "seconds": 2.34,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [gulps] [swallows] Aaah!"
+    "prompt": "eleven_v4 speech, voice Grampa Werthers - Old & Cranky (MKlLqCItoCkvdhrxgtLv): [gulps] [swallows] Aaah!",
+    "id": "135630003436072"
   },
   "nasal_babble": {
     "file": "audio/nasal_babble.mp3",
     "seconds": 2.91,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [whiny] Neeba snib nob, wenka deek?"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [whiny] Neeba snib nob, wenka deek?",
+    "id": "101207885477246"
   },
   "nasal_babble_2": {
     "file": "audio/nasal_babble_2.mp3",
     "seconds": 3.38,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [explaining] Skibba nerf, plinka vex, ennie nennie nood."
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [explaining] Skibba nerf, plinka vex, ennie nennie nood.",
+    "id": "134671398410935"
   },
   "nasal_babble_3": {
     "file": "audio/nasal_babble_3.mp3",
     "seconds": 2.16,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [excited] Zibba noink, gleeka deek deek!"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [excited] Zibba noink, gleeka deek deek!",
+    "id": "", "removedByModeration": "94787276025757"
   },
   "nasal_hum": {
     "file": "audio/nasal_hum.mp3",
     "seconds": 2.26,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [humming happily] Hmm hm hmmm, hm hmmm."
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [humming happily] Hmm hm hmmm, hm hmmm.",
+    "id": "121395137487492"
   },
   "nasal_scream": {
     "file": "audio/nasal_scream.mp3",
     "seconds": 2.26,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [screaming] AAAAAAAH!"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [screaming] AAAAAAAH!",
+    "id": "91705299343288"
   },
   "nasal_gasp": {
     "file": "audio/nasal_gasp.mp3",
     "seconds": 0.97,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [gasps] Huh!"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [gasps] Huh!",
+    "id": "84367730603640"
   },
   "nasal_giggle": {
     "file": "audio/nasal_giggle.mp3",
     "seconds": 2.03,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [giggles] Hee hee hee hee!"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [giggles] Hee hee hee hee!",
+    "id": "92971421848791"
   },
   "nasal_aah": {
     "file": "audio/nasal_aah.mp3",
     "seconds": 2.08,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [relaxed sigh] Aaaaahhh..."
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [relaxed sigh] Aaaaahhh...",
+    "id": "135170311840183"
   },
   "nasal_yuck": {
     "file": "audio/nasal_yuck.mp3",
     "seconds": 1.67,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [disgusted] Eeeeew, bleh!"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [disgusted] Eeeeew, bleh!",
+    "id": "137929509634630"
   },
   "nasal_drink": {
     "file": "audio/nasal_drink.mp3",
     "seconds": 2.31,
     "loop": false,
-    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [gulps] [swallows] Aaah!"
+    "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [gulps] [swallows] Aaah!",
+    "id": "111013050125931"
   }
 }

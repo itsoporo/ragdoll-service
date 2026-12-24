@@ -624,6 +624,7 @@ HUD.on("settings", function(s)
 	ToolWheel.setTwoThumb(s.twoThumb)
 end)
 local metaUI = nil
+local StylistCard = require(script:WaitForChild("StylistCard"))
 HUD.on("modal", function(on)
 	-- your own gloves stay out of the title, the cover and the time card
 	for _, h in hands do
@@ -632,6 +633,7 @@ HUD.on("modal", function(on)
 	ToolWheel.setHidden(on)
 	if metaUI then
 		metaUI.setHidden(on)
+		StylistCard.place(if on then nil else "game")
 	end
 end)
 -- end-of-shift card's NEXT SHIFT, the catalogue's franchise licence, SKIP on the tutorial note
@@ -1157,6 +1159,8 @@ Tools.setUnlocked(profile.unlocked)
 metaUI = require(script:WaitForChild("MetaUI"))
 metaUI.init({ hands = hands }) -- Salon Life book, visit notes, cosmetics
 metaUI.setHidden(true) -- the title is up
+StylistCard.init()
+StylistCard.place("title")
 
 local synced = false
 Intro.start(function()
@@ -1170,6 +1174,7 @@ Intro.start(function()
 	return n
 end)
 HUD.on("play", function(go)
+	StylistCard.place(nil)
 	task.spawn(function()
 		while true do -- refused while the server still loads us; until it gets through, everybody stays in line
 			local ok, on = pcall(net.Request.InvokeServer, net.Request, "play")

@@ -64,7 +64,7 @@ env.game = { GetService = function(_, name) return services[name] end }
 env.Content = { fromObject = function(em) return em end }
 env.Enum = setmetatable({}, { __index = function(_, _) return setmetatable({}, { __index = function(_, k) return k end }) end })
 env.Instance = { new = any }
-loaded["client/Quality"] = { tier = "high", yieldSlice = function() end, get = function() return { 112, 22, 7 } end }
+loaded["client/Quality"] = { tier = "high", yieldSlice = function() end, get = function() return { 96, 16, 3, 9, 5 } end }
 loaded["client/Sfx"] = {}
 
 local function vec(list)
