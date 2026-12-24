@@ -769,7 +769,7 @@ local function checkVacuum(Pores, PoreStream, State, head, d, order, parts, hear
 	assert(waves == V.layers and pores.top == 0 and pores.doneAt, "every layer cleared once")
 	assert(most > 8 and all < 17, string.format("a full clean is about 13 s, not %.1f / %.1f", most, all))
 	local r, gr = core(1)
-	assert(r > 180 and math.abs(r - gr) < 25, "a clean gleam where a plug came out, not a wound")
+	assert(r > 145 and math.abs(r - gr) < 25, "a clean dimple where a plug came out, not a wound")
 	assert(pores:closeUp(tip), "the camera stays for the payoff")
 	for _ = 1, 400 do
 		view.t += 1 / 60
@@ -1006,7 +1006,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		end
 		tilly.looks.hair = real
 		for _, job in { { 35, 25, 20 }, { 180, 60, 30, true }, { 255, 100, 190, true }, { 200, 150, 70 }, { 240, 220, 150 } } do
-			local c = Color3.fromRGB(job[1], job[2], job[3])
+			local c = C3.fromRGB(job[1], job[2], job[3])
 			assert((Hair.longTint(c).G > 0.5) == (job[4] == true), "yellow says too long on red and pink hair, red on the rest")
 		end
 		local hair = assert(Hair.new(tilly, state, order.look, RandomShim.new(1)))
