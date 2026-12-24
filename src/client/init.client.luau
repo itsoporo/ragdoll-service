@@ -1166,7 +1166,7 @@ local function aimFrame(dt)
 		workingUntil = os.clock() + 0.6
 	end
 	local close = CameraRig.closeUp() -- there glove and sleeve would fill the picture, and with the zoom held so would the tool (the pore tools have their own close-up)
-	Hands.fadeGhost(active, math.max(if tug then 0.6 elseif not working then 0 elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85, 0.85 * close), dt)
+	Hands.fadeGhost(active, math.max(if tug then 0.6 elseif not working then (if hit and active.held and FINE_TOOLS[active.held.id] then 0.5 else 0) elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85, 0.85 * close), dt)
 	Hands.fadeTool(active, if Input.zooming and not field then close * (if working then 0.35 else 0.7) else 0, dt)
 	-- what the cursor points at is what gets worked: the wobble only scatters a stroke by a few hundredths of a stud
 	local workTip = tip

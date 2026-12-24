@@ -105,9 +105,16 @@ local function buildHelmet(view)
 		p.Parent = view.model
 		table.insert(parts, { part = p, offset = offset })
 	end
-	bit(Enum.PartType.Ball, Vector3.new(2.5, 2.2, 2.6), C(230, 60, 60), CFrame.new(0, 3.45, 0.05))
-	bit(Enum.PartType.Block, Vector3.new(0.35, 0.12, 2.5), C(255, 255, 255), CFrame.new(0, 4.53, 0.05))
-	bit(Enum.PartType.Block, Vector3.new(2.0, 0.1, 0.55), C(40, 40, 50), CFrame.new(0, 3.95, -1.25) * CFrame.Angles(math.rad(-15), 0, 0))
+	-- ellipsoids (a Ball part is always a true sphere, which sank inside the head): shell over the hair, stripe, visor
+	local function oval(size, color, offset)
+		bit(Enum.PartType.Block, size, color, offset)
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = parts[#parts].part
+	end
+	oval(Vector3.new(2.75, 1.6, 2.95), C(230, 60, 60), CFrame.new(0, 4.2, 0.1))
+	oval(Vector3.new(0.4, 1.66, 3.01), C(255, 255, 255), CFrame.new(0, 4.2, 0.1))
+	oval(Vector3.new(2.4, 0.16, 1.0), C(40, 40, 50), CFrame.new(0, 3.9, -1.25) * CFrame.Angles(math.rad(-10), 0, 0))
 	return { parts = parts, trust = 0 }
 end
 
