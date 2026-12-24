@@ -61,7 +61,8 @@ def dump(who, more=(), script="", name="faces"):    # more = other client module
     os.makedirs(GEN, exist_ok=True)
     runner = os.path.join(GEN, name + ".gen.luau")
     with open(runner, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(src) + "\n}\n" + shims + "\nlocal PEOPLE = " + lua(who) + "\n" +
+        f.write("\n".join(src) + "\n}\n" + shims + "\nlocal PEOPLE = " + lua(who) + "\nlocal GRIDS = {" + ", ".join(
+                    "%s = %s" % g for g in re.findall(r"(\w+) = \{ maxSteps.*?hairGrid = (\{.*?\})", read(os.path.join(ROOT, "src", "client", "Quality.luau")))) + "}\n" +
                 read(os.path.join(ROOT, "tools", "blender", "faces_dump.luau")) + script)
     out = os.path.join(GEN, name + ".txt")
     with open(out, "w") as f:

@@ -2,6 +2,8 @@
 
     python tools/blender/render_walk.py [keys line pairs title]        (default: all)
 
+    python tools/blender/render_walk.py hips                     waist and hips close up, from four sides: design/png/17_hips.jpg
+
 Same people, tools and paths as render_body.py. The title is drawn with its dirt and posters: run tools/street/art.py first.
 """
 import json, os, subprocess, sys
@@ -31,6 +33,12 @@ SHEETS = {
         + [("Stand: " + n, "side", 0, [(0, OUT % ("salon", "chatty"), "rise %g" % k)]) for n, k in (("rock back", 0.1), ("feet down", 0.24), ("nose over toes", 0.42), ("push", 0.55), ("up", 0.72), ("first step", 1.2))]
         + [("Barber: " + n, "side", 0, [(1, IN % ("barber", "chatty"), "sit %g" % k)]) for n, k in (("drop", 0.55), ("feet up", 0.95), ("swung halfway", 1.45), ("settled", 1.95))]
         + [("Barber: " + n, "side", 0, [(1, OUT % ("barber", "chatty"), "rise %g" % k)]) for n, k in (("feet down", 0.2), ("push", 0.55))]),
+    "hips": ("17_hips.jpg", 8, (Z, Z), [(cap + ", " + v, "hip " + v, 0, [(who, plan, when)]) for cap, who, plan, when in (
+        ("Contact", 0, IN % ("wood", "chatty"), "walk 4.5"), ("Passing", 0, IN % ("wood", "chatty"), "walk 5"), ("VIP prances", 2, IN % ("wood", "vip"), "walk 5"),
+        ("Stomps", 1, IN % ("wood", "angry"), "walk 5.5"), ("Skips", 1, IN % ("wood", "ticklish"), "walk 5"), ("Sit: dip", 0, IN % ("wood", "chatty"), "sit 0.14"),
+        ("Squat", 0, IN % ("wood", "chatty"), "sit 0.4"), ("Squat", 1, IN % ("salon", "chatty"), "sit 0.55"), ("Squat", 2, IN % ("stool", "chatty"), "sit 0.55"),
+        ("Push", 1, OUT % ("barber", "chatty"), "rise 0.55"), *((c, i % 3, IN % (c, "chatty"), "sit 2.2") for i, c in enumerate(("stool", "wood", "salon", "barber", "throne"))))
+        for v in ("side", "quarter", "back", "front")]),
     "line": ("15_waiting_line.jpg", 5, (Z, Z),
         [(n, "quarter", 0, [(s - 1, "M.wait(%d)" % s, '"%s"' % a)]) for s, n, a in ((1, "Fidget: the knee", "fidget"), (1, "Yawn", "yawn"), (2, "Phone", "phone"), (3, "Stretch", "stretch"), (1, "Drums on the knees", "drum 2.2"),
             (2, "A song in the head", "bop 1.8"), (2, "Legs dangling", "swing 1.5"), (1, "Huff, toes tapping", "huff 1.1"), (1, "The time?", "watch 1"), (1, "Taps the watch", "watch 2.2"), (3, "Scratch", "scratch"), (3, "Ah...", "sneeze 1.2"), (3, "...choo", "sneeze 1.9"), (3, "Sniff", "sneeze 3"),
@@ -99,8 +107,7 @@ local function person(sil, build, skin, shirt, seed, plan, when, queue)
 	local rest = {}
 	for _, x in b.bones do rest[x.name] = x.position end
 	local seat = if queue then St.SEATS[queue].at else Cfg.CHAIRS[1]
-	local hipAt, hipSize = M.hips(sil, build)
-	emit({ hips = o.root and { hipAt, hipSize } or false, P = b.positions, N = b.normals, W = world(b.bones, rig.out, chest), rest = rest, cape = false,
+	emit({ P = b.positions, N = b.normals, W = world(b.bones, rig.out, chest), rest = rest, cape = false,
 		colors = BP.outfit({ skin = C3.fromHex(skin), shirt = C3.fromHex(shirt) }, seed), phone = o.prop == "phone" and M.phone(rig.arms.R) or false,
 		root = o.root or seat * CF.Angles(0, o.spin, 0), chair = plan.chair, seat = seat, spin = if queue then 0 else o.spin or 0,
 		turn = { Chest = turn(o.chest), Neck = turn(o.neck), Head = turn(o.head) }, face = o.face or "idle" })
@@ -144,8 +151,6 @@ def pictures(names):
                 body = person(s, skin, hair, face, sil, turn=s["turn"])
                 if s["phone"]:
                     body += [box(s["phone"], S["phone"], [0.15, 0.14, 0.2])]
-                if s["hips"]:
-                    body.append(prim({"shape": "ball", "cf": s["hips"][0], "size": s["hips"][1], "color": [c * 0.93 for c in s["colors"][3]]}))
                 objs += move(body, s["root"])
                 if not street or "arrive" in plan:
                     c, sn = np.cos(s["spin"]), np.sin(s["spin"])
@@ -167,10 +172,12 @@ def pictures(names):
             else:
                 objs.append(box([[0, -0.1, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], [80, 0.2, 80], [0.72, 0.66, 0.6]))
                 p, x, y, z = (A(v) for v in s["root"]); f = A([z[0], 0, z[2]]); f /= np.linalg.norm(f); r = A([f[2], 0, -f[0]])
+                near = view.startswith("hip ")
+                if near: p = p + A([0, -1.0, 0]); view = view[4:]
                 if view == "fixed": f, r, p = A([0, 0, -1.0]), A([-1.0, 0, 0]), A([1.6, 0, 1.5])
-                c = A([p[0], 4.6, p[2]])
+                c = p if near else A([p[0], 4.6, p[2]])
                 way = {"side": r, "front": -f, "back": f + 0.5 * r, "quarter": -f + 0.55 * r, "fixed": 0.9 * f + 0.5 * r}[view]
-                shot = (c + way * 40 + A([0, {"side": 5, "fixed": 22}.get(view, 9), 0]), c, 11.4 if view != "fixed" else 12.5)
+                shot = (c + way * 40 + A([0, 6, 0]), c, 3.6) if near else (c + way * 40 + A([0, {"side": 5, "fixed": 22}.get(view, 9), 0]), c, 11.4 if view != "fixed" else 12.5)
             mk.bl_render(objs, os.path.join(rb.OUT, "%s_%02d" % (name, i)), [("x", *shot)], size=(size[0] * 3 // 2, size[1] * 3 // 2), art=art)
     json.dump(glow, open(os.path.join(rb.OUT, "glow.json"), "w"))
 
