@@ -132,6 +132,7 @@ local EX, EY, EZ = V(EPS, 0, 0), V(0, EPS, 0), V(0, 0, EPS)
 
 function Variety.morph(decoded, seed: number, look, name: string?)
 	local t = Faces.traits(Looks.get(seed), look, name or tostring(seed))
+	t.eyes.size = max(0.76, t.eyes.size * 0.9) -- the base head's eyes read as huge (playtest); 0.76 = smallest checked for folds
 	local scale = if look and typeof(look.scale) == "Vector3" then look.scale else Vector3.one
 	local warp, fit = Faces.warp(t), makeMap(t, scale)
 	local eyeAt, eyeTo = {}, {}
