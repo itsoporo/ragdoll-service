@@ -519,6 +519,17 @@ if MeshData and State and Orders and SOURCES["shared/meshes/HeadData"] then
 			assert(a.total == b.total, "snapshot/restore changed the score for seed " .. seed .. ": " .. a.total .. " vs " .. b.total)
 		end
 	end)
+	check("real head: every guard on the ticket has hair to cut", function()
+		local realHead = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
+		for style, steps in Orders.GUARD_STEPS do
+			local order = { services = { { kind = "haircut", style = style, label = style } }, personality = "chill", patience = 100 }
+			local now = Orders.guardSteps(State.new(realHead, order, 1), style)
+			assert(#now == #steps, style .. ": every step is there")
+			for i, step in now do
+				assert(not step.done and step.score < 50, style .. ": nothing to do in step " .. i .. ", score " .. step.score)
+			end
+		end
+	end)
 end
 
 -- The slit brows on a morphed head: whole they cover the forehead, cut to the skin they are gone, whatever the face's brow is like.

@@ -155,7 +155,7 @@ function Art.map(box: Instance, look, style: string, px: number, z: number)
 	local pins = {}
 	for _, p in Data1.pins[style] do
 		local pin = Ui.circle(box, px, Ui.GUARD[p[1]], UDim2.fromScale(p[2], p[3]), 0, z + 3)
-		Ui.stroke(math.max(2, px // 9), C.white).Parent = pin
+		Ui.stroke(math.max(2, px // 12)).Parent = pin -- ink: guard 1 is nearly white
 		Ui.comic({ Parent = pin, Size = UDim2.fromScale(1, 1), Text = tostring(p[1]), TextSize = math.floor(px * 0.72), ZIndex = z + 4 }, if px > 26 then 3 else 2)
 		pins[p[1]] = Ui.scaleOf(pin)
 	end

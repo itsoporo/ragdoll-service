@@ -774,7 +774,7 @@ function Orders.selfTest()
 			local st = State.new(head, job, 42)
 			local named = {}
 			for i, step in Orders.guardSteps(st, style) do
-				assert(not step.done and step.score == 0, style .. ": nothing cut yet, step " .. i)
+				assert(step.score == 0 or step.score == 100, style .. ": nothing cut yet, step " .. i) -- 100: this head has no hair there
 				for _, g in step.guards do
 					named[g] = true
 				end

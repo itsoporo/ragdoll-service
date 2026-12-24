@@ -64,8 +64,8 @@ def sprites(props, heads):
         a = outlined(os.path.join(heads, name + ".png"), rim)
         a[..., :3] = np.clip(a[..., :3] * gain, 0, 255)      # these are white in the render and get the customer's colour in the game
         parts, n = label(a[..., 3] > 8)
-        for i in range(1, n + 1):                            # loose specks of hair
-            if (parts == i).sum() < 1500:
+        for i in range(1, n + 1):
+            if name.startswith("hair") and (parts == i).sum() < 1500:      # a loose speck
                 a[parts == i] = 0
         a = small(image(a), FACE / a.shape[0])
         ys, xs = np.where(a[..., 3] > 2)
