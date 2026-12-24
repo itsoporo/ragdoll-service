@@ -399,7 +399,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   Check new lighting at `settings().Rendering.QualityLevel` 4 and 21.
 - **Orders**: `Orders.withFresh(order, rng, unlocked, unlockId)`; `profile.fresh` = purchases not served yet (saved; an entry leaves on a paid finish); `order.guide`
   = kind, or the unlock's id for a tool upgrade; starts HUD `GUIDES[guide]`. `result.unpaid` = reason text when a finish pays nothing.
-- **Tutorial**: `finish` returns nil + message until the cut is 75% (`TUTORIAL_DONE`); no patience drain.
+- **Tutorial**: boop their nose, grab the scissors, cut, spin, match, bell (`FIRST` in HUD). Sweeping is taught by `GUIDES.brush`. `finish` returns nil + message until the cut is 75% (`TUTORIAL_DONE`); no patience drain.
 - **Tutorial glow**: on `order.tutorial` the hair gets `hair:addGlow()`, a second mesh (Neon, `HairGlow`) over the hair that `Orders.lengthOff` calls too
   long. Next to it the points sit 0.03 under their own hair (never deep in the head: that drew spikes); strands with nothing too long fold away. Its
   vertex colours shade the locks. `setHairGuide` shows it, so it needs a cutting tool in hand. The pulse is Transparency and
@@ -562,7 +562,8 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - **Saved** as `profile.day` (the day you are on). Saves without it start at `Config.startDay(unlocked, served)`, so what they could buy
   before is at most one day away. Franchises keep counting days.
 - **Closing time**: `endShift` pays the bonus, moves everybody who served somebody to their next day, saves, and sends `summary`. Client:
-  `HudDay.card` (page 1 the day, page 2 the truck from `Config.supplies(profile)`). `buy` of anything is refused while a day is open, and of an unlock
+  `HudDay.card` (page 1 the day, with tiles for the best customer, who is booked, the daily goals or streak and what is on the truck; page 2 the truck from
+  `Config.supplies(profile)`, and what the first customer tomorrow wants). `buy` of anything is refused while a day is open, and of an unlock
   before its `day` has closed; the SHOP book only says what the truck brings (the franchise licence is the one thing ordered there); the first customer of the next day wants it (`profile.fresh`).
 - **Co-op**: the room plays the furthest day of anyone present, like the best chair and shop, so the tools of the room fit it. Everybody
   moves on by one day of their own, buys for themselves, and sees only their own truck. The next day opens when all are ready, or
@@ -580,40 +581,44 @@ Sheets 15, 24-26 and 31 (exploded, with every joint), 32-34 (key frames of every
 - **Ladders** (`Config.LADDERS`, worst first; any rung does the job): cut = safety scissors, kitchen scissors, hand trimmer, clippers. sweep = (hands), brush, fan, leaf
   blower, pressure blower. skin = cream, clay mask, tweezers, vacuum. A tool with `after` replaces that one on the bench, in the panel, the tray and on its
   key: `Config.rung(id, unlocked)`, `usable`, `bestOf(ladder, unlocked)`. Scissors and trimmers are two slots (V, Z); all sweepers share one (X); skin tools keep a slot each.
-- **Day 1** of a new salon is two bare hands and the safety scissors. Everything else comes off the truck, one a day (`day` = the evening it is first sold):
+- **Day 1** of a new salon is two bare hands and the safety scissors. Everything else comes off the truck, one a day (`day` = the evening it is first sold). The first four
+  evenings each bring another kind of work (popping with bare hands, a mohawk, sweeping up, cream and a new building), better tools for the same work come after that:
 
 | day | id | name | $ | tools | orders |
 |---|---|---|---|---|---|
 | 0 | `starter` | Safety Scissors | 0 | safetyscissors | trim |
-| 1 | `brush` | Brush | 20 | hairbrush |  |
-| 2 | `kitchen` | Kitchen Scissors | 40 | scissors |  |
-| 3 | `taper` | Taper | 65 |  | taper |
+| 1 | `pimples` | Pimple Popping | 20 |  | pimples |
+| 2 | `mohawk` | Mohawk | 40 |  | mohawk |
+| 3 | `brush` | Brush | 65 | hairbrush |  |
 | 4 | `pores` | Pore Care | 95 | cream | pores |
-| 5 | `spray` | Spray Bottle | 125 | spray |  |
-| 6 | `wash` | Face Wash | 155 | foam, rinse | wash |
-| 7 | `fan` | Hand Fan | 185 | fan |  |
-| 8 | `handtrim` | Hand Trimmer | 215 | handtrimmer | buzz, lowfade |
-| 9 | `cooler` | Water Cooler | 245 | cup | thirst |
-| 10 | `hottowel` | Hot Towel | 275 | towel |  |
-| 11 | `clippers` | Electric Clippers | 305 | clippers |  |
-| 12 | `clay` | Clay Mask | 335 | maskbrush |  |
-| 13 | `highfade` | High Fade | 365 |  | highfade |
-| 14 | `pimples` | Pimple Popping | 395 |  | pimples |
-| 15 | `leafblower` | Leaf Blower | 430 | leafblower |  |
-| 16 | `mask` | Facial Spa | 465 | maskbrush, cream | mask, moisturize |
-| 17 | `mohawk` | Mohawk | 500 |  | mohawk |
-| 18 | `tweezers` | Tweezers | 540 | extractor |  |
-| 19 | `brows` | Eyebrow Slits | 580 | trimmer, browpencil | brows |
-| 20 | `teeth` | Teeth Cleaning | 620 | toothbrush | teeth |
+| 5 | `kitchen` | Kitchen Scissors | 130 | scissors |  |
+| 6 | `spray` | Spray Bottle | 160 | spray |  |
+| 7 | `wash` | Face Wash | 195 | foam, rinse | wash |
+| 8 | `taper` | Taper | 230 |  | taper |
+| 9 | `handtrim` | Hand Trimmer | 265 | handtrimmer | buzz, lowfade |
+| 10 | `fan` | Hand Fan | 300 | fan |  |
+| 11 | `clippers` | Electric Clippers | 335 | clippers |  |
+| 12 | `clay` | Clay Mask | 370 | maskbrush |  |
+| 13 | `cooler` | Water Cooler | 400 | cup | thirst |
+| 14 | `mask` | Facial Spa | 430 | maskbrush, cream | mask, moisturize |
+| 15 | `hottowel` | Hot Towel | 460 | towel |  |
+| 16 | `highfade` | High Fade | 490 |  | highfade |
+| 17 | `leafblower` | Leaf Blower | 520 | leafblower |  |
+| 18 | `tweezers` | Tweezers | 555 | extractor |  |
+| 19 | `brows` | Eyebrow Slits | 590 | trimmer, browpencil | brows |
+| 20 | `teeth` | Teeth Cleaning | 630 | toothbrush | teeth |
 | 21 | `airblower` | Pressure Blower | 670 | airblower |  |
-| 22 | `burstfade` | Burst Fade | 720 |  | burstfade |
-| 23 | `skinvac` | Skin Vacuum | 780 | suction |  |
-| 24 | `makeup` | Makeup | 850 | lipstick, blush, shadow | makeup |
-| 25 | `massage` | Head Massage | 960 |  | massage |
+| 22 | `skinvac` | Skin Vacuum | 720 | suction |  |
+| 23 | `makeup` | Makeup | 770 | lipstick, blush, shadow | makeup |
+| 24 | `burstfade` | Burst Fade | 830 |  | burstfade |
+| 25 | `massage` | Head Massage | 950 |  | massage |
 | 26 | `curtains` | Curtains | 1150 |  | curtains |
 
-- **Nothing is asked for that nobody owns**: `Config.bestOf` returns "hands" when no rung is owned; bare hands sweep hair off the clothes too (`State.SWEEP.hands`,
-  `hand.brushing` in Tools), so the `sweep` job needs no tool. The starting order is `trim`: one length all over, which scissors stop at by themselves.
+- **Nothing is asked for that nobody owns**: `Config.bestOf` returns "hands" when no rung is owned; bare hands can sweep hair off the clothes too (`State.SWEEP.hands`,
+  `hand.brushing` in Tools), but it is a job on the ticket only from the brush on (`order.noSweep` before that), and then a haircut pays $2 more.
+  The starting order is `trim`: one length all over, which scissors stop at by themselves on the first two days.
+- **Overcut** (`State.OVERCUT`, `State.overBite`): from day 3 Shift sets `order.overcut` (never for the tutorial). Scissors still never pass the ordered length while anything
+  under them is too long. Once nothing is, the second useless bite says "SHORT ENOUGH!", and going on for another 0.6 s takes 0.05 a bite, at most 0.1 too short (trim: 81% after 10 s of it, 60% at worst).
   `Orders.guarded(tool)` = the tool cuts to a guard. Only then do the guard cards, rings, the slip's map and the title's guard show; without one the slip shows the tool's picture.
 - **Unlocks**: upgrades are their own entries with `job` instead of a service; the first customer after the purchase wants that job (`Orders.withFresh`).
   `mask` (Facial Spa) sells the mask and cream as services; the tools come earlier (`clay`, `pores`), `also` lets old owners of `mask` keep them. `job = "pores"` / `"haircut"` = what the next customer asks for.
@@ -625,7 +630,7 @@ Sheets 15, 24-26 and 31 (exploded, with every joint), 32-34 (key frames of every
   instead of `order.services` when lining up with `steps`.
 - **`Shed`** (client, `view.shed`): one frozen heap mesh, a clone per spot, tied to the cape or body under it (`Clippings.snap`, once per cape, spread over
   frames). `hit`, `near`, `work` are for the sweeping tools; falling locks (`Hair`) land on `under(pos)`.
-- **Numbers**: `State.CUT` (scissors stop at the ordered length, so no guard to learn; trimmers go to the guard), `State.SKIN`, `State.SWEEP`. The skin mask
+- **Numbers**: `State.CUT` (scissors stop at the ordered length, but see Overcut, so no guard to learn; trimmers go to the guard), `State.SKIN`, `State.SWEEP`. The skin mask
   pulls plugs when it is peeled, and may go on again if some are left (`paint.again`).
 - **`ToolDefs`** (client) = look, grip, joints and motion of every tool. `ToolDefs.step(model, using, dt)` runs in `Hands.render` for your hands and your partners'
   (they only send "using"). `play(move, s)` is the motion; `beat` tools bite when the jaws meet (`state.bites`), and Tools cuts on that count, not on a clock.

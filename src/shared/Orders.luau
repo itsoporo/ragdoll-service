@@ -791,6 +791,11 @@ function Orders.selfTest()
 	assert(messy.steps[2].kind == "sweep" and messy.steps[2].score == 0 and messy.stars == 4 and messy.total < perfect.total - 8, "hair left on the clothes costs a star, got " .. messy.total)
 	assert(perfect.steps[2].score == 100 and untouched.steps[2].score == 0, "sweeping counts after cutting")
 	assert(#run({ { kind = "wash", label = "Face Wash" } }).steps == 1, "no cut, nothing to sweep")
+	for seed = 1, 20 do -- sweeping up is on the ticket from the brush on, and paid
+		local without = Orders.generate(Random.new(seed), { starter = true }, false)
+		local with = Orders.generate(Random.new(seed), { starter = true, brush = true }, false)
+		assert(#Orders.jobs(without) == #without.services and #Orders.jobs(with) == #with.services + 1 and with.price > without.price, "nobody sweeps before there is a brush")
+	end
 	do
 		local spot, amounts = 1, State.fallen(messyState)
 		for s, amount in amounts do

@@ -23,7 +23,7 @@ benches, lighting, renovation), `ShopTiers.luau` (per-tier dressing), `Decor.lua
 | # | Tier (unlock that opens it) | Walls / floor | Accents | Light |
 |---|---|---|---|---|
 | 1 | **The Dump** (starter) | one brick wall under plaster, painted nicotine yellow over green; brick where the plaster fell off, graffiti everywhere; bare slab with a few tiles left | rust, duct-tape grey, cardboard | sickly green tubes, one flickering, dusty haze, desaturated |
-| 2 | **Corner Shop** (Pore Suction) | fresh mint over white subway tile, light oak planks | cherry red barber chairs, chrome, white | bright neutral daylight panels |
+| 2 | **Corner Shop** (Pore Care) | fresh mint over white subway tile, light oak planks | cherry red barber chairs, chrome, white | bright neutral daylight panels |
 | 3 | **Studio Salon** (Mask + Moisturizer) | terracotta mirror wall, cream walls, walnut slats, terrazzo | dusty rose velvet, black metal, brass, plants | warm 2700K pendants, pink neon, soft bloom |
 | 4 | **Floppy Grand Spa** (Makeup) | white marble, emerald velvet panels, black/cream marble checker | gold mouldings, crystal, palms | warm chandeliers, aquarium cyan, rich bloom |
 The cape (teal) and gloves (lilac) must pop: yellow and terracotta are their complements; marble is neutral.
@@ -103,20 +103,32 @@ pacing sim (selftest.luau), without chairs and capes.
 
 | Unlock | On the truck after day | Price | Bought on, great / average / clumsy |
 |---|---|---|---|
-| Face Wash + Towel | 1 | 40 | 1 / 1 / 1 |
-| Taper | 2 | 90 | 2 / 2 / 3 |
-| Pore Suction (Corner Shop) | 3 | 160 | 3 / 3 / 5 |
-| Water Cooler | 4 | 200 | 4 / 4 / 7 |
-| High Fade | 5 | 260 | 5 / 5 / 9 |
-| Pimple Popping | 6 | 380 | 6 / 6 / 11 |
-| Mohawk | 7 | 480 | 7 / 7 / 14 |
-| Eyebrow Slits | 8 | 560 | 8 / 9 / 17 |
-| Mask + Moisturizer (Studio Salon) | 9 | 640 | 9 / 10 / 20 |
-| Teeth Cleaning | 11 | 850 | 11 / 12 / 25 |
-| Burst Fade | 13 | 1050 | 13 / 14 / 30 |
-| Head Massage | 15 | 1300 | 15 / 16 / 37 |
-| Makeup (Grand Spa) | 17 | 1600 | 17 / 20 / 45 |
-| Curtains | 19 | 1900 | 19 / 23 / 54 |
+| Pimple Popping | 1 | 20 | 1 / 1 / 1 |
+| Mohawk | 2 | 40 | 2 / 2 / 2 |
+| Brush | 3 | 65 | 3 / 3 / 3 |
+| Pore Care (Corner Shop) | 4 | 95 | 4 / 4 / 4 |
+| Kitchen Scissors | 5 | 130 | 5 / 5 / 5 |
+| Spray Bottle | 6 | 160 | 6 / 6 / 7 |
+| Face Wash | 7 | 195 | 7 / 7 / 7 |
+| Taper | 8 | 230 | 8 / 8 / 9 |
+| Hand Trimmer | 9 | 265 | 9 / 9 / 10 |
+| Hand Fan | 10 | 300 | 10 / 10 / 11 |
+| Electric Clippers | 11 | 335 | 11 / 11 / 14 |
+| Clay Mask | 12 | 370 | 12 / 12 / 16 |
+| Water Cooler | 13 | 400 | 13 / 13 / 18 |
+| Facial Spa (Studio Salon) | 14 | 430 | 14 / 14 / 21 |
+| Hot Towel | 15 | 460 | 15 / 15 / 23 |
+| High Fade | 16 | 490 | 16 / 16 / 26 |
+| Leaf Blower | 17 | 520 | 17 / 17 / 28 |
+| Tweezers | 18 | 555 | 18 / 18 / 31 |
+| Eyebrow Slits | 19 | 590 | 19 / 19 / 34 |
+| Teeth Cleaning | 20 | 630 | 20 / 20 / 37 |
+| Pressure Blower | 21 | 670 | 21 / 21 / 41 |
+| Skin Vacuum | 22 | 720 | 22 / 22 / 45 |
+| Makeup (Grand Spa) | 23 | 770 | 23 / 23 / 49 |
+| Burst Fade | 24 | 830 | 24 / 24 / 54 |
+| Head Massage | 25 | 950 | 25 / 25 / 58 |
+| Curtains | 26 | 1150 | 26 / 27 / 63 |
 
 ## Chairs and capes (Config.GEAR)
 Two ladders on the COMFY pages, bought in order, each rung replacing the last. Kept through a franchise, like decor. No tier needed: price
@@ -130,8 +142,8 @@ sets the pace. The room uses the best chair and the best cape among present play
 | barber | 950 | +30% | silk | 660 | +6 |
 | throne | 2800 | +40% | gold | 2200 | +10 |
 
-Pacing sim (always buying the cheapest next thing, no decor): last unlock at minute 233 instead of 205 for the average player, 116 instead of 115
-for a great one; the throne comes at 302 and 138. The chairs in the room are stand-ins (`buildSeat` in World), no longer coloured by tier.
+Pacing sim (always buying the cheapest next thing, no decor): last unlock at minute 283 instead of 271 for the average player, 175 either way
+for a great one; the throne comes at 346 and 173. The chairs in the room are stand-ins (`buildSeat` in World), no longer coloured by tier.
 
 ## Renovation moment
 Tier change: server bursts dust from the walls and ceiling (~1 s), swaps the room at peak dust, tweens the
