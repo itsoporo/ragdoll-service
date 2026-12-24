@@ -22,8 +22,8 @@ Repairs.LIST = {
 	{ id = "windows", name = "New Windows", price = 50, covered = 3, outside = true },
 	{ id = "mold", name = "Kill the Mold", price = 55, covered = 3, outside = true },
 }
-Repairs.PATIENCE = 0.02 -- customers wait this much longer per repair somebody paid for
-Repairs.LINE = "+2% PATIENCE for good"
+Repairs.PATIENCE = 0.01 -- customers wait this much longer per repair somebody paid for
+Repairs.LINE = string.format("+%d%% PATIENCE for good", math.round(Repairs.PATIENCE * 100))
 Repairs.BY_ID = {}
 for _, r in Repairs.LIST do
 	Repairs.BY_ID[r.id] = r
@@ -210,7 +210,7 @@ function Repairs.selfTest()
 	assert(#Repairs.open(1, {}) == #Repairs.LIST and #Repairs.open(4, {}) == 0 and Repairs.open(1, { sweep = true })[1].id == "bulb")
 	local f = Repairs.fixed(2, { sweep = true })
 	assert(Repairs.encode(Repairs.decode(Repairs.encode(f))) == Repairs.encode(f) and Repairs.encode({}) == "" and next(Repairs.decode(nil)) == nil)
-	assert(Repairs.patience({ leak = true, sweep = true }) == 1.04 and Repairs.patience({ nonsense = true }) == 1)
+	assert(Repairs.patience({ leak = true, sweep = true }) == 1 + 2 * Repairs.PATIENCE and Repairs.patience({ nonsense = true }) == 1)
 	local p = { cash = 20 }
 	assert(not Repairs.buy(p, "sweep", 1, true) and not Repairs.buy(p, "mold", 1, false) and not Repairs.buy(p, "paint", 2, false) and p.cash == 20 and not p.repairs)
 	assert(Repairs.buy(p, "sweep", 1, false) and p.cash == 12 and p.repairs.sweep and not Repairs.buy(p, "sweep", 1, false) and p.cash == 12)
@@ -220,7 +220,7 @@ function Repairs.selfTest()
 		for _, a in all do
 			local p = a.cf.Position
 			assert(math.abs(p.X) <= 34 and p.Z > -20 and p.Z < 10 and p.Y > 0 and p.Y < 15, a.art .. " is in a wall")
-			assert(a.cf.LookVector:Dot(V(0, 7, -4) - p) > 0, a.art .. " faces the wall")
+			assert(a.cf.LookVector:Dot(V(20 * math.clamp(math.round(p.X / 20), -1, 1), 7, -4) - p) > 0, a.art .. " faces the wall")
 		end
 		for _, r in Repairs.LIST do
 			local one = Repairs.art(tier, Repairs.fixed(tier, { [r.id] = true }))

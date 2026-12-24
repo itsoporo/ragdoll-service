@@ -367,9 +367,9 @@ class Geo:
         return w
 
     # ------------------------------------------------------------------------------------------- finish
-    def finish(self, floor=False, wall=None, ao=0.5):
+    def finish(self, floor=False, wall=None, ao=0.5, step=0.12):
         """Drop faces nobody can see, bake ambient occlusion into the colours, weld, sort triangles by material.
-        floor: the piece stands on its lowest y; wall: its back lies on z = wall. Returns dict P N C M T."""
+        floor: the piece stands on its lowest y; wall: its back lies on z = wall; step: spacing of the hidden-face samples. Returns dict P N C M T."""
         P, N, C = np.concatenate(self.P), np.concatenate(self.N), np.concatenate(self.C)
         M, T = np.concatenate(self.M), np.concatenate(self.T)
         fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
@@ -393,7 +393,7 @@ class Geo:
         for f in np.where(keep & solid)[0]:              # hidden = no ray from any sample leaves the piece
             tri, n = P[T[f]], fn[f]
             dirs = sph[sph @ n > 0.05]
-            k = int(min(8, max(2, math.ceil(math.sqrt(area[f]) / 0.12))))
+            k = int(min(8, max(2, math.ceil(math.sqrt(area[f]) / step))))
             seen = False
             for i in range(k):
                 for j in range(k - i):
