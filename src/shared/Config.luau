@@ -1,4 +1,6 @@
 -- Shared tuning and layout. Pure data plus two layout helpers; safe on server and client.
+local Repairs = require(script.Parent.Repairs)
+
 local Config = {}
 
 -- Seat CFrames: customer mesh origin (bust base). Customer faces -Z of the CFrame, toward the stylist.
@@ -279,6 +281,7 @@ end
 
 -- What the supply truck shows at closing time: the next unlock and the one behind it, the next chair, cape and decoration.
 -- stock = can be bought tonight (money aside).
+-- After that the repairs, the cheapest first: as many as the row still holds (Shared.Repairs).
 function Config.supplies(profile)
 	local out, owned = {}, profile.unlocked or {}
 	for _, u in Config.UNLOCKS do
@@ -300,6 +303,12 @@ function Config.supplies(profile)
 			table.insert(out, { item = d, stock = true })
 			break
 		end
+	end
+	for i, r in Repairs.open(Config.tierFor(owned), profile.repairs) do
+		if i > 2 or #out >= 6 then
+			break
+		end
+		table.insert(out, { item = r, stock = true })
 	end
 	return out
 end

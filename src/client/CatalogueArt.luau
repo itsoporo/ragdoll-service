@@ -1,5 +1,5 @@
 -- CatalogueArt: the drawn pictures of the catalogue, the supply truck and the review. Made offline by tools/art into
--- CatalogueData1-2, turned into images here (nothing is uploaded). Pictures are made when something shows them, one a frame, and
+-- CatalogueData1-2 and CatalogueDataRepairs, turned into images here (nothing is uploaded). Pictures are made when something shows them, one a frame, and
 -- the last few are kept, so a page that is drawn again shows them at once.
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
@@ -7,8 +7,13 @@ local UserInputService = game:GetService("UserInputService")
 
 local Data1 = require(script.Parent:WaitForChild("CatalogueData1"))
 local Data2 = require(script.Parent:WaitForChild("CatalogueData2"))
+local DataRepairs = require(script.Parent:WaitForChild("CatalogueDataRepairs"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+
+local function packed(id: string): string?
+	return Data1[id] or Data2[id] or DataRepairs[id]
+end
 
 local W, H = 248, 224 -- as tools/art/scene.py draws them
 local TOUCH = UserInputService.TouchEnabled
@@ -23,7 +28,7 @@ local working = false
 
 -- The picture as RGBA pixels, every shrink x shrink block averaged: images made at run time have no mip levels.
 local function pixels(id: string, shrink: number, grey: boolean): (buffer, Vector2)
-	local raw = EncodingService:DecompressBuffer(EncodingService:Base64Decode(buffer.fromstring(Data1[id] or Data2[id])), Enum.CompressionAlgorithm.Zstd)
+	local raw = EncodingService:DecompressBuffer(EncodingService:Base64Decode(buffer.fromstring(packed(id) :: string)), Enum.CompressionAlgorithm.Zstd)
 	local first = buffer.len(raw) - W * H -- the palette comes before the pixels
 	if grey then -- a pencil drawing on the catalogue's darker paper
 		for c = 0, first - 4, 4 do
@@ -145,7 +150,7 @@ end
 
 -- Fills `box` (already in the tree) with the picture of an item, grey = not for sale yet; plain() draws something else if there is none.
 function Art.show(box: GuiObject, id: string, z: number, grey: boolean, plain: () -> ())
-	if not (Data1[id] or Data2[id]) then
+	if not packed(id) then
 		plain()
 		return
 	end
@@ -176,7 +181,7 @@ end
 -- Makes a picture ahead for a box `px` wide, so the next page has it when it is turned.
 function Art.prepare(id: string, px: number, grey: boolean)
 	local shrink = shrinkFor(px)
-	if (Data1[id] or Data2[id]) and cache[keyOf(id, shrink, grey)] == nil then
+	if packed(id) and cache[keyOf(id, shrink, grey)] == nil then
 		request(id, shrink, grey)
 	end
 end

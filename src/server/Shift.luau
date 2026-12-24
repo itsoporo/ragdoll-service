@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Orders = require(Shared.Orders)
+local Repairs = require(Shared.Repairs)
 local BrowCut = require(Shared.BrowCut)
 local State = require(Shared.CustomerState)
 local Net = require(Shared.Net)
@@ -196,6 +197,15 @@ local function shopDecor()
 	end
 	return d
 end
+local function shopRepairs()
+	local r = {}
+	for p in present do
+		for id in profiles[p].repairs or {} do
+			r[id] = true
+		end
+	end
+	return r
+end
 local function tellHood()
 	local line = Config.hoodLine(roomLevel)
 	if line then
@@ -214,7 +224,7 @@ local function refreshShop()
 	end
 	remotes.Op.Parent:SetAttribute("Chair", gear.chair.id)
 	remotes.Op.Parent:SetAttribute("Cape", gear.cape.id)
-	World.setShop(Config.tierFor(u), shopDecor(), gear.chair.id)
+	World.setShop(Config.tierFor(u), shopDecor(), gear.chair.id, shopRepairs())
 	local level = 0
 	for p in present do
 		level = math.max(level, profiles[p].franchise or 0)
@@ -416,7 +426,7 @@ local function spawnCustomer(i: number)
 		helpers = {}, -- [Player] = true once they changed this customer (full pay; others get Config.SHIFT.coopShare)
 	}
 	Meta.onSpawn(c, head) -- may turn this customer into a regular who remembers you
-	order.patience *= gear.chair.patience
+	order.patience *= gear.chair.patience * Repairs.patience(shopRepairs())
 	shift.spawned += 1
 	if order.guide == "thirst" then
 		c.thirstAt = 6
@@ -748,6 +758,16 @@ local function buyGear(player: Player, prof, g)
 		else g.name .. "! " .. Config.gearLine(g)
 end
 
+local function buyRepair(player: Player, prof, r)
+	local ok, line = Repairs.buy(prof, r.id, Config.tierFor(prof.unlocked), shift.open)
+	if ok then
+		remotes.Shop:FireClient(player, "profile", prof)
+		task.spawn(Save.save, player, prof)
+		refreshShop()
+	end
+	return ok, line
+end
+
 local function buy(player: Player, id)
 	local prof = profiles[player]
 	if not prof then
@@ -758,6 +778,9 @@ local function buy(player: Player, id)
 	end
 	if type(id) == "string" and Config.GEAR_BY_ID[id] then
 		return buyGear(player, prof, Config.GEAR_BY_ID[id])
+	end
+	if type(id) == "string" and Repairs.BY_ID[id] then
+		return buyRepair(player, prof, Repairs.BY_ID[id])
 	end
 	local u = type(id) == "string" and Config.UNLOCK_BY_ID[id]
 	if not u then
@@ -811,6 +834,7 @@ local function franchise(player: Player)
 	prof.cash -= fee
 	prof.franchise = level + 1
 	prof.unlocked, prof.fresh = Orders.newSalon(prof.franchise), nil
+	prof.repairs = {} -- another old building
 	remotes.Shop:FireClient(player, "profile", prof)
 	task.spawn(Save.save, player, prof)
 	refreshShop()

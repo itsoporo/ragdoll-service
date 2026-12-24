@@ -8,6 +8,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Repairs = require(ReplicatedStorage.Shared.Repairs)
 local Kit = require(script.Parent.Kit)
 local Tiers = require(script.Parent.ShopTiers)
 local Decor = require(script.Parent.Decor)
@@ -29,10 +30,11 @@ local function shine(m, cf: CFrame, s: number)
 end
 
 local root: Model
-local current = { tier = 0, decor = {}, chair = "stool" } -- what is built
+local current = { tier = 0, decor = {}, chair = "stool", fixed = {} } -- what is built
 local desired = nil
 local busy = false
 local flickers = {} -- {part, light, on = Color3, off = Color3}
+local steady = false -- new light tubes (Repairs "bulb"): nothing flickers
 
 ----------------------------------------------------------------------------------------------------
 -- Shell
@@ -195,7 +197,7 @@ local function buildMirror(m, S, cx: number)
 			local shard = cf * CFrame.new(w / 2 - 0.6, h / 2 - 0.6, -0.06) * CFrame.Angles(0, 0, math.pi / 2) * CFrame.Angles(0, math.pi / 2, 0)
 			Kit.wedge(m, "MissingShard", Vector3.new(0.05, 1.2, 1.2), shard, C(105, 85, 65))
 			for _, a in { 0.7, -0.7 } do
-				box(m, "Tape", Vector3.new(2.2, 0.35, 0.03), cf * CFrame.new(-2.1, -2.3, -0.08) * CFrame.Angles(0, 0, a), C(178, 178, 172), M.Plastic)
+				box(m, "MirrorTape", Vector3.new(2.2, 0.35, 0.03), cf * CFrame.new(-2.1, -2.3, -0.08) * CFrame.Angles(0, 0, a), C(178, 178, 172), M.Plastic)
 			end
 		end
 	end
@@ -346,7 +348,42 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Rebuild
 
-local function buildTier(tier: number, chair: string)
+-- What stands about in the room, less what is repaired (Repairs.PARTS: damage by the name of its parts).
+-- shortcut: the part-built walls and floor of the fallback room show no repairs, the modelled ones do (client/Scenery).
+local function dress(tier: number, fixed: { [string]: boolean })
+	root:SetAttribute("Fixed", Repairs.encode(fixed)) -- first: Scenery must know before the new parts arrive
+	local old = root:FindFirstChild("Dressing")
+	if old then
+		old:Destroy()
+		for i = #flickers, 1, -1 do
+			if not flickers[i].part.Parent then
+				table.remove(flickers, i)
+			end
+		end
+	end
+	local m = Kit.model(root, "Dressing")
+	Tiers[tier].dress(m, {
+		fixed = fixed,
+		flicker = function(part, light, off)
+			table.insert(flickers, { part = part, light = light, on = part.Color, off = off or C(60, 60, 60) })
+		end,
+	})
+	for _, part in m:GetChildren() do
+		if fixed[Repairs.PARTS[part.Name]] then
+			part:Destroy()
+		end
+	end
+	for i = 1, #Config.CHAIRS do
+		for _, part in root:FindFirstChild("Chair" .. i):GetChildren() do
+			if Repairs.PARTS[part.Name] == "mirror" then
+				part.Transparency = if fixed.mirror then 1 else 0
+			end
+		end
+	end
+	steady = fixed.bulb == true
+end
+
+local function buildTier(tier: number, chair: string, fixed: { [string]: boolean })
 	local spec = Tiers[tier]
 	local S = spec.style
 	for _, c in root:GetChildren() do
@@ -355,6 +392,7 @@ local function buildTier(tier: number, chair: string)
 		end
 	end
 	table.clear(flickers)
+	root:SetAttribute("Fixed", Repairs.encode(fixed))
 	root:SetAttribute("Tier", tier) -- clients lay the modelled room over this one (client/Scenery)
 	local room = Kit.model(root, "Room")
 	buildFloor(room, S)
@@ -365,11 +403,7 @@ local function buildTier(tier: number, chair: string)
 		buildChair(root, S, i, chair)
 		buildStation(root, S, i)
 	end
-	spec.dress(Kit.model(root, "Dressing"), {
-		flicker = function(part, light, off)
-			table.insert(flickers, { part = part, light = light, on = part.Color, off = off or C(60, 60, 60) })
-		end,
-	})
+	dress(tier, fixed)
 end
 
 local function fxFolder()
@@ -456,7 +490,7 @@ local function apply(want)
 			dust()
 			task.wait(0.9) -- swap at peak dust
 		end
-		buildTier(want.tier, want.chair)
+		buildTier(want.tier, want.chair, want.fixed)
 		folder:ClearAllChildren()
 		for id in want.decor do
 			if Config.DECOR_BY_ID[id] then
@@ -486,22 +520,38 @@ local function apply(want)
 			end
 			Net.get().Shop:FireAllClients("decor", want.chair, Config.CHAIRS[1].Position)
 		end
+		if Repairs.encode(want.fixed) ~= Repairs.encode(current.fixed) then
+			local better = false -- not when a partner takes their repairs home
+			for id in want.fixed do
+				better = better or not current.fixed[id]
+			end
+			if better then
+				dust()
+				task.wait(0.7)
+			end
+			dress(want.tier, want.fixed)
+			if better then
+				sparkle(ROOM_MID, ROOM_SIZE - Vector3.new(0, 4, 0), 120, 0.8)
+				Net.get().Shop:FireAllClients("decor", "repair", ROOM_MID)
+			end
+		end
 	end
 	current = want
 end
 
--- Show this tier, decor set ({[id] = true}) and chair (Config.GEAR.chair id). Safe to call often: updates are applied in order and a
--- renovation in progress finishes before the next state is applied.
-function World.setShop(tier: number, decor: { [string]: boolean }?, chair: string?)
+-- Show this tier, decor set ({[id] = true}), chair (Config.GEAR.chair id) and bought repairs ({[id] = true}, shared/Repairs).
+-- Safe to call often: updates are applied in order and a renovation in progress finishes before the next state is applied.
+function World.setShop(tier: number, decor: { [string]: boolean }?, chair: string?, repairs: { [string]: boolean }?)
 	local d = {}
 	for id in decor or {} do
 		d[id] = true
 	end
-	desired = { tier = math.clamp(tier, 1, #Tiers), decor = d, chair = chair or "stool" }
+	desired = { tier = math.clamp(tier, 1, #Tiers), decor = d, chair = chair or "stool", fixed = Repairs.fixed(tier, repairs) }
 	if busy then
 		return
 	end
 	busy = true
+	root:SetAttribute("Busy", true) -- client/Intro waits for the last builders before it shows the front
 	task.spawn(function()
 		while desired do
 			local want = desired
@@ -513,6 +563,7 @@ function World.setShop(tier: number, decor: { [string]: boolean }?, chair: strin
 			end
 		end
 		busy = false
+		root:SetAttribute("Busy", nil)
 	end)
 end
 
@@ -522,7 +573,7 @@ local function flickerLoop()
 		task.wait(rng:NextNumber(0.05, 0.6))
 		for _, f in flickers do
 			if f.part.Parent then
-				local on = rng:NextNumber() > 0.3
+				local on = steady or rng:NextNumber() > 0.3
 				f.light.Enabled = on
 				f.part.Color = if on then f.on else f.off
 			end
@@ -546,8 +597,8 @@ function World.build()
 	local decor = Instance.new("Folder")
 	decor.Name = "Decor"
 	decor.Parent = root
-	current = { tier = 0, decor = {}, chair = "stool" }
-	apply({ tier = 1, decor = {}, chair = "stool" })
+	current = { tier = 0, decor = {}, chair = "stool", fixed = {} }
+	apply({ tier = 1, decor = {}, chair = "stool", fixed = {} })
 	root.Parent = workspace
 	task.spawn(flickerLoop)
 	return root

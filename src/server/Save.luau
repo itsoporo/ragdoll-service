@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Lock = require(ReplicatedStorage.Shared.SaveLock)
 local Orders = require(ReplicatedStorage.Shared.Orders)
+local Repairs = require(ReplicatedStorage.Shared.Repairs)
 
 local Save = {}
 
@@ -31,7 +32,7 @@ local loading = 0
 local closing = false
 
 function Save.default()
-	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, chair = "stool", cape = "towel", day = 1 }
+	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, repairs = {}, chair = "stool", cape = "towel", day = 1 }
 end
 
 local function sanitize(data)
@@ -72,6 +73,11 @@ local function sanitize(data)
 			if type(id) == "string" and v == true and #id <= 20 then
 				p.decor[id] = true
 			end
+		end
+	end
+	if type(data.repairs) == "table" then -- bought repairs (Shared.Repairs ids)
+		for id in Repairs.BY_ID do
+			p.repairs[id] = if data.repairs[id] == true then true else nil
 		end
 	end
 	p.chair, p.cape = Config.gearOf("chair", data.chair).id, Config.gearOf("cape", data.cape).id
@@ -157,6 +163,7 @@ function Save.save(player: Player, profile, release: boolean?)
 		memory[uid] = table.clone(profile)
 		memory[uid].unlocked = table.clone(profile.unlocked)
 		memory[uid].decor = table.clone(profile.decor or {})
+		memory[uid].repairs = table.clone(profile.repairs or {})
 		return true
 	end
 	saving[uid] = (saving[uid] or 0) + 1

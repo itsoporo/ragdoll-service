@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Repairs = require(ReplicatedStorage.Shared:WaitForChild("Repairs"))
 local CatalogueArt = require(script.Parent:WaitForChild("CatalogueArt"))
 local PageTurn = require(script.Parent:WaitForChild("PageTurn"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
@@ -16,6 +17,7 @@ local SECTIONS = {
 	{ id = "spa", name = "SPA", line = "the squishy section", color = C.glass },
 	{ id = "skin", name = "SKIN", line = "faces with a past", color = C.note },
 	{ id = "glam", name = "GLAM", line = "the sparkle counter", color = C.pink },
+	{ id = "repairs", name = "FIX-IT", line = "for a shop that is falling apart", color = C.gloveHi },
 	{ id = "decor", name = "DECOR", line = "tips that sit on shelves", color = C.star },
 	{ id = "comfy", name = "COMFY", line = "for bottoms and shoulders", color = C.pink },
 	{ id = "hq", name = "HQ", line = "open another salon", color = C.teal },
@@ -60,6 +62,17 @@ local BLURB = {
 	striped = "Slimming. Also hides the clippings.",
 	silk = "Hair slides right off. So do phones.",
 	gold = "Weighs nine pounds. They tip like royalty.",
+	sweep = "Hair, cans, a banana peel. The roach says goodbye.",
+	bulb = "Light that stays on. Nobody asks what the buzzing was.",
+	potholes = "Customers stop losing shoes out front.",
+	holes = "Real wall where the cardboard was.",
+	drain = "Puddles go where puddles belong. Down.",
+	mirror = "See the whole face. In one piece!",
+	paint = "Sunny yellow over whatever that was.",
+	leak = "Retire the bucket. It has seen enough.",
+	floor = "Tiles. All of them. Even the corner ones.",
+	windows = "Glass, instead of tape and hope.",
+	mold = "It was starting to say hello.",
 	franchise = "Sell the lot, open a fresh salon. Every unlock resets; the pay bonus stays forever.",
 }
 
@@ -79,6 +92,10 @@ do
 		if not SECTION_OF[u.id] then
 			table.insert(ITEMS, { u = u, section = 1, no = 190 + u.index })
 		end
+	end
+	-- repairs (Shared.Repairs): the supply truck brings the cheapest; same "buy" request
+	for n, r in Repairs.LIST do
+		table.insert(ITEMS, { u = { id = r.id, name = r.name, price = r.price, tools = {}, services = {}, repair = r }, section = #SECTIONS - 3, no = (#SECTIONS - 3) * 100 + n })
 	end
 	-- buyable decorations (design/SHOP.md): any order once the shop tier allows; same "buy" request
 	for n, d in Config.DECOR do
@@ -237,6 +254,9 @@ local function addsLine(u)
 	if u.gear then
 		return Config.gearLine(u.gear)
 	end
+	if u.repair then
+		return Repairs.LINE
+	end
 	local what = {}
 	for _, t in u.tools do
 		table.insert(what, string.upper((Config.TOOL_BY_ID[t] or { name = t }).name))
@@ -248,7 +268,7 @@ local function addsLine(u)
 	return "+ " .. table.concat(what, ", ")
 end
 function Shop.adds(item): string -- the same line for a Config entry (unlock, gear or decoration)
-	return addsLine(if item.kind then { gear = item } elseif item.tip then { decor = item } else item)
+	return addsLine(if item.kind then { gear = item } elseif item.covered then { repair = item } elseif item.tip then { decor = item } else item)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -291,6 +311,9 @@ function Shop.new(H)
 		if it.u.gear then
 			return Config.gearOf(it.u.gear.kind, p[it.u.gear.kind]).index >= it.u.gear.index
 		end
+		if it.u.repair then
+			return Repairs.fixed(Config.tierFor(p.unlocked), p.repairs)[it.u.id] == true
+		end
 		return (p.unlocked and p.unlocked[it.u.id]) == true or it.u.price == 0
 	end
 
@@ -308,6 +331,8 @@ function Shop.new(H)
 			kind = if Config.tierFor(p.unlocked) >= it.u.decor.tier then "open" else "later"
 		elseif it.u.gear then
 			kind = if Config.gearOf(it.u.gear.kind, p[it.u.gear.kind]).index == it.u.gear.index - 1 then "open" else "later"
+		elseif it.u.repair then
+			kind = if Repairs.open(Config.tierFor(p.unlocked), p.repairs)[1].id == it.u.id then "next" else "later"
 		else
 			kind = if nextIndex() == it.u.index then "next" else "later"
 		end
@@ -333,6 +358,9 @@ function Shop.new(H)
 		end
 		if it.u.gear then
 			return "after No. " .. it.no - 1
+		end
+		if it.u.repair then
+			return if itemState(it) == "next" then "sold at closing time" else "after the cheaper ones"
 		end
 		local prev = Config.missingBefore(it.u, H.profile().unlocked or {})
 		return if prev then "after No. " .. (NO_OF[prev.id] or 0)
@@ -637,12 +665,12 @@ function Shop.new(H)
 		for si, sec in SECTIONS do
 			local tab = Ui.new("TextButton", {
 				Parent = root, AutoButtonColor = false, Text = "", BackgroundColor3 = sec.color, BorderSizePixel = 0, ZIndex = if pocket then 39 else 38,
-				Size = if pocket then UDim2.fromOffset(84, 58) else UDim2.fromOffset(84, 96),
-				Position = if pocket then UDim2.fromOffset(110 + (si - 1) * 90, -60) else UDim2.new(1, -14, 0, 80 + (si - 1) * 105),
+				Size = if pocket then UDim2.fromOffset(74, 58) else UDim2.fromOffset(84, 96),
+				Position = if pocket then UDim2.fromOffset(110 + (si - 1) * 79, -60) else UDim2.new(1, -14, 0, 80 + (si - 1) * 105),
 			}, { Ui.corner(10), Ui.stroke(3) })
 			Ui.text({
-				Parent = tab, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, if pocket then 0 else 6, if pocket then 0.4 else 0.5, 0), Size = UDim2.fromOffset(if pocket then 84 else 96, 40),
-				Rotation = if pocket then 0 else 90, Text = sec.name, FontFace = F.print, TextSize = if pocket then 22 else 24, ZIndex = 39,
+				Parent = tab, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, if pocket then 0 else 6, if pocket then 0.4 else 0.5, 0), Size = UDim2.fromOffset(if pocket then 74 else 96, 40),
+				Rotation = if pocket then 0 else 90, Text = sec.name, FontFace = F.print, TextSize = if pocket then 19 else 24, ZIndex = 39,
 			})
 			tab.Activated:Connect(function()
 				turnTo(sectionPage(si))
