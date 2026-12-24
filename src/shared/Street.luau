@@ -83,6 +83,7 @@ function Street.parts(tier: number)
 	local pole = V(4.35, 0, FRONT - 0.6)
 	for i = 0, 7 do
 		cyl(0.62, 0.42, pole + V(0, 4.6 + i * 0.4, 0), ({ CREAM, C(214, 62, 66), CREAM, C(70, 104, 190) })[i % 4 + 1], "SmoothPlastic")
+		k.parts[#k.parts].pole = i -- client/Intro turns it
 	end
 	cyl(0.8, 0.3, pole + V(0, 4.3, 0), L.trim, "Metal")
 	cyl(0.8, 0.3, pole + V(0, 7.75, 0), L.trim, "Metal")
@@ -148,6 +149,12 @@ function Street.art(tier: number, fixed: { [string]: boolean }?)
 		put("peel", 7, 7, CFrame.new(-16.2, 12.4, wall - 0.01) * CFrame.Angles(0, 0, math.pi))
 		put("peel", 5, 5, CFrame.new(17.6, 12.2, wall - 0.01) * CFrame.Angles(0, 0, -0.1))
 		put("peel", 2.6, 2.6, CFrame.new(-7.6, 1.1, skirt - 0.01))
+	end
+	if not done.graffiti then
+		put("throwup", 6, 3.43, CFrame.new(-18.2, 5.6, wall - 0.02) * CFrame.Angles(0, 0, 0.05))
+		put("doodle", 3.1, 3.75, CFrame.new(17.5, 5.6, wall - 0.02) * CFrame.Angles(0, 0, -0.1))
+		put("handstyle", 5.6, 3.3, CFrame.new(-10.4, 13.6, wall - 0.02) * CFrame.Angles(0, 0, 0.04))
+		put("throwup", 4.4, 2.5, CFrame.new(11.4, 13.4, wall - 0.02) * CFrame.Angles(0, 0, -0.06))
 	end
 	if not done.paint then
 		put("doorwear", 2.95, 9.7, CFrame.new(0, 0, face), nil, 1)

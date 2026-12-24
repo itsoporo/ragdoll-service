@@ -261,6 +261,23 @@ local function dressDump(d, ctx)
 	local open = box(d, "OpenSign", Vector3.new(1.8, 1, 0.05), Kit.frontCF(1.5, 6.6, 0.26) * CFrame.Angles(0, 0, 0.12), C(178, 138, 90), M.Cardboard)
 	Kit.text(open, "OPEN\n(ish)", { font = F.PermanentMarker, color = C(30, 30, 30), pad = 0.15 })
 
+	-- the neon that came with the shop: two letters are dead and one cannot decide (all of them light up with new wiring)
+	local neon = box(d, "NeonBoard", Vector3.new(7.4, 1.9, 0.15), Kit.frontCF(9.2, 9.9, 0.2) * CFrame.Angles(0, 0, -0.04), C(38, 34, 44), M.Metal)
+	local function letters(only: number?) -- the whole word, or one letter by itself
+		local text = ""
+		for n = 1, 8 do
+			local dead = not ctx.fixed.bulb and (n == 3 or n == 6 or (n == 7 and not only))
+			text ..= string.format('<font color="%s" transparency="%d">%s</font>', if dead then "#5A5560" else "#FF6B8E", if only and n ~= only then 1 else 0, string.sub("HAIRCUTS", n, n))
+		end
+		local label = Kit.text(neon, text, { font = F.FredokaOne, light = 0, glow = 2, pad = 0.14 })
+		label.RichText = true
+		return label.Parent
+	end
+	letters()
+	if not ctx.fixed.bulb then
+		ctx.flicker(neon, letters(7), neon.Color)
+	end
+
 	-- saggy sofa (+Z = seat front)
 	local sf = frontF(-10, -18)
 	local fab = C(165, 105, 70)

@@ -668,9 +668,77 @@ def sludge():                                                   # what came back
     return s
 
 
+# ---- graffiti: our own tags and doodles, sprayed
+def spray(s, strokes, width, color, drips=(), mist=.32):
+    """Lines from a can held too close: a soft edge, a fat even line, runs. drips = (x, y, length)."""
+    was = s.im; s.im = Image.new("RGBA", was.size, rgb(color) + (0,))
+    for st in strokes: s.brush(st, width, color, .3)
+    l = s.im; s.im = was
+    fog = Image.new("RGBA", was.size, rgb(color) + (0,)); fog.putalpha(l.getchannel("A").filter(ImageFilter.GaussianBlur(S * min(width * .55, 6))).point(lambda v: int(v * mist / 8) * 8))
+    s.over(fog); s.over(l)
+    for x, y, n in drips: s.drip(x, y, n, width * .34, color)
+
+
+TAG = {  # fat letters on a 1 x 1.2 box
+    "F": [[(.2, 1.14), (.2, .6), (.22, .12), (.55, .08), (.86, .12)], [(.24, .6), (.46, .58), (.7, .6)]],
+    "L": [[(.22, .06), (.2, .6), (.22, 1.08), (.5, 1.14), (.84, 1.06)]],
+    "O": [[(.5, .1), (.16, .34), (.16, .86), (.5, 1.12), (.84, .86), (.84, .34), (.5, .1), (.3, .18)]],
+    "P": [[(.22, 1.16), (.2, .6), (.22, .1), (.6, .08), (.86, .34), (.6, .62), (.28, .64)]],
+}
+
+
+@art
+def throwup():                                                  # the big one: two colours, one outline, no permission
+    s = Sheet(336, 192, 91); lines = []
+    for i, c in enumerate("FLOP"):
+        lines += [[(26 + i * 72 + x * 66, 30 + (i % 2) * 14 + y * 98) for x, y in st] for st in TAG[c]]
+    off = lambda dx, dy: [[(x + dx, y + dy) for x, y in st] for st in lines]
+    spray(s, off(7, 8), 40, "#1E2A5A", mist=.5); spray(s, off(0, 0), 40, INK, mist=0)
+    for st in lines: s.brush(st, 29, "#FF5FA8", .3)
+    for st in off(0, -3): s.brush(st, 13, "#FF9CCB", .3)
+    for st in off(-5, -8): s.brush(st[:2], 4.4, "#FFFFFF", .2)
+    for x, y, n in ((66, 146, 34), (128, 156, 20), (206, 146, 40), (282, 158, 26)): s.drip(x, y, n, 5, "#FF5FA8")
+    for x, y in ((20, 20), (314, 26), (304, 172)):
+        spray(s, [[(x - 8, y), (x + 8, y)], [(x, y - 8), (x, y + 8)]], 4, "#FFE14A", mist=.4)
+    return s
+
+
+@art
+def handstyle():                                                # a name, an arrow and a crown
+    s = Sheet(256, 150, 92)
+    t = Sheet(256, 150, 93); t.text("bad hair", 128, 54, 58, "#17A9A0", wide=226, lean=5); t.text("DAY", 116, 104, 50, "#17A9A0", lean=5)
+    fog = Image.new("RGBA", s.im.size, rgb("#17A9A0") + (0,)); fog.putalpha(t.im.getchannel("A").filter(ImageFilter.GaussianBlur(S * 5)).point(lambda v: int(v * .4 / 8) * 8))
+    s.over(fog); s.over(t.im)
+    spray(s, [[(166, 116), (196, 108), (236, 96)], [(220, 90), (238, 95), (228, 110)], [(66, 24), (64, 8), (74, 16), (82, 4), (90, 15), (100, 6), (99, 22)]], 5, "#17A9A0", ((60, 78, 26), (150, 76, 34), (92, 124, 18)))
+    return s
+
+
+@art
+def doodle():                                                   # the owner, from memory
+    s = Sheet(192, 232, 94); c = "#2B2B36"
+    ring = lambda x, y, a, b, n=16: [(x + a * math.cos(t), y + b * math.sin(t)) for t in np.linspace(0, 6.5, n)]
+    for i, x in enumerate((62, 78, 95, 112, 128)): spray(s, [[(x, 84 - (i % 2) * 4), (x + (x - 95) * .5, 34 + abs(x - 95) * .5)]], 9, "#7ED321", mist=.4)
+    spray(s, [ring(95, 128, 54, 58)], 7, c, ((70, 180, 30), (128, 172, 44)))
+    spray(s, [ring(74, 116, 13, 14), [(104, 104), (126, 126)], [(126, 104), (104, 126)], [(62, 150), (82, 162), (108, 162), (130, 148)]], 6, c)
+    s.brush([(76, 118), (78, 120)], 8, c); spray(s, [[(96, 164), (95, 184), (108, 188), (114, 176), (112, 162)]], 5.4, "#FF5F6D")
+    return s
+
+
+@art
+def snip():
+    s = Sheet(240, 136, 95); red = "#E8412F"
+    t = Sheet(240, 136, 96); t.text("SNIP!", 150, 62, 62, red, wide=160, lean=-4)
+    fog = Image.new("RGBA", s.im.size, rgb(red) + (0,)); fog.putalpha(t.im.getchannel("A").filter(ImageFilter.GaussianBlur(S * 5)).point(lambda v: int(v * .4 / 8) * 8))
+    s.over(fog); s.over(t.im)
+    ring = lambda x, y, q: [(x + q * math.cos(a), y + q * math.sin(a)) for a in np.linspace(0, 6.5, 12)]
+    spray(s, [ring(22, 92, 13), ring(52, 98, 13), [(30, 80), (44, 50), (62, 18)], [(46, 84), (36, 52), (28, 16)]], 6, red, ((102, 78, 30), (160, 84, 44), (208, 72, 22)))
+    return s
+
+
+TAGS = ("throwup", "doodle", "handstyle", "snip")               # inside and out: in both modules
 DIRT = ("peel", "drips", "grime", "doorwear", "paving")            # last in the module: a slow device leaves them out
 SOFT = DIRT[1:] + ("mold", "leakstain", "ceilstain", "hands", "floorgrime", "mirrorgrime")      # few colours
-INSIDE = ("mold", "leakstain", "ceilstain", "peelpaint", "pane", "mirrorgrime", "sludge", "hair", "litter", "roach", "dye", "cobweb", "hands", "floorgrime")     # FilthData, the room's; the rest is StreetData
+INSIDE = TAGS[:2] + ("mold", "leakstain", "ceilstain", "peelpaint", "pane", "mirrorgrime", "sludge", "hair", "litter", "roach", "dye", "cobweb", "hands", "floorgrime") + TAGS[2:]     # FilthData, the room's; the rest is StreetData
 EXTRA = ("cobweb", "hands", "floorgrime", "dye")                  # a slow device does without: other damage says the same
 
 
@@ -679,7 +747,7 @@ def main():
     pics = {name: f().done() for name, f in ART.items()}
     for name, px in pics.items():
         Image.fromarray(np.clip(px + .5, 0, 255).astype("uint8")).save(os.path.join(OUT, "art_%s.png" % name))
-    street = sorted((n for n in ART if n not in INSIDE), key=lambda n: n in DIRT)      # stable
+    street = sorted((n for n in ART if n not in INSIDE or n in TAGS[:3]), key=lambda n: n in DIRT)      # stable
     pack(pics, street, "StreetData", "hung by StreetArt.luau where shared/Street says", "17_street_art.jpg")
     pack(pics, INSIDE, "FilthData", "hung by Filth.luau where shared/Repairs says", "31_filth_art.jpg")
 

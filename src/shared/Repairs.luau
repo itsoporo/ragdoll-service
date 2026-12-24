@@ -11,10 +11,11 @@ local V = Vector3.new
 -- Cheapest first, the order they are offered in. outside = seen from the street (client/Intro shows it being done).
 Repairs.LIST = {
 	{ id = "sweep", name = "Deep Clean", price = 8, covered = 3 },
-	{ id = "bulb", name = "New Tubes", price = 10, covered = 2 },
+	{ id = "bulb", name = "Fix the Wiring", price = 10, covered = 2 },
 	{ id = "potholes", name = "Fill Potholes", price = 14, covered = 3, outside = true },
 	{ id = "holes", name = "Patch Holes", price = 18, covered = 2, outside = true },
-	{ id = "drain", name = "Fix Drains", price = 22, covered = 3, outside = true },
+	{ id = "drain", name = "Fix the Pipes", price = 22, covered = 3, outside = true },
+	{ id = "graffiti", name = "Cover Graffiti", price = 25, covered = 2, outside = true },
 	{ id = "mirror", name = "New Mirrors", price = 28, covered = 2 },
 	{ id = "paint", name = "Fresh Paint", price = 35, covered = 2, outside = true },
 	{ id = "leak", name = "Fix the Roof", price = 40, covered = 3 },
@@ -148,7 +149,12 @@ function Repairs.art(tier: number, fixed: { [string]: boolean })
 		put("sweep", "dye", 2.6, 3.3, side(cx - s * 10 + s * face, -6.4, 4.7, s))
 		put("floor", "floorgrime", 9, 9, floor(cx - s * 2, -5, i * 1.3))
 		put("floor", "floorgrime", 7.6, 7.6, floor(cx + s * 4.6, 2.6, i * 2 + 1))
-		put("paint", "peelpaint", 3.5, 3.5, mirror(cx - 5.9, 9.8, i)) -- clear of the calendar and the note (ShopTiers)
+		put("paint", "peelpaint", 3.5, 3.5, mirror(cx - 5.9, 12.6, i)) -- clear of the calendar and the note (ShopTiers)
+		put("graffiti", if i == 2 then "snip" else "handstyle", 5.8, 3.4, mirror(cx - 6.6, 10.1, 0.08 * s, 0.01))
+		put("graffiti", "doodle", 2.9, 3.5, mirror(cx + 3.3, 2.2, -0.1 * s, 0.03))
+		if tier <= 1 then -- under the burst pipe (Shop1)
+			put("drain", "leakstain", 2.4, 2.7, mirror(cx - 4.3, 1.75, 0, 0.03))
+		end
 		put("paint", "hands", 3.4, 2.7, mirror(cx + 7.9, 7.2, 0.1 * i))
 	end
 	-- partitions, both faces
@@ -158,8 +164,14 @@ function Repairs.art(tier: number, fixed: { [string]: boolean })
 			put("mold", "mold", 5, 2.6, side(at, 7.2, 1.35, dir, math.pi))
 			put("paint", "hands", 3.4, 2.7, side(at, -3.2, 5, dir, dir * 0.1))
 			put("sweep", "roach", 0.7, 0.8, side(at, 4.8, 5.3, dir, 0.9 * dir))
+			if x * dir < 0 then -- to the left and to the right of the middle chair; clear of the cardboard at z = 3
+				put("graffiti", if dir > 0 then "throwup" else "doodle", if dir > 0 then 7 else 3.6, if dir > 0 then 4 else 4.35, side(at, if dir > 0 then 6 else 6.8, 4.5, dir, 0.05, 0.02))
+			else
+				put("graffiti", if dir > 0 then "throwup" else "snip", if dir > 0 then 6.6 else 5.8, if dir > 0 then 3.8 else 3.3, side(at, 6.3, 4.6, dir, -0.06, 0.02))
+			end
 		end
 	end
+	put("graffiti", "snip", 4.2, 2.4, side(10 - face, -7, 4.9, -1, 0.06, 0.02))
 	-- the outer walls: windows at z = -12 and 2, 6 wide and 4.5 high
 	for _, dir in { -1, 1 } do
 		local x = -dir * 34
@@ -168,12 +180,17 @@ function Repairs.art(tier: number, fixed: { [string]: boolean })
 			put("mold", "mold", 5.6, 2.2, side(x, z, 4, dir, 0, 0.12))
 		end
 		put("paint", "peelpaint", 4, 4, side(x, -5.2, 11.6, dir, dir))
+		put("graffiti", if dir > 0 then "throwup" else "handstyle", 7, if dir > 0 then 4 else 4.1, side(x, 7, 11.9, dir, 0.04 * dir, 0.09))
+		put("graffiti", "snip", 5.4, 3.1, side(x, -5, 2.2, dir, 0.05, 0.09))
 		put("sweep", "cobweb", 3.6, 3.6, side(x, if dir > 0 then 8 else -18, 13.1, dir))
 	end
 	-- the front wall and what is in front of it
 	put("paint", "peelpaint", 4.4, 4.4, back(6.8, 10.4, 0.5))
 	put("paint", "peelpaint", 3.6, 3.6, back(-19.4, 6.4, 2))
 	put("paint", "hands", 3.4, 2.7, back(5.6, 5.7))
+	put("graffiti", "throwup", 8.4, 4.8, back(-19.5, 9.4, 0.05))
+	put("graffiti", "handstyle", 6, 3.5, back(9.3, 6.5, -0.05))
+	put("graffiti", "doodle", 3.4, 4.1, back(21, 6.4, 0.1))
 	put("mold", "mold", 7.4, 4.8, back(-6.6, 12.5))
 	put("mold", "mold", 7, 4.4, back(20.5, 12.7))
 	put("sweep", "cobweb", 4, 4, back(-31.9, 12.9))
@@ -213,7 +230,7 @@ function Repairs.selfTest()
 	assert(Repairs.buy(p, "sweep", 1) and p.cash == 12 and p.repairs.sweep and not Repairs.buy(p, "sweep", 1) and p.cash == 12)
 	for tier = 1, 4 do
 		local all = Repairs.art(tier, Repairs.fixed(tier, {}))
-		assert(#all <= 90 and (tier < 3) == (#all > 0), "tier " .. tier .. " has " .. #all .. " stains")
+		assert(#all <= 115 and (tier < 3) == (#all > 0), "tier " .. tier .. " has " .. #all .. " stains")
 		for _, a in all do
 			local p = a.cf.Position
 			assert(math.abs(p.X) <= 34 and p.Z > -20 and p.Z < 10 and p.Y > 0 and p.Y < 15, a.art .. " is in a wall")

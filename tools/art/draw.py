@@ -499,6 +499,31 @@ def drain(st):
     st.geo(g)
 
 
+@item(az=-12, el=4, fill=0.94)
+def graffiti(st):
+    g = Geo()
+    g.box(4.4, 3.5, 0.2, y=1.75, z=0.5, col=PLASTER, b=0.03)
+    pink, ink = hexc("#FF5FA8"), C["dark"]
+    face = [(0.55 + 1.05 * math.cos(i * PI / 9), 1.75 + 1.05 * math.sin(i * PI / 9), 0.34) for i in range(19)]
+    g.tube(face, 0.1, ink, seg=8, sub=2)                            # the one with the tongue
+    for sx, x in ((1, 0.2), (1, 0.95)):
+        g.rod((x - 0.16, 1.85, 0.32), (x + 0.16, 2.2, 0.32), 0.07, ink); g.rod((x + 0.16, 1.85, 0.32), (x - 0.16, 2.2, 0.32), 0.07, ink)
+    g.tube([(0.0, 1.45, 0.33), (0.35, 1.2, 0.33), (0.8, 1.2, 0.33), (1.15, 1.45, 0.33)], 0.08, ink, seg=8, sub=4)
+    g.box(0.3, 0.42, 0.1, x=0.75, y=1.0, z=0.33, col=pink, b=0.05)
+    for i in range(5):
+        g.rod((0.15 + 0.2 * i, 2.75, 0.34), (-0.05 + 0.3 * i, 3.25 - 0.06 * abs(i - 2), 0.34), 0.1, hexc("#7ED321"))
+    with g.at(z=0.24):                                              # half of it is gone already
+        g.ext([(-2.1, 0.3), (0.2, 0.35), (0.35, 1.3), (0.1, 2.2), (0.3, 3.3), (-2.1, 3.35)], 0.08, col=FRESH, b=0.01)
+    with g.at(0.0, 2.35, -0.05):                                    # the roller
+        g.cyl(0.26, 1.15, col=hexc("#FFD05F"), seg=20, r=(0, 0, PI / 2))
+        g.tube([(0.6, 0, 0), (0.8, 0, 0), (0.8, -0.44, -0.1), (0.05, -0.52, -0.15), (0, -0.85, -0.2)], 0.06, C["steel"], "metal", seg=8)
+        g.rod((0, -0.8, -0.2), (-0.12, -1.8, -0.4), 0.16, C["red"], seg=14)
+    with g.at(1.55, 0, -0.8, r=(0, 0, 0.0)):                        # whose can was it
+        g.cyl(0.42, 1.25, y=0.63, col=pink, seg=28); g.cyl(0.43, 0.34, y=0.62, col=C["white"], seg=28)
+        g.lathe([(0.42, 1.25), (0.3, 1.42), (0.14, 1.46), (0, 1.46)], col=C["steel"], mat="metal", seg=28); g.cyl(0.13, 0.24, y=1.56, col=C["white"], seg=16)
+    st.geo(g)
+
+
 @item(az=-14, el=4, fill=0.94)
 def mirror(st):
     g = Geo()

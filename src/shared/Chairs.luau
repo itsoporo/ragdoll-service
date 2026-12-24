@@ -92,6 +92,11 @@ local function stool(FLOOR: number)
 	end
 	k.box(V(0.44, 0.1, 0.34), CFrame.new(-0.67, FLOOR + 0.05, 0.83) * CFrame.Angles(0, 0.4, 0), C(224, 206, 150), "Plastic") -- a folded flyer under the short leg
 	k.box(V(0.34, 0.03, 0.5), CFrame.new(0.3, SEAT - 0.005, -0.34) * CFrame.Angles(0, 0.5, 0), C(186, 186, 180), "Plastic") -- duct tape
+	local tape = C(172, 174, 170) -- and more of it: a splint on the front leg
+	k.box(V(0.2, 0.9, 0.12), CFrame.new(-0.55, SEAT - 0.9, -0.42) * CFrame.Angles(0.24, 0, -0.24), C(224, 196, 140), "Wood")
+	for i = 0, 1 do
+		k.cyl(0.36, 0.16, CFrame.new(-0.5 - i * 0.12, SEAT - 0.66 - i * 0.5, -0.36 - i * 0.12) * CFrame.Angles(0.24, 0, -0.24), tape, "Plastic")
+	end
 	return k.parts
 end
 

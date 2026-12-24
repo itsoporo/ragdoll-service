@@ -1,6 +1,7 @@
 -- Intro: the title's scene. The shop from the street (shared/Street), customers waiting in line on the chairs outside, and on
 -- Play the camera that follows the first of them in. All of it is this client's own and gone once the stylist is at work.
 -- Between two days it comes back for a moment when the front was repaired or renovated: before, dust, after (Intro.reveal).
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -55,6 +56,21 @@ local function part(parent: Instance, name: string, shape: string, size: Vector3
 	return p
 end
 
+-- The barber's pole: its colours climb. With the old wiring it sticks, hiccups and slips back.
+local function turn(street: Folder, pole: { Part }, fine: boolean?)
+	local colors, step = {}, 0
+	for i, p in pole do
+		colors[i] = p.Color
+	end
+	while folder == street do
+		task.wait(if fine then 0.22 elseif math.random() < 0.25 then 1.1 else 0.09)
+		step += if fine or math.random() < 0.7 then 1 else -1
+		for i, p in pole do
+			p.Color = colors[(i - 1 - step) % 4 + 1]
+		end
+	end
+end
+
 local function build(tier: number, fixed: { [string]: boolean })
 	seen = { tier = tier, fixed = fixed }
 	if folder then
@@ -62,8 +78,15 @@ local function build(tier: number, fixed: { [string]: boolean })
 	end
 	folder = Instance.new("Folder")
 	folder.Name = "Street"
+	local pole = {}
 	for _, p in Street.parts(tier) do
-		part(folder, "Street", p.shape, p.size, p.cf, p.color, p.material)
+		local made = part(folder, "Street", p.shape, p.size, p.cf, p.color, p.material)
+		if p.pole then
+			pole[p.pole + 1] = made
+		end
+	end
+	if not GuiService.ReducedMotionEnabled then
+		task.spawn(turn, folder, pole, fixed.bulb)
 	end
 	for i, cf in Street.leaves(open) do
 		leaves[i] = part(folder, "Leaf", "box", Street.LEAF, cf, Street.look(tier).door, "WoodPlanks")
