@@ -846,11 +846,12 @@ function Hair:hit(origin: Vector3, dir: Vector3): (Vector3?, Vector3?, number?)
 end
 
 -- What the scissors do with the blades closed at p: every strand between them ends there, and hair that is already short
--- loses `trim`. Returns {[new length] = cells}, nothing below 0.25.
-function Hair:snip(p: Vector3, radius: number, trim: number): { [number]: { number } }
+-- loses `trim` (nil = all of it: a trimmer). least = the length nothing goes below, or one for each cell.
+-- Returns {[new length] = cells}, in steps of 0.05: every length is a message of its own.
+function Hair:snip(p: Vector3, radius: number, trim: number?, least: number | { number }): { [number]: { number } }
 	local groups, hair, done = {}, self.state.hair, {}
 	local function cut(cell: number, len: number)
-		len = max(0.25, floor(len * 50 + 1e-6) / 50)
+		len = max(floor((if type(least) == "table" then least[cell] else least) * 20 + 0.5), floor(len * 20 + 1e-6)) / 20
 		if not done[cell] and (hair[cell] or 0) > len + 0.005 then
 			done[cell] = true
 			groups[len] = groups[len] or {}
@@ -858,7 +859,7 @@ function Hair:snip(p: Vector3, radius: number, trim: number): { [number]: { numb
 		end
 	end
 	for _, st in self.strands do
-		if st.len > KNEE + 0.01 then
+		if trim and st.len > KNEE + 0.01 then
 			local best, s = radius * radius, nil
 			for k = 1, self.S do
 				local a, b = st.line[k - 1], st.line[k]
@@ -879,8 +880,8 @@ function Hair:snip(p: Vector3, radius: number, trim: number): { [number]: { numb
 	local missed = next(groups) == nil -- the blades are down at the roots, between the strands
 	for _, cell in self:cellsNear(p, radius) do
 		local len = hair[cell] or 0
-		if len <= KNEE + 0.01 then
-			cut(cell, len - trim)
+		if not trim or len <= KNEE + 0.01 then
+			cut(cell, len - (trim or 1))
 		elseif missed then
 			cut(cell, KNEE)
 		end
@@ -1004,18 +1005,32 @@ function Hair:_drop(pos: Vector3, dir: Vector3, out: Vector3, length: number, wi
 	d.rot = CFrame.lookAlong(ZERO, if way.Magnitude > 1e-3 then way.Unit else DOWN, away)
 	d.vel = away * (0.8 + math.random() * 1.2) + Vector3.new(math.random() - 0.5, math.random() * 1.5, math.random() - 0.5)
 	d.spin = Vector3.new(math.random() * 8 - 4, math.random() * 6 - 3, math.random() * 8 - 4)
-	-- it comes to rest on whatever is under it: the cape, the chair, the floor
-	local under = workspace:Raycast(d.pos + away * 0.6, DOWN * 12)
-	d.rest = if under then under.Position.Y + d.part.Size.Y * 0.5 + 0.01 else -math.huge
+	-- it comes to rest on whatever is under it: the clothes (catch; Shed's heap grows there as it melts in), the chair, the floor
+	local cloth = self.catch and self.catch(d.pos + away * 0.4)
+	local under = if cloth then nil else workspace:Raycast(d.pos + away * 0.6, DOWN * 12)
+	d.rest = cloth or (if under then under.Position.Y + d.part.Size.Y * 0.5 + 0.01 else -math.huge)
+	d.melts = cloth ~= nil
 	d.life = 4
 	d.part.Transparency = 0
 	d.part.CFrame = CFrame.new(d.pos) * d.rot
 end
 
+-- Air catches it: the whole head of hair lifts and flutters for a moment. dir = world, power 0..1.
+function Hair:blow(dir: Vector3, power: number)
+	self.gust, self.gustDir = max(self.gust or 0, power), dir
+end
+
 -- headCF = world CFrame of the posed head frame in data space (dataCF * boneDelta).
 function Hair:update(dt: number, headCF: CFrame)
 	self.headCF = headCF
-	self.part.CFrame = headCF * CFrame.new(self.center)
+	local lift = CFrame.identity
+	if (self.gust or 0) > 0.01 then
+		self.gust *= max(0, 1 - 5 * dt)
+		local t = os.clock() * 40
+		local axis = headCF:VectorToObjectSpace(Vector3.yAxis:Cross(self.gustDir) + Vector3.xAxis * 0.01).Unit
+		lift = CFrame.fromAxisAngle(axis, self.gust * (0.1 + 0.05 * sin(t))) + Vector3.yAxis * self.gust * (0.05 + 0.03 * sin(t * 1.3))
+	end
+	self.part.CFrame = headCF * lift * CFrame.new(self.center)
 	local glow = self.glow
 	if glow and self.guide then
 		local now = os.clock()
@@ -1037,6 +1052,7 @@ function Hair:update(dt: number, headCF: CFrame)
 				d.rot *= CFrame.Angles(d.spin.X * dt, d.spin.Y * dt, d.spin.Z * dt)
 				if d.pos.Y <= d.rest then
 					d.pos = Vector3.new(d.pos.X, d.rest, d.pos.Z)
+					d.life = if d.melts then min(d.life, 0.5) else d.life
 					local flat = d.rot.LookVector * Vector3.new(1, 0, 1)
 					d.rot = CFrame.lookAlong(ZERO, if flat.Magnitude > 0.05 then flat.Unit else Vector3.xAxis) -- lies down
 				end

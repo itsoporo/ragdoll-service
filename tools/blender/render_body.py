@@ -1,6 +1,6 @@
-"""Contact sheets of the seated customer, posed and reshaped by the game's own Luau (BodyPose, Chairs, Capes): design/png/10-13.
+"""Contact sheets of the seated customer, posed and reshaped by the game's own Luau (BodyPose, Chairs, Capes): design/png/10-13 and 35.
 
-    python tools/blender/render_body.py [sheet ...]        sheets: body capes chairs hands (default: all)
+    python tools/blender/render_body.py [sheet ...]        sheets: body capes chairs hands clippings (default: all)
 
 Runs itself in Blender for the pictures (BLENDER = path to blender.exe), then puts them together with Pillow.
 Hair is a placeholder: the scalp pushed out. The face poses come from rig.json.
@@ -32,6 +32,7 @@ SHEETS = {
     "capes": ("11_cape.jpg", 5, [(f"{c}, {e}", s, b, ch, c, e, v) for c, s, b, ch in (("towel", "broad", "round", "stool"), ("cotton", "classic", "regular", "salon"), ("gold", "curvy", "slim", "throne"))
                                  for e, v in (("surprised", Q), ("annoyed", Q), ("happy", Q), ("drink", Q), ("idle", BACK))]
         + [(c, s, "regular", "stool", c, "idle", UPPER) for c, s in (("towel", "classic"), ("cotton", "curvy"), ("striped", "broad"), ("silk", "curvy"), ("gold", "classic"))]),
+    "clippings": ("35_hair_on_clothes.jpg", 5, [(c, b, "regular", n, c, "idle", v) for v in (STYLIST, Q, BACK) for n, b, c in TIERS]),
     "hands": ("13_hands.jpg", 4, [
         ("On the thigh", "classic", "regular", "stool", None, "idle", ((3, 5, -7), (0.62, 0.0, -1.0), 1.9)), ("From above", "classic", "regular", "stool", None, "idle", ((0.62, 9, -2.6), (0.62, 0, -1.0), 1.9)),
         ("On an armrest", "classic", "regular", "salon", None, "idle", ((5, 3.0, -8), (1.7, -0.5, -1.0), 1.9)), ("Armrest, front", "classic", "regular", "salon", None, "idle", ((1.7, 0.5, -10), (1.7, -0.5, -1.0), 1.9)),
@@ -84,7 +85,43 @@ def dump(names):
     import gen_sheets as g
     lines = [MESHES + """
 local shapes = {}
-local function shot(sil, build, chair, cape, expr, rot, pos, skin, shirt, seed)
+-- client/Shed as it is, on just enough of a customer: a buzz cut, and everything that fell is still lying there
+local laid
+local function kids(t) t.WaitForChild = function(s, k) return s[k] end return t end
+local heap
+local Shed = assert(loadstring(SHED, "=Shed"))
+setfenv(Shed, setmetatable({
+	game = { GetService = function(_, name)
+		return if name == "Workspace" then { BulkMoveTo = function(_, parts, cfs)
+			laid = {}
+			for i, p in parts do laid[i] = { cf = cfs[i], size = p.Size, color = p.Color } end
+		end } else kids({ Shared = kids({ Clippings = load("shared/Clippings"), CustomerState = load("shared/CustomerState") }) })
+	end },
+	script = { Parent = kids({ Quality = { yieldSlice = function() end }, MeshBuilder = { build = function(d)
+		local lo, hi = V3.one * 1e9, -(V3.one * 1e9)
+		for _, p in d.positions do lo, hi = lo:Min(p), hi:Max(p) end
+		heap = { P = d.positions, T = d.tris, rgb = d.colors, lo = lo, hi = hi }
+		local part = { Size = hi - lo }
+		part.Clone = function() return { Size = part.Size } end
+		return { part = part }
+	end } }) },
+	require = function(m) return m end, task = { spawn = function(f) f() end }, Enum = { BulkMoveMode = {} },
+	Vector3 = V3, Vector2 = V2, CFrame = CF, Color3 = C3, Random = RandomShim,
+}, { __index = _G }))
+Shed = Shed()
+local function clippings(b, c, rig, capeId, hair)
+	local CL, State, Orders = load("shared/Clippings"), load("shared/CustomerState"), load("shared/Orders")
+	local order = Orders.generate(RandomShim.new(1), {}, true)
+	local state = State.new(headD, order, 3)
+	for cell, h in state.hair do state.hair[cell] = math.min(h, 0.2) end
+	local layers = { { cloth = CL.cloth(b, false), moves = CL.moves(b.bones, rig.out) } }
+	if c then layers[2] = { cloth = CL.cloth(c, true), moves = CL.moves(c.bones, rig.out) } end
+	local view = { state = state, t = 0, cf = CF.identity, order = order, hair = { color = C3.fromHex(hair) }, body = { capeId = capeId, capeSet = true, chair = "x", cloths = function() return layers end } }
+	local shed = Shed.new(view)
+	for _ = 1, 60 do view.t += 1 / 30; shed:update(1 / 30) end
+	return { heap = heap, laid = laid }
+end
+local function shot(sil, build, chair, cape, expr, rot, pos, skin, shirt, seed, hair)
 	local b = BP.shape(bodyD, bodyD.bones, sil, build)
 	local at = CF.new(V3.new(0, 0.6, 0.05))
 	local chest = at * CF.new(pos) * CF.Angles(math.rad(rot.X), math.rad(rot.Y), math.rad(rot.Z)) * at:Inverse()
@@ -97,14 +134,15 @@ local function shot(sil, build, chair, cape, expr, rot, pos, skin, shirt, seed)
 	local rest = {}
 	for _, x in b.bones do rest[x.name] = x.position end
 	emit({ P = b.positions, N = b.normals, W = world(b.bones, rig.out, chest), rest = rest, colors = BP.outfit({ skin = C3.fromHex(skin), shirt = C3.fromHex(shirt) }, seed),
-		cape = c and { P = c.positions, N = c.normals, T = c.tris } or false })
+		cape = c and { P = c.positions, N = c.normals, T = c.tris } or false, shed = if hair then clippings(b, c, rig, cape, hair) else false })
 end"""]
-    for _, i, (_, sil, build, chair, cape, expr, _) in shots_of(names):
+    lines.insert(0, "local SHED = [==[%s]==]" % open(os.path.join(ROOT, "src", "client", "Shed.luau"), encoding="utf-8").read())
+    for n, i, (_, sil, build, chair, cape, expr, _) in shots_of(names):
         if sil:
             c = g.CP[FACE[expr]]["bones"].get("Chest", {}); v = lambda k: "V3.new(%f,%f,%f)" % tuple(c.get(k, [0, 0, 0]))
             q = lambda s: '"%s"' % s if s else "nil"
             seed = {"classic": 4, "broad": 9, "curvy": 6}[sil]
-            lines.append("shot(%s,%s,%s,%s,%s,%s,%s,%s,%s,%d)" % (q(sil), q(build), q(chair), q(cape), q(expr), v("rot"), v("pos"), q(LOOK[sil][0]), q(LOOK[sil][2]), seed))
+            lines.append("shot(%s,%s,%s,%s,%s,%s,%s,%s,%s,%d,%s)" % (q(sil), q(build), q(chair), q(cape), q(expr), v("rot"), v("pos"), q(LOOK[sil][0]), q(LOOK[sil][2]), seed, q(LOOK[sil][1] if n == "clippings" else None)))
     return luau_body.dump("\n".join(lines))
 
 
@@ -174,6 +212,12 @@ def studio(D):
             c = A["cape"]; T = np.array(s["cape"]["T"]) - 1
             P, N = skin(c, np.array(s["cape"]["P"]), s["W"], s["rest"], np.array(s["cape"]["N"]))
             objs.append(textured(P, N, T, c["uv"], c["shade"], cloth[cape]))
+        if s["shed"]:
+            h = s["shed"]["heap"]; mid, size = (np.array(h["lo"]) + h["hi"]) / 2, np.subtract(h["hi"], h["lo"])
+            for q in s["shed"]["laid"]:
+                p, x, y, z = (np.array(v) for v in q["cf"])
+                T = np.array(h["T"]) - 1
+                objs.append(((np.array(h["P"]) - mid) * (np.array(q["size"]) / size) @ np.stack([x, y, z]) + p, T, lin(np.array(h["rgb"]) * q["color"])))
         pose = {**g.CP[FACE[expr]]["bones"]}
         for bone, add in turn.items():
             was = pose.get(bone, {}); pose[bone] = {**was, "rot": [x + y for x, y in zip(was.get("rot", [0, 0, 0]), add)]}

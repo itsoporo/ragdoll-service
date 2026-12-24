@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeshData = require(Shared:WaitForChild("MeshData"))
 local BodyPose = require(Shared:WaitForChild("BodyPose"))
 local Capes = require(Shared:WaitForChild("Capes"))
+local Clippings = require(Shared:WaitForChild("Clippings"))
 local Chairs = require(Shared:WaitForChild("Chairs"))
 local Looks = require(Shared:WaitForChild("Looks"))
 local Motion = require(Shared:WaitForChild("Motion"))
@@ -24,7 +25,7 @@ local function decode(name: string)
 	return MeshData.decode(require(Shared:WaitForChild("meshes"):WaitForChild(name)))
 end
 
-local templates, count = {}, 0 -- key -> { part, bones }
+local templates, count = {}, 0 -- key -> { part, bones, cloth: what cut hair can lie on }
 local function template(name: string, silhouette: string, build: string, key: string, only)
 	key = name .. key .. silhouette .. build
 	if not templates[key] then
@@ -43,7 +44,7 @@ local function template(name: string, silhouette: string, build: string, key: st
 			if count >= KEEP then -- customers hold clones, which share the frozen mesh
 				templates, count = {}, 0
 			end
-			templates[key] = { part = b.part, bones = data.bones, keep = b.mesh }
+			templates[key] = { part = b.part, bones = data.bones, keep = b.mesh, cloth = Clippings.cloth(data, name == "CapeData") }
 			count += 1
 		end
 	end
@@ -119,7 +120,7 @@ function Body.new(look, seed: number, chair: string?, cape: string?, woman: bool
 		end
 	end
 	local self = setmetatable({
-		part = part, bones = bonesOf(part), chest = chest, chestInv = chest:Inverse(), silhouette = silhouette, build = build,
+		part = part, bones = bonesOf(part), shape = t, chest = chest, chestInv = chest:Inverse(), silhouette = silhouette, build = build,
 		trousers = colors[4], chair = chair, rig = BodyPose.new(t.bones, Chairs.get(chair), seed),
 	}, Body)
 	self:setCape(cape)
@@ -140,7 +141,7 @@ function Body:setCape(id: string?)
 	if id == self.capeId then
 		return
 	end
-	self.capeId = id
+	self.capeId, self.capeSet = id, false
 	local style = Capes.BY_ID[id]
 	local shape = {}
 	for tag in style.shape do
@@ -156,6 +157,7 @@ function Body:setCape(id: string?)
 		self.cape:Destroy()
 		self.cape, self.capeBones = nil, nil
 	end
+	self.capeShape, self.capeSet = t, true
 	if t then
 		local cape = clone(t, tex, style.strip[3])
 		cape.Material = (Enum.Material :: any)[style.material]
@@ -239,6 +241,15 @@ function Body:update(dt: number, cf: CFrame, chest: CFrame, expr: string, cup: V
 			write(cape[name], t, 0.0017)
 		end
 	end
+end
+
+-- The cloth as it lies now, for Clippings: { { cloth, moves } }, the body and then the cape.
+function Body:cloths()
+	local out = { { cloth = self.shape.cloth, moves = Clippings.moves(self.shape.bones, self.rig.out) } }
+	if self.capeShape then
+		out[2] = { cloth = self.capeShape.cloth, moves = Clippings.moves(self.capeShape.bones, self.rig.out) }
+	end
+	return out
 end
 
 -- A slap or shove, velocity in the seat frame.

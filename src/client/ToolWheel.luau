@@ -84,7 +84,7 @@ function ToolWheel.open()
 	end
 	local list = {}
 	for _, t in Config.TOOLS do
-		if not t.unlock or t.unlock == "" or unlocked[t.unlock] then
+		if Config.usable(t, unlocked) then
 			table.insert(list, t)
 		end
 	end

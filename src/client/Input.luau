@@ -84,8 +84,8 @@ action("ToolWheel", Bool, { { KeyCode = K.R }, { KeyCode = K.ButtonR3 } })
 for i, key in { K.One, K.Two, K.Three, K.Four, K.Five, K.Six, K.Seven } do -- 6-7: makeup swatches only
 	action("Guard" .. i, Bool, { { KeyCode = key } })
 end
-for _, k in Config.TOOL_KEYS do -- one key per tool (G is Drop above)
-	if k[1] ~= "hands" then
+for _, k in Config.TOOL_KEYS do -- one key per slot (G is Drop above): init.client takes the best tool of it
+	if k[1] ~= "hands" and not Config.TOOL_BY_ID[k[1]].after then
 		action("Tool_" .. k[1], Bool, { { KeyCode = K[k[3] or k[2]] } })
 	end
 end

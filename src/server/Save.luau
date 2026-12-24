@@ -31,7 +31,15 @@ local loading = 0
 local closing = false
 
 function Save.default()
-	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, chair = "stool", cape = "towel", day = 1 }
+	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, chair = "stool", cape = "towel", day = 1, kit = 2 }
+end
+
+-- Before kit 2 the clippers and kitchen scissors came for free, and pore suction brought the vacuum and an extractor: whoever
+-- had those keeps them, with the rungs below.
+local function keepOldTools(unlocked)
+	for _, id in if unlocked.pores then { "kitchen", "handtrim", "clippers", "clay", "tweezers", "skinvac" } else { "kitchen", "handtrim", "clippers" } do
+		unlocked[id] = true
+	end
 end
 
 local function sanitize(data)
@@ -65,8 +73,11 @@ local function sanitize(data)
 		end
 	end
 	p.fresh = Orders.cleanFresh(data.fresh, p.unlocked)
-	-- saves from before the campaign have no day
+	-- saves from before the campaign have no day (worked out before the old tools go in: those say nothing about how far it got)
 	p.day = if type(data.day) == "number" and data.day >= 1 then math.floor(data.day) else Config.startDay(p.unlocked, p.served)
+	if data.kit ~= 2 and p.served > 0 then -- (nobody served yet: they start at the bottom of the ladders like anybody new)
+		keepOldTools(p.unlocked)
+	end
 	if type(data.decor) == "table" then -- bought decorations (Config.DECOR ids)
 		for id, v in data.decor do
 			if type(id) == "string" and v == true and #id <= 20 then

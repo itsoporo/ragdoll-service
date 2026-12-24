@@ -112,7 +112,7 @@ Details fixed by the server agent (2026-12-23):
   `State.MISTAKES` (`nick drop wrongtool splash pinch eye ouch`). Head-local = mesh data space (bust origin).
 - Limits the server enforces: `cut.len` 0..1, `brush.amt` 0..0.5, `massage.amt` 0..0.05 (both: under `State.MIN_RUB` 0.01 is a no-op), `pop.q` 0..1,
   `|at|` <= 10, `|v|` <= 200. Ops need the matching unlock owned by any present player (cut: starter,
-  wash/rinse: wash, mask/peel/cream: mask, suck: pores, pop: pimples, brush/pick: teeth, makeup, massage, water: cooler).
+  wash/rinse: wash, mask/peel: clay or mask, cream: pores or mask, suck/vac: pores, sweep: starter, pop: pimples, brush/pick: teeth, makeup, massage, water: cooler).
 
 Ops (`cells` = arrays of cell indices, max 200 per op):
 ```
@@ -122,7 +122,8 @@ Ops (`cells` = arrays of cell indices, max 200 per op):
 {t="massage", amt}             {t="water"}        {t="slap", at=Vector3, v=Vector3}   -- head-local
 {t="bump", at, v}              {t="mistake", kind}  {t="spin", angle}
 {t="peel", q=0..1}             {t="towel"}        {t="gem", tooth}
-{t="vac", cells}               -- small pores (indices into state.pores) cleared by the vacuum; unlock pores
+{t="vac", cells}               -- small pores (indices into state.pores) cleared by any skin tool; unlock pores
+{t="sweep", spots, upto}       -- cut hair off the clothes, spot by spot, as far as it had fallen when the sender swept
 {t="brow", cells, to=0|2}      -- 0 shaves hair and pencil, 2 (pencil) fills shaved cells; only the pencil needs unlock brows
 ```
 Service feel (2026-12-23): `peel.q` = peel quality (`state.peeled` holds it; server caps q at 0.5 when the
@@ -158,7 +159,7 @@ when the customer asks for water). `Orders.MAKEUP = { {name, color=Color3} }`, `
 `EYE` = CFrame offset from a chair CFrame for the stylist camera, looking at the head.
 `VIEWS = {"front","left","back","right"}` yaw steps of 90 degrees (A turns left).
 `TOOLS = { {id, name, view, slot, unlock} }` ids: `clippers scissors towel foam rinse suction extractor maskbrush
-cream toothbrush lipstick blush shadow cup spray trimmer browpencil` (list order is the hands' net index: append only). Bare hand does pimple pops, massage, peeling, slapping.
+cream toothbrush lipstick blush shadow cup spray trimmer browpencil safetyscissors handtrimmer hairbrush fan leafblower airblower` (list order is the hands' net index: append only). Bare hand does pimple pops, massage, peeling, slapping.
 `toolCFrame(chairIndex, tool) -> CFrame` resting spot on the station.
 `UNLOCKS = { {id, name, day, price, tools={}, services={}} }`, first one free. `SFX = {[name]=assetIdString or ""}`.
 `GUARDS = {0.05, 0.2, 0.4, 0.6, 0.8}` clipper lengths.
@@ -193,16 +194,16 @@ attribute, and `Scenery` lays the modelled shell of that tier over it, then the 
 - Rebuild: `python tools/blender/build_shop.py`. Pictures only: `blender -b -P tools/blender/build_shop.py -- [tier] --render`.
   Props: `blender -b --factory-startup -P tools/blender/build_props.py`.
 
-## ToolModels (client): the tools of the upgrade ladders (2026-12-23, not yet run in Studio, not wired to gameplay)
+## ToolModels (client): the tools of the upgrade ladders (2026-12-23, not yet run in Studio)
 Sweep: `hairbrush`, `fan`, `leafblower`, `airblower`. Cut: `safetyscissors`, `kitchenscissors`, `handtrimmer` (then the electric clippers,
 made elsewhere). Skin: `creamjar` (`creamdollop` in the hand), `maskspreader` (`masktub` on the bench), `tweezers`, `skinvac`.
 - `build(id) -> model, parts` (yields), `move(model, name, amount)`, `info(id)`: see the header of `ToolModels.luau`. Grip, tip, bench
-  spot, pose and moving parts are data: the header of `Shared.meshes.ToolData` is their contract, tool space is `Tools.luau`'s.
+  spot, pose and moving parts are data: the header of `Shared.meshes.ToolData` is their contract, tool space is `ToolDefs.luau`'s.
 - Meshes are frozen like Scenery's. If one fails, the whole tool is built from the plain Parts in `fallback`, with the same part names.
 - `tools/blender/tool_design.py` is the one table behind the sheets, the meshes' measurements and the fallback. Change it first, look at
   `python tools/blender/render_tools.py design`, then the model in `build_tools.py`, which stops if mesh and sheet disagree.
 - Rebuild: `blender -b --factory-startup -P tools/blender/build_tools.py`. Pictures: `render_tools.py mesh`, drawn from the shipped data
-  with backfaces hidden, as Roblox does; `render_tools.py fallback` for the plain Parts.
+  with backfaces hidden, as Roblox does; `render_tools.py fallback` for the plain Parts; `render_tools.py motion` for sheets 31-34.
 
 ## Net
 `Net.get()` returns `{Op, Hands, Shop, Request}` from `ReplicatedStorage.Remotes` (server creates, client waits).
@@ -364,10 +365,10 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Light**: engine quality drops remove tone mapping and shadows, so lamps over range 12 are x0.4 (Kit.light), exposure 0, specular <= 0.35.
   Check new lighting at `settings().Rendering.QualityLevel` 4 and 21.
 - **Orders**: `Orders.withFresh(order, rng, unlocked, unlockId)`; `profile.fresh` = purchases not served yet (saved; an entry leaves on a paid finish); `order.guide`
-  = kind, starts HUD `GUIDES[kind]`. `result.unpaid` = reason text when a finish pays nothing.
+  = kind, or the unlock's id for a tool upgrade; starts HUD `GUIDES[guide]`. `result.unpaid` = reason text when a finish pays nothing.
 - **Tutorial**: `finish` returns nil + message until the cut is 75% (`TUTORIAL_DONE`); no patience drain.
 - **Tutorial glow**: on `order.tutorial` the hair gets `hair:addGlow()`, a second mesh (Neon, `HairGlow`) over the hair that `Orders.lengthOff` calls too
-  long; everywhere else its points hide inside the head. `setHairGuide` shows it, so it needs clippers or scissors in hand. The pulse is Transparency and
+  long; everywhere else its points hide inside the head. `setHairGuide` shows it, so it needs a cutting tool in hand. The pulse is Transparency and
   Color only; cuts edit the mesh at most every 0.1 s. Reduced motion holds it still. No memory: the plain red tint. `selftest.luau` checks what lights up.
 - **Regulars**: `rec.appt` = day booked; `MetaConfig.expected` (Gertrude third, then due bookings), `nextBooking` (title); `order.booked` pays x1.25.
 - **HUD** `on("modal", on)`: results, time card and title hide the HUD, wheel and BOOK and disable input. One paper at a time.
@@ -437,9 +438,9 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Text**: paper with text on it is not rotated and small text sits on plates instead of outlines: both were what made the UI look blurred.
 - **Taking a tool** is one function, `takeTool(id)` in init.client: tool panel (`HudTools`, mouse only, under the till), a tile on the slip, the
   tool's own key (`Config.TOOL_KEYS`, also the panel's order: every tool needs an entry; actions `Tool_<id>`), the R wheel. `Config.TOOLS` keeps its order: it is on the wire.
-- `ToolIcon` is the one picture of a tool (a photo of `Tools.factory`), so a new model shows up in the panel, wheel and slip by itself.
+- `ToolIcon` is the one picture of a tool (a photo of `ToolDefs.build`), so a new model shows up in the panel, wheel, slip and shop by itself.
 - **Slip**: portraits (GOAL, NOW) and one row per service. `Orders.toolsFor(state, service)` = its tools and which is up now; `Orders.nextStep(state,
-  order, steps, held)` = the row and tool to point at (nil: ring the bell). A new service needs a line in `SERVICE_TOOLS`. `Orders.DONE` ticks it off.
+  order, steps, held)` = the row and tool to point at (nil: ring the bell). A new service needs a line in `SERVICE_TOOLS` or a ladder in `LADDER_OF`. `Orders.DONE` ticks it off.
   Brow slits add a close-up of both brows, GOAL and NOW; hair gone outside `BrowCut.near` is red. `BrowCut.slipped` puts the pencil before the trimmer.
   `order.line` is no longer printed; customers say `Orders.hello(line)`.
 - **Input.aim waits** while the mouse is over a button or any GuiObject with `Active = true` (give panel backgrounds that), and such clicks never
@@ -469,13 +470,13 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 ## Pore field (2026-12-23, not played yet)
 - **State**: `state.pores[i]` = 1 plugged, 0 clear, for the vertex `state.poreAt[i]` (nose and the cheeks beside it, 262 on the head), both empty unless pores
   were ordered. The spots follow from the head alone, so the snapshot only carries `pores = "1101..."`. `State.poresLeft(state)`.
-- **Op** `vac`, relayed and rate-capped like a stroke (`CELL_RATE.vac`). `State.VAC` = nozzle radius, plugs a second, and the bonus for a steamed face.
+- **Op** `vac`, relayed and rate-capped like a stroke (`CELL_RATE.vac`). `State.SKIN[tool]` = radius, plugs a second, seconds for a blackhead and a pimple; `State.STEAMED` = the bonus for a steamed face.
 - **Score**: half the `pores` step is the big blackheads, half the field; 90% of the field counts as all of it.
 - **Drawing** (`Pores.luau`): the skin image has about 1 px per pore, so each pore is a pentagon lying on the skin, added to the `Face` and `Jelly` meshes only
   (`Pores.graft`; no parts, no draw calls; `view.decoded` and the query mesh do not have them). Its UVs point at 5x5 px of its own at x 452..511, y 390..509 of the skin
   image. **That corner is taken: nothing else may use it** (the self-check fails if the head does). Skin calls `pores:shade` after each composite and
   `pores:flush` once a frame. SoftBody's `riders` keep the pentagons on the dented skin. Without a skin image pores count but are not drawn.
-- **Vacuum** (Tools `vacuumPores`): takes the nearest pores under the tip while it touches; every third plug goes up the hose. Sounds, lifting plugs and
+- **Skin tools** (Tools `clearSkin`): take the nearest pores under the tip while they work; every third plug goes up the vacuum's hose. Sounds, lifting plugs and
   red skin are in `pores:pull`, so partners get them too. The blackheads keep their hold-to-pop.
 
 ## Body, capes and chairs (2026-12-23, not yet run in Studio)
@@ -523,6 +524,27 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - **Checks**: selftest.luau plays days through the real Shift (closing, truck, mixed co-op, waiting, empty salon) and Save (old saves), Orders.selfTest
   covers tips and stock, and the pacing sim asserts a first purchase on day 1 and no two evenings in a row with nothing to buy in the first nine
   days (a clumsy player: no three).
+
+## Tool ladders and hair on the clothes (2026-12-23, not yet run in Studio)
+Sheets 24-26 and 31 (exploded, with every joint), 32-34 (key frames of every tool in use), 35 (hair on every cape). All but 24-26 are drawn by the game's own Luau.
+- **Ladders** (`Config.LADDERS`, worst first; any rung does the job): cut = safety scissors, kitchen scissors, hand trimmer, clippers. sweep = brush, fan, leaf
+  blower, pressure blower. skin = cream, clay mask, tweezers, vacuum. A tool with `after` replaces that one on the bench, in the panel, the tray and on its
+  key: `Config.rung(id, unlocked)`, `usable`, `bestOf(ladder, unlocked)`. Scissors and trimmers are two slots (V, Z); all sweepers share one (X); skin tools keep a slot each.
+- **Unlocks**: upgrades are their own entries with `job` instead of a service; the first customer after the purchase wants that job (`Orders.withFresh`).
+  `mask` (Facial Spa) sells the mask and cream as services; the tools come earlier (`clay`, `pores`), `also` lets old owners of `mask` keep them.
+- **Saves**: `profile.kit = 2`. Older ones get the rungs they already had (`keepOldTools` in Save).
+- **State**: `State.fallen(state)` = hair lying per spot, straight from `hair0 - hair` (`Shared.Clippings.map`: 30 spots); only `state.swept` is stored and sent. An
+  op says how much had fallen when it was sent, so a partner's later cut is not swept with it. `State.litter`, `State.clean` (a regular walks in clean).
+- **Score**: `Orders.jobs(order)` = the services, then `sweep` after a haircut (a quarter of a service), then `thirst`. Steps and slip rows follow it, so use it
+  instead of `order.services` when lining up with `steps`.
+- **`Shed`** (client, `view.shed`): one frozen heap mesh, a clone per spot, tied to the cape or body under it (`Clippings.snap`, once per cape, spread over
+  frames). `hit`, `near`, `work` are for the sweeping tools; falling locks (`Hair`) land on `under(pos)`.
+- **Numbers**: `State.CUT` (scissors stop at the ordered length, so no guard to learn; trimmers go to the guard), `State.SKIN`, `State.SWEEP`. The skin mask
+  pulls plugs when it is peeled, and may go on again if some are left (`paint.again`).
+- **`ToolDefs`** (client) = look, grip, joints and motion of every tool. `ToolDefs.step(model, using, dt)` runs in `Hands.render` for your hands and your partners'
+  (they only send "using"). `play(move, s)` is the motion; `beat` tools bite when the jaws meet (`state.bites`), and Tools cuts on that count, not on a clock.
+  New tool: joints in the def, a line in `KEYS` of `render_tools.py`, look at `render_tools.py motion`; the selftest wants every joint to move and come to rest.
+- **Wind**: `Hair:blow` tilts the locks, blowers also `push` the head and `shock` the jelly face.
 
 ## Walking in, sitting down, the line outside (2026-12-23, not yet run in Studio)
 Sheets 14-16 (`python tools/blender/render_walk.py`) are drawn from the game's own Motion and Street, like 10-13.

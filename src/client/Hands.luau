@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local ToolDefs = require(script.Parent:WaitForChild("ToolDefs"))
 
 local Hands = {}
 
@@ -683,6 +684,7 @@ local function render(h, C: CFrame, alpha: number, dt: number)
 			end
 		end
 		h.tool:PivotTo(goal)
+		ToolDefs.step(h.tool, h.using == true, dt) -- blades, rotors, levers: yours and your partners'
 	end
 end
 
@@ -823,6 +825,7 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 		Hands.setTarget(h, e.cf, Hands.shoulderFor(eye, e.left))
 		Hands.setPose(h, e.pose)
 		h.chair, h.pinch = data.chair, e.pinch -- co-op soft-body pokes and stretches (init.client remoteSoft)
+		h.using = e.using
 		h.jitter = if e.using and e.tool ~= 0 then 0.02 else 0
 		if r.toolIds[e.left] ~= e.tool then
 			r.toolIds[e.left] = e.tool

@@ -1,9 +1,11 @@
 -- ToolModels: the modelled tools of the upgrade ladders (sweep, cut, skin; client only). Data and its contract: the header of
--- Shared.meshes.ToolData. Nothing uses this yet: Tools.luau still builds its own.
---   ToolModels.build(id) -> model, parts      yields; the same shape as Tools' own buildModel: PrimaryPart "Pivot" at the
---                                             tool-space origin, moving parts at rest. parts[name] = { BasePart, ... }
+-- Shared.meshes.ToolData. ToolDefs puts them on the benches and in the hands and animates them.
+--   ToolModels.build(id) -> model, parts      yields unless ready(id); PrimaryPart "Pivot" at the tool-space origin, moving
+--                                             parts at rest. parts[name] = { BasePart, ... }
 --   ToolModels.move(model, name, amount)      poses a moving part, relative to the Pivot. 0..1 runs through its `range`; a
 --                                             spinning part takes any number, 1 = one turn. Call it after model:PivotTo.
+--   ToolModels.joints(id), motion(joint, amount)   the moving parts, and where one of them goes (tool space); ToolDefs' own
+--                                             part-built tools describe theirs the same way: { kind, at, axis, range, rest }
 --   ToolModels.info(id) -> { grip, rest: CFrame?, tip, icon: Vector3, gap, pose, name, ladder, tier, held, bench }
 -- Meshes are frozen content (no editable budget), built once per tool and cloned. If one fails, that tool is built whole from
 -- the plain Parts of `fallback`: same names, same moves, so callers need not know. Colours are baked into the meshes: Part.Color tints.
@@ -23,7 +25,7 @@ local MATERIAL = { matte = Enum.Material.SmoothPlastic, metal = Enum.Material.Me
 local GLASS = 0.5
 
 local templates: { [string]: Model } = {}
-local building: { [string]: boolean } = {}
+local building = false -- one tool at a time: every mesh being built is an editable the customers may need
 local decoded = setmetatable({}, { __mode = "v" }) :: { [string]: any } -- sets, for as long as someone is building from them
 
 local function vec(a, i: number?): Vector3
@@ -81,14 +83,14 @@ local function plain(t, model: Model)
 end
 
 local function template(id: string): Model
-	while building[id] do
+	while building and not templates[id] do
 		task.wait()
 	end
 	if templates[id] then
 		return templates[id]
 	end
 	local t = assert(TOOLS[id], "no tool model " .. id)
-	building[id] = true
+	building = true
 	local model = Instance.new("Model")
 	model.Name = id
 	local ok, done = pcall(meshes, t, model)
@@ -112,7 +114,7 @@ local function template(id: string): Model
 		end
 	end
 	templates[id] = model
-	building[id] = nil
+	building = false
 	return model
 end
 
@@ -128,16 +130,28 @@ function ToolModels.build(id: string): (Model, { [string]: { BasePart } })
 	return model, parts
 end
 
-function ToolModels.move(model: Model, name: string, amount: number)
-	local p = TOOLS[model:GetAttribute("ToolModel")].parts[name]
-	local value = p.range[1] + (p.range[2] - p.range[1]) * amount
-	local motion
-	if p.kind == "slide" then
-		motion = CFrame.new(vec(p.axis) * value)
-	else
-		motion = CFrame.new(vec(p.at)) * CFrame.fromAxisAngle(vec(p.axis), math.rad(value)) * CFrame.new(-vec(p.at))
+function ToolModels.ready(id: string): boolean
+	return templates[id] ~= nil
+end
+
+function ToolModels.joints(id: string)
+	local out = {}
+	for name, p in TOOLS[id].parts do
+		out[name] = if p.kind then p else nil
 	end
-	motion = (model.PrimaryPart :: BasePart).CFrame * motion
+	return out
+end
+
+function ToolModels.motion(joint, amount: number): CFrame
+	local value = joint.range[1] + (joint.range[2] - joint.range[1]) * amount
+	if joint.kind == "slide" then
+		return CFrame.new(vec(joint.axis) * value)
+	end
+	return CFrame.new(vec(joint.at)) * CFrame.fromAxisAngle(vec(joint.axis), math.rad(value)) * CFrame.new(-vec(joint.at))
+end
+
+function ToolModels.move(model: Model, name: string, amount: number)
+	local motion = (model.PrimaryPart :: BasePart).CFrame * ToolModels.motion(TOOLS[model:GetAttribute("ToolModel")].parts[name], amount)
 	for _, part in model:GetChildren() do
 		if part.Name == name then
 			(part :: BasePart).CFrame = motion * part:GetAttribute("Home")

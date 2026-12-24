@@ -340,6 +340,7 @@ function Meta.onSpawn(c, head)
 		for i, h in grown do
 			c.state.hair[i] = h
 		end
+		State.clean(c.state) -- that hair fell last time
 	end
 
 	local other

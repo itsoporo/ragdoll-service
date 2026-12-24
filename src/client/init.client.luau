@@ -347,6 +347,7 @@ local lastUse = false
 local lastPressAt = -10
 local lastFinishAt, lastWarnAt = 0, -10
 local profile = { cash = 0, unlocked = { starter = true }, stars = 0, served = 0 }
+local kit = { starter = true } -- what may be used here: your own unlocks and your partners'
 
 local function makeupDefault()
 	local info = infos[currentChair()]
@@ -362,11 +363,11 @@ local function makeupDefault()
 	end
 end
 
--- Clippers/scissors start on the guard for the ordered style (buzz -> 2); 1-5 still changes it.
+-- Trimmers start on the guard for the ordered style (buzz -> 2); 1-5 still changes it.
 local function guardDefault()
 	local info = infos[currentChair()]
 	local held = active.held
-	if not (info and held and (held.id == "clippers" or held.id == "scissors")) then
+	if not (info and held and Tools.guarded(held.id)) then
 		return
 	end
 	for _, s in info.order.services do
@@ -468,6 +469,7 @@ local function takeTool(id: string?)
 		return
 	end
 	local chair = currentChair()
+	id = if Config.TOOL_BY_ID[id] then Config.rung(id, kit) else id -- the best of its kind lies on the bench
 	local t = Config.TOOL_BY_ID[id]
 	local other = if active == hands.right then hands.left else hands.right
 	if not t or CameraRig.revealing() or (active.held and active.held.id == id) then
@@ -625,6 +627,8 @@ local function applyUnlocks()
 			u[id] = true
 		end
 	end
+	kit = u
+	Orders.kit = u -- which rung of a ladder the slip and the hints point at
 	Tools.setUnlocked(u)
 	ToolWheel.setUnlocked(u)
 	HUD.setUnlocked(u)
@@ -783,9 +787,15 @@ local function aimFrame(dt)
 	local origin, dir = ray.Origin, ray.Direction * 30
 
 	local hit = if view then view:raycast(origin, dir) else nil
-	if view and active.held and active.held.id == "scissors" then
+	if view and active.held and State.CUT[active.held.id] then
 		hit = view:hairHit(origin, dir, hit) or hit -- the blades close on the strand under the cursor, wherever it hangs
+	elseif view and active.held and State.SWEEP[active.held.id] then
+		local cloth = view.shed:hit(origin, dir)
+		if cloth and not (hit and hit.dist < cloth.dist) then
+			hit = cloth
+		end
 	end
+	CameraRig.lookDown(view ~= nil and active.held ~= nil and State.SWEEP[active.held.id] ~= nil) -- the lap is at the bottom edge
 	local entry, entryDist = Tools.pick(origin, dir, chair)
 	if hit and entry and entryDist and entryDist < hit.dist then
 		hit = nil
@@ -969,7 +979,7 @@ local function parkedFrame(view, parked)
 	else
 		parked.shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), parked.left)
 	end
-	parked.jitter = 0
+	parked.jitter, parked.using = 0, false
 	local onHead = view ~= nil and (Hands.palmPosition(parked) - view:headPosition()).Magnitude < 1.35
 	parked.pose = if onHead then "massage_flat" else "rest_open"
 	parked.squeeze = 0

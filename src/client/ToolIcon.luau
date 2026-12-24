@@ -4,7 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
-local Tools = require(script.Parent:WaitForChild("Tools"))
+local ToolDefs = require(script.Parent:WaitForChild("ToolDefs"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local C = Ui.C
@@ -14,17 +14,21 @@ local TILE = Color3.fromRGB(214, 204, 238) -- white tools vanished on white
 -- id: a Config.TOOLS id or "hands". Position is the centre.
 function ToolIcon.photo(parent: Instance, id: string, pos: UDim2, size: UDim2, z: number)
 	local at = { Name = "Photo", Parent = parent, AnchorPoint = Vector2.new(0.5, 0.5), Position = pos, Size = size, BackgroundTransparency = 1, ZIndex = z }
-	local model = Tools.factory(Tools.indexOf(id))
-	if not model then
+	if not ToolDefs.def(id) then
 		at.Text, at.TextScaled = "✋", true
 		return Ui.new("TextLabel", at)
 	end
 	at.Ambient, at.LightColor = Color3.fromRGB(190, 190, 200), Color3.new(1, 1, 1)
-	local vf = Ui.new("ViewportFrame", at, { model })
-	local cf, extent = model:GetBoundingBox()
-	vf.CurrentCamera = Ui.new("Camera", {
-		Parent = vf, FieldOfView = 30, CFrame = CFrame.lookAt(cf.Position + Vector3.new(1, 0.8, 0.5).Unit * extent.Magnitude * 1.55, cf.Position),
-	})
+	local vf = Ui.new("ViewportFrame", at)
+	local camera = Ui.new("Camera", { Parent = vf, FieldOfView = 30 })
+	vf.CurrentCamera = camera
+	local function aim(model: Model)
+		local cf, extent = model:GetBoundingBox()
+		camera.CFrame = CFrame.lookAt(cf.Position + Vector3.new(1, 0.8, 0.5).Unit * extent.Magnitude * 1.55, cf.Position)
+	end
+	local model = ToolDefs.build(id, false, aim) -- a modelled tool may be a moment late
+	model.Parent = vf
+	aim(model)
 	return vf
 end
 

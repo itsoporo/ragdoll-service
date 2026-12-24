@@ -4,6 +4,8 @@
                                                     tool_design.py, so they exist before any mesh does.
     python tools/blender/render_tools.py mesh       design/png/28-30: the shipped meshes, decoded from Shared.meshes.ToolData by the game's
                                                     own MeshData: all sides, icons as the tool panel photographs them, and in the glove.
+    python tools/blender/render_tools.py motion     design/png/31-34: the tools ToolDefs.luau builds from Parts, exploded with their joints, then key
+                                                    frames of every tool in use, posed by ToolDefs' own driver.
     python tools/blender/render_tools.py fallback   tools/blender/_out/tools_fallback.png: the parts-only stand-ins, icon view
 
 Runs itself in Blender (BLENDER = path to blender.exe) for the shots, then lays them out with Pillow.
@@ -117,6 +119,18 @@ def in_blender(job):
                     m["P"] = m["P"] + np.array(t["explode"][p["piece"]], float) * o.get("explode", 0)
                     m["P"] = m["P"] @ np.array(o["R"]).T + o["t"]
                     rp.add(sc, mats, m)
+            elif "parts" in o:                                  # Roblox Parts from ToolDefs, already placed
+                for p in o["parts"]:
+                    g, (w, h, d) = Geo(), p["size"]
+                    c, mat = np.array(p["color"]), p["mat"]
+                    if p["shape"] == "Block":
+                        g.box(w, h, d, col=c, mat=mat, b=0)
+                    elif p["shape"] == "Ball":
+                        g.ball(w, col=c, mat=mat, n=4)
+                    else:
+                        g.cyl(h / 2, w, col=c, mat=mat, seg=20, r=(0, 0, math.pi / 2), b=0)
+                    R = np.array(p["R"])
+                    rp.add(sc, mats, dict(P=np.concatenate(g.P) @ R.T + p["at"], N=np.concatenate(g.N) @ R.T, C=np.concatenate(g.C), M=np.concatenate(g.M), T=np.concatenate(g.T)))
             else:
                 z = np.load(o["npz"])
                 rp.add(sc, mats, {k: z[k] for k in "PNCMT"})
@@ -551,8 +565,191 @@ def fallback():
     im.save(os.path.join(os.path.dirname(OUT), "tools_fallback.png"))
 
 
+# -------------------------------------------------------------------------------------------------- exploded Parts and key frames, from ToolDefs.luau
+# How long each tool is used, when to look, and how close (studs across; 0 = the whole tool), by hand: what tells the motion apart.
+KEYS = {
+    "clippers": (1, (0, .06, .1, .14, .18), 1.1), "trimmer": (1, (0, .06, .1, .14, .18), .5), "toothbrush": (1, (0, .06, .1, .14, .2), .6),
+    "spray": (.25, (0, .03, .08, .3, .4), 0), "towel": (1, (0, .15, .3, .5, .7), 0), "foam": (.6, (0, .1, .16, .2, .3), 0), "rinse": (.4, (0, .04, .15, .45, .6), 0),
+    "lipstick": (1, (0, .1, .2, .3, .5), 0), "blush": (1, (0, .1, .2, .32, .44), 0), "shadow": (1, (0, .1, .18, .26, .36), 0), "cup": (3, (0, .6, 1.2, 1.8, 2.8), 0),
+    "safetyscissors": (.2, (0, .044, .08, .12, .25), 0), "scissors": (.2, (0, .037, .07, .1, .2), 0), "handtrimmer": (.2, (0, .05, .075, .12, .17), 0),
+    "hairbrush": (1, (0, .08, .16, .25, .33), 0), "fan": (1, (0, .2, .4, .8, 2), 0), "leafblower": (1, (0, .2, .4, .8, 2), 0), "airblower": (.8, (0, .3, .6, .76, .85), 0),
+    "maskbrush": (1, (0, .14, .3, .43, .6), .7), "extractor": (.2, (0, .037, .07, .1, .2), 0), "suction": (1, (0, .2, .4, .6, .9), 0),
+}
+SHEETS = [("32_tools_motion_parts.png", "32 · Key frames: the tools built from Parts", ["clippers", "trimmer", "toothbrush", "spray", "foam", "rinse", "towel", "lipstick", "blush", "shadow", "cup"]),
+          ("33_tools_motion_cut_skin.png", "33 · Key frames: cutting and skin ladders", ["safetyscissors", "scissors", "handtrimmer", "maskbrush", "extractor", "suction"]),
+          ("34_tools_motion_sweep.png", "34 · Key frames: sweeping ladder", ["hairbrush", "fan", "leafblower", "airblower"])]
+
+
+def played():
+    """[tool] = its Parts (none if it is modelled), joints and the amounts ToolDefs.advance + play give at each moment of KEYS."""
+    import luau_body
+    src = {n: open(os.path.join(ROOT, "src", "client", n + ".luau"), encoding="utf-8").read() for n in ("ToolModels", "ToolDefs")}
+    keys = ",".join("%s={%g,{%s}}" % (k, v[0], ",".join("%g" % t for t in v[1])) for k, v in KEYS.items())
+    tools = luau_body.dump("local KEYS = {%s}\nlocal SRC = { ToolModels = [==[%s]==], ToolDefs = [==[%s]==] }\n" % (keys, src["ToolModels"], src["ToolDefs"]) + """
+local function kids(t) t.WaitForChild = function(s, k) return s[k] end return t end
+local shared = kids({ MeshData = load("shared/MeshData"), CustomerState = load("shared/CustomerState"), meshes = kids({ ToolData = load("shared/meshes/ToolData") }) })
+local siblings = kids({ MeshBuilder = {}, Quality = {} })
+local PART = {}
+PART.__index = { SetAttribute = function(s, k, v) s.a[k] = v end, GetAttribute = function(s, k) return s.a[k] end, GetChildren = function(s) return s.kids end }
+PART.__newindex = function(s, k, v) rawset(s, k, v) if k == "Parent" then table.insert(v.kids, s) end end
+local G = setmetatable({
+	game = { GetService = function() return kids({ Shared = shared }) end }, script = { Parent = siblings }, require = function(m) return m end,
+	Instance = { new = function(class) return setmetatable({ ClassName = class, a = {}, kids = {} }, PART) end },
+	Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, k) return k end }) end }),
+	Vector3 = V3, CFrame = CF, Color3 = C3, task = {}, warn = print,
+}, { __index = _G })
+for _, name in { "ToolModels", "ToolDefs" } do
+	local f = assert(loadstring(SRC[name], "=" .. name))
+	setfenv(f, G)
+	siblings[name] = f()
+end
+local D, out = siblings.ToolDefs, {}
+for id, def in D.DEFS do
+	local e = { model = def.model or "", parts = {}, joints = def.joints or {}, frames = {}, gap = def.gap }
+	if def.build then
+		local m = G.Instance.new("Model")
+		def.build(m)
+		for i, p in m.kids do
+			e.parts[i] = { name = p.Name or "", shape = p.Shape, size = p.Size, cf = p.CFrame, color = p.Color, mat = p.Material, clear = p.Transparency or 0 }
+		end
+	end
+	local key, s, t = KEYS[id], D.state({}), 0
+	for _, at in if key then key[2] else {} do
+		while t < at - 1e-6 do
+			D.advance(def, s, t < key[1], 1 / 240)
+			t += 1 / 240
+		end
+		local amounts = {}
+		for name, joint in def.joints do amounts[name] = joint.rest end
+		if at > 0 then def.play(function(name, amount) amounts[name] = amount end, s) end
+		table.insert(e.frames, { t = at, using = at > 0 and at <= key[1], amounts = amounts })
+	end
+	out[id] = e
+end
+emit(out)""")[0]
+    for t in tools.values():
+        t["joints"] = t["joints"] or {}                        # (an empty table comes out as a list)
+    return tools
+
+
+ROBLOX = {"SmoothPlastic": "matte", "Metal": "metal", "Neon": "glow", "Glass": "glass"}
+
+
+def placed(parts, joints, amounts, off=None):
+    """The Parts of a tool for in_blender, moving ones at `amounts`; off = [stud offset per part] to pull them apart."""
+    out = []
+    for i, p in enumerate(parts):
+        (o, *axes), j = p["cf"], joints.get(p["name"])
+        R, at = np.array(axes, float).T, np.array(o, float)
+        if j:
+            P = moved(np.vstack([at, at + R.T]), dict(j, range=j["range"]), amounts.get(p["name"], j["rest"]))
+            at, R = P[0], (P[1:] - P[0]).T
+        size = p["size"] if p["shape"] == "Block" else [min(p["size"])] * 3 if p["shape"] == "Ball" else [p["size"][0], min(p["size"][1:]), min(p["size"][1:])]
+        out.append(dict(shape=p["shape"], size=size, at=at + (0 if off is None else off[i]), R=R, color=p["color"], mat="glass" if p["clear"] > 0 else ROBLOX[p["mat"]]))
+    return out
+
+
+def spread(parts):
+    """Pull the Parts of a tool apart, away from its middle; what sits in the same place goes up instead, in turn."""
+    C = np.array([p["cf"][0] for p in parts], float)
+    mid, off, up = (C.min(0) + C.max(0)) / 2, [], 0
+    for c in C:
+        d = (c - mid) * 1.3
+        if np.linalg.norm(c - mid) < .13:
+            up += 1
+            d = np.array([0, .32 * (up // 2 + 1) * (1 if up % 2 else -1), 0])
+        off.append(d)
+    return off
+
+
+def motion():
+    os.makedirs(OUT, exist_ok=True)
+    for f in os.listdir(OUT):
+        if f.startswith("mesh_"):
+            os.remove(os.path.join(OUT, f))
+    tools, catalogue = played(), shipped()[0]
+    EX, CELL, shots, big, rows = 420, 236, [], {}, {}
+    built = [i for i in SHEETS[0][2] + ["browpencil"]]
+    for i in built:
+        t = tools[i]
+        off = spread(t["parts"])
+        P = np.concatenate([(np.array([[x, y, z] for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)]) * p["size"]) @ np.array(p["cf"][1:]) + p["cf"][0] + o for p, o in zip(t["parts"], off)])
+        r, u, f = basis(VIEWS["three"])
+        mid = r * (P @ r).min() + r * np.ptp(P @ r) / 2 + u * (P @ u).min() + u * np.ptp(P @ u) / 2 + f * (P @ f).mean()
+        scale = max(np.ptp(P @ r), np.ptp(P @ u)) * 1.08
+        big[i] = (off, mid, scale, dict(objs=[dict(parts=placed(t["parts"], t["joints"], {}, off))], eye=VIEWS["three"], look=mid, scale=scale, px=EX, ink=True))
+        shots.append(big[i][3])
+    for _, _, ids in SHEETS:
+        for i in ids:
+            t, key, rows[i] = tools[i], KEYS[i], []
+            if t["parts"]:
+                P = np.array([p["cf"][0] for p in t["parts"]], float)
+                lo, hi = P.min(0) - .25, P.max(0) + .25
+                look, scale = (lo + hi) / 2, 1.1 * float(np.linalg.norm(hi - lo))
+            else:
+                look, scale = np.array(catalogue[t["model"]]["center"]), 1.2 * max(catalogue[t["model"]]["size"])
+            if key[2]:
+                look, scale = np.array(t["joints"].get("cutter", next(iter(t["joints"].values())))["at"], float), key[2]
+            view = VIEWS["top"] if i in ("safetyscissors", "scissors", "handtrimmer", "extractor") else (-.3, 1.6, -.75) if i == "clippers" else VIEWS["three"]
+            for f in t["frames"]:
+                obj = dict(parts=placed(t["parts"], t["joints"], f["amounts"])) if t["parts"] else dict(npz=posed(t["model"], f["amounts"]))
+                rows[i].append(dict(objs=[obj], eye=view, look=look, scale=scale, px=CELL, ink=False))
+            shots += rows[i]
+    run(shots)
+
+    PW, PH = 640, EX + 60
+    im, d = page(40 + 3 * (PW + 10), 96 + math.ceil(len(built) / 3) * (PH + 10), "31 · The tools built from Parts: exploded", [
+        "Drawn from ToolDefs.luau. Purple = a moving part: its axis (dash-dot), pivot (dot) and name. Everything else is rigid."])
+    for n, i in enumerate(built):
+        t, (off, mid, scale, s) = tools[i], big[i]
+        x, y = 20 + n % 3 * (PW + 10), 86 + n // 3 * (PH + 10)
+        panel(d, x, y, PW, PH)
+        ox, oy = x + PW - EX - 8, y + 44
+        r, u, _ = basis(VIEWS["three"])
+        at = lambda p: np.array((ox + EX / 2 + (np.array(p) - mid) @ r / scale * EX, oy + EX / 2 - (np.array(p) - mid) @ u / scale * EX))
+        d.text((x + 16, y + 10), i, INK, font(18, True))
+        for p, o in zip(t["parts"], off):
+            a, b = at(p["cf"][0]), at(np.array(p["cf"][0]) + o)
+            for q in np.arange(0, 1, .12):
+                d.line((*(a + (b - a) * q), *(a + (b - a) * min(1, q + .06))), "#B8B2C8", 1)
+        paste(im, s, ox, oy)
+        ly = y + 52
+        for name, j in t["joints"].items():
+            o = next(o for p, o in zip(t["parts"], off) if p["name"] == name)
+            ax, pv = np.array(j["axis"], float), np.array(j["at"], float) + o
+            a, b = at(pv - ax * .3), at(pv + ax * .3)
+            L = max(1, np.linalg.norm(b - a))
+            for q in np.arange(0, L, 14):
+                d.line((*(a + (b - a) * q / L), *(a + (b - a) * min(q + 9, L) / L)), LILAC, 2)
+            c = at(pv)
+            d.ellipse((*(c - 4), *(c + 4)), LILAC, INK, 1)
+            word = "slides along" if j["kind"] == "slide" else "turns about"
+            d.text((x + 16, ly), name, INK, font(14, True))
+            d.multiline_text((x + 16, ly + 19), "%s %s\n%g to %g%s, rests at %g" % (word, "/".join("XYZ"[k] for k in range(3) if j["axis"][k]), *j["range"], "°" if j["kind"] == "turn" else "", j["rest"]), "#7A4FE0", font(12))
+            d.line((x + 150, ly + 10, *c), "#B9A4FF", 1)
+            ly += 70
+        if not t["joints"]:
+            d.text((x + 16, ly), "no moving parts", GREY, font(13))
+    save(im, "31_tools_parts_exploded.png")
+
+    for name, title, ids in SHEETS:
+        W = 40 + 5 * (CELL + 8)
+        im, d = page(W, 96 + len(ids) * (CELL + 58), title, ["Posed by ToolDefs' own driver. Grey: seconds since the button went down, and how far each joint is through its range.", "The first picture is the tool at rest."])
+        for n, i in enumerate(ids):
+            y = 100 + n * (CELL + 58)
+            d.text((28, y), i, INK, font(16, True))
+            for c, (s, f) in enumerate(zip(rows[i], tools[i]["frames"])):
+                x = 20 + c * (CELL + 8)
+                panel(d, x, y + 24, CELL, CELL, "#D6CCEE")              # white tools vanish on white
+                paste(im, s, x, y + 24)
+                said = "  ".join("%s %.2f" % (k, v) for k, v in sorted(f["amounts"].items()))
+                d.text((x + 8, y + CELL + 26), ("%.2f s" % f["t"] if c else "at rest") + ("" if f["using"] or not c else ", let go"), INK, font(12, True))
+                d.text((x + 8, y + CELL + 41), said[:44], GREY, font(10))
+        save(im, name)
+
+
 if __name__ == "__main__":
     if "--" in sys.argv:
         in_blender(sys.argv[-1])
     else:
-        {"design": design, "mesh": meshes, "fallback": fallback}[sys.argv[1]]()
+        {"design": design, "mesh": meshes, "motion": motion, "fallback": fallback}[sys.argv[1]]()

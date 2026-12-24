@@ -13,7 +13,6 @@ local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local C, F = Ui.C, Ui.F
 local Slip = {}
-local WATER = { kind = "water", label = "Water" }
 
 -- pocket: phone layout (196 wide, pictures only, front views; tapped open: wider, with side views and names)
 -- below: what has to stay free under the slip (phone: TURN / SPIN keys, desktop: the key legend).
@@ -293,7 +292,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	-- One service: its tools in order, the colour if it is make-up, a comb that fills, a big tick when done.
 	local function newRow(i: number, s, tools: { string })
 		local edge = Ui.stroke(2)
-		local f = Ui.frame({ Name = "Row" .. i, Parent = checklist, LayoutOrder = if s.kind == "water" then 0 else i, Size = UDim2.new(1, 0, 0, D.row), BackgroundColor3 = C.white, ZIndex = 3 }, { Ui.corner(10), edge })
+		local f = Ui.frame({ Name = "Row" .. i, Parent = checklist, LayoutOrder = if s.kind == "thirst" then 0 else i, Size = UDim2.new(1, 0, 0, D.row), BackgroundColor3 = C.white, ZIndex = 3 }, { Ui.corner(10), edge })
 		local r = { frame = f, edge = edge, tools = table.concat(tools, " "), tiles = {}, done = false }
 		local x = (D.row - D.tile) / 2
 		for n, id in tools do
@@ -327,8 +326,9 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 
 	local function setChecklist(steps, animate: boolean, now: number?, held: string)
 		local doneCount = 0
+		local jobs = Orders.jobs(info.order)
 		for i, st in steps do
-			local s = info.order.services[i] or WATER
+			local s = jobs[i]
 			local tools, at = { "hands" }, 1
 			if state then
 				tools, at = Orders.toolsFor(state, s)
@@ -343,7 +343,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			local done = st.score >= Orders.DONE
 			doneCount += if done then 1 else 0
 			for n, tile in r.tiles do
-				tile.set(if i ~= now or n ~= at then nil elseif held == tools[at] or held == "scissors" and tools[at] == "clippers" then "held" else "next")
+				tile.set(if i ~= now or n ~= at then nil elseif held == tools[at] or (at == 1 and Orders.alsoDoes(held, s.kind)) then "held" else "next")
 			end
 			r.edge.Color, r.edge.Thickness = if i == now then C.cuff else C.ink, if i == now then 4 else 2
 			r.frame.BackgroundColor3 = if i == now then C.note elseif done then C.paper2 else C.white
@@ -380,7 +380,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			return nil, false
 		end
 		local now, tool = Orders.nextStep(state, o, result.steps, held)
-		if o.thirsty and #rows == #o.services and #rows > 0 then
+		if o.thirsty and #rows > 0 and #rows < #result.steps then
 			Ui.sfx("towel", 0.5, 1.4) -- they just got thirsty
 		end
 		setChecklist(result.steps, animate, now, held)

@@ -596,8 +596,9 @@ local function checkPores(Pores, d, spots, who)
 	assert(hidden <= 0.05 * #spots, `{who}: {hidden} pores face away from the stylist`) -- 90% of the field counts as all of it
 end
 
--- Dragging the nozzle to the nearest pore still plugged at a stroking pace, and what the skin image shows of it.
-local function checkVacuum(Pores, State, head, d, order)
+-- Dragging a tool of the skin ladder to the nearest pore still plugged at a stroking pace, and what the skin image shows of it.
+-- lo, hi = seconds for 90% of the field and for all of it. Returns how long 90% took.
+local function checkVacuum(Pores, State, head, d, order, id, lo, hi)
 	local state = State.new(head, order, 1)
 	local L = 256
 	local skin = { base = buffer.create(512 * 512 * 4), wash = buffer.create(L * L), mask = buffer.create(L * L), marks = 0, writes = 0 }
@@ -632,7 +633,7 @@ local function checkVacuum(Pores, State, head, d, order)
 			self:_draw(i)
 		end
 	end
-	local V, total = State.VAC, #state.pores
+	local V, total = State.SKIN[id], #state.pores
 	local tip, budget, most, all = pores.spots[1].pos, 0, nil, nil
 	while not all do
 		view.t += 1 / 60
@@ -661,7 +662,7 @@ local function checkVacuum(Pores, State, head, d, order)
 		end
 		assert(view.t < 60, "the vacuum never gets there")
 	end
-	assert(most > 5 and all < 14, string.format("a full clean is about 10 s, not %.1f / %.1f", most, all))
+	assert(most > lo and all < hi, string.format("%s: a full clean should be %d-%d s, not %.1f / %.1f", id, lo, hi, most, all))
 	local r, gr = core(1)
 	assert(r > gr, "red where a plug came out")
 	for _ = 1, 40 do
@@ -669,7 +670,8 @@ local function checkVacuum(Pores, State, head, d, order)
 	end
 	r, gr = core(1)
 	assert(r == 180 and gr == 180 and next(pores.heal) == nil, "then calm")
-	print(string.format("       %d pores: 90%% after %.1f s of dragging, all after %.1f s", total, most, all))
+	print(string.format("       %s, %d pores: 90%% after %.1f s of dragging, all after %.1f s", id, total, most, all))
+	return most
 end
 
 -- Faces on the real head, through the real client/Variety.
@@ -725,7 +727,10 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			checkBrows(Brows, d, name)
 			checkPores(Pores, d, spots, name)
 			if i == 1 then
-				checkVacuum(Pores, State, head, d, poreOrder)
+				local cream = checkVacuum(Pores, State, head, d, poreOrder, "cream", 10, 25)
+				local tweezers = checkVacuum(Pores, State, head, d, poreOrder, "extractor", 6, 18)
+				local vacuum = checkVacuum(Pores, State, head, d, poreOrder, "suction", 3, 11)
+				assert(cream > 1.25 * tweezers and tweezers > 1.25 * vacuum, "every rung clears the field faster")
 				local again = Variety.morph(head, i, look, name)
 				for v, q in again.positions do
 					assert(q == d.positions[v], "same person, same head")
@@ -751,56 +756,55 @@ end
 
 -- What the tutorial's glow covers on Tilly's real head: client/Hair against a mesh that only remembers its points.
 if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
-	check("client/Hair: the tutorial glow lies on hair that is too long, and nowhere else", function()
-		local State, edits = loaded["shared/CustomerState"], 0
-		local function newMesh()
-			return {
-				at = {},
-				BatchAdd = function(em, kind, list)
-					local ids = {}
-					for i, value in list do
-						ids[i] = i
-						em.at[i] = if kind == "Vertex" then value else em.at[i]
-					end
-					return ids
-				end,
-				BatchSetFaceAttributes = function() end,
-				AddVertex = function() return 1 end, AddNormal = function() return 1 end, AddTriangle = function() return 1 end, SetFaceNormals = function() end,
-				BatchSetValues = function(em, ids, list)
-					edits += 1
-					for i, id in ids do
-						em.at[id] = if em.glows then list[i] else em.at[id]
-					end
-				end,
-				Destroy = function() end,
-			}
-		end
-		local clock = 0
-		local fakes = {
-			ReplicatedStorage = { WaitForChild = function() return find("shared") end },
-			GuiService = { ReducedMotionEnabled = false },
-			AssetService = {
-				CreateEditableMesh = newMesh,
-				CreateMeshPartAsync = function(_, em)
-					return { mesh = em, Destroy = function() end }
-				end,
-			},
-			Quality = { get = function() return { 80, 12, 3, 7, 5 } end, yieldSlice = function() end },
-			MeshBuilder = { compact = function(em) return em end, freeze = function(em) return em end },
+	local State, edits, clock = loaded["shared/CustomerState"], 0, 0
+	local function newMesh()
+		return {
+			at = {},
+			BatchAdd = function(em, kind, list)
+				local ids = {}
+				for i, value in list do
+					ids[i] = i
+					em.at[i] = if kind == "Vertex" then value else em.at[i]
+				end
+				return ids
+			end,
+			BatchSetFaceAttributes = function() end,
+			AddVertex = function() return 1 end, AddNormal = function() return 1 end, AddTriangle = function() return 1 end, SetFaceNormals = function() end,
+			BatchSetValues = function(em, ids, list)
+				edits += 1
+				for i, id in ids do
+					em.at[id] = if em.glows then list[i] else em.at[id]
+				end
+			end,
+			Destroy = function() end,
 		}
-		local function client(source, name)
-			local fn = assert(loadstring(source, name))
-			setfenv(fn, setmetatable({
-				game = { GetService = function(_, service) return fakes[service] end },
-				script = { Parent = { WaitForChild = function(_, module) return fakes[module] end } },
-				require = function(m) return if getmetatable(m) == Node then requireShim(m) else m end,
-				Content = { fromObject = function(em) return em end },
-				Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, item) return item end }) end }),
-				os = { clock = function() return clock end },
-			}, { __index = makeEnv(root) }))
-			return fn()
-		end
-		local Variety, Hair = client(VARIETY_SOURCE, "=client/Variety"), client(HAIR_SOURCE, "=client/Hair")
+	end
+	local fakes = {
+		ReplicatedStorage = { WaitForChild = function() return find("shared") end },
+		GuiService = { ReducedMotionEnabled = false },
+		AssetService = {
+			CreateEditableMesh = newMesh,
+			CreateMeshPartAsync = function(_, em)
+				return { mesh = em, Destroy = function() end }
+			end,
+		},
+		Quality = { get = function() return { 80, 12, 3, 7, 5 } end, yieldSlice = function() end },
+		MeshBuilder = { compact = function(em) return em end, freeze = function(em) return em end },
+	}
+	local function client(source, name)
+		local fn = assert(loadstring(source, name))
+		setfenv(fn, setmetatable({
+			game = { GetService = function(_, service) return fakes[service] end },
+			script = { Parent = { WaitForChild = function(_, module) return fakes[module] end } },
+			require = function(m) return if getmetatable(m) == Node then requireShim(m) else m end,
+			Content = { fromObject = function(em) return em end },
+			Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, item) return item end }) end }),
+			os = { clock = function() return clock end },
+		}, { __index = makeEnv(root) }))
+		return fn()
+	end
+	local Variety, Hair = client(VARIETY_SOURCE, "=client/Variety"), client(HAIR_SOURCE, "=client/Hair")
+	check("client/Hair: the tutorial glow lies on hair that is too long, and nowhere else", function()
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
 		local order = Orders.generate(RandomShim.new(1), {}, true)
 		local state = State.new(head, order, 328) -- (328: Shift's Tilly)
@@ -882,9 +886,54 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		cut(function() return true end)
 		tick(0.11)
 		local _, lit = look("all cut")
-		assert(lit == 0 and Orders.score(state, order, 0).accuracy == 100, "done: nothing glows")
+		assert(lit == 0 and Orders.score(state, order, 0).steps[1].score > 97, "done: nothing glows")
 		hair:setGuide(nil)
 		assert(glow.part.Parent == nil, "off with the clippers put down")
+	end)
+	check("client/Hair: every cutter of the ladder finishes a haircut, each faster than the last", function()
+		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
+		for _, job in { { "buzz", 328, { 20, 45 } }, { "lowfade", 12, { 15, 45 } }, { "taper", 40, { 10, 45 } } } do
+			local took, order = {}, Orders.generate(RandomShim.new(1), {}, true)
+			order.tutorial, order.minLen = nil, nil
+			order.services = { { kind = "haircut", style = job[1], label = job[1] } }
+			for _, id in { "safetyscissors", "scissors", "handtrimmer" } do
+				local rng = RandomShim.new(9)
+				local state = State.new(head, order, job[2])
+				local hair = assert(Hair.new(Variety.morph(head, job[2], order.look, order.name), state, order.look, RandomShim.new(1)))
+				local tool = State.CUT[id]
+				local goals = {}
+				for cell, v in state.scalp do
+					goals[cell] = Orders.hairTarget(job[1], head.positions[v], head.normals[v])
+				end
+				local bites = 0
+				while Orders.score(state, order, 0).steps[1].score < 85 and bites < 900 do
+					bites += 1
+					local worst, most = nil, 0.12 -- the hand goes for what still looks wrong, not quite accurately
+					for _ = 1, 60 do
+						local cell = rng:NextInteger(1, #state.scalp)
+						if state.hair[cell] - goals[cell] > most then
+							worst, most = cell, state.hair[cell] - goals[cell]
+						end
+					end
+					if worst and rng:NextNumber() < 0.75 then
+						local least = 1
+						for _, g in loaded["shared/Config"].GUARDS do
+							least = if math.abs(g - goals[worst]) < math.abs(least - goals[worst]) then g else least
+						end
+						local p = hair.p[worst] + hair.nrm[worst] * 0.05 + V3.new(rng:NextNumber(-0.1, 0.1), rng:NextNumber(-0.1, 0.1), rng:NextNumber(-0.1, 0.1))
+						local old = table.clone(state.hair)
+						for len, cells in hair:snip(p, tool.radius, tool.trim, if tool.trim then goals else least) do
+							State.apply(state, { t = "cut", len = len, cells = cells })
+							hair:refresh(cells, old)
+						end
+					end
+				end
+				table.insert(took, bites / tool.beat)
+			end
+			print(string.format("  %s: %d s with safety scissors, %d kitchen scissors, %d hand trimmer", job[1], took[1], took[2], took[3]))
+			assert(took[1] > took[2] and took[2] > took[3], job[1] .. ": each cutter faster than the last")
+			assert(took[1] >= job[3][1] and took[1] <= job[3][2], job[1] .. ": the first scissors take a reasonable time")
+		end
 	end)
 end
 
@@ -1023,7 +1072,7 @@ do
 		local C = newServer()
 		local p, got = join(C)
 		run(5)
-		assert(got.profile.day == 4 and got.profile.cash == 5 and got.profile.unlocked.pores, "three kits bought: day 4, nothing lost")
+		assert(got.profile.day == 6 and got.profile.cash == 5 and got.profile.unlocked.pores, "as far as its last kit, nothing lost: day " .. got.profile.day)
 		got.profile.day = 12
 		spawn(C.save, p, got.profile, true)
 		run(5)
@@ -1035,6 +1084,28 @@ do
 		_, again = join(newServer())
 		run(5)
 		assert(again.profile.day == 1, "junk is day 1")
+	end)
+	check("server/Save: a save from before the tool ladders keeps the tools it had, once", function()
+		local function load(data)
+			cloud, down = { u_7 = data }, false
+			local C = newServer()
+			local p, got = join(C)
+			run(5)
+			return got.profile, C, p
+		end
+		local prof, C, p = load({ cash = 5, served = 9, day = 6, unlocked = { wash = true, taper = true, pores = true } })
+		for _, id in { "clippers", "scissors", "suction", "extractor" } do
+			assert(Config.owns(Config.TOOL_BY_ID[id], prof.unlocked), "lost the " .. id)
+		end
+		assert(prof.day == 6 and not prof.unlocked.fan and not prof.unlocked.leafblower, "blowers are new to everybody")
+		assert(Config.missingBefore(Config.UNLOCK_BY_ID.cooler, prof.unlocked).id == "fan", "what is new in between is for sale")
+		prof.unlocked = { starter = true } -- a franchise starts over
+		spawn(C.save, p, prof, true)
+		run(5)
+		assert(not load(cloud.u_7).unlocked.clippers, "only once")
+		prof = load({ cash = 5, served = 3, unlocked = { starter = true } })
+		assert(prof.unlocked.clippers and not prof.unlocked.skinvac and prof.day == 1, "the starter kit had clippers, but no vacuum")
+		assert(not load({ served = 0, unlocked = { starter = true } }).unlocked.kitchen and not load(nil).unlocked.kitchen, "new players start with safety scissors")
 	end)
 	check("server/Save: rejoining another server after a long outage waits for the old one's save", function()
 		for _, stays in { false, true } do -- the old server knows the player left (last save), or has not noticed (60 s rounds)
@@ -1448,6 +1519,49 @@ do
 		assert(room.request(host, "finish", 2))
 		assert(host.profile.served == 7 and mate.profile.served == 6, "a real rub does")
 	end)
+	check("server/Shift: hair is swept as far as it has fallen, a mask needs the tub, a torn one may go on again", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1), room.join(2)
+		run(10)
+		local function state(p)
+			return State.restore(Orders.stubHead(), room.request(p, "sync").chairs[1].state)
+		end
+		local spots = {}
+		for s in state(host).swept do
+			spots[s] = s
+		end
+		local cells = {}
+		for c in state(host).scalp do
+			cells[c] = c
+		end
+		room.op(host, 1, { t = "cut", cells = table.move(cells, 1, 100, 1, {}), len = 0.05 })
+		run(2)
+		local fallen, bad = State.fallen(state(host)), table.create(#spots, 0 / 0)
+		for _, op in { { spots = { 0 }, upto = { 1 } }, { spots = { #spots + 1 }, upto = { 1 } }, { spots = spots, upto = bad }, { spots = {}, upto = {} }, { spots = spots } } do
+			op.t = "sweep"
+			room.op(host, 1, op)
+		end
+		local fell, loose = State.litter(state(host))
+		assert(fell > 1 and loose == fell, "bad sweeps are thrown away")
+		room.op(mate, 1, { t = "sweep", spots = spots, upto = table.create(#spots, 1e6) })
+		assert(select(2, State.litter(state(mate))) == 0, "all of it swept")
+		room.op(host, 1, { t = "cut", cells = table.move(cells, 101, 200, 1, {}), len = 0.05 })
+		run(2)
+		assert(select(2, State.litter(state(room.join(3)))) > 1, "but nobody sweeps ahead of the cut")
+		local paint = { t = "paint", layer = "mask", cells = { 1, 2, 3 } }
+		room.op(host, 1, paint)
+		assert(next(state(host).mask) == nil, "no mask without the tub")
+		room.join(4, { starter = true, clay = true })
+		run(1)
+		room.op(host, 1, paint)
+		room.op(host, 1, { t = "peel", q = 1 }) -- still wet: the server calls it torn
+		assert(state(host).peeled == 0.5, "peeled too soon")
+		room.op(host, 1, { t = "paint", layer = "mask", cells = { 4 }, again = true })
+		local again = state(host)
+		assert(again.peeled == false and again.mask[4] and not again.mask[1], "a new coat")
+	end)
 	check("server/Shift: a day closes, sells tomorrow's kit, and opens when everybody is ready", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -1478,7 +1592,7 @@ do
 		run(5)
 		local info = last(host, "shift")
 		assert(info.n == 1 and info.size == 3 and info.done == 0 and info.cash == 0 and info.open, "day 1 has three customers")
-		assert(not room.request(host, "buy", "wash") and host.profile.cash == 500, "no truck during the day")
+		assert(not room.request(host, "buy", "kitchen") and host.profile.cash == 500, "no truck during the day")
 		serve(host, 1)
 		assert(last(host, "today").done == 1 and last(host, "today").cash == host.profile.cash - 500, "one down")
 		serve(host, 1)
@@ -1489,9 +1603,9 @@ do
 		run(120)
 		assert(not seated(host, 1), "nobody comes while you shop")
 		run(1)
-		assert(not room.request(host, "buy", "taper"), "the first kit first")
-		assert(room.request(host, "buy", "wash") and host.profile.unlocked.wash, "tonight's kit")
-		assert(not room.request(host, "buy", "taper") and not host.profile.unlocked.taper, "tomorrow's is not on the truck")
+		assert(not room.request(host, "buy", "wash"), "the first kit first")
+		assert(room.request(host, "buy", "kitchen") and host.profile.unlocked.kitchen, "tonight's kit")
+		assert(not room.request(host, "buy", "wash") and not host.profile.unlocked.wash, "tomorrow's is not on the truck")
 		-- a partner far ahead joins at night: the room plays their day, everybody moves on by one day of their own
 		local mate = room.join(2)
 		mate.profile.day = 9
@@ -1642,8 +1756,17 @@ if Config and MC and Orders then
 				local order = Orders.generate(rng, unlocked, served == 0)
 				local acc = math.clamp(who.acc + (rng:NextNumber() - 0.5) * 35, 30, 100)
 				acc = if order.tutorial then math.max(acc, 75) else acc -- Tilly does not leave before that
-				for _, s in order.services do
-					t += if s.kind == "haircut" then who.cut else who.skin
+				local function rung(ladder)
+					return table.find(Config.LADDERS[ladder], Config.bestOf(ladder, unlocked))
+				end
+				for _, s in order.services do -- better tools are faster; the third one of each ladder is what `who` was measured with
+					if s.kind == "haircut" then
+						t += who.cut * (({ 1.4, 1.2, 1, 0.85 })[rung("cut")] + ({ 0.22, 0.14, 0.09, 0.06 })[rung("sweep")])
+					elseif s.kind == "pores" or s.kind == "pimples" then
+						t += who.skin * ({ 1.4, 1.2, 1, 0.7 })[rung("skin")]
+					else
+						t += who.skin
+					end
 				end
 				t += 13
 				local total = 0.8 * acc + 20 * math.clamp(1.5 - 0.75 / Config.GEAR.chair[own.chair].patience, 0, 1) - 3
@@ -1752,7 +1875,7 @@ if Config and MC and Orders then
 			assert(m >= lo and m <= hi, string.format("%s unlocks at minute %.0f, want %d-%d", id, m, lo, hi))
 		end
 		-- the campaign: whoever plays, the first evening buys the first kit; then something new every day or two (clumsy: three)
-		assert(median(onDay.wash) == 1, "nothing to buy after day 1")
+		assert(median(onDay.kitchen) == 1, "nothing to buy after day 1")
 		assert(median(idles) <= (if who.name == "clumsy" then 2 else 1), "evenings in a row with nothing to buy: " .. median(idles))
 		for i = 2, #Config.UNLOCKS do
 			table.sort(onDay[Config.UNLOCKS[i].id])
@@ -1760,22 +1883,22 @@ if Config and MC and Orders then
 		end
 		local reached = hits / days
 		if who.name == "clumsy" then
-			within("wash", 2, 7)
+			within("kitchen", 2, 9)
 			within("pores", 20, 45)
 			return
 		end
 		assert(if great then reached >= 0.85 else reached >= 0.6 and reached <= 0.93, "the day goal is reached on " .. reached)
 		if great then -- skill is faster, but it must not empty the shop in one sitting
-			within("wash", 1, 5)
-			within("mask", 28, 70)
+			within("kitchen", 1, 5)
+			within("mask", 45, 110)
 			within("curtains", 80, 200)
 		else
-			within("wash", 2, 7) -- the first purchase comes fast
-			within("pores", 9, 20) -- first new building
-			within("pimples", 28, if withGear then 60 else 50)
-			within("mask", 45, if withGear then 95 else 85)
-			within("makeup", 100, if withGear then 220 else 200)
-			within("curtains", 125, 240)
+			within("kitchen", 2, 7) -- the first purchase comes fast
+			within("pores", 12, 27) -- first new building
+			within("clippers", 50, 110)
+			within("mask", 80, if withGear then 165 else 150)
+			within("makeup", 125, if withGear then 270 else 245)
+			within("curtains", 140, if withGear then 295 else 260)
 		end
 		if withGear then
 			local slower = median(at.curtains) / lastUnlock[who.name]
@@ -2056,7 +2179,7 @@ if SCENERY_SOURCE and Config then
 				end
 			end
 			assert(hidden("Wall") and hidden("Mirror") and hidden("BenchTop") and hidden("Desk") and hidden("Counter") and hidden("Bulb"), "tier " .. tier .. ": a replaced part still shows")
-			for _, name in { "Chair", "Stand_clippers", "Puddle" } do
+			for _, name in { "Chair", "Stand_handtrimmer", "Puddle" } do
 				assert(#parts(name) == 0 or not hidden(name), "hid " .. name .. ", which no mesh replaces")
 			end
 			for _, inst in salon:GetDescendants() do
@@ -2200,7 +2323,102 @@ if SCENERY_SOURCE and Config then
 		end
 		assert(tipX(0) > tipX(1) + 0.05 and tipX(1) > 0, "tweezers cross: " .. tipX(0) .. " " .. tipX(1))
 	end)
+
+	check("client/ToolDefs: every tool moves its parts while it is used, and lies still again after", function()
+		local State = loaded["shared/CustomerState"]
+		shared.CustomerState = State
+		local siblings = { MeshBuilder = builder, Quality = { yieldSlice = function() end }, WaitForChild = function(s, k) return s[k] end }
+		local function load(source, name)
+			local f = assert(loadstring(source, "=client/" .. name))
+			setfenv(f, env({ Parent = siblings }, { Shared = shared }))
+			return f()
+		end
+		siblings.ToolModels = load(TOOLMODELS_SOURCE, "ToolModels")
+		local ToolDefs = load(TOOLDEFS_SOURCE, "ToolDefs")
+		local at, DT = CF.new(3, 4, 5) * CF.Angles(0.3, 1, -0.4), 1 / 60
+		local function apart(a, b): number
+			return (a.Position - b.Position).Magnitude + (a.LookVector - b.LookVector).Magnitude + (a.UpVector - b.UpVector).Magnitude
+		end
+		for _, t in Config.TOOLS do
+			local def = ToolDefs.def(t.id)
+			assert(def and def.pose and def.grip and def.tip and def.gap and def.rest, t.id .. " is not finished")
+			local filled
+			local model = ToolDefs.build(t.id, false, function(m) filled = m end)
+			assert(#model:GetChildren() > 1 and (def.model == nil or filled == model or siblings.ToolModels.ready(def.model)), t.id .. " has no parts")
+			model.PrimaryPart.CFrame = at
+			ToolDefs.rest(model)
+			local parts, home, far = {}, {}, {}
+			for name, joint in def.joints or {} do
+				assert(def.play, t.id .. " has joints and no motion")
+				local part = assert(model:FindFirstChild(name), t.id .. " has no part " .. name)
+				parts[name], home[name], far[name] = part, part.CFrame, 0
+				assert(apart(part.CFrame, at * siblings.ToolModels.motion(joint, joint.rest) * part:GetAttribute("Home")) < 1e-3, t.id .. "." .. name .. " is not at rest")
+			end
+			local function run(seconds: number, using: boolean): number
+				local last = 0
+				for _ = 1, seconds / DT do
+					last = 0
+					for name, part in parts do
+						local before = part.CFrame
+						home[name] = home[name] or before
+						part.last = before
+					end
+					ToolDefs.step(model, using, DT)
+					for name, part in parts do
+						far[name] = math.max(far[name], apart(part.CFrame, home[name]))
+						last = math.max(last, apart(part.CFrame, part.last))
+					end
+				end
+				return last
+			end
+			run(2, true)
+			for name, d in far do
+				assert(d > 0.02, t.id .. "." .. name .. " does not move, " .. d)
+			end
+			local s = ToolDefs.state(model)
+			local cut = State.CUT[t.id]
+			assert(cut == nil or math.abs(s.bites - 2 * cut.beat) <= 1, t.id .. " bites " .. (s.bites or 0))
+			if t.id == "airblower" then
+				assert(s.blasts == 2 and s.power == 1, "it goes off by itself when it is full")
+				run(0.2, true)
+				run(0.1, false)
+				assert(s.blasts == 3 and s.power < 1 and s.power >= 0.35, "and when you let go")
+			end
+			assert(run(6, false) < 1e-3 or def.idle, t.id .. " never lies still")
+			if def.jaw then
+				assert(s.phase == 0 and apart(parts[def.jaw].CFrame, home[def.jaw]) < 1e-3, t.id .. " does not come back to rest")
+			end
+			ToolDefs.rest(model)
+			for name, part in parts do
+				assert(apart(part.CFrame, home[name]) < 1e-3, t.id .. "." .. name .. " goes back on the bench as it was")
+			end
+		end
+	end)
 end
+
+-- shared/Clippings on the real body: wherever and in whatever they sit, every spot finds cloth to lie on.
+check("shared/Clippings: hair lands on every chair, body and cape", function()
+	local MeshData, BodyPose, Chairs, Capes, Clippings = loaded["shared/MeshData"], loaded["shared/BodyPose"], loaded["shared/Chairs"], loaded["shared/Capes"], loaded["shared/Clippings"]
+	local body, cape = MeshData.decode(requireShim(find("shared/meshes/BodyData"))), MeshData.decode(requireShim(find("shared/meshes/CapeData")))
+	for _, c in { { "stool", "classic" }, { "stool", "classic", "towel" }, { "wood", "curvy", "cotton" }, { "salon", "broad", "striped" }, { "barber", "curvy", "silk" }, { "throne", "classic", "gold" } } do
+		local b = BodyPose.shape(body, body.bones, c[2], "regular")
+		local rig = BodyPose.new(b.bones, Chairs.get(c[1]), 1)
+		for _ = 1, 60 do
+			rig:step(1 / 30, CF.identity, "idle", nil, 0)
+		end
+		local layers = { { cloth = Clippings.cloth(b, false), moves = Clippings.moves(b.bones, rig.out) } }
+		if c[3] then
+			local over = BodyPose.shape(cape, body.bones, c[2], "regular", Capes.BY_ID[c[3]].shape)
+			layers[2] = { cloth = Clippings.cloth(over, true), moves = Clippings.moves(over.bones, rig.out) }
+		end
+		local on = Clippings.snap(layers, function() end)
+		for s, spot in Clippings.SPOTS do
+			assert(on[s], table.concat(c, " ") .. ": spot " .. s .. " hangs in the air")
+			local off = V2.new(on[s].p.X - spot[1], on[s].p.Z - spot[2]).Magnitude
+			assert(off < 1, table.concat(c, " ") .. ": spot " .. s .. " is " .. off .. " away")
+		end
+	end
+end)
 
 -- client/Gait on a stand-in for CustomerView with the real body rig: in, into the chair and out again.
 if GAIT_SOURCE and loaded["shared/Motion"] then
