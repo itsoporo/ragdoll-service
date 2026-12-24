@@ -1332,8 +1332,13 @@ function HUD.showResult(result, order)
 		slaps = view and view.state and view.state.slaps or 0, before = cur.before,
 	}
 	if view and view.model then
-		view:tidy()
-		data.model = Cover.snapshot(view.model)
+		local ok, err = pcall(function() -- the HUD is put away: no photo is better than no cover
+			view:tidy()
+			data.model = Cover.snapshot(view.model)
+		end)
+		if not ok then
+			warn("[HUD] cover photo failed:", err)
+		end
 	end
 	HUD.reveal()
 	revealing = false

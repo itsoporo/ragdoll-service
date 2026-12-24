@@ -235,7 +235,7 @@ Parked: #B7A9E0 and #E9B7A6 at 72% opacity. A `TAB` keycap sits next to the acti
 ### 6.9 Tool tray: guard combs / makeup compact
 Steel tray 600x118 with stroke and shadow, "GUARD" PRINT 18 set vertically on the left. Five guard cards 64x76 (paper,
 UICorner 10): a comb spine plus 6 teeth whose height = `6 + Config.GUARDS[i]*40` × 0.62, so the tooth length *is* the
-guard length. "#n" KEY 18. Selected: glove face, lifted 10 with a glove-lo base under it. With lipstick, blush or shadow
+guard length. "#n" KEY 18. Selected: lifted, with an ink IN USE tag; the one to take instead: yellow ring and TAKE; the rest dimmed. With lipstick, blush or shadow
 held, the tray shows the **compact** instead: an ink pan 330x64 holding 7 swatches of 36 (`Orders.MAKEUP` colours); the
 selected swatch gets a 4 px paper ring, lifts 8 and shows its name in PEN under the tray.
 

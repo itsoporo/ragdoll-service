@@ -725,6 +725,9 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   guards (`design/gen_clippers.py`) and `heads.py`. Change one, change all three. A new hair style needs a `GUARD_STEPS` entry, a map and a front picture.
 - **Which guard**: `Orders.GUARD_STEPS[style]` = the cut in clipper steps, longest first; `Orders.guardSteps(state, style)` = how far each is and the guard to use now. A step is done with 20% of its hair
   still too long. The bell is only pointed at after the last step: the top of a fade alone scores over 80.
-- **Guard cards**: the one on the clippers stands up. The one needed (`Tools.guardHint` over hair, else the ticket's) has a ring: teal when it is on, pulsing yellow when not.
+- **Guard cards**: the one on the clippers stands up and says IN USE. The one needed (`Tools.guardHint` over hair, else the ticket's), if it is another, pulses in a yellow ring and says TAKE; one that is both has a
+  teal ring; the rest are dimmed.
+- **First customers**: until `HUD.settled()` (3 served) there is no shop, cash form, book, stylist card or, on touch, bench arrows, hand swap and zoom keys.
+- **Reveal**: `HUD.reveal()` puts the whole HUD away while the finished customer turns before the camera; `HUD.showResult` must follow.
 - **Folding**: `[` / D-pad up folds the ticket to its NOW strip, `]` folds the tools, or click / tap the coral tab. Kept in `folded` (HUD.luau) through rebuilds, for this visit only.
 - **The key legend** is shown for the first 6 customers (`LEARNT`).
