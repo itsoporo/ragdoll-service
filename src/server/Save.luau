@@ -35,10 +35,17 @@ function Save.default()
 	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, chair = "stool", cape = "towel", day = 1, kit = 2, receipts = {} }
 end
 
--- Before kit 2 the clippers and kitchen scissors came for free, and pore suction brought the vacuum and an extractor: whoever
--- had those keeps them, with the rungs below.
+-- Before kit 2 a new salon had clippers, kitchen scissors, a spray bottle, buzz cuts and low fades; face wash brought the towel, and pore
+-- suction the vacuum and an extractor. Whoever had those keeps them, with the rungs below.
 local function keepOldTools(unlocked)
-	for _, id in if unlocked.pores then { "kitchen", "handtrim", "clippers", "clay", "tweezers", "skinvac" } else { "kitchen", "handtrim", "clippers" } do
+	local had = { "kitchen", "spray", "handtrim", "clippers" }
+	if unlocked.wash then
+		table.insert(had, "hottowel")
+	end
+	if unlocked.pores then
+		table.move({ "clay", "tweezers", "skinvac" }, 1, 3, #had + 1, had)
+	end
+	for _, id in had do
 		unlocked[id] = true
 	end
 end

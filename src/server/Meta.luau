@@ -326,7 +326,7 @@ function Meta.onSpawn(c, head)
 		table.insert(order.services, 1, cut) -- haircuts do not change State.new, so the state stays valid
 		order.price += 15
 		order.patience += 25
-		want = want or (if styles[reg.style] then reg.style else "buzz")
+		want = want or (if styles[reg.style] then reg.style else "trim")
 	end
 	if cut and want then
 		cut.style, cut.label = want, Orders.STYLES[want]

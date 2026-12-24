@@ -522,6 +522,36 @@ if MeshData and State and Orders and SOURCES["shared/meshes/HeadData"] then
 			assert(a.total == b.total, "snapshot/restore changed the score for seed " .. seed .. ": " .. a.total .. " vs " .. b.total)
 		end
 	end)
+	check("real head: every guard on the ticket has hair to cut", function()
+		local realHead = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
+		for style, steps in Orders.GUARD_STEPS do
+			local order = { services = { { kind = "haircut", style = style, label = style } }, price = 30, personality = "chill", patience = 100 }
+			local state = State.new(realHead, order, 1)
+			local now = Orders.guardSteps(state, style)
+			assert(#now == #steps, style .. ": every step is there")
+			for i, step in now do
+				assert(not step.done and step.score < 50, style .. ": nothing to do in step " .. i .. ", score " .. step.score)
+			end
+			-- the ticket asks for each of its guards in turn before it says to ring
+			local asked, wanted = {}, {}
+			for i, step in steps do
+				table.move(step.guards, 1, #step.guards, #wanted + 1, wanted)
+				while not Orders.guardSteps(state, style)[i].done do
+					assert(Orders.nextStep(state, order, Orders.score(state, order, 0).steps) == 1, style .. ": rings before step " .. i)
+					local use = Orders.guardSteps(state, style)[i].guard
+					assert(use ~= asked[#asked], style .. ": guard " .. use .. " does not finish step " .. i)
+					table.insert(asked, use)
+					for c, v in state.scalp do
+						if Orders.nearestGuard(Orders.hairTarget(style, realHead.positions[v], realHead.normals[v])) == use then
+							state.hair[c] = math.min(state.hair[c], loaded["shared/Config"].GUARDS[use])
+						end
+					end
+				end
+			end
+			assert(Orders.nextStep(state, order, Orders.score(state, order, 0).steps) == 2, style .. ": then the sweeping")
+			print("       " .. style .. ": guards " .. table.concat(asked, ", ") .. " of " .. table.concat(wanted, ", "))
+		end
+	end)
 end
 
 -- The slit brows on a morphed head: whole they cover the forehead, cut to the skin they are gone, whatever the face's brow is like.
@@ -974,7 +1004,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		hair.part.Parent = "model"
 		local goals = {}
 		for cell, v in state.scalp do
-			goals[cell] = Orders.hairTarget("buzz", head.positions[v], head.normals[v])
+			goals[cell] = Orders.hairTarget("trim", head.positions[v], head.normals[v])
 		end
 		-- lit points by the side of the head they face; fails when anything lights up wrongly
 		local function look(when: string)
@@ -1068,7 +1098,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 	end)
 	check("client/Hair: every cutter of the ladder finishes a haircut, each faster than the last", function()
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
-		for _, job in { { "buzz", 328, { 20, 45 } }, { "lowfade", 12, { 15, 45 } }, { "taper", 40, { 10, 45 } } } do
+		for _, job in { { "trim", 328, { 10, 30 } }, { "buzz", 328, { 20, 45 } }, { "lowfade", 12, { 15, 45 } }, { "taper", 40, { 10, 45 } } } do
 			local took, order = {}, Orders.generate(RandomShim.new(1), {}, true)
 			order.tutorial, order.minLen = nil, nil
 			order.services = { { kind = "haircut", style = job[1], label = job[1] } }
@@ -1248,7 +1278,7 @@ do
 		local C = newServer()
 		local p, got = join(C)
 		run(5)
-		assert(got.profile.day == 6 and got.profile.cash == 5 and got.profile.unlocked.pores, "as far as its last kit, nothing lost: day " .. got.profile.day)
+		assert(got.profile.day == 7 and got.profile.cash == 5 and got.profile.unlocked.pores, "as far as its last kit, nothing lost: day " .. got.profile.day)
 		got.profile.day = 12
 		spawn(C.save, p, got.profile, true)
 		run(5)
@@ -1270,17 +1300,24 @@ do
 			return got.profile, C, p
 		end
 		local prof, C, p = load({ cash = 5, served = 9, day = 6, unlocked = { wash = true, taper = true, pores = true } })
-		for _, id in { "clippers", "scissors", "suction", "extractor" } do
+		for _, id in { "clippers", "scissors", "spray", "towel", "suction", "extractor" } do
 			assert(Config.owns(Config.TOOL_BY_ID[id], prof.unlocked), "lost the " .. id)
 		end
-		assert(prof.day == 6 and not prof.unlocked.fan and not prof.unlocked.leafblower, "blowers are new to everybody")
-		assert(Config.missingBefore(Config.UNLOCK_BY_ID.cooler, prof.unlocked).id == "fan", "what is new in between is for sale")
+		local sells = {}
+		for id in prof.unlocked do
+			for _, s in Config.UNLOCK_BY_ID[id].services do
+				sells[s] = true
+			end
+		end
+		assert(sells.buzz and sells.lowfade and sells.trim, "lost a haircut")
+		assert(prof.day == 6 and not prof.unlocked.fan and not prof.unlocked.brush, "sweeping is new to everybody")
+		assert(Config.supplies(prof)[1].item.id == "brush", "what is new in between is for sale")
 		prof.unlocked = { starter = true } -- a franchise starts over
 		spawn(C.save, p, prof, true)
 		run(5)
 		assert(not load(cloud.u_7).unlocked.clippers, "only once")
 		prof = load({ cash = 5, served = 3, unlocked = { starter = true } })
-		assert(prof.unlocked.clippers and not prof.unlocked.skinvac and prof.day == 1, "the starter kit had clippers, but no vacuum")
+		assert(prof.unlocked.clippers and not prof.unlocked.skinvac and not prof.unlocked.hottowel and prof.day == 1, "the starter kit had clippers, but no vacuum or towel")
 		assert(not load({ served = 0, unlocked = { starter = true } }).unlocked.kitchen and not load(nil).unlocked.kitchen, "new players start with safety scissors")
 	end)
 	check("server/Save: the card's counters are kept; an older save starts with what it must have earned", function()
@@ -1930,7 +1967,7 @@ do
 		run(5)
 		local info = last(host, "shift")
 		assert(info.n == 1 and info.size == 3 and info.done == 0 and info.cash == 0 and info.open, "day 1 has three customers")
-		for _, id in { "kitchen", "wash", "wood", "cotton", "plant" } do
+		for _, id in { "brush", "wash", "wood", "cotton", "plant" } do
 			assert(not room.request(host, "buy", id) and host.profile.cash == 500, "nothing is sold during the day: " .. id)
 		end
 		assert(room.request(host, "distance", 0.8) and host.profile.distance == 0.8, "how far back they stand is kept")
@@ -1947,9 +1984,9 @@ do
 		run(120)
 		assert(not seated(host, 1), "nobody comes while you shop")
 		run(1)
-		assert(not room.request(host, "buy", "wash"), "the first kit first")
-		assert(room.request(host, "buy", "kitchen") and host.profile.unlocked.kitchen, "tonight's kit")
-		assert(not room.request(host, "buy", "wash") and not host.profile.unlocked.wash, "tomorrow's is not on the truck")
+		assert(not room.request(host, "buy", "kitchen"), "the first kit first")
+		assert(room.request(host, "buy", "brush") and host.profile.unlocked.brush, "tonight's kit")
+		assert(not room.request(host, "buy", "kitchen") and not host.profile.unlocked.kitchen, "tomorrow's is not on the truck")
 		-- a partner far ahead joins at night: the room plays their day, everybody moves on by one day of their own
 		local mate = room.join(2)
 		mate.profile.day = 9
@@ -2145,11 +2182,11 @@ if Config and MC and Orders then
 				local acc = math.clamp(who.acc + (rng:NextNumber() - 0.5) * 35, 30, 100)
 				acc = if order.tutorial then math.max(acc, 75) else acc -- Tilly does not leave before that
 				local function rung(ladder)
-					return table.find(Config.LADDERS[ladder], Config.bestOf(ladder, unlocked))
+					return table.find(Config.LADDERS[ladder], Config.bestOf(ladder, unlocked)) or 0
 				end
 				for _, s in order.services do -- better tools are faster; the third one of each ladder is what `who` was measured with
 					if s.kind == "haircut" then
-						t += who.cut * (({ 1.4, 1.2, 1, 0.85 })[rung("cut")] + ({ 0.22, 0.14, 0.09, 0.06 })[rung("sweep")])
+						t += who.cut * (({ 1.4, 1.2, 1, 0.85 })[rung("cut")] + ({ [0] = 0.3, 0.22, 0.14, 0.09, 0.06 })[rung("sweep")])
 					elseif s.kind == "pores" or s.kind == "pimples" then
 						t += who.skin * ({ 1.4, 1.2, 1, 0.7 })[rung("skin")]
 					else
@@ -2263,7 +2300,7 @@ if Config and MC and Orders then
 			assert(m >= lo and m <= hi, string.format("%s unlocks at minute %.0f, want %d-%d", id, m, lo, hi))
 		end
 		-- the campaign: whoever plays, the first evening buys the first kit; then something new every day or two (clumsy: three)
-		assert(median(onDay.kitchen) == 1, "nothing to buy after day 1")
+		assert(median(onDay.brush) == 1, "nothing to buy after day 1")
 		assert(median(idles) <= (if who.name == "clumsy" then 2 else 1), "evenings in a row with nothing to buy: " .. median(idles))
 		for i = 2, #Config.UNLOCKS do
 			table.sort(onDay[Config.UNLOCKS[i].id])
@@ -2271,27 +2308,27 @@ if Config and MC and Orders then
 		end
 		local reached = hits / days
 		if who.name == "clumsy" then
-			within("kitchen", 2, 9)
+			within("brush", 2, 9)
 			within("pores", 20, 45)
 			return
 		end
 		assert(if great then reached >= 0.85 else reached >= 0.6 and reached <= 0.93, "the day goal is reached on " .. reached)
 		if great then -- skill is faster, but it must not empty the shop in one sitting
-			within("kitchen", 1, 5)
+			within("brush", 1, 6)
 			within("mask", 45, 110)
 			within("curtains", 80, 200)
 		else
-			within("kitchen", 2, 7) -- the first purchase comes fast
+			within("brush", 2, 7) -- the first purchase comes fast
 			within("pores", 12, 27) -- first new building
 			within("clippers", 50, 110)
 			within("mask", 80, if withGear then 165 else 150)
 			within("makeup", 125, if withGear then 270 else 245)
-			within("curtains", 140, if withGear then 295 else 260)
+			within("curtains", 140, if withGear then 320 else 290) -- 26 evenings
 		end
 		if withGear then
 			local slower = median(at.curtains) / lastUnlock[who.name]
 			assert(slower >= 1 and slower <= 1.35, "chairs and capes move the last unlock by x" .. slower)
-			within("throne", if great then 100 else 200, if great then 200 else 330) -- something is left to save for after the last unlock
+			within("throne", if great then 100 else 200, if great then 200 else 370) -- something is left to save for after the last unlock
 			assert(median(waits) <= 60, "too long between purchases: " .. median(waits))
 		else
 			lastUnlock[who.name] = median(at.curtains)

@@ -369,7 +369,7 @@ end
 local function guardDefault()
 	local info = infos[currentChair()]
 	local held = active.held
-	if not (info and held and Tools.guarded(held.id)) then
+	if not (info and held and Orders.guarded(held.id)) then
 		return
 	end
 	for _, s in info.order.services do
@@ -537,6 +537,8 @@ for id in Config.TOOL_BY_ID do
 end
 Input.on("ToolWheel", ToolWheel.toggle)
 Input.on("Drop", dropTool)
+Input.on("FoldTicket", HUD.foldTicket)
+Input.on("FoldTools", HUD.foldTools)
 for i = 1, 7 do
 	Input.on("Guard" .. i, function()
 		setGuard(i)
@@ -862,13 +864,14 @@ local function aimFrame(dt)
 	local hit = if view then view:raycast(origin, dir) else nil
 	if view and active.held and State.CUT[active.held.id] then
 		hit = view:hairHit(origin, dir, hit) or hit -- the blades close on the strand under the cursor, wherever it hangs
-	elseif view and active.held and State.SWEEP[active.held.id] then
+	elseif view and State.SWEEP[if active.held then active.held.id else "hands"] and (active.held or view.shed.lying > 0) then
 		local cloth = view.shed:hit(origin, dir)
 		if cloth and not (hit and hit.dist < cloth.dist) then
 			hit = cloth
 		end
 	end
-	CameraRig.lookDown(view ~= nil and active.held ~= nil and State.SWEEP[active.held.id] ~= nil) -- the lap is at the bottom edge
+	-- the lap is at the bottom edge (bare hands look down only while they are the best broom there is)
+	CameraRig.lookDown(view ~= nil and if active.held then State.SWEEP[active.held.id] ~= nil else view.shed.lying > 0 and not active.grip and Config.bestOf("sweep", kit) == "hands")
 	local entry, entryDist = Tools.pick(origin, dir, chair)
 	if hit and entry and entryDist and entryDist < hit.dist then
 		hit = nil
@@ -909,7 +912,7 @@ local function aimFrame(dt)
 	local flick = (Input.aim - lastAim).Magnitude / math.max(dt, 1e-3) / camera.ViewportSize.Y -- screen heights per second
 	lastAim = Input.aim
 	-- two frames running: one jump of the cursor (a tap, alt-tab, a lag spike) is not a swing
-	if flick > SWING and lastFlick > SWING and not active.held and not active.grip and not Input.jumped then
+	if flick > SWING and lastFlick > SWING and not active.held and not (hit and hit.tag == "cloth") and not active.grip and not Input.jumped then
 		active.swingUntil = os.clock() + 0.12
 	end
 	lastFlick = flick
@@ -1310,8 +1313,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		guardHint = Tools.guardHint,
 		color = colorIndex,
 		chair = currentChair(),
-		left = active == hands.left, -- hand tags
-		other = parked.held,
+		left = active == hands.left,
 	})
 
 	-- 20 Hz hands

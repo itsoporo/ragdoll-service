@@ -1,7 +1,7 @@
--- HUD: "Paper & Rubber" (design/ui/UI_SPEC.md). Everything you read is the salon's paperwork (slip, till tape,
--- Dymo toasts, catalogue, GLOSSIP cover); everything you press is the lilac glove (rubber keys, the touch glove).
+-- HUD: "Paper & Rubber" (design/ui/UI_SPEC.md). While you work: drawn things (HudArt) loose over the scene, the order in a thought
+-- bubble. Paperwork (Dymo toasts, catalogue, GLOSSIP cover) is for reading between customers.
 -- Two layouts: Counter (mouse/gamepad, 1920x1080 design px) and Pocket (phone, 844x390 pt), rebuilt on change.
--- Pieces: HudSlip (order slip), HudTools (tool panel), HudShop (catalogue), HudCover (results), HudDay (day strip, closing card), HudTitle (title + house rules), Ui (kit).
+-- Pieces: HudSlip (the order), HudTools (the tools), HudShop (catalogue), HudCover (results), HudDay (day pill, closing card), HudTitle (title + house rules), Ui (kit).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -13,6 +13,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local State = require(Shared:WaitForChild("CustomerState"))
 
+local Art = require(script.Parent:WaitForChild("HudArt"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Slip = require(script.Parent:WaitForChild("HudSlip"))
 local ToolPanel = require(script.Parent:WaitForChild("HudTools"))
@@ -29,6 +30,8 @@ local Tools = require(script.Parent:WaitForChild("Tools"))
 local C, F = Ui.C, Ui.F
 local HUD = {}
 HUD.settings = { steady = false, volume = 0.8, twoThumb = false, distance = 0.5 } -- distance: init.client keeps it at the camera's
+-- shortcut: folded away until opened again, for this visit; save it with the profile if players ask
+local folded = { ticket = false, tools = false }
 
 local callbacks = {} -- tool(id), buy(id), settings(s), finish(), chair(i), nextShift(), franchise(), skipTutorial(), play(go): Play pressed, go() = open the salon
 function HUD.on(name, fn)
@@ -62,8 +65,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Toasts: Dymo label tape, newest on top, max 3, 3.2 s each.
 local toastN = 0
-local TAGS_CLEAR = 1400 -- UI units of width under which the right hand tag would sit on the bell
-local RAIL_FULL = 1660 -- slip 470 + the full rail with its key + till 340
+local RAIL_FULL = 1660 -- ticket 470 + the full rail with its key + the money 340
 local ERROR_WORDS = { "can't", "couldn't", "try again", "no customer", "closed", "need $", "first", "unknown", "slap" }
 function HUD.toast(text: string, kind: string?)
 	local list = L.toasts
@@ -206,12 +208,15 @@ end
 
 -- The vacuum's count sits where the toasts start: they move down under it.
 local porePanel = require(script.Parent:WaitForChild("HudPores")).new(overlay)
-local toastDrop = 0
+local toastDrop, railShown = 0, false
+local function placeToasts() -- no rail: up beside the top bar, off the customer's face
+	L.toasts.Position = UDim2.new(0.5, 0, 0, (if pocket then 60 elseif railShown or toastDrop > 0 then 222 else 106) + toastDrop / uiScale)
+end
 local function showPores(ctx, dt: number)
 	local h = porePanel.update(ctx, dt, uiScale, pocket)
 	if L.toasts and h ~= toastDrop then
 		toastDrop = h
-		L.toasts.Position = UDim2.new(0.5, 0, 0, (if pocket then 60 else 200) + h / uiScale)
+		placeToasts()
 	end
 end
 
@@ -221,9 +226,9 @@ local FIRST = {
 	{ key = "grab:safetyscissors", title = "Grab the scissors!", text = "Click them on the right, or press " .. Config.TOOL_KEY.safetyscissors .. ".", touch = "Tap Tools, then the Safety Scissors.", mouse = true },
 	{ key = "cut", title = "Snip snip!", text = "Hold the left mouse button on the glowing red hair and move over it.", touch = "Rub your finger over the glowing red hair!", mouse = true },
 	{ key = "spin", title = "Spin the chair!", text = "Q / E spins the chair to reach the back.", touch = "Spin the chair to reach the back.", keys = { "Q", "E" }, glove = "SPIN" },
-	{ key = "check", title = "Match the goal!", text = "Match the GOAL picture on the slip. Hair that glows red is still too long.", touch = "Match the GOAL picture. Red hair is still too long." },
-	{ key = "grab:hairbrush", title = "Hair everywhere!", text = "Grab the brush: click it on the right, or press " .. Config.TOOL_KEY.hairbrush .. ".", touch = "Tap Tools, then the Brush.", mouse = true },
-	{ key = "sweep", title = "Brush them off!", text = "Hold and rub over the hair on their clothes. Q / E spins them for the rest.", touch = "Rub the hair off their clothes. SPIN for the rest.", mouse = true },
+	{ key = "check", title = "Match the goal!", text = "Match the face in the bubble. Hair that glows red is still too long.", touch = "Match the face in the bubble. Red hair is still too long." },
+	{ key = "grab:hands", title = "Hair everywhere!", text = "Free your hand: press " .. Config.TOOL_KEY.hands .. " to put the scissors down.", touch = "Tap DROP to free your hand.", keys = { Config.TOOL_KEY.hands }, glove = "DROP" },
+	{ key = "sweep", title = "Brush them off!", text = "Hold and rub your hand over the hair on their clothes. Q / E spins them for the rest.", touch = "Rub the hair off their clothes. SPIN for the rest.", mouse = true },
 	{ key = "finish", title = "Ring the bell!", text = "Happy with it? Press F (or ring DONE!) to reveal.", touch = "Happy? Tap DONE! to reveal.", keys = { "F" }, glove = "DONE!" },
 }
 -- First use of something you just bought (order.guide): same notes, no dimming. Hair styles need no lesson.
@@ -238,8 +243,11 @@ local function mop(id: string, name: string, title: string, text: string) -- som
 	return { useStep("cut", "Cut first!", "Some hair has to land on their clothes."), pickStep(id, name), useStep("sweep", title, text), bell }
 end
 local GUIDES = {
+	brush = mop("hairbrush", "Brush", "Sweep!", "Hold and rub over the hair on their clothes. No more bare hands!"),
 	kitchen = { pickStep("scissors", "Kitchen Scissors"), useStep("cut", "Snip!", "Hold and move over the hair. Bigger bites than the old ones!"), bell },
-	handtrim = { pickStep("handtrimmer", "Hand Trimmer"), useStep("cut", "Squeeze!", "Hold and move: every squeeze cuts down to the guard (1-5)."), bell },
+	spray = { pickStep("spray", "Spray Bottle"), useStep("spray", "Psst!", "Click to spray their hair. Scissors take bigger bites out of damp hair!"), useStep("cut", "Now snip!", "Back to your scissors before it dries."), bell },
+	towel = { pickStep("towel", "Hot Towel"), useStep("towel", "Warm them up!", "Wave it until it is in the green, then hold it still on the face. Dots come out faster after."), bell },
+	handtrim = { pickStep("handtrimmer", "Hand Trimmer"), useStep("cut", "Squeeze!", "Hold and move: every squeeze cuts down to the guard. The ticket shows which: 1-5 changes it."), bell },
 	clippers = { pickStep("clippers", "Electric Clippers"), useStep("cut", "Bzzzz!", "Hold and sweep over the hair. 1-5 changes the guard."), bell },
 	fan = mop("fan", "Hand Fan", "Waft it off!", "Hold the fan over the hair on their clothes."),
 	leafblower = mop("leafblower", "Leaf Blower", "Full blast!", "Hold it on their clothes. Mind the face. Or don't."),
@@ -259,6 +267,7 @@ local GUIDES = {
 }
 local SWEEP = 5 -- step of FIRST: from here on tutorialProgress turns the pages
 local TUTORIAL: any = FIRST
+local T: any = {} -- the touch layer (built further down)
 local tutorial = { active = false, step = 1, shownAt = 0, pending = false, target = nil }
 
 local ring = Ui.frame({ Name = "Ring", Parent = overlay, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(240, 160), Rotation = -8, Visible = false }, { Ui.corner(UDim.new(0.5, 0)) })
@@ -348,13 +357,11 @@ local function noteFor(step)
 	end
 end
 
+local LEARNT = 6 -- customers after which nobody needs the key legend any more
 local function applyDim()
 	local on = tutorial.active and TUTORIAL == FIRST and cur.info ~= nil and cur.info.order.tutorial == true
-	if L.tillDim then
-		L.tillDim.BackgroundTransparency = if on then 0.45 else 1
-	end
 	if L.legend then
-		L.legend.Visible = not on
+		L.legend.Visible = not on and not isTouch and (profile.served or 0) < LEARNT
 	end
 	if L.paused then
 		L.paused.Visible = on
@@ -413,7 +420,7 @@ function HUD.endTutorial()
 	end
 end
 
--- The cut is good enough to ring (Shift TUTORIAL_DONE): skip whatever lessons are left, on to the brush and then the bell.
+-- The cut is good enough to ring (Shift TUTORIAL_DONE): skip whatever lessons are left, on to the sweeping and then the bell.
 local function tutorialProgress(ctx)
 	if not (tutorial.active and TUTORIAL == FIRST and ctx.view and ctx.order and ctx.order.tutorial) or tutorial.step < 2 or tutorial.step >= #FIRST then
 		return
@@ -422,7 +429,7 @@ local function tutorialProgress(ctx)
 	if steps[1].score < 75 then
 		return
 	end
-	local to = if steps[2].score >= Orders.DONE then #FIRST elseif ctx.held and State.SWEEP[ctx.held.id] then SWEEP + 1 else SWEEP
+	local to = if steps[2].score >= Orders.DONE then #FIRST elseif not ctx.held or State.SWEEP[ctx.held.id] then SWEEP + 1 else SWEEP
 	if to ~= tutorial.step then
 		tutorial.step = to
 		noteFor(to)
@@ -448,13 +455,14 @@ local function tutorialTarget(ctx): (Vector2?, UDim2?)
 		return if on then Vector2.new(v.X, v.Y) else nil
 	end
 	if string.sub(s.key, 1, 5) == "grab:" then
-		local id = Config.rung(string.sub(s.key, 6), Orders.kit)
+		local id = string.sub(s.key, 6)
+		id = if id == "hands" then id else Config.rung(id, Orders.kit)
 		local tile = L.panel and L.panel.tiles[id]
-		local button = if isTouch then ToolWheel.button elseif tile then tile.button else nil
+		local button = if isTouch and id == "hands" then T.dropKey.button elseif isTouch then ToolWheel.button elseif tile then tile.button else nil
 		if button and (isTouch or L.panel.shown()) then
 			return screenCentre(button), UDim2.fromOffset(button.AbsoluteSize.X * 1.7, button.AbsoluteSize.Y * 1.7)
 		end
-		return world(Config.toolCFrame(ctx.chair or 1, id).Position)
+		return if id == "hands" then nil else world(Config.toolCFrame(ctx.chair or 1, id).Position)
 	elseif (s.key == "cut" or s.key == "spin" or s.key == "check") and ctx.view then
 		return world(ctx.view:headPosition() + Vector3.new(0, if s.key == "cut" then 1 else 0.4, 0)) -- cut: ring the hair, not the brow
 	elseif s.key == "sweep" and ctx.view then
@@ -532,57 +540,25 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Building blocks of the play screen
 
--- Hand tag: whose hand, and what it holds. The working hand is a lilac chip on paper, the parked one a dark plate.
--- Grows outwards from the tool tray.
-local function handTag(parent: Instance, letter: string, pos: UDim2)
-	local left = letter == "L"
-	local chip = Ui.frame({ Name = "Hand" .. letter, Parent = parent, AnchorPoint = Vector2.new(if left then 1 else 0, 1), Position = pos, Size = UDim2.fromOffset(0, 46), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.ink, ZIndex = 4 }, {
-		Ui.corner(UDim.new(0.5, 0)), Ui.list(8, true), Ui.pad(6, 0, 16, 0),
-	})
-	local stroke = Ui.stroke(3)
-	stroke.Parent = chip
-	local ball = Ui.frame({ Parent = chip, LayoutOrder = 1, Size = UDim2.fromOffset(34, 34), BackgroundColor3 = C.dim, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2) })
-	Ui.text({ Parent = ball, Size = UDim2.fromScale(1, 1), Text = letter, FontFace = F.key, TextSize = 20, ZIndex = 6 })
-	local label = Ui.text({ Parent = chip, LayoutOrder = 2, Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, Text = "free", FontFace = F.key, TextSize = 17, ZIndex = 5 })
-	local pop = Ui.scaleOf(chip)
-	local tag: any = { active = nil }
-	function tag.set(active: boolean, tool: string?, animate: boolean)
-		label.Text = tool or "free"
-		if active == tag.active then
-			return
-		end
-		tag.active = active
-		chip.BackgroundColor3 = if active then C.paper else C.ink
-		chip.BackgroundTransparency = if active then 0 else 0.15
-		ball.BackgroundColor3 = if active then C.glove else C.dim
-		label.TextColor3 = if active then C.ink else C.paper
-		stroke.Transparency = if active then 0 else 1
-		if animate and active then
-			pop.Scale = 0.85
-			Ui.tw(pop, 0.2, { Scale = 1 }, Ui.BACK)
-		end
-	end
-	return tag
-end
-
--- Guard card: a comb whose tooth length is the guard length.
+-- Guard card: the guard, big. set(selected, need): the one on the clippers stands up; the one the hair needs wears a ring, teal when
+-- it is on, else yellow and pulsing.
 local function guardCard(parent: Instance, i: number, w: number, h: number, pos: UDim2)
 	local holder = Ui.new("TextButton", {
 		Name = "Guard" .. i, Parent = parent, Size = UDim2.fromOffset(w, h + 10), Position = pos, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 5,
 	})
-	local base = Ui.frame({ Parent = holder, Position = UDim2.fromOffset(0, 10), Size = UDim2.fromOffset(w, h), BackgroundColor3 = C.gloveLo, ZIndex = 5, Visible = false }, { Ui.corner(10), Ui.stroke(3) })
-	local edge = Ui.stroke(3)
-	local face = Ui.frame({ Parent = holder, Position = UDim2.fromOffset(0, 10), Size = UDim2.fromOffset(w, h), BackgroundColor3 = C.paper, ZIndex = 6 }, { Ui.corner(10), edge })
-	local spine = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, h * 0.14), Size = UDim2.fromOffset(w * 0.6, 5), BackgroundColor3 = C.ink, ZIndex = 8 }, { Ui.corner(2) })
-	local tooth = (6 + Config.GUARDS[i] * 40) * 0.62 * (h / 76)
-	for t = 1, 6 do
-		Ui.frame({ Parent = spine, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.04 + (t - 1) * 0.184, 0, 0, 3), Size = UDim2.fromOffset(3, tooth), BackgroundColor3 = C.ink, ZIndex = 8 })
-	end
-	local label = Ui.text({ Parent = face, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -4), Size = UDim2.new(1, 0, 0, 20), Text = "#" .. i, FontFace = F.key, TextSize = if h < 70 then 15 else 18, ZIndex = 8 })
-	local card = { holder = holder, selected = false }
+	local face = Ui.frame({ Parent = holder, Position = UDim2.fromOffset(0, 10), Size = UDim2.fromOffset(w, h), ZIndex = 6 })
+	Ui.guard(face, i, w, h, nil, 7)
+	local scale = Ui.scaleOf(face)
+	local gap = if h > 70 then 7 else 5
+	local halo = Ui.frame({ Name = "Need", Parent = face, Position = UDim2.fromOffset(-gap, -gap), Size = UDim2.new(1, 2 * gap, 1, 2 * gap), BackgroundColor3 = C.ink, Visible = false, ZIndex = 6 }, { Ui.corner(math.floor(w * 0.18) + gap) })
+	local edge = Ui.stroke(gap)
+	edge.Parent = halo
+	local ring = TweenService:Create(edge, TweenInfo.new(0.4, Ui.SINE, Enum.EasingDirection.InOut, -1, true), { Thickness = gap * 1.8 })
+	local card = { holder = holder, selected = false, state = "" }
 	local over = false
 	local function lift()
-		Ui.tw(face, 0.12, { Position = UDim2.fromOffset(0, if card.selected then 0 elseif over then 5 else 10) }, Ui.BACK)
+		Ui.tw(face, 0.12, { Position = UDim2.fromOffset(0, if card.selected then -h * 0.16 elseif over then 4 else 10) }, Ui.BACK)
+		Ui.tw(scale, 0.12, { Scale = if card.selected then 1.12 else 1 })
 	end
 	for signal, on in { MouseEnter = true, MouseLeave = false } do
 		holder[signal]:Connect(function()
@@ -590,15 +566,22 @@ local function guardCard(parent: Instance, i: number, w: number, h: number, pos:
 			lift()
 		end)
 	end
-	function card.set(selected: boolean, hint: boolean)
-		edge.Color, edge.Thickness = if hint then C.cuff else C.ink, if hint then 5 else 3 -- the guard that fits the hair under the cursor
-		if selected == card.selected then
-			return
+	function card.set(selected: boolean, need: boolean)
+		local state = if not need then "" elseif selected then "right" else "take"
+		if state ~= card.state then
+			card.state = state
+			halo.Visible = need
+			edge.Color = if selected then C.teal else C.star
+			ring:Cancel()
+			edge.Thickness = gap
+			if state == "take" then
+				ring:Play()
+			end
 		end
-		card.selected = selected
-		base.Visible = selected
-		face.BackgroundColor3 = if selected then C.glove else C.paper
-		lift()
+		if selected ~= card.selected then
+			card.selected = selected
+			lift()
+		end
 	end
 	return card
 end
@@ -619,7 +602,7 @@ local function compact(parent: Instance, size: number, pos: UDim2, anchor: Vecto
 		st.Parent = s
 		sw[i] = { frame = s, stroke = st, x = s.Position }
 	end
-	local name = Ui.text({ Parent = pan, AnchorPoint = Vector2.new(0.5, 0), Position = if touch then UDim2.new(0.5, 0, 0, -26) else UDim2.new(0.5, 0, 1, 2), Size = UDim2.fromOffset(200, 26), Text = "", TextSize = 18, TextColor3 = if touch then C.paper else C.ink, ZIndex = 6 }, { if touch then Ui.outline(2) else nil :: any })
+	local name = Ui.plate({ Parent = pan, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, if touch then -4 else -14), Size = UDim2.fromOffset(0, if touch then 24 else 32), Text = "", TextSize = if touch then 15 else 20, ZIndex = 6 })
 	local api = { frame = pan, buttons = sw, sel = 0 }
 	function api.set(sel: number)
 		if sel == api.sel then
@@ -698,29 +681,26 @@ local function railChip(parent: Instance, i: number, small: boolean, pos: UDim2,
 	return chip
 end
 
--- Key legend (desktop / gamepad): one dark plate, a line on what the hand can do now and only the keys that do something now.
+-- Key legend (desktop / gamepad), for a player's first customers: one dark line with only the keys that do something now.
 -- Third field: shown only while holding a tool ("held") or a tool with guards ("guard").
 local LEGEND = {
-	mouse = { { { { "W", "A", "S", "D" }, "walk" }, { { "Q", "E" }, "spin chair" } }, { { { "R" }, "tools" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "<", ">" }, "benches" } }, { { { "RMB" }, "zoom" }, { { "G" }, "drop", "held" }, { { "1-5" }, "guard", "guard" } } },
-	pad = { { { { "RT" }, "use" }, { { "RS" }, "walk" }, { { "LB RB" }, "spin" } }, { { { "R3" }, "tools" }, { { "Y" }, "swap" }, { { "L3" }, "hold head" } }, { { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } } },
+	mouse = { { { "W", "A", "S", "D" }, "walk" }, { { "Q", "E" }, "spin chair" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "<", ">" }, "benches" }, { { "RMB" }, "zoom" }, { { "1-5" }, "guard", "guard" } },
+	pad = { { { "RT" }, "use" }, { { "RS" }, "walk" }, { { "LB RB" }, "spin" }, { { "R3" }, "tools" }, { { "Y" }, "swap" }, { { "L3" }, "hold head" }, { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } },
 }
 local function legend(parent: Instance, pad: boolean)
-	local box = Ui.frame({ Name = "Legend", Parent = parent, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 36, 1, -20), AutomaticSize = Enum.AutomaticSize.XY, BackgroundColor3 = C.ink, BackgroundTransparency = 0.15, ZIndex = 3 }, {
-		Ui.corner(12), Ui.list(10), Ui.pad(16, 12, 16, 16),
+	local box = Ui.frame({ Name = "Legend", Parent = parent, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 24, 1, -20), AutomaticSize = Enum.AutomaticSize.Y, Size = UDim2.fromOffset(440, 0), BackgroundColor3 = C.ink, BackgroundTransparency = 0.15, ZIndex = 3 }, {
+		Ui.corner(18), Ui.pad(16, 10, 12, 12),
+		Ui.new("UIListLayout", { Padding = UDim.new(0, 16), SortOrder = Enum.SortOrder.LayoutOrder, FillDirection = Enum.FillDirection.Horizontal, Wraps = true }),
 	})
-	local context = Ui.text({ Parent = box, Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X, Text = "", TextSize = 20, TextColor3 = C.paper, RichText = true, ZIndex = 3 })
 	local extra = {}
-	for r, entries in LEGEND[if pad then "pad" else "mouse"] do
-		local line = Ui.frame({ Parent = box, LayoutOrder = r, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 36), ZIndex = 3 }, { Ui.list(20, true) })
-		for i, entry in entries do
-			local group = Ui.frame({ Parent = line, LayoutOrder = i, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 36), ZIndex = 3 }, { Ui.list(6, true) })
-			for n, k in entry[1] do
-				Ui.keycap(group, k, nil, nil, nil, 3).LayoutOrder = n
-			end
-			Ui.text({ Parent = group, LayoutOrder = 9, Size = UDim2.fromOffset(0, 34), AutomaticSize = Enum.AutomaticSize.X, Text = entry[2], TextColor3 = C.paper, ZIndex = 3 })
-			if entry[3] then
-				table.insert(extra, { group = group, when = entry[3] })
-			end
+	for i, entry in LEGEND[if pad then "pad" else "mouse"] do
+		local group = Ui.frame({ Parent = box, LayoutOrder = i, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 36), ZIndex = 3 }, { Ui.list(6, true) })
+		for n, k in entry[1] do
+			Ui.keycap(group, k, nil, nil, nil, 3).LayoutOrder = n
+		end
+		Ui.text({ Parent = group, LayoutOrder = 9, Size = UDim2.fromOffset(0, 34), AutomaticSize = Enum.AutomaticSize.X, Text = entry[2], TextColor3 = C.paper, ZIndex = 3 })
+		if entry[3] then
+			table.insert(extra, { group = group, when = entry[3] })
 		end
 	end
 	local function show(held: boolean, guard: boolean)
@@ -729,27 +709,12 @@ local function legend(parent: Instance, pad: boolean)
 		end
 	end
 	show(false, false)
-	return box, context, show
-end
-
-local VERB = {
-	clippers = "on hair to buzz", handtrimmer = "on hair to squeeze it off", scissors = "on hair to snip", safetyscissors = "on hair to snip", spray = "to spritz", towel = "to pat dry", foam = "to lather",
-	rinse = "to rinse", suction = "and sweep over the skin", extractor = "on dots and pimples to pluck", maskbrush = "to paint the mask",
-	hairbrush = "and rub hair off the clothes", fan = "to waft hair off the clothes", leafblower = "to blow hair off the clothes", airblower = "to charge, let go to blast",
-	cream = "to rub it in", toothbrush = "on teeth to scrub", lipstick = "on lips", blush = "on cheeks", shadow = "on eyelids",
-	cup = "at the mouth to give water", trimmer = "across a brow to slit it", browpencil = "on a brow to fill gaps",
-}
-local function contextLine(held)
-	if not held then
-		return if L.panel then "pick a tool on the right" else "hold <b>LMB</b> on a tool to grab it"
-	end
-	return "hold <b>LMB</b> " .. (VERB[held.id] or "to use the " .. string.lower(held.tool and held.tool.name or held.id))
+	return box, show
 end
 
 ----------------------------------------------------------------------------------------------------
 -- Touch layer (built once; Input.bindButtons binds its buttons to the InputActions by name)
 local touchButtons = {}
-local T: any = {}
 do
 	local root = Ui.frame({ Name = "Touch", Parent = touchGui, Size = UDim2.fromScale(1, 1) })
 	T.root = root
@@ -895,11 +860,14 @@ local function build()
 			callbacks.tool(id)
 		end
 	end
-	local lifted = workspace.CurrentCamera.ViewportSize.X / uiScale < 1650 -- narrower than 16:9: the key legend sits clear of the L hand tag
-	L.slip = Slip.new(root, pocket, topY(), if pocket then 118 elseif lifted then 290 else 226, mouse and not pocket, pickTool)
+	L.slip = Slip.new(root, pocket, topY(), if pocket then 90 else 150, mouse and not pocket, pickTool, folded.ticket, function(on)
+		folded.ticket = on
+	end)
 	if mouse and not pocket then
-		-- under the till and its keys, down to the bell and its hint
-		L.panel = ToolPanel.new(root, 356, workspace.CurrentCamera.ViewportSize.Y / uiScale - 356 - 200, pickTool)
+		-- under the money, down to the bell
+		L.panel = ToolPanel.new(root, 200, workspace.CurrentCamera.ViewportSize.Y / uiScale - 200 - 220, pickTool, folded.tools, function(on)
+			folded.tools = on
+		end)
 		L.panel.setUnlocked(unlocked)
 	end
 
@@ -907,7 +875,7 @@ local function build()
 	L.day.set(day)
 
 	-- ticket rail
-	local railY = if pocket then 4 else 74
+	local railY = if pocket then 4 else 96
 	local tight = tightRail() -- squarer than 16:9: full chips ran under the slip and the SHOP key
 	local small = pocket or tight
 	local chipW = if pocket then 70 elseif tight then 104 else 186
@@ -934,116 +902,69 @@ local function build()
 	end
 
 	-- toasts under the rail
-	L.toasts = Ui.frame({ Name = "Toasts", Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if pocket then 60 else 200), Size = UDim2.fromOffset(10, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 30 }, {
+	L.toasts = Ui.frame({ Name = "Toasts", Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if pocket then 60 else 222), Size = UDim2.fromOffset(10, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 30 }, {
 		Ui.list(if pocket then 4 else 8, false, Enum.HorizontalAlignment.Center),
 	})
 
-	-- till receipt
-	local tw, th = if pocket then 140 else 284, if pocket then 74 else 188
-	local till, tface = Ui.card({ Name = "Till", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -8, 0, 8) else UDim2.new(1, -36, 0, 72), Size = UDim2.fromOffset(tw, th), shadow = if pocket then 4 else 6, ZIndex = 3 })
-	Ui.scallops(till, tw, if pocket then 14 else 22)
-	L.till = till
-	L.tillScale = Ui.scaleOf(till)
-	if not pocket then
-		Ui.text({ Parent = tface, Position = UDim2.fromOffset(18, 12), Size = UDim2.fromOffset(200, 20), Text = "TILL · TODAY", FontFace = F.print, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
-	end
-	L.cash = Ui.text({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 2) else UDim2.fromOffset(16, 40), Size = UDim2.new(1, -20, 0, if pocket then 30 else 50), Text = "$0", FontFace = F.till, TextSize = if pocket then 25 else 46, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
-	L.stars = Ui.text({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 32) else UDim2.fromOffset(18, 96), Size = UDim2.new(1, -20, 0, if pocket then 16 else 24), Text = "", FontFace = F.till, TextSize = if pocket then 13 else 19, TextXAlignment = Enum.TextXAlignment.Left, RichText = true, ZIndex = 4 })
-	-- what the money is for: the next thing in the catalogue, one click away
-	L.goal = Ui.text({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 48) else UDim2.fromOffset(18, 126), Size = UDim2.new(1, -20, 0, if pocket then 14 else 26), Text = "", TextSize = if pocket then 13 else 18, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
-	local goalTrack = Ui.frame({ Parent = tface, Position = if pocket then UDim2.fromOffset(10, 63) else UDim2.fromOffset(18, 156), Size = UDim2.new(1, if pocket then -20 else -36, 0, if pocket then 6 else 12), BackgroundColor3 = C.paper2, ZIndex = 4 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(if pocket then 1 else 2) })
-	L.goalFill = Ui.frame({ Parent = goalTrack, Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.teal, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)) })
-	L.goalTrack = goalTrack
-	local tillButton = Ui.new("TextButton", { Name = "NextPurchase", Parent = tface, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 21 })
-	tillButton.Activated:Connect(function()
-		if L.shop and not L.shop.open then
-			L.shop.show() -- opens on the next item's page
-		end
-	end)
+	-- what you own, with the key to the cash order form: under the shop that takes it
+	local wallet = Ui.frame({
+		Name = "Wallet", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -98, 0, 60) else UDim2.new(1, -36, 0, 144), Size = UDim2.fromOffset(0, if pocket then 40 else 46),
+		AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.ink, BackgroundTransparency = 0.12, ZIndex = 3,
+	}, { Ui.corner(UDim.new(0.5, 0)), Ui.list(if pocket then 6 else 10, true), Ui.pad(if pocket then 12 else 18, 0, if pocket then 4 else 5, 0) })
+	L.walletScale = Ui.scaleOf(wallet)
+	L.cash = Ui.text({ Name = "Cash", Parent = wallet, LayoutOrder = 1, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "$0", FontFace = F.key, TextSize = if pocket then 17 else 26, TextColor3 = C.paper, ZIndex = 4 })
 	Ui.key({
-		Name = "CashKey", Parent = tface, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -5, 0, 4) else UDim2.new(1, -14, 0, 14), Size = if pocket then UDim2.fromOffset(40, 38) else UDim2.fromOffset(84, 40),
-		text = if pocket then "+" else "+ CASH", textSize = if pocket then 20 else 15, variant = "paper", ZIndex = 22, onClick = function()
+		Name = "CashKey", Parent = wallet, Size = if pocket then UDim2.fromOffset(40, 38) else UDim2.fromOffset(84, 40),
+		text = if pocket then "+" else "+ CASH", textSize = if pocket then 20 else 15, variant = "paper", ZIndex = 5, onClick = function()
 			L.cashShop.show()
 		end,
-	})
-	L.tillDim = Ui.frame({ Parent = tface, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.dim, BackgroundTransparency = 1, ZIndex = 20 }, { Ui.corner(4) })
+	}).button.LayoutOrder = 2
 
-	-- SHOP + settings keys; on desktop one row under the till with BOOK (MetaUI) between them
-	local shopKey = Ui.key({
-		Name = "ShopKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(108, 56),
-		Position = if pocket then UDim2.new(1, -156, 0, 8) else UDim2.new(1, -212, 0, 284), text = if pocket then "" else "SHOP", textSize = 18, ZIndex = 4,
-		onClick = function()
-			if L.shop then
-				L.shop.show()
-			end
-		end,
-	})
-	shopKey.button.Visible = not pocket -- on a phone the till opens the catalogue
-	local setKey = Ui.key({
-		Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(52, 56),
-		Position = if pocket then UDim2.new(1, -156, 0, 8) else UDim2.new(1, -36, 0, 284), text = "", ZIndex = 4, onClick = openRules,
-	})
-	Ui.glyph(setKey.face, "sliders", if pocket then 26 else 30, C.ink, nil, 9)
+	-- shop and settings; the book (MetaUI) and the stylist card (StylistCard.KEYS) stand left of them
+	local icon = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(66, 66)
+	Art.button({ Name = "ShopKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -62, 0, 6) else UDim2.new(1, -112, 0, 70), Size = icon, art = "shop", text = "SHOP", ZIndex = 4, onClick = function()
+		if L.shop and not L.shop.open then
+			L.shop.show()
+		end
+	end })
+	Art.button({ Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -8, 0, 6) else UDim2.new(1, -36, 0, 70), Size = icon, art = "gear", text = "RULES", ZIndex = 4, onClick = openRules })
 
 	-- service bell (Finish)
-	local bw, bh = if pocket then 78 else 140, if pocket then 62 else 110
-	local bell = Ui.new("TextButton", {
-		Name = "Bell", Parent = root, AnchorPoint = Vector2.new(1, if pocket then 0 else 1), Position = if pocket then UDim2.new(1, -8, 0, 96) else UDim2.new(1, -50, 1, -40),
-		Size = UDim2.fromOffset(bw, bh), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 4, Visible = false,
-	})
-	local dome = Ui.frame({ Parent = bell, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, bh * 0.14), Size = UDim2.fromOffset(bw * 0.74, bw * 0.74), BackgroundColor3 = C.steel, ZIndex = 4 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
-	Ui.frame({ Parent = dome, Position = UDim2.fromScale(0.2, 0.18), Size = UDim2.fromScale(0.24, 0.12), Rotation = -30, BackgroundColor3 = C.white, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)) })
-	Ui.frame({ Parent = dome, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, 3), Size = UDim2.fromOffset(bw * 0.18, bh * 0.14), BackgroundColor3 = C.ink, ZIndex = 5 }, { Ui.corner(4) })
-	local bellBase = Ui.frame({ Parent = bell, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromOffset(bw, bh * 0.47), BackgroundColor3 = C.cuff, ZIndex = 6 }, { Ui.corner(14), Ui.stroke(3) })
-	Ui.text({ Parent = bellBase, Size = UDim2.fromScale(1, 1), Text = "DONE!", FontFace = F.rubber, TextSize = if pocket then 14 else 20, ZIndex = 7 })
-	local domeRest = dome.Position
+	local bw, bh = if pocket then 82 else 190, if pocket then 72 else 167
+	local bell = Art.button({
+		Name = "Bell", Parent = root, AnchorPoint = Vector2.new(1, if pocket then 0 else 1), Position = if pocket then UDim2.new(1, -8, 0, 66) else UDim2.new(1, -36, 1, -34), Size = UDim2.fromOffset(bw, bh), art = "bell", text = "", ZIndex = 4,
+		onClick = function()
+			Ui.sfx("ding", 0.8)
+			if callbacks.finish then
+				callbacks.finish()
+			end
+		end,
+	}).button
+	bell.Visible = false
+	Ui.comic({ Parent = bell, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then 6 else 12), Size = UDim2.new(1, 0, 0, bh * 0.36), Text = "DONE!", TextSize = if pocket then 19 else 42, ZIndex = 7 }, if pocket then 2 else 4)
 	if not pocket then
-		Ui.keycap(bell, "F", UDim2.new(1, 10, 1, 4), 34, Vector2.new(1, 1), 8)
-		L.bellHint = Ui.plate({ Parent = bell, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6), Text = "ring when it's done", ZIndex = 4 })
+		Ui.keycap(bell, "F", UDim2.new(1, 6, 1, 6), 34, Vector2.new(1, 1), 8)
 	end
-	bell.Activated:Connect(function()
-		dome.Position = domeRest + UDim2.fromOffset(0, 6)
-		task.delay(0.05, function()
-			Ui.tw(dome, 0.2, { Position = domeRest }, Ui.BACK)
-		end)
-		Ui.sfx("ding", 0.8)
-		if callbacks.finish then
-			callbacks.finish()
-		end
-	end)
 	L.bell = bell
 	L.bellScale = Ui.scaleOf(bell)
 
-	-- desktop: legend, tool tray, hand tags
+	-- desktop: legend, guard cards and make-up
 	if not pocket then
-		local box, context, showKeys = legend(root, UserInputService.PreferredInput == Enum.PreferredInput.Gamepad)
-		L.legend, L.context, L.showKeys = box, context, showKeys
-		L.legend.Visible = not isTouch
-		if lifted then
-			box.Position = UDim2.new(0, 36, 1, -84)
-		end
+		L.legend, L.showKeys = legend(root, UserInputService.PreferredInput == Enum.PreferredInput.Gamepad)
 		L.paused = Ui.plate({ Parent = root, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 36, 1, -40), Text = "patience is paused while you learn", Visible = false, ZIndex = 3 })
 
-		local tray, trayFace = Ui.card({ Name = "Tray", Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(600, 118), color = C.steel, corner = 22, shadow = 6, ZIndex = 3, Visible = false })
+		local tray = Ui.frame({ Name = "Tray", Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -20), Size = UDim2.fromOffset(5 * 78 + 4 * 24, 112), ZIndex = 3, Visible = false })
+		tray.Active = true -- a click between two cards is not a stroke on the customer behind
 		L.tray = tray
-		L.guardWord = Ui.text({ Parent = trayFace, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 46, 0.5, 0), Size = UDim2.fromOffset(70, 26), Text = "GUARD", FontFace = F.print, TextSize = 20, ZIndex = 4 })
 		L.cards = {}
 		for i = 1, 5 do
-			L.cards[i] = guardCard(trayFace, i, 64, 76, UDim2.fromOffset(96 + (i - 1) * 96, 14))
+			L.cards[i] = guardCard(tray, i, 78, 100, UDim2.fromOffset((i - 1) * 102, 0))
 			pickWith(L.cards[i].holder, i)
 		end
-		L.compact = compact(trayFace, 36, UDim2.fromScale(0.5, 0.42), Vector2.new(0.5, 0.5), false)
+		L.compact = compact(tray, 40, UDim2.fromScale(0.5, 0.6), Vector2.new(0.5, 0.5), false)
 		for i, s in L.compact.buttons do
 			pickWith(s.frame, i)
 		end
-		trayFace.Active = true -- a click between two cards is not a stroke on the customer behind
-		local narrow = workspace.CurrentCamera.ViewportSize.X / uiScale < TAGS_CLEAR -- then keep off the bell, not off the middle
-		L.tags = {
-			L = handTag(root, "L", if narrow then UDim2.new(0, 290, 1, -20) else UDim2.new(0.5, -314, 1, -20)),
-			R = handTag(root, "R", if narrow then UDim2.new(1, -290, 1, -20) else UDim2.new(0.5, 314, 1, -20)),
-		}
-		L.tags.L.set(false, nil, false)
-		L.tags.R.set(true, nil, false)
 	end
 
 	-- tutorial note anchor
@@ -1093,46 +1014,20 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Refreshers
 local shownCash = nil
-local function refreshTill(animate: boolean)
+local function refreshWallet(animate: boolean)
 	if not L.cash then
 		return
 	end
 	local cash = profile.cash or 0
-	local starHex = C.starInk:ToHex()
-	local served = profile.served or 0
-	-- profile.stars is a running total: shown raw it read as a "★ 15.0" rating after 15 one-star jobs (playtest r1)
-	local avg = if served > 0 then (profile.stars or 0) / served else 0
-	L.stars.Text = if pocket
-		then string.format('<font color="#%s">★ %.1f</font> · %d', starHex, avg, served)
-		else string.format('<font color="#%s">★ %.1f</font>  %d served', starHex, avg, served)
-	local nextUp
-	for _, u in Config.UNLOCKS do
-		if not profile.unlocked[u.id] and u.price > 0 then
-			nextUp = u
-			break
-		end
-	end
-	L.goalTrack.Visible = nextUp ~= nil
-	if nextUp then
-		local ready = cash >= nextUp.price
-		-- new kit comes with the supply truck when the day closes (HudDay)
-		L.goal.Text = if not Config.inStock(nextUp, profile.day) then string.format("Day %d: %s", nextUp.day, nextUp.name)
-			elseif ready then "Tonight: " .. nextUp.name else string.format("%s %s / %s", nextUp.name, Ui.money(cash), Ui.money(nextUp.price))
-		L.goal.TextColor3 = if ready then C.tealLo else C.muted
-		L.goalFill.Size = UDim2.fromScale(math.clamp(cash / nextUp.price, 0, 1), 1)
-	else
-		L.goal.Text = "catalogue complete"
-	end
 	if animate and shownCash and cash > shownCash then
-		-- count up; the strip grows a little and settles (the client plays `register`)
-		local from = shownCash
+		local from = shownCash -- counts up, and the pill swells a little (the client plays `register`)
 		Ui.run(0.5, Ui.QUAD, Ui.OUT, function(a)
 			if L.cash then
 				L.cash.Text = Ui.money(from + (cash - from) * a)
 			end
 		end)
-		L.tillScale.Scale = 1.03
-		Ui.tw(L.tillScale, 0.2, { Scale = 1 }, Ui.BACK)
+		L.walletScale.Scale = 1.12
+		Ui.tw(L.walletScale, 0.3, { Scale = 1 }, Ui.BACK)
 	else
 		L.cash.Text = Ui.money(cash)
 	end
@@ -1149,7 +1044,7 @@ local function refreshRail()
 		chip.set(chairInfos[i] or nil, chairMoods[i], cur.chair == i)
 		many = many or (chairInfos[i] and true or false) and i ~= cur.chair
 	end
-	local besideSlip = 246
+	local besideSlip = 268
 	for i, chip in L.chips do
 		chip.button.Visible = many and not (pocket and i == cur.chair)
 		if pocket and chip.button.Visible then -- only the other chairs (the slip is yours), next to the slip and off the customer's hair
@@ -1160,9 +1055,8 @@ local function refreshRail()
 	for _, o in L.rail do
 		o.Visible = many
 	end
-	if not pocket then
-		L.toasts.Position = UDim2.new(0.5, 0, 0, if many then 200 else 84) -- no rail: up beside the top bar, off the customer's face
-	end
+	railShown = many
+	placeToasts()
 end
 
 local function slipInfoFor(info, chair)
@@ -1198,6 +1092,16 @@ local function makeTitle()
 		profile = function()
 			return profile
 		end,
+		order = function()
+			if cur.info then
+				return cur.info.order
+			end
+			-- she comes in when the shift starts
+			return if Orders.wantsTutorial(profile) then Orders.generate(Random.new(1), { starter = true }, true) else nil
+		end,
+		day = function()
+			return day
+		end,
 		onPunch = function()
 			L.title = nil
 			L.toasts.Parent = home
@@ -1231,7 +1135,7 @@ applyLayout = function()
 	touchGui.Enabled = isTouch and not modalOn
 	touchCluster()
 	Ui.floor = if newPocket then 12 else math.ceil(14 / math.min(uiScale, modalScale.Scale))
-	local key = tostring(Ui.floor) .. tostring(newPocket) .. tostring(UserInputService.PreferredInput) .. tostring(not newPocket and vp.X / uiScale < RAIL_FULL) .. tostring(vp.X / uiScale < TAGS_CLEAR)
+	local key = tostring(Ui.floor) .. tostring(newPocket) .. tostring(UserInputService.PreferredInput) .. tostring(not newPocket and vp.X / uiScale < RAIL_FULL)
 	-- never under an open cover: rebuilding throws it away without its close callback, and the HUD stayed off for good
 	if key ~= layoutKey and not (L.cover and L.cover.open) and not (L.summary and L.summary.open) then
 		layoutKey = key
@@ -1245,15 +1149,12 @@ applyLayout = function()
 		if cur.slipInfo then
 			L.slip.set(cur.slipInfo, cur.view)
 		end
-		refreshTill(false)
+		refreshWallet(false)
 		refreshRail()
 		if tutorial.active then
 			noteFor(tutorial.step)
 		end
 		applyDim()
-	end
-	if L.bellHint then
-		L.bellHint.Visible = uiScale >= 0.85
 	end
 end
 
@@ -1286,7 +1187,8 @@ end
 function HUD.setProfile(p)
 	profile = p or profile
 	profile.unlocked = profile.unlocked or {}
-	refreshTill(true)
+	refreshWallet(true)
+	applyDim()
 	if L.shop then
 		L.shop.refresh()
 		L.cashShop.refresh()
@@ -1364,6 +1266,21 @@ function HUD.setCustomer(info, view, chair: number?)
 	end
 	applyDim()
 	refreshRail()
+	if L.title and L.title.refresh then
+		L.title.refresh() -- who is waiting
+	end
+end
+
+-- The [ and ] keys: put the ticket or the tools away, or get them back.
+function HUD.foldTicket()
+	if L.slip then
+		L.slip.fold()
+	end
+end
+function HUD.foldTools()
+	if L.panel then
+		L.panel.fold()
+	end
 end
 
 function HUD.showResult(result, order)
@@ -1385,8 +1302,8 @@ function HUD.showResult(result, order)
 	L.cover.show(data)
 end
 
-local acc, lastActiveLeft = 0, nil
--- ctx = {view, order, waited, patience, held, guard, guardHint, color, chair, left (active hand is the left), other (parked hand's held)}
+local acc = 0
+-- ctx = {view, order, waited, patience, held, guard, guardHint, color, chair, left (active hand is the left)}
 local coopSaid = false
 function HUD.update(dt, ctx)
 	acc += dt
@@ -1394,6 +1311,7 @@ function HUD.update(dt, ctx)
 	Ui.sway(t)
 	if L.slip then
 		L.slip.frame(t)
+		L.slip.point(ctx.guardHint)
 		L.slip.tuck(CameraRig.view() ~= "front") -- out of the way of the bench tools
 	end
 	if L.panel then
@@ -1414,9 +1332,6 @@ function HUD.update(dt, ctx)
 		L.bell.Visible = ctx.order ~= nil
 		-- the co-op bell rule (Orders.mayFinish), said before anybody is refused
 		local coop = #Players:GetPlayers() > 1
-		if L.bellHint then
-			L.bellHint.Text = if coop then "help first, then ring" else "ring when it's done"
-		end
 		if ctx.order and not modalOn and coop ~= coopSaid then
 			coopSaid = coop
 			if coop then
@@ -1428,44 +1343,34 @@ function HUD.update(dt, ctx)
 	showDots(ctx)
 	showPores(ctx, dt)
 	local held = ctx.held
-	local showGuard = held ~= nil and Tools.guarded(held.id)
+	local showGuard = held ~= nil and Orders.guarded(held.id)
 	local showColor = held ~= nil and isMakeupId(held.id)
-	local toolName = if held then string.upper(held.tool and held.tool.name or held.id) else nil
 
+	-- the guard for the hair under the clippers, else the one the ticket is at
+	local need = if ctx.order then ctx.guardHint or (L.slip and L.slip.guard) else nil
 	if L.tray then
 		L.tray.Visible = showGuard or showColor
-		L.guardWord.Visible = showGuard
 		for i, card in L.cards do
 			card.holder.Visible = showGuard
-			card.set(i == ctx.guard, i == ctx.guardHint)
+			card.set(i == ctx.guard, i == need)
 		end
 		L.compact.frame.Visible = showColor
 		if showColor then
 			L.compact.set(ctx.color or 1)
 		end
-		-- hand tags
-		local activeLeft = ctx.left == true
-		local other = ctx.other and string.upper(ctx.other.tool and ctx.other.tool.name or ctx.other.id) or nil
-		local swapped = lastActiveLeft ~= nil and lastActiveLeft ~= activeLeft
-		L.tags.L.set(activeLeft, if activeLeft then toolName else other, swapped)
-		L.tags.R.set(not activeLeft, if activeLeft then other else toolName, swapped)
-		lastActiveLeft = activeLeft
-		if L.context then
-			L.context.Text = contextLine(held)
-			L.showKeys(held ~= nil, showGuard)
-		end
+		L.showKeys(held ~= nil, showGuard)
 	end
 	if isTouch then
 		T.combs.Visible = showGuard and not (tutorial.active and TUTORIAL == FIRST) -- Tilly's guard is picked for you
 		T.dropKey.button.Visible = held ~= nil
 		for i, card in T.cards do
-			card.set(i == ctx.guard, i == ctx.guardHint)
+			card.set(i == ctx.guard, i == need)
 		end
 		T.compact.frame.Visible = showColor
 		if showColor then
 			T.compact.set(ctx.color or 1)
 		end
-		T.useSub.Text = (if ctx.left then "L" else "R") .. " · " .. (toolName or "free")
+		T.useSub.Text = (if ctx.left then "L" else "R") .. " · " .. (if held then string.upper(held.tool and held.tool.name or held.id) else "free")
 	end
 
 	if acc < 0.4 then

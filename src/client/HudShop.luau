@@ -23,14 +23,17 @@ local SECTIONS = {
 }
 local SECTION_OF = {
 	starter = "cuts", taper = "cuts", highfade = "cuts", mohawk = "cuts", burstfade = "cuts", curtains = "cuts",
-	kitchen = "cuts", handtrim = "cuts", clippers = "cuts", fan = "spa", leafblower = "spa", airblower = "spa", clay = "skin", tweezers = "skin", skinvac = "skin",
+	kitchen = "cuts", spray = "cuts", handtrim = "cuts", clippers = "cuts", brush = "spa", hottowel = "spa", fan = "spa", leafblower = "spa", airblower = "spa", clay = "skin", tweezers = "skin", skinvac = "skin",
 	wash = "spa", cooler = "spa", massage = "spa", pores = "skin", pimples = "skin", mask = "skin", teeth = "skin", makeup = "glam", brows = "glam",
 }
 -- Blurbs drawn from the order lines.
 local BLURB = {
-	starter = "Safety scissors, a brush, a spray bottle. A fuzzy tennis ball awaits.",
+	starter = "Round tips, bright handles. Barely legal as a tool.",
+	brush = "Sweeps the hair off their lap. Your palms say thanks.",
+	spray = "Damp hair gives in: scissors take bigger bites.",
+	hottowel = "Hot, folded, steaming. Pores surrender.",
 	kitchen = "Bigger bites, straight from the drawer. Smells of parsley.",
-	handtrim = "Squeeze, squeeze, squeeze. Free forearm workout.",
+	handtrim = "Squeeze, squeeze: buzz cuts and low fades. Free forearm workout.",
 	clippers = "Bzzzz. Whole lawns in one pass.",
 	fan = "Waft the clippings off. Very regal.",
 	leafblower = "Clears a cape in seconds. Cheeks may flap.",
@@ -38,7 +41,7 @@ local BLURB = {
 	clay = "Paint it on, let it set, peel it all out at once.",
 	tweezers = "Pluck, pluck, pluck. Dots gone, one pinch at a time.",
 	skinvac = "Three thousand thwops of suction. Does everything.",
-	wash = "Foam, rinse, pat. For faces that fell asleep in a sandbox.",
+	wash = "Foam, then rinse. For faces that fell asleep in a sandbox.",
 	taper = "A pencil that went to finishing school.",
 	pores = "A cream that rubs the polka dots off a nose.",
 	cooler = "Thirsty customers stop grumbling. Glug glug.",

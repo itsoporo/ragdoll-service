@@ -546,7 +546,7 @@ end
 -- Behaviours. Every service has its own hands-on skill (design/research/gamefeel.md juice sheet):
 -- clippers = guard + grain + flick-blend, scissors and hand trimmer = one bite per snap of the jaws, foam = pump then lather,
 -- rinse = sweep, towel = cool to the green then press still, cream / tweezers / vacuum = work a spot until it lets go,
--- brush = strokes, fan and leaf blower = wind on the clothes (and in the face), pressure blower = hold, let go, FWOOMP,
+-- brush (or bare hands) = strokes, fan and leaf blower = wind on the clothes (and in the face), pressure blower = hold, let go, FWOOMP,
 -- pimple = feather the pressure in the band, mask = brush, wait for it to set, peel slowly from an edge,
 -- cream = streak then rub in, massage = steady circles, teeth = scrub back and forth + pinch spinach + gems,
 -- makeup = steady strokes in the zone, cup = tip gently so they can gulp,
@@ -774,11 +774,7 @@ local pinch = { soft = nil, view = nil } -- bare-hand pinch-and-stretch of the j
 function Tools.pinching()
 	return pinch.soft
 end
--- Does the guard (1-5) set how short this tool cuts? Scissors stop at the ordered length by themselves.
-function Tools.guarded(id: string?): boolean
-	return id == "clippers" or (State.CUT[id] ~= nil and State.CUT[id].trim == nil)
-end
-Tools.guardHint = nil -- guard index matching the scalp under the cursor (HUD gold ring)
+Tools.guardHint = nil -- guard index matching the scalp under the cursor (the HUD marks its card)
 
 function Tools.onGrab(entry)
 	local id = entry.id
@@ -1123,8 +1119,8 @@ local WIND = { fan = 0.8, leafblower = 5, airblower = 24 } -- how hard each blow
 local function sweepWith(ctx, speed: number)
 	local hand, view, dt = ctx.hand, ctx.view, ctx.dt
 	local entry = hand.held
-	local id = entry.id
-	local T, s = State.SWEEP[id], ToolDefs.state(entry.model)
+	local id = if entry then entry.id else "hands"
+	local T, s = State.SWEEP[id], entry and ToolDefs.state(entry.model)
 	local cloth = if view and ctx.hit and ctx.hit.tag == "cloth" then ctx.hit else nil
 	local near = if cloth then view.shed:near(cloth, T.radius) else {}
 	local loose = {}
@@ -1135,11 +1131,11 @@ local function sweepWith(ctx, speed: number)
 			end
 		end
 	end
-	if id == "hairbrush" then
-		if cloth and ctx.using and (ctx.tip - cloth.pos).Magnitude < 0.6 and speed > 0.6 then
+	if id == "hairbrush" or not entry then
+		if cloth and ctx.using and (ctx.tip - cloth.pos).Magnitude < (if entry then 0.6 else 1) and speed > 0.6 then
 			view.shed.wind = { dir = tip.vel.Unit, power = 2.5, at = view.t }
 			work(dt / T.time * math.clamp(speed / 3, 0.5, 1.4))
-			loop("brush_teeth", ctx.tip, math.clamp(speed / 7, 0.1, 0.7), 0.7)
+			loop("brush_teeth", ctx.tip, math.clamp(speed / 7, 0.1, 0.7), if entry then 0.7 else 0.45)
 			if #near > 0 and every("brushbits", 0.12) then
 				bits(ctx.tip, hairColor(ctx), 1, 0.05, tip.vel * 0.4)
 			end
@@ -1226,6 +1222,7 @@ function Tools.use(ctx)
 	local state = view and view.state
 	local meter = nil -- {p, lo, hi} shown this frame
 	hand.jitter = 0
+	hand.brushing = false
 	hand.using = ctx.using -- ToolDefs.step moves the tool's parts by it
 	local cutter = State.CUT[id]
 
@@ -1266,16 +1263,10 @@ function Tools.use(ctx)
 		end
 	end
 	Tools.guardHint = nil
-	if view and hit and hit.tag == "scalp" and Tools.guarded(id) then
+	if view and hit and hit.tag == "scalp" and Orders.guarded(id) then
 		local target = view:hairTargetAt(hit.vertex)
 		if target then
-			local best, bd = 1, math.huge
-			for i, g in Config.GUARDS do
-				if math.abs(g - target) < bd then
-					best, bd = i, math.abs(g - target)
-				end
-			end
-			Tools.guardHint = best
+			Tools.guardHint = Orders.nearestGuard(target)
 		end
 	end
 
@@ -1423,6 +1414,7 @@ function Tools.use(ctx)
 					hooks.toast("Damp hair: scissors take off more for a while.")
 				end
 				view.hairWetUntil = os.clock() + 25
+				hooks.event("spray")
 			elseif view and hit and FACE_TAGS[hit.tag] then
 				view:wetAt(hit.pos, 1.3, 0.6)
 				view:express("surprised", 0.6)
@@ -2035,6 +2027,10 @@ function Tools.use(ctx)
 
 	-- bare hand ------------------------------------------------------------------------------------
 	local pose = "rest_open"
+	if view and hit and hit.tag == "cloth" and not (pinch.soft or squeeze.i or pick.active or peel.active) then -- hair on the clothes: brush it off by hand
+		hand.brushing = true
+		sweepWith(ctx, speed)
+	end
 	if state and squeeze.i and (not state.pimples[squeeze.i] or state.pimples[squeeze.i].popped ~= false) then
 		view:setSqueeze(squeeze.i, 0) -- popped by a co-op partner
 		squeeze.i = nil
@@ -2274,7 +2270,7 @@ function Tools.use(ctx)
 			if peel.active then
 				peel.active = false -- let go mid-peel: the flap stays lifted, pinch again to carry on
 			end
-			pose = if hit and (ctx.tip - hit.pos).Magnitude < 1.2 then "hover" else "rest_open"
+			pose = if hand.brushing then "massage_flat" elseif hit and (ctx.tip - hit.pos).Magnitude < 1.2 then "hover" else "rest_open"
 		end
 	elseif squeeze.i and view then
 		view:setSqueeze(squeeze.i, 0)
@@ -2283,7 +2279,7 @@ function Tools.use(ctx)
 	if not squeeze.i and pose ~= "massage_knead" and pose ~= "pinch" then
 		hand.squeeze = 0
 	end
-	if hand.vel.Magnitude > 14 then
+	if hand.vel.Magnitude > 14 and not hand.brushing then
 		pose = "swat"
 	end
 	if pinch.soft then
@@ -2368,7 +2364,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 				view.soft:touch(p, r, hand.vel, if hand.pose == "massage_knead" then 1 else 0.2)
 			end
 			local now = os.clock()
-			if vIn > slapSpeed and not hand.held and now - lastSlap > 0.6 then
+			if vIn > slapSpeed and not hand.held and not hand.brushing and now - lastSlap > 0.6 then
 				lastSlap = now
 				local seat = seatFrame(view, chair)
 				local v = seat:VectorToObjectSpace(hand.vel)

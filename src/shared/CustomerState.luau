@@ -41,8 +41,9 @@ State.CUT = {
 	handtrimmer = { radius = 0.26, beat = 4.6 },
 }
 -- The sweeping ladder: hair on the clothes within `radius` studs is gone after `time` seconds in the stroke or the wind. The
--- pressure blower goes off all at once.
+-- pressure blower goes off all at once. hands = before there is a brush.
 State.SWEEP = {
+	hands = { radius = 0.3, time = 0.8 },
 	hairbrush = { radius = 0.36, time = 0.5 },
 	fan = { radius = 0.55, time = 0.65 },
 	leafblower = { radius = 0.9, time = 0.45 },

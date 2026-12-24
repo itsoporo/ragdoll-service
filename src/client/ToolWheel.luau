@@ -135,12 +135,11 @@ function ToolWheel.open()
 		end)
 	end
 	local bare = tile(0, { Text = "", BackgroundColor3 = Color3.fromRGB(255, 200, 225) })
-	for _, part in { { "✋", 0.36, 0.5 }, { "Hands", 0.73, 0.22 } } do
-		local l = Instance.new("TextLabel")
-		l.BackgroundTransparency, l.TextScaled, l.FontFace, l.TextColor3, l.ZIndex = 1, true, Ui.F.key, INK, 23
-		l.Text, l.AnchorPoint, l.Position, l.Size = part[1], Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, part[2]), UDim2.fromScale(0.9, part[3])
-		l.Parent = bare
-	end
+	ToolIcon.photo(bare, "hands", UDim2.fromScale(0.5, 0.33), UDim2.fromScale(0.72, 0.5), 22)
+	local word = Instance.new("TextLabel")
+	word.BackgroundTransparency, word.TextScaled, word.FontFace, word.TextColor3, word.ZIndex = 1, true, Ui.F.key, INK, 23
+	word.Text, word.AnchorPoint, word.Position, word.Size = "Hands", Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.73), UDim2.fromScale(0.9, 0.22)
+	word.Parent = bare
 	bare.Activated:Connect(function()
 		choose(nil)
 	end)

@@ -191,7 +191,7 @@ end
 -- (a list: any of them brings the tool)
 local MASK = { "clay", "mask" }
 local OP_UNLOCK = { cut = "starter", sweep = "starter", rinse = "wash", peel = MASK, suck = "pores", vac = "pores", pop = "pimples",
-	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler", towel = "wash", gem = "teeth", brow = "brows" }
+	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler", towel = "hottowel", gem = "teeth", brow = "brows" }
 local PAINT_UNLOCK = { wash = "wash", mask = MASK, cream = { "pores", "mask" } }
 
 local function union()
@@ -340,7 +340,7 @@ local function leave(chair: number, c, delay: number)
 end
 
 -- The room lost unlocks (a franchise opened, or a co-op owner left): nobody can finish what some seated customers ordered,
--- so they leave without pay or hard feelings. Any haircut stays: the starter kit cuts every style.
+-- so they leave without pay or hard feelings. Any haircut stays: scissors cut every style.
 local function dropImpossible()
 	local u, can = union(), {}
 	for id in u do
@@ -536,7 +536,7 @@ local function onOp(player: Player, chair, op)
 	end
 	local need = if clean.t == "paint" then PAINT_UNLOCK[clean.layer] else OP_UNLOCK[clean.t]
 	if clean.t == "brow" and clean.to == 0 then
-		need = "starter" -- the starter clippers take a brow off just as well; only the pencil has to be bought
+		need = "starter" -- the first scissors take a brow off just as well; only the pencil has to be bought
 	end
 	local owned, u = need == nil, union()
 	for _, id in if type(need) == "table" then need else { need } do
