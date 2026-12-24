@@ -314,6 +314,26 @@ def pores(st):
 
 
 @item(floor=False, fill=0.90)
+def strips(st):
+    """Its underside, with everything it pulled."""
+    g = Geo()
+    half = [(-1.7, 0.30), (-1.62, 0.42), (-0.75, 0.42), (-0.32, 0.72), (0.32, 0.72), (0.75, 0.42), (1.62, 0.42), (1.7, 0.30)]
+    with g.at(r=(0, 0, 0.2)):
+        for s, z, col in ((1.0, 0.05, "#96E8D4"), (0.93, -0.03, "#FCF0D0")):
+            g.ext([(x * s, y * (s * s)) for x, y in half + [(x, -y) for x, y in reversed(half)]], 0.06, z=z, col=hexc(col), b=0.02)
+        rng = np.random.default_rng(3)
+        for i in range(30):
+            x = -1.45 + 2.9 * ((i * 0.618) % 1)
+            y = (rng.random() - 0.5) * (1.1 if abs(x) < 0.35 else 0.6)
+            dx, dy, long = rng.normal(0, 0.16), 0.1 + rng.random() * 0.22, 0.2 + 0.25 * rng.random()
+            col = "#4A3426" if i % 13 == 0 else ("#E8B94E", "#FFE48C", "#D9A03C")[i % 3]
+            g.tube([(x, y, -0.05), (x + dx * 0.4, y + dy * 0.6, -0.05 - long * 0.6), (x + dx, y + dy, -0.05 - long)], 0.085, hexc(col), seg=8, sub=3, r2=0.05)
+    star(g, 1.5, 1.05, 0.34)
+    star(g, 1.05, 1.35, 0.18)
+    st.geo(g)
+
+
+@item(floor=False, fill=0.90)
 def clay(st):
     tool(st, "masktub", (0.55, -0.45, 0))
     tool(st, "maskspreader", (-1.05, 0.45, -1.2), 38)

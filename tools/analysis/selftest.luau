@@ -835,6 +835,37 @@ local function checkPluck(Pores, State, head, d, order, id)
 	return view.t
 end
 
+-- A nose strip on a morphed head: within its triangles on every phone, on the skin and not in it, and in one piece at every stage.
+local function checkStrip(NoseStrip, State, head, d, order, seed, who)
+	local state = State.new(head, order, seed)
+	assert(State.apply(state, { t = "strip" }) and #state.strip.pores > 80, who .. ": a forest needs pores")
+	local most = {}
+	for tier, fine in NoseStrip.FINE do
+		local s, cols = NoseStrip.shape(state, d, fine)
+		most[tier] = #s.tris
+		assert(#s.tris <= NoseStrip.MAX_TRIS and #s.bones == 2 * #cols, `{who}: {#s.tris} triangles on {tier}`)
+		for v, p in s.positions do
+			assert(p.Magnitude < 10 and math.abs(s.normals[v].Magnitude - 1) < 1e-3, who .. ": bad strip vertex") -- NaN fails both
+			assert(s.bones[s.skin[v].ids[1]], who .. ": a vertex without a bone")
+		end
+		for side = -1, 1, 2 do
+			for p = 0, 1, 0.125 do
+				local at = NoseStrip.pose(cols, side, p)
+				for i, c in cols do
+					local from = at[i].Position
+					assert((from - c.pos).Magnitude < 3, who .. ": the strip flew off") -- NaN fails
+					local before = at[i - 1]
+					assert(not before or (from - before.Position).Magnitude < 2.2 * (c.pos - cols[i - 1].pos).Magnitude + 0.02, `{who}: torn at {p}`)
+					local u = (i - 1) / (#cols - 1)
+					assert((if side > 0 then 1 - u else u) < p or from == c.pos, who .. ": let go too early")
+				end
+			end
+		end
+	end
+	assert(most.low < most.mid and most.mid < most.high, "less on a weaker phone")
+	return most
+end
+
 -- Faces on the real head, through the real client/Variety.
 local Faces = loaded["shared/Faces"]
 if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
@@ -874,6 +905,8 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		end
 		local PoreStream = vacuumModule(PORESTREAM_SOURCE, "=client/PoreStream", { MeshBuilder = { build = function() return nil end }, Quality = tier })
 		local Pores = vacuumModule(PORES_SOURCE, "=client/Pores", { PoreStream = PoreStream, Quality = tier, Sfx = { play = function(n) heard[n] = (heard[n] or 0) + 1 end } })
+		local NoseStrip = vacuumModule(NOSESTRIP_SOURCE, "=client/NoseStrip", { MeshBuilder = {}, Quality = tier, Sfx = {} })
+		local strips = {}
 		local sausage = PoreStream.sausage()
 		for i, n in sausage.normals do
 			assert(math.abs(n.Magnitude - 1) < 1e-3 and sausage.positions[i].Magnitude < 0.8, "a plug's mesh")
@@ -915,6 +948,9 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			end
 			checkBrows(Brows, d, name)
 			checkPores(Pores, d, spots, name)
+			for t, n in checkStrip(NoseStrip, State, head, d, poreOrder, i, name) do
+				strips[t] = math.max(strips[t] or 0, n)
+			end
 			if i == 1 then
 				local vacuum = checkVacuum(Pores, PoreStream, State, head, d, poreOrder, made, heard, tier)
 				local cream, tweezers = checkPluck(Pores, State, head, d, poreOrder, "cream"), checkPluck(Pores, State, head, d, poreOrder, "extractor")
@@ -933,6 +969,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			end
 			assert(near < 0.12, name .. ": a boop on the nose tip misses the nose")
 		end
+		print(string.format("       a nose strip has %d triangles at the most (mid %d, low %d)", strips.high, strips.mid, strips.low))
 		for i, no in noses do
 			Faces.NOSES[i] = no
 		end
@@ -1955,6 +1992,52 @@ do
 		local late = room.join(3)
 		run(1)
 		assert(pores(late) == "343" .. string.sub(whole, 4), "whoever joins late sees the same pores")
+	end)
+	check("server/Shift: a nose strip needs its unlock and time to set, a partner may finish it, latecomers see it half off", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1, { starter = true, pores = true }), room.join(2)
+		run(10)
+		local chair
+		for _ = 1, 30 do -- until somebody orders pores
+			for c = 1, 3 do
+				chair = chair or (seated(host, c) and seated(host, c).state.pores ~= "" and c or nil)
+			end
+			if chair then
+				break
+			end
+			room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+			room.request(host, "finish", 1)
+			run(10)
+		end
+		assert(chair, "nobody ordered pores")
+		run(10)
+		local function now(p)
+			return room.request(p, "sync").chairs[chair].state
+		end
+		room.op(host, chair, { t = "strip" })
+		assert(not now(host).strip, "not without the unlock")
+		host.profile.unlocked.strips = true
+		room.op(host, chair, { t = "tug", side = 1, p = 0.5 })
+		room.op(host, chair, { t = "strip" })
+		assert(now(mate).strip and now(mate).strip.p == 0, "stuck on, for everybody")
+		room.op(host, chair, { t = "tug", side = 1, p = 1 })
+		assert(now(mate).strip, "still damp")
+		run(State.STRIP.set)
+		for _, bad in { { side = 0, p = 0.5 }, { side = 1, p = 0 / 0 }, { side = 1, p = -1 }, { side = 1 }, { p = 0.5 }, { side = "1", p = 0.5 }, { side = 1, p = "x" } } do
+			bad.t = "tug"
+			room.op(host, chair, bad)
+		end
+		assert(now(mate).strip.p == 0, "bad tugs are thrown away")
+		room.op(host, chair, { t = "tug", side = 1, p = 0.5 })
+		local late = room.join(3)
+		run(1)
+		local half = now(late)
+		assert(half.strip.p == 0.5 and half.strip.side == 1 and string.find(half.pores, "0") and string.find(half.pores, "4"), "half off for whoever joins")
+		room.op(mate, chair, { t = "tug", side = 1, p = 7 })
+		local off = now(late)
+		assert(not off.strip and select(2, string.gsub(off.pores, "0", "")) > select(2, string.gsub(half.pores, "0", "")), "a partner takes it off, and more came out")
 	end)
 	check("server/Shift: rubbing by nothing is no help", function()
 		table.clear(sleepers)

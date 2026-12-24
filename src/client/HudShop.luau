@@ -26,7 +26,7 @@ local SECTIONS = {
 local SECTION_OF = {
 	starter = "cuts", taper = "cuts", highfade = "cuts", mohawk = "cuts", burstfade = "cuts", curtains = "cuts",
 	kitchen = "cuts", spray = "cuts", handtrim = "cuts", clippers = "cuts", brush = "spa", hottowel = "spa", fan = "spa", leafblower = "spa", airblower = "spa", clay = "skin", tweezers = "skin", skinvac = "skin",
-	wash = "spa", cooler = "spa", massage = "spa", pores = "skin", pimples = "skin", mask = "skin", teeth = "skin", makeup = "glam", brows = "glam",
+	wash = "spa", cooler = "spa", massage = "spa", pores = "skin", pimples = "skin", mask = "skin", strips = "skin", teeth = "skin", makeup = "glam", brows = "glam",
 }
 -- Blurbs drawn from the order lines.
 local BLURB = {
@@ -41,6 +41,7 @@ local BLURB = {
 	leafblower = "Clears a cape in seconds. Cheeks may flap.",
 	airblower = "Charge it. Let go. Never find the hair again.",
 	clay = "Paint it on, let it set, peel it all out at once.",
+	strips = "Stick it on, let it set, peel it off. Then look underneath.",
 	tweezers = "Pluck, pluck, pluck. Dots gone, one pinch at a time.",
 	skinvac = "Three thousand thwops of suction. Does everything.",
 	wash = "Foam, then rinse. For faces that fell asleep in a sandbox.",

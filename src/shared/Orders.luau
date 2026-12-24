@@ -441,7 +441,7 @@ end
 -- is a low score no tool brings back.
 local function finished(state, s, score: number): boolean
 	if s.kind ~= "haircut" then
-		return score >= Orders.DONE
+		return score >= Orders.DONE and not (s.kind == "pores" and state.strip)
 	end
 	for _, step in Orders.guardSteps(state, s.style) do
 		if not step.done then
@@ -586,6 +586,7 @@ local TEETH_FOOD = { "hands", "toothbrush" } -- something is stuck in there: it 
 Orders.kit = { starter = true } -- unlocks owned in this room (init.client keeps it up to date)
 local LADDER_OF = { haircut = "cut", sweep = "sweep", pores = "skin", pimples = "skin" }
 local MASK = { "maskbrush", "hands" }
+local STRIP = { "strip", "hands" }
 local MAKEUP_TOOL = { lips = { "lipstick" }, blush = { "blush" }, shadow = { "shadow" } }
 function Orders.toolsFor(state, s): ({ string }, number)
 	if s.kind == "makeup" then
@@ -596,6 +597,9 @@ function Orders.toolsFor(state, s): ({ string }, number)
 		return BROW_FIX, 1
 	elseif LADDER_OF[s.kind] then
 		local tool = Config.bestOf(LADDER_OF[s.kind], Orders.kit)
+		if s.kind == "pores" and (state.strip or tool == "cream" and Orders.kit.strips and State.mayStrip(state)) then
+			return STRIP, if state.strip then 2 else 1 -- quicker than cream; the clay mask and what comes after it are quicker still
+		end
 		if tool == "maskbrush" then
 			local n, under = State.plugsLeft(state)
 			return MASK, if under > 0.9 * n then 2 else 1
@@ -617,7 +621,7 @@ end
 -- Will this tool do for that job too? Any rung of its ladder does, and so do bare hands on a pimple.
 local function alsoDoes(tool: string?, kind: string): boolean
 	local ladder = Config.LADDERS[LADDER_OF[kind]]
-	return ladder ~= nil and table.find(ladder, tool) ~= nil or (kind == "pimples" and tool == "hands")
+	return ladder ~= nil and table.find(ladder, tool) ~= nil or (kind == "pimples" and tool == "hands") or (kind == "pores" and tool == "strip")
 end
 Orders.alsoDoes = alsoDoes
 -- The step of score().steps to do next, as (index, its tool): what the tool in hand is for, else a job half done, a thirsty
@@ -1018,6 +1022,40 @@ function Orders.selfTest()
 	local late = State.restore(head, State.snapshot(ps))
 	assert(late.pores[1] == 3 and late.pores[2] == 4 and late.pores[3] == 1 and #late.pores == #ps.pores and late.poreAt[2] == ps.poreAt[2], "late joiners see the same field")
 	assert(#select(2, run(cut)).pores == 0 and #State.restore(head, State.snapshot(select(2, run(cut)))).pores == 0, "no field unless ordered")
+	-- The nose strip: what is under it comes out whole as far as it is peeled, and nothing else does.
+	local tug = function(side, p)
+		return { t = "tug", side = side, p = p }
+	end
+	local under = 0
+	local peeled, at = run(skin, function(state)
+		assert(not State.apply(state, tug(1, 0.5)), "nothing to tug at yet")
+		assert(State.mayStrip(state) and State.apply(state, { t = "strip" }) and not State.apply(state, { t = "strip" }), "one at a time")
+		under = #state.strip.pores
+		assert(under > 0 and under < #state.pores and State.poresLeft(state) == #state.pores * State.VAC.layers, "it only sticks at first")
+		local all, last = State.workIn(state, tug(1, 1)), 0
+		assert(all == under * State.VAC.layers + #state.strip.heads, "the work in it is what it holds")
+		for _, p in { 0.3, 0.6 } do
+			local worth, left = State.workIn(state, tug(1, p)), State.poresLeft(state)
+			assert(State.apply(state, tug(1, p)), "peeled on")
+			last += worth
+			assert(left - State.poresLeft(state) <= worth, "no more than was offered")
+		end
+		assert(last > 0 and last < all and not State.apply(state, tug(1, 0.4)) and not State.apply(state, tug(-1, 0.9)), "never back, nor from the other end")
+	end)
+	local join = State.restore(head, State.snapshot(at))
+	assert(join.strip.side == 1 and join.strip.p == 0.6 and #join.strip.pores == under and State.poresLeft(join) == State.poresLeft(at), "whoever joins half way sees it half way")
+	for _, state in { join, at } do
+		assert(State.apply(state, tug(-1, 1)) and state.strip == false, "whoever says it is off is right")
+		for i, v in state.poreAt do
+			assert(state.pores[i] == (if State.alongStrip(head.positions[v]) then 0 else State.VAC.layers), "all under it, nothing beside it")
+		end
+	end
+	assert(not State.mayStrip(at) and State.restore(head, State.snapshot(at)).strip == false, "nothing left for another one")
+	assert(peeled.accuracy > 0 and Orders.score(at, { services = skin, price = 30, personality = "chill", patience = 100 }, 20).accuracy > peeled.accuracy, "the score counts what the strip pulled")
+	run({ { kind = "pores", label = "Pore Cleaning" }, { kind = "wash", label = "Face Wash" } }, function(state)
+		state.wash[next(state.face)] = true
+		assert(not State.mayStrip(state), "it does not stick to foam")
+	end)
 	local V, before = State.VAC, nil
 	assert(State.CELL_RATE.vac > math.max(table.unpack(V.rate)) * V.steamed * 1.5, "the server cap leaves room for an honest vacuum")
 	for _, id in { "cream", "extractor", "suction" } do
@@ -1093,7 +1131,7 @@ function Orders.selfTest()
 	for i = 2, #Config.UNLOCKS do
 		assert(Config.UNLOCKS[i].price > Config.UNLOCKS[i - 1].price, "unlock prices should rise")
 		local gap = Config.UNLOCKS[i].day - Config.UNLOCKS[i - 1].day
-		assert(gap == 1, "something new on the truck every day")
+		assert(gap == (if Config.UNLOCKS[i].id == "kitchen" then 0 else 1), "something new on the truck every day") -- (the strips and the kitchen scissors share one)
 	end
 	-- Ladders: the rungs of a ladder are sold in order, and there is a tool for every job from its first day.
 	for name, list in Config.LADDERS do

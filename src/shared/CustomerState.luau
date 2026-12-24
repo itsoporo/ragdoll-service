@@ -17,13 +17,13 @@ State.LAYERS = { wash = true, mask = true, cream = true }
 -- Per-player ops/second the server accepts for ops that always change state (no progress cap), so one client
 -- can't spam mistakes/slaps to zero the team's score or flood every client with bumps. Burst = 2x.
 -- Honest client: bump every 0.15 s, slap at most every 0.6 s, spin per key press, mistakes rare.
-State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2, pop = 4, suck = 6, massage = 5, sweep = 12 }
+State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2, pop = 4, suck = 6, massage = 5, sweep = 12, strip = 2, tug = 12 }
 -- Cells per second one player may change (burst = 1 s worth): a hand sweeps, it cannot do a whole head in one packet.
-State.CELL_RATE = { cut = 200, paint = 1500, makeup = 700, brow = 400, vac = 370 }
--- The pore field: small plugs on the nose and the cheeks beside it, pulled by dragging the vacuum over them. Every pore holds
+State.CELL_RATE = { cut = 200, paint = 1500, makeup = 700, brow = 400, vac = 560 }
+-- The pore field: small plugs on the nose, the cheeks beside it, between the brows and on the chin, pulled by dragging the vacuum over them. Every pore holds
 -- `layers` plugs; a layer has to be clear before the next one comes up. `rate` = plugs a second on each layer (x `steamed` after a
 -- hot towel) from under a nozzle of `radius` studs, `reach` wider with every layer; the last `finale` of a layer all come at once, from wherever they are.
-State.VAC = { radius = 0.12, reach = 0.2, layers = 4, rate = { 80, 105, 130, 160 }, steamed = 1.5, finale = 14 }
+State.VAC = { radius = 0.16, reach = 0.2, layers = 4, rate = { 120, 150, 185, 230 }, steamed = 1.5, finale = 30 }
 -- The skin ladder (Config.LADDERS.skin) below and above the vacuum. The hand tools empty a whole pore at once: `rate` pores a second
 -- (x VAC.steamed) within `radius` studs; the vacuum follows VAC. out, pop = seconds held on a blackhead, a pimple. The clay mask is
 -- not here: it pulls what lies under it when it is peeled (State.apply).
@@ -32,6 +32,28 @@ State.SKIN = {
 	extractor = { radius = 0.13, rate = 16, out = 0.3, pop = 0.7 },
 	suction = { radius = State.VAC.radius, out = 0.2, pop = 0.35 },
 }
+-- The nose strip (unlock "strips"): goes over the nose and the cheeks beside it, sets for `set` seconds, then comes off from either end and
+-- takes every pore and blackhead under it along, whole. halfWidth in studs. Not a rung of the ladder: it only reaches what it covers.
+State.STRIP = { set = 4, halfWidth = 0.6 }
+-- Its outline on the base head at x: from y to y, or nil beside it. A bow tie: taller on the nose, rounded ends short of the eyes and the lip.
+function State.stripSpan(x: number): (number?, number?)
+	local ax, W, round = math.abs(x), State.STRIP.halfWidth, 0.1
+	if ax >= W then
+		return nil, nil
+	end
+	local nose = math.clamp(1 - (ax - 0.08) / 0.2, 0, 1)
+	nose = nose * nose * (3 - 2 * nose)
+	local top, bottom = 2.8 + 0.13 * nose, 2.625 - 0.02 * nose
+	local k = if ax > W - round then math.sqrt(1 - ((ax - W + round) / round) ^ 2) else 1
+	local mid, half = (top + bottom) / 2, (top - bottom) / 2
+	return mid - half * (0.35 + 0.65 * k), mid + half * (0.35 + 0.65 * k)
+end
+-- How far along the strip a point of the base head lies, 0 = its -X end, 1 = its +X end; nil = not under it.
+local function alongStrip(p: Vector3): number?
+	local y0, y1 = State.stripSpan(p.X)
+	return if y0 and p.Z < -0.7 and p.Y >= y0 and p.Y <= y1 then 0.5 + p.X / (2 * State.STRIP.halfWidth) else nil
+end
+State.alongStrip = alongStrip
 -- The cutting ladder (clippers mow instead: Tools). One bite takes the hair within `radius` studs of the tip. Scissors: long hair
 -- ends where the blades close, short hair loses `trim`, and both stop at the length that was ordered (but see OVERCUT), so no guard to learn yet.
 -- The trimmer: straight down to the guard. beat = bites a second while the button is held.
@@ -146,31 +168,42 @@ local function derive(state, head)
 	state.zones = zones
 end
 
--- Where the pore field sits: every nose and near-cheek vertex the stylist can see, thinned to 0.03 studs apart. The same for
--- everybody (Pores.luau scatters them a little), so only open/plugged travels over the network.
-local spotsOf = setmetatable({}, { __mode = "k" }) -- [head] = {vertexIndex}
-local function poreSpots(head): { number }
+-- Where the pore field sits: vertices the stylist can see on the nose and the cheeks beside it, between the brows and on the chin, thinned
+-- out. The same for everybody (Pores.luau scatters them a little), so only open/plugged travels over the network. The chin comes last:
+-- under a beard nobody would find those, so they are left off the end. Returns the spots and how many come before the chin.
+local spotsOf = setmetatable({}, { __mode = "k" }) -- [head] = {vertexIndex}, .bearded
+local CHIN_BEARD = { goatee = true, full = true, chinstrap = true }
+local function poreSpots(head): ({ number }, number)
 	local spots = spotsOf[head]
 	if spots then
-		return spots
+		return spots, spots.bearded
 	end
 	spots = {}
-	for v, tag in head.tags do
-		local p, n = head.positions[v], head.normals[v]
-		local on = (tag == "nose" and n.Y > -0.6 and n.Z < -0.15 and p.Y < 3) -- not the underside, the nostril folds, nor up between the eyes
-			or (tag == "face" and n.Z < -0.5 and math.abs(p.X) < 0.62 and p.Y > 2.64 and p.Y < 2.84) -- over the moustache, under the eyes
-		for _, s in if on then spots else {} do
-			if (head.positions[s] - p).Magnitude < 0.03 then
-				on = false
-				break
+	for _, chin in { false, true } do
+		for v, tag in head.tags do
+			local p, n = head.positions[v], head.normals[v]
+			local x, apart, on = math.abs(p.X), 0.045, false
+			if chin then
+				on, apart = tag == "face" and n.Z < -0.6 and x < 0.3 and p.Y > 2.08 and p.Y < 2.36, 0.045
+			elseif tag == "nose" then
+				on, apart = n.Y > -0.6 and n.Z < -0.15 and p.Y < 3, 0.038 -- not the underside, the nostril folds, nor up between the eyes
+			elseif tag == "face" then
+				on = n.Z < -0.5 and (x < 0.62 and p.Y > 2.64 and p.Y < 2.84 or x < 0.34 and p.Y > 3.34 and p.Y < 3.64) -- over the moustache, under the eyes; between the brows
+			end
+			for _, s in if on then spots else {} do
+				if (head.positions[s] - p).Magnitude < apart then
+					on = false
+					break
+				end
+			end
+			if on and #spots < State.MAX_PORES then
+				table.insert(spots, v)
 			end
 		end
-		if on and #spots < State.MAX_PORES then
-			table.insert(spots, v)
-		end
+		spots.bearded = spots.bearded or #spots
 	end
 	spotsOf[head] = spots
-	return spots
+	return spots, spots.bearded
 end
 
 function State.poresLeft(state): number -- plugs, of every layer
@@ -238,6 +271,26 @@ function State.plugsLeft(state): (number, number)
 	return n, under
 end
 
+-- What a strip put on now would hold: the pores and blackheads under it that still have something in them.
+function State.underStrip(state): ({ number }, { number })
+	local P, pores, heads = state.head.positions, {}, {}
+	eachPlug(state, function(v, list, i)
+		if list ~= "pimples" and alongStrip(P[v]) then
+			table.insert(if list == "pores" then pores else heads, i)
+		end
+	end)
+	return pores, heads
+end
+
+-- May a strip go on? Not over another one, nor on foam or a mask, and only where there is something for it to pull.
+function State.mayStrip(state): boolean
+	if state.strip or (next(state.wash) ~= nil and not state.rinsed) or (next(state.mask) ~= nil and not state.peeled) then
+		return false
+	end
+	local pores, heads = State.underStrip(state)
+	return #pores + #heads > 0
+end
+
 -- A peeled mask may go on again if it tore or something is left to pull.
 function State.mayRecoat(state): boolean
 	return state.peeled ~= false and (state.peeled < 0.95 or State.plugsLeft(state) > 0)
@@ -297,6 +350,8 @@ function State.new(head, order, seed: number)
 	state.brow = BrowCut.full() -- cells of Shared.BrowCut
 	state.wash, state.mask, state.cream = {}, {}, {}
 	state.rinsed, state.peeled = false, false
+	-- a nose strip that is on: {side = the end it is peeled from (-1, 1; 0 = nobody has yet), p = how far 0..1, pores, heads = what it holds}
+	state.strip = false
 
 	-- Pimples on plain face skin, blackheads on and around the nose.
 	local plain, nosey = {}, {}
@@ -324,7 +379,12 @@ function State.new(head, order, seed: number)
 			table.insert(state.blackheads, { v = p.v, out = false })
 		end
 	end
-	state.poreAt = if hasService(order, "pores") then poreSpots(head) else {} -- [pore] = vertexIndex
+	state.poreAt = {} -- [pore] = vertexIndex
+	if hasService(order, "pores") then
+		local spots, bearded = poreSpots(head)
+		local beard = Faces.traits(Looks.get(seed), order.look, order.name or tostring(seed)).beard
+		state.poreAt = table.move(spots, 1, if CHIN_BEARD[beard] then bearded else #spots, 1, {})
+	end
 	state.pores = table.create(#state.poreAt, State.VAC.layers) -- [pore] = plugs left in it, 0 clear
 
 	state.teeth, state.teeth0 = {}, {}
@@ -356,7 +416,35 @@ local function wrap(a: number): number
 end
 
 -- How much a validated op would really change: cells for strokes, 1 for anything else.
+-- The pores and blackheads that still hold something and that a tug to op.p takes out of the skin.
+local function tugged(state, op): ({ number }, { number })
+	local pores, heads, P = {}, {}, state.head.positions
+	local function free(v: number): boolean
+		local u = alongStrip(P[v])
+		return op.p >= 1 or (if op.side > 0 then 1 - u else u) < op.p
+	end
+	for _, i in state.strip.pores do
+		if state.pores[i] > 0 and free(state.poreAt[i]) then
+			table.insert(pores, i)
+		end
+	end
+	for _, i in state.strip.heads do
+		if not state.blackheads[i].out and free(state.blackheads[i].v) then
+			table.insert(heads, i)
+		end
+	end
+	return pores, heads
+end
+
 function State.workIn(state, op): number
+	if op.t == "tug" and state.strip then
+		local pores, heads = tugged(state, op)
+		local n = #heads
+		for _, i in pores do
+			n += state.pores[i]
+		end
+		return n
+	end
 	if op.t == "sweep" then
 		local n = 0
 		for k, s in op.spots do
@@ -465,6 +553,31 @@ function State.apply(state, op): boolean
 			end
 		end)
 		state.peeled = q
+		return true
+	elseif t == "strip" then
+		if not State.mayStrip(state) then
+			return false
+		end
+		local pores, heads = State.underStrip(state)
+		state.strip = { side = 0, p = 0, pores = pores, heads = heads }
+		return true
+	elseif t == "tug" then
+		-- two partners pulling at different ends: the first one's end counts, but whoever says it is off is right, so everybody ends up the same
+		local s = state.strip
+		if not s or op.p <= s.p or (s.side ~= 0 and s.side ~= op.side and op.p < 1) then
+			return false
+		end
+		local pores, heads = tugged(state, op)
+		for _, i in pores do
+			state.pores[i] = 0
+		end
+		for _, i in heads do
+			state.blackheads[i].out = true
+		end
+		s.side, s.p = op.side, op.p
+		if op.p >= 1 then
+			state.strip = false
+		end
 		return true
 	elseif t == "towel" then
 		if state.steamed then
@@ -591,6 +704,7 @@ function State.snapshot(state)
 		cream = setToList(state.cream),
 		rinsed = state.rinsed,
 		peeled = state.peeled,
+		strip = if state.strip then { side = state.strip.side, p = state.strip.p, pores = table.clone(state.strip.pores), heads = table.clone(state.strip.heads) } else false,
 		pimples = pimples,
 		blackheads = blackheads,
 		pores = table.concat(state.pores), -- "4434...", "" when not ordered
@@ -638,7 +752,8 @@ function State.restore(head, snap)
 	for i = 1, #snap.pores do
 		state.pores[i] = tonumber(string.sub(snap.pores, i, i)) or 0
 	end
-	state.poreAt = if #state.pores > 0 then poreSpots(head) else {}
+	state.poreAt = if #state.pores > 0 then table.move(poreSpots(head), 1, #state.pores, 1, {}) else {}
+	state.strip = if snap.strip then { side = snap.strip.side, p = snap.strip.p, pores = table.clone(snap.strip.pores), heads = table.clone(snap.strip.heads) } else false
 	state.teeth, state.teeth0 = {}, {}
 	for i, n in state.toothIds do
 		state.teeth[n], state.teeth0[n] = snap.teeth[i] or 0, snap.teeth0[i] or 0

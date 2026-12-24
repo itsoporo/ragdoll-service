@@ -769,6 +769,7 @@ local pick = { active = false, start = nil }
 local mk = { still = 0, done = {}, view = nil, zoneSets = nil }
 local brow = { last = nil, best = 0, done = false } -- slits: where the blade was, best score so far
 local cup = { level = 1, tilt = 0, drunk = 0, spill = 0, splashed = false, said = false }
+local strip = { view = nil, side = 1, base = 0, x = 0, p = 0, sent = 0, sentAt = 0 } -- the pull on a nose strip that is under way (view = nil: none)
 local pinch = { soft = nil, view = nil } -- bare-hand pinch-and-stretch of the jelly face (view.soft)
 -- The SoftBody the local hand is stretching, or nil (sent in the hands stream; co-op pinches yield to it).
 function Tools.pinching()
@@ -1203,6 +1204,106 @@ local function sweepWith(ctx, speed: number)
 		end
 	end
 	sweepOff(ctx, loose)
+end
+
+----------------------------------------------------------------------------------------------------
+-- The nose strip. Pressed on with the tool; peeled with an empty hand: press on it (or on the flap) and drag towards the other end. It
+-- goes as far as the drag does and no faster than STRIP_SPEED, and stays where it is when you let go.
+local STRIP_PULL, STRIP_SPEED = 1.3, 0.75 -- studs of drag for the whole strip; share of it a second at the most
+local STRIP_BATCH = 0.1 -- seconds between ops (State.OP_RATE.tug)
+
+local function stickStrip(ctx)
+	local view, state = ctx.view, ctx.view.state
+	local p = state.head.positions[ctx.hit.vertex]
+	if state.strip then
+		hooks.toast("One at a time! Peel that one off first.")
+	elseif math.abs(p.X) > State.STRIP.halfWidth + 0.1 or p.Y < 2.45 or p.Y > 3.1 then
+		hooks.toast("It goes across the nose.")
+	elseif State.mayStrip(state) then
+		hooks.send(ctx.chair, { t = "strip" })
+		play("towel", ctx.hit.pos, 0.6, 1.5)
+		haptic("thud")
+		Tools.popText(ctx.hit.pos + ctx.hit.normal * 0.5, "STICK!", C(150, 232, 212))
+		Tools.drop(ctx.hand) -- the next thing it needs is a pair of empty fingers
+		hooks.event("strip")
+	else
+		local pores, heads = State.underStrip(state)
+		hooks.toast(if #pores + #heads == 0 then "Nothing left to pull out there." else "It will not stick to that. Get the face clean first.")
+	end
+end
+
+local function sendTug(chair: number)
+	if strip.p > strip.sent then
+		strip.sent, strip.sentAt = strip.p, os.clock()
+		hooks.sendOnly(chair, { t = "tug", side = strip.side, p = strip.p })
+	end
+end
+
+-- Every frame with the ray through the cursor (nil: this hand is not free to pull). Returns where the fingers are while they have hold
+-- of the strip: the press belongs to it then, and to nothing else on the face.
+function Tools.tugStrip(view, chair: number, ray: Ray?, pressed: boolean, dt: number): Vector3?
+	local s = view and view.state.strip
+	if strip.view and (strip.view ~= view or not s or not ray) then
+		sendTug(strip.chair)
+		strip.view = nil
+	end
+	if not s or not ray then
+		return nil
+	end
+	-- the cursor on a sheet of glass in front of the nose: it need not be on the face
+	local glass = view:_world(view.iHead)
+	local from, dir = glass:PointToObjectSpace(ray.Origin), glass:VectorToObjectSpace(ray.Direction)
+	local at = from + dir * ((-1.2 - from.Z) / (if math.abs(dir.Z) < 0.05 then 0.05 else dir.Z))
+	local drawn = view.strip
+	if not strip.view then
+		local flap = drawn and s.side ~= 0 and glass:PointToObjectSpace(drawn:edge(s.side))
+		local on = math.abs(at.X) < State.STRIP.halfWidth + 0.2 and at.Y > 2.45 and at.Y < 3.1
+			or flap and (Vector3.new(at.X, at.Y, 0) - Vector3.new(flap.X, flap.Y, 0)).Magnitude < 0.35
+		if not (pressed and on) then
+			return nil
+		end
+		strip.view, strip.chair, strip.x, strip.base, strip.p, strip.sent = view, chair, at.X, s.p, s.p, s.p
+		strip.side = if s.side ~= 0 then s.side elseif at.X >= 0 then 1 else -1
+		play("grab", drawn and drawn:edge(strip.side), 0.4, 1.6)
+	end
+	local hold = if drawn then drawn:edge(strip.side) else glass * at
+	if drawn and drawn:setness() < 1 then
+		if every("damp", 2) then
+			hooks.toast("Still damp! Wait until it is white and stiff.")
+			play("squeeze", hold, 0.3, 1.5)
+		end
+		strip.x = at.X
+		return hold
+	end
+	strip.p = math.max(strip.p, s.p) -- (a partner pulls at the same end)
+	local want = strip.base + math.max(0, (strip.x - at.X) * strip.side) / STRIP_PULL
+	local step = math.clamp(want - strip.p, 0, STRIP_SPEED * dt)
+	if step < 1e-4 then
+		return hold
+	end
+	local before = strip.p
+	strip.p = if before + step > 0.995 then 1 else before + step
+	local pace = step / dt / STRIP_SPEED
+	loop("mask_spread", hold, 0.15 + 0.6 * pace, 0.8 + 0.5 * pace) -- sticky crackle, on top of the ticks of NoseStrip
+	if math.floor(strip.p * 24) > math.floor(before * 24) then
+		haptic("tick")
+		CameraRig.bob(0.003)
+	end
+	view:apply({ t = "tug", side = strip.side, p = strip.p })
+	if strip.p >= 1 or os.clock() - strip.sentAt > STRIP_BATCH then
+		sendTug(chair)
+	end
+	if strip.p >= 1 then
+		strip.view = nil
+		CameraRig.shake(0.3)
+		CameraRig.punch(7)
+		Hands.hitstop(60)
+		haptic("popPerfect")
+		emit("stars", hold, 18)
+		Tools.popText(hold, "SHHHRIP!", C(255, 230, 90))
+		hooks.event("tug")
+	end
+	return hold
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -2042,6 +2143,13 @@ function Tools.use(ctx)
 		Sfx.play("grab", hit.pos, 0.5, 1.5)
 	end
 
+	if id == "strip" and landed and FACE_TAGS[hit.tag] then
+		stickStrip(ctx)
+		if not hand.held then
+			stepLoops(dt)
+			return
+		end
+	end
 	if id then
 		hand.pose = DEFS[id].pose
 		stepLoops(dt)
@@ -2302,6 +2410,10 @@ function Tools.use(ctx)
 	end
 	if not squeeze.i and pose ~= "massage_knead" and pose ~= "pinch" then
 		hand.squeeze = 0
+	end
+	if ctx.tugging then
+		hand.brushing = true -- (a quick pull across the face is no slap)
+		pose = "pinch"
 	end
 	if hand.vel.Magnitude > 14 and not hand.brushing then
 		pose = "swat"

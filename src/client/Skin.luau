@@ -293,7 +293,7 @@ function Skin.new(decoded, state, look, rng: Random)
 		mkA = buffer.create(L * L), mkC = buffer.create(L * L * 3),
 		wetBuf = buffer.create(L * L), smear = buffer.create(L * L), -- client-only looks: soaked skin, unrubbed cream
 		wetBox = nil, wetClock = 0, maskSet = 1, maskStep = 5, grill = false,
-		toothBox = {}, box = {}, dirty = {}, marks = {}, markClock = 0,
+		toothBox = {}, box = {}, dirty = {}, marks = {}, halos = {}, markClock = 0,
 		have = { wash = {}, mask = {}, cream = {}, makeup = {}, teeth = {} }, redness = 0,
 	}, Skin)
 
@@ -597,6 +597,23 @@ function Skin:mark(cell: number?, radiusScale: number, amount: number, seg: { nu
 	self:_dirtyMark(m)
 end
 
+-- The soft red ring round pimple i, until calm(i): then it fades like any mark.
+function Skin:halo(i: number, cell: number?, radiusScale: number)
+	if cell and self.cellX[cell] then
+		local m = { x = self.cellX[cell], y = self.cellY[cell], r = self.r * radiusScale, a = 0.62, fade = 0.1, ux = 0, uy = 0, soft = 1.1 }
+		self.halos[i] = m
+		self:_dirtyMark(m)
+	end
+end
+
+function Skin:calm(i: number)
+	local m = self.halos[i]
+	if m then
+		self.halos[i] = nil
+		table.insert(self.marks, m)
+	end
+end
+
 function Skin:_dirtyMark(m)
 	self:_dirty(m.x + min(m.ux, 0) - m.r, m.y + min(m.uy, 0) - m.r, m.x + max(m.ux, 0) + m.r, m.y + max(m.uy, 0) + m.r)
 end
@@ -743,6 +760,12 @@ function Skin:_composite(x0, y0, x1, y1)
 	-- mask colour: glossy wet green while setting, pale matte (with hairline cracks) once set
 	local set = self.maskStep / 5
 	local mR, mG, mB = 0.42 + 0.3 * set, 0.78 + 0.08 * set, 0.5 + 0.2 * set
+	if next(self.halos) then
+		marks = table.clone(marks)
+		for _, m in self.halos do
+			table.insert(marks, m)
+		end
+	end
 	local nm = #marks
 	local guide, gc = self.guide, self.guideColor
 	local lidC, lidK = self.lidShade and makeupColor("shadow", self.lidShade), (self.lidStep or 0) * 0.184
@@ -776,7 +799,7 @@ function Skin:_composite(x0, y0, x1, y1)
 					end
 					local d2 = (dx * dx + dy * dy) / (m.r * m.r)
 					if d2 < 1 then
-						rd = max(rd, m.a * min(1, 2.5 * (1 - d2)))
+						rd = max(rd, m.a * min(1, (m.soft or 2.5) * (1 - d2)))
 					end
 				end
 				if rd > 0 then

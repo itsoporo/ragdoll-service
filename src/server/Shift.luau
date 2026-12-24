@@ -149,8 +149,12 @@ local function sanitize(op, st)
 		if cells and type(op.kind) == "string" and State.MAKEUP_KINDS[op.kind] and int(op.color, 1, #Orders.MAKEUP) then
 			return { t = t, kind = op.kind, color = op.color, cells = cells }
 		end
-	elseif t == "rinse" or t == "pick" or t == "water" or t == "towel" then
+	elseif t == "rinse" or t == "pick" or t == "water" or t == "towel" or t == "strip" then
 		return { t = t }
+	elseif t == "tug" then
+		if finite(op.p) and op.p > 0 and (op.side == -1 or op.side == 1) then
+			return { t = t, side = op.side, p = math.min(op.p, 1) }
+		end
 	elseif t == "peel" then
 		return { t = t, q = if finite(op.q) then math.clamp(op.q, 0, 1) else 1 }
 	elseif t == "gem" then
@@ -192,7 +196,8 @@ end
 -- (a list: any of them brings the tool)
 local MASK = { "clay", "mask" }
 local OP_UNLOCK = { cut = "starter", sweep = "starter", rinse = "wash", peel = MASK, suck = "pores", vac = "pores", pop = "pimples",
-	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler", towel = "hottowel", gem = "teeth", brow = "brows" }
+	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler", towel = "hottowel", gem = "teeth", brow = "brows",
+	strip = "strips", tug = "strips" }
 local PAINT_UNLOCK = { wash = "wash", mask = MASK, cream = { "pores", "mask" } }
 
 local function union()
@@ -567,6 +572,9 @@ local function onOp(player: Player, chair, op)
 	if clean.t == "peel" and now() - (c.maskAt or 0) < State.MASK_SET * 0.75 then
 		clean.q = math.min(clean.q, 0.5)
 	end
+	if clean.t == "tug" and now() - (c.stripAt or 0) < State.STRIP.set * 0.75 then -- still damp (some slack for latency)
+		return
+	end
 	local work = State.workIn(c.state, clean)
 	local cellRate = State.CELL_RATE[clean.t]
 	if cellRate and not allow(player, "cells:" .. clean.t, cellRate, cellRate, work) then
@@ -582,6 +590,8 @@ local function onOp(player: Player, chair, op)
 	unable[player], c.stuck[player] = nil, nil -- they can see this one after all
 	if clean.t == "paint" and clean.layer == "mask" then
 		c.maskAt = now()
+	elseif clean.t == "strip" then
+		c.stripAt = now()
 	end
 	if not NOT_WORK[clean.t] then
 		c.helpers[player] = true
