@@ -158,7 +158,8 @@ end
 -- Builds in slices (Quality.yieldSlice) so a customer arriving costs several short frames, not one long one.
 -- `made` records every editable-backed piece so CustomerView.new can free them if a later step fails.
 -- spare = the device is short of memory: no jelly, and Lumps stand in for a skin image or hair that does not fit. Without it
--- a missing one fails the build, so the caller can free something and try again.
+-- a missing one fails the build (nil), so the caller can free something and try again: only init.client, who builds the customers
+-- that matter, takes it for a sign that the device is short of memory (Quality.editableFailed).
 local function create(chairIndex: number, info, made, spare: boolean?)
 	local decoded = MeshData.decode(require(Shared:WaitForChild("meshes"):WaitForChild("HeadData")))
 	local order = info.order
@@ -171,11 +172,8 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 
 	local skin = Skin.new(decoded, state, look, rng)
 	made.skin = skin
-	if not skin then
-		Quality.editableFailed("skin")
-		if not spare then
-			return nil
-		end
+	if not skin and not spare then
+		return nil
 	end
 	Quality.yieldSlice()
 	-- The head is drawn in pieces: `build` (all but the soft skin) and `face`, both static; `jelly` replaces `face` while
@@ -240,7 +238,6 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	local build = piece("Customer" .. chairIndex, restTris, false, round)
 	local face = piece("Face", softTris, false)
 	if not (query and build and face) then
-		Quality.editableFailed("head")
 		return nil -- CustomerView.new frees what was made
 	end
 	local jelly = not spare and piece("Jelly", softTris, true) or nil -- nil on a full budget: the face just does not wobble
@@ -249,11 +246,8 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	end
 	local hair = Hair.new(decoded, state, look, rng, decoded.looks ~= nil and Accessories.wearsHat(decoded.looks, order, state))
 	made.hair = hair
-	if not hair and #state.scalp > 0 then
-		Quality.editableFailed("hair")
-		if not spare then
-			return nil
-		end
+	if not hair and #state.scalp > 0 and not spare then
+		return nil
 	end
 	if hair and order.tutorial and not spare then
 		hair:addGlow()

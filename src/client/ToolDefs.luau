@@ -496,6 +496,10 @@ function ToolDefs.advance(def, s, using: boolean, dt: number)
 end
 
 local function pose(model: Model, def, s)
+	local root = model.PrimaryPart
+	if not root then
+		return -- destroyed meanwhile: a better rung took its place while it hopped back to the bench or its parts were on their way
+	end
 	if not s.parts or s.children ~= #model:GetChildren() then -- a modelled tool gets its parts when they are ready
 		s.parts, s.children = {}, #model:GetChildren()
 		for _, p in model:GetChildren() do
@@ -505,7 +509,7 @@ local function pose(model: Model, def, s)
 			end
 		end
 	end
-	local pivot = (model.PrimaryPart :: BasePart).CFrame
+	local pivot = root.CFrame
 	def.play(function(name, amount)
 		local list = s.parts[name]
 		if list then
@@ -604,6 +608,9 @@ function ToolDefs.build(id: string, held: boolean?, ready: ((Model) -> ())?): (M
 	elseif def.build then
 		task.spawn(function()
 			def.load()
+			if not m.PrimaryPart then
+				return -- as in fill
+			end
 			make()
 			if ready then
 				ready(m)

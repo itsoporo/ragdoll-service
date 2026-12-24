@@ -2401,7 +2401,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 				CameraRig.shake(0.6)
 				CameraRig.punch(10)
 				Hands.impulse(hand, n * vIn * 0.6) -- recoil
-				hooks.toast("SLAP! The customer will remember that... (-10)")
+				hooks.toast(string.format("SLAP! The customer will remember that... (-%d)", Orders.slapCost(math.max(1, view.state.slaps), view.order.tutorial)))
 				hooks.event("slap")
 			elseif vIn > 2 then
 				-- a tool being used rests on the skin: only a real knock moves the head (every stroke used to shove it)

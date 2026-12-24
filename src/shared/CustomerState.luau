@@ -43,7 +43,7 @@ State.CUT = {
 -- After the first days the scissors no longer stop for good at the ordered length (Shift sets order.overcut from day `from` on). They still
 -- never pass it while anything under the blades is too long. Once nothing is, bite number `warn` in a row warns, and from the one after
 -- `grace` on (most of a second later) each takes `step` more, down to `depth` too short. `forget` = seconds without such a bite after which the count starts over.
-State.OVERCUT = { from = 3, warn = 2, grace = 4, step = 0.05, depth = 0.1, forget = 1.5 }
+State.OVERCUT = { from = 3, warn = 2, grace = 4, step = 0.1, depth = 0.2, forget = 1.5 }
 -- One bite on hair. run = {n, at}, kept by the caller; useful = it took off hair that was too long.
 -- Returns "warn", "cut" (take a step too much) or nil (nothing happens).
 function State.overBite(run, now: number, useful: boolean): string?

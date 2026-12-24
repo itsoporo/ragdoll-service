@@ -23,7 +23,7 @@ local INK, PAPER, ACCENT, MUTED, GOLD = Ui.C.ink, Ui.C.paper, Ui.C.glove, Ui.C.m
 
 local state = { meta = nil, cash = 0, served = 0, tab = "goals", board = "global" }
 local req -- MetaRequest RemoteFunction
-local gui, panel, content, notes
+local gui, panel, content, notes, launch
 local tabButtons = {}
 local hands = {}
 
@@ -705,7 +705,7 @@ local function build()
 	-- same two layouts as the HUD: Counter (1920x1080 design px) and Pocket (phone, 844x390 pt)
 	local uiScale = make("UIScale", { Parent = gui })
 	local UserInputService = game:GetService("UserInputService")
-	local launch, closeKey
+	local closeKey
 	local function layout()
 		local vp = workspace.CurrentCamera.ViewportSize
 		local pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or vp.Y < 500
@@ -788,10 +788,11 @@ local function build()
 	end)
 end
 
--- Results, title and time card own the screen (HUD modal).
-function MetaUI.setHidden(on: boolean)
+-- Results, title and time card own the screen (HUD modal). noBook: the key is not there yet for somebody's first customers.
+function MetaUI.setHidden(on: boolean, noBook: boolean?)
 	if gui then
 		gui.Enabled = not on
+		launch.Visible = not noBook
 	end
 end
 
