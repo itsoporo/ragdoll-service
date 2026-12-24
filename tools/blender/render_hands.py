@@ -1,6 +1,6 @@
 """The stylist's hands and sleeves as the player sees them, posed and aimed by the game's own Hands, ArmPath and CameraRig: design/png/36_sleeves.jpg.
 
-    python tools/blender/render_hands.py [scene ...] [--draft]
+    python tools/blender/render_hands.py [scene ...] [--draft]        fringe = the ones that hold the hair back: design/png/37_fringe.jpg
 
 Needs what render_launch.py needs and draws with it (room, customer, light); hands_dump.luau runs the hands. Tools are the ones ToolDefs
 builds from plain parts. How far things fade is copied here from init.client (GLOVE, TOOL).
@@ -43,16 +43,37 @@ rl.SCENES = {
 }
 
 
+HOLD = dict(left=True, fringe=True, pose="rest_open")
+BROW, FAR_BROW = [-.42, .14, -1], [.42, .14, -1]
+LONG = dict(WHO, style="curly", hair=(90, 60, 40))
+for name, title, who, hands, more in (
+        ("fringe0", "A fringe, short of the brows", WHO, [dict(left=False, at=BROW, tool="trimmer"), PARK], {}),
+        ("fringe1", "SPACE: the spare hand takes it", WHO, [dict(left=False, at=BROW, tool="trimmer"), HOLD], dict(frames=33)),
+        ("fringe2", "On the way up", WHO, [dict(left=False, at=BROW, tool="trimmer"), HOLD], dict(frames=40)),
+        ("fringe3", "Held back, trimming", WHO, [dict(left=False, at=BROW, tool="trimmer", ghost=GLOVE), HOLD], dict(using=True)),
+        ("fringe4", "Close-up, the other brow", WHO, [dict(left=False, at=FAR_BROW, tool="trimmer", ghost=GLOVE), dict(HOLD, ghost=.55)], dict(using=True, zoom=.45)),
+        ("fringe5", "Hands swapped", WHO, [dict(left=True, at=FAR_BROW, tool="trimmer", ghost=GLOVE), dict(HOLD, left=False)], dict(using=True)),
+        ("fringe6", "Let go: it flops back", WHO, [dict(left=False, at=BROW, tool="trimmer"), HOLD], dict(frames=156, letGo=150)),
+        ("fringe7", "Curls, from the side", LONG, [dict(left=False, at=BROW, tool="trimmer"), HOLD], dict(orbit=60)),
+        ("fringe8", "A partner holds it (blue)", WHO, [dict(left=False, at=BROW, tool="trimmer"), PARK, dict(HOLD, remote=60)], {})):
+    rl.SCENES[name] = dict(scene(title, hands, **more), customers=[who])
+FRINGE = os.path.join(rl.ROOT, "design", "png", "37_fringe.jpg")
+
+
 def edit(src):
     more = open(os.path.join(HERE, "hands_dump.luau"), encoding="utf-8").read()
     src = src.replace("for _, tier in ROOMS do", more + "\nfor _, tier in ROOMS do", 1)
+    line = "	out.extras = { moved(hair.mesh, bind[index.Head] * CF.new(hair.center)) }\n"
+    assert line in src
+    src = src.replace(line, line + "	HAIR = { hair = hair, head = bind[index.Head], extras = out.extras }\n")
     return src.replace("	emit(out)\nend", "	if s.play then out.gloves, out.cam = playing(s) end\n	emit(out)\nend")
 
 
 def main():
-    names, draft = [n for n in rl.SCENES if n in sys.argv[1:]] or list(rl.SCENES), "--draft" in sys.argv
+    fringe, sleeves = [n for n in rl.SCENES if n.startswith("fringe")], [n for n in rl.SCENES if not n.startswith("fringe")]
+    names, draft = fringe if "fringe" in sys.argv[1:] else [n for n in rl.SCENES if n in sys.argv[1:]] or sleeves, "--draft" in sys.argv
     os.makedirs(rl.OUT, exist_ok=True)
-    text = rl.dump(names, ("Hands", "CameraRig", "PoreStream", "ToolDefs", "ToolModels", "ClipperModel"), edit, ("customers", "gloves", "play"))
+    text = rl.dump(names, ("Hands", "CameraRig", "PoreStream", "ToolDefs", "ToolModels", "ClipperModel", "Grip", "Input"), edit, ("customers", "gloves", "play"))
     with open(os.path.join(rl.OUT, "launch.json"), "w") as f:
         f.write(text)
     r = subprocess.run([rl.BLENDER, "--background", "--factory-startup", "--python-exit-code", "1", "--python", os.path.abspath(__file__), "--", *names, *["--draft"] * draft], capture_output=True, text=True)
@@ -69,7 +90,7 @@ def main():
         im.thumbnail((W, H), Image.LANCZOS)
         big.paste(im, (x + (W - im.width) // 2, y))
         d.text((x + 4, y + H + 4), rl.SCENES[n]["title"], ink, font)
-    out = SHEET if len(names) == len(rl.SCENES) else os.path.join(rl.OUT, "hands_part.jpg")
+    out = SHEET if names == sleeves else FRINGE if names == fringe else os.path.join(rl.OUT, "hands_part.jpg")
     big.save(out, quality=88)
     print(out, big.size)
 

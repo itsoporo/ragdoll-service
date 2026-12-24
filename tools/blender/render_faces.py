@@ -1,10 +1,11 @@
 """Contact sheet of customer faces, drawn from what the game's own Luau builds (morphs, 512x512 skin, hair, extras).
 
-    python tools/blender/render_faces.py [--bald | --pose | --noses] [--out design/png/12_faces.png] [--blender path/to/blender.exe]
+    python tools/blender/render_faces.py [--bald | --pose | --noses | --seen] [--out design/png/12_faces.png] [--blender path/to/blender.exe]
 
 Needs tools/analysis/bin/luau.exe (check.ps1 downloads it) and Blender 4+. The faces are the ones these names and colours get
 in the game; hairstyle, beard and glasses come from Shared.Looks through a stand-in for Roblox's Random, so those differ.
 --bald: everyone in one skin tone, no hair or extras: only the shapes and marks tell them apart. --pose: the same with eyes shut and mouth wide open.
+--seen: every haircut uncut, a row each, from the camera a player starts with, as design/png/38_brows.jpg: no fringe over the brows.
 --noses: one head with each nose of Faces.NOSES, front and side, as design/png/14_noses.png.
 """
 import glob, os, re, subprocess, sys
@@ -40,6 +41,11 @@ def people(bald, pose):
     return out
 
 
+def seen():
+    styles = ["classic", "long", "curly", "spiky", "horseshoe", "crown", "mullet", "rattail", "quiff", "bowl"]
+    return [dict(w, seed=w["seed"] + 1000 * j, style=s) for j, s in enumerate(styles) for w in (people(False, False) * 2)[7 * j % 20:][:7]]
+
+
 def lua(v):
     if isinstance(v, dict):
         return "{" + ", ".join("%s = %s" % (k, lua(x)) for k, x in v.items()) + "}"
@@ -70,7 +76,7 @@ def dump(who, more=(), script="", name="faces"):    # more = other client module
     return out
 
 
-def render(path, out, close=""):    # inside Blender; close = heads only, no necks (--noses)
+def render(path, out, close=""):    # inside Blender; close = heads only, no necks (--noses); "seen" = the player's camera (--seen)
     import bpy
     import numpy as np
     from mathutils import Euler, Matrix
@@ -121,7 +127,9 @@ def render(path, out, close=""):    # inside Blender; close = heads only, no nec
         sc.collection.objects.link(ob)
 
     lines = iter(open(path).read().split("\n"))
-    n, W, H, COLS = (0, 2.5, 2.6, 7) if close else (0, 3.2, 4.15, 5)
+    seen = close == "seen"
+    close = close and not seen
+    n, W, H, COLS = (0, 40, 40, 7) if seen else (0, 2.5, 2.6, 7) if close else (0, 3.2, 4.15, 5)
     for line in lines:
         if not line.startswith("head"):
             continue
@@ -134,7 +142,7 @@ def render(path, out, close=""):    # inside Blender; close = heads only, no nec
         col, row = n % COLS, n // COLS
         holder = bpy.data.objects.new(name, None)
         x, z = (col - (COLS - 1) / 2) * W, -row * H
-        holder.location, holder.rotation_euler = (x - 0.25 * (yaw == "90"), 0, z), Euler((0, 0, np.radians(float(yaw) if close else 14 if col % 2 else -14)))
+        holder.location, holder.rotation_euler = (x - 0.25 * (yaw == "90"), 0, z), Euler((0, 0, np.radians(float(yaw) if close else 0 if seen else 14 if col % 2 else -14)))
         sc.collection.objects.link(holder)
         T = T[~(tags[T] == "torso").any(1)]
         if close:
@@ -149,7 +157,8 @@ def render(path, out, close=""):    # inside Blender; close = heads only, no nec
             me = mesh(P, N, T, holder, flat)
             ca = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
             ca.data.foreach_set("color", np.concatenate([C ** 2.2, np.ones((len(C), 1))], 1).ravel().astype(np.float32))
-        label(nose if close else "%s, %s" % (name.split()[0], "woman" if woman == "true" else "man"), x, z + (1.78 if close else 0.9), 0.17 if close else 0.2)
+        if not seen:
+            label(nose if close else "%s, %s" % (name.split()[0], "woman" if woman == "true" else "man"), x, z + (1.78 if close else 0.9), 0.17 if close else 0.2)
         n += 1
     rows = -(-n // COLS)
     print("faces", n)
@@ -167,8 +176,23 @@ def render(path, out, close=""):    # inside Blender; close = heads only, no nec
     sc.world.node_tree.nodes["Background"].inputs[0].default_value = (0.75, 0.8, 0.95, 1)
     sc.world.node_tree.nodes["Background"].inputs[1].default_value = 0.6
     cam = bpy.data.cameras.new("c")
-    cam.type = "ORTHO"
     ob = bpy.data.objects.new("c", cam)
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = 32
+    sc.cycles.use_denoising = True
+    sc.view_settings.view_transform = "Standard"
+    if seen:
+        sc.collection.objects.link(ob)
+        sc.camera, cam.angle = ob, np.radians(27)
+        sc.render.resolution_x = sc.render.resolution_y = 280
+        for i in range(n):
+            at = np.array([(i % COLS - (COLS - 1) / 2) * W, 0, -(i // COLS) * H])
+            ob.location = at + [0, -5.613, 5.051]    # Shared.Orbit: Orbit.eye, pulled back by Orbit.back(Orbit.START)
+            ob.rotation_euler = __import__("mathutils").Vector((0, 4.7, -1.85)).to_track_quat("-Z", "Y").to_euler()
+            sc.render.filepath = "%s_%02d.png" % (out, i)
+            bpy.ops.render.render(write_still=True)
+        return
+    cam.type = "ORTHO"
     ob.location = (0, -30, (3.0 if close else 2.83) - (rows - 1) * H / 2)
     ob.rotation_euler = (np.pi / 2, 0, 0)
     sc.collection.objects.link(ob)
@@ -176,10 +200,6 @@ def render(path, out, close=""):    # inside Blender; close = heads only, no nec
     wide = 2800 if close else 2000
     sc.render.resolution_x, sc.render.resolution_y = wide, int(wide * rows * H / (COLS * W))
     cam.ortho_scale = max(COLS * W, rows * H)
-    sc.render.engine = "CYCLES"
-    sc.cycles.samples = 32
-    sc.cycles.use_denoising = True
-    sc.view_settings.view_transform = "Standard"
     sc.render.filepath = out
     bpy.ops.render.render(write_still=True)
 
@@ -189,9 +209,17 @@ if __name__ == "__main__":
         render(*sys.argv[sys.argv.index("--") + 1:])
     else:
         opt = lambda k, d: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
-        close = "--noses" in sys.argv
-        out = os.path.abspath(opt("--out", os.path.join(ROOT, "design", "png", "14_noses.png" if close else "12_faces.png")))
+        close, looks = "--noses" in sys.argv, "--seen" in sys.argv
+        out = os.path.abspath(opt("--out", os.path.join(ROOT, "design", "png", "14_noses.png" if close else "38_brows.jpg" if looks else "12_faces.png")))
         exes = sorted(glob.glob(r"C:\Program Files\Blender Foundation\Blender [4-9].*\blender.exe"))
-        path = dump(noses() if close else people("--bald" in sys.argv, "--pose" in sys.argv))
+        path = dump(noses() if close else seen() if looks else people("--bald" in sys.argv, "--pose" in sys.argv))
         subprocess.run([opt("--blender", exes[-1] if exes else "blender"), "--background", "--factory-startup", "--python", __file__,
-                        "--", path, out, *["close"] * close], check=True)
+                        "--", path, path if looks else out, *["close"] * close, *["seen"] * looks], check=True)
+        if looks:    # one picture each, put together: a row for a haircut
+            from PIL import Image
+            shots = sorted(glob.glob(path + "_*.png"))
+            sheet = Image.new("RGB", (7 * 280, -(-len(shots) // 7) * 280))
+            for i, p in enumerate(shots):
+                sheet.paste(Image.open(p).convert("RGB"), (i % 7 * 280, i // 7 * 280))
+                os.remove(p)
+            sheet.save(out, quality=88)

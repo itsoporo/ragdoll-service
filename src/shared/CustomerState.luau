@@ -133,7 +133,7 @@ local function derive(state, head)
 			local d2 = Vector2.new(p.X - eye.X, p.Y - eye.Y).Magnitude
 			-- the arch above the eyelid, short of the brow (cells inside 0.3 sit behind the lid shell: no brush could reach them)
 			-- and clear of the nose bridge, or both eyes join up like one brow
-			if math.abs(p.X) > spread * 0.23 and p.Y > eye.Y + spread * 0.08 and d2 > spread * 0.3 and d2 < spread * 0.53 then
+			if math.abs(p.X) > spread * 0.23 and p.Y > eye.Y + spread * 0.08 and d2 > spread * 0.3 and d2 < spread * 0.49 then
 				table.insert(zones.shadow, c)
 			elseif noseC then
 				local cheek = Vector2.new(eye.X * 1.15, noseC.Y - (eye.Y - noseC.Y) * 0.1)

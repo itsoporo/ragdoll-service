@@ -84,6 +84,7 @@ action("Finish", Bool, { { KeyCode = K.F }, { KeyCode = K.ButtonSelect } })
 action("Chair", Bool, { { KeyCode = K.C } })
 action("GuardCycle", Bool, { { KeyCode = K.ButtonX } })
 action("Steady", Bool, { { KeyCode = K.H }, { KeyCode = K.ButtonL3 } }) -- hold the head / let go
+action("Fringe", Bool, { { KeyCode = K.Space }, { KeyCode = K.DPadDown } }) -- hold the hair back / let it fall
 action("ToolWheel", Bool, { { KeyCode = K.R }, { KeyCode = K.ButtonR3 } })
 action("FoldTicket", Bool, { { KeyCode = K.LeftBracket }, { KeyCode = K.DPadUp } })
 action("FoldTools", Bool, { { KeyCode = K.RightBracket } })
@@ -274,15 +275,15 @@ function Input.preferred()
 	return UserInputService.PreferredInput
 end
 
--- What the controls for holding the head are called on this device, for hints.
-function Input.holdNames(): { hold: string, swap: string, drag: string, click: string }
+-- What the controls for holding the head and the hair are called on this device, for hints.
+function Input.holdNames(): { hold: string, fringe: string, swap: string, drag: string, click: string }
 	local pref = UserInputService.PreferredInput
 	if pref == Enum.PreferredInput.Touch then
-		return { hold = "Hold head", swap = "SWAP", drag = "Drag", click = "a tap" }
+		return { hold = "Hold head", fringe = "Hold hair", swap = "SWAP", drag = "Drag", click = "a tap" }
 	elseif pref == Enum.PreferredInput.Gamepad then
-		return { hold = "L3", swap = "Y", drag = "RT + stick", click = "a tap of RT" }
+		return { hold = "L3", fringe = "D-pad down", swap = "Y", drag = "RT + stick", click = "a tap of RT" }
 	end
-	return { hold = "H", swap = "TAB", drag = "Drag", click = "a click" }
+	return { hold = "H", fringe = "SPACE", swap = "TAB", drag = "Drag", click = "a click" }
 end
 
 function Input.setEnabled(on: boolean)

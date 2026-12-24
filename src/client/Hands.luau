@@ -814,7 +814,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Net buffer. Layout: u8 chair, u8 viewIndex, u8 count, u8 orbit (256ths of a circle), then per hand (21 bytes):
 -- f32 x,y,z (target position) | i8 look xyz | i8 up xyz | u8 pose | u8 tool (0 = none) | u8 flags
--- flags: bit0 left hand, bit1 using, bit2 active, bit3 pinching the jelly face, bit4 holding the head
+-- flags: bit0 left hand, bit1 using, bit2 active, bit3 pinching the jelly face, bit4 holding the head, bit5 holding the fringe back (with bit4)
 -- and if one is holding the head (a player only ever holds with one hand):
 -- i8 tilt xyz (HeadGrip, over TILT_MAX) | i8 grip point from the middle of the head, in its frame (over POINT_MAX studs)
 local HEADER, HAND_BYTES, HOLD_BYTES = 4, 21, 6
@@ -854,7 +854,7 @@ function Hands.encode(chair: number, viewIndex: number, orbit: number, list)
 		buffer.writei8(b, o + 17, q(up.Z))
 		buffer.writeu8(b, o + 18, POSE_INDEX[e.pose] or 1)
 		buffer.writeu8(b, o + 19, e.tool or 0)
-		buffer.writeu8(b, o + 20, (if e.left then 1 else 0) + (if e.using then 2 else 0) + (if e.active then 4 else 0) + (if e.pinch then 8 else 0) + (if e.hold then 16 else 0))
+		buffer.writeu8(b, o + 20, (if e.left then 1 else 0) + (if e.using then 2 else 0) + (if e.active then 4 else 0) + (if e.pinch then 8 else 0) + (if e.hold then 16 else 0) + (if e.hold and e.hold.fringe then 32 else 0))
 	end
 	return b
 end
@@ -891,7 +891,7 @@ function Hands.decode(b: buffer)
 			left = bit32.band(flags, 1) ~= 0,
 			using = bit32.band(flags, 2) ~= 0,
 			pinch = bit32.band(flags, 8) ~= 0,
-			hold = if bit32.band(flags, 16) ~= 0 then hold else nil,
+			hold = if hold and bit32.band(flags, 16) ~= 0 then { tilt = hold.tilt, point = hold.point, fringe = bit32.band(flags, 32) ~= 0 } else nil,
 		})
 	end
 	return out

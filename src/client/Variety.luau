@@ -127,6 +127,32 @@ local function makeMap(t, scale: Vector3)
 	end
 end
 
+-- Brows sit right over the eyelids, whatever the eyes, the brow and the head are like: up on the forehead every fringe hid
+-- them (playtest). On average BROW_GAP studs above the lid; beside it an end dips no lower than this over the
+-- middle of the eye (by the nose the skin falls away behind it).
+local BROW_GAP, BY_NOSE, BY_TEMPLE = 0.05, 0.28, 0.18
+local function lowerBrows(decoded, t, map, eyes: { Vector3 }, scale: Vector3)
+	local top = { -math.huge, -math.huge } -- of either lid
+	for v, tag in decoded.tags do
+		if tag == "lid" then
+			local q = map(decoded.positions[v], tag)
+			local i = if decoded.positions[v].X < 0 then 1 else 2
+			top[i] = max(top[i], q.Y)
+		end
+	end
+	local free = math.huge -- studs between a brow and the lid under it
+	for v, tag in decoded.tags do
+		if tag == "brow" then
+			local q = map(decoded.positions[v], tag)
+			local i = if decoded.positions[v].X < 0 then 1 else 2
+			local r = top[i] - eyes[i].Y
+			local least = if abs(q.X) < abs(eyes[i].X) then BY_NOSE else BY_TEMPLE
+			free = min(free, q.Y - eyes[i].Y - max(least * scale.Y, sqrt(max(0, r * r - (q.X - eyes[i].X) ^ 2))))
+		end
+	end
+	t.brows.raise += (BROW_GAP + t.brows.raise - free) / scale.Y
+end
+
 local EPS = 0.01
 local EX, EY, EZ = V(EPS, 0, 0), V(0, EPS, 0), V(0, 0, EPS)
 
@@ -147,6 +173,7 @@ function Variety.morph(decoded, seed: number, look, name: string?)
 		end
 		return fit(warp(p, tag), tag)
 	end
+	lowerBrows(decoded, t, map, eyeTo, scale)
 	local P, N, T = decoded.positions, decoded.normals, decoded.tags
 	local np, nn = table.create(#P), table.create(#P)
 	for i, p in P do

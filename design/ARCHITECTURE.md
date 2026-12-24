@@ -715,6 +715,24 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   (`HeadGrip.FUSS`: ticklish, vip and chatty ones bent for long, after `GATE.squirm` customers): 1.8 s of "wriggle", ease the head back or they are free.
   A pull over `YANK` rad/s hurts: they complain, and it counts toward a swat. All cosmetic: nothing is scored, `CustomerState` does not know about it.
 - **Squash**: `Hair:press(p)` flattens the hair round the hand (redrawn once per grip); on skin the fingertips dent the jelly every frame.
+## Holding the fringe back (2026-12-23, drawn offline, not yet run in Studio)
+- **Control**: `Fringe` (Space / D-pad down / touch "Hold hair", there once the salon has brow slits) = the spare hand takes the fringe at the forehead and
+  keeps it up and back; again lets go. The first brow job under a fringe says so. A nicety: the
+  brows show without it (next section).
+- **Hand**: `Grip.fringe(hand, view)`, a `hand.grip` with `fringe = true`: rides the head like any grip and keeps it upright, but is not for steering. Always the
+  parked hand: swapping to it, H, a turning chair, and everything that ends a head grip let go. Partners get it as flag bit 5 of the Hands buffer.
+- **Hair**: `hair:hold(on)`, set every frame by `Grip.frame` from the hands that hold; `hair:fringe()` = where to take it, nil if there is none. Each strand
+  over the face swings on its own spring from FOLD behind the hairline to the knot; the mesh is edited 30 times a second while it moves, never at rest.
+  Drawing only: `state.hair` is untouched, and the way along a strand stays the same, so scissors on held hair cut what they close on.
+- Sheet: `python tools/blender/render_hands.py fringe` -> `design/png/37_fringe.jpg`, played by the game's own Grip, Hair and Hands.
+
+## Brows are never under hair (2026-12-23)
+- **Brows**: `Variety.lowerBrows` sets each head's brows right above its own eyelids (`brows.raise` is only what is left of a difference between people).
+- **Hair**: in `Hair.new`, `hang` stops every column over the brows RAISE above them on the stylist's line of sight (SIGHT), whatever the style asks for; past
+  the temples it hangs as long as it likes. A new style needs nothing for this, only a thin enough front (`close`): hair that stands off the hairline hides more.
+- Checked for uncut hair, every style x 5 heads, from the camera nobody touched: selftest "no haircut hides a brow from the stylist".
+  Sheet: `python tools/blender/render_faces.py --seen` -> `design/png/38_brows.jpg`, a row for each style.
+
 ## Cash for Robux (2026-12-23, never bought for real yet)
 - **`Config.CASH_PACKS`**: four developer products (universe 10793284830). The cash amounts are here; the Robux prices live on Roblox and the client
   asks for them (`GetProductInfoAsync`). Nothing random is sold, and cash does not skip days: kit stays day-gated.

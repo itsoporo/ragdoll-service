@@ -1,6 +1,8 @@
 -- Grip: a hand holding the customer's head. It grips where it was put, fingers closed round the shape, and rides the head
 -- (hand.grip) until it lets go; dragging it tilts the head. Partners' grips arrive in the Hands buffer and run through here too.
 -- Rules and limits: Shared.HeadGrip. The head's side of it: CustomerView:setHeld, Hair:press.
+-- The other hold is the fringe (Grip.fringe, hand.grip.fringe): a fist takes it at the forehead and keeps it up and back
+-- (Hair:hold) while the other hand works on what was under it. That also keeps the head upright, but it is not for steering.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -94,6 +96,37 @@ function Grip.take(h, view, hit)
 	Hands.calm(h)
 	Sfx.play("grab", hit.pos, 0.7, 0.85)
 	Input.haptic("grab")
+	return true
+end
+
+-- The empty hand gathers the fringe and holds it back. false = no hair in the way.
+function Grip.fringe(h, view): boolean
+	local knot, out, hem
+	if view.hair then
+		knot, out, hem = view.hair:fringe()
+	end
+	if not knot then
+		return false
+	end
+	-- the arm comes in over the hand's own side: fist across the head, thumb round the front, wrist off to that side
+	local head = view:_world(view.iHead)
+	local side = if h.remote then h.wire.LookVector else CameraRig.eyeCFrame().RightVector * (if h.left then 1 else -1)
+	local across = Vector3.xAxis * (if head:VectorToObjectSpace(side).X < 0 then -1 else 1)
+	h.pose = "grip_clippers"
+	local fist = Hands.workOffset(h, "Grip")
+	local function at(p: Vector3, up: Vector3): CFrame
+		local rot = CFrame.lookAlong(ZERO, across, up)
+		return CFrame.new(p - rot:VectorToWorldSpace(fist)) * rot
+	end
+	h.grip, h.glue, h.anchor = {
+		fringe = true, view = view, tilt = ZERO, point = knot - view.headC, slaps = view.state.slaps or 0, bone = view.iHead,
+		cf = at(knot, out), low = at(hem, (out - Vector3.zAxis).Unit), strain = 0,
+	}, 0, nil
+	Hands.calm(h)
+	Sfx.play("grab", head * hem, 0.6, 1.2)
+	if not h.remote then
+		Input.haptic("grab")
+	end
 	return true
 end
 
@@ -195,6 +228,17 @@ local function follow(h, seatedView)
 		return
 	end
 	local g = h.grip
+	if g and (g.fringe or false) ~= d.fringe then -- they changed what they hold
+		Grip.release(h)
+		g = nil
+	end
+	if d.fringe then
+		if not g or g.view ~= view then
+			Grip.release(h)
+			Grip.fringe(h, view)
+		end
+		return
+	end
 	if not g or g.view ~= view or (g.point - d.point).Magnitude > 0.06 then
 		local head, out = view:_world(view.iHead), if d.point.Magnitude > 0.1 then d.point.Unit else Vector3.yAxis
 		local hit = view:raycast(head * (view.headC + out * REACH), head:VectorToWorldSpace(out) * -REACH)
@@ -216,21 +260,26 @@ function Grip.frame(dt: number, mine, views, seatedView)
 	for _, h in mine do
 		table.insert(all, h)
 	end
-	local sum, count = {}, {}
+	local sum, count, gathered = {}, {}, {}
 	for _, h in all do
 		if h.remote then
 			follow(h, seatedView)
 		end
 		local g = h.grip
-		if g and (g.view.dead or seatedView(g.view.chair) ~= g.view or (g.view.state.slaps or 0) ~= g.slaps) then
-			Grip.release(h) -- they left, or a slap knocked the head out of the hand
+		if g and (g.view.dead or seatedView(g.view.chair) ~= g.view or (g.view.state.slaps or 0) ~= g.slaps
+			or (g.fringe and math.abs(wrapAngle((g.view.state.spin or 0) - g.view.spin)) > 0.04)) then
+			Grip.release(h) -- they left, a slap knocked the head out of the hand, or the chair turns the fringe away
 		elseif g and not h.remote then
 			patience(h, g, dt)
 		end
 		g = h.grip
 		if g then
 			local view = g.view
-			if not h.remote then
+			local cf = g.cf
+			if g.fringe then
+				h.overhead = 1
+				cf = g.low:Lerp(cf, math.clamp(view.hair.swing.w, 0, 1.1)) -- the hair goes up with the hand
+			elseif not h.remote then
 				-- the chair turns: the hand stays and the head slides round under it
 				if math.abs(wrapAngle((view.state.spin or 0) - view.spin)) > 0.04 then
 					if not g.dir then
@@ -252,15 +301,19 @@ function Grip.frame(dt: number, mine, views, seatedView)
 				end
 				h.overhead = math.clamp(g.point.Y * 2, 0, 1)
 			end
-			Hands.setTarget(h, view:_world(g.bone) * g.cf, if h.remote then h.shoulder else shoulderOf(h, view, h.overhead))
-			h.pose, h.squeeze, h.jitter = "grip_head", 0, 0
+			Hands.setTarget(h, view:_world(g.bone) * cf, if h.remote then h.shoulder else shoulderOf(h, view, h.overhead))
+			h.pose, h.squeeze, h.jitter = if g.fringe then "grip_clippers" else "grip_head", 0, 0
 			if h.glue > 0.6 then -- the hand has arrived
+				gathered[view] = gathered[view] or g.fringe
 				sum[view], count[view] = (sum[view] or ZERO) + g.tilt, (count[view] or 0) + 1
 			end
 		end
 	end
 	for _, view in views do
 		view:setHeld(if sum[view] then sum[view] / count[view] else nil) -- two stylists pulling meet halfway
+		if view.hair then
+			view.hair:hold(gathered[view] == true) -- (every frame, so nobody who drops out of the game leaves it up there)
+		end
 	end
 end
 
