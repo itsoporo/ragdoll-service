@@ -1,5 +1,5 @@
--- ToolWheel: a tray to pick any unlocked tool without turning to its bench (R / R3, or the touch "Tools" button), plus a
--- touch "Hold head" button. Own ScreenGui, not scaled down: every target is >= 56 pt.
+-- ToolWheel: a tray to pick any unlocked tool without turning to its bench (R / R3, or the touch "Tools" button), plus
+-- touch "Hold head" and "Signs" (client/Gesture) buttons. Own ScreenGui, not scaled down: every target is >= 56 pt.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -46,12 +46,13 @@ end
 local touchRow = Instance.new("Frame")
 touchRow.BackgroundTransparency = 1
 touchRow.AnchorPoint = Vector2.new(1, 1)
-touchRow.Size = UDim2.fromOffset(64, 140)
+touchRow.Size = UDim2.fromOffset(64, 216)
 touchRow.Parent = gui
 local rowScale = Instance.new("UIScale")
 rowScale.Parent = touchRow
-local steadyBtn = btn({ Name = "Steady", Text = "Hold head", Size = UDim2.fromOffset(64, 64), Parent = touchRow })
-local toolsBtn = btn({ Name = "Tools", Text = "Tools", Position = UDim2.fromOffset(0, 76), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = Color3.fromRGB(154, 123, 255), Parent = touchRow })
+local steadyBtn = btn({ Name = "Steady", Text = "Hold head", Position = UDim2.fromOffset(0, 76), Size = UDim2.fromOffset(64, 64), Parent = touchRow })
+local signsBtn = btn({ Name = "Signs", Text = "Signs", Size = UDim2.fromOffset(64, 64), Parent = touchRow })
+local toolsBtn = btn({ Name = "Tools", Text = "Tools", Position = UDim2.fromOffset(0, 152), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = Color3.fromRGB(154, 123, 255), Parent = touchRow })
 
 -- the tray sits on a dimmed full-screen catcher (tap outside closes)
 local wheel = Instance.new("TextButton")
@@ -173,11 +174,12 @@ function ToolWheel.setTwoThumb(on: boolean)
 	ToolWheel.layout()
 end
 
--- pick(toolId | nil for bare hands); steady() takes hold of the head or lets go
-function ToolWheel.init(pick: (string?) -> (), steady: () -> ())
+-- pick(toolId | nil for bare hands); steady() takes hold of the head or lets go; signs() opens the row of hand signs
+function ToolWheel.init(pick: (string?) -> (), steady: () -> (), signs: () -> ())
 	onPick = pick
 	toolsBtn.Activated:Connect(ToolWheel.toggle)
 	steadyBtn.Activated:Connect(steady)
+	signsBtn.Activated:Connect(signs)
 	function ToolWheel.layout()
 		touchRow.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 		-- follow the HUD touch layer's scale so the column keeps clear of the glove

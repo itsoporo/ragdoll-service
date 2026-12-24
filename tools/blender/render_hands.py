@@ -1,6 +1,7 @@
 """The stylist's hands and sleeves as the player sees them, posed and aimed by the game's own Hands, ArmPath and CameraRig: design/png/36_sleeves.jpg.
 
     python tools/blender/render_hands.py [scene ...] [--draft]
+    python tools/blender/render_hands.py signs [--draft]          the hand signs (shared/Gestures): design/png/37_gestures.jpg
 
 Needs what render_launch.py needs and draws with it (room, customer, light); hands_dump.luau runs the hands. Tools are the ones ToolDefs
 builds from plain parts. How far things fade is copied here from init.client (GLOVE, TOOL).
@@ -43,6 +44,27 @@ rl.SCENES = {
 }
 
 
+def sign(title, id, hold=None, **play):                                      # hold = the tool in the other hand
+    if id == "heart":
+        return scene(title, [dict(left=False, gesture=id), dict(left=True, gesture=id)], **play)
+    if hold:
+        return scene(title, [dict(left=True, gesture=id), dict(left=False, at=TOP, tool=hold)], **play)
+    return scene(title, [dict(left=True, gesture=id), dict(left=False, at=[-1.6, -.6, -1])], **play)
+
+
+SIGNS = {
+    "s_point": scene("1 Point: follows the cursor", [dict(left=False, gesture="point", at=CHEEK), PARK]), "s_poke": scene("...and pokes", [dict(left=False, gesture="point", at=CHEEK, gap=-.12), PARK]), "s_peace": sign("2 Peace", "peace"), "s_fingerheart": sign("3 Saranghe", "fingerheart"),
+    "s_heart": sign("4 Heart, both hands", "heart"), "s_thumbsup": sign("5 Thumbs up", "thumbsup"), "s_ok": sign("6 OK", "ok"),
+    "s_guns": sign("7 Finger gun", "guns"), "s_rock": sign("8 Rock on", "rock"), "s_wave": sign("9 Wave", "wave"),
+    "s_right": sign("The right hand, when the left one is busy", "fingerheart"), "s_tool": sign("Clippers stay in the other hand", "peace", "clippers"),
+    "s_near": sign("Distance slider at 0", "heart", distance=0), "s_far": sign("Distance slider at 1", "fingerheart", distance=1),
+    "s_phone": sign("Phone held upright", "fingerheart", size=(540, 960)), "s_phoneheart": sign("Phone held upright, both hands", "heart", size=(540, 960)),
+}
+SIGNS["s_right"]["play"]["hands"] = [dict(left=False, gesture="fingerheart"), PARK]
+SLEEVES = list(rl.SCENES)
+rl.SCENES.update(SIGNS)
+
+
 def edit(src):
     more = open(os.path.join(HERE, "hands_dump.luau"), encoding="utf-8").read()
     src = src.replace("for _, tier in ROOMS do", more + "\nfor _, tier in ROOMS do", 1)
@@ -50,7 +72,7 @@ def edit(src):
 
 
 def main():
-    names, draft = [n for n in rl.SCENES if n in sys.argv[1:]] or list(rl.SCENES), "--draft" in sys.argv
+    names, draft = list(SIGNS) if "signs" in sys.argv else [n for n in rl.SCENES if n in sys.argv[1:]] or SLEEVES, "--draft" in sys.argv
     os.makedirs(rl.OUT, exist_ok=True)
     text = rl.dump(names, ("Hands", "CameraRig", "PoreStream", "ToolDefs", "ToolModels", "ClipperModel"), edit, ("customers", "gloves", "play"))
     with open(os.path.join(rl.OUT, "launch.json"), "w") as f:
@@ -69,7 +91,7 @@ def main():
         im.thumbnail((W, H), Image.LANCZOS)
         big.paste(im, (x + (W - im.width) // 2, y))
         d.text((x + 4, y + H + 4), rl.SCENES[n]["title"], ink, font)
-    out = SHEET if len(names) == len(rl.SCENES) else os.path.join(rl.OUT, "hands_part.jpg")
+    out = SHEET if names == SLEEVES else SHEET.replace("36_sleeves", "37_gestures") if names == list(SIGNS) and not draft else os.path.join(rl.OUT, "hands_part.jpg")
     big.save(out, quality=88)
     print(out, big.size)
 

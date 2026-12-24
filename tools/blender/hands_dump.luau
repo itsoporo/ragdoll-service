@@ -1,6 +1,6 @@
 -- For render_hands.py, put into launch_dump.luau before its scenes: a stylist's hands from the game's own Hands, ArmPath and CameraRig,
 -- aimed the way init.client aimFrame does it. A scene's `play` = { orbit, distance, zoom, using, hands = { { left, at = direction from
--- the middle of the head | spot = seat point, tool, pose, ghost, toolGhost, overhead, remote } } }.
+-- the middle of the head | spot = seat point | gesture = a sign (Gestures) held up, tool, pose, ghost, toolGhost, overhead, remote } } }.
 local clock = 0
 local camera = { ViewportSize = { X = 1920, Y = 1080 }, FieldOfView = 70, CFrame = CF.identity }
 env.workspace = { CurrentCamera = camera }
@@ -23,6 +23,7 @@ env.Instance = { new = function(class)
 	return p
 end }
 local Config, Orbit, CameraRig = requireShim(find("shared/Config")), requireShim(find("shared/Orbit")), requireShim(find("client/CameraRig"))
+local Gestures = requireShim(find("shared/Gestures"))
 local PoreStream = requireShim(find("client/PoreStream"))
 local DEFS = setmetatable({}, { __index = function(_, id) return loaded.tools.def(id) end })
 loaded.tools = requireShim(find("client/ToolDefs"))
@@ -107,10 +108,10 @@ local function playing(s)
 			g.parts = table.clone(made)
 			Hands.attachTool(h, m, DEFS[g.tool].grip)
 		else
-			h.pose = g.pose or "hover"
+			h.pose = if g.gesture then "sign_" .. g.gesture else g.pose or "hover"
 		end
 	end
-	for _ = 1, 150 do
+	for frame = 1, 150 do
 		clock += 1 / 60
 		if pl.field then CameraRig.setZoom(seat * vec(pl.field), pl.zoom, nil) else CameraRig.setZoom(seat * HEAD, pl.zoom or 0, seat * HEAD) end
 		CameraRig.update(1 / 60)
@@ -123,7 +124,15 @@ local function playing(s)
 			local shoulder, target = Hands.shoulderFor(from, g.left), nil
 			h.overhead = g.overhead or 0
 			shoulder = shoulder:Lerp(Hands.overhead(from, g.left, seat * HEAD), h.overhead)
-			if g.parked then
+			if g.gesture and Gestures.BY_ID[g.gesture].aims then -- as client/Gesture.aim
+				local hit = onHead(vec(g.at))
+				local point = seat * hit.pos + turned(seat, hit.normal) * (g.gap or 0.35)
+				local rot3 = CF.lookAlong(V3.zero, (point - shoulder).Unit, V3.yAxis)
+				target = CF.new(point - (rot3 * Hands.workOffset(h, "IndexTip"))) * rot3
+			elseif g.gesture then
+				local vp = camera.ViewportSize
+				target = Gestures.place(Gestures.BY_ID[g.gesture], g.left, camera.CFrame, math.rad(camera.FieldOfView), vp.X / vp.Y, CameraRig.back(), frame / 60 - (pl.at or 1.6))
+			elseif g.parked then
 				local wide = 1 + CameraRig.distance() * Orbit.FAR * 0.33
 				target = CF.new((eye * CF.new((if g.left then -1.1 else 1.1) * wide, -1.2 * wide, -2)).Position) * eye.Rotation
 			else

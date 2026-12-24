@@ -1,6 +1,8 @@
 -- ReactionRules: tuning and pure helpers for customers who fight back (squirm, giggle fit, boop, sneeze,
 -- dizzy spin, chomp, swat, helmet grudge). Shared by server/Reactions (timing, scoring) and client/Reactions
 -- (telegraphs, counters). Every reaction has a readable wind-up, a counter, a timeout, and starts gentle.
+local Gestures = require(script.Parent:WaitForChild("Gestures"))
+
 local R = {}
 
 -- Customers served (fewest among present players) before a reaction can happen at all.
@@ -87,6 +89,13 @@ end
 -- Ops a client may send ({t="react", k, id?}); RELAY ones are cosmetic and only echoed to other clients.
 R.KINDS = { bless = true, held = true, boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true, wriggle = true, yank = true, slip = true }
 R.RELAY = { boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true, wriggle = true, yank = true, slip = true }
+-- The signs (shared/Gestures) and a poke (id = Gestures.ZONES) are for show only; seconds one player has to wait between two.
+R.SIGN_REST, R.POKE_REST = 1, 0.25
+R.POKES = { sweet = 2, cross = 6, forget = 5, annoy = 0.35 } -- pokes in a row they like, pokes until they have had it, s until forgotten
+R.KINDS.poke, R.RELAY.poke = true, true
+for id in Gestures.BY_ID do
+	R.KINDS[id], R.RELAY[id] = true, true
+end
 
 function R.sanitize(op)
 	if type(op) ~= "table" or op.t ~= "react" or type(op.k) ~= "string" or not R.KINDS[op.k] then
@@ -94,6 +103,9 @@ function R.sanitize(op)
 	end
 	local id = op.id
 	if id ~= nil and not (type(id) == "number" and id % 1 == 0 and id >= 0 and id < 2 ^ 31) then
+		return nil
+	end
+	if op.k == "poke" and not Gestures.ZONES[id or 0] then
 		return nil
 	end
 	return { t = "react", k = op.k, id = id }
@@ -139,6 +151,8 @@ function R.selfTest()
 	assert(R.sanitize({ t = "react", k = "nuke" }) == nil, "unknown kind rejected")
 	assert(R.sanitize({ t = "react", k = "held", id = 0.5 }) == nil, "fractional id rejected")
 	assert(R.sanitize({ t = "cut" }) == nil, "other ops rejected")
+	assert(R.sanitize({ t = "react", k = "fingerheart" }) and R.sanitize({ t = "react", k = "poke", id = 4 }), "signs and pokes pass")
+	assert(not R.sanitize({ t = "react", k = "poke" }) and not R.sanitize({ t = "react", k = "poke", id = 99 }), "a poke lands somewhere")
 	assert(R.voiceWins("ouch", "line", 0) and not R.voiceWins("giggle", "line", 9), "only pain interrupts a sentence")
 	assert(not R.voiceWins("ouch", "scream", 0.1) and R.voiceWins("ouch", "scream", 1), "pain restarts, but not at once")
 	assert(R.voiceWins("hum", nil, 0) and not R.voiceWins("hum", "babble", 9), "idle noise never cuts in")

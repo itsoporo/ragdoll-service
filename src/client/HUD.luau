@@ -703,7 +703,7 @@ end
 -- Key legend (desktop / gamepad), for a player's first customers: one dark line with only the keys that do something now.
 -- Third field: shown only while holding a tool ("held") or a tool with guards ("guard").
 local LEGEND = {
-	mouse = { { { "W", "A", "S", "D" }, "walk" }, { { "Q", "E" }, "spin chair" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "<", ">" }, "benches" }, { { "RMB" }, "zoom" }, { { "1-5" }, "guard", "guard" } },
+	mouse = { { { "W", "A", "S", "D" }, "walk" }, { { "Q", "E" }, "spin chair" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "<", ">" }, "benches" }, { { "RMB" }, "zoom" }, { { "SPACE" }, "signs" }, { { "1-5" }, "guard", "guard" } },
 	pad = { { { "RT" }, "use" }, { { "RS" }, "walk" }, { { "LB RB" }, "spin" }, { { "R3" }, "tools" }, { { "Y" }, "swap" }, { { "L3" }, "hold head" }, { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } },
 }
 local function legend(parent: Instance, pad: boolean)
