@@ -522,7 +522,7 @@ local function skinModel(model: Instance, equip)
 		if p:IsA("BasePart") and p.Name ~= "Pivot" and p.Name ~= "Plug" and not string.find(p.Name, "^guard") then -- clipper guards and what the vacuum caught keep their colours
 			if p:GetAttribute("MetaBase") == nil then
 				p:SetAttribute("MetaBase", p:GetAttribute("Color0") or p.Color)
-				p:SetAttribute("MetaMat", p.Material.Name)
+				p:SetAttribute("MetaMat", p:GetAttribute("Material0") or p.Material.Name)
 			end
 			local base: Color3 = p:GetAttribute("MetaBase")
 			local mat = Enum.Material[p:GetAttribute("MetaMat")]
@@ -535,10 +535,13 @@ local function skinModel(model: Instance, equip)
 				if p:GetAttribute("Color0") ~= nil then
 					p:SetAttribute("Color0", col) -- Tools.setLocked restores this colour when unlocking
 				end
-				if not locked then
-					p.Color = col
+				local material = skin.material or mat.Name
+				if p:GetAttribute("Material0") ~= nil then
+					p:SetAttribute("Material0", material)
 				end
-				p.Material = if skin.material then Enum.Material[skin.material] else mat
+				if not locked then
+					p.Color, p.Material = col, Enum.Material[material]
+				end
 			end
 		end
 	end
