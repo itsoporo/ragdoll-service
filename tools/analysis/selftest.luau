@@ -197,6 +197,9 @@ CFmt = shimType("CFrame", {
 	VectorToObjectSpace = function(c, v) return rotV(transpose(c.m), v) end,
 	ToObjectSpace = function(c, d) return c:Inverse() * d end,
 	Orthonormalize = function(c) return c end,
+	GetComponents = function(c)
+		return c.p.X, c.p.Y, c.p.Z, table.unpack(c.m)
+	end,
 	ToAxisAngle = function(c)
 		local m = c.m
 		local axis = v3(m[8] - m[6], m[3] - m[7], m[4] - m[2])
@@ -233,7 +236,9 @@ function CF.new(x, y, z, ...)
 		end
 		return cf(x, I3)
 	end
-	assert(select("#", ...) == 0, "CFrame.new with 12 numbers: not shimmed")
+	if ... then
+		return cf(v3(x, y, z), { ... })
+	end
 	return cf(v3(x, y, z), I3)
 end
 function CF.Angles(rx, ry, rz)
@@ -951,6 +956,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			BatchAdd = function(em, kind, list)
 				local ids = {}
 				em.faces = if kind == "Face" then #list else em.faces
+				em.tris = if kind == "Face" then list else em.tris
 				for i, value in list do
 					ids[i] = i
 					em.at[i] = if kind == "Vertex" then value else em.at[i]
@@ -1107,6 +1113,153 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		assert(lit == 0 and Orders.score(state, order, 0).steps[1].score > 97, "done: nothing glows")
 		hair:setGuide(nil)
 		assert(glow.part.Parent == nil, "off with the clippers put down")
+	end)
+	-- Where the stylist sees a point of the face, on a plane in front of it, and how far off it is: the camera nobody touched.
+	local Orbit = loaded["shared/Orbit"]
+	local spot = Orbit.eye(CF.identity, 0, 0)
+	local lens = spot.Position - spot.LookVector * Orbit.back(Orbit.START, 0, 0)
+	local function seen(p: Vector3): (number, number, number)
+		local k = (-1 - lens.Z) / (p.Z - lens.Z)
+		return lens.X + (p.X - lens.X) * k, lens.Y + (p.Y - lens.Y) * k, p.Z - lens.Z
+	end
+	-- Share of the points that hair covers.
+	local function covered(hair, points): number
+		local tris, n = {}, 0
+		for _, t in hair.mesh.tris do
+			local a, b, c = hair.pos[t[1]], hair.pos[t[2]], hair.pos[t[3]]
+			if a.Z < -0.4 and a.Y < 4.8 then
+				local ax, ay, az = seen(a)
+				local bx, by, bz = seen(b)
+				local cx, cy, cz = seen(c)
+				table.insert(tris, { math.min(ax, bx, cx), math.max(ax, bx, cx), math.min(ay, by, cy), math.max(ay, by, cy), (az + bz + cz) / 3, ax, ay, bx, by, cx, cy })
+			end
+		end
+		assert(#tris > 300, "looked through the hair")
+		for _, p in points do
+			local x, y, z = seen(p)
+			for _, t in tris do
+				if x >= t[1] and x <= t[2] and y >= t[3] and y <= t[4] and t[5] < z then
+					local ax, ay, bx, by, cx, cy = t[6], t[7], t[8], t[9], t[10], t[11]
+					local det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+					local v, w = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / det, ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / det
+					if v >= 0 and w >= 0 and v + w <= 1 then
+						n += 1
+						break
+					end
+				end
+			end
+		end
+		return n / #points
+	end
+	local function browsOf(d, up: number)
+		local points = {}
+		for v, tag in d.tags do
+			if tag == "brow" then
+				table.insert(points, d.positions[v] + V3.new(0, up, 0))
+			end
+		end
+		return points
+	end
+	check("client/Hair: no haircut hides a brow from the stylist, raised or not, whatever the head", function()
+		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
+		local rng, who, old, raised = RandomShim.new(5), 0, 0, 0
+		for _, style in { "classic", "long", "curly", "spiky", "horseshoe", "crown", "mullet", "rattail", "quiff", "bowl" } do
+			for i = 1, 5 do
+				who += 1
+				local order = { name = (if i == 5 then "Granny " else "Somebody ") .. who, services = {}, look = {
+					skin = C3.new(0.9, 0.7, 0.6), hair = if i == 4 then C3.new(0.6, 0.6, 0.62) else C3.new(0.3, 0.2, 0.1), eyes = C3.new(0, 0, 0), shirt = C3.new(1, 0, 0),
+					scale = V3.new(rng:NextNumber(0.9, 1.12), rng:NextNumber(0.94, 1.08), rng:NextNumber(0.92, 1.08)), -- as Orders.generate rolls it
+				} }
+				local state = State.new(head, order, 100 + who * 37)
+				for cell in state.hair do
+					state.hair[cell] = 1
+				end
+				local d = Variety.morph(head, 100 + who * 37, order.look, order.name)
+				d.looks.hair = style
+				old += if d.looks.age > 0.7 then 1 else 0
+				local hair = assert(Hair.new(d, state, order.look, RandomShim.new(who)))
+				local share, up = covered(hair, browsOf(d, 0)), covered(hair, browsOf(d, 0.12))
+				assert(share == 0, `{style} on {order.name}: {share * 100}% of the brows under hair`)
+				assert(up < 0.15, `{style} on {order.name}: {up * 100}% of the raised brows under hair`)
+				raised = math.max(raised, up)
+			end
+		end
+		assert(old >= 10, "old heads too")
+		print(string.format("  %d uncut customers, no brow under hair; raised, at most %d%% of it", who, raised * 100))
+	end)
+	check("client/Hair: a fringe held back clears the brows, swings, cuts where the blades close, and falls back as it was", function()
+		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
+		local order = Orders.generate(RandomShim.new(1), {}, true)
+		for _, style in { "classic", "long", "curly", "mullet", "bowl" } do
+			local state = State.new(head, order, 328)
+			for cell in state.hair do
+				state.hair[cell], state.hair0[cell] = 1, 1
+			end
+			local tilly = Variety.morph(head, 328, order.look, order.name)
+			tilly.looks = table.clone(tilly.looks)
+			tilly.looks.hair = style
+			local hair = assert(Hair.new(tilly, state, order.look, RandomShim.new(1)))
+			local knot, out = hair:fringe()
+			assert(knot and knot.X == 0 and knot.Y > hair.middle.Y + 0.8 and out.Y > 0.5, style .. ": held over the forehead, on top")
+			local function tick(seconds: number)
+				for _ = 1, seconds * 60 do
+					clock += 1 / 60
+					hair:update(1 / 60, CF.identity)
+				end
+			end
+			local before, lens = table.clone(hair.pos), table.clone(state.hair)
+			local low = hair:cellsNear(hair.knot.hem, 0.12)
+			edits = 0
+			tick(0.5)
+			assert(edits == 0, "hair nobody touches costs nothing")
+			hair:hold(true)
+			local last, step, top = table.clone(hair.pos), 0, 0
+			for _ = 1, 150 do
+				tick(1 / 60)
+				for v = 1, #last, 7 do
+					step = math.max(step, (hair.pos[v] - last[v]).Magnitude)
+				end
+				last, top = table.clone(hair.pos), math.max(top, hair.swing.w)
+			end
+			assert(step < 0.75 and top > 1.05 and top < 1.4, `{style}: swings up instead of jumping: {step} studs a step, over by {top}`)
+			assert(covered(hair, browsOf(tilly, 0)) == 0, style .. ": held hair in front of the brows")
+			assert(#low > 0 and #hair:cellsNear(hair.knot.hem, 0.12) <= #low, "there is no hair left to cut where the fringe hung")
+			local moved = 0
+			for v, p in before do
+				local far = (hair.pos[v] - p).Magnitude
+				moved += if far > 0.3 then 1 else 0
+				assert(far < 0.01 or p.Z < hair.middle.Z + 0.6, "only the hair over the face moves")
+				assert(hair.pos[v] == hair.pos[v], "a hole in the hair")
+			end
+			assert(moved > 100, "a handful of hair, not a wisp")
+			for _, st in hair.fringed do
+				local long = 0
+				for k = 1, hair.S do
+					long += (st.line[k] - st.line[k - 1]).Magnitude
+				end
+				assert(st.run == 0 or (long > st.run * 0.6 and long < st.run * 1.5), `{style}: a strand of {st.run} looks {long} long`)
+			end
+			edits = 0
+			tick(0.5)
+			assert(edits == 0, "and none while it is held still")
+			for cell, len in lens do
+				assert(state.hair[cell] == len, "holding hair back does not cut it")
+			end
+			hair:hold(false)
+			tick(3)
+			for v, p in before do
+				assert((hair.pos[v] - p).Magnitude < 1e-6, "it falls back exactly as it was")
+			end
+			for cell in state.hair do
+				state.hair[cell] = 0.3
+			end
+			local all = {}
+			for cell in state.hair do
+				all[cell] = cell
+			end
+			hair:refresh(all)
+			assert(hair:fringe() == nil, "cropped: nothing to hold back")
+		end
 	end)
 	check("client/Hair: every cutter of the ladder finishes a haircut, each faster than the last", function()
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
@@ -3334,6 +3487,53 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 		end
 		run(2)
 		assert(view.heldTilt == nil, "a partner who went silent does not hold on for ever")
+
+		-- the fringe: either hand takes it at the forehead and brings it up; the brows stay free; everything lets go of it
+		assert(not Grip.fringe(h, view), "no hair, nothing to hold")
+		local knot, hem = v3(0, 4.35, -0.35), v3(0, 3.75, -1.15)
+		view.hair = { swing = { w = 0 }, press = function() end, fringe = function() return knot, v3(0, 0.95, -0.3).Unit, hem end, hold = function(self, on) self.swing.w = if on then math.min(1, self.swing.w + 0.05) else 0 end }
+		for name, hand in hands do
+			local function fist() return view:_world(view.iHead):PointToObjectSpace(Hands.gripCFrame(hand).Position) end
+			assert(Grip.fringe(hand, view) and view.hair.swing.w == 0, "the hair waits for the hand")
+			run(0.05)
+			assert(view.hair.swing.w == 0, "still on the way")
+			run(1.5)
+			assert(view.hair.swing.w == 1 and view.heldTilt == V3.zero and (fist() - knot).Magnitude < 0.12, `{name} hand: the fist is {(fist() - knot).Magnitude} off the hair`)
+			for _, b in { "Wrist", "Palm", "Index3", "Ring3", "Thumb3" } do
+				local at = view:_world(view.iHead):PointToObjectSpace(hand.boneWorld[b].Position)
+				assert(at.Y > 4, `{name} hand: {b} hangs over the brows at {at.Y}`)
+			end
+			local side = (hand.boneWorld.Wrist.Position - Hands.gripCFrame(hand).Position):Dot(eye.RightVector)
+			assert(side * (if hand.left then -1 else 1) > 0.3, "the arm comes from its own side")
+			view.state.spin = math.pi / 2
+			run(0.02)
+			view.state.spin = 0
+			run(0.02)
+			assert(hand.grip == nil and view.hair.swing.w == 0, "turning the chair lets go")
+			Grip.fringe(hand, view)
+			run(1)
+			local wire = Hands.encode(1, 1, 0.5, { { cf = hand.target, pose = hand.pose, left = hand.left, hold = hand.grip }, { cf = eye, pose = "rest_open", left = not hand.left } })
+			Grip.release(hand)
+			run(0.02)
+			assert(view.hair.swing.w == 0, "let go")
+			local function partner(seconds)
+				for _ = 1, seconds * 60 do
+					clock += 1 / 60
+					Grip.frame(1 / 60, hands, views, seatedView)
+					Hands.updateRemotes(1 / 60)
+				end
+			end
+			Hands.receive(7, wire)
+			partner(1.5)
+			assert(view.hair.swing.w == 1, "a partner sees it")
+			for _, r in Hands.remoteList() do
+				assert((r.grip ~= nil and r.grip.fringe == true) == (r.left == hand.left), "in the same hand")
+			end
+			Hands.removeRemote(7)
+			partner(0.05)
+			assert(view.hair.swing.w == 0, "a partner who leaves the game lets go too")
+		end
+		view.hair = nil
 
 		-- limits: a slap, a yank, a pull far past the end, and a customer who has had enough
 		chin()

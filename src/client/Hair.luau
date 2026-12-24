@@ -22,6 +22,12 @@ local FRONT = CROWN:Cross(Vector3.xAxis).Unit -- grid angle 0; the nape is at pi
 local SWIRL = 0.3 -- radians the strands turn per radian away from the whorl
 local DOWN, ZERO, WHITE = -Vector3.yAxis, Vector3.zero, Color3.new(1, 1, 1)
 local TUFT = 0.55 -- studs of strand left at length KNEE (less at the hairline)
+local FRINGE = -0.35 -- hair whose hairline faces further forward than this hangs over the face: a hand can hold it back
+local FOLD = 0.3 -- studs behind the hairline where held hair turns up
+local SIGHT = 0.37 -- how steeply the stylist looks down at a brow (Shared.Orbit, the camera as far back as it goes)
+local RAISE = 0.15 -- studs of forehead a fringe leaves over the brows: room to raise them
+local BARE = 0.02 -- ... but it always reaches the hairline
+local HOLD_WAIT = 1 / 30 -- seconds between mesh edits while it swings
 local PRESS = 0.75 -- studs round a hand holding the head where the hair lies flat
 local GONE = 0.4 -- strands on shorter cells are gone: only the undercoat is left (nearer to 0.3 they were thin as wire)
 local UNDER = 0.08 -- studs the undercoat lies below the style's surface
@@ -74,7 +80,7 @@ local STYLES = {
 	},
 	curly = {
 		vol = function(e) return 0.5 + 0.14 * smooth(0, 0.8, e.Y) end,
-		close = function(_) return 0.3 end,
+		close = function(e) return 0.3 + 0.25 * front(e) end,
 		hang = function(e) return 0.24 + 0.16 * smooth(0.1, 0.8, e.Z) end,
 		sway = 0, away = 0.2,
 		n = 17, wide = 0.31, even = 0.7, lift = 0.12, taper = 3.5, coil = 0.07,
@@ -116,7 +122,7 @@ local STYLES = {
 	},
 	bowl = {
 		vol = function(e) return 0.38 + 0.06 * smooth(0.2, 0.9, e.Y) end,
-		close = function(_) return 0.1 end,
+		close = function(e) return 0.1 + 0.3 * front(e) end,
 		hang = function(e) return 0.22 + 0.2 * smooth(-0.6, 0.2, e.Z) end,
 		sway = 0, away = 0,
 		n = 17, wide = 0.3, even = 0.97, lift = 0, taper = 9,
@@ -351,6 +357,7 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 		base = {}, out = {}, tap = {}, knee = {}, full = {}, coat = {}, tone = {}, pos = {}, -- per grid point (pos: strands follow)
 		hem = {}, -- where the free ends hang to, per column
 		strands = {}, touches = {}, -- touches[cell] = the strands it can change
+		swing = { hz = 2.9, w = 0, v = 0 }, front = {}, fringed = {}, held = false, holdAt = 0, -- held back by a hand (hold): springs 0..1, the undercoat's and one a strand
 		debris = {}, debrisNext = 1, headCF = CFrame.identity,
 	}, Hair)
 
@@ -449,9 +456,22 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 		end
 		return line
 	end
+	local brow, temple = nil, 0 -- the highest point of the brows, and how far they reach to the sides
+	for v, tag in decoded.tags do
+		if tag == "brow" then
+			local p = decoded.positions[v]
+			brow, temple = if brow and brow.Y > p.Y then brow else p, max(temple, abs(p.X))
+		end
+	end
 	local function hang(j: number): number
-		local e = g.e[R * A + j]
-		return (style.hang(e) + 0.3 * front(e) * min(1, 2 * max(0, 1 - 2 * style.away))) * flat[R * A + j] -- a fringe comes down over the hairline
+		local v = R * A + j
+		local e, q = g.e[v], full[v]
+		local reach = style.hang(e) + 0.3 * front(e) * min(1, 2 * max(0, 1 - 2 * style.away)) -- a fringe comes down over the hairline
+		if brow and q.Z < c.Z then -- but stops above the brows as the stylist sees them, whatever the haircut and the head
+			local room = max(BARE, q.Y - brow.Y - RAISE - (style.coil or 0) - SIGHT * max(0, brow.Z - q.Z))
+			reach = min(reach, room + smooth(temple + 0.25, temple + 0.5, abs(q.X)))
+		end
+		return reach * flat[v]
 	end
 	for j = 1, A do
 		local root = R * A + j
@@ -469,6 +489,26 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 		end
 	end
 	local grown = A * rows
+	for j = 1, A do
+		if g.e[R * A + j].Z < FRINGE and flat[R * A + j] > 0.5 then -- (not under a hat)
+			for v = (R + 1) * A + j, grown, A do
+				self.front[v] = true
+			end
+		end
+	end
+	do -- where a hand gathers the fringe: over the middle of the forehead, up on the hair and back from the hairline
+		local function middle(i: number): number -- the point of a row over the nose (the columns swirl)
+			local best = i * A + 1
+			for v = i * A + 1, (i + 1) * A do
+				best = if full[v].Z < c.Z and abs(full[v].X) < abs(full[best].X) then v else best
+			end
+			return best
+		end
+		local v = middle(floor(R * 0.62 + 0.5))
+		local o = (out[v] * Vector3.new(0, 1, 1)).Unit
+		local hem = middle(R + 2)
+		self.knot = { at = full[v] * Vector3.new(0, 1, 1) + o * 0.24, out = o, back = (CROWN - o * o:Dot(CROWN)).Unit, hem = full[hem] * Vector3.new(0, 1, 1) }
+	end
 	for v = 1, grown do
 		self.knee[v] = base[v] + out[v] * (KNEE * self.tap[v] + 0.004)
 	end
@@ -501,6 +541,10 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 		for _, q in fall(j, FALL * 2, tail or hang(j), (if tail then 2 else 1) * (style.drop or 0.18)) do
 			local at = wide(q)
 			add(q, q + self.knee[root] - full[root], (out[root] + Vector3.new(at.X, 0, at.Z).Unit * 2).Unit)
+		end
+		if self.front[root + A] and not tail then
+			st.fold, st.w, st.v, st.hz = max(0.08, st.arc[R - row0 + 1] - FOLD), 0, 0, 2.9 * (0.85 + #self.strands * 0.618 % 1 * 0.3)
+			table.insert(self.fringed, st)
 		end
 		st.L = max(st.tuft + 0.05, arc * (if tail then 1 else rng:NextNumber(if tier == 0 then 0.92 else style.even, 1)))
 		table.insert(self.strands, st)
@@ -719,7 +763,11 @@ function Hair:_stand(v: number): Vector3
 	elseif len <= KNEE then
 		return self.base[v] + self.out[v] * (len * self.tap[v] + 0.004)
 	end
-	return self.knee[v]:Lerp(self.coat[v], (len - KNEE) / (1 - KNEE))
+	local p = self.knee[v]:Lerp(self.coat[v], (len - KNEE) / (1 - KNEE))
+	if self.front[v] and self.swing.w ~= 0 and v <= self.A * (self.rows - 1) then -- held back: the hanging rows go up to the hairline
+		return p:Lerp(self:_stand(root + (v - 1) % self.A + 1), min(abs(self.swing.w), 1))
+	end
+	return p
 end
 
 function Hair:_color(v: number): Color3
@@ -813,6 +861,22 @@ local function along(st, s: number, from: number): (Vector3, Vector3, Vector3, n
 	return st.knee[i]:Lerp(st.knee[i + 1], f), st.full[i]:Lerp(st.full[i + 1], f), st.out[i]:Lerp(st.out[i + 1], f).Unit, st.flat[i], i
 end
 
+-- A point of the fringe `u` studs past the fold, on its way (st.w) from p on the face up to the hand and back over it. The
+-- way along the strand stays the same, so a blade that closes on held hair still cuts the length it closes on.
+function Hair:_lifted(st, u: number, p: Vector3, o: Vector3): (Vector3, Vector3)
+	local knot, w = self.knot, abs(st.w) -- (coming down it bounces off the forehead, not into it)
+	local _, from, out, _, i = along(st, st.fold, 1)
+	local on = (st.full[i + 1] - st.full[i]).Unit
+	local to = knot.at + Vector3.xAxis * from.X * 0.24 + knot.out * (st.raise * 3 + 0.03 * st.tier)
+	local far = (to - from).Magnitude
+	local t = min(u / (far * 1.15), 1)
+	local a, b = (on * 0.5 + out).Unit * far * 0.75, knot.back * far * 0.8 -- it turns up, then lies back
+	local q = from * (2 * t ^ 3 - 3 * t ^ 2 + 1) + a * (t ^ 3 - 2 * t ^ 2 + t) + to * (3 * t ^ 2 - 2 * t ^ 3) + b * (t ^ 3 - t ^ 2)
+	local past = max(0, u - far * 1.15)
+	q += knot.back * past - knot.out * 0.35 * past * past
+	return p:Lerp(q, w) + o * sin(pi * min(w, 1)) * min(u, 0.5), o:Lerp((q - self.middle).Unit, min(w, 1)).Unit
+end
+
 -- Writes a strand's points: a low arch, wide at a third and closing to a tip (a blunter one the more was cut off).
 function Hair:_draw(st, P: { Vector3 }, N: { Vector3 }, C: { Color3 })
 	local S, M, style = self.S, self.M, self.style
@@ -844,6 +908,9 @@ function Hair:_draw(st, P: { Vector3 }, N: { Vector3 }, C: { Color3 })
 			style.lift * f * f * lie * fl)
 		if self.pressed and run > 0 then
 			p = p:Lerp(kn - o * 0.12, self:_flat(p)) -- (kn stands a crop's length off the scalp)
+		end
+		if st.fold and st.w ~= 0 and run * t > st.fold then
+			p, o = self:_lifted(st, run * t - st.fold, p, o)
 		end
 		mids[k], outs[k], flats[k] = p, o, fl
 	end
@@ -896,7 +963,7 @@ function Hair:cellsNear(p: Vector3, radius: number): { number }
 	for cell = 1, self.n do
 		local v, len = rep[cell], self.state.hair[cell] or 0
 		local top = self.p[cell] + self.nrm[cell] * self:depth(cell)
-		if segD2(p, self.p[cell], top) <= r2 or (v and v > lastRow - A and len > KNEE
+		if segD2(p, self.p[cell], top) <= r2 or (v and v > lastRow - A and len > KNEE and not (self.held and self.front[lastRow + A + (v - 1) % A + 1])
 			and segD2(p, top, top:Lerp(self.hem[(v - 1) % A + 1], (len - KNEE) / (1 - KNEE))) <= r2) then
 			table.insert(found, cell)
 		end
@@ -968,9 +1035,9 @@ end
 
 -- Redraw the touched cells from state.hair; `old` = {[cell]=previousLength}: what came off falls.
 function Hair:refresh(cells: { number }, old: { [number]: number }?)
-	local grid, pos, A, spawned = self.grid, self.pos, self.A, 0
+	local grid, A, spawned = self.grid, self.A, 0
 	local lastRow, count = self.R * A, self.rows * A
-	local dirty, near, strands = {}, {}, {}
+	local dirty, strands = {}, {}
 	for _, cell in cells do
 		for _, v in grid.vertsOf[cell] or {} do
 			dirty[v] = true
@@ -992,6 +1059,12 @@ function Hair:refresh(cells: { number }, old: { [number]: number }?)
 			self:_drop(self.p[cell] + out * self:depth(cell, was), out, out, clamp((was - len) * 0.6, 0.1, 0.3), 0.05)
 		end
 	end
+	self:_redraw(dirty, strands, old ~= nil, spawned)
+end
+
+-- dirty = undercoat points, strands = sets of what changed; falling = what got shorter drops (spawned = locks that already do).
+function Hair:_redraw(dirty, strands, falling: boolean, spawned: number)
+	local pos, A, count, near = self.pos, self.A, self.rows * self.A, {}
 	local vi, vp, ci, cc, ni, nn = {}, {}, {}, {}, {}, {}
 	local glowing = if self.glow and self.guide then self.glow.moved else nil -- what is not too long hides under the hair
 	for v in dirty do
@@ -1017,7 +1090,7 @@ function Hair:refresh(cells: { number }, old: { [number]: number }?)
 	for st in strands do
 		local was, line = st.run, table.clone(st.line)
 		self:_draw(st, pos, N, C)
-		if old and was - st.run > 0.06 and spawned < 12 then -- the lock that came off, where it hung
+		if falling and was - st.run > 0.06 and spawned < 12 then -- the lock that came off, where it hung
 			spawned += 1
 			local a = line[floor((1 - (1 - st.run / was) ^ (1 / RINGS)) * self.S)]
 			local b = line[self.S]
@@ -1040,6 +1113,55 @@ function Hair:refresh(cells: { number }, old: { [number]: number }?)
 		self.mesh:BatchSetValues(ni, nn)
 		self.mesh:BatchSetValues(ci, cc)
 	end
+end
+
+-- The fringe, if there is any to hold back: where a hand gathers it (the middle of the fist), the way out of the head there, and
+-- where it takes hold of it. Data space. nil = cut away, under a hat, or it never reached past the hairline.
+function Hair:fringe(): (Vector3?, Vector3?, Vector3?)
+	for _, st in self.fringed do
+		if st.run > st.fold + FOLD + 0.12 then
+			return self.knot.at, self.knot.out, self.knot.hem
+		end
+	end
+	return nil
+end
+
+-- A hand holds the fringe up and back, or not: call it when that changes (or every frame). Only looks: lengths do not change.
+function Hair:hold(on: boolean)
+	if on ~= self.held then
+		self.held, self.swinging = on, true
+	end
+end
+
+function Hair:_swing(dt: number)
+	local to, still = if self.held then 1 else 0, true
+	local zeta = if self.held then 0.5 else 0.22 -- flops back looser than it goes up
+	for i = 0, #self.fringed do
+		local s = self.fringed[i] or self.swing
+		local k = 2 * pi * s.hz
+		for _ = 1, math.ceil(dt * 60) do
+			local h = dt / math.ceil(dt * 60)
+			s.v += ((to - s.w) * k * k - s.v * 2 * zeta * k) * h
+			s.w += s.v * h
+		end
+		still = still and abs(s.w - to) < 0.01 and abs(s.v) < 0.1
+	end
+	local now = os.clock()
+	if still then
+		for i = 0, #self.fringed do
+			local s = self.fringed[i] or self.swing
+			s.w, s.v = to, 0
+		end
+		self.swinging = false
+	elseif now < self.holdAt then
+		return
+	end
+	self.holdAt = now + HOLD_WAIT
+	local strands = {}
+	for _, st in self.fringed do
+		strands[st] = true
+	end
+	self:_redraw(self.front, strands, false, 0)
 end
 
 -- targets = {[cell] = target length 0..1} tints hair longer than its target red (yellow on red hair) and shorter blue; nil = natural.
@@ -1111,6 +1233,9 @@ function Hair:update(dt: number, headCF: CFrame)
 		local t = os.clock() * 40
 		local axis = headCF:VectorToObjectSpace(Vector3.yAxis:Cross(self.gustDir) + Vector3.xAxis * 0.01).Unit
 		lift = CFrame.fromAxisAngle(axis, self.gust * (0.1 + 0.05 * sin(t))) + Vector3.yAxis * self.gust * (0.05 + 0.03 * sin(t * 1.3))
+	end
+	if self.swinging then
+		self:_swing(dt)
 	end
 	self.part.CFrame = headCF * lift * CFrame.new(self.center)
 	local glow = self.glow

@@ -144,6 +144,14 @@ for _, who in PEOPLE do
 		end
 	end
 	local d = Variety.morph(head, who.seed, look, who.name)
+	if who.style then -- everything uncut, in this style (render_faces.py --seen)
+		d.looks.hair, d.looks.hat = who.style, nil
+		if who.style ~= "horseshoe" and who.style ~= "crown" then
+			for i in state.hair do
+				state.hair[i] = 1
+			end
+		end
+	end
 	if who.beard then -- whatever the seed says (tools/hud/heads.py)
 		d.looks.beard = who.beard
 	end

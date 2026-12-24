@@ -1,5 +1,6 @@
 -- ToolWheel: a tray to pick any unlocked tool without turning to its bench (R / R3, or the touch "Tools" button), plus
--- touch "Hold head" and "Signs" (client/Gesture) buttons. Own ScreenGui, not scaled down: every target is >= 56 pt.
+-- touch "Hold head", "Signs" (client/Gesture) and, beside it, "Hold hair" buttons. Own ScreenGui, not scaled down:
+-- every target is >= 56 pt.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -52,6 +53,7 @@ local rowScale = Instance.new("UIScale")
 rowScale.Parent = touchRow
 local steadyBtn = btn({ Name = "Steady", Text = "Hold head", Position = UDim2.fromOffset(0, 76), Size = UDim2.fromOffset(64, 64), Parent = touchRow })
 local signsBtn = btn({ Name = "Signs", Text = "Signs", Size = UDim2.fromOffset(64, 64), Parent = touchRow })
+local fringeBtn = btn({ Name = "Fringe", Text = "Hold hair", Visible = false, Position = UDim2.fromOffset(-76, 0), Size = UDim2.fromOffset(64, 64), Parent = touchRow })
 local toolsBtn = btn({ Name = "Tools", Text = "Tools", Position = UDim2.fromOffset(0, 152), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = Color3.fromRGB(154, 123, 255), Parent = touchRow })
 
 -- the tray sits on a dimmed full-screen catcher (tap outside closes)
@@ -174,12 +176,14 @@ function ToolWheel.setTwoThumb(on: boolean)
 	ToolWheel.layout()
 end
 
--- pick(toolId | nil for bare hands); steady() takes hold of the head or lets go; signs() opens the row of hand signs
-function ToolWheel.init(pick: (string?) -> (), steady: () -> (), signs: () -> ())
+-- pick(toolId | nil for bare hands); steady() takes hold of the head or lets go; signs() opens the row of hand signs;
+-- fringe() takes hold of the hair over the face or lets it fall
+function ToolWheel.init(pick: (string?) -> (), steady: () -> (), signs: () -> (), fringe: () -> ())
 	onPick = pick
 	toolsBtn.Activated:Connect(ToolWheel.toggle)
 	steadyBtn.Activated:Connect(steady)
 	signsBtn.Activated:Connect(signs)
+	fringeBtn.Activated:Connect(fringe)
 	function ToolWheel.layout()
 		touchRow.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 		-- follow the HUD touch layer's scale so the column keeps clear of the glove
@@ -195,6 +199,12 @@ end
 
 function ToolWheel.setSteadyLabel(on: boolean)
 	steadyBtn.Text = if on then "Let go" else "Hold head"
+end
+
+-- shown = there is a fringe to hold back, and brows to find under it
+function ToolWheel.setFringe(shown: boolean, on: boolean)
+	fringeBtn.Visible = shown or on
+	fringeBtn.Text = if on then "Let go" else "Hold hair"
 end
 
 return ToolWheel

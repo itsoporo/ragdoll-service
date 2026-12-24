@@ -462,7 +462,10 @@ local function otherHand()
 end
 local function swapHands()
 	Gesture.stop()
-	-- the parked hand stays where it is; one that holds the head goes on holding it
+	-- the parked hand stays where it is; one that holds the head goes on holding it, one that holds the hair back is needed now
+	if otherHand().grip and otherHand().grip.fringe then
+		Grip.release(otherHand())
+	end
 	Hands.setGhost(active, 0)
 	active = otherHand()
 	Hands.calm(active) -- it glides to the cursor instead of slapping through the head
@@ -491,6 +494,9 @@ end
 -- H / "Hold head": an empty hand takes hold, the active one where it points if it can, else the other; again lets go.
 Input.on("Steady", function()
 	local other, view = otherHand(), seatedView(currentChair())
+	if other.grip and other.grip.fringe then
+		Grip.release(other) -- from the hair to the head
+	end
 	if active.grip or other.grip then
 		Grip.release(active)
 		Grip.release(other)
@@ -502,6 +508,27 @@ Input.on("Steady", function()
 		else
 			HUD.toast("Both hands are full: put a tool down to hold the head.")
 		end
+	end
+end)
+-- Shift / "Hold hair": the spare hand gathers the fringe and keeps it out of the face; again lets it flop back.
+Input.on("Fringe", function()
+	local other, view = otherHand(), seatedView(currentChair())
+	if other.grip and other.grip.fringe then
+		Grip.release(other)
+	elseif not view or CameraRig.revealing() or Intro.active() then
+		return
+	elseif not (view.hair and view.hair:fringe()) then
+		HUD.toast("There is no hair in their face to hold back.")
+	elseif other.held and active.held then
+		HUD.toast("Both hands are full: put a tool down to hold their hair back.")
+	else
+		if other.held then
+			swapHands() -- the one with the tool goes on working
+		end
+		hinted.fringe = true
+		Grip.release(active)
+		Grip.release(otherHand())
+		Grip.fringe(otherHand(), view)
 	end
 end)
 local function dropTool()
@@ -542,7 +569,9 @@ local function takeTool(id: string?)
 end
 ToolWheel.init(takeTool, function()
 	Input.fire("Steady")
-end, Gesture.toggle)
+end, Gesture.toggle, function()
+	Input.fire("Fringe")
+end)
 Input.on("Gesture", Gesture.toggle)
 Gesture.init({
 	hands = hands,
@@ -1354,7 +1383,12 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	local steadied = parkedFrame(view, parked, dt) or active.grip ~= nil
 	Grip.frame(dt, hands, views, seatedView)
 	Gesture.frame(dt)
-	ToolWheel.setSteadyLabel(active.grip ~= nil or parked.grip ~= nil)
+	local hair = parked.grip ~= nil and parked.grip.fringe == true
+	ToolWheel.setSteadyLabel(active.grip ~= nil or (parked.grip ~= nil and not hair))
+	ToolWheel.setFringe(kit.brows == true and view ~= nil and view.hair ~= nil and view.hair:fringe() ~= nil, hair)
+	if view and view.brows.slits and view.hair and view.hair:fringe() and not hinted.fringe and not hair and not CameraRig.revealing() then
+		hintOnce("fringe", "Fringe in the way? " .. Input.holdNames().fringe .. ": your other hand holds it back.")
+	end
 	if view then
 		view:setSteadied(steadied)
 		view:setWorking(os.clock() < workingUntil)

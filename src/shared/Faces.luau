@@ -91,7 +91,7 @@ local BROWS = {
 	{ m = 2.5, w = 0.2, thick = 1.85, len = 1.18, arch = 0.01, raise = -0.02 }, -- bushy
 	{ m = 0.2, w = 3, thick = 0.5, len = 1, arch = 0.075, tilt = 3, raise = 0.03 }, -- pencilled arch
 	{ m = 1.5, w = 1, thick = 1.1, len = 1.1, tilt = 0, arch = -0.01, raise = -0.03 }, -- straight
-	{ m = 1.5, w = 0.6, thick = 1.3, len = 1, tilt = 16, raise = -0.03 }, -- cross
+	{ m = 1.5, w = 0.6, thick = 1.25, len = 1, tilt = 10, raise = -0.03 }, -- cross
 	{ m = 1, w = 1, thick = 0.85, len = 0.85, tilt = -16, arch = 0.02, raise = 0.03 }, -- worried
 	{ m = 0.8, w = 1, thick = 0.75, len = 0.68, arch = 0.03, raise = 0.04 }, -- short
 }

@@ -1,6 +1,7 @@
 -- For render_hands.py, put into launch_dump.luau before its scenes: a stylist's hands from the game's own Hands, ArmPath and CameraRig,
 -- aimed the way init.client aimFrame does it. A scene's `play` = { orbit, distance, zoom, using, hands = { { left, at = direction from
--- the middle of the head | spot = seat point | gesture = a sign (Gestures) held up, tool, pose, ghost, toolGhost, overhead, remote } } }.
+-- the middle of the head | spot = seat point | gesture = a sign (Gestures) held up, tool, pose, ghost, toolGhost, overhead,
+-- remote, fringe = holds the hair back } } }; `frames` = when to look, `letGo` = the frame the fringe is dropped.
 local clock = 0
 local camera = { ViewportSize = { X = 1920, Y = 1080 }, FieldOfView = 70, CFrame = CF.identity }
 env.workspace = { CurrentCamera = camera }
@@ -28,7 +29,9 @@ local PoreStream = requireShim(find("client/PoreStream"))
 local DEFS = setmetatable({}, { __index = function(_, id) return loaded.tools.def(id) end })
 loaded.tools = requireShim(find("client/ToolDefs"))
 loaded["client/ToolDefs"] = { step = function() end }
+loaded["client/Input"], loaded["client/Sfx"].play = { haptic = function() end }, function() end
 local Hands = requireShim(find("client/Hands"))
+local Grip = requireShim(find("client/Grip"))
 local LINK = Hands.linkMesh()
 local seat = Config.CHAIRS[1]
 local home = seat:Inverse()
@@ -111,7 +114,13 @@ local function playing(s)
 			h.pose = if g.gesture then "sign_" .. g.gesture else g.pose or "hover"
 		end
 	end
-	for frame = 1, 150 do
+	local h1 = HAIR -- (of the scene's last customer: render_hands.py)
+	local view = {
+		hair = h1.hair, iHead = 1, iNeck = 1, headC = HEAD, chair = 1, spin = 0, state = { spin = 0 }, order = {}, cf = seat, setHeld = function() end,
+		_world = function() return seat * h1.head end, headPosition = function() return seat * h1.head * HEAD end,
+	}
+	h1.hair.mesh.BatchSetValues = function() end
+	for frame = 1, pl.frames or 150 do
 		clock += 1 / 60
 		if pl.field then CameraRig.setZoom(seat * vec(pl.field), pl.zoom, nil) else CameraRig.setZoom(seat * HEAD, pl.zoom or 0, seat * HEAD) end
 		CameraRig.update(1 / 60)
@@ -124,7 +133,14 @@ local function playing(s)
 			local shoulder, target = Hands.shoulderFor(from, g.left), nil
 			h.overhead = g.overhead or 0
 			shoulder = shoulder:Lerp(Hands.overhead(from, g.left, seat * HEAD), h.overhead)
-			if g.gesture and Gestures.BY_ID[g.gesture].aims then -- as client/Gesture.aim
+			if g.fringe and g.remote then -- (what their packets say)
+				h.hold, h.wire, h.heardAt, h.chair = { fringe = true, tilt = V3.zero, point = V3.zero }, CF.lookAlong(V3.zero, from.RightVector * (if g.left then 1 else -1)), clock, 1
+			elseif g.fringe and frame == 20 then assert(Grip.fringe(h, view), "no fringe")
+			elseif frame == pl.letGo then Grip.release(h) end
+			if g.parked or g.fringe then
+				local wide = 1 + CameraRig.distance() * Orbit.FAR * 0.33
+				target = CF.new((eye * CF.new((if g.left then -1.1 else 1.1) * wide, -1.2 * wide, -2)).Position) * eye.Rotation
+			elseif g.gesture and Gestures.BY_ID[g.gesture].aims then -- as client/Gesture.aim
 				local hit = onHead(vec(g.at))
 				local point = seat * hit.pos + turned(seat, hit.normal) * (g.gap or 0.35)
 				local rot3 = CF.lookAlong(V3.zero, (point - shoulder).Unit, V3.yAxis)
@@ -132,7 +148,6 @@ local function playing(s)
 			elseif g.gesture then
 				local vp = camera.ViewportSize
 				target = Gestures.place(Gestures.BY_ID[g.gesture], g.left, camera.CFrame, math.rad(camera.FieldOfView), vp.X / vp.Y, CameraRig.back(), frame / 60 - (pl.at or 1.6))
-			elseif g.parked then
 				local wide = 1 + CameraRig.distance() * Orbit.FAR * 0.33
 				target = CF.new((eye * CF.new((if g.left then -1.1 else 1.1) * wide, -1.2 * wide, -2)).Position) * eye.Rotation
 			else
@@ -152,9 +167,15 @@ local function playing(s)
 				target = CF.new(point - (rot3 * work)) * rot3
 			end
 			Hands.setTarget(h, target, shoulder)
-			Hands.step(h, 1 / 60, false)
 		end
+		Grip.frame(1 / 60, list, { view }, function() return view end)
+		for _, h in list do Hands.step(h, 1 / 60, false) end
+		h1.hair:update(1 / 60, view._world())
 	end
+	local hair, P, N, C = h1.hair, table.clone(h1.hair.pos), {}, {}
+	for v = 1, hair.A * hair.rows do N[v], C[v] = hair:_normal(v), hair:_color(v) end
+	for _, st in hair.strands do hair:_draw(st, P, N, C) end
+	h1.extras[1] = moved({ attr = { Vertex = P, Normal = N, Color = C }, face = hair.mesh.face }, h1.head)
 	for i, g in pl.hands do
 		local h, parts = list[i], {}
 		local at = if g.tool then home * Hands.toolCFrame(h) else nil
