@@ -27,7 +27,7 @@ local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 
 local C, F = Ui.C, Ui.F
 local HUD = {}
-HUD.settings = { steady = false, volume = 0.8, twoThumb = false }
+HUD.settings = { steady = false, volume = 0.8, twoThumb = false, distance = 0.5 } -- distance: init.client keeps it at the camera's
 
 local callbacks = {} -- tool(id), buy(id), settings(s), finish(), chair(i), nextShift(), franchise(), skipTutorial(), play(go): Play pressed, go() = open the salon
 function HUD.on(name, fn)
@@ -189,17 +189,14 @@ function HUD.meter(p: number?, lo: number?, hi: number?)
 	meter.holder.Rotation = if meter.inside then 2 * math.sin(os.clock() * 2 * math.pi / 0.1) else 0
 end
 
--- Small pores still to vacuum: rides above the hand while the Pore Vacuum is held.
-local poresLeft = Ui.text({ Name = "PoresLeft", Parent = overlay, AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(220, 34), FontFace = F.marker, TextSize = 26, TextColor3 = C.paper, Visible = false, ZIndex = 9 }, { Ui.outline(2) })
-local poresScale = Ui.scaleOf(poresLeft)
-local function showPores(ctx)
-	local on = ctx.view and ctx.held and ctx.held.id == "suction" and CameraRig.view() == "front"
-	local n = if on then State.poresLeft(ctx.view.state) else 0
-	poresLeft.Visible = n > 0
-	if n > 0 then
-		poresLeft.Text = n .. (if n == 1 then " pore left" else " pores left")
-		poresLeft.Position = UDim2.fromOffset(Input.aim.X, Input.aim.Y - 90 * uiScale)
-		poresScale.Scale = uiScale
+-- The vacuum's count sits where the toasts start: they move down under it.
+local porePanel = require(script.Parent:WaitForChild("HudPores")).new(overlay)
+local toastDrop = 0
+local function showPores(ctx, dt: number)
+	local h = porePanel.update(ctx, dt, uiScale, pocket)
+	if L.toasts and h ~= toastDrop then
+		toastDrop = h
+		L.toasts.Position = UDim2.new(0.5, 0, 0, (if pocket then 60 else 200) + h / uiScale)
 	end
 end
 
@@ -222,7 +219,7 @@ local function useStep(key: string, title: string, text: string)
 end
 local GUIDES = {
 	wash = { pickStep("foam", "Foam"), useStep("wash", "Lather up!", "Hold and rub the whole face. Skip the eyes!"), pickStep("rinse", "Rinse Bottle"), useStep("rinse", "Rinse it off!", "Sweep the water over the foam."), bell },
-	pores = { pickStep("suction", "Pore Vacuum"), useStep("vac", "Sweep!", "Rub the nozzle all over the nose and beside it."), useStep("suck", "Thwop!", "Hold it still on a dark dot until it pops out."), bell },
+	pores = { pickStep("suction", "Pore Vacuum"), useStep("vac", "Sweep!", "Rub the nozzle over the nose and cheeks. Clear a layer and the next one comes up!"), useStep("suck", "Thwop!", "Hold it still on a dark dot until it pops out."), bell },
 	pimples = { useStep("pop", "Pop it!", "Empty hands: hold on a pimple and ease off to stay in the green."), bell },
 	mask = { pickStep("maskbrush", "Mask Brush"), useStep("mask", "Paint the mask!", "Cover the whole face, then let it dry pale."), useStep("peel", "Peel!", "Drop the brush. Pinch an edge and pull slowly."), bell },
 	teeth = { pickStep("toothbrush", "Toothbrush"), useStep("brush", "Scrub!", "Rub back and forth across the teeth."), bell },
@@ -660,8 +657,8 @@ end
 -- Key legend (desktop / gamepad): one dark plate, a line on what the hand can do now and only the keys that do something now.
 -- Third field: shown only while holding a tool ("held") or a tool with guards ("guard").
 local LEGEND = {
-	mouse = { { { { "A", "D" }, "turn" }, { { "Q", "E" }, "spin chair" } }, { { { "R" }, "tools" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" } }, { { { "RMB" }, "zoom" }, { { "G" }, "drop", "held" }, { { "1-5" }, "guard", "guard" } } },
-	pad = { { { { "RT" }, "use" }, { { "LB RB" }, "spin" } }, { { { "R3" }, "tools" }, { { "Y" }, "swap" }, { { "L3" }, "hold head" } }, { { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } } },
+	mouse = { { { { "W", "A", "S", "D" }, "walk" }, { { "Q", "E" }, "spin chair" } }, { { { "R" }, "tools" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "<", ">" }, "benches" } }, { { { "RMB" }, "zoom" }, { { "G" }, "drop", "held" }, { { "1-5" }, "guard", "guard" } } },
+	pad = { { { { "RT" }, "use" }, { { "RS" }, "walk" }, { { "LB RB" }, "spin" } }, { { { "R3" }, "tools" }, { { "Y" }, "swap" }, { { "L3" }, "hold head" } }, { { { "VIEW" }, "finish" }, { { "B" }, "drop", "held" }, { { "X" }, "guard", "guard" } } },
 }
 local function legend(parent: Instance, pad: boolean)
 	local box = Ui.frame({ Name = "Legend", Parent = parent, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 36, 1, -20), AutomaticSize = Enum.AutomaticSize.XY, BackgroundColor3 = C.ink, BackgroundTransparency = 0.15, ZIndex = 3 }, {
@@ -1383,7 +1380,7 @@ function HUD.update(dt, ctx)
 		end
 	end
 
-	showPores(ctx)
+	showPores(ctx, dt)
 	local held = ctx.held
 	local showGuard = held ~= nil and (held.id == "clippers" or held.id == "scissors")
 	local showColor = held ~= nil and isMakeupId(held.id)

@@ -73,12 +73,12 @@ function Gait:step(view)
 	-- the cape goes on as the chair swings them round, and stays behind when they get up
 	local bare = if self.kind == "arrive" then o.spin > 1.6 else self.kind == "wait" or o.root ~= nil
 	local up = o.root ~= nil and not o.landed
-	if bare ~= self.bare or up ~= self.up then
-		if self.bare ~= nil and bare ~= self.bare then
+	if bare ~= self.bare then
+		if self.bare ~= nil then
 			Sfx.play("whoosh", view:headPosition(), 0.5, 1.2)
 		end
-		self.bare, self.up = bare, up
-		body:setOut(bare, up)
+		self.bare = bare
+		body:setOut(bare)
 	end
 
 	if o.face then
@@ -135,7 +135,7 @@ function Gait:stop(view)
 	if self.phone then
 		self.phone:Destroy()
 	end
-	view.body:setOut(false, false)
+	view.body:setOut(false)
 end
 
 return Gait

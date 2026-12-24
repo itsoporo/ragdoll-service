@@ -89,14 +89,11 @@ function Repairs.patience(owned: { [string]: any }?): number
 	return 1 + n * Repairs.PATIENCE
 end
 
--- Pays for a repair out of a profile. open = customers are in: no builders then. Returns whether, and what to tell the player.
-function Repairs.buy(profile, id: string, tier: number, open: boolean): (boolean, string)
+-- Pays for a repair out of a profile. Returns whether, and what to tell the player.
+function Repairs.buy(profile, id: string, tier: number): (boolean, string)
 	local r = Repairs.BY_ID[id]
 	if Repairs.fixed(tier, profile.repairs)[id] then
 		return false, "Already fixed"
-	end
-	if open then
-		return false, "The builders come at closing time"
 	end
 	if profile.cash < r.price then
 		return false, "Need $" .. (r.price - profile.cash) .. " more"
@@ -212,8 +209,8 @@ function Repairs.selfTest()
 	assert(Repairs.encode(Repairs.decode(Repairs.encode(f))) == Repairs.encode(f) and Repairs.encode({}) == "" and next(Repairs.decode(nil)) == nil)
 	assert(Repairs.patience({ leak = true, sweep = true }) == 1 + 2 * Repairs.PATIENCE and Repairs.patience({ nonsense = true }) == 1)
 	local p = { cash = 20 }
-	assert(not Repairs.buy(p, "sweep", 1, true) and not Repairs.buy(p, "mold", 1, false) and not Repairs.buy(p, "paint", 2, false) and p.cash == 20 and not p.repairs)
-	assert(Repairs.buy(p, "sweep", 1, false) and p.cash == 12 and p.repairs.sweep and not Repairs.buy(p, "sweep", 1, false) and p.cash == 12)
+	assert(not Repairs.buy(p, "mold", 1) and not Repairs.buy(p, "paint", 2) and p.cash == 20 and not p.repairs)
+	assert(Repairs.buy(p, "sweep", 1) and p.cash == 12 and p.repairs.sweep and not Repairs.buy(p, "sweep", 1) and p.cash == 12)
 	for tier = 1, 4 do
 		local all = Repairs.art(tier, Repairs.fixed(tier, {}))
 		assert(#all <= 90 and (tier < 3) == (#all > 0), "tier " .. tier .. " has " .. #all .. " stains")

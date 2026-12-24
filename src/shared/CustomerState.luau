@@ -18,10 +18,11 @@ State.LAYERS = { wash = true, mask = true, cream = true }
 -- Honest client: bump every 0.15 s, slap at most every 0.6 s, spin per key press, mistakes rare.
 State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2, pop = 1, suck = 3, massage = 5 }
 -- Cells per second one player may change (burst = 1 s worth): a hand sweeps, it cannot do a whole head in one packet.
-State.CELL_RATE = { cut = 200, paint = 1500, makeup = 700, brow = 400, vac = 90 }
--- The pore field: small plugs on the nose and the cheeks beside it, pulled by dragging the vacuum over them. `rate` plugs a second
--- (x `steamed` after a hot towel) from under a nozzle of `radius` studs: a whole field is about 10 s of dragging.
-State.VAC = { radius = 0.12, rate = 32, steamed = 1.5 }
+State.CELL_RATE = { cut = 200, paint = 1500, makeup = 700, brow = 400, vac = 370 }
+-- The pore field: small plugs on the nose and the cheeks beside it, pulled by dragging the vacuum over them. Every pore holds
+-- `layers` plugs; a layer has to be clear before the next one comes up. `rate` = plugs a second on each layer (x `steamed` after a
+-- hot towel) from under a nozzle of `radius` studs, `reach` wider with every layer; the last `finale` of a layer all come at once, from wherever they are.
+State.VAC = { radius = 0.12, reach = 0.2, layers = 4, rate = { 80, 105, 130, 160 }, steamed = 1.5, finale = 14 }
 State.MAX_PORES = 288 -- Pores.luau has room for so many in the skin image
 
 local function hasService(order, kind)
@@ -126,12 +127,21 @@ local function poreSpots(head): { number }
 	return spots
 end
 
-function State.poresLeft(state): number
+function State.poresLeft(state): number -- plugs, of every layer
 	local n = 0
-	for _, plugged in state.pores do
-		n += plugged
+	for _, plugs in state.pores do
+		n += plugs
 	end
 	return n
+end
+
+-- Plugs still in the fullest pore: VAC.layers on the first layer, 1 on the last, 0 = done. Only the fullest pores are pulled.
+function State.poreTop(state): number
+	local top = 0
+	for _, plugs in state.pores do
+		top = math.max(top, plugs)
+	end
+	return top
 end
 
 local function pickCells(rng: Random, head, pool: { number }, count: number, minDist: number)
@@ -206,7 +216,7 @@ function State.new(head, order, seed: number)
 		end
 	end
 	state.poreAt = if hasService(order, "pores") then poreSpots(head) else {} -- [pore] = vertexIndex
-	state.pores = table.create(#state.poreAt, 1) -- [pore] = 1 plugged, 0 clear
+	state.pores = table.create(#state.poreAt, State.VAC.layers) -- [pore] = plugs left in it, 0 clear
 
 	state.teeth, state.teeth0 = {}, {}
 	local dirty = hasService(order, "teeth")
@@ -248,7 +258,7 @@ function State.workIn(state, op): number
 		elseif op.t == "brow" then
 			n += if BrowCut.takes(state.brow[c], op.to) then 1 else 0
 		elseif op.t == "vac" then
-			n += state.pores[c] or 0
+			n += math.max((state.pores[c] or 0) - op.left, 0)
 		elseif state.face[c] then
 			local layer = if op.t == "makeup" then state.makeup[op.kind] else state[op.layer]
 			n += if layer[c] ~= (if op.t == "makeup" then op.color else true) then 1 else 0
@@ -282,8 +292,8 @@ function State.apply(state, op): boolean
 	elseif t == "vac" then
 		local changed = false
 		for _, c in op.cells do
-			if state.pores[c] == 1 then
-				state.pores[c] = 0
+			if (state.pores[c] or 0) > op.left then
+				state.pores[c] = op.left
 				changed = true
 			end
 		end
@@ -440,7 +450,7 @@ function State.snapshot(state)
 		peeled = state.peeled,
 		pimples = pimples,
 		blackheads = blackheads,
-		pores = table.concat(state.pores), -- "1101...", "" when not ordered
+		pores = table.concat(state.pores), -- "4434...", "" when not ordered
 		teeth = teeth, -- ordered like the sorted tooth numbers
 		teeth0 = teeth0,
 		food = state.food or false,
@@ -482,7 +492,7 @@ function State.restore(head, snap)
 	end
 	state.pores = {}
 	for i = 1, #snap.pores do
-		state.pores[i] = if string.sub(snap.pores, i, i) == "1" then 1 else 0
+		state.pores[i] = tonumber(string.sub(snap.pores, i, i)) or 0
 	end
 	state.poreAt = if #state.pores > 0 then poreSpots(head) else {}
 	state.teeth, state.teeth0 = {}, {}

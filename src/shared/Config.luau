@@ -69,10 +69,10 @@ for _, t in Config.TOOLS do
 	Config.TOOL_BY_ID[t.id] = t
 end
 -- The tool panel, in the order shown, and the key that takes each one, with its KeyCode name if that differs ("hands" = put the tool down). None of them is used
--- elsewhere in play. (TOOLS itself keeps its order: a tool's index goes over the network.)
+-- elsewhere in play (W A S D walk). (TOOLS itself keeps its order: a tool's index goes over the network.)
 Config.TOOL_KEYS = {
-	{ "hands", "G" }, { "clippers", "Z" }, { "scissors", "V" }, { "spray", "S" },
-	{ "trimmer", "W" }, { "browpencil", "8", "Eight" }, { "foam", "B" }, { "rinse", "N" }, { "towel", "M" },
+	{ "hands", "G" }, { "clippers", "Z" }, { "scissors", "V" }, { "spray", "0", "Zero" },
+	{ "trimmer", "9", "Nine" }, { "browpencil", "8", "Eight" }, { "foam", "B" }, { "rinse", "N" }, { "towel", "M" },
 	{ "suction", "T" }, { "extractor", "Y" }, { "toothbrush", "U" }, { "maskbrush", "I" }, { "cream", "O" }, { "cup", "P" },
 	{ "lipstick", "J" }, { "blush", "K" }, { "shadow", "L" },
 }

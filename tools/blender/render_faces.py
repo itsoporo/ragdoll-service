@@ -48,22 +48,23 @@ def lua(v):
     return '"%s"' % v if isinstance(v, str) else str(v).lower()
 
 
-def dump(who):
+def dump(who, more=(), script="", name="faces"):    # more = other client modules, script = Luau to run after faces_dump.luau
     read = lambda p: open(p, encoding="utf-8").read()
     src = ["local SOURCES = {"]
     paths = glob.glob(os.path.join(ROOT, "src", "shared", "**", "*.luau"), recursive=True)
     paths += [os.path.join(ROOT, "src", "client", n + ".luau") for n in
-              ("Variety", "Skin", "Hair", "Accessories", "MeshBuilder", "Quality", "Sfx")]
+              ("Variety", "Skin", "Hair", "Accessories", "MeshBuilder", "Quality", "Sfx", *more)]
     for p in paths:
         rel = os.path.relpath(p, os.path.join(ROOT, "src")).replace("\\", "/")[:-5]
         src.append('["%s"] = [====[%s]====],' % (rel, read(p)))
     shims = read(os.path.join(ROOT, "tools", "analysis", "selftest.luau")).split("-- Run ---")[0]
     os.makedirs(GEN, exist_ok=True)
-    runner = os.path.join(GEN, "faces.gen.luau")
+    runner = os.path.join(GEN, name + ".gen.luau")
     with open(runner, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(src) + "\n}\n" + shims + "\nlocal PEOPLE = " + lua(who) + "\n" +
-                read(os.path.join(ROOT, "tools", "blender", "faces_dump.luau")))
-    out = os.path.join(GEN, "faces.txt")
+        f.write("\n".join(src) + "\n}\n" + shims + "\nlocal PEOPLE = " + lua(who) + "\nlocal GRIDS = {" + ", ".join(
+                    "%s = %s" % g for g in re.findall(r"(\w+) = \{ maxSteps.*?hairGrid = (\{.*?\})", read(os.path.join(ROOT, "src", "client", "Quality.luau")))) + "}\n" +
+                read(os.path.join(ROOT, "tools", "blender", "faces_dump.luau")) + script)
+    out = os.path.join(GEN, name + ".txt")
     with open(out, "w") as f:
         subprocess.run([os.path.join(ROOT, "tools", "analysis", "bin", "luau.exe"), "-O2", "--codegen", runner], stdout=f, check=True)
     return out

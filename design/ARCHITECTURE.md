@@ -42,8 +42,9 @@ src/client/CustomerView.luau Hair.luau Skin.luau Lumps.luau SoftBody.luau   [cus
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
 audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
-src/client/Pores.luau                                           [pores]    the vacuum's pore field
+src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the vacuum's pore field  design/png/31_pore_pop.jpg
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
+src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
 src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
 src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
@@ -126,7 +127,7 @@ Ops (`cells` = arrays of cell indices, max 200 per op):
 {t="massage", amt}             {t="water"}        {t="slap", at=Vector3, v=Vector3}   -- head-local
 {t="bump", at, v}              {t="mistake", kind}  {t="spin", angle}
 {t="peel", q=0..1}             {t="towel"}        {t="gem", tooth}
-{t="vac", cells}               -- small pores (indices into state.pores) cleared by the vacuum; unlock pores
+{t="vac", cells, left=0..3}    -- small pores (indices into state.pores) vacuumed down to `left` plugs; unlock pores
 {t="brow", cells, to=0|2}      -- 0 shaves hair and pencil, 2 (pencil) fills shaved cells; only the pencil needs unlock brows
 ```
 Service feel (2026-12-23): `peel.q` = peel quality (`state.peeled` holds it; server caps q at 0.5 when the
@@ -160,7 +161,7 @@ when the customer asks for water). `Orders.MAKEUP = { {name, color=Color3} }`, `
 ## Config (`Shared.Config`)
 `CHAIRS` = array of CFrames (seat: customer mesh origin, facing -Z of the CFrame toward the stylist).
 `EYE` = CFrame offset from a chair CFrame for the stylist camera, looking at the head.
-`VIEWS = {"front","left","back","right"}` yaw steps of 90 degrees (A turns left).
+`VIEWS = {"front","left","back","right"}` yaw steps of 90 degrees (left arrow turns left).
 `TOOLS = { {id, name, view, slot, unlock} }` ids: `clippers scissors towel foam rinse suction extractor maskbrush
 cream toothbrush lipstick blush shadow cup spray trimmer browpencil` (list order is the hands' net index: append only). Bare hand does pimple pops, massage, peeling, slapping.
 `toolCFrame(chairIndex, tool) -> CFrame` resting spot on the station.
@@ -201,7 +202,7 @@ attribute, and `Scenery` lays the modelled shell of that tier over it, then the 
 - **One table**: `Shared.Repairs.LIST` = what is broken, its price and `covered`, the tier whose renovation does it for free. `Repairs.fixed(tier, owned)` is what is
   in order; the damage is everything else, a layer of its own over the tier's look. Each bit belongs to one repair: `PARTS` (server part names), `PROPS` (prop
   meshes), `Repairs.art` (pictures inside), `Street.art` (pictures outside), `fix` / `unless` / `paint` on a `place` row of the shell. New bit of damage: give it an owner there.
-- **Server**: `profile.repairs = {[id] = true}`, bought with the same `buy` request but only while the shop is closed (`Repairs.buy`). `Shift` hands the union of everybody
+- **Server**: `profile.repairs = {[id] = true}`, bought with the same `buy` request (`Repairs.buy`). `Shift` hands the union of everybody
   present to `World.setShop`, which rebuilds `Salon.Dressing` alone in a cloud of dust. `Salon` attributes: `Fixed` = ids in order, comma separated, set before the
   new parts arrive; `Busy` while builders are at work. A franchise starts broken again.
 - **Client**: `Scenery` flips transparency and tint of shell pieces and drops or rebuilds props; `Filth` hangs the pictures inside (2.4 MB of frozen images, dropped once the
@@ -322,11 +323,12 @@ Once a voice's `babble` id is filled in, its lines are gibberish: upload all 14 
 
 ## Player side notes
 PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand (the parked hand stays where
-you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); A/D turn; Q/E spin the chair; 1-5 or scroll = clipper guard;
-G drop; F finish. Touch: drag = aim, hold = use, buttons for turn, spin, swap, drop, guard, finish.
+you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); W A S D walk (see "Walking round");
+left/right arrows turn to the benches; Q/E spin the chair; 1-5 = clipper guard; wheel = distance;
+G drop; F finish. Touch: drag = aim, hold = use, two fingers = walk, buttons for turn, spin, swap, drop, guard, finish.
 Accessibility: a "Steady hands" toggle (stiffer springs, less knockback), on by default for touch.
 Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`view.cf`, same as `view:push`).
-Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
+Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, u8 orbit (256ths of a circle), then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
 u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags); while a hand holds the head 6 bytes more (i8 tilt, i8 grip point). Hand poses use design/rig.json `poses.hand`.
 The client also handles Shop `("say", chair, text)` and `("mood", chair, {patience, thirsty})` sent by Shift.
 Hands (2026-12-23): fixed 120 Hz sim in the `CameraRig.eyeCFrame()` body frame, interpolated. `hand.vel` is relative
@@ -387,7 +389,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   = kind, starts HUD `GUIDES[kind]`. `result.unpaid` = reason text when a finish pays nothing.
 - **Tutorial**: `finish` returns nil + message until the cut is 75% (`TUTORIAL_DONE`); no patience drain.
 - **Tutorial glow**: on `order.tutorial` the hair gets `hair:addGlow()`, a second mesh (Neon, `HairGlow`) over the hair that `Orders.lengthOff` calls too
-  long; everywhere else its points hide inside the head. `setHairGuide` shows it, so it needs clippers or scissors in hand. The pulse is Transparency and
+  long. Next to it the points sit 0.03 under their own hair (never deep in the head: that drew spikes); strands with nothing too long fold away. Its
+  vertex colours shade the locks. `setHairGuide` shows it, so it needs clippers or scissors in hand. The pulse is Transparency and
   Color only; cuts edit the mesh at most every 0.1 s. Reduced motion holds it still. No memory: the plain red tint. `selftest.luau` checks what lights up.
 - **Regulars**: `rec.appt` = day booked; `MetaConfig.expected` (Gertrude third, then due bookings), `nextBooking` (title); `order.booked` pays x1.25.
 - **HUD** `on("modal", on)`: results, time card and title hide the HUD, wheel and BOOK and disable input. One paper at a time.
@@ -444,14 +447,18 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 
 ## Round 8 additions (2026-12-23, seen in Studio)
 - **Hair is strands** (sheets: `design/png/06_hair.png` silhouettes, `07_strands.png` strands). One EditableMesh per head, two layers: a dark
-  undercoat (polar grid round the crown whorl; stubble, fades, everything up to length 0.65) and 40 to 52 tapered locks in four tiers over it.
+  undercoat (polar grid round the crown whorl; stubble, fades, everything up to length 0.65) and tapered locks in four tiers over it (about 70 on high, 45 on low).
   Each scalp cell belongs to the nearest root; a strand is as long as the mean of its cells, ends early where the hair under it was mown below
-  0.5, and is gone below 0.3. State, ops, scoring, sync and covers still only know cells and lengths.
+  0.5, and is gone below 0.4. State, ops, scoring, sync and covers still only know cells and lengths.
 - **Scissors**: `view:hairSnip(worldPos, radius, trim) -> {[new length] = {cell}}`: every strand between the blades ends where they close, never
   shorter than a tuft (0.65) in one snip; hair already that short loses `trim`, down to 0.25. `view:hairHit(origin, dir, skinHit)` is the
   hanging strand under the cursor (a hit with tag `hair`), so hair in front of the face or neck can be cut. Clippers still work on cells.
 - What comes off falls as one lock (`Hair:_drop`): 36 pooled parts sharing one frozen mesh; it lands on whatever is below and fades.
-- `Quality.hairGrid = {undercoat columns, scalp rows, hanging rows, strand rings, points per ring}`: about 7200 / 5300 / 2400 triangles a head.
+- `Quality.hairGrid = {undercoat columns, scalp rows, hanging rows, strand rings, points per ring, strand count factor}`: about 15600 / 6300 / 2400
+  triangles a head on high / mid / low (selftest holds every style on high between 10000 and 20000, the limit of an EditableMesh).
+- `Quality.roundHead` (high): `MeshBuilder.rounded` draws scalp and neck with four times the triangles (10100 -> 13900 for the frozen head pieces).
+  Cells, rays and scores still use HeadData as it is.
+- Sheets: `python tools/blender/render_hair.py [tutorial head tiers styles cuts]` -> `design/png/18_hair_*.jpg`, built by Hair.luau itself; prints triangle counts.
 - **Mouth**: the jaw's skin weights follow the smile line and the opening is an oval; the corner bones ride on half the jaw's movement
   (`e.corner`, `e.ride` in CustomerView). Weights and mouth UVs are baked by `tools/blender/build_head.py`; vertex order did not change.
 - **Text**: paper with text on it is not rotated and small text sits on plates instead of outlines: both were what made the UI look blurred.
@@ -487,20 +494,28 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - Unlock `brows` ($560, between mohawk and mask). The lucky cat moved right to clear bench slot 5.
 
 ## Pore field (2026-12-23, not played yet)
-- **State**: `state.pores[i]` = 1 plugged, 0 clear, for the vertex `state.poreAt[i]` (nose and the cheeks beside it, 262 on the head), both empty unless pores
-  were ordered. The spots follow from the head alone, so the snapshot only carries `pores = "1101..."`. `State.poresLeft(state)`.
-- **Op** `vac`, relayed and rate-capped like a stroke (`CELL_RATE.vac`). `State.VAC` = nozzle radius, plugs a second, and the bonus for a steamed face.
-- **Score**: half the `pores` step is the big blackheads, half the field; 90% of the field counts as all of it.
+- **State**: `state.pores[i]` = plugs left in the pore, `State.VAC.layers` (4) .. 0, for the vertex `state.poreAt[i]` (nose and the cheeks beside it, 262 on the
+  head, so 1048 plugs), both empty unless pores were ordered. The spots follow from the head alone, so the snapshot only carries `pores = "4434..."`.
+  `State.poresLeft(state)` counts plugs; `State.poreTop(state)` = the fullest pore = the layer being cleared (4 = first, 0 = done).
+- **Op** `vac` lowers its cells to `left` plugs, like a cut to a length: late or doubled ops from partners change nothing. Relayed and rate-capped in plugs
+  (`CELL_RATE.vac`). `State.VAC` = nozzle radius and how much wider it gets per layer, plugs a second per layer, the bonus for a steamed face, the finale.
+- **Score**: half the `pores` step is the big blackheads, half the plugs; 90% of them counts as all of them.
 - **Drawing** (`Pores.luau`): the skin image has about 1 px per pore, so each pore is a pentagon lying on the skin, added to the `Face` and `Jelly` meshes only
   (`Pores.graft`; no parts, no draw calls; `view.decoded` and the query mesh do not have them). Its UVs point at 5x5 px of its own at x 452..511, y 390..509 of the skin
   image. **That corner is taken: nothing else may use it** (the self-check fails if the head does). Skin calls `pores:shade` after each composite and
   `pores:flush` once a frame. SoftBody's `riders` keep the pentagons on the dented skin. Without a skin image pores count but are not drawn.
-- **Vacuum** (Tools `vacuumPores`): takes the nearest pores under the tip while it touches; every third plug goes up the hose. Sounds, lifting plugs and
-  red skin are in `pores:pull`, so partners get them too. The blackheads keep their hold-to-pop.
+- **Pull** (`pores:suck`, called by Tools `vacuumPores`): bursts on a 0.11 s beat, only from the layer being cleared; its last 14 come at once from anywhere. When a
+  layer is clear the next comes up in a ring from the nozzle. `pores:pull` (every client) launches the plugs, plays the sounds, flushes the skin; holes stay open and
+  close when the last layer is done. A full clean is about 13 s of dragging (self-check).
+- **Plugs** (`PoreStream.luau`): stretch, snap, up the clear nozzle, into the wand's chamber. One pooled part each, one frozen mesh for all (cylinders without
+  it); caps are Quality `plugs` (56 / 32 / 14 in the air) and `beads` (42 / 28 / 14 in the chamber). `PoreStream.dress(model, tip)` puts nozzle and chamber on **any**
+  tool model in tool space; a plug flies to the dressed wand nearest its pore, so partners' wands work and new vacuum tiers only need that one call.
+- **Camera and count**: `pores:closeUp` frames the field (init.client), closer once it bites and with every layer. `HudPores.luau` shows plugs to go, the layer, bursts.
+- Preview: `python tools/blender/render_pores.py` plays all of this headless on a real head. The blackheads keep their hold-to-pop and the hose to the bench jar.
 
 ## Body, capes and chairs (2026-12-23, not yet run in Studio)
 Everything below the neck: `CustomerBody` and `CustomerCape`, two skinned parts per customer beside `CustomerN` and `Face`. Same data
-space and same Chest joint as the head, whose size and place did not change (standing they would be 4.6 heads tall). `BodyData` (6300
+space and same Chest joint as the head, whose size and place did not change (standing they would be 4.6 heads tall). `BodyData` (7200
 triangles, 37 bones, five-digit hands) and `CapeData` (1620 worn, 3100 for gold) come from `tools/blender/build_body.py`, joints from
 `rig.json` `assets.body`, sheets 07-09 from `design/gen_body.py`, renders 10-13 from `python tools/blender/render_body.py`. Sheets and renders run
 the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
@@ -523,6 +538,8 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   broad, round, from `Looks.body`) reshape the one mesh and the cape bone by bone. selfTest plays every chair through the real bone chain.
 - One frozen template per shape, cloned per chair; `KEEP` caps how many are held. Colours: a 32x4 palette image per customer
   (`BodyPose.outfit`, column = tag index: skin shirt trim pants shoe sole).
+- **Hips**: the trousers are meshed in a half squat and bent back to the bind pose (`squat`, `unbend` in build_body.py), so one closed shell is smooth
+  sitting, squatting and walking. Close-ups of every pose: `python tools/blender/render_walk.py hips` -> `design/png/17_hips.jpg`.
 - The body takes no rays; tools still hit the head's own query mesh (which keeps the old bust; its `torso` and `collar` triangles are not drawn).
 
 ## Campaign: days, supply truck, reviews (checked headlessly, not yet seen in Studio)
@@ -531,8 +548,8 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - **Saved** as `profile.day` (the day you are on). Saves without it start at `Config.startDay(unlocked, served)`, so what they could buy
   before is at most one day away. Franchises keep counting days.
 - **Closing time**: `endShift` pays the bonus, moves everybody who served somebody to their next day, saves, and sends `summary`. Client:
-  `HudDay.card` (page 1 the day, page 2 the truck from `Config.supplies(profile)`). `buy` of an unlock is refused while a day is open and
-  before its `day` has closed; the first customer of the next day wants it (`profile.fresh`).
+  `HudDay.card` (page 1 the day, page 2 the truck from `Config.supplies(profile)`). `buy` of anything is refused while a day is open, and of an unlock
+  before its `day` has closed; the SHOP book only says what the truck brings (the franchise licence is the one thing ordered there); the first customer of the next day wants it (`profile.fresh`).
 - **Co-op**: the room plays the furthest day of anyone present, like the best chair and shop, so the tools of the room fit it. Everybody
   moves on by one day of their own, buys for themselves, and sees only their own truck. The next day opens when all are ready, or
   45 s after the first (`OPEN_WAIT`). Alone there is no clock. When the salon empties the day is dropped and the next visitor starts their own.
@@ -544,6 +561,17 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   covers tips and stock, and the pacing sim asserts a first purchase on day 1 and no two evenings in a row with nothing to buy in the first nine
   days (a clumsy player: no three).
 
+## Walking round, distance, locked tools (2026-12-23, not yet run in Studio)
+- **`Shared.Orbit`** (pure) holds the camera maths. `CameraRig.eyeCFrame()` = the stylist's eye on a circle round the customer: hands and shoulders hang
+  from it. The camera is up to `Orbit.FAR` studs behind (`CameraRig.back()`), 0 in a full close-up. Anything that compares screen and hands needs `back()`.
+- **`Orbit.safe` has the last word** on the camera every frame: a box of free air round each chair and a ball round the head. selftest.luau sweeps it
+  through the real parts of all four salons with all decor; if new decor or furniture fails there, move it or change the box.
+- **Input**: `Input.left` / `Input.away` = this frame's walk (A/D W/S, right stick, two fingers drag/pinch, wheel). `Input.strolling` at a bench turns back
+  to the customer. While somebody walks in or out, `CameraRig.setCrowded` keeps the stylist off the path behind the chair.
+- **Distance** 0..1 is saved as `profile.distance` (`Request ("distance", share)`, sent 1.5 s after the last change); House Rules has the slider.
+- **Locked tools** (`setLocked` in Tools): solid grey, padlock, no price; the tag shown while pointing says when the truck brings it. `Color0`,
+  `Transparency0`, `Material0` attributes keep the real look; MetaUI skins write to those while a tool is locked.
+
 ## Walking in, sitting down, the line outside (2026-12-23, not yet run in Studio)
 Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the game's own Motion and Street, like 10-13.
 - **`Shared.Motion`** (pure): `Motion.arrive(chair, chairId, personality, queueSeat?)`, `Motion.leave(...)`, `Motion.wait(seat)` -> plan;
@@ -552,8 +580,7 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 - **The chair waits with its back to the stylist** (spin pi). They come round behind it, drop in, and it swings them to the front; leaving is the reverse.
   They sit down into, and get up out of, the chair's own comfort pose (`Chairs` `sit`, read through `BodyPose.legOf`); `stand` is where the feet go in front of it.
 - **`Gait`** plays a plan on a view as `view.motion`: `view.cf` becomes the plan's root, so head, hair, jelly and hat follow; `rig.free` takes over
-  BodyPose's legs and resting arms, expressions still go on top. The jelly sleeps and the cape is off until they sit. `Body:setOut(bare, up)`; `up` adds a
-  trouser-coloured ball, because the body mesh is open underneath (made sitting).
+  BodyPose's legs and resting arms, expressions still go on top. The jelly sleeps and the cape is off until they sit. `Body:setOut(bare)`.
 - **init.client**: `seated(chair)` / `seatedView(chair)` = nil until they sit; use these for anything the player does to a customer. `leavers[chair]` = the old
   view on its way out. Short of memory, leavers and title extras are freed first (`freeSpare`), before `solo`.
 - **`Shared.Street`** (data) + **`Intro`** (client only): shop front, three seats, title camera, the flight in after the first customer (`Street.FLY` s, any

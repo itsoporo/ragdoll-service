@@ -47,6 +47,7 @@ local function sanitize(data)
 	p.noTutorial = if data.noTutorial == true then true else nil -- skipped Tilly
 	p.franchise = if type(data.franchise) == "number" then math.clamp(math.floor(data.franchise), 0, 99) else 0
 	p.unlocked = Orders.newSalon(p.franchise) -- franchises opened before neighbourhoods existed get their kit too
+	p.distance = if type(data.distance) == "number" and data.distance >= 0 and data.distance <= 1 then data.distance else nil -- camera (Shared/Orbit); nil = never touched
 	p.meta = if type(data.meta) == "table" then data.meta else nil -- regulars, book, goals, cosmetics; Meta.luau sanitizes it
 	if type(data.grudges) == "table" then -- slapped customers who come back in a helmet (Reactions.luau)
 		p.grudges = {}
