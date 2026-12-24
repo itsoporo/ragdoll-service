@@ -4,6 +4,7 @@
 -- Events go out as Shop("react", chair, {k, id, lead?, dur?, amp?, by?}). Hooks are called from Shift.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Gestures = require(ReplicatedStorage.Shared.Gestures)
 local R = require(ReplicatedStorage.Shared.ReactionRules)
 local Meta = require(script.Parent.Meta) -- grudges live in profile.meta beside the regulars (one memory)
 
@@ -51,7 +52,7 @@ local function rec(c)
 		local mod = if c.order.personality == "chatty" then 0.7 elseif c.order.personality == "sleepy" then 1.4 else 1
 		r = {
 			bonus = 0, boops = 0, tickle = 0, dizzy = 0, dizzyTimes = 0, dizzyUntil = 0,
-			lastSpin = c.state.spin or 0, slappers = {}, gapMod = mod,
+			lastSpin = c.state.spin or 0, slappers = {}, signed = {}, gapMod = mod,
 			nextSquirm = c.arriveAt + rng:NextNumber(8, 14) * mod,
 		}
 		c.react = r
@@ -172,6 +173,13 @@ function Reactions.onReact(player: Player, chair: number, c, op)
 			end
 		end
 	elseif R.RELAY[k] then
+		if k == "poke" or Gestures.BY_ID[k] then
+			local id = player.UserId
+			if t - (r.signed[id] or -10) < (if k == "poke" then R.POKE_REST else R.SIGN_REST) then
+				return
+			end
+			r.signed[id] = t
+		end
 		if k == "boop" then
 			r.boops += 1
 			if r.boops <= R.BOOP.free then
@@ -181,7 +189,7 @@ function Reactions.onReact(player: Player, chair: number, c, op)
 			r.yankSaid = t
 			say(chair, R.pick(rng, R.LINES.yank))
 		end
-		remotes.Op:FireAllClients(chair, { t = "react", k = k }, player.UserId)
+		remotes.Op:FireAllClients(chair, { t = "react", k = k, id = if k == "poke" then clean.id else nil }, player.UserId)
 	end
 end
 

@@ -3399,6 +3399,119 @@ check("client/HudData: a picture of every haircut, hairstyle, beard and pair of 
 		assert(d.x and d.y and d.x + d.w <= 224 and d.y + d.h <= 224, name .. " reaches out of the portrait")
 	end
 end)
+-- client/Gesture on the real gloves: every sign comes up beside the head and the glove goes back, a tool is tucked away, pokes land.
+if GESTURE_SOURCE and loaded["shared/Gestures"] then
+	check("client/Gesture: signs come up and go down, tools are tucked away, the finger pokes", function()
+		local Gestures, Config = loaded["shared/Gestures"], loaded["shared/Config"]
+		local clock, eye = 100, Config.CHAIRS[1] * Config.EYE
+		local camera = { CFrame = eye * CF.new(0, 0, 1.6), ViewportSize = V2.new(1600, 900), FieldOfView = 70 }
+		local told, poked = {}, {}
+		local ui = setmetatable({ C = {}, F = {} }, { __index = function() return function() return { Enabled = false } end end })
+		local fakes = {
+			CameraRig = { eyeCFrame = function() return eye end, turning = function() return false end, chair = function() return 1 end, back = function() return 1.6 end, view = function() return "front" end, revealing = function() return false end },
+			Quality = { get = function() return "sim" end }, MeshBuilder = { build = function() return nil end }, Ui = ui,
+			ToolDefs = { step = function() end },
+			Reactions = { sign = function(_, id) table.insert(told, id) end, poke = function(_, zone) table.insert(poked, zone) end },
+		}
+		local shared = find("shared")
+		local function client(source, name)
+			local fn = assert(loadstring(source, name))
+			setfenv(fn, setmetatable({
+				game = { GetService = function() return { WaitForChild = function() return shared end, LocalPlayer = { WaitForChild = function() end } } end },
+				script = { Parent = { WaitForChild = function(_, module) return fakes[module] end } },
+				require = function(m) return if getmetatable(m) == Node then requireShim(m) else m end,
+				workspace = { CurrentCamera = camera },
+				Instance = { new = function() return { Destroy = function() end } end },
+				Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, item) return item end }) end }),
+				os = { clock = function() return clock end },
+				task = { delay = function() end },
+			}, { __index = makeEnv(root) }))
+			return fn()
+		end
+		local Hands = client(HANDS_SOURCE, "=client/Hands")
+		fakes.Hands = Hands
+		local Gesture = client(string.gsub(GESTURE_SOURCE, "local function draw%(%)", "Gesture.strike = strike\nlocal function draw()"), "=client/Gesture")
+		assert(Hands.POSE_NAMES[14] == "grip_head", "the old poses keep their numbers on the net")
+		local seat = Config.CHAIRS[1]
+		local head = seat * V3.new(0, 3.05, -0.05)
+		local view = { cf = seat, iHead = 1, lookAt = function() end, headPosition = function() return head end, _invOf = function() return seat:Inverse() end }
+		local hands = { right = Hands.new(false), left = Hands.new(true) }
+		Gesture.init({ hands = hands, active = function() return hands.right end, view = function() return view end, before = function() return true end })
+		local rest = { right = eye * CF.new(0.6, -0.9, -2.6), left = eye * CF.new(-1.6, -1.7, -2) }
+		Hands.setObstacle(head, 0.72)
+		local function run(seconds, each)
+			for _ = 1, seconds * 60 do
+				clock += 1 / 60
+				if hands.right.sign == nil then
+					Hands.setTarget(hands.right, rest.right, eye.Position)
+				elseif each then
+					each()
+				end
+				Gesture.frame(1 / 60)
+				for _, h in hands do
+					Hands.step(h, 1 / 60, false)
+					assert(h.vel.Magnitude < 20, "fast enough for a slap")
+				end
+			end
+		end
+		Hands.setTarget(hands.left, rest.left, eye.Position)
+		run(1)
+		local function tuck(h)
+			local p = { LocalTransparencyModifier = 0, IsA = function() return true end }
+			h.held, h.tool = {}, { GetDescendants = function() return { p } end, PivotTo = function() end, GetPivot = function() return h.cf end }
+			return p
+		end
+		for _, g in Gestures.LIST do
+			if g.aims then
+				continue
+			end
+			table.clear(told)
+			Gesture.strike(g.id)
+			assert(hands.left.sign == g and (hands.right.sign ~= nil) == (g.both == true), g.id .. ": the free hand makes it, the heart takes both")
+			run(1.2)
+			local decoded = Hands.decode(Hands.encode(1, 1, 0, { { cf = hands.left.target, pose = hands.left.pose, left = true } }))
+			assert(decoded.hands[1].pose == "sign_" .. g.id, "a partner sees it")
+			for _, h in hands do
+				if h.sign then
+					assert((h.cf.Position - h.target.Position).Magnitude < 0.25, g.id .. " never comes up")
+					assert((Hands.attachment(h, "IndexTip") - head).Magnitude > 1.1 and (Hands.palmPosition(h) - head).Magnitude > 1.1, g.id .. " touches the customer")
+				end
+			end
+			assert(#told == 1 and told[1] == g.id, "the customer is told once")
+			run(2)
+			assert(not hands.left.sign and (hands.left.cf.Position - rest.left.Position).Magnitude < 0.1, g.id .. ": the glove goes back where it was")
+		end
+
+		hands.left.grip, hands.left.glue = {}, 0 -- it holds the head: the hand with the tool makes the sign
+		local part = tuck(hands.right)
+		Gesture.strike("peace")
+		assert(hands.right.sign and not hands.left.sign, "a hand on the head stays there")
+		Gesture.frame(1)
+		assert(part.LocalTransparencyModifier > 0.9, "the tool is tucked away")
+		Gesture.stop()
+		assert(part.LocalTransparencyModifier == 0 and hands.right.held, "...and still in the hand after")
+		hands.right.held, hands.right.tool, hands.left.grip = nil, nil, nil
+
+		local dir = head + seat:VectorToWorldSpace(V3.new(0.4, -0.2, -0.8)) - camera.CFrame.Position
+		local hit = { pos = head + seat:VectorToWorldSpace(V3.new(0.4, -0.2, -0.8)), normal = seat.LookVector, tag = "face" }
+		local press = false
+		local function aim()
+			Gesture.aim(hands.right, view, hit, camera.CFrame.Position, dir, press, 1 / 60)
+			press = false
+		end
+		Gesture.strike("point")
+		run(1, aim)
+		assert(#poked == 0 and (Hands.attachment(hands.right, "IndexTip") - hit.pos).Magnitude < 0.5, "the finger waits over the spot")
+		press = true
+		run(1, aim)
+		assert(#poked == 1 and poked[1] == "cheek", "one press, one poke")
+		hit.tag, press = "torso", true
+		run(1, aim)
+		assert(#poked == 1, "nowhere to poke there")
+		run(Gestures.AIM_HOLD, aim)
+		assert(not hands.right.sign, "after a while the finger goes down by itself")
+	end)
+end
 
 print(if failures == 0 then "selftest: all passed" else "selftest: " .. failures .. " failed")
 if failures > 0 then

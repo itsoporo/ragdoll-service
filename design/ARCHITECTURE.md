@@ -53,6 +53,7 @@ src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  des
 src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
 src/shared/Repairs.luau src/client/Filth.luau FilthData.luau tools/blender/render_repairs.py   [repairs]  design/png/31_repairs.jpg 31_filth_art.jpg 32_player_camera.jpg
 src/shared/HeadGrip.luau src/client/Grip.luau                   [grip]    holding the customer's head
+src/shared/Gestures.luau src/client/Gesture.luau                [signs]   hand signs, the poking finger  design/png/37_gestures.jpg
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png 14_noses.png
 src/client/ClipperModel.luau src/shared/meshes/ClipperData.luau tools/blender/build_clippers.py render_clippers.py   [clippers]  design/png/14..17
@@ -343,7 +344,7 @@ follows whoever said it out of the door; the next line on that chair replaces it
 PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand (the parked hand stays where
 you left it; parked on the head it steadies it, and one that holds the head goes on holding: see "Holding the head"); W A S D walk (see "Walking round");
 left/right arrows turn to the benches; Q/E spin the chair; 1-5 = clipper guard; wheel = distance;
-G drop; F finish. Touch: drag = aim, hold = use, two fingers = walk, buttons for turn, spin, swap, drop, guard, finish.
+G drop; F finish; SPACE hand signs (see "Hand signs"). Touch: drag = aim, hold = use, two fingers = walk, buttons for turn, spin, swap, drop, guard, finish.
 Accessibility: a "Steady hands" toggle (stiffer springs, less knockback), on by default for touch.
 Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`view.cf`, same as `view:push`).
 Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, u8 orbit (256ths of a circle), then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
@@ -368,7 +369,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - Server-timed (same wind-up on every co-op client): Shop `("react", chair, {k, id, lead?, dur?, amp?, bonus?, by?})`,
   k = `squirm sneeze achoo blessed steadied teamwork dizzy forgive`.
 - Client counters/cosmetics: Op `{t="react", k, id?}`, k = `bless held` (scored, matched to the event id) or
-  `boop giggle chomp unchomp swat dodge helmetoff wriggle yank slip` (echoed to other clients, boop pays up to 3x). Never applied to state.
+  `boop giggle chomp unchomp swat dodge helmetoff wriggle yank slip` (echoed to other clients, boop pays up to 3x), `poke` (id = `Gestures.ZONES`) and
+  the id of any hand sign (echoed too; the server drops a poke within 0.25 s and a sign within 1 s of that player's last). Never applied to state.
 - Shift hooks: `decorate(order)` at spawn (adds `order.react={served, level}`, maybe `order.grudge={owner}`),
   `onReact` (react ops), `observe` (every applied op), `onFinish` (adds `result.reactionBonus` to tip/cash; slappers
   gain `profile.grudges`, a 4+ star visit forgives). `CustomerView.onTargets(dt)` runs after `_targets` each step.
@@ -720,6 +722,17 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   (`HeadGrip.FUSS`: ticklish, vip and chatty ones bent for long, after `GATE.squirm` customers): 1.8 s of "wriggle", ease the head back or they are free.
   A pull over `YANK` rad/s hurts: they complain, and it counts toward a swat. All cosmetic: nothing is scored, `CustomerState` does not know about it.
 - **Squash**: `Hair:press(p)` flattens the hair round the hand (redrawn once per grip); on skin the fingertips dent the jelly every frame.
+## Hand signs (2026-12-23, checked headlessly, not yet run in Studio)
+- **Controls**: SPACE or touch "Signs" opens a row for 7 s; 1-9 (then, and only then, those keys are not guards and brow tools), a click or a tap picks.
+  1 point, 2 peace, 3 saranghe, 4 heart (both hands), 5 thumbs up, 6 OK, 7 finger gun, 8 rock on, 9 wave. SPACE again takes the hand down. Pad: D-pad down makes one after the other.
+- **`Shared.Gestures`** (pure, selfTest): finger poses (`Hands.POSES["sign_" .. id]`, appended to `POSE_NAMES`), where a glove holds a sign on the screen from any
+  distance and on any screen (`place`), what a finger can poke (`zone`, `belly`; nothing on neck or chest). Never the middle finger alone.
+- **`client/Gesture`**: `hand.sign` = what a glove shows now. It takes the parked glove if that is empty, else the empty active one, else one with a tool, which is tucked away (invisible, sent as
+  no tool) and never dropped. A hand on the head stays there. `Gesture.frame` runs after `Grip.frame`. A signing hand is not aimed at tools or skin and skips `Tools.contact`: it cannot cut or slap.
+  1.9 s, then it glides back to what it did; a press with that hand, a swap, a tool, H, Finish or a card ends it at once.
+- **Pointing** is always the active hand: it follows the cursor, a click jabs. The jelly dents under the fingertip (`soft:touch`), the tummy jiggles, and the customer goes from amused to cross to a swat
+  (`ReactionRules.POKES`). It costs nothing and is no slap and no boop tip. Partners see hand and dent in the hands stream.
+- Preview: `python tools/blender/render_hands.py signs`.
 ## Cash for Robux (2026-12-23, never bought for real yet)
 - **`Config.CASH_PACKS`**: four developer products (universe 10793284830). The cash amounts are here; the Robux prices live on Roblox and the client
   asks for them (`GetProductInfoAsync`). Nothing random is sold, and cash does not skip days: kit stays day-gated.

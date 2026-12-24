@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ArmPath = require(Shared:WaitForChild("ArmPath"))
 local Config = require(Shared:WaitForChild("Config"))
+local Gestures = require(Shared:WaitForChild("Gestures"))
 local Orbit = require(Shared:WaitForChild("Orbit"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
@@ -40,6 +41,10 @@ Hands.POSE_NAMES = {
 	"rest_open", "hover", "point", "pinch", "grip_clippers", "grip_scissors", "grip_suction_wand",
 	"hold_glass", "massage_flat", "massage_knead", "apply_cream", "slap_follow_through", "swat", "grip_head",
 }
+for _, g in Gestures.LIST do -- (their place in the list goes over the net: new names at the end)
+	Hands.POSES["sign_" .. g.id] = g.pose
+	table.insert(Hands.POSE_NAMES, "sign_" .. g.id)
+end
 local POSE_INDEX = {}
 for i, n in Hands.POSE_NAMES do
 	POSE_INDEX[n] = i

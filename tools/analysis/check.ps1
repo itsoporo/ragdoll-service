@@ -110,6 +110,7 @@ foreach ($m in "Save", "Purchases", "Meta", "Cards", "Shift", "World", "Kit", "S
 [void]$sb.AppendLine("local CLIPPERMODEL_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/ClipperModel.luau") + "]==]")
 [void]$sb.AppendLine("local TOOLDEFS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/ToolDefs.luau") + "]==]")
 [void]$sb.AppendLine("local GRIP_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Grip.luau") + "]==]")
+[void]$sb.AppendLine("local GESTURE_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Gesture.luau") + "]==]")
 [void]$sb.AppendLine("local HANDS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Hands.luau") + "]==]")
 [void]$sb.AppendLine("local BROWS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Brows.luau") + "]==]")
 [void]$sb.AppendLine("local HAIR_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Hair.luau") + "]==]")

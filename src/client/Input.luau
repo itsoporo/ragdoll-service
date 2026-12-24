@@ -84,6 +84,7 @@ action("Finish", Bool, { { KeyCode = K.F }, { KeyCode = K.ButtonSelect } })
 action("Chair", Bool, { { KeyCode = K.C } })
 action("GuardCycle", Bool, { { KeyCode = K.ButtonX } })
 action("Steady", Bool, { { KeyCode = K.H }, { KeyCode = K.ButtonL3 } }) -- hold the head / let go
+action("Gesture", Bool, { { KeyCode = K.Space }, { KeyCode = K.DPadDown } }) -- the row of hand signs
 action("ToolWheel", Bool, { { KeyCode = K.R }, { KeyCode = K.ButtonR3 } })
 action("FoldTicket", Bool, { { KeyCode = K.LeftBracket }, { KeyCode = K.DPadUp } })
 action("FoldTools", Bool, { { KeyCode = K.RightBracket } })

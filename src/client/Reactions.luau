@@ -4,11 +4,13 @@
 -- a counter, and a timeout, so no task is ever blocked. Tuning lives in Shared.ReactionRules.
 --   Reactions.init(views)                    -- init.client's [chair] = CustomerView table
 --   Reactions.frame(dt, ctx)                 -- ctx = {view, chair, active, parked, steadied}; before Hands.step
+--   Reactions.sign(chair, id)  Reactions.poke(chair, zone, at)  -- client/Gesture: a hand sign, the pointing finger
 --   Reactions.onServer(chair, ev)  Reactions.onOp(chair, op, userId)  Reactions.remoteHands(userId, buf)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Gestures = require(Shared:WaitForChild("Gestures"))
 local R = require(Shared:WaitForChild("ReactionRules"))
 local G = require(Shared:WaitForChild("HeadGrip"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -264,7 +266,7 @@ local function get(view)
 		view = view, served = react.served or 0, level = level, amp = R.amp(level),
 		dizzyUntil = 0, fitUntil = 0, crossUntil = 0, tickle = 0, tickleRest = 0,
 		boopT = -10, boops = 0, noseFar = true, annoy = 0, swatCD = 0, slaps = view.state.slaps or 0,
-		wriggleUntil = 0, deepT = 0, chompCD = 0, dodgeCD = 0, wasSteady = false,
+		wriggleUntil = 0, signT = -10, pokes = 0, pokeT = -10, deepT = 0, chompCD = 0, dodgeCD = 0, wasSteady = false,
 	}
 	if view.order and view.order.grudge then
 		s.helmet = buildHelmet(view)
@@ -358,6 +360,73 @@ local function grip(s, kind: string, mine: boolean)
 	end
 end
 
+-- What they make of a hand sign: {face, voice, word}. No cash, no score.
+local SIGNS = {
+	point = { "surprised", "gasp", "who, me?" }, peace = { "happy", "giggle", "peace!" }, fingerheart = { "happy", "ooh", "saranghae ♥" },
+	heart = { "melt", "ooh", "awwww ♥" }, thumbsup = { "happy", "happy", "yesss!" }, ok = { "happy", "hum", "okay!" }, guns = { "knocked", "gasp", "got me!" },
+	rock = { "openwide", "happy", "ROCK ON!" }, wave = { "happy", "giggle", "hiii!" },
+}
+local function sign(s, id: string, mine: boolean)
+	local view, now = s.view, os.clock()
+	if now - s.signT < R.SIGN_REST then
+		return
+	end
+	s.signT = now
+	local head, tell = view:headPosition(), SIGNS[id]
+	view:express(tell[1], 0.9, "happy", 0.8)
+	view:vocal(tell[2], 0.7)
+	Tools.popText(head + Vector3.new(0, 1.5, 0), tell[3], if id == "heart" or id == "fingerheart" then C(255, 120, 170) else C(255, 230, 120))
+	if id == "guns" then
+		kick(view, head, -view.cf.LookVector * 14, 1) -- shot
+	elseif id == "rock" then
+		kick(view, head, view.cf.LookVector * 16, 1) -- bangs their head
+	end
+	if mine then
+		send(view.chair, id)
+	end
+end
+
+-- Poked with the pointing finger: fun at first, then not. (The dent is the finger's own: Gesture.aim, init.client remoteSoft.)
+local POKED = { cheek = { "squish!", "hee hee!" }, forehead = { "bonk!", "anybody home?" }, belly = { "hoo hoo!", "oof!" } }
+local CROSS = { "Hey!", "Quit it!", "Stop poking!", "I'm warning you..." }
+local function poke(s, zone: string, spot: Vector3?, mine: boolean)
+	local view, now = s.view, os.clock()
+	s.pokes = (if now - s.pokeT < R.POKES.forget then s.pokes else 0) + 1
+	s.pokeT = now
+	local head, inward = view:headPosition(), -view.cf.LookVector
+	local where = spot or (if zone == "belly" then view.cf * Vector3.new(0, 0.15, -0.5) elseif zone == "nose" then at(view, "Nose", view.decoded.points.noseTip) else head)
+	view:_touched() -- wakes a dozing one, tickles a ticklish one
+	Sfx.play("squeeze", where, 0.8, 1.1 + 0.08 * math.min(s.pokes, 8))
+	if zone == "belly" then
+		if view.body then
+			view.body.rig.bellyV += Vector3.new(0, 0, 2.4) -- in, and jiggles back
+		end
+		kick(view, head, view.cf.LookVector * 7, 0.7) -- folds over it
+	else
+		kick(view, where, inward * (if zone == "forehead" then 12 else 7), 0.7)
+	end
+	local over = head + Vector3.new(0, 1.5, 0)
+	if s.pokes > R.POKES.cross then
+		s.annoy += R.POKES.annoy -- (a swat follows: hands off)
+		view:express("annoyed", 1.6)
+		view:vocal("grumble", 0.9)
+		Tools.popText(over, "THAT'S IT!", C(255, 90, 90))
+	elseif s.pokes > R.POKES.sweet then
+		view:express("annoyed", 0.9)
+		view:vocal("grumble", 0.6)
+		Tools.popText(over, CROSS[s.pokes - R.POKES.sweet], C(255, 150, 90))
+	elseif zone == "nose" then
+		boop(s, false)
+	else
+		view:express("surprised", 0.3, "happy", 0.8)
+		view:vocal(if zone == "forehead" then "gasp" else "giggle", 0.7)
+		Tools.popText(over, POKED[zone][s.pokes], C(255, 200, 90))
+	end
+	if mine then
+		send(view.chair, "poke", table.find(Gestures.ZONES, zone))
+	end
+end
+
 local function achoo(s)
 	local view = s.view
 	s.sneeze = nil
@@ -433,6 +502,20 @@ function Reactions.onServer(chair: number, ev)
 	end
 end
 
+-- Your own hand sign or poke, once it is there.
+function Reactions.sign(chair: number, id: string)
+	local s = data[views[chair]]
+	if s and s.current then
+		sign(s, id, true)
+	end
+end
+function Reactions.poke(chair: number, zone: string, spot: Vector3)
+	local s = data[views[chair]]
+	if s and s.current then
+		poke(s, zone, spot, true)
+	end
+end
+
 -- Cosmetic echoes of a co-op partner's local reactions.
 function Reactions.onOp(chair: number, op, userId: number)
 	local view = views[chair]
@@ -460,6 +543,10 @@ function Reactions.onOp(chair: number, op, userId: number)
 		helmetOff(s, false)
 	elseif k == "yank" or k == "wriggle" or k == "slip" then
 		grip(s, k, false)
+	elseif k == "poke" and Gestures.ZONES[op.id] then
+		poke(s, Gestures.ZONES[op.id], nil, false)
+	elseif SIGNS[k] then
+		sign(s, k, false)
 	end
 end
 
@@ -533,7 +620,7 @@ local function local_(s, dt: number, ctx)
 	end
 
 	-- Boop: a slow bare fingertip arriving on the nose tip
-	if bare(active) then
+	if bare(active) and not active.sign then -- (a pointing finger pokes: that is no tip)
 		local tip = Hands.attachment(active, "IndexTip")
 		local d = (tip - at(view, "Nose", view.decoded.points.noseTip)).Magnitude
 		local speed = active.vel.Magnitude
