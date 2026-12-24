@@ -1,5 +1,5 @@
 -- Filth: the dirt inside the shop (mold, hair, leak stains, cracked mirrors...), pictures hung on the walls and the floor where
--- shared/Repairs says, for whatever is not repaired yet. Drawn offline by tools/street/art.py into FilthData; 2.4 MB of frozen
+-- shared/Repairs says, for whatever is not repaired yet. Drawn offline by tools/street/art.py into FilthData; 3.2 MB of frozen
 -- images while there is any dirt, nothing once the shop is in order. Without them the room is only cleaner than it should be.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")

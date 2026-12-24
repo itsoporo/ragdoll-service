@@ -349,7 +349,8 @@ def dump(rng):
     bad = {(x, 10) for x in (-20, 0, 20)} | {(9, -20), (-19, -20), (-34, -5), (34, -5)}
     for i, (_, x, y, z, yaw, tint, on) in enumerate(T.place):
         if T.place[i][0] == "low":
-            T.put("lowchips", x, y, z, yaw, unless="paint")
+            if z != -20:                                               # nobody stands close to the front wall
+                T.put("lowchips", x, y, z, yaw, unless="paint")
             if (x, z) in bad:
                 T.place[i] = ("lowhole", x, y, z, yaw, tint, on)
                 T.put("lowbrick", x, y, z, yaw, unless="holes"); T.put("lowplug", x, y, z, yaw, PLUG, fix="holes", paint=FRESHLOW)

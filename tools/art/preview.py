@@ -49,11 +49,11 @@ def lua(v):
 
 
 def run():
-    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueDataRepairs")}
+    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2")}
     for n in ("Config", "Repairs"):
         src[n] = read("src", "shared", n + ".luau")
     pics = {}
-    for text in re.findall(r'\t\w+ = "([^"]+)"', src["CatalogueData1"] + src["CatalogueData2"] + src["CatalogueDataRepairs"]):
+    for text in re.findall(r'\w+ = "([^"]{200,})"', "".join(src[n] for n in src if "Data" in n)):
         pics[text[:200]] = subprocess.run(["zstd", "-dcq"], input=base64.b64decode(text), check=True, capture_output=True).stdout.hex()
     path = os.path.join(OUT, "preview.gen.luau")
     with open(path, "w", encoding="utf-8", newline="\n") as f:

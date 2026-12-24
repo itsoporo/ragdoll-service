@@ -1,5 +1,5 @@
 -- StreetArt: the pictures on the shop front (dirt, damage and SALE posters, drawn offline by tools/street/art.py into StreetData),
--- hung where shared/Street says. Each is one small frozen image (2.9 MB for all of them, no editable budget kept) on an unseen
+-- hung where shared/Street says. Each is one small frozen image (3.5 MB for all of them, no editable budget kept) on an unseen
 -- part's front face. Posters are plain paper with the words typed on until their picture is in, and stay that way if it will not load.
 -- StreetArt.new(data) = the same for another set of pictures (Filth).
 local AssetService = game:GetService("AssetService")

@@ -22,7 +22,7 @@ benches, lighting, renovation), `ShopTiers.luau` (per-tier dressing), `Decor.lua
 ## Tiers and color script
 | # | Tier (unlock that opens it) | Walls / floor | Accents | Light |
 |---|---|---|---|---|
-| 1 | **The Dump** (starter) | nicotine yellow over grey-green plaster, scuffed olive linoleum with missing tiles | rust, duct-tape grey, cardboard | sickly green tubes, one flickering, dusty haze, desaturated |
+| 1 | **The Dump** (starter) | one brick wall under plaster, painted nicotine yellow over green; brick where the plaster fell off, graffiti everywhere; bare slab with a few tiles left | rust, duct-tape grey, cardboard | sickly green tubes, one flickering, dusty haze, desaturated |
 | 2 | **Corner Shop** (Pore Suction) | fresh mint over white subway tile, light oak planks | cherry red barber chairs, chrome, white | bright neutral daylight panels |
 | 3 | **Studio Salon** (Mask + Moisturizer) | terracotta mirror wall, cream walls, walnut slats, terrazzo | dusty rose velvet, black metal, brass, plants | warm 2700K pendants, pink neon, soft bloom |
 | 4 | **Floppy Grand Spa** (Makeup) | white marble, emerald velvet panels, black/cream marble checker | gold mouldings, crystal, palms | warm chandeliers, aquarium cyan, rich bloom |
@@ -33,7 +33,7 @@ The cape (teal) and gloves (lilac) must pop: yellow and terracotta are their com
 |---|---|---|---|---|
 | front | cracked mirror with tape, peeling paint, bare bulb, bucket under a ceiling leak (bay 1), stains | white-framed mirror, product shelf, wall clock | pill-shaped brass mirror, globe sconces, slats | gold pill mirror with crest, crystal sconces, velvet panel |
 | left/right | plywood partition, cardboard patch + marker note, boarded window | white panel, hairstyle chart, clean blinds | walnut slats, round mirror shelf, sheer arched windows | built-in aquarium with fish and bubbles, emerald drapes |
-| back | hand-painted crooked sign, saggy taped sofa, CRT TV, vending machine (out of order), trash with flies | mint sign + awning, barber pole, oak bench, reception | pink neon script, boucle sofa, arc lamp, lit product wall | gold letters, chesterfield, chandeliers, rope stanchions, marble desk |
+| back | hand-painted crooked sign, neon HAIRCUTS with dead letters, saggy taped sofa, CRT TV, vending machine (out of order), trash with flies | mint sign + awning, barber pole, oak bench, reception | pink neon script, boucle sofa, arc lamp, lit product wall | gold letters, chesterfield, chandeliers, rope stanchions, marble desk |
 
 ## Room shells (design/maps)
 `t<N>_*_plan.png` and `_look.png` are the concept, `_views.png` and `_map.png` the built meshes. Violet boxes are placeholders for
@@ -47,7 +47,7 @@ props (positions and sizes: `design/maps/placeholders.json`, floor-centred).
 
 | Tier | Meshes | Parts | Triangles stored / drawn | Largest editable while building | Frozen mesh memory |
 |---|---|---|---|---|---|
-| 1 (with both states of every repair) | - | 88 | - / 19,978 | - | 311 KB |
+| 1 (with both states of every repair) | 34 | 130 | 5,468 / 14,924 | 148 KB | 337 KB |
 | 2 | 15 | 78 | 2,587 / 16,368 | 149 KB | 141 KB |
 | 3 | 13 | 57 | 2,625 / 9,011 | 153 KB | 135 KB |
 | 4 | 23 | 148 | 5,202 / 20,317 | 254 KB | 310 KB |
@@ -66,12 +66,13 @@ those). What tier 2 does not cover stays visible in the Corner Shop until it is 
 | Repair | Price | Done by tier | Takes away |
 |---|---|---|---|
 | Deep Clean | 8 | 3 | hair, litter, trash and flies, dye splats, cobwebs, roaches |
-| New Tubes | 10 | 2 | dead and flickering light tubes, the buzz |
+| Fix the Wiring | 10 | 2 | dead and flickering light tubes, the buzz, loose wires by the mirrors, dead letters in the neon sign, the hiccups of the barber pole |
 | Fill Potholes | 14 | 3 | potholes out front (a patch stays) |
-| Patch Holes | 18 | 2 | bare brick in the walls, cardboard, foil |
-| Fix Drains | 22 | 3 | puddles out front, the sludge by the door |
+| Patch Holes | 18 | 2 | bare brick in the walls, boards, cardboard, foil |
+| Fix the Pipes | 22 | 3 | puddles out front, the sludge by the door, the taped burst pipe by each mirror |
+| Cover Graffiti | 25 | 2 | FLOP, SNIP!, bad hair day and the one with the tongue: partitions, walls, shop front |
 | New Mirrors | 28 | 2 | cracks, tape, WASH ME |
-| Fresh Paint | 35 | 2 | nicotine yellow, peeling paint, handprints, scratched doors |
+| Fresh Paint | 35 | 2 | nicotine yellow, flaking green, peeling paint, handprints, scratched doors |
 | Fix the Roof | 40 | 3 | ceiling leak, stains, bucket, wet floor sign, the drip |
 | New Floor | 45 | 2 | oil-stained slab, broken tiles, grime |
 | New Windows | 50 | 3 | cracked, taped and boarded panes, outside and in |
