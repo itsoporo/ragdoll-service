@@ -1,6 +1,6 @@
-"""Looks at the catalogue, its page turn and the supply truck without Studio: runs the real client code (preview.luau) and draws the GUI.
+"""Looks at the catalogue, its page turn, the supply truck and the ticket's portraits without Studio: runs the real client code (preview.luau) and draws the GUI.
 
-    python tools/art/preview.py [out folder]         (default tools/art/_out/preview; also checks that every turn ends clean)
+    python tools/art/preview.py [out folder [shot ...]]         (default tools/art/_out/preview; also checks that every turn ends clean)
 
 Needs tools/analysis/bin/luau.exe, zstd, numpy, pillow, and Roblox's own fonts from an installed Studio (else plain ones are used).
 shortcut: a small stand-in for Roblox's GUI renderer, good for layout and motion; exact text widths and blending need Studio.
@@ -27,7 +27,28 @@ SERVICES = {k: True for k in "starter brush kitchen spray hottowel wash fan pore
 DECOR = {k: True for k in "plant lavalamp luckycat art neon claw jukebox disco fountain piano statue".split()}
 ALL = dict(cash=9000, day=30, unlocked=SERVICES, decor=DECOR, chair="throne", cape="gold")
 STEPS = [x for _ in range(8) for x in (1 / 24, "frame")]                       # 8 frames, 42 ms apart
+PEOPLE = [dict(zip(("name", "skin", "hair", "eyes"), p[:4]), **p[4]) for p in [
+    ("Granny G.", (240, 195, 150), (150, 150, 155), (60, 120, 200), dict(own="classic", glasses="round", frame=(60, 120, 220))),
+    ("Boris", (120, 80, 50), (90, 55, 30), (60, 120, 200), dict(own="long", glasses="square", frame=(230, 180, 40), beard="full")),
+    ("Yuki", (170, 115, 75), (35, 25, 20), (60, 150, 80), dict(own="curly")),
+    ("Penelope", (250, 228, 212), (180, 60, 30), (60, 150, 80), dict(own="spiky")),
+    ("Rufus", (255, 220, 185), (35, 25, 20), (40, 40, 40), dict(own="horseshoe", beard="handlebar")),
+    ("Wanda", (66, 42, 28), (200, 150, 70), (70, 45, 25), dict(own="mullet", glasses="shades", frame=(226, 70, 60))),
+    ("Marisol", (232, 178, 138), (180, 60, 30), (70, 45, 25), dict(own="quiff", paint=dict(lips=(194, 40, 70), blush=(242, 121, 123), shadow=(90, 140, 255)))),
+    ("Lulu", (224, 170, 150), (240, 220, 150), (60, 150, 80), dict(own="bowl", paint=dict(blush=(242, 121, 123)))),
+    ("Clyde", (250, 228, 212), (35, 25, 20), (60, 120, 200), dict(own="crown", beard="stubble")),
+    ("Kwame", (85, 55, 35), (35, 25, 20), (40, 40, 40), dict(own="rattail", beard="goatee")),
+    ("Priya", (255, 220, 185), (90, 55, 30), (60, 120, 200), dict(cut="trim")),
+    ("Agnes", (120, 80, 50), (150, 150, 155), (70, 45, 25), dict(cut="buzz", glasses="round", frame=(60, 120, 220))),
+    ("Hector", (240, 195, 150), (90, 55, 30), (60, 120, 200), dict(cut="lowfade", beard="moustache")),
+    ("Ignatius", (66, 42, 28), (35, 25, 20), (40, 40, 40), dict(cut="taper", beard="full")),
+    ("Lorenzo", (210, 160, 115), (240, 220, 150), (40, 40, 40), dict(cut="highfade", beard="chinstrap")),
+    ("Penny", (250, 228, 212), (35, 25, 20), (60, 150, 80), dict(cut="mohawk")),
+    ("Desmond", (170, 115, 75), (180, 60, 30), (60, 120, 200), dict(cut="burstfade", beard="stubble")),
+    ("Mortimer", (198, 134, 88), (150, 150, 155), (40, 40, 40), dict(cut="curtains", glasses="square", frame=(31, 26, 51), beard="goatee")),
+]]
 SHOTS = [
+    dict(name="portraits", portraits=PEOPLE, cols=4, w=1820, h=1716, face=(9, 6, 246), map=(222, 46, 186)),       # face, map = HudSlip's boxes
     dict(name="truck", truck=True, w=1360, h=800, profile=START),
     dict(name="truck_phone", truck=True, phone=True, w=812, h=375, profile=START),
     dict(name="closing", closing=True, truck=True, w=1360, h=800, profile=WEEK, data={**DAY, "bonus": 18}),
@@ -44,6 +65,7 @@ SHOTS = [
     dict(name="all_owned", w=1740, h=1000, profile=ALL, says="every page is in your salon!"),
     dict(name="phone", phone=True, w=812, h=440, profile=RICH, acts=["frame", "PageDown", *STEPS, "settled", "PageUp", 0.12, "frame", 1, "settled", "home"]),
 ]
+SHOTS = [s for s in SHOTS if len(sys.argv) < 3 or s["name"] in sys.argv[2:]]
 
 
 def lua(v):
@@ -55,7 +77,7 @@ def lua(v):
 
 
 def run():
-    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2")}
+    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3")}
     for n in ("Config", "Repairs", "MetaConfig", "Faces", "Looks"):
         src[n] = read("src", "shared", n + ".luau")
     src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {} }"                      # MetaConfig loads it, the day card uses nothing of it
@@ -161,8 +183,12 @@ class Screen:
                 pic = self.images[o["ImageContent"]].resize((max(1, round(w)), max(1, round(h))), Image.BILINEAR if w >= self.images[o["ImageContent"]].width / 2 else Image.NEAREST)
                 mask = Image.new("L", pic.size)
                 ImageDraw.Draw(mask).rounded_rectangle((0, 0, pic.width - 1, pic.height - 1), r, fill=int(255 * (1 - o.get("ImageTransparency", 0))))
+                if o.get("ImageColor3"):
+                    pic = ImageChops.multiply(pic, Image.new("RGBA", pic.size, rgb(o["ImageColor3"])))
                 im = im.copy()
-                im.paste(pic, (round(x), round(y)), mask)
+                layer = Image.new("RGBA", im.size)
+                layer.paste(pic, (round(x), round(y)), mask if "ImageTransparency" in o or r else None)
+                im = Image.alpha_composite(im, layer)
             for st in self.kids(o, "UIStroke"):
                 if "Border" in str(st.get("ApplyStrokeMode", "")):
                     t = st.get("Thickness", 1) * s

@@ -95,8 +95,8 @@ function Title.new(H)
 		local who = Ui.frame({ Name = "Who", Parent = noteFace, Size = UDim2.fromScale(1, 1), ZIndex = 86 })
 		local first, paint = o.services[1], {}
 		local style = first and first.kind == "haircut" and first.style or nil
-		local px = if pocket then 84 else 190
-		local face = Ui.frame({ Parent = who, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if pocket then 4 else 14), Size = UDim2.fromOffset(px, px), ZIndex = 86 })
+		local px = if pocket then 98 else 228
+		local face = Ui.frame({ Parent = who, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -2), Size = UDim2.fromOffset(px, px), ZIndex = 86 })
 		Art.face(face, o, seed, style, paint, 86, function() end)
 		Ui.text({ Parent = who, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, if pocket then -26 else -54), Size = UDim2.new(1, 0, 0, if pocket then 18 else 40), Text = (string.match(o.name or "", "^%S+") or "Someone") .. " is waiting", FontFace = if pocket then F.body else F.pen, TextSize = if pocket then 14 else 32, ZIndex = 88 })
 		local row = Ui.frame({ Parent = who, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, if pocket then -4 else -10), Size = UDim2.new(1, 0, 0, if pocket then 22 else 42), ZIndex = 88 }, { Ui.list(8 * ck, true, Enum.HorizontalAlignment.Center) })

@@ -2,24 +2,37 @@
 
     python tools/hud/heads.py <out dir> [--blender path/to/blender.exe]      (needs tools/analysis/bin/luau.exe, see check.ps1)
 
-Per view (front, side): skin_, eyes_, iris_, lips_, lids_ (one head for all) and hair_<style>, beard_<kind> (front), map_<style> (side: the
-hair painted in the colour of the clipper guard each part needs). White layers take the customer's colour. zones.json = where on the map each guard's
-patch sits. All pictures share one canvas per view, so they stack.
+Per view (front, side): skin_, eyes_, iris_, lips_, lids_, brow_ (one head for all: FACE) and, front, chin_ (the skin without the neck), hair_<haircut>, own_<hairstyle they
+came with>, beard_<kind>, glasses_<kind>; side: map_<haircut> (the hair painted in the colour of the clipper guard each part needs). White
+layers take the customer's colour. zones.json = where on the map each guard's patch sits. All pictures of a view share one canvas, so they stack.
 """
 import glob, json, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-STYLES = ["trim", "buzz", "lowfade", "highfade", "taper", "mohawk", "burstfade", "curtains", "long"]     # long = nobody cuts it (hairTarget 1)
+STYLES = ["trim", "buzz", "lowfade", "highfade", "taper", "mohawk", "burstfade", "curtains"]
+OWN = ["classic", "long", "curly", "spiky", "crown", "horseshoe", "rattail", "mullet", "quiff", "bowl"]     # Shared.Looks.HAIR
+GLASSES = ["round", "square", "shades"]
 BEARDS = ["moustache", "handlebar", "goatee", "full", "chinstrap", "stubble"]      # of Shared.Looks; goatee and full without their moustache
 GUARDS = [0.05, 0.2, 0.4, 0.6, 0.8]                                     # Config.GUARDS
 GUARD_COLORS = ["#F7F4EC", "#9BE04A", "#FF7A59", "#F0559B", "#4C7DF0"]      # the snap-on guards of design/gen_clippers.py; Ui.GUARD
-HAIR_RED = 35                                                          # of the one who sits for the pictures
-YAW = {"front": 0, "side": -118}     # side: from behind their ear, where every fade is
-W, H, PX = 2.75, 2.75, 640
+HAIR = (35, 25, 20)                                                    # of the one who sits for the pictures
+# view -> turn, studs across the picture, height of its middle. Side: from behind their ear, where every fade is. Front: room for the biggest hair.
+VIEWS = {"front": (0, 3.9, 3.09), "side": (-118, 2.95, 3.05)}
+PX = 640
+NECK, JAW = (1.66, 0), (2.3, 0.6)     # skin is drawn above this height, + studs per stud towards the back: the end of the bust, the line under the chin
+# the face that stands for everybody (fields of Faces.traits): a round jaw, a small nose, lids at rest, a little smile, no marks of anybody's own
+FACE = dict(
+    face=dict(jaw=0, forehead=0, cheek=0.03, chinDrop=0, chinJut=0.03), eyes=dict(size=1.2, spacing=0.02), ears=dict(size=1, out=8), mouth=1.05, marks=[], freckles=0,
+    nose=dict(wide=[0.8, 0.85, 1.05, 1], fwd=[0, 0, 0, 0], deep=0.85, tall=0.8, turn=0.25, drop=0, tip=0, flare=0, lump=0, crook=0),
+    brows=dict(thick=1.1, len=1, tilt=0, arch=0.045, raise_=0, uni=False),
+    shape=dict(temple=0, cheek=0.04, jaw=-0.02, corner=0, chinW=0.1, long=0, crown=0, gaunt=0, bone=0, jowl=0, neck=-0.2, ridge=0, cleft=0, hood=25, low=11, tilt=0,
+               iris=1.25, eyeY=0, bags=0, lash=0, upper=1, lower=1.15, corner2=0.065, smirk=0, bow=0.01, pout=0, lipY=0, lobe=0))
+FACE["brows"]["raise"] = FACE["brows"].pop("raise_")
 # the lips as Variety paints them: the mesh's own lip cells are far coarser and came out ragged
 LIPS = """
 local who = PEOPLE[1]
-local d = Variety.morph(head, who.seed, { hair = C3.fromRGB(table.unpack(who.hair)) }, who.name)
+local c = C3.fromRGB
+local d = Variety.morph(head, who.seed, { skin = c(table.unpack(who.skin)), hair = c(table.unpack(who.hair)), eyes = c(table.unpack(who.eyes)) }, who.name) -- the same face as below: scale 1
 local B, K, P, N, T = d.base or d, 24, {}, {}, {}
 for _, t in d.tris do
 	local a, b, c = B.positions[t[1]], B.positions[t[2]], B.positions[t[3]]
@@ -60,7 +73,7 @@ def render(path, out):
     world = np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]], float)     # Roblox (x, y, z) -> Blender
     nums = lambda line, w, t=float: np.array(line.split(), t).reshape(-1, w)
     lin = lambda h: np.array([(int(h[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)])
-    heads, lines = {}, iter(open(path).read().split("\n"))
+    everybody, lines = [], iter(open(path).read().split("\n"))
     piece = lambda: (nums(next(lines), 3), nums(next(lines), 3), nums(next(lines), 3), nums(next(lines), 3, int))
     for line in lines:
         if line == "lips":
@@ -72,20 +85,23 @@ def render(path, out):
         assert next(lines) == "cut"
         h["cells"], h["len"] = nums(next(lines), 3), np.array(next(lines).split(), float)
         assert next(lines) == "part"
-        h["hair"], h["beard"] = piece(), []
+        h["hair"], h["extra"] = piece(), []
         while next(lines) == "part":
-            h["beard"].append(piece())
-        heads[(STYLES + BEARDS)[len(heads)]] = h
-    beards = {k: heads.pop(k) for k in BEARDS}
+            h["extra"].append(piece())
+        everybody.append(h)
+    everybody = iter(everybody)
+    heads, own, beards, glasses = ({k: next(everybody) for k in keys} for keys in (STYLES, OWN, BEARDS, GLASSES))
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
 
-    def material(kind, value=None):
+    def material(kind, value=None, above=None):
         m = bpy.data.materials.new(kind)
         m.use_nodes = True
         nt, b = m.node_tree, m.node_tree.nodes["Principled BSDF"]
         b.inputs["Roughness"].default_value = 0.5
+        if value is not None and kind == "flat" and value[0] < 0.1:
+            b.inputs["Specular IOR Level"].default_value = 0       # black, not grey
         if kind == "holdout":
             nt.links.new(nt.nodes.new("ShaderNodeHoldout").outputs[0], nt.nodes["Material Output"].inputs[0])
         elif kind == "image":
@@ -110,6 +126,17 @@ def render(path, out):
             nt.links.new(last, b.inputs["Base Color"])
         else:
             b.inputs["Base Color"].default_value = (*value, 1)
+        if above:                                                   # nothing below the plane
+            end = nt.nodes["Material Output"].inputs[0]
+            at, dot, over, mix = (nt.nodes.new("ShaderNode" + k) for k in ("NewGeometry", "VectorMath", "Math", "MixShader"))
+            dot.operation, dot.inputs[1].default_value = "DOT_PRODUCT", (0, -above[1], 1)
+            over.operation, over.inputs[1].default_value = "GREATER_THAN", above[0]
+            nt.links.new(at.outputs["Position"], dot.inputs[0])
+            nt.links.new(dot.outputs["Value"], over.inputs[0])
+            nt.links.new(over.outputs[0], mix.inputs[0])
+            nt.links.new(nt.nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[1])
+            nt.links.new(end.links[0].from_socket, mix.inputs[2])
+            nt.links.new(mix.outputs[0], end)
         return m
 
     def mesh(P, N, T, colors=None, uv=None):
@@ -129,16 +156,17 @@ def render(path, out):
         return ob
 
     first = heads["buzz"]
-    def picture(name, rgb, alpha):
+    def picture(name, rgb, alpha, above=None):
         im = bpy.data.images.new(name, 512, 512, alpha=True)
         im.alpha_mode = "CHANNEL_PACKED"
         im.pixels.foreach_set(np.dstack([rgb, alpha]).astype(np.float32).ravel())
-        return material("image", im)
-    hold, white, skin = material("holdout"), material("flat", (0.62, 0.62, 0.62)), picture("skin", first["rgb"], np.ones((512, 512)))
+        return material("image", im, above)
+    grey = (0.62, 0.62, 0.62)
+    hold, white, chin, skin = material("holdout"), material("flat", grey, NECK), material("flat", grey, JAW), picture("skin", first["rgb"], np.ones((512, 512)))
     # stubble is painted: how far the skin went towards the hair colour (Variety.paint: 0.7 of it)
-    bare, dark = first["rgb"][..., 0], 0.7 * HAIR_RED / 255
+    bare, dark = first["rgb"][..., 0], 0.7 * HAIR[0] / 255
     grown = np.clip((bare - beards["stubble"]["rgb"][..., 0]) / np.maximum(bare - dark, 0.1), 0, 1)
-    stubble = picture("stubble", np.full((512, 512, 3), 0.6), np.where(grown > 0.03, grown, 0))
+    stubble = picture("stubble", np.full((512, 512, 3), 0.6), np.where(grown > 0.03, grown, 0), JAW)
     dark_iris = material("flat", (0.02, 0.02, 0.03))                # what shows between the tinted iris and the pupil
     LAYER = {"skin": "face nose ear neck scalp lip".split(), "lids": ["lid"], "iris": ["eye"], "eyes": "eyewhite pupil mouth tongue".split(), "brow": ["brow"]}
     parts = {}
@@ -147,19 +175,23 @@ def render(path, out):
         parts[key] = mesh(first["P"], first["N"], first["T"][t.any(1) & ~(first["tags"][first["T"]] == "torso").any(1)], uv=first["UV"])
     parts["lips"] = mesh(*lips)
     for kind, h in beards.items():
-        if h["beard"]:
-            P, N, C, T = h["beard"][-1]                                # a moustache comes first, the patch on the chin after it
-            parts["beard_" + kind] = mesh(P, N, T, np.repeat(C[:, :1] * 0.62, 3, 1))
+        if h["extra"]:
+            P, N, C, T = h["extra"][-1]                                # a moustache comes first, the patch on the chin after it
+            parts["beard_" + kind] = mesh(P, N, T, np.repeat(C[:, :1] * 255 / HAIR[0] * 0.62, 3, 1))
+    for kind, h in glasses.items():
+        (P, N, C, T), = h["extra"]
+        parts["glasses_" + kind] = mesh(P, N, T, C ** 2.2 * 0.62)      # white frames, dark lenses
     guard = lambda l: np.abs(np.array(GUARDS)[None] - l[:, None]).argmin(1)
-    for style, h in heads.items():
+    for style, h in [("hair_" + k, h) for k, h in heads.items()] + [("own_" + k, h) for k, h in own.items()]:
         P, N, _, T = h["hair"]
         length = []
         for p in np.array_split(P, max(1, len(P) // 500)):          # the scalp cells round each hair vertex, near ones first
             w = 1 / (((p[:, None] - h["cells"][None]) ** 2).sum(-1) + 1e-4) ** 4
             length.append((w * h["len"]).sum(1) / w.sum(1))
         length = np.concatenate(length)
-        parts["hair_" + style] = mesh(P, N, T, np.repeat((0.3 + 0.35 * np.clip(length / 0.4, 0, 1))[:, None], 3, 1))
-        parts["map_" + style] = mesh(P, N, T, np.repeat(length[:, None], 3, 1))
+        parts[style] = mesh(P, N, T, np.repeat((0.3 + 0.35 * np.clip(length / 0.4, 0, 1))[:, None], 3, 1))
+        if style.startswith("hair_"):
+            parts["map_" + style[5:]] = mesh(P, N, T, np.repeat(length[:, None], 3, 1))
 
     def light(loc, energy, size):
         d = bpy.data.lights.new("l", "SUN")
@@ -176,7 +208,7 @@ def render(path, out):
     bg = sc.world.node_tree.nodes.get("Background") or sc.world.node_tree.nodes.new("ShaderNodeBackground")
     bg.inputs[0].default_value, bg.inputs[1].default_value = (1, 1, 1, 1), 0.6
     cam = bpy.data.cameras.new("c")
-    cam.type, cam.ortho_scale = "ORTHO", W
+    cam.type = "ORTHO"
     eye = bpy.data.objects.new("c", cam)
     sc.collection.objects.link(eye)
     sc.camera = eye
@@ -185,11 +217,11 @@ def render(path, out):
     sc.render.engine = "CYCLES"
     sc.cycles.samples, sc.cycles.use_denoising = 40, True
     sc.view_settings.view_transform = "Standard"
-    mid = np.array([0, 3.03, 0.1])
 
     def shoot(name, view, show, mats, hidden=()):
-        a = np.radians(YAW[view])
-        c = mid @ world.T
+        turn, cam.ortho_scale, mid = VIEWS[view]
+        a = np.radians(turn)
+        c = np.array([0, mid, 0.1]) @ world.T
         d = np.array([np.sin(a), -np.cos(a), 0.0])          # the customer turned so that they look to the right
         eye.location = c + d * 30
         eye.rotation_euler = (np.pi / 2, 0, a)
@@ -205,30 +237,37 @@ def render(path, out):
         bpy.ops.render.render(write_still=True)
 
     body = ("skin", "lids", "eyes", "iris")
-    for view in YAW:
+    for view in VIEWS:
         shoot("skin", view, ("skin", "lids"), {"skin": white, "lids": white}, ("eyes", "iris"))
         shoot("eyes", view, ("eyes", "iris"), {"eyes": skin, "iris": dark_iris}, ("skin", "lids"))
         shoot("iris", view, ("iris",), {"iris": white}, body)
         shoot("lips", view, ("lips",), {"lips": white}, ("skin", "eyes"))
-        shoot("lids", view, ("lids",), {"lids": white}, ("skin", "eyes"))
+        shoot("lids", view, ("lids",), {"lids": white}, body)
+        shoot("brow", view, ("brow",), {"brow": white}, body)
+    shoot("chin", "front", ("skin", "lids"), {"skin": chin, "lids": white}, ("eyes", "iris"))
     zones = {}
     vert, bands = material("vertex"), material("guards")
     for kind in BEARDS[:-1]:
         shoot("beard_" + kind, "front", ("beard_" + kind,), {"beard_" + kind: vert}, body)
     shoot("beard_stubble", "front", ("skin",), {"skin": stubble}, ("eyes", "iris", "lips"))
+    for kind in GLASSES:
+        shoot("glasses_" + kind, "front", ("glasses_" + kind,), {"glasses_" + kind: vert}, body)
+    for style in OWN:
+        shoot("own_" + style, "front", ("own_" + style,), {"own_" + style: vert}, body)
     for style, h in heads.items():
-        shoot("hair_" + style, "front", ("hair_" + style, "brow"), {"hair_" + style: vert, "brow": white}, body)
+        shoot("hair_" + style, "front", ("hair_" + style,), {"hair_" + style: vert}, body)
         shoot("map_" + style, "side", ("map_" + style,), {"map_" + style: bands}, body)
         # where each guard's patch is on the map: the middle of its cells that face the camera
-        a = np.radians(YAW["side"])
-        C, g = (h["cells"] - mid) @ world.T, guard(h["len"])
+        turn, wide, mid = VIEWS["side"]
+        a = np.radians(turn)
+        C, g = (h["cells"] - [0, mid, 0.1]) @ world.T, guard(h["len"])
         right, toward = np.array([np.cos(a), np.sin(a), 0]), np.array([np.sin(a), -np.cos(a), 0])
         out_ = C / np.linalg.norm(C, axis=1)[:, None]
         rows = []
         for k in range(5):
             sel = (g == k) & (out_ @ toward > 0.15)
             if sel.sum() >= 4:
-                flat = np.stack([C @ right / W + 0.5, 0.5 - C[:, 2] / H], 1)
+                flat = np.stack([C @ right / wide + 0.5, 0.5 - C[:, 2] / wide], 1)
                 here = flat[sel]
                 spot = here[np.argmin(np.linalg.norm(here - here.mean(0), axis=1))]
                 rows.append([k + 1, round(float(spot[0]), 3), round(float(spot[1]), 3), int((g == k).sum())])
@@ -244,12 +283,9 @@ if __name__ == "__main__":
         import render_faces as rf
         out = os.path.abspath(sys.argv[1])
         os.makedirs(out, exist_ok=True)
-        # number 7 of design/png/12_faces.png: no hat, no glasses, a plain friendly face
-        one = rf.people(False, False)[6]
-        assert one["hair"][0] == HAIR_RED
-        # raised beards in a pale yellow to be tinted (white hair would make the face old)
-        beards = [dict(one, cut="buzz", beard=b, hair=one["hair"] if b == "stubble" else (255, 255, 160)) for b in BEARDS]
-        path = rf.dump([dict(one, cut=s) for s in STYLES] + beards, script=LIPS)
+        one = dict(rf.people(False, False)[6], hair=HAIR, scale=(1, 1, 1), traits=dict(FACE, glasses=False))
+        path = rf.dump([dict(one, cut=s) for s in STYLES] + [dict(one, wears=s) for s in OWN] + [dict(one, cut="buzz", beard=b) for b in BEARDS]
+                       + [dict(one, cut="buzz", traits=dict(FACE, glasses=dict(kind=k))) for k in GLASSES], script=LIPS)
         exes = sorted(glob.glob(r"C:\Program Files\Blender Foundation\Blender [4-9].*\blender.exe"))
         exe = sys.argv[sys.argv.index("--blender") + 1] if "--blender" in sys.argv else exes[-1]
         subprocess.run([exe, "--background", "--factory-startup", "--python", __file__, "--", path, out], check=True)

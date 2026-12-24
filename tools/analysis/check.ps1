@@ -116,6 +116,9 @@ foreach ($m in "Save", "Purchases", "Meta", "Cards", "Shift", "World", "Kit", "S
 [void]$sb.AppendLine("local PORES_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Pores.luau") + "]==]")
 [void]$sb.AppendLine("local PORESTREAM_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/PoreStream.luau") + "]==]")
 [void]$sb.AppendLine("local VARIETY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Variety.luau") + "]==]")
+[void]$sb.AppendLine("local HUDDATA_SOURCES = {")
+Get-ChildItem src/client/HudData*.luau | ForEach-Object { [void]$sb.AppendLine("[==[" + [IO.File]::ReadAllText($_.FullName) + "]==],") }
+[void]$sb.AppendLine("}")
 [void]$sb.Append([IO.File]::ReadAllText("$here/selftest.luau"))
 $runner = Join-Path $gen "selftest.gen.luau"
 [IO.File]::WriteAllText($runner, $sb.ToString())

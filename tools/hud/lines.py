@@ -5,7 +5,7 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "logo"))
-from ink import INK, outlined  # noqa: E402
+from ink import INK, outlined, over  # noqa: E402
 
 
 def inked(path, rim, line):

@@ -300,6 +300,14 @@ env = setmetatable({
 		return id
 	end },
 	require = requireShim, typeof = typeofShim, task = task, warn = function(...) print("warn", ...) end,
+	Random = { new = function(seed) -- Looks: any numbers will do
+		local s = seed % 2147483646 + 1
+		local function n(_, a, b)
+			s = s * 48271 % 2147483647
+			return (a or 0) + ((b or 1) - (a or 0)) * (s - 1) / 2147483646
+		end
+		return { NextNumber = n, NextInteger = function(_, a, b) return math.floor(n(nil, a, b + 1)) end }
+	end },
 	os = setmetatable({ clock = function() return clock end }, { __index = os }),
 }, { __index = getfenv() })
 
@@ -352,6 +360,36 @@ local function run(seconds)
 		advance(1 / 60)
 	end
 end
+-- HudArt's portraits as the ticket shows them: {name, skin, hair, eyes, cut = the haircut they want, own hair / beard / glasses, paint}
+local function portraits(gui, shot)
+	local Art, Looks = requireShim(node("HudArt")), requireShim(node("Looks"))
+	local function rgb(c) return c and C3.fromRGB(table.unpack(c)) end
+	for i, who in shot.portraits do
+		local t = Looks.get(i) -- keeps this table for the seed as long as somebody holds it
+		who.t, t.hair, t.beard, t.glasses, t.tips = t, who.own or "classic", who.beard, who.glasses and { kind = who.glasses, color = rgb(who.frame) }, nil
+		local bubble = new("Frame")
+		bubble.Position, bubble.Size, bubble.BackgroundTransparency, bubble.Parent = UD2.fromOffset((i - 1) % shot.cols * 452 + 8, (i - 1) // shot.cols * 340 + 8), UD2.fromOffset(440, 326), 1, gui
+		Art.put({ Parent = bubble, Size = UD2.fromOffset(500, 400), ZIndex = 3 }, "cloud")
+		local paint = {}
+		for k, c in who.paint or {} do
+			paint[k] = rgb(c)
+		end
+		local function box(x, y, px)
+			local b = new("Frame")
+			b.Position, b.Size, b.BackgroundTransparency, b.ZIndex, b.Parent = UD2.fromOffset(x, y), UD2.fromOffset(px, px), 1, 4, bubble
+			return b
+		end
+		local order = { name = who.name, look = { skin = rgb(who.skin), hair = rgb(who.hair), eyes = rgb(who.eyes) } }
+		Art.face(box(table.unpack(shot.face)), order, i, who.cut, paint, 4, function() error("no picture") end)
+		if who.cut then
+			Art.map(box(table.unpack(shot.map)), order.look, who.cut, 34, 4)(nil)
+		end
+		local label = new("TextLabel")
+		label.Parent, label.Position, label.Size, label.BackgroundTransparency, label.TextSize, label.ZIndex = bubble, UD2.fromOffset(60, 250), UD2.fromOffset(340, 34), 1, 26, 6
+		label.Text = who.name .. ": " .. (who.cut or "own " .. t.hair)
+	end
+	run(2)
+end
 local function count(o)
 	local n = 1
 	for _, c in rawget(o, "kids") do
@@ -372,7 +410,9 @@ for _, shot in SHOTS do
 	local bought = {}
 	local H = { gui = gui, pocket = shot.phone, profile = function() return shot.profile end, buy = function(id) table.insert(bought, id) end, onClose = function() end, franchise = function() end, opensAt = function() return nil end, onNext = function() end }
 	local open
-	if shot.truck then
+	if shot.portraits then
+		portraits(gui, shot)
+	elseif shot.truck then
 		H.data = shot.data or { n = 1, cash = 35, bonus = 0, target = 60, hit = false, visits = {} }
 		open = requireShim(node("HudDay")).card(H)
 		run(if shot.closing then 4 else 1)

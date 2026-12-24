@@ -1,4 +1,4 @@
--- HudArt: the drawn pictures of the HUD and the title. Made offline by tools/hud into HudData1-2, turned into images here
+-- HudArt: the drawn pictures of the HUD and the title. Made offline by tools/hud into HudData1-3, turned into images here
 -- (nothing is uploaded) when something first shows them, one a frame. What cannot be made leaves its words standing.
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
@@ -9,6 +9,7 @@ local Looks = require(Shared:WaitForChild("Looks"))
 
 local Data1 = require(script.Parent:WaitForChild("HudData1"))
 local Data2 = require(script.Parent:WaitForChild("HudData2"))
+local Data3 = require(script.Parent:WaitForChild("HudData3"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
@@ -23,7 +24,7 @@ local queue = {}
 local working = false
 
 local function make(name: string): Content
-	local d = Data1[name] or Data2[name]
+	local d = Data1[name] or Data2[name] or Data3[name]
 	local raw = EncodingService:DecompressBuffer(EncodingService:Base64Decode(buffer.fromstring(d.data)), Enum.CompressionAlgorithm.Zstd)
 	local out = buffer.create(d.w * d.h * 4)
 	for k = 0, d.w * d.h - 1 do
@@ -127,7 +128,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- The customer drawn from layers in their own colours. The box is square; a layer covers only its part of it.
 local function layer(box: Instance, name: string, color: Color3?, z: number, plain: (() -> ())?)
-	local d = Data1[name] or Data2[name]
+	local d = Data1[name] or Data2[name] or Data3[name]
 	Art.put({ Parent = box, Position = UDim2.fromScale(d.x / FACE, d.y / FACE), Size = UDim2.fromScale(d.w / FACE, d.h / FACE), ImageColor3 = color or C.white, ZIndex = z }, name, plain and function()
 		plain()
 	end)
@@ -135,12 +136,13 @@ end
 
 local PATCH = { goatee = true, full = true, chinstrap = true } -- on the chin; with a moustache of its own over it, but for the strap
 
--- The goal: their face (seed: it has their beard) with the ordered haircut (nil = nobody cuts it) and make-up (paint = {lips,
--- blush, shadow = Color3}).
+-- The goal: their face (seed: it has their beard and glasses) with the ordered haircut (nil = the hair they came with) and
+-- make-up (paint = {lips, blush, shadow = Color3}).
 function Art.face(box: Instance, order, seed: number, style: string?, paint, z: number, plain: () -> ())
 	local look = order.look
 	local skin = look.skin
-	local beard = Faces.traits(Looks.get(seed), look, order.name).beard
+	local traits = Faces.traits(Looks.get(seed), look, order.name)
+	local beard = traits.beard
 	layer(box, "skin_front", skin, z, plain)
 	if beard == "stubble" or PATCH[beard] then
 		layer(box, "beard_" .. beard .. "_front", look.hair, z + 1)
@@ -150,16 +152,23 @@ function Art.face(box: Instance, order, seed: number, style: string?, paint, z: 
 	end
 	layer(box, "eyes_front", nil, z + 1)
 	layer(box, "iris_front", look.eyes, z + 2)
+	for _, x in { 0.394, 0.594 } do -- a light in each eye
+		Ui.frame({ Parent = box, AnchorPoint = MID, Position = UDim2.fromScale(x, 0.487), Size = UDim2.fromScale(0.016, 0.016), BackgroundColor3 = C.white, ZIndex = z + 2 }, { Ui.corner(ROUND) })
+	end
 	layer(box, "lips_front", paint.lips or skin:Lerp(Color3.fromRGB(190, 60, 80), 0.45), z + 1)
 	if paint.blush then
-		for _, x in { 0.27, 0.73 } do
-			Ui.frame({ Parent = box, AnchorPoint = MID, Position = UDim2.fromScale(x, 0.64), Size = UDim2.fromScale(0.15, 0.1), BackgroundColor3 = paint.blush, BackgroundTransparency = 0.25, ZIndex = z + 1 }, { Ui.corner(ROUND) })
+		for _, x in { 0.337, 0.663 } do
+			Ui.frame({ Parent = box, AnchorPoint = MID, Position = UDim2.fromScale(x, 0.608), Size = UDim2.fromScale(0.11, 0.07), BackgroundColor3 = paint.blush, BackgroundTransparency = 0.25, ZIndex = z + 1 }, { Ui.corner(ROUND) })
 		end
 	end
 	if beard and beard ~= "stubble" and beard ~= "chinstrap" and not paint.lips then -- as in Accessories: no moustache over ordered lipstick
 		layer(box, if beard == "handlebar" then "beard_handlebar_front" else "beard_moustache_front", look.hair, z + 2)
 	end
-	layer(box, "hair_" .. (style or "long") .. "_front", look.hair, z + 2)
+	if traits.glasses and not paint.shadow then -- as in Accessories: off for the eyes. Under the hair: the arms go behind it
+		layer(box, "glasses_" .. traits.glasses.kind .. "_front", traits.glasses.color, z + 2)
+	end
+	layer(box, (if style then "hair_" .. style else "own_" .. traits.hair) .. "_front", look.hair, z + 2)
+	layer(box, "brow_front", look.hair:Lerp(Color3.new(), 0.25), z + 3) -- over any fringe: they make the expression
 end
 
 -- The same head from the side as a map of the haircut: every patch in the colour of its guard, with the number on it.
