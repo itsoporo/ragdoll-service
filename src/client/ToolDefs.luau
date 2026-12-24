@@ -549,7 +549,12 @@ end
 -- Building
 function ToolDefs.fill(model: Model, id: string, to: CFrame?)
 	local from = ToolModels.build(id) -- may yield
-	local pivot = to or (model.PrimaryPart :: BasePart).CFrame
+	local root = model.PrimaryPart
+	if not root then -- destroyed while the mesh was on its way: a better rung took its place on the bench
+		from:Destroy()
+		return false
+	end
+	local pivot = to or root.CFrame
 	for _, p in from:GetChildren() do
 		if p ~= from.PrimaryPart then
 			p.CFrame = pivot * p.CFrame
@@ -557,6 +562,7 @@ function ToolDefs.fill(model: Model, id: string, to: CFrame?)
 		end
 	end
 	from:Destroy()
+	return true
 end
 
 -- model (named after the tool, PrimaryPart "Pivot"), parts. held = what goes into the hand, where that is something else (cream).
@@ -607,8 +613,7 @@ function ToolDefs.build(id: string, held: boolean?, ready: ((Model) -> ())?): (M
 		ToolDefs.fill(m, which)
 	else
 		task.spawn(function()
-			ToolDefs.fill(m, which)
-			if ready then
+			if ToolDefs.fill(m, which) and ready then
 				ready(m)
 			end
 		end)
