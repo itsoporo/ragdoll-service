@@ -2,7 +2,7 @@
 
     python tools/art/make.py [--blender path/to/blender.exe] [--cast] [item id ...]      (no ids: everything)
 
-Needs numpy, scipy, pillow, zstd and Blender 4.4+. --cast takes the heads, capes, chairs and decorations from the game again (needs
+Needs numpy, scipy, pillow, zstd and Blender 4.4+. --cast takes the heads, capes, chairs, tools and decorations from the game again (needs
 tools/analysis/bin/luau.exe, which check.ps1 downloads; ART_TREE = another checkout to take them from). Working files: tools/art/_out.
 """
 import argparse, os, subprocess, sys
@@ -17,9 +17,9 @@ import ink    # noqa: E402
 
 # the catalogue in page order (SECTIONS and SECTION_OF in HudShop.luau) with the paper and the paint spot behind each section's pictures
 SECTIONS = {
-    "cuts": ("#E9F2FC", "#B9D9F6", "starter taper highfade mohawk burstfade curtains"),
-    "spa": ("#E6F5F2", "#BDE3DD", "wash cooler massage"),
-    "skin": ("#FDF5DC", "#F9E09C", "pores pimples mask teeth"),
+    "cuts": ("#E9F2FC", "#B9D9F6", "starter kitchen spray handtrim clippers taper highfade mohawk burstfade curtains"),
+    "spa": ("#E6F5F2", "#BDE3DD", "wash hottowel cooler massage brush fan leafblower airblower"),
+    "skin": ("#FDF5DC", "#F9E09C", "pores clay tweezers skinvac pimples mask teeth"),
     "glam": ("#FEEEF3", "#FBCBDB", "makeup brows"),
     "decor": ("#F1EEFC", "#D3CAF5", "plant lavalamp luckycat art neon claw jukebox disco fountain piano statue"),
     "comfy": ("#EEF7E6", "#CBE7B4", "wood salon barber throne cotton striped silk gold"),

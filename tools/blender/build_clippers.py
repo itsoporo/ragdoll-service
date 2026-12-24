@@ -18,7 +18,9 @@ from propkit import Geo, PI, WHITE, smooth_path, unit
 BUDGET = 2500                                    # triangles in the hand: the clippers and one guard
 PIECES = [("shell", COLORS["shell"], "SmoothPlastic"), ("trim", COLORS["trim"], "SmoothPlastic"), ("rubber", COLORS["rubber"], "SmoothPlastic"),
           ("steel", COLORS["steel"], "Metal"), ("light", COLORS["light"], "Neon")] + [("guard%d" % (i + 1), c, "SmoothPlastic") for i, c in enumerate(GUARD_COLORS)]
-NAMES = [p[0] for p in PIECES]
+MOVING = [("cutter", COLORS["steel"], "Metal"), ("switch", COLORS["trim"], "SmoothPlastic")]      # joints: ToolDefs.luau, DEFS.clippers
+PIECES[5:5] = MOVING
+NAMES, BASE = [p[0] for p in PIECES], 5 + len(MOVING)
 DARK = WHITE * .17                               # moulded-in marks: a dark shade of the piece's own colour
 
 RINGS = np.array([p for i, p in enumerate(smooth_path(BODY, 2)) if i % 2 == 0 or i in (1, 3, 17)])      # as drawn, with rounder ends
@@ -134,9 +136,9 @@ def clippers():
     tilt = (math.atan2(n[2], n[1]), 0, -math.atan2(n[0], n[1]))
     with g.at(x, y, z, tilt):
         g.on("rubber").box(w * 1.5, .03, l * 1.75, b=.010)
-        g.on("trim").box(w, .045, l * .80, 0, .024, -l * .24, b=.011, top=.88)
+        g.on("switch").box(w, .045, l * .80, 0, .024, l * .24, b=.011, top=.88)       # off: it slides forward by l * .48
         for s in (-1, 0, 1):
-            g.box(w * .72, .006, .008, 0, .047, -l * .24 + s * .017, DARK * 2.2, b=0)
+            g.box(w * .72, .006, .008, 0, .047, l * .24 + s * .017, DARK * 2.2, b=0)
 
     # power light in its bezel
     x, z, r = LIGHT
@@ -156,7 +158,9 @@ def clippers():
     # blades, their clamp and its screws
     g.on("steel")
     teeth(g, BLADE)
+    g.on("cutter")
     teeth(g, CUTTER)
+    g.on("steel")
     clamp = [(-.540, -.045), (-.540, .064), (-.565, .066), (-.660, -.006), (-.660, -.030)]
     g.ext([(-z, y) for z, y in clamp], .315, r=(0, PI / 2, 0), b=.012)                 # outline in ZY, extruded along X
     n = unit([0, .095, -.072])
@@ -257,7 +261,7 @@ def main():
         pieces[k] = finish(base, guard(i))[k]
     for n in NAMES:
         print("%-8s %5d tris" % (n, len(pieces[n]["T"])))
-    hand = sum(len(pieces[n]["T"]) for n in NAMES[:5]) + max(len(pieces[n]["T"]) for n in NAMES[5:])
+    hand = sum(len(pieces[n]["T"]) for n in NAMES[:BASE]) + max(len(pieces[n]["T"]) for n in NAMES[BASE:])
     print("in the hand:", hand)
     assert hand <= BUDGET, "over budget"
     export(pieces)

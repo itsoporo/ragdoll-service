@@ -14,7 +14,7 @@ local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Grip = {}
 
 local ZERO = Vector3.zero
-local NOT_HEAD = { neck = true, torso = true, collar = true }
+local NOT_HEAD = { neck = true, torso = true, collar = true, cloth = true }
 local TIPS = { "IndexTip", "MiddleTip", "ThumbTip", "PalmContact" }
 local REACH = 2.6 -- studs from the middle of the head: outside of any face
 local STALE = 2 -- seconds without word from a partner (they send several times a second while holding)

@@ -1,5 +1,5 @@
--- Tools: chunky Part-built tool models on each station, grab/drop, and each tool's behaviour turning
--- hand contact into CustomerState ops (applied locally at once, sent to the server in batches).
+-- Tools: the tools on each station, grab/drop, and each tool's behaviour turning hand contact into CustomerState ops
+-- (applied locally at once, sent to the server in batches). How they look and move is ToolDefs.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -15,7 +15,7 @@ local Hands = require(script.Parent.Hands)
 local Sfx = require(script.Parent.Sfx)
 local CameraRig = require(script.Parent.CameraRig)
 local Input = require(script.Parent.Input)
-local PoreStream = require(script.Parent.PoreStream)
+local ToolDefs = require(script.Parent.ToolDefs)
 local ClipperModel = require(script.Parent.ClipperModel)
 
 local Tools = {}
@@ -34,351 +34,20 @@ function Tools.init(h)
 	end
 end
 
-----------------------------------------------------------------------------------------------------
--- Model building. Tool space: pivot at the grip, working tip toward -Z, +Y up.
-local function add(model, shape, size, cf, color, material, extra)
-	local p = Instance.new("Part")
-	p.Shape = shape or Enum.PartType.Block
-	p.Size = size
-	p.CFrame = cf
-	p.Color = color
-	p.Material = material or Enum.Material.SmoothPlastic
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanTouch = false
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	if extra then
-		for k, v in extra do
-			p[k] = v
-		end
-	end
-	p.Parent = model
-	return p
-end
-
-local BALL, CYL, BLOCK, WEDGE = Enum.PartType.Ball, Enum.PartType.Cylinder, Enum.PartType.Block, Enum.PartType.Wedge
-local NEON, METAL, GLASS = Enum.Material.Neon, Enum.Material.Metal, Enum.Material.Glass
+local BALL = Enum.PartType.Ball
 local C = Color3.fromRGB
-local function at(x, y, z)
-	return CFrame.new(x, y, z)
-end
-local UPCYL = CFrame.Angles(0, 0, math.pi / 2) -- cylinder axis X -> Y
-local FWDCYL = CFrame.Angles(0, math.pi / 2, 0) -- cylinder axis X -> Z
--- Grip helpers. Grip space = rig.json Grip attachment on the Palm (right hand, palm -Y, fingers -Z).
-local function aim(dir: Vector3, up: Vector3?)
-	return CFrame.lookAlong(Vector3.zero, dir.Unit, up or Vector3.yAxis)
-end
--- tripod pen grip: shaft rests in the thumb-index web and points forward-down past the fingertips
-local PENCIL = CFrame.new(-0.12, 0.05, 0) * aim(Vector3.new(-0.25, -0.55, -0.8)) * CFrame.new(0, 0, 0.15)
-
-local DEFS = {}
--- def fields: build(model) -> parts table | grip (tool pivot in hand-grip space) | tip (tool space) |
--- rest (pivot on the bench spot) | pose | gap (hover distance from the surface while touching)
-DEFS.clippers = {
-	pose = "grip_clippers",
-	grip = aim(Vector3.new(-0.8, -0.45, -0.45)),
-	tip = Vector3.new(0, -0.05, -0.72),
-	rest = at(0, 0.27, 0) * CFrame.Angles(0, 0.3, 0) * CFrame.Angles(0.06, 0, 0), -- on the pad by its heel, nose up: the long guards clear the bench
-	gap = 0.02,
-	build = function(m)
-		if ClipperModel.ready() then
-			return ClipperModel.fill(m, CFrame.identity)
-		end
-		-- until the meshes are made, and if they cannot be
-		add(m, BLOCK, Vector3.new(0.34, 0.3, 1.0), at(0, 0, -0.1), C(40, 170, 170))
-		add(m, BALL, Vector3.new(0.34, 0.3, 0.34), at(0, 0, 0.4), C(40, 170, 170))
-		add(m, BLOCK, Vector3.new(0.36, 0.06, 0.5), at(0, 0.16, -0.1), C(255, 220, 80)) -- racing stripe
-		add(m, BLOCK, Vector3.new(0.4, 0.12, 0.14), at(0, -0.02, -0.65), C(200, 205, 215), METAL)
-		for i = -2, 2 do
-			add(m, BLOCK, Vector3.new(0.05, 0.08, 0.1), at(i * 0.075, -0.06, -0.74), C(230, 230, 240), METAL)
-		end
-		add(m, CYL, Vector3.new(0.3, 0.08, 0.08), FWDCYL + Vector3.new(0, 0, 0.62), C(30, 30, 30))
-		local light = add(m, BALL, Vector3.new(0.08, 0.08, 0.08), at(0.1, 0.16, 0.2), C(90, 255, 120), NEON)
-		-- clip-on guard comb under the blades: taller = longer cut (resized for the chosen guard while held)
-		local guard = add(m, BLOCK, Vector3.new(0.42, 0.1, 0.3), at(0, -0.13, -0.6), C(40, 40, 50), nil, { Transparency = 0.25 })
-		return { light = light, guard = guard }
-	end,
-}
-DEFS.scissors = {
-	pose = "grip_scissors",
-	grip = aim(Vector3.new(-0.2, -0.35, -1)),
-	tip = Vector3.new(0, 0, -0.75),
-	rest = at(0, 0.06, 0) * CFrame.Angles(0, -0.4, 0),
-	gap = 0.03,
-	build = function(m)
-		local a = add(m, WEDGE, Vector3.new(0.05, 0.1, 0.75), at(-0.03, 0, -0.38), C(210, 215, 225), METAL)
-		local b = add(m, WEDGE, Vector3.new(0.05, 0.1, 0.75), at(0.03, 0, -0.38), C(210, 215, 225), METAL)
-		add(m, BALL, Vector3.new(0.09, 0.09, 0.09), at(0, 0.02, -0.02), C(255, 200, 60), METAL)
-		local la = add(m, CYL, Vector3.new(0.06, 0.26, 0.26), UPCYL + Vector3.new(-0.14, 0, 0.2), C(255, 120, 40))
-		local lb = add(m, CYL, Vector3.new(0.06, 0.26, 0.26), UPCYL + Vector3.new(0.14, 0, 0.2), C(255, 120, 40))
-		return { bladeA = a, bladeB = b, loopA = la, loopB = lb }
-	end,
-	-- open/close the blades around the pivot screw
-	animate = function(parts, pivot, amount)
-		local ang = 0.35 * (1 - amount)
-		parts.bladeA.CFrame = pivot * CFrame.Angles(0, ang, 0) * at(-0.03, 0, -0.38)
-		parts.bladeB.CFrame = pivot * CFrame.Angles(0, -ang, 0) * at(0.03, 0, -0.38)
-		parts.loopA.CFrame = pivot * CFrame.Angles(0, ang, 0) * (UPCYL + Vector3.new(-0.14, 0, 0.2))
-		parts.loopB.CFrame = pivot * CFrame.Angles(0, -ang, 0) * (UPCYL + Vector3.new(0.14, 0, 0.2))
-	end,
-}
-DEFS.spray = {
-	pose = "grip_clippers",
-	grip = aim(Vector3.new(0, -0.3, -1), Vector3.new(-1, 0, 0)),
-	tip = Vector3.new(0, 0.55, -0.35),
-	rest = at(0, 0.45, 0),
-	gap = 0.9,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.7, 0.45, 0.45), UPCYL + Vector3.new(0, 0, 0), C(120, 200, 255), GLASS, { Transparency = 0.3 })
-		add(m, CYL, Vector3.new(0.2, 0.4, 0.4), UPCYL + Vector3.new(0, -0.25, 0), C(80, 160, 240))
-		add(m, BLOCK, Vector3.new(0.2, 0.22, 0.5), at(0, 0.45, -0.1), C(250, 250, 250))
-		add(m, BLOCK, Vector3.new(0.08, 0.22, 0.08), at(0, 0.28, -0.25), C(250, 90, 140))
-		add(m, CYL, Vector3.new(0.12, 0.08, 0.08), FWDCYL + Vector3.new(0, 0.5, -0.38), C(40, 40, 40))
-		return {}
-	end,
-}
-DEFS.towel = {
-	pose = "massage_knead",
-	grip = at(0, 0.12, 0.05),
-	tip = Vector3.new(0, -0.1, -0.35),
-	rest = at(0, 0.12, 0),
-	gap = 0.06,
-	build = function(m)
-		add(m, BLOCK, Vector3.new(0.75, 0.18, 0.75), at(0, 0, -0.1), C(250, 250, 255))
-		add(m, BLOCK, Vector3.new(0.77, 0.19, 0.12), at(0, 0, -0.3), C(120, 190, 255))
-		add(m, BLOCK, Vector3.new(0.77, 0.19, 0.12), at(0, 0, 0.1), C(120, 190, 255))
-		return {}
-	end,
-}
-DEFS.foam = {
-	pose = "grip_clippers",
-	grip = aim(Vector3.new(0, -0.3, -1), Vector3.new(-1, 0, 0)),
-	tip = Vector3.new(0, 0.55, -0.4),
-	rest = at(0, 0.4, 0),
-	gap = 0.25,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.7, 0.42, 0.42), UPCYL, C(255, 170, 210))
-		add(m, CYL, Vector3.new(0.12, 0.44, 0.44), UPCYL + Vector3.new(0, 0.1, 0), C(255, 255, 255))
-		add(m, CYL, Vector3.new(0.2, 0.12, 0.12), UPCYL + Vector3.new(0, 0.45, 0), C(255, 255, 255))
-		add(m, BLOCK, Vector3.new(0.14, 0.1, 0.4), at(0, 0.55, -0.18), C(255, 255, 255))
-		local bubble = add(m, BALL, Vector3.new(0.16, 0.16, 0.16), at(0, 0.56, -0.42), C(255, 255, 255), nil, { Transparency = 0.2 })
-		return { bubble = bubble }
-	end,
-}
-DEFS.rinse = {
-	pose = "grip_clippers",
-	grip = aim(Vector3.new(-0.7, -0.5, -0.5)),
-	tip = Vector3.new(0, -0.05, -0.75),
-	rest = at(0, 0.16, 0),
-	gap = 0.7,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.75, 0.2, 0.2), FWDCYL + Vector3.new(0, 0, -0.1), C(200, 205, 215), METAL)
-		add(m, CYL, Vector3.new(0.1, 0.42, 0.42), FWDCYL + Vector3.new(0, 0, -0.55), C(200, 205, 215), METAL)
-		add(m, CYL, Vector3.new(0.02, 0.36, 0.36), FWDCYL + Vector3.new(0, 0, -0.61), C(120, 200, 255), NEON)
-		add(m, CYL, Vector3.new(0.5, 0.12, 0.12), FWDCYL + Vector3.new(0, -0.05, 0.45), C(60, 120, 220))
-		return {}
-	end,
-}
-DEFS.suction = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.82),
-	rest = at(0, 0.12, 0),
-	gap = 0.02,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.48, 0.15, 0.15), FWDCYL + Vector3.new(0, 0, 0.06), C(250, 250, 255)) -- thin: the chamber shows past it
-		PoreStream.dress(m, Vector3.new(0, 0, -0.82))
-		local light = add(m, BLOCK, Vector3.new(0.05, 0.03, 0.2), at(0, 0.08, 0.06), C(90, 255, 160), NEON)
-		return { light = light }
-	end,
-	-- collection jar on the bench; a clear tube runs from the wand into it (see the tube code below)
-	decor = function(m, spot)
-		add(m, CYL, Vector3.new(0.5, 0.42, 0.42), spot * at(-0.55, 0.25, 0.4) * UPCYL, C(210, 240, 255), GLASS, { Transparency = 0.55 })
-		add(m, CYL, Vector3.new(0.06, 0.46, 0.46), spot * at(-0.55, 0.52, 0.4) * UPCYL, C(250, 250, 255))
-		add(m, CYL, Vector3.new(0.02, 0.4, 0.4), spot * at(-0.55, 0.01, 0.4) * UPCYL, C(90, 200, 255), NEON)
-	end,
-}
-local JAR = at(-0.55, 0.52, 0.4) -- suction jar mouth, relative to the suction spot
-DEFS.extractor = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.78),
-	rest = at(0, 0.05, 0),
-	gap = 0.02,
-	build = function(m)
-		add(m, CYL, Vector3.new(1.3, 0.07, 0.07), FWDCYL + Vector3.new(0, 0, -0.1), C(200, 205, 215), METAL)
-		add(m, CYL, Vector3.new(0.02, 0.14, 0.14), UPCYL + Vector3.new(0, 0, -0.76), C(200, 205, 215), METAL)
-		add(m, CYL, Vector3.new(0.02, 0.12, 0.12), UPCYL + Vector3.new(0, 0, 0.56), C(200, 205, 215), METAL)
-		add(m, CYL, Vector3.new(0.4, 0.1, 0.1), FWDCYL + Vector3.new(0, 0, 0.05), C(255, 120, 160))
-		return {}
-	end,
-}
-DEFS.maskbrush = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.85),
-	rest = at(0, 0.06, 0),
-	gap = 0.02,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.9, 0.08, 0.08), FWDCYL + Vector3.new(0, 0, 0), C(190, 130, 80), Enum.Material.Wood)
-		add(m, BLOCK, Vector3.new(0.22, 0.06, 0.1), at(0, 0, -0.5), C(200, 205, 215), METAL)
-		add(m, BLOCK, Vector3.new(0.24, 0.05, 0.28), at(0, 0, -0.68), C(120, 210, 120))
-		return {}
-	end,
-	-- the mask jar stays on the bench next to the brush
-	decor = function(m, spot)
-		add(m, CYL, Vector3.new(0.4, 0.5, 0.5), spot * at(0.45, 0.2, 0.35) * UPCYL, C(110, 200, 110))
-		add(m, CYL, Vector3.new(0.05, 0.42, 0.42), spot * at(0.45, 0.42, 0.35) * UPCYL, C(150, 240, 140))
-	end,
-}
-DEFS.cream = {
-	pose = "apply_cream",
-	stays = true, -- the jar stays; the hand gets a dollop on two fingers
-	grip = at(-0.12, 0.2, -0.38),
-	tip = Vector3.new(0, -0.05, -0.15),
-	rest = at(0, 0.18, 0),
-	gap = 0.02,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.3, 0.5, 0.5), UPCYL, C(250, 250, 255))
-		add(m, CYL, Vector3.new(0.1, 0.54, 0.54), UPCYL + Vector3.new(0, 0.18, 0), C(180, 220, 255))
-		add(m, BALL, Vector3.new(0.3, 0.18, 0.3), at(0, 0.27, 0), C(255, 255, 255))
-		return {}
-	end,
-	buildHeld = function(m)
-		add(m, BALL, Vector3.new(0.22, 0.12, 0.3), at(0, -0.05, -0.15), C(255, 255, 255))
-		return {}
-	end,
-}
-DEFS.toothbrush = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, -0.06, -0.85),
-	rest = at(0, 0.06, 0),
-	gap = 0.02,
-	build = function(m)
-		add(m, BLOCK, Vector3.new(0.1, 0.07, 1.1), at(0, 0, -0.25), C(90, 190, 255))
-		add(m, BLOCK, Vector3.new(0.11, 0.1, 0.22), at(0, -0.06, -0.72), C(255, 255, 255))
-		add(m, BLOCK, Vector3.new(0.11, 0.04, 0.1), at(0, -0.09, -0.72), C(120, 230, 200))
-		return {}
-	end,
-}
-DEFS.lipstick = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.5),
-	rest = at(0, 0.3, 0) * CFrame.Angles(math.pi / 2, 0, 0),
-	gap = 0.01,
-	color = true,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.4, 0.16, 0.16), FWDCYL + Vector3.new(0, 0, 0), C(230, 185, 60), METAL)
-		local bullet = add(m, CYL, Vector3.new(0.2, 0.12, 0.12), FWDCYL + Vector3.new(0, 0, -0.3), C(205, 30, 60))
-		local nub = add(m, BALL, Vector3.new(0.12, 0.12, 0.12), at(0, 0, -0.4), C(205, 30, 60))
-		return { colorParts = { bullet, nub } }
-	end,
-}
-DEFS.blush = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.85),
-	rest = at(0, 0.1, 0),
-	gap = 0.03,
-	color = true,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.8, 0.1, 0.1), FWDCYL + Vector3.new(0, 0, -0.05), C(40, 40, 40))
-		add(m, BLOCK, Vector3.new(0.14, 0.14, 0.12), at(0, 0, -0.5), C(230, 185, 60), METAL)
-		local head = add(m, BALL, Vector3.new(0.32, 0.32, 0.4), at(0, 0, -0.7), C(255, 110, 180))
-		return { colorParts = { head } }
-	end,
-}
-DEFS.shadow = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.8),
-	rest = at(0, 0.06, 0),
-	gap = 0.01,
-	color = true,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.85, 0.07, 0.07), FWDCYL + Vector3.new(0, 0, -0.1), C(250, 250, 250))
-		local head = add(m, BALL, Vector3.new(0.12, 0.08, 0.2), at(0, 0, -0.62), C(125, 40, 110))
-		return { colorParts = { head } }
-	end,
-}
-DEFS.trimmer = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.82),
-	rest = at(0, 0.09, 0),
-	gap = 0.01,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.85, 0.16, 0.16), FWDCYL + Vector3.new(0, 0, -0.05), C(255, 120, 90))
-		add(m, BALL, Vector3.new(0.16, 0.16, 0.16), at(0, 0, 0.37), C(255, 120, 90))
-		add(m, CYL, Vector3.new(0.06, 0.18, 0.18), FWDCYL + Vector3.new(0, 0, -0.42), C(255, 220, 80))
-		add(m, BLOCK, Vector3.new(0.07, 0.05, 0.3), at(0, 0, -0.6), C(200, 205, 215), METAL)
-		add(m, BLOCK, Vector3.new(0.05, 0.1, 0.05), at(0, 0, -0.78), C(230, 230, 240), METAL) -- narrow blade: one stroke, one slit
-		return {}
-	end,
-}
-DEFS.browpencil = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.8),
-	rest = at(0, 0.05, 0),
-	gap = 0.01,
-	build = function(m)
-		add(m, CYL, Vector3.new(1.0, 0.08, 0.08), FWDCYL + Vector3.new(0, 0, -0.1), C(110, 70, 50))
-		add(m, CYL, Vector3.new(0.1, 0.09, 0.09), FWDCYL + Vector3.new(0, 0, 0.42), C(230, 185, 60), METAL)
-		add(m, CYL, Vector3.new(0.12, 0.05, 0.05), FWDCYL + Vector3.new(0, 0, -0.66), C(225, 180, 130))
-		add(m, BALL, Vector3.new(0.05, 0.05, 0.12), at(0, 0, -0.74), C(60, 40, 35))
-		return {}
-	end,
-}
-DEFS.cup = {
-	pose = "hold_glass",
-	grip = aim(Vector3.new(0, 0, -1), Vector3.new(-1, 0, 0)) * at(0, 0, 0.05),
-	tip = Vector3.new(0, 0.3, -0.15),
-	rest = at(0, 0.3, 0),
-	gap = 0.1,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.55, 0.4, 0.4), UPCYL, C(255, 255, 255))
-		add(m, CYL, Vector3.new(0.12, 0.42, 0.42), UPCYL + Vector3.new(0, 0.05, 0), C(80, 170, 255))
-		local water = add(m, CYL, Vector3.new(0.03, 0.36, 0.36), UPCYL + Vector3.new(0, 0.24, 0), C(120, 200, 255), GLASS, { Transparency = 0.2 })
-		return { water = water }
-	end,
-	decor = function(m, spot)
-		-- water cooler
-		add(m, BLOCK, Vector3.new(0.9, 1.4, 0.9), spot * at(-1.2, 0.7, 0.1), C(240, 240, 245))
-		add(m, CYL, Vector3.new(1.0, 0.8, 0.8), spot * at(-1.2, 1.9, 0.1) * UPCYL, C(120, 200, 255), GLASS, { Transparency = 0.35 })
-		add(m, BLOCK, Vector3.new(0.12, 0.12, 0.2), spot * at(-1.2, 1.1, -0.5), C(80, 140, 255))
-	end,
-}
+local DEFS = ToolDefs.DEFS
 
 function Tools.def(id)
 	return DEFS[id]
 end
 
-local function buildModel(id: string, held: boolean?)
-	local def = DEFS[id]
-	local m = Instance.new("Model")
-	m.Name = id
-	local parts
-	if held and def.buildHeld then
-		parts = def.buildHeld(m)
-	else
-		parts = def.build(m)
+local function ghost(model: Model) -- rays pass through what a partner holds
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.CanQuery = false
+		end
 	end
-	local pivot = Instance.new("Part")
-	pivot.Name = "Pivot"
-	pivot.Size = Vector3.new(0.05, 0.05, 0.05)
-	pivot.Transparency = 1
-	pivot.Anchored = true
-	pivot.CanCollide = false
-	pivot.CanQuery = false
-	pivot.CanTouch = false
-	pivot.CFrame = CFrame.new()
-	pivot.Parent = m
-	m.PrimaryPart = pivot
-	return m, parts
 end
 
 -- For remote hands: tool index (Config.TOOLS order) -> model, grip
@@ -387,12 +56,8 @@ function Tools.factory(index: number)
 	if not t or not DEFS[t.id] then
 		return nil
 	end
-	local m = buildModel(t.id, DEFS[t.id].stays)
-	for _, p in m:GetDescendants() do
-		if p:IsA("BasePart") then
-			p.CanQuery = false
-		end
-	end
+	local m = ToolDefs.build(t.id, true, ghost)
+	ghost(m)
 	return m, DEFS[t.id].grip
 end
 
@@ -411,61 +76,40 @@ local folder = Instance.new("Folder")
 folder.Name = "SalonTools"
 folder.Parent = workspace
 
-local stations = {} -- [chair] = {[id] = entry}; entry = {id, chair, model, parts, looks, restCF, locked, heldBy}; looks = its parts and those of its jar
+-- [chair] = {[id] = entry}; entry = {id, chair, tool, model, decor, parts, spot, restCF, locked, heldBy}. Tools of one ladder share a spot:
+-- only the best one owned is there (Config.rung).
+local stations = {}
+local places = {} -- [chair] = the Model its tools are in
 local unlocked = {}
 
-local function isUnlocked(t)
-	if not t.unlock or t.unlock == "" then
-		return true
-	end
-	return unlocked[t.unlock] == true
-end
-
--- A padlock as long as a finger, standing on the near edge of the tool's pad and leaning back to face the stylist.
-local function padlock(parent, spot)
-	local m = Instance.new("Model")
-	m.Name = "Padlock"
-	local cf = spot * at(0, 0.26, 0.46) * CFrame.Angles(-0.5, 0, 0)
-	local brass, steel, hole = C(255, 196, 40), C(70, 70, 82), C(45, 35, 30)
-	add(m, BLOCK, Vector3.new(0.4, 0.32, 0.15), cf, brass)
-	for _, x in { -0.12, 0.12 } do
-		add(m, CYL, Vector3.new(0.2, 0.07, 0.07), cf * at(x, 0.24, 0) * UPCYL, steel)
-		add(m, BALL, Vector3.new(0.07, 0.07, 0.07), cf * at(x, 0.34, 0), steel)
-	end
-	add(m, CYL, Vector3.new(0.24, 0.07, 0.07), cf * at(0, 0.34, 0), steel)
-	add(m, CYL, Vector3.new(0.02, 0.11, 0.11), cf * at(0, 0.03, 0.075) * FWDCYL, hole)
-	add(m, BLOCK, Vector3.new(0.045, 0.12, 0.02), cf * at(0, -0.05, 0.075), hole)
-	m.Parent = parent
-end
-
-local function visibleParts(model)
-	local out = {}
-	for _, p in model:GetChildren() do
-		if p:IsA("BasePart") and p.Name ~= "Pivot" then
-			table.insert(out, p)
+-- Not bought yet: a solid dark stand-in with a padlock. No price: the supply truck sells it, once the day is over.
+local function eachLook(entry, f) -- its parts and those of its jar
+	for _, m in { entry.model, if entry.id ~= "cup" then entry.decor else nil } do -- (the water cooler is furniture)
+		for _, p in m:GetChildren() do
+			if p:IsA("BasePart") and p.Name ~= "Pivot" and p.Name ~= "Plug" then
+				f(p)
+			end
 		end
 	end
-	return out
 end
-
--- Not bought yet: a solid grey stand-in with a padlock. No price: the supply truck sells it, once the day is over.
 local function setLocked(entry, locked)
 	entry.locked = locked
-	for _, p in entry.looks do
+	eachLook(entry, function(p)
 		if not p:GetAttribute("Color0") then
 			p:SetAttribute("Color0", p.Color)
 			p:SetAttribute("Transparency0", p.Transparency)
 			p:SetAttribute("Material0", p.Material.Name)
 		end
 		local color: Color3 = p:GetAttribute("Color0")
-		local light = 0.3 + 0.35 * (0.3 * color.R + 0.59 * color.G + 0.11 * color.B) -- light and dark parts still tell the shape
+		-- light and dark parts still tell the shape; a mesh has that in its vertices, which this only darkens
+		local light = if p:IsA("MeshPart") then 0.38 else 0.3 + 0.35 * (0.3 * color.R + 0.59 * color.G + 0.11 * color.B)
 		p.Color = if locked then Color3.new(light, light, light + 0.03) else color
 		p.Transparency = if locked then 0 else p:GetAttribute("Transparency0")
 		p.Material = if locked then Enum.Material.SmoothPlastic else Enum.Material[p:GetAttribute("Material0")]
-	end
+	end)
 	local tag = entry.model:FindFirstChild("LockTag")
 	if locked and not tag then
-		padlock(entry.model, entry.spot)
+		ToolDefs.padlock(entry.model, entry.spot)
 		tag = Instance.new("BillboardGui")
 		tag.Name = "LockTag"
 		tag.Size = UDim2.fromOffset(400, 28)
@@ -494,29 +138,28 @@ local function setLocked(entry, locked)
 	end
 end
 
--- The modelled clippers take the place of the Part-built ones as soon as they are made.
-local function swapClippers()
-	local ok, ready = pcall(ClipperModel.load)
-	if not (ok and ready) then
-		if not ok then
-			warn("[Tools] clippers:", ready)
-		end
-		return
+local function place(chair: number, t)
+	local def = DEFS[t.id]
+	local spot = Config.toolCFrame(chair, t)
+	local entry = { id = t.id, chair = chair, tool = t, spot = spot, restCF = spot * def.rest }
+	entry.model, entry.parts = ToolDefs.build(t.id, false, function()
+		setLocked(entry, entry.locked) -- (its parts have only just arrived)
+	end)
+	entry.model:PivotTo(entry.restCF)
+	entry.model.Parent = places[chair]
+	if def.decor then
+		local decor = Instance.new("Model")
+		decor.Name = t.id .. "Decor"
+		decor.Parent = places[chair]
+		entry.decor = decor
+		task.spawn(function()
+			def.decor(decor, spot) -- may yield
+			ghost(decor)
+			setLocked(entry, entry.locked)
+		end)
 	end
-	for _, list in stations do
-		local entry = list.clippers
-		local m, home = entry.model, entry.model.Parent
-		m.Parent = nil -- it comes back as a new model, so MetaUI puts the tool skin on
-		for _, p in m:GetChildren() do
-			if p:IsA("BasePart") and p ~= m.PrimaryPart then
-				p:Destroy()
-			end
-		end
-		entry.parts = ClipperModel.fill(m, m:GetPivot())
-		entry.looks = visibleParts(m)
-		setLocked(entry, entry.locked)
-		m.Parent = home
-	end
+	stations[chair][t.id] = entry
+	return entry
 end
 
 function Tools.buildStations()
@@ -524,53 +167,30 @@ function Tools.buildStations()
 		stations[chair] = {}
 		local station = Instance.new("Model")
 		station.Name = "Station" .. chair
-		for _, t in Config.TOOLS do
-			local def = DEFS[t.id]
-			if def then
-				local spot = Config.toolCFrame(chair, t)
-				local model, parts = buildModel(t.id)
-				local restCF = spot * def.rest
-				model:PivotTo(restCF)
-				if def.animate then
-					def.animate(parts, restCF, 0)
-				end
-				model.Parent = station
-				local looks = visibleParts(model)
-				if def.decor then
-					local decor = Instance.new("Model")
-					decor.Name = t.id .. "Decor"
-					def.decor(decor, spot)
-					for _, p in decor:GetChildren() do
-						p.CanQuery = false
-						if t.id ~= "cup" then -- the water cooler is furniture
-							table.insert(looks, p)
-						end
-					end
-					decor.Parent = station
-				end
-				local entry = { id = t.id, chair = chair, model = model, parts = parts, looks = looks, spot = spot, restCF = restCF, tool = t }
-				stations[chair][t.id] = entry
-				if t.id == "suction" then
-					entry.jarPos, entry.jar, entry.tube = (spot * JAR).Position, {}, {}
-					for i = 1, 8 do
-						entry.tube[i] = add(station, CYL, Vector3.new(0.2, 0.07, 0.07), CFrame.new(), C(200, 235, 255), GLASS, { Transparency = 0.45, CanQuery = false, CastShadow = false })
-						table.insert(looks, entry.tube[i])
-					end
-					entry.tubeUntil = math.huge -- draw once at rest
-				end
-				setLocked(entry, not isUnlocked(t))
-			end
-		end
 		station.Parent = folder
+		places[chair] = station
 	end
-	task.spawn(swapClippers)
+	Tools.setUnlocked(unlocked)
 end
 
 function Tools.setUnlocked(map)
 	unlocked = map or {}
-	for _, list in stations do
-		for _, entry in list do
-			setLocked(entry, not isUnlocked(entry.tool))
+	for chair, list in stations do
+		for _, t in Config.TOOLS do
+			local entry = list[t.id]
+			if Config.rung(t.id, unlocked) == t.id then
+				entry = entry or place(chair, t)
+				setLocked(entry, not Config.owns(t, unlocked))
+			elseif entry then -- something better took its place
+				if entry.heldBy then
+					Tools.drop(entry.heldBy)
+				end
+				list[t.id] = nil
+				entry.model:Destroy()
+				if entry.decor then
+					entry.decor:Destroy()
+				end
+			end
 		end
 	end
 end
@@ -648,6 +268,7 @@ function Tools.hover(entry)
 end
 
 -- hand.held = entry; entry.heldBy = hand
+local hoseTo
 function Tools.grab(hand, entry)
 	if entry.locked then
 		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
@@ -662,9 +283,12 @@ function Tools.grab(hand, entry)
 	entry.heldBy = hand
 	hand.held = entry
 	if def.stays then
-		hand.heldModel = buildModel(entry.id, true)
+		hand.heldModel = ToolDefs.build(entry.id, true, ghost)
 		hand.heldModel.Parent = folder
 		Hands.attachTool(hand, hand.heldModel, def.grip, false)
+		if entry.id == "suction" then
+			hoseTo(hand)
+		end
 	else
 		Hands.attachTool(hand, entry.model, def.grip, false)
 	end
@@ -675,6 +299,7 @@ function Tools.grab(hand, entry)
 	return true
 end
 
+local dropPellets
 -- Drop returns the tool to its station with a little hop.
 function Tools.drop(hand)
 	local entry = hand.held
@@ -693,10 +318,7 @@ function Tools.drop(hand)
 	end
 	local from = entry.model:GetPivot()
 	local to = entry.restCF
-	local def = DEFS[entry.id]
-	if entry.tube then
-		entry.tubeUntil = os.clock() + 0.5 -- keep the tube following the hop home
-	end
+	dropPellets(entry)
 	task.spawn(function()
 		local t0 = os.clock()
 		while os.clock() - t0 < 0.35 and not entry.heldBy do
@@ -707,9 +329,7 @@ function Tools.drop(hand)
 		end
 		if not entry.heldBy then
 			entry.model:PivotTo(to)
-			if def.animate then
-				def.animate(entry.parts, to, 0)
-			end
+			ToolDefs.rest(entry.model)
 		end
 	end)
 	Sfx.play("drop", to.Position, 0.7)
@@ -820,6 +440,17 @@ emitter("stars", {
 	RotSpeed = NumberRange.new(-300, 300),
 })
 
+emitter("wind", {
+	Color = ColorSequence.new(C(235, 245, 255)),
+	Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.4, 0.16), NumberSequenceKeypoint.new(1, 0) }),
+	Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) }),
+	Lifetime = NumberRange.new(0.2, 0.35),
+	Speed = NumberRange.new(9, 14),
+	SpreadAngle = Vector2.new(9, 9),
+	EmissionDirection = Enum.NormalId.Front,
+	Drag = 2,
+})
+
 local function emit(name, pos: Vector3, n: number, dir: Vector3?)
 	local em = emitters[name]
 	if not em then
@@ -913,8 +544,9 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Behaviours. Every service has its own hands-on skill (design/research/gamefeel.md juice sheet):
--- clippers = guard + grain + flick-blend, scissors = snip rhythm, foam = pump then lather, rinse = sweep,
--- towel = cool to the green then press still, vacuum = seal + pellets up the tube, extractor = swipe through,
+-- clippers = guard + grain + flick-blend, scissors and hand trimmer = one bite per snap of the jaws, foam = pump then lather,
+-- rinse = sweep, towel = cool to the green then press still, cream / tweezers / vacuum = work a spot until it lets go,
+-- brush (or bare hands) = strokes, fan and leaf blower = wind on the clothes (and in the face), pressure blower = hold, let go, FWOOMP,
 -- pimple = feather the pressure in the band, mask = brush, wait for it to set, peel slowly from an edge,
 -- cream = streak then rub in, massage = steady circles, teeth = scrub back and forth + pinch spinach + gems,
 -- makeup = steady strokes in the zone, cup = tip gently so they can gulp,
@@ -1119,12 +751,12 @@ end
 -- Per-tool working state. `perView` parts reset whenever the customer changes.
 local tip = { last = nil, vel = Vector3.zero, speed = 0 }
 local clip = { load = 0 }
-local scis = { t = 0, pos = nil, combo = 0, snip = 0 }
+local scis = { t = 0, combo = 0 }
 local towel = { temp = 1, press = 0 }
 local foam = { view = nil, dollops = {} }
 local rinse = { view = nil, done = {}, dry = 0, frac = 0 }
-local bh = { i = nil, t = 0, linger = 0, flow = 0 } -- vacuum: hold on a blackhead, sweep over the small pores
-local ext = { i = nil, speed = 0, still = 0 } -- extractor swipe
+-- skin: the spot being worked on ("blackheads" / "pimples" + index) and for how long; small pores due; time since the last pinch
+local spot = { key = nil, t = 0, budget = 0, count = 0, flow = 0, saved = 0, linger = 0, mask = 0 }
 local tongue = { stuck = nil }
 local squeeze = { i = nil, p = 0, core = 0, strain = 0, center = 0.6, width = 0.08, lastHold = 0, pos = nil }
 local massage = { last = nil, acc = 0, t0 = 0, center = nil }
@@ -1132,6 +764,7 @@ local peel = { view = nil, active = false, progress = 0, tears = 0, last = nil }
 local CREAM_DOLLOP = 2200 -- cells per dip: one good dip covers a face (300 needed seven)
 local cream = { view = nil, budget = 0, rub = {}, glowed = false }
 local brush = { dir = nil, still = 0, acc = {}, cleanSaid = nil }
+local coat = { again = false } -- mask: this customer got a second coat
 local pick = { active = false, start = nil }
 local mk = { still = 0, done = {}, view = nil, zoneSets = nil }
 local brow = { last = nil, best = 0, done = false } -- slits: where the blade was, best score so far
@@ -1152,109 +785,188 @@ function Tools.onGrab(entry)
 		cup.level, cup.tilt, cup.drunk, cup.spill, cup.splashed, cup.said = 1, 0, 0, 0, false, false
 	elseif id == "cream" then
 		cream.budget = CREAM_DOLLOP
+	elseif id == "airblower" then
+		hooks.toast("Hold to build up pressure, then let go.")
 	elseif id == "lipstick" then
 		play("lipstick", entry.restCF.Position, 0.5, 1.2) -- cap pop
 	end
 end
 
 ----------------------------------------------------------------------------------------------------
--- Pore vacuum tube: a sagging clear hose from the wand into the jar; pellets rattle along it.
-local pellets = {}
-
-local function tubeCurve(entry, s: number): Vector3
-	local a = (entry.model:GetPivot() * CFrame.new(0, 0, 0.35)).Position
-	local b = entry.jarPos
+-- The skin vacuum's clear hose sags from the wand in your hand to the machine on the bench, which runs along with it. Blackheads and
+-- pimples rattle through it into the glass tank and whirl round in there until the wand is put down.
+local TANK, PORT = Vector3.new(0, 0.62, 0.4), Vector3.new(0, 0.62, 0.72)
+local function hoseAt(entry, s: number): Vector3
+	local a = (entry.heldBy.heldModel:GetPivot() * CFrame.new(0, 0, 0.36)).Position
+	local b = entry.model:GetPivot() * PORT
 	local m = (a + b) * 0.5 - Vector3.new(0, 0.9, 0)
 	local u = 1 - s
 	return a * (u * u) + m * (2 * u * s) + b * (s * s)
 end
 
-local tubeParts, tubeCFs = {}, {}
-local function updateTubes()
-	table.clear(tubeParts)
-	table.clear(tubeCFs)
-	local now = os.clock()
+function hoseTo(hand)
+	hand.hose = {}
+	for i = 1, 8 do
+		local p = Instance.new("Part")
+		p.Name, p.Shape, p.Material, p.Color, p.Transparency = "Plug", Enum.PartType.Cylinder, Enum.Material.SmoothPlastic, C(200, 235, 255), 0.45 -- ("Plug": no tool skin)
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Parent = hand.heldModel
+		hand.hose[i] = p
+	end
+end
+
+local hoseParts, hoseCFs = {}, {}
+local function updateHoses(dt: number)
+	table.clear(hoseParts)
+	table.clear(hoseCFs)
 	for _, list in stations do
-		local e = list.suction
-		if e and e.tube and (e.heldBy or now < (e.tubeUntil or 0)) then
-			if e.tubeUntil == math.huge then
-				e.tubeUntil = 0 -- drawn once at rest
-			end
-			local n = #e.tube
-			local prev = tubeCurve(e, 0)
-			for i = 1, n do
-				local p = tubeCurve(e, i / n)
-				local len = (p - prev).Magnitude
-				local part = e.tube[i]
-				part.Size = Vector3.new(len + 0.03, 0.07, 0.07)
-				table.insert(tubeParts, part)
-				table.insert(tubeCFs, CFrame.lookAt((p + prev) * 0.5, p) * CFrame.Angles(0, math.pi / 2, 0))
+		local hand = list.suction and list.suction.heldBy
+		if hand then
+			ToolDefs.step(list.suction.model, hand.using == true, dt)
+			local prev = hoseAt(list.suction, 0)
+			for i, part in hand.hose do
+				local p = hoseAt(list.suction, i / #hand.hose)
+				part.Size = Vector3.new((p - prev).Magnitude + 0.03, 0.07, 0.07)
+				table.insert(hoseParts, part)
+				table.insert(hoseCFs, CFrame.lookAt((p + prev) * 0.5, p) * CFrame.Angles(0, math.pi / 2, 0))
 				prev = p
 			end
 		end
 	end
-	if #tubeParts > 0 then
-		workspace:BulkMoveTo(tubeParts, tubeCFs, Enum.BulkMoveMode.FireCFrameChanged)
+	if #hoseParts > 0 then
+		workspace:BulkMoveTo(hoseParts, hoseCFs, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end
 
+local pellets = {}
+
 local function launchPellet(entry)
-	if not entry.tube then
-		return
-	end
 	local p = Instance.new("Part")
 	p.Shape = BALL
 	p.Size = Vector3.one * 0.07
 	p.Color = C(55, 42, 36)
 	p.Material = Enum.Material.SmoothPlastic
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-	p.CFrame = CFrame.new(tubeCurve(entry, 0))
+	p.Position = hoseAt(entry, 0)
 	p.Parent = fxFolder
-	table.insert(pellets, { part = p, entry = entry, t0 = os.clock(), ticks = 0, seed = math.random() * 10 })
+	table.insert(pellets, { part = p, entry = entry, t0 = os.clock(), seed = math.random() })
+	if #pellets > 30 then
+		table.remove(pellets, 1).part:Destroy()
+	end
 end
 
-local function updatePellets()
-	local now = os.clock()
+function dropPellets(entry)
 	for i = #pellets, 1, -1 do
-		local pl = pellets[i]
-		local s = (now - pl.t0) / 0.8
-		local e = pl.entry
-		if s >= 1 then
-			table.remove(pellets, i)
-			-- into the jar: settle on the pile, oldest pellets recycled past 36
-			local k = #e.jar
-			pl.part.CFrame = CFrame.new(e.jarPos - Vector3.new(0, 0.46 - math.min(k, 36) * 0.006, 0)
-				+ Vector3.new((math.random() - 0.5) * 0.24, 0, (math.random() - 0.5) * 0.24))
-			table.insert(e.jar, pl.part)
-			if #e.jar > 36 then
-				table.remove(e.jar, 1):Destroy()
-			end
-			play("drop", e.jarPos, 0.2, 2.2) -- glass tink
-		else
-			-- rattle: jitters across the hose, ticking off the walls
-			local wob = Vector3.new(math.noise(now * 30, pl.seed), math.noise(pl.seed, now * 30), 0) * 0.025
-			pl.part.CFrame = CFrame.new(tubeCurve(e, s * s * (3 - 2 * s)) + wob)
-			if s > (pl.ticks + 1) * 0.22 then
-				pl.ticks += 1
-				play("pick", pl.part.Position, 0.18, 1.8)
-			end
+		if pellets[i].entry == entry then
+			table.remove(pellets, i).part:Destroy()
 		end
 	end
 end
 
--- The small pores under the nozzle let go in bursts for as long as it is dragged over some (Pores decides which, shows and
--- sounds them; the counter is HudPores). Returns whether there is something under it.
-local function vacuumPores(ctx): boolean
-	local view, state, pores = ctx.view, ctx.view.state, ctx.view.pores
-	if not pores then
-		return false
+local function updatePellets()
+	local now = os.clock()
+	for _, pl in pellets do
+		local t = now - pl.t0
+		local round = pl.seed * 6.28 + ToolDefs.state(pl.entry.model).turns * 6.28 * (0.6 + 0.5 * pl.seed)
+		local r = 0.05 + 0.05 * pl.seed
+		local at = pl.entry.model:GetPivot() * (TANK + Vector3.new(math.cos(round) * r, math.sin(round) * r, (pl.seed * 7 % 1 - 0.5) * 0.14))
+		if t < 0.7 then
+			local s = t / 0.7
+			at = hoseAt(pl.entry, s * s * (3 - 2 * s)) + Vector3.new(math.noise(now * 30, pl.seed * 10), math.noise(pl.seed * 10, now * 30), 0) * 0.025
+			if every("hosetick", 0.16) then
+				play("pick", at, 0.18, 1.8)
+			end
+		elseif not pl.landed then
+			pl.landed = true
+			if every("tink", 0.09) then
+				play("drop", at, 0.2, 2.2) -- glass tink
+			end
+		end
+		pl.part.CFrame = CFrame.new(at)
 	end
-	local top = pores.top
-	local cells, touching = pores:suck(ctx.tip, ctx.dt)
-	if #cells == 0 or not cellsOp(view, ctx.chair, "vac:" .. top, { t = "vac", left = top - 1 }, cells) then
-		return touching
+end
+
+-- The skin ladder. What sticks in the skin under the tool comes out for as long as it works there: small pores in a stream, a
+-- blackhead or a pimple after a moment each (State.SKIN). Returns whether it is busy with a spot, and whether pores came.
+local function clearSkin(ctx, dt: number): (boolean, boolean)
+	local entry, view, state, chair = ctx.hand.held, ctx.view, ctx.view.state, ctx.chair
+	local T = State.SKIN[entry.id]
+	local fast = if state.steamed then State.VAC.steamed else 1
+	if next(state.mask) and not state.peeled and view:maskOver(ctx.hit.vertex) then
+		if every("undermask", 6) then
+			hooks.toast("It is under the mask. Let that set, then peel it off.")
+		end
+		return false, false
 	end
-	haptic("tick") -- (a burst comes at most every 0.11 s)
+	-- one spot at a time, the nearest
+	local list, i, need = "blackheads", view:blackheadAt(ctx.tip, T.radius + 0.06), T.out
+	if not i then
+		list, i, need = "pimples", view:pimpleAt(ctx.hit.pos, T.radius + 0.06), T.pop
+	end
+	if i and list == "pimples" and not unlocked.pimples then
+		i = nil -- (nobody can have ordered it)
+	end
+	local key = if i then list .. i else nil
+	if key ~= spot.key then
+		spot.key, spot.t = key, 0
+	end
+	if i then
+		spot.t += dt * fast
+		local k = math.min(1, spot.t / need)
+		if list == "blackheads" then
+			view:setSuck(i, k)
+		else
+			view:setSqueeze(i, k)
+		end
+		ctx.hand.jitter = 0.01 + 0.02 * k
+		if every("suctick", 0.15) then
+			haptic("tick")
+			play("squeeze", ctx.tip, 0.25, 0.8 + 0.7 * k)
+		end
+		if k >= 1 then
+			spot.key = nil
+			if list == "blackheads" then
+				hooks.send(chair, { t = "suck", i = i }) -- the view plays suction_pop
+				play("pick", ctx.tip, 0.5, 1.4 * combo("pore"))
+				hooks.event("suck")
+			else
+				view:setSqueeze(i, 0)
+				hooks.send(chair, { t = "pop", i = i, q = if entry.id == "cream" then 0.9 else 1 })
+				play("pop", ctx.tip, 0.9, combo("pop"))
+				bits(ctx.tip, C(255, 245, 170), 2, 0.05, ctx.hit.normal * 3)
+				if every("poptxt", 0.6) then
+					Tools.popText(ctx.tip + ctx.hit.normal * 0.4 + Vector3.new(0, 0.4, 0), if entry.id == "suction" then "THWIP!" elseif entry.id == "extractor" then "PLUCK!" else "pop.", C(255, 250, 180))
+				end
+				hooks.event("pop")
+			end
+			if entry.id == "suction" then
+				launchPellet(entry)
+			end
+			emit("sparkle", ctx.tip, 5)
+			CameraRig.bob(0.02)
+			CameraRig.shake(0.1)
+			Hands.hitstop(35)
+			haptic("pop")
+		end
+	end
+
+	-- the pore field: Pores decides which let go, shows and sounds them
+	local pores = view.pores
+	if not pores or pores.top == 0 then
+		return i ~= nil, false
+	end
+	local top, left = pores.top, 0
+	local cells, touching
+	if entry.id == "suction" then
+		cells, touching = pores:suck(ctx.tip, dt)
+		left = top - 1
+	else
+		cells, touching = pores:pluck(ctx.tip, dt, T)
+	end
+	if #cells == 0 or not cellsOp(view, chair, "vac:" .. left, { t = "vac", left = left }, cells) then
+		return i ~= nil, touching
+	end
+	haptic("tick")
 	CameraRig.bob(0.0012 * #cells)
 	if State.poresLeft(state) <= #state.pores * State.VAC.layers * 0.1 then
 		hooks.event("vac")
@@ -1272,7 +984,7 @@ local function vacuumPores(ctx): boolean
 		haptic("pop")
 		view:express("surprised", 0.4, "relaxed", 0.8)
 	end
-	return true
+	return i ~= nil, true
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1355,6 +1067,145 @@ local function browLifted(view)
 end
 
 ----------------------------------------------------------------------------------------------------
+-- Sweeping: heaps that have come loose leave the clothes, along the view's `wind`.
+local function sweepOff(ctx, spots: { number })
+	if #spots == 0 then
+		return
+	end
+	flush() -- first the cuts this hair came from: the server lets nobody sweep what has not fallen
+	local op = { t = "sweep", spots = spots, upto = {} }
+	local fallen = State.fallen(ctx.view.state)
+	for k, s in spots do
+		op.upto[k] = fallen[s]
+	end
+	hooks.send(ctx.chair, op)
+	hooks.event("sweep")
+	haptic("soft")
+	if ctx.view.shed.lying == 0 and every("spotless", 3) then
+		local at = ctx.view:headPosition()
+		Tools.popText(at + Vector3.new(0, 0.9, 0), "SPOTLESS!", C(150, 240, 255))
+		emit("sparkle", at - Vector3.new(0, 0.8, 0), 20)
+		Sfx.play("ding", at, 0.7, combo("zone"))
+		ctx.view:express("happy", 1.4)
+	end
+end
+
+-- Air from a nozzle at `from` in direction `dir`: whatever part of the head is in the way gets shoved, and the face flaps.
+-- power = studs a second. A single blast is one big knock, a steady wind many small ones (0.1 s apart).
+local function windInFace(ctx, from: Vector3, dir: Vector3, power: number)
+	local view = ctx.view
+	local to = view:headPosition() - from
+	local along = to:Dot(dir)
+	local off = (to - dir * along).Magnitude
+	if along < 0 or along > 5 or off > 1.6 then
+		return
+	end
+	local v = dir * power * (1 - off / 1.7)
+	local p = view:headPosition() - dir * 0.8 + (dir * along - to) * 0.5 -- the side of the head the air meets
+	view:push(p, v)
+	if view.soft then
+		view.soft:shock(p, v * 1.5)
+	end
+	if view.hair then
+		view.hair:blow(dir, math.min(1, power / 12) * (1 - off / 1.7))
+	end
+	if every("windbump", 0.2) or power > 12 then
+		hooks.sendOnly(ctx.chair, { t = "bump", at = view.cf:PointToObjectSpace(p), v = view.cf:VectorToObjectSpace(v) })
+	end
+end
+
+local WIND = { fan = 0.8, leafblower = 5, airblower = 24 } -- how hard each blows on a head
+
+local function sweepWith(ctx, speed: number)
+	local hand, view, dt = ctx.hand, ctx.view, ctx.dt
+	local entry = hand.held
+	local id = if entry then entry.id else "hands"
+	local T, s = State.SWEEP[id], entry and ToolDefs.state(entry.model)
+	local cloth = if view and ctx.hit and ctx.hit.tag == "cloth" then ctx.hit else nil
+	local near = if cloth then view.shed:near(cloth, T.radius) else {}
+	local loose = {}
+	local function work(share: number)
+		for _, heap in near do
+			if view.shed:work(heap, share) then
+				table.insert(loose, heap)
+			end
+		end
+	end
+	if id == "hairbrush" or not entry then
+		if cloth and ctx.using and (ctx.tip - cloth.pos).Magnitude < (if entry then 0.6 else 1) and speed > 0.6 then
+			view.shed.wind = { dir = tip.vel.Unit, power = 2.5, at = view.t }
+			work(dt / T.time * math.clamp(speed / 3, 0.5, 1.4))
+			loop("brush_teeth", ctx.tip, math.clamp(speed / 7, 0.1, 0.7), if entry then 0.7 else 0.45)
+			if #near > 0 and every("brushbits", 0.12) then
+				bits(ctx.tip, hairColor(ctx), 1, 0.05, tip.vel * 0.4)
+			end
+		end
+		sweepOff(ctx, loose)
+		return
+	end
+
+	local nozzle = Hands.toolCFrame(hand)
+	local from, dir = (nozzle * CFrame.new(DEFS[id].tip)).Position, nozzle.LookVector
+	if cloth then
+		dir = (dir + (cloth.pos - from).Unit).Unit -- the wind goes where you point, however the wrist flops
+	end
+	if id == "airblower" then
+		if s.blasts ~= (s.heard or 0) then -- FWOOMP
+			s.heard = s.blasts
+			local k = s.power
+			play("spray", from, 1, 0.45)
+			play("slap", from, 0.7, 0.6)
+			emit("wind", from, 40, dir)
+			emit("steam", from, 14, dir)
+			Tools.popText(from + dir * 1.2 + Vector3.new(0, 0.5, 0), if k > 0.9 then "FWOOOMP!" else "pfft!", C(170, 235, 255))
+			CameraRig.shake(0.5 * k)
+			CameraRig.punch(9 * k)
+			Hands.impulse(hand, -dir * 9 * k)
+			haptic("thud")
+			if view then
+				view.shed.wind = { dir = dir, power = 9 * k, at = view.t }
+				near = if cloth then view.shed:near(cloth, T.radius * (0.45 + 0.55 * k)) else near
+				work(1)
+				windInFace(ctx, from, dir, WIND[id] * k)
+				if k > 0.6 and not cloth then
+					view:express("knocked", 0.5, "surprised", 0.8)
+				end
+			end
+		elseif ctx.using then
+			hand.jitter = 0.01 + 0.04 * s.pressure ^ 2
+			loop("suction_loop", from, 0.3 + 0.5 * s.pressure, 0.6 + 1.1 * s.pressure)
+			if cloth and #near > 0 then
+				view.shed.wind = view.shed.wind or { dir = dir, power = 0, at = -10 }
+			end
+		end
+	elseif s.on > 0.05 then
+		local big = id == "leafblower"
+		loop(if big then "clipper_loop" else "suction_loop", from, s.on * (if big then 0.8 else 0.35), if big then 0.5 + 0.35 * s.on else 1.1 + 0.5 * s.on)
+		if big then
+			hand.jitter = 0.03 * s.on
+		end
+		if ctx.using then
+			if every("windfx", if big then 0.04 else 0.1) then
+				emit("wind", from, if big then 3 else 1, dir)
+			end
+			if view then
+				if cloth then
+					view.shed.wind = { dir = dir, power = if big then 6 else 3, at = view.t }
+					work(dt / T.time * s.on)
+				end
+				if every("windface", 0.1) then
+					windInFace(ctx, from, dir, WIND[id] * s.on)
+					if big then
+						Hands.impulse(hand, -dir * 0.6)
+					end
+				end
+			end
+		end
+	end
+	sweepOff(ctx, loose)
+end
+
+----------------------------------------------------------------------------------------------------
 -- ctx = {hand, view, chair, order, hit, tip, using, pressed, guard, color, dt}
 function Tools.use(ctx)
 	local hand, view, chair, dt = ctx.hand, ctx.view, ctx.chair, ctx.dt
@@ -1371,6 +1222,9 @@ function Tools.use(ctx)
 	local state = view and view.state
 	local meter = nil -- {p, lo, hi} shown this frame
 	hand.jitter = 0
+	hand.brushing = false
+	hand.using = ctx.using -- ToolDefs.step moves the tool's parts by it
+	local cutter = State.CUT[id]
 
 	-- tip velocity (smoothed) drives strokes, scrubs, flicks and tears
 	local raw = ctx.rawTip or ctx.tip
@@ -1388,6 +1242,7 @@ function Tools.use(ctx)
 		peel.view, peel.active, peel.progress, peel.tears = view, false, 0, 0
 		brow.last, brow.best, brow.done = nil, 0, false
 		foam.dollops, rinse.done, cream.rub, cream.glowed, brush.cleanSaid, mk.done, mk.zoneSets = {}, {}, {}, false, nil, {}, nil
+		coat.again = false
 	end
 	if brow.last and not (touching and (FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag])) then
 		browLifted(view)
@@ -1397,7 +1252,7 @@ function Tools.use(ctx)
 		tongue.stuck = nil
 	end
 	if view then
-		view:setHairGuide(id == "clippers" or id == "scissors")
+		view:setHairGuide(id == "clippers" or cutter ~= nil)
 		local part = if id == "lipstick" then "lips" elseif id == "blush" or id == "shadow" then id else nil
 		local want = part and not mk.done[part] and orderedColor(ctx.order, part) or nil
 		view:setMakeupGuide(if want then part else nil, want)
@@ -1408,7 +1263,7 @@ function Tools.use(ctx)
 		end
 	end
 	Tools.guardHint = nil
-	if view and hit and hit.tag == "scalp" and (id == "clippers" or id == "scissors") then
+	if view and hit and hit.tag == "scalp" and Orders.guarded(id) then
 		local target = view:hairTargetAt(hit.vertex)
 		if target then
 			Tools.guardHint = Orders.nearestGuard(target)
@@ -1418,14 +1273,14 @@ function Tools.use(ctx)
 	if id == "clippers" then
 		local guardLen = Config.GUARDS[ctx.guard] or 0.4
 		local parts = entry.parts
-		if parts.guardIndex ~= ctx.guard then -- snap on the chosen guard: taller comb = longer hair left
+		if parts.guard and parts.guardIndex ~= ctx.guard then -- snap on the chosen guard: taller comb = longer hair left
 			if parts.meshed then
 				ClipperModel.setGuard(entry.model, parts, ctx.guard, entry.model:GetPivot())
 			else
 				parts.guardIndex = ctx.guard
 				local h = 0.03 + guardLen * 0.3
 				parts.guard.Size = Vector3.new(0.42, h, 0.3)
-				parts.guard.CFrame = entry.model:GetPivot() * at(0, -0.08 - h / 2, -0.6)
+				parts.guard.CFrame = entry.model:GetPivot() * CFrame.new(0, -0.08 - h / 2, -0.6)
 			end
 		end
 		local load = 0
@@ -1500,52 +1355,50 @@ function Tools.use(ctx)
 				hooks.toast("The pencil fills gaps: draw where hair is missing.")
 			end
 		end
-	elseif id == "scissors" then
-		scis.snip = math.max(0, scis.snip - dt * 7)
-		if ctx.using then
-			scis.snip = math.max(scis.snip, 0.85) -- blades stay shut while held, open on release
-		end
-		if ctx.pressed then
-			scis.snip = 1
-			local now = os.clock()
-			local gap = now - scis.t
-			local moved = if scis.pos then (ctx.tip - scis.pos).Magnitude else 0
-			-- rhythm: steady snips while sliding along build a combo (wider cuts, rising pitch)
-			scis.combo = if gap > 0.1 and gap < 0.6 and moved > 0.03 then scis.combo + 1 else 1
-			local step = math.min(scis.combo, 8)
-			local wet = view ~= nil and (view.hairWetUntil or 0) > now
-			local cut = false
+	elseif cutter then
+		-- the jaws snap by themselves for as long as you hold (ToolDefs); every time they meet is one bite
+		local jaws = ToolDefs.state(entry.model)
+		if jaws.bites ~= (jaws.heard or 0) then
+			jaws.heard = jaws.bites
+			local trims = cutter.trim == nil
+			local now, wet = os.clock(), view ~= nil and (view.hairWetUntil or 0) > os.clock()
+			local n = 0
 			if touching and state and (hit.tag == "scalp" or hit.tag == "neck" or hit.tag == "hair") then
-				-- strands end where the blades close; hair that is already short loses a little (more when wet)
-				local n = 0
-				for nl, list in view:hairSnip(ctx.tip, if step >= 4 then 0.3 else 0.22, if wet then 0.2 else 0.12) do
-					if cellsOp(view, chair, "cut:" .. nl, { t = "cut", len = nl }, list) then
+				local trim = if trims then nil else cutter.trim * (if wet then 1.4 else 1)
+				for len, list in view:hairSnip(ctx.tip, cutter.radius, trim, if trims then Config.GUARDS[ctx.guard] or 0.4 else 0.25) do
+					if cellsOp(view, chair, "cut:" .. len, { t = "cut", len = len }, list) then
 						n += #list
 					end
 				end
 				if n > 0 then
-					cut = true
 					bits(ctx.tip, hairColor(ctx), math.min(5, n), 0.07)
-					haptic("tick")
-					Hands.hitstop(16)
 					hooks.event("cut")
-					if scis.combo == 8 or scis.combo == 16 then
-						Tools.popText(ctx.tip + Vector3.new(0, 0.4, 0), "RHYTHM x" .. scis.combo, C(255, 220, 120))
+					if id == "safetyscissors" then
+						view:push(hit.pos, hit.normal * 1.6) -- blunt: they pull before they cut
 					end
 				end
 			elseif touching and (hit.tag == "ear" or FACE_TAGS[hit.tag]) then
-				local n, near = browStroke(ctx, 0)
-				if n > 0 then
-					cut = true
-					Hands.hitstop(16)
-				elseif not near then
-					mistake(view, chair, "nick", "Snip snip... that was skin!")
+				local near
+				n, near = browStroke(ctx, 0)
+				if n == 0 and not near then
+					mistake(view, chair, "nick", if trims then "Ouch! That was skin!" else "Snip snip... that was skin!")
 				end
 			end
-			play("scissors", ctx.tip, if cut then 0.75 else 0.45, SEMI ^ (math.floor((step - 1) / 2)))
-			scis.t, scis.pos = now, ctx.tip
+			if n > 0 then
+				scis.combo = if now - scis.t < 0.6 then scis.combo + 1 else 1 -- keep moving and every bite lands: the pitch climbs
+				scis.t = now
+				haptic("tick")
+				Hands.hitstop(16)
+				CameraRig.bob(0.006)
+				if scis.combo % 10 == 0 then
+					Tools.popText(ctx.tip + Vector3.new(0, 0.4, 0), "RHYTHM x" .. scis.combo, C(255, 220, 120))
+				end
+			end
+			play(if trims then "clipper_cut" else "scissors", ctx.tip, if n > 0 then 0.75 else 0.4,
+				(if id == "safetyscissors" then 1.25 elseif trims then 0.8 else 1) * SEMI ^ (math.min(scis.combo, 16) // 2))
 		end
-		DEFS.scissors.animate(entry.parts, entry.model:GetPivot(), scis.snip)
+	elseif State.SWEEP[id] then
+		sweepWith(ctx, speed)
 	elseif id == "spray" then
 		if ctx.pressed then
 			local tipCF = Hands.toolCFrame(hand)
@@ -1558,9 +1411,10 @@ function Tools.use(ctx)
 				mistake(view, chair, "splash", "Right in the eyes!")
 			elseif view and hit and (hit.tag == "scalp" or hit.tag == "neck") then
 				if (view.hairWetUntil or 0) < os.clock() and every("wethint", 30) then
-					hooks.toast("Damp hair: scissors trim faster for a while.")
+					hooks.toast("Damp hair: scissors take off more for a while.")
 				end
 				view.hairWetUntil = os.clock() + 25
+				hooks.event("spray")
 			elseif view and hit and FACE_TAGS[hit.tag] then
 				view:wetAt(hit.pos, 1.3, 0.6)
 				view:express("surprised", 0.6)
@@ -1720,7 +1574,7 @@ function Tools.use(ctx)
 				if not tongue.stuck then
 					tongue.stuck = { t = os.clock(), view = view }
 					play("suction_pop", ctx.tip, 0.9, 0.6)
-					hooks.toast("SHLUUP! The tongue is stuck to the wand. Pull it free!")
+					hooks.toast("SHLUUP! The tongue is stuck to the vacuum. Pull it free!")
 				end
 				view:tongueTo(ctx.tip)
 				view:express("tongue", 0.3)
@@ -1743,40 +1597,35 @@ function Tools.use(ctx)
 					eyePoke(view, chair, dt, "Not the eyeball!")
 				else
 					sealed = true
-					pouring = vacuumPores(ctx)
-					local i = view:blackheadAt(ctx.tip, 0.2)
-					if i and state.blackheads[i] and not state.blackheads[i].out then
-						if bh.i ~= i then
-							bh.i, bh.t = i, 0
+					local busy
+					if view:maskOver(hit.vertex) and not state.peeled then
+						-- a mask that has set comes off in one slurp, with everything under it
+						if view:maskSetFraction() >= 1 then
+							spot.mask += dt
+							hand.jitter = 0.02 + 0.05 * spot.mask
+							view:peelTo(math.min(0.6, spot.mask))
+							if spot.mask > 0.6 then
+								spot.mask = 0
+								hooks.send(chair, { t = "peel", q = 1 })
+								Tools.popText(ctx.tip + hit.normal * 0.5, "SHLOOORP!", C(185, 225, 180))
+								play("peel_long", ctx.tip, 0.9, 1.4)
+								flySheet(view:headPosition() - view.cf.LookVector * 0.6, -view.cf.LookVector)
+								CameraRig.shake(0.3)
+								haptic("pop")
+								hooks.event("peel")
+							end
+						elseif every("wetmask", 3) then
+							hooks.toast("Still wet! Wait until the mask goes pale and matte.")
 						end
-						bh.t += dt
-						local need = if state.steamed then 0.35 else 0.6
-						view:setSuck(i, bh.t / need)
-						hand.jitter = 0.01 + bh.t * 0.03
-						if every("suctick", 0.15) then
-							haptic("tick")
-						end
-						if bh.t >= need then
-							hooks.send(chair, { t = "suck", i = i }) -- the view plays suction_pop
-							launchPellet(entry)
-							emit("sparkle", ctx.tip, 6)
-							play("pick", ctx.tip, 0.4, 1.4 * combo("pore"))
-							CameraRig.bob(0.02)
-							CameraRig.shake(0.1)
-							Hands.hitstop(40)
-							haptic("pop")
-							bh.i = nil
-							hooks.event("suck")
-						end
-						bh.linger = 0
+						busy = true
 					else
-						bh.i = nil
-						bh.linger = if pouring then 0 elseif speed < 1 then bh.linger + dt else math.max(0, bh.linger - dt * 2)
-						if bh.linger > 2.5 then
-							bh.linger = 0
-							view:markAt(hit.pos, 1.1, 0.45)
-							mistake(view, chair, "pinch", "Suction hickey! Keep the wand moving.")
-						end
+						busy, pouring = clearSkin(ctx, dt)
+					end
+					spot.linger = if busy or pouring then 0 elseif speed < 1 then spot.linger + dt else math.max(0, spot.linger - dt * 2)
+					if spot.linger > 2.5 then
+						spot.linger = 0
+						view:markAt(hit.pos, 1.1, 0.45)
+						mistake(view, chair, "pinch", "Suction hickey! Keep the vacuum moving.")
 					end
 					if every("suctug", 0.08) then -- the wand tugs the skin toward it
 						view:push(hit.pos, hit.normal * 1.5)
@@ -1785,59 +1634,58 @@ function Tools.use(ctx)
 			end
 		end
 		if not sealed then
-			bh.i = nil
+			spot.key = nil
+			if spot.mask > 0 and view then -- let go too early: the mask drops back
+				spot.mask = 0
+				view:peelTo(nil)
+			end
 		end
 		if ctx.using then
-			bh.flow += ((if pouring then 0.6 else 0) - bh.flow) * math.min(1, dt * 8)
-			local build = math.max(if bh.i then math.min(bh.t / 0.6, 1) else 0, bh.flow)
+			spot.flow += ((if pouring then 0.6 else 0) - spot.flow) * math.min(1, dt * 8)
+			local build = math.max(if spot.key then math.min(spot.t / 0.3, 1) else 0, spot.flow)
 			loop("suction_loop", ctx.tip, if sealed then 0.95 else 0.45, if sealed then 0.88 + 0.37 * build else 1.05)
 		end
 	elseif id == "extractor" then
-		-- swipe the loop across a blackhead at a smooth speed: too fast skids
-		if touching and state and not EYE_TAGS[hit.tag] then
-			local i = view:blackheadAt(ctx.tip, 0.12)
-			if i and state.blackheads[i] and not state.blackheads[i].out then
-				if ext.i ~= i then
-					ext.i, ext.speed, ext.still = i, 0, 0
-				end
-				ext.speed = math.max(ext.speed, speed)
-				ext.still = if speed < 0.6 then ext.still + dt else 0
-				view:setSuck(i, 0.4)
-				hand.jitter = 0.01
-				if ext.still > 1 and every("exthint", 5) then
-					hooks.toast("Swipe the loop across it, don't just press.")
-				end
-			elseif ext.i then
-				local i0 = ext.i
-				ext.i = nil
-				if ext.speed > 12 then
-					mistake(view, chair, "pinch", "Skidded! Slower, smoother strokes.")
-				elseif ext.speed > 1.5 then
-					hooks.send(chair, { t = "suck", i = i0 })
-					bits(ctx.tip, C(60, 45, 40), 1, 0.05, hit.normal * 5)
-					Tools.popText(ctx.tip + hit.normal * 0.3, "FLICK!", C(255, 230, 160))
-					play("pick", ctx.tip, 0.7, 1.3 * combo("pore"))
-					Hands.hitstop(30)
-					haptic("pop")
-					hooks.event("suck")
+		-- tweezers: every pinch pulls what is between the tips
+		local pinches = ToolDefs.state(entry.model)
+		spot.saved = math.min(spot.saved + dt, 0.3)
+		if touching and not EYE_TAGS[hit.tag] and FACE_TAGS[hit.tag] then
+			if pinches.bites ~= (pinches.heard or 0) then
+				pinches.heard = pinches.bites
+				local busy, pouring = clearSkin(ctx, spot.saved)
+				spot.saved = 0
+				play("pick", ctx.tip, if busy or pouring then 0.5 else 0.2, 1.3)
+				if busy or pouring then
+					view:push(hit.pos, hit.normal * 0.8)
 				end
 			end
-		elseif touching and EYE_TAGS[hit.tag] then
-			eyePoke(view, chair, dt, "Not the eyeball!")
 		else
-			ext.i = nil
+			spot.key = nil
+			if touching and EYE_TAGS[hit.tag] then
+				eyePoke(view, chair, dt, "Not the eyeball!")
+			end
 		end
 	elseif id == "maskbrush" then
 		if touching and state and FACE_TAGS[hit.tag] then
-			local cells = filterSet(state.mask, view:faceCells(ctx.tip, 0.32))
-			if cellsOp(view, chair, "paint:mask", { t = "paint", layer = "mask" }, cells) then
+			local cells = view:faceCells(ctx.tip, 0.32)
+			if state.peeled and not State.mayRecoat(state) then
+				cells = {}
+				if every("maskdone", 6) then
+					hooks.toast("One mask did it: there is nothing left to pull.")
+				end
+			elseif state.peeled then
+				coat.again = true -- on every op from now on: whichever the server gets first starts the new coat
+			else
+				cells = filterSet(state.mask, cells)
+			end
+			if cellsOp(view, chair, "paint:mask", { t = "paint", layer = "mask", again = coat.again or nil }, cells) then
 				hooks.event("mask")
 				if every("masktick", 0.33) then
 					haptic("tick")
 				end
 			end
 			loop("mask_spread", ctx.tip, math.clamp(speed / 6, 0, 0.8), 0.85 + 0.1 * math.clamp(speed / 6, 0, 1))
-			if count(state.mask) >= #state.face * 0.75 and every("maskset", 20) then
+			if not state.peeled and count(state.mask) >= #state.face * 0.75 and every("maskset", 20) then
 				hooks.toast("Now let it set: wait until it goes pale and matte, then peel from an edge.")
 			end
 		elseif touching and EYE_TAGS[hit.tag] then
@@ -1845,16 +1693,23 @@ function Tools.use(ctx)
 		end
 	elseif id == "cream" then
 		-- dip in the jar for a dollop, streak it on, then rub until it melts in and glows
-		local dollop = hand.heldModel and hand.heldModel:FindFirstChildWhichIsA("BasePart")
 		if ctx.pressed and (ctx.tip - entry.restCF.Position).Magnitude < 0.9 then
 			cream.budget = CREAM_DOLLOP
 			play("cream_rub", ctx.tip, 0.5, 1.4)
 			haptic("soft")
 		end
-		if dollop and dollop.Name ~= "Pivot" then
-			local k = math.clamp(cream.budget / CREAM_DOLLOP, 0, 1)
-			dollop.Transparency = if k <= 0 then 1 else 0
-			dollop.Size = Vector3.new(0.22, 0.12, 0.3) * (0.4 + 0.6 * k)
+		-- the dollop on the fingers gets smaller as it is used up
+		local k = 0.4 + 0.6 * math.clamp(cream.budget / CREAM_DOLLOP, 0, 1)
+		for _, p in if hand.heldModel then hand.heldModel:GetChildren() else {} do
+			if p:IsA("BasePart") and p.Name ~= "Pivot" then
+				local full = p:GetAttribute("Full")
+				if not full then
+					full = p.Size
+					p:SetAttribute("Full", full)
+				end
+				p.Transparency = if cream.budget <= 0 then 1 else 0
+				p.Size = full * k
+			end
 		end
 		if touching and state and FACE_TAGS[hit.tag] then
 			local cells = view:faceCells(ctx.tip, 0.34)
@@ -1899,6 +1754,14 @@ function Tools.use(ctx)
 						haptic("tick")
 					end
 				end
+			end
+			-- rubbed in, it lifts what sticks in the skin
+			local creamed = false
+			for _, c in cells do
+				creamed = creamed or state.cream[c] ~= nil or cream.rub[c] ~= nil
+			end
+			if creamed and speed > 0.4 then
+				clearSkin(ctx, dt)
 			end
 			loop("cream_rub", ctx.tip, math.clamp(speed / 6, 0, 0.7), 0.8 + 0.1 * math.clamp(speed / 6, 0, 1))
 			if not cream.glowed and every("glowcheck", 0.5) and count(state.cream) >= #state.face * 0.75 then
@@ -2066,11 +1929,11 @@ function Tools.use(ctx)
 	elseif id == "cup" then
 		-- hold to tip the cup; they can only gulp so fast, so tip too far and it spills down their face
 		local water = entry.parts.water
+		ToolDefs.state(entry.model).level = cup.level
 		cup.tilt = math.clamp(cup.tilt + (if ctx.using then dt * 0.6 else -dt * 1.4), 0, 1)
 		hand.toolGrip = DEFS.cup.grip * CFrame.Angles(-cup.tilt * 1.7, 0, 0)
 		if water then
 			water.Transparency = if cup.level > 0.02 then 0.2 else 1
-			water.CFrame = entry.model:GetPivot() * (UPCYL + Vector3.new(0, -0.22 + cup.level * 0.46, 0))
 		end
 		local GULP = 0.4
 		if cup.level > 0.01 then
@@ -2164,6 +2027,10 @@ function Tools.use(ctx)
 
 	-- bare hand ------------------------------------------------------------------------------------
 	local pose = "rest_open"
+	if view and hit and hit.tag == "cloth" and not (pinch.soft or squeeze.i or pick.active or peel.active) then -- hair on the clothes: brush it off by hand
+		hand.brushing = true
+		sweepWith(ctx, speed)
+	end
 	if state and squeeze.i and (not state.pimples[squeeze.i] or state.pimples[squeeze.i].popped ~= false) then
 		view:setSqueeze(squeeze.i, 0) -- popped by a co-op partner
 		squeeze.i = nil
@@ -2403,7 +2270,7 @@ function Tools.use(ctx)
 			if peel.active then
 				peel.active = false -- let go mid-peel: the flap stays lifted, pinch again to carry on
 			end
-			pose = if hit and (ctx.tip - hit.pos).Magnitude < 1.2 then "hover" else "rest_open"
+			pose = if hand.brushing then "massage_flat" elseif hit and (ctx.tip - hit.pos).Magnitude < 1.2 then "hover" else "rest_open"
 		end
 	elseif squeeze.i and view then
 		view:setSqueeze(squeeze.i, 0)
@@ -2412,7 +2279,7 @@ function Tools.use(ctx)
 	if not squeeze.i and pose ~= "massage_knead" and pose ~= "pinch" then
 		hand.squeeze = 0
 	end
-	if hand.vel.Magnitude > 14 then
+	if hand.vel.Magnitude > 14 and not hand.brushing then
 		pose = "swat"
 	end
 	if pinch.soft then
@@ -2436,12 +2303,12 @@ end
 
 Tools.flush = flush -- send queued cells now (before Finish, so the last strokes count)
 
-function Tools.step()
+function Tools.step(dt: number)
 	if os.clock() - lastFlush >= BATCH then
 		lastFlush = os.clock()
 		flush()
 	end
-	updateTubes()
+	updateHoses(dt)
 	updatePellets()
 end
 
@@ -2497,7 +2364,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 				view.soft:touch(p, r, hand.vel, if hand.pose == "massage_knead" then 1 else 0.2)
 			end
 			local now = os.clock()
-			if vIn > slapSpeed and not hand.held and now - lastSlap > 0.6 then
+			if vIn > slapSpeed and not hand.held and not hand.brushing and now - lastSlap > 0.6 then
 				lastSlap = now
 				local seat = seatFrame(view, chair)
 				local v = seat:VectorToObjectSpace(hand.vel)

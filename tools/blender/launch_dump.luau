@@ -1,5 +1,5 @@
 -- For render_launch.py, after faces_dump.luau's shims: the game's own customers, gloves, clippers and rooms as numbers.
--- ROOMS, DECOR and SCENES come from Python; emit(value) prints one JSON line. Tools.luau's clippers are pasted in at CLIPPERS.
+-- ROOMS, DECOR and SCENES come from Python; emit(value) prints one JSON line. ToolDefs.luau's clippers (its plain Parts) are pasted in at CLIPPERS.
 local BP, Chairs, Capes, MD = requireShim(find("shared/BodyPose")), requireShim(find("shared/Chairs")), requireShim(find("shared/Capes")), requireShim(find("shared/MeshData"))
 local function data(name) return requireShim(find("shared/meshes/" .. name)) end
 local State, Orders = requireShim(find("shared/CustomerState")), requireShim(find("shared/Orders"))
@@ -122,10 +122,13 @@ local function clippers()
 	local BLOCK, BALL, CYL, NEON, METAL = "box", "ball", "cyl", "Neon", "Metal"
 	local C, Vector3, CFrame, FWDCYL = C3.fromRGB, V3, CF, CF.Angles(0, math.pi / 2, 0)
 	local function add(_, shape, size, cf, color, material, extra)
-		table.insert(parts, { shape = shape, size = size, cf = cf, color = color, material = material or "SmoothPlastic", alpha = extra and extra.Transparency or 0 })
+		local p = { shape = shape, size = size, cf = cf, color = color, material = material or "SmoothPlastic", alpha = extra and extra.Transparency or 0 }
+		table.insert(parts, p)
+		return p
 	end
 	local function at(x, y, z) return CF.new(x, y, z) end
 	local function aim(dir, up) return CF.lookAt(V3.zero, dir.Unit, up or V3.yAxis) end
+	local ClipperModel = { modelled = function() return false end }
 	--CLIPPERS--
 	DEFS.clippers.build(nil)
 	return parts, DEFS.clippers.grip

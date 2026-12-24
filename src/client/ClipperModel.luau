@@ -1,6 +1,6 @@
 -- ClipperModel: the modelled clippers and their five snap-on guards (Shared.meshes.ClipperData, made by
--- tools/blender/build_clippers.py; design/png/14..17). Tools builds the clippers from Parts and swaps this in once load() has
--- made every piece; if one cannot be made the Part-built clippers stay.
+-- tools/blender/build_clippers.py; design/png/14..17). ToolDefs waits for load() and fills the clippers from here; if a piece
+-- cannot be made it builds them from Parts instead. `cutter` and `switch` are pieces of their own: they move (ToolDefs' joints).
 -- One frozen MeshPart per piece (no editable budget), cloned for every pair of clippers. The colour is the part's own and the
 -- vertices only shade it, so tool skins, the locked grey and the light treat these like the Parts they replace.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,12 +12,12 @@ local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local ClipperModel = {}
 
-local BASE = { "shell", "trim", "rubber", "steel", "light" }
+local BASE = { "shell", "trim", "rubber", "steel", "light", "cutter", "switch" }
 local RESTING = 2 -- the guard on clippers nobody has picked a guard for yet
 local templates: { [string]: BasePart }? = nil
+local state = "none" -- | "loading" | "done"
 
--- Yields. true once every piece is there.
-function ClipperModel.load(): boolean
+local function build(): boolean
 	local data = require(Shared:WaitForChild("meshes"):WaitForChild("ClipperData")) :: any
 	local decoded = MeshData.decode(table.clone(data), Quality.yieldSlice) -- a copy as the cache key, so the arrays can be collected
 	local tris = {}
@@ -51,7 +51,27 @@ function ClipperModel.load(): boolean
 	return true
 end
 
+-- Yields until the pieces are there, or have turned out not to be possible. Every bench asks at once, one of them does the work.
+function ClipperModel.load()
+	if state == "none" then
+		state = "loading"
+		local ok, why = pcall(build)
+		if not ok then
+			warn("[ClipperModel]", why)
+		end
+		state = "done"
+	end
+	while state ~= "done" do
+		task.wait()
+	end
+end
+
 function ClipperModel.ready(): boolean
+	return state == "done"
+end
+
+-- false = the meshes failed: build them from Parts
+function ClipperModel.modelled(): boolean
 	return templates ~= nil
 end
 
@@ -71,7 +91,7 @@ function ClipperModel.setGuard(model: Model, parts, i: number, cf: CFrame)
 	parts.guard.CanQuery = false
 end
 
--- Puts the clippers into a model, pivot at cf; returns the parts table Tools keeps (light, guard, guardIndex, meshed).
+-- Puts the clippers into a model, pivot at cf; returns the parts table ToolDefs keeps (light, guard, guardIndex, meshed).
 function ClipperModel.fill(model: Model, cf: CFrame)
 	local parts: any = { meshed = true }
 	for _, name in BASE do

@@ -36,7 +36,7 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 		local ids = {}
 		for _, k in Config.TOOL_KEYS do
 			local t = Config.TOOL_BY_ID[k[1]]
-			if not t or unlocked[t.unlock] then
+			if not t or Config.usable(t, unlocked) then
 				table.insert(ids, k[1])
 			end
 		end

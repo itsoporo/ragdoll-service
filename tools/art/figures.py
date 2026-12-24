@@ -172,11 +172,18 @@ def chair(st, name):
     st.geo(g)
 
 
-def prop(st, name):
-    d = CAST["decor"][name]
+def prop(st, name, kind="decor"):
+    d = CAST[kind][name]
     for m in np.unique(d["M"]):
         sel = d["M"][d["T"][:, 0]] == m
         st.add(d["P"], d["T"][sel], d["C"], d["N"], str(m), d["I"][d["T"][sel][:, 0]])
+
+
+def tool(st, name, at=(0, 0, 0), roll=0, s=2.0):
+    """One of the game's modelled tools as its icon shows it, turned in the picture (degrees)."""
+    st.put(at, rot("z", roll), s)
+    prop(st, name, "tools")
+    st.put()
 
 
 def model(st, id, coat=()):

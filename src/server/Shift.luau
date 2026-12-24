@@ -128,8 +128,21 @@ local function sanitize(op, st)
 	elseif t == "paint" then
 		local cells = cellList(op.cells, #st.face)
 		if cells and type(op.layer) == "string" and State.LAYERS[op.layer] then
-			return { t = t, layer = op.layer, cells = cells }
+			return { t = t, layer = op.layer, cells = cells, again = if op.again == true and op.layer == "mask" and State.mayRecoat(st) then true else nil }
 		end
+	elseif t == "sweep" then
+		if type(op.spots) ~= "table" or type(op.upto) ~= "table" or #op.spots < 1 or #op.spots > #st.swept then
+			return nil
+		end
+		local fallen, spots, upto = State.fallen(st), {}, {}
+		for k = 1, #op.spots do
+			local s, amount = op.spots[k], op.upto[k]
+			if not int(s, 1, #fallen) or not finite(amount) then
+				return nil
+			end
+			spots[k], upto[k] = s, math.min(amount, fallen[s]) -- no sweeping ahead of the cut
+		end
+		return { t = t, spots = spots, upto = upto }
 	elseif t == "makeup" then
 		local cells = cellList(op.cells, #st.face)
 		if cells and type(op.kind) == "string" and State.MAKEUP_KINDS[op.kind] and int(op.color, 1, #Orders.MAKEUP) then
@@ -175,9 +188,11 @@ local function sanitize(op, st)
 	return nil
 end
 
-local OP_UNLOCK = { cut = "starter", rinse = "wash", peel = "mask", suck = "pores", vac = "pores", pop = "pimples",
-	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler", towel = "wash", gem = "teeth", brow = "brows" }
-local PAINT_UNLOCK = { wash = "wash", mask = "mask", cream = "mask" }
+-- (a list: any of them brings the tool)
+local MASK = { "clay", "mask" }
+local OP_UNLOCK = { cut = "starter", sweep = "starter", rinse = "wash", peel = MASK, suck = "pores", vac = "pores", pop = "pimples",
+	brush = "teeth", pick = "teeth", makeup = "makeup", massage = "massage", water = "cooler", towel = "hottowel", gem = "teeth", brow = "brows" }
+local PAINT_UNLOCK = { wash = "wash", mask = MASK, cream = { "pores", "mask" } }
 
 local function union()
 	local u = { starter = true }
@@ -325,7 +340,7 @@ local function leave(chair: number, c, delay: number)
 end
 
 -- The room lost unlocks (a franchise opened, or a co-op owner left): nobody can finish what some seated customers ordered,
--- so they leave without pay or hard feelings. Any haircut stays: the starter kit cuts every style.
+-- so they leave without pay or hard feelings. Any haircut stays: scissors cut every style.
 local function dropImpossible()
 	local u, can = union(), {}
 	for id in u do
@@ -521,9 +536,13 @@ local function onOp(player: Player, chair, op)
 	end
 	local need = if clean.t == "paint" then PAINT_UNLOCK[clean.layer] else OP_UNLOCK[clean.t]
 	if clean.t == "brow" and clean.to == 0 then
-		need = "starter" -- the starter clippers take a brow off just as well; only the pencil has to be bought
+		need = "starter" -- the first scissors take a brow off just as well; only the pencil has to be bought
 	end
-	if need and not union()[need] then
+	local owned, u = need == nil, union()
+	for _, id in if type(need) == "table" then need else { need } do
+		owned = owned or u[id] == true
+	end
+	if not owned then
 		return
 	end
 	if (clean.t == "massage" or clean.t == "brush") and not allow(player, "rub", 20, 20) then -- Tools flushes brush per tooth every 0.15 s; 12/s dropped some and desynced
@@ -607,8 +626,8 @@ local function finish(player: Player, chair)
 		return nil, "Do at least a quarter of the work on " .. c.order.name .. " first, then ring."
 	end
 	local result = Orders.score(c.state, c.order, c.drained)
-	if c.order.tutorial and result.accuracy < TUTORIAL_DONE and not overdue then -- the first customer always leaves with a real haircut
-		return nil, string.format("Not done yet: %d%%. Buzz the red patches!", result.accuracy)
+	if c.order.tutorial and result.steps[1].score < TUTORIAL_DONE and not overdue then -- the first customer always leaves with a real haircut
+		return nil, string.format("Not done yet: %d%%. Cut the red patches!", result.steps[1].score)
 	end
 	c.done = true
 	for p in if overdue then present else {} do -- somebody is away from the keyboard: do not seat Tilly again for them

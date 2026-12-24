@@ -100,7 +100,7 @@ function Title.new(H)
 		Art.face(face, o.look, style, paint, 86, function() end)
 		Ui.text({ Parent = who, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, if pocket then -26 else -54), Size = UDim2.new(1, 0, 0, if pocket then 18 else 40), Text = (string.match(o.name or "", "^%S+") or "Someone") .. " is waiting", FontFace = if pocket then F.body else F.pen, TextSize = if pocket then 14 else 32, ZIndex = 88 })
 		local row = Ui.frame({ Parent = who, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, if pocket then -4 else -10), Size = UDim2.new(1, 0, 0, if pocket then 22 else 42), ZIndex = 88 }, { Ui.list(8 * ck, true, Enum.HorizontalAlignment.Center) })
-		if style then
+		if style and Orders.guarded(Config.bestOf("cut", Orders.kit)) then
 			local start = Orders.GUARD_STEPS[style][1].guards[1]
 			Ui.guard(row, start, if pocket then 18 else 32, if pocket then 22 else 40, nil, 88).LayoutOrder = 2
 		end

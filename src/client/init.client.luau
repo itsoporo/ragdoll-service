@@ -349,6 +349,7 @@ local lastUse = false
 local lastPressAt = -10
 local lastFinishAt, lastWarnAt = 0, -10
 local profile = { cash = 0, unlocked = { starter = true }, stars = 0, served = 0 }
+local kit = { starter = true } -- what may be used here: your own unlocks and your partners'
 
 local function makeupDefault()
 	local info = infos[currentChair()]
@@ -364,11 +365,11 @@ local function makeupDefault()
 	end
 end
 
--- Clippers/scissors start on the guard for the ordered style (buzz -> 2); 1-5 still changes it.
+-- Trimmers start on the guard for the ordered style (buzz -> 2); 1-5 still changes it.
 local function guardDefault()
 	local info = infos[currentChair()]
 	local held = active.held
-	if not (info and held and (held.id == "clippers" or held.id == "scissors")) then
+	if not (info and held and Orders.guarded(held.id)) then
 		return
 	end
 	for _, s in info.order.services do
@@ -507,6 +508,7 @@ local function takeTool(id: string?)
 		return
 	end
 	local chair = currentChair()
+	id = if Config.TOOL_BY_ID[id] then Config.rung(id, kit) else id -- the best of its kind lies on the bench
 	local t = Config.TOOL_BY_ID[id]
 	local other = otherHand()
 	if not t or CameraRig.revealing() or (active.held and active.held.id == id) then
@@ -667,6 +669,8 @@ local function applyUnlocks()
 			u[id] = true
 		end
 	end
+	kit = u
+	Orders.kit = u -- which rung of a ladder the slip and the hints point at
 	Tools.setUnlocked(u)
 	ToolWheel.setUnlocked(u)
 	HUD.setUnlocked(u)
@@ -858,9 +862,16 @@ local function aimFrame(dt)
 	local origin, dir = ray.Origin, ray.Direction * 30
 
 	local hit = if view then view:raycast(origin, dir) else nil
-	if view and active.held and active.held.id == "scissors" then
+	if view and active.held and State.CUT[active.held.id] then
 		hit = view:hairHit(origin, dir, hit) or hit -- the blades close on the strand under the cursor, wherever it hangs
+	elseif view and State.SWEEP[if active.held then active.held.id else "hands"] and (active.held or view.shed.lying > 0) then
+		local cloth = view.shed:hit(origin, dir)
+		if cloth and not (hit and hit.dist < cloth.dist) then
+			hit = cloth
+		end
 	end
+	-- the lap is at the bottom edge (bare hands look down only while they are the best broom there is)
+	CameraRig.lookDown(view ~= nil and if active.held then State.SWEEP[active.held.id] ~= nil else view.shed.lying > 0 and not active.grip and Config.bestOf("sweep", kit) == "hands")
 	local entry, entryDist = Tools.pick(origin, dir, chair)
 	if hit and entry and entryDist and entryDist < hit.dist then
 		hit = nil
@@ -901,7 +912,7 @@ local function aimFrame(dt)
 	local flick = (Input.aim - lastAim).Magnitude / math.max(dt, 1e-3) / camera.ViewportSize.Y -- screen heights per second
 	lastAim = Input.aim
 	-- two frames running: one jump of the cursor (a tap, alt-tab, a lag spike) is not a swing
-	if flick > SWING and lastFlick > SWING and not active.held and not active.grip and not Input.jumped then
+	if flick > SWING and lastFlick > SWING and not active.held and not (hit and hit.tag == "cloth") and not active.grip and not Input.jumped then
 		active.swingUntil = os.clock() + 0.12
 	end
 	lastFlick = flick
@@ -965,7 +976,8 @@ local function aimFrame(dt)
 	if fwd.Magnitude < 1e-3 then
 		fwd = camera.CFrame.LookVector
 	end
-	local rot = CFrame.lookAlong(Vector3.zero, fwd.Unit, n)
+	-- (what is held like a pistol points where the arm does: along the skin, its handle would be in the customer)
+	local rot = if def and def.points then CFrame.lookAlong(Vector3.zero, reach.Unit, Vector3.yAxis) else CFrame.lookAlong(Vector3.zero, fwd.Unit, n)
 
 	-- aim the working point (tool tip or fingertip), not the wrist
 	-- (from the goal pose, so the floppy wrist never feeds back into its own target)
@@ -1003,7 +1015,7 @@ local function aimFrame(dt)
 	local detail = hit and fine and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
 	local face, near = view and view:headPosition(), if Input.zooming then 1 elseif detail then 0.45 else 0
 	local field, nearer = nil, 0
-	if detail and active.held.id == "suction" and view.pores then -- the vacuum's own close-up: framed on the pore field, not chasing the cursor
+	if detail and (active.held.id == "suction" or active.held.id == "extractor") and view.pores then -- the skin tools' own close-up: framed on the pore field, not chasing the cursor
 		field, nearer = view.pores:closeUp(hit.pos)
 	end
 	if field then
@@ -1072,7 +1084,7 @@ local function parkedFrame(view, parked, dt)
 	else
 		parked.shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), parked.left)
 	end
-	parked.jitter = 0
+	parked.jitter, parked.using = 0, false
 	local onHead = view ~= nil and (Hands.palmPosition(parked) - view:headPosition()).Magnitude < 1.35
 	parked.pose = if onHead then "massage_flat" else "rest_open"
 	parked.squeeze = 0
@@ -1262,7 +1274,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 			else { Hands.attachment(active, "IndexTip"), Hands.attachment(active, "MiddleTip"), Hands.palmPosition(active) }
 		Tools.contact(active, view, chair, points, steady, true)
 	end
-	Tools.step()
+	Tools.step(dt)
 
 	for _, v in views do
 		v:update(dt)

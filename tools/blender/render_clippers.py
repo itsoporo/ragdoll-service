@@ -117,7 +117,7 @@ def stylist(tool, at, n):
 def tool(pieces, guard, light=None):
     """The clippers with guard #n as one render_props mesh."""
     out = []
-    for n in ("shell", "trim", "rubber", "steel", "light", "guard%d" % guard):
+    for n in ("shell", "trim", "rubber", "steel", "cutter", "switch", "light", "guard%d" % guard):
         m = pieces[n]
         c = np.array(mk.hex_rgb(light if light and n == "light" else m["color"])) / 255
         out.append(dict(P=m["P"], N=m["N"], T=m["T"], C=m["C"] * c, M=np.full(len(m["P"]), MATS.index(m["mat"]))))

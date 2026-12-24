@@ -74,8 +74,8 @@ def dump(names):
     paths = glob.glob(os.path.join(ROOT, "src", "shared", "**", "*.luau"), recursive=True)
     paths += [os.path.join(ROOT, "src", "client", n + ".luau") for n in ("Variety", "Skin", "Hair", "Accessories", "MeshBuilder", "Quality", "Sfx")]
     src = ['["%s"] = [====[%s]====],' % (os.path.relpath(p, os.path.join(ROOT, "src")).replace("\\", "/")[:-5], read(p)) for p in paths]
-    tools = read("src", "client", "Tools.luau")
-    clip = tools[tools.index("DEFS.clippers = {"):tools.index("DEFS.scissors = {")]
+    tools = read("src", "client", "ToolDefs.luau")
+    clip = tools[tools.index("DEFS.clippers = {"):tools.index("DEFS.spray = {")]
     rooms = sorted({SCENES[n]["room"] for n in names} - {0})
     scenes = [{k: SCENES[n][k] for k in ("customers", "gloves")} for n in names]
     gen = os.path.join(ROOT, "tools", "analysis", ".gen", "launch.gen.luau")

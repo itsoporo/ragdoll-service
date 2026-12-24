@@ -20,6 +20,7 @@ local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Voice = require(script.Parent:WaitForChild("Voice"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
 local Hair = require(script.Parent:WaitForChild("Hair"))
+local Shed = require(script.Parent:WaitForChild("Shed"))
 local SoftBody = require(script.Parent:WaitForChild("SoftBody"))
 local Variety = require(script.Parent:WaitForChild("Variety"))
 local Accessories = require(script.Parent:WaitForChild("Accessories"))
@@ -105,7 +106,7 @@ local HELD_K, HELD_C, HELD_PUSH = 4, 6, 0.08 -- a hand holds the head: about 7 H
 local LID_CLOSED, LID_LOWER_CLOSED = -78 * RAD, 22 * RAD
 
 -- massage and towel are not "contact": they must not wake a dozing customer
-local CONTACT = { cut = true, brow = true, paint = true, brush = true, makeup = true, suck = true, vac = true, pop = true, pick = true, rinse = true, peel = true }
+local CONTACT = { cut = true, brow = true, paint = true, sweep = true, brush = true, makeup = true, suck = true, vac = true, pop = true, pick = true, rinse = true, peel = true }
 local SKIN_OPS = { paint = true, rinse = true, peel = true, makeup = true, brush = true, slap = true, pop = true, gem = true }
 
 local function v3(t)
@@ -308,6 +309,12 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 		skin.pores = self.pores
 	end
 	self:_moveBody(0) -- an unseen chair may never tick
+	self.shed = Shed.new(self) -- cut hair on the clothes
+	if hair then
+		hair.catch = function(pos)
+			return self.shed:under(pos)
+		end
+	end
 	self.lumps = Lumps.new(self, skin == nil, hair == nil)
 	self.extras = Accessories.new(self) -- hat, glasses, earrings, beard (nil if none)
 	model.Parent = Workspace
@@ -983,6 +990,7 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	if self.hair then
 		self.hair:update(dt, self:_world(self.iHead))
 	end
+	self.shed:update(dt)
 	self.brows:update(dt)
 	self.lumps:update()
 	if self.extras then
@@ -1012,11 +1020,20 @@ function CustomerView:apply(op): boolean
 	end
 	local foodBefore = st.food
 	local stainBefore = if t == "brush" then st.teeth[op.tooth] else nil
+	local stuck = if t == "peel" then { pores = table.clone(st.pores), blackheads = {}, pimples = {} } else nil
+	for _, list in if stuck then { "blackheads", "pimples" } else {} do
+		for i, p in st[list] do
+			stuck[list][i] = p.out == false or p.popped == false
+		end
+	end
 	local changed = State.apply(st, op)
 	if not changed then
 		return false
 	end
 	local d = self.decoded
+	if t == "cut" or t == "sweep" then
+		self.shed:sync()
+	end
 	if t == "cut" and self.hair then
 		self.hair:refresh(op.cells, before)
 	elseif t == "brow" then
@@ -1083,6 +1100,23 @@ function CustomerView:apply(op): boolean
 		local q = tonumber(st.peeled) or 1
 		task.delay(0.15, self.vocal, self, if q >= 0.9 then "ooh" elseif q < 0.5 then "ouch" else "happy", 0.8)
 		self:express("wince", 0.5, if q >= 0.9 then "happy" elseif q >= 0.5 then "relaxed" else "annoyed", if q >= 0.9 then 2.2 else 1)
+		-- everything the mask pulled comes out with it
+		for list, anim in { blackheads = self.suckAnim, pimples = self.popAnim } do
+			for i, was in stuck[list] do
+				if was and (st[list][i].out or st[list][i].popped) then
+					anim[i] = self.t
+				end
+			end
+		end
+		if self.pores then
+			local cells = {}
+			for i, was in stuck.pores do
+				if was ~= st.pores[i] then
+					table.insert(cells, i)
+				end
+			end
+			self.pores:pull(cells)
+		end
 	elseif t == "paint" and op.layer == "mask" then
 		self.maskT = self.t
 	elseif t == "brush" then
@@ -1223,15 +1257,16 @@ function CustomerView:hairCells(worldPos: Vector3, radius: number): { number }
 	return out
 end
 
--- What a snip at a world point leaves: {[new length] = cells}. trim = what hair that is already short loses.
-function CustomerView:hairSnip(worldPos: Vector3, radius: number, trim: number): { [number]: { number } }
+-- What a snip at a world point leaves: {[new length] = cells}. trim = what hair that is already short loses (nil = all),
+-- then nothing goes below the `least` length; scissors stop at what was ordered.
+function CustomerView:hairSnip(worldPos: Vector3, radius: number, trim: number?, least: number): { [number]: { number } }
 	if self.hair then
-		return self.hair:snip(self:_invOf(self.iHead) * worldPos, radius, trim)
+		return self.hair:snip(self:_invOf(self.iHead) * worldPos, radius, trim, if trim then self.guideTargets or least else least)
 	end
 	local groups = {}
 	for _, c in self:hairCells(worldPos, radius) do
 		local h = self.state.hair[c] or 0
-		local len = math.max(0.25, math.floor((h - trim) * 50) / 50)
+		local len = math.max(least, math.floor((h - (trim or 1)) * 50) / 50)
 		if h > len then
 			groups[len] = groups[len] or {}
 			table.insert(groups[len], c)
@@ -1522,6 +1557,12 @@ function CustomerView:hairTargetAt(vertex: number): number?
 		end
 	end
 	return nil
+end
+
+-- Is this point of the face (a hit's vertex) under the mask?
+function CustomerView:maskOver(vertex: number?): boolean
+	local st = self.state
+	return vertex ~= nil and not st.peeled and st.mask[st.cellAt[vertex]] == true
 end
 
 function CustomerView:maskSetFraction(): number

@@ -28,6 +28,7 @@ local reveal = nil -- {center, start, duration, done}
 local chairBlend = 1
 local fromCF: CFrame? = nil
 
+local down, downWant = 0, false -- bent over a little to see the lap
 local BASE_FOV = 70
 
 local function chairCF(i)
@@ -160,6 +161,10 @@ function CameraRig.setZoom(point: Vector3?, amount: number, face: Vector3?)
 	end
 end
 
+function CameraRig.lookDown(on: boolean)
+	downWant = on
+end
+
 function CameraRig.reveal(center: Vector3, duration: number, done: (() -> ())?)
 	reveal = { center = center, start = os.clock(), duration = duration, done = done }
 end
@@ -197,6 +202,9 @@ function CameraRig.update(dt: number)
 	orbit, orbitTarget = orbit - whole, orbitTarget - whole
 
 	local cf = CameraRig.eyeCFrame() * CFrame.new(0, 0, CameraRig.back())
+
+	down += ((if downWant then math.max(0, math.cos(yaw)) else 0) - down) * (1 - math.exp(-dt * 5))
+	cf *= CFrame.new(0, 0.25 * down, 0.35 * down) * CFrame.Angles(-0.2 * down, 0, 0)
 
 	-- breathing + bob springs
 	bobKick = bobKick:Lerp(Vector3.zero, 1 - math.exp(-dt * 7))
