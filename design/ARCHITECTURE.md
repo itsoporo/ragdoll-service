@@ -45,11 +45,13 @@ src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyeb
 src/client/Pores.luau                                           [pores]    the vacuum's pore field
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
+src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
 src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
 src/shared/HeadGrip.luau src/client/Grip.luau                   [grip]    holding the customer's head
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png 14_noses.png
+src/client/ClipperModel.luau src/shared/meshes/ClipperData.luau tools/blender/build_clippers.py render_clippers.py   [clippers]  design/png/14..17
 ```
 Rojo: `src/shared` = `ReplicatedStorage.Shared`, `src/server/init.server.luau` = `ServerScriptService.Server`
 (siblings are its children), `src/client` likewise = `StarterPlayerScripts.Client`.
@@ -194,6 +196,18 @@ attribute, and `Scenery` lays the modelled shell of that tier over it, then the 
 - `MeshData.decode(data, pause?)`: Scenery passes `Quality.yieldSlice`, so a big set is decoded over several frames.
 - Rebuild: `python tools/blender/build_shop.py`. Pictures only: `blender -b -P tools/blender/build_shop.py -- [tier] --render`.
   Props: `blender -b --factory-startup -P tools/blender/build_props.py`.
+
+## ClipperModel (client): the modelled electric clippers (2026-12-23, not yet run in Studio)
+`Tools.luau` `DEFS` builds the tools from Parts; `ClipperModel` swaps the clippers for meshes. Sheets 14, 15 (`design/gen_clippers.py`, which holds the
+measurements), renders 16, 17. Rebuild: `blender -b --factory-startup -P tools/blender/build_clippers.py -- --render`.
+- `Shared.meshes.ClipperData`: MeshData, one vertex tag per piece, plus `pieces[tag] = {material, color, shadow?}`. Pieces: `shell trim rubber steel light`
+  and `guard1..guard5` (index into `Config.GUARDS`). **The colour is the part's, the vertices only shade it**: tool skins, the locked grey and the light
+  recolour `part.Color` as on any Part. Guards keep their colour code under a tool skin.
+- `ClipperModel.load()` (yields) makes frozen templates once; `Tools.buildStations` starts it and swaps every pair in when all are there. Any failure:
+  the Part-built clippers stay. `parts.meshed` tells the two apart, `parts.guardIndex` is the guard that is on. A partner sees guard 2: the hands stream has no guard.
+- Tool space did not change: grip at the origin, tip `(0, -0.05, -0.72)` on the fixed blade.
+- These are the only electric clippers. The upgrade-ladder tools (branch `t3/salon-tool-upgrade-ladders`: `ToolModels`, `ToolData*`) leave them out: that loader
+  bakes colours into the vertices and builds one fixed model per tool, while the clippers need `part.Color` and swappable guards.
 
 ## Net
 `Net.get()` returns `{Op, Hands, Shop, Request}` from `ReplicatedStorage.Remotes` (server creates, client waits).
@@ -543,6 +557,17 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 - **`Shared.Street`** (data) + **`Intro`** (client only): shop front, three seats, title camera, the flight in after the first customer (`Street.FLY` s, any
   input skips it). Extras fill the line up to 3 / 2 / 0 customers in all on high / mid / low. Everything is destroyed when the flight ends.
 
+## Stylist card, lifetime numbers, badges (2026-12-23, checked headlessly, not yet run in Studio)
+- **`profile.life`** = counters nothing else in the profile keeps (`Shared.Stylist`: time, earned, tips, best, bestDay, fives, slaps, hairs, pops, drinks,
+  oops, walkouts). `Save` cleans it on load; a save without it starts at zero, except `earned` = its cash and everything it bought. Only `Shift` changes it.
+  Served, stars, day and franchise stay where they were; `Stylist.stats(profile)` puts all of it in one flat table, which is what other players are sent.
+- **Rank** = stars + 10 per day + 100 per franchise + 25 per stamp; nine titles in `Stylist.RANKS`, each with the colour of the card.
+- **Stamps = badges**: `Config.BADGES` (`stat >= n`). `Cards` looks every 5 s and awards those with an id; without one nothing happens. Ids: design/launch/badges.md.
+- **Remotes** (made by `Cards.start`): `CardRequest` RemoteFunction `("get", userId)` -> `{userId, name, stats}`, `("show")` -> ok, message (once per 15 s);
+  `CardEvent` server->client `(card)` = somebody shows you theirs.
+- **`StylistCard`** (client): own ScreenGui, no HUD edits. `StylistCard.place("title" | "game" | nil)`; where its key sits is the `KEYS` table at the top.
+  Two number tables (DESK, PHONE), one drawing. Art is `CardData`, the format of `LogoData` (`Logo.unpack`), made by `python tools/card/build_card.py`.
+
 ## Catalogue art and page turn
 - **Pictures**: every item sold (`UNLOCKS`, `DECOR`, `GEAR`, franchise) has a drawn picture, sheet `design/png/14_catalogue.png`. They are data, not assets:
   `tools/art/make.py` builds little sets in Blender from the game's own heads, capes, chairs, decorations and gloves (`cast.py`, `people.py`, `figures.py`, `draw.py`),
@@ -578,3 +603,13 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   (`HeadGrip.FUSS`: ticklish, vip and chatty ones bent for long, after `GATE.squirm` customers): 1.8 s of "wriggle", ease the head back or they are free.
   A pull over `YANK` rad/s hurts: they complain, and it counts toward a swat. All cosmetic: nothing is scored, `CustomerState` does not know about it.
 - **Squash**: `Hair:press(p)` flattens the hair round the hand (redrawn once per grip); on skin the fingertips dent the jelly every frame.
+## Cash for Robux (2026-12-23, never bought for real yet)
+- **`Config.CASH_PACKS`**: four developer products (universe 10793284830). The cash amounts are here; the Robux prices live on Roblox and the client
+  asks for them (`GetProductInfoAsync`). Nothing random is sold, and cash does not skip days: kit stays day-gated.
+- **`server/Purchases`** owns `ProcessReceipt`, bound in `Shift.start` before anything yields (without a callback Roblox closes receipts unpaid).
+  Cash and purchase id go into the profile together (`profile.receipts`, the last 100), so one write keeps both or neither. `PurchaseGranted` only
+  after `Save.save` returned true, which now means "written": a save skipped behind the last one of a session returns false.
+  An open receipt comes back at the next join and is only acknowledged if its id is there.
+- **`HudCash`** ("Cash by Post") opens from the + CASH key on the till and nowhere else. No timers, no "best value", no prompts.
+- **Checks**: selftest.luau, server/Purchases: outage, crash before and after the write, leaving with saves queued, another server, early and unknown receipts.
+- Store pictures: `python tools/blender/render_launch.py` (design/launch), drawn from the game's own models.

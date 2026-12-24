@@ -10,10 +10,13 @@ local State = require(Shared.CustomerState)
 local Net = require(Shared.Net)
 local Lock = require(Shared.SaveLock)
 local Motion = require(Shared.Motion)
+local Stylist = require(Shared.Stylist) -- lifetime numbers for the stylist card
 local Save = require(script.Parent.Save)
 local Reactions = require(script.Parent.Reactions)
 local Meta = require(script.Parent.Meta) -- regulars, book, goals, cosmetics, leaderboards
+local Cards = require(script.Parent.Cards) -- stylist cards and badges
 local World = require(script.Parent.World)
+local Purchases = require(script.Parent.Purchases)
 
 local Shift = {}
 
@@ -287,6 +290,7 @@ local function endShift()
 		local hit = tl.cash >= target
 		local bonus = if hit then math.floor(tl.cash * Config.SHIFT.bonus) else 0
 		prof.cash += bonus
+		Stylist.onDay(prof, tl.cash, bonus)
 		if tl.served > 0 then -- a day you only watched is not a day of your campaign
 			prof.day = (prof.day or 1) + 1
 		end
@@ -351,6 +355,7 @@ local function walkOut(chair: number, c)
 	for p in present do
 		tallyFor(p).walkouts += 1
 		table.insert(tallyFor(p).visits, 0)
+		Stylist.life(profiles[p]).walkouts += 1
 	end
 	leave(chair, c, 2.5)
 end
@@ -437,6 +442,11 @@ local function tick(dt: number)
 	end
 	if count == 0 or not head then
 		return
+	end
+	for p in if shift.open then playing else {} do -- time spent running the shop: not the title, not the evening's shopping
+		if present[p] then
+			Stylist.life(profiles[p]).time += dt
+		end
 	end
 	local canSeat = false
 	for p in present do
@@ -538,6 +548,7 @@ local function onOp(player: Player, chair, op)
 	if not State.apply(c.state, clean) then
 		return
 	end
+	Stylist.onOp(profiles[player], clean, work)
 	unable[player], c.stuck[player] = nil, nil -- they can see this one after all
 	if clean.t == "paint" and clean.layer == "mask" then
 		c.maskAt = now()
@@ -620,6 +631,10 @@ local function finish(player: Player, chair)
 		else Orders.line(rng, result.stars)
 	Reactions.onFinish(chair, c, result)
 	c.helpers[player] = true
+	local before = {} -- goals, streaks and book pages are paid inside Meta: earned = whatever the till gained
+	for p in present do
+		before[p] = profiles[p].cash
+	end
 	Meta.onFinish(c, result) -- friend bonus into result.cash; helpers' regulars, book, goals, streak
 	if result.stars < Orders.TIP_STARS then
 		result.tip = 0 -- a friend's or a teamwork bonus still counts, as part of the pay
@@ -642,8 +657,8 @@ local function finish(player: Player, chair)
 	-- Co-op: full pay to whoever worked on this customer, a share to everyone else present (no 3x farm).
 	for p in present do
 		local prof, tl, helped = profiles[p], tallyFor(p), c.helpers[p]
-		local cash = math.floor(result.cash * (if helped then 1 else Config.SHIFT.coopShare)
-			* (1 + Config.FRANCHISE.bonus * (prof.franchise or 0)) + 0.5)
+		local share = (if helped then 1 else Config.SHIFT.coopShare) * (1 + Config.FRANCHISE.bonus * (prof.franchise or 0))
+		local cash = math.floor(result.cash * share + 0.5)
 		prof.cash += cash
 		tl.cash += cash
 		if helped then
@@ -656,6 +671,7 @@ local function finish(player: Player, chair)
 				tl.best = { name = result.name, total = result.total, stars = result.stars }
 			end
 		end
+		Stylist.onServed(prof, result, helped, prof.cash - before[p], math.floor((result.tip or 0) * share + 0.5))
 		remotes.Shop:FireClient(p, "profile", prof)
 	end
 	remotes.Shop:FireAllClients("result", chair, result)
@@ -938,11 +954,13 @@ end
 
 function Shift.start()
 	remotes = Net.get()
+	Purchases.start(remotes, profiles) -- first: receipts come as soon as somebody joins
 	remotes.Request.OnServerInvoke = onRequest
 	remotes.Op.OnServerEvent:Connect(onOp)
 	remotes.Hands.OnServerEvent:Connect(onHands)
 	Reactions.start(remotes, chairs, present, profiles)
 	Meta.start({ profiles = profiles, present = present })
+	Cards.start({ profiles = profiles, present = present })
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(onLeave)
 	for _, p in Players:GetPlayers() do

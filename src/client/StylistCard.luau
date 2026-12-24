@@ -1,0 +1,473 @@
+-- The stylist card: who you are in this salon. A glossy card in the colour of your title: you in the dressing-room mirror, rank,
+-- lifetime numbers and ten stamps (the game's badges). Opens from the title and in game; anybody's in the server, and SHOW sends yours round.
+-- Art: CardData (tools/card), no uploaded images. Numbers: Shared.Stylist, sent by server/Cards.
+-- StylistCard.init() once, then StylistCard.place("title" | "game" | nil) when the screen changes (nil = no key, card shut).
+local GuiService = game:GetService("GuiService")
+local AssetService = game:GetService("AssetService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Net = require(Shared:WaitForChild("Net"))
+local Stylist = require(Shared:WaitForChild("Stylist"))
+local Data = require(script.Parent:WaitForChild("CardData"))
+local Logo = require(script.Parent:WaitForChild("Logo"))
+local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+
+local C, F = Ui.C, Ui.F
+local StylistCard = {}
+
+-- Where the key that opens the card sits: {anchor, position, size}. "pocket" = phone.
+local KEYS = {
+	title = { Vector2.new(0, 1), UDim2.new(0, 36, 1, -36), Vector2.new(190, 72) },
+	titlePocket = { Vector2.new(0, 1), UDim2.new(0, 14, 1, -10), Vector2.new(104, 46) },
+	game = { Vector2.new(1, 0), UDim2.new(1, -36, 0, 352), Vector2.new(108, 56) }, -- under SHOP, BOOK and settings
+	gamePocket = { Vector2.new(1, 0), UDim2.new(1, -272, 0, 8), Vector2.new(50, 50) }, -- left of BOOK
+}
+
+-- Two sizes of the same card. Boxes are {x, y, w, h} in the card's own px; the rail (close, whose card, SHOW) stands right of it.
+local DESK = {
+	w = 1240, h = 720, corner = 30, stroke = 5, rail = 176, gap = 26, key = 60, keyText = 18,
+	mirror = { 62, 22, 306, 335 }, ribbon = { 22, 322, 386, 93 }, title = 23, glove = { 296, 176, 124, 130 },
+	rank = { 30, 424, 370, 76 }, rankText = 26, nextText = 16, bar = 11,
+	name = { 436, 24, 770, 56 }, nameText = 46, sheet = { 436, 92, 770, 406 }, hero = { 122, 42, 18 }, rows = { 20, 24 }, pad = 18,
+	stamps = { 30, 518, 1176, 180 }, stamp = 106, stampY = 14, hint = 20,
+}
+local PHONE = {
+	w = 696, h = 356, corner = 18, stroke = 3, rail = 96, gap = 12, key = 44, keyText = 13,
+	mirror = { 17, 44, 168, 184 }, ribbon = { 4, 212, 194, 47 }, title = 12, glove = { 142, 134, 62, 65 },
+	rank = { 12, 268, 178, 76 }, rankText = 20, nextText = 12, bar = 9,
+	name = { 208, 8, 474, 30 }, nameText = 24, sheet = { 208, 44, 474, 212 }, hero = { 66, 22, 12 }, rows = { 12, 14 }, pad = 10,
+	stamps = { 208, 264, 474, 84 }, stamp = 44, stampY = 6, hint = 13,
+}
+
+local player = Players.LocalPlayer
+local request, gui, scale, key, dot
+local mode = nil -- "title" | "game" | nil
+local pocket = false
+local shown = nil -- the open card: {root, box, userId}
+local stats = nil -- our own, as last heard
+local seen = nil -- stamps we had when we last looked at our card
+local note = nil
+
+----------------------------------------------------------------------------------------------------
+-- Art: unpacked the first time a card opens; labels made before that get their picture when it is ready
+local content = {} -- [name] = Content
+local waiting = {} -- {label, name}
+local images = {} -- editable ones that could not be frozen: they live as long as somebody holds them
+local loading = false
+
+local function loadArt()
+	if loading then
+		return
+	end
+	loading = true
+	task.spawn(function()
+		local ok, err = pcall(function()
+			local pixels = Logo.unpack(Data)
+			for _, s in Data.sprites do
+				local px = pixels()
+				local size = Vector2.new(s.w, s.h)
+				local img = AssetService:CreateEditableImage({ Size = size })
+				assert(img, "no image memory")
+				img:WritePixelsBuffer(Vector2.zero, size, px)
+				local live = Content.fromObject(img)
+				local frozen = MeshBuilder.freeze(live) -- yields; gives the editable budget back to the customers
+				if frozen then
+					img:Destroy()
+				else
+					table.insert(images, img)
+				end
+				content[s.name] = frozen or live
+				for k = #waiting, 1, -1 do
+					local w = waiting[k]
+					if w[2] == s.name then
+						w[1].ImageContent = content[s.name]
+						table.remove(waiting, k)
+					end
+				end
+			end
+		end)
+		if not ok then
+			warn("[StylistCard] no pictures, the card is text only:", err)
+			table.clear(waiting)
+			loading = next(images) ~= nil -- nothing made: the next card may try again
+		end
+	end)
+end
+
+local function picture(name: string, class: string, props)
+	props.BackgroundTransparency, props.BorderSizePixel = 1, 0
+	local label = Ui.new(class, props)
+	if content[name] then
+		label.ImageContent = content[name]
+	else
+		table.insert(waiting, { label, name })
+	end
+	return label
+end
+
+----------------------------------------------------------------------------------------------------
+-- Numbers as the card prints them
+local function short(n: number): string -- 1234567 -> "1.2M": a stat cell is narrow
+	return if n >= 1e9 then string.format("%.1fB", n / 1e9) elseif n >= 1e6 then string.format("%.1fM", n / 1e6)
+		elseif n >= 1e5 then string.format("%dK", n // 1e3) else (string.gsub(Ui.money(n), "%$", ""))
+end
+
+local HEROES = {
+	{ "Customers", function(s) return short(s.served) end },
+	{ "Shop open", function(s) return Stylist.duration(s.time) end },
+	{ "Earned", function(s) return "$" .. short(s.earned) end },
+	{ "Avg. rating", function(s) return if s.served > 0 then string.format("%.1f★", s.rating) else "-" end },
+}
+local ROWS = {
+	{ "Five-star jobs", function(s) return short(s.fives) end },
+	{ "Tips", function(s) return "$" .. short(s.tips) end },
+	{ "Slaps", function(s) return short(s.slaps) end },
+	{ "Best review", function(s) return if s.best > 0 then string.format("%d%%", s.best) else "-" end },
+	{ "Best day", function(s) return "$" .. short(s.bestDay) end },
+	{ "Tufts cut", function(s) return short(s.hairs) end },
+	{ "Days closed", function(s) return short(s.days) end },
+	{ "Franchise", function(s) return if s.franchise > 0 then "Lv " .. s.franchise else "-" end },
+	{ "Pimples popped", function(s) return short(s.pops) end },
+	{ "Stormed out", function(s) return short(s.walkouts) end },
+	{ "Drinks served", function(s) return short(s.drinks) end },
+	{ "Oopsies", function(s) return short(s.oops) end },
+}
+
+local function stampCount(s): number
+	local n = 0
+	for _, b in Config.BADGES do
+		n += if Stylist.has(s, b) then 1 else 0
+	end
+	return n
+end
+
+local function refreshDot()
+	if dot then
+		dot.Visible = stats ~= nil and seen ~= nil and stampCount(stats) > seen
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- The card
+local function box(b, props)
+	props.Position, props.Size = UDim2.fromOffset(b[1], b[2]), UDim2.fromOffset(b[3], b[4])
+	return props
+end
+
+local function drawFace(parent: Instance, card, L)
+	local s = card.stats
+	local rank = Stylist.rank(s)
+	local face = Ui.frame({ Name = "Face", Parent = parent, Size = UDim2.fromOffset(L.w, L.h), BackgroundColor3 = rank.color, Active = true, ZIndex = 2 }, { Ui.corner(L.corner), Ui.stroke(L.stroke) })
+	-- lit from the top left, like everything rubber
+	Ui.new("UIGradient", { Parent = face, Rotation = 60, Color = ColorSequence.new(C.white, Color3.fromRGB(196, 186, 214)) })
+	local pattern = picture("pattern", "ImageLabel", { Parent = face, Size = UDim2.fromScale(1, 1), ScaleType = Enum.ScaleType.Crop, ImageTransparency = 0.82, ZIndex = 1 })
+	Ui.corner(L.corner).Parent = pattern
+
+	-- the mirror: glass, the player, then the frame over both. Its hole is (.21, .18)-(.79, .75) of the sprite.
+	local m = L.mirror
+	local glass = Ui.frame(box({ m[1] + m[3] * 0.2, m[2] + m[4] * 0.17, m[3] * 0.6, m[4] * 0.6 }, { Parent = face, BackgroundColor3 = C.glass, ZIndex = 2 }), { Ui.corner(math.floor(m[3] * 0.15)) })
+	Ui.new("ImageLabel", {
+		Parent = glass, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop, ZIndex = 3,
+		Image = string.format("rbxthumb://type=AvatarBust&id=%d&w=420&h=420", math.max(1, card.userId)),
+	}, { Ui.corner(math.floor(m[3] * 0.15)) })
+	picture("mirror", "ImageLabel", box(m, { Parent = face, ZIndex = 4 }))
+	picture("glove", "ImageLabel", box(L.glove, { Parent = face, ZIndex = 5 }))
+	local ribbon = picture("ribbon", "ImageLabel", box(L.ribbon, { Parent = face, ZIndex = 6 }))
+	Ui.text({
+		Name = "Title", Parent = ribbon, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.43), Size = UDim2.fromScale(0.68, 0.6), Text = string.upper(rank.name),
+		FontFace = F.key, TextSize = L.title, ZIndex = 7,
+	})
+
+	local plate = Ui.frame(box(L.rank, { Parent = face, BackgroundColor3 = C.ink, BackgroundTransparency = 0.08, ZIndex = 4 }), { Ui.corner(L.pad) })
+	local tall = L.rankText * 1.1
+	Ui.text({ Name = "Rank", Parent = plate, Position = UDim2.fromOffset(L.pad, 4), Size = UDim2.new(1, -2 * L.pad, 0, tall), Text = "RANK " .. short(rank.n), FontFace = F.rubber, TextSize = L.rankText, TextColor3 = C.star, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5 })
+	Ui.text({
+		Name = "Next", Parent = plate, Position = UDim2.fromOffset(L.pad, 4 + tall), Size = UDim2.new(1, -2 * L.pad, 0, L.nextText * 1.2),
+		Text = if rank.next then string.format("%s more to %s", short(rank.next - rank.n), Stylist.RANKS[rank.index + 1].name) else "Top of the trade!",
+		TextSize = L.nextText, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5,
+	})
+	local track = Ui.frame({ Parent = plate, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, L.pad, 1, -8), Size = UDim2.new(1, -2 * L.pad, 0, L.bar), BackgroundColor3 = C.quote, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)) })
+	Ui.frame({ Name = "Fill", Parent = track, Size = UDim2.fromScale(math.max(0.04, rank.frac), 1), BackgroundColor3 = C.star, ZIndex = 6 }, { Ui.corner(UDim.new(0.5, 0)) })
+
+	Ui.text(box(L.name, {
+		Name = "Name", Parent = face, Text = card.name, FontFace = F.rubber, TextSize = L.nameText, TextColor3 = C.white, TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4,
+	}), { Ui.outline(if L == PHONE then 2 else 4) })
+
+	-- the numbers, on paper
+	local sheet = Ui.frame(box(L.sheet, { Name = "Sheet", Parent = face, BackgroundColor3 = C.paper, ZIndex = 4 }), { Ui.corner(L.pad), Ui.stroke(3) })
+	local pad, hh = L.pad, L.hero[1]
+	local hw = (L.sheet[3] - pad * 5) / 4
+	for i, h in HEROES do
+		local tile = Ui.frame({ Parent = sheet, Position = UDim2.fromOffset(pad + (i - 1) * (hw + pad), pad), Size = UDim2.fromOffset(hw, hh), BackgroundColor3 = C.note, ZIndex = 5 }, { Ui.corner(pad * 0.7), Ui.stroke(2) })
+		Ui.text({ Parent = tile, Position = UDim2.fromScale(0, 0.1), Size = UDim2.fromScale(1, 0.5), Text = h[2](s), FontFace = F.key, TextSize = L.hero[2], ZIndex = 6 })
+		Ui.text({ Parent = tile, Position = UDim2.fromScale(0, 0.6), Size = UDim2.fromScale(1, 0.3), Text = h[1], TextSize = L.hero[3], TextColor3 = C.muted, ZIndex = 6 })
+	end
+	local top = hh + pad * 1.6
+	local cw, rh = (L.sheet[3] - pad * 4) / 3, (L.sheet[4] - top - pad * 0.4) / 4
+	for i, r in ROWS do
+		local col, line = (i - 1) % 3, (i - 1) // 3
+		local cell = Ui.frame({ Parent = sheet, Position = UDim2.fromOffset(pad + col * (cw + pad), top + line * rh), Size = UDim2.fromOffset(cw, rh), ZIndex = 5 })
+		Ui.text({ Parent = cell, Size = UDim2.fromScale(1, 1), Text = r[1], TextSize = L.rows[1], TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 6 })
+		Ui.text({ Parent = cell, Size = UDim2.fromScale(1, 1), Text = r[2](s), FontFace = F.key, TextSize = L.rows[2], TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 })
+		if line < 3 then
+			Ui.frame({ Parent = cell, Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.paper2, ZIndex = 5 })
+		end
+	end
+
+	-- the stamps; a locked one is the same picture in the dark
+	local strip = Ui.frame(box(L.stamps, { Name = "Stamps", Parent = face, BackgroundColor3 = C.wax, ZIndex = 4 }), { Ui.corner(L.pad), Ui.stroke(3) })
+	local hintY = L.stampY + L.stamp
+	local hint = Ui.text({
+		Name = "Hint", Parent = strip, Position = UDim2.fromOffset(pad, hintY), Size = UDim2.new(1, -2 * pad, 1, -hintY),
+		Text = string.format("%d of %d stamps. Tap one to see how to earn it.", stampCount(s), #Config.BADGES), TextSize = L.hint, ZIndex = 5,
+	})
+	local step = (L.stamps[3] - pad) / #Config.BADGES
+	for i, b in Config.BADGES do
+		local has = Stylist.has(s, b)
+		local stamp = picture(b.id, "ImageButton", {
+			Name = b.id, Parent = strip, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(pad / 2 + (i - 0.5) * step, L.stampY + L.stamp / 2), Size = UDim2.fromOffset(L.stamp, L.stamp),
+			Rotation = if has then (i * 37) % 13 - 6 else 0, ImageColor3 = if has then C.white else Color3.fromRGB(74, 66, 104), ImageTransparency = if has then 0 else 0.35, AutoButtonColor = false, ZIndex = 6,
+		})
+		stamp.Activated:Connect(function()
+			local have = math.min(b.n, math.floor(s[b.stat]))
+			hint.Text = string.format("%s: %s%s", b.name, b.how, if has then " Done!" elseif b.n > 1 then string.format(" (%s of %s)", short(have), short(b.n)) else "")
+			Ui.sfx("pick", 0.4)
+			local k = Ui.scaleOf(stamp)
+			k.Scale = 0.85
+			Ui.tw(k, 0.25, { Scale = 1 }, Ui.BACK)
+		end)
+	end
+	return face
+end
+
+function StylistCard.close()
+	if shown then
+		shown.root:Destroy()
+		shown = nil
+		for i = #waiting, 1, -1 do -- labels of a card that is gone
+			if not waiting[i][1]:IsDescendantOf(gui) then
+				table.remove(waiting, i)
+			end
+		end
+		gui.DisplayOrder = if mode == "title" then 8 else 4
+	end
+end
+
+local function call(kind: string, arg)
+	if not request then
+		return nil, "Still loading"
+	end
+	local ok, a, b = pcall(request.InvokeServer, request, kind, arg)
+	if not ok then
+		return nil, "Couldn't reach the salon"
+	end
+	return a, b
+end
+
+local open -- (userId, card?)
+
+local function draw(card, L)
+	local holder = shown.box
+	holder:ClearAllChildren()
+	Ui.new("UIScale", { Parent = holder })
+	Ui.frame({ Name = "Shadow", Parent = holder, Position = UDim2.fromOffset(L.stroke * 2, L.stroke * 2), Size = UDim2.fromOffset(L.w, L.h), BackgroundColor3 = C.ink, BackgroundTransparency = 0.55, ZIndex = 1 }, { Ui.corner(L.corner) })
+	if card then
+		drawFace(holder, card, L)
+		if card.userId == player.UserId then
+			stats, seen = card.stats, stampCount(card.stats)
+			refreshDot()
+		end
+	else
+		local face = Ui.frame({ Name = "Face", Parent = holder, Size = UDim2.fromOffset(L.w, L.h), BackgroundColor3 = C.paper, Active = true, ZIndex = 2 }, { Ui.corner(L.corner), Ui.stroke(L.stroke) })
+		shown.message = Ui.text({ Parent = face, Size = UDim2.fromScale(1, 1), Text = "Finding the card...", TextSize = L.nameText * 0.6, ZIndex = 3 })
+	end
+
+	-- the rail
+	local x, y = L.w + L.gap, 0
+	local function rail(p)
+		p.Parent, p.Position, p.Size, p.textSize, p.font, p.ZIndex = holder, UDim2.fromOffset(x, y), UDim2.fromOffset(p.w or L.rail, L.key), L.keyText, F.key, 5
+		y += L.key + L.gap * 0.6
+		return Ui.key(p)
+	end
+	Ui.glyph(rail({ Name = "Close", w = L.key, onClick = StylistCard.close }).face, "cross", L.key * 0.38, C.ink, nil, 10)
+	local others = 0
+	local list = Players:GetPlayers()
+	for _, p in list do
+		others += if p ~= player then 1 else 0
+	end
+	for _, p in if others > 0 then list else {} do
+		local k = rail({
+			Name = "Tab", text = if p == player then "YOU" else p.DisplayName, variant = if p.UserId == shown.userId then "glove" else "paper",
+			onClick = function()
+				open(p.UserId)
+			end,
+		})
+		k.label.TextWrapped, k.label.TextTruncate = false, Enum.TextTruncate.AtEnd
+	end
+	if others > 0 and card and card.userId == player.UserId then
+		local k
+		k = rail({
+			Name = "Show", text = "SHOW ALL",
+			onClick = function()
+				local ok = call("show")
+				if k.button.Parent then
+					k.label.Text = if ok then "SENT!" else "WAIT..."
+					if not ok then
+						k.shake()
+					end
+					task.wait(1.5)
+					k.label.Text = "SHOW ALL"
+				end
+			end,
+		})
+	end
+end
+
+-- Opens the card of `userId`; `card` = already here (somebody showed it to us).
+function open(userId: number, card)
+	local L = if pocket then PHONE else DESK
+	loadArt()
+	local fresh = shown == nil
+	if fresh then
+		local root = Ui.new("TextButton", { Name = "Card", Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.45, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 20 })
+		root.Activated:Connect(StylistCard.close)
+		local w = L.w + L.gap + L.rail
+		shown = { root = root, box = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(w, L.h) }) }
+		gui.DisplayOrder = 8 -- over the title and the touch buttons
+		Ui.sfx("whoosh", 0.35, 1.2)
+	end
+	if note then
+		note:Destroy()
+		note = nil
+	end
+	local mine = shown
+	mine.userId = userId
+	draw(card, L)
+	if fresh and not GuiService.ReducedMotionEnabled then
+		local k = Ui.scaleOf(mine.box)
+		k.Scale = 0.8
+		Ui.tw(k, 0.35, { Scale = 1 }, Ui.BACK)
+	end
+	if not card then
+		task.spawn(function()
+			local got, message = call("get", userId)
+			if shown ~= mine or mine.userId ~= userId then
+				return -- shut, or turned to somebody else meanwhile
+			elseif got then
+				draw(got, L)
+			else
+				mine.message.Text = message or "They just left"
+			end
+		end)
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- The key, and the note when somebody shows theirs
+local function layout()
+	local vp = workspace.CurrentCamera.ViewportSize
+	pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or vp.Y < 500
+	local L = if pocket then PHONE else DESK
+	local size = if pocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3) -- the HUD's
+	scale.Scale = math.min(size, vp.X / (L.w + L.gap + L.rail + (if pocket then 20 else 80)))
+	StylistCard.close()
+	if key then
+		key.button:Destroy()
+		key = nil
+	end
+	if not mode then
+		dot = nil
+		return
+	end
+	local at = KEYS[mode .. (if pocket then "Pocket" else "")]
+	key = Ui.key({
+		Name = "CardKey", Parent = gui, AnchorPoint = at[1], Position = at[2], Size = UDim2.fromOffset(at[3].X, at[3].Y), text = if mode == "title" then "MY CARD" else "CARD",
+		textSize = if pocket then 13 elseif mode == "title" then 24 else 18,
+		onClick = function()
+			open(player.UserId)
+		end,
+	})
+	dot = Ui.circle(key.button, if pocket then 16 else 22, C.stamp, UDim2.new(1, -4, 0, 4), 2, 12)
+	dot.Name = "NewStamp"
+	refreshDot()
+end
+
+function StylistCard.place(where: string?)
+	mode = where
+	gui.DisplayOrder = if mode == "title" then 8 else 4
+	layout()
+	if note and mode ~= "game" then
+		note:Destroy()
+		note = nil
+	end
+end
+
+local function onShown(card)
+	if mode ~= "game" or shown then
+		return -- not over the title, a result or a card somebody is reading
+	end
+	if note then
+		note:Destroy()
+	end
+	local holder, face = Ui.card({
+		Name = "CardNote", Parent = gui, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if pocket then 84 else 150), Size = if pocket then UDim2.fromOffset(300, 56) else UDim2.fromOffset(420, 80),
+		corner = 12, color = Stylist.rank(card.stats).color:Lerp(C.white, 0.45), ZIndex = 10,
+	})
+	note = holder
+	local w = if pocket then 70 else 104
+	Ui.text({ Parent = face, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -w - 36, 1, 0), Text = card.name .. " shows you their stylist card!", TextSize = if pocket then 14 else 20, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11 })
+	Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(w, if pocket then 44 else 56), text = "LOOK", textSize = if pocket then 13 else 18, ZIndex = 12, onClick = function()
+		open(card.userId, card)
+	end })
+	Ui.sfx("ding", 0.4, 1.3)
+	task.delay(6, function()
+		if note == holder then
+			note = nil
+		end
+		holder:Destroy()
+	end)
+end
+
+function StylistCard.init()
+	gui = Ui.new("ScreenGui", {
+		Name = "StylistCard", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 4,
+		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, Parent = player:WaitForChild("PlayerGui"),
+	})
+	scale = Ui.new("UIScale", { Parent = gui })
+	layout()
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
+	UserInputService.InputBegan:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.ButtonB then
+			StylistCard.close()
+		end
+	end)
+	task.spawn(function()
+		local remotes = Net.get().Op.Parent
+		request = remotes:WaitForChild("CardRequest")
+		remotes:WaitForChild("CardEvent").OnClientEvent:Connect(onShown)
+		Net.get().Shop.OnClientEvent:Connect(function(kind, prof)
+			if kind == "profile" and type(prof) == "table" and type(prof.life) == "table" then
+				stats = Stylist.stats(prof)
+				refreshDot()
+			end
+		end)
+		while not seen do -- the stamps they came with are no news
+			local card = call("get", player.UserId)
+			if card then
+				seen, stats = seen or stampCount(card.stats), stats or card.stats
+			else
+				task.wait(3)
+			end
+		end
+		refreshDot()
+	end)
+end
+
+return StylistCard

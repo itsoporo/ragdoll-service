@@ -18,6 +18,7 @@ local Slip = require(script.Parent:WaitForChild("HudSlip"))
 local ToolPanel = require(script.Parent:WaitForChild("HudTools"))
 local ToolWheel = require(script.Parent:WaitForChild("ToolWheel"))
 local Shop = require(script.Parent:WaitForChild("HudShop"))
+local CashShop = require(script.Parent:WaitForChild("HudCash"))
 local Cover = require(script.Parent:WaitForChild("HudCover"))
 local Title = require(script.Parent:WaitForChild("HudTitle"))
 local Day = require(script.Parent:WaitForChild("HudDay"))
@@ -833,6 +834,7 @@ local function build()
 	end
 	if L.shop then
 		L.shop.destroy()
+		L.cashShop.destroy()
 	end
 	if L.cover then
 		L.cover.destroy()
@@ -916,6 +918,12 @@ local function build()
 			L.shop.show() -- opens on the next item's page
 		end
 	end)
+	Ui.key({
+		Name = "CashKey", Parent = tface, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -5, 0, 4) else UDim2.new(1, -14, 0, 14), Size = if pocket then UDim2.fromOffset(40, 38) else UDim2.fromOffset(84, 40),
+		text = if pocket then "+" else "+ CASH", textSize = if pocket then 20 else 15, variant = "paper", ZIndex = 22, onClick = function()
+			L.cashShop.show()
+		end,
+	})
 	L.tillDim = Ui.frame({ Parent = tface, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.dim, BackgroundTransparency = 1, ZIndex = 20 }, { Ui.corner(4) })
 
 	-- SHOP + settings keys; on desktop one row under the till with BOOK (MetaUI) between them
@@ -1019,6 +1027,9 @@ local function build()
 		end,
 		onClose = function() end,
 	})
+	L.cashShop = CashShop.new({ gui = modal, pocket = pocket, profile = function()
+		return profile
+	end })
 	L.cover = Cover.new({
 		gui = modal, pocket = pocket,
 		profile = function()
@@ -1236,6 +1247,7 @@ function HUD.setProfile(p)
 	refreshTill(true)
 	if L.shop then
 		L.shop.refresh()
+		L.cashShop.refresh()
 	end
 	if L.summary then
 		L.summary.refresh()
@@ -1326,6 +1338,7 @@ function HUD.showResult(result, order)
 	if L.shop and L.shop.open then
 		L.shop.close()
 	end
+	L.cashShop.close()
 	setModal(true)
 	L.cover.show(data)
 end
@@ -1465,6 +1478,7 @@ function HUD.showSummary(summary)
 	if L.shop and L.shop.open then
 		L.shop.close()
 	end
+	L.cashShop.close()
 	setModal(true)
 	L.toasts.Parent = modal -- "Need $5 more" has to be readable over the card
 	L.summary = Day.card({

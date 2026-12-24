@@ -444,6 +444,37 @@ for _, path in paths do
 	end
 end
 
+-- The clippers (client/ClipperModel): a part and a colour per piece, a guard per clipper length, each comb deeper than the last.
+if MeshData and SOURCES["shared/meshes/ClipperData"] then
+	check("clippers", function()
+		local data = requireShim(find("shared/meshes/ClipperData"))
+		local d = MeshData.decode(data)
+		local count, low, front = {}, {}, {}
+		for _, tri in d.tris do
+			local name = d.tags[tri[1]]
+			count[name] = (count[name] or 0) + 1
+			for _, v in tri do
+				low[name] = math.min(low[name] or 0, d.positions[v].Y)
+				front[name] = math.min(front[name] or 0, d.positions[v].Z)
+			end
+		end
+		local base, guards = 0, #requireShim(find("shared/Config")).GUARDS
+		for _, name in { "shell", "trim", "rubber", "steel", "light" } do
+			assert(count[name], "no " .. name)
+			base += count[name]
+		end
+		for i = 1, guards do
+			local name = "guard" .. i
+			assert(count[name] and base + count[name] <= 2500, name .. " is missing or over 2500 triangles with the clippers")
+			assert(i == 1 or low[name] < low["guard" .. i - 1] - 0.03, name .. " looks like the one before it")
+		end
+		for name, p in data.pieces do
+			assert(count[name] and #p.color == 7 and (p.material == "SmoothPlastic" or p.material == "Metal" or p.material == "Neon"), "piece " .. name)
+		end
+		assert(data.pieces["guard" .. guards + 1] == nil and front.steel < -0.72 and front.steel > -0.85, "the teeth left Tools' tip point")
+	end)
+end
+
 -- Shop shells (client/Scenery): every placed piece exists, has triangles and a material Scenery can set.
 for _, path in paths do
 	if MeshData and string.find(path, "/meshes/Shop%d$") then
@@ -977,7 +1008,7 @@ do
 					return tostring(clock) .. "-" .. guid .. "-" .. math.random()
 				end,
 			},
-			ReplicatedStorage = { Shared = { SaveLock = loaded["shared/SaveLock"], Orders = Orders, Config = Config } },
+			ReplicatedStorage = { Shared = { SaveLock = loaded["shared/SaveLock"], Orders = Orders, Config = Config, Stylist = loaded["shared/Stylist"] } },
 			RunService = { IsStudio = function() return false end },
 		}
 		local fn = assert(loadstring(SAVE_SOURCE, "=server/Save"))
@@ -1068,6 +1099,19 @@ do
 		run(5)
 		assert(again.profile.day == 1, "junk is day 1")
 	end)
+	check("server/Save: the card's counters are kept; an older save starts with what it must have earned", function()
+		cloud, down = { u_7 = { cash = 5, served = 9, stars = 30, unlocked = { wash = true } } }, false
+		local C = newServer()
+		local p, got = join(C)
+		run(5)
+		assert(got.profile.life.earned == 45 and got.profile.life.slaps == 0 and got.profile.cash == 5 and got.profile.stars == 30, "nothing lost, nothing made up")
+		got.profile.life.slaps, got.profile.life.time = 3, 61.5
+		spawn(C.save, p, got.profile, true)
+		run(5)
+		local _, again = join(newServer())
+		run(5)
+		assert(again.profile.life.slaps == 3 and again.profile.life.time == 61.5 and again.profile.life.earned == 45, "written and read")
+	end)
 	check("server/Save: rejoining another server after a long outage waits for the old one's save", function()
 		for _, stays in { false, true } do -- the old server knows the player left (last save), or has not noticed (60 s rounds)
 			cloud, down = {}, false
@@ -1129,6 +1173,131 @@ do
 		assert(cloud.u_7.cash == 130, "the late save is refused")
 	end)
 
+	-- server/Purchases on the real Save: every way a Robux purchase can be interrupted, against the same fake store.
+	local PACK = Config.CASH_PACKS[2]
+	local function shopServer(net)
+		local save, profiles, here, market = newServer(net), {}, {}, {}
+		local services = {
+			MarketplaceService = market,
+			Players = { GetPlayerByUserId = function(_, id) return here[id] end },
+			ReplicatedStorage = { Shared = { Config = Config } },
+		}
+		local fn = assert(loadstring(PURCHASES_SOURCE, "=server/Purchases"))
+		setfenv(fn, setmetatable({
+			game = { GetService = function(_, name) return services[name] end },
+			script = { Parent = { Save = save } },
+			require = function(m) return m end,
+			task = { wait = function(s) coroutine.yield(s) end },
+			warn = function() end,
+			Enum = { ProductPurchaseDecision = { PurchaseGranted = "granted", NotProcessedYet = "open" } },
+		}, { __index = _G }))
+		fn().start({ Shop = { FireClient = function() end } }, profiles)
+		local s = {}
+		function s.join()
+			local p, got = join(save)
+			here[7] = p
+			spawn(function() -- as Shift.onPlayer does
+				while not got.profile do
+					coroutine.yield(0.1)
+				end
+				profiles[p] = got.profile
+			end)
+			return p
+		end
+		function s.leave(p) -- as Shift.onLeave does
+			local prof = profiles[p]
+			p.Parent, profiles[p], here[7] = nil, nil, nil
+			spawn(save.save, p, prof, true)
+		end
+		function s.cash(p)
+			return profiles[p] and profiles[p].cash
+		end
+		function s.round(p) -- Shift's save every minute
+			spawn(save.save, p, profiles[p])
+		end
+		function s.receipt(id, product)
+			local r = {}
+			spawn(function()
+				r.answer = market.ProcessReceipt({ PlayerId = 7, ProductId = product or PACK.product, PurchaseId = id })
+			end)
+			return r
+		end
+		return s
+	end
+	check("server/Purchases: paid once, acknowledged only when the store has it", function()
+		cloud, down = {}, false
+		local A = shopServer()
+		local p = A.join()
+		local early, junk = A.receipt("one"), A.receipt("junk", 1) -- a receipt from the last visit is there before the profile
+		assert(junk.answer == "open", "an unknown product is never acknowledged")
+		assert(not early.answer, "waits for the profile")
+		run(2)
+		assert(early.answer == "granted" and cloud.u_7.cash == PACK.cash and cloud.u_7.receipts[1] == "one", "stored, then acknowledged")
+		local again, other = A.receipt("one"), A.receipt("two")
+		run(2)
+		assert(again.answer == "granted" and other.answer == "granted" and cloud.u_7.cash == 2 * PACK.cash, "the same receipt pays once, another one pays")
+		down = true
+		local r = A.receipt("three")
+		run(60)
+		assert(not r.answer and A.cash(p) == 3 * PACK.cash and cloud.u_7.cash == 2 * PACK.cash, "store down: in the till, not acknowledged")
+		down = false
+		run(20)
+		assert(r.answer == "granted" and cloud.u_7.cash == 3 * PACK.cash, "acknowledged once it is written")
+	end)
+	check("server/Purchases: leaving, crashing or changing server loses and doubles nothing", function()
+		for _, case in { "leaves in an outage", "leaves with saves queued", "crash before the write", "crash after the write" } do
+			cloud, down = {}, false
+			local net = {}
+			local A, B = shopServer(net), shopServer()
+			local p = A.join()
+			run(2)
+			local r
+			if case == "leaves with saves queued" then
+				A.round(p) -- a write is under way, the purchase queues behind it and the last save overtakes it
+				r = A.receipt("x")
+				A.leave(p)
+				run(2)
+				assert(r.answer ~= "granted" or cloud.u_7.cash == PACK.cash, case)
+			elseif case == "leaves in an outage" then
+				down = true
+				r = A.receipt("x")
+				run(20)
+				A.leave(p)
+				run(60)
+				assert(r.answer == "open", case .. ": not acknowledged")
+				down = false
+			elseif case == "crash before the write" then
+				net.down = true
+				r = A.receipt("x")
+				run(1)
+				assert(not r.answer and not cloud.u_7.cash, case) -- only the lock is stored so far
+			else
+				r = A.receipt("x")
+				run(1)
+				assert(cloud.u_7.cash == PACK.cash, case)
+				net.down = true -- Roblox never got the answer
+			end
+			local q = B.join()
+			local back = B.receipt("x")
+			run(600)
+			assert(back.answer == "granted" and B.cash(q) == PACK.cash and cloud.u_7.cash == PACK.cash, case .. ": exactly once, got " .. tostring(cloud.u_7.cash))
+		end
+	end)
+	check("server/Save: a save that the last save overtook does not report success", function()
+		cloud, down = {}, false
+		local A = newServer()
+		local p, got = join(A)
+		run(1)
+		local queued
+		spawn(A.save, p, got.profile)
+		spawn(function()
+			queued = A.save(p, got.profile)
+		end)
+		spawn(A.save, p, got.profile, true)
+		run(5)
+		assert(queued == false and cloud.u_7.lock == nil, "skipped is not saved")
+	end)
+
 	-- server/Shift + server/Meta: a whole room on fake remotes, the stub head and one shared set of leaderboards.
 	local boards, boardsDown, epoch = {}, false, 0
 	local function signal()
@@ -1144,6 +1313,7 @@ do
 			end,
 		}
 	end
+	local awards = {} -- "userId:badge id" of every try to award a badge
 	local function newRoom()
 		local players, attrs, folder = {}, {}, {}
 		function folder.SetAttribute(_, name, value)
@@ -1171,7 +1341,7 @@ do
 			remotes[name] = folder:FindFirstChild(name)
 		end
 		local shared = {
-			Config = loaded["shared/Config"], Orders = Orders, BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"],
+			Config = loaded["shared/Config"], Orders = Orders, BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"], Stylist = loaded["shared/Stylist"],
 			MetaConfig = loaded["shared/MetaConfig"], Net = { get = function() return remotes end },
 			MeshData = { decode = Orders.stubHead }, meshes = { WaitForChild = function() return {} end },
 		}
@@ -1204,12 +1374,25 @@ do
 			ReplicatedStorage = { Shared = shared },
 			DataStoreService = { GetOrderedDataStore = openBoard },
 			UserService = {},
+			BadgeService = {
+				GetUserBadgesAsync = function()
+					coroutine.yield(0.2)
+					return { { BadgeId = 502 } }
+				end,
+				AwardBadgeAsync = function(_, uid, id)
+					coroutine.yield(0.2)
+					table.insert(awards, uid .. ":" .. id)
+					assert(id ~= 503, "badge service is down")
+					return true
+				end,
+			},
 		}
 		local nop = function() end
 		local siblings = {
 			Save = { save = nop, close = nop, load = function(p) return p.profile, true end },
 			Reactions = { start = nop, decorate = nop, observe = nop, onReact = nop, onFinish = nop },
 			World = { setShop = nop },
+			Purchases = { start = nop },
 		}
 		local function load(name, source)
 			local fn = assert(loadstring(source, "=server/" .. name))
@@ -1217,6 +1400,7 @@ do
 				game = { PlaceId = 1, GetService = function(_, s) return services[s] end, BindToClose = nop },
 				script = { Parent = siblings },
 				require = function(m) return m end,
+				warn = nop,
 				task = {
 					wait = function(s) return coroutine.yield(s) end,
 					spawn = spawn,
@@ -1234,6 +1418,7 @@ do
 			return fn()
 		end
 		siblings.Meta = load("Meta", META_SOURCE)
+		siblings.Cards = load("Cards", CARDS_SOURCE)
 		local room = { Meta = siblings.Meta, players = players, attrs = attrs }
 		function room.start()
 			load("Shift", SHIFT_SOURCE).start()
@@ -1255,6 +1440,9 @@ do
 		end
 		function room.request(p, ...)
 			return remotes.Request.OnServerInvoke(p, ...)
+		end
+		function room.card(p, ...)
+			return folder.CardRequest.OnServerInvoke(p, ...)
 		end
 		return room
 	end
@@ -1576,6 +1764,40 @@ do
 		run(8)
 		assert(last(new, "shift").n == 1 and last(new, "shift").size == 3 and last(new, "shift").done == 0, "an empty salon starts over with whoever comes")
 	end)
+	check("server/Cards: the work is counted, cards can be shown around, badges go out once", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1), room.join(2)
+		host.DisplayName = "Host"
+		run(10)
+		room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+		room.op(host, 1, { t = "slap", at = V3.new(0, 1, 0), v = V3.new(1, 0, 0) })
+		run(20)
+		assert(#awards == 0, "badges without an id are skipped")
+		local ids = {}
+		for i, b in Config.BADGES do
+			ids[i], b.badge = b.badge, ""
+		end
+		Config.BADGES[1].badge, Config.BADGES[2].badge = 501, "502" -- the second one they have already
+		Config.BADGES[3].badge = 503
+		host.profile.life.fives, host.profile.day = 1, 8
+		run(30)
+		assert(room.request(host, "finish", 1))
+		run(60)
+		table.sort(awards)
+		assert(table.concat(awards, " ") == "1:501 1:503 1:503 1:503 2:501", "once each, and a broken one is given up: " .. table.concat(awards, " "))
+		for i, b in Config.BADGES do
+			b.badge = ids[i]
+		end
+		local card = room.card(mate, "get", 1)
+		local s = card.stats
+		assert(card.name == "Host" and s.served == 6 and s.slaps == 1 and s.hairs == 3 and s.time > 60, "what they did")
+		assert(s.earned == host.profile.cash and s.best > 0, "bad work pays nothing, and that is what it says")
+		assert(not room.card(mate, "get", 9) and not room.card(mate, "get", "x") and not room.card(mate, "nope"), "nobody else")
+		local ok = room.card(host, "show")
+		assert(ok and mate.got[#mate.got][1].userId == 1 and not room.card(host, "show"), "shown, not spammed")
+	end)
 	check("server/Shift: chairs and capes are bought in order, and the best one present works for the room", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -1610,7 +1832,10 @@ do
 			end
 		end
 		run(5)
+		local cash, life = host.profile.cash, table.clone(host.profile.life)
 		local result = room.request(host, "finish", 1)
+		cash = host.profile.cash - cash
+		assert(cash > 0 and host.profile.life.earned == life.earned + cash and host.profile.life.tips == life.tips + result.tip, "the card counts every dollar")
 		assert(result and result.stars >= Orders.TIP_STARS and result.decorTip == 1 and result.tip > 1, "the cape makes a tip bigger")
 		run(10)
 		for _ = 1, 20 do

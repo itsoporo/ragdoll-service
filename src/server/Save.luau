@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Lock = require(ReplicatedStorage.Shared.SaveLock)
 local Orders = require(ReplicatedStorage.Shared.Orders)
+local Stylist = require(ReplicatedStorage.Shared.Stylist)
 
 local Save = {}
 
@@ -31,7 +32,7 @@ local loading = 0
 local closing = false
 
 function Save.default()
-	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, chair = "stool", cape = "towel", day = 1 }
+	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, chair = "stool", cape = "towel", day = 1, receipts = {} }
 end
 
 local function sanitize(data)
@@ -75,7 +76,13 @@ local function sanitize(data)
 			end
 		end
 	end
+	for _, id in if type(data.receipts) == "table" then data.receipts else {} do -- Robux purchases already paid out (Purchases.luau)
+		if type(id) == "string" then
+			table.insert(p.receipts, id)
+		end
+	end
 	p.chair, p.cape = Config.gearOf("chair", data.chair).id, Config.gearOf("cape", data.cape).id
+	p.life = Stylist.clean(data.life, p) -- last: a save from before the card gets its numbers from the rest
 	return p
 end
 
@@ -146,6 +153,7 @@ end
 
 -- release = true on the last save of a session (leaving, shutdown): the next server may load right away. Nobody will save
 -- this profile again, so it keeps trying for as long as the server lives (after a shutdown starts: Save.close's seconds).
+-- Returns true only once this profile, as it was at the call or newer, is in the store.
 function Save.save(player: Player, profile, release: boolean?)
 	local uid, id = player.UserId, canSave[player]
 	if not id or not profile then
@@ -165,9 +173,10 @@ function Save.save(player: Player, profile, release: boolean?)
 		task.wait(0.1)
 	end
 	writing[uid] = true
-	local refused = false
+	local refused, skipped = false, false
 	local function write()
 		if not release and canSave[player] ~= id then
+			skipped = true
 			return -- the last save is waiting behind us and writes the same profile
 		end
 		return getStore():UpdateAsync("u_" .. uid, function(old)
@@ -196,7 +205,7 @@ function Save.save(player: Player, profile, release: boolean?)
 			player:Kick("Your salon was opened on another server. Rejoin to keep playing with your latest progress.")
 		end
 	end
-	return ok and not refused
+	return ok and not refused and not skipped
 end
 
 -- Server shutdown: no new loads, and wait for every save and load in flight (BindToClose allows 30 s).
