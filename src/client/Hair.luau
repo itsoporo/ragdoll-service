@@ -326,7 +326,7 @@ function Hair.longTint(hair: Color3): Color3
 	local function far(c: Color3): number
 		return Vector3.new(c.R - hair.R, c.G - hair.G, c.B - hair.B).Magnitude
 	end
-	return if far(LONG_TINT) < 0.5 and far(LONG_ON_RED) > far(LONG_TINT) then LONG_ON_RED else LONG_TINT
+	return if far(LONG_TINT) < 0.6 and far(LONG_ON_RED) > far(LONG_TINT) then LONG_ON_RED else LONG_TINT
 end
 
 function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
