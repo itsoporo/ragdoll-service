@@ -24,8 +24,8 @@ local StylistCard = {}
 local KEYS = {
 	title = { Vector2.new(0, 1), UDim2.new(0, 36, 1, -36), Vector2.new(190, 72) },
 	titlePocket = { Vector2.new(0, 1), UDim2.new(0, 14, 1, -10), Vector2.new(104, 46) },
-	game = { Vector2.new(1, 0), UDim2.new(1, -36, 0, 352), Vector2.new(108, 56) }, -- under SHOP, BOOK and settings
-	gamePocket = { Vector2.new(1, 0), UDim2.new(1, -272, 0, 8), Vector2.new(50, 50) }, -- left of BOOK
+	game = { Vector2.new(1, 0), UDim2.new(1, -266, 0, 76), Vector2.new(84, 56) }, -- left of the book, the shop and settings
+	gamePocket = { Vector2.new(1, 0), UDim2.new(1, -172, 0, 6), Vector2.new(50, 50) }, -- left of the book
 }
 
 -- Two sizes of the same card. Boxes are {x, y, w, h} in the card's own px; the rail (close, whose card, SHOW) stands right of it.
@@ -393,6 +393,10 @@ local function layout()
 			open(player.UserId)
 		end,
 	})
+	-- on a squarer window this layer is smaller than the HUD's: the key keeps the HUD's size and place, or it ran under the book
+	local k, pos = size / scale.Scale, at[2]
+	key.button.Position = UDim2.new(pos.X.Scale, pos.X.Offset * k, pos.Y.Scale, pos.Y.Offset * k)
+	Ui.scaleOf(key.button).Scale = k
 	dot = Ui.circle(key.button, if pocket then 16 else 22, C.stamp, UDim2.new(1, -4, 0, 4), 2, 12)
 	dot.Name = "NewStamp"
 	refreshDot()

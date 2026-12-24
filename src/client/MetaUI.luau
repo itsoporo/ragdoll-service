@@ -17,6 +17,7 @@ local MetaUI = {}
 local player = Players.LocalPlayer
 local C = Color3.fromRGB
 -- styled with the HUD's "Paper & Rubber" kit (design/ui/UI_SPEC.md): paper to read, lilac rubber to press
+local Art = require(script.Parent:WaitForChild("HudArt"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local INK, PAPER, ACCENT, MUTED, GOLD = Ui.C.ink, Ui.C.paper, Ui.C.glove, Ui.C.muted, Ui.C.starInk
 
@@ -689,15 +690,14 @@ local function build()
 	-- same two layouts as the HUD: Counter (1920x1080 design px) and Pocket (phone, 844x390 pt)
 	local uiScale = make("UIScale", { Parent = gui })
 	local UserInputService = game:GetService("UserInputService")
-	local launch, launchHolder, closeKey
+	local launch, closeKey
 	local function layout()
 		local vp = workspace.CurrentCamera.ViewportSize
 		local pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or vp.Y < 500
 		uiScale.Scale = if pocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3)
-		-- BOOK key: left of the HUD's settings key on a phone, between SHOP and settings under the till on desktop
-		launchHolder.Position = if pocket then UDim2.new(1, -214, 0, 8) else UDim2.new(1, -96, 0, 284)
-		launchHolder.Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(108, 56)
-		launch.label.TextSize = if pocket then 13 else 18
+		-- the book stands left of the HUD's shop and settings
+		launch.Position = if pocket then UDim2.new(1, -116, 0, 6) else UDim2.new(1, -188, 0, 70)
+		launch.Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(66, 66)
 		-- 820x640 ran off every edge of a phone, close key included: fit the screen and let the page scroll
 		local room = vp / uiScale.Scale
 		panel.Size = UDim2.fromOffset(math.min(820, room.X - 90), math.min(640, room.Y - 34))
@@ -707,11 +707,10 @@ local function build()
 		end
 		-- on a phone the panel fills the height: the key goes inside the corner, not over the screen edge
 		closeKey.button.Position = if pocket then UDim2.new(1, -34, 0, 30) else UDim2.new(1, -6, 0, 6)
-		notes.Position = if pocket then UDim2.new(1, -8, 0, 120) else UDim2.new(1, -340, 0, 170) -- left of the till, under the chair rail
+		notes.Position = if pocket then UDim2.new(1, -8, 0, 120) else UDim2.new(1, -340, 0, 170) -- left of the tools, under the chair rail
 	end
 
-	launch = Ui.key({ Name = "BookKey", Parent = gui, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(140, 56), text = "BOOK", textSize = 18 })
-	launchHolder = launch.button
+	launch = Art.button({ Name = "BookKey", Parent = gui, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(66, 66), art = "book", text = "BOOK" }).button
 
 	notes = make("Frame", { Parent = gui, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -36, 0, 310), Size = UDim2.fromOffset(300, 0), AutomaticSize = Enum.AutomaticSize.Y })
 	make("UIListLayout", { Parent = notes, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right })
@@ -758,7 +757,7 @@ local function build()
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
 
 	local rest = holder.Position
-	launch.button.Activated:Connect(function()
+	launch.Activated:Connect(function()
 		panel.Visible = not panel.Visible
 		if panel.Visible then
 			-- rises from below like the catalogue

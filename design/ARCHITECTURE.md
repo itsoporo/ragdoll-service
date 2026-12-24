@@ -140,7 +140,7 @@ served 0 and freezes its patience until the first cut). `Orders.guardFor(style)`
 CustomerView extras for Tools: `setHairGuide(on)`, `hairTargetAt(v)`, `setSuck(i,p)`, `tongueTo(pos?)`,
 `tugFood(pos?)`, `toothPosition(n)`, `maskSetFraction()`, `wipe(layer,cells)`, `smear(cells)`,
 `wetAt(pos,r,amt)`, `markAt(pos,r,amt)`, `peelTo(frac?)`, `vocal(kind)`; `view.melt` (massage, drowsy).
-`Tools.guardHint` = guard index matching the scalp under the cursor (HUD orange bar).
+`Tools.guardHint` = guard index matching the scalp under the cursor (the ticket's NOW strip and the ringed guard card follow it).
 
 ## Orders
 `Orders.generate(rng: Random, unlocked: {[string]=true}) -> order`
@@ -464,9 +464,9 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Text**: paper with text on it is not rotated and small text sits on plates instead of outlines: both were what made the UI look blurred.
 - **Taking a tool** is one function, `takeTool(id)` in init.client: tool panel (`HudTools`, mouse only, under the till), a tile on the slip, the
   tool's own key (`Config.TOOL_KEYS`, also the panel's order: every tool needs an entry; actions `Tool_<id>`), the R wheel. `Config.TOOLS` keeps its order: it is on the wire.
-- `ToolIcon` is the one picture of a tool (a photo of `Tools.factory`), so a new model shows up in the panel, wheel and slip by itself.
-- **Slip**: portraits (GOAL, NOW) and one row per service. `Orders.toolsFor(state, service)` = its tools and which is up now; `Orders.nextStep(state,
-  order, steps, held)` = the row and tool to point at (nil: ring the bell). A new service needs a line in `SERVICE_TOOLS`. `Orders.DONE` ticks it off.
+- `ToolIcon` is the one picture of a tool, in the panel, wheel and slip: its drawing (`HudArt`), or a photo of `Tools.factory` when there is none. A new tool model needs `tools/hud` run again.
+- **Slip**: see "Drawn HUD" for its look. `Orders.toolsFor(state, service)` = its tools and which is up now; `Orders.nextStep(state,
+  order, steps, held)` = the row and tool to point at (nil: ring the bell). A new service needs a line in `SERVICE_TOOLS`. `Orders.DONE` ticks it off (a haircut: when every one of its guard steps is done).
   Brow slits add a close-up of both brows, GOAL and NOW; hair gone outside `BrowCut.near` is red. `BrowCut.slipped` puts the pencil before the trimmer.
   `order.line` is no longer printed; customers say `Orders.hello(line)`.
 - **Input.aim waits** while the mouse is over a button or any GuiObject with `Active = true` (give panel backgrounds that), and such clicks never
@@ -553,7 +553,7 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - **Co-op**: the room plays the furthest day of anyone present, like the best chair and shop, so the tools of the room fit it. Everybody
   moves on by one day of their own, buys for themselves, and sees only their own truck. The next day opens when all are ready, or
   45 s after the first (`OPEN_WAIT`). Alone there is no clock. When the salon empties the day is dropped and the next visitor starts their own.
-- **HUD**: `HudDay.strip` (day, a pip per customer, goal bar) lives in the HUD root; `banner` drops in when a day opens. `HUD.setDay`, `HUD.dayOpening`.
+- **HUD**: `HudDay.strip` (pill: day money of the goal, day, a dot per customer) lives in the HUD root; `banner` drops in when a day opens. `HUD.setDay`, `HUD.dayOpening`.
 - **Review**: `HudCover` tells it in order: percent per service with its picture (`HudShop.icon`), total and stars, their line (`result.line`), pay,
   then the tip on its own. Steps carry `kind` and `style` for the picture. Under 4 stars `result.tip` is 0 and nothing says "tip"; friend and
   teamwork bonuses then count as pay.
@@ -642,3 +642,16 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 - **`HudCash`** ("Cash by Post") opens from the + CASH key on the till and nowhere else. No timers, no "best value", no prompts.
 - **Checks**: selftest.luau, server/Purchases: outage, crash before and after the write, leaving with saves queued, another server, early and unknown receipts.
 - Store pictures: `python tools/blender/render_launch.py` (design/launch), drawn from the game's own models.
+
+## Drawn HUD
+Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud_variants.jpg`; the real code drawn without Studio: `hud_result.jpg`.
+- **Pictures** are data, not assets: `python tools/hud/props.py` (tools, bell, clock, keys) and `heads.py` (faces, hair, guard maps) render in Blender, `pack.py <props> <heads> [preview folder]`
+  writes `src/client/HudData1-2.luau` (64 colours, zstd, 275 KB). `HudArt` makes a picture when it is first shown, one a frame, and freezes it. All 49 at once are 5 MB; `Art.forget` drops
+  the title's. One that cannot be made leaves plain shapes and words.
+- **Faces** are layers in the customer's own colours (`Art.face`). `Art.map` is the same head from the side, each patch in the colour of its guard: `Ui.GUARD`, the same five as the clippers' snap-on
+  guards (`design/gen_clippers.py`) and `heads.py`. Change one, change all three. A new hair style needs a `GUARD_STEPS` entry, a map and a front picture.
+- **Which guard**: `Orders.GUARD_STEPS[style]` = the cut in clipper steps, longest first; `Orders.guardSteps(state, style)` = how far each is and the guard to use now. A step is done with 20% of its hair
+  still too long. The bell is only pointed at after the last step: the top of a fade alone scores over 80.
+- **Guard cards**: the one on the clippers stands up. The one needed (`Tools.guardHint` over hair, else the ticket's) has a ring: teal when it is on, pulsing yellow when not.
+- **Folding**: `[` / D-pad up folds the ticket to its NOW strip, `]` folds the tools, or click / tap the coral tab. Kept in `folded` (HUD.luau) through rebuilds, for this visit only.
+- **The key legend** is shown for the first 6 customers (`LEARNT`).

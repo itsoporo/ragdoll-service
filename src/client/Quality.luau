@@ -1,6 +1,6 @@
 -- Quality: runtime tier ("high" / "mid" / "low") that scales only our own costs: spring substeps, off-screen
 -- customers and remote hands, hair density, soft-body lattice, work-light shadows, small decor lights, room
--- particles, bloom, and (for the HUD owner) the cut-reference dot count. design/research/mobile-perf.md s3.
+-- particles, bloom. design/research/mobile-perf.md s3.
 -- Never keyed off UserGameSettings.SavedQualityLevel (it fights the engine's own scaling).
 -- Start: Touch = mid, else high. Then adapt to measured frame time; a failed editable create caps it at low.
 local Lighting = game:GetService("Lighting")
@@ -19,9 +19,9 @@ local Quality = {}
 -- plugs: pore plugs in the air at once, beads: pellets in the vacuum's chamber (PoreStream).
 -- offscreen: "sim" = full rate, "slow" = 20 Hz with 2 substeps and no soft body, "frozen" = no work at all.
 local KNOBS = {
-	high = { maxSteps = 12, offscreen = "sim", hairGrid = { 112, 20, 3, 12, 7, 1.6 }, roundHead = true, fineSoft = true, plugs = 56, beads = 42, shadows = true, smallLights = true, particleScale = 1, bloom = true, refDots = 160, refCorners = true },
-	mid = { maxSteps = 8, offscreen = "slow", hairGrid = { 88, 13, 3, 8, 5, 1.2 }, roundHead = false, fineSoft = false, plugs = 32, beads = 28, shadows = true, smallLights = true, particleScale = 1, bloom = true, refDots = 80, refCorners = true },
-	low = { maxSteps = 5, offscreen = "frozen", hairGrid = { 56, 10, 2, 6, 3, 1 }, roundHead = false, fineSoft = false, plugs = 14, beads = 14, shadows = false, smallLights = false, particleScale = 0.35, bloom = false, refDots = 40, refCorners = false },
+	high = { maxSteps = 12, offscreen = "sim", hairGrid = { 112, 20, 3, 12, 7, 1.6 }, roundHead = true, fineSoft = true, plugs = 56, beads = 42, shadows = true, smallLights = true, particleScale = 1, bloom = true },
+	mid = { maxSteps = 8, offscreen = "slow", hairGrid = { 88, 13, 3, 8, 5, 1.2 }, roundHead = false, fineSoft = false, plugs = 32, beads = 28, shadows = true, smallLights = true, particleScale = 1, bloom = true },
+	low = { maxSteps = 5, offscreen = "frozen", hairGrid = { 56, 10, 2, 6, 3, 1 }, roundHead = false, fineSoft = false, plugs = 14, beads = 14, shadows = false, smallLights = false, particleScale = 0.35, bloom = false },
 }
 local ORDER = { "low", "mid", "high" }
 local RANK = { low = 1, mid = 2, high = 3 }
@@ -31,7 +31,7 @@ local SLICE = 0.004 -- seconds of build work per frame before yieldSlice() waits
 
 Quality.tier = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then "mid" else "high"
 local changed = Instance.new("BindableEvent")
-Quality.changed = changed.Event -- (tier) fires after the tier changes; the HUD can rebuild its reference dots
+Quality.changed = changed.Event -- (tier) fires after the tier changes
 local cap = "high" -- lowered for good when an editable create fails
 local override: string? = nil
 
