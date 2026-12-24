@@ -31,6 +31,7 @@ local CORNERS, LIFT = 5, 0.006
 local SOFT = { face = true, nose = true }
 local V = State.VAC
 local HEAL, BEAT, RISE = 3, 0.11, 0.2 -- seconds gleaming, seconds between bursts, seconds a new plug takes to come up
+local POP_GAP, POP_QUEUE = 0.025, 40 -- a pop for every pore, one after the other; the vacuum outruns the ear, so no more than this wait
 local GAPE = 9 -- seconds until a pore a strip has emptied is an ordinary clean one
 local readu8, floor, clamp, sqrt, max = buffer.readu8, math.floor, math.clamp, math.sqrt, math.max
 
@@ -157,7 +158,7 @@ function Pores.new(view, grafted)
 	local d = view.decoded
 	local self = setmetatable({
 		view = view, spots = {}, had = table.clone(st.pores), heal = {}, gape = {}, rise = {}, clock = 0, open = 1, dirty = false,
-		top = State.poreTop(st), rest = 0, budget = 0, nextBeat = 0, chain = 0, burst = 0, burstAt = -10, nextTick = 0, nextLand = 0,
+		top = State.poreTop(st), rest = 0, budget = 0, nextBeat = 0, chain = 0, burst = 0, burstAt = -10, nextTick = 0, nextLand = 0, pops = 0, nextPop = 0,
 		stream = PoreStream.new(view),
 	}, Pores)
 	local zones = { { Vector3.zero, 0 }, { Vector3.zero, 0 }, { Vector3.zero, 0 } } -- nose and cheeks, between the brows, chin: what the camera frames
@@ -418,6 +419,7 @@ function Pores:pull(cells: { number }, strip: boolean?)
 	local pos = self.world(first) * first.pos
 	self.chain = if now - self.burstAt > 0.8 then n else self.chain + n
 	self.burst, self.burstAt = n, now
+	self.pops, self.popPos = math.min(self.pops + n, POP_QUEUE), pos
 	if n >= 4 and not strip then -- the thup under the ticks: deeper with every layer, and a wet one now and then
 		Sfx.play("suction_pop", pos, 0.16 + 0.012 * math.min(n, 20), 1.75 - 0.2 * layer + math.random() * 0.2)
 		if n >= 9 then
@@ -452,6 +454,10 @@ function Pores:pull(cells: { number }, strip: boolean?)
 end
 
 function Pores:update(dt: number)
+	if self.pops > 0 and self.view.t >= self.nextPop then
+		self.pops, self.nextPop = self.pops - 1, self.view.t + POP_GAP
+		Sfx.play(if math.random() < 0.5 then "pop_2" else "pop_3", self.popPos, 0.2, 1.6 + math.random() * 0.7)
+	end
 	self.clock += dt
 	if self.clock > (if next(self.rise) then 0.045 else 0.1) then
 		for i, k in self.heal do
