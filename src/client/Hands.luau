@@ -1,11 +1,12 @@
 -- Hands: floppy skinned cartoon gloves. The cuff follows the aim on a firm spring (precise), the wrist and
--- fingers flop on soft springs (funny), the arm is a 2-bone rubber hose from an off-screen shoulder.
+-- fingers flop on soft springs (funny), the arm is a striped rubber sleeve that runs out of the picture (shared/ArmPath).
 -- Local hands are simulated at a fixed 120 Hz in the stylist's body frame (CameraRig.eyeCFrame), so turning
 -- carries them along instead of swinging them into the customer, and rendered interpolated between steps.
 -- Also owns the 20 Hz Hands buffer layout and renders other players' hands.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ArmPath = require(Shared:WaitForChild("ArmPath"))
 local Config = require(Shared:WaitForChild("Config"))
 local Orbit = require(Shared:WaitForChild("Orbit"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
@@ -174,7 +175,8 @@ local folder = Instance.new("Folder")
 folder.Name = "SalonHands"
 folder.Parent = workspace
 
-local SLEEVE = Color3.fromRGB(255, 120, 170)
+-- a striped shirt in no colour a skin or a glove has: short, pink and round-ended it looked like anything but an arm
+local SLEEVE, CREAM = Color3.fromRGB(38, 132, 170), Color3.fromRGB(255, 246, 226)
 local GLOVE = Color3.fromRGB(250, 250, 255)
 
 local function part(props)
@@ -189,6 +191,43 @@ local function part(props)
 		p[k] = v
 	end
 	return p
+end
+
+-- One link of a sleeve, a bulging barrel along X in a 1-stud box: a row of them is cloth with a soft fold at every stripe. One
+-- frozen mesh for every arm (no editable budget); without it the links are cylinders.
+function Hands.linkMesh()
+	local d = { positions = {}, normals = {}, uvs = {}, colors = {}, tris = {}, tags = {}, bones = {} }
+	local PROFILE, SIDES = { { -0.5, 0.36 }, { -0.44, 0.44 }, { -0.25, 0.485 }, { 0, 0.5 }, { 0.25, 0.485 }, { 0.44, 0.44 }, { 0.5, 0.36 } }, 16
+	for r, ring in PROFILE do
+		local before, after = PROFILE[math.max(r - 1, 1)], PROFILE[math.min(r + 1, #PROFILE)]
+		local slope = (before[2] - after[2]) / (after[1] - before[1])
+		for i = 0, SIDES - 1 do
+			local a = i / SIDES * 2 * math.pi
+			local out = Vector3.new(0, math.cos(a), math.sin(a))
+			table.insert(d.positions, Vector3.new(ring[1], 0, 0) + out * ring[2])
+			table.insert(d.normals, (out + Vector3.new(slope, 0, 0)).Unit)
+			table.insert(d.uvs, Vector2.zero)
+			table.insert(d.colors, Color3.new(1, 1, 1))
+			table.insert(d.tags, "sleeve")
+			if r > 1 then
+				local v, w = (r - 1) * SIDES + i + 1, (r - 1) * SIDES + (i + 1) % SIDES + 1
+				table.insert(d.tris, { v - SIDES, w - SIDES, v })
+				table.insert(d.tris, { v, w - SIDES, w })
+			end
+		end
+	end
+	return d
+end
+local linkPart: BasePart? = nil
+do
+	local built = MeshBuilder and MeshBuilder.build(Hands.linkMesh(), { name = "Sleeve", rigid = true, static = true })
+	if built and not built.mesh then
+		linkPart = built.part
+		built.part.CanQuery, built.part.CanTouch = false, false
+	elseif built then -- not frozen: it would hold memory the customers need
+		built.part:Destroy()
+		built.mesh:Destroy()
+	end
 end
 
 local D2R = math.pi / 180
@@ -278,6 +317,7 @@ function Hands.new(left: boolean, sleeveColor: Color3?)
 		toolGrip = CFrame.new(),
 		toolTilt = Vector3.zero,
 		toolTiltVel = Vector3.zero,
+		sway = ZERO, swayVel = ZERO, -- the elbow swings after the glove
 		jitter = 0,
 		squeeze = 0,
 		initialized = false,
@@ -317,11 +357,7 @@ function Hands.new(left: boolean, sleeveColor: Color3?)
 			end
 		end
 	end
-	local sleeve = sleeveColor or SLEEVE
-	h.arm = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 0.42, 0.42), Color = sleeve, Parent = h.model })
-	h.fore = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 0.38, 0.38), Color = sleeve, Parent = h.model })
-	h.elbow = part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.34, 0.34, 0.34), Color = sleeve, Parent = h.model })
-	h.cuff = part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.24, 0.44, 0.44), Color = GLOVE, Parent = h.model }) -- slim: a 0.6 disc filled the screen corner
+	h.sleeve, h.links = sleeveColor or SLEEVE, {}
 	return h
 end
 
@@ -343,6 +379,23 @@ function Hands.fadeGhost(h, alpha: number, dt: number)
 	local a = h.ghost or 0
 	a += (alpha - a) * math.min(1, dt * 9)
 	Hands.setGhost(h, if math.abs(alpha - a) < 0.02 then alpha else a)
+end
+
+-- The same for what it holds. (A tool that is put down or handed over is solid again: attachTool.)
+local function setToolGhost(h, alpha: number)
+	if h.tool and (h.toolGhost or 0) ~= alpha then
+		h.toolGhost = alpha
+		for _, p in h.tool:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.LocalTransparencyModifier = alpha
+			end
+		end
+	end
+end
+function Hands.fadeTool(h, alpha: number, dt: number)
+	local a = h.toolGhost or 0
+	a += (alpha - a) * math.min(1, dt * 9)
+	setToolGhost(h, if math.abs(alpha - a) < 0.02 then alpha else a)
 end
 
 -- Off screen (title, cover, time card): the glove and what it holds wait outside the workspace.
@@ -416,6 +469,7 @@ function Hands.follow(h, anchor: Vector3?)
 end
 
 function Hands.attachTool(h, model: Model?, grip: CFrame?, owned: boolean?)
+	setToolGhost(h, 0)
 	if h.tool and h.toolOwned and h.tool ~= model then
 		h.tool:Destroy()
 	end
@@ -597,6 +651,13 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 		h.ang[name], h.angVel[name] = a + av * STEP, av
 	end
 
+	-- the sleeve trails the hand on a loose spring: 2.2 Hz, zeta 0.28
+	h.swayVel += ((v * -0.06 - h.sway) * 191 - h.swayVel * 7.7) * STEP
+	h.sway += h.swayVel * STEP
+	if h.sway.Magnitude > 0.8 then
+		h.sway = h.sway.Unit * 0.8
+	end
+
 	-- held tool lags and tilts against the hand's motion
 	if h.tool then
 		local goal = Vector3.new(math.clamp(lv.Z * 0.03, -0.5, 0.5), 0, math.clamp(-lv.X * 0.04, -0.5, 0.5))
@@ -606,13 +667,48 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 	return hitV
 end
 
-local ARM_SEG = 2.5 -- upper arm = forearm; beyond 2 * ARM_SEG the rubber hose just stretches
+local ARM_SEG = 2.5 -- a partner's upper arm = forearm; beyond 2 * ARM_SEG the rubber just stretches
+local PITCH, LINKS = 0.42, 24 -- studs a stripe, and how many an arm has at most
+local FADE = { 0.9, 0.72, 0.5, 0.25 } -- a partner's arm dissolves toward the shoulder: there is no body for it to hang on
+local cfs = {}
 
-local function segment(p: BasePart, a: Vector3, b: Vector3, thick: number)
-	local len = (b - a).Magnitude
-	if len > 1e-3 then
-		p.Size = Vector3.new(len, thick, thick)
-		p.CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.pi / 2, 0)
+local function drawArm(h, C: CFrame)
+	local wrist, back = h.cf * Vector3.new(0, 0.02, 0.2), -h.cf.LookVector
+	local sway = C:VectorToWorldSpace(h.sway)
+	local a, b, c, d
+	if h.remote then
+		a, b, c, d = ArmPath.hanging(wrist, back, h.shoulder, ARM_SEG, sway)
+	else
+		local camera = workspace.CurrentCamera
+		local size = camera.ViewportSize
+		a, b, c, d = ArmPath.offScreen(camera.CFrame, math.rad(camera.FieldOfView), size.X / math.max(size.Y, 1), if h.left then -1 else 1, wrist, back, h.overhead or 0, obstacle, sway)
+	end
+	local n, pitch = 0, PITCH
+	if a then
+		n, pitch = ArmPath.links(a, b, c, d, PITCH, LINKS, cfs)
+	end
+	for i = 1, math.max(n, #h.links) do
+		local p = h.links[i]
+		if not p then
+			p = if linkPart then linkPart:Clone() else part({ Shape = Enum.PartType.Cylinder })
+			p.CastShadow = false -- (the lamp is behind you: an arm's shadow would cross the face you work on)
+			p.Color = if i % 2 == 0 then h.sleeve:Lerp(CREAM, 0.88) else h.sleeve
+			p.LocalTransparencyModifier = h.ghost or 0
+			p.Parent = h.model
+			h.links[i] = p
+		end
+		local see = if i > n then 1 elseif h.remote then FADE[n - i + 1] or 0 else 0
+		if p.Transparency ~= see then
+			p.Transparency = see
+		end
+		if i <= n then
+			local thick = 0.36 + 0.02 * math.min(i - 1, 6)
+			local size = Vector3.new(pitch * 1.3, thick, thick)
+			if p.Size ~= size then
+				p.Size = size
+			end
+			p.CFrame = cfs[i]
+		end
 	end
 end
 
@@ -648,32 +744,7 @@ local function render(h, C: CFrame, alpha: number, dt: number)
 		end
 	end
 
-	-- 2-bone rubber-hose arm: shoulder -> elbow (down and out) -> just behind the wrist
-	local wristBack = h.cf * Vector3.new(0, 0.02, 0.22)
-	local s = h.shoulder
-	local span = wristBack - s
-	local d = span.Magnitude
-	if d > 0.05 then
-		local dir = span / d
-		local pole = Vector3.new(0, -1, 0) + (if h.remote then ZERO else C.RightVector * (if h.left then -0.8 else 0.8))
-		local perp = pole - dir * pole:Dot(dir)
-		perp = if perp.Magnitude > 1e-3 then perp.Unit else Vector3.yAxis
-		local half = d / 2
-		local elbow = s + dir * half + perp * math.sqrt(math.max(ARM_SEG * ARM_SEG - half * half, 0))
-		if h.remote then
-			segment(h.arm, s, elbow, 0.36)
-			segment(h.fore, elbow, wristBack, 0.34)
-			h.elbow.Position = elbow
-		else
-			-- your own hands: a short round-ended sleeve. A whole arm from the shoulder crossed the frame and hid the work.
-			local cut = wristBack + (elbow:Lerp(s, h.overhead or 0) - wristBack).Unit * 0.75 -- overhead: a head rub, straight up
-			segment(h.fore, cut, wristBack, 0.34)
-			h.elbow.Position = cut
-			h.arm.CFrame = CFrame.new(cut)
-			h.arm.Size = Vector3.new(0.05, 0.05, 0.05)
-		end
-	end
-	h.cuff.CFrame = CFrame.lookAt(wristBack, wristBack + h.cf.LookVector) * CFrame.Angles(0, math.pi / 2, 0)
+	drawArm(h, C)
 
 	if h.tool then
 		local goal = Hands.toolCFrame(h)

@@ -68,23 +68,24 @@ def lua(v):
     return json.dumps(v)
 
 
-def dump(names):
+def dump(names, more=(), edit=lambda s: s, keys=("customers", "gloves")):     # more = other client modules, edit(launch_dump.luau), keys of a scene it wants: render_hands.py
     import luau_body
     read = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
     paths = glob.glob(os.path.join(ROOT, "src", "shared", "**", "*.luau"), recursive=True)
-    paths += [os.path.join(ROOT, "src", "client", n + ".luau") for n in ("Variety", "Skin", "Hair", "Accessories", "MeshBuilder", "Quality", "Sfx")]
+    paths += [os.path.join(ROOT, "src", "client", n + ".luau") for n in ("Variety", "Skin", "Hair", "Accessories", "MeshBuilder", "Quality", "Sfx", *more)]
     src = ['["%s"] = [====[%s]====],' % (os.path.relpath(p, os.path.join(ROOT, "src")).replace("\\", "/")[:-5], read(p)) for p in paths]
     tools = read("src", "client", "ToolDefs.luau")
     clip = tools[tools.index("DEFS.clippers = {"):tools.index("DEFS.spray = {")]
     rooms = sorted({SCENES[n]["room"] for n in names} - {0})
-    scenes = [{k: SCENES[n][k] for k in ("customers", "gloves")} for n in names]
+    scenes = [{k: SCENES[n][k] for k in keys} for n in names]
     gen = os.path.join(ROOT, "tools", "analysis", ".gen", "launch.gen.luau")
     os.makedirs(os.path.dirname(gen), exist_ok=True)
     with open(gen, "w", encoding="utf-8", newline="\n") as f:
         f.write("local SOURCES = {\n" + "\n".join(src) + "\n}\n" + read("tools", "analysis", "selftest.luau").split("-- Run ---")[0]
+                + "\nlocal GRIDS = {" + ", ".join("%s = %s" % g for g in re.findall(r"(\w+) = \{ maxSteps.*?hairGrid = (\{.*?\})", read("src", "client", "Quality.luau"))) + "}\n"
                 + read("tools", "blender", "faces_dump.luau").split("local function vec(list)")[0] + luau_body.LIB
                 + "\nlocal ROOMS, DECOR, SCENES = %s, %s, %s\n" % (lua(rooms), lua(DECOR), lua(scenes))
-                + read("tools", "blender", "launch_dump.luau").replace("--CLIPPERS--", clip))
+                + edit(read("tools", "blender", "launch_dump.luau")).replace("--CLIPPERS--", clip))
     r = subprocess.run([os.path.join(ROOT, "tools", "analysis", "bin", "luau.exe"), "-O2", "--codegen", gen], capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         raise SystemExit(r.stdout[-800:] + r.stderr[-3000:])
@@ -150,8 +151,8 @@ def render(names, draft):
             if kind == "glow":
                 nt.links.new(col.outputs["Color"], b.inputs["Emission Color"])
                 b.inputs["Emission Strength"].default_value = 1.2
-            if kind == "glass":
-                b.inputs["Alpha"].default_value = .4
+            if kind == "glass" or kind.startswith("ghost"):
+                b.inputs["Alpha"].default_value = float(kind[5:] or .4) if kind != "glass" else .4
             return m
 
         def mesh(P, N, T, mat, C=None, uv=None):
@@ -199,7 +200,7 @@ def render(names, draft):
             bm.free()
             ca = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
             ca.data.foreach_set("color", np.tile(np.r_[lin(p["color"]), 1], len(me.vertices)).astype(np.float32))
-            me.materials.append(material("glass" if p.get("alpha", 0) > .1 else {"Metal": "metal", "Neon": "glow"}.get(p.get("material"), "plain")))
+            me.materials.append(material("ghost%.2f" % (1 - p["alpha"]) if p.get("alpha", 0) > .02 and p["alpha"] != .6 else "glass" if p.get("alpha", 0) > .1 else {"Metal": "metal", "Neon": "glow"}.get(p.get("material"), "plain")))
             ob = bpy.data.objects.new("p", me)
             if p["shape"] == "box":
                 m = ob.modifiers.new("b", "BEVEL")
@@ -224,6 +225,7 @@ def render(names, draft):
                         R = turn(yaw, pitch, roll)
                         mesh(A(p["P"]) * size @ R.T + [x, y, z], A(p["N"]) @ R.T, np.array(p["T"]) - 1, material(p["kind"]), p["C"])
 
+        S = {**S, **scene.get("cam", {})}
         for c in scene["customers"]:
             h, b, k = c["head"], c["body"], c.get("cape")
             T = np.array(h["T"]) - 1
@@ -238,7 +240,11 @@ def render(names, draft):
             for p in c["chair"]:
                 part(p, "y")
         for g in scene["gloves"]:
-            mesh(A(g["P"]) + SEAT, g["N"], np.array(g["T"]) - 1, material("plain"), g["C"])
+            mesh(A(g["P"]) + SEAT, g["N"], np.array(g["T"]) - 1, material("ghost%.2f" % g["see"] if g.get("see", 1) < 1 else "plain"), g["C"])
+            if "arm" not in g:
+                for p in g["parts"]:
+                    part(p, "x")
+                continue
             cu = bpy.data.curves.new("arm", "CURVE")     # Hands.luau: SLEEVE, 0.36 thick
             cu.dimensions, cu.bevel_depth, cu.bevel_resolution = "3D", .18, 8
             line = cu.splines.new("POLY")
