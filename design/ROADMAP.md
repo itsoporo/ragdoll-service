@@ -127,3 +127,16 @@ other open places. One agent uses Studio at a time.
   voices merged; then a tool panel with keys, a picture-first order slip that shows the tools and which is next, clickable guard cards, a hand that
   rests with the cursor, no hair smear at shaved edges. Seen in Studio; the slip only with made-up orders, because the open place has mesh editing
   off (no customers there until Allow Mesh / Image APIs is on). Open: one whole customer with the new slip, real phone, how the voices sound.
+
+## Paused 2026-12-24 (pick up here)
+The user stopped work for now. Code is committed through 7ec540f and saved to Roblox (version 61). Not published.
+- **Needs the user:** restart Studio (Play stuck on "Start play hasn't finished yet"), publish with Alt+P, set server size to 3
+  (three chairs).
+- **Not yet tried in play:** grab on click, glove see-through over pimples, brush, sweep lesson after the cut, side-swing damping,
+  W/S tilt, cordless clippers, ticket-only tool panel, arm fade, co-op, touch and gamepad.
+- **Unanswered:** the end of "theres still no..."; whether "the class is too close to the face" meant the glove.
+- **Council round 1 (Opus + Fable), not done:** real cheap phone and the publishing/Mesh API requirements (release blocker to
+  check); a hook in the first 60 seconds (pimple or nose strip on the first customer); unlock ladder earlier (clippers day 11,
+  makeup 23, teeth 20); two players on one head; a recordable reveal moment; a payoff for slapping; daily return and
+  notifications; Robux cosmetics (user approves products first); cut same-job rungs; one name; in-engine thumbnails;
+  goal/streak payouts missing from the card; leaderboards trust the client.
