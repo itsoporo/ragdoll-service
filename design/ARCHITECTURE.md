@@ -42,7 +42,7 @@ src/client/CustomerView.luau Hair.luau Skin.luau Lumps.luau SoftBody.luau   [cus
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
 audio/*.mp3, audio/manifest.json                                 [audio]
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
-src/client/Pores.luau                                           [pores]    the vacuum's pore field
+src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the vacuum's pore field  design/png/31_pore_pop.jpg
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
 src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
@@ -126,7 +126,7 @@ Ops (`cells` = arrays of cell indices, max 200 per op):
 {t="massage", amt}             {t="water"}        {t="slap", at=Vector3, v=Vector3}   -- head-local
 {t="bump", at, v}              {t="mistake", kind}  {t="spin", angle}
 {t="peel", q=0..1}             {t="towel"}        {t="gem", tooth}
-{t="vac", cells}               -- small pores (indices into state.pores) cleared by the vacuum; unlock pores
+{t="vac", cells, left=0..3}    -- small pores (indices into state.pores) vacuumed down to `left` plugs; unlock pores
 {t="brow", cells, to=0|2}      -- 0 shaves hair and pencil, 2 (pencil) fills shaved cells; only the pencil needs unlock brows
 ```
 Service feel (2026-12-23): `peel.q` = peel quality (`state.peeled` holds it; server caps q at 0.5 when the
@@ -479,16 +479,24 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - Unlock `brows` ($560, between mohawk and mask). The lucky cat moved right to clear bench slot 5.
 
 ## Pore field (2026-12-23, not played yet)
-- **State**: `state.pores[i]` = 1 plugged, 0 clear, for the vertex `state.poreAt[i]` (nose and the cheeks beside it, 262 on the head), both empty unless pores
-  were ordered. The spots follow from the head alone, so the snapshot only carries `pores = "1101..."`. `State.poresLeft(state)`.
-- **Op** `vac`, relayed and rate-capped like a stroke (`CELL_RATE.vac`). `State.VAC` = nozzle radius, plugs a second, and the bonus for a steamed face.
-- **Score**: half the `pores` step is the big blackheads, half the field; 90% of the field counts as all of it.
+- **State**: `state.pores[i]` = plugs left in the pore, `State.VAC.layers` (4) .. 0, for the vertex `state.poreAt[i]` (nose and the cheeks beside it, 262 on the
+  head, so 1048 plugs), both empty unless pores were ordered. The spots follow from the head alone, so the snapshot only carries `pores = "4434..."`.
+  `State.poresLeft(state)` counts plugs; `State.poreTop(state)` = the fullest pore = the layer being cleared (4 = first, 0 = done).
+- **Op** `vac` lowers its cells to `left` plugs, like a cut to a length: late or doubled ops from partners change nothing. Relayed and rate-capped in plugs
+  (`CELL_RATE.vac`). `State.VAC` = nozzle radius and how much wider it gets per layer, plugs a second per layer, the bonus for a steamed face, the finale.
+- **Score**: half the `pores` step is the big blackheads, half the plugs; 90% of them counts as all of them.
 - **Drawing** (`Pores.luau`): the skin image has about 1 px per pore, so each pore is a pentagon lying on the skin, added to the `Face` and `Jelly` meshes only
   (`Pores.graft`; no parts, no draw calls; `view.decoded` and the query mesh do not have them). Its UVs point at 5x5 px of its own at x 452..511, y 390..509 of the skin
   image. **That corner is taken: nothing else may use it** (the self-check fails if the head does). Skin calls `pores:shade` after each composite and
   `pores:flush` once a frame. SoftBody's `riders` keep the pentagons on the dented skin. Without a skin image pores count but are not drawn.
-- **Vacuum** (Tools `vacuumPores`): takes the nearest pores under the tip while it touches; every third plug goes up the hose. Sounds, lifting plugs and
-  red skin are in `pores:pull`, so partners get them too. The blackheads keep their hold-to-pop.
+- **Pull** (`pores:suck`, called by Tools `vacuumPores`): bursts on a 0.11 s beat, only from the layer being cleared; its last 14 come at once from anywhere. When a
+  layer is clear the next comes up in a ring from the nozzle. `pores:pull` (every client) launches the plugs, plays the sounds, flushes the skin; holes stay open and
+  close when the last layer is done. A full clean is about 13 s of dragging (self-check).
+- **Plugs** (`PoreStream.luau`): stretch, snap, up the clear nozzle, into the wand's chamber. One pooled part each, one frozen mesh for all (cylinders without
+  it); caps are Quality `plugs` (56 / 32 / 14 in the air) and `beads` (42 / 28 / 14 in the chamber). `PoreStream.dress(model, tip)` puts nozzle and chamber on **any**
+  tool model in tool space; a plug flies to the dressed wand nearest its pore, so partners' wands work and new vacuum tiers only need that one call.
+- **Camera and count**: `pores:closeUp` frames the field (init.client), closer once it bites and with every layer. `HudPores.luau` shows plugs to go, the layer, bursts.
+- Preview: `python tools/blender/render_pores.py` plays all of this headless on a real head. The blackheads keep their hold-to-pop and the hose to the bench jar.
 
 ## Body, capes and chairs (2026-12-23, not yet run in Studio)
 Everything below the neck: `CustomerBody` and `CustomerCape`, two skinned parts per customer beside `CustomerN` and `Face`. Same data

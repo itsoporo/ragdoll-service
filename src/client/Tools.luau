@@ -15,6 +15,7 @@ local Hands = require(script.Parent.Hands)
 local Sfx = require(script.Parent.Sfx)
 local CameraRig = require(script.Parent.CameraRig)
 local Input = require(script.Parent.Input)
+local PoreStream = require(script.Parent.PoreStream)
 local ClipperModel = require(script.Parent.ClipperModel)
 
 local Tools = {}
@@ -186,10 +187,9 @@ DEFS.suction = {
 	rest = at(0, 0.12, 0),
 	gap = 0.02,
 	build = function(m)
-		add(m, CYL, Vector3.new(0.8, 0.22, 0.22), FWDCYL + Vector3.new(0, 0, -0.1), C(250, 250, 255))
-		add(m, CYL, Vector3.new(0.25, 0.14, 0.14), FWDCYL + Vector3.new(0, 0, -0.62), C(180, 240, 255), GLASS, { Transparency = 0.4 })
-		add(m, BALL, Vector3.new(0.16, 0.16, 0.16), at(0, 0, -0.76), C(180, 240, 255), GLASS, { Transparency = 0.4 })
-		local light = add(m, BLOCK, Vector3.new(0.06, 0.04, 0.2), at(0, 0.11, 0), C(90, 255, 160), NEON)
+		add(m, CYL, Vector3.new(0.48, 0.15, 0.15), FWDCYL + Vector3.new(0, 0, 0.06), C(250, 250, 255)) -- thin: the chamber shows past it
+		PoreStream.dress(m, Vector3.new(0, 0, -0.82))
+		local light = add(m, BLOCK, Vector3.new(0.05, 0.03, 0.2), at(0, 0.08, 0.06), C(90, 255, 160), NEON)
 		return { light = light }
 	end,
 	-- collection jar on the bench; a clear tube runs from the wand into it (see the tube code below)
@@ -1123,7 +1123,7 @@ local scis = { t = 0, pos = nil, combo = 0, snip = 0 }
 local towel = { temp = 1, press = 0 }
 local foam = { view = nil, dollops = {} }
 local rinse = { view = nil, done = {}, dry = 0, frac = 0 }
-local bh = { i = nil, t = 0, linger = 0, budget = 0, count = 0, flow = 0 } -- vacuum: hold on a blackhead, sweep over the small pores
+local bh = { i = nil, t = 0, linger = 0, flow = 0 } -- vacuum: hold on a blackhead, sweep over the small pores
 local ext = { i = nil, speed = 0, still = 0 } -- extractor swipe
 local tongue = { stuck = nil }
 local squeeze = { i = nil, p = 0, core = 0, strain = 0, center = 0.6, width = 0.08, lastHold = 0, pos = nil }
@@ -1198,19 +1198,19 @@ local function updateTubes()
 	end
 end
 
-local function launchPellet(entry, small: boolean?)
+local function launchPellet(entry)
 	if not entry.tube then
 		return
 	end
 	local p = Instance.new("Part")
 	p.Shape = BALL
-	p.Size = Vector3.one * (if small then 0.045 else 0.07)
-	p.Color = if small and math.random() < 0.7 then C(232, 208, 156) else C(55, 42, 36)
+	p.Size = Vector3.one * 0.07
+	p.Color = C(55, 42, 36)
 	p.Material = Enum.Material.SmoothPlastic
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 	p.CFrame = CFrame.new(tubeCurve(entry, 0))
 	p.Parent = fxFolder
-	table.insert(pellets, { part = p, entry = entry, t0 = os.clock(), ticks = 0, seed = math.random() * 10, small = small })
+	table.insert(pellets, { part = p, entry = entry, t0 = os.clock(), ticks = 0, seed = math.random() * 10 })
 end
 
 local function updatePellets()
@@ -1229,62 +1229,48 @@ local function updatePellets()
 			if #e.jar > 36 then
 				table.remove(e.jar, 1):Destroy()
 			end
-			if not pl.small or every("tink", 0.12) then
-				play("drop", e.jarPos, 0.2, 2.2) -- glass tink
-			end
+			play("drop", e.jarPos, 0.2, 2.2) -- glass tink
 		else
 			-- rattle: jitters across the hose, ticking off the walls
 			local wob = Vector3.new(math.noise(now * 30, pl.seed), math.noise(pl.seed, now * 30), 0) * 0.025
 			pl.part.CFrame = CFrame.new(tubeCurve(e, s * s * (3 - 2 * s)) + wob)
 			if s > (pl.ticks + 1) * 0.22 then
 				pl.ticks += 1
-				if not pl.small or every("rattle", 0.09) then
-					play("pick", pl.part.Position, 0.18, 1.8)
-				end
+				play("pick", pl.part.Position, 0.18, 1.8)
 			end
 		end
 	end
 end
 
--- The small pores under the nozzle pour out for as long as it is dragged over some (the view ticks and shows them).
--- Returns whether any came this frame.
-local function vacuumPores(ctx, entry): boolean
-	local view, state, V = ctx.view, ctx.view.state, State.VAC
-	local left = State.poresLeft(state)
-	if left == 0 then
+-- The small pores under the nozzle let go in bursts for as long as it is dragged over some (Pores decides which, shows and
+-- sounds them; the counter is HudPores). Returns whether there is something under it.
+local function vacuumPores(ctx): boolean
+	local view, state, pores = ctx.view, ctx.view.state, ctx.view.pores
+	if not pores then
 		return false
 	end
-	bh.budget = math.min(bh.budget + ctx.dt * V.rate * (if state.steamed then V.steamed else 1), 6)
-	local near = view:poresAt(ctx.tip, if left <= 12 then V.radius * 1.8 else V.radius) -- no hunting for the last few
-	if #near == 0 then
-		bh.budget = math.min(bh.budget, 2)
-		return false
+	local top = pores.top
+	local cells, touching = pores:suck(ctx.tip, ctx.dt)
+	if #cells == 0 or not cellsOp(view, ctx.chair, "vac:" .. top, { t = "vac", left = top - 1 }, cells) then
+		return touching
 	end
-	local n = math.min(#near, math.floor(bh.budget))
-	if n == 0 or not cellsOp(view, ctx.chair, "vac", { t = "vac" }, table.move(near, 1, n, 1, {})) then
-		return true -- still pouring, nothing due this frame
-	end
-	bh.budget -= n
-	for _ = 1, n do
-		bh.count += 1
-		if bh.count % 3 == 0 then
-			launchPellet(entry, true)
-		end
-	end
-	if every("vactick", 0.08) then
-		haptic("tick")
-	end
-	left -= n
-	if left <= #state.pores * 0.1 then
+	haptic("tick") -- (a burst comes at most every 0.11 s)
+	CameraRig.bob(0.0012 * #cells)
+	if State.poresLeft(state) <= #state.pores * State.VAC.layers * 0.1 then
 		hooks.event("vac")
 	end
-	if left == 0 then
-		Tools.popText(ctx.tip + ctx.hit.normal * 0.4, "SQUEAKY CLEAN!", C(150, 240, 255))
-		emit("sparkle", ctx.tip, 14)
-		play("ding", ctx.tip, 0.7, 1.7)
+	if pores.top == 0 then
+		emit("stars", ctx.tip, 16)
+		emit("sparkle", ctx.tip, 24)
+		CameraRig.punch(7)
 		haptic("popPerfect")
 		view:express("happy", 1.6)
 		view:vocal("ooh", 0.8)
+	elseif pores.top < top then -- layer clear
+		emit("sparkle", ctx.tip, 10)
+		CameraRig.punch(4)
+		haptic("pop")
+		view:express("surprised", 0.4, "relaxed", 0.8)
 	end
 	return true
 end
@@ -1763,7 +1749,7 @@ function Tools.use(ctx)
 					eyePoke(view, chair, dt, "Not the eyeball!")
 				else
 					sealed = true
-					pouring = vacuumPores(ctx, entry)
+					pouring = vacuumPores(ctx)
 					local i = view:blackheadAt(ctx.tip, 0.2)
 					if i and state.blackheads[i] and not state.blackheads[i].out then
 						if bh.i ~= i then

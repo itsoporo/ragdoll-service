@@ -141,8 +141,8 @@ def main():
     folder, size = os.path.abspath(opt("--out", os.path.join(rf.ROOT, "design", "png"))), int(opt("--size", "420"))
     os.makedirs(folder, exist_ok=True)
     read = lambda *p: open(os.path.join(rf.ROOT, *p), encoding="utf-8").read()
-    script = "local ROUND = {%s}\n" % ", ".join("%s = %s" % m for m in re.findall(r"(\w+) = \{ maxSteps.*?roundHead = (\w+)", read("src", "client", "Quality.luau")))
-    script += read("tools", "blender", "faces_dump.luau").split("local NOSES")[0] + read("tools", "blender", "hair_dump.luau")
+    script = "\nlocal ROUND = {%s}\n" % ", ".join("%s = %s" % m for m in re.findall(r"(\w+) = \{ maxSteps.*?roundHead = (\w+)", read("src", "client", "Quality.luau")))
+    script += read("tools", "blender", "hair_dump.luau")
     lit = re.search(r"GLOW_LIT = .*?Color3\.fromRGB\((\d+), (\d+), (\d+)\)$", read("src", "client", "Hair.luau"), re.M)
     clear = re.search(r"glow\.part\.Transparency = ([\d.]+) - ([\d.]+) \* beat", read("src", "client", "Hair.luau"))
     neon = [int(x) / 255 for x in lit.groups()] + [1 - float(clear[1]) + float(clear[2])]
@@ -150,7 +150,7 @@ def main():
     font = ImageFont.truetype("arialbd.ttf", max(13, size // 24))
     for sheet in [a for a in args if a in SHEETS] or SHEETS:
         cols, shots = SHEETS[sheet]
-        path = rf.dump([w for w, _ in shots], script)
+        path = rf.dump([], script="\nPEOPLE = " + rf.lua([w for w, _ in shots]) + script, name="hair")
         text = open(path).read()
         print(sheet)
         for l in text.split("\n"):

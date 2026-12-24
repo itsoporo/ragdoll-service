@@ -122,8 +122,8 @@ local function sanitize(op, st)
 		end
 	elseif t == "vac" then
 		local cells = cellList(op.cells, #st.pores)
-		if cells then
-			return { t = t, cells = cells }
+		if cells and int(op.left, 0, State.VAC.layers - 1) then
+			return { t = t, cells = cells, left = op.left }
 		end
 	elseif t == "paint" then
 		local cells = cellList(op.cells, #st.face)

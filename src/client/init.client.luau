@@ -999,7 +999,16 @@ local function aimFrame(dt)
 	-- and an empty hand opened every customer on a screen-filling eyeball. RMB still zooms anything.
 	local fine = active.held and FINE_TOOLS[active.held.id]
 	local detail = hit and fine and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
-	CameraRig.setZoom(if hit then hit.pos else point, if Input.zooming then 1 elseif detail then 0.45 else 0, view and view:headPosition())
+	local face, near = view and view:headPosition(), if Input.zooming then 1 elseif detail then 0.45 else 0
+	local field, nearer = nil, 0
+	if detail and active.held.id == "suction" and view.pores then -- the vacuum's own close-up: framed on the pore field, not chasing the cursor
+		field, nearer = view.pores:closeUp(hit.pos)
+	end
+	if field then
+		CameraRig.setZoom(field, nearer, nil)
+	else
+		CameraRig.setZoom(if hit then hit.pos else point, near, face)
+	end
 	-- a tool on the face: the glove and sleeve fade out of the way, the tool itself stays solid
 	local working = using and hit ~= nil and active.held ~= nil and (tip - point).Magnitude < 0.7
 	if working then
