@@ -718,10 +718,10 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 ## Drawn HUD
 Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud_variants.jpg`; the real code drawn without Studio: `hud_result.jpg`.
 - **Pictures** are data, not assets: `python tools/hud/props.py` (tools, bell, clock, keys) and `heads.py` (faces, hair, guard maps) render in Blender (the ladder tools from the models in
-  `tools/art/_out/cast.pkl`: `python tools/art/make.py --cast` first), `pack.py <props> <heads> [preview folder]`
-  writes `src/client/HudData1-2.luau` (64 colours, zstd, 316 KB). `HudArt` makes a picture when it is first shown, one a frame, and freezes it. All 57 at once are 5.4 MB; `Art.forget` drops
+  `tools/art/_out/cast.pkl`: `python tools/art/make.py --cast` first), `pack.py <props | -> <heads> [preview folder]`
+  writes `src/client/HudData1-2.luau` (64 colours, zstd, 341 KB; `-` keeps the props as packed and renews only the faces). `HudArt` makes a picture when it is first shown, one a frame, and freezes it. All 64 at once are 5.6 MB; `Art.forget` drops
   the title's. One that cannot be made leaves plain shapes and words.
-- **Faces** are layers in the customer's own colours (`Art.face`). `Art.map` is the same head from the side, each patch in the colour of its guard: `Ui.GUARD`, the same five as the clippers' snap-on
+- **Faces** are layers in the customer's own colours (`Art.face`): skin, irises, hair, and the beard their seed gives them. The shape of the face is the same for all. `Art.map` is the same head from the side, each patch in the colour of its guard: `Ui.GUARD`, the same five as the clippers' snap-on
   guards (`design/gen_clippers.py`) and `heads.py`. Change one, change all three. A new hair style needs a `GUARD_STEPS` entry, a map and a front picture.
 - **Which guard**: `Orders.GUARD_STEPS[style]` = the cut in clipper steps, longest first; `Orders.guardSteps(state, style)` = how far each is and the guard to use now. A step is done with 20% of its hair
   still too long. The bell is only pointed at after the last step: the top of a fade alone scores over 80.

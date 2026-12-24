@@ -1121,10 +1121,11 @@ local function makeTitle()
 		end,
 		order = function()
 			if cur.info then
-				return cur.info.order
+				return cur.info.order, cur.info.seed
+			elseif Orders.wantsTutorial(profile) then -- she comes in when the shift starts, with this seed (Shift)
+				return Orders.generate(Random.new(1), { starter = true }, true), 328
 			end
-			-- she comes in when the shift starts
-			return if Orders.wantsTutorial(profile) then Orders.generate(Random.new(1), { starter = true }, true) else nil
+			return nil
 		end,
 		day = function()
 			return day

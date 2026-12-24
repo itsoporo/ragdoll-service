@@ -125,6 +125,9 @@ for _, who in PEOPLE do
 		end
 	end
 	local d = Variety.morph(head, who.seed, look, who.name)
+	if who.beard then -- whatever the seed says (tools/hud/heads.py)
+		d.looks.beard = who.beard
+	end
 	local skin = Skin.new(d, state, look, RandomShim.new(who.seed))
 	Variety.paint(skin, d, state, look)
 	if who.pose then -- the widest the game goes: eyes shut (CustomerView LID_CLOSED), jaw down
@@ -175,7 +178,7 @@ for _, who in PEOPLE do
 		d.looks.earrings = nil
 		local extras = Accessories.new(view)
 		for _, pc in extras and extras.pieces or {} do
-			part(rawget(pc.part, "em"), pc.offset.Position)
+			part(rawget(pc.part, "em"), if pc.part.Name == "Beard" then V3.zero else pc.offset.Position) -- a beard has bones: its points are where they belong
 		end
 	end
 	print("end")

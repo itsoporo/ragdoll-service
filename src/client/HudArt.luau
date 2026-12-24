@@ -2,6 +2,10 @@
 -- (nothing is uploaded) when something first shows them, one a frame. What cannot be made leaves its words standing.
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+
+local Faces = require(Shared:WaitForChild("Faces"))
+local Looks = require(Shared:WaitForChild("Looks"))
 
 local Data1 = require(script.Parent:WaitForChild("HudData1"))
 local Data2 = require(script.Parent:WaitForChild("HudData2"))
@@ -129,19 +133,31 @@ local function layer(box: Instance, name: string, color: Color3?, z: number, pla
 	end)
 end
 
--- The goal: their face with the ordered haircut (nil = nobody cuts it) and make-up (paint = {lips, blush, shadow = Color3}).
-function Art.face(box: Instance, look, style: string?, paint, z: number, plain: () -> ())
+local PATCH = { goatee = true, full = true, chinstrap = true } -- on the chin; with a moustache of its own over it, but for the strap
+
+-- The goal: their face (seed: it has their beard) with the ordered haircut (nil = nobody cuts it) and make-up (paint = {lips,
+-- blush, shadow = Color3}).
+function Art.face(box: Instance, order, seed: number, style: string?, paint, z: number, plain: () -> ())
+	local look = order.look
 	local skin = look.skin
+	local beard = Faces.traits(Looks.get(seed), look, order.name).beard
 	layer(box, "skin_front", skin, z, plain)
+	if beard == "stubble" or PATCH[beard] then
+		layer(box, "beard_" .. beard .. "_front", look.hair, z + 1)
+	end
 	if paint.shadow then
 		layer(box, "lids_front", paint.shadow, z + 1)
 	end
 	layer(box, "eyes_front", nil, z + 1)
+	layer(box, "iris_front", look.eyes, z + 2)
 	layer(box, "lips_front", paint.lips or skin:Lerp(Color3.fromRGB(190, 60, 80), 0.45), z + 1)
 	if paint.blush then
 		for _, x in { 0.27, 0.73 } do
 			Ui.frame({ Parent = box, AnchorPoint = MID, Position = UDim2.fromScale(x, 0.64), Size = UDim2.fromScale(0.15, 0.1), BackgroundColor3 = paint.blush, BackgroundTransparency = 0.25, ZIndex = z + 1 }, { Ui.corner(ROUND) })
 		end
+	end
+	if beard and beard ~= "stubble" and beard ~= "chinstrap" and not paint.lips then -- as in Accessories: no moustache over ordered lipstick
+		layer(box, if beard == "handlebar" then "beard_handlebar_front" else "beard_moustache_front", look.hair, z + 2)
 	end
 	layer(box, "hair_" .. (style or "long") .. "_front", look.hair, z + 2)
 end
