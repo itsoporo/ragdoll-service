@@ -2,7 +2,7 @@
 
     python tools/blender/render_hair.py [sheet ...] [--out folder] [--size px]     sheets: tutorial head tiers styles cuts (default: all)
 
-Writes design/png/18_hair_<sheet>.png and prints the triangle counts. Needs what render_faces.py needs. The camera is the
+Writes design/png/18_hair_<sheet>.jpg and prints the triangle counts. Needs what render_faces.py needs. The camera is the
 stylist's (Config.EYE), the glow is drawn at the brightest moment of its pulse.
 """
 import os, re, subprocess, sys
@@ -170,8 +170,8 @@ def main():
             at = (k % cols * size, k // cols * size)
             im.paste(Image.open("%s_%02d_%03d.png" % (tmp, i, y)).convert("RGB"), at)
             d.text((at[0] + 8, at[1] + 6), cap, font=font, fill="white", stroke_width=2, stroke_fill="#2a2140")
-        to = os.path.join(folder, "18_hair_%s.png" % sheet)
-        im.save(to)
+        to = os.path.join(folder, "18_hair_%s.jpg" % sheet)
+        im.save(to, quality=88)
         print("wrote", to)
 
 

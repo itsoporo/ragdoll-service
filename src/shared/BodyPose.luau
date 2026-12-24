@@ -493,7 +493,7 @@ function BodyPose.shape(decoded, body, silhouette: string, build: string, only: 
 			table.insert(out.tris, t)
 		end
 	end
-	-- normals: turned by as much as the surface under them turned
+	-- normals: turned by as much as the surface under them turned, but not in the lap's fold, where the triangles overlap
 	local before, after = table.create(#P, ZERO), table.create(#P, ZERO)
 	for _, t in decoded.tris do
 		for q, into in { [decoded.positions] = before, [P] = after } do
@@ -506,7 +506,7 @@ function BodyPose.shape(decoded, body, silhouette: string, build: string, only: 
 	end
 	out.normals = table.create(#P)
 	for i, n in decoded.normals do
-		out.normals[i] = if before[i].Magnitude > 1e-9 and after[i].Magnitude > 1e-9 then swing(before[i].Unit, after[i].Unit) * n else n
+		out.normals[i] = if before[i].Magnitude > 1e-9 and after[i].Magnitude > 1e-9 and before[i].Unit:Dot(n) > 0.5 then swing(before[i].Unit, after[i].Unit) * n else n
 	end
 	for i, bone in decoded.bones do
 		local p = bone.position

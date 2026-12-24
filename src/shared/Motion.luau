@@ -393,12 +393,6 @@ local LINE = { { "fidget", "yawn", "look" }, { "phone", "look", "phone", "yawn" 
 Motion.ACTS = ACTS
 Motion.PHONE = V(0.5, 0.95, 0.09)
 
--- The body mesh was made sitting: it is open under the hips. A ball in the trousers' colour fills them on anybody who is up.
-function Motion.hips(silhouette: string, build: string): (CFrame, Vector3) -- place, size
-	local a, b = BodyPose.SILHOUETTES[silhouette], BodyPose.BUILDS[build]
-	return CFrame.new(0, -1.08, 0.2), V(1.92 * a.hip * b.wide, 1.36, 1.38 * b.deep)
-end
-
 -- Where the phone is, given the arm that holds it (Rig.arms.R): data space, screen to -Z.
 function Motion.phone(a): CFrame
 	return CFrame.lookAt(a.p + a.fingers * 0.62 + a.palm * 0.2, a.p + a.fingers * 0.62 + a.palm * 1.2, a.fingers)

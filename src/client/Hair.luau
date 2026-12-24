@@ -22,7 +22,7 @@ local FRONT = CROWN:Cross(Vector3.xAxis).Unit -- grid angle 0; the nape is at pi
 local SWIRL = 0.3 -- radians the strands turn per radian away from the whorl
 local DOWN, ZERO, WHITE = -Vector3.yAxis, Vector3.zero, Color3.new(1, 1, 1)
 local TUFT = 0.55 -- studs of strand left at length KNEE (less at the hairline)
-local GONE = 0.3 -- strands on shorter cells are gone: only the undercoat is left
+local GONE = 0.4 -- strands on shorter cells are gone: only the undercoat is left (nearer to 0.3 they were thin as wire)
 local UNDER = 0.08 -- studs the undercoat lies below the style's surface
 local TIERS = { 0.87, 0.6, 0.33, 0.08 } -- where the strands root: share of the way from the whorl to the hairline
 local FALL = 6 -- steps of a strand past the hairline
@@ -784,7 +784,7 @@ function Hair:_draw(st, P: { Vector3 }, N: { Vector3 }, C: { Color3 })
 	local S, M, style = self.S, self.M, self.style
 	local run, len = self:_run(st)
 	st.run, st.len = run, len
-	local grow = if run > 0 then smooth(GONE, 0.5, len) else 0
+	local grow = if run > 0 then smooth(0.3, 0.5, len) else 0
 	local lie = clamp((len - KNEE) / 0.15, 0, 1)
 	local blunt = style.taper + 5 * (1 - run / st.L)
 	local stand = 0.03 + 0.022 * st.tier * lie + st.raise * lie
