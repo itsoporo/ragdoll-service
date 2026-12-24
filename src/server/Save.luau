@@ -129,6 +129,14 @@ end
 -- Returns profile, persistent (false = memory only for this session), or nil when the player left before it loaded.
 -- Keeps trying until the profile is ours: playing on defaults would be progress that is never saved. tell(text) = what is going on.
 function Save.load(player: Player, tell: (string) -> ())
+	-- Filming and testing: in Studio, ServerStorage.DemoProfile (a StringValue of profile JSON) is the salon played.
+	-- It gets no save lock, so it is never written, and Meta keeps it off the leaderboards.
+	local demo = RunService:IsStudio() and game:GetService("ServerStorage"):FindFirstChild("DemoProfile")
+	if demo then
+		local profile = sanitize(HttpService:JSONDecode(demo.Value))
+		profile.demo = true
+		return profile, true
+	end
 	local uid = player.UserId
 	local t0 = os.clock()
 	while (saving[uid] or 0) > 0 and player.Parent do -- however long: that save holds the newest progress and the lock

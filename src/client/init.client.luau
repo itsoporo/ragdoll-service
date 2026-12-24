@@ -1123,17 +1123,19 @@ end
 -- Frame loop
 
 -- Chair seats turn with the customer (World's Swivel model; renovation rebuilds it, so look it up by name).
-local swivels = setmetatable({}, { __mode = "k" }) -- [Swivel] = {base = pivot at spin 0, angle}
+-- [chair] = {sw, base = pivot at spin 0, angle}. Not a weak table keyed by the Swivel: Roblox empties those while the instance
+-- lives, and a base read again from a turned chair left every chair back to front.
+local swivels = {}
 local function spinSwivels()
 	local salon = workspace:FindFirstChild("Salon")
 	for i, seat in Config.CHAIRS do
 		local chair = salon and salon:FindFirstChild("Chair" .. i)
 		local sw = chair and chair:FindFirstChild("Swivel")
 		if sw and sw:IsA("Model") then
-			local s = swivels[sw]
-			if not s then
-				s = { base = seat:ToObjectSpace(sw:GetPivot()), angle = 0 }
-				swivels[sw] = s
+			local s = swivels[i]
+			if not s or s.sw ~= sw then
+				s = { sw = sw, base = seat:ToObjectSpace(sw:GetPivot()), angle = 0 }
+				swivels[i] = s
 			end
 			-- an empty chair waits with its back to the stylist: people come round behind it (shared/Motion)
 			local left = leavers[i]

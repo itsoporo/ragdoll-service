@@ -222,6 +222,17 @@ local function clampLen(v: Vector3, m: number): Vector3
 	return if v.Magnitude > m then v.Unit * m else v
 end
 
+-- p and v of a wrist, kept r off the limb a..b: legs move (toes tap, feet swing), and a hand goes round them, not through.
+local function clear(p: Vector3, v: Vector3, a: Vector3, b: Vector3, r: number): (Vector3, Vector3)
+	local ab = b - a
+	local q = a + ab * math.clamp((p - a):Dot(ab) / math.max(ab:Dot(ab), 1e-6), 0, 1)
+	if (p - q).Magnitude >= r then
+		return p, v
+	end
+	local n = unit(p - q, UP)
+	return q + n * r, v - n * min(v:Dot(n), 0)
+end
+
 -- Lowest a wrist may go at p: the top of the armrest or of the resting thigh. nil = nothing under it.
 local function under(self, s: string, p: Vector3): number?
 	if self.free and self.free.arms then
@@ -324,6 +335,12 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: 
 				a.p = V(a.p.X, floor, a.p.Z)
 				a.v = V(a.v.X, abs(a.v.Y) * 0.3, a.v.Z)
 			end
+			for _, leg in self.legs do -- (where they were last step)
+				if leg.K then
+					a.p, a.v = clear(a.p, a.v, leg.H, leg.K, THIGH + WRIST - 0.04)
+					a.p, a.v = clear(a.p, a.v, leg.K, leg.A, THIGH + WRIST - 0.08)
+				end
+			end
 			-- the hand is heavy: it lags behind whatever the wrist just did
 			a.flopV += unit(a.fingers, V(0, 0, -1)):Cross(v0 - a.v) * 0.5
 			a.flop, a.flopV = spring(a.flop, a.flopV, ZERO, 4, 0.3, h)
@@ -397,6 +414,7 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: 
 		local K, A, k = BodyPose.ik(leg.H, if f then f.foot else at, leg.l1, leg.l2, if f then f.pole else leg.pole)
 		local thigh = swing(leg.d1.Unit, (K - leg.H).Unit)
 		local shin = swing((thigh * leg.d2).Unit, (A - K).Unit) * thigh
+		leg.K, leg.A = K, A
 		out["Thigh" .. s] = thigh
 		out["Shin" .. s] = CFrame.new(leg.d1 * (k - 1)) * (thigh:Inverse() * shin)
 		out["Foot" .. s] = CFrame.new(leg.d2 * (k - 1)) * (shin:Inverse() * (if f then f.turn else BodyPose.shoe(s, toes, yaw)))

@@ -453,7 +453,7 @@ function Meta.onFinish(c, result)
 				local week = MC.weekOf(day)
 				e.weeks[week] = (e.weeks[week] or 0) + stars
 			end
-			pending[p.UserId] = e
+			pending[p.UserId] = if prof.demo then nil else e
 			metaEvent:FireClient(p, "visit", summary)
 		end
 	end

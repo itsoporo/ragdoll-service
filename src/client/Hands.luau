@@ -693,17 +693,19 @@ local function drawArm(h, C: CFrame)
 	if a then
 		n, pitch = ArmPath.links(a, b, c, d, PITCH, LINKS, cfs)
 	end
+	local view = if not h.remote and obstacle then workspace.CurrentCamera.CFrame else nil
+	local head = if view then view:PointToObjectSpace(obstacle) else nil
 	for i = 1, math.max(n, #h.links) do
 		local p = h.links[i]
 		if not p then
 			p = if linkPart then linkPart:Clone() else part({ Shape = Enum.PartType.Cylinder })
 			p.CastShadow = false -- (the lamp is behind you: an arm's shadow would cross the face you work on)
-			p.Color = if i % 2 == 0 then h.sleeve:Lerp(CREAM, 0.88) else h.sleeve
+			p.Color = if i % 2 == 0 then h.sleeve:Lerp(CREAM, 0.45) else h.sleeve
 			p.LocalTransparencyModifier = h.ghost or 0
 			p.Parent = h.model
 			h.links[i] = p
 		end
-		local see = if i > n then 1 elseif h.remote then FADE[n - i + 1] or 0 else 0
+		local see = if i > n then 1 elseif h.remote then FADE[n - i + 1] or 0 elseif view and i > 1 then ArmPath.overFace(view:PointToObjectSpace(cfs[i].Position), head) else 0
 		if p.Transparency ~= see then
 			p.Transparency = see
 		end

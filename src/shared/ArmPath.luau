@@ -58,6 +58,15 @@ function ArmPath.hanging(wrist: Vector3, back: Vector3, shoulder: Vector3, seg: 
 	return wrist, wrist:Lerp(bend, 0.7) + back * math.min(0.5, far * 0.2), shoulder:Lerp(bend, 0.7), shoulder
 end
 
+-- Your own sleeve never hides the face: how see-through a link is (0..0.8) when it lies over the head as seen. Camera space.
+function ArmPath.overFace(link: Vector3, head: Vector3): number
+	if link.Z >= -0.1 or head.Z >= -0.1 or link.Z < head.Z - 0.6 then
+		return 0 -- beside the eye, or behind the head
+	end
+	local k = head.Z / link.Z -- the link carried to the head's depth
+	return 0.8 * math.clamp((1.35 - math.sqrt((link.X * k - head.X) ^ 2 + (link.Y * k - head.Y) ^ 2)) / 0.3, 0, 1)
+end
+
 local STEPS = 48
 -- Cuts a curve into at most `most` links of `pitch` studs (longer ones when that does not reach): `out[i]` = CFrame of link i,
 -- X along the arm, from the glove on. Returns how many, and their length.
@@ -140,6 +149,9 @@ function ArmPath.selfTest()
 			assert(n >= 3 and n <= 24, "links: " .. n)
 		end
 	end
+	local head = Vector3.new(0, 0, -5)
+	assert(ArmPath.overFace(Vector3.new(0, 0, -4), head) == 0.8, "a sleeve across the face is see-through")
+	assert(ArmPath.overFace(Vector3.new(2, -2, -4), head) == 0 and ArmPath.overFace(Vector3.new(0, 0, -7), head) == 0, "beside or behind the head it is solid")
 	return true
 end
 
