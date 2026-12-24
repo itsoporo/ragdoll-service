@@ -82,6 +82,8 @@ action("Chair", Bool, { { KeyCode = K.C } })
 action("GuardCycle", Bool, { { KeyCode = K.ButtonX } })
 action("Steady", Bool, { { KeyCode = K.H }, { KeyCode = K.ButtonL3 } }) -- hold the head / let go
 action("ToolWheel", Bool, { { KeyCode = K.R }, { KeyCode = K.ButtonR3 } })
+action("FoldTicket", Bool, { { KeyCode = K.LeftBracket }, { KeyCode = K.DPadUp } })
+action("FoldTools", Bool, { { KeyCode = K.RightBracket } })
 for i, key in { K.One, K.Two, K.Three, K.Four, K.Five, K.Six, K.Seven } do -- 6-7: makeup swatches only
 	action("Guard" .. i, Bool, { { KeyCode = key } })
 end

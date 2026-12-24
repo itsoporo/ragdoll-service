@@ -1,10 +1,11 @@
--- HudDay: the campaign on paper. The strip (day, one pip per customer, the day's goal), the calendar page that drops in when a
+-- HudDay: the campaign on paper. The pill (money of the day's goal, one dot per customer), the calendar page that drops in when a
 -- day opens, and the closing card: page 1 is what the day was worth, page 2 the supply truck.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Art = require(script.Parent:WaitForChild("HudArt"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Shop = require(script.Parent:WaitForChild("HudShop"))
 
@@ -51,18 +52,27 @@ local function goalBar(parent: Instance, size: UDim2, pos: UDim2, textSize: numb
 end
 
 ----------------------------------------------------------------------------------------------------
--- The strip on the HUD. info = {n, open, size, done, target, cash} from the server.
+-- The pill on the HUD: what the day has earned of its goal, and one dot per customer. info = {n, open, size, done, target, cash} from the server.
 function Day.strip(parent: Instance, pocket: boolean)
-	-- desktop: top centre, over the chair rail. Phone: under the BOOK and settings keys, left of the till and the bell.
-	local holder, face = Ui.card({
-		Name = "DayStrip", Parent = parent, AnchorPoint = Vector2.new(if pocket then 1 else 0.5, 0), Position = if pocket then UDim2.new(1, -156, 0, 64) else UDim2.new(0.5, 0, 0, 12),
-		Size = if pocket then UDim2.fromOffset(170, 34) else UDim2.fromOffset(400, 52), shadow = if pocket then 3 else 5, corner = 8, stroke = if pocket then 2 else 3, Visible = false, ZIndex = 3,
-	})
-	local x, w = if pocket then 38 else 62, if pocket then 124 else 322
-	local pips = Ui.frame({ Parent = face, Position = UDim2.fromOffset(x, if pocket then 3 else 6), Size = UDim2.fromOffset(w, if pocket then 10 else 14), ZIndex = 2 }, { Ui.list(if pocket then 3 else 6, true) })
-	local setGoal = goalBar(face, UDim2.fromOffset(w, if pocket then 14 else 20), UDim2.fromOffset(x, if pocket then 16 else 25), if pocket then 12 else 17)
-	local bump = Ui.scaleOf(holder)
-	local page, last
+	local k = if pocket then 0.56 else 1
+	-- desktop: top centre, over the chair rail. Phone: left of the shop, book and card keys.
+	local holder = Ui.frame({
+		Name = "DayStrip", Parent = parent, AnchorPoint = Vector2.new(if pocket then 1 else 0.5, 0), Position = if pocket then UDim2.new(1, -228, 0, 8) else UDim2.new(0.5, 0, 0, 10),
+		Size = UDim2.fromOffset(0, 80 * k), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.ink, BackgroundTransparency = 0.12, Visible = false, ZIndex = 3,
+	}, { Ui.corner(ROUND), Ui.list(12 * k, true), Ui.pad(10 * k, 0, 30 * k, 0) })
+	local coin = Art.put({ Parent = holder, LayoutOrder = 1, Size = UDim2.fromOffset(62 * k, 62 * k), ZIndex = 4 }, "coin")
+	local words = Ui.frame({ Parent = holder, LayoutOrder = 2, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 4 })
+	local function line(y: number, h: number, gap: number)
+		return Ui.frame({ Parent = words, Position = UDim2.fromScale(0, y), Size = UDim2.fromScale(0, h), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 4 }, { Ui.list(gap, true) })
+	end
+	local function big(row, order: number, size: number, color: Color3)
+		return Ui.comic({ Parent = row, LayoutOrder = order, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "", TextSize = size * k, TextColor3 = color, ZIndex = 5 }, if pocket then 1.5 else 2)
+	end
+	local top, bottom = line(0.08, 0.5, 8 * k), line(0.58, 0.32, if pocket then 3 else 6)
+	local cash, target = big(top, 1, 38, C.white), big(top, 2, 26, C.star)
+	local dayName = Ui.text({ Parent = bottom, LayoutOrder = 0, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.key, TextSize = 20 * k, TextColor3 = C.paper, ZIndex = 5 })
+	local pop = Ui.scaleOf(coin)
+	local last
 	local api = {}
 
 	function api.set(info)
@@ -70,27 +80,29 @@ function Day.strip(parent: Instance, pocket: boolean)
 		if not holder.Visible then
 			return
 		end
-		if not page or last.n ~= info.n then
-			if page then
-				page:Destroy()
-			end
-			page = calendar(face, if pocket then 26 else 42, info.n, UDim2.new(0, if pocket then 5 else 9, 0.5, 0), Vector2.new(0, 0.5), 2)
+		local from = if last and last.n == info.n then last.cash else info.cash
+		target.Text, dayName.Text = "/ " .. info.target, "DAY " .. info.n
+		target.TextColor3 = if info.cash >= info.target then Color3.fromRGB(124, 245, 201) else C.star
+		if info.cash > from then -- the pay counts up while the coin jumps
+			Ui.run(0.7, Ui.QUAD, Ui.OUT, function(a)
+				cash.Text = Ui.money(from + (info.cash - from) * a)
+			end)
+			pop.Scale = 1.5
+			Ui.tw(pop, 0.6, { Scale = 1 }, Ui.BACK)
+		else
+			cash.Text = Ui.money(info.cash)
 		end
-		setGoal(info.cash, info.target)
-		for _, p in pips:GetChildren() do
+		for _, p in bottom:GetChildren() do
 			if p:IsA("Frame") then
 				p:Destroy()
 			end
 		end
-		local gap = if pocket then 3 else 6
-		local px = math.min(if pocket then 9 else 13, w // info.size - gap)
+		local px = if pocket then 9 else 18
 		for i = 1, info.size do
-			Ui.frame({ Parent = pips, LayoutOrder = i, Size = UDim2.fromOffset(px, px), BackgroundColor3 = if i <= info.done then C.teal elseif i == info.done + 1 then C.star else C.white, ZIndex = 2 }, { Ui.corner(ROUND), Ui.stroke(if pocket then 1 else 2) })
+			Ui.frame({ Parent = bottom, LayoutOrder = i, Size = UDim2.fromOffset(px, px), BackgroundColor3 = if i <= info.done then C.teal elseif i == info.done + 1 then C.star else C.white, ZIndex = 5 }, { Ui.corner(ROUND), Ui.stroke(if pocket then 1 else 2) })
 		end
 		if last and last.n == info.n and last.cash < last.target and info.cash >= info.target then -- goal reached
 			Ui.sfx("ding", 0.7, 1.4)
-			bump.Scale = 1.2
-			Ui.tw(bump, 0.4, { Scale = 1 }, Ui.BACK)
 		end
 		last = info
 	end

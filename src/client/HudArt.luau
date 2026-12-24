@@ -113,7 +113,9 @@ function Art.button(p)
 	end
 	b.Activated:Connect(function()
 		Ui.sfx("grab", 0.25, 1.5)
-		p.onClick()
+		if p.onClick then
+			p.onClick()
+		end
 	end)
 	return { button = b, picture = pic }
 end

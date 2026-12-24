@@ -24,8 +24,8 @@ local StylistCard = {}
 local KEYS = {
 	title = { Vector2.new(0, 1), UDim2.new(0, 36, 1, -36), Vector2.new(190, 72) },
 	titlePocket = { Vector2.new(0, 1), UDim2.new(0, 14, 1, -10), Vector2.new(104, 46) },
-	game = { Vector2.new(1, 0), UDim2.new(1, -36, 0, 352), Vector2.new(108, 56) }, -- under SHOP, BOOK and settings
-	gamePocket = { Vector2.new(1, 0), UDim2.new(1, -272, 0, 8), Vector2.new(50, 50) }, -- left of BOOK
+	game = { Vector2.new(1, 0), UDim2.new(1, -266, 0, 76), Vector2.new(84, 56) }, -- left of the book, the shop and settings
+	gamePocket = { Vector2.new(1, 0), UDim2.new(1, -172, 0, 6), Vector2.new(50, 50) }, -- left of the book
 }
 
 -- Two sizes of the same card. Boxes are {x, y, w, h} in the card's own px; the rail (close, whose card, SHOW) stands right of it.

@@ -534,6 +534,8 @@ for id in Config.TOOL_BY_ID do
 end
 Input.on("ToolWheel", ToolWheel.toggle)
 Input.on("Drop", dropTool)
+Input.on("FoldTicket", HUD.foldTicket)
+Input.on("FoldTools", HUD.foldTools)
 for i = 1, 7 do
 	Input.on("Guard" .. i, function()
 		setGuard(i)
@@ -1263,8 +1265,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		guardHint = Tools.guardHint,
 		color = colorIndex,
 		chair = currentChair(),
-		left = active == hands.left, -- hand tags
-		other = parked.held,
+		left = active == hands.left,
 	})
 
 	-- 20 Hz hands

@@ -17,8 +17,8 @@ Ui.C = {
 	starInk = rgb(201, 138, 0), dim = rgb(140, 134, 166), quote = rgb(74, 64, 96), pink = rgb(242, 159, 192),
 }
 local C = Ui.C
--- One colour per clipper guard, the same on the ticket, the map of the haircut and the guard cards (tools/hud/heads.py paints the maps with them).
-Ui.GUARD = { rgb(255, 203, 46), rgb(92, 199, 95), rgb(34, 179, 214), rgb(138, 102, 255), rgb(224, 82, 143) }
+-- One colour per clipper guard: those of the snap-on guards on the clippers (design/gen_clippers.py), which the map of the haircut wears too (tools/hud/heads.py).
+Ui.GUARD = { rgb(247, 244, 236), rgb(155, 224, 74), rgb(255, 122, 89), rgb(240, 85, 155), rgb(76, 125, 240) }
 
 Ui.F = {
 	print = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.Bold),
