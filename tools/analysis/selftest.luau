@@ -1675,7 +1675,7 @@ do
 		local fn = assert(loadstring(PURCHASES_SOURCE, "=server/Purchases"))
 		setfenv(fn, setmetatable({
 			game = { GetService = function(_, name) return services[name] end },
-			script = { Parent = { Save = save } },
+			script = { Parent = { Save = save, Analytics = { cash = function() end } } },
 			require = function(m) return m end,
 			task = { wait = function(s) coroutine.yield(s) end },
 			warn = function() end,
@@ -1860,7 +1860,13 @@ do
 			}
 		end
 		local services = {
-			Players = { PlayerAdded = signal(), PlayerRemoving = signal(), GetPlayers = function() return {} end },
+			Players = { PlayerAdded = signal(), PlayerRemoving = signal(), GetPlayers = function()
+				local list = {}
+				for p in players do
+					table.insert(list, p)
+				end
+				return list
+			end },
 			ReplicatedStorage = { Shared = shared },
 			DataStoreService = { GetOrderedDataStore = openBoard },
 			UserService = {},
@@ -1884,6 +1890,7 @@ do
 			Reactions = { start = nop, decorate = nop, observe = nop, onReact = nop, onFinish = nop },
 			World = { setShop = function(...) shown = { ... } end },
 			Purchases = { start = nop },
+			Analytics = { step = nop, cash = nop },
 		}
 		local function load(name, source)
 			local fn = assert(loadstring(source, "=server/" .. name))
@@ -2212,6 +2219,36 @@ do
 		assert(room.request(host, "finish", 2))
 		assert(host.profile.served == 7 and mate.profile.served == 6, "a real rub does")
 	end)
+	check("server/Shift: a drive-by snip earns only the share, each card shows its own pay, a partner leaving shrinks the day", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1), room.join(2)
+		run(10)
+		local function last(p, kind)
+			for i = #p.got, 1, -1 do
+				if p.got[i][1] == kind then
+					return p.got[i]
+				end
+			end
+			return nil
+		end
+		local size, cells = last(host, "shift")[2].size, {}
+		for i = 1, 40 do
+			cells[i] = i
+		end
+		room.op(host, 1, { t = "cut", cells = cells, len = 0.05 })
+		room.op(mate, 1, { t = "cut", cells = { 50 }, len = 0.05 })
+		run(60)
+		local cash = mate.profile.cash
+		assert(room.request(host, "finish", 1))
+		assert(mate.profile.served == 5 and host.profile.served == 6, "one snip is no help")
+		local mine, theirs = last(host, "result")[3], last(mate, "result")[3]
+		assert(theirs.cash == mate.profile.cash - cash and theirs.cash == math.floor(mine.cash * Config.SHIFT.coopShare + 0.5), "each card shows its own pay")
+		room.quit(mate)
+		run(1)
+		assert(size == 6 and last(host, "today")[2].size < size, "the rest of the day is for one")
+	end)
 	check("server/Shift: hair is swept as far as it has fallen, a mask needs the tub, a torn one may go on again", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -2513,7 +2550,7 @@ if Config and MC and Orders then
 				MC.refresh(meta, day + math.floor(t / 5400), unlocked) -- 90 minutes a day
 				local order = Orders.generate(rng, unlocked, served == 0)
 				local acc = math.clamp(who.acc + (rng:NextNumber() - 0.5) * 35, 30, 100)
-				acc = if order.tutorial then math.max(acc, 75) else acc -- Tilly does not leave before that
+				acc = if order.tutorial then math.max(acc, 60) else acc -- Tilly does not leave before that
 				local function rung(ladder)
 					return table.find(Config.LADDERS[ladder], Config.bestOf(ladder, unlocked)) or 0
 				end

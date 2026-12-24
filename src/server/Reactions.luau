@@ -169,7 +169,7 @@ function Reactions.onReact(player: Player, chair: number, c, op)
 		if a and a.k == "squirm" and a.id == clean.id and t >= a.startAt - 0.3 then
 			a.holders[player.UserId] = true
 			if c.helpers then
-				c.helpers[player] = true -- holding the head for a partner earns the full co-op share
+				c.helpers[player] = "held" -- holding the head for a partner earns the full co-op share (Shift keeps it without a quarter of the work)
 			end
 		end
 	elseif R.RELAY[k] then

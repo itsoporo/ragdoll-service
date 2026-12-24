@@ -18,13 +18,14 @@ local Meta = require(script.Parent.Meta) -- regulars, book, goals, cosmetics, le
 local Cards = require(script.Parent.Cards) -- stylist cards and badges
 local World = require(script.Parent.World)
 local Purchases = require(script.Parent.Purchases)
+local Analytics = require(script.Parent.Analytics)
 
 local Shift = {}
 
 local REVEAL_TIME = 6 -- mirror reveal before the customer leaves
 local MIN_SERVICE_SECS, MIN_CUT_SECS = 2.5, 8 -- first work op to Finish, per ordered service; faster is a scripted client (no pay)
-local TUTORIAL_DONE = 75 -- % of the tutorial cut that must match before DONE works...
-local TUTORIAL_MAX = 240 -- ...for this many seconds: after that the bell always works, so nobody is ever stuck on it
+local TUTORIAL_DONE = 60 -- % of the tutorial cut that must match before DONE works...
+local TUTORIAL_MAX = 100 -- ...for this many seconds: after that the bell always works, so nobody is ever stuck on it
 local NEXT_DELAY = 1 -- before the next customer comes in by the door (Motion.IN more until they sit)
 local TICK = 0.25
 
@@ -307,6 +308,9 @@ local function startShift(active: number)
 	table.clear(shopping)
 	for p in present do
 		remotes.Shop:FireClient(p, "shift", shiftInfo(p))
+		if profiles[p].day == 2 then
+			Analytics.step(p, profiles[p], 6)
+		end
 	end
 	tellHood()
 end
@@ -320,9 +324,11 @@ local function endShift()
 		local hit = tl.cash >= target
 		local bonus = if hit then math.floor(tl.cash * Config.SHIFT.bonus) else 0
 		prof.cash += bonus
+		Analytics.cash(p, bonus, prof.cash, "Gameplay", "dayBonus")
 		Stylist.onDay(prof, tl.cash, bonus)
 		if tl.served > 0 then -- a day you only watched is not a day of your campaign
 			prof.day = (prof.day or 1) + 1
+			Analytics.step(p, prof, 5)
 		end
 		shopping[p] = true
 		local summary = {
@@ -415,6 +421,7 @@ local function play(player: Player)
 		return false
 	end
 	playing[player] = true
+	Analytics.step(player, profiles[player], 2)
 	for i, c in chairs do
 		if not c.walkAt then
 			walkIn(i, c)
@@ -491,6 +498,13 @@ local function tick(dt: number)
 	end
 	if canSeat and not shift.open and (t >= shift.nextAt or not next(shopping)) and not next(chairs) then
 		startShift(active)
+	elseif shift.open and active ~= shift.chairs then
+		-- somebody joined or left mid-day: rescale only the customers still to come, and the per-player goal with them
+		shift.size = shift.spawned + math.ceil((shift.size - shift.spawned) * active / shift.chairs)
+		shift.chairs = active
+		for p in present do
+			remotes.Shop:FireClient(p, "today", shiftInfo(p))
+		end
 	end
 	for i = 1, #Config.CHAIRS do
 		local c = chairs[i]
@@ -594,7 +608,10 @@ local function onOp(player: Player, chair, op)
 		c.stripAt = now()
 	end
 	if not NOT_WORK[clean.t] then
-		c.helpers[player] = true
+		if clean.t == "cut" then
+			Analytics.step(player, profiles[player], 3)
+		end
+		c.helpers[player] = c.helpers[player] or true -- (keeps "held")
 		c.work[player] = (c.work[player] or 0) + work
 		c.workAt = c.workAt or now()
 		lastChair[player] = chair
@@ -670,7 +687,13 @@ local function finish(player: Player, chair)
 		then "WOW! Everyone at school is getting this cut."
 		else Orders.line(rng, result.stars)
 	Reactions.onFinish(chair, c, result)
+	for p, how in c.helpers do -- a helper did a quarter of the work, as the bell asks (or held the head through a squirm)
+		if how ~= "held" and not Orders.mayFinish(c.work, p, present) then
+			c.helpers[p] = nil
+		end
+	end
 	c.helpers[player] = true
+	Analytics.step(player, profiles[player], 4)
 	local before = {} -- goals, streaks and book pages are paid inside Meta: earned = whatever the till gained
 	for p in present do
 		before[p] = profiles[p].cash
@@ -695,10 +718,13 @@ local function finish(player: Player, chair)
 		end
 	end
 	-- Co-op: full pay to whoever worked on this customer, a share to everyone else present (no 3x farm).
+	local cards = {} -- [Player] = the result with their own pay: HudCover takes the balance before as profile.cash - result.cash
 	for p in present do
 		local prof, tl, helped = profiles[p], tallyFor(p), c.helpers[p]
 		local share = (if helped then 1 else Config.SHIFT.coopShare) * (1 + Config.FRANCHISE.bonus * (prof.franchise or 0))
-		local cash = math.floor(result.cash * share + 0.5)
+		local cash, tip = math.floor(result.cash * share + 0.5), math.floor((result.tip or 0) * share + 0.5)
+		cards[p] = table.clone(result)
+		cards[p].cash, cards[p].tip = cash, tip
 		prof.cash += cash
 		tl.cash += cash
 		if helped then
@@ -711,10 +737,13 @@ local function finish(player: Player, chair)
 				tl.best = { name = result.name, total = result.total, stars = result.stars }
 			end
 		end
-		Stylist.onServed(prof, result, helped, prof.cash - before[p], math.floor((result.tip or 0) * share + 0.5))
+		Stylist.onServed(prof, result, helped, prof.cash - before[p], tip)
+		Analytics.cash(p, prof.cash - before[p], prof.cash, "Gameplay", "customer")
 		remotes.Shop:FireClient(p, "profile", prof)
 	end
-	remotes.Shop:FireAllClients("result", chair, result)
+	for _, p in Players:GetPlayers() do -- everyone, as before; a client still loading has no pay, so it sees the whole result
+		remotes.Shop:FireClient(p, "result", chair, cards[p] or result)
+	end
 	say(chair, result.line)
 	leave(chair, c, REVEAL_TIME)
 	return result
@@ -905,8 +934,19 @@ local function onRequest(player: Player, kind, arg)
 		return { profile = profiles[player], chairs = list, shift = if present[player] then shiftInfo(player) else nil }
 	elseif kind == "finish" then
 		return finish(player, arg)
-	elseif kind == "buy" then
-		return buy(player, arg)
+	elseif kind == "buy" or kind == "franchise" then
+		local prof = profiles[player]
+		local was = prof and prof.cash
+		local ok, message
+		if kind == "buy" then
+			ok, message = buy(player, arg)
+		else
+			ok, message = franchise(player)
+		end
+		if prof then -- the till only moves on a sale
+			Analytics.cash(player, prof.cash - was, prof.cash, "Shop", if kind == "buy" then arg else kind)
+		end
+		return ok, message
 	elseif kind == "play" then
 		return play(player)
 	elseif kind == "nextShift" then -- done shopping: opens once everybody is, or OPEN_WAIT after the first
@@ -919,8 +959,6 @@ local function onRequest(player: Player, kind, arg)
 			remotes.Shop:FireAllClients("opening", OPEN_WAIT)
 		end
 		return true
-	elseif kind == "franchise" then
-		return franchise(player)
 	elseif kind == "skipTutorial" then
 		return skipTutorial(player)
 	elseif kind == "stuck" then
@@ -964,6 +1002,7 @@ local function onPlayer(player: Player)
 		return -- left, or the server is closing: already saved and released
 	end
 	present[player] = true
+	Analytics.step(player, profile, 1)
 	refreshShop()
 	for i = 1, #Config.CHAIRS do
 		if not chairs[i] then

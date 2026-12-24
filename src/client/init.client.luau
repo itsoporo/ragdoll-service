@@ -412,6 +412,7 @@ Tools.init({
 
 Antics.init({ popText = Tools.popText })
 
+local manualGuard = nil -- the customer this player picked a guard for
 local function setGuard(i)
 	if active.held and (active.held.id == "lipstick" or active.held.id == "blush" or active.held.id == "shadow") then
 		colorIndex = math.clamp(i, 1, 7)
@@ -422,6 +423,7 @@ local function setGuard(i)
 		return -- 6 / 7 are makeup swatches
 	end
 	guard = math.clamp(i, 1, #Config.GUARDS)
+	manualGuard = seatedView(currentChair())
 	Sfx.play("ding", nil, 0.3, 0.8 + guard * 0.08)
 end
 
@@ -963,6 +965,21 @@ local function signFrame(view, chair, origin: Vector3, dir: Vector3, dt: number)
 	end
 end
 
+-- An arm between the camera and their face hides the work: see-through while it crosses.
+local function crossesFace(h, head: Vector3): boolean
+	local eye = workspace.CurrentCamera.CFrame.Position
+	local to = head - eye
+	local dist, dir = to.Magnitude, to.Unit
+	for i = 1, 5 do
+		local p = h.cf.Position:Lerp(h.shoulder, i / 6) - eye
+		local along = p:Dot(dir)
+		if along > 0 and along < dist - 0.6 and (p - dir * along).Magnitude < 0.8 * along / dist then
+			return true
+		end
+	end
+	return false
+end
+
 local function aimFrame(dt)
 	local camera = workspace.CurrentCamera
 	local chair = currentChair()
@@ -1028,7 +1045,8 @@ local function aimFrame(dt)
 			at = if (near - head).Magnitude < 1.7 then view:raycast(origin, (near:Lerp(head, 0.6) - origin).Unit * 30) else nil
 		end
 		local free = at and Grip.canHold(at) and at.tag ~= "nose" -- (the nose boops)
-			and not view:pimpleAt(at.pos, 0.25) and not (view.state.food and view:toothAt(at.pos, 0.22))
+			and not view:pimpleAt(at.pos, 0.25) and not view:blackheadAt(at.pos, 0.25)
+			and not (next(view.state.mask) and not view.state.peeled) and not (view.state.food and view:toothAt(at.pos, 0.22))
 		tap = if free then { at = Input.pointer, t = os.clock(), hit = at, view = view } else nil
 	elseif tap then
 		local moved = (Input.pointer - tap.at).Magnitude > camera.ViewportSize.Y * 0.02
@@ -1216,7 +1234,8 @@ local function aimFrame(dt)
 	end
 	local spotting = os.clock() < clearUntil
 	local glove = if tug then 0.6 elseif not working then (if hit and active.held and FINE_TOOLS[active.held.id] then 0.5 else 0) elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85
-	Hands.fadeGhost(active, math.max(glove, 0.85 * close, if spotting then 0.75 else 0), dt)
+	local across = view ~= nil and active.shoulder ~= nil and crossesFace(active, view:headPosition())
+	Hands.fadeGhost(active, math.max(glove, 0.85 * close, if spotting then 0.75 else 0, if across then 0.6 else 0), dt)
 	Hands.fadeTool(active, math.max(if pinned then close * (if working then 0.35 else 0.7) else 0, if spotting then 0.55 else 0), dt)
 	-- what the cursor points at is what gets worked: the wobble only scatters a stroke by a few hundredths of a stud
 	local workTip = tip
@@ -1239,6 +1258,10 @@ local function aimFrame(dt)
 		view:lookAt(tip)
 	end
 
+	-- the first customers get the right guard by itself; after that it is theirs to pick (1-5)
+	if (profile.served or 0) < 3 and Tools.guardHint and view and manualGuard ~= view then
+		guard = Tools.guardHint
+	end
 	Tools.use({
 		hand = active,
 		view = view,
@@ -1261,7 +1284,8 @@ end
 local function parkedFrame(view, parked, dt)
 	-- a holding hand turns see-through while the other works right beside it
 	local beside = parked.grip and os.clock() < workingUntil and (Hands.palmPosition(active) - Hands.palmPosition(parked)).Magnitude < 1.6
-	Hands.fadeGhost(parked, math.max(if beside then 0.55 else 0, 0.85 * CameraRig.closeUp()), dt)
+	local across = view ~= nil and not parked.grip and parked.shoulder ~= nil and crossesFace(parked, view:headPosition())
+	Hands.fadeGhost(parked, math.max(if beside then 0.55 else 0, 0.85 * CameraRig.closeUp(), if across then 0.6 else 0), dt)
 	if parked.grip then
 		return true
 	elseif parked.sign then
@@ -1450,7 +1474,8 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	local hair = parked.grip ~= nil and parked.grip.fringe == true
 	ToolWheel.setSteadyLabel(active.grip ~= nil or (parked.grip ~= nil and not hair))
 	ToolWheel.setFringe(kit.brows == true and view ~= nil and view.hair ~= nil and view.hair:fringe() ~= nil, hair)
-	if view and CameraRig.view() == "front" and not modalUp and not CameraRig.revealing() and not Intro.active() and (profile.served or 0) < 6 then
+	if view and CameraRig.view() == "front" and not modalUp and not CameraRig.revealing() and not Intro.active() and (profile.served or 0) < 6
+		and not (infos[chair] and infos[chair].order.tutorial) then -- (Tilly's lesson has enough to say)
 		local pref = Input.preferred()
 		hintOnce("zoom", if pref == Enum.PreferredInput.Touch then "ZOOM goes in on the spot you touched and stays there (try under the chin). Tap it again to step back."
 			else (if pref == Enum.PreferredInput.Gamepad then "LT" else "Right click") .. " zooms in on a spot and stays there (try under the chin). Press again to step back.")

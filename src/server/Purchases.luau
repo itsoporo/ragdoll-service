@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Save = require(script.Parent.Save)
+local Analytics = require(script.Parent.Analytics)
 
 local Purchases = {}
 
@@ -32,6 +33,7 @@ function Purchases.start(remotes, profiles)
 		end
 		if not table.find(prof.receipts, receipt.PurchaseId) then -- no yield from here to the end of this block
 			prof.cash += pack.cash
+			Analytics.cash(player, pack.cash, prof.cash, "IAP", tostring(receipt.ProductId))
 			table.insert(prof.receipts, receipt.PurchaseId)
 			if #prof.receipts > KEEP then
 				table.remove(prof.receipts, 1)

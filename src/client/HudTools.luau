@@ -1,4 +1,5 @@
--- HudTools: the mouse player's tools, loose down the right edge. Every tool you own as a drawing with its key; one click takes it.
+-- HudTools: the mouse player's tools, loose down the right edge, each a drawing with its key; one click takes it.
+-- Only what the ticket takes shows (and the bare hand, and what is in it); the ALL TOOLS key under them opens the lot until it is closed.
 -- The one the order needs next wears a pulsing orange ring. The tab folds the lot away and brings it back.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -7,6 +8,7 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local ToolIcon = require(script.Parent:WaitForChild("ToolIcon"))
 
 local Panel = {}
+local everything = false -- ALL TOOLS is open (kept when the HUD is rebuilt)
 
 -- room: height it may take. pick(id) takes a tool ("hands" puts it down). folded / onFold(folded): folded away before, and told when that changes.
 function Panel.new(parent: Instance, topY: number, room: number, pick: (string) -> (), folded: boolean, onFold: (boolean) -> ())
@@ -15,8 +17,10 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 	local box = Ui.frame({ Name = "Tools", Parent = holder, Size = UDim2.fromScale(1, 1), Active = true, ZIndex = 3 })
 	local name = Ui.plate({ Parent = holder, AnchorPoint = Vector2.new(1, 0.5), Visible = false, ZIndex = 9 })
 	local panel = { tiles = {} }
+	local owned, need, held = {}, {}, "hands"
 	local shown = ""
-	local tab
+	local tab, allKey
+	room -= 64 -- the ALL TOOLS key hangs under the tiles
 
 	local function fold()
 		box.Visible, name.Visible = not folded, false
@@ -32,14 +36,15 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 	tab = Ui.foldTab(holder, UDim2.new(), Vector2.new(1, 0), "]", "right", 5, panel.fold)
 	fold()
 
-	function panel.setUnlocked(unlocked)
+	local function layout()
 		local ids = {}
-		for _, k in Config.TOOL_KEYS do
-			local t = Config.TOOL_BY_ID[k[1]]
-			if not t or Config.usable(t, unlocked) then
-				table.insert(ids, k[1])
+		for _, id in owned do
+			if everything or need[id] or id == held or id == "hands" then
+				table.insert(ids, id)
 			end
 		end
+		allKey.label.Text = if everything then "FEWER" else "ALL TOOLS"
+		allKey.button.Visible = everything or #ids < #owned
 		local sig = table.concat(ids, " ")
 		if sig == shown then
 			return
@@ -72,9 +77,29 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 			end)
 		end
 	end
+	allKey = Ui.key({ Name = "AllTools", Parent = box, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -7, 1, 8), Size = UDim2.fromOffset(170, 50), text = "ALL TOOLS", textSize = 22, ZIndex = 4, onClick = function()
+		everything = not everything
+		layout()
+	end })
 
-	function panel.set(visible: boolean, held: string, nextTool: string?)
+	function panel.setUnlocked(unlocked)
+		owned = {}
+		for _, k in Config.TOOL_KEYS do
+			local t = Config.TOOL_BY_ID[k[1]]
+			if not t or Config.usable(t, unlocked) then
+				table.insert(owned, k[1])
+			end
+		end
+		layout()
+	end
+
+	-- needs: {[tool id] = true} the ticket takes (a new table when it changes)
+	function panel.set(visible: boolean, inHand: string, nextTool: string?, needs: { [string]: boolean }?)
 		holder.Visible = visible
+		if inHand ~= held or (needs or need) ~= need then
+			held, need = inHand, needs or need
+			layout()
+		end
 		for id, tile in panel.tiles do
 			tile.set(if id == held then "held" elseif id == nextTool then "next" else nil)
 		end

@@ -243,35 +243,36 @@ local function pickStep(id: string, name: string)
 	return { key = "grab:" .. id, title = "New: " .. name .. "!", text = "Click the " .. name .. " on the right, or press " .. Config.TOOL_KEY[id] .. ".", touch = "Tap Tools and pick the " .. name .. ".", keys = { Config.TOOL_KEY[id] } }
 end
 local bell = { key = "finish", title = "Ring the bell!", text = "All ticked off? Press F.", touch = "All ticked off? Tap DONE!", keys = { "F" }, glove = "DONE!" }
-local function useStep(key: string, title: string, text: string)
-	return { key = key, title = title, text = text, touch = text, mouse = true }
+-- kind: the job (Orders.score step) this note waits on being ticked off; without, its first event does
+local function useStep(key: string, title: string, text: string, kind: string?)
+	return { key = key, title = title, text = text, touch = text, mouse = true, kind = kind }
 end
 local function mop(id: string, name: string, title: string, text: string) -- sweeping is for after the haircut: the notes wait for it
-	return { pickStep(id, name), useStep("sweep", title, text), bell, afterCut = true }
+	return { pickStep(id, name), useStep("sweep", title, text, "sweep"), bell, afterCut = true }
 end
 local GUIDES = {
 	brush = mop("hairbrush", "Brush", "Sweep!", "Hold and rub over the hair on their clothes. Q / E spins them for the rest."),
-	kitchen = { pickStep("scissors", "Kitchen Scissors"), useStep("cut", "Snip!", "Hold and move over the hair. Bigger bites than the old ones!"), bell },
-	spray = { pickStep("spray", "Spray Bottle"), useStep("spray", "Psst!", "Click to spray their hair. Scissors take bigger bites out of damp hair!"), useStep("cut", "Now snip!", "Back to your scissors before it dries."), bell },
+	kitchen = { pickStep("scissors", "Kitchen Scissors"), useStep("cut", "Snip!", "Hold and move over the hair. Bigger bites than the old ones!", "haircut"), bell },
+	spray = { pickStep("spray", "Spray Bottle"), useStep("spray", "Psst!", "Click to spray their hair. Scissors take bigger bites out of damp hair!"), useStep("cut", "Now snip!", "Back to your scissors before it dries.", "haircut"), bell },
 	hottowel = { pickStep("towel", "Hot Towel"), useStep("towel", "Warm them up!", "Wave it until it is in the green, then hold it still on the face. Dots come out faster after."), bell },
-	handtrim = { pickStep("handtrimmer", "Hand Trimmer"), useStep("cut", "Squeeze!", "Hold and move: every squeeze cuts down to the guard. The ticket shows which: 1-5 changes it."), bell },
-	clippers = { pickStep("clippers", "Electric Clippers"), useStep("cut", "Bzzzz!", "Hold and sweep over the hair. 1-5 changes the guard."), bell },
+	handtrim = { pickStep("handtrimmer", "Hand Trimmer"), useStep("cut", "Squeeze!", "Hold and move: every squeeze cuts down to the guard. The ticket shows which: 1-5 changes it.", "haircut"), bell },
+	clippers = { pickStep("clippers", "Electric Clippers"), useStep("cut", "Bzzzz!", "Hold and sweep over the hair. 1-5 changes the guard.", "haircut"), bell },
 	fan = mop("fan", "Hand Fan", "Waft it off!", "Hold the fan over the hair on their clothes."),
 	leafblower = mop("leafblower", "Leaf Blower", "Full blast!", "Hold it on their clothes. Mind the face. Or don't."),
 	airblower = mop("airblower", "Pressure Blower", "Pssst... BANG!", "Hold to charge it, let go to fire."),
-	clay = { pickStep("maskbrush", "Clay Mask"), useStep("mask", "Paint it on!", "Cover the dots, then let it dry pale."), useStep("peel", "Peel!", "Put it down. Pinch an edge and pull slowly: the dots come along."), bell },
-	strips = { pickStep("strip", "Nose Strips"), useStep("strip", "Stick it on!", "Press it across the nose, then wait until it is white and stiff."), useStep("tug", "Peel!", "Empty hands: grab an end and drag it slowly across the nose."), bell },
-	tweezers = { pickStep("extractor", "Tweezers"), useStep("vac", "Pluck!", "Hold them on the dots, all over the nose and beside it."), bell },
-	skinvac = { pickStep("suction", "Skin Vacuum"), useStep("vac", "Sweep!", "Rub the nozzle over the nose and cheeks. Clear a layer and the next one comes up!"), bell },
-	wash = { pickStep("foam", "Foam"), useStep("wash", "Lather up!", "Hold and rub the whole face. Skip the eyes!"), pickStep("rinse", "Rinse Bottle"), useStep("rinse", "Rinse it off!", "Sweep the water over the foam."), bell },
-	pores = { pickStep("cream", "Face Cream"), useStep("vac", "Rub it in!", "Cream the nose, and keep rubbing until the dots are gone."), bell },
-	pimples = { useStep("pop", "Pop it!", "Empty hands: hold on a pimple and ease off to stay in the green."), bell },
-	mask = { pickStep("maskbrush", "Clay Mask"), useStep("mask", "Paint the mask!", "Cover the whole face, then let it dry pale."), useStep("peel", "Peel!", "Drop the brush. Pinch an edge and pull slowly."), bell },
-	teeth = { pickStep("toothbrush", "Toothbrush"), useStep("brush", "Scrub!", "Rub back and forth across the teeth."), bell },
-	massage = { useStep("massage", "Head rub!", "Empty hands: slow circles on the hair."), bell },
-	makeup = { pickStep("lipstick", "Lipstick"), useStep("makeup", "Colour it in!", "Fill the striped area."), bell },
-	brows = { pickStep("trimmer", "Brow Trimmer"), useStep("brow", "Slit it!", "Pull straight across the brow where it is red."), bell },
-	thirst = { pickStep("cup", "Water Cup"), useStep("water", "Glug glug!", "Hold at the mouth to tip it. Slowly!"), bell },
+	clay = { pickStep("maskbrush", "Clay Mask"), useStep("mask", "Paint it on!", "Cover the dots, then let it dry pale."), useStep("peel", "Peel!", "Put it down. Pinch an edge and pull slowly: the dots come along.", "pores"), bell },
+	strips = { pickStep("strip", "Nose Strips"), useStep("strip", "Stick it on!", "Press it across the nose, then wait until it is white and stiff."), useStep("tug", "Peel!", "Empty hands: grab an end and drag it slowly across the nose.", "pores"), bell },
+	tweezers = { pickStep("extractor", "Tweezers"), useStep("vac", "Pluck!", "Hold them on the dots, all over the nose and beside it.", "pores"), bell },
+	skinvac = { pickStep("suction", "Skin Vacuum"), useStep("vac", "Sweep!", "Rub the nozzle over the nose and cheeks. Clear a layer and the next one comes up!", "pores"), bell },
+	wash = { pickStep("foam", "Foam"), useStep("wash", "Lather up!", "Hold and rub the whole face. Skip the eyes!"), pickStep("rinse", "Rinse Bottle"), useStep("rinse", "Rinse it off!", "Sweep the water over the foam.", "wash"), bell },
+	pores = { pickStep("cream", "Face Cream"), useStep("vac", "Rub it in!", "Cream the nose, and keep rubbing until the dots are gone.", "pores"), bell },
+	pimples = { useStep("pop", "Pop it!", "Empty hands: hold on a pimple and ease off to stay in the green.", "pimples"), bell },
+	mask = { pickStep("maskbrush", "Clay Mask"), useStep("mask", "Paint the mask!", "Cover the whole face, then let it dry pale."), useStep("peel", "Peel!", "Drop the brush. Pinch an edge and pull slowly.", "mask"), bell },
+	teeth = { pickStep("toothbrush", "Toothbrush"), useStep("brush", "Scrub!", "Rub back and forth across the teeth.", "teeth"), bell },
+	massage = { useStep("massage", "Head rub!", "Empty hands: slow circles on the hair.", "massage"), bell },
+	makeup = { pickStep("lipstick", "Lipstick"), useStep("makeup", "Colour it in!", "Fill the striped area.", "makeup"), bell },
+	brows = { pickStep("trimmer", "Brow Trimmer"), useStep("brow", "Slit it!", "Pull straight across the brow where it is red.", "brows"), bell },
+	thirst = { pickStep("cup", "Water Cup"), useStep("water", "Glug glug!", "Hold at the mouth to tip it. Slowly!", "thirst"), bell },
 }
 local TUTORIAL: any = FIRST
 local T: any = {} -- the touch layer (built further down)
@@ -379,7 +380,7 @@ local function noteFor(step)
 	end
 end
 
-local LEARNT = 6 -- customers after which nobody needs the key legend any more
+local LEARNT = 3 -- customers after which nobody needs the key legend any more
 local SETTLED = 3 -- (day 1) customers before the shop, the cash form, the book, the card and the spare touch keys show up
 function HUD.settled(): boolean
 	return (profile.served or 0) >= SETTLED
@@ -413,6 +414,16 @@ local function slotOf(key: string): string
 	return if string.sub(key, 1, 5) == "grab:" then "grab " .. (Config.TOOL_KEY[string.sub(key, 6)] or "") else key
 end
 
+local function goTo(step: number)
+	tutorial.step = step
+	tutorial.shownAt = os.clock()
+	if not TUTORIAL[step] then
+		tutorial.active = false
+	end
+	noteFor(step)
+	applyDim()
+end
+
 function HUD.event(name: string)
 	name = slotOf(name)
 	if not tutorial.active then
@@ -429,14 +440,8 @@ function HUD.event(name: string)
 		end
 	end
 	local step = TUTORIAL[at]
-	if step and slotOf(step.key) == name then
-		tutorial.step = at + 1
-		tutorial.shownAt = os.clock()
-		if not TUTORIAL[tutorial.step] then
-			tutorial.active = false
-		end
-		noteFor(tutorial.step)
-		applyDim()
+	if step and slotOf(step.key) == name and not (step.kind and at == tutorial.step) then
+		goTo(if step.kind then at else at + 1) -- a job's note waits for the job itself (tutorialProgress)
 	end
 end
 
@@ -459,18 +464,58 @@ end
 -- The cut is good enough to ring (Shift TUTORIAL_DONE): skip whatever lessons are left, on to the bell.
 local function tutorialProgress(ctx)
 	local later = tutorial.later
-	if later and ctx.view and ctx.order and ctx.view == later.view and Orders.score(ctx.view.state, ctx.order, 0).steps[1].score >= 75 then
-		tutorial.later = nil
-		startTutorial(later.steps)
+	if later and ctx.view and ctx.order and ctx.view == later.view then
+		local cut, now = Orders.score(ctx.view.state, ctx.order, 0).steps[1].score, os.clock()
+		if not later.from then
+			later.from, later.best, later.at = cut, cut, now
+		elseif cut > later.best then
+			later.best, later.at = cut, now
+		end
+		-- a cut that never reaches 75 still gets it: once it has clearly gone somewhere and then stopped for a while
+		if later.best > later.from and (cut >= 75 or later.best - later.from >= 20 and now - later.at > 12) then
+			tutorial.later = nil
+			startTutorial(later.steps)
+		end
+	end
+	local s = tutorial.active and TUTORIAL[tutorial.step]
+	if s and s.kind and ctx.view and ctx.order then
+		local best = -1 -- (no such job on this ticket: the note stays until the bell)
+		for _, st in Orders.score(ctx.view.state, ctx.order, 0).steps do
+			if st.kind == s.kind then
+				best = math.max(best, st.score)
+			end
+		end
+		if best >= Orders.DONE then
+			goTo(tutorial.step + 1)
+		end
 	end
 	if not (tutorial.active and TUTORIAL == FIRST and ctx.view and ctx.order and ctx.order.tutorial) or tutorial.step < 2 or tutorial.step >= #FIRST then
 		return
 	end
-	if Orders.score(ctx.view.state, ctx.order, 0).steps[1].score >= 75 then
+	if Orders.score(ctx.view.state, ctx.order, 0).steps[1].score >= 60 then -- (Shift TUTORIAL_DONE: the bell works)
 		tutorial.step = #FIRST
 		noteFor(#FIRST)
 		applyDim()
 	end
+end
+
+-- What the tool panel shows (HudTools): the tools of every job on the ticket, and the one a lesson asks to grab.
+local function ticketTools(ctx): { [string]: boolean }
+	local need = {}
+	if ctx.order and ctx.view and ctx.view.state then
+		pcall(function() -- (as the ticket's own scoring: the head may still be on its way)
+			for _, s in Orders.jobs(ctx.order) do
+				for _, id in (Orders.toolsFor(ctx.view.state, s)) do
+					need[id] = true
+				end
+			end
+		end)
+	end
+	local s = tutorial.active and TUTORIAL[tutorial.step]
+	if s and string.sub(s.key, 1, 5) == "grab:" then
+		need[Config.rung(string.sub(s.key, 6), Orders.kit)] = true
+	end
+	return need
 end
 
 -- Viewport-pixel centre of a HUD object.
@@ -1402,7 +1447,7 @@ function HUD.update(dt, ctx)
 		L.slip.tuck(CameraRig.view() ~= "front") -- out of the way of the bench tools
 	end
 	if L.panel then
-		L.panel.set(CameraRig.view() == "front", if ctx.held then ctx.held.id else "hands", if ctx.order then L.nextTool else nil)
+		L.panel.set(CameraRig.view() == "front", if ctx.held then ctx.held.id else "hands", if ctx.order then L.nextTool else nil, L.needs)
 	end
 	if L.bellScale then -- everything ticked off: the bell is what is left to do
 		L.bellScale.Scale = if L.allDone and ctx.order then 1.06 + 0.06 * math.sin(t * 7) else 1
@@ -1469,6 +1514,9 @@ function HUD.update(dt, ctx)
 	end
 	refreshRail()
 	tutorialProgress(ctx)
+	if L.panel then
+		L.needs = ticketTools(ctx)
+	end
 	updateRing(ctx)
 end
 

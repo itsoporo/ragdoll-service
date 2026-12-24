@@ -16,6 +16,7 @@ local MC = require(Shared.MetaConfig)
 local State = require(Shared.CustomerState)
 local Net = require(Shared.Net)
 local Save = require(script.Parent.Save)
+local Analytics = require(script.Parent.Analytics)
 
 local Meta = {}
 
@@ -478,6 +479,7 @@ local function onRequest(player: Player, kind, arg)
 		if ok then
 			local it = MC.ITEM_BY_ID[arg]
 			prof.cash -= price
+			Analytics.cash(player, -price, prof.cash, "Shop", arg)
 			meta.owned[arg] = true
 			meta.equip[it.slot] = arg
 			setEquipAttribute(player, meta)

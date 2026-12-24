@@ -1,5 +1,6 @@
 -- HudDay: the campaign on paper. The pill (money of the day's goal, one dot per customer), the calendar page that drops in when a
 -- day opens, and the closing card: page 1 is what the day was worth, page 2 the supply truck.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
@@ -142,6 +143,14 @@ function Day.card(H)
 	local shade = Ui.new("TextButton", { Name = "DayShade", Parent = H.gui, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 400, 1, 400), Text = "", AutoButtonColor = false, BorderSizePixel = 0, BackgroundColor3 = C.ink, BackgroundTransparency = 0.45, ZIndex = 19 })
 	local REST = UDim2.fromScale(0.5, 0.5)
 	local holder, face = Ui.card({ Name = "DayCard", Parent = H.gui, AnchorPoint = MID, Position = REST - UDim2.fromScale(0, 1.3), Size = UDim2.fromOffset(W, Hh), Rotation = -1, corner = 8, shadow = if pocket then 5 else 8, ZIndex = 20 })
+	-- friends (as on the title): astride the top edge, so it stays over both pages
+	local invite = Ui.key({ Name = "Invite", Parent = holder, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -pad, 0, 0), Size = if pocket then UDim2.fromOffset(110, 36) else UDim2.fromOffset(240, 72), text = "INVITE", font = F.comic, textSize = if pocket then 16 else 32, labelStroke = if pocket then 2 else 3, ZIndex = 4, onClick = function()
+		pcall(function()
+			game:GetService("SocialService"):PromptGameInvite(Players.LocalPlayer)
+		end)
+	end })
+	invite.label.Position, invite.label.Size = UDim2.fromScale(0.32, 0), UDim2.fromScale(0.66, 1)
+	Art.put({ Parent = invite.face, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.03, 0.42), Size = UDim2.fromScale(0.33, 1.1), ZIndex = 8 }, "friends")
 	local body
 	local function fresh()
 		if body then
