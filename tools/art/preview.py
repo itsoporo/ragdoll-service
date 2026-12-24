@@ -1,0 +1,259 @@
+"""Looks at the catalogue, its page turn and the supply truck without Studio: runs the real client code (preview.luau) and draws the GUI.
+
+    python tools/art/preview.py [out folder]         (default tools/art/_out/preview; also checks that every turn ends clean)
+
+Needs tools/analysis/bin/luau.exe, zstd, numpy, pillow, and Roblox's own fonts from an installed Studio (else plain ones are used).
+shortcut: a small stand-in for Roblox's GUI renderer, good for layout and motion; exact text widths and blending need Studio.
+"""
+import base64, glob, json, os, re, subprocess, sys
+import numpy as np
+from PIL import Image, ImageChops, ImageDraw, ImageFont
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "tools", "art", "_out", "preview")
+read = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
+SS = 2                                               # drawn bigger, then shrunk: smooth edges
+FONTS = sorted(glob.glob(os.path.expandvars(r"%LOCALAPPDATA%\Roblox\Versions\*\content\fonts")))
+FILES = {"Oswald": "Oswald-Bold.ttf", "BuilderSansExtraBold": "BuilderSans-ExtraBold.otf", "BuilderSans": "BuilderSans-Medium.otf", "PatrickHand": "PatrickHand-Regular.ttf",
+         "PermanentMarker": "PermanentMarker-Regular.ttf", "SpecialElite": "SpecialElite-Regular.ttf", "BuilderExtended": "BuilderExtended-Bold.otf",
+         "AccanthisADFStd": "AccanthisADFStd-Regular.otf", "Merriweather": "Merriweather-Italic.ttf"}
+
+START = dict(cash=35, day=2, unlocked=dict(starter=True), decor={}, chair="stool", cape="towel")
+RICH = dict(cash=2400, day=9, unlocked={k: True for k in "starter kitchen wash fan pores taper handtrim cooler clay highfade pimples".split()}, decor=dict(plant=True), chair="salon", cape="cotton")
+SERVICES = {k: True for k in "starter kitchen wash fan pores taper handtrim cooler clay highfade pimples clippers leafblower mohawk tweezers brows mask teeth airblower burstfade skinvac massage makeup curtains".split()}
+DECOR = {k: True for k in "plant lavalamp luckycat art neon claw jukebox disco fountain piano statue".split()}
+ALL = dict(cash=9000, day=30, unlocked=SERVICES, decor=DECOR, chair="throne", cape="gold")
+STEPS = [x for _ in range(8) for x in (1 / 24, "frame")]                       # 8 frames, 42 ms apart
+SHOTS = [
+    dict(name="truck", truck=True, w=1360, h=800, profile=START),
+    dict(name="truck_phone", truck=True, phone=True, w=812, h=375, profile=START),
+    dict(name="spread", w=1740, h=1000, profile=RICH),
+    dict(name="turn", w=1740, h=1000, profile=RICH, acts=["frame", "PageDown", *STEPS, "settled", "PageUp", 1, "settled", "home"]),
+    dict(name="back", w=1740, h=1000, profile=RICH, acts=["PageDown", 1, "PageUp", 0.15, "frame", 1, "settled"]),
+    dict(name="fast", w=1740, h=1000, profile=RICH, acts=["PageUp", 1, "PageDown", 0.1, "PageDown", 0.1, "PageDown", 0.05, "frame", 0.05, "PageDown", 0.05, "PageDown", "refresh", 1, "settled"]),
+    dict(name="mind", w=1740, h=1000, profile=RICH, acts=["PageDown", 0.15, "PageUp", 0.05, "PageDown", 0.05, "PageUp", 1, "settled", "home", "PageDown", 0.1, "PageDown", 0.1, "PageUp", 0.05, "PageUp", 0.05, "PageUp", 1, "settled"]),
+    dict(name="fade", w=1740, h=1000, profile=RICH, reduced=True, acts=["PageDown", 0.07, "frame", "PageDown", 1, "settled"]),
+    dict(name="gear_left", w=1740, h=1000, profile={**ALL, "chair": "salon", "cape": "silk"}, says="next up: Barber Chair, $950"),
+    dict(name="all_owned", w=1740, h=1000, profile=ALL, says="every page is in your salon!"),
+    dict(name="phone", phone=True, w=812, h=440, profile=RICH, acts=["frame", "PageDown", *STEPS, "settled", "PageUp", 0.12, "frame", 1, "settled", "home"]),
+]
+
+
+def lua(v):
+    if isinstance(v, dict):
+        return "{" + ", ".join('["%s"] = %s' % (k, lua(x)) for k, x in v.items()) + "}"
+    if isinstance(v, (list, tuple)):
+        return "{" + ", ".join(lua(x) for x in v) + "}"
+    return json.dumps(v)
+
+
+def run():
+    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3")}
+    src["Config"] = read("src", "shared", "Config.luau")
+    src["ToolIcon"] = "return { photo = function() end }"
+    pics = {}
+    for text in re.findall(r'\t\w+ = "([^"]+)"', src["CatalogueData1"] + src["CatalogueData2"] + src["CatalogueData3"]):
+        pics[text[:200]] = subprocess.run(["zstd", "-dcq"], input=base64.b64decode(text), check=True, capture_output=True).stdout.hex()
+    path = os.path.join(OUT, "preview.gen.luau")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("local SOURCES = {\n" + "".join('["%s"] = [====[\n%s]====],\n' % kv for kv in src.items()) + "}\nlocal PICTURES = " + lua(pics) + "\nlocal SHOTS = " + lua(SHOTS) + "\n" + read("tools", "art", "preview.luau"))
+    r = subprocess.run([os.path.join(ROOT, "tools", "analysis", "bin", "luau.exe"), path], capture_output=True, text=True, encoding="utf-8")
+    if r.returncode or r.stderr:
+        raise SystemExit(r.stderr[-3000:] + "\n" + "\n".join(x[:300] for x in r.stdout.split("\n")[-6:]))
+    return r.stdout
+
+
+def font(face, px, memo={}):
+    key = (tuple(face or ()), px)
+    if key not in memo:
+        name = next((f for k, f in FILES.items() if face and k in face[0]), "BuilderSans-Medium.otf")
+        if FONTS:
+            memo[key] = ImageFont.truetype(os.path.join(FONTS[-1], name), px)
+        else:
+            memo[key] = ImageFont.truetype("arialbd.ttf", px)
+    return memo[key]
+
+
+rgb = lambda c, a=1.0: (*(int(round(x)) for x in c), int(round(255 * max(0, min(1, a)))))
+
+
+class Screen:
+    """Draws one dumped tree. Rectangles are (x, y, w, h) in real pixels, s = the scale of offsets there."""
+    def __init__(self, images):
+        self.images = images
+
+    def kids(self, o, name):
+        return [k for k in o["kids"] if k["ClassName"] == name]
+
+    def text_width(self, o, s):
+        return font(o.get("FontFace"), max(1, int(o["TextSize"] * s))).getlength(o.get("Text", ""))
+
+    def rect(self, o, box, s):
+        px, py, pw, ph = box
+        k = 1.0
+        for c in self.kids(o, "UIScale"):
+            k *= c.get("Scale", 1)
+        a, b, c, d = o.get("Size", [0] * 4)
+        w, h = (a * pw + b * s) * k, (c * ph + d * s) * k
+        if "X" in str(o.get("AutomaticSize", "")).split(".")[-1]:
+            pad = sum(p.get(q, [0, 0])[1] for p in self.kids(o, "UIPadding") for q in ("PaddingLeft", "PaddingRight")) * s * k
+            inner = self.text_width(o, s * k) if o.get("Text") else max([0] + [self.rect(q, (0, 0, 0, 0), s * k)[0][2] for q in o["kids"] if "Size" in q])
+            w = max(w, inner + pad)
+        a, b, c, d = o.get("Position", [0] * 4)
+        ax, ay = o.get("AnchorPoint", [0, 0])
+        return (px + a * pw + b * s - ax * w, py + c * ph + d * s - ay * h, w, h), s * k
+
+    def draw(self, im, o, box, s, at=None):
+        """Paints o and what is in it on im."""
+        if o.get("Visible") is False or o["ClassName"].startswith("UI"):
+            return im
+        if at is None:
+            (x, y, w, h), s = self.rect(o, box, s)
+        else:
+            x, y, w, h = at
+        if o.get("Rotation"):                        # its own sheet, turned round the middle
+            layer = Image.new("RGBA", im.size)
+            layer = self.body(layer, o, x, y, w, h, s)
+            layer = layer.rotate(-o["Rotation"], Image.BICUBIC, center=(x + w / 2, y + h / 2))
+            return Image.alpha_composite(im, layer)
+        if o["ClassName"] == "CanvasGroup" or o.get("ClipsDescendants"):
+            if w < 1 or h < 1:
+                return im
+            layer = self.body(Image.new("RGBA", im.size), o, x, y, w, h, s)
+            mask = Image.new("L", im.size)
+            ImageDraw.Draw(mask).rectangle((round(x), round(y), round(x + w) - 1, round(y + h) - 1), fill=int(255 * (1 - o.get("GroupTransparency", 0))))
+            layer.putalpha(ImageChops.multiply(layer.getchannel("A"), mask))
+            return Image.alpha_composite(im, layer)
+        return self.body(im, o, x, y, w, h, s)
+
+    def body(self, im, o, x, y, w, h, s):
+        corner = self.kids(o, "UICorner")
+        r = 0
+        if corner:
+            a, b = corner[0].get("CornerRadius", [0, 8])
+            r = min(a * min(w, h) + b * s, min(w, h) / 2)
+        shape = (x, y, x + w - 1, y + h - 1)
+        if w >= 1 and h >= 1:
+            alpha = 1 - o.get("BackgroundTransparency", 0)
+            grad = self.kids(o, "UIGradient")
+            fill = o.get("BackgroundColor3", [255] * 3)
+            if alpha > 0.004 and grad:
+                keys = np.array(grad[0]["Transparency"])
+                t = (np.arange(max(1, round(w))) + 0.5) / max(1, round(w))
+                band = np.tile(255 * alpha * (1 - np.interp(t, keys[:, 0], keys[:, 1])), (max(1, round(h)), 1)).astype(np.uint8)
+                a = Image.new("L", im.size)
+                a.paste(Image.fromarray(band), (round(x), round(y)))
+                layer = Image.new("RGBA", im.size, rgb(fill))
+                layer.putalpha(a)
+                im = Image.alpha_composite(im, layer)
+            elif alpha > 0.004:
+                im = self.solid(im, lambda d: d.rounded_rectangle(shape, r, fill=rgb(fill, alpha)), alpha)
+            if o.get("ImageContent"):
+                pic = self.images[o["ImageContent"]].resize((max(1, round(w)), max(1, round(h))), Image.BILINEAR if w >= self.images[o["ImageContent"]].width / 2 else Image.NEAREST)
+                mask = Image.new("L", pic.size)
+                ImageDraw.Draw(mask).rounded_rectangle((0, 0, pic.width - 1, pic.height - 1), r, fill=int(255 * (1 - o.get("ImageTransparency", 0))))
+                im = im.copy()
+                im.paste(pic, (round(x), round(y)), mask)
+            for st in self.kids(o, "UIStroke"):
+                if "Border" in str(st.get("ApplyStrokeMode", "")):
+                    t = st.get("Thickness", 1) * s
+                    im = self.solid(im, lambda d: d.rounded_rectangle((x - t, y - t, x + w - 1 + t, y + h - 1 + t), r + t if r else 0, outline=rgb(st["Color"]), width=max(1, round(t))), 1)
+        if o.get("Text"):
+            im = self.words(im, o, x, y, w, h, s)
+        for p in self.kids(o, "UIPadding"):
+            l, t, rr, b = (p.get("Padding" + q, [0, 0])[1] * s for q in ("Left", "Top", "Right", "Bottom"))
+            x, y, w, h = x + l, y + t, w - l - rr, h - t - b
+        kids = [k for k in o["kids"] if not k["ClassName"].startswith("UI")]
+        spots = {}
+        for ls in self.kids(o, "UIListLayout"):
+            across = "Horizontal" in ls.get("FillDirection", "Vertical").split(".")[-1]
+            gap = ls.get("Padding", [0, 0])[1] * s
+            rects = [(k, *self.rect(k, (x, y, w, h), s)) for k in sorted(kids, key=lambda k: k.get("LayoutOrder", 0))]
+            total = sum(q[1][2 if across else 3] for q in rects) + gap * (len(rects) - 1)
+            side = ls.get("HorizontalAlignment", "").split(".")[-1]
+            pen = (x + (w - total) * {"Center": 0.5, "Right": 1}.get(side, 0)) if across else y
+            for k, (_, _, kw, kh), ks in rects:
+                if across:
+                    spots[id(k)] = ((pen, y + (h - kh) / 2 if "Center" in ls.get("VerticalAlignment", "") else y, kw, kh), ks)
+                    pen += kw + gap
+                else:
+                    spots[id(k)] = ((x, pen, kw, kh), ks)
+                    pen += kh + gap
+        for k in sorted(kids, key=lambda k: k.get("ZIndex", 1)):
+            if id(k) in spots:
+                im = self.draw(im, k, None, spots[id(k)][1], spots[id(k)][0])
+            else:
+                im = self.draw(im, k, (x, y, w, h), s)
+        return im
+
+    @staticmethod
+    def solid(im, paint, alpha):
+        if alpha >= 0.996:
+            im = im.copy() if im.readonly else im
+            paint(ImageDraw.Draw(im))
+            return im
+        layer = Image.new("RGBA", im.size)
+        paint(ImageDraw.Draw(layer))
+        return Image.alpha_composite(im, layer)
+
+    def words(self, im, o, x, y, w, h, s):
+        f = font(o.get("FontFace"), max(1, int(o["TextSize"] * s)))
+        lines = [o["Text"]]
+        if o.get("TextWrapped"):
+            lines = [""]
+            for word in o["Text"].split(" "):
+                if lines[-1] and f.getlength(lines[-1] + " " + word) > w:
+                    lines.append(word)
+                else:
+                    lines[-1] = (lines[-1] + " " + word).strip()
+        elif "AtEnd" in o.get("TextTruncate", "") and f.getlength(lines[0]) > w:
+            while lines[0] and f.getlength(lines[0] + "...") > w:
+                lines[0] = lines[0][:-1]
+            lines[0] += "..."
+        up, down = f.getmetrics()
+        top = y if "Top" in o.get("TextYAlignment", "") else y + (h - (up + down) * len(lines)) / 2
+        side = o.get("TextXAlignment", "").split(".")[-1]
+        edge = [st for st in self.kids(o, "UIStroke") if "Border" not in str(st.get("ApplyStrokeMode", ""))]
+        d = ImageDraw.Draw(im)
+        for n, line in enumerate(lines):
+            lx = x + (w - f.getlength(line)) * {"Left": 0, "Right": 1}.get(side, 0.5)
+            d.text((lx, top + n * (up + down)), line, font=f, fill=rgb(o.get("TextColor3", [0] * 3)), stroke_width=round(edge[0]["Thickness"] * s) if edge else 0, stroke_fill=rgb(edge[0]["Color"]) if edge else None)
+        return im
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    frames, images, stack = [], {}, []
+    for line in run().split("\n"):
+        what, _, rest = line.partition("\t")
+        if what == "image":
+            n, w, h, hexa = rest.split("\t")
+            images[int(n)] = Image.frombytes("RGBA", (int(float(w)), int(float(h))), bytes.fromhex(hexa.strip()))
+        elif what == "frame":
+            stack = []
+            frames.append([rest, None])
+        elif what == "obj":
+            depth, _, body = rest.partition("\t")
+            o = json.loads(body)
+            o["kids"] = []
+            del stack[int(depth):]
+            if stack:
+                stack[-1]["kids"].append(o)
+            else:
+                frames[-1][1] = o
+            stack.append(o)
+        elif what in ("ok", "warn"):
+            print(line)
+    seen = {}
+    for name, tree in frames:
+        seen[name] = seen.get(name, -1) + 1
+        w, h = (int(tree["Size"][k]) for k in (1, 3))
+        im = Image.new("RGBA", (w * SS, h * SS), (112, 104, 118, 255))
+        im = Screen(images).draw(im, tree, (0, 0, w * SS, h * SS), SS)
+        many = sum(1 for n, _ in frames if n == name) > 1
+        im.convert("RGB").resize((w, h), Image.LANCZOS).save(os.path.join(OUT, name + ("_%d" % seen[name] if many else "") + ".png"))
+    print(len(frames), "frames in", OUT)
+
+
+if __name__ == "__main__":
+    main()

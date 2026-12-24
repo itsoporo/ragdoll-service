@@ -195,6 +195,20 @@ CFmt = shimType("CFrame", {
 	VectorToWorldSpace = function(c, v) return rotV(c.m, v) end,
 	PointToObjectSpace = function(c, v) return rotV(transpose(c.m), v - c.p) end,
 	VectorToObjectSpace = function(c, v) return rotV(transpose(c.m), v) end,
+	ToObjectSpace = function(c, d) return c:Inverse() * d end,
+	Orthonormalize = function(c) return c end,
+	ToAxisAngle = function(c)
+		local m = c.m
+		local axis = v3(m[8] - m[6], m[3] - m[7], m[4] - m[2])
+		return if axis.Magnitude > 1e-9 then axis.Unit else V3.yAxis, math.acos(math.clamp((m[1] + m[5] + m[9] - 1) / 2, -1, 1))
+	end,
+	Lerp = function(c, d, t)
+		local axis, angle = (d.Rotation * c.Rotation:Inverse()):ToAxisAngle()
+		local x, y, z, co, s = axis.X, axis.Y, axis.Z, math.cos(angle * t), math.sin(angle * t)
+		local k = 1 - co
+		local turn = { co + x * x * k, x * y * k - z * s, x * z * k + y * s, y * x * k + z * s, co + y * y * k, y * z * k - x * s, z * x * k - y * s, z * y * k + x * s, co + z * z * k }
+		return cf(c.p:Lerp(d.p, t), mulM(turn, c.m))
+	end,
 }, {
 	__mul = function(a, b)
 		if isV3(b) then
@@ -252,6 +266,10 @@ function CF.lookAt(eye, target, up)
 	end
 	right = right.Unit
 	return fromAxes(eye, right, back:Cross(right), back)
+end
+
+function CF.lookAlong(pos, dir, up)
+	return CF.lookAt(pos, pos + dir, up)
 end
 
 -- Random (Park-Miller; deterministic, not Roblox's sequence) ---------------------
@@ -427,6 +445,37 @@ for _, path in paths do
 			end
 		end)
 	end
+end
+
+-- The clippers (client/ClipperModel): a part and a colour per piece, a guard per clipper length, each comb deeper than the last.
+if MeshData and SOURCES["shared/meshes/ClipperData"] then
+	check("clippers", function()
+		local data = requireShim(find("shared/meshes/ClipperData"))
+		local d = MeshData.decode(data)
+		local count, low, front = {}, {}, {}
+		for _, tri in d.tris do
+			local name = d.tags[tri[1]]
+			count[name] = (count[name] or 0) + 1
+			for _, v in tri do
+				low[name] = math.min(low[name] or 0, d.positions[v].Y)
+				front[name] = math.min(front[name] or 0, d.positions[v].Z)
+			end
+		end
+		local base, guards = 0, #requireShim(find("shared/Config")).GUARDS
+		for _, name in { "shell", "trim", "rubber", "steel", "light", "cutter", "switch" } do
+			assert(count[name], "no " .. name)
+			base += count[name]
+		end
+		for i = 1, guards do
+			local name = "guard" .. i
+			assert(count[name] and base + count[name] <= 2500, name .. " is missing or over 2500 triangles with the clippers")
+			assert(i == 1 or low[name] < low["guard" .. i - 1] - 0.03, name .. " looks like the one before it")
+		end
+		for name, p in data.pieces do
+			assert(count[name] and #p.color == 7 and (p.material == "SmoothPlastic" or p.material == "Metal" or p.material == "Neon"), "piece " .. name)
+		end
+		assert(data.pieces["guard" .. guards + 1] == nil and front.steel < -0.72 and front.steel > -0.85, "the teeth left Tools' tip point")
+	end)
 end
 
 -- Shop shells (client/Scenery): every placed piece exists, has triangles and a material Scenery can set.
@@ -863,6 +912,23 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		assert(glow.part.Parent == nil, "dark until the clippers are in hand")
 		hair:setGuide(goals)
 		assert(glow.part.Parent == "model", "shown")
+		-- a hand on the crown (Grip) squashes the hair under it, leaves the rest alone, and it stands up again after
+		local before, crown = table.clone(hair.pos), hair.middle + V3.yAxis
+		hair:press(crown)
+		local moved, lower = 0, 0
+		for v = 1, hair.A * hair.rows do
+			local far = (before[v] - crown).Magnitude
+			if (hair.pos[v] - before[v]).Magnitude > 0.01 then
+				moved += 1
+				lower += (before[v] - hair.pos[v]):Dot(hair.out[v])
+				assert(far < 0.8, "hair away from the hand moved")
+			end
+		end
+		assert(moved > 10 and lower / moved > 0.03, `the hair under the hand is not squashed: {moved} points, {lower} studs`)
+		hair:press(nil)
+		for v, p in before do
+			assert((hair.pos[v] - p).Magnitude < 1e-6, "and does not come back up")
+		end
 		local all = look("untouched")
 		for side, count in all do
 			assert(count > 20, "nothing glows on the " .. side)
@@ -994,7 +1060,7 @@ do
 					return tostring(clock) .. "-" .. guid .. "-" .. math.random()
 				end,
 			},
-			ReplicatedStorage = { Shared = { SaveLock = loaded["shared/SaveLock"], Orders = Orders, Config = Config } },
+			ReplicatedStorage = { Shared = { SaveLock = loaded["shared/SaveLock"], Orders = Orders, Config = Config, Stylist = loaded["shared/Stylist"] } },
 			RunService = { IsStudio = function() return false end },
 		}
 		local fn = assert(loadstring(SAVE_SOURCE, "=server/Save"))
@@ -1107,6 +1173,20 @@ do
 		assert(prof.unlocked.clippers and not prof.unlocked.skinvac and prof.day == 1, "the starter kit had clippers, but no vacuum")
 		assert(not load({ served = 0, unlocked = { starter = true } }).unlocked.kitchen and not load(nil).unlocked.kitchen, "new players start with safety scissors")
 	end)
+	check("server/Save: the card's counters are kept; an older save starts with what it must have earned", function()
+		cloud, down = { u_7 = { cash = 5, served = 9, stars = 30, unlocked = { wash = true } } }, false
+		local C = newServer()
+		local p, got = join(C)
+		run(5)
+		local earned = 5 + Config.UNLOCK_BY_ID.wash.price -- (the old tools it may keep were never bought)
+		assert(got.profile.life.earned == earned and got.profile.life.slaps == 0 and got.profile.cash == 5 and got.profile.stars == 30, "nothing lost, nothing made up")
+		got.profile.life.slaps, got.profile.life.time = 3, 61.5
+		spawn(C.save, p, got.profile, true)
+		run(5)
+		local _, again = join(newServer())
+		run(5)
+		assert(again.profile.life.slaps == 3 and again.profile.life.time == 61.5 and again.profile.life.earned == earned, "written and read")
+	end)
 	check("server/Save: rejoining another server after a long outage waits for the old one's save", function()
 		for _, stays in { false, true } do -- the old server knows the player left (last save), or has not noticed (60 s rounds)
 			cloud, down = {}, false
@@ -1168,6 +1248,131 @@ do
 		assert(cloud.u_7.cash == 130, "the late save is refused")
 	end)
 
+	-- server/Purchases on the real Save: every way a Robux purchase can be interrupted, against the same fake store.
+	local PACK = Config.CASH_PACKS[2]
+	local function shopServer(net)
+		local save, profiles, here, market = newServer(net), {}, {}, {}
+		local services = {
+			MarketplaceService = market,
+			Players = { GetPlayerByUserId = function(_, id) return here[id] end },
+			ReplicatedStorage = { Shared = { Config = Config } },
+		}
+		local fn = assert(loadstring(PURCHASES_SOURCE, "=server/Purchases"))
+		setfenv(fn, setmetatable({
+			game = { GetService = function(_, name) return services[name] end },
+			script = { Parent = { Save = save } },
+			require = function(m) return m end,
+			task = { wait = function(s) coroutine.yield(s) end },
+			warn = function() end,
+			Enum = { ProductPurchaseDecision = { PurchaseGranted = "granted", NotProcessedYet = "open" } },
+		}, { __index = _G }))
+		fn().start({ Shop = { FireClient = function() end } }, profiles)
+		local s = {}
+		function s.join()
+			local p, got = join(save)
+			here[7] = p
+			spawn(function() -- as Shift.onPlayer does
+				while not got.profile do
+					coroutine.yield(0.1)
+				end
+				profiles[p] = got.profile
+			end)
+			return p
+		end
+		function s.leave(p) -- as Shift.onLeave does
+			local prof = profiles[p]
+			p.Parent, profiles[p], here[7] = nil, nil, nil
+			spawn(save.save, p, prof, true)
+		end
+		function s.cash(p)
+			return profiles[p] and profiles[p].cash
+		end
+		function s.round(p) -- Shift's save every minute
+			spawn(save.save, p, profiles[p])
+		end
+		function s.receipt(id, product)
+			local r = {}
+			spawn(function()
+				r.answer = market.ProcessReceipt({ PlayerId = 7, ProductId = product or PACK.product, PurchaseId = id })
+			end)
+			return r
+		end
+		return s
+	end
+	check("server/Purchases: paid once, acknowledged only when the store has it", function()
+		cloud, down = {}, false
+		local A = shopServer()
+		local p = A.join()
+		local early, junk = A.receipt("one"), A.receipt("junk", 1) -- a receipt from the last visit is there before the profile
+		assert(junk.answer == "open", "an unknown product is never acknowledged")
+		assert(not early.answer, "waits for the profile")
+		run(2)
+		assert(early.answer == "granted" and cloud.u_7.cash == PACK.cash and cloud.u_7.receipts[1] == "one", "stored, then acknowledged")
+		local again, other = A.receipt("one"), A.receipt("two")
+		run(2)
+		assert(again.answer == "granted" and other.answer == "granted" and cloud.u_7.cash == 2 * PACK.cash, "the same receipt pays once, another one pays")
+		down = true
+		local r = A.receipt("three")
+		run(60)
+		assert(not r.answer and A.cash(p) == 3 * PACK.cash and cloud.u_7.cash == 2 * PACK.cash, "store down: in the till, not acknowledged")
+		down = false
+		run(20)
+		assert(r.answer == "granted" and cloud.u_7.cash == 3 * PACK.cash, "acknowledged once it is written")
+	end)
+	check("server/Purchases: leaving, crashing or changing server loses and doubles nothing", function()
+		for _, case in { "leaves in an outage", "leaves with saves queued", "crash before the write", "crash after the write" } do
+			cloud, down = {}, false
+			local net = {}
+			local A, B = shopServer(net), shopServer()
+			local p = A.join()
+			run(2)
+			local r
+			if case == "leaves with saves queued" then
+				A.round(p) -- a write is under way, the purchase queues behind it and the last save overtakes it
+				r = A.receipt("x")
+				A.leave(p)
+				run(2)
+				assert(r.answer ~= "granted" or cloud.u_7.cash == PACK.cash, case)
+			elseif case == "leaves in an outage" then
+				down = true
+				r = A.receipt("x")
+				run(20)
+				A.leave(p)
+				run(60)
+				assert(r.answer == "open", case .. ": not acknowledged")
+				down = false
+			elseif case == "crash before the write" then
+				net.down = true
+				r = A.receipt("x")
+				run(1)
+				assert(not r.answer and not cloud.u_7.cash, case) -- only the lock is stored so far
+			else
+				r = A.receipt("x")
+				run(1)
+				assert(cloud.u_7.cash == PACK.cash, case)
+				net.down = true -- Roblox never got the answer
+			end
+			local q = B.join()
+			local back = B.receipt("x")
+			run(600)
+			assert(back.answer == "granted" and B.cash(q) == PACK.cash and cloud.u_7.cash == PACK.cash, case .. ": exactly once, got " .. tostring(cloud.u_7.cash))
+		end
+	end)
+	check("server/Save: a save that the last save overtook does not report success", function()
+		cloud, down = {}, false
+		local A = newServer()
+		local p, got = join(A)
+		run(1)
+		local queued
+		spawn(A.save, p, got.profile)
+		spawn(function()
+			queued = A.save(p, got.profile)
+		end)
+		spawn(A.save, p, got.profile, true)
+		run(5)
+		assert(queued == false and cloud.u_7.lock == nil, "skipped is not saved")
+	end)
+
 	-- server/Shift + server/Meta: a whole room on fake remotes, the stub head and one shared set of leaderboards.
 	local boards, boardsDown, epoch = {}, false, 0
 	local function signal()
@@ -1183,6 +1388,7 @@ do
 			end,
 		}
 	end
+	local awards = {} -- "userId:badge id" of every try to award a badge
 	local function newRoom()
 		local players, attrs, folder = {}, {}, {}
 		function folder.SetAttribute(_, name, value)
@@ -1210,7 +1416,7 @@ do
 			remotes[name] = folder:FindFirstChild(name)
 		end
 		local shared = {
-			Config = loaded["shared/Config"], Orders = Orders, BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"],
+			Config = loaded["shared/Config"], Orders = Orders, BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"], Stylist = loaded["shared/Stylist"],
 			MetaConfig = loaded["shared/MetaConfig"], Net = { get = function() return remotes end },
 			MeshData = { decode = Orders.stubHead }, meshes = { WaitForChild = function() return {} end },
 		}
@@ -1243,12 +1449,25 @@ do
 			ReplicatedStorage = { Shared = shared },
 			DataStoreService = { GetOrderedDataStore = openBoard },
 			UserService = {},
+			BadgeService = {
+				GetUserBadgesAsync = function()
+					coroutine.yield(0.2)
+					return { { BadgeId = 502 } }
+				end,
+				AwardBadgeAsync = function(_, uid, id)
+					coroutine.yield(0.2)
+					table.insert(awards, uid .. ":" .. id)
+					assert(id ~= 503, "badge service is down")
+					return true
+				end,
+			},
 		}
 		local nop = function() end
 		local siblings = {
 			Save = { save = nop, close = nop, load = function(p) return p.profile, true end },
 			Reactions = { start = nop, decorate = nop, observe = nop, onReact = nop, onFinish = nop },
 			World = { setShop = nop },
+			Purchases = { start = nop },
 		}
 		local function load(name, source)
 			local fn = assert(loadstring(source, "=server/" .. name))
@@ -1256,6 +1475,7 @@ do
 				game = { PlaceId = 1, GetService = function(_, s) return services[s] end, BindToClose = nop },
 				script = { Parent = siblings },
 				require = function(m) return m end,
+				warn = nop,
 				task = {
 					wait = function(s) return coroutine.yield(s) end,
 					spawn = spawn,
@@ -1273,6 +1493,7 @@ do
 			return fn()
 		end
 		siblings.Meta = load("Meta", META_SOURCE)
+		siblings.Cards = load("Cards", CARDS_SOURCE)
 		local room = { Meta = siblings.Meta, players = players, attrs = attrs }
 		function room.start()
 			load("Shift", SHIFT_SOURCE).start()
@@ -1294,6 +1515,9 @@ do
 		end
 		function room.request(p, ...)
 			return remotes.Request.OnServerInvoke(p, ...)
+		end
+		function room.card(p, ...)
+			return folder.CardRequest.OnServerInvoke(p, ...)
 		end
 		return room
 	end
@@ -1652,6 +1876,40 @@ do
 		run(8)
 		assert(last(new, "shift").n == 1 and last(new, "shift").size == 3 and last(new, "shift").done == 0, "an empty salon starts over with whoever comes")
 	end)
+	check("server/Cards: the work is counted, cards can be shown around, badges go out once", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1), room.join(2)
+		host.DisplayName = "Host"
+		run(10)
+		room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+		room.op(host, 1, { t = "slap", at = V3.new(0, 1, 0), v = V3.new(1, 0, 0) })
+		run(20)
+		assert(#awards == 0, "badges without an id are skipped")
+		local ids = {}
+		for i, b in Config.BADGES do
+			ids[i], b.badge = b.badge, ""
+		end
+		Config.BADGES[1].badge, Config.BADGES[2].badge = 501, "502" -- the second one they have already
+		Config.BADGES[3].badge = 503
+		host.profile.life.fives, host.profile.day = 1, 8
+		run(30)
+		assert(room.request(host, "finish", 1))
+		run(60)
+		table.sort(awards)
+		assert(table.concat(awards, " ") == "1:501 1:503 1:503 1:503 2:501", "once each, and a broken one is given up: " .. table.concat(awards, " "))
+		for i, b in Config.BADGES do
+			b.badge = ids[i]
+		end
+		local card = room.card(mate, "get", 1)
+		local s = card.stats
+		assert(card.name == "Host" and s.served == 6 and s.slaps == 1 and s.hairs == 3 and s.time > 60, "what they did")
+		assert(s.earned == host.profile.cash and s.best > 0, "bad work pays nothing, and that is what it says")
+		assert(not room.card(mate, "get", 9) and not room.card(mate, "get", "x") and not room.card(mate, "nope"), "nobody else")
+		local ok = room.card(host, "show")
+		assert(ok and mate.got[#mate.got][1].userId == 1 and not room.card(host, "show"), "shown, not spammed")
+	end)
 	check("server/Shift: chairs and capes are bought in order, and the best one present works for the room", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -1690,7 +1948,10 @@ do
 			end
 		end
 		run(5)
+		local cash, life = host.profile.cash, table.clone(host.profile.life)
 		local result = room.request(host, "finish", 1)
+		cash = host.profile.cash - cash
+		assert(cash > 0 and host.profile.life.earned == life.earned + cash and host.profile.life.tips == life.tips + result.tip, "the card counts every dollar")
 		assert(result and result.stars >= Orders.TIP_STARS and result.decorTip == 1 and result.tip > 1, "the cape makes a tip bigger")
 		run(10)
 		for _ = 1, 20 do
@@ -2334,12 +2595,20 @@ if SCENERY_SOURCE and Config then
 			return f()
 		end
 		siblings.ToolModels = load(TOOLMODELS_SOURCE, "ToolModels")
+		siblings.ClipperModel = load(CLIPPERMODEL_SOURCE, "ClipperModel")
 		local ToolDefs = load(TOOLDEFS_SOURCE, "ToolDefs")
+		local tools = {}
+		for _, t in Config.TOOLS do
+			table.insert(tools, { t.id, ToolDefs })
+		end
+		siblings.ClipperModel = { ready = function() return true end, modelled = function() return false end } -- and the clippers without their meshes
+		table.insert(tools, { "clippers", load(TOOLDEFS_SOURCE, "ToolDefs") })
 		local at, DT = CF.new(3, 4, 5) * CF.Angles(0.3, 1, -0.4), 1 / 60
 		local function apart(a, b): number
 			return (a.Position - b.Position).Magnitude + (a.LookVector - b.LookVector).Magnitude + (a.UpVector - b.UpVector).Magnitude
 		end
-		for _, t in Config.TOOLS do
+		for _, e in tools do
+			local t, ToolDefs = Config.TOOL_BY_ID[e[1]], e[2]
 			local def = ToolDefs.def(t.id)
 			assert(def and def.pose and def.grip and def.tip and def.gap and def.rest, t.id .. " is not finished")
 			local filled
@@ -2465,7 +2734,7 @@ if GAIT_SOURCE and loaded["shared/Motion"] then
 		local view = customer()
 		Gait.wait(view, 1)
 		run(view, 20)
-		assert(view.motion.root and view.body.bare and not view.body.up and view.motion.sits == "wood", "sitting outside, no cape")
+		assert(view.motion.root and view.body.bare and not view.body.up and view.motion.sits == "high_wood", "sitting outside, no cape")
 		Gait.arrive(view, 0, 1)
 		run(view, 3)
 		assert(view.body.bare and view.body.up and view.motion.sits == "salon", "on the way")
@@ -2485,6 +2754,199 @@ if GAIT_SOURCE and loaded["shared/Motion"] then
 		Gait.wait(away, 2)
 		Gait.leave(away, false, function() gone += 1 end)
 		assert(gone == 2, "whoever never sat down is just gone")
+	end)
+end
+
+-- client/Grip and client/Hands on the real head and gloves: each hand takes hold everywhere, tilts, lets go, and a partner sees it.
+if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
+	check("client/Grip: both hands hold the head, tilt it, let go, and a partner sees it", function()
+		local G, Config = loaded["shared/HeadGrip"], loaded["shared/Config"]
+		local clock = 100
+		local eye = Config.CHAIRS[1] * Config.EYE
+		local camera = { CFrame = eye, ViewportSize = V2.new(1600, 900), FieldOfView = 70 }
+		local input = { pointer = V2.new(800, 450), haptic = function() end }
+		local fakes = {
+			CameraRig = { eyeCFrame = function() return eye end, turning = function() return false end, chair = function() return 1 end },
+			Quality = { get = function() return "sim" end }, Input = input, Sfx = { play = function() end }, MeshBuilder = { build = function() return nil end },
+		}
+		local shared = find("shared")
+		local function client(source, name)
+			local fn = assert(loadstring(source, name))
+			setfenv(fn, setmetatable({
+				game = { GetService = function() return { WaitForChild = function() return shared end } end },
+				script = { Parent = { WaitForChild = function(_, module) return fakes[module] end } },
+				require = function(m) return if getmetatable(m) == Node then requireShim(m) else m end,
+				workspace = { CurrentCamera = camera },
+				Instance = { new = function() return { Destroy = function() end } end },
+				Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, item) return item end }) end }),
+				os = { clock = function() return clock end },
+			}, { __index = makeEnv(root) }))
+			return fn()
+		end
+		local Hands = client(HANDS_SOURCE, "=client/Hands")
+		fakes.Hands = Hands
+		local Grip = client(GRIP_SOURCE, "=client/Grip")
+		local fuss = {}
+		Grip.init(function(_, kind)
+			table.insert(fuss, kind)
+		end)
+
+		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
+		local P, bones, at = head.positions, {}, {}
+		for i, b in head.bones do
+			bones[i], at[b.name] = { pos = b.position, xr = V3.zero }, i
+		end
+		local view = {
+			chair = 1, personality = "ticklish", spin = 0, state = { spin = 0, slaps = 0 }, order = { react = { served = 5 } }, cf = Config.CHAIRS[1],
+			iNeck = at.Neck, iHead = at.Head, iJaw = at.Jaw, bones = bones, dom = {}, headC = v3(0, 3.05, -0.05),
+			express = function() end, hairDepth = function() return 0 end, setHeld = function(self, tilt) self.heldTilt = tilt end,
+		}
+		function view._world(self, i) -- the head turns about the neck
+			local t, neck = self.heldTilt or V3.zero, bones[at.Neck].pos
+			return if i == at.Head or i == at.Jaw then self.cf * CF.new(neck) * CF.Angles(t.X, t.Y, t.Z) * CF.new(-neck) else self.cf
+		end
+		function view.headPosition(self) return self:_world(self.iHead) * self.headC end
+		function view.raycast(self, from, dir)
+			local world = self:_world(self.iHead)
+			local o, d, best, hit = world:PointToObjectSpace(from), world:VectorToObjectSpace(dir.Unit), math.huge, nil
+			for _, t in head.tris do
+				local a, b, c = P[t[1]], P[t[2]], P[t[3]]
+				local e1, e2 = b - a, c - a
+				local h = d:Cross(e2)
+				local det = e1:Dot(h)
+				if det > 1e-9 then -- (front faces only)
+					local s = o - a
+					local u, q = s:Dot(h) / det, s:Cross(e1)
+					local w, k = d:Dot(q) / det, e2:Dot(q) / det
+					if u >= 0 and w >= 0 and u + w <= 1 and k > 0 and k < best then
+						best, hit = k, { pos = world * (o + d * k), normal = world:VectorToWorldSpace(e1:Cross(e2).Unit), vertex = t[1], tag = head.tags[t[1]] }
+					end
+				end
+			end
+			return hit
+		end
+		local views, hands = { view }, { right = Hands.new(false), left = Hands.new(true) }
+		local seatedView = function(chair) return views[chair] end
+		local function run(seconds, list)
+			for _ = 1, math.max(1, math.floor(seconds * 60 + 0.5)) do
+				clock += 1 / 60
+				Grip.frame(1 / 60, list or hands, views, seatedView)
+				for _, h in list or hands do
+					if not h.initialized then
+						Hands.setTarget(h, eye * CF.new(0, -1, -2), eye.Position)
+					end
+					Hands.step(h, 1 / 60, false)
+				end
+			end
+		end
+		-- how far a point is off the skin (+ = outside), by the nearest vertices
+		local function off(p)
+			local q, near, best = view:_world(view.iHead):PointToObjectSpace(p), nil, math.huge
+			for v, a in P do
+				local d = (a - q).Magnitude
+				if d < best and head.tags[v] ~= "mouth" and not string.find(head.tags[v], "^t[oe]") then
+					near, best = v, d
+				end
+			end
+			return (q - P[near]):Dot(head.normals[near])
+		end
+
+		local spots = { crown = false, forehead = v3(0, 0.6, -1), cheek = v3(0.8, -0.2, -0.7), side = v3(-1, 0.2, 0), chin = v3(0, -0.85, -0.9), back = v3(0, 0.2, 1) }
+		for name, h in hands do
+			for spot, dir in spots do
+				local hit = if dir then view:raycast(view:headPosition() + view.cf:VectorToWorldSpace(dir.Unit * 2.6), view.cf:VectorToWorldSpace(-dir)) else nil
+				assert((hit ~= nil or not dir) and Grip.take(h, view, hit), spot .. ": nothing to hold")
+				run(0.05)
+				assert(view.heldTilt == nil, "the head is not held before the hand is there")
+				run(1)
+				assert(view.heldTilt and h.glue == 1, spot .. ": the hand never arrived")
+				local palm = off(Hands.palmPosition(h))
+				assert(palm > -0.15 and palm < 0.2, `{name} hand on the {spot}: the palm is {palm} off the skin`)
+				for _, tip in { "IndexTip", "MiddleTip", "ThumbTip" } do
+					local d = off(Hands.attachment(h, tip))
+					assert(d > -0.2 and d < 0.3, `{name} hand on the {spot}: {tip} is {d} off the skin`)
+				end
+				Grip.release(h)
+				run(0.02)
+				assert(view.heldTilt == nil and h.grip == nil, "let go")
+			end
+		end
+
+		-- grab the chin, drag it to the side, take the finger off the button: it stays there, on the hand
+		local h = hands.left
+		local function chin()
+			Grip.take(h, view, view:raycast(view:headPosition() + view.cf:VectorToWorldSpace(spots.chin * 2.5), view.cf:VectorToWorldSpace(-spots.chin)))
+			run(1)
+		end
+		local function drag(pixels, seconds)
+			local steps = seconds * 60
+			for i = 1, steps do
+				input.pointer = V2.new(800 + pixels * i / steps, 450)
+				if h.grip and Grip.press(h, true, true, 1 / 60) == "drag" then
+					Grip.steer(h, 1 / 60)
+				end
+				run(0.01)
+			end
+			Grip.press(h, false, true, 1 / 60)
+		end
+		chin()
+		local before = Hands.palmPosition(h)
+		drag(150, 0.6)
+		local tilt = h.grip.tilt
+		run(0.5)
+		local moved = (Hands.palmPosition(h) - before):Dot(eye.RightVector)
+		assert(moved > 0.2 and math.abs(tilt.Y) > math.abs(tilt.Z), `the chin dragged to the camera's right goes there: {moved}, {tilt}`)
+		assert(#fuss == 0, "gently: no complaint")
+		run(1)
+		assert(h.grip.tilt == tilt and view.heldTilt == tilt, "the tilt stays when the button comes up")
+		assert(math.abs(off(Hands.palmPosition(h))) < 0.2, "the hand rides the tilted head")
+
+		-- what a partner gets
+		local sent = Hands.encode(1, 1, { { cf = h.target, pose = h.pose, left = true, hold = h.grip }, { cf = hands.right.target, pose = "rest_open", left = false } })
+		local mine = view.heldTilt
+		Grip.release(h)
+		run(0.02)
+		Hands.receive(7, sent)
+		Grip.frame(1 / 60, hands, views, seatedView)
+		for _ = 1, 60 do
+			clock += 1 / 60
+			Grip.frame(1 / 60, hands, views, seatedView)
+			Hands.updateRemotes(1 / 60)
+		end
+		assert(view.heldTilt and (view.heldTilt - mine).Magnitude < 0.03, "a partner sees the same tilt")
+		for _, r in Hands.remoteList() do
+			assert((r.grip ~= nil) == r.left, "in the same hand")
+		end
+		run(2)
+		assert(view.heldTilt == nil, "a partner who went silent does not hold on for ever")
+
+		-- limits: a slap, a yank, a pull far past the end, and a customer who has had enough
+		chin()
+		view.state.slaps += 1
+		run(0.02)
+		assert(h.grip == nil, "a slap knocks the head out of the hand")
+		chin()
+		drag(260, 0.05)
+		assert(fuss[1] == "yank", "a yank: they complain")
+		Grip.release(h)
+		table.clear(fuss)
+		chin()
+		drag(790, 1.5)
+		assert(h.grip == nil and fuss[#fuss] == "slip", "pulled much too far: it slips out")
+		table.clear(fuss)
+		chin()
+		drag(330, 1)
+		local _, far = G.limit(h.grip.tilt)
+		assert(far <= 1 + 1e-6 and far > 0.9, "never past the limit: " .. far)
+		run(G.FUSS.ticklish + G.WRIGGLE + 1)
+		assert(h.grip == nil and fuss[1] == "wriggle" and fuss[2] == "slip", "ticklish and bent for long: warns, then squirms free")
+		view.personality = "chill"
+		chin()
+		run(30)
+		assert(h.grip, "a calm one in a comfortable grip stays")
+		views[1] = nil
+		run(0.02)
+		assert(h.grip == nil, "a customer who leaves is let go")
 	end)
 end
 

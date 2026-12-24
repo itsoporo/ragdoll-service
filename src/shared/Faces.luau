@@ -194,8 +194,8 @@ function Faces.traits(looks, look, name: string?)
 	t.ears = { size = n(0.75, 1.3) * (1 + 0.15 * old) * (if woman then 0.9 else 1), out = if n(0, 1) < 0.3 then n(10, 24) else n(0, 6) }
 	t.mouth = of(mo, "width", 0.03)
 	t.brows = {
-		thick = clamp(of(b, "thick", 0.12) * (if woman then 0.85 else 1 + 0.25 * old), 0.4, 1.95), len = of(b, "len", 0.06),
-		tilt = of(b, "tilt", 3), arch = of(b, "arch", 0.008), raise = of(b, "raise", 0.012), uni = not woman and n(0, 1) < 0.1,
+		thick = clamp(of(b, "thick", 0.12) * (if woman then 0.85 else 1 + 0.25 * old), 0.4, 1.4), len = of(b, "len", 0.06),
+		tilt = of(b, "tilt", 3), arch = of(b, "arch", 0.008), raise = clamp(of(b, "raise", 0.012), -0.03, 0.01) - 0.012, uni = not woman and n(0, 1) < 0.1,
 	}
 	local lips = 1 - 0.35 * old
 	t.shape = {
@@ -502,7 +502,7 @@ function Faces.selfTest()
 			end
 		end
 	end
-	local seen, women, oldest, noses = {}, 0, 0, {}
+	local seen, women, oldest, noses, voices = {}, 0, 0, {}, {}
 	for i = 1, 300 do
 		local t = Faces.traits(looks, look(i), "Somebody " .. i)
 		local id = flat(t)
@@ -520,8 +520,11 @@ function Faces.selfTest()
 		end
 		local plain = Faces.traits({ nose = {} }, look(i), "Somebody " .. i)
 		women += if plain.woman then 1 else 0
+		plain.body = { shoulders = 0.5, belly = 0.5 } -- beardless, so the nose and eyes pick the voice
+		voices[(require(script.Parent.Looks).voice(plain))] = true
 	end
 	assert(women > 100 and women < 200, "as many women as men")
+	assert(voices.nasal and voices.squeaky, "shaped faces still get voices")
 	assert(oldest > 0.9, "old faces turn up")
 	for _, no in NOSES do
 		assert(noses[no.name], "nobody has the nose: " .. no.name)

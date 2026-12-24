@@ -118,6 +118,8 @@ function CameraRig.setZoom(point: Vector3?, amount: number, face: Vector3?)
 	end
 	if point then
 		local focus = if face then face:Lerp(point, 0.5) else point
+		-- a click on the floor used to drag the camera down through it: the close-up stays near the standing eye
+		focus = Vector3.new(focus.X, math.max(focus.Y, CameraRig.eyeCFrame().Position.Y - 1.6), focus.Z)
 		if not zoomPoint or zoom < 0.02 or (focus - zoomPoint).Magnitude > 0.9 then
 			zoomPoint = if zoomPoint and zoom >= 0.02 then zoomPoint:Lerp(focus, 0.1) else focus
 		end

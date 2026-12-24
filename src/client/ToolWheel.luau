@@ -1,5 +1,5 @@
 -- ToolWheel: a tray to pick any unlocked tool without turning to its bench (R / R3, or the touch "Tools" button), plus a
--- touch "Hold head" button for the off hand. Own ScreenGui, not scaled down: every target is >= 56 pt.
+-- touch "Hold head" button. Own ScreenGui, not scaled down: every target is >= 56 pt.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -174,7 +174,7 @@ function ToolWheel.setTwoThumb(on: boolean)
 	ToolWheel.layout()
 end
 
--- pick(toolId | nil for bare hands); steady() toggles the off hand on the head
+-- pick(toolId | nil for bare hands); steady() takes hold of the head or lets go
 function ToolWheel.init(pick: (string?) -> (), steady: () -> ())
 	onPick = pick
 	toolsBtn.Activated:Connect(ToolWheel.toggle)

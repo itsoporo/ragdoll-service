@@ -322,7 +322,7 @@ function render.boards()
 end
 
 function render.style(m)
-	line("Cash: $" .. state.cash .. "   (earned in the salon; no Robux items)", MUTED)
+	line("Cash: $" .. state.cash .. "   (the same cash as in your till)", MUTED)
 	for _, slot in MC.SLOTS do
 		heading(MC.SLOT_LABEL[slot])
 		for _, it in MC.ITEMS do
@@ -519,7 +519,7 @@ local function skinModel(model: Instance, equip)
 	local skin = MC.ITEM_BY_ID[equip.tool]
 	local locked = model:FindFirstChild("LockTag") ~= nil
 	for _, p in model:GetDescendants() do
-		if p:IsA("BasePart") and p.Name ~= "Pivot" then
+		if p:IsA("BasePart") and p.Name ~= "Pivot" and not string.find(p.Name, "^guard") then -- clipper guards keep their colour code
 			if p:GetAttribute("MetaBase") == nil then
 				p:SetAttribute("MetaBase", p:GetAttribute("Color0") or p.Color)
 				p:SetAttribute("MetaMat", p.Material.Name)

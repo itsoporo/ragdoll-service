@@ -457,7 +457,7 @@ MATS = ["matte", "metal", "glow", "glass", "mirror"]             # propkit.MATS,
 
 def shipped():
     """ToolData as the game reads it: catalogue plus the sets, unpacked by MeshData.luau."""
-    if not SHIPPED:
+    if "tools" not in SHIPPED:
         import luau_body
         SHIPPED["tools"], SHIPPED["sets"] = luau_body.dump("""
 local tools, sets = load("shared/meshes/ToolData").tools, {}
@@ -489,6 +489,31 @@ def posed(id, state, R=np.eye(3), o=np.zeros(3)):
             for k, v in zip("PNCMT", (P @ R.T + o, N @ R.T, s["C"][use], np.full(len(use), MATS.index(mat)), T.reshape(-1, 3) + n)):
                 out[k].append(v)
             n += len(use)
+    path = os.path.join(OUT, "mesh_%03d.npz" % len([f for f in os.listdir(OUT) if f.startswith("mesh_")]))
+    np.savez(path, **{k: np.concatenate(v) for k, v in out.items()})
+    return path
+
+
+def clippers(joints, amounts, guard="guard2"):
+    """The same for the clippers, which have a module of their own (ClipperData) with a colour per piece."""
+    if "clippers" not in SHIPPED:
+        import luau_body
+        SHIPPED["clippers"] = luau_body.dump("""
+local data = load("shared/meshes/ClipperData")
+local d = load("shared/MeshData").decode(data)
+emit({ P = d.positions, N = d.normals, C = d.colors, T = d.tris, tags = d.tags, pieces = data.pieces })""")[0]
+    d, out, n = SHIPPED["clippers"], {k: [] for k in "PNCMT"}, 0
+    P0, N0, C0, T0, tags = (np.array(d[k]) for k in ("P", "N", "C", "T", "tags"))
+    for name, piece in d["pieces"].items():
+        if name.startswith("guard") and name != guard:
+            continue
+        use, T = np.unique(T0[tags[T0[:, 0] - 1] == name] - 1, return_inverse=True)
+        P, N, tint = P0[use], N0[use], [int(piece["color"][i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        if name in joints:
+            P = moved(P, joints[name], amounts[name])
+        for k, v in zip("PNCMT", (P, N, C0[use] * tint, np.full(len(use), MATS.index(ROBLOX[piece["material"]])), T.reshape(-1, 3) + n)):
+            out[k].append(v)
+        n += len(use)
     path = os.path.join(OUT, "mesh_%03d.npz" % len([f for f in os.listdir(OUT) if f.startswith("mesh_")]))
     np.savez(path, **{k: np.concatenate(v) for k, v in out.items()})
     return path
@@ -568,7 +593,7 @@ def fallback():
 # -------------------------------------------------------------------------------------------------- exploded Parts and key frames, from ToolDefs.luau
 # How long each tool is used, when to look, and how close (studs across; 0 = the whole tool), by hand: what tells the motion apart.
 KEYS = {
-    "clippers": (1, (0, .06, .1, .14, .18), 1.1), "trimmer": (1, (0, .06, .1, .14, .18), .5), "toothbrush": (1, (0, .06, .1, .14, .2), .6),
+    "clippers": (1, (0, .06, .1, .14, .18), .7), "trimmer": (1, (0, .06, .1, .14, .18), .5), "toothbrush": (1, (0, .06, .1, .14, .2), .6),
     "spray": (.25, (0, .03, .08, .3, .4), 0), "towel": (1, (0, .15, .3, .5, .7), 0), "foam": (.6, (0, .1, .16, .2, .3), 0), "rinse": (.4, (0, .04, .15, .45, .6), 0),
     "lipstick": (1, (0, .1, .2, .3, .5), 0), "blush": (1, (0, .1, .2, .32, .44), 0), "shadow": (1, (0, .1, .18, .26, .36), 0), "cup": (3, (0, .6, 1.2, 1.8, 2.8), 0),
     "safetyscissors": (.2, (0, .044, .08, .12, .25), 0), "scissors": (.2, (0, .037, .07, .1, .2), 0), "handtrimmer": (.2, (0, .05, .075, .12, .17), 0),
@@ -588,7 +613,7 @@ def played():
     tools = luau_body.dump("local KEYS = {%s}\nlocal SRC = { ToolModels = [==[%s]==], ToolDefs = [==[%s]==] }\n" % (keys, src["ToolModels"], src["ToolDefs"]) + """
 local function kids(t) t.WaitForChild = function(s, k) return s[k] end return t end
 local shared = kids({ MeshData = load("shared/MeshData"), CustomerState = load("shared/CustomerState"), meshes = kids({ ToolData = load("shared/meshes/ToolData") }) })
-local siblings = kids({ MeshBuilder = {}, Quality = {} })
+local siblings = kids({ MeshBuilder = {}, Quality = {}, ClipperModel = { modelled = function() return false end } })
 local PART = {}
 PART.__index = { SetAttribute = function(s, k, v) s.a[k] = v end, GetAttribute = function(s, k) return s.a[k] end, GetChildren = function(s) return s.kids end }
 PART.__newindex = function(s, k, v) rawset(s, k, v) if k == "Parent" then table.insert(v.kids, s) end end
@@ -692,7 +717,10 @@ def motion():
                 look, scale = np.array(t["joints"].get("cutter", next(iter(t["joints"].values())))["at"], float), key[2]
             view = VIEWS["top"] if i in ("safetyscissors", "scissors", "handtrimmer", "extractor") else (-.3, 1.6, -.75) if i == "clippers" else VIEWS["three"]
             for f in t["frames"]:
-                obj = dict(parts=placed(t["parts"], t["joints"], f["amounts"])) if t["parts"] else dict(npz=posed(t["model"], f["amounts"]))
+                if i == "clippers":
+                    obj = dict(npz=clippers(t["joints"], f["amounts"]))
+                else:
+                    obj = dict(parts=placed(t["parts"], t["joints"], f["amounts"])) if t["parts"] else dict(npz=posed(t["model"], f["amounts"]))
                 rows[i].append(dict(objs=[obj], eye=view, look=look, scale=scale, px=CELL, ink=False))
             shots += rows[i]
     run(shots)

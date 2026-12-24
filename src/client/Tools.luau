@@ -16,6 +16,7 @@ local Sfx = require(script.Parent.Sfx)
 local CameraRig = require(script.Parent.CameraRig)
 local Input = require(script.Parent.Input)
 local ToolDefs = require(script.Parent.ToolDefs)
+local ClipperModel = require(script.Parent.ClipperModel)
 
 local Tools = {}
 
@@ -727,7 +728,7 @@ end
 
 -- Per-tool working state. `perView` parts reset whenever the customer changes.
 local tip = { last = nil, vel = Vector3.zero, speed = 0 }
-local clip = { load = 0, guard = 0 }
+local clip = { load = 0 }
 local scis = { t = 0, combo = 0 }
 local towel = { temp = 1, press = 0 }
 local foam = { view = nil, dollops = {} }
@@ -1214,12 +1215,16 @@ function Tools.use(ctx)
 
 	if id == "clippers" then
 		local guardLen = Config.GUARDS[ctx.guard] or 0.4
-		local g = entry.parts.guard
-		if g and clip.guard ~= ctx.guard then -- resize the guard comb: taller comb = longer hair left
-			clip.guard = ctx.guard
-			local h = 0.03 + guardLen * 0.3
-			g.Size = Vector3.new(0.42, h, 0.3)
-			g.CFrame = entry.model:GetPivot() * CFrame.new(0, -0.08 - h / 2, -0.6)
+		local parts = entry.parts
+		if parts.guard and parts.guardIndex ~= ctx.guard then -- snap on the chosen guard: taller comb = longer hair left
+			if parts.meshed then
+				ClipperModel.setGuard(entry.model, parts, ctx.guard, entry.model:GetPivot())
+			else
+				parts.guardIndex = ctx.guard
+				local h = 0.03 + guardLen * 0.3
+				parts.guard.Size = Vector3.new(0.42, h, 0.3)
+				parts.guard.CFrame = entry.model:GetPivot() * CFrame.new(0, -0.08 - h / 2, -0.6)
+			end
 		end
 		local load = 0
 		if touching and state then

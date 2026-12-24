@@ -13,7 +13,7 @@ BrowCut.WIDTH = 4 -- columns an ordered slit is wide
 BrowCut.LEAN = 5 -- columns between the bottom and the top of a slanted one
 BrowCut.SIDE_NAME = { "Left", "Right" }
 -- How far from the tip each tool takes hair, studs (a column is about 0.02): the trimmer cuts a slit, clippers a gap twice as wide.
-BrowCut.BLADE = { trimmer = 0.032, clippers = 0.065, scissors = 0.05, safetyscissors = 0.06, handtrimmer = 0.06, browpencil = 0.035 }
+BrowCut.BLADE = { trimmer = 0.032, clippers = 0.048, scissors = 0.042, safetyscissors = 0.048, handtrimmer = 0.045, browpencil = 0.035 }
 
 local SPOTS = { { 0.26, "inner" }, { 0.5, "middle" }, { 0.74, "outer" } }
 

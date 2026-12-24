@@ -1,8 +1,9 @@
 -- ToolDefs: what every tool looks like, how it sits in the hand and on the bench, and how it moves while it is used (client
--- only). The rungs of the upgrade ladders are modelled (ToolModels); the others are built here from Parts. Both kinds list their
--- moving parts the same way (`joints`, drawn exploded on design/png/24-26 and 31) and one driver, ToolDefs.step, animates them,
+-- only). The rungs of the upgrade ladders are modelled (ToolModels, ClipperModel); the others are built here from Parts. All list their
+-- moving parts the same way (`joints`, drawn exploded on design/png/15, 24-26 and 31) and one driver, ToolDefs.step, animates them,
 -- for your own hands and for a partner's: all it needs to know is whether the tool is being used. Key frames: design/png/32-34.
 local ToolModels = require(script.Parent:WaitForChild("ToolModels"))
+local ClipperModel = require(script.Parent:WaitForChild("ClipperModel"))
 local State = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("CustomerState"))
 
 local ToolDefs = {}
@@ -48,7 +49,7 @@ local DEFS = {}
 -- def fields: build(model) -> parts table | grip (tool pivot in hand-grip space) | tip (tool space) |
 -- rest (pivot on the bench spot) | pose | gap (hover distance from the surface while touching)
 -- joints[name] = moving parts of that name (as in ToolData): { kind = "turn" (degrees) | "slide" (studs), at, axis, range, rest }
--- play(move, s) poses them: move(name, amount), s = the driver's state (ToolDefs.step). beat = strokes a second while used
+-- load() = build has to wait for this (yields), unless ready() | play(move, s) poses them: move(name, amount), s = the driver's state (ToolDefs.step). beat = strokes a second while used
 local PI2 = 2 * math.pi
 local function shuttle(s, hz: number): number -- back and forth while the motor runs, 0..1
 	return 0.5 + 0.5 * math.sin(s.t * PI2 * hz) * s.on
@@ -57,9 +58,14 @@ DEFS.clippers = {
 	pose = "grip_clippers",
 	grip = aim(Vector3.new(-0.8, -0.45, -0.45)),
 	tip = Vector3.new(0, -0.05, -0.72),
-	rest = at(0, 0.16, 0) * CFrame.Angles(0, 0.3, 0),
+	rest = at(0, 0.27, 0) * CFrame.Angles(0, 0.3, 0) * CFrame.Angles(0.06, 0, 0), -- on the pad by its heel, nose up: the long guards clear the bench
 	gap = 0.02,
+	load = ClipperModel.load,
+	ready = ClipperModel.ready,
 	build = function(m)
+		if ClipperModel.modelled() then
+			return ClipperModel.fill(m, CFrame.identity)
+		end
 		add(m, BLOCK, Vector3.new(0.34, 0.3, 1.0), at(0, 0, -0.1), C(40, 170, 170))
 		add(m, BALL, Vector3.new(0.34, 0.3, 0.34), at(0, 0, 0.4), C(40, 170, 170))
 		add(m, BLOCK, Vector3.new(0.36, 0.06, 0.5), at(0, 0.16, -0.1), C(255, 220, 80)) -- racing stripe
@@ -67,7 +73,7 @@ DEFS.clippers = {
 		for i = -2, 2 do
 			add(m, BLOCK, Vector3.new(0.05, 0.08, 0.1), at(i * 0.075, -0.06, -0.74), C(230, 230, 240), METAL).Name = "cutter"
 		end
-		add(m, BLOCK, Vector3.new(0.12, 0.05, 0.14), at(0, 0.2, 0.12), C(250, 90, 80)).Name = "switch"
+		add(m, BLOCK, Vector3.new(0.12, 0.05, 0.14), at(-0.055, 0.2, -0.25), C(250, 90, 80)).Name = "switch"
 		add(m, CYL, Vector3.new(0.3, 0.08, 0.08), FWDCYL + Vector3.new(0, 0, 0.62), C(30, 30, 30))
 		local light = add(m, BALL, Vector3.new(0.08, 0.08, 0.08), at(0.1, 0.16, 0.2), C(90, 255, 120), NEON)
 		-- clip-on guard comb under the blades: taller = longer cut (resized for the chosen guard while held)
@@ -75,8 +81,8 @@ DEFS.clippers = {
 		return { light = light, guard = guard }
 	end,
 	joints = {
-		cutter = { kind = "slide", at = { 0, -0.06, -0.74 }, axis = { 1, 0, 0 }, range = { -0.035, 0.035 }, rest = 0.5 },
-		switch = { kind = "slide", at = { 0, 0.2, 0.12 }, axis = { 0, 0, 1 }, range = { 0, -0.16 }, rest = 0 },
+		cutter = { kind = "slide", at = { 0, -0.06, -0.74 }, axis = { 1, 0, 0 }, range = { -0.024, 0.024 }, rest = 0.5 }, -- half a tooth each way
+		switch = { kind = "slide", at = { -0.055, 0.2, -0.25 }, axis = { 0, 0, 1 }, range = { 0, -0.036 }, rest = 0 },
 	},
 	idle = 0.5, -- the motor hums for as long as they are held
 	play = function(move, s)
@@ -504,7 +510,7 @@ function ToolDefs.fill(model: Model, id: string, to: CFrame?)
 end
 
 -- model (named after the tool, PrimaryPart "Pivot"), parts. held = what goes into the hand, where that is something else (cream).
--- A modelled tool that has not been built yet comes empty and is filled in a moment later: `ready` is called then.
+-- A modelled tool that has not been built yet comes empty (its parts table too) and is filled in a moment later: `ready` is called then.
 function ToolDefs.build(id: string, held: boolean?, ready: ((Model) -> ())?): (Model, { [string]: any })
 	local def = DEFS[id]
 	local m = Instance.new("Model")
@@ -519,8 +525,12 @@ function ToolDefs.build(id: string, held: boolean?, ready: ((Model) -> ())?): (M
 	m.PrimaryPart = pivot
 	local parts = {}
 	local which = if held and def.heldModel then def.heldModel else def.model
-	if def.build then
-		parts = def.build(m)
+	local function make()
+		local cf = pivot.CFrame
+		m:PivotTo(CFrame.identity) -- it may already lie on its bench
+		for name, p in def.build(m) do
+			parts[name] = p
+		end
 		for name in def.joints or {} do
 			for _, p in m:GetChildren() do
 				if p.Name == name then
@@ -528,7 +538,19 @@ function ToolDefs.build(id: string, held: boolean?, ready: ((Model) -> ())?): (M
 				end
 			end
 		end
+		m:PivotTo(cf)
 		ToolDefs.rest(m)
+	end
+	if def.build and (not def.ready or def.ready()) then
+		make()
+	elseif def.build then
+		task.spawn(function()
+			def.load()
+			make()
+			if ready then
+				ready(m)
+			end
+		end)
 	elseif ToolModels.ready(which) then
 		ToolDefs.fill(m, which)
 	else

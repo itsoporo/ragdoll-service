@@ -41,7 +41,7 @@ SHEETS = {
         ("Neck and collar", "classic", "regular", "stool", None, "idle", ((2, 3, -10), (0, 1.4, 0), 2.2)), ("Neck, side", "curvy", "regular", "stool", None, "surprised", ((9, 3, -5), (0, 1.4, 0), 2.2)),
         ("Neck, back", "classic", "regular", "stool", None, "slapL", ((-4, 4, 9), (0, 1.4, 0), 2.2)), ("Shoes", "classic", "regular", "stool", None, "idle", ((5, 3, -8), (0.2, -2.2, -2.0), 2.6))]),
 }
-FACE = {"idle": "neutral_idle", "surprised": "surprised", "slapL": "slapped_left", "annoyed": "annoyed", "happy": "happy_reveal", "drink": "drinking", "openwide": "mouth_wide_open", "relaxed": "relaxed_massage"}
+FACE = {"idle": "neutral_idle", "surprised": "surprised", "slapL": "slapped_left", "annoyed": "annoyed", "happy": "happy_reveal", "drink": "drinking", "openwide": "mouth_wide_open", "relaxed": "relaxed_massage", "wince": "pop_wince", "talk": "ordering_talking"}
 CUP = (0.0, 2.36, -1.32)
 # skin, hair, shirt per silhouette (or a caption's own), so nobody looks like anybody else
 LOOK = {"classic": ("#F2C6A0", "#5B3A29", "#F2B632"), "broad": ("#B77B52", "#241C1C", "#3FA7A0"), "curvy": ("#E9B48C", "#A5452B", "#D8607E")}
