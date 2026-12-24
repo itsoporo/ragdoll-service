@@ -5,7 +5,7 @@
 Needs tools/analysis/bin/luau.exe, zstd, numpy, pillow, and Roblox's own fonts from an installed Studio (else plain ones are used).
 shortcut: a small stand-in for Roblox's GUI renderer, good for layout and motion; exact text widths and blending need Studio.
 """
-import base64, glob, json, os, re, subprocess, sys
+import base64, glob, json, os, re, subprocess, sys, time
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
@@ -19,6 +19,9 @@ FILES = {"Oswald": "Oswald-Bold.ttf", "BuilderSansExtraBold": "BuilderSans-Extra
          "AccanthisADFStd": "AccanthisADFStd-Regular.otf", "Merriweather": "Merriweather-Italic.ttf"}
 
 START = dict(cash=35, day=2, unlocked=dict(starter=True), decor={}, chair="stool", cape="towel")
+WEEK = dict(cash=95, day=6, unlocked={k: True for k in "starter pimples mohawk brush pores".split()}, fresh=["pores"], decor={}, chair="stool", cape="towel",
+            meta=dict(regs=dict(gertrude=dict(appt=int(time.time()) // 86400 + 1)), daily=dict(goals=[dict(done=True), dict(done=False), dict(done=True)]), streak=dict(n=2, last=int(time.time()) // 86400 - 1)))
+DAY = dict(n=5, cash=71, bonus=0, target=60, hit=True, visits=[5, 4, 2, 5], best=dict(name="Backflip Barry", total=93.4, stars=5))
 RICH = dict(cash=2400, day=9, unlocked={k: True for k in "starter brush kitchen spray hottowel wash fan pores taper handtrim cooler clay highfade pimples".split()}, decor=dict(plant=True), chair="salon", cape="cotton")
 SERVICES = {k: True for k in "starter brush kitchen spray hottowel wash fan pores taper handtrim cooler clay highfade pimples clippers leafblower mohawk tweezers brows mask teeth airblower burstfade skinvac massage makeup curtains".split()}
 DECOR = {k: True for k in "plant lavalamp luckycat art neon claw jukebox disco fountain piano statue".split()}
@@ -27,6 +30,9 @@ STEPS = [x for _ in range(8) for x in (1 / 24, "frame")]                       #
 SHOTS = [
     dict(name="truck", truck=True, w=1360, h=800, profile=START),
     dict(name="truck_phone", truck=True, phone=True, w=812, h=375, profile=START),
+    dict(name="closing", closing=True, truck=True, w=1360, h=800, profile=WEEK, data={**DAY, "bonus": 18}),
+    dict(name="closing_phone", closing=True, truck=True, phone=True, w=812, h=375, profile=WEEK, data={**DAY, "cash": 41, "hit": False}, says="$19 short of the goal"),
+    dict(name="truck_fresh", truck=True, w=1360, h=800, profile=WEEK, says="First up tomorrow: Pore Care!"),
     dict(name="spread", w=1740, h=1000, profile=RICH),
     dict(name="repairs", w=1740, h=1000, profile={**START, "repairs": dict(sweep=True)}, acts=["PageDown", 1, "PageDown", 1, "PageDown", 1.5, "frame"]),
     dict(name="turn", w=1740, h=1000, profile=RICH, acts=["frame", "PageDown", *STEPS, "settled", "PageUp", 1, "settled", "home"]),
@@ -50,8 +56,9 @@ def lua(v):
 
 def run():
     src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2")}
-    for n in ("Config", "Repairs"):
+    for n in ("Config", "Repairs", "MetaConfig"):
         src[n] = read("src", "shared", n + ".luau")
+    src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {} }"                      # MetaConfig loads it, the day card uses nothing of it
     src["ToolIcon"] = "return { photo = function() end }"
     pics = {}
     for text in re.findall(r'\w+ = "([^"]{200,})"', "".join(src[n] for n in src if "Data" in n)):

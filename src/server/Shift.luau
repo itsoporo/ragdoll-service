@@ -436,6 +436,7 @@ local function spawnCustomer(i: number)
 			break
 		end
 	end
+	order.overcut = (shift.n >= State.OVERCUT.from and not order.tutorial) or nil -- from now on scissors can go too far
 	Reactions.decorate(order)
 	local seed = if order.tutorial then 328 else rng:NextInteger(1, 2 ^ 30) -- 328: a plain, friendly Tilly every time
 	local c = {

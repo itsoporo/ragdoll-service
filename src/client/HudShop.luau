@@ -31,7 +31,7 @@ local SECTION_OF = {
 -- Blurbs drawn from the order lines.
 local BLURB = {
 	starter = "Round tips, bright handles. Barely legal as a tool.",
-	brush = "Sweeps the hair off their lap. Your palms say thanks.",
+	brush = "Sweeps the hair off their lap. A tidy cut pays $2 more.",
 	spray = "Damp hair gives in: scissors take bigger bites.",
 	hottowel = "Hot, folded, steaming. Pores surrender.",
 	kitchen = "Bigger bites, straight from the drawer. Smells of parsley.",

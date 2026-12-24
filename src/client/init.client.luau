@@ -874,8 +874,7 @@ local function aimFrame(dt)
 			hit = cloth
 		end
 	end
-	-- the lap is at the bottom edge (bare hands look down only while they are the best broom there is)
-	CameraRig.lookDown(view ~= nil and if active.held then State.SWEEP[active.held.id] ~= nil else view.shed.lying > 0 and not active.grip and Config.bestOf("sweep", kit) == "hands")
+	CameraRig.lookDown(view ~= nil and active.held ~= nil and State.SWEEP[active.held.id] ~= nil) -- the lap is at the bottom edge
 	local entry, entryDist = Tools.pick(origin, dir, chair)
 	if hit and entry and entryDist and entryDist < hit.dist then
 		hit = nil

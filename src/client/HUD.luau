@@ -223,12 +223,11 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Tutorial (first customer): sticky note, marker ring + arrow, dimmed paper.
 local FIRST = {
+	{ key = "boop", title = "Boop their nose!", text = "Go on, click it. They tip for a good laugh.", touch = "Go on, tap it. They tip for a good laugh.", mouse = true },
 	{ key = "grab:safetyscissors", title = "Grab the scissors!", text = "Click them on the right, or press " .. Config.TOOL_KEY.safetyscissors .. ".", touch = "Tap Tools, then the Safety Scissors.", mouse = true },
 	{ key = "cut", title = "Snip snip!", text = "Hold the left mouse button on the glowing red hair and move over it.", touch = "Rub your finger over the glowing red hair!", mouse = true },
 	{ key = "spin", title = "Spin the chair!", text = "Q / E spins the chair to reach the back.", touch = "Spin the chair to reach the back.", keys = { "Q", "E" }, glove = "SPIN" },
 	{ key = "check", title = "Match the goal!", text = "Match the face in the bubble. Hair that glows red is still too long.", touch = "Match the face in the bubble. Red hair is still too long." },
-	{ key = "grab:hands", title = "Hair everywhere!", text = "Free your hand: press " .. Config.TOOL_KEY.hands .. " to put the scissors down.", touch = "Tap DROP to free your hand.", keys = { Config.TOOL_KEY.hands }, glove = "DROP" },
-	{ key = "sweep", title = "Brush them off!", text = "Hold and rub your hand over the hair on their clothes. Q / E spins them for the rest.", touch = "Rub the hair off their clothes. SPIN for the rest.", mouse = true },
 	{ key = "finish", title = "Ring the bell!", text = "Happy with it? Press F (or ring DONE!) to reveal.", touch = "Happy? Tap DONE! to reveal.", keys = { "F" }, glove = "DONE!" },
 }
 -- First use of something you just bought (order.guide): same notes, no dimming. Hair styles need no lesson.
@@ -243,7 +242,7 @@ local function mop(id: string, name: string, title: string, text: string) -- som
 	return { useStep("cut", "Cut first!", "Some hair has to land on their clothes."), pickStep(id, name), useStep("sweep", title, text), bell }
 end
 local GUIDES = {
-	brush = mop("hairbrush", "Brush", "Sweep!", "Hold and rub over the hair on their clothes. No more bare hands!"),
+	brush = mop("hairbrush", "Brush", "Sweep!", "Hold and rub over the hair on their clothes. Q / E spins them for the rest."),
 	kitchen = { pickStep("scissors", "Kitchen Scissors"), useStep("cut", "Snip!", "Hold and move over the hair. Bigger bites than the old ones!"), bell },
 	spray = { pickStep("spray", "Spray Bottle"), useStep("spray", "Psst!", "Click to spray their hair. Scissors take bigger bites out of damp hair!"), useStep("cut", "Now snip!", "Back to your scissors before it dries."), bell },
 	hottowel = { pickStep("towel", "Hot Towel"), useStep("towel", "Warm them up!", "Wave it until it is in the green, then hold it still on the face. Dots come out faster after."), bell },
@@ -265,7 +264,6 @@ local GUIDES = {
 	brows = { pickStep("trimmer", "Brow Trimmer"), useStep("brow", "Slit it!", "Pull straight across the brow where it is red."), bell },
 	thirst = { pickStep("cup", "Water Cup"), useStep("water", "Glug glug!", "Hold at the mouth to tip it. Slowly!"), bell },
 }
-local SWEEP = 5 -- step of FIRST: from here on tutorialProgress turns the pages
 local TUTORIAL: any = FIRST
 local T: any = {} -- the touch layer (built further down)
 local tutorial = { active = false, step = 1, shownAt = 0, pending = false, target = nil }
@@ -379,7 +377,7 @@ end
 
 function HUD.event(name: string)
 	name = slotOf(name)
-	if not tutorial.active or (TUTORIAL == FIRST and (name == "sweep" or name == slotOf(FIRST[SWEEP].key))) then
+	if not tutorial.active then
 		return
 	end
 	-- Doing a later step's work skips the notes before it. Spinning proves nothing about the steps it jumps over.
@@ -420,19 +418,14 @@ function HUD.endTutorial()
 	end
 end
 
--- The cut is good enough to ring (Shift TUTORIAL_DONE): skip whatever lessons are left, on to the sweeping and then the bell.
+-- The cut is good enough to ring (Shift TUTORIAL_DONE): skip whatever lessons are left, on to the bell.
 local function tutorialProgress(ctx)
 	if not (tutorial.active and TUTORIAL == FIRST and ctx.view and ctx.order and ctx.order.tutorial) or tutorial.step < 2 or tutorial.step >= #FIRST then
 		return
 	end
-	local steps = Orders.score(ctx.view.state, ctx.order, 0).steps
-	if steps[1].score < 75 then
-		return
-	end
-	local to = if steps[2].score >= Orders.DONE then #FIRST elseif not ctx.held or State.SWEEP[ctx.held.id] then SWEEP + 1 else SWEEP
-	if to ~= tutorial.step then
-		tutorial.step = to
-		noteFor(to)
+	if Orders.score(ctx.view.state, ctx.order, 0).steps[1].score >= 75 then
+		tutorial.step = #FIRST
+		noteFor(#FIRST)
 		applyDim()
 	end
 end
@@ -456,15 +449,17 @@ local function tutorialTarget(ctx): (Vector2?, UDim2?)
 	end
 	if string.sub(s.key, 1, 5) == "grab:" then
 		local id = string.sub(s.key, 6)
-		id = if id == "hands" then id else Config.rung(id, Orders.kit)
+		id = Config.rung(id, Orders.kit)
 		local tile = L.panel and L.panel.tiles[id]
-		local button = if isTouch and id == "hands" then T.dropKey.button elseif isTouch then ToolWheel.button elseif tile then tile.button else nil
+		local button = if isTouch then ToolWheel.button elseif tile then tile.button else nil
 		if button and (isTouch or L.panel.shown()) then
 			return screenCentre(button), UDim2.fromOffset(button.AbsoluteSize.X * 1.7, button.AbsoluteSize.Y * 1.7)
 		end
-		return if id == "hands" then nil else world(Config.toolCFrame(ctx.chair or 1, id).Position)
+		return world(Config.toolCFrame(ctx.chair or 1, id).Position)
 	elseif (s.key == "cut" or s.key == "spin" or s.key == "check") and ctx.view then
 		return world(ctx.view:headPosition() + Vector3.new(0, if s.key == "cut" then 1 else 0.4, 0)) -- cut: ring the hair, not the brow
+	elseif s.key == "boop" and ctx.view then
+		return world(ctx.view:headPosition() - Vector3.new(0, 0.15, 0) + ctx.view.cf.LookVector), UDim2.fromOffset(110 * uiScale, 110 * uiScale)
 	elseif s.key == "sweep" and ctx.view then
 		return world(ctx.view:headPosition() - Vector3.new(0, 1.7, 0))
 	elseif s.key == "finish" and L.bell and L.bell.Visible then

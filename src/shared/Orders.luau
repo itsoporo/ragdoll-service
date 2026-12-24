@@ -37,6 +37,7 @@ local MAKEUP_LABEL = { lips = "Lipstick", blush = "Blush", shadow = "Eyeshadow" 
 
 -- Tuned so pay tracks time spent (design/reviews/repeatable-r0.md; harder styles no longer lower $/min).
 local PRICE = { haircut = 18, wash = 8, pores = 10, pimples = 10, mask = 11, moisturize = 6, teeth = 11, makeup = 6, massage = 7, brows = 9 }
+local SWEEP_PAY = 2 -- on top of a haircut, once the salon has a brush and sweeps up after itself
 local STYLE_EXTRA = { trim = 0, buzz = 0, lowfade = 4, taper = 5, highfade = 8, mohawk = 11, burstfade = 14, curtains = 12 }
 -- Seconds of patience per service: a haircut takes about 3x a skin step.
 local PATIENCE_BASE = 45
@@ -131,6 +132,7 @@ local function tutorialOrder()
 		price = PRICE.haircut + STYLE_EXTRA.trim,
 		patience = 85,
 		canThirst = false,
+		noSweep = true,
 	}
 end
 
@@ -219,6 +221,7 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 		table.insert(services, { kind = "haircut", style = style, label = Orders.STYLES[style] })
 		price += PRICE.haircut + STYLE_EXTRA[style]
 		table.insert(parts, pick(rng, CUT_LINES[style]))
+		price += if unlocked.brush then SWEEP_PAY else 0
 	end
 	for _, k in Orders.KINDS do
 		if chosen[k] then
@@ -275,6 +278,7 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 		hood = if hood then level else nil,
 		patience = patience * hoodPatience(level), -- full-mark waiting is half of this; the customer walks out at 1.5x
 		canThirst = thirst, -- server may set order.thirsty during the visit
+		noSweep = not unlocked.brush or nil, -- hair on the clothes is nobody's job before there is a brush
 	}
 end
 
@@ -325,7 +329,7 @@ function Orders.withFresh(order, rng: Random, unlocked, unlockId: string)
 	if style then
 		table.insert(services, { kind = "haircut", style = style, label = Orders.STYLES[style] })
 		table.insert(parts, pick(rng, CUT_LINES[style]))
-		price += PRICE.haircut + STYLE_EXTRA[style]
+		price += PRICE.haircut + STYLE_EXTRA[style] + (if unlocked.brush then SWEEP_PAY else 0)
 		patience += PATIENCE.haircut
 	end
 	if kind == "makeup" then
@@ -453,10 +457,10 @@ end
 
 local SWEEP, WATER = { kind = "sweep", label = "Sweep Up" }, { kind = "thirst", label = "Water" }
 local SWEEP_WEIGHT = 0.25 -- of a service: loose hair costs a star on a plain haircut, not the visit
--- Everything on the ticket, in order: the services, the hair to sweep off their clothes after a cut, and water once they ask.
+-- Everything on the ticket, in order: the services, the hair to sweep off their clothes after a cut (once the salon has a brush), and water once they ask.
 function Orders.jobs(order)
 	local jobs = table.clone(order.services)
-	for _, s in order.services do
+	for _, s in if order.noSweep then {} else order.services do
 		if s.kind == "haircut" then
 			table.insert(jobs, SWEEP)
 			break

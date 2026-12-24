@@ -299,6 +299,7 @@ local function boop(s, mine: boolean)
 	end
 	if mine then
 		send(view.chair, "boop")
+		HUD.event("boop")
 	end
 end
 

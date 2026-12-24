@@ -33,13 +33,30 @@ State.SKIN = {
 	suction = { radius = State.VAC.radius, out = 0.2, pop = 0.35 },
 }
 -- The cutting ladder (clippers mow instead: Tools). One bite takes the hair within `radius` studs of the tip. Scissors: long hair
--- ends where the blades close, short hair loses `trim`, and both stop at the length that was ordered, so no guard to learn yet.
+-- ends where the blades close, short hair loses `trim`, and both stop at the length that was ordered (but see OVERCUT), so no guard to learn yet.
 -- The trimmer: straight down to the guard. beat = bites a second while the button is held.
 State.CUT = {
 	safetyscissors = { radius = 0.29, trim = 0.3, beat = 3.4 },
 	scissors = { radius = 0.31, trim = 0.45, beat = 4 },
 	handtrimmer = { radius = 0.26, beat = 4.6 },
 }
+-- After the first days the scissors no longer stop for good at the ordered length (Shift sets order.overcut from day `from` on). They still
+-- never pass it while anything under the blades is too long. Once nothing is, bite number `warn` in a row warns, and from the one after
+-- `grace` on (most of a second later) each takes `step` more, down to `depth` too short. `forget` = seconds without such a bite after which the count starts over.
+State.OVERCUT = { from = 3, warn = 2, grace = 4, step = 0.1, depth = 0.2, forget = 1.5 }
+-- One bite on hair. run = {n, at}, kept by the caller; useful = it took off hair that was too long.
+-- Returns "warn", "cut" (take a step too much) or nil (nothing happens).
+function State.overBite(run, now: number, useful: boolean): string?
+	local O = State.OVERCUT
+	if useful or now - run.at > O.forget then
+		run.n = 0
+	end
+	if useful then
+		return nil
+	end
+	run.n, run.at = run.n + 1, now
+	return if run.n == O.warn then "warn" elseif run.n > O.grace then "cut" else nil
+end
 -- The sweeping ladder: hair on the clothes within `radius` studs is gone after `time` seconds in the stroke or the wind. The
 -- pressure blower goes off all at once. hands = before there is a brush.
 State.SWEEP = {

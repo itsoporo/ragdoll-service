@@ -751,7 +751,7 @@ end
 -- Per-tool working state. `perView` parts reset whenever the customer changes.
 local tip = { last = nil, vel = Vector3.zero, speed = 0 }
 local clip = { load = 0 }
-local scis = { t = 0, combo = 0 }
+local scis = { t = 0, combo = 0, over = { n = 0, at = 0 } } -- over: State.overBite
 local towel = { temp = 1, press = 0 }
 local foam = { view = nil, dollops = {} }
 local rinse = { view = nil, done = {}, dry = 0, frac = 0 }
@@ -1368,6 +1368,30 @@ function Tools.use(ctx)
 				for len, list in view:hairSnip(ctx.tip, cutter.radius, trim, if trims then Config.GUARDS[ctx.guard] or 0.4 else 0.25) do
 					if cellsOp(view, chair, "cut:" .. len, { t = "cut", len = len }, list) then
 						n += #list
+					end
+				end
+				local O = State.OVERCUT
+				local more = if n == 0 and not trims and ctx.order and ctx.order.overcut then view:hairSnip(ctx.tip, cutter.radius, O.step, 0, O.depth) else {}
+				if n > 0 or next(more) then
+					local what = State.overBite(scis.over, now, n > 0)
+					if what == "warn" and every("shortenough", 1) then -- all of it is short enough: said while there is still time to move on
+						play("ding", ctx.tip, 0.6, 0.6)
+						Tools.popText(ctx.tip + Vector3.new(0, 0.5, 0), "SHORT ENOUGH!", C(255, 220, 120))
+						view:express("surprised", 0.8)
+						if every("overcuthint", 45) then
+							hooks.toast("That spot is done! Keep snipping there and it gets too short.")
+						end
+					elseif what == "cut" then
+						for len, list in more do
+							if cellsOp(view, chair, "cut:" .. len, { t = "cut", len = len }, list) then
+								n += #list
+							end
+						end
+						if every("tooshort", 1) then
+							Tools.popText(ctx.tip + Vector3.new(0, 0.5, 0), "TOO SHORT!", C(255, 90, 80))
+							view:vocal("gasp", 0.7)
+							view:express("wince", 0.8)
+						end
 					end
 				end
 				if n > 0 then
