@@ -22,14 +22,13 @@ local function linesOf(state, order, steps)
 	for i, st in steps do
 		local s = order.services[i] or WATER
 		local tools, at = Orders.toolsFor(state, s)
-		local ticked = st.score >= Orders.DONE
 		if s.kind == "haircut" then
 			for n, g in Orders.guardSteps(state, s.style) do
-				table.insert(lines, { key = "cut" .. n, step = i, tool = "clippers", guards = g.guards, guard = g.guard, text = g.place, score = g.score, done = g.done or ticked })
+				table.insert(lines, { key = "cut" .. n, step = i, tool = "clippers", guards = g.guards, guard = g.guard, text = g.place, score = g.score, done = g.done })
 			end
 		else
 			local color = s.color and Orders.MAKEUP[s.color]
-			table.insert(lines, { key = s.kind .. i, step = i, tool = tools[at], color = color and color.color, text = if color then color.name else s.label, score = math.min(100, st.score / Orders.DONE * 100), done = ticked })
+			table.insert(lines, { key = s.kind .. i, step = i, tool = tools[at], color = color and color.color, text = if color then color.name else s.label, score = math.min(100, st.score / Orders.DONE * 100), done = st.score >= Orders.DONE })
 		end
 	end
 	return lines

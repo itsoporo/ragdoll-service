@@ -393,6 +393,10 @@ local function layout()
 			open(player.UserId)
 		end,
 	})
+	-- on a squarer window this layer is smaller than the HUD's: the key keeps the HUD's size and place, or it ran under the book
+	local k, pos = size / scale.Scale, at[2]
+	key.button.Position = UDim2.new(pos.X.Scale, pos.X.Offset * k, pos.Y.Scale, pos.Y.Offset * k)
+	Ui.scaleOf(key.button).Scale = k
 	dot = Ui.circle(key.button, if pocket then 16 else 22, C.stamp, UDim2.new(1, -4, 0, 4), 2, 12)
 	dot.Name = "NewStamp"
 	refreshDot()

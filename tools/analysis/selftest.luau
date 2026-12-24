@@ -523,11 +523,30 @@ if MeshData and State and Orders and SOURCES["shared/meshes/HeadData"] then
 		local realHead = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
 		for style, steps in Orders.GUARD_STEPS do
 			local order = { services = { { kind = "haircut", style = style, label = style } }, personality = "chill", patience = 100 }
-			local now = Orders.guardSteps(State.new(realHead, order, 1), style)
+			local state = State.new(realHead, order, 1)
+			local now = Orders.guardSteps(state, style)
 			assert(#now == #steps, style .. ": every step is there")
 			for i, step in now do
 				assert(not step.done and step.score < 50, style .. ": nothing to do in step " .. i .. ", score " .. step.score)
 			end
+			-- the ticket asks for each of its guards in turn before it says to ring
+			local asked, wanted = {}, {}
+			for i, step in steps do
+				table.move(step.guards, 1, #step.guards, #wanted + 1, wanted)
+				while not Orders.guardSteps(state, style)[i].done do
+					assert(Orders.nextStep(state, order, Orders.score(state, order, 0).steps) == 1, style .. ": rings before step " .. i)
+					local use = Orders.guardSteps(state, style)[i].guard
+					assert(use ~= asked[#asked], style .. ": guard " .. use .. " does not finish step " .. i)
+					table.insert(asked, use)
+					for c, v in state.scalp do
+						if Orders.nearestGuard(Orders.hairTarget(style, realHead.positions[v], realHead.normals[v])) == use then
+							state.hair[c] = math.min(state.hair[c], loaded["shared/Config"].GUARDS[use])
+						end
+					end
+				end
+			end
+			assert(Orders.nextStep(state, order, Orders.score(state, order, 0).steps) == nil, style .. ": then the bell")
+			print("       " .. style .. ": guards " .. table.concat(asked, ", ") .. " of " .. table.concat(wanted, ", "))
 		end
 	end)
 end

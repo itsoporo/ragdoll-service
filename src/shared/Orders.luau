@@ -391,7 +391,7 @@ Orders.GUARD_STEPS = {
 	burstfade = { { guards = { 4 }, place = "most of it" }, { guards = { 3, 2 }, place = "blend down" }, { guards = { 1 }, place = "by the ears" } },
 	curtains = { { guards = { 4 }, place = "on top" }, { guards = { 3 }, place = "blend down" }, { guards = { 2 }, place = "at the neck" } },
 }
-local STRAY = 0.1 -- this share of a patch may still be too long: nobody hunts for the last hairs
+local STRAY = 0.2 -- this share of a patch may still be too long (as Orders.DONE): nobody hunts for the last hairs
 
 -- How far a haircut is: its GUARD_STEPS, each {guards, place, guard = the one to use now, score = 0..100, done}.
 function Orders.guardSteps(state, style: string)
@@ -421,10 +421,11 @@ function Orders.guardSteps(state, style: string)
 	return out
 end
 
--- Nothing left to clip: the rest of a low score is hair cut too short, which no tool brings back.
-local function clipped(state, s): boolean
+-- Nothing left to do. A haircut goes by its guards, not its score: the top of a fade alone scores over 80, and hair cut too short
+-- is a low score no tool brings back.
+local function finished(state, s, score: number): boolean
 	if s.kind ~= "haircut" then
-		return false
+		return score >= Orders.DONE
 	end
 	for _, step in Orders.guardSteps(state, s.style) do
 		if not step.done then
@@ -556,7 +557,7 @@ function Orders.nextStep(state, order, steps, held: string?): (number?, string?)
 	local job = SAME_JOB[held :: string] or held
 	local best, bestTool, bestRank = nil, nil, 0
 	for i, st in steps do
-		if st.score < Orders.DONE and not clipped(state, order.services[i] or WATER) then
+		if not finished(state, order.services[i] or WATER, st.score) then
 			local tools, at = Orders.toolsFor(state, order.services[i] or WATER)
 			local rank = if job and job ~= "hands" and table.find(tools, job) then 4 elseif at > 1 then 3 elseif i > #order.services then 2 else 1
 			if rank > bestRank then

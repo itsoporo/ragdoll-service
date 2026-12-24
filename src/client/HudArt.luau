@@ -147,21 +147,23 @@ function Art.face(box: Instance, look, style: string?, paint, z: number, plain: 
 end
 
 -- The same head from the side as a map of the haircut: every patch in the colour of its guard, with the number on it.
--- set(guard) enlarges the number of the guard in use.
+-- set(guard) enlarges the number of the guard in use; a thin blend shows its number only then.
 function Art.map(box: Instance, look, style: string, px: number, z: number)
 	layer(box, "skin_side", look.skin, z)
 	layer(box, "eyes_side", nil, z + 1)
 	layer(box, "map_" .. style .. "_side", nil, z + 1)
 	local pins = {}
 	for _, p in Data1.pins[style] do
-		local pin = Ui.circle(box, px, Ui.GUARD[p[1]], UDim2.fromScale(p[2], p[3]), 0, z + 3)
+		local pin = Ui.circle(box, px, Ui.GUARD[p[1]], UDim2.fromScale(p[2], p[3]), 0, if p[4] then z + 4 else z + 3)
 		Ui.stroke(math.max(2, px // 12)).Parent = pin -- ink: guard 1 is nearly white
 		Ui.comic({ Parent = pin, Size = UDim2.fromScale(1, 1), Text = tostring(p[1]), TextSize = math.floor(px * 0.72), ZIndex = z + 4 }, if px > 26 then 3 else 2)
-		pins[p[1]] = Ui.scaleOf(pin)
+		pin.Visible = not p[4]
+		pins[p[1]] = { pin = pin, scale = Ui.scaleOf(pin), thin = p[4] }
 	end
 	return function(guard: number?)
-		for g, scale in pins do
-			Ui.tw(scale, 0.15, { Scale = if g == guard then 1.3 else 1 }, Ui.BACK)
+		for g, p in pins do
+			p.pin.Visible = g == guard or not p.thin
+			Ui.tw(p.scale, 0.15, { Scale = if g == guard and not p.thin then 1.3 else 1 }, Ui.BACK)
 		end
 	end
 end

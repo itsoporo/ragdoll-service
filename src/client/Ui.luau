@@ -473,7 +473,7 @@ function Ui.guard(parent: Instance, i: number, w: number, h: number, pos: UDim2?
 	Ui.new("UIGradient", { Parent = f, Rotation = 90, Color = ColorSequence.new(C.white, rgb(214, 208, 226)) })
 	local spine = Ui.frame({ Parent = f, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.1), Size = UDim2.fromScale(0.68, 0.09), BackgroundColor3 = C.ink, ZIndex = z + 1 }, { Ui.corner(2) })
 	for t = 0, 5 do
-		Ui.frame({ Parent = spine, Position = UDim2.fromScale(0.03 + t * 0.176, 0.9), Size = UDim2.new(0.08, 0, 0, h * (0.05 + 0.09 * i)), BackgroundColor3 = C.ink, ZIndex = z + 1 })
+		Ui.frame({ Parent = spine, Position = UDim2.fromScale(0.03 + t * 0.176, 0.9), Size = UDim2.new(0.08, 0, 0, h * (0.05 + 0.06 * i)), BackgroundColor3 = C.ink, ZIndex = z + 1 })
 	end
 	Ui.comic({ Parent = f, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(1, 0.5), Text = tostring(i), TextSize = math.floor(h * 0.42), ZIndex = z + 2 }, if h > 50 then 3 else 2)
 	return f
