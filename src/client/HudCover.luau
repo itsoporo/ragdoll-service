@@ -1,6 +1,6 @@
 -- HudCover: results as the cover of GLOSSIP (UI_SPEC 6.16): cover photo and "before" polaroid (ViewportFrames),
--- headline, pull-quote, cover lines, star sticker, tip flag, plus the till receipt and NEXT CUSTOMER / SAVE COVER.
--- The review is told in this order: a percentage per service, the total, what they say, the pay, and a tip if there is one.
+-- headline, pull-quote, star sticker, tip flag, plus the till receipt with the scores and NEXT CUSTOMER / SAVE COVER.
+-- The review is told in this order: a percentage per service, what slaps and slips cost, the total, what they say, the pay, and a tip if there is one.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local AssetService = game:GetService("AssetService")
@@ -237,7 +237,7 @@ function Cover.new(H)
 		local said = result.line or Orders.LINES[stars][1] -- the same words as in the salon
 		local quote = T({ Parent = quoteBox, Size = UDim2.fromOffset(0, 40 * K), AutomaticSize = Enum.AutomaticSize.XY, TextWrapped = true, Text = "“" .. said .. "”", FontFace = F.gloss, TextSize = 21, ZIndex = 62, MaxVisibleGraphemes = 0 })
 		Ui.new("UISizeConstraint", { Parent = quote, MaxSize = Vector2.new(420 * K, math.huge) })
-		-- one line per service, revealed and counted up one by one: {holder, label, box?, score}
+		-- one line per service on the receipt (on the cover they hid the face), revealed and counted up one by one
 		local steps = table.clone(result.steps or {})
 		if result.wait then
 			table.insert(steps, { label = "Speed", score = result.wait, kind = "speed" })
@@ -247,24 +247,6 @@ function Cover.new(H)
 				Ui.candle(parent, px * 0.5, px, pos + UDim2.fromOffset(px * 0.25, 0), nil, 64).set(s.score / 100, true)
 			elseif s.kind then
 				Shop.icon(parent, s, px, pos, 64)
-			end
-		end
-		-- cover lines (desktop only; phone puts them on the receipt)
-		local coverLines = {}
-		if not pocket then
-			local y = 420
-			for _, s in steps do
-				-- a paper strip with the score on its band colour, sliding out from the right edge
-				local holder = Ui.frame({ Parent = face, Position = UDim2.fromOffset(412, y), Size = UDim2.fromOffset(212, 44), BackgroundColor3 = C.paper, Visible = false, ZIndex = 62 }, { Ui.stroke(3) })
-				picture(holder, s, 38, UDim2.fromOffset(4, 3))
-				T({ Parent = holder, Position = UDim2.fromOffset(48, 0), Size = UDim2.new(1, -112, 1, 0), Text = string.upper((string.gsub(s.label, ":.*", ""))), FontFace = F.print, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 63 })
-				local box = Ui.frame({ Parent = holder, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 62, 1, 0), BackgroundColor3 = Ui.band(0), ZIndex = 63 })
-				local label = T({ Parent = box, Size = UDim2.fromScale(1, 1), Text = "0%", FontFace = F.key, TextSize = 21, ZIndex = 64 })
-				table.insert(coverLines, { holder = holder, label = label, box = box, score = s.score })
-				y += 50
-				if y > 820 then
-					break
-				end
 			end
 		end
 		-- star sticker
@@ -296,8 +278,8 @@ function Cover.new(H)
 		})
 
 		-- till receipt on the left
-		local rw = if pocket then 196 else 284
-		local receipt, rface = Ui.card({ Parent = root, Position = if pocket then UDim2.fromOffset(12, 30) else UDim2.fromOffset(160, 90), Size = UDim2.fromOffset(rw, 0), auto = true, shadow = if pocket then 4 else 6, ZIndex = 52 })
+		local rw = if pocket then 196 else 330
+		local receipt, rface = Ui.card({ Parent = root, AnchorPoint = Vector2.new(if pocket then 0 else 1, 0), Position = if pocket then UDim2.fromOffset(12, 30) else UDim2.new(0.5, -360, 0, 90), Size = UDim2.fromOffset(rw, 0), auto = true, shadow = if pocket then 4 else 6, ZIndex = 52 })
 		Ui.scallops(receipt, rw, if pocket then 18 else 22)
 		local rbody = Ui.frame({ Parent = rface, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 53 }, { Ui.list(2), Ui.pad(14, 12, 14, 18) })
 		local function rline(text, font, size, color, order2, h)
@@ -307,16 +289,24 @@ function Cover.new(H)
 		-- what the work paid (quality-scaled), not the menu price: a botched $63 job read as $63 earned (playtest r1)
 		local paid = math.max(0, (result.cash or 0) - (result.tip or 0))
 		local tipped = result.tip or 0
-		if pocket then
-			for i, s in steps do
-				local holder = Ui.frame({ Parent = rbody, LayoutOrder = 1 + i, Size = UDim2.new(1, 0, 0, if #steps > 6 then 21 else 25), Visible = false, ZIndex = 54 })
-				picture(holder, s, if #steps > 6 then 19 else 23, UDim2.new())
-				Ui.text({ Parent = holder, Position = UDim2.fromOffset(29, 0), Size = UDim2.new(1, -74, 1, 0), Text = (string.gsub(s.label, ":.*", "")), TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 54 })
-				local label = Ui.text({ Parent = holder, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, 46, 1, 0), Text = "0%", FontFace = F.key, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 54 })
-				table.insert(coverLines, { holder = holder, label = label, score = s.score })
-			end
-			Ui.frame({ Parent = rbody, LayoutOrder = 50, Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.6, ZIndex = 54 })
+		local lines, lost = {}, result.lost or {}
+		local lh = if pocket then math.clamp(190 // (#steps + #lost), 15, 25) else 44
+		local function line(text: string, color: Color3?)
+			local holder = Ui.frame({ Parent = rbody, LayoutOrder = 2 + #lines, Size = UDim2.new(1, 0, 0, lh), Visible = false, ZIndex = 54 })
+			Ui.text({ Parent = holder, Position = UDim2.fromOffset(lh + 6, 0), Size = UDim2.new(1, -lh - (if pocket then 50 else 76), 1, 0), Text = text, TextColor3 = color, TextSize = if pocket then 13 else 20, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 54 })
+			local label = Ui.text({ Parent = holder, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.new(0, if pocket then 46 else 64, 1, if pocket then 0 else -8), Text = "", FontFace = F.key, TextColor3 = color, TextSize = if pocket then 17 else 21, TextXAlignment = if pocket then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center, ZIndex = 54 }, { Ui.corner(6) })
+			table.insert(lines, { holder = holder, label = label })
+			return lines[#lines]
 		end
+		for _, s in steps do
+			local l = line((string.gsub(s.label, ":.*", "")))
+			l.score = s.score
+			picture(l.holder, s, lh - 4, UDim2.fromOffset(0, 2))
+		end
+		for _, l in lost do
+			line(l.label, C.stamp).points = l.points
+		end
+		Ui.frame({ Parent = rbody, LayoutOrder = 50, Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.6, ZIndex = 54 })
 		local payLine = rline("", F.till, if pocket then 17 else 22, nil, 51)
 		local tipLine = rline("", F.till, if pocket then 17 else 22, C.starInk, 52)
 		payLine.Visible, tipLine.Visible = false, false
@@ -388,24 +378,29 @@ function Cover.new(H)
 				headline.MaxVisibleGraphemes = math.floor(a * hn + 0.5)
 			end)
 			pause(0.4)
-			-- services one by one: slide in, count up, change colour on the way
-			for i, cl in coverLines do
-				local pos = cl.holder.Position
-				cl.holder.Position = pos + UDim2.fromOffset(16, 0)
-				cl.holder.Visible = true
-				go(cl.holder, 0.15, { Position = pos })
+			-- services one by one: count up, changing colour on the way; then what was taken off
+			for i, l in lines do
+				l.holder.Visible = true
+				if l.points then
+					l.label.Text = "-" .. l.points
+					if not skip then
+						Ui.sfx("drop", 0.4)
+					end
+					pause(0.3)
+					continue
+				end
 				run(0.4, function(a)
-					local now = math.floor(a * cl.score + 0.5)
-					cl.label.Text = now .. "%"
-					if cl.box then
-						cl.box.BackgroundColor3 = Ui.band(now)
+					local now = math.floor(a * l.score + 0.5)
+					l.label.Text = now .. "%"
+					if not pocket then
+						l.label.BackgroundTransparency, l.label.BackgroundColor3 = 0, Ui.band(now)
 					end
 				end)
 				if not skip then
 					Ui.sfx("pick", 0.4, 0.9 + 0.06 * i)
 				end
 				pause(0.4)
-				if not skip and cl.score >= 80 then
+				if not skip and l.score >= 80 then
 					Ui.sfx("ding", 0.35, 1.2)
 				end
 			end

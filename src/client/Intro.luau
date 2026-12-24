@@ -27,6 +27,7 @@ local showing = nil -- { start, done, tier, fixed, hidden = ScreenGuis, dust } d
 local seen = nil -- { tier, fixed }: the front as this player last saw it
 local folder, leaves, open = nil, {}, 0
 local extras = {} -- [seat] = CustomerView: people in the line who are only there to be seen
+local building = false -- one of the extras is on its way
 local taken = {} -- [seat] = the view of a real customer, or true while it is being built
 local gui, light
 local onLeaf = {} -- pictures on the doors: { part, leaf, cf from that leaf's middle }
@@ -115,9 +116,9 @@ local function drop(n: number)
 	end
 end
 
--- Memory is needed elsewhere: the extras go first. True if there were any.
+-- Memory is needed elsewhere: the extras go first. True if there were any, or one is still being built.
 function Intro.free(): boolean
-	local any = next(extras) ~= nil
+	local any = building or next(extras) ~= nil
 	for n in Street.SEATS do
 		drop(n)
 	end
@@ -141,6 +142,9 @@ function Intro.waits(n: number): boolean
 end
 
 local function fill(real: () -> number?)
+	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+		return -- a phone keeps its memory for the customers who really come
+	end
 	for n = 1, #Street.SEATS do
 		local others = real()
 		for _ in extras do
@@ -150,7 +154,9 @@ local function fill(real: () -> number?)
 			return
 		elseif taken[n] == nil and extras[n] == nil then
 			local order = Orders.generate(Random.new(), { starter = true }, false)
+			building = true
 			local ok, view = pcall(CustomerView.new, 1, { order = order, seed = math.random(1, 2 ^ 30) }) -- yields
+			building = false
 			if not ok or not view then
 				return
 			elseif not active or playing or taken[n] ~= nil then -- meanwhile

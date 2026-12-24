@@ -235,7 +235,7 @@ Parked: #B7A9E0 and #E9B7A6 at 72% opacity. A `TAB` keycap sits next to the acti
 ### 6.9 Tool tray: guard combs / makeup compact
 Steel tray 600x118 with stroke and shadow, "GUARD" PRINT 18 set vertically on the left. Five guard cards 64x76 (paper,
 UICorner 10): a comb spine plus 6 teeth whose height = `6 + Config.GUARDS[i]*40` × 0.62, so the tooth length *is* the
-guard length. "#n" KEY 18. Selected: glove face, lifted 10 with a glove-lo base under it. With lipstick, blush or shadow
+guard length. "#n" KEY 18. Selected: lifted, with an ink IN USE tag; the one to take instead: yellow ring and TAKE; the rest dimmed. With lipstick, blush or shadow
 held, the tray shows the **compact** instead: an ink pan 330x64 holding 7 swatches of 36 (`Orders.MAKEUP` colours); the
 selected swatch gets a 4 px paper ring, lifts 8 and shows its name in PEN under the tray.
 
@@ -286,16 +286,15 @@ also turns the page, ORDER 170x60, close 52x48.
 - **cover photo:** a `ViewportFrame` with a clone of the customer in the `happy_reveal` / `annoyed` pose (camera matching the reveal shot)
 - headline PRINT 52 in paper with stroke: "{FIRST}'S / SHOCK / {STYLE}" (no haircut: "{FIRST}'S / GLOW-UP")
 - pull-quote: a paper box with stroke, GLOSS 21, the reaction line from `Orders.LINES[stars]`
-- cover lines on the right: each step `label` PRINT 22 + `score%` MARKER 30 coloured by band, then Speed
 - star sticker: a starburst 150 at +8° (note, or steel when the score is bad) with stars, TOTAL% PRINT 44 and "TOTAL" TILL
 - **before polaroid:** white frame 150x180 at -7° holding a `ViewportFrame` of the customer as they arrived (cloned when
   the order starts), desaturated; "before" PEN
 - tip flag: a paper box at the bottom right with "TIP" TILL 16 and "$n" TILL 40
 - footer line PRINT 20: "STYLIST TELLS ALL: {slaps} SLAPS"
 Beside the cover: NEXT CUSTOMER rubber 330x86 (SPACE keycap) and SAVE COVER paper key 240x62
-(`CaptureService:CaptureScreenshot`, then `PromptSaveCapturesToGallery`). The till receipt on the left shows the cut,
-the tip and the new balance. Phone (frame d2): the cover is 240 wide and drops its cover lines, which move to the
-receipt (PEN 18 + MARKER 18 per step) so they stay readable. Buttons sit under the right thumb: NEXT 260x72, SAVE 180x52.
+(`CaptureService:CaptureScreenshot`, then `PromptSaveCapturesToGallery`). The till receipt on the left lists each step
+with its `score%` (desktop: on its band colour), then Speed, then what came off the total in stamp red (`result.lost`: slaps, slips,
+work nobody ordered), the pay, the tip and the new balance: on the cover the scores hid the face. Phone (frame d2): the cover is 240 wide. Buttons sit under the right thumb: NEXT 260x72, SAVE 180x52.
 
 To check on device: a `ViewportFrame` under a rotated parent. If it does not rotate, set the cover to Rotation 0 and
 keep the tilt on the polaroid and sticker only.

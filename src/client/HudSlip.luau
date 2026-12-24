@@ -186,7 +186,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		end
 	end
 
-	local function buildPictures(o)
+	local function buildPictures(o, seed: number)
 		pictures:ClearAllChildren()
 		mapPoint, drawn = nil, state
 		buildBrows(o)
@@ -204,7 +204,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			return Ui.frame({ Parent = pictures, Position = UDim2.fromOffset(x * D.k, y * D.k), Size = UDim2.fromOffset(px, px), ZIndex = 4 })
 		end
 		local face = box(34, 40)
-		Art.face(face, o.look, style, paint, 4, function() -- no pictures: say it
+		Art.face(face, o, seed, style, paint, 4, function() -- no pictures: say it
 			Ui.text({ Parent = face, Size = UDim2.fromScale(1, 1), Text = if style then Orders.STYLES[style] else "", FontFace = F.print, TextSize = D.name, TextWrapped = true, ZIndex = 6 })
 		end)
 		local side = box(222, 46)
@@ -367,7 +367,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		local hood = Config.hoodFor(o.hood)
 		hoodRow.Text = if not hood then "" elseif pocket then hood.name else Config.hoodLine(o.hood) :: string
 		lines, ticked, stripSig, listSig, hint = {}, {}, "", "", nil
-		buildPictures(o)
+		buildPictures(o, info.seed)
 		score(o, 0, false, "hands")
 		strip.Visible = #lines > 0 -- the head may still be on its way
 		candle.set(1, true)
@@ -404,7 +404,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		if same then
 			-- same visit re-sent: refresh in place
 			if drawn ~= state then
-				buildPictures(newInfo.order)
+				buildPictures(newInfo.order, newInfo.seed)
 				fold()
 			end
 		elseif not newInfo then
@@ -459,7 +459,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		if ctx.view and ctx.view.state then
 			state = ctx.view.state
 			if drawn ~= state then
-				buildPictures(ctx.order)
+				buildPictures(ctx.order, info.seed)
 				fold()
 			end
 			tool, done = score(ctx.order, ctx.waited or 0, lastScored == info.order, if ctx.held then ctx.held.id else "hands")

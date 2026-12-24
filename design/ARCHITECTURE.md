@@ -139,7 +139,7 @@ mood; client widens the pimple band and speeds suction); `gem` needs a clean too
 `State.MAX_GEMS`, unlock teeth; 6 upper gems = gold grill; gems move tip mood (VIP likes many, others past 2
 dislike). Mistake kind `hot` = 5. `Orders.generate(rng, unlocked, first)` with `first` returns the scripted
 tutorial order (`order.tutorial`, a `trim`; Shift uses it for chair 1 while any present player has
-served 0 and freezes its patience until the first cut). `Orders.guardFor(style)` = starting guard index.
+served 0 and freezes its patience until the first cut). `Orders.guardFor(state, style)` = the guard the ticket asks for now, which a trimmer starts on.
 CustomerView extras for Tools: `setHairGuide(on)`, `hairTargetAt(v)`, `setSuck(i,p)`, `tongueTo(pos?)`,
 `tugFood(pos?)`, `toothPosition(n)`, `maskSetFraction()`, `wipe(layer,cells)`, `smear(cells)`,
 `wetAt(pos,r,amt)`, `markAt(pos,r,amt)`, `peelTo(frac?)`, `vocal(kind)`; `view.melt` (massage, drowsy).
@@ -724,13 +724,16 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 ## Drawn HUD
 Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud_variants.jpg`; the real code drawn without Studio: `hud_result.jpg`.
 - **Pictures** are data, not assets: `python tools/hud/props.py` (tools, bell, clock, keys) and `heads.py` (faces, hair, guard maps) render in Blender (the ladder tools from the models in
-  `tools/art/_out/cast.pkl`: `python tools/art/make.py --cast` first), `pack.py <props> <heads> [preview folder]`
-  writes `src/client/HudData1-2.luau` (64 colours, zstd, 316 KB). `HudArt` makes a picture when it is first shown, one a frame, and freezes it. All 57 at once are 5.4 MB; `Art.forget` drops
+  `tools/art/_out/cast.pkl`: `python tools/art/make.py --cast` first), `pack.py <props | -> <heads> [preview folder]`
+  writes `src/client/HudData1-2.luau` (64 colours, zstd, 341 KB; `-` keeps the props as packed and renews only the faces). `HudArt` makes a picture when it is first shown, one a frame, and freezes it. All 64 at once are 5.6 MB; `Art.forget` drops
   the title's. One that cannot be made leaves plain shapes and words.
-- **Faces** are layers in the customer's own colours (`Art.face`). `Art.map` is the same head from the side, each patch in the colour of its guard: `Ui.GUARD`, the same five as the clippers' snap-on
+- **Faces** are layers in the customer's own colours (`Art.face`): skin, irises, hair, and the beard their seed gives them. The shape of the face is the same for all. `Art.map` is the same head from the side, each patch in the colour of its guard: `Ui.GUARD`, the same five as the clippers' snap-on
   guards (`design/gen_clippers.py`) and `heads.py`. Change one, change all three. A new hair style needs a `GUARD_STEPS` entry, a map and a front picture.
 - **Which guard**: `Orders.GUARD_STEPS[style]` = the cut in clipper steps, longest first; `Orders.guardSteps(state, style)` = how far each is and the guard to use now. A step is done with 20% of its hair
   still too long. The bell is only pointed at after the last step: the top of a fade alone scores over 80.
-- **Guard cards**: the one on the clippers stands up. The one needed (`Tools.guardHint` over hair, else the ticket's) has a ring: teal when it is on, pulsing yellow when not.
+- **Guard cards**: the one on the clippers stands up and says IN USE. The one needed (`Tools.guardHint` over hair, else the ticket's), if it is another, pulses in a yellow ring and says TAKE; one that is both has a
+  teal ring; the rest are dimmed.
+- **First customers**: until `HUD.settled()` (3 served) there is no shop, cash form, book, stylist card or, on touch, bench arrows, hand swap and zoom keys.
+- **Reveal**: `HUD.reveal()` puts the whole HUD away while the finished customer turns before the camera; `HUD.showResult` must follow.
 - **Folding**: `[` / D-pad up folds the ticket to its NOW strip, `]` folds the tools, or click / tap the coral tab. Kept in `folded` (HUD.luau) through rebuilds, for this visit only.
 - **The key legend** is shown for the first 6 customers (`LEARNT`).
