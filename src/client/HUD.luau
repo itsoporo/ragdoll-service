@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local State = require(Shared:WaitForChild("CustomerState"))
+local Reading = require(Shared:WaitForChild("Reading"))
 
 local Art = require(script.Parent:WaitForChild("HudArt"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
@@ -29,7 +30,7 @@ local Tools = require(script.Parent:WaitForChild("Tools"))
 
 local C, F = Ui.C, Ui.F
 local HUD = {}
-HUD.settings = { steady = false, volume = 0.8, twoThumb = false, distance = 0.5 } -- distance: init.client keeps it at the camera's
+HUD.settings = { steady = false, voices = true, volume = 0.8, twoThumb = false, distance = 0.5 } -- distance: init.client keeps it at the camera's; it and voices are saved
 -- shortcut: folded away until opened again, for this visit; save it with the profile if players ask
 local folded = { ticket = false, tools = false }
 
@@ -63,7 +64,9 @@ local function isMakeupId(id)
 end
 
 ----------------------------------------------------------------------------------------------------
--- Toasts: Dymo label tape, newest on top, max 3, 3.2 s each.
+-- Toasts: Dymo label tape, newest on top, each up as long as it takes to read. A new one pushes the oldest out when there are more than
+-- TOASTS, or more than TOAST_LINES lines in all: further down is the customer's face. They hang between the thought bubble and the CARD key.
+local TOASTS, TOAST_LINES, TOAST_ROOM = 3, 4, 640
 local toastN = 0
 local RAIL_FULL = 1660 -- ticket 470 + the full rail with its key + the money 340
 local ERROR_WORDS = { "can't", "couldn't", "try again", "no customer", "closed", "need $", "first", "unknown", "slap" }
@@ -92,16 +95,11 @@ function HUD.toast(text: string, kind: string?)
 	end
 	toastN -= 1
 	local h = if pocket then 26 else 40
-	local shown = text
-	if pocket and #text > 34 then -- two short lines: one long one covered the ticket and the till
-		local cut = string.find(text, " ", #text // 2, true)
-		if cut then
-			shown, h = string.sub(text, 1, cut - 1) .. "\n" .. string.sub(text, cut + 1), 42
-		end
-	end
-	local slot = Ui.frame({ Parent = list, LayoutOrder = toastN, Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.X })
+	local room = list.AbsoluteSize.X / (if list.Parent == L.root then uiScale else modalScale.Scale)
+	local slot = Ui.frame({ Parent = list, LayoutOrder = toastN, Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.XY })
 	slot:SetAttribute("text", text)
-	local strip, label = Ui.dymo(slot, shown, h, if pocket then 13 else 20, if kind == "error" then C.stamp else C.ink)
+	local strip, label, lines = Ui.dymo(slot, text, h, if pocket then 13 else 20, if kind == "error" then C.stamp else C.ink, math.clamp(room, 160, TOAST_ROOM))
+	slot:SetAttribute("lines", lines)
 	strip.Position = UDim2.fromOffset(-20, 0)
 	strip.BackgroundTransparency = 1
 	label.TextTransparency = 1
@@ -118,13 +116,17 @@ function HUD.toast(text: string, kind: string?)
 			table.insert(frames, c)
 		end
 	end
-	if #frames > 3 then
-		table.sort(frames, function(a, b)
-			return a.LayoutOrder > b.LayoutOrder
-		end)
-		frames[1]:Destroy() -- the oldest (highest LayoutOrder) goes
+	table.sort(frames, function(a, b)
+		return a.LayoutOrder < b.LayoutOrder -- newest first
+	end)
+	local sum = 0
+	for i, f in frames do
+		sum += f:GetAttribute("lines")
+		if i > 1 and (i > TOASTS or sum > TOAST_LINES) then
+			f:Destroy()
+		end
 	end
-	task.delay(3.2, function()
+	task.delay(Reading.seconds(text), function()
 		if slot.Parent then
 			Ui.tw(strip, 0.3, { Position = UDim2.fromOffset(0, -10), BackgroundTransparency = 1 }, Ui.QUAD, Ui.IN)
 			Ui.tw(label, 0.3, { TextTransparency = 1 }, Ui.QUAD, Ui.IN)
@@ -210,7 +212,13 @@ end
 local porePanel = require(script.Parent:WaitForChild("HudPores")).new(overlay)
 local toastDrop, railShown = 0, false
 local function placeToasts() -- no rail: up beside the top bar, off the customer's face
-	L.toasts.Position = UDim2.new(0.5, 0, 0, (if pocket then 60 elseif railShown or toastDrop > 0 then 222 else 106) + toastDrop / uiScale)
+	local left, right = 20, 20
+	if L.toasts.Parent == L.root then -- (over the title and the day card there is nothing to keep clear of)
+		-- left: the thought bubble (HudSlip; its tail hangs lower); right: the CARD key (StylistCard.KEYS), on a phone the wallet
+		left, right = if pocket then 256 else 488, if pocket then 236 else 362
+	end
+	L.toasts.Size = UDim2.new(1, -left - right, 0, 0)
+	L.toasts.Position = UDim2.new(0.5, (left - right) / 2, 0, (if pocket then 60 elseif railShown or toastDrop > 0 then 222 else 106) + toastDrop / uiScale)
 end
 local function showPores(ctx, dt: number)
 	local h = porePanel.update(ctx, dt, uiScale, pocket)
@@ -921,8 +929,8 @@ local function build()
 		L.rail[3] = Ui.plate({ Parent = root, Position = UDim2.new(0.5, railW / 2 + 52, 0, railY + 9), Text = "next chair", ZIndex = 3 })
 	end
 
-	-- toasts under the rail
-	L.toasts = Ui.frame({ Name = "Toasts", Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if pocket then 60 else 222), Size = UDim2.fromOffset(10, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 30 }, {
+	-- toasts (placeToasts)
+	L.toasts = Ui.frame({ Name = "Toasts", Parent = root, AnchorPoint = Vector2.new(0.5, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 30 }, {
 		Ui.list(if pocket then 4 else 8, false, Enum.HorizontalAlignment.Center),
 	})
 
@@ -1109,6 +1117,7 @@ local function makeTitle()
 		old:Destroy() -- from before a layout change
 	end
 	L.toasts.Parent = modal
+	placeToasts()
 	L.title = Title.new({
 		gui = modal, pocket = pocket,
 		profile = function()
@@ -1128,6 +1137,7 @@ local function makeTitle()
 		onPunch = function()
 			L.title = nil
 			L.toasts.Parent = home
+			placeToasts()
 			local function go()
 				setModal(false)
 				if day and day.open then
@@ -1470,6 +1480,7 @@ function HUD.showSummary(summary)
 	L.cashShop.close()
 	setModal(true)
 	L.toasts.Parent = modal -- "Need $5 more" has to be readable over the card
+	placeToasts()
 	L.summary = Day.card({
 		gui = modal, pocket = pocket, data = summary,
 		profile = function()
@@ -1490,6 +1501,7 @@ function HUD.showSummary(summary)
 		end,
 		onClose = function()
 			L.toasts.Parent = L.root
+			placeToasts()
 			setModal(false)
 			applyLayout() -- a rebuild that was waiting for the card
 		end,

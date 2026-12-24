@@ -1340,12 +1340,15 @@ do
 		assert(got.profile.chair == "barber" and got.profile.cape == "towel" and got.profile.cash == 5, "a chair is no cape")
 		got.profile.cape = "silk"
 		got.profile.repairs.leak = true
+		assert(got.profile.voices == nil, "customers talk until somebody switches it off")
+		got.profile.voices = false
 		spawn(C.save, p, got.profile, true)
 		run(5)
 		assert(cloud.u_7.chair == "barber" and cloud.u_7.cape == "silk" and cloud.u_7.repairs.leak, "written")
 		cloud.u_7.repairs.roof, cloud.u_7.repairs.mold = true, "yes"
 		local _, again = join(newServer())
 		run(5)
+		assert(again.profile.voices == false, "voices stay off")
 		assert(again.profile.repairs.leak and not again.profile.repairs.roof and not again.profile.repairs.mold, "repairs are kept, junk is not")
 	end)
 	check("server/Save: the day is kept; a save from before days starts where its salon is", function()
@@ -2053,6 +2056,9 @@ do
 		for _, bad in { -0.1, 1.1, 0 / 0, "1" } do
 			assert(not room.request(host, "distance", bad) and host.profile.distance == 0.8, "a distance that is none")
 		end
+		run(2) -- (a client gets 6 requests a second)
+		assert(room.request(host, "voices", false) and host.profile.voices == false, "voices off is kept")
+		assert(not room.request(host, "voices", 1) and host.profile.voices == false, "only on or off")
 		serve(host, 1)
 		assert(last(host, "today").done == 1 and last(host, "today").cash == host.profile.cash - 500, "one down")
 		serve(host, 1)

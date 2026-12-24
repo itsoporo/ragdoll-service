@@ -10,6 +10,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Motion = require(Shared:WaitForChild("Motion"))
 local Orbit = require(Shared:WaitForChild("Orbit"))
 local Orders = require(Shared:WaitForChild("Orders"))
+local Reading = require(Shared:WaitForChild("Reading"))
 local Street = require(Shared:WaitForChild("Street"))
 local State = require(Shared:WaitForChild("CustomerState"))
 
@@ -56,7 +57,7 @@ Reactions.init(views)
 local infos = {} -- [chair] = {order, seed, state, patience, thirsty}
 local moods = {} -- [chair] = {patience 0..1, thirsty}
 local pendingOps = {} -- [chair] = {{seq, op}}: partners' ops for a customer we have not built yet (replayed after)
-local bubbles = {} -- [chair] = {gui, label, untilT}
+local bubbles = {} -- [chair] = {att, label, view, untilT}
 local walked = {} -- [chair] = when they set off, if that was heard before the customer themselves
 local leavers = {} -- [chair] = the view of whoever is on the way out
 local heardLive = {} -- [chair] = true once a live "customer" message arrived (newer than the join snapshot)
@@ -341,7 +342,7 @@ local function say(chair: number, text: string)
 		bubbles[chair] = b
 	end
 	b.label.Text = text
-	b.untilT = os.clock() + math.clamp(#text / 14, 2.5, 7)
+	b.view, b.untilT = view, os.clock() + Reading.seconds(text)
 	b.label.Parent.Enabled = true
 	Voice.say(view, text, math.clamp(#text / 18, 1, 4)) -- moves the mouth too
 end
@@ -625,8 +626,14 @@ HUD.on("buy", function(id)
 		end
 	end)
 end)
+local savedVoices: boolean? = nil -- as the profile has it, nil = not read yet
 HUD.on("settings", function(s)
 	Sfx.setMaster(s.volume)
+	Voice.setOn(s.voices)
+	if savedVoices ~= nil and savedVoices ~= s.voices then
+		savedVoices = s.voices
+		task.spawn(pcall, net.Request.InvokeServer, net.Request, "voices", s.voices)
+	end
 	Input.twoThumb = s.twoThumb
 	CameraRig.setDistance(s.distance)
 	ToolWheel.setTwoThumb(s.twoThumb)
@@ -709,6 +716,11 @@ local function onProfile(p)
 	if not savedDistance then
 		savedDistance = p.distance or Orbit.START
 		CameraRig.setDistance(savedDistance)
+	end
+	if savedVoices == nil then
+		savedVoices = p.voices ~= false
+		HUD.settings.voices = savedVoices
+		Voice.setOn(HUD.settings.voices)
 	end
 	local before = profile.cash
 	profile = p
@@ -1320,11 +1332,12 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	end
 
 	-- speech bubbles follow heads
-	for c, b in bubbles do
-		local v = views[c]
-		if v and (os.clock() < (b.untilT or 0) or Voice.speaking(v)) then
+	for _, b in bubbles do
+		local v = b.view -- (not the chair's: the last word goes out of the door with whoever said it)
+		if v and not v.dead and (os.clock() < b.untilT or Voice.speaking(v)) then
 			b.att.WorldPosition = v:headPosition()
 		else
+			b.view = nil
 			b.label.Parent.Enabled = false
 		end
 	end

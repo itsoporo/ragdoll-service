@@ -46,6 +46,7 @@ src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyeb
 src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the vacuum's pore field  design/png/31_pore_pop.jpg
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/ArmPath.luau tools/blender/render_hands.py hands_dump.luau   [hands]   the sleeves  design/png/36_sleeves.jpg
+src/shared/Reading.luau                                          [player]   how long timed text stays up
 src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
 src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
@@ -333,6 +334,10 @@ are read out word for word). Text-to-speech is limited to 1 + 6 x players reques
 Voice asks at most 6 times a minute per client and replays each reaction from memory. With no sound the mouth still flaps
 for a bubble. `Voice.mouth(view)` drives the jaw from the loudness of the sound (`AudioAnalyzer`).
 Once a voice's `babble` id is filled in, its lines are gibberish: upload all 14 clips of a voice together.
+**Voices off** (House Rules, `HUD.settings.voices`): `Voice.setOn(false)` silences lines, reactions and every `Sfx.play` whose name is a `ReactionRules.VOICE`
+key; bubbles and moving mouths stay. Saved as `profile.voices` (`Request ("voices", bool)`; nil = on).
+**Timed text**: whatever puts a sentence on a timer asks `Shared.Reading.seconds(text)`. A bubble also waits for `Voice.speaking(view)` and
+follows whoever said it out of the door; the next line on that chair replaces it.
 
 ## Player side notes
 PC: mouse aims the active hand; hold LMB = use/grab/touch; Tab swaps active hand (the parked hand stays where
@@ -442,7 +447,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Photos**: wrap a `Cover.snapshot` in `view:posing(true/false)` or the cut guide's red tint ends up in the picture.
 - **Hands**: `Hands.show(h, on)` parks glove and held tool in ReplicatedStorage; the `modal` handler calls it.
 - **HUD**: `ToolWheel` is now a two-row tray on a dimmed backdrop (name kept). `tightRail()` (squarer than 16:9) uses small chair chips.
-  A toast with the same text replaces itself.
+  A toast with the same text replaces itself. Toasts wrap between the thought bubble and the CARD key (`placeToasts`: move either, change its two numbers), at most 3 labels and 4 lines.
 
 ## Round 4 additions (2026-12-23, played)
 - **Never edit a skinned EditableMesh per frame.** Any edit, even one vertex, made the engine rebuild the whole skinned cluster:

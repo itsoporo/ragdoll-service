@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
+local Reading = require(Shared:WaitForChild("Reading"))
 local Stylist = require(Shared:WaitForChild("Stylist"))
 local Data = require(script.Parent:WaitForChild("CardData"))
 local Logo = require(script.Parent:WaitForChild("Logo"))
@@ -425,12 +426,13 @@ local function onShown(card)
 	})
 	note = holder
 	local w = if pocket then 70 else 104
-	Ui.text({ Parent = face, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -w - 36, 1, 0), Text = card.name .. " shows you their stylist card!", TextSize = if pocket then 14 else 20, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11 })
+	local words = card.name .. " shows you their stylist card!"
+	Ui.text({ Parent = face, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -w - 36, 1, 0), Text = words, TextSize = if pocket then 14 else 20, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11 })
 	Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(w, if pocket then 44 else 56), text = "LOOK", textSize = if pocket then 13 else 18, ZIndex = 12, onClick = function()
 		open(card.userId, card)
 	end })
 	Ui.sfx("ding", 0.4, 1.3)
-	task.delay(6, function()
+	task.delay(math.max(6, Reading.seconds(words)), function() -- (and time to press LOOK)
 		if note == holder then
 			note = nil
 		end

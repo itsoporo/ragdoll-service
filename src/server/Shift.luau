@@ -921,6 +921,12 @@ local function onRequest(player: Player, kind, arg)
 		end
 		profiles[player].distance = arg
 		return true
+	elseif kind == "voices" then -- House Rules: do customers make a sound; saved with the rest
+		if not profiles[player] or type(arg) ~= "boolean" then
+			return false
+		end
+		profiles[player].voices = arg
+		return true
 	end
 	return nil, "Unknown request"
 end

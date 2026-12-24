@@ -1,5 +1,6 @@
 -- Ui: the "Paper & Rubber" kit (design/ui/UI_SPEC.md). Colour tokens, type faces and the building blocks every HUD
 -- screen uses: paper cards with hard shadows, rubber keys, keycaps, bar glyphs, comb meters, candles, starbursts.
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
@@ -631,7 +632,8 @@ function Ui.note(p)
 end
 
 -- Dymo label strip (also the "SALON · SPA · SLAPSTICK" strip on the title).
-function Ui.dymo(parent: Instance, text: string, h: number, textSize: number, color: Color3?)
+-- room: the width it may take; longer text wraps and the strip grows down. Also returns how many lines that made.
+function Ui.dymo(parent: Instance, text: string, h: number, textSize: number, color: Color3?, room: number?): (Frame, TextLabel, number)
 	local strip = Ui.frame({
 		Name = "Dymo", Parent = parent, Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = color or C.ink,
 	}, { Ui.corner(3), Ui.pad(math.floor(h * 0.55), 0) })
@@ -639,13 +641,29 @@ function Ui.dymo(parent: Instance, text: string, h: number, textSize: number, co
 		Parent = strip, Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.X, Text = string.upper(text),
 		FontFace = Ui.F.key, TextSize = textSize, TextColor3 = C.paper, ZIndex = 2,
 	})
+	local lines = 1
+	if room then
+		local inner = room - 2 * math.floor(h * 0.55)
+		local function measure(width: number): Vector2
+			return TextService:GetTextSize(label.Text, label.TextSize, Enum.Font.BuilderSansExtraBold, Vector2.new(width, 1e4)) -- F.key
+		end
+		local one = measure(1e4)
+		if one.X > inner then
+			local all = measure(inner)
+			lines = math.max(2, math.round(all.Y / one.Y))
+			-- a little slack: at another UIScale the letters are not exactly as wide. AutomaticSize takes a line more if it comes to that
+			label.TextWrapped, label.AutomaticSize, label.Size = true, Enum.AutomaticSize.Y, UDim2.fromOffset(math.min(inner, math.ceil(all.X * 1.04)), h)
+			Ui.pad(0, math.floor(h * 0.2)).Parent = label
+			strip.AutomaticSize = Enum.AutomaticSize.XY
+		end
+	end
 	for _, x in { 0, 1 } do
 		Ui.frame({
 			Parent = strip, AnchorPoint = Vector2.new(x, 0.5), Position = UDim2.new(x, if x == 0 then -math.floor(h * 0.4) else math.floor(h * 0.4), 0.5, 0),
 			Size = UDim2.fromOffset(4, math.floor(h * 0.45)), BackgroundColor3 = C.paper, BackgroundTransparency = 0.8, ZIndex = 2,
 		}, { Ui.corner(2) })
 	end
-	return strip, label
+	return strip, label, lines
 end
 
 return Ui
