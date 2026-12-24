@@ -5,7 +5,8 @@
 --   tris = build only these triangles (and their vertices); rigid = no skeleton; static = never edited again (mesh = nil).
 -- Editing one vertex of a mesh with skin weights makes the renderer redo all of it (28-46 ms for the head on a desktop);
 -- without weights it is about 2 ms. So: skinned meshes are static, and whatever moves its vertices is rigid.
--- The MeshPart is centred on its bounding box, so `pivot(cf)` places the data origin at cf (PivotOffset is set too,
+-- The engine draws vertices from the part's own middle and does not centre them: a rigid mesh is centred here (the shop floated half
+-- its height up, with sky below the walls); a skinned one follows its bones. So `pivot(cf)` places the data origin at cf (PivotOffset too,
 -- so part:PivotTo(cf) is equivalent). Bones have identity bind rotation; Bone instances are nested like the rig.
 local AssetService = game:GetService("AssetService")
 
@@ -174,6 +175,12 @@ function MeshBuilder.build(decoded, opts)
 		alphas[k] = 1
 		lo, hi = lo:Min(p), hi:Max(p)
 	end
+	local center = (lo + hi) * 0.5
+	if not SKIN then
+		for k, p in pos do
+			pos[k] = p - center
+		end
+	end
 
 	local vertexId, normalId, colorId = {}, {}, {}
 	local faces = T
@@ -281,7 +288,6 @@ function MeshBuilder.build(decoded, opts)
 	if content then
 		em:Destroy()
 	end
-	local center = (lo + hi) * 0.5
 	part.Name = opts.name or "Mesh"
 	part.Anchored = true
 	part.CanCollide = false

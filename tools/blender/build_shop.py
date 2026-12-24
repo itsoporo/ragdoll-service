@@ -21,15 +21,15 @@ MAPS = os.path.join(mk.ROOT, "design", "maps")
 PH = json.load(open(os.path.join(MAPS, "placeholders.json"), encoding="utf-8"))
 
 
-def placed(T, K, skip=()):
-    for name, x, y, z, yaw, tint in T.place:
-        if name not in skip:
+def placed(T, K, skip=(), dirty=False):
+    for name, x, y, z, yaw, tint, on in T.place:
+        if name not in skip and not (dirty and "fix" in on):
             yield name, T.P.get(name) or K[name], rotY(yaw), np.array([x, y, z], float)
 
 
 def room_rays(T, K):
     tris = []
-    for _, p, R, o in placed(T, K, ("sky", "street")):
+    for _, p, R, o in placed(T, K, ("sky", "street"), True):     # as it starts: repairs lie on top of what they replace
         for f in p.F:
             q = f[0] @ R.T + o
             tris += [(q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1)]
@@ -58,8 +58,9 @@ def export(name, pieces, done, place):
         rows.append("\t\t%s = { %s },\n" % (k, ", ".join(a)))
     fields = "\tpieces = {\n%s\t},\n" % "".join(rows)
     if place:
-        fields += "\tplace = { -- piece, x, y, z, yaw (degrees), tint\n%s\t},\n" % "".join(
-            '\t\t{ "%s", %g, %g, %g, %g%s },\n' % (a, round(x, 4), round(y, 4), round(z, 4), yaw, ", " + lua_hex(t) if t else "") for a, x, y, z, yaw, t in place)
+        fields += "\tplace = { -- piece, x, y, z, yaw (degrees), tint; fix/unless = only with/without that repair, paint = tint once painted (shared/Repairs)\n%s\t},\n" % "".join(
+            '\t\t{ "%s", %g, %g, %g, %g%s%s },\n' % (a, round(x, 4), round(y, 4), round(z, 4), yaw, ", " + lua_hex(t) if t else "",
+                "".join(", %s = %s" % (k, lua_hex(v) if k == "paint" else '"%s"' % v) for k, v in on.items())) for a, x, y, z, yaw, t, on in place)
     size, _ = mk.write_luau(os.path.join(mk.ROOT, "src", "shared", "meshes"), name, mesh, "build_shop.py", fields=fields)
     return size, step
 
@@ -69,7 +70,7 @@ def check(T, K):
     """Nothing of the shell where people walk, sit or work."""
     solid = [(name, np.concatenate([f[0] for f in p.F]) @ R.T + o) for name, p, R, o in placed(T, K)]
     for name, V in solid:
-        if name in ("floor", "bayline", "mat", "medal"):
+        if name in ("floor", "bayline", "mat", "medal", "oldtiles", "newfloor"):
             assert V[:, 1].max() < .04, name + " would trip a customer"
 
     def clear(what, lo, hi):
@@ -129,7 +130,9 @@ def render(T, done):
         return m
 
     meshes, mats, roof = {}, {}, []
-    for name, x, y, z, yaw, tint in T.place:
+    for name, x, y, z, yaw, tint, on in T.place:
+        if "fix" in on:
+            continue
         V, N, C, F, p = done[name]
         if name not in meshes:
             me = meshes[name] = bpy.data.meshes.new(name)
@@ -252,4 +255,5 @@ def main():
             render(T, done)
 
 
-main()
+if __name__ == "__main__":
+    main()

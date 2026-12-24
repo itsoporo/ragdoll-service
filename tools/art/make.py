@@ -24,6 +24,7 @@ SECTIONS = {
     "decor": ("#F1EEFC", "#D3CAF5", "plant lavalamp luckycat art neon claw jukebox disco fountain piano statue"),
     "comfy": ("#EEF7E6", "#CBE7B4", "wood salon barber throne cotton striped silk gold"),
     "hq": ("#FFF3E0", "#FFD79C", "franchise"),
+    "repairs": ("#EEEAFB", "#C9BBF4", "sweep bulb potholes holes drain graffiti mirror paint leak floor windows mold"),     # last: a module of their own (pack.py)
 }
 ITEMS = [(i, card, spot) for card, spot, ids in SECTIONS.values() for i in ids.split()]
 

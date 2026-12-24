@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Lock = require(ReplicatedStorage.Shared.SaveLock)
 local Orders = require(ReplicatedStorage.Shared.Orders)
+local Repairs = require(ReplicatedStorage.Shared.Repairs)
 local Stylist = require(ReplicatedStorage.Shared.Stylist)
 
 local Save = {}
@@ -32,7 +33,7 @@ local loading = 0
 local closing = false
 
 function Save.default()
-	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, chair = "stool", cape = "towel", day = 1, kit = 2, receipts = {} }
+	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, repairs = {}, chair = "stool", cape = "towel", day = 1, kit = 2, receipts = {} }
 end
 
 -- Before kit 2 a new salon had clippers, kitchen scissors, a spray bottle, buzz cuts and low fades; face wash brought the towel, and pore
@@ -89,6 +90,11 @@ local function sanitize(data)
 			if type(id) == "string" and v == true and #id <= 20 then
 				p.decor[id] = true
 			end
+		end
+	end
+	if type(data.repairs) == "table" then -- bought repairs (Shared.Repairs ids)
+		for id in Repairs.BY_ID do
+			p.repairs[id] = if data.repairs[id] == true then true else nil
 		end
 	end
 	for _, id in if type(data.receipts) == "table" then data.receipts else {} do -- Robux purchases already paid out (Purchases.luau)
@@ -185,6 +191,7 @@ function Save.save(player: Player, profile, release: boolean?)
 		memory[uid] = table.clone(profile)
 		memory[uid].unlocked = table.clone(profile.unlocked)
 		memory[uid].decor = table.clone(profile.decor or {})
+		memory[uid].repairs = table.clone(profile.repairs or {})
 		return true
 	end
 	saving[uid] = (saving[uid] or 0) + 1

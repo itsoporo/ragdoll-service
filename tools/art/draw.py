@@ -490,6 +490,291 @@ def gold(st):
     model(st, "gold", [cropped(20, 50, 0.08)])
 
 
+# ---------------------------------------------------------------------------------------------------------- repairs (Shared.Repairs)
+PLASTER, FRESH, BRICK, GRIME = hexc("#CDBF9F"), hexc("#FFDC8C"), hexc("#B8604A"), hexc("#6E6A4A")
+
+
+def bricks(g, w, h, z=0.0, x=0.0, y=0.0):
+    """A brick wall that faces -Z, lower left corner at x - w / 2, y."""
+    g.box(w, h, 0.2, x=x, y=y + h / 2, z=z + 0.12, col=hexc("#E3C9A8"), b=0.02)
+    rows = round(h / 0.42)
+    for j in range(rows):
+        for i in range(-1, round(w / 0.86) + 1):
+            a, b = max(-w / 2, -w / 2 + (i + 0.5 * (j % 2)) * 0.86 + 0.04), min(w / 2, -w / 2 + (i + 1 + 0.5 * (j % 2)) * 0.86 - 0.04)
+            if b - a > 0.1:
+                g.box(b - a, 0.34, 0.16, x=x + (a + b) / 2, y=y + (j + 0.5) * h / rows, z=z, col=BRICK * (0.9 + 0.05 * ((i * 3 + j * 5) % 4)), b=0.03)
+
+
+def blob(cx, cy, rx, ry, wob=0.16, n=18, seed=1):
+    q = np.random.default_rng(seed).uniform(1 - wob, 1 + wob, n)
+    return [(cx + math.cos(i * 2 * PI / n) * rx * q[i], cy + math.sin(i * 2 * PI / n) * ry * q[i]) for i in range(n)]
+
+
+@item(az=22, el=20, fill=0.9)
+def sweep(st):
+    g = Geo()
+    with g.at(-0.95, 0.05, 0.2, r=(0, 0.2, -0.24)):                # the broom
+        g.rod((0, 1.1, 0), (0, 4.6, 0), 0.1, C["wood"], seg=12)
+        g.box(1.25, 0.3, 0.42, y=1.0, col=C["red"], b=0.08)
+        for i in range(9):
+            g.box(0.13, 0.95, 0.36, x=(i - 4) * 0.135, y=0.45, col=C["yellow"] if i % 2 else hexc("#EDB02E"), b=0.03)
+    with g.at(0.85, 0, -0.75, r=(0, -0.25, 0)):                     # the dustpan and what was on the floor
+        g.box(1.9, 0.1, 1.5, y=0.07, col=C["teal"], b=0.03)
+        for s in (-1, 1):
+            g.box(0.1, 0.4, 1.5, x=0.95 * s, y=0.24, col=C["teal"], b=0.03)
+        g.box(1.9, 0.5, 0.1, y=0.28, z=0.75, col=C["teal"], b=0.03)
+        g.rod((0, 0.4, 0.75), (0, 0.75, 1.7), 0.13, C["teal"], seg=10)
+        for i in range(12):
+            a, r = i * 2.4, 0.12 + 0.045 * i
+            x, z = math.cos(a) * r, math.sin(a) * r - 0.05
+            g.tube([(x - 0.2, 0.2, z), (x, 0.32 + 0.02 * i, z + 0.12), (x + 0.2, 0.22, z - 0.05)], 0.06, hexc(("#6B4226", "#3A2A24", "#C9782F")[i % 3]), seg=6, sub=3)
+        with g.at(0.5, 0.4, -0.25, r=(0.3, 0.4, 1.2)):
+            g.cyl(0.18, 0.55, col=C["red"], mat="metal", seg=16)
+        for a in (0.2, 1.7, 3.2, 4.7):                              # a banana peel
+            g.tube([(-0.5, 0.72, -0.2), (-0.5 + 0.25 * math.cos(a), 0.62, -0.2 + 0.25 * math.sin(a)), (-0.5 + 0.48 * math.cos(a), 0.3, -0.2 + 0.48 * math.sin(a))], 0.09, C["yellow"], seg=8, sub=3, flat=0.6)
+    st.geo(g)
+
+
+@item(az=-14, el=-12, fill=0.94, floor=False)
+def bulb(st):
+    g = Geo()
+    with g.at(r=(0, 0, 0.10)):
+        g.box(4.6, 0.3, 1.3, y=0.5, z=0.1, col=C["white"], b=0.06)
+        for s in (-1, 1):
+            g.box(0.28, 0.6, 1.2, x=2.05 * s, y=0.12, z=0.1, col=C["steel"], mat="metal", b=0.04)
+            g.cyl(0.21, 3.6, y=0.02, z=0.1 - 0.32 * s, col=hexc("#FFF6C8"), mat="glow", seg=16, r=(0, 0, PI / 2))
+        for x in (-1.3, 1.3):
+            g.rod((x, 0.6, 0.1), (x * 0.8, 1.8, 0.1), 0.05, C["dark"])
+    with g.at(0.2, -1.35, -0.6, r=(0, 0, -0.2)):                    # the old one
+        g.cyl(0.19, 2.5, col=hexc("#8E8A86"), seg=16, r=(0, 0, PI / 2))
+        for s in (-1, 1):
+            g.cyl(0.21, 0.3, x=1.35 * s, col=C["steel"], mat="metal", seg=16, r=(0, 0, PI / 2))
+            g.cyl(0.195, 0.34, x=1.0 * s, col=C["black"], seg=16, r=(0, 0, PI / 2))
+    for x, y, r in ((1.7, -0.75, 0.24), (-1.75, -0.85, 0.32), (-2.1, 1.35, 0.2)):
+        star(g, x, y, r)
+    st.geo(g)
+
+
+@item(az=20, el=34, fill=0.94)
+def potholes(st):
+    g = Geo()
+    g.box(4.6, 0.4, 3.4, y=-0.2, col=hexc("#74707E"), b=0.08)
+    g.box(0.9, 0.02, 0.2, x=1.7, y=0.02, z=1.2, col=C["white"], b=0)
+    g.box(0.9, 0.02, 0.2, x=0.1, y=0.02, z=1.2, col=C["white"], b=0)
+    with g.at(0.65, 0.02, -0.35, r=(PI / 2, 0, 0)):                 # filled: a fresh dark patch
+        g.ext(blob(0, 0, 1.25, 0.9, 0.08, seed=2), 0.12, col=hexc("#3F3B4A"), b=0.03)
+    with g.at(-1.55, 0.0, -0.9, r=(PI / 2, 0, 0)):                  # the next one
+        g.ext(blob(0, 0, 0.62, 0.48, 0.2, seed=5), 0.06, col=hexc("#9B95A0"), b=0.01)
+        g.ext(blob(0, 0, 0.48, 0.35, 0.2, seed=5), 0.10, col=hexc("#4E3F3A"), b=0.01)
+    with g.at(0.75, 0.62, -0.3, r=(0.55, 0.5, 0), s=1.0):           # the tamper
+        g.box(1.0, 0.16, 0.8, y=-0.35, col=C["steel"], mat="metal", b=0.03)
+        g.rod((0, -0.3, 0), (0, 2.4, 0), 0.09, C["wood"], seg=12)
+        g.rod((-0.4, 2.4, 0), (0.4, 2.4, 0), 0.11, C["red"], seg=12)
+    with g.at(-1.35, 0, 0.75):                                      # a cone
+        g.box(1.0, 0.12, 1.0, y=0.06, col=C["orange"], b=0.04)
+        g.lathe([(0.38, 0.1), (0.09, 1.4), (0, 1.4)], col=C["orange"], seg=24)
+        g.lathe([(0.29, 0.52), (0.31, 0.52), (0.23, 0.88), (0.21, 0.88)], col=C["white"], seg=24, b=0)
+    st.geo(g)
+
+
+@item(az=14, el=4, fill=0.96, floor=False)
+def holes(st):
+    g = Geo()
+    bricks(g, 4.4, 3.4)
+    for x, w in ((-1.72, 0.95), (1.72, 0.95)):
+        g.box(w, 3.4, 0.24, x=x, y=1.7, z=-0.12, col=PLASTER, b=0.04)
+    g.box(4.4, 0.75, 0.24, y=3.1, z=-0.125, col=PLASTER, b=0.04)
+    g.box(4.4, 0.6, 0.24, y=0.3, z=-0.125, col=PLASTER, b=0.04)
+    with g.at(z=-0.27):                                             # half plastered
+        g.ext([(1.35, 0.5), (1.35, 2.85), (0.2, 2.85), (-0.1, 2.3), (0.15, 1.8), (-0.35, 1.3), (-0.05, 0.9), (-0.3, 0.5)], 0.14, col=C["cream"], b=0.05)
+    with g.at(-0.35, 1.75, -0.62, r=(0.1, 0.35, 0.75)):             # the trowel
+        g.ext([(0, 1.15), (-0.55, -0.35), (0.55, -0.35)], 0.06, col=C["steel"], mat="metal", b=0.02)
+        g.pil(0.62, 0.42, 0.24, y=0.05, z=-0.12, col=C["cream"], n=4, e=3)
+        g.tube([(0, -0.3, -0.05), (0, -0.55, -0.3), (0, -0.8, -0.32)], 0.07, C["steel"], "metal", seg=8, sub=3)
+        g.rod((0, -0.75, -0.32), (0, -1.75, -0.32), 0.15, C["red"], seg=14)
+    st.geo(g)
+
+
+@item(az=18, el=30, fill=0.93)
+def drain(st):
+    g = Geo()
+    g.box(4.4, 0.4, 3.2, y=-0.2, col=hexc("#B9B2AC"), b=0.08)
+    with g.at(-0.35, 0.02, 0.1, r=(PI / 2, 0, 0)):
+        g.ext(blob(0, 0, 1.75, 1.15, 0.1, seed=8), 0.05, col=hexc("#6FB4D6"), b=0.01)
+        g.ext(blob(0, 0, 1.4, 0.88, 0.1, seed=8), 0.07, col=hexc("#8CCBE8"), b=0.01)
+    g.cyl(0.92, 0.12, x=-0.35, y=0.08, z=0.1, col=C["dark"], seg=32)
+    for i in range(5):
+        x = (i - 2) * 0.32
+        g.box(0.14, 0.12, 2 * math.sqrt(0.8 - x * x), x=x - 0.35, y=0.16, z=0.1, col=C["steel"], mat="metal", b=0.02)
+    g.ring(0.88, 0.09, x=-0.35, y=0.15, z=0.1, r=(PI / 2, 0, 0), col=C["steel"], mat="metal", seg=32)
+    with g.at(1.1, 0.1, -0.45, r=(0.08, 0, -0.22)):                 # the plunger
+        g.lathe([(0.62, 0.0), (0.66, 0.1), (0.52, 0.42), (0.22, 0.68), (0.2, 0.85), (0, 0.85)], col=C["red"], seg=28)
+        g.rod((0, 0.8, 0), (0, 3.3, 0), 0.11, C["wood"], seg=12)
+        g.ball(0.3, y=3.32, col=C["wood"], n=3)
+    for x, y, r in ((0.35, 0.85, 0.24), (0.1, 1.35, 0.15), (1.95, 0.8, 0.2)):
+        g.ball(r, r * 1.35, r, x=x, y=y, z=-0.9, col=C["sky"], n=4)
+    st.geo(g)
+
+
+@item(az=-12, el=4, fill=0.94)
+def graffiti(st):
+    g = Geo()
+    g.box(4.4, 3.5, 0.2, y=1.75, z=0.5, col=PLASTER, b=0.03)
+    pink, ink = hexc("#FF5FA8"), C["dark"]
+    face = [(0.55 + 1.05 * math.cos(i * PI / 9), 1.75 + 1.05 * math.sin(i * PI / 9), 0.34) for i in range(19)]
+    g.tube(face, 0.1, ink, seg=8, sub=2)                            # the one with the tongue
+    for sx, x in ((1, 0.2), (1, 0.95)):
+        g.rod((x - 0.16, 1.85, 0.32), (x + 0.16, 2.2, 0.32), 0.07, ink); g.rod((x + 0.16, 1.85, 0.32), (x - 0.16, 2.2, 0.32), 0.07, ink)
+    g.tube([(0.0, 1.45, 0.33), (0.35, 1.2, 0.33), (0.8, 1.2, 0.33), (1.15, 1.45, 0.33)], 0.08, ink, seg=8, sub=4)
+    g.box(0.3, 0.42, 0.1, x=0.75, y=1.0, z=0.33, col=pink, b=0.05)
+    for i in range(5):
+        g.rod((0.15 + 0.2 * i, 2.75, 0.34), (-0.05 + 0.3 * i, 3.25 - 0.06 * abs(i - 2), 0.34), 0.1, hexc("#7ED321"))
+    with g.at(z=0.24):                                              # half of it is gone already
+        g.ext([(-2.1, 0.3), (0.2, 0.35), (0.35, 1.3), (0.1, 2.2), (0.3, 3.3), (-2.1, 3.35)], 0.08, col=FRESH, b=0.01)
+    with g.at(0.0, 2.35, -0.05):                                    # the roller
+        g.cyl(0.26, 1.15, col=hexc("#FFD05F"), seg=20, r=(0, 0, PI / 2))
+        g.tube([(0.6, 0, 0), (0.8, 0, 0), (0.8, -0.44, -0.1), (0.05, -0.52, -0.15), (0, -0.85, -0.2)], 0.06, C["steel"], "metal", seg=8)
+        g.rod((0, -0.8, -0.2), (-0.12, -1.8, -0.4), 0.16, C["red"], seg=14)
+    with g.at(1.55, 0, -0.8, r=(0, 0, 0.0)):                        # whose can was it
+        g.cyl(0.42, 1.25, y=0.63, col=pink, seg=28); g.cyl(0.43, 0.34, y=0.62, col=C["white"], seg=28)
+        g.lathe([(0.42, 1.25), (0.3, 1.42), (0.14, 1.46), (0, 1.46)], col=C["steel"], mat="metal", seg=28); g.cyl(0.13, 0.24, y=1.56, col=C["white"], seg=16)
+    st.geo(g)
+
+
+@item(az=-14, el=4, fill=0.94)
+def mirror(st):
+    g = Geo()
+    with g.at(0.45, 0, 0.3):                                        # new
+        g.ring(1.35, 0.2, y=1.85, col=C["gold"], mat="metal", seg=40, side=10, ry=1.65)
+        g.ext([(math.cos(i * PI / 20) * 1.3, 1.85 + math.sin(i * PI / 20) * 1.6) for i in range(40)], 0.1, col=C["sky"], mat="mirror", b=0.02)
+        for x, w in ((-0.35, 0.28), (0.12, 0.12)):
+            g.ext([(x - w, 0.95), (x + w, 0.95), (x + w + 0.75, 2.85), (x - w + 0.75, 2.85)], 0.02, z=-0.07, col=C["white"], b=0)
+    with g.at(-1.55, 0, -0.65, r=(0, -0.2, 0.2), s=0.8):           # the old one, in pieces
+        g.frame(1.3, 1.9, 0.18, 0.2, y=1.2, col=C["brown"])
+        g.box(1.35, 1.95, 0.06, y=1.2, z=0.05, col=C["dark"], b=0.01)
+        c = (0.1, 1.35)
+        rim = [(-0.65, 0.25), (0.0, 0.25), (0.65, 0.25), (0.65, 1.2), (0.65, 2.15), (-0.1, 2.15), (-0.65, 2.15), (-0.65, 1.1)]
+        for i in (0, 1, 2, 4, 5, 7):
+            a, b = rim[i], rim[(i + 1) % 8]
+            m = ((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3)
+            g.ext([(p[0] + (m[0] - p[0]) * 0.07, p[1] + (m[1] - p[1]) * 0.07) for p in (a, b, c)], 0.05, z=-0.03 - 0.012 * (i % 3), col=hexc(("#9FB4B8", "#B4C4C2", "#8CA4AC")[i % 3]), b=0.01)
+    star(g, 1.45, 3.05, 0.34, z=-1.2)
+    star(g, -0.55, 3.35, 0.2, z=-1.2)
+    st.geo(g)
+
+
+@item(az=12, el=6, fill=0.96)
+def paint(st):
+    g = Geo()
+    g.box(4.4, 3.6, 0.2, y=1.8, z=0.5, col=PLASTER, b=0.03)
+    for x, y, s in ((1.75, 2.9, 1), (1.5, 1.6, 4), (1.85, 0.9, 7)):
+        with g.at(z=0.38):
+            g.ext(blob(x, y, 0.34, 0.26, 0.3, 10, s), 0.05, col=hexc("#9B8A6A"), b=0.01)
+    for i, (x, top, lo) in enumerate(((-1.55, 3.4, 0.35), (-0.6, 3.45, 0.55), (0.35, 3.35, 1.6))):
+        with g.at(z=0.35 - 0.02 * i):
+            g.ext([(x - 0.52, lo + 0.12), (x - 0.2, lo - 0.05), (x + 0.15, lo + 0.1), (x + 0.52, lo), (x + 0.52, top), (x - 0.52, top - 0.06)], 0.06, col=FRESH, b=0.01)
+    with g.at(0.35, 1.55, 0.05):                                    # the roller
+        g.cyl(0.24, 1.05, col=hexc("#FFD05F"), seg=20, r=(0, 0, PI / 2))
+        g.tube([(0.55, 0, 0), (0.75, 0, 0), (0.75, -0.42, -0.1), (0.05, -0.5, -0.15), (0, -0.8, -0.2)], 0.055, C["steel"], "metal", seg=8)
+        g.rod((0, -0.75, -0.2), (-0.1, -1.6, -0.35), 0.15, C["red"], seg=14)
+    with g.at(-1.3, 0, -0.75):                                      # the tin
+        g.cyl(0.62, 1.05, y=0.53, col=C["white"], seg=28)
+        g.cyl(0.635, 0.5, y=0.5, col=FRESH, seg=28)
+        g.ring(0.6, 0.06, y=1.06, r=(PI / 2, 0, 0), col=C["steel"], mat="metal", seg=28)
+        g.cyl(0.55, 0.04, y=1.07, col=hexc("#FFD05F"), seg=28)
+        g.pil(0.2, 0.55, 0.1, x=0.2, y=0.85, z=-0.62, col=hexc("#FFD05F"), n=3, e=3)
+    st.geo(g)
+
+
+@item(az=20, el=12, fill=0.94)
+def leak(st):
+    g = Geo()
+    with g.at(0, 2.3, 0.4, r=(0.62, 0, 0)):                         # a piece of roof
+        for j in range(4):
+            for i in range(5):
+                x = (i - 2 + 0.5 * (j % 2)) * 0.82 - 0.2
+                new = (i, j) in ((2, 1), (2, 2), (3, 1))
+                g.box(0.78, 1.0, 0.12, x=x, y=-0.95 + j * 0.62, z=0.05 * j - 0.1, r=(0.1, 0, 0), col=C["orange"] if new else hexc("#8A4A44") * (0.9 + 0.07 * ((i * 2 + j) % 3)), b=0.04)
+    with g.at(0.35, 3.0, -1.15, r=(0.5, 0, 0.7), s=0.75):           # the hammer
+        g.rod((0, -1.6, 0), (0, 0.6, 0), 0.12, C["wood"], seg=12)
+        g.box(1.0, 0.36, 0.36, y=0.6, col=C["steel"], mat="metal", b=0.05)
+        g.cyl(0.24, 0.22, x=0.58, y=0.6, col=C["steel"], mat="metal", seg=16, r=(0, 0, PI / 2))
+    with g.at(-0.65, 0, -0.9):                                      # the bucket retires
+        g.lathe([(0, 0), (0.5, 0), (0.7, 1.05), (0.62, 1.05), (0.60, 0.88), (0, 0.88)], col=C["sky"], seg=28, b=0.03)
+        g.cyl(0.6, 0.03, y=0.9, col=C["blue"], seg=28)
+        g.ring(0.7, 0.05, y=1.05, r=(PI / 2, 0, 0), col=C["steel"], mat="metal", seg=28)
+        g.tube([(-0.7, 1.05, 0), (-0.55, 0.62, -0.62), (0, 0.45, -0.85), (0.55, 0.62, -0.62), (0.7, 1.05, 0)], 0.045, C["steel"], "metal", seg=8, sub=4)
+    st.geo(g)
+
+
+@item(az=26, el=36, fill=0.94)
+def floor(st):
+    g = Geo()
+    g.box(4.3, 0.3, 4.3, y=-0.18, col=hexc("#8D8078"), b=0.05)
+    q = np.random.default_rng(4)
+    for i in range(4):
+        for j in range(4):
+            x, z, light = (i - 1.5) * 1.04, (j - 1.5) * 1.04, (i + j) % 2 == 0
+            if (i, j) == (1, 0):
+                continue                                            # goes in next
+            if i >= 2 and j <= 1:                                   # still the old ones, cracked
+                with g.at(x, 0.05, z, r=(0, q.uniform(-0.12, 0.12), 0)):
+                    for poly in ([(-0.48, -0.48), (0.1, -0.48), (-0.05, 0.05), (-0.48, 0.2)], [(0.16, -0.48), (0.48, -0.48), (0.48, 0.3), (0.0, 0.05)], [(-0.48, 0.27), (-0.03, 0.12), (0.45, 0.37), (0.4, 0.48), (-0.48, 0.48)]):
+                        with g.at(r=(PI / 2 + q.uniform(-0.06, 0.06), 0, 0)):
+                            g.ext(poly, 0.1, col=hexc("#B7AB92") if light else hexc("#74695F"), b=0.02)
+                continue
+            g.box(0.99, 0.16, 0.99, x=x, y=0.06, z=z, col=C["white"] if light else C["teal"], b=0.03)
+    with g.at(-0.55, 0.75, -1.65, r=(-0.4, 0.15, 0.12)):
+        g.box(0.99, 0.16, 0.99, col=C["teal"], b=0.03)
+    star(g, 1.0, 1.35, 0.28, z=0.6)
+    st.geo(g)
+
+
+@item(az=-12, el=4, fill=0.94)
+def windows(st):
+    g = Geo()
+    with g.at(0.4, 0, 0.2):
+        g.frame(2.7, 2.9, 0.26, 0.4, y=1.75, col=C["white"])
+        g.box(2.75, 2.95, 0.06, y=1.75, col=C["sky"], b=0.01)
+        g.box(0.14, 2.9, 0.2, y=1.75, col=C["white"], b=0.03)
+        g.box(2.7, 0.14, 0.2, y=1.75, col=C["white"], b=0.03)
+        g.box(3.6, 0.22, 0.7, y=0.12, z=-0.1, col=C["white"], b=0.05)
+        for x, w in ((-0.95, 0.2), (0.35, 0.24)):
+            g.ext([(x - w, 0.5), (x + w, 0.5), (x + w + 0.6, 1.6), (x - w + 0.6, 1.6)], 0.02, z=-0.05, col=C["white"], b=0)
+    with g.at(-1.5, 0.05, -0.95, r=(0.12, -0.15, 0.16)):           # the old pane, held by tape
+        g.box(1.7, 1.75, 0.08, y=0.95, col=hexc("#A9B8A6"), b=0.01)
+        for p in ([(-0.1, 1.0), (0.5, 1.75)], [(-0.1, 1.0), (-0.8, 1.45)], [(-0.1, 1.0), (0.8, 0.8)], [(-0.1, 1.0), (-0.35, 0.15)]):
+            g.rod((*p[0], -0.05), (*p[1], -0.05), 0.022, C["dark"])
+        for a in (0.7, -0.75):
+            with g.at(-0.05, 0.98, -0.07 - 0.02 * (a > 0), r=(0, 0, a)):
+                g.box(1.95, 0.26, 0.03, col=hexc("#D9B679"), b=0.005)
+    star(g, 1.3, 3.0, 0.26, z=-1.4)
+    st.geo(g)
+
+
+@item(az=-10, el=4, fill=0.96)
+def mold(st):
+    g = Geo()
+    g.box(4.3, 3.5, 0.2, y=1.75, z=0.5, col=C["cream"], b=0.03)
+    for k, (x, y, r) in enumerate(((-1.55, 2.9, 0.62), (-0.85, 3.05, 0.4), (-1.75, 2.1, 0.42), (-1.0, 2.35, 0.3), (-0.45, 2.75, 0.2), (-1.45, 1.55, 0.18), (-0.6, 2.2, 0.12))):
+        with g.at(z=0.38 - 0.004 * k):
+            g.ext(blob(x, y, r, r * 0.85, 0.14, 16, k), 0.05, col=GRIME, b=0.01)
+            g.ext(blob(x, y, r * 0.62, r * 0.5, 0.16, 14, k), 0.09, col=hexc("#3F4A38"), b=0.01)
+    with g.at(0.85, 0.05, -0.5, r=(0, 0.15, -0.06), s=1.05):       # the spray
+        g.pil(1.05, 1.5, 0.66, y=0.76, col=C["green"], n=6, e=4)
+        g.box(0.82, 0.66, 0.05, y=0.75, z=-0.35, col=C["white"], b=0.02)
+        g.disc(0.2, 0.04, y=0.75, z=-0.39, col=C["red"])
+        g.cyl(0.22, 0.4, y=1.66, col=C["white"], seg=16)
+        g.box(1.0, 0.36, 0.36, x=-0.14, y=2.0, col=C["red"], b=0.08)
+        g.box(0.14, 0.5, 0.18, x=-0.34, y=1.72, r=(0, 0, -0.35), col=C["red"], b=0.04)
+        g.cyl(0.13, 0.14, x=-0.7, y=2.02, col=C["yellow"], seg=12, r=(0, 0, PI / 2))
+    for i, (x, y, r) in enumerate(((-0.25, 2.2, 0.16), (-0.5, 2.38, 0.2), (-0.52, 2.1, 0.15), (-0.8, 2.25, 0.22), (-0.85, 2.52, 0.16), (-0.82, 1.98, 0.17))):
+        g.ball(r, x=x, y=y, z=-0.55, col=C["sky"], n=4)
+    foam(g, -1.0, 0.25, -0.35, 0.36, 4)
+    star(g, 1.55, 3.0, 0.26, z=-1.4)
+    st.geo(g)
+
+
 # --------------------------------------------------------------------------------------------------------------------------- hq
 @item(az=18, el=12, fill=0.94)
 def franchise(st):

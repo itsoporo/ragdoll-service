@@ -5,11 +5,14 @@
 -- its own into frozen content, which costs no editable budget, then cloned for repeats.
 -- The shell is all or nothing: if a piece fails, the part room stays. Props are swapped in one by one, a decor always
 -- whole; the first one that fails ends the work, and it and the rest stay part-built.
+-- Repairs (Shared.Repairs; Salon's "Fixed" attribute): a place row with fix = id shows once that is done, unless = id until it is,
+-- paint = hex is its colour after "paint". All of them are placed from the start, so a repair only flips transparency and colour.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeshData = require(Shared:WaitForChild("MeshData"))
+local Repairs = require(Shared:WaitForChild("Repairs"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
@@ -26,7 +29,7 @@ end
 -- Server parts the shell stands in for: names of direct children per model (World, ShopTiers). Props name theirs in PropData.
 local REPLACED = {
 	Partitions = set("Partition PartitionCap PartitionEnd TankFrame CabinetBand Column ColumnBase ColumnCap Finial"),
-	Chair = set("MirrorFrame Mirror MirrorShine MirrorShelf Crest Bead CrestOrb Finial Crack MissingShard Tape"),
+	Chair = set("MirrorFrame Mirror MirrorShine MirrorShelf Crest Bead CrestOrb Finial Crack MissingShard MirrorTape"),
 }
 local REPLACED_DRESSING = {
 	set(""),
@@ -49,6 +52,8 @@ local shown = 0 -- tier whose meshes are on screen, 0 = the part room
 local folder: Folder? = nil
 local run = 0 -- bumped by every tier change; a build that finds a newer number gives up
 local props: { [string]: { any } } = {} -- prop name or decor id -> the PropData pieces of it that are on screen
+local fixed: { [string]: boolean } = {} -- what is in order (Repairs)
+local rows: { { part: BasePart, at: any, color: Color3, clear: number } } = {} -- shell pieces a repair changes
 local furnishing = 0 -- the run whose props are being built, 0 = none
 
 local function placeOf(at): CFrame
@@ -248,7 +253,7 @@ local function furnish()
 		local key, pieces = nil, {}
 		for _, p in list do
 			local k = p.decor or p.name
-			if not props[k] and (key == nil or key == k) and (not p.decor or decor:FindFirstChild(k)) then
+			if not props[k] and (key == nil or key == k) and (not p.decor or decor:FindFirstChild(k)) and not fixed[Repairs.PROPS[k] or ""] then
 				key = k
 				table.insert(pieces, p)
 			end
@@ -270,7 +275,7 @@ local function furnish()
 		if not built then
 			break
 		end
-		if pieces[1].decor and not decor:FindFirstChild(key) then -- taken away while it was being built
+		if fixed[Repairs.PROPS[key] or ""] or (pieces[1].decor and not decor:FindFirstChild(key)) then -- gone while it was being built
 			built:Destroy()
 		else
 			props[key] = pieces
@@ -281,10 +286,33 @@ local function furnish()
 	furnishing = 0
 end
 
+local function drop(name: string)
+	local old = props[name] and folder and folder:FindFirstChild(name)
+	if old then
+		props[name] = nil
+		old:Destroy()
+	end
+end
+
+-- Shell and props as the repairs have them.
+local function repair()
+	fixed = Repairs.decode(salon:GetAttribute("Fixed"))
+	for _, r in rows do
+		local on = (not r.at.fix or fixed[r.at.fix]) and not (r.at.unless and fixed[r.at.unless])
+		r.part.Transparency = if on then r.clear else 1
+		r.part.Color = if r.at.paint and fixed.paint then Color3.fromHex(r.at.paint) else r.color
+	end
+	for name, id in Repairs.PROPS do
+		if fixed[id] then
+			drop(name)
+		end
+	end
+end
+
 local function show(tier: number)
 	run += 1
 	local mine = run
-	shown, props = 0, {}
+	shown, props, rows = 0, {}, {}
 	if folder then
 		folder:Destroy() -- the last references to the old tier's meshes
 		folder = nil
@@ -310,10 +338,14 @@ local function show(tier: number)
 			part.Color = Color3.fromHex(p[6])
 		end
 		part:PivotTo(CFrame.new(p[2], p[3], p[4]) * CFrame.Angles(0, math.rad(p[5]), 0))
+		if p.fix or p.unless or p.paint then
+			table.insert(rows, { part = part, at = p, color = part.Color, clear = part.Transparency })
+		end
 		part.Parent = room
 	end
 	store:Destroy()
 	folder, shown = room, tier
+	repair()
 	room.Parent = Workspace
 	hideAll()
 	furnish()
@@ -326,11 +358,11 @@ function Scenery.init()
 		local decor = salon:WaitForChild("Decor")
 		decor.ChildAdded:Connect(furnish)
 		decor.ChildRemoved:Connect(function(model)
-			local old = props[model.Name] and folder and folder:FindFirstChild(model.Name)
-			if old then
-				props[model.Name] = nil
-				old:Destroy()
-			end
+			drop(model.Name)
+		end)
+		salon:GetAttributeChangedSignal("Fixed"):Connect(function()
+			repair()
+			furnish() -- in co-op an owner who leaves takes their repairs along
 		end)
 		local function update()
 			show(salon:GetAttribute("Tier") or 0)

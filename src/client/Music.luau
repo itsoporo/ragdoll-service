@@ -6,6 +6,7 @@ local SoundService = game:GetService("SoundService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
+local Repairs = require(Shared:WaitForChild("Repairs"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local Music = {}
@@ -24,20 +25,18 @@ wire.TargetInstance = output
 wire.Parent = player
 
 local current = nil
--- Room tone per tier (Sfx loops): flies, a drip and a buzzing tube in the dump; silent once it is cleaned up.
-local ROOM_TONE = { { flies_loop = 0.25, drip_loop = 0.3, fluorescent_buzz_loop = 0.15 } }
-local toneTier = nil
+-- Room tone (Sfx loops): flies, a drip and a buzzing tube, each until its repair is done (Salon's "Fixed" attribute).
+local ROOM_TONE = { sweep = { "flies_loop", 0.25 }, leak = { "drip_loop", 0.3 }, bulb = { "fluorescent_buzz_loop", 0.15 } }
+
+local function tone()
+	local fixed = Repairs.decode(workspace.Salon:GetAttribute("Fixed"))
+	for id, loop in ROOM_TONE do
+		Sfx.loop(loop[1], not fixed[id])
+		Sfx.loopLevel(loop[1], loop[2])
+	end
+end
 
 function Music.setTier(index: number)
-	if index ~= toneTier then
-		toneTier = index
-		for i, loops in ROOM_TONE do
-			for name, level in loops do
-				Sfx.loop(name, i == index)
-				Sfx.loopLevel(name, level)
-			end
-		end
-	end
 	local tier = Config.SHOP_TIERS[index]
 	local id = tier and Config.SFX["music_" .. tier.id] or ""
 	if id == current then
@@ -63,6 +62,10 @@ local function start()
 			roomTier = a
 			Music.setTier(a)
 		end
+	end)
+	task.spawn(function()
+		workspace:WaitForChild("Salon"):GetAttributeChangedSignal("Fixed"):Connect(tone)
+		tone()
 	end)
 	task.spawn(function()
 		while true do

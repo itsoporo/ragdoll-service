@@ -1,5 +1,5 @@
 -- CatalogueArt: the drawn pictures of the catalogue, the supply truck and the review. Made offline by tools/art into
--- CatalogueData1-3, turned into images here (nothing is uploaded). Pictures are made when something shows them, one a frame, and
+-- CatalogueData1-3 and CatalogueDataRepairs, turned into images here (nothing is uploaded). Pictures are made when something shows them, one a frame, and
 -- the last few are kept, so a page that is drawn again shows them at once.
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
@@ -8,8 +8,13 @@ local UserInputService = game:GetService("UserInputService")
 local Data1 = require(script.Parent:WaitForChild("CatalogueData1"))
 local Data2 = require(script.Parent:WaitForChild("CatalogueData2"))
 local Data3 = require(script.Parent:WaitForChild("CatalogueData3"))
+local DataRepairs = require(script.Parent:WaitForChild("CatalogueDataRepairs"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+
+local function packed(id: string): string?
+	return Data1[id] or Data2[id] or DataRepairs[id]
+end
 
 local W, H = 248, 224 -- as tools/art/scene.py draws them
 local TOUCH = UserInputService.TouchEnabled
@@ -17,7 +22,7 @@ local KEEP = if TOUCH then 10 else 26 -- pictures, up to 222 KB each: three spre
 
 local Art = {}
 local function data(id: string): string?
-	return Data1[id] or Data2[id] or Data3[id]
+	return Data1[id] or Data2[id] or Data3[id] or DataRepairs[id]
 end
 local cache = {} -- "id/shrink/grey" -> Content, or false when it could not be made
 local recent = {} -- cache keys, the latest last

@@ -44,37 +44,17 @@ local function blob(parent, name, cf: CFrame, w, h, color, mat, rng, transparenc
 	end
 end
 
--- Peeling paint: exposed plaster with two curled flaps sticking out of the wall.
-local function peel(parent, cf: CFrame, w, h, wallColor, rng)
-	blob(parent, "PeeledPlaster", cf * CFrame.new(0, 0, -0.03), w, h, C(172, 172, 155), M.Plaster, rng)
-	for k = 1, 2 do
-		local s = if k == 1 then 1 else -1
-		local edge = cf * CFrame.new(rng:NextNumber(-w / 3, w / 3), s * h * 0.38, -0.08)
-		local flap = Vector3.new(rng:NextNumber(0.6, 1.1), rng:NextNumber(0.4, 0.7), 0.03)
-		box(parent, "PaintCurl", flap, edge * CFrame.Angles(-s * 0.75, 0, rng:NextNumber(-0.3, 0.3)) * CFrame.new(0, s * flap.Y / 2, 0), wallColor:Lerp(WHITE, 0.08), M.Plaster)
-	end
-end
-
--- Water stain: soft rings plus a drip streak.
-local function stain(parent, cf: CFrame, d, color, rng)
-	for k = 0, 2 do
-		local sz = d * (1 - k * 0.22)
-		box(parent, "Stain", Vector3.new(sz, sz * rng:NextNumber(0.5, 0.8), 0.02), cf * CFrame.new(rng:NextNumber(-0.25, 0.25) * d, rng:NextNumber(-0.2, 0.1) * d, -0.02 - k * 0.008) * CFrame.Angles(0, 0, rng:NextNumber(-0.8, 0.8)), color:Lerp(C(90, 70, 35), k * 0.2), nil, { Transparency = 0.72 - k * 0.05 })
-	end
-	box(parent, "Streak", Vector3.new(0.14, d * 1.1, 0.02), cf * CFrame.new(0.1 * d, -d * 0.75, -0.03), color, nil, { Transparency = 0.75 })
-end
-
 local function tape(parent, cf: CFrame, len)
 	return box(parent, "Tape", Vector3.new(len, 0.28, 0.03), cf, C(178, 178, 172), M.Plastic)
 end
 
-local function cardboard(parent, cf: CFrame, w, h, text, rng)
-	local p = box(parent, "Cardboard", Vector3.new(w, h, 0.06), cf * CFrame.Angles(0, 0, rng:NextNumber(-0.08, 0.08)), C(178, 138, 90), M.Cardboard)
+local function cardboard(parent, name, cf: CFrame, w, h, text, rng)
+	local p = box(parent, name, Vector3.new(w, h, 0.06), cf * CFrame.Angles(0, 0, rng:NextNumber(-0.08, 0.08)), C(178, 138, 90), M.Cardboard)
 	if text then
 		Kit.text(p, text, { font = F.PermanentMarker, color = C(35, 30, 30), rot = rng:NextNumber(-5, 5), pad = 0.3 })
 	end
 	for _, s in { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } } do
-		tape(parent, p.CFrame * CFrame.new(s[1] * w / 2, s[2] * h / 2, -0.05) * CFrame.Angles(0, 0, s[1] * s[2] * 0.75), 1)
+		tape(parent, p.CFrame * CFrame.new(s[1] * w / 2, s[2] * h / 2, -0.05) * CFrame.Angles(0, 0, s[1] * s[2] * 0.75), 1).Name = name
 	end
 	return p
 end
@@ -140,66 +120,11 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Tier 1: The Dump
 
-local function dressDump(d, ctx)
-	local S = ctx.style
-	local wall = S.upper[1]
-	-- rusty pipe along the mirror wall with couplings and rust streaks
-	rod(d, "Pipe", 0.38, Vector3.new(-ROOM.x, 13.7, ROOM.zMax - 0.4), Vector3.new(ROOM.x, 13.7, ROOM.zMax - 0.4), C(125, 100, 80), M.CorrodedMetal)
-	for x = -30, 30, 8.5 do
-		rod(d, "Coupling", 0.55, Vector3.new(x - 0.25, 13.7, ROOM.zMax - 0.4), Vector3.new(x + 0.25, 13.7, ROOM.zMax - 0.4), C(110, 85, 65), M.CorrodedMetal)
-		box(d, "PipeBracket", Vector3.new(0.15, 0.9, 0.5), CFrame.new(x + 1, 13.5, ROOM.zMax - 0.25), C(90, 80, 70), M.Metal)
-		box(d, "Rust", Vector3.new(0.3, 2.2, 0.02), CFrame.new(x, 12.4, ROOM.zMax - 0.02), C(140, 85, 45), nil, { Transparency = 0.5 })
-	end
-
-	for i, cx in BAYS do
-		local rng = Random.new(100 + i)
-		-- front view: tube light over the mirror, peeling paint, stains, a stopped calendar
-		local cf = Kit.mirrorCF(cx, 10.9, 0.3)
-		box(d, "TubeHousing", Vector3.new(5, 0.35, 0.45), cf * CFrame.new(0, 0.1, 0.05), C(205, 198, 170), M.Plastic)
-		local dead = i == 3
-		local tube = box(d, "Tube", Vector3.new(4.6, 0.2, 0.2), cf * CFrame.new(0, -0.14, -0.15), if dead then C(120, 120, 108) else C(225, 255, 210), if dead then M.SmoothPlastic else M.Neon)
-		if not dead then
-			local l = Kit.light(tube, "SurfaceLight", C(255, 240, 205), 14, 0.9, { Face = Enum.NormalId.Front, Angle = 130 })
-			if i == 1 then
-				ctx.flicker(tube, l, C(110, 118, 100))
-			end
-		end
-		-- somebody tried: party bulbs on a wire and a note to self
-		local prev
-		for k = 0, 10 do
-			local u = k / 10
-			local p = Kit.mirrorCF(cx - 7 + 14 * u, 8.3 - 1.1 * (1 - (2 * u - 1) ^ 2), 0.9)
-			ball(d, "PartyBulb", Vector3.one * 0.4, p * CFrame.new(0, -0.24, 0), ({ C(255, 110, 100), C(255, 214, 90), C(110, 210, 190), C(255, 150, 210) })[k % 4 + 1], M.Neon)
-			if prev then
-				rod(d, "PartyWire", 0.05, prev, p.Position, C(70, 55, 50), M.Plastic)
-			end
-			prev = p.Position
-		end
-		note(d, Kit.mirrorCF(cx + 5.4, 6, 0.05), 2.2, 1.5, "YOU GOT\nTHIS!!", C(255, 176, 200), C(120, 30, 70), F.PermanentMarker, rng)
-		peel(d, Kit.mirrorCF(cx - 5.8, 9.6, 0), 2.6, 2.2, wall, rng)
-		peel(d, Kit.mirrorCF(cx + 6.4, 6.6, 0), 1.6, 1.5, wall, rng)
-		stain(d, Kit.mirrorCF(cx + 3.6, 12.8, 0), 2.2, C(150, 120, 70), rng)
-		local cal = note(d, Kit.mirrorCF(cx - 6.2, 5.6, 0.03), 1.8, 2.3, "\n\nJAN\n1998", C(245, 240, 225), C(40, 40, 40), F.SpecialElite, rng)
-		box(d, "CalendarTop", Vector3.new(1.8, 0.6, 0.04), cal.CFrame * CFrame.new(0, 0.85, -0.02), C(200, 50, 50))
-		-- ceiling fill tubes over the back views (bay 3's hangs crooked off one chain)
-		local tilt = if i == 3 then 0.12 else 0
-		local fix = CFrame.new(cx, if i == 3 then 14.2 else 14.75, -12) * CFrame.Angles(0, 0, tilt)
-		box(d, "TubeHousing", Vector3.new(5, 0.3, 1.3), fix, C(205, 198, 170), M.Plastic)
-		for _, z in { -0.3, 0.3 } do
-			local deadTube = i == 2 and z > 0
-			box(d, "Tube", Vector3.new(4.6, 0.22, 0.22), fix * CFrame.new(0, -0.22, z), if deadTube then C(110, 110, 100) else C(225, 255, 210), if deadTube then M.SmoothPlastic else M.Neon)
-		end
-		Kit.light(box(d, "TubeLight", Vector3.new(4, 0.05, 1), fix * CFrame.new(0, -0.35, 0), C(0, 0, 0), nil, { Transparency = 1 }), "SurfaceLight", C(255, 240, 210), 22, if i == 2 then 0.7 else 1.1, { Face = Enum.NormalId.Bottom, Angle = 120 })
-		if i == 3 then
-			rod(d, "Chain", 0.06, (fix * CFrame.new(-2.3, 0.15, 0)).Position, Vector3.new(cx - 2.3, ROOM.h, -12), C(90, 90, 90), M.Metal)
-		end
-	end
-
-	-- the leak (bay 1, front view): ceiling stain, sagging tile, drip into a bucket, wet floor sign, puddle
+-- What nobody has repaired yet still stands in the corner shop too. World takes away the parts whose repair is done, by name
+-- (Repairs.PARTS); the stains around them are pictures (Repairs.art, client/Filth).
+local function leak(d)
+	-- the leak (bay 1, front view): sagging tile, drip into a bucket, wet floor sign, puddle
 	local lx, lz = 3.6, 6.6
-	for k = 0, 2 do
-		cyl(d, "CeilingStain", 3.2 - k * 0.9, 0.02, CFrame.new(lx + k * 0.15, ROOM.h - 0.01 - k * 0.005, lz), C(150, 125, 80):Lerp(C(90, 70, 40), k * 0.3), nil, { Transparency = 0.35 })
-	end
 	box(d, "SaggingTile", Vector3.new(3, 0.12, 3), CFrame.new(lx + 3, ROOM.h - 0.35, lz + 1) * CFrame.Angles(0.05, 0, 0.2), C(190, 180, 150), M.Plaster)
 	local drip = Kit.anchor(d, "Leak", Vector3.new(lx, ROOM.h - 0.1, lz))
 	Kit.emitter(drip, {
@@ -220,6 +145,78 @@ local function dressDump(d, ctx)
 		local panel = box(d, "WetFloorSign", Vector3.new(1.1, 2, 0.06), signCF * CFrame.new(0, 1, s * 0.25) * CFrame.Angles(s * 0.24, 0, 0) * CFrame.Angles(0, if s > 0 then math.pi else 0, 0), C(250, 205, 40))
 		Kit.text(panel, "CAUTION\nWET FLOOR\n(always)", { color = BLACK, font = F.GothamBlack, pad = 0.2 })
 	end
+end
+
+local function trash(d)
+	local rng = Random.new(301)
+	-- overflowing trash with flies, banana peel on the floor
+	local tc = frontF(4.8, -18.6)
+	cyl(d, "Trash", 1.6, 2.1, tc * CFrame.new(0, 1.05, 0), C(70, 82, 72), M.Metal)
+	cyl(d, "TrashRim", 1.7, 0.12, tc * CFrame.new(0, 2.1, 0), C(85, 95, 85), M.Metal)
+	for n = 1, 9 do
+		local p = if n <= 6 then tc * Vector3.new(rng:NextNumber(-0.5, 0.5), 2.25 + rng:NextNumber(0, 0.4), rng:NextNumber(-0.5, 0.5))
+			else tc * Vector3.new(rng:NextNumber(-1.5, 1.5), 0.22, rng:NextNumber(0.6, 1.6))
+		ball(d, "PaperBall", rng:NextNumber(0.35, 0.55), p, C(240, 236, 222):Lerp(C(200, 190, 160), rng:NextNumber()), M.Fabric)
+	end
+	for n = 0, 2 do
+		box(d, "BananaPeel", Vector3.new(0.18, 0.05, 0.6), tc * CFrame.new(1.2, 0.04, 1.2) * CFrame.Angles(0, n * 2.1, 0) * CFrame.new(0, 0, 0.25), C(240, 205, 60))
+	end
+	flies(d, tc * Vector3.new(0, 3, 0), 7)
+end
+
+local function dressDump(d, ctx)
+	local S = ctx.style
+	local wall = S.upper[1]
+	-- rusty pipe along the mirror wall with couplings and rust streaks
+	rod(d, "Pipe", 0.38, Vector3.new(-ROOM.x, 13.7, ROOM.zMax - 0.4), Vector3.new(ROOM.x, 13.7, ROOM.zMax - 0.4), C(125, 100, 80), M.CorrodedMetal)
+	for x = -30, 30, 8.5 do
+		rod(d, "Coupling", 0.55, Vector3.new(x - 0.25, 13.7, ROOM.zMax - 0.4), Vector3.new(x + 0.25, 13.7, ROOM.zMax - 0.4), C(110, 85, 65), M.CorrodedMetal)
+		box(d, "PipeBracket", Vector3.new(0.15, 0.9, 0.5), CFrame.new(x + 1, 13.5, ROOM.zMax - 0.25), C(90, 80, 70), M.Metal)
+		box(d, "Rust", Vector3.new(0.3, 2.2, 0.02), CFrame.new(x, 12.4, ROOM.zMax - 0.02), C(140, 85, 45), nil, { Transparency = 0.5 })
+	end
+
+	for i, cx in BAYS do
+		local rng = Random.new(100 + i)
+		-- front view: tube light over the mirror, a stopped calendar
+		local cf = Kit.mirrorCF(cx, 10.9, 0.3)
+		box(d, "TubeHousing", Vector3.new(5, 0.35, 0.45), cf * CFrame.new(0, 0.1, 0.05), C(205, 198, 170), M.Plastic)
+		local dead = i == 3 and not ctx.fixed.bulb
+		local tube = box(d, "Tube", Vector3.new(4.6, 0.2, 0.2), cf * CFrame.new(0, -0.14, -0.15), if dead then C(120, 120, 108) else C(225, 255, 210), if dead then M.SmoothPlastic else M.Neon)
+		if not dead then
+			local l = Kit.light(tube, "SurfaceLight", C(255, 240, 205), 14, 0.9, { Face = Enum.NormalId.Front, Angle = 130 })
+			if i == 1 then
+				ctx.flicker(tube, l, C(110, 118, 100))
+			end
+		end
+		-- somebody tried: party bulbs on a wire and a note to self
+		local prev
+		for k = 0, 10 do
+			local u = k / 10
+			local p = Kit.mirrorCF(cx - 7 + 14 * u, 8.3 - 1.1 * (1 - (2 * u - 1) ^ 2), 0.9)
+			ball(d, "PartyBulb", Vector3.one * 0.4, p * CFrame.new(0, -0.24, 0), ({ C(255, 110, 100), C(255, 214, 90), C(110, 210, 190), C(255, 150, 210) })[k % 4 + 1], M.Neon)
+			if prev then
+				rod(d, "PartyWire", 0.05, prev, p.Position, C(70, 55, 50), M.Plastic)
+			end
+			prev = p.Position
+		end
+		note(d, Kit.mirrorCF(cx + 5.4, 6, 0.05), 2.2, 1.5, "YOU GOT\nTHIS!!", C(255, 176, 200), C(120, 30, 70), F.PermanentMarker, rng)
+		local cal = note(d, Kit.mirrorCF(cx - 6.2, 5.6, 0.03), 1.8, 2.3, "\n\nJAN\n1998", C(245, 240, 225), C(40, 40, 40), F.SpecialElite, rng)
+		box(d, "CalendarTop", Vector3.new(1.8, 0.6, 0.04), cal.CFrame * CFrame.new(0, 0.85, -0.02), C(200, 50, 50))
+		-- ceiling fill tubes over the back views (bay 3's hangs crooked off one chain)
+		local tilt = if i == 3 then 0.12 else 0
+		local fix = CFrame.new(cx, if i == 3 then 14.2 else 14.75, -12) * CFrame.Angles(0, 0, tilt)
+		box(d, "TubeHousing", Vector3.new(5, 0.3, 1.3), fix, C(205, 198, 170), M.Plastic)
+		for _, z in { -0.3, 0.3 } do
+			local deadTube = i == 2 and z > 0 and not ctx.fixed.bulb
+			box(d, "Tube", Vector3.new(4.6, 0.22, 0.22), fix * CFrame.new(0, -0.22, z), if deadTube then C(110, 110, 100) else C(225, 255, 210), if deadTube then M.SmoothPlastic else M.Neon)
+		end
+		Kit.light(box(d, "TubeLight", Vector3.new(4, 0.05, 1), fix * CFrame.new(0, -0.35, 0), C(0, 0, 0), nil, { Transparency = 1 }), "SurfaceLight", C(255, 240, 210), 22, if i == 2 then 0.7 else 1.1, { Face = Enum.NormalId.Bottom, Angle = 120 })
+		if i == 3 then
+			rod(d, "Chain", 0.06, (fix * CFrame.new(-2.3, 0.15, 0)).Position, Vector3.new(cx - 2.3, ROOM.h, -12), C(90, 90, 90), M.Metal)
+		end
+	end
+
+	leak(d)
 
 	-- side surfaces: cardboard over holes and notes on the partitions; boarded or grimy windows outside
 	local notes = { "HAIRCUTS $5\nslaps extra", "NO REFUNDS\nNO REGRETS", "DO NOT\nFEED THE\nFLIES", "WIFI: none\nPASSWORD:\nalso none" }
@@ -228,13 +225,12 @@ local function dressDump(d, ctx)
 		local rng = Random.new(200 + s.i * 3 + s.dir)
 		if not s.wall then
 			k += 1
-			cardboard(d, Kit.sideCF(s.i, s.dir, 3, 3.4, 0.05), 3, 2.2, if k % 2 == 0 then "HOLE\n(dont ask)" else nil, rng)
+			cardboard(d, "HoleCover", Kit.sideCF(s.i, s.dir, 3, 3.4, 0.05), 3, 2.2, if k % 2 == 0 then "HOLE\n(dont ask)" else nil, rng)
 			note(d, Kit.sideCF(s.i, s.dir, 0, 5.5, 0.04), 2.2, 1.5, notes[k], C(250, 246, 228), C(195, 40, 40), F.PermanentMarker, rng)
-			stain(d, Kit.sideCF(s.i, s.dir, 4.6, 6.2, 0.01), 1.4, C(140, 110, 70), rng)
 		else
 			local w = Kit.sideCF(s.i, s.dir, 2, 7.5, 0.15)
 			if s.dir < 0 then -- boarded up
-				cardboard(d, w * CFrame.new(-1.4, 0.3, 0), 3, 3.6, "BROKEN", rng)
+				cardboard(d, "BrokenPane", w * CFrame.new(-1.4, 0.3, 0), 3, 3.6, "BROKEN", rng)
 				for _, a in { 0.55, -0.55 } do
 					box(d, "Plank", Vector3.new(7.4, 0.6, 0.15), w * CFrame.new(0, 0, -0.12) * CFrame.Angles(0, 0, a), C(165, 135, 95), M.WoodPlanks)
 				end
@@ -246,7 +242,6 @@ local function dressDump(d, ctx)
 				note(d, w * CFrame.new(1.6, -0.9, -0.06), 1.6, 1.1, "SALE?", C(255, 240, 120), C(200, 40, 40), F.PermanentMarker, rng)
 				Kit.plant(d, (w * CFrame.new(-1.8, -2.4, -0.3)).Position, 0.45, C(170, 100, 70), M.Plastic, "dead")
 			end
-			peel(d, Kit.sideCF(s.i, s.dir, -2.6, 2.4, 0), 2, 1.6, S.lower[1], rng)
 			-- dusty sunbeam through the window
 			lightShaft(d, (w * CFrame.new(0, 0, -0.3)).Position, Vector3.new(Kit.side(s.i, s.dir).x - s.dir * 8, 0.3, 3), C(255, 240, 200), 0.95, true)
 		end
@@ -265,11 +260,23 @@ local function dressDump(d, ctx)
 	Kit.text(sub, "cheap cuts. maybe good.", { font = F.PermanentMarker, color = C(40, 40, 40), pad = 0.15 })
 	local open = box(d, "OpenSign", Vector3.new(1.8, 1, 0.05), Kit.frontCF(1.5, 6.6, 0.26) * CFrame.Angles(0, 0, 0.12), C(178, 138, 90), M.Cardboard)
 	Kit.text(open, "OPEN\n(ish)", { font = F.PermanentMarker, color = C(30, 30, 30), pad = 0.15 })
-	peel(d, Kit.frontCF(-5, 7.4, 0), 2.2, 2.6, wall, rng)
-	peel(d, Kit.frontCF(10.5, 9.5, 0), 3, 2, wall, rng)
-	peel(d, Kit.frontCF(-22, 4.6, 0), 2.4, 1.8, wall, rng)
-	stain(d, Kit.frontCF(-6.5, 13.4, 0), 2.6, C(150, 120, 70), rng)
-	stain(d, Kit.frontCF(21, 13, 0), 2, C(150, 120, 70), rng)
+
+	-- the neon that came with the shop: two letters are dead and one cannot decide (all of them light up with new wiring)
+	local neon = box(d, "NeonBoard", Vector3.new(7.4, 1.9, 0.15), Kit.frontCF(9.2, 9.9, 0.2) * CFrame.Angles(0, 0, -0.04), C(38, 34, 44), M.Metal)
+	local function letters(only: number?) -- the whole word, or one letter by itself
+		local text = ""
+		for n = 1, 8 do
+			local dead = not ctx.fixed.bulb and (n == 3 or n == 6 or (n == 7 and not only))
+			text ..= string.format('<font color="%s" transparency="%d">%s</font>', if dead then "#5A5560" else "#FF6B8E", if only and n ~= only then 1 else 0, string.sub("HAIRCUTS", n, n))
+		end
+		local label = Kit.text(neon, text, { font = F.FredokaOne, light = 0, glow = 2, pad = 0.14 })
+		label.RichText = true
+		return label.Parent
+	end
+	letters()
+	if not ctx.fixed.bulb then
+		ctx.flicker(neon, letters(7), neon.Color)
+	end
 
 	-- saggy sofa (+Z = seat front)
 	local sf = frontF(-10, -18)
@@ -341,19 +348,7 @@ local function dressDump(d, ctx)
 	local hdr = box(d, "VendingHeader", Vector3.new(3.2, 0.9, 0.08), vm * CFrame.new(0, 3.1, -1.03), C(235, 215, 185))
 	Kit.text(hdr, "S  ACKS", { font = F.LuckiestGuy, color = C(170, 55, 50), pad = 0.2 })
 	note(d, vm * CFrame.new(-0.45, 1.6, -1.07), 1.7, 1.2, "OUT OF\nORDER\n(since 2009)", C(250, 248, 235), C(30, 30, 30), F.PermanentMarker, rng)
-	-- overflowing trash with flies, banana peel on the floor
-	local tc = frontF(4.8, -18.6)
-	cyl(d, "Trash", 1.6, 2.1, tc * CFrame.new(0, 1.05, 0), C(70, 82, 72), M.Metal)
-	cyl(d, "TrashRim", 1.7, 0.12, tc * CFrame.new(0, 2.1, 0), C(85, 95, 85), M.Metal)
-	for n = 1, 9 do
-		local p = if n <= 6 then tc * Vector3.new(rng:NextNumber(-0.5, 0.5), 2.25 + rng:NextNumber(0, 0.4), rng:NextNumber(-0.5, 0.5))
-			else tc * Vector3.new(rng:NextNumber(-1.5, 1.5), 0.22, rng:NextNumber(0.6, 1.6))
-		ball(d, "PaperBall", rng:NextNumber(0.35, 0.55), p, C(240, 236, 222):Lerp(C(200, 190, 160), rng:NextNumber()), M.Fabric)
-	end
-	for n = 0, 2 do
-		box(d, "BananaPeel", Vector3.new(0.18, 0.05, 0.6), tc * CFrame.new(1.2, 0.04, 1.2) * CFrame.Angles(0, n * 2.1, 0) * CFrame.new(0, 0, 0.25), C(240, 205, 60))
-	end
-	flies(d, tc * Vector3.new(0, 3, 0), 7)
+	trash(d)
 	Kit.plant(d, Vector3.new(-31.5, 0, 6.5), 1.1, C(160, 95, 65), M.Plastic, "dead")
 
 	-- fill: waiting area tube
@@ -366,6 +361,8 @@ end
 local function dressClean(d, ctx)
 	local MINT, RED, OAK = C(110, 190, 175), C(205, 45, 55), C(214, 175, 130)
 	local CHROME = C(210, 215, 220)
+	leak(d)
+	trash(d)
 	-- barber pinstripe round the room
 	for _, wl in { { Vector3.new(ROOM.x * 2, 0.25, 0.1), Vector3.new(0, 11.2, ROOM.zMax - 0.05) }, { Vector3.new(ROOM.x * 2, 0.25, 0.1), Vector3.new(0, 11.2, ROOM.zMin + 0.05) },
 		{ Vector3.new(0.1, 0.25, ROOM.zMax - ROOM.zMin), Vector3.new(-ROOM.x + 0.05, 11.2, -5) }, { Vector3.new(0.1, 0.25, ROOM.zMax - ROOM.zMin), Vector3.new(ROOM.x - 0.05, 11.2, -5) } } do

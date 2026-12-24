@@ -1,11 +1,14 @@
 -- Intro: the title's scene. The shop from the street (shared/Street), customers waiting in line on the chairs outside, and on
 -- Play the camera that follows the first of them in. All of it is this client's own and gone once the stylist is at work.
+-- Between two days it comes back for a moment when the front was repaired or renovated: before, dust, after (Intro.reveal).
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Orders = require(Shared:WaitForChild("Orders"))
+local Repairs = require(Shared:WaitForChild("Repairs"))
 local Street = require(Shared:WaitForChild("Street"))
 local CustomerView = require(script.Parent:WaitForChild("CustomerView"))
 local Gait = require(script.Parent:WaitForChild("Gait"))
@@ -20,6 +23,8 @@ local Intro = {}
 local ROOM = { high = 3, mid = 2, low = 0 }
 
 local active, playing = false, nil -- playing = { start, done } from Play on
+local showing = nil -- { start, done, tier, fixed, hidden = ScreenGuis, dust } during Intro.reveal
+local seen = nil -- { tier, fixed }: the front as this player last saw it
 local folder, leaves, open = nil, {}, 0
 local extras = {} -- [seat] = CustomerView: people in the line who are only there to be seen
 local taken = {} -- [seat] = the view of a real customer, or true while it is being built
@@ -51,20 +56,43 @@ local function part(parent: Instance, name: string, shape: string, size: Vector3
 	return p
 end
 
-local function build(tier: number)
+-- The barber's pole: its colours climb. With the old wiring it sticks, hiccups and slips back.
+local function turn(street: Folder, pole: { Part }, fine: boolean?)
+	local colors, step = {}, 0
+	for i, p in pole do
+		colors[i] = p.Color
+	end
+	while folder == street do
+		task.wait(if fine then 0.22 elseif math.random() < 0.25 then 1.1 else 0.09)
+		step += if fine or math.random() < 0.7 then 1 else -1
+		for i, p in pole do
+			p.Color = colors[(i - 1 - step) % 4 + 1]
+		end
+	end
+end
+
+local function build(tier: number, fixed: { [string]: boolean })
+	seen = { tier = tier, fixed = fixed }
 	if folder then
 		folder:Destroy()
 	end
 	folder = Instance.new("Folder")
 	folder.Name = "Street"
+	local pole = {}
 	for _, p in Street.parts(tier) do
-		part(folder, "Street", p.shape, p.size, p.cf, p.color, p.material)
+		local made = part(folder, "Street", p.shape, p.size, p.cf, p.color, p.material)
+		if p.pole then
+			pole[p.pole + 1] = made
+		end
+	end
+	if not GuiService.ReducedMotionEnabled then
+		task.spawn(turn, folder, pole, fixed.bulb)
 	end
 	for i, cf in Street.leaves(open) do
 		leaves[i] = part(folder, "Leaf", "box", Street.LEAF, cf, Street.look(tier).door, "WoodPlanks")
 	end
 	table.clear(onLeaf)
-	for _, a in Street.art(tier) do
+	for _, a in Street.art(tier, fixed) do
 		local p = StreetArt.hang(folder, a)
 		if a.leaf then
 			table.insert(onLeaf, { part = p, leaf = a.leaf, cf = a.cf })
@@ -74,6 +102,10 @@ local function build(tier: number)
 	end
 	swing()
 	folder.Parent = workspace
+end
+
+local function shopState(salon: Instance): (number, { [string]: boolean })
+	return salon:GetAttribute("Tier") or 1, Repairs.decode(salon:GetAttribute("Fixed"))
 end
 
 local function drop(n: number)
@@ -139,13 +171,16 @@ function Intro.start(real: () -> number?)
 		if not (active and salon) then
 			return
 		end
-		build(salon:GetAttribute("Tier") or 1)
+		build(shopState(salon))
 		task.spawn(StreetArt.load)
-		local changed = salon:GetAttributeChangedSignal("Tier"):Connect(function()
-			if active then
-				build(salon:GetAttribute("Tier") or 1)
-			end
-		end)
+		local changed = {}
+		for _, name in { "Tier", "Fixed" } do
+			table.insert(changed, salon:GetAttributeChangedSignal(name):Connect(function()
+				if active then
+					build(shopState(salon))
+				end
+			end))
+		end
 		while active and not playing do
 			fill(real)
 			task.wait(0.5)
@@ -153,7 +188,9 @@ function Intro.start(real: () -> number?)
 		while active do
 			task.wait(0.5)
 		end
-		changed:Disconnect()
+		for _, c in changed do
+			c:Disconnect()
+		end
 	end)
 end
 
@@ -173,18 +210,19 @@ local function finish()
 	if gui then
 		gui:Destroy()
 	end
-	local done = playing.done
-	playing = nil
-	done()
+	local was = playing or showing
+	playing, showing = nil, nil
+	for _, g in was.hidden or {} do
+		g.Enabled = true
+	end
+	if was.dust then
+		was.dust:Destroy()
+	end
+	was.done()
 end
 
--- Play: the camera goes in after the first in line; any key, click or tap skips it. done() = the stylist is at the chair.
-function Intro.play(done: () -> ())
-	if not active or playing then
-		done()
-		return
-	end
-	playing = { start = os.clock(), done = done }
+-- A screen over everything on which any key, click or tap ends `state` early.
+local function skippable(state)
 	gui = Ui.new("ScreenGui", { Name = "SalonIntro", ResetOnSpawn = false, DisplayOrder = 7, ScreenInsets = Enum.ScreenInsets.None, Parent = Players.LocalPlayer.PlayerGui })
 	light = Ui.frame({ Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 240, 206), BackgroundTransparency = 1 })
 	Ui.text({
@@ -194,18 +232,121 @@ function Intro.play(done: () -> ())
 	local conn
 	conn = UserInputService.InputBegan:Connect(function(input)
 		local t = input.UserInputType
-		if playing and os.clock() - playing.start > 0.25 and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch
+		local on = playing == state or showing == state
+		if on and os.clock() - state.start > 0.25 and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch
 			or t == Enum.UserInputType.Keyboard or string.find(t.Name, "Gamepad")) then
-			playing.skip = true
+			state.skip = true
 		end
-		if not playing or playing.skip then
+		if not on or state.skip then
 			conn:Disconnect()
 		end
 	end)
+end
+
+-- Play: the camera goes in after the first in line; any key, click or tap skips it. done() = the stylist is at the chair.
+function Intro.play(done: () -> ())
+	if not active or playing then
+		done()
+		return
+	end
+	playing = { start = os.clock(), done = done }
+	skippable(playing)
 	for _, view in extras do
 		if view.motion then
 			view.motion.watch = taken[1] ~= true and taken[1] or nil -- there goes the first one
 		end
+	end
+end
+
+-- What of the front is better in `now` than in `was`: a repair or a renovation.
+local function better(was, tier: number, fixed: { [string]: boolean }): boolean
+	for _, r in Repairs.LIST do
+		if r.outside and fixed[r.id] and not was.fixed[r.id] then
+			return true
+		end
+	end
+	return tier > was.tier
+end
+
+-- The dust the builders make, in front of the whole front.
+local function dust(): Part
+	local p = part(workspace, "StreetDust", "box", Vector3.new(44, 9, 5), CFrame.new(Street.DOOR + Vector3.new(0, 4.5, -4)), Color3.new(1, 1, 1), "SmoothPlastic")
+	p.Transparency, p.CastShadow = 1, false
+	local e = Instance.new("ParticleEmitter")
+	e.Texture, e.Rate, e.LightInfluence = "rbxasset://textures/particles/smoke_main.dds", 0, 1
+	e.Lifetime, e.Speed, e.SpreadAngle, e.Drag = NumberRange.new(0.8, 1.5), NumberRange.new(1, 4), Vector2.new(180, 180), 1.5
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(0.3, 6), NumberSequenceKeypoint.new(1, 8) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.2), NumberSequenceKeypoint.new(0.6, 0.4), NumberSequenceKeypoint.new(1, 1) })
+	e.Color = ColorSequence.new(Color3.fromRGB(225, 210, 185), Color3.fromRGB(190, 175, 150))
+	e.Rotation, e.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-40, 40)
+	e.Parent = p
+	e:Emit(if Quality.tier == "low" then 70 else 160)
+	return p
+end
+
+-- The next day begins: if the front got better since this player last saw it, they see it happen first. done() = go on. Yields.
+local BEFORE, SWAP, AFTER = 1.1, 1.6, 3.8 -- seconds: the dust starts, the front changes in it, the end
+local preparing = false
+function Intro.reveal(done: () -> ())
+	local salon = workspace:FindFirstChild("Salon")
+	if preparing or showing then
+		return -- asked twice
+	elseif active or not salon or not seen then
+		done()
+		return
+	end
+	preparing = true
+	local asked = os.clock()
+	while salon:GetAttribute("Busy") and os.clock() - asked < 3 do -- the builders are still at it
+		task.wait()
+	end
+	local tier, fixed = shopState(salon)
+	if not better(seen, tier, fixed) then
+		seen, preparing = { tier = tier, fixed = fixed }, false
+		done()
+		return
+	end
+	local loaded = false
+	task.spawn(function()
+		StreetArt.load()
+		loaded = true
+	end)
+	open = 0
+	build(seen.tier, seen.fixed)
+	asked = os.clock()
+	while not loaded and os.clock() - asked < 2 do
+		task.wait()
+	end
+	local hidden = {}
+	for _, g in Players.LocalPlayer.PlayerGui:GetChildren() do
+		if g:IsA("ScreenGui") and g.Enabled then
+			g.Enabled = false
+			table.insert(hidden, g)
+		end
+	end
+	local now = { start = os.clock(), done = done, tier = tier, fixed = fixed, hidden = hidden }
+	skippable(now)
+	showing, active, preparing = now, true, false
+	Sfx.play("whoosh", nil, 0.5, 0.8)
+end
+
+-- One frame of it.
+local function revealFrame()
+	local t = os.clock() - showing.start
+	if t >= AFTER or showing.skip then
+		seen = { tier = showing.tier, fixed = showing.fixed }
+		finish()
+		return
+	end
+	if t >= BEFORE and not showing.dust then
+		showing.dust = dust()
+		Sfx.play("whoosh", nil, 1, 0.6)
+	end
+	if t >= SWAP and not showing.swapped then
+		showing.swapped = true
+		build(showing.tier, showing.fixed)
+		Sfx.play("ding", nil, 0.9)
+		Sfx.play("happy", nil, 0.7)
 	end
 end
 
@@ -229,6 +370,12 @@ function Intro.update(dt: number)
 		end
 		open += math.clamp(want - open, -dt * 2, dt * 5)
 		swing()
+	end
+	if showing then
+		revealFrame()
+	end
+	if not active then
+		return
 	end
 	if not playing then
 		-- the title: standing there, breathing

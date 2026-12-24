@@ -30,6 +30,7 @@ local Gait = require(script:WaitForChild("Gait"))
 local Intro = require(script:WaitForChild("Intro"))
 local Quality = require(script:WaitForChild("Quality"))
 require(script:WaitForChild("Scenery")).init()
+require(script:WaitForChild("Filth")).init()
 
 local CustomerView
 do
@@ -638,7 +639,7 @@ HUD.on("modal", function(on)
 end)
 -- end-of-shift card's NEXT SHIFT, the catalogue's franchise licence, SKIP on the tutorial note
 for _, kind in { "nextShift", "franchise", "skipTutorial" } do
-	HUD.on(kind, function()
+	local function ask()
 		task.spawn(function()
 			local ok, success, message = pcall(net.Request.InvokeServer, net.Request, kind)
 			if not ok then
@@ -654,7 +655,10 @@ for _, kind in { "nextShift", "franchise", "skipTutorial" } do
 				Sfx.play("jingle_unlock", nil, 0.8, 1)
 			end
 		end)
-	end)
+	end
+	HUD.on(kind, if kind == "nextShift" then function()
+		task.spawn(Intro.reveal, ask) -- first a look at the front, if the builders were there
+	end else ask)
 end
 
 ----------------------------------------------------------------------------------------------------

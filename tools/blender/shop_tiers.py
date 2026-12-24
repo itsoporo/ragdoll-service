@@ -39,30 +39,31 @@ class Tier:
         s.P[name] = Piece(*a, **kw)
         return s.P[name]
 
-    def put(s, name, x=0, y=0, z=0, yaw=0, tint=None):
-        s.place.append((name, x, y, z, yaw % 360, tint))
+    def put(s, name, x=0, y=0, z=0, yaw=0, tint=None, **on):
+        """on: fix = there once this repair (shared/Repairs) is done, unless = until it is, paint = the tint after "paint"."""
+        s.place.append((name, x, y, z, yaw % 360, tint, on))
 
-    def round_room(s, name):
+    def round_room(s, name, tint=None, **on):
         """A 10-wide wainscot piece round the whole room; the outer two on the mirror wall run on behind the corner."""
         for x in range(-30, 31, 10):
-            s.put(name, x, 0, 10, 180)
+            s.put(name, x, 0, 10, 180, tint, **on)
         for x in (9, 19, 29, -9, -19, -29):
-            s.put(name, x, 0, -20)
+            s.put(name, x, 0, -20, 0, tint, **on)
         for z in (-15, -5, 5):
-            s.put(name, -34, 0, z, 90)
-            s.put(name, 34, 0, z, -90)
+            s.put(name, -34, 0, z, 90, tint, **on)
+            s.put(name, 34, 0, z, -90, tint, **on)
 
-    def bays(s, name, y=0, z=10, yaw=180, ends=False):
+    def bays(s, name, y=0, z=10, yaw=180, ends=False, tint=None, **on):
         for c in BAYS + ((-40, 40) if ends else ()):                   # ends: a fourth and fifth bay fill the last 4 studs
-            s.put(name, c, y, z, yaw)
+            s.put(name, c, y, z, yaw, tint, **on)
 
-    def floor(s):
-        s.put("floor", -17, 0, -5)
-        s.put("floor", 17, 0, -5, 180)
+    def floor(s, name="floor", **on):
+        s.put(name, -17, 0, -5, **on)
+        s.put(name, 17, 0, -5, 180, **on)
 
-    def sides(s, name):
-        s.put(name, -34, 0, -5, 90)
-        s.put(name, 34, 0, -5, -90)
+    def sides(s, name, tint=None, **on):
+        s.put(name, -34, 0, -5, 90, tint, **on)
+        s.put(name, 34, 0, -5, -90, tint, **on)
 
     def windows(s, frame, tint):
         for name, t in ((frame, tint), ("view", None), ("sky", None)):
@@ -83,9 +84,11 @@ def door_wall(w, top):
 
 # ------------------------------------------------------------------------------------------------- 1 The Dump
 def dump(rng):
+    """Broken, with every repair next to what it replaces: Scenery shows one or the other (put's `on`)."""
     T = Tier(1, "dump")
-    CONC, BLOCK, PLAS, BRICK, PLY, RUST, YEL, STUD = "#A39C8C", "#8E9A7C", "#D2BF8E", "#A8604A", "#C49C66", "#8F5A3C", "#E0B23C", "#8C7350"
+    CONC, PLAS, BRICK, PLY, RUST, YEL, STUD = "#A39C8C", "#D2BF8E", "#A8604A", "#C49C66", "#8F5A3C", "#E0B23C", "#8C7350"
     MORTAR, DARK = "#6E5648", "#3A342E"
+    LOW, FRESH, FRESHLOW, PLUG = "#A9B296", "#FFDC8C", "#8FCDB0", "#F1ECDF"      # tints: the walls are modelled white, so they can be repainted
 
     def brick(p, x0, x1, y0, y1, z=-.16):
         p.flat(rect(x0, x1, y0, y1), z, MORTAR)
@@ -108,7 +111,15 @@ def dump(rng):
         return out
 
     def broken(p, L):
-        p.sweep(hole(L), [(0, -.18), (0, 0)], mix(PLAS, WHITE, .35), closed=True)
+        p.sweep(hole(L), [(0, -.18), (0, 0)], WHITE, closed=True)
+
+    def plugged(p, L):                                                 # filled and smoothed over, a bit proud of the wall
+        c = np.mean(L, 0); G = [tuple(c + (np.array(q) - c) * 1.07) for q in L]
+        p.slab(G, -.01, .035, WHITE, bev=.03, ao=.2)
+        (x0, y0), (x1, y1) = np.min(L, 0), np.max(L, 0)
+        for k in range(4):                                             # the trowel
+            x, y, w = x0 + (x1 - x0) * rng.uniform(.3, .55), y0 + (y1 - y0) * (.3 + .13 * k), (x1 - x0) * rng.uniform(.1, .2)
+            p.flat([(x - w, y), (x + w, y + .12), (x + w * .9, y + .2), (x - w * .8, y + .09)], .04, (232, 230, 224), .2)
 
     p = T.piece("floor")                                               # concrete slabs, half a room
     p.at(R=UP).flat(rect(-17.8, 17, -15.8, 15.8), -.1, DARK, 0)     # runs on under the walls
@@ -143,21 +154,27 @@ def dump(rng):
             p.flat([(x + s, y - c), (nx + s * .6, ny - c * .6), (nx - s * .6, ny + c * .6), (x - s, y + c)], .012, DARK)
             x, y, a = nx, ny, a + rng.uniform(-.8, .8)
 
-    p = T.piece("low")                                                 # painted cinder blocks
-    p.flat(rect(-5, 5, 0, 4), -.05, mix(BLOCK, "#000000", .45))
-    for r in range(4):
-        x = -5 - (1.25 if r % 2 else 0)
-        while x < 5:
-            c = mix(BLOCK, rng.choice(("#5D664F", "#A9B296", "#77806A")), rng.choice((0, .2, .35))) if rng.random() > .08 else "#9A958A"
-            p.box(max(-5, x) + .035, min(5, x + 2.5) - .035, r + .035, r + .965, -.05, .03, c, .035, "z")
-            x += 2.5
-    p.box(-5, 5, 3.98, 4.2, -.05, .16, "#7F6A4C", .04, "zxX")
+    # The walls are one thing: brick under plaster, painted in two colours like a school corridor. Where the plaster fell off there is brick.
+    G = jag([(2.7, .75), (4.6, .6), (4.8, 2.2), (4.1, 3.3), (3.0, 2.8)], .12)
+    for name, holes in (("low", ()), ("lowhole", (G,))):
+        p = T.piece(name)
+        p.slab(rect(-5, 5, 0, DADO), 0, 0, WHITE, holes=[hole(L) for L in holes], ao=.4, sides=False)
+        p.flat(rect(-5, 5, 3.97, DADO), .008, (150, 146, 138))         # the line between the colours, painted by eye
+        p.box(-5, 5, 0, .5, 0, .12, (112, 98, 84), .03, "yzxX")        # skirting board
+        for L in holes:
+            broken(p, L)
+    p = T.piece("lowbrick"); brick(p, 2.4, 5.0, .5, 3.6)
+    p = T.piece("lowchips")                                            # the green flakes off, the yellow under it shows
+    for x, y, r in ((-4.1, .95, .42), (-1.9, 3.3, .3), (-.4, .8, .28), (1.7, 1.2, .5), (3.9, 3.55, .22), (-3.0, 2.2, .2)):
+        L = [(x + r * rng.uniform(.7, 1.25) * math.cos(a * math.pi / 4), y + r * rng.uniform(.45, .9) * math.sin(a * math.pi / 4)) for a in range(8)]
+        p.flat([(a + .03, b - .04) for a, b in L], .010, "#6E7660"); p.flat(L, .014, mix(PLAS, "#8B7E5C", rng.choice((.1, .3))))
 
     A = jag([(4.9, 4.6), (9.3, 4.5), (9.4, 7.8), (8.6, 8.3), (7.3, 6.8), (6.2, 7.3), (5.2, 6.1)])
     B = jag([(-9.2, 8.5), (-5.6, 9.0), (-6.4, 11.7), (-9.0, 11.3)])
     p = T.piece("up")                                                  # one bay of the mirror wall: plaster falling off the brick
-    p.slab(rect(-10, 10, DADO, 15), 0, 0, PLAS, holes=[hole(A), hole(B)], ao=.2, sides=False)
+    p.slab(rect(-10, 10, DADO, 15), 0, 0, WHITE, holes=[hole(A), hole(B)], ao=.2, sides=False)
     broken(p, A); broken(p, B)
+    p = T.piece("upbrick")
     brick(p, 4.7, 9.6, 4.3, 8.8); brick(p, -9.6, -5.2, 8.2, 12.2)
     for L in ([(-3.3, 4.4), (-3.7, 5.6), (-3.45, 6.5), (-4.4, 8.1)], [(3.2, 14.9), (3.9, 13.6), (3.5, 12.6), (4.5, 11.2)]):
         for (a, b), (c, d) in zip(L, L[1:]):                           # plaster cracks
@@ -166,8 +183,45 @@ def dump(rng):
 
     C = jag([(-1.8, 5.2), (1.6, 4.7), (2.2, 7.4), (.4, 9.4), (-1.6, 8.3)])
     p = T.piece("side")
-    p.slab(rect(-15, 15, DADO, 15), 0, 0, PLAS, holes=[hole(shift(RECT_WIN, -7)), hole(shift(RECT_WIN, 7)), hole(C)], ao=.6, sides=False)
-    broken(p, C); brick(p, -2.2, 2.6, 4.5, 9.7)
+    p.slab(rect(-15, 15, DADO, 15), 0, 0, WHITE, holes=[hole(shift(RECT_WIN, -7)), hole(shift(RECT_WIN, 7)), hole(C)], ao=.6, sides=False)
+    broken(p, C); p = T.piece("sidebrick"); brick(p, -2.2, 2.6, 4.5, 9.7)
+
+    # half working: what the drains and the wiring are like (mirror wall, x to the right of whoever looks at it)
+    def tube(p, pts, r, col, seg=8):
+        """A pipe or a wire through 3D points."""
+        P = np.array(pts, float); D = np.gradient(P, axis=0); rings = []
+        for q, d in zip(P, D):
+            d = d / np.linalg.norm(d); u = np.cross(d, (0, 0, 1) if abs(d[2]) < .9 else (1, 0, 0)); u /= np.linalg.norm(u); v = np.cross(d, u)
+            rings.append([q + r * (u * math.cos(a) + v * math.sin(a)) for a in np.arange(seg) * 2 * math.pi / seg])
+        for A_, B_ in zip(rings, rings[1:]):
+            for i in range(seg):
+                j = (i + 1) % seg; p.face([A_[i], A_[j], B_[j], B_[i]], col)
+    p = T.piece("pipe")                                                # comes down from the ceiling pipe, burst, and is held with tape
+    tube(p, [(4.2, 13.6, .38), (4.2, 9, .38), (4.2, 3.35, .38)], .17, RUST); tube(p, [(4.36, 3.1, .42), (4.3, 1.4, .38), (4.3, 0, .38)], .17, mix(RUST, "#4E3626", .3))
+    for y in (12.6, 8.9, .5):
+        p.lathe([(0, -.2), (.25, -.2), (.25, .2), (0, .2)], mix(RUST, "#3A2A22", .35), 10, x=4.2 if y > 1 else 4.3, y=y, z=.38)
+    for k in range(4):                                                 # four turns of tape, none of them where it leaks
+        p.lathe([(.18, -.13), (.27 - .02 * (k % 2), -.1), (.27, .1), (.18, .13)], mix("#B9BCBC", "#8E9294", .5 * (k % 2)), 10, x=4.21 + .03 * k, y=3.55 - k * .17, z=.39)
+    p.box(4.0, 4.44, 6.2, 6.42, 0, .6, "#6B645A", .03)                 # bracket
+    p = T.piece("newpipe")
+    tube(p, [(4.2, 13.6, .38), (4.2, 7, .38), (4.2, 0, .38)], .17, "#C9D3CE")
+    for y in (12.6, 6.3, .5):
+        p.lathe([(0, -.16), (.24, -.16), (.24, .16), (0, .16)], "#9FB0AA", 10, x=4.2, y=y, z=.38)
+    p = T.piece("wires")                                               # a junction box without a lid, and what came out of it
+    p.box(-4.9, -3.9, 9.6, 10.7, 0, .22, "#8D8F88", .04, "z"); p.flat(rect(-4.78, -4.02, 9.72, 10.58), .225, "#23222A")
+    p.box(-4.86, -3.94, 8.62, 9.62, .05, .09, "#9DA098", .01, "z")     # the lid hangs on one screw
+    for (x0, x1, y1, z1), col in zip(((-4.65, -5.5, 7.5, .5), (-4.45, -4.75, 6.7, .55), (-4.25, -3.75, 7.7, .6), (-4.55, -6.3, 8.6, .4)), ("#D8443C", "#3F6FD0", "#E8C23A", "#4FA35A")):
+        w = [(x0, 10.1, .22), (x0 - .06, 9.9, .6), ((x0 * 2 + x1) / 3, 9.2, .7), ((x0 + x1 * 2) / 3, (9.2 + y1) / 2 - .15, z1 + .1), (x1, y1, z1), (x1 - .14, y1 + .22, z1 + .12)]
+        tube(p, w, .055, col, 5); tube(p, [w[-1], (w[-1][0] - .06, w[-1][1] + .16, w[-1][2] + .06)], .025, "#D89A5C", 4)
+    tube(p, [(-3.95, 10.2, .12), (-3.4, 10.75, .14), (-2.9, 10.6, .14), (-2.45, 10.95, .2)], .05, "#2B2A30", 5)
+    p = T.piece("boards")                                              # over the worst hole; centre at the origin
+    for (x, y, a, l), c in zip(((0, 1.0, 5, 4.7), (.1, .1, -7, 4.9), (-.1, -1.0, 3, 4.4), (.2, .1, 62, 3.9)), ("#A5835A", "#B9966A", "#93734E", "#9C7B54")):
+        R = np.array([[math.cos(math.radians(a)), -math.sin(math.radians(a)), 0], [math.sin(math.radians(a)), math.cos(math.radians(a)), 0], [0, 0, 1]])
+        z = .16 if a > 45 else .04
+        p.at(x, y, 0, R).box(-l / 2, l / 2, -.34, .34, z, z + .12, c, .03, "z")
+        for s in (-1, 1):
+            p.flat(rect(s * (l / 2 - .3) - .06, s * (l / 2 - .3) + .06, -.06, .06), z + .125, "#4A4540")
+    p.at()
 
     p = T.piece("ceil")                                                # 10 x 30: boards on rafters
     p.at(0, 15, 0, DOWN).flat(rect(-5, 5, -15, 15), -.12, DARK, 0)
@@ -182,9 +236,11 @@ def dump(rng):
 
     D = jag([(22, 5.2), (27.6, 4.8), (29, 7.9), (26, 9.6), (22.6, 8.4)])
     E = jag([(-29.5, 7), (-25, 7.6), (-24.4, 10.6), (-28.6, 11.2)])
-    p = T.piece("front")                                               # door wall with the half-open roll-up door
-    p.slab(door_wall(4, 10), 0, 0, PLAS, holes=[hole(D), hole(E)], ao=.6, sides=False)
-    broken(p, D); broken(p, E); brick(p, 21.6, 29.4, 4.6, 10.1); brick(p, -30, -24, 6.7, 11.7)
+    p = T.piece("frontwall")
+    p.slab(door_wall(4, 10), 0, 0, WHITE, holes=[hole(D), hole(E)], ao=.6, sides=False)
+    broken(p, D); broken(p, E)
+    p = T.piece("frontbrick"); brick(p, 21.6, 29.4, 4.6, 10.1); brick(p, -30, -24, 6.7, 11.7)
+    p = T.piece("front")                                               # the half-open roll-up door
     for s in (-1, 1):
         x0, x1 = (3.0, 4.0) if s > 0 else (-4.0, -3.0)
         p.box(x0, x1, 0, 10, -.6, .35, RUST, .05, "zyY")
@@ -252,13 +308,66 @@ def dump(rng):
     p.box(-3.4, 3.4, 8.3, 8.6, -1.05, -.85, "#7A6A5C", 0, "zxX")
     T.outside((150, 158, 122), (150, 158, 122))
 
-    T.floor(); T.bays("bayline", z=0, yaw=0); T.round_room("low"); T.bays("up", ends=True); T.sides("side")
+    # what the repairs put in
+    for name, loops in (("lowplug", (G,)), ("upplug", (A, B)), ("sideplug", (C,)), ("frontplug", (D, E))):
+        p = T.piece(name)
+        for L in loops:
+            plugged(p, L)
+    p = T.piece("oldtiles")                                            # what is left of a checkered floor, half a room
+    p.at(R=UP)
+    gone = [(rng.uniform(-17, 17), rng.uniform(-15, 15), rng.uniform(3, 6.4)) for _ in range(9)]
+    for i in range(17):
+        for j in range(15):
+            x, y = -16 + 2 * i, -14 + 2 * j
+            d = min(math.dist((x, y), g[:2]) - g[2] for g in gone)
+            if d < 0 or rng.random() < .08:
+                continue
+            c = mix("#D9CFAE" if (i + j) % 2 else "#6E9A8E", "#4E4638", rng.choice((.05, .15, .25, .4)))
+            L = rect(x - .96, x + .96, y - .96, y + .96)
+            if d < 1.7 or rng.random() < .12:                          # cracked: two pieces, one of them often lost
+                a, b = rng.uniform(-.5, .6), rng.uniform(-.6, .5)
+                L1, L2 = [L[0], L[1], (x + .96, y + a), (x + .1, y + (a + b) / 2 - .16), (x - .96, y + b)], [(x - .9, y + b + .14), (x + .16, y + (a + b) / 2), (x + .92, y + a + .13), L[2], L[3]]
+                p.slab(L1, .012, .03, c, sides=False)
+                if rng.random() < .45:
+                    p.slab([(q[0] + .07, q[1] + .1) for q in L2], .012, .026, mix(c, "#4E4638", .15), sides=False)
+            else:
+                p.flat(L, .03, c)
+    p = T.piece("newfloor")
+    p.at(R=UP).flat(rect(-17.8, 17, -15.8, 15.8), -.02, "#8E8672", 0)
+    for i in range(17):
+        for j in range(15):
+            x, y = -16 + 2 * i, -14 + 2 * j
+            p.flat(rect(x - .97, x + .97, y - .97, y + .97), 0, mix("#F6EDD6" if (i + j) % 2 else "#7CC4B0", WHITE, rng.choice((0, .06, .12))))
+    p = T.piece("newframe")                                            # painted, square, all four sides
+    p.sweep(rect(-2.75, 2.75, 3.95, 10.05), bar(.55, .36, .1, .1), "#3FA99C", closed=True)
+    p.sweep(rect(-2.75, 2.75, 3.95, 10.05), [(.1, .1), (.1, .3), (0, .3), (0, .1)], "#F6EDD6", closed=True)
+    p = T.piece("newglass", reflect=.25, ao=.3)
+    p.flat(rect(-2.75, 2.75, 3.95, 10.05), .2, "#BFDDE2"); streaks(p, 1.1, 8.4, 1, .205, "#E9F8F8")
+
+    T.floor(unless="floor"); T.bays("bayline", z=0, yaw=0, unless="floor"); T.floor("oldtiles", unless="floor"); T.floor("newfloor", fix="floor")
+    T.round_room("low", LOW, paint=FRESHLOW)
+    bad = {(x, 10) for x in (-20, 0, 20)} | {(9, -20), (-19, -20), (-34, -5), (34, -5)}
+    for i, (_, x, y, z, yaw, tint, on) in enumerate(T.place):
+        if T.place[i][0] == "low":
+            if z != -20:                                               # nobody stands close to the front wall
+                T.put("lowchips", x, y, z, yaw, unless="paint")
+            if (x, z) in bad:
+                T.place[i] = ("lowhole", x, y, z, yaw, tint, on)
+                T.put("lowbrick", x, y, z, yaw, unless="holes"); T.put("lowplug", x, y, z, yaw, PLUG, fix="holes", paint=FRESHLOW)
+    T.bays("pipe", unless="drain"); T.bays("newpipe", fix="drain"); T.bays("wires", unless="bulb")
+    for c in BAYS:
+        T.put("boards", c + 7.4, 10.1, 10, 180, unless="holes")
+    T.put("boards", -34, 7, -5.2, 90, unless="holes"); T.put("boards", 34, 7, -4.8, -90, unless="holes"); T.put("boards", -27, 9.1, -20, unless="holes")
+    T.bays("up", ends=True, tint=PLAS, paint=FRESH); T.sides("side", PLAS, paint=FRESH); T.put("frontwall", 0, 0, -20, 0, PLAS, paint=FRESH)
+    T.bays("upbrick", ends=True, unless="holes"); T.sides("sidebrick", unless="holes"); T.put("frontbrick", 0, 0, -20, unless="holes")
+    T.bays("upplug", ends=True, tint=PLUG, fix="holes", paint=FRESH); T.sides("sideplug", PLUG, fix="holes", paint=FRESH); T.put("frontplug", 0, 0, -20, 0, PLUG, fix="holes", paint=FRESH)
     T.put("front", 0, 0, -20); T.put("rail", 0, 0, -20)
     for x in range(-30, 31, 10):
         T.put("ceil", x, 0, -5)
     for x in (-10, 10):
         T.put("part", x, 0, .5)
-    T.bays("mframe"); T.bays("mglass"); T.windows("rectwin", "#A0967A")
+    T.bays("mframe", unless="mirror"); T.bays("mglass", unless="mirror"); T.bays("newframe", fix="mirror"); T.bays("newglass", fix="mirror")
+    T.windows("rectwin", "#A0967A")
     return T
 
 

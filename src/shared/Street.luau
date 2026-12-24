@@ -3,6 +3,7 @@
 -- people through it; tools/blender/render_walk.py draws the same list. Street.art is what hangs on it: dirt and SALE posters, drawn
 -- by tools/street/art.py and put up by client/StreetArt. World space, the shop front faces -Z, pavement y = 0.
 local Chairs = require(script.Parent:WaitForChild("Chairs"))
+local Repairs = require(script.Parent:WaitForChild("Repairs"))
 
 local Street = {}
 
@@ -82,6 +83,7 @@ function Street.parts(tier: number)
 	local pole = V(4.35, 0, FRONT - 0.6)
 	for i = 0, 7 do
 		cyl(0.62, 0.42, pole + V(0, 4.6 + i * 0.4, 0), ({ CREAM, C(214, 62, 66), CREAM, C(70, 104, 190) })[i % 4 + 1], "SmoothPlastic")
+		k.parts[#k.parts].pole = i -- client/Intro turns it
 	end
 	cyl(0.8, 0.3, pole + V(0, 4.3, 0), L.trim, "Metal")
 	cyl(0.8, 0.3, pole + V(0, 7.75, 0), L.trim, "Metal")
@@ -107,8 +109,10 @@ function Street.parts(tier: number)
 end
 
 -- What hangs on the shop front: { art = picture in StreetData, size, cf = its middle, seen from -Z (leaf = a door leaf: from that
--- leaf's middle), text = what a poster says if the picture will not load }. A better shop is a cleaner one, but there is always a sale.
-function Street.art(tier: number)
+-- leaf's middle), text = what a poster says if the picture will not load }. fixed = the repairs that are done (Repairs.fixed; left out =
+-- what the tier brings): each takes its own dirt down. A better shop is a cleaner one, but there is always a sale.
+function Street.art(tier: number, fixed: { [string]: boolean }?)
+	local done = fixed or Repairs.fixed(tier)
 	local out = {}
 	local function put(art: string, w: number, h: number, cf: CFrame, text: string?, leaf: number?)
 		table.insert(out, { art = art, size = Vector2.new(w, h), cf = cf, text = text, leaf = leaf })
@@ -118,7 +122,19 @@ function Street.art(tier: number)
 	for i = -1, 1 do
 		put("paving", 16.6, 7.9, CFrame.new(i * 16.6 + 1.5, 0.02, -25.6) * up)
 	end
-	if tier <= 2 then
+	for i, p in { { -7.4, -26.5, 6.4, 3.7, 0 }, { 6.1, -27, 5.6, 3.2, 3.3 }, { 13.6, -26.4, 4.4, 2.6, 0.2 } } do
+		if not done.potholes then
+			put("pothole", p[3], p[4], CFrame.new(p[1], 0.03 + i * 0.002, p[2]) * CFrame.Angles(0, p[5], 0) * up)
+		elseif tier <= 2 then -- filled, not repaved
+			put("patch", p[3], p[4], CFrame.new(p[1], 0.03 + i * 0.002, p[2]) * CFrame.Angles(0, p[5], 0) * up)
+		end
+	end
+	if not done.drain then
+		for i, p in { { -13.6, -25.2, 6.6, 3.2, 0 }, { -2.7, -25.8, 4, 1.9, 3 }, { 9.7, -26.2, 4.6, 2.3, 0.1 }, { -11.4, -28, 4, 1.9, 3.2 } } do
+			put("puddle", p[3], p[4], CFrame.new(p[1], 0.04 + i * 0.002, p[2]) * CFrame.Angles(0, p[5], 0) * up)
+		end
+	end
+	if not done.mold then
 		for i = -2, 1 do
 			put("drips", 10.6, 4.6, CFrame.new((i + 0.5) * 10.6, 13.65, wall))
 		end
@@ -128,11 +144,19 @@ function Street.art(tier: number)
 			end
 		end
 	end
-	if tier <= 1 then
+	if not done.holes then
 		put("peel", 5.4, 5.4, CFrame.new(5.9, 12.9, wall - 0.01) * CFrame.Angles(0, 0, 0.12))
 		put("peel", 7, 7, CFrame.new(-16.2, 12.4, wall - 0.01) * CFrame.Angles(0, 0, math.pi))
 		put("peel", 5, 5, CFrame.new(17.6, 12.2, wall - 0.01) * CFrame.Angles(0, 0, -0.1))
 		put("peel", 2.6, 2.6, CFrame.new(-7.6, 1.1, skirt - 0.01))
+	end
+	if not done.graffiti then
+		put("throwup", 6, 3.43, CFrame.new(-18.2, 5.6, wall - 0.02) * CFrame.Angles(0, 0, 0.05))
+		put("doodle", 3.1, 3.75, CFrame.new(17.5, 5.6, wall - 0.02) * CFrame.Angles(0, 0, -0.1))
+		put("handstyle", 5.6, 3.3, CFrame.new(-10.4, 13.6, wall - 0.02) * CFrame.Angles(0, 0, 0.04))
+		put("throwup", 4.4, 2.5, CFrame.new(11.4, 13.4, wall - 0.02) * CFrame.Angles(0, 0, -0.06))
+	end
+	if not done.paint then
 		put("doorwear", 2.95, 9.7, CFrame.new(0, 0, face), nil, 1)
 		put("doorwear", 2.95, 9.7, CFrame.new(0, 0, face), nil, 2)
 	end
@@ -142,6 +166,10 @@ function Street.art(tier: number)
 	put("ends", 1.9, 2.4, CFrame.new(0.2, -1.1, face - 0.02) * CFrame.Angles(0, 0, 0.07), "SALE ENDS\nsomeday", 1)
 	put("board", 2.2, 3.0, Street.BOARD * CFrame.new(0, 1.8, -0.42) * CFrame.Angles(0.2, 0, 0) * CFrame.new(0, 0.1, -0.08), "SALE\nthis is why there is a line")
 	put("window", 8.4, 3.9, CFrame.new(-10, 6.4, glass), "SALE")
+	if not done.windows then
+		put("shopglass", 9.4, 5.1, CFrame.new(10, 6.3, glass))
+		put("shopglass", 9.4, 5.1, CFrame.new(-10, 6.3, glass - 0.02) * CFrame.Angles(0, 0, math.pi))
+	end
 	put("half", 1.1, 1.5, CFrame.new(-2.9, 0.03, -27.4) * CFrame.Angles(0, 0.7, 0) * up) -- blown off
 	put("oneside", 1.1, 1.5, CFrame.new(9.2, 0.03, -28.3) * CFrame.Angles(0, -0.5, 0) * up)
 	return out
