@@ -17,8 +17,8 @@ import ink    # noqa: E402
 
 # the catalogue in page order (SECTIONS and SECTION_OF in HudShop.luau) with the paper and the paint spot behind each section's pictures
 SECTIONS = {
-    "cuts": ("#E9F2FC", "#B9D9F6", "starter kitchen handtrim clippers taper highfade mohawk burstfade curtains"),
-    "spa": ("#E6F5F2", "#BDE3DD", "wash cooler massage fan leafblower airblower"),
+    "cuts": ("#E9F2FC", "#B9D9F6", "starter kitchen spray handtrim clippers taper highfade mohawk burstfade curtains"),
+    "spa": ("#E6F5F2", "#BDE3DD", "wash hottowel cooler massage brush fan leafblower airblower"),
     "skin": ("#FDF5DC", "#F9E09C", "pores clay tweezers skinvac pimples mask teeth"),
     "glam": ("#FEEEF3", "#FBCBDB", "makeup brows"),
     "decor": ("#F1EEFC", "#D3CAF5", "plant lavalamp luckycat art neon claw jukebox disco fountain piano statue"),

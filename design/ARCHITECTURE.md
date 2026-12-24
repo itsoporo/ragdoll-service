@@ -116,7 +116,7 @@ Details fixed by the server agent (2026-12-23):
 - `makeup` colour = index into `Orders.MAKEUP`. `spin.angle` is absolute radians. `mistake.kind` is one of
   `State.MISTAKES` (`nick drop wrongtool splash pinch eye ouch`). Head-local = mesh data space (bust origin).
 - Limits the server enforces: `cut.len` 0..1, `brush.amt` 0..0.5, `massage.amt` 0..0.05 (both: under `State.MIN_RUB` 0.01 is a no-op), `pop.q` 0..1,
-  `|at|` <= 10, `|v|` <= 200. Ops need the matching unlock owned by any present player (cut: starter,
+  `|at|` <= 10, `|v|` <= 200. Ops need the matching unlock owned by any present player (cut: starter, towel: hottowel,
   wash/rinse: wash, mask/peel: clay or mask, cream: pores or mask, suck/vac: pores, sweep: starter, pop: pimples, brush/pick: teeth, makeup, massage, water: cooler).
 
 Ops (`cells` = arrays of cell indices, max 200 per op):
@@ -132,11 +132,11 @@ Ops (`cells` = arrays of cell indices, max 200 per op):
 {t="brow", cells, to=0|2}      -- 0 shaves hair and pencil, 2 (pencil) fills shaved cells; only the pencil needs unlock brows
 ```
 Service feel (2026-12-23): `peel.q` = peel quality (`state.peeled` holds it; server caps q at 0.5 when the
-mask was painted less than 0.75 x `State.MASK_SET` s ago); `towel` sets `state.steamed` (unlock wash; +0.1 tip
+mask was painted less than 0.75 x `State.MASK_SET` s ago); `towel` sets `state.steamed` (unlock hottowel; +0.1 tip
 mood; client widens the pimple band and speeds suction); `gem` needs a clean tooth (stain <= 0.05), max
 `State.MAX_GEMS`, unlock teeth; 6 upper gems = gold grill; gems move tip mood (VIP likes many, others past 2
 dislike). Mistake kind `hot` = 5. `Orders.generate(rng, unlocked, first)` with `first` returns the scripted
-tutorial order (`order.tutorial`, buzz, guard 2; Shift uses it for chair 1 while any present player has
+tutorial order (`order.tutorial`, a `trim`; Shift uses it for chair 1 while any present player has
 served 0 and freezes its patience until the first cut). `Orders.guardFor(style)` = starting guard index.
 CustomerView extras for Tools: `setHairGuide(on)`, `hairTargetAt(v)`, `setSuck(i,p)`, `tongueTo(pos?)`,
 `tugFood(pos?)`, `toothPosition(n)`, `maskSetFraction()`, `wipe(layer,cells)`, `smear(cells)`,
@@ -149,7 +149,7 @@ CustomerView extras for Tools: `setHairGuide(on)`, `hairTargetAt(v)`, `setSuck(i
   look={skin=Color3, hair=Color3, eyes=Color3, shirt=Color3, scale=Vector3},
   services={ {kind, style?, color?, label} }, price}`
 kinds: `haircut brows wash pores pimples mask moisturize massage teeth makeup`.
-Haircut styles: `buzz lowfade highfade taper mohawk burstfade curtains`.
+Haircut styles: `trim buzz lowfade highfade taper mohawk burstfade curtains`.
 `Orders.hairTarget(style, headLocalPos, normal) -> 0..1` (also used to draw the ticket reference).
 `Orders.score(state, order, waitSeconds) -> {steps={ {label, score=0..100} }, total=0..100, stars=1..5, tip=int}`
 `Orders.selfTest()` asserts the scoring behaves (perfect cut = high, untouched = low, slaps lower it).
@@ -481,8 +481,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Score**: `BrowCut.patches` finds the bare patches; each ordered slit takes its best one (goes right through x position x width x lean). Position is
   free up to 4 columns off and worth 0 at 11. Hair gone elsewhere costs 0.0125 a cell (a stray slit about 0.2), pencil at most 0.1. Brows nobody
   ordered cost up to 20 points off the total (`BrowCut.harm`).
-- **Tools**: `trimmer` (about 4 columns, the width asked for), clippers (8 columns) and scissors (a snip at a time) from the start of the
-  game, `browpencil`. Widths: `BrowCut.BLADE`. Clippers and scissors nick only when no brow cell is under the tip. A brow nobody ordered: the customer gasps and
+- **Tools**: `trimmer` (about 4 columns, the width asked for), clippers (8 columns) and scissors (a snip at a time), `browpencil`. Widths: `BrowCut.BLADE`. Clippers and scissors nick only when no brow cell is under the tip. A brow nobody ordered: the customer gasps and
   complains (`CustomerView:apply`, Shift `say`, `Orders.LINES.brow`), and `BrowCut.harm` comes off the score.
   `browStroke` in Tools sweeps from the last tip position, so slips are the hand's own wobble.
 - **Drawing**: `Brows.new(view, shapes?, color?)` is the only place that knows brow geometry; contract at the top of the file. By default it measures the
@@ -563,12 +562,48 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 
 ## Tool ladders and hair on the clothes (2026-12-23, not yet run in Studio)
 Sheets 15, 24-26 and 31 (exploded, with every joint), 32-34 (key frames of every tool in use), 35 (hair on every cape). All but 24-26 are drawn by the game's own Luau.
-- **Ladders** (`Config.LADDERS`, worst first; any rung does the job): cut = safety scissors, kitchen scissors, hand trimmer, clippers. sweep = brush, fan, leaf
+- **Ladders** (`Config.LADDERS`, worst first; any rung does the job): cut = safety scissors, kitchen scissors, hand trimmer, clippers. sweep = (hands), brush, fan, leaf
   blower, pressure blower. skin = cream, clay mask, tweezers, vacuum. A tool with `after` replaces that one on the bench, in the panel, the tray and on its
   key: `Config.rung(id, unlocked)`, `usable`, `bestOf(ladder, unlocked)`. Scissors and trimmers are two slots (V, Z); all sweepers share one (X); skin tools keep a slot each.
+- **Day 1** of a new salon is two bare hands and the safety scissors. Everything else comes off the truck, one a day (`day` = the evening it is first sold):
+
+| day | id | name | $ | tools | orders |
+|---|---|---|---|---|---|
+| 0 | `starter` | Safety Scissors | 0 | safetyscissors | trim |
+| 1 | `brush` | Brush | 20 | hairbrush |  |
+| 2 | `kitchen` | Kitchen Scissors | 40 | scissors |  |
+| 3 | `taper` | Taper | 65 |  | taper |
+| 4 | `pores` | Pore Care | 95 | cream | pores |
+| 5 | `spray` | Spray Bottle | 125 | spray |  |
+| 6 | `wash` | Face Wash | 155 | foam, rinse | wash |
+| 7 | `fan` | Hand Fan | 185 | fan |  |
+| 8 | `handtrim` | Hand Trimmer | 215 | handtrimmer | buzz, lowfade |
+| 9 | `cooler` | Water Cooler | 245 | cup | thirst |
+| 10 | `hottowel` | Hot Towel | 275 | towel |  |
+| 11 | `clippers` | Electric Clippers | 305 | clippers |  |
+| 12 | `clay` | Clay Mask | 335 | maskbrush |  |
+| 13 | `highfade` | High Fade | 365 |  | highfade |
+| 14 | `pimples` | Pimple Popping | 395 |  | pimples |
+| 15 | `leafblower` | Leaf Blower | 430 | leafblower |  |
+| 16 | `mask` | Facial Spa | 465 | maskbrush, cream | mask, moisturize |
+| 17 | `mohawk` | Mohawk | 500 |  | mohawk |
+| 18 | `tweezers` | Tweezers | 540 | extractor |  |
+| 19 | `brows` | Eyebrow Slits | 580 | trimmer, browpencil | brows |
+| 20 | `teeth` | Teeth Cleaning | 620 | toothbrush | teeth |
+| 21 | `airblower` | Pressure Blower | 670 | airblower |  |
+| 22 | `burstfade` | Burst Fade | 720 |  | burstfade |
+| 23 | `skinvac` | Skin Vacuum | 780 | suction |  |
+| 24 | `makeup` | Makeup | 850 | lipstick, blush, shadow | makeup |
+| 25 | `massage` | Head Massage | 960 |  | massage |
+| 26 | `curtains` | Curtains | 1150 |  | curtains |
+
+- **Nothing is asked for that nobody owns**: `Config.bestOf` returns "hands" when no rung is owned; bare hands sweep hair off the clothes too (`State.SWEEP.hands`,
+  `hand.brushing` in Tools), so the `sweep` job needs no tool. The starting order is `trim`: one length all over, which scissors stop at by themselves.
+  `Orders.guarded(tool)` = the tool cuts to a guard. Only then do the guard cards, rings, the slip's map and the title's guard show; without one the slip shows the tool's picture.
 - **Unlocks**: upgrades are their own entries with `job` instead of a service; the first customer after the purchase wants that job (`Orders.withFresh`).
-  `mask` (Facial Spa) sells the mask and cream as services; the tools come earlier (`clay`, `pores`), `also` lets old owners of `mask` keep them.
-- **Saves**: `profile.kit = 2`. Older ones get the rungs they already had (`keepOldTools` in Save).
+  `mask` (Facial Spa) sells the mask and cream as services; the tools come earlier (`clay`, `pores`), `also` lets old owners of `mask` keep them. `job = "pores"` / `"haircut"` = what the next customer asks for.
+- **Saves**: `profile.kit = 2`. Older ones get the rungs they already had (`keepOldTools` in Save): clippers, hand trimmer (buzz, low fade), kitchen scissors, spray; the towel with face wash;
+  clay, tweezers and vacuum with pore care. The brush is new to everybody and first for sale.
 - **State**: `State.fallen(state)` = hair lying per spot, straight from `hair0 - hair` (`Shared.Clippings.map`: 30 spots); only `state.swept` is stored and sent. An
   op says how much had fallen when it was sent, so a partner's later cut is not swept with it. `State.litter`, `State.clean` (a regular walks in clean).
 - **Score**: `Orders.jobs(order)` = the services, then `sweep` after a haircut (a quarter of a service), then `thirst`. Steps and slip rows follow it, so use it
@@ -667,8 +702,9 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 
 ## Drawn HUD
 Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud_variants.jpg`; the real code drawn without Studio: `hud_result.jpg`.
-- **Pictures** are data, not assets: `python tools/hud/props.py` (tools, bell, clock, keys) and `heads.py` (faces, hair, guard maps) render in Blender, `pack.py <props> <heads> [preview folder]`
-  writes `src/client/HudData1-2.luau` (64 colours, zstd, 275 KB). `HudArt` makes a picture when it is first shown, one a frame, and freezes it. All 49 at once are 5 MB; `Art.forget` drops
+- **Pictures** are data, not assets: `python tools/hud/props.py` (tools, bell, clock, keys) and `heads.py` (faces, hair, guard maps) render in Blender (the ladder tools from the models in
+  `tools/art/_out/cast.pkl`: `python tools/art/make.py --cast` first), `pack.py <props> <heads> [preview folder]`
+  writes `src/client/HudData1-2.luau` (64 colours, zstd, 316 KB). `HudArt` makes a picture when it is first shown, one a frame, and freezes it. All 57 at once are 5.4 MB; `Art.forget` drops
   the title's. One that cannot be made leaves plain shapes and words.
 - **Faces** are layers in the customer's own colours (`Art.face`). `Art.map` is the same head from the side, each patch in the colour of its guard: `Ui.GUARD`, the same five as the clippers' snap-on
   guards (`design/gen_clippers.py`) and `heads.py`. Change one, change all three. A new hair style needs a `GUARD_STEPS` entry, a map and a front picture.

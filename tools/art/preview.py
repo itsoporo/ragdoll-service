@@ -19,8 +19,8 @@ FILES = {"Oswald": "Oswald-Bold.ttf", "BuilderSansExtraBold": "BuilderSans-Extra
          "AccanthisADFStd": "AccanthisADFStd-Regular.otf", "Merriweather": "Merriweather-Italic.ttf"}
 
 START = dict(cash=35, day=2, unlocked=dict(starter=True), decor={}, chair="stool", cape="towel")
-RICH = dict(cash=2400, day=9, unlocked={k: True for k in "starter kitchen wash fan pores taper handtrim cooler clay highfade pimples".split()}, decor=dict(plant=True), chair="salon", cape="cotton")
-SERVICES = {k: True for k in "starter kitchen wash fan pores taper handtrim cooler clay highfade pimples clippers leafblower mohawk tweezers brows mask teeth airblower burstfade skinvac massage makeup curtains".split()}
+RICH = dict(cash=2400, day=9, unlocked={k: True for k in "starter brush kitchen spray hottowel wash fan pores taper handtrim cooler clay highfade pimples".split()}, decor=dict(plant=True), chair="salon", cape="cotton")
+SERVICES = {k: True for k in "starter brush kitchen spray hottowel wash fan pores taper handtrim cooler clay highfade pimples clippers leafblower mohawk tweezers brows mask teeth airblower burstfade skinvac massage makeup curtains".split()}
 DECOR = {k: True for k in "plant lavalamp luckycat art neon claw jukebox disco fountain piano statue".split()}
 ALL = dict(cash=9000, day=30, unlocked=SERVICES, decor=DECOR, chair="throne", cape="gold")
 STEPS = [x for _ in range(8) for x in (1 / 24, "frame")]                       # 8 frames, 42 ms apart
