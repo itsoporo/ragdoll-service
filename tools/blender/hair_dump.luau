@@ -122,6 +122,14 @@ for _, who in PEOPLE do
 			end
 		end
 	end
+	if who.held then -- a hand on the side of the head (client/Grip)
+		local at = d.positions[state.scalp[1]]
+		for _, v in state.scalp do
+			local p = d.positions[v]
+			at = if p.X > at.X then p else at
+		end
+		hair:press(at)
+	end
 	if who.glow then
 		hair:_flushGlow()
 	end

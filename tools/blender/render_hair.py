@@ -15,13 +15,14 @@ BROWN = (90, 55, 30)
 
 
 def one(name, yaws=VIEWS, **k):
-    return dict(dict(name=name, style="", cut="", upTo=-99, glow=False, tier="high"), **k), yaws
+    return dict(dict(name=name, style="", cut="", upTo=-99, glow=False, held=False, tier="high"), **k), yaws
 
 
 BACK = VIEWS[2:3]
 SHEETS = {   # columns, [(what the dump builds, views)]
     "tutorial": (4, [one("untouched"), one("untouched, clippers in hand", glow=True), one("half clipped", glow=True, upTo=0.55),
-                     one("a few cells missed at the nape", glow=True, upTo=99, keep=True), one("done", glow=True, upTo=99)]),
+                     one("a few cells missed at the nape", glow=True, upTo=99, keep=True), one("done", glow=True, upTo=99),
+                     one("head held at the side", glow=True, held=True)]),
     "head": (4, [one("low, no hair", tier="low", bald=True), one("high, no hair", bald=True)]),
     "tiers": (4, [one(t + ", " + w, tier=t, **k) for t in ("low", "mid", "high") for w, k in (("untouched", {}), ("half clipped", dict(glow=True, upTo=0.55)))]),
     "styles": (6, [one(s, (VIEWS[0], VIEWS[1], VIEWS[2]), style=s, hair=h) for s, h in zip(
