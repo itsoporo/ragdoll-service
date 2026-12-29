@@ -506,7 +506,7 @@ function HUD.endTutorial()
 	end
 end
 
--- The bell works (Config.LESSON: the cut is good enough, or they have tried for long enough): skip whatever lessons are left.
+-- The lesson follows the ticket. Config.LESSON lets somebody finish early without prompting them to.
 local function tutorialProgress(ctx)
 	local later = tutorial.later
 	if later and ctx.view and ctx.order and ctx.view == later.view then
@@ -537,11 +537,8 @@ local function tutorialProgress(ctx)
 	if not (tutorial.active and TUTORIAL == FIRST and ctx.view and ctx.order and ctx.order.tutorial) or tutorial.step >= #FIRST then
 		return
 	end
-	local late = cur.info ~= nil and os.clock() - cur.info.seatedAt > Config.LESSON.secs + 1 -- (a second for the way to the server)
-	if late or (tutorial.step >= 2 and Orders.score(ctx.view.state, ctx.order, 0).steps[1].score >= Config.LESSON.cut) then
-		tutorial.step = #FIRST
-		noteFor(#FIRST)
-		applyDim()
+	if L.allDone then
+		goTo(#FIRST)
 	end
 end
 
@@ -996,8 +993,7 @@ local function build()
 	if L.rules then
 		L.rules.close()
 	end
-	local title = L.title
-	L = { title = title }
+	L = { title = L.title, pendingSummary = L.pendingSummary } -- a restored closing card may be waiting behind the title
 	local root = Ui.frame({ Name = "Paper", Parent = gui, Size = UDim2.fromScale(1, 1) })
 	L.root = root
 
@@ -1166,7 +1162,11 @@ local function build()
 		profile = function()
 			return profile
 		end,
-		onNext = function() end,
+		onNext = function()
+			if callbacks.nextCustomer and not Lobby.many() then
+				callbacks.nextCustomer()
+			end
+		end,
 		onClose = function()
 			local s = L.pendingSummary
 			L.pendingSummary = nil
@@ -1274,6 +1274,12 @@ local function makeTitle()
 		end,
 		onPunch = function()
 			local function go()
+				if L.pendingSummary then
+					local summary = L.pendingSummary
+					L.pendingSummary = nil
+					HUD.showSummary(summary)
+					return
+				end
 				setModal(false)
 				if day and day.open then
 					L.day.banner(day)
@@ -1673,13 +1679,13 @@ function HUD.showSummary(summary)
 	if type(summary) ~= "table" then
 		return
 	end
-	if L.title then -- never punched in: nothing to read, and nobody has to wait for us
+	if L.title and not profile.truck then -- never worked this shift: nobody has to wait for us
 		if callbacks.nextShift then
 			callbacks.nextShift()
 		end
 		return
 	end
-	if revealing or (L.cover and L.cover.open) then
+	if L.title or revealing or (L.cover and L.cover.open) then
 		L.pendingSummary = summary -- one paper at a time: the card waits for the cover to be read
 		return
 	end

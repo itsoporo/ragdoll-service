@@ -158,7 +158,7 @@ mood; client widens the pimple band and speeds suction); `gem` needs a clean too
 `State.MAX_GEMS`, unlock teeth; 6 upper gems = gold grill; gems move tip mood (VIP likes many, others past 2
 dislike). Mistake kind `hot` = 5. `Orders.generate(rng, unlocked, first)` with `first` returns the scripted
 tutorial order (`order.tutorial`, a `trim`; Shift uses it for chair 1 while any present player has
-served 0 and freezes its patience until the first cut). `Orders.guardFor(state, style)` = the guard the ticket asks for now, which a trimmer starts on.
+served 0 and freezes its patience throughout the lesson). `Orders.guardFor(state, style)` = the guard the ticket asks for now, which a trimmer starts on.
 CustomerView extras for Tools: `setHairGuide(on)`, `hairTargetAt(v)`, `setSuck(i,p)`, `tongueTo(pos?)`,
 `tugFood(pos?)`, `toothPosition(n)`, `maskSetFraction()`, `wipe(layer,cells)`, `smear(cells)`,
 `wetAt(pos,r,amt)`, `markAt(pos,r,amt)`, `peelTo(frac?)`, `vocal(kind)`; `view.melt` (massage, drowsy).
@@ -301,7 +301,9 @@ starting one, `Config.gearOf`), bought with `Request ("buy", id)`. **Draw the ro
 `ReplicatedStorage.Remotes` (beside `Unlocks`) = the best present. Each client sets them for itself from the `look` of the salon it shows (init.client). `World.setShop(tier, decor, chairId)`.
 Arrivals: customerInfo also has `walk` (seconds since they set off; -1 = still in the line outside) and `queue` (true = came from that line).
 `Request ("play")` = this player pressed Play. Until somebody here has, customers are held in line; then `Shop ("walk", chair)` sends them off.
-Ops, DONE, the order line and patience all wait for `arriveAt` (`Motion.IN` / `Motion.QUEUE` seconds after they set off).
+Walk-ins take `Motion.IN` / `Motion.QUEUE` seconds. Solo, `Request ("nextCustomer")` dismisses a finished customer's reveal and seats the next immediately.
+After six seconds the same change happens behind the cover. For `customerInfo.waiting` (`"walk"` or `"cover"`), patience waits for both the end of any walk
+and `Request ("seated", seed)` from the client with a built view and the cover closed. The first work stroke also counts as ready.
 customerInfo also has `patience` and `thirsty`. In `enter`, `chairs` is a dense array: empty chair = `false`.
 `("finish", chair)` -> `result` or `nil, message`. Ops are ignored after Finish until the next customer.
 The result is followed ~6 s later by `("customer", chair, nil)`, then a new customer ~3 s after that.
@@ -486,8 +488,9 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   Check new lighting at `settings().Rendering.QualityLevel` 4 and 21.
 - **Orders**: `Orders.withFresh(order, rng, unlocked, unlockId)`; `profile.fresh` = purchases not served yet (saved; an entry leaves on a paid finish); `order.guide`
   = kind, or the unlock's id for a tool upgrade; starts HUD `GUIDES[guide]`. `result.unpaid` = reason text when a finish pays nothing.
-- **Tutorial**: boop their nose, grab the scissors, cut, walk round, match, bell (`FIRST` in HUD). Sweeping is taught by `GUIDES.brush`. `finish` returns nil + message until the cut is `Config.LESSON.cut` (60%) or they have sat for `LESSON.secs` (100 s): then the bell always works, and the note moves on to it. No patience drain. Selftest keeps the
-  whole first customer, join included, under three minutes.
+- **Tutorial**: boop their nose, grab the scissors, cut, walk round, match, bell (`FIRST` in HUD). Sweeping is taught by `GUIDES.brush`. The bell hint waits for the ticket's
+  `Orders.nextStep` to return nil. The server still accepts an early finish at `Config.LESSON.cut` (60%) or `LESSON.secs` (100 s). No patience drain.
+  Selftest checks a clean finish earns a tip and the first visit, join included, fits in three minutes.
 - **Tutorial glow**: on `order.tutorial` the hair gets `hair:addGlow()`, a second mesh (Neon, `HairGlow`) over the hair that `Orders.lengthOff` calls too
   long. Next to it the points sit 0.03 under their own hair (never deep in the head: that drew spikes); strands with nothing too long fold away. Its
   vertex colours shade the locks. `setHairGuide` shows it, so it needs a cutting tool in hand. The pulse is Transparency and
@@ -665,6 +668,8 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   `HudDay.card` (page 1 the day, with tiles for the best customer, who is booked, the daily goals or streak and what is on the truck; page 2 the truck from
   `Config.supplies(profile)`, and what the first customer tomorrow wants). `buy` of anything is refused while a day is open, and of an unlock
   before its `day` has closed; the SHOP book only says what the truck brings (the franchise licence is the one thing ordered there); the first customer of the next day wants it (`profile.fresh`).
+- **Solo**: the last bell settles the job, day and bonus together. The slot keeps the paid closing card in `profile.truck` through purchases until NEXT DAY.
+  Rejoining restores the closed shop and shows the card after punch-in without calling `endShift` again.
 - **Co-op**: the room plays the furthest day of anyone present, like the best chair and shop, so the tools of the room fit it. Everybody
   moves on by one day of their own, buys for themselves, and sees only their own truck. The next day opens when all are ready, or
   45 s after the first (`OPEN_WAIT`). Alone there is no clock. When the salon empties the day is dropped with it.

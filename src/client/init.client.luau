@@ -290,9 +290,8 @@ local function setCustomer(chair: number, info)
 	end
 	local old = views[chair]
 	local was = infos[chair]
-	if old and was and ((info and was.seed == info.seed) or Prefs.hides(was.order, HUD.settings)) then
-		-- gone at once, no walk to the door: this player must not see them, or something came off the order (Shift.dropImpossible)
-		-- and they are drawn again without it
+	if old and was and ((info and (info.waiting == "cover" or was.seed == info.seed)) or Prefs.hides(was.order, HUD.settings)) then
+		-- No walk out for a solo handoff, a hidden order, or the same customer drawn again after an order change.
 		views[chair] = nil
 		old:destroy()
 		old = nil
@@ -803,8 +802,8 @@ HUD.on("modal", function(on)
 		StylistCard.place(if on or not HUD.settled() then nil else "game")
 	end
 end)
--- end-of-shift card's NEXT SHIFT, the catalogue's franchise licence, SKIP on the tutorial note
-for _, kind in { "nextShift", "franchise", "skipTutorial" } do
+-- NEXT CUSTOMER, NEXT DAY, the catalogue's franchise licence and SKIP on the tutorial note
+for _, kind in { "nextCustomer", "nextShift", "franchise", "skipTutorial" } do
 	local function ask()
 		task.spawn(function()
 			local ok, success, message = pcall(net.Request.InvokeServer, net.Request, kind)
@@ -1716,7 +1715,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	Upgrade.update()
 
 	local parked, view, chair
-	if Intro.active() or Upgrade.showing() then
+	if Intro.active() or Upgrade.showing() or (modalUp and infos[here] and infos[here].waiting == "cover") then
 		chair = currentChair()
 		Reticle.update(nil)
 	elseif CameraRig.revealing() then
@@ -1781,6 +1780,17 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	end
 
 	for c, info in infos do
+		if info.waiting and not modalUp and not Lobby.watch and seatedView(c) then
+			local waiting = info.waiting
+			info.waiting = nil
+			task.spawn(function()
+				local ok, ready = pcall(net.Request.InvokeServer, net.Request, "seated", info.seed)
+				if not (ok and ready) then
+					task.wait(1)
+					info.waiting = waiting
+				end
+			end)
+		end
 		if not info.told and seated(c) then -- they sit: now they order
 			info.told = true
 			if c == currentChair() then

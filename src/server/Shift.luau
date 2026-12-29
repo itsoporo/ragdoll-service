@@ -275,7 +275,7 @@ end
 
 local function info(c)
 	return { seq = opSeq, order = c.order, seed = c.seed, state = State.snapshot(c.state), patience = patienceFrac(c), thirsty = c.thirsty,
-		walk = if c.walkAt then Room.now(c.salon) - c.walkAt else -1, queue = c.queue } -- walk = seconds since they set off, -1 = still in line
+		walk = if c.walkAt then Room.now(c.salon) - c.walkAt else -1, queue = c.queue, waiting = c.waiting } -- walk = seconds since they set off, -1 = still in line
 end
 
 local function say(s, chair: number, text: string)
@@ -357,7 +357,7 @@ local function payDaily(p: Player, prof)
 	end
 end
 
-local function endShift(s)
+local function endShift(s, solo: boolean?)
 	local shift = s.shift
 	shift.open = false
 	shift.nextAt = math.huge -- until somebody asks for the next day
@@ -379,6 +379,9 @@ local function endShift(s)
 			stars = if tl.served > 0 then tl.stars / tl.served else 0, best = tl.best,
 			visits = tl.visits, -- stars of each customer they helped
 		}
+		if solo then
+			prof.truck = tl.summary -- already paid, kept with the day and the till until NEXT DAY
+		end
 		tellOne(s, p, "profile", prof)
 		tellOne(s, p, "summary", tl.summary)
 		task.spawn(Save.save, p, prof)
@@ -388,13 +391,22 @@ local function endShift(s)
 	end
 end
 
--- Clears the chair after `delay` (c.done is set by now); the last customer of a day ends it.
+local spawnCustomer
+-- Solo: settle the last bell now. NEXT can dismiss the reveal early, or the next head loads behind the cover.
 local function leave(s, chair: number, c, delay: number)
+	local solo = delay > 0 and #s.crew == 1 and not c.only
+	if solo and s.shift.open and shiftInfo(s, s.crew[1]).done >= s.shift.size then
+		endShift(s, true)
+	end
 	for p in s.present do
 		tellOne(s, p, "today", shiftInfo(s, p))
 	end
-	task.delay(delay, function()
+	local function clear()
 		if s.chairs[chair] ~= c then
+			return
+		end
+		if solo and chair == 1 and #s.crew == 1 and s.shift.open and not s.wanted and s.shift.spawned < s.shift.size then
+			spawnCustomer(s, chair, true)
 			return
 		end
 		s.chairs[chair] = nil
@@ -403,7 +415,11 @@ local function leave(s, chair: number, c, delay: number)
 		if s.shift.open and s.shift.spawned >= s.shift.size and not next(s.chairs) then
 			endShift(s)
 		end
-	end)
+	end
+	if solo then
+		c.dismiss = clear
+	end
+	task.delay(delay, clear)
 end
 
 -- Compete: one of the round's customers is done with. row = how that went, nil = it does not count. The last one brings the scores.
@@ -527,7 +543,7 @@ local function play(s, player: Player)
 end
 
 -- Sits a customer in chair i. dry = when they get thirsty, as a part of their patience (nil = never); only, round = Compete.
-local function seat(s, i: number, order, seed: number, dry: number?, fresh, only: Player?, round)
+local function seat(s, i: number, order, seed: number, dry: number?, fresh, only: Player?, round, instant: boolean?)
 	local c = {
 		salon = s, only = only, round = round,
 		order = order, seed = seed, state = State.new(head, order, seed), fresh = fresh,
@@ -546,8 +562,15 @@ local function seat(s, i: number, order, seed: number, dry: number?, fresh, only
 		c.thirstAt = order.patience * dry
 	end
 	s.chairs[i] = c
-	if not c.queue then
-		walkIn(s, i, c)
+	if instant then
+		c.walkAt, c.waiting = Room.now(s) - Motion.IN, "cover" -- skip the walk, wait for the cover and mesh
+	else
+		if i == 1 and #s.crew == 1 and not only and not order.tutorial then
+			c.waiting = "walk" -- even if the server's walk ends first, patience waits for this client
+		end
+		if not c.queue then
+			walkIn(s, i, c)
+		end
 	end
 	Room.tell(s, "customer", i, info(c))
 end
@@ -559,7 +582,7 @@ local function mayOvercut(s, order)
 	order.overcut = (s.shift.n >= State.OVERCUT.from and not order.tutorial) or nil -- from now on scissors can go too far
 end
 
-local function spawnCustomer(s, i: number)
+spawnCustomer = function(s, i: number, instant: boolean?)
 	local first = i == 1 and anyWantsTutorial(s) -- a brand-new player gets the scripted tutorial customer (chair 1, where everyone starts)
 	local off = offHere(s)
 	local order = Orders.generate(rng, union(s), first, s.level, off)
@@ -581,7 +604,17 @@ local function spawnCustomer(s, i: number)
 	Reactions.decorate(s, order)
 	local seed = if order.tutorial then 328 else rng:NextInteger(1, 2 ^ 30) -- 328: a plain, friendly Tilly every time
 	s.shift.spawned += 1
-	seat(s, i, order, seed, thirst(order), fresh)
+	seat(s, i, order, seed, thirst(order), fresh, nil, nil, instant)
+end
+
+local function seated(s, c)
+	if c.waiting == "cover" then
+		say(s, 1, Orders.hello(c.order.line))
+		c.arriveAt = Room.now(s)
+	else
+		c.arriveAt = math.max(c.arriveAt, Room.now(s))
+	end
+	c.waiting = nil
 end
 
 local function copy(t)
@@ -805,8 +838,8 @@ local function tick(s, dt: number)
 			end
 		elseif not c.done and t >= c.arriveAt and not Rewind.held(c) then
 			Rewind.keep(c, t)
-			if not c.order.tutorial then -- no clock while you learn
-				c.drained += dt * (if c.thirsty then 2.5 else 1)
+			if not c.order.tutorial and not c.waiting then -- no clock while learning, walking or building the head
+				c.drained += math.min(dt, t - c.arriveAt) * (if c.thirsty then 2.5 else 1)
 			end
 			if c.thirstAt and c.drained >= c.thirstAt then
 				c.thirstAt = nil
@@ -850,7 +883,7 @@ local function onOp(player: Player, chair, op)
 		return
 	end
 	local c = s.chairs[chair]
-	if not c or c.done or Room.now(s) < c.arriveAt or Rewind.held(c) or (c.only and c.only ~= player) then -- (nobody works on somebody who is still walking in)
+	if not c or c.done or (Room.now(s) < c.arriveAt and c.waiting ~= "cover") or Rewind.held(c) or (c.only and c.only ~= player) then
 		return
 	end
 	if type(op) == "table" and op.t == "react" then
@@ -905,6 +938,9 @@ local function onOp(player: Player, chair, op)
 		c.stripAt = Room.now(s)
 	end
 	if not NOT_WORK[clean.t] then
+		if c.waiting then
+			seated(s, c) -- a first stroke can arrive before the client's ready message
+		end
 		if clean.t == "cut" then
 			Analytics.step(player, profiles[player], 3)
 		end
@@ -1180,6 +1216,13 @@ end
 
 local function enter(player: Player, s, playing: boolean?)
 	Room.join(s, player)
+	local truck = profiles[player].truck
+	if #s.crew == 1 and truck then -- a fresh salon after quitting at the last bell
+		s.shift.n, s.shift.nextAt = truck.n, math.huge
+		s.shopping[player], tallyFor(s, player).summary = true, truck
+	elseif s.chairs[1] and s.chairs[1].waiting then
+		seated(s, s.chairs[1]) -- a partner joined: the cover no longer holds up the salon
+	end
 	if playing then -- (the host may still be on the title)
 		play(s, player)
 	end
@@ -1327,6 +1370,18 @@ local function onRequest(player: Player, kind, arg)
 		return nil, "You are visiting another salon. Go back to yours first."
 	elseif kind == "finish" then
 		return finish(s, player, arg)
+	elseif kind == "nextCustomer" then
+		local c = s.chairs[1]
+		if c and c.dismiss and #s.crew == 1 then
+			c.dismiss()
+		end
+		return true
+	elseif kind == "seated" then
+		local c = s.chairs[1]
+		if c and c.waiting and c.seed == arg then
+			seated(s, c)
+		end
+		return true
 	elseif kind == "buy" or kind == "franchise" then
 		local was = prof.cash
 		local ok, message
@@ -1353,6 +1408,10 @@ local function onRequest(player: Player, kind, arg)
 			return true
 		end
 		s.shopping[player] = nil
+		if prof.truck then
+			prof.truck = nil
+			task.spawn(Save.save, player, prof)
+		end
 		if next(s.shopping) and s.shift.nextAt == math.huge then
 			s.shift.nextAt = Room.now(s) + OPEN_WAIT
 			Room.tell(s, "opening", OPEN_WAIT)

@@ -92,6 +92,11 @@ local function sanitize(data)
 	p.fresh = Orders.cleanFresh(data.fresh, p.unlocked)
 	-- saves from before the campaign have no day
 	p.day = if type(data.day) == "number" and data.day >= 1 then math.floor(data.day) else Config.startDay(p.unlocked, p.served)
+	local truck = data.truck -- the closing card, never a payment instruction
+	if type(truck) == "table" and type(truck.n) == "number" and type(truck.target) == "number" and truck.target > 0
+		and type(truck.cash) == "number" and type(truck.bonus) == "number" and type(truck.visits) == "table" then
+		p.truck = truck
+	end
 	if type(data.decor) == "table" then -- bought decorations (Config.DECOR ids)
 		for id, v in data.decor do
 			if type(id) == "string" and v == true and #id <= 20 then

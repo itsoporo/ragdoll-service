@@ -1478,8 +1478,8 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			assert(hair:fringe() == nil, "cropped: nothing to hold back")
 		end
 	end)
-	-- Seconds of cutting until the haircut is `done` % right, by a hand that goes for what still looks wrong and hits it `aim` of the time.
-	local function cutting(head, order, style: string, seed: number, id: string, aim: number, done: number): number
+	-- Seconds of cutting until the haircut is `done` % right (nil: until the ticket clears).
+	local function cutting(head, order, style: string, seed: number, id: string, aim: number, done: number?)
 		local rng = RandomShim.new(9)
 		local state = State.new(head, order, seed)
 		local hair = assert(Hair.new(Variety.morph(head, seed, order.look, order.name), state, order.look, RandomShim.new(1)))
@@ -1489,7 +1489,8 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			goals[cell] = Orders.hairTarget(style, head.positions[v], head.normals[v])
 		end
 		local bites = 0
-		while Orders.score(state, order, 0).steps[1].score < done and bites < 900 do
+		local result = Orders.score(state, order, 0)
+		while bites < 900 and (if done then result.steps[1].score < done else Orders.nextStep(state, order, result.steps) ~= nil) do
 			bites += 1
 			local worst, most = nil, 0.12 -- the hand goes for what still looks wrong, not quite accurately
 			for _ = 1, 60 do
@@ -1509,9 +1510,10 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 					State.apply(state, { t = "cut", len = len, cells = cells })
 					hair:refresh(cells, old)
 				end
+				result = Orders.score(state, order, 0)
 			end
 		end
-		return bites / tool.beat
+		return bites / tool.beat, result
 	end
 	check("client/Hair: every cutter of the ladder finishes a haircut, each faster than the last", function()
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
@@ -1520,21 +1522,23 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			order.tutorial, order.minLen = nil, nil
 			order.services = { { kind = "haircut", style = job[1], label = job[1] } }
 			for _, id in { "safetyscissors", "scissors", "handtrimmer" } do
-				table.insert(took, cutting(head, order, job[1], job[2], id, 0.75, 85))
+				table.insert(took, (cutting(head, order, job[1], job[2], id, 0.75, 85)))
 			end
 			print(string.format("  %s: %d s with safety scissors, %d kitchen scissors, %d hand trimmer", job[1], took[1], took[2], took[3]))
 			assert(took[1] > took[2] and took[2] > took[3], job[1] .. ": each cutter faster than the last")
 			assert(took[1] >= job[3][1] and took[1] <= job[3][2], job[1] .. ": the first scissors take a reasonable time")
 		end
 	end)
-	check("client/Hair: anybody has the first customer ready for the bell long before the bell stops asking", function()
+	check("client/Hair: Tilly's first ticket-complete bell prompt earns a tip before the lesson timeout", function()
 		local head, L = MeshData.decode(requireShim(find("shared/meshes/HeadData"))), loaded["shared/Config"].LESSON
 		for _, who in { { "good aim", 0.75, 1 }, { "poor aim", 0.4, 1 }, { "poor aim at half the speed", 0.4, 2 } } do
 			local order = Orders.generate(RandomShim.new(1), {}, true)
 			assert(order.tutorial, "Tilly comes first")
-			local secs = cutting(head, order, "trim", 328, "safetyscissors", who[2], L.cut) * who[3]
-			print(string.format("  Tilly at %d%%, %s: %d s of cutting", L.cut, who[1], secs))
-			assert(secs < L.secs, who[1] .. ": the bell opens by the clock, not by the work: " .. secs)
+			local secs, result = cutting(head, order, "trim", 328, "safetyscissors", who[2], nil)
+			secs *= who[3]
+			print(string.format("  Tilly's ticket clear at %d%%, %s: %d s of cutting", result.accuracy, who[1], secs))
+			assert(result.accuracy > L.cut and result.tip > 0, "prompted finish should earn a tip")
+			assert(secs < L.secs, who[1] .. ": lesson took too long: " .. secs)
 		end
 	end)
 	check("client/Hair: scissors that go on over a finished cut warn first, then take too much, but never a disaster", function()
@@ -2163,7 +2167,7 @@ do
 		}
 	end
 	local awards = {} -- "userId:badge id" of every try to award a badge
-	local function newRoom(job: string?, restless: boolean?) -- restless = customers squirm: the real server/Reactions
+	local function newRoom(job: string?, restless: boolean?, saves) -- optional real server/Reactions and server/Save
 		local players, folder, made = {}, {}, {}
 		function folder.FindFirstChild(_, name)
 			local r = folder[name]
@@ -2326,6 +2330,7 @@ do
 		local Room, order = siblings.Room, {} -- order = who is on this server, first come first
 		local room = { Meta = siblings.Meta, Room = Room, trips = made, TeleportService = services.TeleportService }
 		function room.start()
+			siblings.Save = saves or siblings.Save
 			siblings.Shift = load("Shift", SHIFT_SOURCE)
 			siblings.Shift.start()
 			load("Lobby", LOBBY_SOURCE).start()
@@ -2338,6 +2343,10 @@ do
 			players[p] = true
 			table.insert(order, p)
 			services.Players.PlayerAdded.fire(p)
+			if saves then
+				run(1) -- account and slot loaded from the simulated store
+				p.profile = siblings.Shift.profiles[p]
+			end
 			assert(remotes.Request.OnServerInvoke(p, "sync") == true, "Sync")
 			assert(title or remotes.Request.OnServerInvoke(p, "play"), "Play")
 			return p
@@ -2552,6 +2561,81 @@ do
 			run(0.5)
 		end
 	end
+	check("server/Shift: solo NEXT seats once, with a full timer after a quick or lingering cover", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.alone(1)
+		run(12)
+		local function patience()
+			return room.request(p, "sync").chairs[1].patience
+		end
+		assert(patience() == 1, "still waiting for the client to finish the walk")
+		for i, seconds in { 0, 30 } do
+			mow(room, p, 1)
+			run(10)
+			assert(room.request(p, "finish", 1))
+			run(seconds)
+			assert(room.request(p, "nextCustomer") and room.request(p, "nextCustomer"))
+			local c = seated(p, 1)
+			assert(c and c.waiting == "cover" and c.walk >= loaded["shared/Motion"].IN - 1e-6, "seated immediately")
+			room.request(p, "seated", -1) -- stale message
+			run(1) -- even the new mesh takes time to build
+			assert(patience() == 1, "no drain behind a cover or while loading")
+			assert(room.request(p, "seated", c.seed))
+			run(7)
+			assert(patience() < 1 and count(p, "customer") == i + 1, "timer runs, old reveal cannot replace them again")
+		end
+	end)
+	check("server/Shift + Save: the last solo bell survives quitting before or after the reveal and shopping, exactly once", function()
+		local function rejoin()
+			table.clear(sleepers)
+			local room = newRoom(nil, nil, newServer())
+			room.start()
+			return room, room.alone(7, nil, true)
+		end
+		for _, seconds in { 0, 4, 7 } do
+			cloud, down = {}, false
+			local room, p = rejoin()
+			assert(room.request(p, "off", {}) and room.request(p, "play"))
+			run(12)
+			for n = 1, 3 do
+				if n > 1 then
+					assert(room.request(p, "nextCustomer"))
+					assert(room.request(p, "seated", seated(p, 1).seed))
+				end
+				mow(room, p, 1)
+				run(10)
+				assert(room.request(p, "finish", 1).tip > 0, "paid trim")
+			end
+			local card = room.request(p, "sync").summary
+			assert(card and card.served == 3 and card.bonus > 0 and card.bonus == math.floor(card.cash * Config.SHIFT.bonus), "settled at the bell")
+			local cash = p.profile.cash + Config.dailyBonus(1) -- account write is still in flight
+			assert(not room.request(p, "finish", 1), "no second bell")
+			run(seconds)
+			for visit = 1, 3 do
+				room.quit(p)
+				run(2)
+				room, p = rejoin()
+				local entry = room.request(p, "sync")
+				assert(p.profile.day == 2 and p.profile.served == 3 and p.profile.cash == cash, "same pay, bonus and day after " .. seconds .. " seconds")
+				assert(room.request(p, "play"))
+				run(12)
+				if visit < 3 then
+					assert(entry.summary and entry.summary.bonus == card.bonus and not seated(p, 1), "still shopping")
+					if visit == 1 then
+						assert(room.request(p, "buy", "pimples"), "kit immediately for sale")
+						cash -= Config.UNLOCK_BY_ID.pimples.price
+					else
+						assert(p.profile.unlocked.pimples and not room.request(p, "buy", "pimples"), "bought once")
+						assert(room.request(p, "nextShift"))
+					end
+				else
+					assert(not entry.summary and seated(p, 1), "NEXT DAY cleared the visit")
+				end
+			end
+		end
+	end)
 	check("server/Shift: nobody walks out: past an empty timer they sit, pay for the work and give no tip", function()
 		table.clear(sleepers)
 		local room = newRoom()
