@@ -5706,7 +5706,7 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 		local clock = 100
 		local eye = Config.CHAIRS[1] * Config.EYE
 		local camera = { CFrame = eye, ViewportSize = V2.new(1600, 900), FieldOfView = 70 }
-		local input = { pointer = V2.new(800, 450), haptic = function() end }
+		local input = { pointer = V2.new(800, 450), haptic = function() end, inPlay = function() return true end }
 		local fakes = {
 			CameraRig = { eyeCFrame = function() return eye end, turning = function() return false end, chair = function() return 1 end },
 			Quality = { get = function() return "sim" end }, Input = input, Sfx = { play = function() end }, MeshBuilder = { build = function() return nil end },
@@ -5728,6 +5728,32 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 		local Hands = client(HANDS_SOURCE, "=client/Hands")
 		fakes.Hands = Hands
 		local Grip = client(GRIP_SOURCE, "=client/Grip")
+		-- Check the narrow brush on both real glove rigs. At the goal pose the centres
+		-- of the fingers sit about a finger radius outside the shaft, on opposite sides.
+		fakes.ClipperModel, fakes.PoreStream = {}, {}
+		fakes.ToolModels = client(TOOLMODELS_SOURCE, "=client/ToolModels")
+		local brush = client(TOOLDEFS_SOURCE, "=client/ToolDefs").def("hairbrush")
+		for _, left in { false, true } do
+			local hand = Hands.new(left)
+			hand.pose, hand.toolGrip = brush.pose, brush.grip
+			Hands.workOffset(hand, nil, brush.tip)
+			hand.boneWorld = hand.rig.fk[hand.pose]
+			local cf = Hands.gripCFrame(hand)
+			for _, name in { "Index2", "Index3", "Middle2", "Middle3", "Ring2", "Ring3", "Thumb2", "Thumb3" } do
+				local p = cf:PointToObjectSpace(hand.boneWorld[name].Position)
+				local radius = math.sqrt(p.X ^ 2 + p.Y ^ 2)
+				assert(radius > 0.15 and radius < 0.25 and p.Z > -0.26 and p.Z < 0.38, name .. " misses the shaft")
+				assert((p.X > 0) == (left == (string.sub(name, 1, 5) == "Thumb")), name .. " is on the wrong side")
+			end
+			local wire = Hands.encode(1, 1, 0, { { cf = cf, left = left, pose = hand.pose } })
+			assert(Hands.decode(wire).hands[1].pose == brush.pose, "a partner sees the brush grip")
+			hand.boneWorld = {}
+			Hands.setTarget(hand, eye * CF.new(1, -1, -2), eye.Position)
+			Hands.calm(hand)
+			local hit = { pos = eye * v3(0, 0, -4), normal = -eye.LookVector }
+			Hands.step(hand, 1/60, true, { hit = hit, v = eye.RightVector * 25 })
+			assert((Hands.palmPosition(hand) - hit.pos).Magnitude < 0.03, "the palm lands before hitstop")
+		end
 		local fuss = {}
 		Grip.init(function(_, kind)
 			table.insert(fuss, kind)
@@ -5800,6 +5826,8 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 				assert((hit ~= nil or not dir) and Grip.take(h, view, hit), spot .. ": nothing to hold")
 				run(0.05)
 				assert(view.heldTilt == nil, "the head is not held before the hand is there")
+				run(0.05)
+				assert(view.heldTilt and h.glue > 0.99, "a local glove takes hold within a tenth of a second")
 				run(1)
 				assert(view.heldTilt and h.glue == 1, spot .. ": the hand never arrived")
 				local palm = off(Hands.palmPosition(h))

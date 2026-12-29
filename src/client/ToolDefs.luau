@@ -356,11 +356,15 @@ modelled("handtrimmer", "handtrimmer", {
 		move("cutter", 0.5 + 0.5 * math.sin(s.phase * PI2 * 2)) -- over and back twice a squeeze, and centred again at its end
 	end,
 })
-modelled("hairbrush", "hairbrush", {
+local brush = modelled("hairbrush", "hairbrush", {
 	play = function(move, s)
 		move("bristles", shuttle(s, 3))
 	end,
 })
+-- The narrow shaft runs across the curled fingers, exiting beside the thumb.
+-- The clippers' diagonal grip put the butt above the little-finger side of the fist.
+brush.pose = "grip_brush"
+brush.grip = CFrame.lookAlong(Vector3.new(-0.09, 0.065, 0.112), -Vector3.xAxis, Vector3.yAxis)
 modelled("fan", "fan", {
 	up = 3, down = 0.9, spin = 5, -- turns a second at full speed; it coasts down
 	play = function(move, s)

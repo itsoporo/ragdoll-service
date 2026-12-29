@@ -163,11 +163,14 @@ local function setup()
 		UDim = { new = noop }, NumberSequence = { new = noop }, NumberSequenceKeypoint = { new = noop }, TweenInfo = { new = noop }, workspace = { GetServerTimeNow = function() return 100000 end, CurrentCamera = { ViewportSize = hud.AbsoluteSize } },
 		task = { delay = function(_, f, ...) f(...) end, defer = function(f, ...) f(...) end,
 			spawn = function(f, ...) assert(coroutine.resume(coroutine.create(f), ...)) end, wait = coroutine.yield },
-		script = { Parent = { WaitForChild = function(_, n) return assert(modules[n], n) end } }, require = function(m) return m end,
+		script = { Parent = setmetatable({ WaitForChild = function(_, n) return assert(modules[n], n) end }, { __index = modules }) }, require = function(m) return m end,
+		RaycastParams = { new = function() return {} end },
 	}, { __index = getfenv() })
 	for _, name in { "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobby", "HudBoombox", "HudTitle", "HudShop", "HudDay" } do
 		modules[name] = setfenv(assert(loadstring(src[name], "=" .. name)), env)()
 	end
+	modules.env = env
+	modules.actions = actions
 	modules.PadFocus.init(hud)
 	local function action(name)
 		for _, a in actions do if a.Name == name then return a end end
@@ -179,7 +182,14 @@ local function setup()
 end
 
 check("pad: every salon binding, no directional keyboard bindings", function()
-	local _, action = setup()
+	local m, action = setup()
+	for _, a in m.actions do
+		for _, bind in a:GetChildren() do
+			for _, key in { "KeyCode", "Up", "Down", "Left", "Right" } do
+				assert(not table.find({ "Left", "Right", "Up", "Down" }, bind[key]), "arrow bound by " .. a.Name)
+			end
+		end
+	end
 	for name, button in { AimStick = "Thumbstick1", Move = "Thumbstick2", Use = "ButtonR2", Zoom = "ButtonL2", Swap = "ButtonY",
 		Station = "ButtonL1", Steady = "ButtonR1", Fringe = "ButtonA", Drop = "ButtonB", GuardCycle = "ButtonX", Finish = "ButtonSelect",
 		Focus = "ButtonR3", Swing = "ButtonL3", FoldTicket = "DPadUp", Gesture = "DPadDown", BenchLeft = "DPadLeft", BenchRight = "DPadRight" } do
@@ -263,11 +273,11 @@ check("pad: one push per bench, all benches reachable both ways", function()
 	assert(visited.left and visited.right and visited.back and not visited.front)
 end)
 
-check("pad: R3 grid gets every available tool from its own bench, including replacements", function()
+check("pad: R3 grid gets every available tool immediately and faces the customer, including replacements", function()
 	local m, _, _, _, hud = setup()
 	local got, seen = nil, {}
 	m.Station.init({ grab = function(id)
-		assert(m.Station.open() and m.CameraRig.view() == Config.TOOL_BY_ID[id].view)
+		assert(m.CameraRig.view() == "front")
 		got = id
 	end })
 	local panel = m.HudTools.new(hud, 200, 660, m.Station.fetch, true, nil, true)
@@ -278,8 +288,8 @@ check("pad: R3 grid gets every available tool from its own bench, including repl
 		panel.setUnlocked(unlocked)
 		panel.set(true, "hands", tool.id, {})
 		local tile = assert(panel.tiles[tool.id], tool.id)
+		if #tool.id % 2 == 0 then m.CameraRig.faceView("back") end
 		tile.button.Activated.fire()
-		m.Station.frame()
 		assert(got == tool.id)
 		seen[got] = true
 		m.Station.close()

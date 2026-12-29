@@ -50,10 +50,20 @@ end
 
 -- Studs the camera is behind the eye: less at the benches (the customer is right behind you), none in a full close-up,
 -- and coming in as the view tilts (farther back it would meet the lamp above, or what stands behind the stylist).
-function Orbit.back(distance: number, yaw: number, zoom: number, tilt: number?): number
+local function pullIn(yaw: number, tilt: number?): number
 	local t = tilt or 0 -- all the way in by 11 degrees down, or 20 up
-	local pull = math.clamp(if t < 0 then -5.2 * t else 2.9 * t, 0, 1) * math.max(0, math.cos(yaw))
-	return distance * Orbit.FAR * (0.65 + 0.35 * math.cos(yaw)) * (1 - zoom) * (1 - pull)
+	return math.clamp(if t < 0 then -5.2 * t else 2.9 * t, 0, 1) * math.max(0, math.cos(yaw))
+end
+
+function Orbit.back(distance: number, yaw: number, zoom: number, tilt: number?): number
+	return distance * Orbit.FAR * (0.65 + 0.35 * math.cos(yaw)) * (1 - zoom) * (1 - pullIn(yaw, tilt))
+end
+
+-- At steep angles the lamp or the floor takes away the dolly travel. Widen the lens
+-- there instead, with extra room around tall hair as the eye passes over the crown.
+function Orbit.widen(distance: number, yaw: number, zoom: number, tilt: number): number
+	local crown = math.clamp((tilt - 0.35) / (Orbit.TILT_HI - 0.35), 0, 1)
+	return (distance * 16 + crown * 9) * pullIn(yaw, tilt) * (1 - zoom)
 end
 
 -- Close-up: down to the height of the spot (from the standing eye a big nose hid the lips and teeth), turn to it, lean in.
@@ -84,6 +94,11 @@ function Orbit.wrap(a: number): number
 end
 
 function Orbit.selfTest()
+	assert(Orbit.widen(1, 0, 0, 0) == 0 and Orbit.widen(1, 0, 1, Orbit.TILT_HI) == 0)
+	for _, angle in { Orbit.TILT_HI, Orbit.TILT_LO } do
+		assert(Orbit.widen(0.6, 0, 0, angle) > Orbit.widen(0.5, 0, 0, angle), "distance still works at the stops")
+	end
+	assert(Orbit.widen(0.5, 0, 0, Orbit.TILT_HI) >= 15, "room for high hair")
 	local chair = Config.CHAIRS[2]
 	local eye0 = Orbit.eye(chair, 0, 0)
 	assert((Orbit.eye(chair, 0.4, 0).Position - eye0.Position):Dot(eye0.RightVector) < -1, "walking left goes left")

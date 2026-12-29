@@ -412,7 +412,7 @@ A/D walk round, W/S look from higher or lower (never arrow keys); Q (or R) = to 
 G drop; F finish; SPACE hand signs (see "Hand signs"). Touch: drag = aim, hold = use, the stick and the eye bar at the bottom left = round and higher / lower
 (two fingers do it too, pinch = distance), keys for Tools / Back, Hold head, Signs, zoom, swap, drop, guard, finish.
 Nobody spins the chair any more: you walk round it. `state.spin`, the `spin` op and everything that draws them stay (arrivals, co-op, saves).
-Accessibility: a "Steady hands" toggle (stiffer springs, less knockback), on by default for touch.
+Accessibility: "Steady hands" (stiffer springs, less knockback) starts on for every device. House Rules can turn it off.
 Implemented details: slap/bump `at`/`v` are in the customer's spun seat frame (`view.cf`, same as `view:push`).
 Hands buffer (Hands.luau): u8 chair, u8 view, u8 count, u8 orbit (256ths of a circle), then 21 bytes per hand (f32 xyz target, i8 look, i8 up,
 u8 pose index, u8 tool index into Config.TOOLS or 0, u8 flags); while a hand holds the head 6 bytes more (i8 tilt, i8 grip point). Hand poses use design/rig.json `poses.hand`.
@@ -480,9 +480,11 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Working point.** `Tools.use(ctx)`: with a tool on the head `ctx.tip` is the cursor's surface point plus at most 0.06 stud of
   wobble (`ctx.rawTip` = the real floppy tip, used for stroke speed). `hand.lean` steers the tip onto the spot. Paint, never the
   floppy tip, decides scores. `view:setWorking(on)` makes the customer hold still; `Hands.fadeGhost` fades the glove.
-- **Slaps**: only a bare hand slung across them slaps: `Shared.Swing` (pure, selfTest) wants 0.6 screen heights in one sweep at 6.5 heights/s or more. It sets
-  `hand.swingUntil`; the hand goes in instead of hovering. Never with a tool, a cloth, a grip, a button down (mouse and pad), at the counter or on the clothes. A stick aims at
-  1.1 heights/s except for a deliberate empty-hand flick with L3 held. A hand that does nothing keeps `hand.keep` studs from the middle of the head.
+- **Slaps** use the raw pointer stroke. `Shared.Swing` checks at least two moving samples, 0.365 screen heights of nearly straight travel in at most 150 ms,
+  averaging at least 3.2 heights/s and peaking at 4.2. `client/HandInput` requires a start well outside the head and an actual head hit, checking between frames
+  on a fast crossing. An empty mouse hand can swing with the button up or starting down in clear air. A phone uses one finger and a pad uses L3 + stick.
+  A tool, grip, clothes, HUD, jump, bench, pinch or press on the customer keeps the stroke out. `Tools.contact` takes the hit on that frame only, in the existing
+  seat coordinates. `hand.swingUntil` is visual only. Glove speed alone never slaps. See `tools/analysis/hand_traces.luau` in the headless checks.
 - **Zones**: `zones.shadow` is the arch above the lid (the old zone sat behind the lid shell). A stroke touching a zone colours
   only inside it. `view:setMakeupGuide(kind?, color?)` hatches the zone (Skin `setGuide`).
 - **Skin**: `cellR` = brush radius per tag; coverage is upsampled 2x; region 3 = eyelids (tinted as shadow fills in);
@@ -783,6 +785,8 @@ Sheets 15, 24-26 and 31 (exploded, with every joint), 32-34 (key frames of every
   next bench. `Input.edge` = the mouse in the left or right 5% of the screen: `CameraRig.edge` walks round, up to 60 degrees, and at a bench
   glances along it. While somebody walks in or out, `CameraRig.setCrowded` keeps the stylist off the path behind the chair.
 - **Distance** 0..1 is saved as `profile.distance` (`Request ("distance", share)`, sent 1.5 s after the last change); House Rules has the slider.
+  Wheel deltas accumulate between renders. A second scene finger cancels the first finger's new grip and pinches or walks until either lifts.
+  `Orbit.widen` keeps distance effective where the floor or lamp removes camera travel, and gives the crown extra room without moving the stylist or exceeding `Orbit.safe`.
 - **Locked tools** (`setLocked` in Tools): solid grey, padlock, no price; the tag shown while pointing says when the truck brings it. `Color0`,
   `Transparency0`, `Material0` attributes keep the real look; MetaUI skins write to those while a tool is locked.
 
@@ -857,25 +861,27 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   always. `StreetArt` unpacks them (`Logo.unpack`) and freezes each one (3.5 MB, no editable budget kept); until then, or if that fails, posters are plain
   paper with typed words. Low quality skips the dirt, not the damage. Redraw: `python tools/street/art.py <Studio's content/fonts folder>`.
 ## Holding the head (2026-12-23, checked headlessly, not yet run in Studio)
-- **Controls**: `Steady` (H / RB / touch "Hold head") takes hold and lets go; so does a short, still click of an empty hand on the head
-  (held, dragged or rubbed it pinches, massages and squeezes as before; nose and pimples keep their own click). Drag with the holding hand = tilt; a click with it, G or H = let go. Then just point elsewhere: the
-  free hand takes over the cursor (init.client `HANDOVER`), and a press on the holding hand takes that up again. With a tool in hand, Tab does it. Taking a tool while the active hand holds puts the
-  tool in the other one. `Steady` grips where the empty active hand points, else the free other hand takes the crown, or the chin when you are working on the upper half.
+- **Controls** use `client/HandInput`. An empty hand grabs on press. Lifting keeps the grip, a second click releases and a subsequent drag tilts.
+  Dragging on the initial press instead hands it to skin pinching or massage. Nose, ear, pimples, blackheads, mask, strip and food keep their own actions.
+  Tab / Y / SWAP changes hands. Pointing or clicking by either palm leaves the selected hand alone. A parked grip stays put.
+  `Steady` (H / RB / touch "Hold head") grips where the empty active hand points, otherwise the free hand takes the crown or chin. Press again to let go.
 - **`Shared.HeadGrip`** (pure, selfTest): limits, drag -> tilt, the press rules, patience, finger curl. A tilt is radians in the seat frame
   (X chin up, Y turn, Z roll), neck and head together, always inside the bones' rig.json limits.
 - **`client/Grip`**: `hand.grip` = the hold of any hand, partners' too (`hand.hold` from the buffer). `Grip.frame` runs between aiming and `Hands.step`
   and is the only place that calls `view:setHeld`. The chair can be spun while holding: the hand goes round with its spot, over the top once it
   is on the far side.
 - **Held head**: `CustomerView` replaces the neck and head targets by the tilt (`HELD_*`: stiff, no swing, knocks at 8 %), counts as steadied for reactions.
-- **It ends** by letting go, Finish or changing chairs, and by nothing else: no slap, no other hand, no hard pull. A customer who has had enough of being bent
+- **It ends** by letting go, taking a tool in that hand, Finish or changing chairs. A customer who has had enough of being bent
   (`HeadGrip.FUSS`: ticklish, vip and chatty ones, after `GATE.squirm` customers) wriggles for 1.8 s, then straightens the head with the hand still on it.
   A pull over `YANK` rad/s hurts: they complain, and it counts toward a swat. All cosmetic: nothing is scored, `CustomerState` does not know about it.
 - **Squash**: `Hair:press(p)` flattens the hair round the hand (redrawn once per grip); on skin the fingertips dent the jelly every frame.
 ## The tool counter (2026-12-29, checked headlessly, not yet run in Studio)
 - **`client/Station`**: Q / R / LB / touch "Tools" looks from the customer to the bench with the tool the order needs next (`HUD.nextTool`, lit up there), and back.
   A/D, a stick push, the D-pad or the arrows beside the key go to the other benches. Something taken = back to the customer by itself.
-- **Nothing comes off a bench unless `Station.open()`** (turned to it and arrived): `Tools.pick` is not even asked otherwise. A tool asked for by name (its key, the
-  panel, a tile on the slip) is a trip: look over there, take it, look back (`Station.fetch`).
+- **Physical pickup** requires `Station.open()` (turned to a bench and arrived). `Tools.pick` selects there and `Input.consumeUse` waits for lift before the tool can work.
+  Named choices (key, panel, ticket) use `Station.fetch` immediately, staying on the customer or coming straight back. A selected tool goes into the active glove,
+  even from the other hand. G / B / DROP returns it. The mouse hand tile doubles as DROP or LET GO and a bench shows a G button.
+  A parked hand keeps the tool pose. `grip_brush` is appended to the pose list, with the shaft aligned across the palm in `ToolDefs`.
 - **What the order needs**: `Orders.uses(state, order, id)`; HUD `ticketTools` adds nil = nobody can say (bare hands, drinks). The slip ends in "Just these N jobs. No need for: Face
   Wash, ..." (`Orders.notAsked`: services this salon owns that the customer did not ask for); a tool the order has no use for is faded with a "not needed" plate in the panel, and a toast says so when it is taken anyway.
 

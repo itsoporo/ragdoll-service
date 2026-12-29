@@ -29,7 +29,7 @@ function G.turn(lever: Vector3, drag: Vector3): Vector3
 	return lever:Cross(drag) / (math.max(lever.Magnitude, 0.1) * ARM)
 end
 
--- The use button on a hand that holds the head (taking hold is a key, H: the button itself only ever acts while it is down).
+-- The use button on a hand already holding the head when this press began.
 -- p = a table kept between calls, far = screen heights from where the press began.
 -- "drag": the holding hand pulls. "release": a click of the holding hand.
 function G.press(p, on: boolean, far: number, holding: boolean, dt: number): string?

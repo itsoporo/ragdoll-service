@@ -45,6 +45,15 @@ for _, g in Gestures.LIST do -- (their place in the list goes over the net: new 
 	Hands.POSES["sign_" .. g.id] = g.pose
 	table.insert(Hands.POSE_NAMES, "sign_" .. g.id)
 end
+-- Around the brush's 0.12 stud shaft. Finger pads curl under from the front,
+-- thumb opposes them at the neck. Append to preserve every existing wire index.
+Hands.POSES.grip_brush = {
+	Index1 = V(-84, 0, 0), Index2 = V(-26, 0, 0), Index3 = V(-28, 0, 0),
+	Middle1 = V(-92, 0, 0), Middle2 = V(-23, 0, 0), Middle3 = V(-28, 0, 0),
+	Ring1 = V(-84, 0, 0), Ring2 = V(-23, 0, 0), Ring3 = V(-26, 0, 0),
+	Thumb1 = V(-44, 8, 75), Thumb2 = V(28, -25, 66), Thumb3 = V(10, -12, 38),
+}
+table.insert(Hands.POSE_NAMES, "grip_brush")
 local POSE_INDEX = {}
 for i, n in Hands.POSE_NAMES do
 	POSE_INDEX[n] = i
@@ -524,7 +533,8 @@ function Hands.gripCFrame(h): CFrame
 end
 
 function Hands.toolCFrame(h): CFrame
-	local tilt = h.toolTilt
+	-- The brush's narrow shaft must stay in the fingers while the wrist flops.
+	local tilt = if h.pose == "grip_brush" then ZERO else h.toolTilt
 	local jit = h.jitter
 	local j = if jit > 0
 		then CFrame.new((math.random() - 0.5) * jit, (math.random() - 0.5) * jit, (math.random() - 0.5) * jit)
@@ -789,8 +799,29 @@ local function render(h, C: CFrame, alpha: number, dt: number)
 	end
 end
 
+-- Land the open palm on the confirmed hit before hitstop. On a touch flick the
+-- travelling glove can still be gliding to where the finger started.
+local function land(h, strike)
+	local n = strike.hit.normal
+	local along = strike.v - n * strike.v:Dot(n)
+	if along.Magnitude < 0.01 then
+		along = n:Cross(if math.abs(n.Y) < 0.9 then Vector3.yAxis else Vector3.xAxis)
+	end
+	h.pose = "swat"
+	local rot = CFrame.lookAlong(ZERO, along.Unit, n)
+	local wrist = strike.hit.pos + n * 0.02 - rot:VectorToWorldSpace(Hands.workOffset(h, "PalmContact"))
+	Hands.setTarget(h, CFrame.new(wrist) * rot, h.shoulder)
+	h.p, h.pp, h.v = h.tp, h.tp, ZERO
+	h.q, h.pq, h.w = h.tq, h.tq, ZERO
+	h.calmUntil, h.accS = 0, ZERO
+	for _, bone in h.rig.bones do
+		local a = poseAngles(Hands.POSES.swat, bone.name, h.left)
+		h.ang[bone.name], h.angPrev[bone.name], h.angVel[bone.name] = a, a, ZERO
+	end
+end
+
 -- steady = accessibility mode: stiffer, better damped, less flop
-function Hands.step(h, dt: number, steady: boolean?)
+function Hands.step(h, dt: number, steady: boolean?, strike)
 	local C = carrier(h)
 	local obsC = if obstacle then C:PointToObjectSpace(obstacle) else nil
 	local calm = false
@@ -818,8 +849,11 @@ function Hands.step(h, dt: number, steady: boolean?)
 		local hv = simulate(h, steady, calm, obsC)
 		hitV = hitV or hv
 	end
-	if h.grip then -- (Grip) holding a head: once it got there the glove rides it instead of chasing it
-		h.glue = math.min(1, h.glue + dt * 4)
+	if strike then
+		land(h, strike)
+		hitV = C:VectorToObjectSpace(strike.v)
+	elseif h.grip then -- (Grip) holding a head: once it got there the glove rides it instead of chasing it
+		h.glue = math.min(1, h.glue + dt * (if h.remote or h.grip.fringe then 4 else 10))
 		h.p, h.q = h.p:Lerp(h.tp, h.glue), h.q:Lerp(h.tq, h.glue)
 		if h.glue >= 1 then
 			h.pp, h.pq, h.v, h.w, hitV = h.p, h.q, ZERO, ZERO, nil

@@ -273,7 +273,7 @@ function CameraRig.update(dt: number)
 		cf = Orbit.zoom(cf, zoomPoint, zoom)
 	end
 	punch *= math.exp(-dt * 6)
-	camera.FieldOfView = BASE_FOV - zoom * 25 - punch
+	camera.FieldOfView = BASE_FOV + Orbit.widen(distance, yaw, zoom, Orbit.tilted(orbit, tilt)) - zoom * 25 - punch
 
 	if reveal then
 		local a = (os.clock() - reveal.start) / reveal.duration

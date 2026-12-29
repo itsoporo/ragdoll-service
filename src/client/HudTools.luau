@@ -72,6 +72,9 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 			local x, y = ((i - 1) % cols + 0.5) * pitch, ((i - 1) // cols + 0.5) * pitch
 			local tile = ToolIcon.tile(box, id, pitch - 14, UDim2.fromOffset(x, y), 4, not pad, true)
 			panel.tiles[id] = tile
+			if id == "hands" and not pad then
+				panel.release = Ui.plate({ Parent = tile.button, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, 26), Text = "DROP", TextSize = 17, ZIndex = 9, Visible = false })
+			end
 			tile.button.Activated:Connect(function()
 				pick(id)
 			end)
@@ -110,7 +113,7 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 	end
 
 	-- needs: {[tool id] = true} the ticket takes, false = the order has no use for it (a new table when it changes)
-	function panel.set(visible: boolean, inHand: string, nextTool: string?, needs: { [string]: boolean }?)
+	function panel.set(visible: boolean, inHand: string, nextTool: string?, needs: { [string]: boolean }?, gripping: boolean?)
 		holder.Visible = visible
 		if inHand ~= held or (needs or need) ~= need then
 			held, need = inHand, needs or need
@@ -118,6 +121,10 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 		end
 		for id, tile in panel.tiles do
 			tile.set(if id == held then "held" elseif id == nextTool then "next" elseif need[id] == false then "off" else nil)
+		end
+		if panel.release then
+			panel.release.Visible = gripping == true or held ~= "hands"
+			panel.release.Text = if gripping then "LET GO" else "DROP"
 		end
 	end
 

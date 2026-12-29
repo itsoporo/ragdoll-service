@@ -36,6 +36,7 @@ folder.Parent = ReplicatedStorage
 
 local context = Instance.new("InputContext")
 context.Name = "SalonContext"
+context.Enabled = true
 context.Priority = 2000 -- above the default PlayerScripts contexts
 context.Sink = true
 context.Parent = folder
@@ -106,7 +107,6 @@ for _, k in Config.TOOL_KEYS do -- one key per slot (G is Drop above): init.clie
 	end
 end
 local moveAction = action("Move", Enum.InputActionType.Direction2D, { { Up = K.W, Down = K.S, Left = K.A, Right = K.D }, { KeyCode = K.Thumbstick2 } })
-local wheelAction = action("Wheel", Enum.InputActionType.Direction1D, { { KeyCode = K.MouseWheel } })
 
 function Input.on(name: string, fn: () -> ())
 	handlers[name] = handlers[name] or {}
@@ -146,12 +146,32 @@ local function overButton(pos: Vector2)
 	return false
 end
 
+-- The wheel reports discrete deltas, including several between renders. Polling a direction
+-- and multiplying by frame time loses notches, especially on fast displays.
+local wheel = 0
+UserInputService.InputChanged:Connect(function(io, processed)
+	if io.UserInputType == Enum.UserInputType.MouseWheel and context.Enabled and not processed
+		and not overButton(UserInputService:GetMouseLocation() - GuiService:GetGuiInset()) then
+		wheel += io.Position.Z
+	end
+end)
+
+-- Preserve a press even when the matching release comes before the next render.
+local tapped, paired = nil, false
+useAction.Pressed:Connect(function()
+	if context.Enabled and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
+		local at = UserInputService:GetMouseLocation()
+		if not overButton(at - GuiService:GetGuiInset()) then
+			tapped = at
+		end
+	end
+end)
+
 ----------------------------------------------------------------------------------------------------
 -- Touch: the first finger that lands on the scene (not on a button) owns the aim.
 local TOUCH_OFFSET = 56 -- px (logical points on phones, ~9 mm): aim this far above a moving finger
 local TOUCH_SLOP = 10 -- px of movement before the offset eases in (taps and holds act right under the finger)
-local finger = nil -- {io, start: Vector2, pos: Vector2, moved: boolean, offset: 0..1, at: seconds}
-local PAIR = 0.25 -- s: a second finger this soon after the first makes a pair that walks; later, the first is already at work
+local finger = nil -- {io, start: Vector2, pos: Vector2, moved: boolean, offset: 0..1, sampled: boolean}
 local pair = nil -- {[InputObject] = Vector2}: neither aims nor uses
 local dragged, lifted, pinched = 0, 0, 0 -- px since the last frame: both fingers right, both down, and closer together
 local function pairShape(): (number, number, number) -- centre X and Y, distance between them
@@ -170,7 +190,7 @@ local function touchPos(io: InputObject): Vector2
 end
 
 UserInputService.TouchStarted:Connect(function(io, processed)
-	if processed or pair or (finger and os.clock() - finger.at > PAIR) then
+	if processed or pair or not context.Enabled then
 		return
 	end
 	local pos = touchPos(io)
@@ -179,12 +199,11 @@ UserInputService.TouchStarted:Connect(function(io, processed)
 	end
 	if finger then
 		pair, finger = { [finger.io] = finger.pos, [io] = pos }, nil
+		tapped, paired, pendingJump = nil, true, true
 		return
 	end
-	finger = { io = io, start = pos, pos = pos, moved = false, offset = 0, at = os.clock() }
-	if (pos - Input.aim).Magnitude > 40 then
-		pendingJump = true
-	end
+	finger = { io = io, start = pos, pos = pos, moved = false, offset = 0 }
+	pendingJump = true -- never join the last stroke to the new finger
 end)
 UserInputService.TouchMoved:Connect(function(io)
 	if pair and pair[io] then
@@ -201,6 +220,9 @@ UserInputService.TouchMoved:Connect(function(io)
 end)
 UserInputService.TouchEnded:Connect(function(io)
 	if finger and finger.io == io then
+		if not finger.sampled and not finger.moved and not Input.twoThumb then
+			tapped = finger.start
+		end
 		finger = nil
 	elseif pair and pair[io] then
 		pair = nil -- the one still down does nothing until it lifts
@@ -215,6 +237,10 @@ local parked = false
 local lastAimState = Vector2.zero
 local padAim = false
 local rawUse, blockUse = false, false
+local consumed = false
+function Input.consumeUse()
+	consumed, Input.using = true, false
+end
 local pushed = 0 -- the way the look keys or stick were pushed last frame
 
 local zoomed = false
@@ -232,8 +258,11 @@ function Input.update(dt: number, canSwing: boolean?)
 	local camera = workspace.CurrentCamera
 	local vp = camera.ViewportSize
 	Input.jumped, pendingJump = pendingJump, false
+	Input.pairing, paired = pair ~= nil or paired, false
+	local tap = tapped
+	tapped = nil
 	local pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
-	if pad and not context.Enabled then
+	if not context.Enabled then
 		Input.using, Input.zooming, rawUse, blockUse = false, false, false, false
 		Input.left, Input.up, Input.away, Input.step, Input.edge, pushed = 0, 0, 0, 0, 0, 0
 		return
@@ -245,6 +274,7 @@ function Input.update(dt: number, canSwing: boolean?)
 		cursor = state
 	end
 	if finger then
+		finger.sampled = true
 		if finger.moved then
 			finger.offset = math.min(1, finger.offset + dt / 0.15)
 		end
@@ -254,7 +284,10 @@ function Input.update(dt: number, canSwing: boolean?)
 		local p = finger.pos - Vector2.new(0, lift * e)
 		cursor = Vector2.new(math.clamp(p.X, 0, vp.X), math.clamp(p.Y, 0, vp.Y))
 	end
-	if pad then
+	if tap and not pad then
+		cursor = tap
+		lastAimState = tap
+	elseif pad then
 		if not padAim then
 			cursor = vp / 2
 		end
@@ -277,7 +310,7 @@ function Input.update(dt: number, canSwing: boolean?)
 	cursor = Vector2.new(math.clamp(cursor.X, 0, vp.X), math.clamp(cursor.Y, 0, vp.Y))
 	Input.pointer = if finger then finger.pos else cursor
 
-	local down = useAction:GetState() == true
+	local down = (useAction:GetState() == true or tap ~= nil) and not Input.pairing
 	-- RT never clicks a GUI. A HUD key over the hair or a bench must not eat that stroke.
 	local onButton = not pad and not useButtonDown and overButton(cursor - GuiService:GetGuiInset())
 	if down and not rawUse then
@@ -286,12 +319,16 @@ function Input.update(dt: number, canSwing: boolean?)
 	rawUse = down
 	-- the hand waits where it was while the mouse is among the HUD's buttons (unless it got there working), then glides back
 	local wait = onButton and finger == nil and not (down and not blockUse) and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+	Input.overUI = wait or (blockUse and down)
 	if not wait then
 		Input.jumped = Input.jumped or parked
 		Input.aim = cursor
 	end
 	parked = wait
-	Input.using = (down and not blockUse) or (finger ~= nil and not Input.twoThumb)
+	local using = (down and not blockUse) or (finger ~= nil and not Input.twoThumb)
+	consumed = consumed and using
+	Input.using = using and not consumed
+	Input.overUI = Input.overUI or consumed
 	Input.zooming = if Input.zoomHold then zoomAction:GetState() == true else zoomed
 	local x = cursor.X / math.max(vp.X, 1)
 	local rim = x < 0.012 or x > 0.988 -- the very edge counts even where the ticket or the tools lie along it
@@ -305,12 +342,11 @@ function Input.update(dt: number, canSwing: boolean?)
 	pushed = push
 	-- dragging the scene to the right is walking to the left, dragging it down is looking from higher
 	Input.left, Input.up = dragged / vp.Y * 2.4 - move.X * WALK * dt, lifted / vp.Y * 1.6 + move.Y * TILT * dt
-	Input.away = pinched / vp.Y * 1.8
+	Input.away = pinched / vp.Y * 1.8 - wheel * 0.1
+	wheel = 0
 	dragged, lifted, pinched = 0, 0, 0
-	-- MouseWheel reports notches per second; over a panel it belongs to the panel
-	local w = wheelAction:GetState()
-	if typeof(w) == "number" and not onButton then
-		Input.away -= w * dt * 0.1
+	if Input.away ~= 0 then
+		Input.unzoom()
 	end
 end
 
@@ -353,6 +389,9 @@ function Input.setEnabled(on: boolean, who: string?)
 	context.Enabled = next(blockers) == nil
 	if not context.Enabled then
 		finger, pair = nil, nil
+		tapped, paired, pendingJump = nil, false, true
+		consumed = false
+		dragged, lifted, pinched, wheel = 0, 0, 0, 0
 		zoomed = false
 	end
 end

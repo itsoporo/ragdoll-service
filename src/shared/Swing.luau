@@ -1,19 +1,41 @@
--- Swing, pure: is the cursor being swung on purpose? Only that slaps (Tools.contact). A swing is one straight, very fast sweep:
--- reaching across the screen peaks at 4-5 screen heights a second, rubbing turns back before it gets anywhere.
+-- One fast, straight stroke. HandInput additionally checks where it started, what the hand
+-- was doing and whether the stroke really intersected the customer.
 local Swing = {}
 
-Swing.FAST = 6.5 -- screen heights a second: anything slower is work, however far it goes
-Swing.FAR = 0.6 -- screen heights covered at that speed, in one direction
+Swing.FAST = 4.2 -- peak screen heights per second, not a minimum on every frame
+Swing.FAR = 0.365 -- clear a full side-to-side rub (0.18 either side of the middle)
+local WINDOW = 0.15
+
+function Swing.reset(s)
+	s.path, s.length, s.time, s.samples, s.peak, s.pause = Vector2.zero, 0, 0, 0, 0, 0
+end
 
 -- s = a table kept between frames, move = what the cursor did this frame (pixels / screen height),
 -- stop = it is busy or it jumped (a tap, alt-tab, a held tool). True while a swing is under way.
 function Swing.step(s, move: Vector2, dt: number, stop: boolean): boolean
-	if stop or move.Magnitude < Swing.FAST * dt then
-		s.path = Vector2.zero
+	if stop or dt <= 0 or dt > 0.06 then
+		Swing.reset(s)
 		return false
 	end
-	s.path = (s.path or Vector2.zero) + move
-	return s.path.Magnitude >= Swing.FAR
+	local distance = move.Magnitude
+	if not s.path or s.path:Dot(move) < 0 then
+		Swing.reset(s)
+	end
+	s.pause = if distance < dt then s.pause + dt else 0
+	if s.pause > 0 and (s.samples == 0 or s.pause > 0.025 or (s.samples == 1 and s.peak > 12)) then
+		Swing.reset(s)
+		return false
+	end
+	s.path += move
+	s.length += distance
+	s.time += dt
+	s.peak = math.max(s.peak, distance / dt)
+	if distance >= 1.5 * dt then
+		s.samples += 1
+	end
+	local net = s.path.Magnitude
+	return s.time <= WINDOW and s.samples >= 2 and net >= Swing.FAR and s.peak >= Swing.FAST
+		and net >= 3.2 * s.time and net >= s.length * 0.93
 end
 
 function Swing.selfTest()
@@ -43,7 +65,10 @@ function Swing.selfTest()
 		end), "rubbing at " .. hz .. " Hz is not")
 	end
 	local s = {}
-	assert(not Swing.step(s, Vector2.new(0.3, 0), dt, false) and not Swing.step(s, Vector2.new(0.01, 0), dt, false) and not Swing.step(s, Vector2.new(0.4, 0), dt, false), "two jumps of a lagging cursor are not")
+	assert(not Swing.step(s, Vector2.new(0.6, 0), dt, false), "a single jump is not a swing")
+	assert(not Swing.step(s, Vector2.zero, 0.1, false) and not Swing.step(s, Vector2.new(0.4, 0), dt, false), "two jumps of a lagging cursor are not")
+	Swing.reset(s)
+	assert(not Swing.step(s, Vector2.new(0.3, 0), dt, false) and not Swing.step(s, Vector2.new(0.01, 0), dt, false) and not Swing.step(s, Vector2.new(0.4, 0), dt, false), "two jumps around a stutter are not")
 	return true
 end
 

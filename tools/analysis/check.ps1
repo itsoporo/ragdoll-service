@@ -119,10 +119,10 @@ foreach ($m in "server/Save", "server/Purchases", "server/Passes", "server/Meta"
 [void]$sb.AppendLine("local CLIENT_REACTIONS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Reactions.luau") + "]==]")
 [void]$sb.AppendLine("local GESTURE_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Gesture.luau") + "]==]")
 [void]$sb.AppendLine("local PAD_SOURCES = {")
-foreach ($m in "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobby", "HudBoombox", "HudTitle", "HudShop", "HudDay") {
+foreach ($m in "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobby", "HudBoombox", "HudTitle", "HudShop", "HudDay", "Grip", "HandInput", "Tools") {
     [void]$sb.AppendLine("$m = [==[" + [IO.File]::ReadAllText("$root/src/client/$m.luau") + "]==],")
 }
-[void]$sb.AppendLine("tests = [==[" + [IO.File]::ReadAllText("$here/controller.luau") + "]==] }")
+[void]$sb.AppendLine("tests = [==[" + [IO.File]::ReadAllText("$here/controller.luau") + "`n" + [IO.File]::ReadAllText("$here/hand_traces.luau") + "]==] }")
 [void]$sb.AppendLine("local HANDS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Hands.luau") + "]==]")
 [void]$sb.AppendLine("local CLIENT_LOBBY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Lobby.luau") + "]==]")
 [void]$sb.AppendLine("local BROWS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Brows.luau") + "]==]")

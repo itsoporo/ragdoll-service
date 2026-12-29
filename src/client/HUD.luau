@@ -39,7 +39,7 @@ local Tools = require(script.Parent:WaitForChild("Tools"))
 
 local C, F = Ui.C, Ui.F
 local HUD = {}
-HUD.settings = { steady = false, voices = true, zoomHold = false, volume = 0.8, twoThumb = false, distance = 0.5 } -- distance: init.client keeps it at the camera's; it, voices and zoomHold are saved
+HUD.settings = { steady = true, voices = true, zoomHold = false, volume = 0.8, twoThumb = false, distance = 0.5 } -- distance: init.client keeps it at the camera's; it, voices and zoomHold are saved
 for kind in Config.SWITCHES do -- (these and the music tracks: Prefs reads and saves them)
 	HUD.settings[kind] = true
 end
@@ -1047,6 +1047,11 @@ local function build()
 		Ui.glyph(L.benches[i].face, side, 30, C.ink, nil, 9)
 	end
 	if not isTouch then
+		if mouse then
+			L.release = stationKey("Drop", if pocket then -156 else 0, 134, "DROP")
+			L.release.button.Visible = false
+			Ui.keycap(L.release.button, "G", UDim2.new(0, 4, 0, -4), 34, Vector2.new(0.5, 0.5), 10)
+		end
 		L.station = stationKey("Station", if pocket then 150 else 430, 150, "TOOLS")
 		Ui.keycap(L.station.button, Input.cap("Station", "Q"), UDim2.new(0, 4, 0, -4), 34, Vector2.new(0.5, 0.5), 10)
 		L.stone = stationKey("Rewind", if pocket then 150 else 430, 150, "REWIND") -- the Time Stone, for whoever has it (a phone: TouchKeys)
@@ -1414,7 +1419,6 @@ function HUD.init()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(applyLayout)
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(applyLayout)
-	HUD.settings.steady = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	if callbacks.settings then
 		callbacks.settings(HUD.settings)
 	end
@@ -1622,7 +1626,7 @@ function HUD.update(dt, ctx)
 	end
 	if L.panel then
 		local visible = if Input.preferred() == Enum.PreferredInput.Gamepad then PadFocus.onHud() else CameraRig.view() == "front"
-		L.panel.set(visible, if ctx.held then ctx.held.id else "hands", if ctx.order then L.nextTool else nil, L.needs)
+		L.panel.set(visible, if ctx.held then ctx.held.id else "hands", if ctx.order then L.nextTool else nil, L.needs, ctx.gripping)
 	end
 	if L.bellScale then -- everything ticked off: the bell is what is left to do
 		L.bellScale.Scale = if L.allDone and ctx.order then 1.06 + 0.06 * math.sin(t * 7) else 1
@@ -1630,6 +1634,10 @@ function HUD.update(dt, ctx)
 	-- tutorial note: bottom centre over the customer, top centre over a bench (the tools sit low)
 	local nh = L.note and L.note.holder
 	local away = CameraRig.view() ~= "front"
+	if L.release then
+		L.release.button.Visible = (away or pocket) and (ctx.held ~= nil or ctx.gripping == true)
+		L.release.label.Text = if ctx.gripping then "LET GO" else "DROP"
+	end
 	for _, k in L.benches do
 		k.button.Visible = away
 	end
@@ -1668,7 +1676,7 @@ function HUD.update(dt, ctx)
 	local showGuard = held ~= nil and Orders.guarded(held.id)
 	local showColor = held ~= nil and isMakeupId(held.id)
 	if L.padHints then
-		L.padHints(away, showGuard, showColor, held ~= nil, uiScale)
+		L.padHints(away, showGuard, showColor, held ~= nil or ctx.gripping == true, uiScale)
 	end
 
 	-- the guard for the hair under the clippers, else the one the ticket is at
@@ -1687,7 +1695,8 @@ function HUD.update(dt, ctx)
 	end
 	if isTouch then
 		T.combs.Visible = showGuard and not (tutorial.active and TUTORIAL == FIRST) -- Tilly's guard is picked for you
-		T.dropKey.button.Visible = held ~= nil
+		T.dropKey.button.Visible = held ~= nil or ctx.gripping == true
+		T.swapKey.button.Visible = HUD.settled() or ctx.holding == true
 		for i, card in T.cards do
 			card.set(i == ctx.guard, i == need)
 		end

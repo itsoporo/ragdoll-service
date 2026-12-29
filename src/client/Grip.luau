@@ -152,11 +152,19 @@ end
 local press: any = { at = Vector2.zero }
 -- The use button, every frame, for the active hand: HeadGrip.press's event, for a hand that holds the head.
 function Grip.press(h, using: boolean, dt: number): string?
+	if Input.pairing or not Input.inPlay() then
+		press.on, press.hold = false, nil
+		return nil
+	end
 	if using and not press.on then
-		press.at = Input.pointer
+		press.at, press.hold = Input.pointer, h.grip
 	end
 	local far = (Input.pointer - press.at).Magnitude / workspace.CurrentCamera.ViewportSize.Y
-	local event = G.press(press, using, far, h.grip ~= nil, dt)
+	-- The up edge belongs to the grip that was already there on the down edge.
+	local event = G.press(press, using, far, h.grip ~= nil and press.hold == h.grip, dt)
+	if not using then
+		press.hold = nil
+	end
 	if h.grip and event ~= "drag" then
 		h.grip.from = nil
 	end

@@ -289,6 +289,7 @@ function Tools.grab(hand, entry)
 	local def = DEFS[entry.id]
 	entry.heldBy = hand
 	hand.held = entry
+	hand.pose = def.pose
 	if def.stays then
 		hand.heldModel = ToolDefs.build(entry.id, true, ghost)
 		hand.heldModel.Parent = folder
@@ -2344,11 +2345,9 @@ function Tools.silence()
 end
 
 ----------------------------------------------------------------------------------------------------
--- Contact: a rubbing hand or a tool on the head pushes it a little. Only an empty hand that was swung on purpose slaps
--- (hand.swingUntil: shared/Swing), however fast it got there otherwise.
+-- A stroke has already hit the mesh when HandInput reports a strike. The spring's
+-- trailing fingers can still nudge the customer, but never decide slap intent.
 local HEAD_R = 1.05
-local SWING_SPEED = 9 -- hand speed that still counts at the end of a swing
-local lastSlap = 0
 
 -- Ops carry head-local points: the customer's spun seat frame (CustomerView.cf when available).
 local function seatFrame(view, chair)
@@ -2356,13 +2355,29 @@ local function seatFrame(view, chair)
 end
 
 -- points = {Vector3}; returns true if touching the head
-function Tools.contact(hand, view, chair, points, steady, active)
+function Tools.contact(hand, view, chair, points, steady, active, strike)
 	if not view then
 		return false
 	end
 	local c = view:headPosition()
-	local now0 = os.clock()
-	local swung = not hand.held and not hand.brushing and now0 < (hand.swingUntil or 0) + 0.1 and hand.vel.Magnitude > SWING_SPEED
+	if strike and active and not (hand.held or hand.grip or hand.brushing or hand.sign or pinch.soft) then
+		local seat = seatFrame(view, chair)
+		local p, n = strike.hit.pos, strike.hit.normal
+		local speed = math.min(strike.v.Magnitude, 60)
+		local v = seat:VectorToObjectSpace(strike.v.Unit * speed)
+		hooks.send(chair, { t = "slap", at = seat:PointToObjectSpace(p), v = v })
+		Fx.burst("slap", p, nil, n)
+		Fx.burst("dazed", c + Vector3.new(0, 0.9, 0))
+		play("slap", p, 1, 0.9 + 0.2 * math.clamp((speed - 20) / 30, 0, 1))
+		task.delay(0.08, Sfx.play, "boing", p, 0.9, 0.9 + math.random() * 0.3)
+		Tools.popText(p + n * 0.5, "SLAP!", C(255, 90, 90))
+		CameraRig.shake(0.6)
+		CameraRig.punch(10)
+		Hands.impulse(hand, n * speed * 0.6)
+		hooks.toast(string.format("SLAP! The customer will remember that... (-%d)", Orders.slapCost(math.max(1, view.state.slaps), view.order.tutorial)))
+		hooks.event("slap")
+		return true
+	end
 	local touching = false
 	for i, p in points do
 		local d = p - c
@@ -2370,7 +2385,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 		if dist < HEAD_R and dist > 1e-3 then
 			touching = true
 			local n = d / dist
-			local vIn = if swung then hand.vel.Magnitude else -hand.vel:Dot(n) -- across the cheek is a slap from any angle
+			local vIn = -hand.vel:Dot(n)
 			if not active then
 				continue
 			end
@@ -2379,24 +2394,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 				local r = if hand.held then 0.07 elseif i == 3 then 0.16 else 0.1
 				view.soft:touch(p, r, hand.vel, if hand.pose == "massage_knead" then 1 else 0.2)
 			end
-			local now = os.clock()
-			if swung and now - lastSlap > 0.6 then
-				lastSlap = now
-				local seat = seatFrame(view, chair)
-				local v = seat:VectorToObjectSpace(hand.vel)
-				local op = { t = "slap", at = seat:PointToObjectSpace(p), v = if v.Magnitude > 150 then v.Unit * 150 else v }
-				hooks.send(chair, op) -- send() adds the hitstop, haptic and the free-first-slap rule
-				Fx.burst("slap", p, nil, n)
-				Fx.burst("dazed", c + Vector3.new(0, 0.9, 0))
-				play("slap", p, 1, 0.9 + 0.2 * math.clamp((vIn - 20) / 30, 0, 1)) -- harder swing, higher crack
-				task.delay(0.08, Sfx.play, "boing", p, 0.9, 0.9 + math.random() * 0.3)
-				Tools.popText(p + n * 0.5, "SLAP!", C(255, 90, 90))
-				CameraRig.shake(0.6)
-				CameraRig.punch(10)
-				Hands.impulse(hand, n * vIn * 0.6) -- recoil
-				hooks.toast(string.format("SLAP! The customer will remember that... (-%d)", Orders.slapCost(math.max(1, view.state.slaps), view.order.tutorial)))
-				hooks.event("slap")
-			elseif vIn > 2 then
+			if vIn > 2 then
 				-- a tool rests on the skin, however quick the stroke, and fingers rub it: neither shoves the head about
 				local k = if hand.held then 0.05 elseif steady then 0.15 else 0.3
 				local push = hand.vel * 0.25 * k - n * (HEAD_R - dist) * 6 * k
