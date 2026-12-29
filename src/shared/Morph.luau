@@ -1,25 +1,31 @@
 -- Morph, pure: something in the salon turning into something better (client/Upgrade plays it). It goes white, trembles, is squashed flat
--- and springs up as the new thing, in time with Config.SFX.upgrade_brew: 2.6 s of brewing, then the pop.
+-- and springs up as the new thing. Nothing changes until the camera has settled.
 local Morph = {}
 
-Morph.POP = 2.6 -- s: the pop in the sound
-Morph.LAST = 4.1 -- the camera is back
-Morph.FLY = 0.6 -- the camera's way there, and back
-local SQUASH = 0.45 -- s it takes to be pressed flat
+Morph.FLY = 0.32 -- the camera's way there, and back
+Morph.SETTLE = 0.2
+Morph.START = Morph.FLY + Morph.SETTLE
+Morph.POP = Morph.START + 0.2
+Morph.ROOM_AT = Morph.POP - 0.07 -- let the room start building under the white
+Morph.LAST = Morph.POP + 0.2 + Morph.FLY
+local SQUASH = 0.09
 local FLAT, WIDE = 0.08, 1.6
 
 -- At t seconds: how high and how wide it is (1 = as it was) and how white. flatAt = when it is flat and the new thing takes its place:
 -- POP; earlier for what needs a moment to be built; 0 for a thing that was not there before. calm = Reduced Motion: it only changes colour.
 function Morph.shape(t: number, flatAt: number, calm: boolean?): (number, number, number)
-	local press = flatAt - SQUASH
-	local h, white = FLAT * (1.3 + 0.3 * math.sin(t * 25)), 1
+	if t <= Morph.START then
+		return 1, 1, 0
+	end
+	local h, white = FLAT, 1
 	if t >= Morph.POP then
 		local u = t - Morph.POP
-		h, white = 1 - (1 - FLAT) * math.exp(-7 * u) * math.cos(16 * u), math.clamp(1 - u / 0.6, 0, 1)
+		h, white = 1 - (1 - FLAT) * math.exp(-21 * u) * math.cos(43 * u), math.max(0, 1 - u / 0.14)
 	elseif t < flatAt then
+		local press = flatAt - SQUASH
 		local k = math.clamp((t - press) / SQUASH, 0, 1) ^ 2
-		white = math.clamp((t - Morph.FLY / 2) / (press - Morph.FLY / 2), 0, 1)
-		h = 1 + (FLAT - 1) * k + 0.04 * white * (1 - k) * math.sin(t * 40)
+		white = math.clamp((t - Morph.START) / (press - Morph.START), 0, 1)
+		h = 1 + (FLAT - 1) * k + 0.04 * white * (1 - k) * math.sin((t - Morph.START) * 70)
 	end
 	if calm then
 		return 1, 1, white
@@ -63,16 +69,20 @@ function Morph.gained(id: string, was, now): boolean
 end
 
 function Morph.selfTest()
-	for _, flatAt in { 0, 1.7, Morph.POP } do
+	assert(Morph.SETTLE == 0.2 and Morph.POP - Morph.START <= 0.25 and Morph.LAST < 1.3, "brief hold, then a quick change")
+	for _, flatAt in { 0, Morph.ROOM_AT, Morph.POP } do
 		local last = nil
 		for t = 0, Morph.LAST, 1 / 60 do
 			local h, w, white = Morph.shape(t, flatAt)
 			assert(h > 0.05 and h < 1.4 and w > 0.8 and w <= WIDE and white >= 0 and white <= 1, "out of shape at " .. t)
-			assert(not last or t < Morph.POP or t > Morph.POP + 0.1 or h > last, "it springs up at the pop")
+			if t <= Morph.FLY + 0.2 then
+				assert(h == 1 and w == 1 and white == 0, "do not start before the camera settles")
+			end
+			assert(not last or t < Morph.POP or t > Morph.POP + 0.05 or h > last, "it springs up at the pop")
 			assert(Morph.shape(t, flatAt, true) == 1, "reduced motion keeps it still")
 			last = h
 		end
-		local h, _, white = Morph.shape(flatAt, flatAt)
+		local h, _, white = Morph.shape(if flatAt == 0 then Morph.POP else flatAt, flatAt)
 		assert(h < 0.15 and white == 1, "the swap has to be hidden")
 		h, _, white = Morph.shape(Morph.LAST, flatAt)
 		assert(math.abs(h - 1) < 0.01 and white == 0, "it ends as the thing itself")

@@ -4,7 +4,6 @@
 -- Looks of the salon come through Upgrade.look and are applied in the order they came, so one bought during a show has its own after it.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -20,7 +19,6 @@ local Tools = require(script.Parent:WaitForChild("Tools"))
 local Upgrade = {}
 
 local SCAN = 0.1 -- s between looks at what is there: modelled pieces arrive a moment after the parts they stand in for
-local ROOM_AT = 1.7 -- a renovation is swapped this early: its models get the rest of the white time to be built
 
 -- chair() -> the chair this player is at; free() -> nobody is being served, the screen is ours; stage(on) = hands off, or back again;
 -- apply(look, instant) = make the salon look like that, now.
@@ -59,7 +57,7 @@ local function target(id: string, look): ({ roots: () -> { Instance }, reach: nu
 	end
 	if look.tier > (salon:GetAttribute("Tier") or 0) then
 		return {
-			reach = 6, flatAt = ROOM_AT, at = Config.stylistCFrame(chair).Position,
+			reach = 6, flatAt = Morph.ROOM_AT, at = Config.stylistCFrame(chair).Position,
 			roots = function()
 				local out = list(salon, workspace:FindFirstChild("SalonScenery"))
 				for i in Config.CHAIRS do
@@ -132,6 +130,9 @@ end
 
 local function put(p: BasePart, rest)
 	p.CFrame, p.Size = rest.cf, rest.size
+	if rest.hidden then
+		p.Transparency, rest.hidden = rest.hidden, nil
+	end
 	if rest.decal then
 		rest.decal.Color3 = rest.tint
 	end
@@ -155,7 +156,7 @@ local function scan()
 			if p:IsA("BasePart") and p.LocalTransparencyModifier < 1 then
 				local decal = p:FindFirstChildOfClass("Decal") -- (a stain is a picture on an unseen part)
 				local rest = now.rest[p] or { cf = p.CFrame, size = p.Size, decal = decal, tint = decal and decal.Color3 }
-				if (p.Transparency < 1 or decal) and rest.size.Magnitude < 12 and rest.cf.Position.Y > 0 then -- not walls and floor
+				if (p.Transparency < 1 or rest.hidden or decal) and rest.size.Magnitude < 12 and rest.cf.Position.Y > 0 then -- not walls and floor
 					found[p] = rest
 				end
 			end
@@ -216,12 +217,6 @@ local function finish()
 		Input.setEnabled(true, "upgrade")
 		hooks.stage(false)
 	end
-	if was.sound then
-		task.delay(if was.skip then 0 else 1, function() -- (the sparkle rings on a little)
-			was.sound:Destroy()
-			was.source:Destroy()
-		end)
-	end
 end
 
 -- Starts the show for one look of the queue. False = there is nothing to see: nothing has changed yet.
@@ -235,7 +230,7 @@ local function begin(job): boolean
 	folder.Parent = workspace
 	now = {
 		look = job.look, roots = thing.roots, reach = thing.reach, flatAt = thing.flatAt, at = thing.at, folder = folder,
-		eye = workspace.CurrentCamera.CFrame.Position, start = os.clock(), scanned = 0, rest = {}, glow = {}, calm = GuiService.ReducedMotionEnabled,
+		eye = workspace.CurrentCamera.CFrame.Position, scanned = 0, rest = {}, glow = {}, calm = GuiService.ReducedMotionEnabled,
 	}
 	if now.flatAt == 0 then
 		swap()
@@ -261,11 +256,7 @@ local function begin(job): boolean
 	Intro.stage(now)
 	Input.setEnabled(false, "upgrade")
 	hooks.stage(true)
-	now.source = Sfx.player("upgrade_brew")
-	if now.source then
-		now.source.Parent = SoundService
-		now.sound = Sfx.start(now.source, mid, 1, 1)
-	end
+	now.start = os.clock()
 	return true
 end
 
@@ -285,19 +276,32 @@ local function frame()
 		finish()
 		return
 	end
+	if t >= Morph.START and not now.started then
+		now.started = true
+		for p, rest in now.rest do
+			if rest.hidden then
+				put(p, rest)
+			end
+		end
+		Sfx.play("whoosh", now.mid, 0.8, 1.35)
+	end
 	local swapping = not now.swapped and t >= now.flatAt
 	if swapping then
 		swap()
 	end
-	if swapping or t - now.scanned >= SCAN then
+	if swapping or (now.started or now.flatAt == 0) and t - now.scanned >= SCAN then
 		now.scanned = t
 		scan()
-		if t < Morph.POP and t > Morph.FLY then
+		if now.started and t < Morph.POP then
 			Fx.burst("sparkle", now.mid + Random.new():NextUnitVector() * (now.radius * 0.6), 2)
 		end
 	end
 	local h, w, white = Morph.shape(t, now.flatAt, now.calm)
 	for p, rest in now.rest do
+		-- Decor must exist to locate it. Conceal it (including late mesh replacements) until the camera settles.
+		if not now.started and now.flatAt == 0 and not rest.hidden then
+			rest.hidden, p.Transparency = p.Transparency, 1
+		end
 		p.CFrame, p.Size = Morph.squash(rest.cf, rest.size, now.base, h, w)
 		if rest.decal then
 			local k = 1 + white * 30 -- a picture's colour only multiplies it
@@ -310,9 +314,7 @@ local function frame()
 	if t >= Morph.POP and not now.popped then
 		now.popped = true
 		Fx.burst("upgrade", now.mid)
-		if not now.source then
-			Sfx.play("ding", now.mid, 0.9, 1.2)
-		end
+		Sfx.play("ding", now.mid, 0.9, 1.2)
 	end
 	-- CameraRig has just put the camera where the player stands: the way back always ends there
 	local camera = workspace.CurrentCamera

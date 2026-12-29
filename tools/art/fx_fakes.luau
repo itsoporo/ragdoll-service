@@ -50,7 +50,10 @@ return function(T, sources, opts)
 	local camera = new("Camera")
 	camera.CFrame, camera.FieldOfView = T.CFrame.new(0, 0, 5), 70
 	local modules = {
-		FxArt = FxArt, FxData = FxData, Sfx = { play = function() world.sounds += 1 end },
+		FxArt = FxArt, FxData = FxData, Sfx = opts.sfx or {
+			play = function() world.sounds += 1 end,
+			cue = function() return function() world.sounds += 1; return true end end,
+		},
 		MeshBuilder = { freeze = function(c) return c end },
 		Quality = { tier = opts.tier or "high", yieldSlice = function() end, get = function() return opts.fx or { count = 1, sprites = 48 } end },
 	}

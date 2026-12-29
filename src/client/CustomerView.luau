@@ -248,7 +248,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	if skin then
 		Variety.paint(skin, decoded, state, look) -- shirt pattern, bald-patch skin, stubble
 	end
-	local hair = Hair.new(decoded, state, look, rng, decoded.looks ~= nil and Accessories.wearsHat(decoded.looks, order, state))
+	local hair = Hair.new(decoded, state, look, rng)
 	made.hair = hair
 	if not hair and #state.scalp > 0 and not spare then
 		return nil
@@ -317,7 +317,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 		end
 	end
 	self.lumps = Lumps.new(self, skin == nil, hair == nil)
-	self.extras = Accessories.new(self) -- hat, glasses, earrings, beard (nil if none)
+	self.extras = Accessories.new(self) -- glasses, earrings, beard (nil if none)
 	model.Parent = Workspace
 	self.conn = RunService.PreSimulation:Connect(function(dt)
 		self:_tick(dt)
@@ -517,11 +517,11 @@ function CustomerView:_initBits()
 		end
 	end
 	if st.pimples[1] then -- the first one is the big one, and gets a patch once it is out
-		local tape = C(150, 232, 212)
+		-- Two white cloth strips on the tangent plane, one just above the other at the crossing.
+		local size, white = Vector3.new(0.29, 0.012, 0.082), C(255, 255, 255)
 		self.gauze = {
-			{ newBit(model, Enum.PartType.Block, Vector3.new(0.19, 0.022, 0.17), C(255, 255, 255), Enum.Material.Fabric), CFrame.new(0, 0.012, 0) },
-			{ newBit(model, Enum.PartType.Block, Vector3.new(0.29, 0.008, 0.042), tape), CFrame.new(0, 0.026, 0.066) },
-			{ newBit(model, Enum.PartType.Block, Vector3.new(0.29, 0.008, 0.042), tape), CFrame.new(0, 0.026, -0.066) },
+			{ newBit(model, Enum.PartType.Block, size, white, Enum.Material.Fabric), CFrame.new(0, 0.008, 0) },
+			{ newBit(model, Enum.PartType.Block, size, white, Enum.Material.Fabric), CFrame.new(0, 0.021, 0) * CFrame.Angles(0, math.pi / 2, 0) },
 		}
 		for _, g in self.gauze do
 			g[1].Transparency = 1
@@ -880,7 +880,7 @@ function CustomerView:_bits(dt: number)
 		if k > 0 then
 			local v = st.pimples[1].v
 			local n = N[v] or Vector3.zAxis
-			local on = self:_world(self.dom[v]) * basis(P[v] + (if self.soft then self.soft:offset(v) else ZERO) + n * 0.25 * math.max(0, 1 - k), n) * CFrame.Angles(0, 0.14, 0)
+			local on = self:_world(self.dom[v]) * basis(P[v] + (if self.soft then self.soft:offset(v) else ZERO) + n * 0.25 * math.max(0, 1 - k), n) * CFrame.Angles(0, math.pi / 4, 0)
 			if not self.patched then
 				self.patched = true
 				for _, g in self.gauze do
@@ -1249,7 +1249,7 @@ function CustomerView:apply(op): boolean
 		local vel = if typeof(op.v) == "Vector3" then op.v else ZERO
 		self:_impulse(at, vel, if t == "slap" then 1.3 else 1)
 		if self.extras then
-			self.extras:hit(t, at, vel) -- hat and glasses fly off
+			self.extras:hit(t, at, vel) -- glasses fly off
 		end
 		if self.soft then -- shockwave through the jelly face (at/v are in the seat frame)
 			self.soft:shock(self.cf * at, self.cf:VectorToWorldSpace(vel) * (if t == "slap" then 1 else 0.4))
@@ -1531,6 +1531,7 @@ function CustomerView:setSqueeze(i: number, pressure: number)
 		return
 	end
 	self.squeeze[i], self.squeezeT[i] = clamp(pressure, 0, 1), self.t
+	self.poppingUntil = self.t + 0.35 -- keep the fingers visible as the spot bursts
 end
 
 ----------------------------------------------------------------------------------------------------

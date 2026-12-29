@@ -1,5 +1,5 @@
 -- ReactionRules: tuning and pure helpers for customers who fight back (squirm, giggle fit, boop, sneeze,
--- dizzy spin, chomp, swat, helmet grudge). Shared by server/Reactions (timing, scoring) and client/Reactions
+-- dizzy spin, chomp, swat, grudge). Shared by server/Reactions (timing, scoring) and client/Reactions
 -- (telegraphs, counters). Every reaction has a readable wind-up, a counter, a timeout, and starts gentle.
 local Gestures = require(script.Parent:WaitForChild("Gestures"))
 
@@ -28,7 +28,7 @@ R.GIGGLE = { rate = { ticklish = 1.4, chatty = 0.6, chill = 0.5, vip = 0.35, sle
 R.BOOP = { radius = 0.24, maxSpeed = 7, free = 3, cooldown = 0.7 }
 R.SWAT = { decay = 0.07, lead = 0.75, reach = 1.8, force = 45, cooldown = 6 }
 R.CHOMP = { after = 0.9, lead = 0.6, release = 1.3, bite = { 1.2, 2.4 }, tug = 30, cooldown = 4 }
-R.HELMET = { chance = 0.25, keep = 5, forgiveStars = 4, trustSecs = 25, dodgeRadius = 1.9, dodgeSpeed = 14, dodgeCooldown = 1.1 }
+R.GRUDGE = { chance = 0.25, keep = 5, forgiveStars = 4, trustSecs = 25, dodgeRadius = 1.9, dodgeSpeed = 14, dodgeCooldown = 1.1 }
 R.STEADY_RADIUS = 1.5 -- a co-op partner's bare hand this close to the head holds it still
 R.BONUS = { bless = 3, held = 2, teamwork = 4, boop = 1, cap = 12 } -- tip dollars, capped per customer
 
@@ -77,9 +77,9 @@ R.LINES = {
 	dizzy = { "The room is doing cartwheels...", "Whoa. There are three of you.", "My eyes went on holiday." },
 	blessed = { "Thank you!", "Phew. Saved by the finger!", "Bless ME? Bless YOU." },
 	teamwork = { "Four hands! Fancy.", "Ooh, a team effort.", "Now THAT is service." },
-	grudge = { "You again. I brought a helmet.", "Remember me? My cheek does.", "Helmet stays ON. For now." },
+	grudge = { "You again. Easy on the cheeks.", "Remember me? My cheek does.", "No sudden moves, okay?" },
 	yank = { "Easy! That's attached to me!", "My head is not a doorknob.", "Ow! I need that neck later.", "It doesn't come off. I've checked." },
-	forgive = { "Okay... you're alright.", "Fine. Truce. Helmet's off.", "I take back the helmet thing." },
+	forgive = { "Okay... you're alright.", "Fine. Truce.", "I knew I could trust you." },
 }
 
 function R.pick(rng: Random, list: { string }): string
@@ -87,8 +87,8 @@ function R.pick(rng: Random, list: { string }): string
 end
 
 -- Ops a client may send ({t="react", k, id?}); RELAY ones are cosmetic and only echoed to other clients.
-R.KINDS = { bless = true, held = true, boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true, wriggle = true, yank = true }
-R.RELAY = { boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true, wriggle = true, yank = true }
+R.KINDS = { bless = true, held = true, boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, trust = true, wriggle = true, yank = true }
+R.RELAY = { boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, trust = true, wriggle = true, yank = true }
 -- The signs (shared/Gestures) and a poke (id = Gestures.ZONES) are for show only; seconds one player has to wait between two.
 R.SIGN_REST, R.POKE_REST = 1, 0.25
 R.POKES = { sweet = 2, cross = 6, forget = 5, annoy = 0.35 } -- pokes in a row they like, pokes until they have had it, s until forgotten
@@ -121,11 +121,11 @@ function R.award(rec, kind: string): number
 	return add
 end
 
--- Grudge list in a profile: newest last, unique by name, at most HELMET.keep.
+-- Grudge list in a profile: newest last, unique by name, at most GRUDGE.keep.
 function R.addGrudge(list, g)
 	list = R.removeGrudge(list, g.name)
 	table.insert(list, g)
-	while #list > R.HELMET.keep do
+	while #list > R.GRUDGE.keep do
 		table.remove(list, 1)
 	end
 	return list
@@ -163,12 +163,12 @@ function R.selfTest()
 	end
 	assert(total == R.BONUS.cap and rec.bonus == R.BONUS.cap, "bonus is capped")
 	local list = {}
-	for i = 1, R.HELMET.keep + 2 do
+	for i = 1, R.GRUDGE.keep + 2 do
 		list = R.addGrudge(list, { name = "n" .. i })
 	end
-	list = R.addGrudge(list, { name = "n" .. (R.HELMET.keep + 2) })
-	assert(#list == R.HELMET.keep and list[#list].name == "n" .. (R.HELMET.keep + 2), "grudges dedupe and cap")
-	assert(#R.removeGrudge(list, "n3") == R.HELMET.keep - 1, "forgiving removes the grudge")
+	list = R.addGrudge(list, { name = "n" .. (R.GRUDGE.keep + 2) })
+	assert(#list == R.GRUDGE.keep and list[#list].name == "n" .. (R.GRUDGE.keep + 2), "grudges dedupe and cap")
+	assert(#R.removeGrudge(list, "n3") == R.GRUDGE.keep - 1, "forgiving removes the grudge")
 	return true
 end
 

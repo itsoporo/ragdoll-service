@@ -131,6 +131,11 @@ foreach ($m in "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobb
 [void]$sb.AppendLine("local NOSESTRIP_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/NoseStrip.luau") + "]==]")
 [void]$sb.AppendLine("local PORESTREAM_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/PoreStream.luau") + "]==]")
 [void]$sb.AppendLine("local MUSIC_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Music.luau") + "]==]")
+[void]$sb.AppendLine("local SERVICE_SOURCES = { Hands = HANDS_SOURCE, Reactions = CLIENT_REACTIONS_SOURCE,")
+foreach ($m in "CustomerView", "Tools", "Sfx", "RewindView") {
+    [void]$sb.AppendLine("$m = [==[" + [IO.File]::ReadAllText("$root/src/client/$m.luau") + "]==],")
+}
+[void]$sb.AppendLine("tests = [==[" + [IO.File]::ReadAllText("$here/service_feedback.luau") + "]==] }")
 [void]$sb.AppendLine("local VARIETY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Variety.luau") + "]==]")
 [void]$sb.AppendLine("local FX_SOURCES = {")
 foreach ($m in @{ Fx = "src/client/Fx"; FxRewind = "src/client/FxRewind"; FxData = "src/client/FxData"; FxArt = "src/shared/FxArt"; fakes = "tools/art/fx_fakes" }.GetEnumerator()) {

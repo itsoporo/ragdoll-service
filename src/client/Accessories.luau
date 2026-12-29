@@ -1,5 +1,5 @@
--- Accessories: hats, glasses, earrings and facial hair from Shared.Looks, built once per customer as tiny
--- EditableMesh MeshParts (earrings are two Parts). They ride their bone each frame (update) and the hat and
+-- Accessories: glasses, earrings and facial hair from Shared.Looks, built once per customer as tiny
+-- EditableMesh MeshParts (earrings are two Parts). They ride their bone each frame (update) and
 -- glasses fly off with real client physics when the customer is slapped or bumped hard (hit). Not queried by
 -- raycasts. Owned by the Variety work; CustomerView calls new/update/hit/destroy. Sheet: design/png/05_variety.png.
 local AssetService = game:GetService("AssetService")
@@ -13,8 +13,8 @@ local Accessories = {}
 Accessories.__index = Accessories
 
 local V = Vector3.new
-local abs, cos, sin, rad, pi, max, min = math.abs, math.cos, math.sin, math.rad, math.pi, math.max, math.min
-local KNOCK = { hat = 10, glasses = 20 } -- bump speed (studs/s) that sends it flying; a slap always does
+local abs, cos, sin, pi, max, min = math.abs, math.cos, math.sin, math.pi, math.max, math.min
+local KNOCK = { glasses = 20 } -- bump speed (studs/s) that sends it flying; a slap always does
 
 ----------------------------------------------------------------------------------------------------
 -- Tiny mesh builder (data space, per-vertex normal and colour)
@@ -54,30 +54,6 @@ local function tube(m, pts, closed: boolean, r: number | { number }, color: Colo
 	end
 	for i = 1, if closed then n else n - 1 do
 		local a0, b0 = first[i], first[i % n + 1]
-		for s = 0, sides - 1 do
-			local s1 = (s + 1) % sides
-			quad(m, a0 + s, a0 + s1, b0 + s1, b0 + s)
-		end
-	end
-end
-
--- Surface of revolution about cf's Y axis; profile = { {r, y, color}, ... } from the outer bottom inwards.
-local function lathe(m, cf: CFrame, profile, sides: number)
-	local first = {}
-	for i, pr in profile do
-		local a, b = profile[i - 1] or pr, profile[i + 1] or pr
-		local dr, dy = b[1] - a[1], b[2] - a[2]
-		local len = math.sqrt(dr * dr + dy * dy)
-		local nr, ny = if len > 1e-6 then dy / len else 0, if len > 1e-6 then -dr / len else 1
-		first[i] = #m.pos + 1
-		for s = 0, sides - 1 do
-			local ang = s / sides * 2 * pi
-			local c, sn = cos(ang), sin(ang)
-			vert(m, cf * V(pr[1] * c, pr[2], pr[1] * sn), cf:VectorToWorldSpace(V(nr * c, ny, nr * sn)), pr[3])
-		end
-	end
-	for i = 1, #profile - 1 do
-		local a0, b0 = first[i], first[i + 1]
 		for s = 0, sides - 1 do
 			local s1 = (s + 1) % sides
 			quad(m, a0 + s, a0 + s1, b0 + s1, b0 + s)
@@ -156,7 +132,7 @@ end
 local function landmarks(d)
 	local P, T = d.positions, d.tags
 	local L = { eyeFront = { math.huge, math.huge }, eyeR = { 0.16, 0.16 }, lobe = {},
-		top = 4.07, earBone = {} }
+		earBone = {} }
 	local bones = {}
 	for _, b in d.bones do
 		bones[b.name] = b.position
@@ -172,83 +148,8 @@ local function landmarks(d)
 		elseif tag == "ear" and (not L.lobe[s] or p.Y < L.lobe[s].Y) then
 			L.lobe[s] = p
 		end
-		if tag == "scalp" then
-			L.top = max(L.top, p.Y)
-		end
 	end
 	return L
-end
-
--- Head ring (centre, radius) of the scalp at height y.
-local function ring(d, y: number)
-	local P, T = d.positions, d.tags
-	local sum, n = Vector3.zero, 0
-	for v, tag in T do
-		if tag == "scalp" and abs(P[v].Y - y) < 0.07 then
-			sum += P[v]
-			n += 1
-		end
-	end
-	if n == 0 then
-		return V(0, y, 0.06), 0.85
-	end
-	local c = V(sum.X / n, y, sum.Z / n)
-	local r = 0
-	for v, tag in T do
-		if tag == "scalp" and abs(P[v].Y - y) < 0.07 then
-			r = max(r, Vector2.new(P[v].X - c.X, P[v].Z - c.Z).Magnitude)
-		end
-	end
-	return c, r
-end
-
-local function hatMesh(d, L, hat, roll: number)
-	local m = newMesh()
-	local col, dark = hat.color, darker(hat.color, 0.75)
-	local kind = hat.kind
-	local baseY = L.top - (if kind == "tophat" then 0.28 else 0.42)
-	local c, r = ring(d, baseY)
-	local R = r + (if kind == "tophat" then 0.1 else 0.17) -- room for the hair underneath
-	local cf = CFrame.new(c) * CFrame.Angles(rad(-7), 0, roll)
-	local prof = {}
-	if kind == "beanie" then
-		prof = { { R + 0.05, -0.04, dark }, { R + 0.08, 0.1, dark }, { R + 0.05, 0.24, dark }, { R, 0.25, col } }
-		for k = 1, 7 do
-			local a = k / 7 * pi / 2
-			table.insert(prof, { R * cos(a), 0.25 + 0.6 * sin(a), col })
-		end
-		local pom = {}
-		for k = 0, 6 do
-			local a = k / 6 * pi
-			table.insert(pom, { 0.17 * sin(a), 0.92 - 0.17 * cos(a), Color3.fromRGB(255, 244, 224) })
-		end
-		lathe(m, cf, pom, 10)
-	elseif kind == "cap" then
-		for k = 0, 7 do
-			local a = k / 7 * pi / 2
-			table.insert(prof, { (R + 0.02) * cos(a), 0.68 * sin(a), col })
-		end
-		local inner, outer = {}, {}
-		for k = 0, 10 do -- peak: longest at the front (-Z)
-			local th = rad(-80 + 16 * k)
-			local reach = R + 0.62 * cos(th)
-			table.insert(inner, vert(m, cf * V(R * sin(th), 0.03, -R * cos(th)), cf.UpVector, dark))
-			table.insert(outer, vert(m, cf * V(reach * sin(th), -0.06, -reach * cos(th)), cf.UpVector, dark))
-		end
-		for k = 1, 10 do
-			quad(m, inner[k], inner[k + 1], outer[k + 1], outer[k])
-		end
-		lathe(m, cf * CFrame.new(0, 0.7, 0), { { 0.06, 0, dark }, { 0, 0.04, dark } }, 6) -- button
-	elseif kind == "tophat" then
-		local band = Color3.fromRGB(194, 59, 90)
-		prof = { { R + 0.4, 0, col }, { R + 0.42, 0.04, col }, { R, 0.06, band }, { R * 1.02, 0.24, band },
-			{ R * 1.02, 0.25, col }, { R * 1.06, 1.0, col }, { R * 1.04, 1.03, col }, { 0, 1.03, col } }
-	else -- bucket
-		prof = { { R + 0.38, -0.17, dark }, { R + 0.05, 0.02, dark }, { R, 0.05, col }, { R * 0.86, 0.6, col },
-			{ R * 0.78, 0.65, col }, { 0, 0.66, col } }
-	end
-	lathe(m, cf, prof, 20)
-	return build(m, "Hat")
 end
 
 local function lensLoop(centre: Vector3, rx: number, ry: number, square: boolean)
@@ -469,19 +370,6 @@ end
 
 ----------------------------------------------------------------------------------------------------
 
--- Hat on? Not for a haircut (it would hide the scalp you cut) and not once slapped off. Hair squashes under it.
-function Accessories.wearsHat(t, order, state): boolean
-	if not t.hat or (state and (state.slaps or 0) > 0) then
-		return false
-	end
-	for _, s in order.services or {} do
-		if s.kind == "haircut" or s.kind == "brows" then -- a brim hides them
-			return false
-		end
-	end
-	return true
-end
-
 function Accessories.new(view)
 	local d = view.decoded
 	local t = d and d.looks
@@ -498,9 +386,6 @@ function Accessories.new(view)
 			piece.part.Parent = view.model
 			table.insert(self.pieces, piece)
 		end
-	end
-	if Accessories.wearsHat(t, view.order, view.state) then
-		add(hatMesh(d, L, t.hat, rad(6) * t.brows.tilt / 18), view.iHead, "hat")
 	end
 	if t.glasses and not knocked and next(view.state.makeup.shadow) == nil then
 		add(glassesMesh(d, L, t.glasses), view.iHead, "glasses")

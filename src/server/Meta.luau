@@ -38,7 +38,7 @@ local function ensure(prof)
 	if not ready[prof] then
 		local m = if type(prof.meta) == "table" then prof.meta else {}
 		if type(prof.grudges) == "table" and m.grudges == nil then
-			m.grudges = prof.grudges -- old saves kept helmet grudges beside meta; one memory now
+			m.grudges = prof.grudges -- old saves kept grudges beside meta; one memory now
 		end
 		prof.meta, prof.grudges = MC.sanitize(m), nil
 		ready[prof] = "clean"
@@ -47,7 +47,7 @@ local function ensure(prof)
 	return prof.meta
 end
 
--- One memory per player: regulars (meta.regs) and helmet grudges (meta.grudges, Reactions.luau) both live here.
+-- One memory per player: regulars (meta.regs) and grudges (meta.grudges, Reactions.luau) both live here.
 function Meta.memory(prof)
 	return ensure(prof)
 end
@@ -320,7 +320,7 @@ function Meta.onSpawn(c, head)
 		order.price = math.floor(order.price * 1.25) -- keeping an appointment pays
 	end
 	if kind == "slapped" then
-		order.grudge = { owner = host.UserId } -- same helmet as slapped walk-ins (Reactions); calm work takes it off
+		order.grudge = { owner = host.UserId } -- wary like slapped walk-ins (Reactions)
 	end
 
 	-- Fix-it visit: they want the botched style again. Evidence: last cut grown back (only if they get a cut).

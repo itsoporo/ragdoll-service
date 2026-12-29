@@ -1197,6 +1197,22 @@ function Tools.use(ctx)
 	local id = entry and entry.id
 	local hit = ctx.hit
 	local touching = view ~= nil and hit ~= nil and ctx.using and (ctx.tip - hit.pos).Magnitude < 0.45
+	-- The head sweeps under a stationary cursor during the wind-up and recoil. A blade already
+	-- down can finish one small spot at its guard. Never trace the head's motion as a stroke.
+	local reaction = view and view.reaction
+	local sneeze = reaction and reaction.sneeze
+	if sneeze and sneeze.first then
+		sneeze.first = false
+		if touching and hand.wasTouching and reaction.lastActive == hand and Orders.guarded(id)
+			and os.clock() - sneeze.t0 < 0.1 and (hit.tag == "scalp" or hit.tag == "hair") then
+			local len = Config.GUARDS[ctx.guard] or 0.4
+			local cells = filterHair(view.state, view:hairCells(ctx.tip, 0.14), len)
+			cellsOp(view, chair, "cut:" .. len, { t = "cut", len = len }, cells)
+		end
+	end
+	if reaction and (sneeze or os.clock() < (reaction.settleUntil or 0)) and (State.CUT[id] or id == "clippers" or id == "trimmer") then
+		touching = false
+	end
 	-- a press made while the hand was still on its way counts when the tip arrives (quick click-and-drag)
 	if ctx.pressed then
 		hand.pressAt = os.clock()

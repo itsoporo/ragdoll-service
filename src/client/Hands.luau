@@ -385,7 +385,10 @@ function Hands.setGhost(h, alpha: number)
 end
 
 -- Eased version, call every frame: the glove fades instead of blinking as strokes start and stop.
-function Hands.fadeGhost(h, alpha: number, dt: number)
+function Hands.fadeGhost(h, alpha: number, dt: number, popping: boolean?)
+	if popping then
+		alpha = math.min(alpha, 0.32) -- even a close-up should show the fingers doing the squeeze
+	end
 	local a = h.ghost or 0
 	a += (alpha - a) * math.min(1, dt * 9)
 	Hands.setGhost(h, if math.abs(alpha - a) < 0.02 then alpha else a)

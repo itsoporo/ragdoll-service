@@ -174,7 +174,7 @@ local meshOff = false -- the experience forbids runtime meshes: the server's "ou
 local function shelve(chair: number)
 	local view = views[chair]
 	if view then
-		infos[chair].state = view.undone or State.snapshot(view.state)
+		infos[chair].state = State.snapshot(view.state)
 		views[chair] = nil
 		view:destroy()
 	end
@@ -1187,7 +1187,6 @@ local lastAim, swing = Vector2.zero, {} -- swing: shared/Swing, a bare hand slun
 local mouseSpeed = 0 -- screen heights a second, up at once and down over a moment: a moving mouse keeps the glove off the face
 local pinned, pinnedOn = nil, nil -- the player's zoom: the spot from the head's middle, and whose head
 local tap = nil -- an empty hand's press on the head that may turn out to be a click
-local clearUntil = 0 -- a pimple under the cursor: see-through glove and tool until then
 local aimRest, restHand, restPoint, restNormal = 0, nil, nil, Vector3.yAxis -- how long the cursor has been still, and where the hand waits
 local FINE_TOOLS = { suction = true, extractor = true, toothbrush = true, lipstick = true, blush = true, shadow = true, trimmer = true, browpencil = true }
 -- The active hand makes a sign (Gesture): nothing under the cursor is worked on. A press ends it, but the pointing finger's pokes.
@@ -1480,15 +1479,12 @@ local function aimFrame(dt)
 		workingUntil = os.clock() + 0.6
 	end
 	local close = CameraRig.closeUp() -- there glove and sleeve would fill the picture, and with the zoom held so would the tool (the pore tools have their own close-up)
-	-- a spot being popped has to be seen: glove and tool turn to glass over it, and a beat longer for the pop
-	if view and hit and view:pimpleAt(hit.pos, 0.3) then
-		clearUntil = os.clock() + 0.7
-	end
-	local spotting = os.clock() < clearUntil
+	-- Follow actual pressure, including when the cursor wanders, without fading a wash over the same spot.
+	local spotting = view and view.poppingUntil and view.t < view.poppingUntil
 	local glove = if tug then 0.6 elseif not working then (if hit and active.held and FINE_TOOLS[active.held.id] then 0.5 else 0) elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85
 	local across = view ~= nil and overFace(active, view:headPosition())
-	Hands.fadeGhost(active, math.max(glove, 0.85 * close, if spotting then 0.75 else 0, if across then 0.6 else 0), dt)
-	Hands.fadeTool(active, math.max(if pinned then close * (if working then 0.35 else 0.7) else 0, if spotting then 0.55 else 0), dt)
+	Hands.fadeGhost(active, math.max(glove, 0.85 * close, if across then 0.6 else 0), dt, spotting)
+	Hands.fadeTool(active, if spotting then 0.25 elseif pinned then close * (if working then 0.35 else 0.7) else 0, dt)
 	-- what the cursor points at is what gets worked: the wobble only scatters a stroke by a few hundredths of a stud
 	local workTip = tip
 	if working then
@@ -1537,7 +1533,8 @@ local function parkedFrame(view, parked, dt): boolean
 	-- a holding hand turns see-through while the other works right beside it
 	local beside = parked.grip and os.clock() < workingUntil and (Hands.palmPosition(active) - Hands.palmPosition(parked)).Magnitude < 1.6
 	local across = view ~= nil and not parked.grip and overFace(parked, view:headPosition())
-	Hands.fadeGhost(parked, math.max(if beside then 0.55 else 0, 0.85 * CameraRig.closeUp(), if across then 0.6 else 0), dt)
+	Hands.fadeGhost(parked, math.max(if beside then 0.55 else 0, 0.85 * CameraRig.closeUp(), if across then 0.6 else 0), dt,
+		view and view.poppingUntil and view.t < view.poppingUntil)
 	parked.keep = if parked.grip or parked.sign then 0 else 1.6
 	if parked.grip then
 		return true

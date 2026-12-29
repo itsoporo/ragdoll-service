@@ -233,8 +233,9 @@ attribute, and `Scenery` lays the modelled shell of that tier over it, then the 
   Props: `blender -b --factory-startup -P tools/blender/build_props.py`.
 
 ## Upgrade: what you buy changes before your eyes (2026-12-29, checked headlessly, not yet run in Studio)
-- **Timing** is `Shared.Morph` (pure): 0.6 s there, white and trembling, flat at 2.6 s (`POP`, the pop in the sound), springs up, back at 4.1 s. Other sound = other `POP`.
-  `flatAt` = when the new look is applied: `POP`; 1.7 s for a renovation, whose meshes need time to build; 0 for decor, which was not there before.
+- **Timing** lives in `Shared.Morph`. The camera flies in for 0.32 s and holds for 0.20 s before any sparkle, whitening or squash.
+  The room swaps at 0.65 s so its meshes can build. Other upgrades and removals swap at the burst (0.72 s). Decor is built to find
+  its position and hidden until the camera settles. The camera is back at 1.24 s. Reduced Motion skips travel and squash.
 - **What has a show**: chair, decor, tools (new or better, at your own chair), shop tier (the whole room), repairs indoors. A new kind of purchase that can be seen in the
   salon: give it a branch in `Upgrade.target`, which names the instances; any model works. No show: haircuts, capes (nobody wears one between days), potholes (`Intro.reveal`), a franchise.
 - **Only the buyer** sees it; partners and watchers get World's dust. Bought with a customer in the salon: applied plainly (`free()`).
@@ -251,7 +252,7 @@ attribute, and `Scenery` lays the modelled shell of that tier over it, then the 
   present into the salon's `look`; the client's `World.setShop` rebuilds `Salon.Dressing` alone in a cloud of dust. `Salon` attributes: `Fixed` = ids in order, comma separated, set before the
   new parts arrive; `Busy` while builders are at work. A franchise starts broken again.
 - **Client**: `Scenery` flips transparency and tint of shell pieces and drops or rebuilds props; `Filth` hangs the pictures inside (3.2 MB of frozen images, dropped once the
-  shop is clean); `Music` stops flies, drip and buzz with their repair; `Intro.reveal` shows the front before and after (about 4 s, any key skips) when NEXT DAY is
+  shop is clean); `Music` stops flies, drip and buzz with their repair; `Intro.reveal` shows the front before and after (0.85 s, any key skips) when NEXT DAY is
   pressed and something outside got better, because nobody sees the street otherwise.
 - **Shop**: `Config.supplies` puts the cheapest open repair in the supply truck's free places (six crates at most); the catalogue lists all under FIX-IT.
 - **Rebuild**: pictures `python tools/street/art.py <Studio's content/fonts folder>`; shell `python tools/blender/build_shop.py`; before/after sheet
@@ -332,9 +333,9 @@ Variety (2026-12-23): `Looks.get(seed)` (shared, pure, cached) picks every trait
 `Variety.morph(baseHead, seed, order.look, order.name)`: a copy with deformed positions/normals/bones plus `.looks` and `.base`;
 MeshBuilder, Skin, Hair, SoftBody and raycasts use it, while `view.state.head` stays the undeformed head so
 cells, zones and scores match the server. `Variety.paint` writes shirt patterns, bald-patch skin and stubble into
-the Skin base after the bake. `view.extras` (Accessories) = hat/glasses/earrings/beard parts under `view.model`,
-moved after the kinematics each frame; slap (any) or bump (hat >= 10, glasses >= 20 studs/s) knocks hat and
-glasses off with local physics. Hair styles only change lengths above 0.65 (the knee), so every haircut target
+the Skin base after the bake. `view.extras` (Accessories) = glasses, earrings and beard parts under `view.model`, moved after
+the kinematics each frame. Any slap or a bump at 20 studs/s knocks glasses off with local physics. Customers always arrive
+bareheaded. `Looks.get` still consumes the old hat draws to preserve seeded hair colours. Hair styles only change lengths above 0.65 (the knee), so every haircut target
 looks identical whatever the starting style.
 
 Faces (2026-12-23): `Faces.traits(looks, look, name)` (shared, pure) gives each customer a face: sex from the first name, age
@@ -400,7 +401,7 @@ follows whoever said it out of the door; the next line on that chair replaces it
   the moment before the server reacts and everything before the first answer included. `applyUnlocks` takes the tools off bench, wheel and panel; the catalogue keeps the number, without picture or name.
 - **Music**: `Config.MUSIC` = play order and the list in House Rules; ids in `Config.SFX` (`""` = skipped). `Music` starts with the shop tier's track, goes on after 150 s, `Config.nextTrack` skips what
   is off; one that is switched on plays at once. A new track = a row in `MUSIC`, an id in `SFX`, an entry in `audio/manifest.json`.
-- `Config.SFX.upgrade_brew` (4.3 s: brews for 2.6 s, then a pop and a sparkle) belongs to `Upgrade`; while its id is empty the pop is the `ding`.
+- `Upgrade` times the pitched `whoosh` and `ding` to the squash and burst. The long `upgrade_brew` is unused.
 - Still named in words: the stylist card's "Pimples popped" row and its Pop Star stamp.
 
 ## Player side notes
@@ -428,8 +429,8 @@ close-up (`CameraRig.closeUp()` 0..1, init.client). `Hands.pointing(h, tip, dir,
 `python tools/blender/render_hands.py [scene ...] [--draft]`. A first frame back at the chair counts as `jumped`: no flick, no slap. Input: touch finger on the scene aims + uses (up to 56 px lift once it moves, fading to zero at the bottom edge; holding HUD USE
 switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H, RB: hold the head),
 `Station` (Q, R, LB). `CameraRig.setZoom(point, amount, face?, pinned?)` debounces the fine tools' own
-close-up and latches its focus; pinned (the player's zoom) comes and goes at once. A pimple under the cursor turns glove
-and tool see-through; a slow mouse gets the steady hand springs and the hover gap grows with mouse speed. New client modules:
+close-up and latches its focus; pinned (the player's zoom) comes and goes at once. `view:setSqueeze` limits both gloves to 32% transparency during a pop
+and for 0.35 s after the last pressure. The tool fades to 25%. A slow mouse gets the steady hand springs and the hover gap grows with mouse speed. New client modules:
 `Reticle` (depth ring), `TouchKeys` (the phone's Tools / Hold head / Signs keys), `Antics` (clap, high-five, boop,
 ear tug, bench clutter). The first slap per session is sent as a bump (init.client `send`).
 
@@ -439,23 +440,25 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - Server-timed (same wind-up on every co-op client): Shop `("react", chair, {k, id, lead?, dur?, amp?, bonus?, by?})`,
   k = `squirm sneeze achoo blessed steadied teamwork dizzy forgive`.
 - Client counters/cosmetics: Op `{t="react", k, id?}`, k = `bless held` (scored, matched to the event id) or
-  `boop giggle chomp unchomp swat dodge helmetoff wriggle yank` (echoed to other clients, boop pays up to 3x), `poke` (id = `Gestures.ZONES`) and
+  `boop giggle chomp unchomp swat dodge trust wriggle yank` (echoed to other clients, boop pays up to 3x), `poke` (id = `Gestures.ZONES`) and
   the id of any hand sign (echoed too; the server drops a poke within 0.25 s and a sign within 1 s of that player's last). Never applied to state.
 - Shift hooks: `decorate(order)` at spawn (adds `order.react={served, level}`, maybe `order.grudge={owner}`),
   `onReact` (react ops), `observe` (every applied op), `onFinish` (adds `result.reactionBonus` to tip/cash; slappers
   gain `profile.grudges`, a 4+ star visit forgives). `CustomerView.onTargets(dt)` runs after `_targets` each step.
 - Gentle start: nothing but boop/giggle/dizzy until `ReactionRules.GATE` customers served; amplitude and wind-up
-  scale with `level`. Every reaction times out; a held hand/helmet never blocks a service.
+  scale with `level`. A wary returning customer dodges fast hands and relaxes after calm work (`trust`). They wear no helmet.
+- **Sneeze**. During the wind-up and recoil `Tools.use` suspends scalp and brow cuts. A running trimmer already touching hair can
+  finish one spot within 0.14 studs of its tip at the current guard. That cut goes through the ordinary batched `cut` op.
 
 ## Meta: regulars, book, goals, cosmetics, leaderboards (`Meta.luau`, `MetaConfig.luau`, `MetaUI.luau`)
 - Data + pure rules in `Shared.MetaConfig` (`selfTest()` runs at server start). Saved as `profile.meta` (Save keeps the
   table, `MetaConfig.sanitize` cleans it on first use): `regs[id]={hearts 0..10, visits, beat, slaps, stars, best, style,
   hair (digit string per scalp cell)}`, `book[entry]=1|2`, `paid`, `owned`, `equip[slot]`, `daily/weekly={day|week, goals}`, `streak`.
-- Shift hooks: `Meta.start{profiles}` (who is there: `c.salon.present`), `Meta.onSpawn(c, head)` (35% of non-tutorial, non-helmet customers
+- Shift hooks: `Meta.start{profiles}` (who is there: `c.salon.present`), `Meta.onSpawn(c, head)` (35% of non-tutorial customers without a grudge
   become a regular: fixed name/look/personality, `order.regular=id`, memory line + request as `order.line`; a botched cut
   comes back as a fix-it order; the last cut is regrown into `state.hair` (never below the new target)),
   `Meta.onFinish(c, result)` before pay (adds `result.friendBonus` to cash/tip, regular reaction `result.line`; helpers
-  get hearts, book stamps, goal/streak/page cash). Reactions skips helmet grudges for `order.regular`.
+  get hearts, book stamps, goal/streak/page cash). Reactions skips grudges for `order.regular`.
 - Remotes (made by Meta in `Remotes`): `MetaRequest` RF `("get")`, `("buy"|"equip", itemId)`, `("wear", {id, left, off})`, `("board", "global"|"week"|"friends")`;
   `MetaEvent` RE `("visit", summary)`. Player attribute `MetaEquip` = equipped ids (for showing cosmetics on co-op hands; `MetaConfig.parseEquip` reads it).
 - **Jewellery**: 50 pieces, `tools/blender/build_jewelry.py` (+ `jewelkit`, `hand_rig`) writes `Shared.meshes.jewelry.<id>` (format 1, tags `metal`/`soft`, bones = the
@@ -547,7 +550,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   `Jelly` swap Transparency. `view.pieces` lists them.
 - `RaycastLocal` rebuilds its search tree after every edit (2.8 ms), so rays use `view.mesh`, the `MeshBuilder.query` copy.
 - `CustomerN` also holds the first ring of `Face` triangles, so no light shows through the seam of the moving `Jelly`.
-- **Photos** find their own camera: `Cover.photo(parent, model, z, gray?, fill?)` frames head, hair and hat from the customer's front.
+- **Photos** find their own camera: `Cover.photo(parent, model, z, gray?, fill?)` frames the head and hair from the customer's front.
   `fill` = share of width and height to use, and the centre's height. `Cover.snapshot` copies `Bone.Transform` (Clone forgets it).
 - **Finale** words come from `MetaConfig.finaleText(reg, stars)`: 4+ stars wins, 3 is third place, less is a miss.
 - `SalonLife` (the book) opens over a dark `Backdrop`; a tap there closes it.
@@ -693,7 +696,7 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   days (a clumsy player: no three).
 
 - **Look**: a pore is painted as a raised waxy bead, half of them with a dark head. The camera frames nose, brow or chin, whichever the tool is at.
-- **Whiteheads** have a red halo in the skin image (`Skin:halo`, `Skin:calm` after the pop). Pimple 1 is the big one and gets a gauze patch half a second after it is popped.
+- **Whiteheads** have a red halo in the skin image (`Skin:halo`, `Skin:calm` after the pop). Pimple 1 is the big one and gets two crossed white strips half a second after it is popped.
 
 ## Nose strip (2026-12-24, not played yet)
 - **Playing it**: unlock `strips` (day 5, $112, tool `strip`, key -). Click it onto the nose; it sets in `State.STRIP.set` (4) s, damp to white. Then press on it with an
@@ -793,7 +796,7 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   path, never sliding (selfTest measures it for every chair, style and way). `STYLES` = one walk per personality, plus `angry`.
 - **The chair waits with its back to the stylist** (spin pi). They come round behind it, drop in, and it swings them to the front; leaving is the reverse.
   They sit down into, and get up out of, the chair's own comfort pose (`Chairs` `sit`, read through `BodyPose.legOf`); `stand` is where the feet go in front of it.
-- **`Gait`** plays a plan on a view as `view.motion`: `view.cf` becomes the plan's root, so head, hair, jelly and hat follow; `rig.free` takes over
+- **`Gait`** plays a plan on a view as `view.motion`: `view.cf` becomes the plan's root, so head, hair and jelly follow; `rig.free` takes over
   BodyPose's legs and resting arms, expressions still go on top. The jelly sleeps and the cape is off until they sit. `Body:setOut(bare)`.
 - **init.client**: `seated(chair)` / `seatedView(chair)` = nil until they sit; use these for anything the player does to a customer. `leavers[chair]` = the old
   view on its way out. Short of memory, leavers and title extras are freed first (`freeSpare`), before `solo`.
@@ -1011,8 +1014,9 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   money, stars, the day, purchases, goals, tips from reactions, the other chairs, anybody who was rung for. A new field that a chair's work changes goes in `Rewind`'s `FIELDS`; anything that pays must not.
   Recheck the visit, profile and uninterrupted crew stream after the pass lookup. Leaving the crew clears a stylist's share from the chair and its rewind marks.
   Watching preserves that share. Any owner who works in the salon may use it, on any chair; it then rests 60 s for the whole salon. Not in Compete, not in the lesson, not for watchers. The chair takes nothing for the
-  3 s of the show (`c.heldUntil`). Everybody who sees the salon gets `Shop ("rewind", chair, info, name, userId)`: `RewindView` turns the customer on screen back in place (`State.rewind`), and whoever
-  is at that chair sees `FxRewind`. Press E, choose REWIND with R3 then A, or tap REWIND on a phone (`stone()` in init.client says when it is there).
+  0.4 s of the show (`c.heldUntil`). Everybody who sees the salon gets `Shop ("rewind", chair, info, name, userId)`: `RewindView` turns the customer on screen back in place (`State.rewind`), and whoever
+  is at that chair sees `FxRewind`. The snapshot is restored before the first yield. Only the mesh drawing interpolates hair lengths,
+  so a late frame cannot overwrite work done after the hold. Press E, choose REWIND with R3 then A, or tap REWIND on a phone (`stone()` in init.client says when it is there).
 - **Boombox** (pass, `server/Boombox`): `Request ("song", text | nil, stream)`: an id, an asset link, nil = off; the server asks Roblox whether it is a sound. Room key `song` = `{id, name, by, uid}`: everybody who
   works in or watches that salon hears it instead of its music, from the start of the song for each. Any owner there may change or stop it; it goes when whoever put it on leaves.
   A request needs the same active crew stream after both lookups. A late reply cannot replace a newer successful Play or Stop.
@@ -1037,6 +1041,8 @@ Offline only. [UI and effects handoff](art/UI.md) covers the [desktop and phone 
   takes an EditableImage and then draws nothing (devforum 5031488). Neither: the engine's sparkle. The packed copies are 157 KB of source and 5.1 MB of images, frozen; a sheet with an id is not unpacked.
 - **The room** (`Kit.emitter(part, art, props)`) and the dust of Intro wear their sheet only once it has an id: an emitter cannot show the packed copy. Until then they keep the engine's textures.
 - **Who calls**: Tools (water, foam, wind, steam, hair, goo, slap + dazed), CustomerView (pop, sparkle, tooth), Reactions (sneeze), init.client (`shine` from 4 stars and `money` at the result, `upgrade` on decor and renovation).
-- **`FxRewind.play(seconds)`**, `stop()`: the screen while time runs backwards (the Time Stone, `rewound` in init.client). It changes nothing in the game: the caller rewinds between `CATCH` (0.3 s) after the start and
-  `LET_GO` (0.45 s) before the end, and takes no clicks on the world meanwhile (the camera is bent). Reduced Motion gets colour and light only, low quality no blur or streaks. Why it looks so: `design/research/rewind-fx.md`.
+- **`FxRewind.play(seconds)`**, `stop()`. The Time Stone sweeps back for 0.30 s, then flashes mint once and fades for 0.10 s.
+  `Sfx.cue` preloads separate players wired to the local output. Pitched `suction_pop` and `whoosh` start together, then
+  `tooth_sparkle` rings with the flash. `ding` covers a missing cue. Reduced Motion gets colour and a dim flash only.
+  Low quality omits blur and streaks. The original art direction is in `design/research/rewind-fx.md`.
 - Look without Studio: `python tools/art/vfx.py draw`, `python tools/art/vfx_film.py` (runs the real modules).

@@ -97,6 +97,25 @@ function Sfx.player(name: string): AudioPlayer?
 	return if t then t:Clone() else nil
 end
 
+-- Time-critical 2D cues: load and wire the actual player before the effect starts.
+-- One reusable player per layer. Return false if it needs a fallback this time.
+function Sfx.cue(name: string, volume: number, pitch: number): () -> boolean
+	local p = Sfx.player(name)
+	if p then
+		p.AutoLoad, p.Looping, p.PlaybackSpeed = true, false, pitch
+		p.Parent = folder
+		wire(p, output, p)
+	end
+	return function()
+		if not p or not p.IsReady then
+			return false
+		end
+		p.Volume, p.TimePosition = volume * master, 0
+		p:Play()
+		return true
+	end
+end
+
 function Sfx.play(name: string, at: Vector3?, volume: number?, pitch: number?)
 	if MOUTH[name] and not Sfx.voices then
 		return -- a cheer or a grumble is a voice too, whoever makes it

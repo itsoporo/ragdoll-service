@@ -7,14 +7,11 @@ local C = Color3.fromRGB
 
 Looks.HAIR = { "classic", "long", "curly", "spiky", "crown", "horseshoe", "rattail", "mullet", "quiff", "bowl" }
 local HAIR_W = { classic = 3, long = 2, curly = 2, spiky = 2, crown = 1.2, horseshoe = 1, rattail = 1, mullet = 1.2, quiff = 1.5, bowl = 1.2 }
--- Hats only on styles whose hair lies flat enough to sit under one.
-local HAT_OK = { classic = true, long = true, bowl = true, crown = true, horseshoe = true, mullet = true, rattail = true }
 local BEARDS = { "moustache", "handlebar", "goatee", "full", "chinstrap", "stubble" }
 local PATTERNS = { "solid", "solid", "stripes", "pinstripe", "dots", "plaid", "hawaiian", "zigzag" }
 local SECOND = { C(255, 255, 255), C(255, 216, 74), C(43, 43, 51), C(255, 100, 190), C(90, 140, 255), C(30, 80, 45), C(194, 59, 59) }
 local FRAMES = { C(31, 26, 51), C(226, 70, 60), C(120, 70, 35), C(230, 180, 40), C(60, 120, 220) }
 local GEMS = { C(230, 180, 40), C(127, 216, 255), C(255, 100, 190), C(240, 240, 250), C(110, 225, 170) }
-local HATS = { C(226, 70, 60), C(61, 123, 224), C(43, 43, 51), C(232, 198, 106), C(90, 200, 140), C(150, 110, 255) }
 local DYES = { C(255, 100, 190), C(90, 140, 255), C(255, 216, 74), C(110, 225, 170) }
 
 local cache = setmetatable({}, { __mode = "v" })
@@ -67,14 +64,13 @@ function Looks.get(seed: number)
 		beard = if chance(0.45) then pick(r, BEARDS) else nil,
 		glasses = if chance(0.3) then { kind = pick(r, { "round", "square", "shades" }), color = pick(r, FRAMES) } else nil,
 		earrings = if chance(0.28) then { kind = pick(r, { "studs", "drops" }), color = pick(r, GEMS) } else nil,
-		hat = nil,
 		shirt = { pattern = pick(r, PATTERNS), color2 = pick(r, SECOND) },
 		tips = nil,
 	}
-	local hatRoll, hatKind, hatColor = r:NextNumber(), pick(r, { "beanie", "cap", "tophat", "bucket" }), pick(r, HATS)
-	if HAT_OK[hair] and hatRoll < 0.3 then
-		t.hat = { kind = hatKind, color = hatColor }
-	end
+	-- Keep the retired hat draws so returning customers keep the same dyed tips.
+	r:NextNumber()
+	r:NextInteger(1, 4)
+	r:NextInteger(1, 6)
 	local dyeRoll, dye = r:NextNumber(), pick(r, DYES)
 	if (hair == "spiky" or hair == "rattail" or hair == "mullet" or hair == "quiff") and dyeRoll < 0.35 then
 		t.tips = dye
@@ -130,7 +126,7 @@ function Looks.selfTest()
 		voices[voice] = (voices[voice] or 0) + 1
 		assert(pitch >= 0.9 and pitch <= 1.1, "voice pitch in range")
 		seen[t.hair] = true
-		assert(not (t.hat and (t.hair == "spiky" or t.hair == "curly" or t.hair == "quiff")), "no hats on tall hair")
+		assert(t.hat == nil, "no service starts under a hat")
 	end
 	for _, v in { "squeaky", "bubbly", "gruff", "nasal" } do
 		assert((voices[v] or 0) >= 40, "voice too rare: " .. v)
