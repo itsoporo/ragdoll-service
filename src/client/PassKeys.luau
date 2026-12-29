@@ -19,20 +19,35 @@ function PassKeys.changed(pass: string, fn: () -> ()): RBXScriptConnection
 end
 
 -- "99" with the Robux sign; nil while it is not known or not for sale. found() is called when it comes in later.
+-- The counter and catalogue can both be open while the same lookup is in flight.
+local waiting = {}
 function PassKeys.price(pass: string, found: () -> ()): string?
-	if prices[pass] == nil then
-		prices[pass] = false
-		task.spawn(function()
-			local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, Config.PASSES[pass], Enum.InfoType.GamePass)
-			if not ok then
-				prices[pass] = nil -- asked again the next time somebody looks
-			elseif info.IsForSale and info.PriceInRobux then
-				prices[pass] = utf8.char(0xE002) .. " " .. info.PriceInRobux
-				found()
-			end
-		end)
+	local id = Config.PASSES[pass]
+	if type(id) ~= "number" or id <= 0 then
+		return nil
+	elseif prices[pass] ~= nil then
+		return prices[pass] or nil
+	elseif waiting[pass] then
+		waiting[pass][found] = true
+		return nil
 	end
-	return prices[pass] or nil
+	local listeners = { [found] = true }
+	waiting[pass] = listeners
+	task.defer(function()
+		local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, id, Enum.InfoType.GamePass)
+		waiting[pass] = nil
+		if not ok or not info then
+			return -- try again the next time somebody looks
+		elseif not info.IsForSale then
+			prices[pass] = false
+		elseif type(info.PriceInRobux) == "number" then
+			prices[pass] = utf8.char(0xE002) .. " " .. info.PriceInRobux
+			for refresh in listeners do
+				task.spawn(refresh)
+			end
+		end
+	end)
+	return nil
 end
 
 function PassKeys.buy(pass: string)

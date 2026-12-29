@@ -22,6 +22,7 @@ local CameraRig = require(script:WaitForChild("CameraRig"))
 local Fx = require(script:WaitForChild("Fx"))
 local Hands = require(script:WaitForChild("Hands"))
 local Tools = require(script:WaitForChild("Tools"))
+local Counter = require(script:WaitForChild("Counter"))
 local Upgrade = require(script:WaitForChild("Upgrade"))
 local Ui = require(script:WaitForChild("Ui"))
 local HUD = require(script:WaitForChild("HUD"))
@@ -1258,7 +1259,9 @@ local function aimFrame(dt)
 		lap = true
 	end
 	CameraRig.lookDown(view ~= nil and if active.held then State.SWEEP[active.held.id] ~= nil else lap)
-	local entry = if Station.open() then Tools.pick(origin, dir, chair) else nil -- (nothing comes off a bench behind your back)
+	local atBench = Station.open()
+	local atStone = atBench and Counter.aim(origin, dir)
+	local entry = if atBench and not atStone then Tools.pick(origin, dir, chair) else nil -- (nothing comes off a bench behind your back)
 	local wanted = if away and not entry then Tools.entry(chair, HUD.nextTool() or "") else nil
 	Tools.hover(entry or (if wanted and not wanted.heldBy then wanted else nil)) -- the one the order needs next stands out by itself
 	if hit and view then
@@ -1268,7 +1271,11 @@ local function aimFrame(dt)
 	local using = Input.using
 	local pressed = using and not lastUse
 	lastUse = using
-	if pressed then
+	if pressed and atStone and Input.inPlay() then
+		lastPressAt = -10 -- holding the press as the book opens cannot pick up a tool
+		Input.consumeUse()
+		HUD.showStone()
+	elseif pressed then
 		lastPressAt = os.clock()
 	end
 	holdSpot = if view and not active.held and Grip.canHold(hit) then hit else nil
@@ -1678,6 +1685,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		CameraRig.edge(0, dt)
 	end
 	local here = currentChair()
+	Counter.show(here, if Lobby.watch or modalUp then "front" else CameraRig.view(), kit, profile, HUD.settled())
 	CameraRig.setCrowded(leavers[here] ~= nil or (infos[here] ~= nil and not seated(here)))
 	CameraRig.update(dt)
 	keepDistance()

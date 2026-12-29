@@ -5101,6 +5101,110 @@ if SCENERY_SOURCE and Config then
 		folder:Destroy()
 	end)
 
+	check("client/Counter: phone tier plates, direct aim and live pass quotes", function()
+		local scene, player = newInstance("Workspace"), newInstance("Player")
+		scene.CurrentCamera = { ViewportSize = V2.new(568, 320) }
+		local kit, profile, jobs = { starter = true }, {}, {}
+		local modules = { WaitForChild = wait, Tools = { entry = function(chair, id)
+			if Config.rung(id, kit) == id and id ~= kit.hidden then
+				local t = Config.TOOL_BY_ID[id]
+				return { id = id, tool = t, locked = not Config.owns(t, kit), spot = Config.toolCFrame(chair, t) }
+			end
+		end } }
+		local function widget(props)
+			local o = newInstance("Frame")
+			for k, v in props do o[k] = v end
+			return o
+		end
+		local function noop() end
+		modules.Ui = { C = {}, F = {}, frame = widget, text = widget, stroke = noop, corner = noop, glyph = noop, money = tostring }
+		local e = env({ Parent = modules }, {})
+		local cfg = table.clone(Config)
+		cfg.PASSES = { timeStone = 87, off = 88, missing = 0 }
+		local calls = 0
+		local services = { Players = { LocalPlayer = player }, ReplicatedStorage = { WaitForChild = wait, Shared = { WaitForChild = wait, Config = cfg } },
+			MarketplaceService = { GetProductInfoAsync = function(_, id, kind)
+				calls += 1
+				assert(kind == "InfoType.GamePass")
+				if calls == 1 then error("outage") end
+				return { IsForSale = id == 87, PriceInRobux = 729 }
+			end } }
+		e.game, e.workspace = { GetService = function(_, name) return services[name] end }, scene
+		e.task.defer = function(fn) table.insert(jobs, fn) end
+		e.Instance.new = function(class)
+			local obj = newInstance(class)
+			if class == "Model" then
+				rawset(obj, "PivotTo", function(m, at) m.PrimaryPart.CFrame = at end)
+			end
+			return obj
+		end
+		modules.Kit = setfenv(assert(loadstring(KIT_SOURCE, "=Kit")), e)()
+		local keys = setfenv(assert(loadstring(PASSKEYS_SOURCE, "=PassKeys")), e)()
+		modules.PassKeys = keys
+		local counter = setfenv(assert(loadstring(COUNTER_SOURCE, "=Counter")), e)()
+		counter.show(1, "right", kit, profile, false)
+		local rack = scene:FindFirstChild("Counter")
+		assert(rack and not rack:FindFirstChild("TimeStone") and #jobs == 0)
+		local function tag(id)
+			local plate = rack:FindFirstChild("Tier_" .. id)
+			return plate:FindFirstChild("SurfaceGui"):FindFirstChild("TextLabel").Text
+		end
+		assert(tag("suction") == "T4" and tag("cream") == "T1" and tag("foam") == "T1")
+		local Orbit = loaded["shared/Orbit"]
+		for _, view in { "left", "back", "right" } do
+			counter.show(1, view, kit, profile, false)
+			local yaw = Config.VIEW_YAW[view]
+			for _, distance in { 0, Orbit.START, 1 } do
+				local cam = Orbit.eye(Config.CHAIRS[1], 0, yaw) * CF.new(0, 0, Orbit.back(distance, yaw, 0))
+				local function screenY(p)
+					local v = cam:PointToObjectSpace(p)
+					return 160 + 160 * v.Y / (v.Z * math.tan(math.rad(35)))
+				end
+				for _, t in Config.TOOLS do
+					local entry = t.view == view and modules.Tools.entry(1, t.id)
+					if not entry then continue end
+					local plate = assert(rack:FindFirstChild("Tier_" .. entry.id))
+					local dy = plate.CFrame.UpVector * (plate.Size.Y / 2)
+					local lo, hi = screenY(plate.Position - dy), screenY(plate.Position + dy)
+					local tool = screenY(entry.spot)
+					assert(lo - hi >= 15 and (if t.slot > 6 then lo < tool else hi > tool), t.id .. " tiny or across its pad")
+					assert(not plate.CanQuery and not plate.CanCollide)
+				end
+			end
+		end
+		counter.show(1, "right", kit, profile, true)
+		local sign = rack:FindFirstChild("TimeStone").PrimaryPart
+		local price = sign:FindFirstChild("SurfaceGui"):FindFirstChild("Price")
+		local eye = Orbit.eye(Config.CHAIRS[1], 0, Config.VIEW_YAW.right).Position
+		assert(counter.aim(eye, sign.Position - eye) and not counter.aim(eye, Config.toolCFrame(1, "foam").Position - eye))
+		local cash = tostring(cfg.TIME_STONE.price)
+		table.remove(jobs, 1)()
+		assert(price.Text == cash and calls == 1)
+		counter.show(1, "left", kit, profile, true)
+		assert(not counter.aim(eye, sign.Position - eye) and tag("safetyscissors") == "T1")
+		kit = { starter = true, kitchen = true, hidden = "strip" }
+		counter.show(1, "left", kit, profile, true)
+		assert(not rack:FindFirstChild("Tier_safetyscissors") and tag("scissors") == "T2")
+		counter.show(2, "right", kit, profile, true)
+		assert(not rack:FindFirstChild("Tier_strip"))
+		local updates = 0
+		local function redraw() updates += 1 end
+		assert(not keys.price("timeStone", redraw) and not keys.price("timeStone", redraw) and #jobs == 1)
+		table.remove(jobs, 1)()
+		assert(price.Text == cash .. "  or  " .. utf8.char(0xE002) .. " 729" and updates == 1 and calls == 2)
+		player:SetAttribute("TimeStone", true)
+		assert(price.Text == "OWNED")
+		player:SetAttribute("TimeStone", false)
+		profile.timeStone = true
+		counter.show(2, "right", kit, profile, true)
+		assert(price.Text == "OWNED")
+		counter.show(2, "front", kit, profile, true)
+		assert(not rack.Parent and not keys.price("missing", redraw) and #jobs == 0)
+		assert(not keys.price("off", redraw))
+		table.remove(jobs, 1)()
+		assert(not keys.price("off", redraw) and #jobs == 0 and updates == 1)
+	end)
+
 	local PROPS = requireShim(find("shared/meshes/PropData")).pieces
 	local count, failAt, onBuild = 0, nil, nil
 	local builder = { build = function(decoded, opts)

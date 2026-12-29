@@ -643,5 +643,14 @@ check("pad: the catalogue starts on Close and HQ offers both ways to get a Time 
 		press("ButtonB")
 		step()
 		assert(m.Input.inPlay() and not shop.open)
+		-- The counter goes straight to the stone. No charge or Roblox prompt just for looking.
+		order = nil
+		shop.show(Config.TIME_STONE.id)
+		step()
+		assert(reach(gui, press, "Pass") and reach(gui, press, "ORDER"))
+		assert(not order and #m.requests == 1)
+		press("ButtonB")
+		step()
+		assert(m.Input.inPlay() and not shop.open)
 	end
 end)
