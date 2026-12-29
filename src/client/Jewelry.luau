@@ -3,7 +3,8 @@
 -- follows the joints in every pose and costs no editable memory. Metal and stone (or cloth) are two parts, two materials.
 --   Jewelry.apply(hand, equip)   what this hand should wear (MetaConfig equip table); comes in when built
 --   Jewelry.update()             every frame, after the hands are posed
---   Jewelry.show(viewport, id)   one piece turning in a ViewportFrame; nil clears it
+--   Jewelry.show(viewport, id, make?)   one piece turning in a ViewportFrame; nil clears it. make() -> {instances}, middle, size:
+--                                something else than a piece, under that name (client/MetaUI: a glove, a few tools)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -242,33 +243,50 @@ function Jewelry.update()
 	end
 end
 
-function Jewelry.show(vf: ViewportFrame, id: string?)
+function Jewelry.show(vf: ViewportFrame, id: string?, make: (() -> ({ Instance }?, Vector3, Vector3))?)
 	if vf:GetAttribute("Piece") == id then
 		return
 	end
 	vf:SetAttribute("Piece", id)
-	vf:ClearAllChildren()
+	for _, o in vf:GetChildren() do
+		if not o:IsA("UIBase") then -- (its outline and its spring stay)
+			o:Destroy()
+		end
+	end
 	showing = nil
 	if not id then
 		return
 	end
 	task.spawn(function()
-		local t = template(id, false)
-		if not t or vf:GetAttribute("Piece") ~= id then
-			return
-		end
 		local world = Instance.new("WorldModel") -- skinned parts keep their bones only in one
-		for _, p in t.parts do
-			local part = p.part:Clone()
-			part.CFrame = CFrame.new(p.center)
-			part.Parent = world
+		local center, size
+		if make then
+			local things
+			things, center, size = make()
+			for _, o in things or {} do
+				o.Parent = world
+			end
+		else
+			local t = template(id, false)
+			for _, p in if t then t.parts else {} do
+				local part = p.part:Clone()
+				part.CFrame = CFrame.new(p.center)
+				part.Parent = world
+			end
+			if t then
+				center, size = t.center, t.size
+			end
+		end
+		if not center or vf:GetAttribute("Piece") ~= id then
+			world:Destroy() -- something else was picked meanwhile
+			return
 		end
 		world.Parent = vf
 		local camera = Instance.new("Camera")
 		camera.FieldOfView = 30
 		camera.Parent = vf
 		vf.CurrentCamera = camera
-		showing = { camera = camera, center = t.center, distance = t.size.Magnitude / 2 / math.sin(math.rad(15)) * 0.9 }
+		showing = { camera = camera, center = center, distance = size.Magnitude / 2 / math.sin(math.rad(15)) * 0.9 }
 	end)
 end
 

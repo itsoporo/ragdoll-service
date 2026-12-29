@@ -32,6 +32,8 @@ local req -- MetaRequest RemoteFunction
 local gui: ScreenGui
 local panel, content, notes, launch
 local returnToPause
+local head = 134 -- where a page starts, under the tabs (layout)
+local opened = nil -- the page that was last sprung open
 local counter -- the STYLE page's right-hand side: {frame, view, name, about, left, right, buy}
 local tabButtons = {}
 local hands = {}
@@ -101,7 +103,7 @@ end
 
 -- Row: label on the left, optional button (or right-hand label) on the right, optional colour swatch.
 local function row(label: string, right: string?, onClick, swatch: Color3?, rightColor: Color3?)
-	local f = make("Frame", { Parent = content, BackgroundColor3 = Ui.C.white, Size = UDim2.new(1, -6, 0, 48), LayoutOrder = nextOrder() }, { corner(4), Ui.stroke(2) })
+	local f = make("Frame", { Parent = content, BackgroundColor3 = Ui.C.white, Size = UDim2.new(1, 0, 0, 48), LayoutOrder = nextOrder() }, { corner(4), Ui.stroke(2) })
 	local x = 10
 	if swatch then
 		make("Frame", { Parent = f, BackgroundColor3 = swatch, Size = UDim2.fromOffset(24, 24), Position = UDim2.fromOffset(10, 10) }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2) })
@@ -110,6 +112,8 @@ local function row(label: string, right: string?, onClick, swatch: Color3?, righ
 	text({ Parent = f, Text = label, Size = UDim2.new(1, -x - 130, 1, 0), Position = UDim2.fromOffset(x, 0), TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, TextScaled = false })
 	local key
 	if right and onClick then
+		-- the whole row is the key's
+		make("TextButton", { Name = "Row", Parent = f, Text = "", BackgroundTransparency = 1, Selectable = false, Size = UDim2.new(1, -130, 1, 0) }).Activated:Connect(onClick)
 		key = Ui.key({ Parent = f, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, -1), Size = UDim2.fromOffset(118, 44), text = right, textSize = 15, onClick = onClick })
 	elseif right then
 		text({
@@ -329,15 +333,17 @@ function render.boards()
 	end)
 end
 
--- STYLE: one shelf at a time. Gloves, patterns and tool skins are bought and put on in the list; a piece of jewellery goes on the
--- counter first (right), turning, with its price or a key for each hand.
+-- STYLE: one shelf at a time. A row only puts its thing on the counter (right): there it turns, on the hand or the tools it is for,
+-- with its price. Nothing is bought or put on anywhere else. Jewellery has a key for each hand.
 local SECTIONS = {
 	{ id = "hands", name = "HANDS", { "Skin", "skin" }, { "Glove", "glove" }, { "Pattern", "pattern" } },
 	{ id = "wrist", name = "WRIST", { "Watches", "watch" }, { "Bracelets", "bracelet" }, { "Hand chains", "handChain" }, { "Mitts", "mitt" } },
 	{ id = "rings", name = "RINGS", { "Rings", "ring" } },
 	{ id = "tools", name = "TOOLS", { "Tool Skin", "tool" } },
 }
-local shelf = { shown = nil, keys = {}, piece = nil } -- the section that is laid out, [item id] = its key, the piece on the counter
+local shelf = { shown = nil, keys = {}, rows = {}, piece = nil } -- the section that is laid out, [item id] = its key and row, the piece on the counter
+local ABOUT = { glove = "Glove colour", pattern = "Pattern on the glove", tool = "For all your tools" }
+local model -- (below) what the counter shows for a colour, a pattern or a tool skin
 
 local function handsOf(m, id: string): (boolean, boolean)
 	local slot = MC.ITEM_BY_ID[id].slot
@@ -357,10 +363,21 @@ end
 local function layCounter(m)
 	local id = shelf.piece
 	local it = MC.ITEM_BY_ID[id]
-	Jewelry.show(counter.view, id)
+	local name, make = id, nil
+	if not it.occupies then
+		name, make = model(it, m.equip)
+	end
+	Jewelry.show(counter.view, name, make)
 	counter.name.Text = it.name
-	counter.about.Text = it.rarity .. ". " .. it.about
+	counter.about.Text = if it.occupies then it.rarity .. ". " .. it.about elseif it.skin then "Bare hands" else ABOUT[it.slot]
 	local owned = MC.owns(m, id)
+	if not it.occupies and owned then
+		local worn = m.equip[it.slot] == id
+		counter.left.button.Visible, counter.right.button.Visible, counter.buy.button.Visible = false, false, true
+		counter.buy.label.Text = if worn then "WEARING" else "WEAR"
+		counter.buy.set(if worn then "paper" else "glove")
+		return
+	end
 	local left, right = handsOf(m, id)
 	for _, side in { { counter.left, left }, { counter.right, right } } do
 		side[1].button.Visible = owned
@@ -370,14 +387,14 @@ local function layCounter(m)
 		GuiService.SelectedObject = counter.right.button -- a gamepad stays at the counter after paying
 	end
 	counter.buy.button.Visible = not owned
-	local early = not it.book and it.served > state.served
+	local early = not it.book and (it.served or 0) > state.served
 	counter.buy.label.Text = if it.book then "BOOK REWARD" elseif early then "SERVE " .. it.served .. " FIRST" else "BUY $" .. it.price
 	counter.buy.set(if it.book or early then "off" else "stamp")
 end
 
 -- What the keys say. The list itself stays: a purchase must not lose your place in it, nor a gamepad its key.
 local function labelShelf(m)
-	shelf.cash.Text = "Cash: $" .. state.cash .. "   (the same cash as in your till)"
+	shelf.cash.Text = Ui.money(state.cash)
 	for id, key in shelf.keys do
 		local it = MC.ITEM_BY_ID[id]
 		local owned, worn = MC.owns(m, id), m.equip[it.slot] == id
@@ -387,7 +404,8 @@ local function labelShelf(m)
 		end
 		key.label.Text = if worn then "Wearing" elseif owned then (if it.occupies then "Yours" else "Wear") elseif it.book then "Book reward"
 			elseif (it.served or 0) > state.served then "Serve " .. it.served else "$" .. it.price
-		key.set(if worn or shelf.piece == id then "paper" elseif it.book and not owned and not it.occupies then "off" else "glove")
+		key.set(if worn or shelf.piece == id then "paper" else "glove")
+		shelf.rows[id].BackgroundColor3 = if shelf.piece == id then Ui.C.note else Ui.C.white
 	end
 	if shelf.piece then
 		layCounter(m)
@@ -395,10 +413,12 @@ local function labelShelf(m)
 end
 
 function render.style(m)
-	local bar = make("Frame", { Parent = content, BackgroundTransparency = 1, Size = UDim2.new(1, -6, 0, 46), LayoutOrder = nextOrder() })
+	local bar = make("Frame", { Parent = content, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 48), LayoutOrder = nextOrder() })
 	make("UIListLayout", { Parent = bar, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
-	shelf.shown, shelf.keys, shelf.piece = state.section, {}, nil
-	shelf.cash = line("", MUTED)
+	shelf.shown, shelf.keys, shelf.rows, shelf.piece = state.section, {}, {}, nil
+	local _
+	_, shelf.cash = Art.count({ Name = "Cash", Parent = content, Size = UDim2.fromOffset(136, 48), art = "coin", text = "", title = "Cash", body = "Your till. Customers, tips and goals fill it." })
+	_.LayoutOrder = nextOrder()
 	for i, section in SECTIONS do
 		local k = Ui.key({ Parent = bar, Size = UDim2.new(0.25, -5, 0, 44), text = section.name, textSize = 15, variant = if state.section == section.id then "paper" else "glove",
 			onClick = function()
@@ -430,18 +450,17 @@ function render.style(m)
 			for _, it in MC.ITEMS do
 				if (if it.occupies then it.kind elseif it.skin then "skin" else it.slot) == group[2] then
 					local swatch = rgb(it.rgb) or rgb(it.base) or rgb(it.b)
-					local _, key = row(it.name, "", function()
-						local now = state.meta
-						if it.occupies then
+					local frame, key = row(it.name, "", function()
+						if shelf.piece ~= it.id then
 							shelf.piece = it.id
-							labelShelf(now)
-						elseif now.equip[it.slot] ~= it.id then
-							ask(if MC.owns(now, it.id) then "equip" else "buy", it.id)
+							labelShelf(state.meta)
+							Ui.pop(counter.view, 0.85)
+							Ui.pop(counter.buy.button, 0.85, 0.05)
 						end
 					end, swatch)
-					shelf.keys[it.id] = key
-					if it.occupies and not shelf.piece then
-						shelf.piece = it.id -- something is always on the counter
+					shelf.keys[it.id], shelf.rows[it.id] = key, frame
+					if not shelf.piece or (not it.occupies and m.equip[it.slot] == it.id and MC.ITEM_BY_ID[shelf.piece].slot == it.slot) then
+						shelf.piece = it.id -- something is always on the counter: what is worn, or the first
 					end
 				end
 			end
@@ -459,9 +478,10 @@ function MetaUI.refresh()
 		return
 	end
 	shelf.shown = nil
-	local jewels = state.tab == "style" and (state.section == "wrist" or state.section == "rings")
-	counter.frame.Visible = jewels
-	content.Size = UDim2.new(1, if jewels then -40 - counter.frame.Size.X.Offset - 10 else -40, 1, -150)
+	-- (the counter stands there for every shelf: the tabs keep their place)
+	local style = state.tab == "style"
+	counter.frame.Visible = style and state.meta ~= nil
+	content.Size = UDim2.new(1, if style then -36 - counter.frame.Size.X.Offset - 10 else -36, 1, -head - 16)
 	content.CanvasPosition = Vector2.zero
 	for _, ch in content:GetChildren() do
 		if not ch:IsA("UIListLayout") and not ch:IsA("UIPadding") then
@@ -476,6 +496,11 @@ function MetaUI.refresh()
 		return
 	end
 	render[state.tab](state.meta)
+	local page = state.tab .. state.section .. state.board
+	if page ~= opened then -- (a page that is only brought up to date stays still)
+		opened = page
+		Ui.cascade(content, 0.9)
+	end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -509,35 +534,35 @@ local function patternColor(pattern, base: Color3, p: Vector3, i: number, finger
 	return base
 end
 
-local function applyGlove(h, equip)
+-- What colour each vertex of a glove has. P = its vertices, as decoded.
+local function painter(equip, P, left: boolean?)
 	local glove, pattern = MC.ITEM_BY_ID[equip.glove], MC.ITEM_BY_ID[equip.pattern]
 	if glove.skin then
 		pattern = MC.ITEM_BY_ID[MC.DEFAULT_EQUIP.pattern] -- bare hands are bare
 	end
 	local base = rgb(pattern.base) or rgb(glove.rgb) or C(154, 123, 255)
-	local mesh = h.mesh
-	if mesh and mesh.mesh and mesh.decoded and mesh.decoded.tags and mesh.colorId then
-		local d, em = mesh.decoded, mesh.mesh
-		local tips = TIPS
-		if h.left then
-			tips = {}
-			for k, t in TIPS do
-				tips[k] = Vector3.new(-t.X, t.Y, t.Z)
+	return function(i: number): Color3
+		local p = P[i]
+		local nearest, dist = nil, math.huge
+		for k, t in TIPS do
+			local dd = (p - (if left then Vector3.new(-t.X, t.Y, t.Z) else t)).Magnitude
+			if dd < dist then
+				nearest, dist = k, dd
 			end
 		end
+		return patternColor(pattern, base, p, i, if dist < 0.42 then nearest else nil)
+	end, base
+end
+
+local function applyGlove(h, equip)
+	local mesh = h.mesh
+	local paint, base = painter(equip, mesh and mesh.decoded and mesh.decoded.positions, h.left)
+	if mesh and mesh.mesh and mesh.decoded and mesh.decoded.tags and mesh.colorId then
 		pcall(function()
-			for i, tag in d.tags do
+			for i, tag in mesh.decoded.tags do
 				local cid = mesh.colorId[i]
 				if tag == "glove" and cid then
-					local p = d.positions[i]
-					local nearest, dist = nil, math.huge
-					for k, t in tips do
-						local dd = (p - t).Magnitude
-						if dd < dist then
-							nearest, dist = k, dd
-						end
-					end
-					em:SetColor(cid, patternColor(pattern, base, p, i, if dist < 0.42 then nearest else nil))
+					mesh.mesh:SetColor(cid, paint(i))
 				end
 			end
 		end)
@@ -609,6 +634,56 @@ workspace:WaitForChild("SalonTools").DescendantAdded:Connect(function(d)
 		end
 	end)
 end)
+
+-- On the counter: a hand as it would look with `it` and whatever else is worn, or a few of the salon's own tools in that skin.
+local SHOWN = { "scissors", "safetyscissors", "clippers", "handtrimmer", "hairbrush" }
+model = function(it, worn)
+	if it.slot == "tool" then
+		return it.id, function()
+			local folder, out = workspace:FindFirstChild("SalonTools"), {}
+			for _, id in SHOWN do
+				local tool = folder and folder:FindFirstChild(id, true)
+				if tool and tool:IsA("Model") and #out < 3 then
+					local copy = tool:Clone()
+					local tag = copy:FindFirstChild("LockTag")
+					if tag then
+						tag:Destroy()
+					end
+					skinModel(copy, { tool = it.id })
+					local _, size = copy:GetBoundingBox()
+					copy:ScaleTo(copy:GetScale() * 1.5 / size.Magnitude)
+					local at = copy:GetBoundingBox()
+					copy:PivotTo(CFrame.new(Vector3.new(#out * 0.9, 0, 0) - at.Position) * copy:GetPivot())
+					table.insert(out, copy)
+				end
+			end
+			return out, Vector3.new((#out - 1) * 0.45, 0, 0), Vector3.new(math.max(1, #out) * 0.9, 1.2, 0.6)
+		end
+	end
+	local equip = table.clone(worn)
+	if it.slot == "pattern" and MC.ITEM_BY_ID[equip.glove].skin then
+		equip.glove = MC.DEFAULT_EQUIP.glove -- there is nothing to draw on a bare hand
+	end
+	equip[it.slot] = it.id
+	return equip.glove .. "/" .. equip.pattern, function()
+		local d = require(Shared:WaitForChild("MeshData")).decode(require(Shared:WaitForChild("meshes"):WaitForChild("HandData")))
+		local paint = painter(equip, d.positions)
+		local bare, tris = MC.ITEM_BY_ID[equip.glove].skin, {}
+		for _, t in d.tris do
+			if not bare or d.tags[t[1]] == "glove" then
+				table.insert(tris, t)
+			end
+		end
+		local built = require(script.Parent:WaitForChild("MeshBuilder")).build(d, { name = "Glove", rigid = true, static = true, tris = tris, colorOverride = function(i, tag)
+			return if tag == "glove" then paint(i) else nil
+		end })
+		if not built then
+			return nil -- no memory for it right now: the name and the swatch have to do
+		end
+		built.part.CFrame = CFrame.new(built.center)
+		return { built.part }, built.center, built.part.Size
+	end
+end
 
 local function applyCosmetics()
 	local m = state.meta
@@ -731,6 +806,15 @@ local function onArrival(info)
 	end
 end
 
+local function spring()
+	opened = nil
+	Ui.scaleOf(panel).Scale = 1
+	Ui.pop(panel, 0.75)
+	Ui.sfx("whoosh", 0.5, 0.8)
+	MetaUI.fetch()
+	MetaUI.refresh()
+end
+
 local function build()
 	gui = make("ScreenGui", {
 		Name = "MetaUI", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 4,
@@ -742,6 +826,7 @@ local function build()
 	local UserInputService = game:GetService("UserInputService")
 	local closeKey
 	local scrollHint
+	local title, rule, tabs
 	local function layout()
 		local vp = workspace.CurrentCamera.ViewportSize
 		local pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or (vp.Y < 500 and PadLayout.margin() == 0)
@@ -759,12 +844,19 @@ local function build()
 		local room = gui.AbsoluteSize / uiScale.Scale
 		panel.Size = UDim2.fromOffset(math.min(820, room.X - (if pocket then 18 else 90)), math.min(640, room.Y - (if pocket then 20 else 34)))
 		for _, k in tabButtons do
-			k.button.Size = UDim2.fromOffset(math.min(146, (panel.Size.X.Offset - 52 - 32) / 5), 48)
+			k.button.Size = UDim2.fromOffset(math.min(146, (panel.Size.X.Offset - 52 - 32 - (if pocket then 44 else 0)) / 5), 48)
 			k.label.TextSize = if pocket then 13 else 16
 		end
+		-- a phone has no height for the title: the tabs take its place beside the close key
+		head = if pocket then 70 else 134
+		title.Visible, rule.Visible = not pocket, not pocket
+		tabs.Position = UDim2.fromOffset(26, if pocket then 10 else 72)
+		content.Position = UDim2.fromOffset(18, head)
+		content.Size = UDim2.new(content.Size.X.Scale, content.Size.X.Offset, 1, -head - 16)
 		-- the counter: the piece, its name, what it is (where there is room), the keys
 		local about = if pocket then 0 else 78
-		counter.frame.Size = UDim2.new(0, if pocket then math.min(226, math.floor(panel.Size.X.Offset * 0.32)) else 226, 1, -150)
+		counter.frame.Size = UDim2.new(0, if pocket then math.min(226, math.floor(panel.Size.X.Offset * 0.32)) else 226, 1, -head - 16)
+		counter.frame.Position = UDim2.new(1, -26, 0, head)
 		counter.view.Size = UDim2.new(1, 0, 1, -(28 + about + 52))
 		counter.name.Position, counter.name.Size = UDim2.new(0, 0, 1, -(28 + about + 50)), UDim2.new(1, 0, 0, 26)
 		counter.about.Position, counter.about.Size, counter.about.Visible = UDim2.new(0, 0, 1, -(about + 52)), UDim2.new(1, 0, 0, about), not pocket
@@ -791,14 +883,14 @@ local function build()
 	end)
 	holder.Active = true -- blank paper must not pass taps through to the ticket behind it
 	make("UISizeConstraint", { Parent = holder, MaxSize = Vector2.new(820, 640) })
-	text({ Parent = face, Text = "SALON LIFE", FontFace = Ui.F.print, TextSize = 34, Position = UDim2.fromOffset(26, 14), Size = UDim2.new(1, -110, 0, 42) })
+	title = text({ Parent = face, Text = "SALON LIFE", FontFace = Ui.F.print, TextSize = 34, Position = UDim2.fromOffset(26, 14), Size = UDim2.new(1, -110, 0, 42) })
 	scrollHint = Ui.text({ Parent = face, Position = UDim2.fromOffset(316, 16), Size = UDim2.fromOffset(400, 38), Text = "Right stick scrolls     B back", TextSize = 22, TextXAlignment = Enum.TextXAlignment.Right })
-	make("Frame", { Parent = face, BackgroundColor3 = INK, BorderSizePixel = 0, Position = UDim2.fromOffset(26, 58), Size = UDim2.new(1, -52, 0, 3) })
+	rule = make("Frame", { Parent = face, BackgroundColor3 = INK, BorderSizePixel = 0, Position = UDim2.fromOffset(26, 58), Size = UDim2.new(1, -52, 0, 3) })
 	local close = Ui.key({ Parent = face, Size = UDim2.fromOffset(56, 56), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -6, 0, 6), ZIndex = 30 })
 	Ui.glyph(close.face, "cross", 22, INK, nil, 36)
 	closeKey = close
 
-	local tabs = make("Frame", { Parent = face, BackgroundTransparency = 1, Position = UDim2.fromOffset(26, 72), Size = UDim2.new(1, -52, 0, 52) })
+	tabs = make("Frame", { Parent = face, BackgroundTransparency = 1, Position = UDim2.fromOffset(26, 72), Size = UDim2.new(1, -52, 0, 52) })
 	make("UIListLayout", { Parent = tabs, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
 	for i, t in { { "goals", "GOALS" }, { "regulars", "REGULARS" }, { "book", "BOOK" }, { "boards", "BOARDS" }, { "style", "STYLE" } } do
 		local k = Ui.key({ Parent = tabs, Size = UDim2.fromOffset(146, 48), text = t[2], textSize = 15, onClick = function()
@@ -809,10 +901,10 @@ local function build()
 		tabButtons[t[1]] = k
 	end
 
-	content = make("ScrollingFrame", { Parent = face, BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(26, 134), Size = UDim2.new(1, -40, 1, -150),
+	content = make("ScrollingFrame", { Parent = face, BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(18, 134), Size = UDim2.new(1, -36, 1, -150),
 		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 6, ScrollBarImageColor3 = INK })
 	make("UIListLayout", { Parent = content, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
-	make("UIPadding", { Parent = content, PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8) })
+	make("UIPadding", { Parent = content, PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8) })
 
 	-- the jewellery counter
 	local side = make("Frame", { Name = "Counter", Parent = face, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -26, 0, 134), Size = UDim2.new(0, 226, 1, -150), Visible = false })
@@ -829,8 +921,13 @@ local function build()
 	local low = UDim2.new(0, 0, 1, 0)
 	counter.left = Ui.key({ Name = "Left", Parent = side, AnchorPoint = Vector2.new(0, 1), Position = low, Size = UDim2.new(0.5, -4, 0, 44), text = "LEFT", textSize = 15, onClick = wear(true) })
 	counter.right = Ui.key({ Name = "Right", Parent = side, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.new(0.5, -4, 0, 44), text = "RIGHT", textSize = 15, onClick = wear(false) })
-	counter.buy = Ui.key({ Name = "Buy", Parent = side, AnchorPoint = Vector2.new(0, 1), Position = low, Size = UDim2.new(1, 0, 0, 44), textSize = 15, onClick = function()
-		ask("buy", shelf.piece)
+	counter.buy = Ui.key({ Name = "Buy", Parent = side, AnchorPoint = Vector2.new(0, 1), Position = low, Size = UDim2.new(1, 0, 0, 44), textSize = 17, onClick = function()
+		local it, m = MC.ITEM_BY_ID[shelf.piece], state.meta
+		if not MC.owns(m, it.id) then
+			ask("buy", it.id)
+		elseif m.equip[it.slot] ~= it.id then
+			ask("equip", it.id)
+		end
 	end })
 	PassKeys.changed("jewelryBox", function()
 		shelf.shown = nil
@@ -852,16 +949,10 @@ local function build()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 
-	local rest = holder.Position
 	launch.Activated:Connect(function()
 		panel.Visible = not panel.Visible
 		if panel.Visible then
-			-- rises from below like the catalogue
-			holder.Position = rest + UDim2.fromOffset(0, 700)
-			Ui.tw(holder, 0.4, { Position = rest }, Ui.BACK)
-			Ui.sfx("whoosh", 0.5, 0.8)
-			MetaUI.fetch()
-			MetaUI.refresh()
+			spring()
 		end
 	end)
 	local function shut()
@@ -875,8 +966,7 @@ function MetaUI.openHands(done)
 	state.tab, state.section, shelf.shown = "style", "hands", nil
 	returnToPause = done
 	panel.Visible = true
-	MetaUI.fetch()
-	MetaUI.refresh()
+	spring()
 end
 
 -- Results, title and time card own the screen (HUD modal). noBook: the key is not there yet for somebody's first customers.

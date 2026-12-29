@@ -153,8 +153,15 @@ function Ui.pop(obj: Instance, from: number?, wait: number?)
 	if GuiService.ReducedMotionEnabled then
 		return
 	end
+	-- (out of its middle, unless a list or its own size places it)
+	if obj:IsA("GuiObject") and obj.AnchorPoint == Vector2.zero and obj.AutomaticSize == Enum.AutomaticSize.None and not obj.Parent:FindFirstChildOfClass("UIListLayout") then
+		local size = obj.Size
+		obj.AnchorPoint = Vector2.new(0.5, 0.5)
+		obj.Position += UDim2.new(size.X.Scale / 2, size.X.Offset / 2, size.Y.Scale / 2, size.Y.Offset / 2)
+	end
 	local scale = Ui.scaleOf(obj)
-	local to = scale.Scale
+	local to = scale:GetAttribute("Rest") or scale.Scale -- (sprung again on the way: still the same size)
+	scale:SetAttribute("Rest", to)
 	scale.Scale = to * (from or 0.8)
 	TweenService:Create(scale, TweenInfo.new(0.34, Ui.BACK, Ui.OUT, 0, false, wait or 0), { Scale = to }):Play()
 end

@@ -300,6 +300,7 @@ local function audit(d, desktop)
 	end
 	local checked = 0
 	local function check(scene, roots, minimum)
+		run(0.6) -- (what has just sprung open is at its size)
 		local boxes = {}
 		local function walk(o, x, y, pw, ph, s, scroll, pos)
 			if not o.Visible or o.ClassName:sub(1, 2) == "UI" then return end
@@ -324,6 +325,7 @@ local function audit(d, desktop)
 				print("label", scene, o.FontFace and o.FontFace.file or "", o.TextSize, width, dy/s, (o.Text:gsub("%s+", " ")))
 			end
 			local hit = button and id ~= "Shade" and id ~= "DayShade" and id ~= "CashShade" and id ~= "Backdrop" and id ~= "Sheet" and id ~= "Paper" and id ~= "Card"
+			hit = hit and not (id == "BookKey" and find(pg.MetaUI, "SalonLife").Visible) -- behind the open book and its backdrop
 			if hit or id == "Status" or id == "Slip" or id == "Choices" then
 				local detail = string.format("%dx%d %s %s (%.1f,%.1f %.1fx%.1f)", w, h, scene, id, x, y, dx, dy)
 				if hit then assert(math.min(dx, dy) >= 43.99, "small target " .. detail) end
@@ -499,7 +501,7 @@ local function audit(d, desktop)
 			click(lobby, "Hands")
 			local style = find(pg.MetaUI, "SalonLife")
 			assert(held and not Lobby.up() and style.Visible, "hands open with timer stopped")
-			check("paused hands", {pg.MetaUI}, 7)
+			check("paused hands", {pg.MetaUI}, 6)
 			style.Visible = false
 			style.visibleChanged.fire()
 			run(0.2)
@@ -621,8 +623,22 @@ local function audit(d, desktop)
 	run(0.6)
 	for _, tab in {"GOALS", "REGULARS", "BOOK", "BOARDS", "STYLE", "WRIST", "RINGS", "TOOLS", "HANDS"} do
 		assert(tapLabel(find(pg.MetaUI, "SalonLife"), tab), "missing " .. tab)
-		check(tab, {pg.MetaUI}, 7)
+		check(tab, {pg.MetaUI}, 6)
 	end
+	-- A price in the list only puts its thing on the counter; BUY is there.
+	local life = find(pg.MetaUI, "SalonLife")
+	assert(tapLabel(life, "TOOLS"), "tools shelf")
+	run(0.6)
+	local asked, told = false, loaded.Phone.tell
+	loaded.Phone.tell = function() asked = true end -- (no server here: a purchase is answered with a note)
+	assert(tapLabel(life, "$250"), "no price in the list")
+	run(0.6)
+	local buy = find(life, "Buy")
+	assert(not asked and buy.Visible and find(buy, "Label").Text == "BUY $250", "a row bought something, or the counter does not sell it")
+	buy.Activated.fire()
+	run(0.2)
+	assert(asked, "BUY on the counter does nothing")
+	loaded.Phone.tell = told
 	find(pg.MetaUI, "SalonLife").Visible = false
 	click(pg.StylistCard, "CardKey")
 	run(0.6)

@@ -173,6 +173,7 @@ end
 
 -- props.wide makes a compact sheet: a smaller head, with the side line under the title.
 local function open(id: string, title: string, build, props)
+	local turned = sheet ~= nil -- from one page to the next: a smaller spring
 	if sheet then
 		drop()
 	end
@@ -189,8 +190,10 @@ local function open(id: string, title: string, build, props)
 	Ui.new("TextButton", { Name = "Paper", Parent = s.board, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 0 })
 	local _, face = Ui.card({ Parent = s.board, Size = UDim2.fromScale(1, 1), Rotation = -1, corner = 8, shadow = 10, ZIndex = 1 })
 	s.face = face
-	local clip = Ui.frame({ Parent = face, AnchorPoint = MID, Position = UDim2.new(if small then 0.72 else 0.5, 0, 0, if gui.AbsoluteSize.Y < 500 then 16 else 0), Size = UDim2.fromOffset(126, 26), Rotation = -4, BackgroundColor3 = C.cuff, ZIndex = 6 }, { Ui.corner(8), Ui.stroke(3) })
-	Ui.frame({ Parent = clip, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.1), Size = UDim2.fromOffset(56, 20), BackgroundColor3 = C.glove, ZIndex = 7 }, { Ui.corner(6), Ui.stroke(3) })
+	-- The clipboard's clip: its plate is behind the paper, the part that holds the paper is in front.
+	local cx, cy = if small then 0.72 else 0.5, if gui.AbsoluteSize.Y < 500 then 6 else 0
+	Ui.frame({ Name = "ClipPlate", Parent = s.board, AnchorPoint = MID, Position = UDim2.new(cx, 0, 0, cy), Size = UDim2.fromOffset(136, 48), Rotation = -4, BackgroundColor3 = C.cuff, ZIndex = 0 }, { Ui.corner(10), Ui.stroke(3) })
+	Ui.frame({ Name = "Clip", Parent = s.board, AnchorPoint = MID, Position = UDim2.new(cx, 0, 0, cy - 2), Size = UDim2.fromOffset(76, 30), Rotation = -4, BackgroundColor3 = C.glove, ZIndex = 6 }, { Ui.corner(8), Ui.stroke(3) })
 	if small then
 		s.heading = words(face, title, 32, 12, w - 130, 46, 38, { FontFace = F.print })
 		s.side = words(face, "", 32, 56, w - 130, 28, 19, { FontFace = F.rubber, TextColor3 = C.tealLo })
@@ -208,6 +211,7 @@ local function open(id: string, title: string, build, props)
 	fill()
 	PadFocus.menu(s.board, close, s.first or s.close)
 	door()
+	Ui.pop(s.board, if turned then 0.94 else 0.8)
 	Ui.sfx("whoosh", 0.4, 0.9)
 	return s
 end
@@ -634,7 +638,7 @@ function salonsPage(page, s)
 		words(page, "Nobody else is at work on this server right now.", 40, 240, W - 80, 60, 30, { TextXAlignment = Enum.TextXAlignment.Center })
 		return
 	end
-	local list = Ui.new("ScrollingFrame", { Name = "List", Parent = page, Position = UDim2.fromOffset(34, 112), Size = UDim2.fromOffset(W - 62, 380), BackgroundTransparency = 1, BorderSizePixel = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 10, ScrollBarImageColor3 = C.ink, ScrollingDirection = Enum.ScrollingDirection.Y, Selectable = false, ZIndex = 4 }, { Ui.list(14), Ui.pad(6) })
+	local list = Ui.new("ScrollingFrame", { Name = "List", Parent = page, Position = UDim2.fromOffset(34, 112), Size = UDim2.fromOffset(W - 62, 380), BackgroundTransparency = 1, BorderSizePixel = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 10, ScrollBarImageColor3 = C.ink, ScrollingDirection = Enum.ScrollingDirection.Y, Selectable = false, ZIndex = 4 }, { Ui.list(14), Ui.pad(6, 6, 16, 6) })
 	for i, salon in s.list do
 		local row = box(list, 0, 0, W - 96, 100, C.white)
 		row.LayoutOrder = i
