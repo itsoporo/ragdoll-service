@@ -6,7 +6,7 @@ Writes src/shared/meshes/PropData<Set>.luau (one MeshData mesh per set, many pie
 catalogue: which triangles are which piece, where it stands, which Parts it replaces; the contract is in its header).
 --render also writes design/maps/props.png. --only builds and renders those pieces into tools/blender/_out, writes no data.
 
-Pieces are modelled in the frame of the Parts they replace (src/server/World.luau, ShopTiers.luau, Decor.luau): wall
+Pieces are modelled in the frame of the Parts they replace (src/client/World.luau, ShopTiers.luau, Decor.luau): wall
 pieces face -Z with the wall behind them at +Z, floor pieces stand on y = 0. Bench top (y = 0) and riser top (0.7)
 carry the tools, so they are exact. The customer's chair is not here: it belongs to the body model.
 """

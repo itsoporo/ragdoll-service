@@ -20,7 +20,7 @@ local Analytics = require(script.Parent.Analytics)
 
 local Meta = {}
 
-local ctx -- {profiles = {[Player]=profile}, present = {[Player]=true}} (Shift's tables)
+local ctx -- {profiles = {[Player]=profile}} (Shift's); who is there for a customer c is c.salon.present (server/Room.luau)
 local remotes, metaEvent
 local rng = Random.new()
 local ready = setmetatable({}, { __mode = "k" }) -- [profile] = true once profile.meta is sanitized
@@ -67,9 +67,9 @@ local function setEquipAttribute(player: Player, meta)
 	player:SetAttribute("MetaEquip", MC.equipString(meta))
 end
 
-local function unionServices() -- haircut styles and service kinds anyone here has unlocked
+local function unionServices(s) -- haircut styles and service kinds anyone in this salon has unlocked
 	local u = { starter = true }
-	for p in ctx.present do
+	for p in s.present do
 		local prof = ctx.profiles[p]
 		for id in (prof and prof.unlocked or {}) do
 			u[id] = true
@@ -261,7 +261,7 @@ function Meta.onSpawn(c, head)
 		return
 	end
 	local hosts = {}
-	for p in ctx.present do
+	for p in c.salon.present do
 		if ctx.profiles[p] then
 			table.insert(hosts, p)
 		end
@@ -274,7 +274,7 @@ function Meta.onSpawn(c, head)
 	local meta = ensure(prof)
 	local busy = {}
 	for other in visiting do
-		if not other.done and other.meta then
+		if not other.done and other.meta and other.salon == c.salon then
 			busy[other.meta.reg] = true
 		end
 	end
@@ -299,7 +299,7 @@ function Meta.onSpawn(c, head)
 	order.personality = reg.personality
 	order.regular = reg.id
 	if kind == "finale" then
-		MC.finaleOrder(reg, order, unionServices())
+		MC.finaleOrder(reg, order, unionServices(c.salon))
 	end
 	-- same face every visit: the look (Shared.Looks) and starting hair come from the seed
 	c.seed = MC.lookSeed(reg)
@@ -313,7 +313,7 @@ function Meta.onSpawn(c, head)
 	end
 
 	-- Fix-it visit: they want the botched style again. Evidence: last cut grown back (only if they get a cut).
-	local styles = unionServices()
+	local styles = unionServices(c.salon)
 	local cut
 	for _, s in order.services do
 		if s.kind == "haircut" then
@@ -363,7 +363,7 @@ function Meta.onWalkout(c)
 	if not reg then
 		return
 	end
-	for p in ctx.present do
+	for p in c.salon.present do
 		local prof = ctx.profiles[p]
 		if prof and (p == c.meta.host or (c.helpers or {})[p]) then
 			local meta = ensure(prof)
@@ -409,7 +409,7 @@ function Meta.onFinish(c, result)
 	end
 
 	local day = today()
-	for p in ctx.present do
+	for p in c.salon.present do
 		local prof = ctx.profiles[p]
 		if prof and (not c.helpers or c.helpers[p]) then -- only people who worked on this customer
 			local meta = ensure(prof)
@@ -513,7 +513,7 @@ local function remote(class: string, name: string)
 	return r
 end
 
--- ctx: Shift's profiles and present tables (shared by reference).
+-- context: Shift's profiles table (shared by reference).
 function Meta.start(context)
 	ctx = context
 	remotes = Net.get()
@@ -532,9 +532,8 @@ function Meta.start(context)
 	-- Equip attribute once the profile has loaded (Shift loads it).
 	task.spawn(function()
 		while true do
-			for p in ctx.present do
-				local prof = ctx.profiles[p]
-				if prof and not ready[prof] then
+			for p, prof in ctx.profiles do
+				if not ready[prof] then
 					setEquipAttribute(p, ensure(prof))
 				end
 			end

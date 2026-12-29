@@ -1,7 +1,8 @@
 -- HUD: "Paper & Rubber" (design/ui/UI_SPEC.md). While you work: drawn things (HudArt) loose over the scene, the order in a thought
 -- bubble. Paperwork (Dymo toasts, catalogue, GLOSSIP cover) is for reading between customers.
 -- Two layouts: Counter (mouse/gamepad, 1920x1080 design px) and Pocket (phone, 844x390 pt), rebuilt on change.
--- Pieces: HudSlip (the order), HudTools (the tools), HudShop (catalogue), HudCover (results), HudDay (day pill, closing card), HudTitle (title + house rules), Ui (kit).
+-- Pieces: HudSlip (the order), HudTools (the tools), HudShop (catalogue), HudCover (results), HudDay (day pill, closing card), HudTitle (title + house rules),
+-- HudLobby (save slots, invites, watching), Ui (kit).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -24,6 +25,8 @@ local CashShop = require(script.Parent:WaitForChild("HudCash"))
 local Cover = require(script.Parent:WaitForChild("HudCover"))
 local Title = require(script.Parent:WaitForChild("HudTitle"))
 local Day = require(script.Parent:WaitForChild("HudDay"))
+local HudLobby = require(script.Parent:WaitForChild("HudLobby"))
+local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Tools = require(script.Parent:WaitForChild("Tools"))
@@ -1148,7 +1151,7 @@ local function refreshRail()
 		return
 	end
 	-- alone in the shop there is one chair to think about: "chair 2: open" only covered the customer's hair
-	local many = #Players:GetPlayers() > 1
+	local many = Lobby.many()
 	for i, chip in L.chips do
 		chip.set(chairInfos[i] or nil, chairMoods[i], cur.chair == i)
 		many = many or (chairInfos[i] and true or false) and i ~= cur.chair
@@ -1177,12 +1180,13 @@ end
 
 -- Results, time card and title own the screen: the paperwork, keys and gloves underneath are put away.
 local modalOn, revealing = false, false
+local held = false -- a sheet of HudLobby lies over everything
 setModal = function(on: boolean)
 	modalOn = on
 	gui.Enabled = not on
 	touchGui.Enabled = isTouch and not on
 	overlay.Enabled = not on
-	Input.setEnabled(not on)
+	Input.setEnabled(not on and not held)
 	if callbacks.modal then
 		callbacks.modal(on)
 	end
@@ -1249,7 +1253,7 @@ applyLayout = function()
 	Ui.floor = if newPocket then 12 else math.ceil(14 / math.min(uiScale, modalScale.Scale))
 	local key = tostring(Ui.floor) .. tostring(newPocket) .. tostring(UserInputService.PreferredInput) .. tostring(not newPocket and vp.X / uiScale < RAIL_FULL)
 	-- never under an open cover: rebuilding throws it away without its close callback, and the HUD stayed off for good
-	if key ~= layoutKey and not revealing and not (L.cover and L.cover.open) and not (L.summary and L.summary.open) then
+	if key ~= layoutKey and not revealing and not Lobby.watch and not (L.cover and L.cover.open) and not (L.summary and L.summary.open) then
 		layoutKey = key
 		pocket = newPocket
 		build()
@@ -1285,9 +1289,42 @@ function HUD.init()
 	if callbacks.settings then
 		callbacks.settings(HUD.settings)
 	end
+	HudLobby.init({
+		toast = HUD.toast,
+		hold = function(on: boolean)
+			held = on
+			Input.setEnabled(not on and not modalOn)
+		end,
+		free = function(): boolean -- (a day card may wait underneath)
+			return not revealing and L.title == nil and not (L.cover and L.cover.open)
+		end,
+		turn = function(dir: number)
+			callbacks.chair((cur.chair - 1 + dir) % #Config.CHAIRS + 1)
+		end,
+	})
 	-- title / join screen until PUNCH IN (the salon ignores input meanwhile)
 	setModal(true)
 	makeTitle()
+end
+
+-- Another salon on screen, or another save slot: what was being read or learnt belonged to the last one. Its people, day and profile follow.
+-- Somebody else's (Lobby.watch) is shown bare: no papers, no gloves, only HudLobby's bar and the toasts.
+function HUD.enter()
+	HUD.endTutorial()
+	tutorial.step, tutorial.pending, tutorial.later = 1, false, nil
+	L.pendingSummary, dayOpensAt, revealing = nil, nil, false
+	for _, name in { "cover", "summary", "shop", "cashShop", "rules" } do
+		local paper = L[name]
+		if paper and paper.open then
+			paper.close()
+		end
+	end
+	if not L.title then
+		applyLayout()
+		L.toasts.Parent = if Lobby.watch then modal else L.root
+		placeToasts()
+		setModal(Lobby.watch)
+	end
 end
 
 -- Every chair's info / mood table (mutated in place by the client script) for the ticket rail.
@@ -1361,7 +1398,7 @@ function HUD.setCustomer(info, view, chair: number?)
 		end
 		cur.before = nil
 	end
-	if info and view and view.model and not cur.before then -- the view may come later than the visit
+	if info and view and view.model and not cur.before and not Lobby.watch then -- the view may come later than the visit
 		-- the "before" polaroid: a clone of the customer as they arrived
 		local before = {}
 		cur.before = before
@@ -1463,11 +1500,11 @@ function HUD.update(dt, ctx)
 	if L.bell then
 		L.bell.Visible = ctx.order ~= nil
 		-- the co-op bell rule (Orders.mayFinish), said before anybody is refused
-		local coop = #Players:GetPlayers() > 1
+		local coop = Lobby.many() and Lobby.mode() ~= "compete"
 		if ctx.order and not modalOn and coop ~= coopSaid then
 			coopSaid = coop
 			if coop then
-				HUD.toast("Do at least a quarter of the work on a customer to ring for them.")
+				HUD.toast("Do a fair share of the work on a customer to ring for them.")
 			end
 		end
 	end

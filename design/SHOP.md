@@ -1,7 +1,7 @@
 # The shop building: dump to grand spa
 
 The room the player works in is the progress bar. It is rebuilt from Parts on the server whenever the
-**shop tier** changes, behind a cloud of renovation dust. Code: `src/server/World.luau` (shell, chairs,
+**shop tier** changes, behind a cloud of renovation dust. Code: `src/client/World.luau` (shell, chairs,
 benches, lighting, renovation), `ShopTiers.luau` (per-tier dressing), `Decor.luau` (buyable decor),
 `Kit.luau` (part helpers). Data: `Config.SHOP_TIERS`, `Config.DECOR`, `Config.tierFor(unlocked)`.
 

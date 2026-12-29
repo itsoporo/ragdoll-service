@@ -3,7 +3,7 @@
 -- tears out walls, floor, lights and mirrors anyway, so it does the repairs whose `covered` it reaches; the street, the roof, the
 -- drains and the windows stay the owner's problem until a repair or the Studio Salon. In co-op the shop has the repairs of everybody
 -- present, like decor. A franchise is a new building: all of it is broken again.
--- Read by server/World + Shift, client/Scenery + Filth + Intro and tools/blender/render_repairs.py.
+-- Read by server/Shift, client/World + Scenery + Filth + Intro and tools/blender/render_repairs.py.
 local Repairs = {}
 
 local V = Vector3.new

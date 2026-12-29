@@ -1,6 +1,6 @@
 -- Part helpers shared by World, ShopTiers and Decor. Every part is anchored and touch-free; only the room
 -- shell and benches collide, and parts smaller than 1.5 studs never cast shadows (phone budget).
-local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 
 local Kit = {}
 

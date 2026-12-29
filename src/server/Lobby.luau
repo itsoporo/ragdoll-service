@@ -1,0 +1,462 @@
+-- Getting together: save slots, salon codes, asking to come in, the host's choice of mode, and watching another salon.
+-- The code is also what an invitation carries (client/Lobby.luau puts it in the launch data of Roblox's own invite), so a typed code, an
+-- invited friend and somebody teleported here from another server all end in the same place: ask() puts them at the host's door.
+-- Whatever a client brings along (typed text, launch data, teleport data) is only ever read as a code.
+-- LobbyRequest RemoteFunction (in ReplicatedStorage.Remotes, created here): (kind, arg) -> as documented at each request below.
+-- Pushes go over Shop, in order with everything else: ("lobby", "ask", {id, name, tag, secs}) and ("lobby", "asked", id) for the host,
+-- ("lobby", "answer", came in?, text) for the guest.
+local MemoryStoreService = game:GetService("MemoryStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
+
+local Shared = ReplicatedStorage.Shared
+local Codes = require(Shared.Codes)
+local Modes = require(Shared.Modes)
+local Net = require(Shared.Net)
+local Slots = require(Shared.Slots)
+local Room = require(script.Parent.Room)
+local Save = require(script.Parent.Save)
+local Shift = require(script.Parent.Shift)
+
+local Lobby = {}
+
+local LIFE = 30 * 60 -- seconds a code works
+local ASK = 60 -- seconds a host has to answer
+local SULK = 30 -- seconds before somebody who was turned away may ask the same salon again
+local LAUNCH_WAIT = 10 -- seconds join data may take to arrive
+local TRIPS = 3 -- teleport tries when Roblox is only busy
+local WHY = {
+	[Enum.TeleportResult.GameFull] = "Their server is full. Try again when somebody leaves.",
+	[Enum.TeleportResult.GameEnded] = "That salon has closed.",
+	[Enum.TeleportResult.GameNotFound] = "That salon has closed.",
+	[Enum.TeleportResult.Unauthorized] = "That salon is on a private server you can't enter.",
+}
+local EXPIRED = "Nobody has that code. A code works for " .. LIFE // 60 .. " minutes: ask your friend for a new one."
+
+local remotes
+local rng = Random.new()
+local buckets = {} -- [Player][kind] = {tokens, t}
+local published = {} -- [code] = the salon.code record it was made for: other servers can find these
+local asks = {} -- [guest Player] = {s, host, untilT}
+local refused = {} -- [guest Player] = {[salon id] = when they may ask again}
+local waiting = {} -- [Player] = a code to use as soon as they have pressed Play
+local hopped = {} -- [Player] = true: came here by a code's teleport, so it is not followed any further
+local trips = {} -- [Player] = {options, tries}: on the way to another server
+
+local function allow(player: Player, kind: string, rate: number, burst: number): boolean
+	local mine = buckets[player] or {}
+	buckets[player] = mine
+	local t = os.clock()
+	local b = mine[kind] or { tokens = burst, t = t }
+	mine[kind] = b
+	b.tokens, b.t = math.min(burst, b.tokens + (t - b.t) * rate), t
+	if b.tokens < 1 then
+		return false
+	end
+	b.tokens -= 1
+	return true
+end
+
+----------------------------------------------------------------------------------------------------
+-- Codes. A salon has one at a time, its host's; it dies with its time, with the next one, and when the host goes.
+
+local function map()
+	return MemoryStoreService:GetHashMap("SalonCodes")
+end
+
+local function good(s): boolean
+	return s.code ~= nil and s.code.host == s.host and os.clock() < s.code.untilT
+end
+
+local function salonWith(text: string)
+	for _, s in Room.all do
+		if good(s) and s.code.text == text then
+			return s
+		end
+	end
+	return nil
+end
+
+local function retire(text: string)
+	published[text] = nil
+	pcall(function()
+		map():RemoveAsync(text)
+	end)
+end
+
+-- The salon's code, made if there is none (or `fresh`: the old one dies). Yields. nil if somebody else is making it.
+local function codeFor(s, fresh: boolean)
+	if good(s) and not fresh then
+		return s.code
+	elseif s.coding then
+		return nil
+	end
+	s.coding = true
+	local old, host = s.code, s.host
+	s.code = nil -- from this moment
+	if old then
+		task.spawn(retire, old.text)
+	end
+	local text, anywhere = nil, true
+	for _ = 1, 5 do
+		text = Codes.make(rng)
+		if not salonWith(text) then
+			local taken = false
+			local ok, err = pcall(function()
+				map():UpdateAsync(text, function(theirs)
+					taken = theirs ~= nil
+					return if taken then nil else { job = game.JobId, place = game.PlaceId, private = if game.PrivateServerId ~= "" then game.PrivateServerId else nil, host = host.DisplayName }
+				end, LIFE)
+			end)
+			if not ok then
+				warn("[Lobby] code not published:", err)
+				anywhere = false -- still good for whoever is on this server
+			end
+			if not taken then
+				break
+			end
+		end
+	end
+	s.coding = nil
+	s.code = { text = text, host = host, untilT = os.clock() + LIFE, anywhere = anywhere and game.JobId ~= "" }
+	if anywhere then
+		published[text] = s.code
+	end
+	return s.code
+end
+
+----------------------------------------------------------------------------------------------------
+-- At the door
+
+local function answer(guest: Player, came: boolean, text: string)
+	asks[guest] = nil
+	remotes.Shop:FireClient(guest, "lobby", "answer", came, text)
+end
+
+local function full(s): string?
+	return if Room.full(s) then s.host.DisplayName .. "'s salon is full." else nil
+end
+
+local function withdraw(guest: Player)
+	local a = asks[guest]
+	asks[guest] = nil
+	if a and a.host.Parent then
+		remotes.Shop:FireClient(a.host, "lobby", "asked", guest.UserId)
+	end
+end
+
+local function ask(guest: Player, s)
+	local mine = refused[guest] or {}
+	if s == Room.of(guest) then
+		return false, "You are in that salon already."
+	elseif full(s) then
+		return false, full(s)
+	elseif os.clock() < (mine[s.id] or 0) then
+		return false, "Give them a moment before you ask again."
+	end
+	withdraw(guest) -- one door at a time
+	asks[guest] = { s = s, host = s.host, untilT = os.clock() + ASK }
+	remotes.Shop:FireClient(s.host, "lobby", "ask", { id = guest.UserId, name = guest.DisplayName, tag = guest.Name, secs = ASK })
+	return true, "Knocking at " .. s.host.DisplayName .. "'s door...", "asked"
+end
+
+-- Off to the server the code is from. True once Roblox has taken it on; what goes wrong after that comes to TeleportInitFailed.
+local function travel(player: Player, entry, text: string)
+	local options = Instance.new("TeleportOptions")
+	if entry.private then
+		options.VipServerId = entry.private
+	else
+		options.ServerInstanceId = entry.job
+	end
+	options:SetTeleportData({ code = text })
+	trips[player] = { options = options, tries = 1 }
+	local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, { player }, options)
+	if not ok then
+		trips[player] = nil
+		warn("[Lobby] teleport:", err)
+		return false, "Couldn't get to their server. Try again in a moment."
+	end
+	return true, "Off to " .. tostring(entry.host) .. "'s salon...", "trip"
+end
+
+-- A code, wherever it came from (nil = not one). -> ok, text for the player, "asked" (the host decides) | "trip" (they are leaving) | nil
+local function use(player: Player, text: string?)
+	if not text then
+		return false, "A code is " .. Codes.LENGTH .. " letters and numbers."
+	end
+	local own = Room.of(player)
+	if not own or not own.playing[player] then -- still on the title: they come along once they punch in
+		waiting[player] = text
+		return true, "Got it! Punch in and we'll knock for you.", "later"
+	end
+	local s = salonWith(text)
+	if s then
+		return ask(player, s)
+	end
+	local ok, entry = pcall(function()
+		return map():GetAsync(text)
+	end)
+	if not ok then
+		warn("[Lobby] code not looked up:", entry)
+		return false, "Couldn't look that code up. Try again in a moment."
+	elseif type(entry) ~= "table" or entry.place ~= game.PlaceId or entry.job == game.JobId then
+		return false, EXPIRED -- (one of ours that salonWith does not know: the host has gone or made a new one)
+	elseif hopped[player] then
+		return false, "That salon has closed."
+	end
+	return travel(player, entry, text)
+end
+
+-- Friends who come in through an invitation or a teleport carry a code.
+local function arrive(player: Player)
+	local t0 = os.clock()
+	while player.Parent and os.clock() - t0 < LAUNCH_WAIT do
+		local ok, data = pcall(player.GetJoinData, player)
+		local brought = if ok and type(data) == "table" then data.TeleportData else nil
+		if type(brought) == "table" then
+			hopped[player] = true
+			waiting[player] = waiting[player] or Codes.clean(brought.code)
+			return
+		elseif ok and type(data) == "table" and type(data.LaunchData) == "string" and data.LaunchData ~= "" then
+			waiting[player] = waiting[player] or Codes.clean(data.LaunchData)
+			return
+		end
+		task.wait(1)
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Requests
+
+local REQUESTS = {}
+
+-- -> {at = slot being played, list = {[n] = summary | false}}
+function REQUESTS.slots(player: Player)
+	local kept, at, list = Save.slots(player), Save.slotOf(player), {}
+	for n = 1, Save.slotCount(player) do
+		list[n] = kept[tostring(n)] or false
+	end
+	list[at] = Slots.summary(Shift.profiles[player], os.time())
+	return { at = at, list = list }
+end
+
+-- n -> ok, text. Yields until the other salon is open.
+function REQUESTS.slot(player: Player, n)
+	if type(n) ~= "number" or Slots.pick(n, Save.slotCount(player)) ~= n then
+		return false, "You don't have that slot."
+	elseif n == Save.slotOf(player) then
+		return true
+	elseif not allow(player, "slot", 0.1, 3) then
+		return false, "Slow down. Your salons need a moment to close and open."
+	end
+	withdraw(player)
+	return Shift.switch(player, n), "Couldn't open that salon. Try again in a moment."
+end
+
+-- true = a new one -> {text, left = seconds, anywhere = other servers can use it} | nil, text
+function REQUESTS.code(player: Player, fresh)
+	local s = Room.of(player)
+	if s.host ~= player then
+		return nil, "Only " .. s.host.DisplayName .. " can invite here."
+	elseif fresh == true and not allow(player, "code", 0.1, 3) then
+		return nil, "Slow down. This code is fine for now."
+	end
+	local c = codeFor(s, fresh == true)
+	if not c or s.host ~= player then
+		return nil, "One moment..."
+	end
+	return { text = c.text, left = math.floor(c.untilT - os.clock()), anywhere = c.anywhere }
+end
+
+function REQUESTS.join(player: Player, typed)
+	if not allow(player, "join", 0.2, 5) then
+		return false, "Slow down. Try again in a moment."
+	end
+	return use(player, Codes.clean(typed))
+end
+
+function REQUESTS.cancel(player: Player)
+	waiting[player] = nil
+	withdraw(player)
+	return true
+end
+
+-- {id = guest, yes = boolean} -> ok, text
+function REQUESTS.answer(player: Player, arg)
+	local id, yes = nil, false
+	if type(arg) == "table" then
+		id, yes = arg.id, arg.yes == true
+	end
+	for guest, a in asks do
+		if guest.UserId == id and a.host == player and a.s == Room.of(player) and a.s.host == player then
+			local s, name = a.s, player.DisplayName
+			if not yes then
+				refused[guest] = refused[guest] or {}
+				refused[guest][s.id] = os.clock() + SULK
+				answer(guest, false, name .. " can't take anybody right now.")
+				return true
+			elseif not Room.of(guest) then
+				return false, "They are still changing salons. Try again in a moment."
+			elseif full(s) then
+				answer(guest, false, full(s))
+				return false, "Your salon is full."
+			end
+			answer(guest, true, "Welcome to " .. name .. "'s salon!")
+			Shift.move(guest, s)
+			return true, guest.DisplayName .. " is here!"
+		end
+	end
+	return false, "They are gone already."
+end
+
+-- Modes id -> ok, text
+function REQUESTS.mode(player: Player, id)
+	local s, mode = Room.of(player), Modes.BY_ID[id]
+	if s.host ~= player then
+		return false, "Only " .. s.host.DisplayName .. " can change that."
+	elseif not mode then
+		return false, "Unknown mode"
+	elseif #s.crew > mode.max then
+		return false, mode.name .. " has room for " .. mode.max .. "."
+	end
+	Shift.setMode(s, id)
+	return true, if s.wanted and next(s.chairs) then mode.name .. " starts with the next customer." else nil
+end
+
+-- The scores are read: on to the next customer (Compete).
+function REQUESTS.ready(player: Player)
+	Shift.ready(player)
+	return true
+end
+
+-- Back to a salon of their own (the host too: the next in line takes over).
+function REQUESTS.leave(player: Player)
+	if #Room.of(player).crew > 1 then
+		Shift.move(player, Room.new())
+	end
+	return true
+end
+
+-- -> {{id, host, people, mode, tier, day}} every other salon that is at work
+function REQUESTS.salons(player: Player)
+	local list = {}
+	for id, s in Room.all do
+		if s ~= Room.of(player) and not s.pausedAt and next(s.playing) then
+			table.insert(list, { id = id, host = s.host.DisplayName, people = #s.crew, mode = s.mode, tier = s.shared.look.tier, day = s.shift.n })
+		end
+	end
+	return list
+end
+
+-- salon id | nil = back to their own -> ok, text
+function REQUESTS.watch(player: Player, id)
+	local own = Room.of(player)
+	local s = if id == nil then own elseif type(id) == "number" then Room.all[id] else nil
+	if not s or (s ~= own and s.pausedAt) then
+		return false, "That salon has closed."
+	elseif not own.playing[player] then
+		return false, "Punch in first."
+	elseif s ~= Room.seen(player) then
+		Shift.watch(player, if s == own then nil else s)
+	end
+	return true
+end
+
+local function onRequest(player: Player, kind, arg)
+	local request = type(kind) == "string" and REQUESTS[kind]
+	if not request then
+		return nil, "Unknown request"
+	elseif not allow(player, "any", 4, 10) then
+		return nil, "Slow down"
+	elseif not Room.of(player) then
+		return nil, "Still loading"
+	end
+	return request(player, arg)
+end
+
+----------------------------------------------------------------------------------------------------
+
+-- Once a second: whoever punched in with a code goes to its door, and nobody waits at a door for ever.
+local function round()
+	for player, text in table.clone(waiting) do
+		local own = Room.of(player)
+		if own and own.playing[player] and Room.seen(player) then
+			waiting[player] = nil
+			task.spawn(function() -- (looking a code up yields)
+				local _, message, how = use(player, text)
+				hopped[player] = nil -- a code they type later is a new one
+				if how == "asked" then
+					remotes.Shop:FireClient(player, "lobby", "knock", message) -- their client shows the wait, with a way out of it
+				else
+					remotes.Shop:FireClient(player, "toast", message)
+				end
+			end)
+		end
+	end
+	for guest, a in table.clone(asks) do
+		local gone = a.s.gone or a.s.host ~= a.host
+		if gone or os.clock() >= a.untilT then
+			withdraw(guest)
+			answer(guest, false, if gone then a.host.DisplayName .. " has left." else a.host.DisplayName .. " didn't come to the door.")
+		end
+	end
+	for text, c in table.clone(published) do
+		local mine = salonWith(text)
+		if not mine or mine.code ~= c then
+			task.spawn(retire, text)
+		end
+	end
+end
+
+function Lobby.start()
+	remotes = Net.get()
+	local remote = Instance.new("RemoteFunction")
+	remote.Name = "LobbyRequest"
+	remote.OnServerInvoke = onRequest
+	remote.Parent = remotes.Op.Parent
+
+	Players.PlayerAdded:Connect(arrive)
+	for _, p in Players:GetPlayers() do
+		task.spawn(arrive, p)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		withdraw(player)
+		for _, t in { buckets, refused, waiting, hopped, trips } do
+			t[player] = nil
+		end
+	end)
+	TeleportService.TeleportInitFailed:Connect(function(player, result, message)
+		local trip = trips[player]
+		if not trip then
+			return
+		elseif (result == Enum.TeleportResult.Flooded or result == Enum.TeleportResult.Failure) and trip.tries < TRIPS then
+			trip.tries += 1
+			task.wait(2 * trip.tries)
+			if trips[player] == trip and pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, { player }, trip.options) then
+				return
+			end
+		end
+		warn("[Lobby] teleport failed:", result, message)
+		if trips[player] == trip then
+			trips[player] = nil
+			remotes.Shop:FireClient(player, "lobby", "answer", false, WHY[result] or "Couldn't get to their server. Try again in a moment.")
+		end
+	end)
+	game:BindToClose(function() -- a code must not lead to a server that is gone
+		for text in table.clone(published) do
+			task.spawn(retire, text)
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			local ok, err = pcall(round)
+			if not ok then
+				warn("[Lobby]", err)
+			end
+		end
+	end)
+end
+
+return Lobby
