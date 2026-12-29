@@ -646,7 +646,8 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   it pays +25%. A missed goal costs only the bonus: the campaign never sends anybody back a day.
 - **Saved** as `profile.day` (the day you are on). Saves without it start at `Config.startDay(unlocked, served)`, so what they could buy
   before is at most one day away. Franchises keep counting days.
-- **Closing time**: `endShift` pays the bonus, moves everybody who served somebody to their next day, saves, and sends `summary`. Client:
+- **Closing time**: `endShift` pays the bonus, moves everybody who served somebody to their next day, saves, and sends `summary`. Leaving during the final reveal still earns the day and bonus.
+  During shutdown the server pays unfinished chairs to their crews before closing any remaining profile. Client:
   `HudDay.card` (page 1 the day, with tiles for the best customer, who is booked, the daily goals or streak and what is on the truck; page 2 the truck from
   `Config.supplies(profile)`, and what the first customer tomorrow wants). `buy` of anything is refused while a day is open, and of an unlock
   before its `day` has closed; the SHOP book only says what the truck brings (the franchise licence is the one thing ordered there); the first customer of the next day wants it (`profile.fresh`).

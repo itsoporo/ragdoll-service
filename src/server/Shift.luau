@@ -349,6 +349,18 @@ local function startShift(s, active: number)
 	tellHood(s)
 end
 
+local function payDay(p: Player, prof, tl, target: number)
+	local bonus = if tl.cash >= target then math.floor(tl.cash * Config.SHIFT.bonus) else 0
+	prof.cash += bonus
+	Analytics.cash(p, bonus, prof.cash, "Gameplay", "dayBonus")
+	Stylist.onDay(prof, tl.cash, bonus)
+	if tl.served > 0 then -- a day you only watched is not a day of your campaign
+		prof.day = (prof.day or 1) + 1
+		Analytics.step(p, prof, 5)
+	end
+	return bonus
+end
+
 local function endShift(s)
 	local shift = s.shift
 	shift.open = false
@@ -356,18 +368,10 @@ local function endShift(s)
 	local target = targetFor(s)
 	for p in s.present do
 		local tl, prof = tallyFor(s, p), profiles[p]
-		local hit = tl.cash >= target
-		local bonus = if hit then math.floor(tl.cash * Config.SHIFT.bonus) else 0
-		prof.cash += bonus
-		Analytics.cash(p, bonus, prof.cash, "Gameplay", "dayBonus")
-		Stylist.onDay(prof, tl.cash, bonus)
-		if tl.served > 0 then -- a day you only watched is not a day of your campaign
-			prof.day = (prof.day or 1) + 1
-			Analytics.step(p, prof, 5)
-		end
+		local bonus = payDay(p, prof, tl, target)
 		s.shopping[p] = if Room.away(s, p) then nil else true -- (nobody waits for whoever is out; Shift.watch gives them their card later)
 		tl.summary = {
-			n = shift.n, cash = tl.cash, bonus = bonus, target = target, hit = hit, served = tl.served,
+			n = shift.n, cash = tl.cash, bonus = bonus, target = target, hit = tl.cash >= target, served = tl.served,
 			stars = if tl.served > 0 then tl.stars / tl.served else 0, best = tl.best,
 			visits = tl.visits, -- stars of each customer they helped
 		}
@@ -1191,6 +1195,10 @@ end
 local function exit(player: Player): boolean?
 	local s = Room.of(player)
 	local playing = s and s.playing[player]
+	-- The last bell earned the day even if this player leaves before the mirror reveal ends.
+	if s and s.shift.open and shiftInfo(s, player).done == s.shift.size then
+		payDay(player, profiles[player], s.tally[player], targetFor(s))
+	end
 	for _, c in if s then s.chairs else {} do -- nobody will ring for these: their own in Compete, everybody's when the last one goes
 		if not c.done and (c.only == player or #s.crew == 1) then
 			payWork(s, c)
@@ -1439,6 +1447,15 @@ function Shift.start()
 	end
 
 	game:BindToClose(function()
+		-- Pay unfinished chairs while all the workers and their tills are still together.
+		for _, s in Room.all do
+			for _, c in s.chairs do
+				if not c.done then
+					payWork(s, c)
+					c.done, s.shift.open = true, false -- no second payment on exit, no completed day
+				end
+			end
+		end
 		for p in table.clone(profiles) do
 			task.spawn(onLeave, p)
 		end

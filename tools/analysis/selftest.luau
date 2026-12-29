@@ -2147,7 +2147,7 @@ do
 	end
 	local awards = {} -- "userId:badge id" of every try to award a badge
 	local function newRoom(job: string?, restless: boolean?) -- restless = customers squirm: the real server/Reactions
-		local players, folder, made = {}, {}, {}
+		local players, folder, made, closing = {}, {}, {}, signal()
 		function folder.FindFirstChild(_, name)
 			local r = folder[name]
 			if not r then
@@ -2268,7 +2268,7 @@ do
 		local function load(name, source)
 			local fn = assert(loadstring(source, "=server/" .. name))
 			setfenv(fn, setmetatable({
-				game = { PlaceId = 1, JobId = job or "here", PrivateServerId = "", GetService = function(_, s) return services[s] end, BindToClose = nop },
+				game = { PlaceId = 1, JobId = job or "here", PrivateServerId = "", GetService = function(_, s) return services[s] end, BindToClose = function(_, f) closing:Connect(f) end },
 				script = { Parent = siblings },
 				Instance = { new = function(class)
 					local inst = { SetTeleportData = function(o, data) o.data = data end }
@@ -2298,7 +2298,7 @@ do
 		siblings.Cards = load("Cards", CARDS_SOURCE)
 		siblings.Reactions = if restless then load("Reactions", REACTIONS_SOURCE) else siblings.Reactions
 		local Room, order = siblings.Room, {} -- order = who is on this server, first come first
-		local room = { Meta = siblings.Meta, Room = Room, trips = made, TeleportService = services.TeleportService }
+		local room = { Meta = siblings.Meta, Room = Room, trips = made, TeleportService = services.TeleportService, shutdown = closing.fire }
 		function room.start()
 			siblings.Shift = load("Shift", SHIFT_SOURCE)
 			siblings.Shift.start()
@@ -2633,6 +2633,25 @@ do
 		cash = host.profile.cash
 		room.quit(host)
 		assert(host.profile.cash > cash, "nobody forgets to pay on the way out")
+	end)
+	check("server/Shift: shutdown pays both stylists for unfinished work before closing either profile", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1), room.join(2)
+		run(10)
+		mow(room, a, 1)
+		mow(room, b, 2)
+		run(10)
+		local s = room.Room.of(a)
+		local expected = {}
+		for i, c in s.chairs do
+			local result = Orders.score(c.state, c.order, c.drained)
+			expected[i] = result.cash - result.tip
+		end
+		room.shutdown()
+		assert(a.profile.cash == expected[1] + math.round(expected[2] * Config.SHIFT.coopShare), "first stylist's till")
+		assert(b.profile.cash == expected[2] + math.round(expected[1] * Config.SHIFT.coopShare), "second stylist's till")
 	end)
 	check("server/Shift: whoever did the work is paid in full while they watch another salon", function()
 		table.clear(sleepers)
@@ -3047,6 +3066,23 @@ do
 		assert(count(host, "result") == 1 and host.profile.cash > 0 and host.profile.served == 6, "paid for the work done: " .. host.profile.cash)
 		run(20)
 		assert(seated(host, 1).seed ~= c.seed and not wants(seated(host, 1), "pimples"), "then somebody else")
+	end)
+	check("server/Shift: leaving during the final reveal keeps the completed day and bonus once", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.join(1)
+		run(10)
+		local s = room.Room.of(p)
+		s.shift.spawned = s.shift.size -- last customer, already hit today's goal
+		s.tally[p].cash = 1000
+		mow(room, p, 1)
+		run(10)
+		assert(room.request(p, "finish", 1))
+		local cash, bonus = p.profile.cash, math.floor(s.tally[p].cash * Config.SHIFT.bonus)
+		room.quit(p)
+		run(10)
+		assert(p.profile.day == 2 and p.profile.cash == cash + bonus, "the player earned both at the final bell")
 	end)
 	check("server/Shift: a day closes, sells tomorrow's kit, and opens when everybody is ready", function()
 		table.clear(sleepers)
