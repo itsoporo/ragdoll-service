@@ -1,6 +1,6 @@
 -- For render_launch.py, after faces_dump.luau's shims: the game's own customers, gloves, clippers and rooms as numbers.
 -- ROOMS, DECOR and SCENES come from Python; emit(value) prints one JSON line. ToolDefs.luau's clippers (its plain Parts) are pasted in at CLIPPERS.
-local BP, Chairs, Capes, MD = requireShim(find("shared/BodyPose")), requireShim(find("shared/Chairs")), requireShim(find("shared/Capes")), requireShim(find("shared/MeshData"))
+local BP, Chairs, Capes, Cloth, MD = requireShim(find("shared/BodyPose")), requireShim(find("shared/Chairs")), requireShim(find("shared/Capes")), requireShim(find("shared/Cloth")), requireShim(find("shared/MeshData"))
 local function data(name) return requireShim(find("shared/meshes/" .. name)) end
 local State, Orders = requireShim(find("shared/CustomerState")), requireShim(find("shared/Orders"))
 local Variety, Skin, Hair, Accessories = requireShim(find("client/Variety")), requireShim(find("client/Skin")), requireShim(find("client/Hair")), requireShim(find("client/Accessories"))
@@ -89,23 +89,28 @@ local function customer(who)
 
 	-- the seated body, settled the way render_body.py does it
 	local b = BP.shape(bodyD, bodyD.bones, who.sil, who.build)
-	local rig, chestAt = BP.new(b.bones, Chairs.get(who.chair), 3), CF.new(V3.new(0, 0.6, 0.05))
+	local rig, chestAt = BP.new(b.bones, Chairs.get(who.chair), 3, who.sil, who.build), CF.new(V3.new(0, 0.6, 0.05))
 	local m = who.face.Chest or {}
 	local chest = chestAt * CF.new(vec(m.pos or { 0, 0, 0 })) * rot(m.rot or { 0, 0, 0 }) * chestAt:Inverse()
-	for _ = 1, 150 do rig:step(1 / 60, chest, who.body) end
+	local cs = who.cape and Cloth.rig(BP.shape(capeD, bodyD.bones, who.sil, who.build, Capes.BY_ID[who.cape].shape))
+	local cape = cs and Cloth.new(cs.net)
+	rig.wrap = if cs then Cloth.WRAP else 0
+	for _ = 1, 150 do
+		rig:step(1 / 60, chest, who.body)
+		if cape then cape:step(1 / 60, rig, chest) end
+	end
 	local BW, rest = world(b.bones, rig.out, chest), {}
 	for _, x in b.bones do rest[x.name] = x.position end
 	local function cloth(src, shaped, tris)
-		local bones, shade = {}, {}
-		for i, x in src.bones do bones[i] = { name = x.name, position = rest[x.name] or x.position } end
+		local shade = {}
 		for i, x in src.colors do shade[i] = x.R end
-		local Q, M = skinned(src.skin, bones, BW, shaped.positions, shaped.normals)
+		local Q, M = skinned(shaped.skin, shaped.bones, BW, shaped.positions, shaped.normals)
 		return { P = Q, N = M, T = tris, uv = pairsOf(src.uvs), shade = shade }
 	end
 	out.body = cloth(bodyD, b, bodyD.tris)
 	out.body.outfit = BP.outfit(look, who.seed)
-	if who.cape then
-		local cs = BP.shape(capeD, bodyD.bones, who.sil, who.build, Capes.BY_ID[who.cape].shape)
+	if cs then
+		for name, at in world(cs.bones, rig.out, chest) do BW[name] = at end
 		out.cape = cloth(capeD, cs, cs.tris)
 		local px, hexes = Capes.pixels(who.cape), {}
 		for i = 0, buffer.len(px) / 4 - 1 do

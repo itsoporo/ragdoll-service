@@ -58,7 +58,7 @@ def dump(script):
     with tempfile.TemporaryDirectory() as tmp:
         p = os.path.join(tmp, "dump.luau")
         open(p, "w", encoding="utf-8", newline="\n").write("\n".join(src) + "\n" + shims + LIB + script)
-        r = subprocess.run([os.path.join(AN, "bin", "luau.exe"), p], capture_output=True, text=True, encoding="utf-8")
+        r = subprocess.run([os.path.join(AN, "bin", "luau.exe"), "-O2", "--codegen", p], capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         raise RuntimeError(r.stdout[-2000:] + r.stderr[-2000:])
     return [json.loads(l[4:]) for l in r.stdout.splitlines() if l.startswith("JSON")]

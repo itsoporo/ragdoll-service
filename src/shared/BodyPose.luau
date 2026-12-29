@@ -49,8 +49,9 @@ local POSES = {
 	recoilR = { R = GUARD, L = mirror(FLUNG), kick = 1, rise = 60, fall = 6 },
 	knocked = { R = FLUNG, kick = 1.3, rise = 60, fall = 5 },
 	crossed = {
-		R = arm(V(-0.32, 0.02, -0.9), V(1, -0.7, 0.4), V(-1, 0.18, 0.3), V(0, 0, 1), GRIP.fold),
-		L = arm(V(0.3, 0.3, -1.02), V(-1, -0.7, 0.4), V(1, 0.05, 0.3), V(0, 0, 1), GRIP.fold),
+		-- the right hand on the left upper arm, the left forearm in front of the right one
+		R = arm(V(-0.1, 0.3, -0.85), V(1, -0.7, 0.4), V(-0.85, 0.5, 0.1), V(0, 0, 1), GRIP.fold),
+		L = arm(V(0.35, 0.2, -1.24), V(-1, -0.7, 0.4), V(0.9, 0.35, 0.15), V(0, 0, 1), GRIP.fold),
 		rise = 6, fall = 5,
 	},
 	cheer = { R = arm(V(1.8, 1.75, -0.4), V(1, -0.7, 0.3), V(0.2, 1, -0.1), V(-0.2, 0, -1), GRIP.open), kick = 0.3, rise = 11, fall = 5 },
@@ -70,7 +71,15 @@ local EXPR = {
 }
 BodyPose.CUP = V(0, 2.36, -1.32) -- where a cup is while they drink, if nobody says
 local STRETCH = 1.15 -- cartoon limbs: this much past full reach
-local THIGH, WRIST = 0.38, 0.13 -- half the thickness of the leg and of the wrist: a hand rests on top
+local ROLL = 1 -- radians an elbow may be pushed out of the way: more, and it would end up in the ribs or over the shoulder
+local WRIST = 0.13 -- half the thickness of the wrist: a hand rests on top
+-- Half the thickness of the mesh's limbs from joint to joint (build_body.py), for a build of limb = 1
+local THICK = { Thigh = { 0.385, 0.345 }, Shin = { 0.345, 0.215 }, Upper = { 0.21, 0.19 }, Fore = { 0.2, 0.125 }, Hand = { 0.12, 0.09 } }
+-- The trunk's mesh: height, half its width, half its depth, z of the middle
+local LOFT = {
+	{ -1.3, 0.8, 0.46, 0.24 }, { -1, 0.9, 0.56, 0.22 }, { -0.6, 0.8, 0.5, 0.15 }, { -0.25, 0.725, 0.455, 0.11 }, { 0.2, 0.8, 0.5, 0.08 },
+	{ 0.55, 0.93, 0.545, 0.07 }, { 0.85, 1.02, 0.52, 0.09 }, { 1.08, 0.94, 0.485, 0.09 }, { 1.24, 0.69, 0.5, 0.075 }, { 1.4, 0.5, 0.47, 0.065 },
+}
 BodyPose.ANKLE = 0.45 -- ankle joint over the sole
 local DT = 1 / 120
 
@@ -137,26 +146,34 @@ local function frame(dir: Vector3, up: Vector3): CFrame
 end
 local HAND_BIND = frame(V(0, 0, -1), V(0, -1, 0)):Inverse() -- fingers forward, palm down
 
+local function turnBy(v: Vector3): CFrame -- axis times angle
+	local m = v.Magnitude
+	return if m > 1e-4 then CFrame.fromAxisAngle(v / m, m) else CFrame.identity
+end
+
+local figure -- (below, with the builds)
+
 ----------------------------------------------------------------------------------------------------
 -- Rig: springs + solve. `out[bone]` is the Bone.Transform of every bone it moves.
 
 local Rig = {}
 Rig.__index = Rig
 
--- bones = decoded.bones (reshaped or not), chair = Chairs.get(id)
-function BodyPose.new(bones, chair, seed: number?)
+-- bones = decoded.bones (reshaped or not), chair = Chairs.get(id), silhouette and build = what they were reshaped to
+function BodyPose.new(bones, chair, seed: number?, silhouette: string?, build: string?)
 	local at = {}
 	for _, b in bones do
 		at[b.name] = b.position
 	end
-	local self = setmetatable({ out = {}, arms = {}, legs = {}, drape = {}, shrug = {}, w = {}, t = ((seed or 0) % 97) * 0.37, belly = ZERO, bellyV = ZERO, kick = 0, kickV = 0 }, Rig)
+	local self = setmetatable({ out = {}, arms = {}, legs = {}, drape = {}, shrug = {}, w = {}, t = ((seed or 0) % 97) * 0.37, belly = ZERO, bellyV = ZERO, kick = 0, kickV = 0, wrap = 0 }, Rig)
+	self.shape = figure(silhouette or "classic", build or "regular")
 	for name in POSES do
 		self.w[name] = if name == "rest" then 1 else 0
 	end
 	for s in SIDES do
 		local S, E, W = at["UpperArm" .. s], at["LowerArm" .. s], at["Hand" .. s]
 		local d1, d2 = E - S, W - E
-		self.arms[s] = { S = S, d1 = d1, d2 = d2, l1 = d1.Magnitude, l2 = d2.Magnitude, side = d2.Unit:Cross(UP).Unit, v = ZERO, flop = ZERO, flopV = ZERO }
+		self.arms[s] = { S = S, d1 = d1, d2 = d2, l1 = d1.Magnitude, l2 = d2.Magnitude, side = d2.Unit:Cross(UP).Unit, v = ZERO, flop = ZERO, flopV = ZERO, tilt = ZERO, roll = 0, solids = {} }
 		local H, K, A = at["Thigh" .. s], at["Shin" .. s], at["Foot" .. s]
 		self.legs[s] = { H = H, d1 = K - H, d2 = A - K, l1 = (K - H).Magnitude, l2 = (A - K).Magnitude }
 		self.drape[s] = at["Drape" .. s]
@@ -188,7 +205,7 @@ function Rig:setChair(chair)
 		if a.thigh then -- palms on the thighs
 			local u = (leg.knee - leg.H).Unit
 			local n = (UP - u * u.Y).Unit
-			self.rest[s] = arm(leg.H:Lerp(leg.knee, a.thigh) + n * (THIGH + WRIST), side(a.pole), side(a.fingers) + UP * u.Y, -n, GRIP[a.grip], "seat")
+			self.rest[s] = arm(leg.H:Lerp(leg.knee, a.thigh) + n * ((THICK.Thigh[1] + (THICK.Thigh[2] - THICK.Thigh[1]) * a.thigh) * self.shape.limb + WRIST), side(a.pole), side(a.fingers) + UP * u.Y, -n, GRIP[a.grip], "seat")
 		elseif not self.rest[s] then
 			self.rest[s] = mirror(arm(a.at, a.pole, a.fingers, a.palm, GRIP[a.grip], "seat"))
 		end
@@ -222,33 +239,207 @@ local function clampLen(v: Vector3, m: number): Vector3
 	return if v.Magnitude > m then v.Unit * m else v
 end
 
--- p and v of a wrist, kept r off the limb a..b: legs move (toes tap, feet swing), and a hand goes round them, not through.
-local function clear(p: Vector3, v: Vector3, a: Vector3, b: Vector3, r: number): (Vector3, Vector3)
-	local ab = b - a
-	local q = a + ab * math.clamp((p - a):Dot(ab) / math.max(ab:Dot(ab), 1e-6), 0, 1)
-	if (p - q).Magnitude >= r then
-		return p, v
+-- Lowest a wrist may go at p: the top of the armrest. nil = nothing under it.
+local function under(self, p: Vector3): number?
+	local pad = self.chair.arm
+	if not pad or (self.free and self.free.arms) then
+		return nil -- no armrests, or not in the chair
 	end
-	local n = unit(p - q, UP)
-	return q + n * r, v - n * min(v:Dot(n), 0)
+	return if abs(abs(p.X) - pad.x) < 0.35 and p.Z > pad.front then pad.y + WRIST else nil
 end
 
--- Lowest a wrist may go at p: the top of the armrest or of the resting thigh. nil = nothing under it.
-local function under(self, s: string, p: Vector3): number?
-	if self.free and self.free.arms then
-		return nil -- not in the chair
-	end
-	local pad = self.chair.arm
-	if pad then
-		return if abs(abs(p.X) - pad.x) < 0.35 and p.Z > pad.front then pad.y + WRIST else nil
-	end
-	local leg = self.legs[s]
-	local t = (p.Z - leg.H.Z) / (leg.knee.Z - leg.H.Z)
-	if t < 0 or t > 1 or abs(p.X - (leg.H.X + (leg.knee.X - leg.H.X) * t)) > 0.4 then
+-- A limb as a solid: a capsule that tapers from ra at a to rb at b.
+local function limb(into, a: Vector3, b: Vector3, ra: number, rb: number)
+	local ab = b - a
+	into.a, into.ab, into.k, into.ra, into.dr = a, ab, 1 / max(ab:Dot(ab), 1e-6), ra, rb - ra
+	return into
+end
+
+-- How a ball of radius r at p has to move to be out of a limb; nil = it is.
+local function outOf(o, p: Vector3, r: number): Vector3?
+	local d = p - o.a
+	local t = clamp(d:Dot(o.ab) * o.k, 0, 1)
+	d -= o.ab * t
+	r += o.ra + o.dr * t
+	local m = d.Magnitude
+	if m >= r then
 		return nil
 	end
-	local u = (leg.knee - leg.H).Unit
-	return leg.H.Y + (leg.knee.Y - leg.H.Y) * t + (THIGH + WRIST) / (UP - u * u.Y).Magnitude - 0.03
+	return if m > 1e-4 then d * ((r - m) / m) else UP * r
+end
+BodyPose.outOf = outOf
+BodyPose.THICK = THICK
+
+-- The same for the trunk as it leans (the chest carries its top, the seat its bottom). front = out by the front, not the nearest way.
+function Rig:outOfTrunk(p: Vector3, r: number, front: boolean?): Vector3?
+	if p.Y > 1.4 or p.Y < -1.2 or abs(p.X) > 1.9 or abs(p.Z) > 1.9 then
+		return nil
+	end
+	local q = p + (self.chestInv * p - p) * smooth(-0.15, 0.75, p.Y)
+	local a, b, c = self.shape.at(q, self.tummy)
+	local x, z = abs(q.X) / a, abs(q.Z - c) / b
+	local k = (x ^ 2.3 + z ^ 2.3) ^ (1 / 2.3)
+	if k < 0.05 then
+		return V(0, 0, -b - r) -- in the very middle
+	end
+	local gx, gz = (x / k) ^ 1.3 / a, (z / k) ^ 1.3 / b -- slope of k: how fast one gets out
+	local g = math.sqrt(gx * gx + gz * gz)
+	local deep = r - (k - 1) / g
+	if deep <= 0 then
+		return nil
+	elseif front then
+		return V(0, 0, c - b * (1 - min(x, 1) ^ 2.3) ^ (1 / 2.3) - (if x < 1 then r else r * 0.5) - q.Z)
+	end
+	return V(gx * math.sign(q.X), 0, gz * (if q.Z > c then 1 else -1)) * (deep / g)
+end
+
+-- Two limbs apart: how far the first has to move. nil = they do not touch.
+local function apartBy(o, u): Vector3?
+	local r, A, E = o.a - u.a, o.ab:Dot(o.ab), u.ab:Dot(u.ab)
+	local B, C, F = o.ab:Dot(u.ab), o.ab:Dot(r), u.ab:Dot(r)
+	local den = A * E - B * B
+	local s = if den > 1e-6 then clamp((B * F - C * E) / den, 0, 1) else 0
+	local t = clamp((B * s + F) / E, 0, 1)
+	s = clamp((B * t - C) / A, 0, 1)
+	local d = r + o.ab * s - u.ab * t
+	local m, gap = d.Magnitude, o.ra + o.dr * s + u.ra + u.dr * t
+	if m >= gap then
+		return nil
+	end
+	return (if m > 1e-3 then d / m else UP) * (gap - m)
+end
+
+-- What of a hand may not sink into anything: { along the fingers, across (+ = the thumb's side), towards the palm, radius } from the
+-- wrist, fingers curled by the grip. The last two are the ends of the palm's two halves as solids.
+local function handPoints(g)
+	local c, d = g[1] * RAD, (g[1] + g[2]) * RAD
+	local along, down = 0.44 + 0.31 * math.cos(c), 0.31 * sin(c)
+	local tip, low = along + 0.28 * math.cos(d), down + 0.28 * sin(d)
+	return {
+		{ 0.08, 0, 0, 0.12 }, { 0.44, 0.2, 0, 0.1 }, { 0.44, -0.2, 0, 0.1 }, { 0.25, 0.33, 0.05, 0.1 }, { 0.47, 0.45, 0.1, 0.08 },
+		{ along, 0.25, down, 0.08 }, { along - 0.05, -0.25, down, 0.08 }, { tip, 0.27, low, 0.08 }, { tip + 0.08, 0, low, 0.08 }, { tip, -0.14, low + 0.03, 0.08 }, { tip - 0.12, -0.28, low, 0.07 },
+	}, V(tip, low, 0.17), V(tip - 0.05, low, -0.17)
+end
+
+-- Legs that would go through each other (thick ones crossed, feet landing one after the other) are pushed apart at the ankle
+-- (not at the knee: the throne's armrest is beside it).
+function Rig:_partLegs(turned: number)
+	local R, L, k = self.legs.R, self.legs.L, self.shape.limb
+	for round = 1, 4 do
+		for _, leg in self.legs do
+			leg.K, leg.A, leg.stretch = BodyPose.ik(leg.H, leg.goal, leg.l1, leg.l2, leg.bend)
+			leg.thigh = limb(leg.thigh or {}, leg.H, leg.K, THICK.Thigh[1] * k, THICK.Thigh[2] * k)
+			leg.shin = limb(leg.shin or {}, leg.K, leg.A, THICK.Shin[1] * k, THICK.Shin[2] * k)
+		end
+		local met = false
+		for _, pair in if round < 4 then { { R.shin, L.thigh }, { R.shin, L.shin }, { R.thigh, L.shin } } else {} do
+			local d = apartBy(pair[1], pair[2])
+			if d then -- (the thighs themselves meet at the hips, as thighs do)
+				met = true
+				local back = V(0, 0, abs(d.Z) * 0.5 * turned) -- the benches are in front of a turned chair: only the leg behind gives way
+				R.goal += d * 0.5 + back
+				L.goal += back - d * 0.5
+			end
+		end
+		if not met then
+			break
+		end
+	end
+end
+
+-- The arm's two bones: shoulder to a.p, the elbow turned by a.roll round that line, away from where the pose points it.
+local function bend(a): (Vector3, Vector3, number)
+	local u = unit(a.p - a.from, V(0, 0, -1))
+	return BodyPose.ik(a.from, a.p, a.l1, a.l2, CFrame.fromAxisAngle(u, a.roll) * (a.pole - u * a.pole:Dot(u)))
+end
+
+-- Arms and hands out of the legs, the trunk and each other; self.wrap = room for a cape on the trunk and upper arms (Cloth). What it takes is kept (and fades), so nothing trembles.
+function Rig:_clear(dt: number, chest: CFrame)
+	local k, legs, arms = self.shape.limb, self.legs, self.arms
+	local fade = exp(-dt * 6)
+	for s, a in arms do
+		a.tilt *= fade
+		a.roll *= fade
+		a.from = chest * (a.S + self.shrug[s])
+		a.points, a.index, a.little = handPoints(a.grip)
+	end
+	for round = 1, 7 do
+		for s, a in arms do
+			a.E, a.W = bend(a)
+			a.turn = turnBy(a.flop) * turnBy(a.tilt) * frame(a.fingers, a.palm) -- x along the fingers, y out of the palm, z across
+			a.solids[1] = limb(a.solids[1] or {}, a.from:Lerp(a.E, 0.12), a.E, THICK.Upper[1] * k, THICK.Upper[2] * k)
+			a.solids[2] = limb(a.solids[2] or {}, a.E, a.W, THICK.Fore[1] * k, THICK.Fore[2] * k)
+			for i, to in { a.index, a.little } do
+				to = V(to.X, to.Y, to.Z * SIDES[s])
+				a.solids[2 + i] = limb(a.solids[2 + i] or {}, a.W + a.turn * V(0.2, 0, to.Z), a.W + a.turn * to, THICK.Hand[1], THICK.Hand[2])
+			end
+			a.solids[5] = limb(a.solids[5] or {}, a.W + a.turn * V(0.25, 0.05, 0.33 * SIDES[s]), a.W + a.turn * V(0.47, 0.1, 0.45 * SIDES[s]), THICK.Hand[2], THICK.Hand[2]) -- thumb
+		end
+		if round == 7 then
+			break -- (the solids are Cloth's too: as they end up)
+		end
+		local met = false
+		for s, a in arms do
+			local other = arms[if s == "R" then "L" else "R"].solids
+			local function push(p: Vector3, r: number): Vector3? -- out of whatever it is deepest in
+				local best = self:outOfTrunk(p, r + self.wrap, p.X * SIDES[s] < 0.3)
+				local most = if best then best.Magnitude else 0
+				local function try(o, share: number)
+					local d = outOf(o, p, r)
+					if d and d.Magnitude * share > most then
+						best, most = d * share, d.Magnitude * share
+					end
+				end
+				for _, leg in legs do
+					try(leg.thigh, 1)
+					try(leg.shin, 1)
+				end
+				for i, o in other do
+					local d = outOf(o, p, if i == 1 then r + max(self.wrap, 0.1) else r)
+					local m = if d then d.Magnitude * 0.6 else 0 -- the other arm gives way as well
+					if m > most then
+						best, most = unit((d :: Vector3).Unit + V(0, 0, 1.5 * SIDES[s] * self.w.crossed), UP) * m, m -- folded: the left one goes in front
+					end
+				end
+				if not best or most < 1e-3 then
+					return nil
+				end
+				met = met or most > 0.01
+				local n = best / most
+				a.v -= n * min(a.v:Dot(n), 0)
+				return best
+			end
+			local E, W, turn = a.E, a.W, a.turn
+			for _, t in { 0.05, 0.35, 0.7 } do
+				local d = push(E:Lerp(W, t), (THICK.Fore[1] + (THICK.Fore[2] - THICK.Fore[1]) * t) * k)
+				if d then
+					E += d * (1 - t)
+					W += d * t
+					local u = unit(a.W - a.from, UP)
+					local arm = a.E - a.from
+					arm -= u * arm:Dot(u) -- from that line to the elbow
+					a.roll += u:Cross(arm):Dot(d) * (1 - t) / max(arm:Dot(arm), 0.05)
+				end
+			end
+			for _, q in a.points do
+				local o = turn * V(q[1], q[3], q[2] * SIDES[s])
+				local d = push(W + o, q[4])
+				if d then
+					local share = clamp(q[1] - 0.35, 0, 0.5) -- the fingers tilt, the wrist moves
+					W += d * (1 - share)
+					local by = o:Cross(d) * (share / o:Dot(o))
+					a.tilt += by
+					turn = turnBy(by) * turn
+				end
+			end
+			a.p += clampLen(W - a.W, 0.4)
+			a.tilt = clampLen(a.tilt, 1)
+			a.roll = clamp(a.roll, -ROLL, ROLL)
+		end
+		if not met then
+			break
+		end
+	end
 end
 
 -- chest = the Chest joint's movement (bind-pose data point -> posed), expr = the face expression, cup = data-space point,
@@ -320,6 +511,8 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: 
 				end
 			end
 		end
+		-- from the lap into the fold and back they go over the thighs, not through them
+		at += V(0, 0.45, if s == "R" then -0.2 else -0.6) * (4 * w.crossed * w.rest / total ^ 2)
 		a.goal, a.pole, a.fingers, a.palm, a.grip = at, pole, fingers, palm, grip
 	end
 
@@ -330,16 +523,10 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: 
 		for s, a in self.arms do
 			local v0 = a.v
 			a.p, a.v = spring(a.p, a.v, a.goal, 4, 0.45, h)
-			local floor = under(self, s, a.p)
+			local floor = under(self, a.p)
 			if floor and a.p.Y < floor then
 				a.p = V(a.p.X, floor, a.p.Z)
 				a.v = V(a.v.X, abs(a.v.Y) * 0.3, a.v.Z)
-			end
-			for _, leg in self.legs do -- (where they were last step). Resting hands only: a pose knows where it goes
-				if leg.K then
-					a.p, a.v = clear(a.p, a.v, leg.H, leg.K, (THIGH + WRIST - 0.04) * w.rest)
-					a.p, a.v = clear(a.p, a.v, leg.K, leg.A, (THIGH + WRIST - 0.08) * w.rest)
-				end
 			end
 			-- the hand is heavy: it lags behind whatever the wrist just did
 			a.flopV += unit(a.fingers, V(0, 0, -1)):Cross(v0 - a.v) * 0.5
@@ -358,17 +545,45 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: 
 	-- solve
 	local out = self.out
 	out.Belly = CFrame.new(self.belly + sit.belly + V(0.05 * shift, 0, -idle.breath * breath))
+	local turned = BodyPose.turned(spin or 0)
+	local go = 1 - exp(-dt * 9)
+	for s, leg in self.legs do
+		local mir = SIDES[s]
+		local f = free and free[s]
+		local lift = if f then 0 else self.kick * (if s == "R" then 1 else 0.6)
+		leg.at += (leg.ankle:Lerp(leg.tuck, turned) - leg.at) * go
+		leg.toes += (leg.want.toes - leg.toes) * go
+		leg.out += (leg.want.out - leg.out) * go
+		local toes, yaw = leg.toes + lift * 22, leg.out
+		local at = leg.at + V(0.12 * mir, 0.95, -0.7) * lift
+		if s == "R" then
+			toes += max(0, sin(t * 15)) * 14 * w.crossed + jig * 5 -- the annoyed foot, the nervous heel
+			at += UP * (0.045 * jig)
+		end
+		local loose = (idle.bob or 0) * sin(t * 1.7 + mir * 0.6)
+		if leg.want.tuck then -- a foot in the air: it swings
+			toes, yaw = toes + loose, yaw + loose * 0.6
+		end
+		leg.goal, leg.bend, leg.turn = if f then f.foot else at, if f then f.pole else leg.pole, if f then f.turn else BodyPose.shoe(s, toes, yaw)
+	end
+	self:_partLegs(turned)
+	for s, leg in self.legs do
+		local K, A, k = leg.K, leg.A, leg.stretch
+		local thigh = swing(leg.d1.Unit, (K - leg.H).Unit)
+		local shin = swing((thigh * leg.d2).Unit, (A - K).Unit) * thigh
+		out["Thigh" .. s] = thigh
+		out["Shin" .. s] = CFrame.new(leg.d1 * (k - 1)) * (thigh:Inverse() * shin)
+		out["Foot" .. s] = CFrame.new(leg.d2 * (k - 1)) * (shin:Inverse() * leg.turn)
+	end
+	self.chestInv, self.tummy = chest:Inverse(), out.Belly.Position
+	self:_clear(dt, chest)
 	for s, a in self.arms do
 		local mir = SIDES[s]
-		local S = chest * (a.S + self.shrug[s])
-		local E, W, k = BodyPose.ik(S, a.p, a.l1, a.l2, a.pole)
+		local S = a.from
+		local E, W, k = bend(a)
 		local upper = swing((rot * a.d1).Unit, (E - S).Unit) * rot
 		local lower = swing((upper * a.d2).Unit, (W - E).Unit) * upper
-		local flop = a.flop.Magnitude
-		local hand = frame(a.fingers, a.palm) * HAND_BIND
-		if flop > 1e-4 then
-			hand = CFrame.fromAxisAngle(a.flop / flop, flop) * hand
-		end
+		local hand = turnBy(a.flop) * turnBy(a.tilt) * frame(a.fingers, a.palm) * HAND_BIND
 		-- the forearm takes half of the hand's twist, or the wrist would wring like a sweet wrapper
 		local axis = a.d2.Unit
 		local side = (lower:Inverse() * hand) * a.side
@@ -391,33 +606,6 @@ function Rig:step(dt: number, chest: CFrame, expr: string, cup: Vector3?, spin: 
 		end
 		out["Thumb1" .. s] = CFrame.Angles(-g[4] * 0.6 * RAD, -g[4] * mir * RAD, 0)
 		out["Thumb2" .. s] = CFrame.Angles(0, -max(g[4], 0) * mir * RAD, 0)
-	end
-	local turned = BodyPose.turned(spin or 0)
-	local go = 1 - exp(-dt * 9)
-	for s, leg in self.legs do
-		local mir = SIDES[s]
-		local f = free and free[s]
-		local lift = if f then 0 else self.kick * (if s == "R" then 1 else 0.6)
-		leg.at += (leg.ankle:Lerp(leg.tuck, turned) - leg.at) * go
-		leg.toes += (leg.want.toes - leg.toes) * go
-		leg.out += (leg.want.out - leg.out) * go
-		local toes, yaw = leg.toes + lift * 22, leg.out
-		local at = leg.at + V(0.12 * mir, 0.95, -0.7) * lift
-		if s == "R" then
-			toes += max(0, sin(t * 15)) * 14 * w.crossed + jig * 5 -- the annoyed foot, the nervous heel
-			at += UP * (0.045 * jig)
-		end
-		local loose = (idle.bob or 0) * sin(t * 1.7 + mir * 0.6)
-		if leg.want.tuck then -- a foot in the air: it swings
-			toes, yaw = toes + loose, yaw + loose * 0.6
-		end
-		local K, A, k = BodyPose.ik(leg.H, if f then f.foot else at, leg.l1, leg.l2, if f then f.pole else leg.pole)
-		local thigh = swing(leg.d1.Unit, (K - leg.H).Unit)
-		local shin = swing((thigh * leg.d2).Unit, (A - K).Unit) * thigh
-		leg.K, leg.A = K, A
-		out["Thigh" .. s] = thigh
-		out["Shin" .. s] = CFrame.new(leg.d1 * (k - 1)) * (thigh:Inverse() * shin)
-		out["Foot" .. s] = CFrame.new(leg.d2 * (k - 1)) * (shin:Inverse() * (if f then f.turn else BodyPose.shoe(s, toes, yaw)))
 	end
 	return out
 end
@@ -447,22 +635,52 @@ function BodyPose.buildFor(body, seed: number, woman: boolean?): (string, string
 	return list[Random.new((seed * 911 + 13) % 2147483647):NextInteger(1, #list)], build
 end
 
--- How each bone's flesh moves for a silhouette and build. Heights stay: the seat, the armrests and the neck do not move.
-local function flesh(bones, silhouette: string, build: string)
+-- What a silhouette and build make of the drawn body. Heights stay: the seat, the armrests and the neck do not move.
+--   widths(y) = how much wider it is there, and how much of the build's depth counts; bump(x, y) = studs the front stands out
+--   at(p, tummy) = the trunk round p: half width, half depth, z of the middle
+function figure(silhouette: string, build: string)
 	local a, b = BodyPose.SILHOUETTES[silhouette], BodyPose.BUILDS[build]
-	local chest, waist, hip, limb = a.chest * b.wide, a.waist * b.wide, a.hip * b.wide, a.limb * b.limb
+	local chest, waist, hip = a.chest * b.wide, a.waist * b.wide, a.hip * b.wide
+	local me = { chest = chest, hip = hip, limb = a.limb * b.limb, deep = b.deep }
+	function me.widths(y: number): (number, number)
+		return if y > -0.25 then waist + (chest - waist) * smooth(-0.25, 0.8, y) else hip + (waist - hip) * smooth(-0.95, -0.25, y), 1 - smooth(1.05, 1.32, y) -- the neck fits the head's
+	end
+	function me.bump(x: number, y: number): number
+		return a.bust * exp(-((y - 0.5) / 0.3) ^ 2) * (exp(-((abs(x) - 0.4) / 0.3) ^ 2) + 0.15) + b.belly * exp(-((y + 0.4) / 0.45) ^ 2 - (x / 0.75) ^ 2)
+	end
+	function me.at(p: Vector3, tummy: Vector3): (number, number, number)
+		local y = clamp(p.Y, LOFT[1][1], LOFT[#LOFT][1] - 1e-6)
+		local i = 1
+		while LOFT[i + 1][1] <= y do
+			i += 1
+		end
+		local lo, hi = LOFT[i], LOFT[i + 1]
+		local t = (y - lo[1]) / (hi[1] - lo[1])
+		local kx, up = me.widths(y)
+		local kz = 1 + (b.deep - 1) * up
+		local c = 0.1 + (lo[4] + (hi[4] - lo[4]) * t - 0.1) * kz
+		local deep = (lo[3] + (hi[3] - lo[3]) * t) * kz
+		if p.Z < c then
+			deep += me.bump(p.X, y) * up - tummy.Z * 0.85 * exp(-((y + 0.3) / 0.42) ^ 2 - (p.X / 0.6) ^ 2)
+		end
+		return (lo[2] + (hi[2] - lo[2]) * t) * (1 + (kx - 1) * up), deep, c
+	end
+	return me
+end
+
+-- How each bone's flesh moves for a silhouette and build.
+local function flesh(bones, silhouette: string, build: string)
+	local me = figure(silhouette, build)
+	local chest, hip, limb = me.chest, me.hip, me.limb
 	local at, map = {}, {}
 	for _, bone in bones do
 		at[bone.name] = bone.position
 	end
 	local function torso(p: Vector3): Vector3
 		local y = p.Y
-		local up = 1 - smooth(1.05, 1.32, y) -- the neck fits the head's
-		local kx = if y > -0.25 then waist + (chest - waist) * smooth(-0.25, 0.8, y) else hip + (waist - hip) * smooth(-0.95, -0.25, y)
-		local z = 0.1 + (p.Z - 0.1) * (1 + (b.deep - 1) * up)
-		local front = smooth(0.1, -0.25, p.Z) * up
-		z -= front * a.bust * exp(-((y - 0.5) / 0.3) ^ 2) * (exp(-((abs(p.X) - 0.4) / 0.3) ^ 2) + 0.15)
-		z -= front * b.belly * exp(-((y + 0.4) / 0.45) ^ 2 - (p.X / 0.75) ^ 2)
+		local kx, up = me.widths(y)
+		local z = 0.1 + (p.Z - 0.1) * (1 + (me.deep - 1) * up)
+		z -= smooth(0.1, -0.25, p.Z) * up * me.bump(p.X, y)
 		return V(p.X + clamp(p.X, -1.12, 1.12) * (kx - 1) * up, y, z) -- past the shoulder joint cloth moves along, as the arm does
 	end
 	for name in at do
@@ -599,7 +817,7 @@ function BodyPose.selfTest()
 
 	-- every silhouette, build and chair: joints meet the pose targets through the real bone chain, before and after a slap
 	local Chairs = require(script.Parent:WaitForChild("Chairs"))
-	local IDLE = 0.16 -- how far a resting hand wanders
+	local IDLE = 0.36 -- how far a resting hand wanders, or makes room for a thick thigh or the other hand
 	local function run(silhouette, build, id)
 		local bones = {}
 		do -- only the joints: reshaping all the flesh 60 times over is slow here
@@ -612,7 +830,7 @@ function BodyPose.selfTest()
 		for _, b in bones do
 			pos[b.name] = b.position
 		end
-		local rig = BodyPose.new(bones, chair, 3)
+		local rig = BodyPose.new(bones, chair, 3, silhouette, build)
 		local where = silhouette .. " " .. build .. " on " .. id
 		local function joint(name)
 			local chain, n = {}, name
@@ -634,7 +852,7 @@ function BodyPose.selfTest()
 				end
 				for s in SIDES do
 					local p = joint("Hand" .. s).Position
-					local floor = under(rig, s, p)
+					local floor = under(rig, p)
 					assert(not floor or p.Y > floor - 0.09, where .. ": hand through what it rests on")
 				end
 			end
@@ -646,7 +864,11 @@ function BodyPose.selfTest()
 		play("idle", 1)
 		for s in SIDES do
 			near("Hand" .. s, rig.rest[s].at, "rest", IDLE)
-			near("Foot" .. s, rig.legs[s].ankle, "rest")
+			near("Foot" .. s, rig.legs[s].ankle, "rest", if id == "throne" then 0.55 else nil) -- crossed legs make room as well
+			if chair.arm then
+				local tip = V(SIDES[s] * (chair.arm.x - 0.3), chair.arm.y - 0.28, chair.arm.front + 0.15) -- inner end of the armrest
+				assert(not outOf(rig.legs[s].thigh, tip, 0), where .. ": thigh in the armrest")
+			end
 		end
 		assert(joint("HandR"):VectorToWorldSpace(V(0, -1, 0)).Y < -0.4, "palm down")
 		for s in SIDES do -- the shoe stays out of the floor, and clear of the benches (2.6 off the axis) once the chair is turned
@@ -661,7 +883,7 @@ function BodyPose.selfTest()
 			assert(toe.Z > -2.85, where .. ": toes in the bench: " .. toe.Z)
 		end
 		play("annoyed", 1.5)
-		near("HandR", POSES.crossed.R.at, "crossed")
+		near("HandR", POSES.crossed.R.at, "crossed", 0.75) -- the thicker the arms, the further apart they lie (Cloth.selfTest measures that)
 		play("drink", 1.5, V(0.1, 2.3, -1.3))
 		near("HandR", V(0.1, 2.3, -1.3) + POSES.drink.R.at, "cup")
 		near("HandL", rig.rest.L.at, "cup", IDLE)

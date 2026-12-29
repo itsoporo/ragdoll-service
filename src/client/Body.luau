@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MeshData = require(Shared:WaitForChild("MeshData"))
 local BodyPose = require(Shared:WaitForChild("BodyPose"))
 local Capes = require(Shared:WaitForChild("Capes"))
+local Cloth = require(Shared:WaitForChild("Cloth"))
 local Clippings = require(Shared:WaitForChild("Clippings"))
 local Chairs = require(Shared:WaitForChild("Chairs"))
 local Looks = require(Shared:WaitForChild("Looks"))
@@ -30,6 +31,9 @@ local function template(name: string, silhouette: string, build: string, key: st
 	if not templates[key] then
 		local decoded = decode(name)
 		local data = BodyPose.shape(decoded, if name == "BodyData" then decoded.bones else decode("BodyData").bones, silhouette, build, only)
+		if name == "CapeData" then
+			data = Cloth.rig(data)
+		end
 		local b = MeshBuilder.build(data, { name = if name == "BodyData" then "CustomerBody" else "CustomerCape", static = true, tris = data.tris })
 		if not b then
 			return nil
@@ -43,7 +47,7 @@ local function template(name: string, silhouette: string, build: string, key: st
 			if count >= KEEP then -- customers hold clones, which share the frozen mesh
 				templates, count = {}, 0
 			end
-			templates[key] = { part = b.part, bones = data.bones, keep = b.mesh, cloth = Clippings.cloth(data, name == "CapeData") }
+			templates[key] = { part = b.part, bones = data.bones, net = data.net, keep = b.mesh, cloth = Clippings.cloth(data, name == "CapeData") }
 			count += 1
 		end
 	end
@@ -120,7 +124,7 @@ function Body.new(look, seed: number, chair: string?, cape: string?, woman: bool
 	end
 	local self = setmetatable({
 		part = part, bones = bonesOf(part), shape = t, chest = chest, chestInv = chest:Inverse(), silhouette = silhouette, build = build,
-		chair = chair, rig = BodyPose.new(t.bones, Chairs.get(chair), seed),
+		chair = chair, rig = BodyPose.new(t.bones, Chairs.get(chair), seed, silhouette, build),
 	}, Body)
 	self:setCape(cape)
 	return self
@@ -154,7 +158,7 @@ function Body:setCape(id: string?)
 	end
 	if self.cape then
 		self.cape:Destroy()
-		self.cape, self.capeBones = nil, nil
+		self.cape, self.capeBones, self.cloth = nil, nil, nil
 	end
 	self.capeShape, self.capeSet = t, true
 	if t then
@@ -162,7 +166,7 @@ function Body:setCape(id: string?)
 		cape.Material = (Enum.Material :: any)[style.material]
 		cape.Reflectance = style.shine or 0
 		cape.Transparency = if self.bare then 1 else 0
-		self.cape, self.capeBones = cape, bonesOf(cape)
+		self.cape, self.capeBones, self.cloth = cape, bonesOf(cape), Cloth.new(t.net)
 		if self.cf then
 			cape:PivotTo(self.cf)
 		end
@@ -213,13 +217,18 @@ function Body:update(dt: number, cf: CFrame, chest: CFrame, expr: string, cup: V
 		end
 	end
 	local bones, cape = self.bones, self.capeBones
+	local worn = self.cloth and not self.bare
+	self.rig.wrap = if worn then Cloth.WRAP else 0
 	local out = self.rig:step(dt, chest, expr, cup, spin)
+	if worn then
+		self.cloth:step(dt, self.rig, chest)
+	end
 	out.Chest = self.chestInv * chest * self.chest
 	for name, t in out do
-		if bones[name] then -- the Drape bones are the cape's alone
+		if bones[name] then -- the Drape and Net bones are the cape's alone
 			write(bones[name], t, if string.find(name, "%d") then 0.012 else 0.0017) -- 20 finger bones: coarser
 		end
-		if cape and cape[name] and not self.bare then
+		if worn and cape[name] then
 			write(cape[name], t, 0.0017)
 		end
 	end

@@ -51,7 +51,7 @@ src/client/Prefs.luau Music.luau                                 [settings]  wha
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
 src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the vacuum's pore field  design/png/31_pore_pop.jpg
 src/client/NoseStrip.luau                                        [pores]    the peel-off nose strip  design/png/40_nose_strip.jpg
-src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
+src/shared/BodyPose.luau src/shared/Cloth.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/ArmPath.luau tools/blender/render_hands.py hands_dump.luau   [hands]   the sleeves  design/png/36_sleeves.jpg
 design/art/accessories.json design/art/ACCESSORIES.md   [hand art]   jewellery v4, multi-slot mounts and material guide, design/png/art/accessories/00..14
 
@@ -604,8 +604,18 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - **Comfort** is all in `sit` (fields in the header of Chairs.luau): legs, arms, shoulders, belly and idle motion. Stool: on tiptoe, shoulders up,
   fidgets. Wood: upright. Salon: forearms down, a finger drums. Barber: legs out on the rest. Throne: legs crossed, one hand in the air. Head
   and hips are the same for all. `tuck` = where a leg that sticks out goes while the chair is turned (`spin`), or it would hit the benches.
-- `DrapeR/L` (cape only) follow the upper arm's place but not its turn, so the cape's side hangs down when an arm goes up. Where the cape lies on
-  the shirt it has the shirt's own weights (`cape_w`): change one with the other or the shirt shows through.
+- **Nothing pokes through** (2026-12-29, measured headlessly, not yet seen in Studio). `Rig:step` solves the legs, pushes them apart
+  (`_partLegs`), then pushes points on forearms and hands out of thighs, shins, trunk and the other arm (`_clear`): the wrist moves, the hand tilts,
+  the elbow turns round the shoulder-wrist line by at most `ROLL`. Solids are tapered capsules (`THICK`, the mesh's own thickness times the
+  build's `limb`) and `LOFT` for the trunk: change build_body.py's limbs or trunk and those follow. Pass `BodyPose.new` the silhouette and build
+  the bones were shaped to, or it takes everybody for classic, regular. Pose targets may overlap; the solids have the last word.
+- **`Cloth`** (pure): `Cloth.rig(shaped cape)` puts the cape mesh on a net of 33 bones (`Net1..33`, 11 round x 3 down, sewn to the chest at the neck);
+  `Cloth.new(net):step(dt, rig, chest)` after `rig:step` lets the net go where the shoulders carry it (the mesh's old weights: `DrapeR/L` follow the
+  upper arm's place, not its turn), pushes it out of the same solids and limits how far neighbours part. It writes `rig.out.Net*`. It sleeps while hands,
+  elbows, knees and chest move less than `STILL`. `rig.wrap` = room the hands leave for a cape on the chest; Body sets it.
+- **Checks**: `Cloth.selfTest` plays every mood, blow, walk and the queue on every chair with several figures and fails on depth, on time spent in each
+  other, on a torn cape and on folded arms that tremble. `python tools/analysis/clip_check.py [seat | walk] [--quick] [--worst N]` measures the
+  real triangles (10 minutes, needs numpy and numba): run it after changing a pose, chair, build or mesh.
 - **`Shared.Capes`**: ids towel, cotton, striped, silk, gold; which cloth shape each uses and its pattern, painted into one frozen 256x128
   image per cape. u runs round the neck (0.5 = front), v from neck to hem. A new pattern is one function in `PAINT`.
 - **`BodyPose`** is pure: face expression -> pose (`EXPR`, `POSES`), two-bone IK for arms and legs with 15% stretch, springs, finger grips (`GRIP`: first joint,

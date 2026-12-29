@@ -49,7 +49,7 @@ LOOK = {"classic": ("#F2C6A0", "#5B3A29", "#F2B632"), "broad": ("#B77B52", "#241
 
 # meshes, chair parts and cape cloth, as the first three things a dump emits
 MESHES = """
-local BP, Chairs, Capes, MD = load("shared/BodyPose"), load("shared/Chairs"), load("shared/Capes"), load("shared/MeshData")
+local BP, Chairs, Capes, Cloth, MD = load("shared/BodyPose"), load("shared/Chairs"), load("shared/Capes"), load("shared/Cloth"), load("shared/MeshData")
 local bodyD, capeD = MD.decode(load("shared/meshes/BodyData")), MD.decode(load("shared/meshes/CapeData"))
 local headD = MD.decode(load("shared/meshes/HeadData"))
 local function mesh(d)
@@ -125,16 +125,28 @@ local function shot(sil, build, chair, cape, expr, rot, pos, skin, shirt, seed, 
 	local b = BP.shape(bodyD, bodyD.bones, sil, build)
 	local at = CF.new(V3.new(0, 0.6, 0.05))
 	local chest = at * CF.new(pos) * CF.Angles(math.rad(rot.X), math.rad(rot.Y), math.rad(rot.Z)) * at:Inverse()
-	local rig = BP.new(b.bones, Chairs.get(chair), 3)
+	local rig = BP.new(b.bones, Chairs.get(chair), 3, sil, build)
 	local hit = expr == "slapL"
-	for _ = 1, 90 do rig:step(1 / 60, CF.identity, "idle") end
+	local c = cape and Cloth.rig(BP.shape(capeD, bodyD.bones, sil, build, Capes.BY_ID[cape].shape))
+	local cloth = c and Cloth.new(c.net)
+	rig.wrap = if c then Cloth.WRAP else 0
+	local function step(to, face)
+		rig:step(1 / 60, to, face)
+		if cloth then cloth:step(1 / 60, rig, to) end
+	end
+	for _ = 1, 90 do step(CF.identity, "idle") end
 	if hit then rig:hit(V3.new(26, 0, 8)) end
-	for _ = 1, if hit then 10 else 90 do rig:step(1 / 60, chest, expr) end
-	local c = cape and BP.shape(capeD, bodyD.bones, sil, build, Capes.BY_ID[cape].shape)
-	local rest = {}
+	for _ = 1, if hit then 10 else 90 do step(chest, expr) end
+	local W, rest = world(b.bones, rig.out, chest), {}
 	for _, x in b.bones do rest[x.name] = x.position end
-	emit({ P = b.positions, N = b.normals, W = world(b.bones, rig.out, chest), rest = rest, colors = BP.outfit({ skin = C3.fromHex(skin), shirt = C3.fromHex(shirt) }, seed),
-		cape = c and { P = c.positions, N = c.normals, T = c.tris } or false, shed = if hair then clippings(b, c, rig, cape, hair) else false })
+	local ids, ws, names = {}, {}, {}
+	if c then
+		for name, at in world(c.bones, rig.out, chest) do W[name] = at end
+		for i, x in c.bones do names[i], rest[x.name] = x.name, x.position end
+		for i, k in c.skin do ids[i], ws[i] = k.ids, k.weights end
+	end
+	emit({ P = b.positions, N = b.normals, W = W, rest = rest, colors = BP.outfit({ skin = C3.fromHex(skin), shirt = C3.fromHex(shirt) }, seed),
+		cape = c and { P = c.positions, N = c.normals, T = c.tris, ids = ids, w = ws, names = names } or false, shed = if hair then clippings(b, c, rig, cape, hair) else false })
 end"""]
     lines.insert(0, "local SHED = [==[%s]==]" % open(os.path.join(ROOT, "src", "client", "Shed.luau"), encoding="utf-8").read())
     for n, i, (_, sil, build, chair, cape, expr, _) in shots_of(names):
@@ -156,11 +168,13 @@ def studio(D):
     hexc = lambda h: np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)]) / 255
     cloth = {k: np.frombuffer(bytes.fromhex(v), np.uint8).reshape(128, 256, 3) / 255 for k, v in cloth.items()}
     A = {}
-    for k, m in M.items():
+    def skinned(m):
         n = len(m["ids"]); ids, w = np.zeros((n, 4), int), np.zeros((n, 4))
         for i, (a, b) in enumerate(zip(m["ids"], m["w"])):
             ids[i, :len(a)] = np.array(a) - 1; w[i, :len(b)] = b
-        A[k] = {**m, "ids": ids, "w": w, "T": np.array(m["tris"]) - 1, "tag": np.array(m["tags"]), "uv": np.array(m["uv"]), "shade": np.array(m["shade"]), "P": np.array(m["P"]), "rgb": np.array(m["rgb"])}
+        return {**m, "ids": ids, "w": w}
+    for k, m in M.items():
+        A[k] = {**skinned(m), "T": np.array(m["tris"]) - 1, "tag": np.array(m["tags"]), "uv": np.array(m["uv"]), "shade": np.array(m["shade"]), "P": np.array(m["P"]), "rgb": np.array(m["rgb"])}
 
     def skin(m, P, W, rest, N=None):
         out, nn = np.zeros_like(P), np.zeros_like(P)
@@ -210,7 +224,7 @@ def studio(D):
         objs.append((P, b["T"], lin(np.array(s["colors"]))[tagi] * b["shade"][:, None], N))
         if s["cape"]:
             c = A["cape"]; T = np.array(s["cape"]["T"]) - 1
-            P, N = skin(c, np.array(s["cape"]["P"]), s["W"], s["rest"], np.array(s["cape"]["N"]))
+            P, N = skin(skinned(s["cape"]), np.array(s["cape"]["P"]), s["W"], s["rest"], np.array(s["cape"]["N"]))
             objs.append(textured(P, N, T, c["uv"], c["shade"], cloth[cape]))
         if s["shed"]:
             h = s["shed"]["heap"]; mid, size = (np.array(h["lo"]) + h["hi"]) / 2, np.subtract(h["hi"], h["lo"])

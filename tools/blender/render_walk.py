@@ -97,7 +97,7 @@ local function person(sil, build, skin, shirt, seed, plan, when, queue)
 	end
 	local b = BP.shape(bodyD, bodyD.bones, sil, build)
 	local chair = Chairs.get(plan.chair)
-	local rig, chest = BP.new(b.bones, chair, seed), nil
+	local rig, chest = BP.new(b.bones, chair, seed, sil, build), nil
 	for i = 40, 0, -1 do
 		plan.sample(math.max(t - i / 60, 0), o)
 		rig.free = o.free
@@ -107,7 +107,7 @@ local function person(sil, build, skin, shirt, seed, plan, when, queue)
 	local rest = {}
 	for _, x in b.bones do rest[x.name] = x.position end
 	local seat = if queue then St.SEATS[queue].at else Cfg.CHAIRS[1]
-	emit({ P = b.positions, N = b.normals, W = world(b.bones, rig.out, chest), rest = rest, cape = false,
+	emit({ P = b.positions, N = b.normals, W = world(b.bones, rig.out, chest), rest = rest, cape = false, shed = false,
 		colors = BP.outfit({ skin = C3.fromHex(skin), shirt = C3.fromHex(shirt) }, seed), phone = o.prop == "phone" and M.phone(rig.arms.R) or false,
 		root = o.root or seat * CF.Angles(0, o.spin, 0), chair = plan.chair, seat = seat, spin = if queue then 0 else o.spin or 0,
 		turn = { Chest = turn(o.chest), Neck = turn(o.neck), Head = turn(o.head) }, face = o.face or "idle" })
