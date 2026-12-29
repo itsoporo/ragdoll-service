@@ -674,6 +674,7 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - Preview: `python tools/blender/render_strip.py` (the game's own code headless, without hands and HUD).
 
 ## Tool ladders and hair on the clothes (2026-12-23, not yet run in Studio)
+The [release overview](png/art/tool_ladders/00_overview.png) and [12 hand-tool reference sheets](png/art/tool_ladders/README.md) cover every entry in `Config.LADDERS`. They specify the next build's dimensions, moving groups and triangle targets. The current tools and gameplay are unchanged.
 Sheets 15, 24-26 and 31 (exploded, with every joint), 32-34 (key frames of every tool in use), 35 (hair on every cape). All but 24-26 are drawn by the game's own Luau.
 - **Ladders** (`Config.LADDERS`, worst first; any rung does the job): cut = safety scissors, kitchen scissors, hand trimmer, clippers. sweep = (hands), brush, fan, leaf
   blower, pressure blower. skin = cream, clay mask, tweezers, vacuum. A tool with `after` replaces that one on the bench, in the panel, the tray and on its
