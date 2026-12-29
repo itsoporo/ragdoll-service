@@ -883,7 +883,8 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 - **`Config.CASH_PACKS`**: four developer products (universe 10793284830). The cash amounts are here; the Robux prices live on Roblox and the client
   asks for them (`GetProductInfoAsync`). Nothing random is sold, and cash does not skip days: kit stays day-gated.
 - **`server/Purchases`** owns `ProcessReceipt`, bound in `Shift.start` before anything yields (without a callback Roblox closes receipts unpaid).
-  The purchase id is kept in the account (`a_<userId>`, `receipts`, the last 100) with the cash it bought per slot, in one write; the slot takes it from there once (see "Several salons
+  The account (`a_<userId>`) keeps each purchase id in `receipts` with the cash it bought per slot in one write. Retries keep the slot open when processing started.
+  Even after 100 newer purchases an old id stays paid. The slot takes its cash once (see "Several salons
   on one server"). `PurchaseGranted` only after that write is confirmed.
   An open receipt comes back at the next join and is only acknowledged if its id is there.
 - **`HudCash`** ("Cash by Post") opens from the + CASH key on the till and nowhere else. No timers, no "best value", no prompts.

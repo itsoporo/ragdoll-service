@@ -178,8 +178,7 @@ end
 
 -- A Robux purchase: booked in the account for the slot being played, once for all slots and servers. Yields. Returns true once it is
 -- booked, now or before. Save.claim then moves what is due into the profile.
-function Save.purchase(player: Player, id: string, cash: number): boolean
-	local n = Save.slotOf(player)
+function Save.purchase(player: Player, id: string, cash: number, n: number): boolean
 	return updateAccount(player, function(acc)
 		Slots.grant(acc, id, n, cash)
 	end) ~= nil

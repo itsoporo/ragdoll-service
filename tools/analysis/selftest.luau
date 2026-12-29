@@ -2054,6 +2054,37 @@ do
 		run(5)
 		assert(A.cash(p) == PACK.cash and cloud.u_7.cash == 5 and cloud.u_7_s3.cash == PACK.cash and #cloud.a_7.receipts == 3, "and nowhere twice")
 	end)
+	check("server/Purchases: retrying an account write after a slot switch still credits the original till", function()
+		cloud, down = {}, false
+		local A = shopServer()
+		local p = A.join()
+		run(2)
+		down = true
+		local receipt = A.receipt("delayed")
+		run(11) -- all four writes failed, waiting for the next attempt
+		down = false
+		A.switch(p, 2)
+		run(10)
+		assert(receipt.answer == "granted" and A.cash(p) == 0 and cloud.a_7.bought["1"] == PACK.cash, "slot 2 never gets slot 1's purchase")
+		A.switch(p, 1)
+		run(5)
+		assert(A.cash(p) == PACK.cash, "waiting for the buyer in slot 1")
+	end)
+	check("server/Purchases: a late duplicate after 100 other grants is still just acknowledged", function()
+		cloud, down = {}, false
+		local A = shopServer()
+		local p = A.join()
+		run(2)
+		A.receipt("delayed acknowledgement")
+		for i = 1, 100 do
+			run(1)
+			A.receipt("later" .. i)
+		end
+		run(1)
+		local again = A.receipt("delayed acknowledgement")
+		run(1)
+		assert(again.answer == "granted" and A.cash(p) == PACK.cash * 101, "the oldest receipt paid twice")
+	end)
 	check("server/Save: a save that the last save overtook does not report success", function()
 		cloud, down = {}, false
 		local A = newServer()

@@ -9,7 +9,6 @@ local Config = require(script.Parent.Config)
 local Slots = {}
 
 Slots.FREE, Slots.ALL = 4, 8
-local KEEP = 100 -- purchase ids kept: every new purchase also redelivers the open ones, so an open one is never this old
 
 function Slots.key(userId: number, n: number): string
 	return if n == 1 then "u_" .. userId else "u_" .. userId .. "_s" .. n
@@ -135,10 +134,8 @@ function Slots.grant(acc, id: string, n: number, cash: number): boolean
 	if table.find(acc.receipts, id) then
 		return false
 	end
+	-- Acknowledgements can fail and deliveries can arrive out of order. A newer receipt never retires an older id.
 	table.insert(acc.receipts, id)
-	if #acc.receipts > KEEP then
-		table.remove(acc.receipts, 1)
-	end
 	local k = tostring(n)
 	acc.bought[k] = (acc.bought[k] or 0) + cash
 	return true
@@ -183,10 +180,10 @@ function Slots.selfTest()
 	-- the server died before slot 2 was saved: the stored slot has claimed nothing, so it is paid on the next load
 	local stored = { cash = 10 }
 	assert(Slots.claim(Slots.clean(acc), 2, stored) == 500 and stored.cash == 510 and stored.claimed == 500, "nothing lost in a crash")
-	for i = 1, KEEP do
+	for i = 1, 100 do
 		Slots.grant(acc, "x" .. i, 1, 1)
 	end
-	assert(#acc.receipts == KEEP and Slots.clean(acc).bought["1"] == KEEP, "the list stays short, the money stays right")
+	assert(not Slots.grant(Slots.clean(acc), "r3", 1, 500) and acc.bought["1"] == 100, "a late receipt stays paid")
 
 	local line = Slots.summary({ day = 3, cash = 12.7, stars = 9, served = 2, unlocked = { starter = true } }, 99)
 	acc.slots["4"], acc.last = line, 4
