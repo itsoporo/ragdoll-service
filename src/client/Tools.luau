@@ -787,7 +787,7 @@ function Tools.onGrab(entry)
 	elseif id == "cream" then
 		cream.budget = CREAM_DOLLOP
 	elseif id == "airblower" then
-		hooks.toast("Hold to build up pressure, then let go.")
+		hooks.toast("One press. Everything goes.")
 	elseif id == "lipstick" then
 		play("lipstick", entry.restCF.Position, 0.5, 1.2) -- cap pop
 	end
@@ -1151,32 +1151,28 @@ local function sweepWith(ctx, speed: number)
 		dir = (dir + (cloth.pos - from).Unit).Unit -- the wind goes where you point, however the wrist flops
 	end
 	if id == "airblower" then
-		if s.blasts ~= (s.heard or 0) then -- FWOOMP
+		if s.blasts ~= (s.heard or 0) then -- FWOOMP: one press takes everything off the clothes
 			s.heard = s.blasts
-			local k = s.power
 			play("spray", from, 1, 0.45)
 			play("slap", from, 0.7, 0.6)
 			emit("wind", from, 40, dir)
 			emit("steam", from, 14, dir)
-			Tools.popText(from + dir * 1.2 + Vector3.new(0, 0.5, 0), if k > 0.9 then "FWOOOMP!" else "pfft!", C(170, 235, 255))
-			CameraRig.shake(0.5 * k)
-			CameraRig.punch(9 * k)
-			Hands.impulse(hand, -dir * 9 * k)
+			Tools.popText(from + dir * 1.2 + Vector3.new(0, 0.5, 0), "FWOOOMP!", C(170, 235, 255))
+			CameraRig.shake(0.5)
+			CameraRig.punch(9)
+			Hands.impulse(hand, -dir * 9)
 			haptic("thud")
 			if view then
-				view.shed.wind = { dir = dir, power = 9 * k, at = view.t }
-				near = if cloth then view.shed:near(cloth, T.radius * (0.45 + 0.55 * k)) else near
-				work(1)
-				windInFace(ctx, from, dir, WIND[id] * k)
-				if k > 0.6 and not cloth then
+				view.shed.wind = { dir = dir, power = 9, at = view.t }
+				for heap, h in view.shed.heaps do
+					if h.want then
+						table.insert(loose, heap)
+					end
+				end
+				windInFace(ctx, from, dir, WIND[id])
+				if not cloth then
 					view:express("knocked", 0.5, "surprised", 0.8)
 				end
-			end
-		elseif ctx.using then
-			hand.jitter = 0.01 + 0.04 * s.pressure ^ 2
-			loop("suction_loop", from, 0.3 + 0.5 * s.pressure, 0.6 + 1.1 * s.pressure)
-			if cloth and #near > 0 then
-				view.shed.wind = view.shed.wind or { dir = dir, power = 0, at = -10 }
 			end
 		end
 	elseif s.on > 0.05 then

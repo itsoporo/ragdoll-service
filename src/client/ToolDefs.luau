@@ -375,10 +375,10 @@ modelled("leafblower", "leafblower", {
 	end,
 })
 modelled("airblower", "airblower", {
-	charge = 0.75, -- seconds to full pressure; it goes off by itself then, or when you let go (s.blasts, s.power)
+	oneShot = true, -- every press is one full blast (s.blasts)
 	play = function(move, s)
 		move("button", if s.using then 1 else 0)
-		move("needle", 0.12 + 0.88 * s.pressure + (if s.pressure > 0.85 then 0.03 * math.sin(s.t * 70) else 0))
+		move("needle", 0.12 + 0.88 * s.kick)
 		move("nozzle", s.kick)
 	end,
 })
@@ -463,7 +463,7 @@ end
 -- The driver. One state per model in use, forgotten with it.
 --   using, t = seconds the motor has run, held = seconds in the hand, on = 0..1 how far it has spun up (def.up / down, per second)
 --   phase, shut, bites, beats: tools with a beat: 0..1 through one stroke; how closed the jaws are; how often they have met
---   turns: rotor; pressure, power, blasts, kick: the pressure blower
+--   turns: rotor; blasts, kick: the pressure blower
 local states = setmetatable({}, { __mode = "k" })
 local defOf = setmetatable({}, { __mode = "k" }) -- [model] = the def it was built from
 
@@ -484,7 +484,7 @@ end
 function ToolDefs.state(model: Model)
 	local s = states[model]
 	if not s then
-		s = { on = 0, t = 0, held = 0, turns = 0, phase = 0, shut = nil, bites = 0, beats = 0, pressure = 0, power = 0, blasts = 0, kick = 0, posed = false }
+		s = { on = 0, t = 0, held = 0, turns = 0, phase = 0, shut = nil, bites = 0, beats = 0, blasts = 0, kick = 0, posed = false }
 		states[model] = s
 	end
 	return s
@@ -514,13 +514,10 @@ function ToolDefs.advance(def, s, using: boolean, dt: number)
 		end
 		s.shut = jaws(s.phase, def.joints[def.jaw].rest)
 	end
-	if def.charge then
+	if def.oneShot then
 		s.kick = math.max(0, s.kick - dt * 5)
-		if using then
-			s.pressure = math.min(1, s.pressure + dt / def.charge)
-		end
-		if s.pressure >= 1 or (not using and s.pressure > 0) then
-			s.blasts, s.power, s.kick, s.pressure = s.blasts + 1, math.max(0.35, s.pressure), 1, 0
+		if using and not s.using then
+			s.blasts, s.kick = s.blasts + 1, 1
 		end
 	end
 	s.using = using

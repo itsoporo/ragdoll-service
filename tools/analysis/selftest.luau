@@ -3320,10 +3320,10 @@ if SCENERY_SOURCE and Config then
 			local cut = State.CUT[t.id]
 			assert(cut == nil or math.abs(s.bites - 2 * cut.beat) <= 1, t.id .. " bites " .. (s.bites or 0))
 			if t.id == "airblower" then
-				assert(s.blasts == 2 and s.power == 1, "it goes off by itself when it is full")
-				run(0.2, true)
+				assert(s.blasts == 1, "one press, one blast, however long it is held")
 				run(0.1, false)
-				assert(s.blasts == 3 and s.power < 1 and s.power >= 0.35, "and when you let go")
+				run(0.1, true)
+				assert(s.blasts == 2, "and the next press fires again")
 			end
 			assert(run(6, false) < 1e-3 or def.idle, t.id .. " never lies still")
 			if def.jaw then
