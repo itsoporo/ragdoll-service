@@ -201,7 +201,8 @@ end
 function PadFocus.init(hudGui: ScreenGui)
 	hud = hudGui
 	GuiService.AutoSelectGuiEnabled = false -- the View button rings the bell (Input "Finish")
-	local frame = Ui.frame({ Name = "PadRing", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 14, 1, 14) }, { Ui.corner(16), Ui.stroke(6, Ui.C.cuff) })
+	-- SelectionImageObject uses the selected button's top left and ignores AnchorPoint.
+	local frame = Ui.frame({ Name = "PadRing", Position = UDim2.fromOffset(-7, -7), Size = UDim2.new(1, 14, 1, 14) }, { Ui.corner(16), Ui.stroke(6, Ui.C.cuff) })
 	playerGui.SelectionImageObject = frame
 	Input.on("Focus", function()
 		if not top and hud and hud.Enabled and not busy() then

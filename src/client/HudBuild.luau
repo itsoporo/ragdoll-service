@@ -177,7 +177,12 @@ end
 
 local function inventory(root, m, layout)
 	View.preview(nil)
-	root.BackgroundTransparency = 0.34
+	-- Shade the entire display, including the space outside a phone's safe area.
+	-- The inventory and its controls still lay out inside the safe area.
+	Ui.frame({
+		Name = "Shade", Parent = root, Position = UDim2.fromScale(-1, -1), Size = UDim2.fromScale(3, 3),
+		BackgroundColor3 = C.ink, BackgroundTransparency = 0.34, ZIndex = 0,
+	})
 	local face = panel(root, H, 0.5, C.paper)
 	label(face, "SALON DECOR", 20, 3, 205, 53, 31, font.print, C.ink, LEFT)
 	local status = string.format("%d/%d on show   +%d%% patience", layout.count, F.LIMIT, layout.mood)
@@ -302,7 +307,7 @@ end
 function HudBuild.open(onClose): boolean
 	if menu or Lobby.watch or not profile or not Lobby.shared.furniture then return false end
 	local gui = Ui.new("ScreenGui", {
-		Name = "SalonBuilder", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+		Name = "SalonBuilder", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, ClipToDeviceSafeArea = false,
 		DisplayOrder = 20, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = player:WaitForChild("PlayerGui"),
 	})
 	menu = { gui = gui, onClose = onClose, page = 1, placed = false }

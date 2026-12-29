@@ -283,7 +283,7 @@ end
 local porePanel = require(script.Parent:WaitForChild("HudPores")).new(overlay)
 local toastDrop, railShown = 0, false
 local function asideAt(): (number, number) -- from the right edge, from the top
-	return if pocket then 92 elseif L.panel then L.panel.reach() else 40, if pocket then 108 elseif railShown then 222 else 206
+	return if pocket then 92 elseif L.panel then L.panel.reach() else 40, if pocket then 108 else PadLayout.headerY + (if railShown then 152 else 136)
 end
 local function placeToasts()
 	local beside = L.toasts.Parent == L.root
@@ -716,8 +716,13 @@ local function placeArrow(from: Vector2, to: Vector2)
 	end
 end
 
-local function updateRing(ctx)
+local function updateRing(ctx, hidden)
 	if not tutorial.active then
+		return
+	end
+	if hidden then
+		ring.Visible = false
+		hideArrow()
 		return
 	end
 	local target, size = tutorialTarget(ctx)
@@ -1066,7 +1071,7 @@ local function build()
 	end
 	if (mouse or pad) and not pocket then
 		-- under the money, down to the bell
-		L.panel = ToolPanel.new(root, 200, gui.AbsoluteSize.Y / uiScale - 200 - 250, pickTool, folded.tools, function(on)
+		L.panel = ToolPanel.new(root, PadLayout.headerY + 130, gui.AbsoluteSize.Y / uiScale - PadLayout.headerY - 380, pickTool, folded.tools, function(on)
 			folded.tools = on
 		end, pad)
 		L.panel.setUnlocked(unlocked)
@@ -1151,7 +1156,7 @@ local function build()
 
 	-- what you own, with the key to the cash order form: under the shop that takes it
 	local wallet = Ui.frame({
-		Name = "Wallet", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -98, 0, 60) else UDim2.new(1, -36, 0, 144), Size = UDim2.fromOffset(0, if pocket then 40 else 46),
+		Name = "Wallet", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -98, 0, 60) else UDim2.new(1, -36, 0, PadLayout.headerY + 74), Size = UDim2.fromOffset(0, if pocket then 40 else 46),
 		AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.ink, BackgroundTransparency = 0.12, ZIndex = 3,
 	}, { Ui.corner(UDim.new(0.5, 0)), Ui.list(if pocket then 6 else 10, true), Ui.pad(if pocket then 12 else 18, 0, if pocket then 4 else 5, 0) })
 	L.walletScale, L.walletPad = Ui.scaleOf(wallet), wallet:FindFirstChildOfClass("UIPadding")
@@ -1166,13 +1171,13 @@ local function build()
 
 	-- shop and settings; the book (MetaUI) and the stylist card (StylistCard.KEYS) stand left of them
 	local icon = if pocket then UDim2.fromOffset(44, 44) else UDim2.fromOffset(66, 66)
-	local shopKey = Art.button({ Name = "ShopKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -56, 0, 6) else UDim2.new(1, -112, 0, 70), Size = icon, art = "shop", text = "SHOP", ZIndex = 4, onClick = function()
+	local shopKey = Art.button({ Name = "ShopKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -56, 0, 6) else UDim2.new(1, -112, 0, PadLayout.headerY), Size = icon, art = "shop", text = "SHOP", ZIndex = 4, onClick = function()
 		if L.shop and not L.shop.open then
 			L.shop.show()
 		end
 	end }).button
 	L.later = { cashKey, shopKey } -- (applyDim)
-	L.pauseKey = Ui.key({ Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -6, 0, 6) else UDim2.new(1, -36, 0, 70), Size = icon, round = true, textSize = if pocket then 13 else 18, ZIndex = 4, onClick = function()
+	L.pauseKey = Ui.key({ Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -6, 0, 6) else UDim2.new(1, -36, 0, PadLayout.headerY), Size = icon, round = true, textSize = if pocket then 13 else 18, ZIndex = 4, onClick = function()
 		require(script.Parent:WaitForChild("HudPause")).open(openRules)
 	end })
 	L.pauseBars = {}
@@ -1341,15 +1346,29 @@ local function slipInfoFor(info, chair)
 end
 
 -- Results, time card and title own the screen: the paperwork, keys and gloves underneath are put away.
-local modalOn, revealing = false, false
-setModal = function(on: boolean)
-	modalOn = on
+local modalOn, revealing, decorating = false, false, false
+local function showPaperwork()
+	local on = modalOn or decorating
 	gui.Enabled = not on
 	touchGui.Enabled = isTouch and not on
 	overlay.Enabled = not on
 	Input.setEnabled(not on)
 	if callbacks.modal then
 		callbacks.modal(on)
+	end
+end
+
+setModal = function(on: boolean)
+	modalOn = on
+	showPaperwork()
+end
+
+-- A result can arrive while a decorator is looking around. Closing the editor
+-- must then restore the result, not the live order and tutorial over it.
+function HUD.setDecorating(on: boolean)
+	if decorating ~= on then
+		decorating = on
+		showPaperwork()
 	end
 end
 
@@ -1448,7 +1467,7 @@ applyLayout = function()
 	local paperScale = math.clamp(vp.Y / 1080, 0.75, 1.3)
 	modalScale.Scale = if newPocket then Phone.paper(safe) else math.min(PadLayout.fit(modalGui, paperScale), vp.X / 1720)
 	touchScale.Scale = uiScale
-	touchGui.Enabled = isTouch and not modalOn
+	touchGui.Enabled = isTouch and not (modalOn or decorating)
 	touchCluster()
 	Ui.floor = if newPocket then 12 else math.ceil(14 / modalScale.Scale)
 	local key = tostring(Ui.floor) .. tostring(newPocket) .. tostring(UserInputService.PreferredInput) .. tostring(not newPocket and vp.X / uiScale < RAIL_FULL)
@@ -1472,7 +1491,7 @@ applyLayout = function()
 		end
 		applyDim()
 	elseif L.panel and not newPocket then
-		L.panel.resize(safe.Y / uiScale - 200 - 250)
+		L.panel.resize(safe.Y / uiScale - PadLayout.headerY - 380)
 	end
 end
 
@@ -1738,7 +1757,8 @@ function HUD.update(dt, ctx)
 
 	-- The empty-hand lesson can stay open while the stylist works on another service.
 	local step = tutorial.active and TUTORIAL[tutorial.step]
-	local hideLesson = step and step.key == "pop" and ctx.held ~= nil
+	local hideLesson = (step and step.key == "pop" and ctx.held ~= nil)
+		or (not pocket and away and CameraRig.view() == "right" and HUD.settled())
 	if nh then
 		nh.Visible = not hideLesson
 	end
@@ -1804,7 +1824,7 @@ function HUD.update(dt, ctx)
 	refreshRail()
 	tutorialProgress(ctx)
 	L.needs = ticketTools(ctx)
-	updateRing(ctx)
+	updateRing(ctx, hideLesson)
 end
 
 -- The running day: info from the server's "shift" (a day opens) or "today" (somebody left).

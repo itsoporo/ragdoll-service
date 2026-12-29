@@ -1677,6 +1677,7 @@ end)
 
 RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	dt = math.min(dt, 0.1)
+	HUD.setDecorating(HudBuild.isOpen())
 	Input.update(dt, not (active.held or active.grip or active.sign or Station.away()))
 	if not CameraRig.revealing() and not Intro.active() then
 		if Station.away() then -- the same keys go along the benches there
