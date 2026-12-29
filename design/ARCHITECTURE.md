@@ -889,6 +889,9 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 - **`HudCash`** ("Cash by Post") opens from the + CASH key on the till and nowhere else. No timers, no "best value", no prompts.
 - **Checks**: selftest.luau, server/Purchases: outage, crash before and after the write, leaving with saves queued, another server, early and unknown receipts.
 - Store pictures: `python tools/blender/render_launch.py` (design/launch), drawn from the game's own models.
+- [Launch art v2](launch/v2/README.md) has its own offline cameras, pass art and review sheets. Its render adapter
+  uses the existing launch exporter with the game's tool meshes, arm links, skin layers and gesture poses.
+  Only the four pass symbols use the stylist card's SVG brushes. No runtime asset or pass ID changes.
 
 ## Drawn HUD
 Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud_variants.jpg`; the real code drawn without Studio: `hud_result.jpg`.
