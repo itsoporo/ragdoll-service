@@ -1,4 +1,4 @@
-"""Draw the four pass symbols with the stylist card's vector brushes. Needs resvg-py."""
+"""Draw the five pass symbols with the stylist card's vector brushes. Needs resvg-py."""
 
 from pathlib import Path
 import sys
@@ -7,7 +7,7 @@ import resvg_py
 
 OUTPUT = Path(__file__).resolve().parents[1] / "passes"
 sys.path.insert(0, str(OUTPUT.parents[3] / "tools" / "card"))
-from art import WHITE, coin, defs, dot, ell, f, g, gloss, ink, l, line, rect, star  # noqa: E402
+from art import WHITE, coin, defs, dot, ell, f, g, gloss, heart, ink, l, line, rect, star  # noqa: E402
 
 
 def fill(path, color, opacity=1):
@@ -112,6 +112,23 @@ def jewel():
     return coin("gold", "glove", g("translate(20 11) scale(.92) rotate(-6 256 256)", box))
 
 
+def signs():
+    # A glove throwing "rock on", with the heart sign's heart between the raised fingers.
+    hand = ink(
+        l("M214 320L171 163", 62, "glove"),  # index
+        l("M311 320L354 185", 56, "glove"),  # little finger
+        l("M245 322L241 268", 60, "glove"),  # the two folded ones
+        l("M290 326L292 276", 58, "glove"),
+        l("M232 338L294 338", 128, "glove"),
+    )
+    hand += line("M268 272v34", 8)
+    hand += ink(l("M202 353Q230 318 298 330", 54, "glove"), o=9) + gloss("M221 334q26 -17 57 -13", 9)
+    hand += gloss("M157 172l22 75", 12) + gloss("M343 195l-17 53", 11)
+    hand += ink(f(rect(182, 392, 164, 56, 27), "cuff")) + gloss("M211 410h58", 11)
+    love = ink(f(heart(268, 137, 47), "red"), o=9) + gloss("M235 130q1 -19 19 -20", 9)
+    return coin("gold", "pink", g("translate(10 10) scale(.96) rotate(-6 256 256)", hand, love, spark(392, 130, 30), spark(116, 268, 22)))
+
+
 if __name__ == "__main__":
     OUTPUT.mkdir(exist_ok=True)
     for key, draw in [
@@ -119,6 +136,7 @@ if __name__ == "__main__":
         ("boombox", boom),
         ("more_save_slots", more),
         ("jewelry_box", jewel),
+        ("hand_signs", signs),
     ]:
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">{defs()}{draw()}</svg>'
         (OUTPUT / (key + ".png")).write_bytes(resvg_py.svg_to_bytes(svg_string=svg, skip_system_fonts=True))

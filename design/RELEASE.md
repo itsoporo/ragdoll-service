@@ -97,7 +97,8 @@ Every agent reads this first. The bar the user set: feels like a real game, read
 ## Cut off in the first message
 "also when your hands collide with each other I don't..." was completed by the second message.
 
-## Created on Roblox (2026-12-28, off sale until each one works)
+## Created on Roblox (2026-12-28)
+On sale since 2026-12-29 (user's call): Time Stone, Boombox, More Save Slots, Jewelry Box. Fancy Hand Signs stays off sale until a publish carries its code.
 Game passes: Time Stone 2134932821 (399 R$), Boombox 2134633291 (199), More Save Slots 2134531492 (149),
 Jewelry Box 2134805089 (149), Fancy Hand Signs 2135204371 (99, made 2026-12-29). All are wired up (2026-12-29); not yet tried in a published game. Badges: not yet (waiting on the user sharing the repo folder for uploads).
 
