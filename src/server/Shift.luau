@@ -380,7 +380,7 @@ local function payDay(p: Player, prof, tl, target: number)
 	Analytics.cash(p, bonus, prof.cash, "Gameplay", "dayBonus")
 	Stylist.onDay(prof, tl.cash, bonus)
 	if tl.earnedStamp then
-		Gifts.earn(p, prof, Furnishings.CLOSE)
+		Furnishings.earn(prof, Furnishings.CLOSE)
 	end
 	if tl.served > 0 then -- a day you only watched is not a day of your campaign
 		prof.day = (prof.day or 1) + 1
@@ -721,7 +721,7 @@ local function conclude(s, chair: number, c, result, ringer: Player?)
 		tl.cash += cash
 		if helped then
 			if not result.unpaid then
-				Gifts.earn(p, prof, Furnishings.SERVE)
+				Furnishings.earn(prof, Furnishings.SERVE)
 				tl.earnedStamp = true
 			end
 			prof.stars += if result.unpaid then 0 else result.stars -- lifetime stars are the leaderboard
@@ -1474,7 +1474,7 @@ local function onRequest(player: Player, kind, arg, visit)
 			return false, "The salon changed."
 		end
 		local had = prof.cash
-		local ok, reply = Furnishings.request(prof, s.shared.furniture, player.UserId, arg, decorRng, Gifts.allowed(player))
+		local ok, reply = Furnishings.request(prof, s.shared.furniture, player.UserId, arg, Gifts.dice(player, arg, decorRng), Gifts.allowed(player))
 		if ok then
 			if arg.action ~= "open" then
 				furnish(s)

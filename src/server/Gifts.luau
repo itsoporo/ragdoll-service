@@ -1,8 +1,8 @@
 -- Gift boxes cost in-game cash, cash can be bought with Robux: they are paid random items, and Roblox says who may not have those
--- (PolicyService). Nobody buys a box until it has answered. Whoever may not buy earns Stamps by working instead: every three open
--- a free box. The player attribute "GiftBoxes" is for the screens only (client/HudGifts); the rules ask here.
+-- (PolicyService). Nobody buys a box until it has answered. The free boxes (three Stamps, earned by working) are everybody's. The player attribute "GiftBoxes" is for the screens only (client/HudGifts); the rules ask here.
 local Players = game:GetService("Players")
 local PolicyService = game:GetService("PolicyService")
+local RunService = game:GetService("RunService")
 local Furnishings = require(game:GetService("ReplicatedStorage").Shared.Furnishings)
 
 local Gifts = {}
@@ -13,10 +13,20 @@ function Gifts.allowed(player: Player): boolean
 	return allowed[player] == true
 end
 
-function Gifts.earn(player: Player, prof, n: number)
-	if not Gifts.allowed(player) then
-		Furnishings.earn(prof, n)
+-- The dice for a box. Only in Studio: the server-side player attribute GiftTier (1 to 5) picks the rarity, to look at each opening.
+function Gifts.dice(player: Player, arg, rng)
+	local tier = RunService:IsStudio() and player:GetAttribute("GiftTier")
+	local box = type(arg) == "table" and Furnishings.boxById[if arg.free == true then "ribbon" else arg.box]
+	if not tier or not box then
+		return rng
 	end
+	local ticket = 0
+	for i = 1, tier do
+		ticket += box.odds[i] or 0
+	end
+	return { NextInteger = function(_, a, b)
+		return if b == 100 then math.max(1, ticket) else rng:NextInteger(a, b)
+	end }
 end
 
 local function ask(player: Player)

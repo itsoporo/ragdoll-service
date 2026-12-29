@@ -128,6 +128,34 @@ function Art.button(p)
 	return { button = b, picture = pic }
 end
 
+-- A picture instead of words on a Ui.key; the words come up when somebody asks (Ui.tip).
+function Art.on(k, name: string, size: number, title: string, body: string?, side: string?)
+	k.label.Text = ""
+	Art.put({ Parent = k.face, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(size, size), ZIndex = k.face.ZIndex + 6 }, name, function()
+		k.label.Text, k.label.TextScaled = title, true
+	end)
+	Ui.tip(k.button, title, body, side)
+	return k
+end
+
+-- How many of something: its picture and the number. Hovered, focused or tapped it says what they are and how to get them.
+-- The pill is PILL high in the middle of what can be pressed. p: Name, Parent, Position, Size, art, text, title, body, side, ZIndex
+local PILL = 44
+function Art.count(p)
+	local h, z = PILL, p.ZIndex or 5
+	local b = Ui.new("TextButton", { Name = p.Name, Parent = p.Parent, Position = p.Position, AnchorPoint = p.AnchorPoint, Size = p.Size, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = z })
+	local pill = Ui.frame({ Parent = b, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, h), BackgroundColor3 = C.wax, ZIndex = z }, { Ui.corner(ROUND), Ui.stroke(2) })
+	Art.put({ Parent = pill, AnchorPoint = MID, Position = UDim2.new(0, h / 2 + 2, 0.5, 0), Size = UDim2.fromOffset(h - 14, h - 14), ZIndex = z + 1 }, p.art)
+	local label = Ui.text({ Name = "Label", Parent = pill, Position = UDim2.fromOffset(h, 0), Size = UDim2.new(1, -h - 8, 1, 0), Text = p.text, FontFace = Ui.F.key, TextSize = math.floor(h * (if #p.text > 7 then 0.3 else 0.4)), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1 })
+	local show = Ui.tip(b, p.title, p.body, p.side)
+	b.Activated:Connect(function()
+		if not b:GetAttribute("Held") then
+			show(5)
+		end
+	end)
+	return b, label
+end
+
 ----------------------------------------------------------------------------------------------------
 -- The customer drawn from layers in their own colours. The box is square; a layer covers only its part of it.
 local function layer(box: Instance, name: string, color: Color3?, z: number, plain: (() -> ())?)

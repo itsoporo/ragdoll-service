@@ -23,14 +23,16 @@ function Inst:SetAttribute(k, v) self.props[k] = v end
 function Inst:WaitForChild(k) return self:FindFirstChild(k) end
 function Inst:GetGuiObjectsAtPosition() return {} end
 function Inst:GetState() return nil end
-for _, event in {"MouseButton1Down", "MouseButton1Up", "Focused", "FocusLost", "Pressed", "ReturnPressedFromOnScreenKeyboard"} do
+for _, event in {"MouseButton1Down", "MouseButton1Up", "Focused", "FocusLost", "Pressed", "ReturnPressedFromOnScreenKeyboard", "TouchLongPress"} do
 	EVENTS[event] = 1
 end
 v2Mt.__mul = function(a, n) return V2.new(a.X * n, a.Y * n) end
 v2Mt.__div = function(a, n) return V2.new(a.X / n, a.Y / n) end
 v2Mt.__add = function(a, b) return V2.new(a.X + b.X, a.Y + b.Y) end
+v2Mt.__index.Lerp = function(a, b, t) return V2.new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t) end
 env.ColorSequence, env.ColorSequenceKeypoint = plain("ColorSequence"), plain("ColorSequenceKeypoint")
 env.Enum.RenderPriority.Camera.Value = 200
+env.Random = { new = function() return { NextInteger = function(_, lo) return lo end, NextNumber = function(_, lo) return lo end } end }
 services.UserInputService.PreferredInput = Enum.PreferredInput.Touch
 services.UserInputService.GetPropertyChangedSignal = signal
 services.GuiService.GetPropertyChangedSignal = signal
@@ -59,6 +61,7 @@ services.ReplicatedStorage = remoteRoot
 local index = instMt.__index
 instMt.__index = function(o, key)
 	if key == "AbsoluteSize" and o.ClassName == "ScreenGui" then return o.Parent.AbsoluteSize end
+	if key == "AbsolutePosition" then return V2.zero end
 	return index(o, key)
 end
 c3Mt.__index.ToHex = function() return "ffffff" end
@@ -155,7 +158,7 @@ local function audit(d, desktop)
 		MeshBuilder = {}, Sfx = { play = noop }, PadFocus = { menu = noop, shortcut = noop, onHud = noop }, PadHints = {}, Music = { song = noop },
 		PassKeys = { has = function() return false end, price = function() return "R$ 399" end, changed = function() return {Disconnect = noop} end }, Tools = {}, ToolDefs = {def = noop},
 		Street = {}, StreetArt = {}, Seat = {at = noop}, CustomerView = {}, Gait = {}, FxArt = {},
-		Logo = { new = noop, unpack = noop }, CardData = { sprites = {} }, Hands = {}, Jewelry = {show = noop}, Quality = {}, Reactions = {},
+		Logo = { new = noop, unpack = noop }, CardData = { sprites = {} }, Hands = {}, Jewelry = {show = noop}, Quality = { tier = "high" }, Reactions = {},
 		CameraRig = { height = function() return 0.5 end, view = function() return if away then "left" else "front" end, revealing = function() return false end },
 		Net = { get = function() return net end }, PoreStream = {}, CustomerState = { plugsLeft = function() return 7 end }, BrowCut = { slitsOf = noop },
 		Faces = {}, Looks = {}, HudData1 = {}, HudData2 = {}, HudData3 = {},
@@ -382,8 +385,8 @@ local function audit(d, desktop)
 	local loose = { env.Vector3, env.CFrame }
 	env.Vector3, env.CFrame = REAL.Vector3, REAL.CFrame
 	local ghost, room = nil, {}
-	loaded.DecorView = { preview = function(piece) ghost = piece end, show = function(l) room.furniture = l end, mark = noop, picture = noop, unpictured = noop, update = noop }
-	loaded.BuildCam = { open = noop, close = noop, update = noop, listen = noop, carry = noop, ray = function()
+	loaded.DecorView = { preview = function(piece) ghost = piece end, show = function(l) room.furniture = l end, mark = noop, picture = function() return noop end, unpictured = noop, update = noop }
+	loaded.BuildCam = { open = noop, close = noop, update = noop, listen = noop, carry = noop, grid = noop, punch = noop, point = function() return V2.new(w * 0.4, h * 0.5) end, ray = function()
 		return { Origin = REAL.Vector3.new(-18, 9, -12.5), Direction = REAL.Vector3.new(0, -1, 0) }
 	end }
 	SOURCES.DecorView, SOURCES.BuildCam = "", ""
@@ -401,37 +404,42 @@ local function audit(d, desktop)
 		return ok, reply
 	end
 	refresh()
+	local function see(...)
+		run(0.6) -- everything has sprung to its size
+		check(...)
+	end
 	assert(build.open())
 	local builder = pg.SalonBuilder
 	assert(builder.ScreenInsets == Enum.ScreenInsets.CoreUISafeInsets)
-	check("decor tray", {builder}, 9)
+	see("decor drawer", {builder}, 14)
 	click(builder, "GiftBoxes")
-	check("gift boxes locked", {builder}, 5)
+	see("gift boxes locked", {builder}, 5)
 	player:SetAttribute("GiftBoxes", true)
 	click(builder, "Details")
-	check("gift odds", {builder}, 2)
+	see("gift odds", {builder}, 2)
 	click(builder, "Back")
-	check("gift boxes", {builder}, 5)
+	see("gift boxes", {builder}, 5)
 	click(builder, "Box3")
-	run(1)
+	see("gift opening", {builder}, 1)
+	click(builder, "Skip")
 	build.update(1)
+	run(1)
 	assert(saved.cash == 500 - F.boxById.grand.price)
-	check("gift prize", {builder}, 3)
+	see("gift prize", {builder}, 3)
 	click(builder, "Keep")
 	click(builder, "Item1")
-	check("decor in hand", {builder}, 4)
+	see("decor in hand", {builder}, 4)
 	click(builder, "Turn")
 	build.update(0.1)
 	assert(ghost.turn == 1 and ghost.ok)
 	click(builder, "Place")
 	assert(saved.placed[ghost and ghost.to or ""] == nil and find(builder, "Move"))
-	check("decor picked", {builder}, 5)
+	see("decor picked", {builder}, 14)
 	click(builder, "Move")
-	check("decor move", {builder}, 5)
-	click(builder, "Cancel")
+	see("decor move", {builder}, 5)
 	click(builder, "Cancel")
 	click(builder, "Fold")
-	check("decor folded", {builder}, 3)
+	see("decor folded", {builder}, 3)
 	build.close()
 	assert(not ghost and not pg.SalonBuilder)
 	env.Vector3, env.CFrame, player.props.GiftBoxes = loose[1], loose[2], nil

@@ -15,9 +15,9 @@ local LOW, HIGH = math.rad(-86), math.rad(35)
 local SLOP = 6 -- px a press may wander and still be a click
 local BOX_LO, BOX_HI = Vector3.new(-33, 1.5, -19), Vector3.new(33, 34, 9.4) -- where the camera may be
 -- What it looks at for each kind of piece: height, tilt, distance
-local STAND = { floor = { 1.5, -52, 26 }, wall = { 8, -8, 22 }, ceiling = { 11, 26, 13 } }
+local STAND = { floor = { 1.5, -60, 26 }, wall = { 8, -8, 22 }, ceiling = { 11, 26, 13 } }
 
-local handlers = nil -- while open: {click(), turn(dir), cancel(), store(), tray()}
+local handlers = nil -- while open: {click(), turn(dir), cancel(), store(), tray(), step(), grab() -> took it, drop()}
 local conns = {}
 local carrying, kind = false, "floor"
 local focus, yaw, tilt, dist = Vector3.zero, 0, 0, 0 -- eased towards the ones below
@@ -26,7 +26,9 @@ local press = nil -- the mouse button that is down: {io, at, moved}
 local fingers, paired = {}, false -- [InputObject] = {start, pos, moved}; paired: until the last of two fingers lifts
 local touched = nil -- where a finger last pointed
 local roofless, roof = false, {}
-local grid: Folder? = nil
+local kick = 0 -- degrees of a punch still in the lens
+local grid = nil -- {folder, sheet, foot, step}
+local held = false -- a press that began on the picked piece drags it (handlers.grab, handlers.drop)
 
 ----------------------------------------------------------------------------------------------------
 local context = Instance.new("InputContext")
@@ -62,6 +64,7 @@ action("BuildPick", Bool, { { KeyCode = K.ButtonA } }, function() handlers.click
 action("BuildCancel", Bool, { { KeyCode = K.ButtonB } }, function() handlers.cancel() end)
 action("BuildStore", Bool, { { KeyCode = K.X }, { KeyCode = K.ButtonX } }, function() handlers.store() end)
 action("BuildTray", Bool, { { KeyCode = K.Tab }, { KeyCode = K.ButtonY } }, function() handlers.tray() end)
+action("BuildGrid", Bool, { { KeyCode = K.G }, { KeyCode = K.ButtonL3 } }, function() handlers.step() end)
 context.Parent = ReplicatedStorage:WaitForChild("Inputs")
 
 -- The pad is walking the keys of a menu, or a box is being opened: the camera waits.
@@ -107,7 +110,9 @@ end
 
 local function began(io, processed)
 	local t = io.UserInputType
-	if not processed and not press and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.MouseButton2) then
+	if not processed and not press and t == Enum.UserInputType.MouseButton1 and handlers.grab() then
+		held = true
+	elseif not processed and not press and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.MouseButton2) then
 		press = { io = t, at = UserInputService:GetMouseLocation(), moved = false }
 	end
 end
@@ -125,7 +130,10 @@ local function changed(io, processed)
 	end
 end
 local function ended(io)
-	if press and io.UserInputType == press.io then
+	if held and io.UserInputType == Enum.UserInputType.MouseButton1 then
+		held = false
+		handlers.drop()
+	elseif press and io.UserInputType == press.io then
 		local was = press
 		press = nil
 		if not was.moved then
@@ -143,9 +151,15 @@ local function touchBegan(io, processed)
 		return
 	end
 	local at = Vector2.new(io.Position.X, io.Position.Y)
+	local alone = next(fingers) == nil
 	fingers[io] = { start = at, pos = at, moved = false }
-	local first = next(fingers)
-	paired = next(fingers, first) ~= nil
+	paired = not alone
+	if alone and not carrying then
+		touched = at + GuiService:GetGuiInset()
+		if handlers.grab() then -- (carrying now: the same finger takes it along)
+			touched, fingers[io].grabbed = at + GuiService:GetGuiInset(), true
+		end
+	end
 end
 local function touchMoved(io)
 	local f = fingers[io]
@@ -185,6 +199,8 @@ local function touchEnded(io)
 	fingers[io] = nil
 	if paired then
 		paired = next(fingers) ~= nil
+	elseif f.grabbed then
+		handlers.drop()
 	elseif not f.moved then
 		touched = f.pos + GuiService:GetGuiInset()
 		handlers.click()
@@ -209,11 +225,13 @@ function BuildCam.ray(middle: boolean?): Ray?
 	return camera:ViewportPointToRay(at.X, at.Y)
 end
 
--- A piece is in hand (its mount), or none: fingers carry it, the grid shows where it goes, the camera turns to that surface.
+-- A piece is in hand (its mount), or none: fingers carry it, the camera turns to that surface.
 function BuildCam.carry(mount: string?)
 	carrying, touched = mount ~= nil, nil
 	local now = if mount == "wall" or mount == "ceiling" then mount else "floor"
-	BuildCam.grid(mount or "floor")
+	if not mount then
+		BuildCam.grid()
+	end
 	if now == kind then
 		return
 	end
@@ -255,73 +273,77 @@ local function openRoof(on: boolean)
 	end
 end
 
-local shown = nil
-local function flat(size: Vector3, at: Vector3, color: Color3, clear: number)
+-- The patch of grid round the piece in hand, fading out from it, and its footprint: teal where it may stand, red where not.
+local REACH = 7 -- studs from the middle of the patch to its edge
+local NORMAL = { f = Vector3.yAxis, c = Vector3.yAxis, u = -Vector3.yAxis, n = Vector3.zAxis, w = Vector3.xAxis, e = -Vector3.xAxis }
+local GOOD, BAD = Color3.fromRGB(35, 181, 166), Color3.fromRGB(236, 76, 84)
+local function flat(color: Color3, clear: number)
 	local p = Instance.new("Part")
-	p.Size, p.Position, p.Color, p.Transparency = size, at, color, clear
+	p.Color, p.Transparency, p.Material = color, clear, Enum.Material.SmoothPlastic
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-	p.Material = Enum.Material.SmoothPlastic
-	p.Parent = grid
+	return p
 end
-local LINE, NO = Color3.fromRGB(35, 181, 166), Color3.fromRGB(236, 76, 84)
--- One surface: lines a stud apart (pieces click to them and halfway between) and red where the salon needs the room.
--- axes: a and b run along it, n is its normal and `at` where it lies on that one.
-local function surface(mount: string, a: string, b: string, n: string, at: number)
-	local lo, hi = F.LO :: any, F.HI :: any
-	local function put(a0, a1, b0, b1, off, color, clear)
-		local size, pos = { X = 0.02, Y = 0.02, Z = 0.02 }, {}
-		size[a], pos[a] = a1 - a0, (a0 + a1) / 2
-		size[b], pos[b] = b1 - b0, (b0 + b1) / 2
-		pos[n] = at + off
-		flat(Vector3.new(size.X, size.Y, size.Z), Vector3.new(pos.X, pos.Y, pos.Z), color, clear)
-	end
-	for _, way in { { a, b }, { b, a } } do
-		for i = math.ceil(lo[way[1]]), math.floor(hi[way[1]]) do
-			local w = if i % 5 == 0 then 0.05 else 0.02
-			local x0, x1, y0, y1 = i - w, i + w, lo[way[2]], hi[way[2]]
-			if way[1] == a then
-				put(x0, x1, y0, y1, 0, LINE, 0.35)
-			else
-				put(y0, y1, x0, x1, 0, LINE, 0.35)
-			end
+local function patch(step: number)
+	local folder = Instance.new("Folder")
+	folder.Name = "SalonGrid"
+	local sheet, foot = flat(GOOD, 1), flat(GOOD, 0.35)
+	sheet.Name, sheet.Size, foot.Name = "Lines", Vector3.new(2 * REACH, 2 * REACH, 0.05), "Foot"
+	local gui = Instance.new("SurfaceGui")
+	gui.Face, gui.SizingMode, gui.PixelsPerStud, gui.LightInfluence, gui.Parent = Enum.NormalId.Front, Enum.SurfaceGuiSizingMode.PixelsPerStud, 40, 0, sheet
+	for i = -REACH // step, REACH // step do
+		local off = i * step
+		local clear = 0.15 + 0.85 * math.abs(off) / REACH
+		for _, down in { true, false } do
+			local line = Instance.new("Frame")
+			line.AnchorPoint, line.BorderSizePixel, line.BackgroundColor3 = Vector2.new(0.5, 0.5), 0, Color3.new(1, 1, 1)
+			local at = 0.5 + off / (2 * REACH)
+			line.Position = if down then UDim2.fromScale(at, 0.5) else UDim2.fromScale(0.5, at)
+			line.Size = if down then UDim2.new(0, 3, 1, 0) else UDim2.new(1, 0, 0, 3)
+			local fade = Instance.new("UIGradient")
+			fade.Rotation = if down then 90 else 0
+			fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, clear), NumberSequenceKeypoint.new(1, 1) })
+			fade.Parent, line.Parent = line, gui
 		end
 	end
-	local side = { X = { 1, 2 }, Y = { 3, 4 }, Z = { 5, 6 } }
-	for i, box in F.blocked[mount] do
-		if box[side[n][1]] <= at and box[side[n][2]] >= at then
-			local a0, a1 = math.max(lo[a], box[side[a][1]]), math.min(hi[a], box[side[a][2]])
-			local b0, b1 = math.max(lo[b], box[side[b][1]]), math.min(hi[b], box[side[b][2]])
-			if a1 > a0 and b1 > b0 then
-				put(a0, a1, b0, b1, -i * 0.001 * (if at > 0 then -1 else 1), NO, 0.72)
-			end
-		end
-	end
+	sheet.Parent, foot.Parent, folder.Parent = folder, folder, workspace
+	return { folder = folder, sheet = sheet, foot = foot, step = step }
 end
-function BuildCam.grid(mount: string?)
-	mount = if mount == "counter" then "floor" else mount
-	if mount == shown then
-		return
-	end
-	shown = mount
-	if grid then
-		grid:Destroy()
+
+-- Under a piece: to = its key (nil: no grid), ok = it may stand there, step = the grid it clicks to.
+function BuildCam.grid(id: string?, turn: number?, to: string?, ok: boolean?, step: number?)
+	if grid and (not to or grid.step ~= step) then
+		grid.folder:Destroy()
 		grid = nil
 	end
-	if not mount then
+	local site = to and F.site(to)
+	if not site then
 		return
 	end
-	grid = Instance.new("Folder")
-	grid.Name = "SalonGrid"
-	if mount == "wall" then
-		surface(mount, "X", "Y", "Z", F.LO.Z)
-		surface(mount, "Z", "Y", "X", F.LO.X)
-		surface(mount, "Z", "Y", "X", F.HI.X)
-	elseif mount == "ceiling" then
-		surface(mount, "X", "Z", "Y", F.HI.Y - 0.1)
-	else
-		surface(mount, "X", "Z", "Y", 0.06)
+	grid = grid or patch(step :: number)
+	local normal = NORMAL[if site.mount == "floor" then "f" elseif site.mount == "counter" then "c" elseif site.mount == "ceiling" then "u" else string.sub(to :: string, 1, 1)] or Vector3.zAxis
+	local lo, hi = F.box(F.byId[id :: any], site, turn :: any)
+	local at = site.at.Position
+	local low = if site.mount == "floor" or site.mount == "counter" then 0 else nil
+	local mid, size = (lo + hi) / 2, hi - lo
+	local function on(p: Vector3, off: number): Vector3 -- on the surface, a little in front of it
+		local base = Vector3.new(at.X, low or at.Y, at.Z)
+		return p - normal * (p - base):Dot(normal) + normal * off
 	end
-	grid.Parent = workspace
+	local function round(n: number): number
+		return math.round(n / grid.step) * grid.step
+	end
+	local up = if math.abs(normal.Y) > 0.5 then Vector3.zAxis else Vector3.yAxis
+	local across = Vector3.new(math.abs(normal.X), math.abs(normal.Y), math.abs(normal.Z))
+	local middle = on(Vector3.new(round(at.X), round(at.Y), round(at.Z)), 0.1)
+	grid.sheet.CFrame = CFrame.lookAt(middle, middle + normal, up)
+	grid.foot.Size = size * (Vector3.one - across) + across * 0.04
+	grid.foot.Position, grid.foot.Color = on(mid, 0.07), if ok then GOOD else BAD
+end
+
+-- Where a point of the room is on the screen, as AbsolutePosition counts; nil behind the camera.
+function BuildCam.point(at: Vector3): Vector2?
+	local p = workspace.CurrentCamera:WorldToViewportPoint(at)
+	return if p.Z > 0 then Vector2.new(p.X, p.Y) - GuiService:GetGuiInset() else nil
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -331,14 +353,13 @@ function BuildCam.open(on, at: Vector3?)
 	-- from the door over the chairs, the way the salon is known
 	toFocus, toYaw, toTilt, toDist = room(Vector3.new(if at then at.X else 0, s[1], -2)), math.pi, math.rad(s[2]), s[3]
 	focus, yaw, tilt, dist = toFocus, toYaw, toTilt, toDist * 0.6 -- (a short pull back)
-	carrying, touched, press, paired = false, nil, nil, false
+	carrying, touched, press, paired, held, kick = false, nil, nil, false, false, 0
 	table.clear(fingers)
 	conns = {
 		UserInputService.InputBegan:Connect(began), UserInputService.InputChanged:Connect(changed), UserInputService.InputEnded:Connect(ended),
 		UserInputService.TouchStarted:Connect(touchBegan), UserInputService.TouchMoved:Connect(touchMoved), UserInputService.TouchEnded:Connect(touchEnded),
 	}
 	BuildCam.listen(true)
-	BuildCam.grid("floor")
 end
 
 function BuildCam.close()
@@ -348,7 +369,7 @@ function BuildCam.close()
 	end
 	table.clear(conns)
 	context.Enabled = false
-	BuildCam.grid(nil)
+	BuildCam.grid()
 	openRoof(false)
 end
 
@@ -357,7 +378,13 @@ local function stick(a, dead: number): Vector2
 	return if typeof(v) == "Vector2" and v.Magnitude > dead then v else Vector2.zero
 end
 
+-- A knock of the lens that dies away: a gift box bursting.
+function BuildCam.punch(degrees: number)
+	kick = degrees
+end
+
 function BuildCam.update(dt: number)
+	kick *= math.exp(-dt * 7)
 	local move, look = stick(moveAction, 0.15), stick(lookAction, 0.15)
 	if move ~= Vector2.zero then
 		local speed = (8 + dist * 0.9) * dt
@@ -377,7 +404,7 @@ function BuildCam.update(dt: number)
 	local turn = CFrame.Angles(0, yaw, 0) * CFrame.Angles(tilt, 0, 0)
 	local at = focus + turn * Vector3.zAxis * reach(focus, turn * Vector3.zAxis, dist)
 	local camera = workspace.CurrentCamera
-	camera.CFrame, camera.FieldOfView = CFrame.new(at) * turn, FOV
+	camera.CFrame, camera.FieldOfView = CFrame.new(at) * turn, FOV - kick
 	openRoof(at.Y > (if roofless then ROOF - 0.5 else ROOF + 0.5))
 end
 

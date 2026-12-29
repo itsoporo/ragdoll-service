@@ -23,7 +23,7 @@ local function setup()
 		local o = props or {}
 		o.class, o.Name, o.Enabled, o.Interactable = class, o.Name or class, true, true
 		o.Visible, o.Selectable = o.Visible ~= false, o.Selectable ~= false and (class == "TextButton" or class == "TextBox")
-		o.AbsoluteSize, o.CanvasPosition = Vector2.new(1920, 1080), Vector2.zero
+		o.AbsoluteSize, o.AbsolutePosition, o.CanvasPosition = Vector2.new(1920, 1080), Vector2.zero, Vector2.zero
 		for _, ev in { "Pressed", "InputBegan", "InputEnded", "TouchStarted", "TouchMoved", "TouchEnded", "InputChanged",
 			"Activated", "MouseEnter", "MouseLeave", "SelectionGained", "SelectionLost", "Destroying", "Focused", "FocusLost", "ReturnPressedFromOnScreenKeyboard" } do
 			o[ev] = signal()
@@ -133,14 +133,21 @@ local function setup()
 		if p.onClick then b.Activated:Connect(p.onClick) end
 		return k
 	end
+	function ui.tip() return noop end
+	function ui.outline() return {} end
+	function ui.keycap(parent)
+		local cap = ui.frame({ Parent = parent })
+		cap.Size = { X = { Offset = 38 } }
+		return cap
+	end
 	local view = "front"
 	local guests, owned = {}, {}
 	local modules = {
-		Net = net, DecorView = { show = noop, preview = noop, mark = noop, picture = noop, unpictured = noop, update = noop }, attributes = attributes,
+		Net = net, DecorView = { show = noop, preview = noop, mark = noop, picture = function() return noop end, unpictured = noop, update = noop }, attributes = attributes,
 		Phone = {}, HudCover = { photo = noop }, Music = { song = noop }, requests = requests, owned = owned,
 		PassKeys = { has = function(name) return owned[name] end, price = function() return "R$" end,
 			changed = function() return { Disconnect = noop } end, buy = function(name) table.insert(requests, { "buy", name }) end },
-		Ui = ui, HudArt = { put = ui.frame }, CatalogueArt = { show = noop, prepare = noop }, Logo = { new = noop }, Sfx = { play = noop },
+		Ui = ui, HudArt = { put = ui.frame, on = function(k) return k end, count = ui.frame }, Quality = { tier = "high" }, CatalogueArt = { show = noop, prepare = noop }, Logo = { new = noop }, Sfx = { play = noop },
 		CameraRig = { view = function() return view end, arrived = function() return true end, faceView = function(id) view = id end },
 		ToolIcon = { tile = function(parent, id, _, _, _, keyboard)
 			assert(not keyboard, "keyboard key on a controller")
@@ -167,6 +174,7 @@ local function setup()
 	local env = setmetatable({
 		game = data, Instance = { new = new }, Enum = enum, UDim2 = { fromScale = xy, fromOffset = xy, new = xy },
 		UDim = { new = noop }, NumberSequence = { new = noop }, NumberSequenceKeypoint = { new = noop }, TweenInfo = { new = noop }, workspace = { GetServerTimeNow = function() return 100000 end, FindFirstChild = noop, CurrentCamera = { ViewportSize = hud.AbsoluteSize,
+			WorldToViewportPoint = function() return Vector3.new(960, 540, 10) end,
 			ViewportPointToRay = function() return modules.look or { Origin = Vector3.new(-18, 9, -12.5), Direction = Vector3.new(0, -1, 0) } end } }, ColorSequence = { new = noop },
 		task = { delay = function(_, f, ...) f(...) end, defer = function(f, ...) f(...) end,
 			spawn = function(f, ...) assert(coroutine.resume(coroutine.create(f), ...)) end, wait = coroutine.yield },
@@ -178,7 +186,7 @@ local function setup()
 	end
 	modules.env = env
 	modules.actions = actions
-	for _, name in { "BuildCam", "HudGifts", "HudBuild" } do
+	for _, name in { "BuildCam", "HudReel", "HudGifts", "HudBuild" } do
 		modules[name] = setfenv(assert(loadstring(src[name], "=" .. name)), env)()
 	end
 	modules.PadFocus.init(hud)
@@ -488,7 +496,7 @@ local function reach(gui, press, name)
 end
 
 check("pad: buy a gift box, open it, place, turn, move, store and leave the builder", function()
-	local m, action, _, gui, _, _, _, step, press = setup()
+	local m, action, user, gui, _, _, _, step, press = setup()
 	local F, build = loaded["shared/Furnishings"], m.HudBuild
 	local profile, me = { cash = 100, stamps = 0, furniture = {}, placed = {} }, { UserId = 1 }
 	local room = { furniture = F.layout({}, {}) }
@@ -535,7 +543,17 @@ check("pad: buy a gift box, open it, place, turn, move, store and leave the buil
 	activate("Details")
 	activate("Back")
 	activate("Box1")
-	wait(1)
+	assert(profile.cash == 100 - F.boxById.little.price and profile.furniture.rabbit_block == 1, "saved before the show")
+	wait(1) -- the box shakes, bursts, and the reel runs
+	assert(not reach(gui, press, "Skip"):FindFirstChild("Place"))
+	press("ButtonB") -- back hurries it up; it never throws the prize away
+	wait(0.1)
+	activate("More")
+	activate("Close")
+	profile.cash, profile.furniture = 100, {}
+	activate("GiftBoxes")
+	activate("Box1")
+	for _ = 1, 16 do wait(0.5) end -- all the way to the end this time
 	assert(profile.cash == 100 - F.boxById.little.price and profile.furniture.rabbit_block == 1)
 	activate("Place")
 	assert(ghost.id == "rabbit_block" and ghost.ok and action("BuildPick").Parent.Enabled)
@@ -554,11 +572,26 @@ check("pad: buy a gift box, open it, place, turn, move, store and leave the buil
 	assert(second ~= first)
 	push("BuildPick")
 	assert(profile.placed[second] and not profile.placed[first])
+	-- dragging it with a mouse: a press on it takes it along, letting go puts it down on the coarse grid
+	local left = { UserInputType = "MouseButton1" }
+	push("BuildGrid")
+	user.InputBegan.fire(left, false)
+	assert(ghost and ghost.hide == second)
+	m.look = { Origin = Vector3.new(20.6, 9, -14.4), Direction = Vector3.new(0, -1, 0) }
+	wait(0.3)
+	local third = ghost.to
+	user.InputEnded.fire(left)
+	wait(0.1)
+	assert(third ~= second and profile.placed[third] and not profile.placed[second] and not ghost and marked == third)
+	assert(F.site(third).at.X % 2 == 0 and F.site(third).at.Z % 2 == 0, "off the coarse grid")
+	push("BuildGrid")
 	push("BuildStore")
 	assert(not next(profile.placed) and not ghost)
 	activate("Item1")
 	push("BuildCancel")
 	assert(not ghost and build.isOpen())
+	activate("Fold")
+	push("BuildTray") -- folded, the pad flies; the same key brings the drawer back
 	press("ButtonB")
 	step()
 	assert(closed and not build.isOpen() and gui.SelectedObject == nil and not action("BuildPick").Parent.Enabled)

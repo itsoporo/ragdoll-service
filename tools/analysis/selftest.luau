@@ -118,6 +118,9 @@ V2mt = shimType("Vector2", {
 	Dot = function(a, b)
 		return a.X * b.X + a.Y * b.Y
 	end,
+	Lerp = function(a, b, t)
+		return v2(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t)
+	end,
 }, {
 	__add = arith2(function(a, b) return a + b end),
 	__sub = arith2(function(a, b) return a - b end),
@@ -1718,7 +1721,7 @@ do
 			assert(not F.request({ cash = 1e6 }, layout, 1, { action = "open", box = bad, revision = 0 }, nil, true))
 		end
 	end)
-	check("shared/Furnishings: old Stamps open free Ribbon boxes, the last one even with a few missing", function()
+	check("shared/Furnishings: three Stamps open a free Ribbon box, whoever may buy one", function()
 		local rng = { NextInteger = function(_, lo) return lo end }
 		local function count(stamps, buys)
 			local p, n = { cash = 5, stamps = stamps }, 0
@@ -1728,8 +1731,9 @@ do
 			assert(p.cash == 5 and p.stamps >= 0 and p.stamps < F.COST)
 			return n
 		end
-		assert(count(0, true) == 0 and count(9, true) == 3 and count(10, true) == 4 and count(1, true) == 1, "nothing earned is lost")
-		assert(count(2) == 0 and count(3) == 1 and count(10) == 3, "still being earned three at a time")
+		for _, buys in { true, false } do
+			assert(count(0, buys) == 0 and count(2, buys) == 0 and count(3, buys) == 1 and count(10, buys) == 3)
+		end
 	end)
 	check("shared/Furnishings: the grid: free cells, blocked ones, neighbours, partners and old saves", function()
 		local me, mate = { UserId = 17 }, { UserId = 18 }
@@ -2587,6 +2591,7 @@ do
 			end },
 			DataStoreService = { GetOrderedDataStore = openBoard },
 			UserService = {},
+			RunService = { IsStudio = function() return made.studio == true end },
 			PolicyService = { GetPolicyInfoForPlayerAsync = function(_, p)
 				coroutine.yield(0.2)
 				p.asked = p.policy ~= nil
@@ -2717,6 +2722,7 @@ do
 		end
 		function room.alone(uid, unlocked, title, brought, off, served) -- title = still looking at it: Play not pressed; brought = their join data; off = services switched off, false = never asked
 			local p = { UserId = uid, DisplayName = "P" .. uid, Name = "p" .. uid, Parent = true, Presence = 1, SetAttribute = nop, got = {}, slot = 1 }
+			p.GetAttribute = function() return p.giftTier end
 			p.off = if off == nil then {} else off or nil -- (the account's: the same in every slot)
 			p.saves = { { cash = 0, unlocked = unlocked or { starter = true }, stars = 0, served = served or 5, decor = {}, day = room.day } }
 			p.GetJoinData = function() return brought or {} end
@@ -4134,11 +4140,11 @@ do
 		room.quit(p)
 		assert(s.shared.furniture.count == 0 and p.profile.placed[b.key].turn == 1)
 	end)
-	check("server/Gifts: boxes are sold only where Roblox allows it; everybody else goes on earning free ones", function()
+	check("server/Gifts: boxes are sold only where Roblox allows it; everybody earns free ones", function()
 		table.clear(sleepers)
 		local room = newRoom()
 		room.start()
-		for _, case in { { false, 0, true }, { true, 3, false }, { nil, 3, false } } do -- restricted?, stamps earned, may buy
+		for _, case in { { false, 1, true }, { true, 2, false }, { nil, 3, false } } do -- restricted?, who, may buy
 			local p = room.alone(20 + case[2])
 			p.policy = case[1]
 			run(12)
@@ -4155,9 +4161,29 @@ do
 			run(10)
 			assert(room.request(p, "finish", 1))
 			run(10)
-			assert((p.profile.stamps or 0) == case[2], "stamps: " .. tostring(p.profile.stamps))
+			assert(p.profile.stamps == 3, "stamps: " .. tostring(p.profile.stamps))
 			room.quit(p)
 		end
+		-- The visual test's loaded dice: in Studio only.
+		local F = loaded["shared/Furnishings"]
+		local p = room.alone(30)
+		p.policy = false
+		run(12)
+		for tier = 1, 5 do
+			p.giftTier, room.trips.studio = tier, true
+			p.profile.cash = 90
+			local ok, id = room.request(p, "furnish", { action = "open", box = "ribbon", revision = p.profile.buildRevision or 0 }, room.Room.of(p).id)
+			assert(ok and F.byId[id].tier == tier and p.profile.cash == 0, "GiftTier " .. tier)
+		end
+		room.trips.studio = nil
+		local plain = 0
+		for _ = 1, 20 do
+			p.profile.cash = 90
+			local _, id = room.request(p, "furnish", { action = "open", box = "ribbon", revision = p.profile.buildRevision }, room.Room.of(p).id)
+			plain += if F.byId[id].tier < 5 then 1 else 0
+			run(1)
+		end
+		assert(plain > 0, "loaded dice in a real server")
 	end)
 	check("shared/CustomerState: a rewound state is the same table, as it was then", function()
 		table.clear(sleepers)

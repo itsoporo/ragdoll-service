@@ -29,11 +29,9 @@ function F.share(box, tier: number): number
 	return box.odds[tier] / #buckets[tier]
 end
 
--- Free boxes waiting. Stamps are only earned where boxes are not sold (server/Gifts); a leftover of the old
--- three-a-roll days still opens one for everybody else.
-function F.free(p, buys: boolean?): number
-	local n = (p.stamps or 0) / F.COST
-	return if buys then math.ceil(n) else math.floor(n)
+-- Free boxes waiting.
+function F.free(p): number
+	return (p.stamps or 0) // F.COST
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -226,7 +224,8 @@ local function crowded(rows, item, site, turn, skip: string?): boolean
 end
 
 -- The cell a ray points at, for a piece of that kind: snapped, and pushed back inside the room. nil = it points at nothing.
-function F.aim(id: string, turn: number, from: Vector3, dir: Vector3): string?
+-- step = the grid it clicks to (F.CELL, or a multiple of it).
+function F.aim(id: string, turn: number, from: Vector3, dir: Vector3, step: number?): string?
 	local item = F.byId[id]
 	local best, bestT, bestIn
 	for surface, s in SURFACE do
@@ -260,7 +259,8 @@ function F.aim(id: string, turn: number, from: Vector3, dir: Vector3): string?
 	local lo, hi = F.box(item, F.site(best .. "0_0"), turn)
 	local function snap(want: number, below: number, above: number, min: number, max: number): number
 		local first, last = math.ceil((min + below) / F.CELL - 1e-3), math.floor((max - above) / F.CELL + 1e-3)
-		return math.clamp(cell(want), first, math.max(first, last)) * F.CELL
+		local wide = step or F.CELL
+		return math.clamp(cell(math.round(want / wide) * wide), first, math.max(first, last)) * F.CELL
 	end
 	local x, z = snap(at.X, -lo.X, hi.X, LO.X, HI.X), snap(at.Z, -lo.Z, hi.Z, LO.Z, HI.Z)
 	if SURFACE[best].y then
@@ -402,6 +402,15 @@ local function draw(rng, odds)
 	error("Decor chances must sum to 100")
 end
 
+-- What runs past in the opening show (client/HudReel): n designs with the box's own odds, the one that was won at `at`.
+function F.strip(box, won: string, rng, n: number, at: number): { string }
+	local out = {}
+	for i = 1, n do
+		out[i] = if i == at then won else draw(rng, box.odds)
+	end
+	return out
+end
+
 -- Shared with the editor. The server calls this again against the live layout at commit.
 function F.check(p, layout, uid, id, from, to, turn): string?
 	local placed = p.placed or {}
@@ -457,7 +466,7 @@ function F.request(p, layout, uid, arg, rng, buys: boolean?)
 		if not box then
 			return false, "Unknown box"
 		elseif arg.free == true then
-			if F.free(p, buys) < 1 then
+			if F.free(p) < 1 then
 				return false, "No free boxes left."
 			end
 		elseif not buys then
@@ -467,7 +476,7 @@ function F.request(p, layout, uid, arg, rng, buys: boolean?)
 		end
 		reply = draw(rng, box.odds)
 		if arg.free == true then
-			p.stamps = math.max(0, p.stamps - F.COST)
+			p.stamps -= F.COST
 		else
 			p.cash -= box.price
 		end
@@ -532,6 +541,27 @@ function F.selfTest()
 			end
 		end
 		assert(free >= 6, item.id .. " has room only " .. free .. " times")
+	end
+	assert(F.aim("rabbit_block", 0, Vector3.new(-18.4, 9, -12.6), Vector3.new(0, -1, 0), 2) == key(string.sub(F.aim("rabbit_block", 0, Vector3.new(-18.4, 9, -12.6), Vector3.new(0, -1, 0)) :: string, 1, 1), -18, -12))
+	-- The reel shows the odds on the label: over a long strip every rarity comes as often as it says, and the prize is where it stops.
+	for _, box in F.boxes do
+		local ticket, seen = 0, {}
+		local rng = { NextInteger = function(_, lo, hi)
+			if hi == 100 then
+				ticket = ticket % 100 + 1
+				return ticket
+			end
+			return lo
+		end }
+		local strip = F.strip(box, "royal_broadcast", rng, 1001, 501)
+		assert(#strip == 1001 and strip[501] == "royal_broadcast")
+		table.remove(strip, 501)
+		for _, id in strip do
+			seen[F.byId[id].tier] = (seen[F.byId[id].tier] or 0) + 1
+		end
+		for tier, chance in box.odds do
+			assert((seen[tier] or 0) == chance * 10, box.id .. " strip")
+		end
 	end
 	for a, site in F.spots do
 		for b = a + 1, #F.spots do

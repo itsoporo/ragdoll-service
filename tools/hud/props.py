@@ -645,7 +645,7 @@ def gift(paper, ribbon, lid):
         if paper == GLOVE:
             for x in (-0.66, 0.66):
                 plate(star_pts(0.15, 0.07), (x, -0.74, 0.25), 0.03, STAR, 0.02)
-    turn(0, 12, 0, 1.0, (0, 0, -0.02))
+    turn(0, 12, 0, 0.95, (0, 0, 0.0))
 
 
 # The rest of the tool panel, in the colours of the models in Tools.luau

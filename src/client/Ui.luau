@@ -1,5 +1,7 @@
 -- Ui: the "Paper & Rubber" kit (design/ui/UI_SPEC.md). Colour tokens, type faces and the building blocks every HUD
 -- screen uses: paper cards with hard shadows, rubber keys, keycaps, bar glyphs, comb meters, candles, starbursts.
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -144,6 +146,28 @@ end
 
 function Ui.scaleOf(obj: Instance): UIScale
 	return obj:FindFirstChildOfClass("UIScale") or Ui.new("UIScale", { Parent = obj })
+end
+
+-- Springs up to its own size, a little too far on the way. It can be pressed from the first frame. from = where it starts (of that size).
+function Ui.pop(obj: Instance, from: number?, wait: number?)
+	if GuiService.ReducedMotionEnabled then
+		return
+	end
+	local scale = Ui.scaleOf(obj)
+	local to = scale.Scale
+	scale.Scale = to * (from or 0.8)
+	TweenService:Create(scale, TweenInfo.new(0.34, Ui.BACK, Ui.OUT, 0, false, wait or 0), { Scale = to }):Play()
+end
+
+-- One after the other, everything in a list or a row (the first dozen; the rest is below the fold).
+function Ui.cascade(parent: Instance, from: number?)
+	local i = 0
+	for _, o in parent:GetChildren() do
+		if o:IsA("GuiObject") and i < 12 then
+			Ui.pop(o, from or 0.85, i * 0.025)
+			i += 1
+		end
+	end
 end
 
 -- Hover: a card pops out a little and tips right, left, and straight again. over = what is hovered (it stays put), card =
@@ -395,22 +419,24 @@ function Ui.key(p)
 	end
 
 	local hovering, down = false, false
+	local HOVER = UDim2.new(0.5, 0, 0, -4)
 	local function rest(t)
-		Ui.tw(face, t or 0.18, { Position = if hovering then UDim2.new(0.5, 0, 0, -2) else REST, Size = SIZE }, Ui.BACK)
+		Ui.tw(face, t or 0.3, { Position = if hovering then HOVER else REST, Size = SIZE }, Ui.BACK)
 	end
-	btn.MouseEnter:Connect(function()
+	local function enter()
 		hovering = true
 		if not down then
-			Ui.tw(face, 0.1, { Position = UDim2.new(0.5, 0, 0, -2) })
+			Ui.tw(face, 0.2, { Position = HOVER }, Ui.BACK)
 		end
-	end)
-	btn.MouseLeave:Connect(function()
-		hovering = false
-		if down then
-			down = false
-		end
-		rest(0.1)
-	end)
+	end
+	local function leave()
+		hovering, down = false, false
+		rest(0.2)
+	end
+	btn.MouseEnter:Connect(enter)
+	btn.MouseLeave:Connect(leave)
+	btn.SelectionGained:Connect(enter)
+	btn.SelectionLost:Connect(leave)
 	btn.InputBegan:Connect(function(input)
 		local t = input.UserInputType
 		if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
@@ -437,6 +463,9 @@ function Ui.key(p)
 		end)
 	end
 	btn.Activated:Connect(function()
+		if btn:GetAttribute("Held") then
+			return -- a long press only asked what it is (Ui.tip)
+		end
 		if not k.enabled then
 			k.shake()
 			return
@@ -449,6 +478,86 @@ function Ui.key(p)
 		end
 	end)
 	return k
+end
+
+-- What an icon means: shown while a mouse is over it or a pad is on it, and by a long press of a finger.
+-- side = "left" for something at the right edge; otherwise above it, or below where there is no room. draw(frame) adds to it.
+-- Returns show(seconds), for a key that is there to be asked.
+local tips: ScreenGui? = nil
+local tip = nil -- {over, frame}: one at a time
+local function untip(over: Instance?)
+	if tip and (over == nil or tip.over == over) then
+		tip.frame:Destroy()
+		tip = nil
+	end
+end
+function Ui.tip(over: GuiObject, title: string, body: string?, side: string?, draw: ((Frame) -> ())?)
+	local function show(seconds: number?)
+		untip()
+		if not tips or not tips.Parent then
+			tips = Ui.new("ScreenGui", { Name = "Tips", ResetOnSpawn = false, DisplayOrder = 60, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = Players.LocalPlayer:WaitForChild("PlayerGui") })
+		end
+		local room = tips.AbsoluteSize
+		local f = Ui.frame({ Name = "Tip", Parent = tips, AutomaticSize = Enum.AutomaticSize.XY, BackgroundColor3 = C.wax }, { Ui.corner(12), Ui.stroke(3), Ui.pad(14, 9), Ui.list(3) })
+		local wide = Vector2.new(300, math.huge)
+		Ui.text({ Parent = f, LayoutOrder = 1, AutomaticSize = Enum.AutomaticSize.XY, Text = title, FontFace = Ui.F.key, TextSize = 19, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left }, { Ui.new("UISizeConstraint", { MaxSize = wide }) })
+		if body and body ~= "" then
+			Ui.text({ Parent = f, LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.XY, Text = body, TextSize = 17, TextColor3 = C.quote, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left }, { Ui.new("UISizeConstraint", { MaxSize = wide }) })
+		end
+		if draw then
+			draw(f)
+		end
+		Ui.scaleOf(f).Scale = math.clamp(math.min(room.X / 1000, room.Y / 600), 0.8, 1.3)
+		local mine = { over = over, frame = f }
+		tip = mine
+		local function place()
+			local at, size, own = over.AbsolutePosition - tips.AbsolutePosition, over.AbsoluteSize, f.AbsoluteSize
+			local x, y = at.X + (size.X - own.X) / 2, at.Y - own.Y - 12
+			if side == "left" then
+				x, y = at.X - own.X - 12, at.Y + (size.Y - own.Y) / 2
+			elseif y < 4 then
+				y = at.Y + size.Y + 12
+			end
+			f.Position = UDim2.fromOffset(math.clamp(x, 4, math.max(4, room.X - own.X - 4)), math.clamp(y, 4, math.max(4, room.Y - own.Y - 4)))
+		end
+		place()
+		f:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+		Ui.pop(f, 0.7)
+		if seconds then
+			task.delay(seconds, function()
+				if tip == mine then
+					untip()
+				end
+			end)
+		end
+	end
+	local function hide()
+		untip(over)
+	end
+	over.MouseEnter:Connect(function()
+		if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then -- (a finger "enters" what it taps)
+			show()
+		end
+	end)
+	over.MouseLeave:Connect(function()
+		if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then
+			hide()
+		end
+	end)
+	over.SelectionGained:Connect(function() show() end)
+	over.SelectionLost:Connect(hide)
+	over.Destroying:Connect(hide)
+	over.TouchLongPress:Connect(function(_, state)
+		if state == Enum.UserInputState.Begin then
+			over:SetAttribute("Held", true)
+			show(4)
+		elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+			task.delay(0.1, function() -- the release is no press
+				over:SetAttribute("Held", nil)
+			end)
+		end
+	end)
+	return show
 end
 
 -- For a keycap: the button on a gamepad, the key for everybody else.

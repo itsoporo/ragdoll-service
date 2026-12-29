@@ -12,7 +12,7 @@ local meshes = Shared:WaitForChild("meshes")
 local folder = Instance.new("Folder")
 folder.Name, folder.Parent = "SalonFurniture", workspace -- outside Salon: a new shop tier clears its children
 local places, live, templates = {}, {}, {}
-local preview, worker, marked = nil, false, nil
+local preview, worker, marked, hovered = nil, false, nil, nil
 local icons, kept = {}, {} -- pictures still without a model: {id, frame}; [id] = its template stays while the tray is open
 local GHOST = "ghost" -- its row in `live`; no site has that key
 local GOOD, BAD = Color3.fromRGB(35, 181, 166), Color3.fromRGB(236, 76, 84)
@@ -204,7 +204,7 @@ local function refresh()
 		end
 		-- the piece in hand: teal where it may stand, red where it may not; the one picked out: white
 		local row = live[key]
-		local color = if key == GHOST then (if data.ok then GOOD else BAD) elseif key == marked then Color3.new(1, 1, 1) else nil
+		local color = if key == GHOST then (if data.ok then GOOD else BAD) elseif key == marked or key == hovered then Color3.new(1, 1, 1) else nil
 		if color and not row.glow then
 			row.glow = Instance.new("Highlight")
 			row.glow.Parent = row.model
@@ -213,7 +213,7 @@ local function refresh()
 			row.glow = nil
 		end
 		if color then
-			row.glow.FillColor, row.glow.OutlineColor, row.glow.FillTransparency = color, color, if key == GHOST then 0.65 else 0.9
+			row.glow.FillColor, row.glow.OutlineColor, row.glow.FillTransparency = color, color, if key == GHOST then 0.65 elseif key == marked then 0.8 else 1
 		end
 	end
 	for id, pieces in templates do
@@ -239,17 +239,26 @@ function View.preview(data)
 	refresh()
 end
 
-function View.mark(key)
-	marked = key
-	refresh()
+-- The piece that is picked out, and the one under the pointer.
+function View.mark(key, hover)
+	if key ~= marked or hover ~= hovered then
+		marked, hovered = key, hover
+		refresh()
+	end
 end
 
 -- A picture of a design in `frame` (a ViewportFrame), as soon as its model is built. Their models are kept until View.unpictured().
+-- Returns turn(angle), which goes round it.
 function View.picture(frame: ViewportFrame, id: string)
 	local item = F.byId[id]
 	local camera = Instance.new("Camera")
 	local middle, far = F.offset(item), item.size.Magnitude / 2 / math.sin(math.rad(15))
-	camera.FieldOfView, camera.CFrame = 30, CFrame.lookAt(middle + Vector3.new(0.45, if item.mount == "ceiling" then -0.2 else 0.35, -1).Unit * far, middle)
+	local eye = Vector3.new(0.45, if item.mount == "ceiling" then -0.2 else 0.35, -1).Unit * far
+	local function turn(angle: number)
+		camera.CFrame = CFrame.lookAt(middle + CFrame.Angles(0, angle, 0) * eye, middle)
+	end
+	turn(0)
+	camera.FieldOfView = 30
 	camera.Parent, frame.CurrentCamera = frame, camera
 	kept[id] = true
 	table.insert(icons, { id = id, frame = frame })
@@ -258,11 +267,16 @@ function View.picture(frame: ViewportFrame, id: string)
 		worker = true
 		task.defer(populate)
 	end
+	return turn
 end
 
-function View.unpictured()
+-- Lets the models of all pictures go, but for one design's.
+function View.unpictured(but: string?)
 	table.clear(icons)
 	table.clear(kept)
+	if but then
+		kept[but] = true
+	end
 	refresh()
 end
 

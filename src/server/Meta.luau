@@ -20,7 +20,6 @@ local Patience = require(Shared.Patience)
 local Net = require(Shared.Net)
 local Save = require(script.Parent.Save)
 local Passes = require(script.Parent.Passes)
-local Gifts = require(script.Parent.Gifts)
 local Analytics = require(script.Parent.Analytics)
 
 local Meta = {}
@@ -435,7 +434,7 @@ function Meta.onFinish(c, result)
 			for _, d in MC.progress(meta, pstats) do
 				prof.cash += d.goal.r
 				if not result.unpaid then
-					Gifts.earn(p, prof, Furnishings.GOAL)
+					Furnishings.earn(prof, Furnishings.GOAL)
 				end
 				table.insert(summary.goals, { text = MC.goalText(d.goal), reward = d.goal.r, weekly = d.weekly })
 			end
