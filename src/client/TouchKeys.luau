@@ -4,6 +4,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Input = require(script.Parent:WaitForChild("Input"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local Icons = require(script.Parent:WaitForChild("HudIcons"))
 
 local TouchKeys = {}
 
@@ -48,6 +49,7 @@ local steadyBtn = btn({ Name = "Steady", Text = "Hold head", Parent = column })
 local signsBtn = btn({ Name = "Signs", Text = "Signs", Parent = column })
 local fringeBtn = btn({ Name = "Fringe", Text = "Hold hair", Visible = false, Parent = column })
 local toolsBtn = btn({ Name = "Tools", Text = "Tools", BackgroundColor3 = Ui.C.glove, Parent = column })
+local back = Icons.back(toolsBtn, 26)
 Phone.key(steadyBtn, 1, 2)
 Phone.key(fringeBtn, 2, 2)
 Phone.key(signsBtn, 2, 0)
@@ -95,7 +97,8 @@ function TouchKeys.set(holding: boolean, hair: boolean, fringe: boolean, counter
 	fringeBtn.Text = if hair then "Let go" else "Hold hair"
 	fringeBtn.Visible = (fringe or hair) and not counter
 	steadyBtn.Visible, signsBtn.Visible = not counter, not counter
-	toolsBtn.Text = if counter then "Back" else "Tools"
+	back.Visible = counter
+	toolsBtn.Text = if counter then "" else "Tools"
 end
 
 return TouchKeys

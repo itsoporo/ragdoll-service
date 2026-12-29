@@ -1,4 +1,4 @@
-"""Run the Luau phone checks. Add --fonts for approximate key labels with the art renderer's dependencies."""
+"""Run the Luau phone and laptop HUD checks. Add --fonts for approximate phone key labels."""
 from pathlib import Path
 import subprocess
 import sys
@@ -6,7 +6,7 @@ import sys
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 modules = {
-    "client": "Ui Phone PadLayout HUD HudBoombox Input Intro HudArt HudTitle HudDay HudCash HudShop HudCover PageTurn HudLobby HudPores HudSlip ViewPad TouchKeys MetaUI StylistCard Gesture",
+    "client": "Ui Phone PadLayout HUD HudIcons HudTools ToolIcon HudBoombox Input Intro HudArt HudTitle HudDay HudCash HudShop HudCover PageTurn HudLobby HudPores HudSlip ViewPad TouchKeys MetaUI StylistCard Gesture",
     "shared": "Config Repairs Modes Codes MetaConfig JewelryList Patience Reading Stylist Gestures",
 }
 out = here / ".gen" / "phone.gen.luau"

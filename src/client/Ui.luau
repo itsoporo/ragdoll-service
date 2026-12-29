@@ -526,16 +526,11 @@ function Ui.bar(parent: Instance, size: UDim2, pos: UDim2, z: number)
 	end }
 end
 
--- The coral tab that folds a piece of the HUD away and brings it back. key: its keyboard key, nil on touch. side: the way it folds.
-function Ui.foldTab(parent: Instance, pos: UDim2, anchor: Vector2, key: string?, side: string, z: number, onClick: () -> ())
-	local size = if key then Vector2.new(34, 66) else Vector2.new(44, 44)
-	local b = Ui.new("TextButton", { Name = "Fold", Parent = parent, AnchorPoint = anchor, Position = pos, Size = UDim2.fromOffset(size.X, size.Y), BackgroundColor3 = C.cuff, AutoButtonColor = true, Text = "", ZIndex = z }, { Ui.corner(if key then 9 else UDim.new(0.5, 0)), Ui.stroke(3) })
-	local at = UDim2.new(0.5, 0, if key then 0.27 else 0.5, 0)
+-- The coral tab that folds a piece of the HUD away and brings it back.
+function Ui.foldTab(parent: Instance, pos: UDim2, anchor: Vector2, side: string, z: number, onClick: () -> ())
+	local b = Ui.new("TextButton", { Name = "Fold", Parent = parent, AnchorPoint = anchor, Position = pos, Size = UDim2.fromOffset(44, 44), BackgroundColor3 = C.cuff, AutoButtonColor = true, Text = "", ZIndex = z }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
+	local at = UDim2.fromScale(0.5, 0.5)
 	local arrows = { [true] = Ui.glyph(b, if side == "left" then "right" else "left", 20, C.white, at, z + 1), [false] = Ui.glyph(b, side, 20, C.white, at, z + 1) }
-	if key then
-		local cap = Ui.frame({ Parent = b, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -5), Size = UDim2.fromOffset(24, 24), BackgroundColor3 = C.paper, ZIndex = z + 1 }, { Ui.corner(6), Ui.stroke(2) })
-		Ui.text({ Parent = cap, Size = UDim2.fromScale(1, 1), Text = key, FontFace = Ui.F.key, TextSize = 17, ZIndex = z + 2 })
-	end
 	b.Activated:Connect(onClick)
 	return { button = b, set = function(folded: boolean)
 		arrows[true].Visible, arrows[false].Visible = folded, not folded

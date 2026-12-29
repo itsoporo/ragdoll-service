@@ -17,6 +17,7 @@ local Patience = require(Shared:WaitForChild("Patience"))
 local Reading = require(Shared:WaitForChild("Reading"))
 
 local Art = require(script.Parent:WaitForChild("HudArt"))
+local Icons = require(script.Parent:WaitForChild("HudIcons"))
 local Phone = require(script.Parent:WaitForChild("Phone"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Slip = require(script.Parent:WaitForChild("HudSlip"))
@@ -179,37 +180,48 @@ function HUD.toast(text: string, kind: string?)
 end
 
 ----------------------------------------------------------------------------------------------------
--- Squeeze meter (pimple): follows the hand, lives in the viewport-pixel overlay.
+-- A tool reading follows the hand, or shares the phone's status area.
+local READINGS = {
+	pop = { "SQUEEZE", "POP!", "OUCH" },
+	rinse = { "RINSE", "CLEAN!" },
+	towel = { "HEAT", "WARM", "HOT" },
+	pour = { "POUR", "SIP", "SPILL" },
+	peel = { "PEEL", "SLOW", "TEAR" },
+}
 local meter: any = {}
 do
 	local holder = Ui.frame({ Name = "Squeeze", Parent = overlay, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(56, 260), Visible = false })
 	local cap = Ui.frame({ Parent = holder, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper, ZIndex = 2 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
 	local inner = Ui.frame({ Parent = cap, Position = UDim2.fromOffset(7, 8), Size = UDim2.new(1, -14, 1, -16), ZIndex = 2 })
 	meter.fill = Ui.frame({ Parent = inner, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0), BackgroundColor3 = C.note, ZIndex = 3 }, { Ui.corner(UDim.new(0.5, 0)) })
-	Ui.frame({ Parent = inner, Size = UDim2.fromScale(1, 0.08), BackgroundColor3 = C.sore, ZIndex = 4 }, { Ui.corner(8) })
+	meter.red = Ui.frame({ Parent = inner, Size = UDim2.fromScale(1, 0.08), BackgroundColor3 = C.sore, ZIndex = 4 }, { Ui.corner(8) })
 	meter.zone = Ui.frame({ Parent = inner, Size = UDim2.fromScale(1, 0.2), BackgroundColor3 = C.teal, BackgroundTransparency = 0.45, ZIndex = 5 }, { Ui.corner(8), Ui.stroke(3, C.tealLo) })
 	meter.needle = Ui.frame({ Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 1), Size = UDim2.new(1, 22, 0, 12), BackgroundColor3 = C.ink, ZIndex = 8 }, { Ui.corner(6) })
-	Ui.text({ Parent = holder, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6), Size = UDim2.fromOffset(120, 26), Text = "SQUEEZE", FontFace = F.print, TextSize = 20, TextColor3 = C.paper, ZIndex = 9 }, { Ui.outline(2) })
-	Ui.text({ Parent = holder, Position = UDim2.new(1, 8, 0, 4), Size = UDim2.fromOffset(80, 24), Text = "OUCH", FontFace = F.marker, TextSize = 18, TextColor3 = C.sore, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9 }, { Ui.outline(2) })
-	meter.pop = Ui.text({ Parent = holder, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(1, 8, 0.5, 0), Size = UDim2.fromOffset(80, 28), Text = "POP!", FontFace = F.marker, TextSize = 22, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9 }, { Ui.outline(2) })
+	meter.title = Ui.text({ Name = "Action", Parent = holder, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6), Size = UDim2.fromOffset(120, 26), Text = "", FontFace = F.print, TextSize = 20, TextColor3 = C.paper, ZIndex = 9 }, { Ui.outline(2) })
+	meter.warning = Ui.text({ Name = "Warning", Parent = holder, Position = UDim2.new(1, 8, 0, 4), Size = UDim2.fromOffset(80, 24), Text = "", FontFace = F.marker, TextSize = 18, TextColor3 = C.sore, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9 }, { Ui.outline(2) })
+	meter.goal = Ui.text({ Name = "Goal", Parent = holder, AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(88, 28), Text = "", FontFace = F.marker, TextSize = 22, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9 }, { Ui.outline(2) })
 	meter.holder = holder
 	meter.scale = Ui.scaleOf(holder)
 	meter.inside = false
 	meter.shown = false
 end
 
-function HUD.meter(p: number?, lo: number?, hi: number?)
+function HUD.meter(p: number?, lo: number?, hi: number?, action: string?)
+	local reading = action and READINGS[action]
+	if not reading then
+		p = nil
+	end
 	if pocket then
-		meter.holder.Visible = false
+		meter.holder.Visible, meter.shown = false, false
 		if L.squeeze then
-			L.squeeze(p, lo, hi)
+			L.squeeze(p, lo, hi, reading and reading[1])
 		end
 		return
 	end
 	if p == nil then
 		if meter.shown then
 			meter.shown = false
-			if meter.inside then -- popped: a little bump, then hide
+			if meter.inside and meter.action == "rinse" then
 				Ui.tw(meter.scale, 0.15, { Scale = uiScale * 1.15 })
 				task.delay(0.15, function()
 					if not meter.shown then
@@ -223,6 +235,11 @@ function HUD.meter(p: number?, lo: number?, hi: number?)
 		return
 	end
 	local zlo, zhi = lo or 0.6, hi or 0.8
+	if meter.action ~= action then
+		meter.action = action
+		meter.title.Text, meter.goal.Text = reading[1], reading[2]
+		meter.warning.Text, meter.red.Visible = reading[3] or "", reading[3] ~= nil
+	end
 	if not meter.shown then
 		meter.shown = true
 		meter.holder.Visible = true
@@ -231,13 +248,13 @@ function HUD.meter(p: number?, lo: number?, hi: number?)
 	end
 	local vp = workspace.CurrentCamera.ViewportSize
 	local edge = vp.X * PadLayout.margin()
-	local x = math.clamp(Input.aim.X + 150 * uiScale, edge + 60 * uiScale, vp.X - edge - (if edge > 0 then 120 else 90) * uiScale)
+	local x = math.clamp(Input.aim.X + 150 * uiScale, edge + 60 * uiScale, vp.X - edge - 145 * uiScale)
 	meter.holder.Position = UDim2.fromOffset(x, vp.Y * 0.5)
 	local pc = math.clamp(p, 0, 1)
 	meter.fill.Size = UDim2.fromScale(1, pc)
 	meter.zone.Position = UDim2.fromScale(0, 1 - zhi)
 	meter.zone.Size = UDim2.fromScale(1, zhi - zlo)
-	meter.pop.Position = UDim2.new(1, 8, 1 - (zlo + zhi) / 2, 0)
+	meter.goal.Position = UDim2.new(1, 8, 1 - (zlo + zhi) / 2, 0)
 	meter.needle.Position = UDim2.fromScale(0.5, 1 - (8 + pc * 244) / 260)
 	meter.inside = pc >= zlo and pc <= zhi
 	meter.needle.BackgroundColor3 = if meter.inside then C.tealLo else C.ink
@@ -298,7 +315,7 @@ local FIRST = {
 	{ key = "boop", title = "Boop their nose!", text = "Go on, click it. They tip for a good laugh.", touch = "Go on, tap it. They tip for a good laugh.", pad = "Left stick to their nose, then a tap of RT. They tip for a good laugh.", mouse = true, button = K.ButtonR2 },
 	{ key = "grab:safetyscissors", title = "Grab the scissors!", text = "Press Q to look at the counter and click them. (Or click them on the right.)", touch = "Tap Tools to look at the counter, then tap the scissors.", pad = "LB looks at the counter. Point at them and pull RT.", keys = { "Q" }, button = K.ButtonL1 },
 	{ key = "cut", title = "Snip snip!", text = "Hold the left mouse button on the glowing red hair and move over it.", touch = "Rub your finger over the glowing red hair!", pad = "Hold RT on the glowing red hair and move over it.", mouse = true, button = K.ButtonR2 },
-	{ key = "walk", title = "Walk round them!", text = "A / D go round to the back. W / S look at the top of the head or under the chin.", touch = "The stick goes round to the back. The eye bar looks at the top of the head or under the chin.", pad = "The right stick goes round to the back, and up to the top of the head or down to the chin.", keys = { "A", "D" }, button = K.Thumbstick2 },
+	{ key = "walk", title = "Walk round them!", text = "A / D go round to the back. W / S look at the top of the head or under the chin.", touch = "The stick goes round to the back. Slide the little head up for the crown or down for the chin.", pad = "The right stick goes round to the back, and up to the top of the head or down to the chin.", keys = { "A", "D" }, button = K.Thumbstick2 },
 	{ key = "check", title = "Match the goal!", text = "Match the face in the bubble. Hair that glows red is still too long.", touch = "Match the face in the bubble. Red hair is still too long." },
 	{ key = "finish", title = "Ring the bell!", text = "Happy with it? Press F (or ring DONE!) to reveal.", touch = "Happy? Tap DONE! to reveal.", pad = "Happy with it? The View button rings DONE!", keys = { "F" }, glove = "DONE!", button = K.ButtonSelect },
 }
@@ -910,6 +927,11 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Touch layer (built once; Input.bindButtons binds its buttons to the InputActions by name)
+local function handKey(k)
+	k.face.BackgroundColor3 = C.ink
+	k.face.Gloss.Visible = false
+	return Icons.hands(k.face)
+end
 local touchButtons = {}
 do
 	local root = Ui.frame({ Name = "Touch", Parent = touchGui, Size = UDim2.fromScale(1, 1) })
@@ -927,7 +949,8 @@ do
 	T.use = key("Use", "USE", UDim2.fromOffset(56, 44), UDim2.new(), 0, { textSize = 17 })
 	T.dropKey = key("Drop", "DROP", UDim2.fromOffset(56, 44), UDim2.new())
 	T.zoomKey = key("Zoom", "ZOOM", UDim2.fromOffset(56, 44), UDim2.new())
-	T.swapKey = key("Swap", "SWAP", UDim2.fromOffset(56, 44), UDim2.new())
+	T.swapKey = key("Swap", "", UDim2.fromOffset(56, 44), UDim2.new())
+	T.hands = handKey(T.swapKey)
 	Phone.key(T.use.button, 0, 0)
 	Phone.key(T.zoomKey.button, 0, 1)
 	Phone.key(T.dropKey.button, 1, 1)
@@ -1029,7 +1052,7 @@ local function build()
 	end
 	if (mouse or pad) and not pocket then
 		-- under the money, down to the bell
-		L.panel = ToolPanel.new(root, 200, workspace.CurrentCamera.ViewportSize.Y / uiScale - 200 - 220, pickTool, folded.tools, function(on)
+		L.panel = ToolPanel.new(root, 200, gui.AbsoluteSize.Y / uiScale - 200 - 250, pickTool, folded.tools, function(on)
 			folded.tools = on
 		end, pad)
 		L.panel.setUnlocked(unlocked)
@@ -1037,21 +1060,32 @@ local function build()
 
 	ViewPad.new(root, isTouch, pocket) -- under the ticket
 	-- the counter's own keys: to it and back (a phone has "Tools", TouchKeys), and while there the bench to either side
-	local function stationKey(name: string, x: number, w: number, text: string)
-		return Ui.key({ Name = name, Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, x, 1, if pocket then -8 else -24), Size = UDim2.fromOffset(w, if pocket then 50 else 68), text = text, textSize = 22, ZIndex = 3, onClick = function()
+	local function stationKey(name: string, x: number, w: number, text: string, cap: (string | Enum.KeyCode)?)
+		local anchor = if cap then 1 else 0.5
+		local k = Ui.key({ Name = name, Parent = root, AnchorPoint = Vector2.new(anchor, 1), Position = UDim2.new(anchor, x, 1, if pocket then -8 else -24), Size = UDim2.fromOffset(w, if pocket then 50 else 68), text = text, textSize = if pocket then 14 else 22, ZIndex = 3, onClick = function()
 			Input.fire(name)
 		end })
+		if cap and not pocket then
+			local swap = name == "Swap"
+			Ui.keycap(k.button, cap, if swap then UDim2.fromOffset(-9, -9) else UDim2.fromOffset(4, -4), if swap then 52 else 34, Vector2.new(0.5, 0.5), 10)
+		end
+		return k
 	end
-	L.benches = { stationKey("BenchLeft", if pocket then -40 else -300, 68, ""), stationKey("BenchRight", if pocket then 40 else 300, 68, "") }
+	local benchX = if pocket then 40 elseif pad then 300 else 206
+	L.benches = { stationKey("BenchLeft", -benchX, 68, ""), stationKey("BenchRight", benchX, 68, "") }
 	for i, side in { "left", "right" } do
 		Ui.glyph(L.benches[i].face, side, 30, C.ink, nil, 9)
 	end
 	if not isTouch then
-		L.station = stationKey("Station", if pocket then 150 else 430, 150, "TOOLS")
-		Ui.keycap(L.station.button, Input.cap("Station", "Q"), UDim2.new(0, 4, 0, -4), 34, Vector2.new(0.5, 0.5), 10)
-		L.stone = stationKey("Rewind", if pocket then 150 else 430, 150, "REWIND") -- the Time Stone, for whoever has it (a phone: TouchKeys)
-		L.stone.button.Position -= UDim2.fromOffset(0, if pocket then 60 else 84)
-		Ui.keycap(L.stone.button, if pad then Enum.KeyCode.ButtonR3 else Input.cap("Rewind", "E"), UDim2.new(0, 4, 0, -4), 34, Vector2.new(0.5, 0.5), 10)
+		-- Even pulsing under the pointer the bell stays within the last 265 design pixels.
+		L.station = stationKey("Station", if pocket then -6 else -282, if pocket then 84 else 150, "TOOLS", Input.cap("Station", "Q"))
+		L.back = Icons.back(L.station.face, if pocket then 32 else 44)
+		L.stone = stationKey("Rewind", if pocket then -102 else -282, if pocket then 86 else 150, "REWIND", if pad then Enum.KeyCode.ButtonR3 else Input.cap("Rewind", "E"))
+		L.stone.button.Position -= UDim2.fromOffset(0, if pocket then 62 else 104)
+		local swap = stationKey("Swap", if pocket then -102 else -472, if pocket then 76 else 108, "", Input.cap("Swap", "TAB"))
+		L.hands = handKey(swap)
+	else
+		L.hands = T.hands
 	end
 
 	L.day = if pocket then { set = function() end, banner = function() end } else Day.strip(root, pocket)
@@ -1127,7 +1161,7 @@ local function build()
 		end,
 	}).button
 	bell.Visible = false
-	Ui.comic({ Parent = bell, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then 6 else 12), Size = UDim2.new(1, 0, 0, bh * 0.36), Text = "DONE!", TextSize = if pocket then 15 else 42, ZIndex = 7 }, if pocket then 2 else 4)
+	Ui.comic({ Parent = bell, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then 0 else 12), Size = UDim2.new(1, 0, 0, bh * 0.36), Text = "DONE!", TextSize = if pocket then 15 else 42, ZIndex = 7 }, if pocket then 2 else 4)
 	if not pocket then
 		Ui.keycap(bell, Input.cap("Finish", "F"), UDim2.new(1, 6, 1, 6), 34, Vector2.new(1, 1), 8)
 	end
@@ -1368,14 +1402,14 @@ applyLayout = function()
 	if safe.X <= 0 or safe.Y <= 0 then
 		return
 	end
-	uiScale = if newPocket then Phone.scale(safe) else math.clamp(vp.Y / 1080, 0.75, 1.3)
-	uiScale = PadLayout.fit(gui, uiScale)
+	uiScale = if newPocket then Phone.scale(safe) else PadLayout.fit(gui, PadLayout.desktop(safe))
 	scale.Scale = uiScale
-	modalScale.Scale = if newPocket then Phone.paper(safe) else math.min(PadLayout.fit(modalGui, uiScale), vp.X / 1720)
+	local paperScale = math.clamp(vp.Y / 1080, 0.75, 1.3)
+	modalScale.Scale = if newPocket then Phone.paper(safe) else math.min(PadLayout.fit(modalGui, paperScale), vp.X / 1720)
 	touchScale.Scale = uiScale
 	touchGui.Enabled = isTouch and not modalOn
 	touchCluster()
-	Ui.floor = if newPocket then 12 else math.ceil(14 / math.min(uiScale, modalScale.Scale))
+	Ui.floor = if newPocket then 12 else math.ceil(14 / modalScale.Scale)
 	local key = tostring(Ui.floor) .. tostring(newPocket) .. tostring(UserInputService.PreferredInput) .. tostring(not newPocket and vp.X / uiScale < RAIL_FULL)
 	-- never under an open cover: rebuilding throws it away without its close callback, and the HUD stayed off for good
 	if key ~= layoutKey and not revealing and not Lobby.watch and not (L.cover and L.cover.open) and not (L.summary and L.summary.open) then
@@ -1396,6 +1430,8 @@ applyLayout = function()
 			noteFor(tutorial.step)
 		end
 		applyDim()
+	elseif L.panel and not newPocket then
+		L.panel.resize(safe.Y / uiScale - 200 - 250)
 	end
 end
 
@@ -1560,15 +1596,10 @@ function HUD.setCustomer(info, view, chair: number?)
 	end
 end
 
--- The [ and ] keys: put the ticket or the tools away, or get them back.
+-- D-pad up works without giving the HUD focus.
 function HUD.foldTicket()
 	if L.slip then
 		L.slip.fold()
-	end
-end
-function HUD.foldTools()
-	if L.panel then
-		L.panel.fold()
 	end
 end
 
@@ -1633,8 +1664,9 @@ function HUD.update(dt, ctx)
 	for _, k in L.benches do
 		k.button.Visible = away
 	end
+	L.hands(ctx.left == true)
 	if L.station then
-		L.station.label.Text = if away then "BACK" else "TOOLS"
+		L.station.label.Visible, L.back.Visible = not away, away
 		L.stone.button.Visible = ctx.stone ~= nil and not away
 		local stoneText = if ctx.stone and ctx.stone > 0 then tostring(ctx.stone) else "REWIND"
 		if L.stone.label.Text ~= stoneText then
@@ -1659,10 +1691,16 @@ function HUD.update(dt, ctx)
 		end
 	end
 
+	-- The empty-hand lesson can stay open while the stylist works on another service.
+	local step = tutorial.active and TUTORIAL[tutorial.step]
+	local hideLesson = step and step.key == "pop" and ctx.held ~= nil
+	if nh then
+		nh.Visible = not hideLesson
+	end
 	local dots, pores = showDots(ctx), showPores(ctx, dt)
 	if L.status and (not modalOn or Lobby.watch) then
 		local head = not away and ctx.view and ctx.view:headPosition() or nil
-		L.status(dt, day, Phone.clear(workspace.CurrentCamera, head, (Phone.width + 8) * uiScale), dots or pores, Lobby.watch)
+		L.status(dt, day, Phone.clear(workspace.CurrentCamera, head, (Phone.width + 8) * uiScale), dots or pores, Lobby.watch, hideLesson)
 	end
 	local held = ctx.held
 	local showGuard = held ~= nil and Orders.guarded(held.id)

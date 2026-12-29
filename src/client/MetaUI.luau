@@ -748,7 +748,7 @@ local function build()
 		if gui.AbsoluteSize.Y < 1 then
 			return
 		end
-		uiScale.Scale = if pocket then Phone.scale(gui.AbsoluteSize) else math.clamp(vp.Y / 1080, 0.75, 1.3)
+		uiScale.Scale = if pocket then Phone.scale(gui.AbsoluteSize) else PadLayout.desktop(gui.AbsoluteSize)
 		uiScale.Scale = PadLayout.fit(gui, uiScale.Scale)
 		scrollHint.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 		-- the book stands left of the HUD's shop and settings
