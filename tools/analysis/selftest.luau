@@ -2836,6 +2836,28 @@ do
 		assert(room.request(host, "finish", 2))
 		assert(host.profile.served == 7 and mate.profile.served == 6, "a real rub does")
 	end)
+	check("server/Shift: repeated cells and sweep spots count only once toward a fair share", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1), room.join(2)
+		run(10)
+		local cells = {}
+		for i = 1, 40 do
+			cells[i] = i
+		end
+		room.op(host, 1, { t = "cut", cells = cells, len = 0.05 })
+		room.op(mate, 1, { t = "cut", cells = table.create(40, 50), len = 0.05 })
+		local c = room.Room.of(host).chairs[1]
+		local fallen = State.fallen(c.state)
+		for i, amount in fallen do
+			if amount > 0 then
+				room.op(mate, 1, { t = "sweep", spots = table.create(15, i), upto = table.create(15, amount) })
+				break
+			end
+		end
+		assert((c.work[mate] or 0) <= 2 and not room.request(mate, "finish", 1), "one snip and one spot cannot ring")
+	end)
 	check("server/Shift: a drive-by snip earns only the share, each card shows its own pay, a partner leaving shrinks the day", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -3412,15 +3434,24 @@ do
 		run(15)
 		assert(s.mode == "coop" and latest(crew[4], "room", "mode")[3] == "coop" and seated(crew[4], 1) and not seated(crew[4], 2), "one customer")
 		assert(s.shift.chairs == 1, "and a day for one line")
-		local shares = { 200, 60, 40, 30 } -- cells: an eighth of the work is a share when four are here
+		local available = {} -- a bald patch is no work, and the stub scalp may be shorter than 330 cells
+		for i, length in s.chairs[1].state.hair do
+			if length > 0.05 then
+				table.insert(available, i)
+			end
+		end
+		local unit = math.min(10, #available // 33)
+		assert(unit > 0, "enough hair to divide")
+		local shares = { 20 * unit, 6 * unit, 4 * unit, 3 * unit } -- an eighth of the work is a share when four are here
 		local at = 0
 		for i, p in crew do
 			local cells = {}
 			for k = 1, shares[i] do
-				cells[k] = at + k
+				cells[k] = available[at + k]
 			end
 			at += shares[i]
 			room.op(p, 1, { t = "cut", cells = cells, len = 0.05 })
+			assert(s.chairs[1].work[p] == shares[i], "each share was actually cut")
 		end
 		run(60)
 		assert(not room.request(crew[4], "finish", 1), "less than that is not")

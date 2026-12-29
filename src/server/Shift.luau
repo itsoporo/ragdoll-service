@@ -91,12 +91,16 @@ local function cellList(cells, n: number)
 	if len < 1 or len > State.MAX_CELLS then
 		return nil
 	end
-	local out = table.create(len)
+	local out, seen = table.create(len), {}
 	for k = 1, len do
-		if not int(cells[k], 1, n) then
+		local cell = cells[k]
+		if not int(cell, 1, n) then
 			return nil
 		end
-		out[k] = cells[k]
+		if not seen[cell] then
+			seen[cell] = true
+			table.insert(out, cell)
+		end
 	end
 	return out
 end
@@ -131,13 +135,15 @@ local function sanitize(op, st)
 		if type(op.spots) ~= "table" or type(op.upto) ~= "table" or #op.spots < 1 or #op.spots > #st.swept then
 			return nil
 		end
-		local fallen, spots, upto = State.fallen(st), {}, {}
+		local fallen, spots, upto, index = State.fallen(st), {}, {}, {}
 		for k = 1, #op.spots do
 			local s, amount = op.spots[k], op.upto[k]
 			if not int(s, 1, #fallen) or not finite(amount) then
 				return nil
 			end
-			spots[k], upto[k] = s, math.min(amount, fallen[s]) -- no sweeping ahead of the cut
+			local i = index[s] or #spots + 1
+			index[s], spots[i] = i, s
+			upto[i] = math.clamp(amount, upto[i] or 0, fallen[s]) -- one spot, furthest sweep, never ahead of the cut
 		end
 		return { t = t, spots = spots, upto = upto }
 	elseif t == "makeup" then

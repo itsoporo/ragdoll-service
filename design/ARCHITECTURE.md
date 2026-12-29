@@ -492,7 +492,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   can change it. The last save retries for as long as the server lives (a shutdown gives it 25 s) and a rejoin on that server waits for it; a store
   that would not open is opened again on every use. The last save writes progress under the lease, writes the account, then releases the slot.
   A receiving server looks up the last slot once and loads settings and purchases after claiming it. `selftest.luau` runs Save against a fake store. Not tried against live DataStores.
-- **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Raise them with any faster tool.
+- **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Each cell or sweep spot counts once per op. Raise the caps with any faster tool.
 - **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with half of an even share of the work may finish (two: a quarter). Alone: always. Once the timer is empty: anyone, but ringing alone earns only the coopShare. The hint over the bell and one toast say so in co-op. An overdue tutorial customer (`TUTORIAL_MAX`): anyone.
 - **Ways out**: `Request ("skipTutorial")` (SKIP on the note; sets `profile.noTutorial`), `Request ("stuck", chair)` (client could not build the
   customer after 4 tries; sent off once every present player says so, paying for any work done). Only such a send-off counts as a failure, for everyone present. When
