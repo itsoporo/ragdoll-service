@@ -2,7 +2,9 @@
 -- leaderboards. Rules and data live in Shared.MetaConfig; Shift calls onSpawn/onFinish. Saved in profile.meta.
 -- Remotes (in ReplicatedStorage.Remotes, created here):
 --   MetaRequest RemoteFunction (kind, arg): "get" -> {meta, day}; "buy"/"equip" (itemId) -> ok, message;
+--     "wear" ({id, left, off}) -> ok, message: a piece of jewellery on (off) one hand;
 --     "board" ("global"|"week"|"friends") -> {{name, value, me}} | nil, "offline"
+--   Player attribute JewelryBox = owns that pass (for the shop to show; the rules ask Passes)
 --   MetaEvent RemoteEvent server->client: ("visit", summary) after each finish you helped with.
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -17,6 +19,7 @@ local State = require(Shared.CustomerState)
 local Patience = require(Shared.Patience)
 local Net = require(Shared.Net)
 local Save = require(script.Parent.Save)
+local Passes = require(script.Parent.Passes)
 local Analytics = require(script.Parent.Analytics)
 
 local Meta = {}
@@ -64,8 +67,23 @@ local function allow(player: Player): boolean
 end
 
 local function setEquipAttribute(player: Player, meta)
-	-- For co-op display of other players' cosmetics (Hands can read it later).
+	-- For co-op display of other players' cosmetics (MetaUI).
 	player:SetAttribute("MetaEquip", MC.equipString(meta))
+end
+
+-- Owns the Jewelry Box: both hands full. nil = Roblox does not say; asked again next time. May yield.
+local function hasBox(player: Player): boolean?
+	local owns = Passes.owns(player, "jewelryBox")
+	player:SetAttribute("JewelryBox", owns == true)
+	return owns
+end
+
+-- A save from before a refund. While Roblox does not say, what was saved stays on.
+local function checkBox(player: Player, prof)
+	if hasBox(player) == false and ctx.profiles[player] == prof and MC.oneHand(ensure(prof).equip) then
+		setEquipAttribute(player, prof.meta)
+		remotes.Shop:FireClient(player, "profile", prof)
+	end
 end
 
 local function unionServices(s) -- haircut styles and service kinds anyone in this salon has unlocked
@@ -450,6 +468,7 @@ local function onRequest(player: Player, kind, arg)
 	if not ctx or not allow(player) then
 		return nil, "Slow down"
 	end
+	local box = (kind == "buy" or kind == "wear") and hasBox(player) == true -- first: nothing below may yield between looking and paying
 	local prof = ctx.profiles[player]
 	if not prof then
 		return nil, "Still loading"
@@ -458,13 +477,17 @@ local function onRequest(player: Player, kind, arg)
 	if kind == "get" then
 		return { meta = meta, day = today() }
 	elseif kind == "buy" then
-		local ok, message, price = MC.canBuy(meta, prof.cash or 0, if type(arg) == "string" and #arg <= 40 then arg else nil)
+		local ok, message, price = MC.canBuy(meta, prof.cash or 0, if type(arg) == "string" and #arg <= 40 then arg else nil, prof.served)
 		if ok then
 			local it = MC.ITEM_BY_ID[arg]
 			prof.cash -= price
 			Analytics.cash(player, -price, prof.cash, "Shop", arg)
 			meta.owned[arg] = true
-			meta.equip[it.slot] = arg
+			if it.occupies then
+				MC.wear(meta.equip, arg, false, box)
+			else
+				meta.equip[it.slot] = arg
+			end
 			setEquipAttribute(player, meta)
 			remotes.Shop:FireClient(player, "profile", prof)
 			task.spawn(Save.save, player, prof)
@@ -472,13 +495,31 @@ local function onRequest(player: Player, kind, arg)
 		return ok, message
 	elseif kind == "equip" then
 		local it = type(arg) == "string" and MC.ITEM_BY_ID[arg]
-		if not it or not MC.owns(meta, arg) then
+		if not it or it.occupies or not MC.owns(meta, arg) then
 			return false, "You don't own that yet"
 		end
 		meta.equip[it.slot] = arg
 		setEquipAttribute(player, meta)
 		remotes.Shop:FireClient(player, "profile", prof)
 		return true, "Equipped " .. it.name
+	elseif kind == "wear" then
+		local id = type(arg) == "table" and arg.id
+		local it = type(id) == "string" and MC.ITEM_BY_ID[id]
+		if not it or not it.occupies or not MC.owns(meta, id) then
+			return false, "You don't own that yet"
+		end
+		local left = arg.left == true
+		if arg.off == true then
+			local key = it.slot .. (if left then "L" else "R")
+			if meta.equip[key] == id then
+				MC.takeOff(meta.equip, key)
+			end
+		else
+			MC.wear(meta.equip, id, left, box)
+		end
+		setEquipAttribute(player, meta)
+		remotes.Shop:FireClient(player, "profile", prof)
+		return true, if arg.off == true then it.name .. " is off" else "Wearing " .. it.name
 	elseif kind == "board" then
 		if arg ~= "global" and arg ~= "week" and arg ~= "friends" then
 			return nil, "Unknown board"
@@ -512,12 +553,18 @@ function Meta.start(context)
 		buckets[p] = nil
 		task.spawn(flush, p.UserId)
 	end)
+	Passes.start(function(p, pass)
+		if pass == "jewelryBox" then
+			hasBox(p)
+		end
+	end)
 	-- Equip attribute once the profile has loaded (Shift loads it).
 	task.spawn(function()
 		while true do
 			for p, prof in ctx.profiles do
 				if not ready[prof] then
 					setEquipAttribute(p, ensure(prof))
+					task.spawn(checkBox, p, prof)
 				end
 			end
 			task.wait(2)

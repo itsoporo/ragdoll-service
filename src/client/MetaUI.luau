@@ -1,7 +1,8 @@
 -- MetaUI: the "Salon Life" book (regulars, collection, goals + streak, leaderboards, cosmetics shop), visit
--- notes, and the cosmetics themselves (glove colour/pattern via vertex colours, a ring that follows the
--- ring-finger bones, tool skins). Plain and self-contained so a redesign can restyle it; logic stays server-side.
+-- notes, and the cosmetics themselves (glove or skin colour and pattern via vertex colours, jewellery (Jewelry), tool skins). Plain and self-contained so a redesign can restyle it; logic stays server-side.
 -- MetaUI.init({hands = {right = hand, left = hand}}) after Hands.new and Tools.buildStations.
+local GuiService = game:GetService("GuiService")
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,11 +22,13 @@ local C = Color3.fromRGB
 local Art = require(script.Parent:WaitForChild("HudArt"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local Jewelry = require(script.Parent:WaitForChild("Jewelry"))
 local INK, PAPER, ACCENT, MUTED, GOLD = Ui.C.ink, Ui.C.paper, Ui.C.glove, Ui.C.muted, Ui.C.starInk
 
-local state = { meta = nil, cash = 0, served = 0, tab = "goals", board = "global" }
+local state = { meta = nil, cash = 0, served = 0, tab = "goals", board = "global", section = "hands" }
 local req -- MetaRequest RemoteFunction
 local gui, panel, content, notes, launch
+local counter -- the STYLE page's right-hand side: {frame, view, name, about, left, right, buy}
 local tabButtons = {}
 local hands = {}
 
@@ -101,15 +104,16 @@ local function row(label: string, right: string?, onClick, swatch: Color3?, righ
 		x = 42
 	end
 	text({ Parent = f, Text = label, Size = UDim2.new(1, -x - 130, 1, 0), Position = UDim2.fromOffset(x, 0), TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, TextScaled = false })
+	local key
 	if right and onClick then
-		Ui.key({ Parent = f, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, -1), Size = UDim2.fromOffset(118, 38), text = right, textSize = 15, onClick = onClick })
+		key = Ui.key({ Parent = f, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, -1), Size = UDim2.fromOffset(118, 38), text = right, textSize = 15, onClick = onClick })
 	elseif right then
 		text({
 			Parent = f, Text = right, Size = UDim2.new(0, 120, 1, 0), Position = UDim2.new(1, -128, 0, 0), FontFace = Ui.F.till,
 			TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = rightColor or INK, TextSize = 17,
 		})
 	end
-	return f
+	return f, key
 end
 
 local function note(s: string, color: Color3?)
@@ -317,26 +321,132 @@ function render.boards()
 	end)
 end
 
+-- STYLE: one shelf at a time. Gloves, patterns and tool skins are bought and put on in the list; a piece of jewellery goes on the
+-- counter first (right), turning, with its price or a key for each hand.
+local SECTIONS = {
+	{ id = "hands", name = "HANDS", { "Skin", "skin" }, { "Glove", "glove" }, { "Pattern", "pattern" } },
+	{ id = "wrist", name = "WRIST", { "Watches", "watch" }, { "Bracelets", "bracelet" }, { "Hand chains", "handChain" }, { "Mitts", "mitt" } },
+	{ id = "rings", name = "RINGS", { "Rings", "ring" } },
+	{ id = "tools", name = "TOOLS", { "Tool Skin", "tool" } },
+}
+local shelf = { shown = nil, keys = {}, piece = nil } -- the section that is laid out, [item id] = its key, the piece on the counter
+local boxPrice: any = nil -- Robux for the Jewelry Box; false = not for sale
+
+local function handsOf(m, id: string): (boolean, boolean)
+	local slot = MC.ITEM_BY_ID[id].slot
+	return m.equip[slot .. "L"] == id, m.equip[slot .. "R"] == id
+end
+
+local function ask(kind: string, arg)
+	task.spawn(function()
+		local ok, msg = call(kind, arg)
+		note(tostring(msg or (if ok then "Done!" else "Can't do that yet")), if ok then INK else C(200, 60, 60))
+		if ok then
+			MetaUI.fetch()
+		end
+	end)
+end
+
+local function layCounter(m)
+	local id = shelf.piece
+	local it = MC.ITEM_BY_ID[id]
+	Jewelry.show(counter.view, id)
+	counter.name.Text = it.name
+	counter.about.Text = it.rarity .. ". " .. it.about
+	local owned = MC.owns(m, id)
+	local left, right = handsOf(m, id)
+	for _, side in { { counter.left, left }, { counter.right, right } } do
+		side[1].button.Visible = owned
+		side[1].set(if side[2] then "paper" else "glove") -- pressed paper = it is on that hand; press again to take it off
+	end
+	if owned and GuiService.SelectedObject == counter.buy.button then
+		GuiService.SelectedObject = counter.right.button -- a gamepad stays at the counter after paying
+	end
+	counter.buy.button.Visible = not owned
+	local early = not it.book and it.served > state.served
+	counter.buy.label.Text = if it.book then "BOOK REWARD" elseif early then "SERVE " .. it.served .. " FIRST" else "BUY $" .. it.price
+	counter.buy.set(if it.book or early then "off" else "stamp")
+end
+
+-- What the keys say. The list itself stays: a purchase must not lose your place in it, nor a gamepad its key.
+local function labelShelf(m)
+	shelf.cash.Text = "Cash: $" .. state.cash .. "   (the same cash as in your till)"
+	for id, key in shelf.keys do
+		local it = MC.ITEM_BY_ID[id]
+		local owned, worn = MC.owns(m, id), m.equip[it.slot] == id
+		if it.occupies then
+			local left, right = handsOf(m, id)
+			worn = left or right
+		end
+		key.label.Text = if worn then "Wearing" elseif owned then (if it.occupies then "Yours" else "Wear") elseif it.book then "Book reward"
+			elseif (it.served or 0) > state.served then "Serve " .. it.served else "$" .. it.price
+		key.set(if worn or shelf.piece == id then "paper" elseif it.book and not owned and not it.occupies then "off" else "glove")
+	end
+	if shelf.piece then
+		layCounter(m)
+	end
+end
+
 function render.style(m)
-	line("Cash: $" .. state.cash .. "   (the same cash as in your till)", MUTED)
-	for _, slot in MC.SLOTS do
-		heading(MC.SLOT_LABEL[slot])
-		for _, it in MC.ITEMS do
-			if it.slot == slot then
-				local owned, worn = MC.owns(m, it.id), m.equip[slot] == it.id
-				local label = if worn then "Wearing" elseif owned then "Wear" elseif it.book then "Book reward" else "$" .. it.price
-				local swatch = rgb(it.rgb) or rgb(it.base) or rgb(it.gem) or rgb(it.band) or rgb(it.b)
-				row(it.name, label, if worn or (it.book and not owned) then nil else function()
-					task.spawn(function()
-						local ok, msg = call(if owned then "equip" else "buy", it.id)
-						note(tostring(msg or (if ok then "Done!" else "Can't do that yet")), if ok then INK else C(200, 60, 60))
-						if ok then
-							MetaUI.fetch()
-						end
-					end)
-				end, swatch)
+	local bar = make("Frame", { Parent = content, BackgroundTransparency = 1, Size = UDim2.new(1, -6, 0, 46), LayoutOrder = nextOrder() })
+	make("UIListLayout", { Parent = bar, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
+	shelf.shown, shelf.keys, shelf.piece = state.section, {}, nil
+	shelf.cash = line("", MUTED)
+	for i, section in SECTIONS do
+		local k = Ui.key({ Parent = bar, Size = UDim2.new(0.25, -5, 0, 40), text = section.name, textSize = 15, variant = if state.section == section.id then "paper" else "glove",
+			onClick = function()
+				state.section = section.id
+				MetaUI.refresh()
+			end })
+		k.button.LayoutOrder = i
+		if section.id ~= state.section then
+			continue
+		end
+		if section.id == "wrist" or section.id == "rings" then
+			local box = player:GetAttribute("JewelryBox") == true
+			line(if box then "Jewelry Box: a ring and a wrist piece on each hand." else "One wrist piece and one ring at a time, on the hand you like. A hand chain or mitt takes both places.", MUTED)
+			if not box and boxPrice then
+				row("Jewelry Box: fill both hands", utf8.char(0xE002) .. " " .. boxPrice, function()
+					MarketplaceService:PromptGamePassPurchase(player, Config.PASSES.jewelryBox)
+				end)
 			end
 		end
+		for _, group in section do
+			if type(group) ~= "table" then
+				continue
+			end
+			heading(group[1])
+			for _, it in MC.ITEMS do
+				if (if it.occupies then it.kind elseif it.skin then "skin" else it.slot) == group[2] then
+					local swatch = rgb(it.rgb) or rgb(it.base) or rgb(it.b)
+					local _, key = row(it.name, "", function()
+						local now = state.meta
+						if it.occupies then
+							shelf.piece = it.id
+							labelShelf(now)
+						elseif now.equip[it.slot] ~= it.id then
+							ask(if MC.owns(now, it.id) then "equip" else "buy", it.id)
+						end
+					end, swatch)
+					shelf.keys[it.id] = key
+					if it.occupies and not shelf.piece then
+						shelf.piece = it.id -- something is always on the counter
+					end
+				end
+			end
+		end
+	end
+	labelShelf(m)
+	if boxPrice == nil then -- (the pass goes on sale on Roblox's side: nothing to change here then)
+		boxPrice = false
+		task.spawn(function()
+			local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, Config.PASSES.jewelryBox, Enum.InfoType.GamePass)
+			if ok and info and info.IsForSale and info.PriceInRobux then
+				boxPrice = info.PriceInRobux
+				shelf.shown = nil
+				MetaUI.refresh()
+			end
+		end)
 	end
 end
 
@@ -344,6 +454,15 @@ function MetaUI.refresh()
 	if not content or not panel.Visible then
 		return
 	end
+	if state.tab == "style" and shelf.shown == state.section and state.meta then
+		labelShelf(state.meta)
+		return
+	end
+	shelf.shown = nil
+	local jewels = state.tab == "style" and (state.section == "wrist" or state.section == "rings")
+	counter.frame.Visible = jewels
+	content.Size = UDim2.new(1, if jewels then -40 - counter.frame.Size.X.Offset - 10 else -40, 1, -150)
+	content.CanvasPosition = Vector2.zero
 	for _, ch in content:GetChildren() do
 		if not ch:IsA("UIListLayout") and not ch:IsA("UIPadding") then
 			ch:Destroy()
@@ -364,7 +483,6 @@ end
 local TIPS = { Vector3.new(-0.53, -0.06, -0.58), Vector3.new(-0.2435, 0.02, -0.9187), Vector3.new(0, 0.02, -0.98), Vector3.new(0.2411, 0.02, -0.8888) }
 local RAINBOW = { C(255, 90, 90), C(255, 190, 60), C(80, 200, 255), C(170, 110, 255) }
 local appliedKey = MC.equipString(MC.new()) -- defaults: the mesh already has them
-local ring = { parts = {} } -- parts[hand] = {band, gem?, item = ring item}
 
 local function hash(i: number): number
 	return (i * 2654435761) % 1000 / 1000
@@ -393,6 +511,9 @@ end
 
 local function applyGlove(h, equip)
 	local glove, pattern = MC.ITEM_BY_ID[equip.glove], MC.ITEM_BY_ID[equip.pattern]
+	if glove.skin then
+		pattern = MC.ITEM_BY_ID[MC.DEFAULT_EQUIP.pattern] -- bare hands are bare
+	end
 	local base = rgb(pattern.base) or rgb(glove.rgb) or C(154, 123, 255)
 	local mesh = h.mesh
 	if mesh and mesh.mesh and mesh.decoded and mesh.decoded.tags and mesh.colorId then
@@ -428,78 +549,6 @@ local function applyGlove(h, equip)
 		for _, p in h.parts or {} do
 			p.Color = base
 		end
-	end
-end
-
-local function part(props)
-	local p = Instance.new("Part")
-	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-	for k, v in props do
-		p[k] = v
-	end
-	return p
-end
-
--- One hand's ring (local or a co-op partner's); ps.item = the ring item it shows.
-local function setRing(h, equip)
-	for _, p in ipairs(ring.parts[h] or {}) do
-		p:Destroy()
-	end
-	ring.parts[h] = nil
-	local it = MC.ITEM_BY_ID[equip.ring]
-	if not (it and it.band) then
-		return
-	end
-	local parent = h.model or workspace
-	local band = part({ Name = "MetaRing", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.06, 0.21, 0.21), Color = rgb(it.band), Material = Enum.Material.Metal, Parent = parent })
-	local ps: { any } = { band }
-	if it.gem then
-		table.insert(ps, part({ Name = "MetaGem", Shape = Enum.PartType.Ball, Size = Vector3.one * it.gemSize, Color = rgb(it.gem),
-			Material = if it.glass then Enum.Material.Glass else Enum.Material.SmoothPlastic, Reflectance = if it.glass then 0.4 else 0, Parent = parent }))
-	end
-	ps.item = it
-	ring.parts[h] = ps
-end
-
-local function applyRing(equip)
-	for _, h in hands do
-		setRing(h, equip)
-	end
-end
-
-local function updateRing()
-	if not next(ring.parts) then
-		return
-	end
-	local list, cfs = {}, {}
-	for h, ps in ring.parts do
-		local it = ps.item
-		if not (h.model and h.model.Parent) then
-			ring.parts[h] = nil -- a partner's hands were removed (the parts went with the model)
-			continue
-		end
-		local bones = h.mesh and h.mesh.bones
-		local b1, b2 = bones and bones.Ring1, bones and bones.Ring2
-		if b1 and b2 then
-			local cf1 = b1.TransformedWorldCFrame
-			local axis = b2.TransformedWorldCFrame.Position - cf1.Position
-			if axis.Magnitude > 1e-3 then
-				local cf = CFrame.lookAlong(cf1.Position + axis * 0.45, axis.Unit, cf1.UpVector)
-				table.insert(list, ps[1])
-				table.insert(cfs, cf * CFrame.Angles(0, math.pi / 2, 0)) -- cylinder axis (X) along the finger
-				if ps[2] then
-					table.insert(list, ps[2])
-					table.insert(cfs, cf * CFrame.new(0, 0.1 + it.gemSize * 0.3, 0))
-					if it.mood then
-						ps[2].Color = Color3.fromHSV((os.clock() * 0.15) % 1, 0.55, 1)
-					end
-				end
-			end
-		end
-	end
-	if #list > 0 then
-		workspace:BulkMoveTo(list, cfs, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end
 
@@ -580,15 +629,15 @@ local function applyCosmetics()
 			applyGlove(h, m.equip)
 		end
 	end
-	if slot("ring") then
-		applyRing(m.equip)
+	for _, h in hands do
+		Jewelry.apply(h, m.equip)
 	end
 	if slot("tool") then
 		skinAll(m.equip)
 	end
 end
 
--- Co-op: partners' glove, pattern and ring from their MetaEquip attribute (Meta.luau sets it).
+-- Co-op: partners' glove, pattern and jewellery from their MetaEquip attribute (Meta.luau sets it).
 -- shortcut: tool skins stay local-only (partners' held tools keep the classic look); add if players ask.
 local function remoteCosmetics(Hands)
 	for _, h in Hands.remoteList() do
@@ -596,13 +645,9 @@ local function remoteCosmetics(Hands)
 		local key = p and p:GetAttribute("MetaEquip")
 		if type(key) == "string" and key ~= h.metaKey then
 			h.metaKey = key
-			local ids, equip = string.split(key, ","), {}
-			for i, s in MC.SLOTS do
-				local it = MC.ITEM_BY_ID[ids[i] or ""]
-				equip[s] = if it and it.slot == s then ids[i] else MC.DEFAULT_EQUIP[s] -- attribute is untrusted text
-			end
+			local equip = MC.parseEquip(key)
 			applyGlove(h, equip)
-			setRing(h, equip)
+			Jewelry.apply(h, equip)
 		end
 	end
 end
@@ -709,6 +754,11 @@ local function build()
 			k.button.Size = UDim2.fromOffset(math.min(146, (panel.Size.X.Offset - 52 - 32) / 5), 48)
 			k.label.TextSize = if pocket then 12 else 16
 		end
+		-- the counter: the piece, its name, what it is (where there is room), the keys
+		local about = if pocket then 0 else 78
+		counter.view.Size = UDim2.new(1, 0, 1, -(28 + about + 52))
+		counter.name.Position, counter.name.Size = UDim2.new(0, 0, 1, -(28 + about + 50)), UDim2.new(1, 0, 0, 26)
+		counter.about.Position, counter.about.Size, counter.about.Visible = UDim2.new(0, 0, 1, -(about + 52)), UDim2.new(1, 0, 0, about), not pocket
 		-- on a phone the panel fills the height: the key goes inside the corner, not over the screen edge
 		closeKey.button.Position = if pocket then UDim2.new(1, -34, 0, 30) else UDim2.new(1, -6, 0, 6)
 		-- beside the face, under the toasts (HUD)
@@ -753,6 +803,31 @@ local function build()
 	make("UIListLayout", { Parent = content, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder })
 	make("UIPadding", { Parent = content, PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8) })
 
+	-- the jewellery counter
+	local side = make("Frame", { Name = "Counter", Parent = face, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -26, 0, 134), Size = UDim2.new(0, 226, 1, -150), Visible = false })
+	counter = { frame = side }
+	counter.view = make("ViewportFrame", { Parent = side, BackgroundColor3 = C(52, 46, 66), Size = UDim2.new(1, 0, 1, -96), Ambient = C(150, 150, 160), LightColor = C(255, 250, 240), LightDirection = Vector3.new(-0.4, -1, -0.6) }, { corner(4), Ui.stroke(2) })
+	counter.name = text({ Parent = side, FontFace = Ui.F.print, TextSize = 20, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
+	counter.about = text({ Parent = side, TextSize = 15, TextColor3 = MUTED, TextYAlignment = Enum.TextYAlignment.Top })
+	local function wear(left: boolean)
+		return function()
+			local id = shelf.piece
+			ask("wear", { id = id, left = left, off = select(if left then 1 else 2, handsOf(state.meta, id)) })
+		end
+	end
+	local low = UDim2.new(0, 0, 1, 0)
+	counter.left = Ui.key({ Name = "Left", Parent = side, AnchorPoint = Vector2.new(0, 1), Position = low, Size = UDim2.new(0.5, -4, 0, 44), text = "LEFT", textSize = 15, onClick = wear(true) })
+	counter.right = Ui.key({ Name = "Right", Parent = side, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.new(0.5, -4, 0, 44), text = "RIGHT", textSize = 15, onClick = wear(false) })
+	counter.buy = Ui.key({ Name = "Buy", Parent = side, AnchorPoint = Vector2.new(0, 1), Position = low, Size = UDim2.new(1, 0, 0, 44), textSize = 15, onClick = function()
+		ask("buy", shelf.piece)
+	end })
+	player:GetAttributeChangedSignal("JewelryBox"):Connect(function()
+		shelf.shown = nil
+		if state.tab == "style" then
+			MetaUI.refresh()
+		end
+	end)
+
 	panel:GetPropertyChangedSignal("Visible"):Connect(function()
 		backdrop.Visible = panel.Visible
 		gui.DisplayOrder = if panel.Visible then 7 else 4 -- over the touch buttons while open, under them otherwise
@@ -794,7 +869,7 @@ function MetaUI.init(opts)
 		table.insert(hands, h)
 	end
 	build()
-	RunService:BindToRenderStep("MetaCosmetics", Enum.RenderPriority.Camera.Value + 2, updateRing) -- after SalonClient poses the bones
+	RunService:BindToRenderStep("MetaCosmetics", Enum.RenderPriority.Camera.Value + 2, Jewelry.update) -- after SalonClient poses the bones
 	task.spawn(function()
 		local Hands = require(script.Parent:WaitForChild("Hands"))
 		while true do

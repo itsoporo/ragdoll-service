@@ -431,8 +431,18 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   comes back as a fix-it order; the last cut is regrown into `state.hair` (never below the new target)),
   `Meta.onFinish(c, result)` before pay (adds `result.friendBonus` to cash/tip, regular reaction `result.line`; helpers
   get hearts, book stamps, goal/streak/page cash). Reactions skips helmet grudges for `order.regular`.
-- Remotes (made by Meta in `Remotes`): `MetaRequest` RF `("get")`, `("buy"|"equip", itemId)`, `("board", "global"|"week"|"friends")`;
-  `MetaEvent` RE `("visit", summary)`. Player attribute `MetaEquip` = equipped ids (for showing cosmetics on co-op hands).
+- Remotes (made by Meta in `Remotes`): `MetaRequest` RF `("get")`, `("buy"|"equip", itemId)`, `("wear", {id, left, off})`, `("board", "global"|"week"|"friends")`;
+  `MetaEvent` RE `("visit", summary)`. Player attribute `MetaEquip` = equipped ids (for showing cosmetics on co-op hands; `MetaConfig.parseEquip` reads it).
+- **Jewellery**: 50 pieces, `tools/blender/build_jewelry.py` (+ `jewelkit`, `hand_rig`) writes `Shared.meshes.jewelry.<id>` (format 1, tags `metal`/`soft`, bones = the
+  glove's, watches also `Sweep` = the second hand) and `Shared.JewelryList` (names, prices, customers served first, from `design/art/accessories.json`). Do not edit either by hand.
+  Budget 1,900 triangles a piece, 3,200 for one that covers wrist and fingers (selftest checks it). `MetaConfig.PLACES`: `equip.wristR/fingerR/wristL/fingerL`; a chain or
+  mitt stands in both of its hand. `wear`, `takeOff`, `oneHand` are the only things that write them. One wrist and one finger piece in all, on either hand; both hands with the Jewelry Box.
+  Client: `Jewelry.apply(hand, equip)` clones a frozen template per design and side, `Jewelry.update()` copies the glove's `Bone.Transform`s after the hands are posed.
+  The cuff's vertices fold into the wrist under a wrist piece or bare skin, and a hem in the sleeve's colour covers the back of the glove.
+  Looks: `render_jewelry.py sheets | poses <id> [left] | worn | clip` -> `design/png/jewelry/`.
+- **Skin**: `skin_01..16` are glove-slot items with `skin = true`: free, no pattern, no cuff.
+- **Passes** (`server/Passes`, `Config.PASSES`): `Passes.owns(player, name)` = true, false or nil (Roblox did not answer; asked again next time). Only that answer decides; the player
+  attribute `JewelryBox` just tells the shop what to show. The key to buy it appears in the shop once the pass is for sale.
 - Leaderboards: OrderedDataStore `FloppySalon_Stars` (key = UserId string, lifetime stars; registrable in Creator Hub as the
   platform Friends/Global board) and `FloppySalon_WeekStars` scope `w<week>`; flushed every 60 s and on leave (a total never goes
   down, stars count in the week they were earned, however late the write); silent when

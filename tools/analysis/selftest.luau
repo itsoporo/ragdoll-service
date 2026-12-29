@@ -452,6 +452,178 @@ for _, path in paths do
 	end
 end
 
+-- Jewellery: a mesh for each item of the list and no other, on the glove's own bones, and what it costs a phone.
+check("shared/JewelryList and its meshes", function()
+	local glove, most, total = {}, 0, 0
+	for _, b in MeshData.decode(requireShim(find("shared/meshes/HandData"))).bones do
+		glove[b.name] = b.position
+	end
+	local left = 0
+	for _, path in paths do
+		left += if string.find(path, "/meshes/jewelry/") then 1 else 0
+	end
+	local t0 = os.clock()
+	for _, it in loaded["shared/JewelryList"] do
+		left -= 1
+		local d = MeshData.decode(table.clone(requireShim(find("shared/meshes/jewelry/" .. it.id))))
+		for _, b in d.bones do
+			assert(if b.name == "Sweep" then it.kind == "watch" else (b.position - glove[b.name]).Magnitude < 1e-3, it.id .. ": bone " .. b.name)
+		end
+		for _, tri in d.tris do
+			local tag = d.tags[tri[1]]
+			assert((tag == "metal" or tag == "soft") and d.tags[tri[2]] == tag and d.tags[tri[3]] == tag, it.id .. ": metal and stone share a triangle")
+		end
+		assert(#d.tris <= (if #it.occupies == 2 then 3200 else 1900), it.id .. " is over the triangle budget")
+		most, total = math.max(most, #d.tris), total + #d.tris
+	end
+	assert(left == 0, "a mesh without an item")
+	print(string.format("  jewellery: %d triangles in all, %d at most, %.0f ms to decode one", total, most, (os.clock() - t0) * 1000 / 50))
+end)
+
+-- client/Jewelry on the real meshes and rules, with a stand-in for the mesh builder that is out of memory the first time.
+check("client/Jewelry: on, off, both sides, and nothing comes in after it was taken off", function()
+	local MC, waiting, builds, moved, mirrored = loaded["shared/MetaConfig"], {}, 0, 0, 0
+	local function spawn(f, ...)
+		local co = coroutine.create(f)
+		local ok, err = coroutine.resume(co, ...)
+		assert(ok, err)
+		if coroutine.status(co) ~= "dead" then
+			table.insert(waiting, co)
+		end
+	end
+	local function run()
+		for _ = 1, 400 do
+			local now = waiting
+			waiting = {}
+			for _, co in now do
+				spawn(function()
+					local ok, err = coroutine.resume(co)
+					assert(ok, err)
+					if coroutine.status(co) ~= "dead" then
+						table.insert(waiting, co)
+					end
+				end)
+			end
+		end
+		assert(#waiting == 0, "still building")
+	end
+	local function newPart(bones)
+		local p = { bones = {} }
+		for name in bones do
+			table.insert(p.bones, { Name = name, IsA = function(_, c) return c == "Bone" end })
+		end
+		function p.GetDescendants() return p.bones end
+		function p.Destroy() p.gone = true end
+		function p.Clone()
+			local c = newPart(bones)
+			for _, k in { "Material", "Reflectance", "tag", "mirrored", "Color" } do
+				c[k] = p[k]
+			end
+			return c
+		end
+		return p
+	end
+	local builder = { build = function(d, opts)
+		builds += 1
+		coroutine.yield()
+		if builds == 1 then
+			return nil
+		end
+		local names = {}
+		for _, b in d.bones do
+			names[b.name] = true
+		end
+		local part = newPart(names)
+		part.tag, part.mirrored = d.tags[(opts.tris or d.tris)[1][1]], d.mirrored
+		return { part = part, center = V3.new(0, 0, 0.1) }
+	end }
+	local shared = { MetaConfig = MC, MeshData = loaded["shared/MeshData"], meshes = { jewelry = {} } }
+	for _, t in { shared, shared.meshes, shared.meshes.jewelry } do
+		t.WaitForChild = function(s, k) return s[k] or requireShim(find("shared/meshes/jewelry/" .. k)) end
+	end
+	local siblings = {
+		Body = { image = function() return "knit" end }, MeshBuilder = builder,
+		Hands = { mirror = function(d)
+			local m = table.clone(d)
+			m.mirrored = true
+			return m
+		end },
+		WaitForChild = function(s, k) return s[k] end,
+	}
+	local fn = assert(loadstring(JEWELRY_SOURCE, "=client/Jewelry"))
+	setfenv(fn, setmetatable({
+		game = { GetService = function() return { WaitForChild = function() return shared end } end }, script = { Parent = siblings },
+		require = function(m) return m end, warn = error, task = { spawn = spawn, wait = function() coroutine.yield() end },
+		Vector3 = V3, Vector2 = V2, CFrame = CF, Color3 = C3, Enum = { Material = {}, BulkMoveMode = {} },
+		workspace = { BulkMoveTo = function(_, list, cfs)
+			assert(#list == #cfs)
+			moved, mirrored = #list, 0
+			for _, p in list do
+				mirrored += if p.mirrored then 1 else 0
+			end
+		end },
+	}, { __index = _G }))
+	local Jewelry = fn()
+	local function hand(left)
+		local at = {}
+		local h = { left = left, cf = CF.new(1, 2, 3), sleeve = "teal", ghost = 0.5, model = { Parent = true } }
+		h.mesh = { bones = {}, vertexId = { 1, 2 }, decoded = { tags = { "glove", "cuff" }, positions = { V3.new(0, 0, 0), V3.new(0.3, 0, 0.2) } },
+			mesh = { SetPosition = function(_, id, p) at[id] = p end } }
+		for _, b in shared.MeshData.decode(requireShim(find("shared/meshes/HandData"))).bones do
+			h.mesh.bones[b.name] = { Transform = b.name }
+		end
+		h.at = at
+		return h
+	end
+	local R, L = hand(false), hand(true)
+	local function put(text)
+		local equip = MC.parseEquip(text)
+		Jewelry.apply(R, equip)
+		Jewelry.apply(L, equip)
+	end
+	put("glove_lilac,pattern_none,tool_classic,,,,")
+	run()
+	Jewelry.update()
+	assert(moved == 0 and builds == 0 and next(R.at) == nil, "a bare glove is left alone")
+	put("glove_lilac,pattern_none,tool_classic,watch_nocturne,ring_amour,watch_nocturne,ring_amour")
+	assert(R.at[2].Magnitude < 0.15 and L.at[2].Magnitude < 0.15 and not R.at[1], "the cuff goes, the glove stays")
+	run()
+	Jewelry.update()
+	local parts, ring = 0, 0
+	for _, id in { "watch_nocturne", "ring_amour" } do
+		local tags = {}
+		local d = shared.MeshData.decode(requireShim(find("shared/meshes/jewelry/" .. id)))
+		for _, t in d.tris do
+			tags[d.tags[t[1]]] = true
+		end
+		for _ in tags do
+			parts += 2
+			ring += if id == "ring_amour" then 1 else 0
+		end
+	end
+	assert(moved == parts + 2, "two watches, two rings and two hems, " .. moved .. " parts")
+	assert(mirrored == ring, "the left ring is mirrored, a dial never")
+	local before = builds
+	put("glove_lilac,pattern_none,tool_classic,,ring_amour,,")
+	assert(R.at[2].X == 0.3, "the cuff is back")
+	put("skin_03,pattern_none,tool_classic,,,,")
+	assert(R.at[2].X == 0, "no cuff on a bare hand")
+	run()
+	Jewelry.update()
+	assert(moved == 2 and builds == before, "only the hems, and nothing was built twice")
+	put("glove_lilac,pattern_none,tool_classic,,ring_talon,,")
+	put("glove_lilac,pattern_none,tool_classic,,,,")
+	run()
+	moved = 0
+	Jewelry.update()
+	assert(moved == 0, "taken off while it was being made")
+	put("glove_lilac,pattern_none,tool_classic,,ring_talon,,")
+	run()
+	R.model.Parent = nil
+	Jewelry.update()
+	assert(moved == 0, "a partner who left")
+end)
+
 -- The clippers (client/ClipperModel): a part and a colour per piece, a guard per clipper length, each comb deeper than the last.
 if MeshData and SOURCES["shared/meshes/ClipperData"] then
 	check("clippers", function()
@@ -2026,6 +2198,7 @@ do
 			end, slotOf = function(p) return p.slot end, slotCount = function() return 4 end, slots = function() return {} end },
 			Reactions = { start = nop, decorate = nop, observe = nop, onReact = nop, onFinish = nop },
 			Purchases = { start = nop },
+			Passes = { start = nop, owns = function(p) return p.box end },
 			Analytics = { step = nop, cash = nop },
 		}
 		local function load(name, source)
@@ -2124,6 +2297,9 @@ do
 			end
 			return table.unpack(out, 1, out.n)
 		end
+		function room.meta(p, kind, arg)
+			return folder.MetaRequest.OnServerInvoke(p, kind, arg)
+		end
 		function room.card(p, ...)
 			return folder.CardRequest.OnServerInvoke(p, ...)
 		end
@@ -2137,6 +2313,65 @@ do
 		return n
 	end
 
+	check("server/Meta: jewellery is bought and worn by the server's rules, both hands only with the Jewelry Box", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		local p = { UserId = 7, got = {}, seen = {}, box = false }
+		function p.SetAttribute(_, name, v)
+			p.seen[name] = v
+		end
+		local prof = { cash = 1000, stars = 0, served = 9, unlocked = { starter = true }, meta = { owned = { ring_band = true, watch_meridian = true, watch_nocturne = true },
+			equip = { ring = "ring_band", wristR = "watch_meridian", wristL = "watch_nocturne" } } }
+		room.Meta.start({ profiles = { [p] = prof } })
+		run(3)
+		assert(p.seen.MetaEquip == "glove_lilac,pattern_none,tool_classic,watch_meridian,ring_forge_band,,", "an old ring carried over, one hand without the box: " .. p.seen.MetaEquip)
+		local function ask(kind, arg)
+			run(1) -- (the request budget)
+			return (room.meta(p, kind, arg))
+		end
+		assert(ask("buy", "ring_amour") and prof.cash == 670 and prof.meta.equip.fingerR == "ring_amour", "bought and on")
+		assert(not ask("buy", "ring_amour") and not ask("buy", "ring_continuum") and not ask("buy", "ring_crown_solitaire") and prof.cash == 670, "not twice, not too early, not a book reward")
+		assert(ask("wear", { id = "ring_forge_band", left = true, box = true }) and not prof.meta.equip.fingerR, "a client cannot claim the box")
+		for _, junk in { "ring_amour", { id = "ring_talon" }, { id = "glove_lilac" }, { id = {} }, {}, 5 } do
+			assert(not ask("wear", junk), "junk worn")
+		end
+		assert(not ask("wear", nil) and not ask("equip", "ring_amour") and prof.meta.equip.fingerL == "ring_forge_band", "jewellery goes on a hand")
+		p.box = true
+		assert(ask("wear", { id = "ring_amour" }) and ask("wear", { id = "watch_nocturne", left = true }), "with the box")
+		assert(p.seen.MetaEquip == "glove_lilac,pattern_none,tool_classic,watch_meridian,ring_amour,watch_nocturne,ring_forge_band" and p.seen.JewelryBox == true, "both hands: " .. p.seen.MetaEquip)
+		assert(ask("wear", { id = "watch_nocturne", off = true }) and prof.meta.equip.wristR == "watch_meridian", "it is not on that hand")
+		assert(ask("wear", { id = "watch_nocturne", left = true, off = true }) and not prof.meta.equip.wristL, "off")
+	end)
+	check("server/Passes: only Roblox's answer counts, a failed question is asked again", function()
+		local finished, asked, answer = signal(), 0, nil
+		local fn = assert(loadstring(PASSES_SOURCE, "=server/Passes"))
+		local services = {
+			MarketplaceService = { PromptGamePassPurchaseFinished = finished, UserOwnsGamePassAsync = function(_, uid, id)
+				asked += 1
+				assert(uid == 7 and id == Config.PASSES.jewelryBox and answer ~= nil, "outage")
+				return answer
+			end },
+			Players = { PlayerRemoving = signal() },
+			ReplicatedStorage = { Shared = { Config = Config } },
+		}
+		setfenv(fn, setmetatable({ game = { GetService = function(_, name) return services[name] end }, require = function(m) return m end }, { __index = _G }))
+		local Passes, bought, p = fn(), 0, { UserId = 7 }
+		Passes.start(function(who, pass)
+			assert(who == p and pass == "jewelryBox")
+			bought += 1
+		end)
+		assert(Passes.owns(p, "jewelryBox") == nil, "an outage is not a no")
+		answer = false
+		assert(Passes.owns(p, "jewelryBox") == false and Passes.owns(p, "jewelryBox") == false and asked == 2, "asked until it is known")
+		finished.fire(p, Config.PASSES.jewelryBox, true) -- an exploiter can fire this one
+		assert(bought == 0 and Passes.owns(p, "jewelryBox") == false, "saying so is not owning it")
+		answer = true
+		finished.fire(p, Config.PASSES.jewelryBox, false)
+		finished.fire(p, 1, true)
+		assert(bought == 0, "cancelled, or another pass")
+		finished.fire(p, Config.PASSES.jewelryBox, true)
+		assert(bought == 1 and Passes.owns(p, "jewelryBox") == true, "bought while playing")
+	end)
 	check("server/Meta: leaderboard retries keep the newest total and the week the stars were earned in", function()
 		table.clear(sleepers)
 		local head = Orders.stubHead()

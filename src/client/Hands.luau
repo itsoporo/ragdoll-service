@@ -122,6 +122,8 @@ local function mirrorDecoded(d)
 	return m
 end
 
+Hands.mirror = mirrorDecoded -- (Jewelry)
+
 local FALLBACK = fallbackDecoded()
 decodedRight = decodedRight or FALLBACK
 local decodedLeft = mirrorDecoded(decodedRight)
