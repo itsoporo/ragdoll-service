@@ -57,6 +57,8 @@ src/shared/HeadGrip.luau src/client/Grip.luau                   [grip]    holdin
 src/shared/Gestures.luau src/client/Gesture.luau                [signs]   hand signs, the poking finger  design/png/37_gestures.jpg
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
 src/shared/Faces.luau tools/blender/render_faces.py faces_dump.luau   [faces]  design/png/12_faces.png 14_noses.png
+src/shared/FxArt.luau src/client/Fx.luau FxData.luau FxRewind.luau   [effects]  design/png/fx/, 41_fx_contact.png 41_fx_film.png 41_fx_rewind.jpg
+  tools/art/vfx.py vfx_film.py fx_fakes.luau   draws and packs the textures; films the effects without Studio
 src/client/ClipperModel.luau src/shared/meshes/ClipperData.luau tools/blender/build_clippers.py render_clippers.py   [clippers]  design/png/14..17
 ```
 Rojo: `src/shared` = `ReplicatedStorage.Shared`, `src/server/init.server.luau` = `ServerScriptService.Server`
@@ -806,3 +808,16 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - **Reveal**: `HUD.reveal()` puts the whole HUD away while the finished customer turns before the camera; `HUD.showResult` must follow.
 - **Folding**: `[` / D-pad up folds the ticket to its NOW strip, `]` folds the tools, or click / tap the coral tab. Kept in `folded` (HUD.luau) through rebuilds, for this visit only.
 - **The key legend** is shown for the first 6 customers (`LEARNT`).
+
+## Effects (2026-12-29, checked headlessly, not yet run in Studio)
+- **`Fx.burst(kind, position, n?, dir?, color?)`** is every burst on the client. Kinds and how they fly: `KINDS` in Fx.luau (`slap dazed stars sparkle tooth shine upgrade money water spray
+  foam steam wind hair pop goo`). `n` = about how many, scaled by `Quality.fx.count`; `dir` = where to (up); `color` tints what is drawn white (hair, goo, rings, puffs). Nothing to clean up.
+- **Textures** are in `FxArt.SHEETS`, one row each. To swap one: put the uploaded image in its `id` (and its `grid` if that differs), nothing else. Without ids:
+  `python tools/art/vfx.py pack <folder> <sheet ...>` packs somebody else's PNGs of those names over ours. Upload `design/png/fx/<sheet>.png`.
+- **An uploaded sheet** goes on one ParticleEmitter per layer. **Without an id** the packed copy flies on pooled billboards, at most `Quality.fx.sprites` at once (48 / 28 / 14), because an emitter
+  takes an EditableImage and then draws nothing (devforum 5031488). Neither: the engine's sparkle. The packed copies are 157 KB of source and 5.1 MB of images, frozen; a sheet with an id is not unpacked.
+- **The room** (`Kit.emitter(part, art, props)`, server) and the dust of Intro wear their sheet only once it has an id: the server cannot draw one. Until then they keep the engine's textures.
+- **Who calls**: Tools (water, foam, wind, steam, hair, goo, slap + dazed), CustomerView (pop, sparkle, tooth), Reactions (sneeze), init.client (`shine` from 4 stars and `money` at the result, `upgrade` on decor and renovation).
+- **`FxRewind.play(seconds)`**, `stop()`: the screen while time runs backwards; nobody calls it yet. It changes nothing in the game: the caller rewinds between `CATCH` (0.3 s) after the start and
+  `LET_GO` (0.45 s) before the end, and takes no clicks on the world meanwhile (the camera is bent). Reduced Motion gets colour and light only, low quality no blur or streaks. Why it looks so: `design/research/rewind-fx.md`.
+- Look without Studio: `python tools/art/vfx.py draw`, `python tools/art/vfx_film.py` (runs the real modules).

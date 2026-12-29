@@ -18,6 +18,7 @@ local Sfx = require(script:WaitForChild("Sfx"))
 local Voice = require(script:WaitForChild("Voice"))
 local Input = require(script:WaitForChild("Input"))
 local CameraRig = require(script:WaitForChild("CameraRig"))
+local Fx = require(script:WaitForChild("Fx"))
 local Hands = require(script:WaitForChild("Hands"))
 local Tools = require(script:WaitForChild("Tools"))
 local Ui = require(script:WaitForChild("Ui"))
@@ -836,6 +837,12 @@ local function onResult(chair, result)
 		view:express(if (result.stars or 1) >= 3 then "happy" else "annoyed", 3)
 		Sfx.play("whoosh", view:headPosition(), 0.8, 0.7)
 		HUD.reveal()
+		if (result.stars or 1) >= 4 then
+			task.delay(0.5, Fx.burst, "shine", view:headPosition())
+		end
+		if (result.cash or 0) > 0 then
+			task.delay(1.7, Fx.burst, "money", view:headPosition() - Vector3.new(0, 0.8, 0))
+		end
 		CameraRig.reveal(view:headPosition(), 3.2, function()
 			HUD.showResult(result, order)
 			view:vocal(if (result.stars or 1) >= 3 then "happy" else "grumble", 0.8)
@@ -878,9 +885,11 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 			Sfx.play("ding", nil, 0.9)
 			Sfx.play("happy", nil, 0.7)
 			HUD.toast("Renovated! Welcome to " .. b)
+			Fx.burst("upgrade", CameraRig.eyeCFrame() * Vector3.new(0, 1, -10))
 		end)
 	elseif kind == "decor" and typeof(b) == "Vector3" then
 		Sfx.play("ding", b, 0.9, 1.2)
+		Fx.burst("upgrade", b)
 	elseif kind == "shift" then
 		Sfx.play("jingle_shift_start", nil, 0.8, 1)
 		HUD.setDay(a, true)

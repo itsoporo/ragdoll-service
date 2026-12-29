@@ -1,7 +1,6 @@
 -- Tools: the tools on each station, grab/drop, and each tool's behaviour turning hand contact into CustomerState ops
 -- (applied locally at once, sent to the server in batches). How they look and move is ToolDefs.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
@@ -14,6 +13,7 @@ local State = require(Shared:WaitForChild("CustomerState"))
 local Hands = require(script.Parent.Hands)
 local Sfx = require(script.Parent.Sfx)
 local CameraRig = require(script.Parent.CameraRig)
+local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
 local ToolDefs = require(script.Parent.ToolDefs)
 local ClipperModel = require(script.Parent.ClipperModel)
@@ -341,126 +341,6 @@ local fxFolder = Instance.new("Folder")
 fxFolder.Name = "SalonFx"
 fxFolder.Parent = workspace
 
-local liveBits = 0
-local function bits(pos: Vector3, color: Color3, n: number, size: number, vel: Vector3?)
-	for _ = 1, n do
-		if liveBits > 60 then
-			return
-		end
-		liveBits += 1
-		local p = Instance.new("Part")
-		p.Size = Vector3.new(size, size * 0.4, size * 1.6)
-		p.Color = color
-		p.Material = Enum.Material.SmoothPlastic
-		p.CanCollide = false
-		p.CanQuery = false
-		p.CanTouch = false
-		p.Massless = true
-		p.CFrame = CFrame.new(pos) * CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
-		p.AssemblyLinearVelocity = (vel or Vector3.zero)
-			+ Vector3.new((math.random() - 0.5) * 4, math.random() * 2, (math.random() - 0.5) * 4)
-		p.AssemblyAngularVelocity = Vector3.new(math.random() * 10, math.random() * 10, math.random() * 10)
-		p.Parent = fxFolder
-		Debris:AddItem(p, 1.2)
-		task.delay(1.2, function()
-			liveBits -= 1
-		end)
-	end
-end
-
-local emitters = {}
-local function emitter(name, props)
-	local att = Instance.new("Attachment")
-	att.Parent = workspace.Terrain
-	local e = Instance.new("ParticleEmitter")
-	e.Enabled = false
-	for k, v in props do
-		e[k] = v
-	end
-	e.Parent = att
-	emitters[name] = { att = att, e = e }
-	return emitters[name]
-end
-emitter("foam", {
-	Color = ColorSequence.new(C(255, 255, 255)),
-	Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.08), NumberSequenceKeypoint.new(1, 0.22) }),
-	Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) }),
-	Lifetime = NumberRange.new(0.4, 0.9),
-	Speed = NumberRange.new(0.5, 1.5),
-	SpreadAngle = Vector2.new(180, 180),
-	Acceleration = Vector3.new(0, 0.6, 0),
-	Texture = "rbxasset://textures/particles/sparkles_main.dds",
-	LightEmission = 0.3,
-})
-emitter("water", {
-	Color = ColorSequence.new(C(140, 210, 255)),
-	Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.06), NumberSequenceKeypoint.new(1, 0.14) }),
-	Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) }),
-	Lifetime = NumberRange.new(0.3, 0.6),
-	Speed = NumberRange.new(5, 8),
-	SpreadAngle = Vector2.new(12, 12),
-	Acceleration = Vector3.new(0, -12, 0),
-	EmissionDirection = Enum.NormalId.Front,
-	LightEmission = 0.4,
-})
-emitter("sparkle", {
-	Color = ColorSequence.new(C(255, 240, 120), C(170, 255, 140)),
-	Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 0) }),
-	Lifetime = NumberRange.new(0.4, 0.8),
-	Speed = NumberRange.new(2, 5),
-	SpreadAngle = Vector2.new(180, 180),
-	Texture = "rbxasset://textures/particles/sparkles_main.dds",
-	LightEmission = 1,
-	Rotation = NumberRange.new(0, 360),
-	RotSpeed = NumberRange.new(-200, 200),
-})
-emitter("steam", {
-	Color = ColorSequence.new(C(255, 255, 255)),
-	Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 0.45) }),
-	Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1) }),
-	Lifetime = NumberRange.new(0.6, 1.1),
-	Speed = NumberRange.new(0.4, 1),
-	SpreadAngle = Vector2.new(25, 25),
-	Acceleration = Vector3.new(0, 1.5, 0),
-	EmissionDirection = Enum.NormalId.Top,
-	Drag = 1.5,
-	Rotation = NumberRange.new(0, 360),
-	RotSpeed = NumberRange.new(-40, 40),
-})
-emitter("stars", {
-	Color = ColorSequence.new(C(255, 230, 60)),
-	Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0.1) }),
-	Lifetime = NumberRange.new(0.6, 1.0),
-	Speed = NumberRange.new(4, 7),
-	SpreadAngle = Vector2.new(180, 180),
-	Texture = "rbxasset://textures/particles/sparkles_main.dds",
-	LightEmission = 1,
-	Drag = 4,
-	Rotation = NumberRange.new(0, 360),
-	RotSpeed = NumberRange.new(-300, 300),
-})
-
-emitter("wind", {
-	Color = ColorSequence.new(C(235, 245, 255)),
-	Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(0.4, 0.16), NumberSequenceKeypoint.new(1, 0) }),
-	Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) }),
-	Lifetime = NumberRange.new(0.2, 0.35),
-	Speed = NumberRange.new(9, 14),
-	SpreadAngle = Vector2.new(9, 9),
-	EmissionDirection = Enum.NormalId.Front,
-	Drag = 2,
-})
-
-local function emit(name, pos: Vector3, n: number, dir: Vector3?)
-	local em = emitters[name]
-	if not em then
-		return
-	end
-	em.att.WorldCFrame = if dir then CFrame.lookAlong(pos, dir) else CFrame.new(pos)
-	em.e:Emit(n)
-end
-Tools.emit = emit
-
 -- Comic word pop ("SLAP!", "POP!") above a point
 function Tools.popText(pos: Vector3, text: string, color: Color3?)
 	local att = Instance.new("Attachment")
@@ -645,8 +525,8 @@ local function meltdown(view)
 	view:express("melt", 4)
 	view:vocal("ooh", 1)
 	view:push(pos + Vector3.new(0.3, 0.5, 0), Vector3.new(4, -5, 0))
-	emit("stars", pos + Vector3.new(0, 0.8, 0), 30)
-	emit("sparkle", pos, 24)
+	Fx.burst("stars", pos + Vector3.new(0, 0.8, 0), 30)
+	Fx.burst("sparkle", pos, 24)
 	Tools.popText(pos + Vector3.new(0, 1.1, 0), "JELLY MODE!", C(255, 170, 220))
 	play("ding", pos, 0.8, 1)
 	task.delay(0.12, Sfx.play, "boing", pos, 0.9, 0.6)
@@ -934,7 +814,6 @@ local function clearSkin(ctx, dt: number): (boolean, boolean)
 				view:setSqueeze(i, 0)
 				hooks.send(chair, { t = "pop", i = i, q = if entry.id == "cream" then 0.9 else 1 })
 				play("pop", ctx.tip, 0.9, combo("pop"))
-				bits(ctx.tip, C(255, 245, 170), 2, 0.05, ctx.hit.normal * 3)
 				if every("poptxt", 0.6) then
 					Tools.popText(ctx.tip + ctx.hit.normal * 0.4 + Vector3.new(0, 0.4, 0), if entry.id == "suction" then "THWIP!" elseif entry.id == "extractor" then "PLUCK!" else "pop.", C(255, 250, 180))
 				end
@@ -943,7 +822,7 @@ local function clearSkin(ctx, dt: number): (boolean, boolean)
 			if entry.id == "suction" then
 				launchPellet(entry)
 			end
-			emit("sparkle", ctx.tip, 5)
+			Fx.burst("sparkle", ctx.tip, 5)
 			CameraRig.bob(0.02)
 			CameraRig.shake(0.1)
 			Hands.hitstop(35)
@@ -973,14 +852,14 @@ local function clearSkin(ctx, dt: number): (boolean, boolean)
 		hooks.event("vac")
 	end
 	if pores.top == 0 then
-		emit("stars", ctx.tip, 16)
-		emit("sparkle", ctx.tip, 24)
+		Fx.burst("stars", ctx.tip, 16)
+		Fx.burst("sparkle", ctx.tip, 24)
 		CameraRig.punch(7)
 		haptic("popPerfect")
 		view:express("happy", 1.6)
 		view:vocal("ooh", 0.8)
 	elseif pores.top < top then -- layer clear
-		emit("sparkle", ctx.tip, 10)
+		Fx.burst("sparkle", ctx.tip, 10)
 		CameraRig.punch(4)
 		haptic("pop")
 		view:express("surprised", 0.4, "relaxed", 0.8)
@@ -1085,7 +964,7 @@ local function sweepOff(ctx, spots: { number })
 	if ctx.view.shed.lying == 0 and every("spotless", 3) then
 		local at = ctx.view:headPosition()
 		Tools.popText(at + Vector3.new(0, 0.9, 0), "SPOTLESS!", C(150, 240, 255))
-		emit("sparkle", at - Vector3.new(0, 0.8, 0), 20)
+		Fx.burst("sparkle", at - Vector3.new(0, 0.8, 0), 20)
 		Sfx.play("ding", at, 0.7, combo("zone"))
 		ctx.view:express("happy", 1.4)
 	end
@@ -1138,7 +1017,7 @@ local function sweepWith(ctx, speed: number)
 			work(dt / T.time * math.clamp(speed / 2, 0.7, 1.4))
 			loop("brush_teeth", ctx.tip, math.clamp(speed / 7, 0.1, 0.7), if entry then 0.7 else 0.45)
 			if #near > 0 and every("brushbits", 0.12) then
-				bits(ctx.tip, hairColor(ctx), 1, 0.05, tip.vel * 0.4)
+				Fx.burst("hair", ctx.tip, 1, tip.vel, hairColor(ctx))
 			end
 		end
 		sweepOff(ctx, loose)
@@ -1156,8 +1035,8 @@ local function sweepWith(ctx, speed: number)
 			local k = s.power
 			play("spray", from, 1, 0.45)
 			play("slap", from, 0.7, 0.6)
-			emit("wind", from, 40, dir)
-			emit("steam", from, 14, dir)
+			Fx.burst("wind", from, 20, dir)
+			Fx.burst("steam", from, 14, dir)
 			Tools.popText(from + dir * 1.2 + Vector3.new(0, 0.5, 0), if k > 0.9 then "FWOOOMP!" else "pfft!", C(170, 235, 255))
 			CameraRig.shake(0.5 * k)
 			CameraRig.punch(9 * k)
@@ -1187,7 +1066,7 @@ local function sweepWith(ctx, speed: number)
 		end
 		if ctx.using then
 			if every("windfx", if big then 0.04 else 0.1) then
-				emit("wind", from, if big then 3 else 1, dir)
+				Fx.burst("wind", from, if big then 3 else 1, dir)
 			end
 			if view then
 				if cloth then
@@ -1299,7 +1178,7 @@ function Tools.tugStrip(view, chair: number, ray: Ray?, pressed: boolean, dt: nu
 		CameraRig.punch(7)
 		Hands.hitstop(60)
 		haptic("popPerfect")
-		emit("stars", hold, 18)
+		Fx.burst("stars", hold, 18)
 		Tools.popText(hold, "SHHHRIP!", C(255, 230, 90))
 		hooks.event("tug")
 	end
@@ -1406,7 +1285,7 @@ function Tools.use(ctx)
 				end
 				if cellsOp(view, chair, "cut:" .. len, { t = "cut", len = len }, cells) then
 					load = #cells
-					bits(ctx.tip, hairColor(ctx), math.min(3, #cells), 0.05)
+					Fx.burst("hair", ctx.tip, math.min(3, #cells), nil, hairColor(ctx))
 					if every("clipcut", 0.11) then
 						play("clipper_cut", ctx.tip, 0.35 + math.min(load, 12) * 0.03, 1)
 						clip.cuts = (clip.cuts or 0) + 1
@@ -1496,7 +1375,7 @@ function Tools.use(ctx)
 					end
 				end
 				if n > 0 then
-					bits(ctx.tip, hairColor(ctx), math.min(5, n), 0.07)
+					Fx.burst("hair", ctx.tip, math.min(5, n), nil, hairColor(ctx))
 					hooks.event("cut")
 					if id == "safetyscissors" then
 						view:push(hit.pos, hit.normal * 1.6) -- blunt: they pull before they cut
@@ -1527,7 +1406,7 @@ function Tools.use(ctx)
 	elseif id == "spray" then
 		if ctx.pressed then
 			local tipCF = Hands.toolCFrame(hand)
-			emit("water", ctx.tip, 14, tipCF.LookVector)
+			Fx.burst("water", ctx.tip, 14, tipCF.LookVector)
 			play("spray", ctx.tip, 0.8)
 			hand.squeeze = 1
 			haptic("soft")
@@ -1553,7 +1432,7 @@ function Tools.use(ctx)
 		towel.temp = math.max(0, towel.temp - dt * (0.03 + math.min(speed, 20) * 0.006))
 		meter = { towel.temp, 0.45, 0.7 }
 		if towel.temp > 0.3 and every("steam", 0.15) then
-			emit("steam", ctx.tip + Vector3.new(0, 0.15, 0), math.ceil(towel.temp * 3))
+			Fx.burst("steam", ctx.tip + Vector3.new(0, 0.15, 0), math.ceil(towel.temp * 3))
 		end
 		if touching and state and (FACE_TAGS[hit.tag] or hit.tag == "scalp") then
 			if every("towelpat", 0.45) then
@@ -1571,7 +1450,7 @@ function Tools.use(ctx)
 				view:express("relaxed", 0.5)
 				if towel.press > 2 and not state.steamed then
 					hooks.send(chair, { t = "towel" })
-					emit("steam", hit.pos, 20)
+					Fx.burst("steam", hit.pos, 20)
 					Tools.popText(hit.pos + hit.normal * 0.4, "STEAMY!", C(255, 255, 255))
 					hooks.toast("Pores open: suction and pimples are easier now.")
 					hooks.event("towel")
@@ -1600,7 +1479,7 @@ function Tools.use(ctx)
 					table.remove(foam.dollops, 1)
 				end
 				play("spray", ctx.tip, 0.5, 0.6)
-				emit("foam", ctx.tip, 12)
+				Fx.burst("foam", ctx.tip, 12)
 				entry.parts.bubble.Size = Vector3.one * 0.24
 				haptic("soft")
 			else
@@ -1618,7 +1497,7 @@ function Tools.use(ctx)
 						end
 					end
 					if every("foambub", 0.06) then
-						emit("foam", ctx.tip, 1 + math.floor(math.min(speed, 12) / 4))
+						Fx.burst("foam", ctx.tip, 1 + math.floor(math.min(speed, 12) / 4))
 					end
 				end
 				local lv = math.clamp(speed / 6, 0, 1)
@@ -1635,7 +1514,7 @@ function Tools.use(ctx)
 		-- sweep the stream across the foam: it clears where the water lands
 		if ctx.using then
 			local tipCF = Hands.toolCFrame(hand)
-			emit("water", ctx.tip, 3, tipCF.LookVector)
+			Fx.burst("water", ctx.tip, 3, tipCF.LookVector)
 			local onSkin = view and hit and (FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag])
 			loop("rinse_loop", ctx.tip, 0.8, if onSkin then 0.97 else 1.03)
 			if onSkin and state then
@@ -1663,7 +1542,7 @@ function Tools.use(ctx)
 						hooks.send(chair, { t = "rinse" })
 						rinse.done, rinse.frac = {}, 0
 						Tools.popText(hit.pos + hit.normal * 0.4, "SQUEAKY CLEAN!", C(140, 210, 255))
-						emit("sparkle", hit.pos, 12)
+						Fx.burst("sparkle", hit.pos, 12)
 						view:vocal("happy")
 						haptic("pop")
 						hooks.event("rinse")
@@ -1875,7 +1754,7 @@ function Tools.use(ctx)
 					view:wipe("smear", done, 1.4)
 					hooks.event("cream")
 					if every("creamglint", 0.2) then
-						emit("sparkle", ctx.tip, 1)
+						Fx.burst("sparkle", ctx.tip, 1)
 						haptic("tick")
 					end
 				end
@@ -1892,7 +1771,7 @@ function Tools.use(ctx)
 			if not cream.glowed and every("glowcheck", 0.5) and count(state.cream) >= #state.face * 0.75 then
 				cream.glowed = true
 				Tools.popText(view:headPosition() + Vector3.new(0, 0.9, 0), "GLOW UP!", C(255, 240, 160))
-				emit("sparkle", view:headPosition(), 26)
+				Fx.burst("sparkle", view:headPosition(), 26)
 				Sfx.play("ding", view:headPosition(), 0.7, combo("zone"))
 				view:express("happy", 1.5)
 			end
@@ -1918,7 +1797,7 @@ function Tools.use(ctx)
 								brush.acc[n] = (brush.acc[n] or 0) + dt * (0.12 + math.min(speed, 6) * 0.05) + (if scrub then 0.05 else 0)
 							end
 							if scrub and every("brushfoam", 0.15) then
-								emit("foam", ctx.tip, 3)
+								Fx.burst("foam", ctx.tip, 3)
 								hooks.event("brush")
 							end
 							brush.dir = dir
@@ -2019,7 +1898,7 @@ function Tools.use(ctx)
 							play("powder", ctx.tip, 0.4)
 						end
 						if every("mksparkle", 0.07) then
-							emit("sparkle", ctx.tip, 1)
+							Fx.burst("sparkle", ctx.tip, 1)
 						end
 					end
 				end
@@ -2080,7 +1959,7 @@ function Tools.use(ctx)
 					if over > 0 then
 						cup.spill += over * dt
 						local chin = mouth - view.cf.UpVector * 0.3
-						emit("water", chin, 2, -Vector3.yAxis)
+						Fx.burst("water", chin, 2, -Vector3.yAxis)
 						if every("spillwet", 0.2) then
 							view:wetAt(chin, 2, math.min(1, over * 3))
 						end
@@ -2092,7 +1971,7 @@ function Tools.use(ctx)
 					end
 				else
 					cup.spill += flow * dt
-					emit("water", ctx.tip, 3, Hands.toolCFrame(hand).LookVector)
+					Fx.burst("water", ctx.tip, 3, Hands.toolCFrame(hand).LookVector)
 					if view and hit and FACE_TAGS[hit.tag] and every("pourwet", 0.2) then
 						view:wetAt(hit.pos, 1.8, 0.8)
 						view:express("surprised", 0.4)
@@ -2195,7 +2074,7 @@ function Tools.use(ctx)
 					pick.active = false
 					play("pick", ctx.tip, 1)
 					task.delay(0.2, Sfx.play, "chomp", mouth, 0.6)
-					bits(ctx.tip, C(60, 160, 60), 2, 0.06, Vector3.new(0, 3, 0))
+					Fx.burst("goo", ctx.tip, 3, nil, C(90, 200, 90))
 					Tools.popText(ctx.tip + Vector3.new(0, 0.3, 0), "SHLOOP!", C(120, 220, 100))
 					hooks.toast("Spinach evicted!")
 					Hands.hitstop(50)
@@ -2254,14 +2133,13 @@ function Tools.use(ctx)
 				hooks.send(chair, { t = "pop", i = i, q = q })
 				play("pop", pos, 1, (0.8 + q * 0.4) * combo("pop"))
 				play("squeeze", pos, 0.35, 0.6)
-				emit("sparkle", pos, 5)
-				bits(pos, C(255, 245, 170), if perfect then 4 else 2, 0.05, n * 3)
+				Fx.burst("sparkle", pos, 5)
 				Tools.popText(pos + n * 0.4 + Vector3.new(0, 1, 0), if perfect then "PERFECT POP!" else "pop.", C(255, 250, 180))
 				CameraRig.shake(if perfect then 0.45 else 0.2)
 				if perfect then
 					CameraRig.punch(9)
 					lensSplat()
-					emit("stars", view:headPosition() + Vector3.new(0, 1.3, 0), 10) -- over the head: glare on the face hid the pop
+					Fx.burst("stars", view:headPosition() + Vector3.new(0, 1.3, 0), 10) -- over the head: glare on the face hid the pop
 					task.delay(0.18, Sfx.play, "ding", pos, 0.5, combo("zone"))
 				end
 				hooks.event("pop")
@@ -2271,7 +2149,6 @@ function Tools.use(ctx)
 				hooks.send(chair, { t = "pop", i = i, q = 0.15 })
 				mistake(view, chair, "pinch", "Too hard! Ease off to stay in the green.")
 				play("pop", pos, 1, 0.7)
-				bits(pos, C(255, 245, 170), 4, 0.07, n * 5)
 			elseif os.clock() - squeeze.lastHold > 0.8 then
 				squeeze.i = nil -- wandered off: start again later
 				view:setSqueeze(i, 0)
@@ -2309,7 +2186,7 @@ function Tools.use(ctx)
 					if every("tear", 0.5) then
 						peel.tears += 1
 						Tools.popText(ctx.tip, "RIIIP!", C(255, 110, 110))
-						bits(ctx.tip, C(185, 225, 180), 3, 0.08)
+						Fx.burst("goo", ctx.tip, 4, nil, C(185, 225, 180))
 						play("mask_peel", ctx.tip, 0.7, 1.6)
 						view:express("wince", 0.4)
 					end
@@ -2328,7 +2205,7 @@ function Tools.use(ctx)
 					hooks.send(chair, { t = "peel", q = q })
 					if q >= 0.95 then
 						Tools.popText(ctx.tip + hit.normal * 0.5, "ONE-PIECE PEEL!", C(255, 230, 90))
-						emit("stars", ctx.tip, 26)
+						Fx.burst("stars", ctx.tip, 26)
 						CameraRig.shake(0.3)
 						Sfx.play("peel_long", ctx.tip, 0.9, 1)
 						flySheet(view:headPosition() - view.cf.LookVector * 0.6, -view.cf.LookVector)
@@ -2506,7 +2383,8 @@ function Tools.contact(hand, view, chair, points, steady, active)
 				local v = seat:VectorToObjectSpace(hand.vel)
 				local op = { t = "slap", at = seat:PointToObjectSpace(p), v = if v.Magnitude > 150 then v.Unit * 150 else v }
 				hooks.send(chair, op) -- send() adds the hitstop, haptic and the free-first-slap rule
-				emit("stars", p, 20)
+				Fx.burst("slap", p, nil, n)
+				Fx.burst("dazed", c + Vector3.new(0, 0.9, 0))
 				play("slap", p, 1, 0.9 + 0.2 * math.clamp((vIn - 20) / 30, 0, 1)) -- harder swing, higher crack
 				task.delay(0.08, Sfx.play, "boing", p, 0.9, 0.9 + math.random() * 0.3)
 				Tools.popText(p + n * 0.5, "SLAP!", C(255, 90, 90))
