@@ -103,6 +103,10 @@ end
 function Slots.clean(data)
 	data = if type(data) == "table" then data else {}
 	local acc = { v = 1, paidDay = count(data.paidDay), last = Slots.pick(data.last, Slots.ALL), settings = Slots.settingsOf(if type(data.settings) == "table" then data.settings else {}), receipts = {}, bought = {}, slots = {} }
+	local first = data.firstSalon
+	if type(first) == "table" and type(first.id) == "string" and #first.id <= 36 then
+		acc.firstSalon = { id = first.id, step = count(first.step) }
+	end
 	for _, id in if type(data.receipts) == "table" then data.receipts else {} do
 		if type(id) == "string" then
 			table.insert(acc.receipts, id)

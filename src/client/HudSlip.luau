@@ -581,6 +581,10 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 				fold()
 			end
 			tool, done = score(ctx.order, ctx.waited or 0, lastScored == info.order, if ctx.held then ctx.held.id else "hands")
+			if not info.tickSent and next(ticked) and ctx.marker then
+				info.tickSent = true
+				ctx.marker("tick", ctx.chair, ctx.view.visit)
+			end
 			lastScored = info.order
 			refreshBrows(ctx.order)
 		end

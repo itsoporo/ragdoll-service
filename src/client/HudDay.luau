@@ -163,6 +163,7 @@ function Day.card(H)
 		end
 	end
 	local function supplies()
+		if page == 1 and H.marker then H.marker("truck") end
 		page = 2
 		fresh()
 		local p = H.profile()
@@ -354,6 +355,7 @@ function Day.card(H)
 		end
 	end))
 	closing() -- makes `wait`
+	if H.marker then H.marker("summary") end
 	PadFocus.menu(holder, nil, advance.button)
 	task.spawn(function()
 		while api.open do

@@ -610,6 +610,13 @@ local function takeTool(id: string?)
 		Station.fetch(id)
 	end
 end
+local function marker(key, chair, visit)
+	if not Lobby.watch then
+		pcall(net.Shop.FireServer, net.Shop, key, Lobby.stream(player.UserId), chair, visit)
+	end
+end
+HUD.on("marker", marker)
+
 -- A tool changes hands, never the cursor. An explicit choice replaces what this hand held.
 local function pickUp(entry)
 	if not entry.locked then
@@ -620,6 +627,8 @@ local function pickUp(entry)
 		end
 	end
 	if Tools.grab(active, entry) then
+		local c = currentChair()
+		if infos[c] then marker("tool", c, infos[c].visit) end
 		Station.close()
 	end
 end
@@ -1788,6 +1797,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		end
 		if not info.told and seated(c) then -- they sit: now they order
 			info.told = true
+			marker("seat", c, info.visit)
 			if c == currentChair() then
 				refreshTicket()
 				guardDefault() -- the clippers may still be in hand from the customer before
@@ -1811,6 +1821,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	local order = info and info.order
 	local waited = if order and mood then Patience.waited(mood.patience or 1, order.patience or 100) else 0
 	HUD.update(dt, {
+		marker = marker,
 		view = seatedView(currentChair()),
 		order = order,
 		waited = waited,

@@ -2600,7 +2600,6 @@ do
 				local has = (p.owned or {})[pass] or false
 				return if has == "?" then nil else has
 			end },
-			Analytics = { step = nop, cash = nop },
 		}
 		local function load(name, source)
 			local fn = assert(loadstring(source, "=server/" .. name))
@@ -2626,10 +2625,25 @@ do
 				},
 				os = { clock = function() return clock end, time = function() return epoch + math.floor(clock) end },
 				Random = RandomShim, Vector3 = V3, Color3 = C3, typeof = typeofShim,
-				Enum = { CreatorType = {Group = "group"}, PlayerPresence = { Connected = 1 }, InfoType = { Asset = "asset" }, TeleportResult = { GameFull = "full", GameEnded = "ended", GameNotFound = "lost", Unauthorized = "private", Flooded = "busy", Failure = "failure" } },
+				Enum = { CreatorType = {Group = "group"}, PlayerPresence = { Connected = 1 }, InfoType = { Asset = "asset" }, TeleportResult = { GameFull = "full", GameEnded = "ended", GameNotFound = "lost", Unauthorized = "private", Flooded = "busy", Failure = "failure" },
+					AnalyticsEconomyFlowType = { Source = "Source", Sink = "Sink" } },
 			}, { __index = _G }))
 			return fn()
 		end
+		local events, guid = {}, 0
+		services.HttpService = { GenerateGUID = function() guid += 1 return "guid-" .. guid end }
+		services.RunService = { IsStudio = function() return false end }
+		services.AnalyticsService = {
+			LogFunnelStepEvent = function(_, _, name, id, n, label, fields)
+				table.insert(events, { name, id, n, label, fields })
+			end,
+			LogCustomEvent = function(_, _, name, value, fields)
+				table.insert(events, { name, value, fields })
+			end,
+			LogOnboardingFunnelStepEvent = nop,
+			LogEconomyEvent = nop,
+		}
+		siblings.Analytics = load("Analytics", ANALYTICS_SOURCE)
 		siblings.Room = load("Room", ROOM_SOURCE)
 		siblings.Continue = load("Continue", CONTINUE_SOURCE)
 		siblings.Rewind = load("Rewind", REWIND_SOURCE)
@@ -2639,6 +2653,7 @@ do
 		siblings.Reactions = if restless then load("Reactions", REACTIONS_SOURCE) else siblings.Reactions
 		local Room, order = siblings.Room, {} -- order = who is on this server, first come first
 		local room = { Meta = siblings.Meta, Room = Room, trips = made, TeleportService = services.TeleportService, shutdown = closing.fire, soundDelay = soundDelay }
+		room.events, room.marker = events, remotes.Shop.OnServerEvent.fire
 		function room.client(p)
 			services.Players.LocalPlayer = p
 			return load("ClientLobby", CLIENT_LOBBY_SOURCE)
@@ -2653,6 +2668,7 @@ do
 		end
 		function room.alone(uid, unlocked, title, brought, off, served) -- title = still looking at it: Play not pressed; brought = their join data; off = services switched off, false = never asked
 			local p = { UserId = uid, DisplayName = "P" .. uid, Name = "p" .. uid, Parent = true, Presence = 1, SetAttribute = nop, got = {}, slot = 1 }
+			p.GetAttribute = function(_, name) return name == "TestingSalon" and p.simulated ~= nil end
 			p.off = if off == nil then {} else off or nil -- (the account's: the same in every slot)
 			p.saves = { { cash = 0, unlocked = unlocked or { starter = true }, stars = 0, served = served or 5, decor = {} } }
 			p.GetJoinData = function() return brought or {} end
@@ -2750,6 +2766,7 @@ do
 		table.clear(sleepers)
 		local room = newRoom()
 		local p = { UserId = 7, got = {}, seen = {} }
+		function p.GetAttribute(_, name) return p.seen[name] end
 		function p.SetAttribute(_, name, v)
 			p.seen[name] = v
 		end
@@ -2946,6 +2963,87 @@ do
 			run(0.5)
 		end
 	end
+	check("server/Analytics.selfTest(): first salon, optional purchases, recurring days and exit", function()
+		table.clear(sleepers)
+		cloud, down = {}, false
+		local room = newRoom(nil, nil, newServer())
+		room.start()
+		local p = room.alone(7, nil, true)
+		local s, events = room.Room.of(p), room.events
+		local function hint(key)
+			room.marker(p, key, s.stream[p], 1, s.chairs[1] and s.chairs[1].visit)
+		end
+		run(12)
+		assert(#events == 3 and events[3][4] == "Save opened", "the shift behind the title is not play")
+		assert(room.request(p, "play") and room.request(p, "play"))
+		run(12)
+		room.marker(p, "tool", s.stream[p] + 1, 1, s.chairs[1].visit)
+		hint("Bought")
+		hint("truck")
+		hint("tick")
+		assert(#events == 4, "stale stream, spoofed purchase, early truck and unearned tick")
+		run(5)
+		hint("seat")
+		hint("tool")
+		hint("tool")
+		local function closeDay()
+			s.shift.spawned = s.shift.size -- one more customer, whatever the configured day length
+			mow(room, p, 1)
+			run(15)
+			hint("tick")
+			assert(room.request(p, "finish", 1))
+			run(10)
+			hint("summary")
+			hint("truck")
+			hint("truck")
+		end
+		closeDay()
+		assert(events[10][4] == "Supply truck" and events[11][1] == "SalonShop")
+		assert(events[11][5].CustomField02 == "New player day 1", "first-day shop conversion")
+		assert(not room.request(p, "buy", "unknown") and #events == 11)
+		assert(room.request(p, "nextShift"))
+		run(12)
+		for n = 1, 11 do
+			local e = events[if n < 11 then n else 12]
+			assert(e[1] == "FirstSalon" and e[2] == events[1][2] and e[3] == n, "onboarding " .. n)
+		end
+		assert(events[12][4] == "Day 2 started", "no purchase required")
+		closeDay()
+		p.profile.cash = 5000
+		assert(room.request(p, "buy", "mold") and room.request(p, "buy", "sweep"))
+		assert(room.request(p, "nextShift"))
+		run(12)
+		local day, shop, sold = {}, {}, 0
+		for _, e in events do
+			if e[1] == "SalonDay" then
+				table.insert(day, e)
+			elseif e[1] == "SalonShop" then
+				if e[3] == 1 then shop[e[2]] = true else
+					assert(shop[e[2]] and e[2] ~= events[11][2])
+					sold += 1
+				end
+			end
+		end
+		assert(sold == 1 and #day == 6 and day[6][2] ~= day[1][2], "one conversion per shop, fresh day id")
+		for n = 1, 5 do assert(day[n][2] == day[1][2] and day[n][3] == n) end
+		hint("catalogue")
+		room.quit(p)
+		run(4)
+		assert(events[#events][1] == "SalonExit" and events[#events][3].CustomField01 == "Last - Catalogue")
+		local before = #events
+		p = room.alone(7, nil, true)
+		assert(#events == before and cloud.a_7.firstSalon.step == 11, "rejoin must not repeat onboarding")
+		assert(room.request(p, "play"))
+		run(5)
+		s = room.Room.of(p)
+		assert(room.request(p, "dev", "start", s.stream[p]))
+		before = #events
+		run(5)
+		room.quit(p)
+		assert(#events == before, "test salon produced events")
+		table.clear(sleepers)
+		cloud = {}
+	end)
 	check("server/OwnerTools: no rights by name, group membership, client claims, old owner or late replies", function()
 		table.clear(sleepers)
 		local room = newRoom()

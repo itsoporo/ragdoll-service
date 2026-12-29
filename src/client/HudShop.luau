@@ -658,6 +658,7 @@ function Shop.new(H)
 		if not api.open then
 			return
 		end
+		if H.marker then H.marker("close") end
 		api.open = false
 		for _, c in conns do
 			c:Disconnect()
@@ -679,6 +680,7 @@ function Shop.new(H)
 			return
 		end
 		api.open = true
+		if H.marker then H.marker("catalogue") end
 		local ni = nextIndex()
 		local target = itemId or (ni and Config.UNLOCKS[ni].id)
 		pageIndex = 1
@@ -804,6 +806,7 @@ function Shop.new(H)
 	end
 
 	function api.destroy()
+		if api.open and H.marker then H.marker("close") end
 		if root then
 			root:Destroy()
 			shade:Destroy()

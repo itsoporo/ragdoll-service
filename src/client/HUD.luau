@@ -1255,6 +1255,7 @@ local function build()
 
 	-- modals (catalogue, cover)
 	L.shop = Shop.new({
+		marker = callbacks.marker,
 		gui = modal, pocket = pocket,
 		profile = function()
 			return profile
@@ -1887,6 +1888,7 @@ function HUD.showSummary(summary)
 	L.toasts.Parent = modal -- "Need $5 more" has to be readable over the card
 	placeToasts()
 	L.summary = Day.card({
+		marker = callbacks.marker,
 		gui = modal, pocket = pocket, data = summary,
 		profile = function()
 			return profile

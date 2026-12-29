@@ -352,9 +352,7 @@ local function startShift(s, active: number)
 	table.clear(s.shopping)
 	for p in s.present do
 		tellOne(s, p, "shift", shiftInfo(s, p))
-		if profiles[p].day == 2 then
-			Analytics.step(p, profiles[p], 6)
-		end
+		Analytics.day(p, s, true)
 	end
 	tellHood(s)
 end
@@ -383,7 +381,7 @@ local function payDay(p: Player, prof, tl, target: number)
 	end
 	if tl.served > 0 then -- a day you only watched is not a day of your campaign
 		prof.day = (prof.day or 1) + 1
-		Analytics.step(p, prof, 5)
+		Analytics.event(p, "Day finished")
 		if tl.cash > 0 and not prof.demo then
 			task.spawn(payDaily, p, prof) -- also for a worker leaving during the last multiplayer reveal
 		end
@@ -556,6 +554,7 @@ end
 -- Somebody is at work: whoever waits in line outside sets off.
 local function play(s, player: Player)
 	s.playing[player] = true
+	Analytics.day(player, s)
 	for i, c in s.chairs do
 		if not c.walkAt then
 			walkIn(s, i, c)
@@ -726,6 +725,7 @@ local function conclude(s, chair: number, c, result, ringer: Player?)
 			prof.stars += if result.unpaid then 0 else result.stars -- lifetime stars are the leaderboard
 			prof.served += 1
 			tl.served += 1
+			Analytics.event(p, "Customer served")
 			tl.stars += result.stars
 			table.insert(tl.visits, result.stars)
 			if not tl.best or result.total > tl.best.total then
@@ -1288,6 +1288,7 @@ end
 
 local function enter(player: Player, s, playing: boolean?)
 	Room.join(s, player)
+	Analytics.enter(player, profiles[player])
 	furnish(s)
 	local truck, record = profiles[player].truck, profiles[player].resume
 	profiles[player].resume = nil
@@ -1412,6 +1413,7 @@ local function onRequest(player: Player, kind, arg, visit)
 		return nil, "Slow down"
 	end
 	if kind == "sync" then -- their client listens: from now on it is shown its salon, whenever that changes
+		Analytics.title(player)
 		local deadline = now() + 15
 		while not Room.of(player) and player.Parent and now() < deadline do
 			task.wait(0.2)
@@ -1419,6 +1421,7 @@ local function onRequest(player: Player, kind, arg, visit)
 		if not Room.of(player) then
 			return nil, "Still loading"
 		end
+		if not synced[player] then Analytics.event(player, "Save opened") end
 		synced[player] = true
 		show(player, Room.of(player))
 		return true
@@ -1463,6 +1466,7 @@ local function onRequest(player: Player, kind, arg, visit)
 		return true
 	end
 	if kind == "play" then
+		if not s.playing[player] then Analytics.event(player, "Pressed play") end
 		Analytics.step(player, prof, 2)
 		play(s, player)
 		return true
@@ -1514,6 +1518,7 @@ local function onRequest(player: Player, kind, arg, visit)
 		else
 			ok, message = franchise(s, player)
 		end
+		if ok and prof.cash < was then Analytics.event(player, "Bought") end
 		Analytics.cash(player, prof.cash - was, prof.cash, "Shop", if kind == "buy" then arg else kind) -- the till only moves on a sale
 		return ok, message
 	elseif kind == "rewind" then -- the Time Stone on the chair they are at
@@ -1532,6 +1537,7 @@ local function onRequest(player: Player, kind, arg, visit)
 			return true
 		end
 		s.shopping[player] = nil
+		Analytics.event(player, "Next day requested")
 		if prof.truck then
 			prof.truck = nil
 			task.spawn(Save.save, player, prof)
@@ -1551,13 +1557,15 @@ end
 
 -- Loads a save slot (nil = the one they played last) and opens a salon of their own with it.
 local function open(player: Player, slot: number?, playing: boolean?)
-	local profile, persistent = Save.load(player, function(text)
+	local firstId = if not slot then Analytics.join(player) else nil
+	local profile, persistent, first = Save.load(player, function(text)
 		remotes.Shop:FireClient(player, "toast", text)
-	end, slot)
+	end, slot, firstId)
 	if not profile then
 		return
 	end
 	profiles[player] = profile
+	Analytics.loaded(player, profile, first)
 	while profile.resume and not head and profiles[player] == profile and player.Parent do
 		task.wait(0.1)
 	end
@@ -1575,7 +1583,6 @@ local function open(player: Player, slot: number?, playing: boolean?)
 	if profiles[player] ~= profile then
 		return -- left, or the server is closing: already saved and released
 	end
-	Analytics.step(player, profile, 1)
 	enter(player, Room.new(), playing)
 	if not persistent and game.PlaceId ~= 0 then
 		remotes.Shop:FireClient(player, "toast", "Saving is unavailable right now. Progress this session may not be kept.")
@@ -1643,6 +1650,8 @@ function Shift.switch(player: Player, slot: number): boolean
 end
 
 local function onLeave(player: Player)
+	local s = Room.of(player)
+	Analytics.leave(player, s, s and Room.away(s, player))
 	close(player)
 	OwnerTools.clear(player)
 	buckets[player], synced[player] = nil, nil
@@ -1673,6 +1682,12 @@ function Shift.start()
 	Room.start(remotes)
 	Purchases.start(remotes, profiles) -- first: receipts come as soon as somebody joins
 	remotes.Request.OnServerInvoke = onRequest
+	remotes.Shop.OnServerEvent:Connect(function(p, key, stream, chair, visit)
+		if type(key) == "string" and #key <= 10 and allow(p, "marker", 1, 6) then
+			if key == "catalogue" and not allow(p, "catalogue", 1 / 15, 2) then return end
+			pcall(Analytics.ui, p, Room.of(p), key, stream, chair, visit)
+		end
+	end)
 	remotes.Op.OnServerEvent:Connect(onOp)
 	remotes.Hands.OnServerEvent:Connect(onHands)
 	Reactions.start(remotes, profiles)
