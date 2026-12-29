@@ -1,7 +1,6 @@
 -- FxRewind: the screen while time runs backwards. FxRewind.play(seconds) and it cleans up after itself; stop() ends it early.
--- It changes nothing in the game: who calls it does the rewinding, between CATCH seconds after the start and LET_GO before the end.
--- Three beats: the CATCH (flash, the world lurches in and loses its colours), the RUN (green light from the edges, a dial turning back
--- in ticks, ripples and streaks falling INTO the middle, the picture stretching like jelly), the LET GO (one ripple out, colours back).
+-- RewindView restores the snapshot and draws the hair growing back before LET_GO.
+-- A short pull inward, a backwards sweep of the clock, then one mint flash over the restored customer.
 -- The middle stays clear: the customer coming undone is the thing to look at. Where it comes from: design/research/rewind-fx.md
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -12,9 +11,11 @@ local Quality = require(script.Parent:WaitForChild("Quality"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local FxRewind = {}
-FxRewind.CATCH, FxRewind.LET_GO = 0.3, 0.45
+FxRewind.CATCH, FxRewind.LET_GO = 0.05, 0.1
 
-local TICK = 2.5 -- ticks a second: every tick brightens the screen a little, and faster than 3 a second is not safe for everybody
+local snap = Sfx.cue("suction_pop", 0.75, 0.78)
+local pull = Sfx.cue("whoosh", 0.95, 0.82)
+local chime = Sfx.cue("tooth_sparkle", 0.8, 1.35)
 local MINT, GREEN = Color3.fromRGB(214, 255, 230), Color3.fromRGB(150, 255, 190)
 local RIPPLES, STREAKS = 3, 12
 local MID = Vector2.new(0.5, 0.5)
@@ -78,6 +79,10 @@ end
 
 function FxRewind.play(seconds: number)
 	FxRewind.stop()
+	local clicked, swept = snap(), pull()
+	if not clicked and not swept then
+		Sfx.play("ding", nil, 0.75, 0.75)
+	end
 	local camera = workspace.CurrentCamera
 	local calm = GuiService.ReducedMotionEnabled
 	local long = math.max(seconds, FxRewind.CATCH + FxRewind.LET_GO)
@@ -104,21 +109,25 @@ function FxRewind.play(seconds: number)
 		camera.CFrame, camera.FieldOfView = cf, fov
 	end }
 
-	local t = 0
+	local t, flashed = 0, false
+	local sweep = long - FxRewind.LET_GO
 	local function frame(dt: number)
 		t += dt
-		if t >= long then
+		if t + 1e-6 >= sweep and not flashed then
+			flashed = true
+			if not chime() then
+				Sfx.play("ding", nil, 0.85, 1.4)
+			end
+		end
+		if t + 1e-6 >= long then
 			FxRewind.stop()
 			return
 		end
-		local left = long - t
-		local power = smooth(t / FxRewind.CATCH) * smooth(left / FxRewind.LET_GO)
-		local kick = math.exp(-t * 9) -- the lurch in
-		local out = math.clamp(1 - left / FxRewind.LET_GO, 0, 1) -- the way back
-		local beat = t * TICK
-		local since = beat % 1
-		local pulse = math.exp(-since * 5) * power
-		local turned = math.floor(beat) + 1 - (1 - math.min(1, since * 3.2)) ^ 3 -- a tick: jumps, then waits
+		local out = math.clamp((t - sweep) / FxRewind.LET_GO, 0, 1)
+		local power = smooth(t / FxRewind.CATCH) * smooth((sweep - t) / FxRewind.CATCH)
+		local kick = math.exp(-t * 17) * power
+		local pulse = math.exp(-t * 8) * power
+		local turned = 2.5 * smooth(t / sweep)
 
 		for _, l in { vignette, vignette2, band, star, hand } do
 			l.ImageContent = pictures[l.Name] or l.ImageContent
@@ -128,9 +137,9 @@ function FxRewind.play(seconds: number)
 		band.ImageTransparency = 1 - power * (0.5 + 0.25 * pulse)
 		star.ImageTransparency = 1 - power * (0.2 + 0.2 * pulse)
 		hand.ImageTransparency = 1 - power * 0.7
-		flash.BackgroundTransparency = 1 - (if calm then 0.12 else 0.4) * math.max(kick * smooth(t / 0.05), math.sin(out * math.pi) * 0.7)
+		flash.BackgroundTransparency = if flashed then 1 - (if calm then 0.11 else 0.52) * (1 - smooth(out)) else 1
 
-		tint.Saturation = -0.55 * power + 0.25 * math.sin(out * math.pi)
+		tint.Saturation = -0.55 * power
 		tint.Contrast = 0.12 * power
 		tint.TintColor = Color3.new(1, 1, 1):Lerp(GREEN, power * 0.75)
 		if calm then
@@ -138,7 +147,7 @@ function FxRewind.play(seconds: number)
 		end
 
 		if Quality.tier ~= "low" then
-			blur.Size = 16 * kick + 2.5 * pulse + 10 * math.sin(out * math.pi)
+			blur.Size = 16 * kick + 2.5 * pulse
 		end
 		band.Rotation = -turned * 30 -- against the clock
 		star.Rotation = turned * 15 - t * 12
@@ -148,11 +157,8 @@ function FxRewind.play(seconds: number)
 
 		for i, l in ripples do -- backwards: a ripple that closes
 			l.ImageContent = pictures.ripple or l.ImageContent
-			local a = (t * 0.75 + i / RIPPLES) % 1
+			local a = (t / sweep + i / RIPPLES) % 1
 			local size, seen = 2.1 - 1.75 * a ^ 0.7, math.sin(a * math.pi) * 0.6 * power
-			if out > 0 and i == 1 then
-				size, seen = 0.4 + 2.2 * out, 1 - out -- and the last one runs out
-			end
 			l.Size, l.ImageTransparency = UDim2.fromScale(size, size), 1 - seen
 		end
 		for i, l in streaks do
@@ -173,18 +179,10 @@ function FxRewind.play(seconds: number)
 		local sx, sy = 1 + (0.045 * wave + 0.03 * pulse) * power, 1 - (0.045 * wave - 0.03 * pulse) * power
 		local shear = 0.05 * lean * power
 		camera.CFrame = cf * CFrame.new(0, 0, 0, sx, shear, 0, -shear * 0.4, sy, 0, 0, 0, 1)
-		camera.FieldOfView = math.clamp(fov - 14 * kick * smooth(t / 0.06) + 7 * math.sin(t * 2.6) * power + 16 * math.sin(out * math.pi), 20, 110)
+		camera.FieldOfView = math.clamp(fov - 14 * kick + 7 * math.sin(t * 8) * power, 20, 110)
 		bentCF, bentFov = camera.CFrame, camera.FieldOfView -- read back: they come out rounded
 	end
 	RunService:BindToRenderStep("FxRewind", Enum.RenderPriority.Camera.Value + 3, frame) -- after SalonClient (+1) and MetaCosmetics (+2)
-
-	Sfx.play("whoosh", nil, 0.9, 0.45)
-	local this = running
-	task.delay(long - FxRewind.LET_GO, function()
-		if running == this then
-			Sfx.play("whoosh", nil, 0.7, 1.5)
-		end
-	end)
 end
 
 return FxRewind

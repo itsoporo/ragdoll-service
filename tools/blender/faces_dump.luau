@@ -198,8 +198,7 @@ for _, who in PEOPLE do
 		print(table.concat(len, " "))
 	end
 	if not who.bald then
-		local wearsHat = Accessories.wearsHat(d.looks, order, state)
-		local hair = Hair.new(d, state, look, RandomShim.new(who.seed), wearsHat)
+		local hair = Hair.new(d, state, look, RandomShim.new(who.seed))
 		part(hair.mesh, hair.center)
 		local view = { decoded = d, order = order, state = state, model = nil, iHead = 1, boneIndex = {}, bones = {} }
 		for i, b in d.bones do

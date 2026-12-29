@@ -186,7 +186,7 @@ function render.regulars(m)
 		end
 	end
 	for _, g in m.grudges or {} do
-		row(tostring(g.name), "Helmet on", nil, nil, C(200, 60, 60))
+		row(tostring(g.name), "Holds a grudge", nil, nil, C(200, 60, 60))
 		line("You slapped them. They come back armoured until a gentle 4+ star visit.", MUTED)
 	end
 end

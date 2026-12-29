@@ -15,7 +15,7 @@ FOLDER = sys.argv[1] if len(sys.argv) > 1 else OUT
 WHERE = os.path.join(ROOT, "design", "png") if FOLDER == OUT else FOLDER
 read = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
 TIMES = [0.05, 0.15, 0.3, 0.5, 0.8, 1.2]
-REWIND = [0.06, 0.2, 0.7, 1.25, 1.9, 2.4, 2.75, 2.9]
+REWIND = [0.03, 0.06, 0.1, 0.16, 0.22, 0.27, 0.31, 0.36]
 
 RUN = """
 local T = { Vector3 = V3, Vector2 = V2, CFrame = CF, Color3 = C3 }
@@ -44,7 +44,7 @@ for _, kind in kinds do
 end
 w.camera.CFrame = CF.identity
 local count = #w.all
-w.FxRewind.play(3)
+w.FxRewind.play(0.4)
 local t = 0
 for i, at in REWIND do
 	while t < at do w.camera.CFrame, w.camera.FieldOfView = CF.identity, 70 w.step(1 / 60) t += 1 / 60 end

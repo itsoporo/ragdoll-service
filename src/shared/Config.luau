@@ -553,7 +553,7 @@ end
 
 -- The Time Stone (server/Rewind): the dearest thing there is. Bought once per save, or a game pass. back = how far it goes,
 -- rest = before anybody in that salon can use one again, show = how long the salon holds still for it (client/FxRewind); seconds.
-Config.TIME_STONE = { id = "timestone", name = "Time Stone", price = 10000, back = 10, rest = 60, show = 3 }
+Config.TIME_STONE = { id = "timestone", name = "Time Stone", price = 10000, back = 10, rest = 60, show = 0.4 }
 
 -- Game passes (server/Passes says who owns them).
 Config.PASSES = {

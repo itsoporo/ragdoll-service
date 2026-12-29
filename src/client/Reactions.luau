@@ -1,5 +1,5 @@
 -- Reactions (client): customers fight back. Server-timed events (squirm, sneeze, dizzy, teamwork, forgive)
--- arrive as Shop("react", chair, ev); local ones (boop, tickle giggle fit, chomp, swat, helmet dodge) are
+-- arrive as Shop("react", chair, ev); local ones (boop, tickle giggle fit, chomp, swat, dodge) are
 -- detected here and relayed to co-op partners as cosmetic {t="react"} ops. Each has a wind-up you can read,
 -- a counter, and a timeout, so no task is ever blocked. Tuning lives in Shared.ReactionRules.
 --   Reactions.init(views, sendOnly)          -- init.client's [chair] = CustomerView table and op relay
@@ -89,66 +89,16 @@ local function tipOf(hand): Vector3
 end
 
 ----------------------------------------------------------------------------------------------------
--- Helmet (grudge regular)
-
-local function buildHelmet(view)
-	local parts = {}
-	local function bit(shape, size, color, offset)
-		local p = Instance.new("Part")
-		p.Shape = shape
-		p.Size = size
-		p.Color = color
-		p.Material = Enum.Material.SmoothPlastic
-		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-		p.Parent = view.model
-		table.insert(parts, { part = p, offset = offset })
-	end
-	-- ellipsoids (a Ball part is always a true sphere, which sank inside the head): shell over the hair, stripe, visor
-	local function oval(size, color, offset)
-		bit(Enum.PartType.Block, size, color, offset)
-		local mesh = Instance.new("SpecialMesh")
-		mesh.MeshType = Enum.MeshType.Sphere
-		mesh.Parent = parts[#parts].part
-	end
-	oval(Vector3.new(2.75, 1.6, 2.95), C(230, 60, 60), CFrame.new(0, 4.2, 0.1))
-	oval(Vector3.new(0.4, 1.66, 3.01), C(255, 255, 255), CFrame.new(0, 4.2, 0.1))
-	oval(Vector3.new(2.4, 0.16, 1.0), C(40, 40, 50), CFrame.new(0, 3.9, -1.25) * CFrame.Angles(math.rad(-10), 0, 0))
-	return { parts = parts, trust = 0 }
-end
-
-local function helmetOff(s, broadcast: boolean)
-	local h = s.helmet
-	if not h or h.offT then
+-- A returning customer can still be wary, but their scalp always stays clear.
+local function relax(s, broadcast: boolean)
+	if not s.trust then
 		return
 	end
-	h.offT = os.clock()
-	Sfx.play("boing", s.view:headPosition(), 0.9, 0.8)
-	Tools.popText(s.view:headPosition() + Vector3.new(0, 1.6, 0), "Helmet off!", C(120, 220, 140))
+	s.trust = nil
+	Tools.popText(s.view:headPosition() + Vector3.new(0, 1.6, 0), "Truce!", C(120, 220, 140))
 	s.view:express("happy", 1.5)
 	if broadcast then
-		send(s.view.chair, "helmetoff")
-	end
-end
-
-local function helmetFrame(s)
-	local h = s.helmet
-	if not h then
-		return
-	end
-	local view = s.view
-	local headCF = view:_world(view.iHead)
-	local k = if h.offT then (os.clock() - h.offT) / 0.9 else 0
-	if k >= 1 then
-		for _, e in h.parts do
-			e.part:Destroy()
-		end
-		s.helmet = nil
-		return
-	end
-	local fly = CFrame.new(0, 3 * k - 2 * k * k, 1.5 * k) * CFrame.Angles(-k * 4, k * 2, 0)
-	for _, e in h.parts do
-		e.part.CFrame = headCF * fly * e.offset
-		e.part.Transparency = k * k
+		send(s.view.chair, "trust")
 	end
 end
 
@@ -186,6 +136,7 @@ local function targets(s, _dt)
 		local k = clamp((now - sn.t0) / sn.lead, 0, 1)
 		if now - sn.t0 > sn.lead + 1.5 then
 			s.sneeze = nil -- lost the resolution message: let it fizzle
+			s.settleUntil = now + 0.3
 		else
 			addR(view, "Head", Vector3.new(0.35 * k, 0, 0))
 			addR(view, "Neck", Vector3.new(0.12 * k, 0, 0))
@@ -252,7 +203,7 @@ local function targets(s, _dt)
 		end
 	end
 
-	if s.helmet and not s.helmet.offT then -- suspicious squint under the helmet
+	if s.trust then -- suspicious squint
 		addR(view, "LidUpperL", Vector3.new(-0.45, 0, 0))
 		addR(view, "LidUpperR", Vector3.new(-0.45, 0, 0))
 		addP(view, "BrowL", Vector3.new(0, -0.03, 0))
@@ -276,7 +227,7 @@ local function get(view)
 		wriggleUntil = 0, signT = -10, pokes = 0, pokeT = -10, deepT = 0, chompCD = 0, dodgeCD = 0, wasSteady = false,
 	}
 	if view.order and view.order.grudge then
-		s.helmet = buildHelmet(view)
+		s.trust = 0
 	end
 	view.reaction = s
 	view.onTargets = function(dt)
@@ -476,11 +427,12 @@ function Reactions.onServer(chair: number, ev)
 		Tools.popText(head + Vector3.new(0, 1.5, 0), "?!", C(255, 230, 120))
 		hint(s, "squirm", "Squirmy customer! " .. Input.names().hold .. " holds their head still.")
 	elseif k == "sneeze" then
-		s.sneeze = { id = ev.id, t0 = now, lead = ev.lead or 1.6 }
+		s.sneeze = { id = ev.id, t0 = now, lead = ev.lead or R.SNEEZE.lead, first = true }
 		view:vocal("gasp", 0.6, 1.2)
 		Tools.popText(at(view, "Nose", view.decoded.points.noseTip) + Vector3.new(0, 0.5, 0), "ah... ahh...", C(140, 200, 255))
 		hint(s, "sneeze", "A sneeze is coming! Put a finger under their nose!")
 	elseif k == "achoo" then
+		s.settleUntil = now + 0.8 -- keep blades off through the kick and the spring back
 		local nose = achoo(s)
 		if s.current then
 			CameraRig.shake(0.5)
@@ -492,7 +444,7 @@ function Reactions.onServer(chair: number, ev)
 			hint(s, "achoo", "Next time block it with a finger under the nose for a tip.")
 		end
 	elseif k == "blessed" then
-		s.sneeze = nil
+		s.sneeze, s.settleUntil = nil, now + 0.3
 		view:express("happy", 1.4)
 		local e = bone(view, "Nose")
 		if e then
@@ -507,7 +459,7 @@ function Reactions.onServer(chair: number, ev)
 		s.dizzyUntil = now + (ev.dur or 4)
 		Sfx.play("whoosh", head, 0.6, 0.6)
 	elseif k == "forgive" then
-		helmetOff(s, false)
+		relax(s, false)
 	end
 end
 
@@ -548,8 +500,8 @@ function Reactions.onOp(chair: number, op, userId: number)
 		Sfx.play("slap", view:headPosition(), 0.4, 1.5)
 	elseif k == "dodge" then
 		dodge(s, view:headPosition() + view.cf.RightVector * (if math.random() < 0.5 then 1 else -1), false)
-	elseif k == "helmetoff" then
-		helmetOff(s, false)
+	elseif k == "trust" then
+		relax(s, false)
 	elseif k == "yank" or k == "wriggle" then
 		grip(s, k, false)
 	elseif k == "poke" and Gestures.ZONES[op.id] then
@@ -754,30 +706,29 @@ local function local_(s, dt: number, ctx)
 		end
 	end
 
-	-- Helmet regular: dodges fast hands; slow, calm work earns trust and the helmet comes off
-	local h = s.helmet
-	if h and not h.offT then
+	-- Slow, calm work earns back a wary customer's trust.
+	if s.trust then
 		local fast = false
 		for _, hd in { active, parked } do
 			local pos = Hands.palmPosition(hd)
 			local v = hd.vel
 			local toHead = head - pos
-			local speedLimit = R.HELMET.dodgeSpeed * (1.3 - 0.3 * s.level)
-			if toHead.Magnitude < R.HELMET.dodgeRadius and v.Magnitude > speedLimit and v:Dot(toHead) > 0 then
+			local speedLimit = R.GRUDGE.dodgeSpeed * (1.3 - 0.3 * s.level)
+			if toHead.Magnitude < R.GRUDGE.dodgeRadius and v.Magnitude > speedLimit and v:Dot(toHead) > 0 then
 				fast = true
 				if now > s.dodgeCD then
-					s.dodgeCD = now + R.HELMET.dodgeCooldown
-					h.trust = math.max(0, h.trust - 0.15)
+					s.dodgeCD = now + R.GRUDGE.dodgeCooldown
+					s.trust = math.max(0, s.trust - 0.15)
 					dodge(s, pos, true)
 					hint(s, "dodge", "They flinch from fast hands. Move slowly to earn their trust.")
 				end
 			end
 		end
 		if not fast then
-			h.trust += dt / R.HELMET.trustSecs
+			s.trust += dt / R.GRUDGE.trustSecs
 		end
-		if h.trust >= 1 then
-			helmetOff(s, true)
+		if s.trust >= 1 then
+			relax(s, true)
 		end
 	end
 end
@@ -804,7 +755,6 @@ function Reactions.frame(dt: number, ctx)
 				warn("[Reactions]", err)
 			end
 		end
-		helmetFrame(s)
 	end
 	local now = os.clock()
 	for uid, r in remote do

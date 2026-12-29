@@ -3903,12 +3903,13 @@ do
 		end
 		room.op(b, 1, CUT)
 		drained = c.drained
-		run(1)
+		run(Config.TIME_STONE.show - 0.05)
 		assert(hair(c) == kept and c.drained == drained and not room.request(b, "finish", 1), "time stands still until every screen is done")
+		run(0.1)
+		room.op(b, 1, { t = "cut", cells = { 10 }, len = 0 })
+		assert(hair(c) ~= kept, "a new cut must land immediately after the flash")
 		run(10)
 		assert(c.drained > drained and not room.request(a, "rewind", 1), "then it goes on, and the stone rests")
-		room.op(b, 1, { t = "cut", cells = { 10 }, len = 0 })
-		assert(hair(c) ~= kept, "work goes on")
 		run(60)
 		assert(room.request(b, "finish", 1) and not room.request(a, "rewind", 1), "nobody comes back from the bell")
 		assert(room.lobby(a, "mode", "compete"))
@@ -5489,9 +5490,17 @@ if SCENERY_SOURCE and Config then
 				return false
 			end
 			assert(not keys, "the hands are off")
-			local changed = false
+			local changed, start = false, clock
+			local pops = heard.upgrade or 0
 			while Upgrade.showing() do
 				frame()
+				local elapsed = clock - start
+				if elapsed < loaded["shared/Morph"].FLY + 0.2 then
+					assert(pops == (heard.upgrade or 0), "popped before the camera settled")
+				elseif elapsed >= 0.8 then
+					assert(heard.upgrade == pops + 1, id .. " didn't pop promptly")
+				end
+				assert(elapsed < 1.35, id .. " took too long")
 				far = math.max(far, (camera.CFrame.Position - rig.Position).Magnitude)
 				changed = changed or snapshot() ~= old
 			end
@@ -6432,6 +6441,8 @@ if FX_SOURCES then
 	local function world(opts)
 		return setfenv(assert(loadstring(FX_SOURCES.fakes, "=fx_fakes")), getfenv())()(T, FX_SOURCES, opts)
 	end
+	local services = setfenv(assert(loadstring(SERVICE_SOURCES.tests, "=service_feedback")), makeEnv(root))
+	services(SERVICE_SOURCES, check, loaded, world)
 	check("client/Fx: every kind flies and lands, on emitters or drawn", function()
 		local w = world({})
 		for name, s in w.FxArt.SHEETS do
@@ -6482,8 +6493,8 @@ if FX_SOURCES then
 			local w = world(opts)
 			local home, bent = w.camera.CFrame, 0
 			local count = #w.all
-			w.FxRewind.play(3)
-			for i = 1, 60 * 2.9 do
+			w.FxRewind.play(Config.TIME_STONE.show)
+			for i = 1, 24 do
 				if i % 3 ~= 0 then -- CameraRig places it most frames; when it does not, nothing may add up
 					w.camera.CFrame, w.camera.FieldOfView = home, 70
 				end
@@ -6498,8 +6509,8 @@ if FX_SOURCES then
 					local tr = w.all[j].ImageTransparency
 					assert(tr == nil or (tr >= -1e-6 and tr <= 1 + 1e-6), "transparency out of range")
 				end
-				if i == 90 and opts.calm == nil and opts.tier == nil then
-					w.FxRewind.play(1.4) -- again in the middle of it
+				if i == 12 and opts.calm == nil and opts.tier == nil then
+					w.FxRewind.play(Config.TIME_STONE.show) -- again in the middle of it
 				end
 			end
 			assert((bent > 0.03) == (opts.calm ~= true), "reduced motion keeps the camera still")

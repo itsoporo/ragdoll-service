@@ -298,7 +298,7 @@ local function dust(): Part
 	p.Transparency, p.CastShadow = 1, false
 	local e = Instance.new("ParticleEmitter")
 	e.Texture, e.Rate, e.LightInfluence = "rbxasset://textures/particles/smoke_main.dds", 0, 1
-	e.Lifetime, e.Speed, e.SpreadAngle, e.Drag = NumberRange.new(0.8, 1.5), NumberRange.new(1, 4), Vector2.new(180, 180), 1.5
+	e.Lifetime, e.Speed, e.SpreadAngle, e.Drag = NumberRange.new(0.28, 0.46), NumberRange.new(1, 4), Vector2.new(180, 180), 1.5
 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(0.3, 6), NumberSequenceKeypoint.new(1, 8) })
 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.2), NumberSequenceKeypoint.new(0.6, 0.4), NumberSequenceKeypoint.new(1, 1) })
 	e.Color = ColorSequence.new(Color3.fromRGB(225, 210, 185), Color3.fromRGB(190, 175, 150))
@@ -310,7 +310,7 @@ local function dust(): Part
 end
 
 -- The next day begins: if the front got better since this player last saw it, they see it happen first. done() = go on. Yields.
-local BEFORE, SWAP, AFTER = 1.1, 1.6, 3.8 -- seconds: the dust starts, the front changes in it, the end
+local BEFORE, SWAP, AFTER = 0.2, 0.32, 0.85 -- seconds: the dust starts, the front changes in it, the end
 local preparing = false
 function Intro.reveal(done: () -> ())
 	local salon = workspace:FindFirstChild("Salon")
@@ -345,7 +345,6 @@ function Intro.reveal(done: () -> ())
 	local now = { start = os.clock(), done = done, tier = tier, fixed = fixed }
 	Intro.stage(now)
 	showing, active, preparing = now, true, false
-	Sfx.play("whoosh", nil, 0.5, 0.8)
 end
 
 -- One frame of it.
@@ -358,7 +357,7 @@ local function revealFrame()
 	end
 	if t >= BEFORE and not showing.dust then
 		showing.dust = dust()
-		Sfx.play("whoosh", nil, 1, 0.6)
+		Sfx.play("whoosh", nil, 0.9, 1.35)
 	end
 	if t >= SWAP and not showing.swapped then
 		showing.swapped = true

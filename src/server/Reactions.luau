@@ -1,6 +1,6 @@
 -- Reactions (server): the shared, scored half of "customers fight back". Times squirms and sneezes so every client in that
 -- salon sees the same wind-up, accepts counters (finger block, held head), tracks dizzy spinning,
--- relays cosmetic reactions, pays capped tip bonuses at Finish, and keeps slapped customers as helmet grudges.
+-- relays cosmetic reactions, pays capped tip bonuses at Finish, and remembers slapped customers.
 -- Events go out as Shop("react", chair, {k, id, lead?, dur?, amp?, by?}). Hooks are called from Shift.
 -- c.salon = the salon (server/Room.luau) the customer sits in; everything here goes by its clock and to its people.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -134,7 +134,7 @@ function Reactions.decorate(s, order)
 			table.insert(pool, { owner = p.UserId, g = g })
 		end
 	end
-	if #pool == 0 or rng:NextNumber() >= R.HELMET.chance then
+	if #pool == 0 or rng:NextNumber() >= R.GRUDGE.chance then
 		return
 	end
 	local pick = pool[rng:NextInteger(1, #pool)]
@@ -248,9 +248,9 @@ function Reactions.onFinish(chair: number, c, result)
 				m.grudges = R.addGrudge(m.grudges, g)
 			end
 		end
-	elseif order.grudge and c.state.slaps == 0 and result.stars >= R.HELMET.forgiveStars then
+	elseif order.grudge and c.state.slaps == 0 and result.stars >= R.GRUDGE.forgiveStars then
 		local prof = profileOf(order.grudge.owner)
-		if prof then -- regulars wear the helmet too (Meta.onSpawn); their memory is meta.regs, so this is a no-op for them
+		if prof then -- regulars hold grudges too (Meta.onSpawn); their memory is meta.regs, so this is a no-op for them
 			local m = Meta.memory(prof)
 			m.grudges = R.removeGrudge(m.grudges, order.name)
 		end
