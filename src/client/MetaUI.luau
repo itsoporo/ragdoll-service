@@ -21,6 +21,7 @@ local C = Color3.fromRGB
 -- styled with the HUD's "Paper & Rubber" kit (design/ui/UI_SPEC.md): paper to read, lilac rubber to press
 local Art = require(script.Parent:WaitForChild("HudArt"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
+local PadLayout = require(script.Parent:WaitForChild("PadLayout"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Jewelry = require(script.Parent:WaitForChild("Jewelry"))
 local INK, PAPER, ACCENT, MUTED, GOLD = Ui.C.ink, Ui.C.paper, Ui.C.glove, Ui.C.muted, Ui.C.starInk
@@ -738,12 +739,16 @@ local function build()
 	})
 	-- same two layouts as the HUD: Counter (1920x1080 design px) and Pocket (phone, 844x390 pt)
 	local uiScale = make("UIScale", { Parent = gui })
+	local area = PadLayout.canvas(gui)
 	local UserInputService = game:GetService("UserInputService")
 	local closeKey
+	local scrollHint
 	local function layout()
 		local vp = workspace.CurrentCamera.ViewportSize
-		local pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or vp.Y < 500
+		local pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or (vp.Y < 500 and PadLayout.margin() == 0)
 		uiScale.Scale = if pocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3)
+		uiScale.Scale = PadLayout.fit(gui, uiScale.Scale)
+		scrollHint.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 		-- the book stands left of the HUD's shop and settings
 		launch.Position = if pocket then UDim2.new(1, -116, 0, 6) else UDim2.new(1, -188, 0, 70)
 		launch.Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(66, 66)
@@ -765,9 +770,10 @@ local function build()
 		notes.Position, notes.Size = if pocket then UDim2.new(1, -92, 0, 196) else UDim2.new(1, -216, 0, 420), UDim2.fromOffset(if pocket then 190 else 320, 0)
 	end
 
-	launch = Art.button({ Name = "BookKey", Parent = gui, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(66, 66), art = "book", text = "BOOK" }).button
+	launch = Art.button({ Name = "BookKey", Parent = area, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(66, 66), art = "book", text = "BOOK" }).button
+	PadFocus.shortcut(launch)
 
-	notes = make("Frame", { Parent = gui, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -36, 0, 310), Size = UDim2.fromOffset(300, 0), AutomaticSize = Enum.AutomaticSize.Y })
+	notes = make("Frame", { Parent = area, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -36, 0, 310), Size = UDim2.fromOffset(300, 0), AutomaticSize = Enum.AutomaticSize.Y })
 	make("UIListLayout", { Parent = notes, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right })
 
 	-- the book: a paper card with a hard shadow, printed header and ink rule
@@ -782,6 +788,7 @@ local function build()
 	holder.Active = true -- blank paper must not pass taps through to the ticket behind it
 	make("UISizeConstraint", { Parent = holder, MaxSize = Vector2.new(820, 640) })
 	text({ Parent = face, Text = "SALON LIFE", FontFace = Ui.F.print, TextSize = 34, Position = UDim2.fromOffset(26, 14), Size = UDim2.new(1, -110, 0, 42) })
+	scrollHint = Ui.text({ Parent = face, Position = UDim2.fromOffset(316, 16), Size = UDim2.fromOffset(400, 38), Text = "Right stick scrolls     B back", TextSize = 22, TextXAlignment = Enum.TextXAlignment.Right })
 	make("Frame", { Parent = face, BackgroundColor3 = INK, BorderSizePixel = 0, Position = UDim2.fromOffset(26, 58), Size = UDim2.new(1, -52, 0, 3) })
 	local close = Ui.key({ Parent = face, Size = UDim2.fromOffset(56, 56), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -6, 0, 6), ZIndex = 30 })
 	Ui.glyph(close.face, "cross", 22, INK, nil, 36)
@@ -852,7 +859,7 @@ local function build()
 		panel.Visible = false
 	end
 	close.button.Activated:Connect(shut)
-	PadFocus.menu(panel, shut)
+	PadFocus.menu(panel, shut, tabButtons.goals.button)
 end
 
 -- Results, title and time card own the screen (HUD modal). noBook: the key is not there yet for somebody's first customers.

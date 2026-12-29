@@ -18,6 +18,7 @@ local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Logo = require(script.Parent:WaitForChild("Logo"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
+local PadLayout = require(script.Parent:WaitForChild("PadLayout"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local C, F = Ui.C, Ui.F
@@ -48,7 +49,7 @@ local PHONE = {
 }
 
 local player = Players.LocalPlayer
-local request, gui, scale, key, dot
+local request, gui, scale, area, key, dot
 local mode = nil -- "title" | "game" | nil
 local pocket = false
 local shown = nil -- the open card: {root, box, userId}
@@ -376,9 +377,10 @@ end
 -- The key, and the note when somebody shows theirs
 local function layout()
 	local vp = workspace.CurrentCamera.ViewportSize
-	pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or vp.Y < 500
+	pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or (vp.Y < 500 and PadLayout.margin() == 0)
 	local L = if pocket then PHONE else DESK
 	local size = if pocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3) -- the HUD's
+	size = PadLayout.fit(gui, size)
 	scale.Scale = math.min(size, vp.X / (L.w + L.gap + L.rail + (if pocket then 20 else 80)))
 	StylistCard.close()
 	if mode == "title" then -- the title's layer shrinks with the width too (HUD modalScale): or the key ran over SAVES
@@ -394,12 +396,13 @@ local function layout()
 	end
 	local at = KEYS[mode .. (if pocket then "Pocket" else "")]
 	key = Ui.key({
-		Name = "CardKey", Parent = gui, AnchorPoint = at[1], Position = at[2], Size = UDim2.fromOffset(at[3].X, at[3].Y), text = if mode == "title" then "MY CARD" else "CARD",
+		Name = "CardKey", Parent = area, AnchorPoint = at[1], Position = at[2], Size = UDim2.fromOffset(at[3].X, at[3].Y), text = if mode == "title" then "MY CARD" else "CARD",
 		textSize = if pocket then 13 elseif mode == "title" then 24 else 18,
 		onClick = function()
 			open(player.UserId)
 		end,
 	})
+	PadFocus.shortcut(key.button, mode == "title")
 	-- on a squarer window this layer is smaller than the HUD's: the key keeps the HUD's size and place, or it ran under the book
 	local k, pos = size / scale.Scale, at[2]
 	key.button.Position = UDim2.new(pos.X.Scale, pos.X.Offset * k, pos.Y.Scale, pos.Y.Offset * k)
@@ -434,9 +437,10 @@ local function onShown(card)
 	local w = if pocket then 70 else 104
 	local words = card.name .. " shows you their stylist card!"
 	Ui.text({ Parent = face, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -w - 36, 1, 0), Text = words, TextSize = if pocket then 14 else 20, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11 })
-	Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(w, if pocket then 44 else 56), text = "LOOK", textSize = if pocket then 13 else 18, ZIndex = 12, onClick = function()
+	local look = Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(w, if pocket then 44 else 56), text = "LOOK", textSize = if pocket then 13 else 18, ZIndex = 12, onClick = function()
 		open(card.userId, card)
 	end })
+	PadFocus.shortcut(look.button)
 	Ui.sfx("ding", 0.4, 1.3)
 	task.delay(math.max(6, Reading.seconds(words)), function() -- (and time to press LOOK)
 		if note == holder then
@@ -452,6 +456,7 @@ function StylistCard.init()
 		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, Parent = player:WaitForChild("PlayerGui"),
 	})
 	scale = Ui.new("UIScale", { Parent = gui })
+	area = PadLayout.canvas(gui)
 	layout()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)

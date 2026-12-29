@@ -1,7 +1,7 @@
 -- PadFocus: menus on a gamepad. A menu that is on screen takes the pad: the d-pad and the left stick walk its keys, A presses, B
 -- closes, and the hands and the camera do not hear any of it (Input.setEnabled). In play, R3 does the same for the keys of the HUD
 -- (bell, chairs, shop, rules, book, card), for one press.
---   PadFocus.menu(root, close?, first?)   root = the menu's GuiObject. Call it when the menu is built: it counts while it is
+--   PadFocus.menu(root, close?, first?, beside?)   root = the menu's GuiObject. Call it when the menu is built: it counts while it is
 --                                         visible and is forgotten once destroyed; of several, the one registered last has the pad.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -20,18 +20,43 @@ local top: any = nil -- the one that has the pad
 local hud: ScreenGui? = nil
 local onHud = false -- R3: walking the keys of the HUD
 local blocked = false
+local shortcuts = {} -- buttons in another ScreenGui (the card and the book)
+local titleKey: GuiObject? = nil
+local scroll = Instance.new("InputAction")
+scroll.Name, scroll.Type = "ScrollPage", Enum.InputActionType.Direction2D
+local scrollBinding = Instance.new("InputBinding")
+scrollBinding.KeyCode, scrollBinding.Parent = K.Thumbstick2, scroll
+local navigation = Instance.new("InputContext")
+navigation.Name, navigation.Enabled, navigation.Priority, navigation.Sink = "PageContext", false, 2100, true
+scroll.Parent = navigation
+navigation.Parent = game:GetService("ReplicatedStorage"):WaitForChild("Inputs")
 
-function PadFocus.menu(root: GuiObject, close: (() -> ())?, first: GuiObject?)
+function PadFocus.onHud(): boolean
+	return onHud
+end
+
+function PadFocus.shortcut(button: GuiObject, title: boolean?)
+	if title then
+		titleKey = button
+	else
+		table.insert(shortcuts, button)
+		button.Destroying:Connect(function()
+			table.remove(shortcuts, table.find(shortcuts, button))
+		end)
+	end
+end
+
+function PadFocus.menu(root: GuiObject, close: (() -> ())?, first: GuiObject?, beside: GuiObject?)
 	root.SelectionGroup = true -- the d-pad does not step out of it to the HUD behind
 	local stop = Enum.SelectionBehavior.Stop
 	root.SelectionBehaviorUp, root.SelectionBehaviorDown, root.SelectionBehaviorLeft, root.SelectionBehaviorRight = stop, stop, stop, stop
-	table.insert(menus, { root = root, close = close, first = first })
+	table.insert(menus, { root = root, close = close, first = first, beside = beside })
 end
 
 local function onScreen(o: Instance): boolean
 	local at: Instance? = o
 	while at and at ~= playerGui do
-		if (at:IsA("GuiObject") and not at.Visible) or (at:IsA("LayerCollector") and not at.Enabled) then
+		if (at:IsA("GuiObject") and (not at.Visible or not at.Interactable)) or (at:IsA("LayerCollector") and not at.Enabled) then
 			return false
 		end
 		at = at.Parent
@@ -39,11 +64,55 @@ local function onScreen(o: Instance): boolean
 	return at ~= nil
 end
 
-local function select(root: Instance, first: GuiObject?)
-	if first and onScreen(first) then
-		GuiService.SelectedObject = first
+local function available(o: GuiObject?): boolean
+	return o ~= nil and o.Selectable and o.Interactable and onScreen(o)
+end
+
+local function belongs(m, o: GuiObject?): boolean
+	if not o or not available(o) then
+		return false
+	elseif m then
+		return o:IsDescendantOf(m.root) or (m.beside ~= nil and o == titleKey)
+	end
+	return hud ~= nil and (o:IsDescendantOf(hud) or table.find(shortcuts, o) ~= nil)
+end
+
+local function select(m)
+	-- Remember the opener under another sheet, but never a hidden or replaced key.
+	if m and belongs(m, m.last) then
+		GuiService.SelectedObject = m.last
+	elseif m and belongs(m, m.first) then
+		GuiService.SelectedObject = m.first
 	else
-		GuiService:Select(root)
+		GuiService:Select(if m then m.root else hud :: ScreenGui)
+	end
+end
+
+-- A linear route in addition to spatial navigation. This also reaches isolated keys,
+-- e.g. the book on its own screen or the last item below the fold of a long list.
+local function cycle(dir: number)
+	local root = if top then top.root else hud
+	if not root then
+		return
+	end
+	local keys = {}
+	for _, o in root:GetDescendants() do
+		if (o:IsA("GuiButton") or o:IsA("TextBox")) and available(o) then
+			table.insert(keys, o)
+		end
+	end
+	if not top then
+		for _, o in shortcuts do
+			if available(o) then
+				table.insert(keys, o)
+			end
+		end
+	elseif top.beside and available(titleKey) then
+		table.insert(keys, titleKey)
+	end
+	if #keys > 0 then
+		local i = table.find(keys, GuiService.SelectedObject) or 0
+		GuiService.SelectedObject = keys[(i - 1 + dir) % #keys + 1]
 	end
 end
 
@@ -56,7 +125,7 @@ end
 
 -- The press that closed a menu is still down: it is not a drop, nor a hold of the hair.
 local function pressing(): boolean
-	for _, key in { K.ButtonA, K.ButtonB, K.ButtonR3 } do
+	for _, key in { K.ButtonA, K.ButtonB, K.ButtonR3, K.ButtonR2, K.ButtonL2, K.ButtonL1, K.ButtonR1 } do
 		if UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, key) then
 			return true
 		end
@@ -64,7 +133,11 @@ local function pressing(): boolean
 	return false
 end
 
-local function step()
+local function busy(): boolean
+	return GuiService.MenuIsOpen or UserInputService:GetFocusedTextBox() ~= nil
+end
+
+local function step(dt)
 	local pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 	local now = nil
 	for i = #menus, 1, -1 do
@@ -75,28 +148,49 @@ local function step()
 			now = m
 		end
 	end
-	if now or not pad then
+	if now or not pad or (hud and not hud.Enabled) then
 		leaveHud()
 	end
+	if pad and busy() then
+		navigation.Enabled = false
+		if not blocked then
+			blocked = true
+			Input.setEnabled(false, "pad")
+		end
+		return
+	end
 	local at = GuiService.SelectedObject
+	if now and now.beside and titleKey and titleKey.Parent and now.beside.NextSelectionLeft ~= titleKey then
+		now.beside.NextSelectionLeft, titleKey.NextSelectionRight = titleKey, now.beside
+	end
 	if now ~= top then
 		top = now
 		if now then
-			select(now.root, now.first)
+			now.list = now.root:FindFirstChildWhichIsA("ScrollingFrame", true)
+			select(now)
 		elseif not onHud then
 			GuiService.SelectedObject = nil
 		end
-	elseif now and not (at and at:IsDescendantOf(now.root) and onScreen(at)) then
-		select(now.root, now.first) -- the page was turned: its keys are other keys
-	elseif onHud and hud and not (at and onScreen(at)) then
-		if hud.Enabled then
-			select(hud)
-		else
-			leaveHud()
+	elseif (now or onHud) and not belongs(now, at) then
+		select(now)
+	elseif now then
+		now.last = at
+	end
+	-- Read-only pages (goals, regulars, boards) can be longer than a screen without
+	-- a single button to pull them into view. Keep the d-pad free for actual keys.
+	local list = now and now.list
+	navigation.Enabled = list ~= nil and onScreen(list)
+	if navigation.Enabled then
+		local y = scroll:GetState().Y
+		if math.abs(y) > 0.18 then
+			local pos = list.CanvasPosition
+			local height = list.AbsoluteWindowSize.Y
+			local limit = math.max(0, list.AbsoluteCanvasSize.Y - height)
+			list.CanvasPosition = Vector2.new(pos.X, math.clamp(pos.Y - y * height * 1.6 * dt, 0, limit))
 		end
 	end
 	local block = now ~= nil or onHud
-	if block ~= blocked and (block or not pressing()) then
+	if block ~= blocked and (block or not pad or not pressing()) then
 		blocked = block
 		Input.setEnabled(not block, "pad")
 	end
@@ -109,18 +203,22 @@ function PadFocus.init(hudGui: ScreenGui)
 	local frame = Ui.frame({ Name = "PadRing", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 14, 1, 14) }, { Ui.corner(16), Ui.stroke(6, Ui.C.cuff) })
 	playerGui.SelectionImageObject = frame
 	Input.on("Focus", function()
-		if not top and hud and hud.Enabled then
+		if not top and hud and hud.Enabled and not busy() then
 			onHud = true
-			select(hud)
+			select(nil)
 		end
 	end)
 	UserInputService.InputBegan:Connect(function(input)
-		if input.KeyCode == K.ButtonB and top then
+		if busy() then
+			return
+		elseif input.KeyCode == K.ButtonB and top then
 			if top.close then
 				top.close()
 			end
 		elseif blocked and (input.KeyCode == K.ButtonB or input.KeyCode == K.ButtonR3) then
 			leaveHud()
+		elseif (top or onHud) and (input.KeyCode == K.ButtonL2 or input.KeyCode == K.ButtonR2) then
+			cycle(if input.KeyCode == K.ButtonL2 then -1 else 1)
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input)

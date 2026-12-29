@@ -103,6 +103,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	local zoneNow: string? = nil -- the zone the timer shows; nil = a customer it has not shown yet
 
 	local tab
+	local tucked = false
 	local function fold()
 		bubble.Visible, list.Visible, restBox.Visible = not folded, not folded, not folded and restText.Text ~= ""
 		browChart.Visible = hasBrows and not folded
@@ -270,6 +271,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 				Ui.comic({ Parent = strip, Position = UDim2.fromOffset(x + D.icon + 10, 0), Size = UDim2.new(1, -x - D.icon - 20, 1, 0), Text = "Ring the bell!", TextSize = D.text, TextXAlignment = LEFT, ZIndex = 6 }, if pocket then 2 else 3)
 			else
 				stripTile = ToolIcon.tile(strip, line.tool, D.icon, UDim2.new(0, x + D.icon / 2, 0.5, 0), 6, keys, true)
+				stripTile.button.Selectable = not tucked
 				local function take()
 					pick(line.tool, guard)
 				end
@@ -530,12 +532,16 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	end
 
 	-- turned away from the chair: slide off to the left, leaving the fold tab to show it is still there
-	local tucked = false
 	function api.tuck(on: boolean)
 		if on == tucked or not holder.Visible then
 			return
 		end
 		tucked = on
+		-- The folded-away order is still Visible during a visit to the counter.
+		tab.button.Selectable = not on
+		if stripTile then
+			stripTile.button.Selectable = not on
+		end
 		Ui.tw(holder, 0.25, { Position = if on then REST - UDim2.fromOffset(holder.Size.X.Offset - (if pocket then 44 else 20), 0) else REST }, Ui.QUAD)
 	end
 

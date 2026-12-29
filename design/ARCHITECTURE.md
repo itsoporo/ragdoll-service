@@ -58,7 +58,7 @@ design/art/accessories.json design/art/ACCESSORIES.md   [hand art]   jewellery v
 src/shared/Patience.luau                                         [server]   the customer's timer: zones, tip share, speed score
 src/shared/Reading.luau                                          [player]   how long timed text stays up
 src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
-src/shared/Swing.luau src/client/Station.luau ViewPad.luau TouchKeys.luau PadFocus.luau   [controls]   what slaps, the tool counter, stick and eye bar, phone keys, menus on a gamepad
+src/shared/Swing.luau src/client/Station.luau ViewPad.luau TouchKeys.luau PadFocus.luau PadLayout.luau PadHints.luau   [controls]   what slaps, the tool counter, stick and eye bar, phone keys, menus and TV layout on a gamepad
 src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
 src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
@@ -844,10 +844,16 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   Wash, ..." (`Orders.notAsked`: services this salon owns that the customer did not ask for); a tool the order has no use for is faded with a "not needed" plate in the panel, and a toast says so when it is taken anyway.
 
 ## Gamepad (2026-12-29, checked headlessly, never tried with a pad)
-- Left stick aims, RT works, right stick walks round and higher / lower, LT zoom, RB hold head, LB tool counter, Y other hand, B put down / back, X guard or colour, A hold hair,
-  D-pad left / right benches, down signs, up folds the ticket, View rings the bell, R3 = the keys of the HUD.
-- **`client/PadFocus`**: a menu calls `PadFocus.menu(root, close?, first?)` once when built. While it is on screen it has the d-pad focus (boundary included), B closes it, and the salon's
-  actions are off until the closing button is up. A new menu needs that call and nothing else. R3 lends the focus to the HUD for one press.
+- Left stick aims from centre, RT works even over HUD keys, right stick walks round and higher / lower, LT zoom, RB hold head, LB tool counter, Y other hand, B put down / back,
+  X guard or colour, A hold hair, D-pad left / right benches, down signs, up folds the ticket or answers a knock, View rings the bell. B at a bench keeps the tool in hand.
+  Aim speed is quadratic beyond 15% stick travel, up to 1.1 screen heights/s. Holding L3 for a full empty-hand flick raises that to 8 so the same `Swing` rules apply.
+- **`client/PadFocus`**: call `PadFocus.menu(root, close?, first?)` once per sheet. The newest visible sheet owns focus. A activates, B calls close when provided,
+  D-pad or left stick moves, LT / RT step through enabled controls, right stick scrolls long pages. Return to the previous valid key under a nested sheet.
+  The Roblox menu and text entry take precedence. Gameplay waits for the closing press to lift. Set a safe first key, and use `SelectionOrder` when rebuilding a page in place.
+  R3 lends focus to HUD keys and the full owned tool grid for one choice, including `PadFocus.shortcut(button)` launchers in other screens. The title alone links Saves
+  (fourth argument of `menu`) to My Card (`shortcut(button, true)`). A join request uses X while navigating, leaving D-pad up free.
+- **TV**: `PadLayout.canvas` and `fit` keep paper and launchers inside a 5% margin on each side on gamepad. `PadHints` draws the stick target in viewport pixels.
+  Keep projected markers in that space. `tools/analysis/controller.luau` runs with the repository checks. See [the Xbox checklist](controller-check.md) for the hardware pass.
 - **Prompts**: `Input.names()` = words for the current device, `Ui.keycap(Enum.KeyCode)` = the button's picture. `Ui.forPad(button, key)` picks between them. Never write a key into a text by hand.
 
 ## Hand signs (2026-12-23, checked headlessly, not yet run in Studio)
@@ -906,7 +912,7 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - **First customers**: until `HUD.settled()` (3 served) there is no shop, cash form, book, stylist card or, on touch, the hand swap key.
 - **Reveal**: `HUD.reveal()` puts the whole HUD away while the finished customer turns before the camera; `HUD.showResult` must follow.
 - **Folding**: `[` / D-pad up folds the ticket to its NOW strip, `]` folds the tools, or click / tap the coral tab. Kept in `folded` (HUD.luau) through rebuilds, for this visit only.
-- **The key legend** is shown for the first 6 customers (`LEARNT`).
+- **The key legend** is shown for the first 3 customers (`LEARNT`). The controller's R3 and contextual bench, drop, guard and colour prompts remain.
 
 ## Several salons on one server (2026-12-29, checked headlessly, not yet run in Studio)
 - **A salon** is a record `s` of `server/Room.luau` (its header lists the fields). Everybody starts alone in one; `Room.of(player)` = where they work, `Room.seen(player)` =

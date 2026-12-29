@@ -1,6 +1,7 @@
 -- HudShop: the mail-order beauty-supply catalogue (UI_SPEC 6.15). Desktop: an open two-page spread with index tabs.
 -- Phone: one item per page with tabs across the top, prev/next keys and swipe.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -748,7 +749,9 @@ function Shop.new(H)
 		end
 		table.insert(conns, UserInputService.InputBegan:Connect(function(input)
 			local kc = input.KeyCode
-			if kc == Enum.KeyCode.X then
+			if GuiService.MenuIsOpen or (GuiService.SelectedObject and not GuiService.SelectedObject:IsDescendantOf(root)) then
+				return
+			elseif kc == Enum.KeyCode.X then
 				close()
 			elseif kc == Enum.KeyCode.PageDown or kc == Enum.KeyCode.ButtonR1 then
 				turnTo(pageIndex + (if pocket then 1 else 2))
@@ -757,7 +760,7 @@ function Shop.new(H)
 			end
 		end))
 
-		PadFocus.menu(root, close)
+		PadFocus.menu(root, close, closeKey.button)
 		noteOwned()
 		lookAhead()
 		-- rises from below, swinging straight (only the cover under the pages stays crooked)

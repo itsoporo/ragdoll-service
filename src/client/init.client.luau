@@ -551,7 +551,9 @@ end)
 -- G / B: put down what the hand has, else let go of the head, else back from the counter.
 local function dropTool()
 	Gesture.stop()
-	if active.grip then
+	if Station.away() and Input.preferred() == Enum.PreferredInput.Gamepad then
+		Station.close() -- B backs out of a bench without dropping the tool we brought
+	elseif active.grip then
 		Grip.release(active)
 	elseif active.held then
 		Tools.drop(active)
@@ -633,7 +635,7 @@ Gesture.init({
 			if active.grip then
 				swapHands() -- that hand is busy holding the head
 			end
-			hintOnce("poke", "Point at them and " .. (if Input.preferred() == Enum.PreferredInput.Touch then "tap" else "click") .. " to poke.")
+			hintOnce("poke", "Point at them. Give " .. Input.names().click .. " to poke.")
 		end
 		Tools.silence()
 		return true
@@ -1593,7 +1595,7 @@ end)
 
 RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	dt = math.min(dt, 0.1)
-	Input.update(dt)
+	Input.update(dt, not (active.held or active.grip or active.sign or Station.away()))
 	if not CameraRig.revealing() and not Intro.active() then
 		Station.frame()
 		if Station.away() then -- the same keys go along the benches there

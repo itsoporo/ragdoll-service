@@ -29,7 +29,7 @@ function Title.new(H)
 	local canvas = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(1920 * k, 1080 * k), ZIndex = 81 })
 	local hudFloor = Ui.floor
 	if not pocket then -- squarer than 16:9: shrink the picture so the clock stays on screen, but not the small print with it
-		local scale = H.gui:FindFirstChildOfClass("UIScale")
+		local scale = H.scale or H.gui:FindFirstChildOfClass("UIScale")
 		local fit = math.min(1, workspace.CurrentCamera.ViewportSize.X / (if scale then scale.Scale else 1) / 1920)
 		Ui.scaleOf(canvas).Scale = fit
 		Ui.floor = math.ceil(15 / fit / (if scale then scale.Scale else 1))
@@ -192,7 +192,11 @@ function Title.new(H)
 			punchIn()
 		end
 	end))
-	PadFocus.menu(root, nil, punch.button)
+	punch.button.NextSelectionDown = friends.button
+	punch.button.NextSelectionLeft = root.Saves
+	friends.button.NextSelectionLeft = root.Saves
+	root.Saves.NextSelectionRight = friends.button
+	PadFocus.menu(root, nil, punch.button, root.Saves)
 	return api
 end
 
@@ -300,6 +304,9 @@ function Title.rules(H)
 		local vknob = Ui.frame({ Parent = vtrack, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(s[key], 0.5), Size = UDim2.fromOffset(44, 44), BackgroundColor3 = C.glove, ZIndex = 74 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
 		Ui.frame({ Parent = vknob, Position = UDim2.fromScale(0.2, 0.14), Size = UDim2.fromScale(0.5, 0.2), BackgroundColor3 = C.gloveHi, ZIndex = 75 }, { Ui.corner(UDim.new(0.5, 0)) })
 		local vlabel = Ui.text({ Parent = body, Position = UDim2.fromOffset(x, vy + 76), Size = UDim2.fromOffset(100, 28), Text = "", FontFace = F.till, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
+		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+			Ui.text({ Parent = body, Position = UDim2.fromOffset(x + 110, vy + 76), Size = UDim2.fromOffset(314, 28), Text = "A +10%   ·   wraps to 0%", TextSize = 20, ZIndex = 72 })
+		end
 		local function draw()
 			vfill.Size = UDim2.fromScale(s[key], 1)
 			vknob.Position = UDim2.fromScale(s[key], 0.5)
@@ -360,7 +367,7 @@ function Title.rules(H)
 	y += math.ceil(#Config.MUSIC / cols) * 64 + 6
 	body.CanvasSize = UDim2.fromOffset(0, y)
 	if not H.pocket then -- as long as what is in it, up to the height of the window
-		local scale = H.gui:FindFirstChildOfClass("UIScale")
+		local scale = H.scale or H.gui:FindFirstChildOfClass("UIScale")
 		local room = workspace.CurrentCamera.ViewportSize.Y / (if scale then scale.Scale else 1) - 130
 		holder.Size = UDim2.fromOffset(480, math.min(top + y + foot, room, 860))
 	end
@@ -384,11 +391,7 @@ function Title.rules(H)
 			api.close()
 		end
 	end))
-	PadFocus.menu(holder, api.close)
-
-	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-		GuiService.SelectedObject = first
-	end
+	PadFocus.menu(holder, api.close, first)
 
 	-- slides in from the right
 	holder.Position = REST + UDim2.fromOffset(700, 0)

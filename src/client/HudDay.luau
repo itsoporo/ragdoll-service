@@ -142,10 +142,11 @@ function Day.card(H)
 		body = Ui.frame({ Name = "Page", Parent = face, Position = UDim2.fromOffset(pad, pad), Size = UDim2.new(1, -2 * pad, 1, -2 * pad), ZIndex = 2 })
 	end
 
-	local wait
+	local wait, advance
 	local function nextKey(text: string, onClick)
 		wait = Ui.text({ Parent = body, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, if pocket then -204 else -330, 1, 0), Size = if pocket then UDim2.fromOffset(320, 52) else UDim2.fromOffset(520, 84), Text = "", TextSize = if pocket then 15 else 24, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
-		return Ui.key({ Parent = body, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = if pocket then UDim2.fromOffset(190, 54) else UDim2.fromOffset(310, 86), text = text, textSize = if pocket then 19 else 30, ZIndex = 4, onClick = onClick })
+		advance = Ui.key({ Parent = body, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = if pocket then UDim2.fromOffset(190, 54) else UDim2.fromOffset(310, 86), text = text, textSize = if pocket then 19 else 30, ZIndex = 4, onClick = onClick })
+		advance.button.SelectionOrder = -1
 	end
 
 	-- page 2: a row of crates with a picture, what it adds and the price on the key; what is not on the truck yet shows its day
@@ -211,10 +212,8 @@ function Day.card(H)
 		if new then -- what was just bought is what the first customer will ask for (Orders.withFresh)
 			Ui.text({ Parent = body, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = if pocket then UDim2.fromOffset(430, 52) else UDim2.fromOffset(660, 84), Text = "First up tomorrow: " .. new.name .. "!", TextSize = if pocket then 17 else 30, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
 		end
-		local k = nextKey("NEXT DAY", goNext)
-		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-			GuiService.SelectedObject = first or k.button
-		end
+		nextKey("NEXT DAY", goNext)
+		advance.button.NextSelectionUp = first or invite.button
 	end
 
 	-- page 1, under the money: who went best, and what there is to come back for. Only what there is something to say about.
@@ -348,7 +347,7 @@ function Day.card(H)
 		end
 	end))
 	closing() -- makes `wait`
-	PadFocus.menu(holder)
+	PadFocus.menu(holder, nil, advance.button)
 	task.spawn(function()
 		while api.open do
 			local at = H.opensAt()

@@ -30,6 +30,9 @@ local Day = require(script.Parent:WaitForChild("HudDay"))
 local HudLobby = require(script.Parent:WaitForChild("HudLobby"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Input = require(script.Parent:WaitForChild("Input"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
+local PadLayout = require(script.Parent:WaitForChild("PadLayout"))
+local PadHints = require(script.Parent:WaitForChild("PadHints"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Tools = require(script.Parent:WaitForChild("Tools"))
 
@@ -60,7 +63,8 @@ end
 local gui, scale = screen("SalonHUD", 1, true)
 local touchGui, touchScale = screen("SalonTouch", 2, true)
 local overlay = screen("SalonOverlay", 3, false) -- world-projected bits (squeeze meter, tutorial ring), viewport pixels
-local modal, modalScale = screen("SalonModal", 6, true)
+local modalGui, modalScale = screen("SalonModal", 6, true)
+local paper, modal = PadLayout.canvas(gui), PadLayout.canvas(modalGui)
 
 local profile = { cash = 0, unlocked = {}, stars = 0, served = 0, decor = {} }
 local cur = { info = nil, view = nil, before = nil, slipInfo = nil, chair = 1 }
@@ -211,7 +215,8 @@ function HUD.meter(p: number?, lo: number?, hi: number?)
 		Ui.tw(meter.scale, 0.2, { Scale = uiScale }, Ui.BACK)
 	end
 	local vp = workspace.CurrentCamera.ViewportSize
-	local x = math.clamp(Input.aim.X + 150 * uiScale, 60 * uiScale, vp.X - 90 * uiScale)
+	local edge = vp.X * PadLayout.margin()
+	local x = math.clamp(Input.aim.X + 150 * uiScale, edge + 60 * uiScale, vp.X - edge - (if edge > 0 then 120 else 90) * uiScale)
 	meter.holder.Position = UDim2.fromOffset(x, vp.Y * 0.5)
 	local pc = math.clamp(p, 0, 1)
 	meter.fill.Size = UDim2.fromScale(1, pc)
@@ -255,7 +260,9 @@ local function placeToasts()
 	L.toasts.UIListLayout.HorizontalAlignment = if beside then Enum.HorizontalAlignment.Right else Enum.HorizontalAlignment.Center
 end
 local function showPores(ctx, dt: number)
-	local h = porePanel.update(ctx, dt, uiScale, pocket, asideAt())
+	local right, top = asideAt()
+	local inset = workspace.CurrentCamera.ViewportSize * (PadLayout.margin() / uiScale)
+	local h = porePanel.update(ctx, dt, uiScale, pocket, right + inset.X, top + inset.Y)
 	if L.toasts and h ~= toastDrop then
 		toastDrop = h
 		placeToasts()
@@ -281,7 +288,8 @@ end
 local bell = { key = "finish", title = "Ring the bell!", text = "All ticked off? Press F.", touch = "All ticked off? Tap DONE!", pad = "All ticked off? The View button rings DONE!", keys = { "F" }, glove = "DONE!", button = K.ButtonSelect }
 -- kind: the job (Orders.score step) this note waits on being ticked off; without, its first event does
 local function useStep(key: string, title: string, text: string, kind: string?)
-	return { key = key, title = title, text = text, touch = text, pad = string.gsub(text, "1%-5 changes", "X changes"), mouse = true, kind = kind, button = K.ButtonR2 }
+	local pad = text:gsub("1%-5 changes", "X changes"):gsub("Click to", "Tap RT to"):gsub("One click", "One tap of RT")
+	return { key = key, title = title, text = text, touch = text, pad = pad, mouse = true, kind = kind, button = K.ButtonR2 }
 end
 local function mop(id: string, name: string, title: string, text: string) -- sweeping is for after the haircut: the notes wait for it
 	return { pickStep(id, name), useStep("sweep", title, text, "sweep"), bell, afterCut = true }
@@ -832,7 +840,8 @@ local LEGEND = {
 	mouse = { { { "A", "D" }, "walk round" }, { { "W", "S" }, "high / low" }, { { "Q" }, "tools" }, { { "RMB" }, "zoom spot" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "SPACE" }, "signs" }, { { "1-5" }, "guard", "guard" } },
 	pad = {
 		{ { K.ButtonR2 }, "use" }, { { K.Thumbstick2 }, "walk, high / low" }, { { K.ButtonL1 }, "tools" }, { { K.ButtonL2 }, "zoom spot" }, { { K.ButtonY }, "swap hand" }, { { K.ButtonR1 }, "hold head" },
-		{ { K.DPadDown }, "signs" }, { { K.ButtonR3 }, "shop, rules..." }, { { K.ButtonSelect }, "finish" }, { { K.ButtonB }, "drop", "held" }, { { K.ButtonX }, "guard", "guard" },
+		{ { K.DPadDown }, "signs" }, { { K.DPadUp }, "fold order" }, { { K.ButtonA }, "hold hair" }, { { K.ButtonL3 }, "hold + flick" },
+		{ { K.ButtonSelect }, "finish" }, { { K.ButtonB }, "drop", "held" },
 	},
 }
 local function legend(parent: Instance, pad: boolean)
@@ -950,7 +959,7 @@ local function openRules()
 		return
 	end
 	L.rules = Title.rules({
-		gui = modal, pocket = pocket, settings = HUD.settings, touch = isTouch,
+		gui = modal, scale = modalScale, pocket = pocket, settings = HUD.settings, touch = isTouch,
 		changed = function()
 			touchCluster()
 			if callbacks.settings then
@@ -980,11 +989,7 @@ local function pickWith(button: TextButton, i: number)
 end
 
 local function build()
-	for _, c in gui:GetChildren() do
-		if not c:IsA("UIScale") then
-			c:Destroy()
-		end
-	end
+	paper:ClearAllChildren()
 	if L.shop then
 		L.shop.destroy()
 		L.cashShop.destroy()
@@ -997,7 +1002,7 @@ local function build()
 	end
 	local title = L.title
 	L = { title = title }
-	local root = Ui.frame({ Name = "Paper", Parent = gui, Size = UDim2.fromScale(1, 1) })
+	local root = Ui.frame({ Name = "Paper", Parent = paper, Size = UDim2.fromScale(1, 1) })
 	L.root = root
 
 	local mouse = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
@@ -1009,11 +1014,15 @@ local function build()
 	L.slip = Slip.new(root, pocket, topY(), if pocket then 128 else 250, mouse and not pocket, pickTool, folded.ticket, function(on)
 		folded.ticket = on
 	end)
-	if mouse and not pocket then
+	local pad = Input.preferred() == Enum.PreferredInput.Gamepad
+	if pad then
+		L.padHints = PadHints.new(root, overlay)
+	end
+	if (mouse or pad) and not pocket then
 		-- under the money, down to the bell
 		L.panel = ToolPanel.new(root, 200, workspace.CurrentCamera.ViewportSize.Y / uiScale - 200 - 220, pickTool, folded.tools, function(on)
 			folded.tools = on
-		end)
+		end, pad)
 		L.panel.setUnlocked(unlocked)
 	end
 
@@ -1092,6 +1101,7 @@ local function build()
 	end }).button
 	L.later = { cashKey, shopKey } -- (applyDim)
 	Art.button({ Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -8, 0, 6) else UDim2.new(1, -36, 0, 70), Size = icon, art = "gear", text = "RULES", ZIndex = 4, onClick = openRules })
+	root.SettingsKey.SelectionOrder = -1
 
 	-- service bell (Finish)
 	local bw, bh = if pocket then 82 else 190, if pocket then 72 else 167
@@ -1253,7 +1263,7 @@ local function makeTitle()
 	L.toasts.Parent = modal
 	placeToasts()
 	L.title = Title.new({
-		gui = modal, pocket = pocket,
+		gui = modal, scale = modalScale, pocket = pocket,
 		profile = function()
 			return profile
 		end,
@@ -1311,11 +1321,12 @@ end
 applyLayout = function()
 	local vp = workspace.CurrentCamera.ViewportSize
 	isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	local newPocket = isTouch or vp.Y < 500
+	local newPocket = isTouch or (vp.Y < 500 and Input.preferred() ~= Enum.PreferredInput.Gamepad)
 	uiScale = if newPocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3)
+	uiScale = PadLayout.fit(gui, uiScale)
 	scale.Scale = uiScale
 	-- the catalogue spread is 1568 wide (780 pocket): on a squarer window it ran off both edges (playtest r1)
-	modalScale.Scale = math.min(uiScale, vp.X / (if newPocket then 820 else 1720))
+	modalScale.Scale = math.min(PadLayout.fit(modalGui, uiScale), vp.X / (if newPocket then 820 else 1720))
 	touchScale.Scale = math.clamp(vp.Y / 390, 1, 1.3)
 	touchGui.Enabled = isTouch and not modalOn
 	touchCluster()
@@ -1348,7 +1359,7 @@ end
 
 function HUD.init()
 	local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
-	for _, g in { gui, touchGui, overlay, modal } do
+	for _, g in { gui, touchGui, overlay, modalGui } do
 		g.Parent = pg
 	end
 	applyLayout()
@@ -1552,7 +1563,8 @@ function HUD.update(dt, ctx)
 		L.slip.tuck(CameraRig.view() ~= "front") -- out of the way of the bench tools
 	end
 	if L.panel then
-		L.panel.set(CameraRig.view() == "front", if ctx.held then ctx.held.id else "hands", if ctx.order then L.nextTool else nil, L.needs)
+		local visible = if Input.preferred() == Enum.PreferredInput.Gamepad then PadFocus.onHud() else CameraRig.view() == "front"
+		L.panel.set(visible, if ctx.held then ctx.held.id else "hands", if ctx.order then L.nextTool else nil, L.needs)
 	end
 	if L.bellScale then -- everything ticked off: the bell is what is left to do
 		L.bellScale.Scale = if L.allDone and ctx.order then 1.06 + 0.06 * math.sin(t * 7) else 1
@@ -1588,6 +1600,9 @@ function HUD.update(dt, ctx)
 	local held = ctx.held
 	local showGuard = held ~= nil and Orders.guarded(held.id)
 	local showColor = held ~= nil and isMakeupId(held.id)
+	if L.padHints then
+		L.padHints(away, showGuard, showColor, held ~= nil, uiScale)
+	end
 
 	-- the guard for the hair under the clippers, else the one the ticket is at
 	local need = if ctx.order then ctx.guardHint or (L.slip and L.slip.guard) else nil

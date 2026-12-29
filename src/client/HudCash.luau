@@ -122,7 +122,7 @@ function Cash.new(H)
 				api.close()
 			end
 		end)
-		PadFocus.menu(root, api.close)
+		PadFocus.menu(root, api.close, closeKey.button)
 		api.refresh()
 		fetch()
 		Ui.sfx("whoosh", 0.5, 0.8)

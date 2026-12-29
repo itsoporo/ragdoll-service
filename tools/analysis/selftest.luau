@@ -427,6 +427,11 @@ for _, path in paths do
 	end
 end
 
+if PAD_SOURCES then
+	local run = setfenv(assert(loadstring(PAD_SOURCES.tests, "=controller")), makeEnv(root))
+	run(PAD_SOURCES, check, loaded)
+end
+
 local MeshData = loaded["shared/MeshData"]
 for _, path in paths do
 	if MeshData and string.find(path, "/meshes/") and string.find(SOURCES[path], "format%s*=") then

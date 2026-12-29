@@ -14,6 +14,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Modes = require(Shared:WaitForChild("Modes"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
+local PadLayout = require(script.Parent:WaitForChild("PadLayout"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local C, F = Ui.C, Ui.F
@@ -120,8 +121,9 @@ local function fill()
 	s.first = nil
 	s.page = Ui.frame({ Name = "Page", Parent = s.face, Size = UDim2.fromScale(1, 1), ZIndex = 3 })
 	s.build(s.page, s)
-	if on or pad() then
-		focus((on and s.board:FindFirstChild(on, true)) or s.first or s.close)
+	if (on or pad()) and not answering and not UserInputService:GetFocusedTextBox() then
+		local keep = on and s.board:FindFirstChild(on, true)
+		focus(if keep and keep.Selectable then keep else s.first or s.close)
 	end
 end
 
@@ -205,7 +207,6 @@ local function slotsPage(page, s)
 		end, if playing then "off" elseif line then "glove" else "paper")
 		if playing then
 			k.label.TextSize = 20
-			s.first = k.button
 		end
 	end
 	words(page, if Lobby.many() then "Opening another save takes you out of the salon you share." else "You can switch saves in House Rules.", 40, 426, 640, 56, 25, { TextColor3 = C.muted })
@@ -348,6 +349,7 @@ function codePage(page, s)
 	s.side.Text = "GUEST"
 	words(page, "Enter your friend's code.", 40, 116, 452, 40, 28)
 	local typed = Ui.new("TextBox", { Name = "Typed", Parent = page, Position = UDim2.fromOffset(42, 166), Size = UDim2.fromOffset(448, 112), BackgroundColor3 = C.white, BorderSizePixel = 0, Text = "", PlaceholderText = "CDF 346", PlaceholderColor3 = C.steel, ClearTextOnFocus = false, FontFace = F.till, TextSize = 58, TextColor3 = C.ink, ZIndex = 5 }, { Ui.corner(8), Ui.stroke(4, C.gloveLo) })
+	typed.Selectable = true
 	words(page, "The host approves your request.", 40, 288, 452, 40, 25, { TextColor3 = C.muted })
 	local function submit()
 		ask("join", typed.Text, function(ok, text, how)
@@ -554,14 +556,17 @@ end
 
 function door()
 	local g = guests[1]
-	answer.Enabled = g ~= nil and pad() and not sheet and not answering
+	-- A request must not take the up direction away from an open menu.
+	local navigating = sheet or GuiService.SelectedObject
+	answer.Enabled = g ~= nil and pad() and not navigating and not answering
+	local hint = if not pad() or answering then "" elseif navigating then "X: answer" else "D-PAD UP: answer"
 	corner.Knock.Visible = knock ~= nil and sheet == nil
 	corner.Knock.Words.Text = knock or ""
 	local card = corner:FindFirstChild("Door")
 	if card and card:FindFirstChild("Hint", true) then
-		card:FindFirstChild("Hint", true).Text = if not pad() then "" elseif sheet then "X: answer" else "D-PAD UP: answer"
+		card:FindFirstChild("Hint", true).Text = hint
 	end
-	if g == shownGuest then
+	if g == shownGuest and (g ~= nil or not card) then
 		return
 	end
 	shownGuest = g
@@ -575,7 +580,7 @@ function door()
 	local _, face = Ui.card({ Parent = holder, Position = UDim2.fromOffset(0, 18), Size = UDim2.fromOffset(484, 220), corner = 10, color = C.white, ZIndex = 20 })
 	local tab = Ui.frame({ Parent = face, Position = UDim2.fromOffset(20, -20), Size = UDim2.fromOffset(220, 42), BackgroundColor3 = C.ink, ZIndex = 6 }, { Ui.corner(6) })
 	Ui.text({ Parent = tab, Size = UDim2.fromScale(1, 1), Text = "JOIN REQUEST", TextColor3 = C.paper, FontFace = F.print, TextSize = 25, ZIndex = 7 })
-	words(face, "", 250, 4, 218, 34, 24, { Name = "Hint", TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right }).Text = if not pad() then "" elseif sheet then "X: answer" else "D-PAD UP: answer"
+	words(face, hint, 250, 4, 218, 34, 24, { Name = "Hint", TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right })
 	name(face, g.name, 22, 32, 440, 34)
 	name(face, "@" .. g.tag .. " · " .. Modes.BY_ID[Lobby.mode()].name .. (if #guests > 1 then " · " .. #guests - 1 .. " more waiting" else ""), 22, 76, 440, 24).TextColor3 = C.muted
 	local no = key(face, "Decline", "DECLINE", 18, 122, 216, 80, function()
@@ -657,7 +662,9 @@ function HudLobby.init(hooks)
 	corner = Ui.frame({ Name = "Corner", Parent = gui, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.55, 0), Size = UDim2.fromOffset(500, 340), ZIndex = 20 }, { Ui.list(10) })
 	local strip = Ui.frame({ Name = "Knock", Parent = corner, LayoutOrder = 1, Size = UDim2.fromOffset(484, 96), BackgroundColor3 = C.ink, BackgroundTransparency = 0.12, Active = true, Visible = false, ZIndex = 20 }, { Ui.corner(14) })
 	words(strip, "", 20, 8, 300, 80, 25, { Name = "Words", TextColor3 = C.paper, ZIndex = 21 })
-	key(strip, "Cancel", "CANCEL", 328, 8, 144, 78, cancelKnock, "paper").label.TextSize = 20
+	local cancel = key(strip, "Cancel", "CANCEL", 328, 8, 144, 78, cancelKnock, "paper")
+	cancel.label.TextSize = 20
+	PadFocus.shortcut(cancel.button)
 	buildBar()
 
 	local act = Instance.new("InputAction")
@@ -669,23 +676,32 @@ function HudLobby.init(hooks)
 
 	local function resize()
 		local scale = fit()
+		local margin = PadLayout.margin()
+		corner.Position = UDim2.new(margin, 16, 0.55, 0)
+		bar.Position = UDim2.new(0.5, 0, 1 - margin, -14)
 		Ui.scaleOf(corner).Scale, Ui.scaleOf(bar).Scale = scale, scale
 		if sheet then
 			Ui.scaleOf(sheet.board).Scale = scale
 		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(resize)
+	GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
+		if guests[1] then
+			door()
+		end
+	end)
 	resize()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(HudLobby.refresh)
 	UserInputService.InputBegan:Connect(function(input)
 		local kc = input.KeyCode
-		if UserInputService:GetFocusedTextBox() then
+		if GuiService.MenuIsOpen or UserInputService:GetFocusedTextBox() then
 			return -- (X is a letter of a code)
+		elseif kc == Enum.KeyCode.ButtonX and guests[1] and (sheet or GuiService.SelectedObject) then
+			toDoor()
 		elseif sheet then
 			if kc == Enum.KeyCode.X then
 				close()
-			elseif kc == Enum.KeyCode.ButtonX and guests[1] then
-				toDoor()
 			end
 		elseif Lobby.watch and not answering and os.clock() - shutAt > 0.2 then
 			if kc == Enum.KeyCode.ButtonB or kc == Enum.KeyCode.X then

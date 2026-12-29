@@ -79,6 +79,7 @@ local Bool = Enum.InputActionType.Bool
 -- Touch is handled per finger below (TouchPosition cannot tell two thumbs apart).
 local aimAction = action("Aim", Enum.InputActionType.ViewportPosition, { { KeyCode = K.MousePosition } })
 local stickAction = action("AimStick", Enum.InputActionType.Direction2D, { { KeyCode = K.Thumbstick1 } })
+local swingAction = action("Swing", Bool, { { KeyCode = K.ButtonL3 } })
 local useAction = action("Use", Bool, { { KeyCode = K.MouseLeftButton }, { KeyCode = K.ButtonR2 } })
 local zoomAction = action("Zoom", Bool, { { KeyCode = K.MouseRightButton }, { KeyCode = K.ButtonL2 } })
 action("Swap", Bool, { { KeyCode = K.Tab }, { KeyCode = K.ButtonY } })
@@ -211,7 +212,7 @@ local EDGE = 0.05 -- share of the screen's width at each side where the mouse lo
 local cursor = Vector2.zero -- where the player points; Input.aim follows it, except over the HUD's buttons
 local parked = false
 local lastAimState = Vector2.zero
-local virtualAim = nil
+local padAim = false
 local rawUse, blockUse = false, false
 local pushed = 0 -- the way the look keys or stick were pushed last frame
 
@@ -226,16 +227,21 @@ Input.on("Zoom", function()
 	end
 end)
 
-function Input.update(dt: number)
+function Input.update(dt: number, canSwing: boolean?)
 	local camera = workspace.CurrentCamera
 	local vp = camera.ViewportSize
 	Input.jumped, pendingJump = pendingJump, false
+	local pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+	if pad and not context.Enabled then
+		Input.using, Input.zooming, rawUse, blockUse = false, false, false, false
+		Input.left, Input.up, Input.away, Input.step, Input.edge, pushed = 0, 0, 0, 0, 0, 0
+		return
+	end
 
 	local state = aimAction:GetState()
-	if typeof(state) == "Vector2" and state.X >= 0 and state ~= lastAimState then
+	if not pad and typeof(state) == "Vector2" and state.X >= 0 and (padAim or state ~= lastAimState) then
 		lastAimState = state
 		cursor = state
-		virtualAim = nil
 	end
 	if finger then
 		if finger.moved then
@@ -244,26 +250,33 @@ function Input.update(dt: number)
 		local e = finger.offset * finger.offset * (3 - 2 * finger.offset)
 		local p = finger.pos - Vector2.new(0, TOUCH_OFFSET * e)
 		cursor = Vector2.new(math.clamp(p.X, 0, vp.X), math.clamp(p.Y, 0, vp.Y))
-		virtualAim = nil
 	end
-	local stick = stickAction:GetState()
-	if typeof(stick) == "Vector2" and stick.Magnitude > 0.15 then
-		-- squared response: fine control near the centre, fast sweeps at full tilt
-		local s = stick * stick.Magnitude
-		virtualAim = (virtualAim or cursor) + Vector2.new(s.X, -s.Y) * dt * vp.Y * 1.1
-		virtualAim = Vector2.new(math.clamp(virtualAim.X, 0, vp.X), math.clamp(virtualAim.Y, 0, vp.Y))
-		cursor = virtualAim
-	end
-	if cursor.X <= 0 then -- before the first mouse move the action reports (0, inset): use the cursor or the centre
+	if pad then
+		if not padAim then
+			cursor = vp / 2
+		end
+		local stick = stickAction:GetState()
+		if typeof(stick) == "Vector2" and stick.Magnitude > 0.15 then
+			-- Remap the whole travel beyond the dead zone. Tiny brow strokes start at zero speed.
+			local travel = (math.min(stick.Magnitude, 1) - 0.15) / 0.85
+			-- A normal sweep cannot reach Swing.FAST. Only a deliberate stick click
+			-- with an empty hand allows one, still subject to the same distance and contact rules.
+			local fast = canSwing and swingAction:GetState() == true and useAction:GetState() ~= true
+			cursor += Vector2.new(stick.X, -stick.Y).Unit * travel ^ 2 * dt * vp.Y * (if fast then 8 else 1.1)
+		end
+	elseif cursor.X <= 0 then -- before the first mouse move the action reports (0, inset): use the cursor or the centre
 		local m = UserInputService:GetMouseLocation()
 		cursor = if m.X > 0 and m.Y > 0 and m.X < vp.X and m.Y < vp.Y then m else vp / 2
 	end
+	Input.jumped = Input.jumped or pad ~= padAim
+	padAim = pad
 	-- a cursor parked outside the window sent the hand (and a screen-wide arm) off to nowhere
 	cursor = Vector2.new(math.clamp(cursor.X, 0, vp.X), math.clamp(cursor.Y, 0, vp.Y))
 	Input.pointer = if finger then finger.pos else cursor
 
 	local down = useAction:GetState() == true
-	local onButton = not useButtonDown and overButton(cursor - GuiService:GetGuiInset())
+	-- RT never clicks a GUI. A HUD key over the hair or a bench must not eat that stroke.
+	local onButton = not pad and not useButtonDown and overButton(cursor - GuiService:GetGuiInset())
 	if down and not rawUse then
 		blockUse = onButton -- a click that lands on HUD buttons is not a hand action
 	end
@@ -284,7 +297,7 @@ function Input.update(dt: number)
 
 	local move = if Input.stick ~= Vector2.zero then Input.stick else moveAction:GetState()
 	move = if typeof(move) == "Vector2" and move.Magnitude > 0.15 then move else Vector2.zero
-	local push = if math.abs(move.X) > 0.5 then math.sign(move.X) else 0
+	local push = if math.abs(move.X) > (if pad and pushed ~= 0 then 0.32 else 0.5) then math.sign(move.X) else 0
 	Input.step = if push ~= pushed then push else 0
 	pushed = push
 	-- dragging the scene to the right is walking to the left, dragging it down is looking from higher
@@ -300,6 +313,10 @@ end
 
 function Input.preferred()
 	return UserInputService.PreferredInput
+end
+
+function Input.inPlay(): boolean
+	return context.Enabled
 end
 
 -- What the controls are called on this device, for hints.
