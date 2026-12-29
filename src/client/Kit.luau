@@ -1,8 +1,8 @@
 -- Part helpers shared by World, ShopTiers and Decor. Every part is anchored and touch-free; only the room
 -- shell and benches collide, and parts smaller than 1.5 studs never cast shadows (phone budget).
-local Shared = game:GetService("ReplicatedStorage").Shared
-local Config = require(Shared.Config)
-local FxArt = require(Shared.FxArt)
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local FxArt = require(Shared:WaitForChild("FxArt"))
 
 local Kit = {}
 
@@ -169,8 +169,8 @@ function Kit.light(p: Instance, class: string, color: Color3, range: number, bri
 	return l
 end
 
--- art = the sheet of Shared.FxArt it wears once that is uploaded; until then Texture (the server cannot draw one: an EditableImage
--- does not replicate).
+-- art = the sheet of Shared.FxArt it wears once that is uploaded; until then Texture (an emitter cannot show the drawn copy,
+-- an EditableImage).
 function Kit.emitter(p: Instance, art: string, props: { [string]: any })
 	local e = Instance.new("ParticleEmitter")
 	for k, v in props do

@@ -288,16 +288,18 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 end
 
 -- Who may ring the bell. `work` = [stylist] = amount done, `here` = [stylist] = true while in the salon.
--- Alone: always. In co-op: only with a quarter of the work that the stylists still here put into this customer.
+-- Alone: always. In co-op: only with half of an equal share of the work that the stylists still here put into this customer (two: a
+-- quarter of it; four on one customer: an eighth).
 -- overdue = their timer is empty (Tilly: she has sat there too long). They never walk out, so then anybody may.
 function Orders.mayFinish(work, who, here, overdue: boolean?): boolean
-	local total, others = 0, false
+	local total, people, others = 0, 0, false
 	for p in here do
 		total += work[p] or 0
+		people += 1
 		others = others or p ~= who
 	end
 	local mine = work[who] or 0
-	return overdue == true or not others or (mine > 0 and mine >= total * 0.25)
+	return overdue == true or not others or (mine > 0 and mine >= total * 0.5 / people)
 end
 
 -- Tilly Tutorial comes until a player has served someone or skipped her (profile.noTutorial, saved).

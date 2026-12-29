@@ -1,13 +1,13 @@
 # The shop building: dump to grand spa
 
-The room the player works in is the progress bar. It is rebuilt from Parts on the server whenever the
-**shop tier** changes, behind a cloud of renovation dust. Code: `src/server/World.luau` (shell, chairs,
+The room the player works in is the progress bar. It is rebuilt from Parts on each client whenever the
+**shop tier** changes, behind a cloud of renovation dust. Code: `src/client/World.luau` (shell, chairs,
 benches, lighting, renovation), `ShopTiers.luau` (per-tier dressing), `Decor.luau` (buyable decor),
 `Kit.luau` (part helpers). Data: `Config.SHOP_TIERS`, `Config.DECOR`, `Config.tierFor(unlocked)`.
 
 ## Rules
 - Tier = highest `SHOP_TIERS` entry whose `from` unlock is owned. In co-op the room shows the union of the
-  present players (same rule as services), so the best shop in the server is the one everyone works in.
+  present players (same rule as services), so the best shop in the salon is the one everyone works in.
 - Decor: bought once per player with cash, needs the tier, shown while any owner is present. Every shown
   piece adds its `tip` to every tip, and there is one only from 4 stars (`Orders.TIP_STARS`).
 - Fixed station views decide placement. Per bay (chair x = -20, 0, 20; stylist at z = -3.2):

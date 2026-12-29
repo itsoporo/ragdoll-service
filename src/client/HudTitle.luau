@@ -1,11 +1,12 @@
 -- HudTitle: the title / join screen (UI_SPEC 6.17: the live salon, RAGDOLL SERVICE logo, a punch clock with today's card in its slot,
--- PUNCH IN, who is waiting and what for, INVITE) and the House Rules settings card (6.18).
-local Players = game:GetService("Players")
+-- PUNCH IN, who is waiting and what for, FRIENDS and INVITE, the save slot) and the House Rules settings card (6.18).
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Art = require(script.Parent:WaitForChild("HudArt"))
+local HudLobby = require(script.Parent:WaitForChild("HudLobby"))
+local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Logo = require(script.Parent:WaitForChild("Logo"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
@@ -111,35 +112,26 @@ function Title.new(H)
 		end
 	end
 
-	-- friends: a key to ask them, and who is already here
-	local invite = Ui.key({ Name = "Invite", Parent = canvas, Position = at(1420, 924, 566, 336), Size = if pocket then UDim2.fromOffset(122, 48) else UDim2.fromOffset(280, 92), text = "INVITE", font = F.comic, textSize = if pocket then 18 else 38, labelStroke = if pocket then 2 else 3, ZIndex = 88, onClick = function()
-		pcall(function()
-			game:GetService("SocialService"):PromptGameInvite(Players.LocalPlayer)
-		end)
-	end })
-	invite.label.Position, invite.label.Size = UDim2.fromScale(0.32, 0), UDim2.fromScale(0.66, 1)
-	Art.put({ Parent = invite.face, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.03, 0.42), Size = UDim2.fromScale(0.33, 1.1), ZIndex = 92 }, "friends")
-	local partners = Ui.plate({ Name = "Partners", Parent = canvas, AnchorPoint = Vector2.new(1, 0), Position = at(1396, 950, 556, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
-	local function staff()
-		local names = {}
-		for _, pl in Players:GetPlayers() do
-			if pl ~= Players.LocalPlayer then
-				table.insert(names, pl.DisplayName)
-			end
-		end
-		partners.Visible = #names > 0
-		partners.Text = "here: " .. (if #names > 2 then names[1] .. " and " .. (#names - 1) .. " more" else table.concat(names, ", "))
+	-- friends: Roblox's own invite, our page with the code and the modes, and who is already here
+	local wide, high = if pocket then 114 else 242, if pocket then 48 else 92
+	local function small(id: string, text: string, pos: UDim2, onClick)
+		return Ui.key({ Name = id, Parent = canvas, Position = pos, Size = UDim2.fromOffset(wide, high), text = text, font = F.comic, textSize = if pocket then 16 elseif #text > 8 then 28 else 34, labelStroke = if pocket then 2 else 3, ZIndex = 88, onClick = onClick })
 	end
-	staff()
-	table.insert(conns, Players.PlayerAdded:Connect(staff))
-	table.insert(conns, Players.PlayerRemoving:Connect(function()
-		task.defer(staff)
-	end))
+	local friends = small("Friends", "FRIENDS", at(1392, 924, 450, 336), HudLobby.friends)
+	friends.label.Position, friends.label.Size = UDim2.fromScale(0.32, 0), UDim2.fromScale(0.66, 1)
+	Art.put({ Parent = friends.face, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.03, 0.42), Size = UDim2.fromScale(0.33, 1.1), ZIndex = 92 }, "friends")
+	small("Invite", "INVITE", at(1652, 924, 572, 336), HudLobby.together)
+	local partners = Ui.plate({ Name = "Partners", Parent = canvas, AnchorPoint = Vector2.new(1, 0), Position = at(1372, 950, 444, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
+	-- the save slot being played, right of the card key (StylistCard.KEYS)
+	local slotText = Ui.plate({ Name = "Slot", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = if pocket then UDim2.new(0, 14, 1, -62) else UDim2.new(0, 36, 1, -120), Size = UDim2.fromOffset(0, if pocket then 26 else 34), Text = "", TextSize = if pocket then 12 else 21, ZIndex = 88 })
+	Ui.key({ Name = "Saves", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = if pocket then UDim2.new(0, 126, 1, -10) else UDim2.new(0, 242, 1, -36), Size = if pocket then UDim2.fromOffset(104, 46) else UDim2.fromOffset(200, 72), text = "SAVES", textSize = if pocket then 13 else 24, ZIndex = 88, onClick = HudLobby.slots })
 
 	local function fill()
 		local pr, today = H.profile(), H.day()
 		local n = if today then today.n else pr.day or 1
 		dayText.Text = "DAY " .. n
+		partners.Visible, partners.Text = Lobby.many(), "here: " .. HudLobby.names()
+		slotText.Text = "Save " .. Lobby.slot .. " · day " .. (pr.day or 1) .. " · " .. Ui.money(pr.cash or 0) .. ". One for solo, another for friends?"
 		goalText.Text = Ui.money(if today then today.target else Config.dayTarget(Config.tierFor(pr.unlocked or {}), n, 1))
 		local reg, days = MetaConfig.nextBooking(pr.meta, MetaConfig.dayOf(os.time()))
 		bookText.Text = if reg then reg.name .. " " .. MetaConfig.bookedText(days)
@@ -192,7 +184,9 @@ function Title.new(H)
 	punch.button.Activated:Connect(punchIn)
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
 		local kc = input.KeyCode
-		if kc == Enum.KeyCode.Return or kc == Enum.KeyCode.KeypadEnter or (kc == Enum.KeyCode.ButtonA and not GuiService.SelectedObject) then
+		if HudLobby.up() then
+			return -- typing a code, or picking a save
+		elseif kc == Enum.KeyCode.Return or kc == Enum.KeyCode.KeypadEnter or (kc == Enum.KeyCode.ButtonA and not GuiService.SelectedObject) then
 			punchIn()
 		end
 	end))
@@ -250,7 +244,7 @@ function Title.rules(H)
 	end
 	local x, vy = if H.pocket then 480 else 28, if H.pocket then 84 else y + 12
 	if not H.pocket then
-		holder.Size = UDim2.fromOffset(480, vy + 324) -- the sliders and CLOSE under however many toggles
+		holder.Size = UDim2.fromOffset(480, vy + 398) -- the sliders, the two keys and CLOSE under however many toggles
 	end
 	local function slider(vy: number, key: string, name: string)
 		Ui.text({ Parent = face, Position = UDim2.fromOffset(x, vy), Size = UDim2.fromOffset(300, 34), Text = name, FontFace = F.pen, TextSize = 30, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
@@ -303,6 +297,13 @@ function Title.rules(H)
 	end
 	slider(vy, "distance", "Camera distance")
 	slider(vy + 120, "volume", "Volume")
+	for i, to in { { "SAVES", HudLobby.slots }, { "INVITE", HudLobby.together } } do
+		local w, h = if H.pocket then 126 else 206, 60
+		Ui.key({ Name = to[1], Parent = face, Position = UDim2.fromOffset(x + (i - 1) * (w + 12), vy + 236), Size = UDim2.fromOffset(w, h), text = to[1], textSize = 20, ZIndex = 76, onClick = function()
+			api.close()
+			to[2]()
+		end })
+	end
 
 	function api.close()
 		if not api.open then

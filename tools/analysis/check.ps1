@@ -100,8 +100,8 @@ Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
     [void]$sb.AppendLine("[`"$rel`"] = [$eq[$src]$eq],")
 }
 [void]$sb.AppendLine("}")
-foreach ($m in "Save", "Purchases", "Meta", "Cards", "Shift", "World", "Kit", "ShopTiers", "Decor", "Seat") {
-    [void]$sb.AppendLine("local $($m.ToUpper())_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/server/$m.luau") + "]==]")
+foreach ($m in "server/Save", "server/Purchases", "server/Meta", "server/Cards", "server/Reactions", "server/Room", "server/Shift", "server/Lobby", "client/World", "client/Kit", "client/ShopTiers", "client/Decor", "client/Seat") {
+    [void]$sb.AppendLine("local $((Split-Path $m -Leaf).ToUpper())_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/$m.luau") + "]==]")
 }
 [void]$sb.AppendLine("local SCENERY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Scenery.luau") + "]==]")
 [void]$sb.AppendLine("local MESHBUILDER_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/MeshBuilder.luau") + "]==]")

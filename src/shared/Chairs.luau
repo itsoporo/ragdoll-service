@@ -1,5 +1,5 @@
 -- Chairs: the customer chairs, cheapest first, as data only: where a body rests on each and the parts it is made of.
--- server/Seat.luau builds the parts, BodyPose reads `arm` and `sit`, tools/blender/render_body.py draws the same list.
+-- client/Seat.luau builds the parts, BodyPose reads `arm` and `sit`, tools/blender/render_body.py draws the same list.
 -- Space: customer data space (origin = Config.CHAIRS, 2.6 studs over the floor; the customer faces -Z; +X = their right).
 --   arm  = nil (hands rest on the thighs) | { x = pad centre, y = pad top, front = z of its front end }
 --   floor = height of the floor: FLOOR inside; the raised chairs of the line outside (high_...) stand on a lower one

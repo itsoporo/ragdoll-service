@@ -39,8 +39,8 @@ local function linesOf(state, order, steps, held: string)
 end
 
 -- pocket: phone layout. below: what has to stay free under the ticket. keys: show each tool's keyboard key.
--- pick(id) takes a tool. folded / onFold(folded): folded away before, and told when that changes.
-function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number, keys: boolean, pick: (string) -> (), folded: boolean, onFold: (boolean) -> ())
+-- pick(id, guard) takes a tool, on that guard if the job names one. folded / onFold(folded): folded away before, and told when that changes.
+function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number, keys: boolean, pick: (string, number?) -> (), folded: boolean, onFold: (boolean) -> ())
 	local D = if pocket
 		then { w = 250, k = 0.52, name = 17, coin = 18, pin = 21, stripH = 48, icon = 40, guard = Vector2.new(32, 40), text = 18, bar = 11, mark = 12, timer = 24, tip = 14 }
 		else { w = 440, k = 1, name = 32, coin = 34, pin = 34, stripH = 92, icon = 78, guard = Vector2.new(60, 74), text = 30, bar = 18, mark = 18, timer = 38, tip = 24 }
@@ -270,9 +270,12 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 				Ui.comic({ Parent = strip, Position = UDim2.fromOffset(x + D.icon + 10, 0), Size = UDim2.new(1, -x - D.icon - 20, 1, 0), Text = "Ring the bell!", TextSize = D.text, TextXAlignment = LEFT, ZIndex = 6 }, if pocket then 2 else 3)
 			else
 				stripTile = ToolIcon.tile(strip, line.tool, D.icon, UDim2.new(0, x + D.icon / 2, 0.5, 0), 6, keys, true)
-				stripTile.button.Activated:Connect(function()
-					pick(line.tool)
-				end)
+				local function take()
+					pick(line.tool, guard)
+				end
+				stripTile.button.Activated:Connect(take)
+				-- the rest of the strip (guard, words) takes it too; under them, so nothing above it sinks the click
+				Ui.new("TextButton", { Name = "Take", Parent = strip, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", Selectable = false, ZIndex = 5 }).Activated:Connect(take)
 				x += D.icon + (if pocket then 6 else 12)
 				if guard then
 					Ui.guard(strip, guard, D.guard.X, D.guard.Y, UDim2.new(0, x, 0.5, -D.guard.Y / 2), 6)
@@ -323,9 +326,19 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			if i == nowAt then
 				continue
 			end
-			local row = Ui.frame({ Name = l.key, Parent = list, LayoutOrder = i, Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.ink, BackgroundTransparency = if l.done then 0.5 else 0.2, ZIndex = 3 }, {
-				Ui.corner(UDim.new(0.5, 0)), Ui.list(if pocket then 3 else 8, true), Ui.pad(if pocket then 6 else 12, 0, if pocket then 6 else 16, 0),
-			})
+			local row = Ui.new("TextButton", {
+				Name = l.key, Parent = list, LayoutOrder = i, Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.ink,
+				BackgroundTransparency = if l.done then 0.5 else 0.2, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 3,
+			}, { Ui.corner(UDim.new(0.5, 0)), Ui.list(if pocket then 3 else 8, true), Ui.pad(if pocket then 6 else 12, 0, if pocket then 6 else 16, 0) })
+			row.Activated:Connect(function()
+				pick(l.tool, l.guard)
+			end)
+			row.MouseEnter:Connect(function()
+				row.BackgroundColor3 = C.tealLo
+			end)
+			row.MouseLeave:Connect(function()
+				row.BackgroundColor3 = C.ink
+			end)
 			if l.guards then
 				for n, g in l.guards do
 					local chip = Ui.guard(row, g, h * 0.62, h * 0.8, nil, 4)
