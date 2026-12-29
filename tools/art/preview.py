@@ -48,6 +48,10 @@ PEOPLE = [dict(zip(("name", "skin", "hair", "eyes"), p[:4]), **p[4]) for p in [
     ("Mortimer", (198, 134, 88), (150, 150, 155), (40, 40, 40), dict(cut="curtains", glasses="square", frame=(31, 26, 51), beard="goatee")),
 ]]
 SHOTS = [
+    *[dict(name=menu + suffix, menu=menu, phone=phone, safe=phone, scale=False if phone else 0.75, w=w, h=h, profile=START,
+           card={"music": "rules", "skin": "ask"}.get(menu, False), scroll=(506 if phone else 747) if menu == "music" else 0)
+      for menu in ("slots", "invite", "cash", "catalogue", "music", "skin")
+      for suffix, phone, w, h in (("_laptop", False, 1366, 768), ("_pocket", True, 685, 280))],
     dict(name="hq", w=1740, h=1000, profile=RICH, acts=["PageDown", 1] * 9 + ["frame"]),
     dict(name="hq_phone", phone=True, w=812, h=440, profile=RICH, acts=["PageDown", 1] * 60 + ["frame"]),
     dict(name="portraits", portraits=PEOPLE, cols=4, w=1820, h=1716, face=(9, 6, 246), map=(222, 46, 186)),       # face, map = HudSlip's boxes
@@ -93,6 +97,7 @@ def lua(v):
 def run():
     src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "HudTitle", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3")}
     src["Phone"] = read("src", "client", "Phone.luau")
+    src["HudCash"] = read("src", "client", "HudCash.luau")
     for n in ("Config", "Repairs", "MetaConfig", "JewelryList", "Faces", "Looks", "Patience", "Reading", "Codes", "Modes"):
         src[n] = read("src", "shared", n + ".luau")
     src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {}, nextFresh = function(list) return (list or {})[1] end }"                      # MetaConfig loads it, the day card uses nothing of it

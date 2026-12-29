@@ -84,7 +84,7 @@ local function signal()
 	end
 	return s
 end
-local EVENTS = { InputBegan = 1, InputEnded = 1, InputChanged = 1, MouseEnter = 1, MouseLeave = 1, Activated = 1, Destroying = 1, Changed = 1, Ended = 1, Pressed = 1 }
+local EVENTS = { InputBegan = 1, InputEnded = 1, InputChanged = 1, MouseEnter = 1, MouseLeave = 1, SelectionGained = 1, SelectionLost = 1, Activated = 1, Destroying = 1, Changed = 1, Ended = 1, Pressed = 1 }
 local DEFAULT = {
 	Size = UD2.new(), Position = UD2.new(), AnchorPoint = V2.zero, Rotation = 0, ZIndex = 1, BackgroundTransparency = 0, Visible = true, Scale = 1, LayoutOrder = 0,
 	BackgroundColor3 = C3.new(1, 1, 1), GroupTransparency = 0, ImageTransparency = 0, Name = "",
@@ -409,33 +409,66 @@ for _, shot in SHOTS do
 	env.workspace = { GetServerTimeNow = function() return os.time() end, CurrentCamera = { ViewportSize = V2.new(shot.w, shot.h) } }
 	loaded = { MeshBuilder = loaded.MeshBuilder, Sfx = loaded.Sfx }
 	reduced, touch = shot.reduced == true, shot.phone == true
+	services.UserInputService.PreferredInput = if touch then Enum.PreferredInput.Touch else Enum.PreferredInput.KeyboardAndMouse
 	local gui = new("Frame")
 	gui.Size, gui.BackgroundTransparency = UD2.fromOffset(shot.w, shot.h), 1
 	local canvas = gui
-	if shot.safe then
-		local scale = requireShim(node("Phone")).paper(gui.AbsoluteSize)
+	local lobby = shot.menu == "slots" or shot.menu == "invite"
+	if (shot.safe or shot.scale) and not lobby then
+		local scale = shot.scale or requireShim(node("Phone")).paper(gui.AbsoluteSize)
 		gui = new("Frame")
 		gui.Size, gui.BackgroundTransparency, gui.Parent = UD2.fromOffset(shot.w / scale, shot.h / scale), 1, canvas
 		local s = new("UIScale")
 		s.Scale, s.Parent = scale, gui
-		requireShim(node("Ui")).floor = 12
-	end
-	if shot.scale then
-		local s = new("UIScale")
-		s.Scale, s.Parent = shot.scale, gui
+		requireShim(node("Ui")).floor = if touch then 12 else math.ceil(14 / scale)
 	end
 	local bought = {}
 	local H = { gui = gui, pocket = shot.phone, profile = function() return shot.profile end, buy = function(id) table.insert(bought, id) end, onClose = function() end, franchise = function() end, opensAt = function() return nil end, onNext = function() end }
 	local open
 	if shot.portraits then
 		portraits(gui, shot)
-	elseif shot.duel then
+	elseif shot.menu == "cash" then
+		local prices = {25, 60, 150, 350}
+		services.MarketplaceService = { GetProductInfoAsync = function(_, product)
+			for i, pack in requireShim(node("Config")).CASH_PACKS do
+				if pack.product == product then return { PriceInRobux = prices[i] } end
+			end
+		end }
+		requireShim(node("HudCash")).new(H).show()
+	elseif shot.duel or lobby then
 		H.hold, H.free = function() end, function() return true end
 		playerGui = gui
+		if lobby then
+			local room = requireShim(node("Lobby"))
+			room.hosting = function() return true end
+			room.crew = function() return {{id = 1, name = "Casey"}} end
+			room.mode = function() return "coop" end
+			room.ask = function(kind)
+				if kind == "slots" then
+					return {at = 1, list = {{tier = 2, day = 6, cash = 157}, {tier = 4, day = 25, cash = 4150}, false, false, false, false, false, false}}
+				end
+				return {text = "X4WH7P"}
+			end
+		end
 		local HudLobby = requireShim(node("HudLobbyReal"))
 		HudLobby.init(H)
 		gui.SalonLobby.Size, gui.SalonLobby.BackgroundTransparency = UD2.fromScale(1, 1), 1
-		HudLobby.duel({ winner = 2, rows = { { id = 2, name = "Casey", total = 91.2, secs = 95, steps = {} }, { id = 1, name = "Me", total = 84, secs = 120, steps = {} } } })
+		if shot.menu == "slots" then
+			HudLobby.slots(function() end)
+			local card = HudLobby.sheet.current().page.Slot3
+			card.MouseEnter.fire()
+			run(0.25)
+			assert(card.Face.BackgroundColor3 == requireShim(node("Ui")).C.steel, "save card did not grey on hover")
+			card.MouseLeave.fire()
+		elseif shot.menu == "invite" then
+			HudLobby.together()
+			local board = HudLobby.sheet.current().board
+			assert(touch or board.AbsoluteSize.X < shot.w * 0.7, "invite too wide on laptop")
+			assert(not touch or board.AbsoluteSize.Y >= shot.h * 0.9, "invite shrank on phone")
+		else
+			HudLobby.duel({ winner = 2, rows = { { id = 2, name = "Casey", total = 91.2, secs = 95, steps = {} }, { id = 1, name = "Me", total = 84, secs = 120, steps = {} } } })
+		end
+		if lobby then run(0.5) end
 	elseif shot.card then
 		local Title, Config = requireShim(node("HudTitle")), requireShim(node("Config"))
 		H.settings, H.touch, H.changed = { steady = true, volume = 0.8, distance = 0.5, pimples = true, pores = false }, shot.phone, function() end
@@ -462,6 +495,18 @@ for _, shot in SHOTS do
 		open = requireShim(node("HudShop")).new(H)
 		open.show()
 		run(1.2)
+		if shot.menu == "catalogue" then
+			local tab = gui.Catalogue.Section_cuts
+			assert(tab.ZIndex > gui.Catalogue.Sheet.ZIndex and (touch or tab.Position.X.Offset < -18), "index behind the page")
+			tab.Activated.fire()
+			run(1)
+			if touch then
+				for _ = 1, 3 do
+					gui.Catalogue.NextPage.Activated.fire()
+					run(1)
+				end
+			end
+		end
 	end
 	local book = gui:FindFirstChild("Catalogue")
 	local before = book and count(book)

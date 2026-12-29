@@ -1,5 +1,5 @@
 -- HudTitle: the title / join screen (UI_SPEC 6.17: the live salon, RAGDOLL SERVICE logo, a punch clock with today's card in its slot,
--- PUNCH IN, who is waiting and what for, FRIENDS and INVITE, the save slot) and the House Rules settings card (6.18).
+-- PUNCH IN, who is waiting and what for, FRIENDS and INVITE) and the House Rules settings card (6.18).
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -20,7 +20,7 @@ local Orders = require(Shared:WaitForChild("Orders"))
 local C, F = Ui.C, Ui.F
 local Title = {}
 
--- H: {gui, pocket, profile(), order() -> who sits in your chair | nil, day() -> the server's running day | nil, onPunch()}
+-- H.choose() opens the save picker. Only a successful choice calls api.punch() and then H.onPunch().
 function Title.new(H)
 	local pocket = H.pocket
 	local k = if pocket then 390 / 1080 else 1
@@ -124,19 +124,12 @@ function Title.new(H)
 	Art.put({ Parent = friends.face, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.03, 0.42), Size = UDim2.fromScale(0.33, 1.1), ZIndex = 92 }, "friends")
 	small("Invite", "INVITE", at(1652, 924, 572, 316), HudLobby.together)
 	local partners = Ui.plate({ Name = "Partners", Parent = canvas, AnchorPoint = Vector2.new(1, 0), Position = at(1372, 950, 444, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
-	-- the save slot being played, right of the card key (StylistCard.KEYS)
-	local slotText = Ui.plate({ Name = "Slot", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = if pocket then UDim2.new(0, 14, 1, -82) else UDim2.new(0, 36, 1, -120), Size = UDim2.fromOffset(0, if pocket then 26 else 34), Text = "", TextSize = if pocket then 12 else 21, ZIndex = 88 })
-	Ui.key({ Name = "Saves", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = if pocket then UDim2.new(0, 126, 1, -10) else UDim2.new(0, 242, 1, -36), Size = if pocket then UDim2.fromOffset(104, 68) else UDim2.fromOffset(200, 72), text = "SAVES", textSize = if pocket then 13 else 24, ZIndex = 88, onClick = HudLobby.slots })
 
 	local function fill()
 		local pr, today = H.profile(), H.day()
 		local n = if today then today.n else pr.day or 1
 		dayText.Text = "DAY " .. n
 		partners.Visible, partners.Text = not pocket and Lobby.many(), "here: " .. HudLobby.names()
-		slotText.Text = "Save " .. Lobby.slot .. " · day " .. (pr.day or 1) .. " · " .. Ui.money(pr.cash or 0) .. ". One for solo, another for friends?"
-		if pocket then
-			slotText.Text = "Save " .. Lobby.slot .. "  /  Day " .. (pr.day or 1) .. "  /  " .. Ui.money(pr.cash or 0)
-		end
 		goalText.Text = Ui.money(if today then today.target else Config.dayTarget(Config.tierFor(pr.unlocked or {}), n, 1))
 		local reg, days = MetaConfig.nextBooking(pr.meta, MetaConfig.dayOf(workspace:GetServerTimeNow()))
 		bookText.Text = if reg then reg.name .. " " .. MetaConfig.bookedText(days)
@@ -189,20 +182,17 @@ function Title.new(H)
 		end)
 	end
 	api.punch = punchIn
-	punch.button.Activated:Connect(punchIn)
+	punch.button.Activated:Connect(H.choose)
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
 		local kc = input.KeyCode
 		if HudLobby.up() then
 			return -- typing a code, or picking a save
 		elseif kc == Enum.KeyCode.Return or kc == Enum.KeyCode.KeypadEnter or (kc == Enum.KeyCode.ButtonA and not GuiService.SelectedObject) then
-			punchIn()
+			H.choose()
 		end
 	end))
 	punch.button.NextSelectionDown = friends.button
-	punch.button.NextSelectionLeft = root.Saves
-	friends.button.NextSelectionLeft = root.Saves
-	root.Saves.NextSelectionRight = friends.button
-	PadFocus.menu(root, nil, punch.button, root.Saves)
+	PadFocus.menu(root, nil, punch.button, punch.button)
 	return api
 end
 
@@ -238,7 +228,7 @@ local function switch(parent: Instance, s, key: string, name: string, about: str
 end
 -- The services a player can switch off (Config.SWITCHES), in words that show nothing.
 local SKIN = {
-	{ "pimples", "Pimple popping", "off: nobody asks for it" },
+	{ "pimples", "Pimple popping", "Off removes pimples from orders." },
 	{ "pores", "Pore cleaning", "nose dots, strips, skin vacuum" },
 }
 
@@ -267,7 +257,7 @@ function Title.ask(H)
 end
 
 -- House rules card: toggles (steady hands, voices, zoom, the skin services, two thumbs on touch), camera distance and volume sliders, and at the
--- bottom one toggle per music track. On a phone the sliders stand beside the toggles. H: {gui, pocket, touch, settings, changed()}
+-- bottom a playlist of pressable song titles. On a phone the sliders stand beside the toggles. H: {gui, pocket, touch, settings, changed()}
 function Title.rules(H)
 	local s = H.settings
 	local api = { open = true }
@@ -372,11 +362,26 @@ function Title.rules(H)
 	offered()
 	Ui.text({ Parent = body, Position = UDim2.fromOffset(28, y), Size = UDim2.fromOffset(400, 40), Text = "MUSIC", FontFace = F.print, TextSize = 28, TextXAlignment = LEFT, ZIndex = 72 })
 	Ui.frame({ Parent = body, Position = UDim2.fromOffset(28, y + 40), Size = UDim2.fromOffset(if H.pocket then 876 else 424, 3), BackgroundColor3 = C.ink, ZIndex = 72 })
-	y += 54
+	Ui.text({ Parent = body, Position = UDim2.fromOffset(28, y + 48), Size = UDim2.fromOffset(424, 34), Text = "Select a song to mute or unmute it.", TextSize = 22, TextColor3 = C.muted, TextXAlignment = LEFT, ZIndex = 72 })
+	y += 92
 	local cols = if H.pocket then 2 else 1
-	local pitch = if H.pocket then 86 else 64
+	local pitch = if H.pocket then 94 else 63
 	for i, m in Config.MUSIC do
-		switch(body, s, m.id, m.name, nil, 28 + (i - 1) % cols * 452, y + (i - 1) // cols * pitch, H.changed, if H.pocket then 82 else nil)
+		local k = Ui.key({ Name = m.id, Parent = body, Position = UDim2.fromOffset(28 + (i - 1) % cols * 452, y + (i - 1) // cols * pitch),
+			Size = UDim2.fromOffset(424, pitch - 12), text = m.name, font = F.key, textSize = if H.pocket then 26 else 23, variant = "paper", ZIndex = 73 })
+		k.label.Position, k.label.Size, k.label.TextXAlignment = UDim2.fromOffset(18, 0), UDim2.new(1, -130, 1, 0), LEFT
+		local status = Ui.text({ Parent = k.face, Position = UDim2.fromOffset(302, 0), Size = UDim2.new(0, 102, 1, 0), TextSize = 21, FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 76 })
+		local function draw()
+			k.face.BackgroundColor3 = if s[m.id] then C.white else C.paper2
+			k.label.TextColor3 = if s[m.id] then C.ink else C.muted
+			status.Text, status.TextColor3 = if s[m.id] then "ON" else "MUTED", if s[m.id] then C.tealLo else C.quote
+		end
+		draw()
+		k.button.Activated:Connect(function()
+			s[m.id] = not s[m.id]
+			draw()
+			H.changed()
+		end)
 	end
 	y += math.ceil(#Config.MUSIC / cols) * pitch + 6
 	body.CanvasSize = UDim2.fromOffset(0, y)

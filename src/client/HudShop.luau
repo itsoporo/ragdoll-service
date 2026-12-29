@@ -35,7 +35,7 @@ local SECTION_OF = {
 local BLURB = {
 	starter = "Round tips, bright handles. Barely legal as a tool.",
 	brush = "Sweeps the hair off their lap. A tidy cut pays $2 more.",
-	spray = "Damp hair gives in: scissors take bigger bites.",
+	spray = "Spray the hair. Scissors cut more per snip for 25 seconds.",
 	hottowel = "Hot, folded, steaming. Pores surrender.",
 	kitchen = "Bigger bites, straight from the drawer. Smells of parsley.",
 	handtrim = "Squeeze, squeeze: buzz cuts and low fades. Free forearm workout.",
@@ -734,12 +734,12 @@ function Shop.new(H)
 		-- index tabs
 		for si, sec in SECTIONS do
 			local tab = Ui.new("TextButton", {
-				Name = "Section_" .. sec.id, Parent = root, AutoButtonColor = false, Text = "", BackgroundColor3 = sec.color, BorderSizePixel = 0, ZIndex = if pocket then 39 else 38,
+				Name = "Section_" .. sec.id, Parent = root, AutoButtonColor = false, Text = "", BackgroundColor3 = sec.color, BorderSizePixel = 0, ZIndex = 59,
 				Size = if pocket then UDim2.fromOffset(76, 68) else UDim2.fromOffset(84, 88),
-				Position = if pocket then UDim2.fromOffset(18 + (si - 1) * 84, -78) else UDim2.new(1, -14, 0, 80 + (si - 1) * 96),
+				Position = if pocket then UDim2.fromOffset(18 + (si - 1) * 84, -62) else UDim2.new(1, -42, 0, 68 + (si - 1) * 96),
 			}, { Ui.corner(10), Ui.stroke(3) })
 			Ui.text({
-				Parent = tab, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, if pocket then 0 else 6, if pocket then 0.4 else 0.5, 0), Size = UDim2.fromOffset(if pocket then 74 else 96, 40),
+				Parent = tab, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(if pocket then 74 else 96, 40),
 				Rotation = if pocket then 0 else 90, Text = sec.name, FontFace = F.print, TextSize = if pocket then 19 else 24, ZIndex = 39,
 			})
 			tab.Activated:Connect(function()

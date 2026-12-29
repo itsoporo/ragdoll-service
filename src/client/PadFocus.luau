@@ -50,7 +50,8 @@ function PadFocus.menu(root: GuiObject, close: (() -> ())?, first: GuiObject?, b
 	root.SelectionGroup = true -- the d-pad does not step out of it to the HUD behind
 	local stop = Enum.SelectionBehavior.Stop
 	root.SelectionBehaviorUp, root.SelectionBehaviorDown, root.SelectionBehaviorLeft, root.SelectionBehaviorRight = stop, stop, stop, stop
-	table.insert(menus, { root = root, close = close, first = first, beside = beside })
+	-- The title (with the separate card key) can be rebuilt under the save picker on a device change.
+	table.insert(menus, if beside then 1 else #menus + 1, { root = root, close = close, first = first, beside = beside })
 end
 
 local function onScreen(o: Instance): boolean
