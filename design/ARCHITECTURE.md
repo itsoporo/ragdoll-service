@@ -202,6 +202,9 @@ Built on every client for the one salon it shows (see "Several salons on one ser
 ## Stamp decorations (design contract only)
 The 100 placeable designs live in `design/art/decor.json`. Each `stamp_*` id maps to a category sheet and a
 one-based row. See `design/art/DECOR.md` for the placement frame, mood proposal, draw odds and Blender handoff.
+The [salon finish overview](png/art/decor_v2/00_overview.png) indexes ten comparison plates in
+`design/png/art/decor_v2/`. Use the original sheet filename and row there for each redraw, six views and
+the 56 joint pull-outs. Dimensions, mounts and motion still come from the same JSON. These drawings await art review.
 These have their own earned-only Stamp pool. Keep the existing cash catalogue (`Config.DECOR`), tip rewards
 and fixed `PropData.at` locations independent. Placement, inventory, models and animation playback are future work.
 

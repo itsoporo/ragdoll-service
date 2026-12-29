@@ -1,5 +1,25 @@
 # Stamp decorations · Blender handoff
 
+## Salon finish for review
+
+The [overview](../png/art/decor_v2/00_overview.png) follows the ten categories in order. Open the
+same sheet filename under [decor_v2](../png/art/decor_v2/) to compare the previous drawing with the
+new finish. Each row adds six views at one scale. For the 56 moving designs the last panel separates the
+fixed body and the moving group. Each is enlarged independently. Red crosses mark the same socket on
+both pieces. Slide travel is measured from centre to either end. The time covers a full cycle.
+
+The new finish follows the salon study at `89e06b6`. Use smooth shading, short bevels, warm highlights on
+metal, lit screens and warm flame tips, with wear in individual chips and repairs. The original palette
+and surface notes below describe the first pass. The new display colours are in `salon_plates.py`.
+The item identifiers, sizes, mounts and joint data still come from `decor.json`. The dimensions include
+the sweep, so the drawing at rest may occupy only part of the box.
+
+Run `python design/art/decor_v2.py` with the dependencies below and Georgia. Pass `overview` or category
+IDs such as `fans candles` to draw selected sheets. This is an offline illustration pass for approval.
+The drawings do not set production geometry or triangle counts.
+
+## Original plates
+
 The reference is [decor.json](decor.json) and the [ten plates](../png/art/decor/). Match each
 `category` to its `sheet`, then use the one-based `row`. Keep the permanent `stamp_*` ID on export.
 The six orthographic views share a scale within a row. Assembly and exploded details are enlarged
