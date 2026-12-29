@@ -7,6 +7,12 @@ param([switch]$Strict)
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
+# One check at a time on this PC: many agents at once ran it out of memory. Released when the process exits.
+$turn = New-Object System.Threading.Mutex($false, "Global\ragdoll-service-check")
+try {
+    if (-not $turn.WaitOne(0)) { Write-Host "waiting for another check to finish..."; $null = $turn.WaitOne() }
+} catch [System.Threading.AbandonedMutexException] {}
+
 $LuauLspTag = "1.71.0"  # keep in step with aftman.toml
 $LuauTag = "0.751"      # luau-lang/luau; not in aftman.toml because its tags are not semver
 
