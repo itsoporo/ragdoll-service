@@ -1470,6 +1470,41 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			assert(hair:fringe() == nil, "cropped: nothing to hold back")
 		end
 	end)
+	-- Seconds of cutting until the haircut is `done` % right, by a hand that goes for what still looks wrong and hits it `aim` of the time.
+	local function cutting(head, order, style: string, seed: number, id: string, aim: number, done: number): number
+		local rng = RandomShim.new(9)
+		local state = State.new(head, order, seed)
+		local hair = assert(Hair.new(Variety.morph(head, seed, order.look, order.name), state, order.look, RandomShim.new(1)))
+		local tool = State.CUT[id]
+		local goals = {}
+		for cell, v in state.scalp do
+			goals[cell] = Orders.hairTarget(style, head.positions[v], head.normals[v])
+		end
+		local bites = 0
+		while Orders.score(state, order, 0).steps[1].score < done and bites < 900 do
+			bites += 1
+			local worst, most = nil, 0.12 -- the hand goes for what still looks wrong, not quite accurately
+			for _ = 1, 60 do
+				local cell = rng:NextInteger(1, #state.scalp)
+				if state.hair[cell] - goals[cell] > most then
+					worst, most = cell, state.hair[cell] - goals[cell]
+				end
+			end
+			if worst and rng:NextNumber() < aim then
+				local least = 1
+				for _, g in loaded["shared/Config"].GUARDS do
+					least = if math.abs(g - goals[worst]) < math.abs(least - goals[worst]) then g else least
+				end
+				local p = hair.p[worst] + hair.nrm[worst] * 0.05 + V3.new(rng:NextNumber(-0.1, 0.1), rng:NextNumber(-0.1, 0.1), rng:NextNumber(-0.1, 0.1))
+				local old = table.clone(state.hair)
+				for len, cells in hair:snip(p, tool.radius, tool.trim, if tool.trim then goals else least) do
+					State.apply(state, { t = "cut", len = len, cells = cells })
+					hair:refresh(cells, old)
+				end
+			end
+		end
+		return bites / tool.beat
+	end
 	check("client/Hair: every cutter of the ladder finishes a haircut, each faster than the last", function()
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
 		for _, job in { { "trim", 328, { 10, 30 } }, { "mohawk", 328, { 10, 45 } }, { "buzz", 328, { 20, 45 } }, { "lowfade", 12, { 15, 45 } }, { "taper", 40, { 10, 45 } } } do
@@ -1477,42 +1512,21 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			order.tutorial, order.minLen = nil, nil
 			order.services = { { kind = "haircut", style = job[1], label = job[1] } }
 			for _, id in { "safetyscissors", "scissors", "handtrimmer" } do
-				local rng = RandomShim.new(9)
-				local state = State.new(head, order, job[2])
-				local hair = assert(Hair.new(Variety.morph(head, job[2], order.look, order.name), state, order.look, RandomShim.new(1)))
-				local tool = State.CUT[id]
-				local goals = {}
-				for cell, v in state.scalp do
-					goals[cell] = Orders.hairTarget(job[1], head.positions[v], head.normals[v])
-				end
-				local bites = 0
-				while Orders.score(state, order, 0).steps[1].score < 85 and bites < 900 do
-					bites += 1
-					local worst, most = nil, 0.12 -- the hand goes for what still looks wrong, not quite accurately
-					for _ = 1, 60 do
-						local cell = rng:NextInteger(1, #state.scalp)
-						if state.hair[cell] - goals[cell] > most then
-							worst, most = cell, state.hair[cell] - goals[cell]
-						end
-					end
-					if worst and rng:NextNumber() < 0.75 then
-						local least = 1
-						for _, g in loaded["shared/Config"].GUARDS do
-							least = if math.abs(g - goals[worst]) < math.abs(least - goals[worst]) then g else least
-						end
-						local p = hair.p[worst] + hair.nrm[worst] * 0.05 + V3.new(rng:NextNumber(-0.1, 0.1), rng:NextNumber(-0.1, 0.1), rng:NextNumber(-0.1, 0.1))
-						local old = table.clone(state.hair)
-						for len, cells in hair:snip(p, tool.radius, tool.trim, if tool.trim then goals else least) do
-							State.apply(state, { t = "cut", len = len, cells = cells })
-							hair:refresh(cells, old)
-						end
-					end
-				end
-				table.insert(took, bites / tool.beat)
+				table.insert(took, cutting(head, order, job[1], job[2], id, 0.75, 85))
 			end
 			print(string.format("  %s: %d s with safety scissors, %d kitchen scissors, %d hand trimmer", job[1], took[1], took[2], took[3]))
 			assert(took[1] > took[2] and took[2] > took[3], job[1] .. ": each cutter faster than the last")
 			assert(took[1] >= job[3][1] and took[1] <= job[3][2], job[1] .. ": the first scissors take a reasonable time")
+		end
+	end)
+	check("client/Hair: anybody has the first customer ready for the bell long before the bell stops asking", function()
+		local head, L = MeshData.decode(requireShim(find("shared/meshes/HeadData"))), loaded["shared/Config"].LESSON
+		for _, who in { { "good aim", 0.75, 1 }, { "poor aim", 0.4, 1 }, { "poor aim at half the speed", 0.4, 2 } } do
+			local order = Orders.generate(RandomShim.new(1), {}, true)
+			assert(order.tutorial, "Tilly comes first")
+			local secs = cutting(head, order, "trim", 328, "safetyscissors", who[2], L.cut) * who[3]
+			print(string.format("  Tilly at %d%%, %s: %d s of cutting", L.cut, who[1], secs))
+			assert(secs < L.secs, who[1] .. ": the bell opens by the clock, not by the work: " .. secs)
 		end
 	end)
 	check("client/Hair: scissors that go on over a finished cut warn first, then take too much, but never a disaster", function()
@@ -1889,6 +1903,32 @@ do
 		assert(again.profile.off and not again.profile.off.pores and again.profile.tracksOff.music_towel, "and on again in slot 1 too")
 		assert(B.slotCount(q) == 4 and B.slotOf(q) == 1 and again.profile.cash == 95 and not cloud.u_7_s5, "nobody gets a slot they do not have")
 	end)
+	check("server/Save: the daily bonus is paid once per account and day: not after a rejoin, nor in another slot, nor lost in a crash", function()
+		cloud, down = {}, false
+		local A = newServer()
+		local p, got = join(A)
+		run(5)
+		local function daily(server, who, day)
+			local out
+			spawn(function()
+				out = server.daily(who, day, 30)
+			end)
+			run(1)
+			return out
+		end
+		assert(daily(A, p, 100) and A.claim(p, got.profile) == 30 and got.profile.cash == 30, "the first shift of the day")
+		assert(not daily(A, p, 100) and A.claim(p, got.profile) == 0, "not the second")
+		local B = newServer() -- (A dies before the slot was saved)
+		local q, again = join(B)
+		run(300)
+		assert(again.profile and again.profile.cash == 30 and not daily(B, q, 100), "still theirs, once: " .. tostring(again.profile and again.profile.cash))
+		spawn(B.save, q, again.profile, true)
+		run(5)
+		q, again = join(B, nil, 2)
+		run(5)
+		assert(B.slotOf(q) == 2 and again.profile.cash == 0 and not daily(B, q, 100) and not daily(B, q, 99), "another slot, the same day")
+		assert(daily(B, q, 101) and B.claim(q, again.profile) == 30, "tomorrow, in whatever slot")
+	end)
 	check("server/Save: an outage between the slot and the account record loses neither", function()
 		cloud, down = { u_7 = { cash = 80, receipts = { "old" }, voices = false } }, false
 		local net = {}
@@ -2195,7 +2235,12 @@ do
 				p.profile = p.saves[p.slot]
 				p.profile.off = p.profile.off or p.off
 				return p.profile, true
-			end, slotOf = function(p) return p.slot end, slotCount = function() return 4 end, slots = function() return {} end },
+			end, daily = function(p, day, cash)
+				coroutine.yield(0.2)
+				p.acc = p.acc or shared.Slots.clean(nil)
+				return shared.Slots.daily(p.acc, p.slot, day, cash)
+			end, claim = function(p, prof) return shared.Slots.claim(p.acc, p.slot, prof) end,
+			slotOf = function(p) return p.slot end, slotCount = function() return 4 end, slots = function() return {} end },
 			Reactions = { start = nop, decorate = nop, observe = nop, onReact = nop, onFinish = nop },
 			Purchases = { start = nop },
 			Passes = { start = nop, owns = function(p) return p.box end },
@@ -2240,10 +2285,10 @@ do
 			siblings.Shift.start()
 			load("Lobby", LOBBY_SOURCE).start()
 		end
-		function room.alone(uid, unlocked, title, brought, off) -- title = still looking at it: Play not pressed; brought = their join data; off = services switched off, false = never asked
+		function room.alone(uid, unlocked, title, brought, off, served) -- title = still looking at it: Play not pressed; brought = their join data; off = services switched off, false = never asked
 			local p = { UserId = uid, DisplayName = "P" .. uid, Name = "p" .. uid, Parent = true, Presence = 1, SetAttribute = nop, got = {}, slot = 1 }
 			p.off = if off == nil then {} else off or nil -- (the account's: the same in every slot)
-			p.saves = { { cash = 0, unlocked = unlocked or { starter = true }, stars = 0, served = 5, decor = {} } }
+			p.saves = { { cash = 0, unlocked = unlocked or { starter = true }, stars = 0, served = served or 5, decor = {} } }
 			p.GetJoinData = function() return brought or {} end
 			players[p] = true
 			table.insert(order, p)
@@ -2899,6 +2944,25 @@ do
 		run(20)
 		assert(seated(host, 1).seed ~= c.seed and not wants(seated(host, 1), "pimples"), "then somebody else")
 	end)
+	check("server/Shift: a first customer is out of the chair in under three minutes, however little a new player does", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host = room.alone(1, nil, true, nil, false, 0)
+		run(20) -- the join, and the one question
+		assert(room.request(host, "off", {}) and room.request(host, "play"), "asked and playing")
+		local c, secs, early = seated(host, 1), 20, 0
+		assert(c and c.order.tutorial, "Tilly is first in line")
+		while host.profile.served == 0 and secs < 300 do
+			run(2)
+			secs += 2
+			room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 }) -- hardly anything
+			early += if room.request(host, "finish", 1) then 0 else 1
+		end
+		print("  a new player who hardly cuts: first customer done after " .. secs .. " s, the join and the question included")
+		assert(early > 10, "the bell waits for a real haircut first")
+		assert(secs + 6 < 180, "too long: " .. secs)
+	end)
 	check("server/Shift: a day closes, sells tomorrow's kit, and opens when everybody is ready", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -2911,6 +2975,10 @@ do
 			end
 			return nil
 		end
+		local trim = { t = "cut", cells = {}, len = 0.4 }
+		for cell = 1, 100 do
+			trim.cells[cell] = cell
+		end
 		local function serve(p, chair) -- whoever sits there, badly but honestly
 			for _ = 1, 60 do
 				if seated(p, chair) then
@@ -2919,7 +2987,7 @@ do
 				run(1)
 			end
 			run(6)
-			room.op(p, chair, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+			room.op(p, chair, trim)
 			run(60)
 			assert(room.request(p, "finish", chair), "served")
 			run(10)
@@ -2929,7 +2997,7 @@ do
 			for _ = 1, 60 do
 				for chair = 1, #Config.CHAIRS do
 					if seated(p, chair) then
-						room.op(p, chair, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+						room.op(p, chair, trim)
 						run(10)
 						room.request(p, "finish", chair)
 					end
@@ -2963,6 +3031,8 @@ do
 		serve(host, 1)
 		local sum = last(host, "summary")
 		assert(sum and sum.n == 1 and #sum.visits == 3 and host.profile.day == 2, "closed: on to day 2")
+		run(1)
+		assert(count(host, "toast", "First shift today") == 1, "the day's bonus")
 		run(120)
 		assert(not seated(host, 1), "nobody comes while you shop")
 		run(1)
@@ -2984,7 +3054,10 @@ do
 		assert(info.n == 9 and info.size == 12 and seated(host, 2), "day 9 for two")
 		run(1200)
 		assert(last(host, "summary").n == 1, "twenty minutes of nobody working closes nothing")
+		host.acc = nil -- (as if the host had not had today's bonus)
 		work(mate)
+		run(1)
+		assert(count(mate, "toast", "First shift today") == 1 and count(host, "toast", "First shift today") == 1, "a bonus for whoever worked, not for looking on")
 		sum = last(host, "summary")
 		assert(sum.n == 9 and sum.served == 0 and #sum.visits == 0, "the partner served them all")
 		room.quit(mate)
@@ -3513,6 +3586,7 @@ if Config and MC and Orders then
 		local MOOD = { chill = 1.1, ticklish = 1.0, sleepy = 0.9, chatty = 1.0, vip = 1.35 }
 		local at, onDay, goalShare, waits, idles, hits, days = {}, {}, {}, {}, {}, 0, 0
 		local RUNS = 15
+		local fresh = {} -- [evening] = runs that brought something new home on it
 		local zones = { green = 0, yellow = 0, red = 0 } -- customers served in each
 		for run = 1, RUNS do
 			local rng = RandomShim.new(run * 101)
@@ -3520,6 +3594,7 @@ if Config and MC and Orders then
 			local meta = MC.new()
 			local nextU, shiftCash, inShift = 2, 0, 0
 			local campaign = 1 -- profile.day
+			local paidDay = 0 -- the last real day with a bonus
 			local earned, goals = 0, 0
 			local own = { chair = 1, cape = 1 }
 			local repairs = {} -- bought ones
@@ -3543,7 +3618,7 @@ if Config and MC and Orders then
 				MC.refresh(meta, day + math.floor(t / 5400), unlocked) -- 90 minutes a day
 				local order = Orders.generate(rng, unlocked, served == 0)
 				local acc = math.clamp(who.acc + (rng:NextNumber() - 0.5) * 35, 30, 100)
-				acc = if order.tutorial then math.max(acc, 60) else acc -- Tilly does not leave before that
+				acc = if order.tutorial then math.max(acc, Config.LESSON.cut) else acc -- Tilly does not leave before that
 				local function rung(ladder)
 					return table.find(Config.LADDERS[ladder], Config.bestOf(ladder, unlocked)) or 0
 				end
@@ -3610,6 +3685,11 @@ if Config and MC and Orders then
 						extra += math.floor(shiftCash * Config.SHIFT.bonus)
 						goals -= math.floor(shiftCash * Config.SHIFT.bonus) -- the shift bonus is wages, not a goal
 					end
+					if day + math.floor(t / 5400) > paidDay then
+						paidDay = day + math.floor(t / 5400)
+						extra += Config.dailyBonus(Config.tierFor(unlocked))
+						goals -= Config.dailyBonus(Config.tierFor(unlocked)) -- (wages too)
+					end
 					inShift, shiftCash = 0, 0
 					campaign += 1
 					t += 25 -- the closing card and the truck
@@ -3624,6 +3704,9 @@ if Config and MC and Orders then
 				if closing and campaign <= 9 then -- the first nine evenings: how many in a row with nothing to buy
 					idle = if u and cash >= u.price then 0 else idle + 1
 					longestIdle = math.max(longestIdle, idle)
+				end
+				if closing and campaign <= 6 and u and cash >= u.price then
+					fresh[campaign - 1] = (fresh[campaign - 1] or 0) + 1
 				end
 				while u and cash >= u.price do
 					cash -= u.price
@@ -3673,6 +3756,10 @@ if Config and MC and Orders then
 		end
 		-- the campaign: whoever plays, the first evening buys the first kit; then something new every day or two (clumsy: three)
 		assert(median(onDay.pimples) == 1, "nothing to buy after day 1")
+		print("       something new on evenings 1-5, runs of " .. RUNS .. ": " .. table.concat(fresh, ", "))
+		for evening = 1, 5 do
+			assert((fresh[evening] or 0) > RUNS / 2, "nothing new on evening " .. evening)
+		end
 		assert(median(idles) <= (if who.name == "clumsy" then 2 else 1), "evenings in a row with nothing to buy: " .. median(idles))
 		for i = 2, #Config.UNLOCKS do
 			table.sort(onDay[Config.UNLOCKS[i].id])

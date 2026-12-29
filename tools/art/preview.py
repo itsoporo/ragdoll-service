@@ -53,6 +53,8 @@ SHOTS = [
     dict(name="truck_phone", truck=True, phone=True, w=812, h=375, profile=START),
     dict(name="closing", closing=True, truck=True, w=1360, h=800, profile=WEEK, data={**DAY, "bonus": 18}),
     dict(name="closing_phone", closing=True, truck=True, phone=True, w=812, h=375, profile=WEEK, data={**DAY, "cash": 41, "hit": False}, says="$19 short of the goal"),
+    dict(name="closing_free", closing=True, truck=True, w=1360, h=800, profile={**WEEK, "meta": {**WEEK["meta"], "regs": {}}}, data=DAY),
+    *[dict(name="duel" + n, duel=True, acts=acts, w=812 if n else 1360, h=375 if n else 800, phone=bool(n), says="CASEY WINS!") for n, acts in (("", [1, "frame", 2, "frame"]), ("_phone", [3, "frame"]))],
     dict(name="truck_fresh", truck=True, w=1360, h=800, profile=WEEK, says="First up tomorrow: Pore Care!"),
     dict(name="spread", w=1740, h=1000, profile=RICH),
     dict(name="repairs", w=1740, h=1000, profile={**START, "repairs": dict(sweep=True)}, acts=["PageDown", 1, "PageDown", 1, "PageDown", 1.5, "frame"]),
@@ -84,13 +86,14 @@ def lua(v):
 
 def run():
     src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "HudTitle", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3")}
-    for n in ("Config", "Repairs", "MetaConfig", "Faces", "Looks", "Patience"):
+    for n in ("Config", "Repairs", "MetaConfig", "Faces", "Looks", "Patience", "JewelryList", "Codes", "Modes"):
         src[n] = read("src", "shared", n + ".luau")
     src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {}, nextFresh = function(list) return (list or {})[1] end }"                      # MetaConfig loads it, the day card uses nothing of it
     src["ToolIcon"] = "return { photo = function() end }"
     src["Logo"] = "return {}"
-    src["Lobby"] = "return { slot = 1, many = function() return false end }"
+    src["Lobby"] = "return { slot = 1, many = function() return false end, mode = function() return 'compete' end, crew = function() return {} end }"
     src["HudLobby"] = "return { names = function() return '' end, up = function() return false end }"
+    src["HudLobbyReal"], src["HudCover"] = read("src", "client", "HudLobby.luau"), read("src", "client", "HudCover.luau")
     src["PadFocus"] = "return { menu = function() end }"
     pics = {}
     for text in re.findall(r'\w+ = "([^"]{200,})"', "".join(src[n] for n in src if "Data" in n)):

@@ -364,13 +364,14 @@ follows whoever said it out of the door; the next line on that chair replaces it
 - **Per account, not per salon**: `profile.off = {[kind] = true}` (`Config.SWITCHES`: `pimples`, `pores`; pores = everything done to the nose dots: cream, strips, clay, tweezers,
   vacuum) and `profile.tracksOff = {[track id] = true}`. `off = nil` = never asked, `{}` = asked, all on. Both are in the account record (`Slots.SETTINGS`), so every save slot has the same. Sent with `Request ("off" | "tracksOff", set)` -> true.
 - **First visit**: `HUD.makeTitle` waits for the profile after PUNCH IN and shows `Title.ask` if `off` is nil; the answer goes out before `("play")`. Later: House Rules.
+  A brand new player (`off` nil and the tutorial still to come) does not wait at the title: `HUD.setProfile` punches in for them.
 - **Room** (Shift): `offHere()` = the union of everybody present, so one "off" wins; somebody not asked yet counts as all off for customers still to come. `Orders.generate(..., off)` leaves
   the services out.
 - **Mid-visit** (`dropImpossible`: switched off, joined with it off, or an unlock lost): the customer stays and pays. `Orders.drop` + `State.drop` take the service, its share of the price and
   what was on the skin away, and `Shop ("customer")` comes again with the same seed (= draw them anew). Nothing else ordered: paid at once for the work done (`serve` without a bell), or, if that
   is worth nothing yet, a trim instead. A cut never goes: scissors do every style.
 - **Campaign**: `Config.hides(unlock, off)` = not sold, not on the truck, nothing waits for it, not needed for the franchise; owned ones are kept. Always pass `profile.off` to `inStock`,
-  `missingBefore` and `MetaConfig.refresh`, and show `Config.truckDay(u, off)`, never `u.day` (what follows a hidden item comes a day early). The Corner Shop also opens with the kitchen scissors.
+  `missingBefore` and `MetaConfig.refresh`, and show `Config.truckDay(u, off)`, never `u.day` (evenings that would only bring hidden items are left out: there is something new every evening whatever is off). The Corner Shop also opens with the kitchen scissors.
   A purchase about it waits in `profile.fresh` (`Orders.nextFresh`).
 - **Client**: `Prefs` keeps the flags in `HUD.settings` (true = on) and sends changes until the server took them. `setCustomer` keeps what the server said in `sent` and shows nobody `Prefs.hides`,
   the moment before the server reacts and everything before the first answer included. `applyUnlocks` takes the tools off bench, wheel and panel; the catalogue keeps the number, without picture or name.
@@ -468,7 +469,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   Check new lighting at `settings().Rendering.QualityLevel` 4 and 21.
 - **Orders**: `Orders.withFresh(order, rng, unlocked, unlockId)`; `profile.fresh` = purchases not served yet (saved; an entry leaves on a paid finish); `order.guide`
   = kind, or the unlock's id for a tool upgrade; starts HUD `GUIDES[guide]`. `result.unpaid` = reason text when a finish pays nothing.
-- **Tutorial**: boop their nose, grab the scissors, cut, walk round, match, bell (`FIRST` in HUD). Sweeping is taught by `GUIDES.brush`. `finish` returns nil + message until the cut is 75% (`TUTORIAL_DONE`); no patience drain.
+- **Tutorial**: boop their nose, grab the scissors, cut, walk round, match, bell (`FIRST` in HUD). Sweeping is taught by `GUIDES.brush`. `finish` returns nil + message until the cut is `Config.LESSON.cut` (60%) or they have sat for `LESSON.secs` (100 s): then the bell always works, and the note moves on to it. No patience drain. Selftest keeps the
+  whole first customer, join included, under three minutes.
 - **Tutorial glow**: on `order.tutorial` the hair gets `hair:addGlow()`, a second mesh (Neon, `HairGlow`) over the hair that `Orders.lengthOff` calls too
   long. Next to it the points sit 0.03 under their own hair (never deep in the head: that drew spikes); strands with nothing too long fold away. Its
   vertex colours shade the locks. `setHairGuide` shows it, so it needs a cutting tool in hand. The pulse is Transparency and
@@ -489,7 +491,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   can change it. The last save retries for as long as the server lives (a shutdown gives it 25 s) and a rejoin on that server waits for it; a store
   that would not open is opened again on every use. `selftest.luau` runs Save against a fake store. Not tried against live DataStores.
 - **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Raise them with any faster tool.
-- **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with half of an even share of the work may finish (two: a quarter). Alone: always. Once the timer is empty: anyone, but ringing alone earns only the coopShare. The hint over the bell and one toast say so in co-op. An overdue tutorial customer (`TUTORIAL_MAX`): anyone.
+- **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with half of an even share of the work may finish (two: a quarter). Alone: always. Once the timer is empty: anyone, but ringing alone earns only the coopShare. The hint over the bell and one toast say so in co-op. An overdue tutorial customer (`Config.LESSON.secs`): anyone.
 - **Ways out**: `Request ("skipTutorial")` (SKIP on the note; sets `profile.noTutorial`), `Request ("stuck", chair)` (client could not build the
   customer after 4 tries; sent off once every present player says so, paying for any work done). Only such a send-off counts as a failure, for everyone present. When
   everyone present has `UNABLE_MAX` 2 in a row, nobody new is seated and the server tells every client each 6 s to free memory and rejoin; any applied op resets the count.
@@ -920,13 +922,16 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - **Modes** (`Shared.Modes`, the host picks, starts once the seated customers are done): `shop` = a chair each; `coop` = everybody on chair 1, a share is half of an even one
   (`Orders.mayFinish`), four people one eighth; `compete` = the same seed and order for each at their own station (`c.only`, `c.round`), one customer of the day, up to three (the chairs).
   `Shop ("duel", {rows, winner})` when the last of a round is done; `Modes.rank`: better cut, then quicker. The next round comes when all pressed NEXT CUSTOMER
-  (`LobbyRequest "ready"`) or after `DUEL_REST` 20 s. A customer whose timer is empty while a rival is done is rung for by the server after `LAST_CALL` 20 s: nobody can hold a round up.
+  (`LobbyRequest "ready"`) or after `DUEL_REST` 20 s. `HudLobby.keep` photographs every head 3.5 s after its bell; the round ends on them side by side, marks climbing together, then the winner's
+  stamp; SCORES has the table. A `solo` device has no photo of the others (paper head). A customer whose timer is empty while a rival is done is rung for by the server after `LAST_CALL` 20 s: nobody can hold a round up.
 - **Save slots** (`Shared.Slots`, pure): slot 1 = the key from before, `u_<userId>`; the others `u_<userId>_s<n>`, each with its own lock. **`a_<userId>` = the account**, no lock, only ever
-  changed by one `UpdateAsync` of its own part: `{last, settings, receipts, bought, slots}`. The first visit moves settings and receipts over from slot 1. Add a per-player
+  changed by one `UpdateAsync` of its own part: `{last, settings, receipts, bought, slots, paidDay}`. The first visit moves settings and receipts over from slot 1. Add a per-player
   setting in `Slots.SETTINGS`; it then follows them into every slot and is still read and written as `profile.<name>`. `Save.ownsMoreSlots(player)` is the one place that
   decides between 4 and 8 (false until the pass module answers there). A new player goes straight into slot 1; the title shows the slot with a SAVES key, House Rules has one too.
 - **Purchases**: the receipt id and `bought[slot]` go into the account in one write, then Roblox hears PurchaseGranted; the slot keeps `claimed`, what it took of that. One receipt pays
   one slot once, whatever crashes in between.
+- **Daily bonus**: whoever earned something in a day that closes gets `Config.dailyBonus(tier)` (half a day-1 goal), once per account and real day (UTC, the server's clock). `Save.daily` puts
+  `paidDay` and the cash (`bought[slot]`) into the account in one write, `Slots.claim` hands it over: no second one from a rejoin, another slot or another clock. The day card's TOMORROW tile announces it.
 - **Getting in**: one way for all. A code (`Shared.Codes`, 6 characters, in the MemoryStore map `SalonCodes` for 30 min, one per salon, dead with a new one, with its host, with the server)
   arrives typed, as `LaunchData` of Roblox's own invite, or as teleport data; `server/Lobby` only ever reads it as a code. Same server: knock, the host answers within 60 s
   (`Shop ("lobby", "ask" | "asked" | "answer" | "knock", ...)`), `Shift.move`. Another server: `TeleportAsync` with `ServerInstanceId` (`VipServerId` for a private one), and they knock there. A code

@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Codes = require(Shared:WaitForChild("Codes"))
 local Config = require(Shared:WaitForChild("Config"))
 local Modes = require(Shared:WaitForChild("Modes"))
+local Cover = require(script.Parent:WaitForChild("HudCover")) -- its photos
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
@@ -31,6 +32,8 @@ local busy = false -- a request is under way
 local knock = nil -- where we asked to come in: the line about it
 local guests = {} -- at our door: {id, name, tag}
 local due = nil -- scores waiting for the cover to be read
+local photos = {} -- [user id] = the head they made of this round's customer (Cover.snapshot; the reveal shows copies)
+local developing = 0 -- photos on their way
 local answering = false -- the pad's focus is on the door
 local shutAt = 0 -- when the last sheet was closed: that press of B does not go home from a salon we watch as well
 local door -- draws the corner
@@ -140,7 +143,7 @@ local function open(id: string, title: string, build, props)
 	s.face = face
 	local clip = Ui.frame({ Parent = face, AnchorPoint = MID, Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(126, 26), Rotation = -4, BackgroundColor3 = C.cuff, ZIndex = 6 }, { Ui.corner(8), Ui.stroke(3) })
 	Ui.frame({ Parent = clip, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.1), Size = UDim2.fromOffset(56, 20), BackgroundColor3 = C.glove, ZIndex = 7 }, { Ui.corner(6), Ui.stroke(3) })
-	words(face, title, 40, 22, 640, 70, 50, { FontFace = F.print })
+	s.title = words(face, title, 40, 22, 640, 70, 50, { FontFace = F.print })
 	s.side = words(face, "", 560, 42, 390, 40, 24, { FontFace = F.rubber, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right })
 	Ui.frame({ Parent = face, Position = UDim2.fromOffset(40, 100), Size = UDim2.fromOffset(W - 80, 4), BackgroundColor3 = C.ink, ZIndex = 4 })
 	local x = key(face, "Close", "", 972, 14, 76, 78, close)
@@ -446,17 +449,129 @@ local function buildBar()
 end
 
 ----------------------------------------------------------------------------------------------------
--- Compete: the scores
+-- Compete: the heads side by side, then the scores
 
-local function duelPage(page, s)
-	local d, me = s.duel, Players.LocalPlayer.UserId
-	s.side.Text = "COMPETE"
-	local winner = "IT'S A DRAW!"
+local function dropPhotos()
+	for id, model in photos do
+		model:Destroy()
+		photos[id] = nil
+	end
+end
+
+-- Somebody's customer in Compete is done: a photo of the head, for the reveal, before it walks out (Shift: 6 s). Late enough for the
+-- own one to have had its big moment.
+-- shortcut: a device that only draws the chair it looks at has no photo of the others (paper head, their score); build them from the saved state if phones turn out to do that a lot.
+function HudLobby.keep(chair: number, view)
+	local salon, id = Lobby.id, nil
+	for _, p in Lobby.crew() do
+		id = if p.seat == chair then p.id else id
+	end
+	if Lobby.mode() ~= "compete" or not id then
+		return
+	elseif photos[id] then
+		photos[id]:Destroy() -- from the round before
+		photos[id] = nil
+	end
+	if not view then
+		return
+	end
+	developing += 1
+	task.delay(3.5, function()
+		local ok, model = pcall(function()
+			if view.dead or Lobby.id ~= salon then
+				return nil
+			end
+			view:tidy()
+			return Cover.snapshot(view.model)
+		end)
+		developing -= 1
+		if ok and model and Lobby.id == salon then
+			photos[id] = model
+		elseif model then
+			if ok then
+				model:Destroy()
+			else
+				warn("[HudLobby] photo failed:", model)
+			end
+		end
+	end)
+end
+
+local function verdict(d): string
 	for _, r in d.rows do
 		if r.id == d.winner then
-			winner = if r.id == me then "YOU WIN!" else string.upper(r.name) .. " WINS!"
+			return if r.id == Players.LocalPlayer.UserId then "YOU WIN!" else string.upper(r.name) .. " WINS!"
 		end
 	end
+	return "IT'S A DRAW!"
+end
+
+local function revealPage(page, s)
+	local d, me = s.duel, Players.LocalPlayer.UserId
+	local rows, cards, marks = table.clone(d.rows), {}, {}
+	table.sort(rows, function(a, b) -- (they come best first: that would give it away)
+		return a.id < b.id
+	end)
+	s.side.Text = "COMPETE"
+	local wide, gap = if #rows < 3 then 420 else 320, 22
+	for i, r in rows do
+		local card = box(page, (W - #rows * (wide + gap) + gap) / 2 + (i - 1) * (wide + gap), 116, wide, 296, C.white)
+		local frame = Ui.frame({ Parent = card, Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(wide - 16, 232), BackgroundColor3 = C.teal, ZIndex = 4 })
+		Cover.photo(frame, photos[r.id] and photos[r.id]:Clone(), 5)
+		name(card, if r.id == me then "You" else r.name, 16, 248, wide - 160, 30)
+		cards[i], marks[i] = card, words(card, "", wide - 146, 240, 132, 54, if r.out then 22 else 42, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Right })
+	end
+	local function announce()
+		s.told = true
+		s.title.Text = verdict(d)
+		s.title.TextSize = if #s.title.Text > 18 then 32 else 50
+		for i, r in rows do
+			marks[i].Text = r.out or math.round(r.total) .. "%"
+			if r.id == d.winner then
+				cards[i].BackgroundColor3 = C.note
+				local tag = Ui.dymo(cards[i], "winner", 46, 28, C.cuff)
+				tag.Name, tag.AnchorPoint, tag.Position, tag.Rotation, tag.ZIndex = "Winner", MID, UDim2.new(0.5, 0, 0, 214), -4, 8
+				local scale = Ui.scaleOf(tag)
+				scale.Scale = 2.2
+				Ui.tw(scale, 0.18, { Scale = 1 }, Ui.QUAD, Ui.IN)
+			end
+		end
+	end
+	if s.told or GuiService.ReducedMotionEnabled then
+		announce()
+	else -- all of them climb together, and whoever stops first has lost
+		Ui.run(2, Enum.EasingStyle.Linear, Ui.OUT, function(a)
+			for i, r in rows do
+				marks[i].Text = if r.out then "" else math.round(math.min(r.total, a * 100)) .. "%"
+			end
+		end)
+		task.delay(2.2, function()
+			if page.Parent and not s.told then
+				announce()
+				Ui.sfx("drop", 0.6)
+				Ui.sfx(if d.winner == me then "jingle_five_star" else "ding", 0.7)
+			end
+		end)
+	end
+	key(page, "Scores", "SCORES", if Lobby.watch then 40 else 284, 424, 220, 68, function()
+		s.scores = true
+		s.title.Text, s.title.TextSize = "THE SCORES", 50
+		fill()
+	end, "paper")
+	if Lobby.watch then
+		s.first = key(page, "Next", "OK", 284, 424, 764, 68, close, nil, true).button
+	else
+		key(page, "Leave", "LEAVE", 40, 424, 220, 68, leave, "paper")
+		s.first = key(page, "Next", "NEXT CUSTOMER", 528, 424, 520, 68, close, nil, true).button
+	end
+end
+
+local function duelPage(page, s)
+	if not s.scores then
+		return revealPage(page, s)
+	end
+	local d, me = s.duel, Players.LocalPlayer.UserId
+	local winner = verdict(d)
 	Ui.comic({ Parent = page, Position = UDim2.fromOffset(40, 110), Size = UDim2.fromOffset(W - 80, 72), Text = winner, TextSize = 58, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 }, 5)
 	local steps = {}
 	for _, r in d.rows do
@@ -504,12 +619,13 @@ end
 function HudLobby.duel(d)
 	due = d
 	task.spawn(function()
-		while due == d and not H.free() do
+		while due == d and (developing > 0 or not H.free()) do
 			task.wait(0.25)
 		end
 		if due == d then
 			due = nil
 			open("Duel", "WHO DID IT BETTER?", duelPage, { duel = d, onClose = function()
+				dropPhotos()
 				if not Lobby.watch then
 					task.spawn(Lobby.ask, "ready") -- the next one comes once everybody has read this
 				end
@@ -618,6 +734,7 @@ end
 -- The screen shows another salon from now on: scores of a round in the last one are old news.
 function HudLobby.enter()
 	due = nil
+	dropPhotos()
 	if sheet and sheet.name == "Duel" then
 		sheet.onClose = nil
 		close()

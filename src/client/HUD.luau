@@ -506,7 +506,7 @@ function HUD.endTutorial()
 	end
 end
 
--- The cut is good enough to ring (Shift TUTORIAL_DONE): skip whatever lessons are left, on to the bell.
+-- The bell works (Config.LESSON: the cut is good enough, or they have tried for long enough): skip whatever lessons are left.
 local function tutorialProgress(ctx)
 	local later = tutorial.later
 	if later and ctx.view and ctx.order and ctx.view == later.view then
@@ -534,10 +534,11 @@ local function tutorialProgress(ctx)
 			goTo(tutorial.step + 1)
 		end
 	end
-	if not (tutorial.active and TUTORIAL == FIRST and ctx.view and ctx.order and ctx.order.tutorial) or tutorial.step < 2 or tutorial.step >= #FIRST then
+	if not (tutorial.active and TUTORIAL == FIRST and ctx.view and ctx.order and ctx.order.tutorial) or tutorial.step >= #FIRST then
 		return
 	end
-	if Orders.score(ctx.view.state, ctx.order, 0).steps[1].score >= 60 then -- (Shift TUTORIAL_DONE: the bell works)
+	local late = cur.info ~= nil and os.clock() - cur.info.seatedAt > Config.LESSON.secs + 1 -- (a second for the way to the server)
+	if late or (tutorial.step >= 2 and Orders.score(ctx.view.state, ctx.order, 0).steps[1].score >= Config.LESSON.cut) then
 		tutorial.step = #FIRST
 		noteFor(#FIRST)
 		applyDim()
@@ -1426,6 +1427,9 @@ function HUD.setProfile(p)
 		else
 			startTutorial()
 		end
+	end
+	if L.title and L.title.open and profile.off == nil and Orders.wantsTutorial(profile) then
+		L.title.punch() -- the very first visit: straight to the one question and the first customer. The title is there from the next one on
 	end
 end
 

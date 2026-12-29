@@ -1290,7 +1290,7 @@ function Orders.selfTest()
 				skipper.unlocked[u.id], gaps = true, 0
 			else
 				gaps += 1
-				assert(skipper.day > 2 and gaps <= 2, "an evening too many without anything new")
+				assert(skipper.day > 2 and gaps == 0, "an evening without anything new")
 			end
 			skipper.day += 1
 		end
