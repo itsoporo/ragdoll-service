@@ -3,6 +3,7 @@
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Patience = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Patience"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
@@ -325,27 +326,6 @@ function Ui.glyph(parent: Instance, kind: string, size: number, color: Color3?, 
 	return g
 end
 
--- Spin arrow: a stroked ring with a gap cut by a gradient, plus a chevron head at one end of the gap.
-function Ui.spinArrow(parent: Instance, size: number, clockwise: boolean, z: number?)
-	local ring = Ui.frame({
-		Name = "Spin", Parent = parent, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(size, size), ZIndex = z or 5,
-	}, { Ui.corner(UDim.new(0.5, 0)) })
-	local s = Ui.stroke(math.max(3, math.floor(size * 0.14)))
-	s.Parent = ring
-	Ui.new("UIGradient", {
-		Parent = s, Rotation = 90,
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.16, 1), NumberSequenceKeypoint.new(0.161, 0), NumberSequenceKeypoint.new(1, 0),
-		}),
-	})
-	-- gap is the top cap; the head sits on the right end for counter-clockwise, the left end for clockwise
-	local head = Ui.glyph(ring, if clockwise then "right" else "left", math.floor(size * 0.42), C.ink,
-		UDim2.fromScale(if clockwise then 0.18 else 0.82, 0.14), z)
-	head.Rotation = if clockwise then 60 else -60
-	return ring
-end
-
 -- Rounded-diamond flame with a paper hot core.
 function Ui.flame(parent: Instance, size: number, pos: UDim2, z: number?)
 	local holder = Ui.frame({ Name = "Flame", Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = pos, Size = UDim2.fromOffset(size, size * 1.3), ZIndex = z or 3 })
@@ -470,8 +450,19 @@ function Ui.key(p)
 	return k
 end
 
+-- For a keycap: the button on a gamepad, the key for everybody else.
+function Ui.forPad(button: Enum.KeyCode, key: string): string | Enum.KeyCode
+	return if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then button else key
+end
+
 -- Keycap (input hint): paper, stroke 2, hard shadow 3, KEY 17.
-function Ui.keycap(parent: Instance, text: string, pos: UDim2?, w: number?, anchor: Vector2?, z: number?)
+-- key: what is printed on it, or a gamepad button (Ui.forPad, Input.cap): then it is that button's own picture.
+function Ui.keycap(parent: Instance, key: string | Enum.KeyCode, pos: UDim2?, w: number?, anchor: Vector2?, z: number?): GuiObject
+	local text = if typeof(key) == "EnumItem" then string.gsub(key.Name, "Button", "") else key :: string
+	local image = if typeof(key) == "EnumItem" then UserInputService:GetImageForKeyCode(key) else ""
+	if image ~= "" then
+		return Ui.new("ImageLabel", { Name = "Keycap", Parent = parent, Size = UDim2.fromOffset(38, 38), Position = pos, AnchorPoint = anchor, BackgroundColor3 = C.ink, BorderSizePixel = 0, Image = image, ScaleType = Enum.ScaleType.Fit, ZIndex = z }, { Ui.corner(10) })
+	end
 	local holder, face = Ui.card({
 		Name = "Keycap", Parent = parent, Size = UDim2.fromOffset(w or math.max(34, 16 + #text * 11), 34), Position = pos,
 		AnchorPoint = anchor, corner = 6, stroke = 2, shadow = 3, ZIndex = z,
@@ -488,6 +479,14 @@ function Ui.plate(props)
 	props.AutomaticSize = Enum.AutomaticSize.X
 	props.Size = props.Size or UDim2.fromOffset(0, 32)
 	return Ui.text(props, { Ui.corner(8), Ui.pad(12, 0) })
+end
+
+-- Words beside the customer's face (toasts, visit notes): no paper behind them, only an outline. Right-aligned, as wide as its parent.
+function Ui.aside(props): TextLabel
+	props.TextColor3, props.FontFace = props.TextColor3 or C.white, Ui.F.key
+	props.Size, props.AutomaticSize = UDim2.fromScale(1, 0), Enum.AutomaticSize.Y
+	props.TextWrapped, props.TextXAlignment = true, Enum.TextXAlignment.Right
+	return Ui.text(props, { Ui.outline(if props.TextSize > 16 then 3 else 2) })
 end
 
 -- A big word or number on something drawn: white, fat ink outline.

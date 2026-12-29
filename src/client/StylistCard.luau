@@ -17,6 +17,7 @@ local Data = require(script.Parent:WaitForChild("CardData"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Logo = require(script.Parent:WaitForChild("Logo"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local C, F = Ui.C, Ui.F
@@ -341,6 +342,7 @@ function open(userId: number, card)
 		root.Activated:Connect(StylistCard.close)
 		local w = L.w + L.gap + L.rail
 		shown = { root = root, box = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(w, L.h) }) }
+		PadFocus.menu(shown.box, StylistCard.close)
 		gui.DisplayOrder = 8 -- over the title and the touch buttons
 		Ui.sfx("whoosh", 0.35, 1.2)
 	end
@@ -422,7 +424,7 @@ local function onShown(card)
 		note:Destroy()
 	end
 	local holder, face = Ui.card({
-		Name = "CardNote", Parent = gui, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if pocket then 84 else 150), Size = if pocket then UDim2.fromOffset(300, 56) else UDim2.fromOffset(420, 80),
+		Name = "CardNote", Parent = gui, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -92, 0, 108) else UDim2.new(1, -216, 0, 210), Size = if pocket then UDim2.fromOffset(210, 70) else UDim2.fromOffset(420, 80), -- beside the face
 		corner = 12, color = Stylist.rank(card.stats).color:Lerp(C.white, 0.45), ZIndex = 10,
 	})
 	note = holder
@@ -450,11 +452,6 @@ function StylistCard.init()
 	layout()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
-	UserInputService.InputBegan:Connect(function(input)
-		if input.KeyCode == Enum.KeyCode.ButtonB then
-			StylistCard.close()
-		end
-	end)
 	task.spawn(function()
 		local remotes = Net.get().Op.Parent
 		request = remotes:WaitForChild("CardRequest")

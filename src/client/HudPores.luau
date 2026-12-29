@@ -1,7 +1,9 @@
 -- HudPores: the big count over the vacuum's close-up: plugs to go, which layer, the size of each burst, and the end of it.
 -- And a nose strip's: pores emptied so far, then the whole count run up while it is held to the camera.
 -- It only watches view.pores, view.strip and the state, so partners on the same customer see the same count.
---   HudPores.new(parent) -> { update = (ctx, dt, scale, pocket) -> height }     height it takes under its top edge, 0 = hidden (viewport px)
+-- Beside the face, like the toasts, which move down under it.
+--   HudPores.new(parent) -> { update = (ctx, dt, scale, pocket, right, top) -> height }     right, top: where its corner goes, in
+--   HUD px; height it takes under its top edge, 0 = hidden (viewport px)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
 
@@ -12,7 +14,7 @@ local PoreStream = require(script.Parent:WaitForChild("PoreStream"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local C, F = Ui.C, Ui.F
-local TOP = Vector2.new(0.5, 0)
+local TOP = Vector2.new(1, 0)
 local NAMES = { "BLACKHEADS", "GUMMIES", "JUMBOS", "GOLD RUSH" }
 local SHOW_END = 2.2 -- seconds the last words stay
 local HudPores = {}
@@ -21,27 +23,29 @@ function HudPores.new(parent: Instance)
 	local box = Ui.frame({ Name = "PoresLeft", Parent = parent, AnchorPoint = TOP, Size = UDim2.fromOffset(460, 156), Visible = false })
 	local boxScale = Ui.scaleOf(box)
 	local function line(y: number, h: number, props, outline: number)
-		props.Parent, props.AnchorPoint, props.Position, props.Size, props.ZIndex = box, TOP, UDim2.new(0.5, 0, 0, y), UDim2.fromOffset(460, h), 9
+		props.Parent, props.AnchorPoint, props.Position, props.Size, props.ZIndex = box, TOP, UDim2.new(1, 0, 0, y), UDim2.fromOffset(460, h), 9
+		props.TextXAlignment = Enum.TextXAlignment.Right
 		return Ui.text(props, { Ui.outline(outline) })
 	end
 	local title = line(0, 28, { Text = "PORES TO GO", FontFace = F.print, TextSize = 24, TextColor3 = C.paper }, 3)
 	local count = line(26, 84, { FontFace = F.rubber, TextSize = 76 }, 6)
 	local layerLine = line(114, 26, { FontFace = F.print, TextSize = 22, TextColor3 = C.paper }, 3)
-	local done = line(30, 80, { Text = "SQUEAKY CLEAN!", FontFace = F.marker, TextSize = 60, TextColor3 = C.teal, Visible = false }, 6)
-	local burst = line(34, 44, { FontFace = F.marker, TextSize = 40, TextColor3 = C.paper, Rotation = 8, TextXAlignment = Enum.TextXAlignment.Left }, 4)
-	burst.Position = UDim2.new(0.5, 380, 0, 34)
-	local row = line(80, 24, { FontFace = F.print, TextSize = 18, TextColor3 = C.star, TextXAlignment = Enum.TextXAlignment.Left }, 2)
-	row.Position = UDim2.new(0.5, 380, 0, 78)
+	local done = line(30, 80, { Text = "SQUEAKY CLEAN!", FontFace = F.marker, TextSize = 38, TextColor3 = C.teal, Visible = false }, 6)
+	local burst = line(34, 44, { FontFace = F.marker, TextSize = 40, TextColor3 = C.paper, Rotation = -8 }, 4)
+	burst.Position = UDim2.new(1, -210, 0, 34)
+	local row = line(80, 24, { FontFace = F.print, TextSize = 18, TextColor3 = C.star }, 2)
+	row.Position = UDim2.new(1, -210, 0, 78)
 	local countScale, layerScale, doneScale, burstScale = Ui.scaleOf(count), Ui.scaleOf(layerLine), Ui.scaleOf(done), Ui.scaleOf(burst)
 
 	local seen: any, shown, top, beat = nil, 0, 0, 0
 	local kick, flash = 0, 0 -- the number and the layer line jump and settle
 	local stripShown = 0
 
+	local right, from = 0, 0
 	local function place(scale: number, pocket: boolean): number
 		local size = scale * (if pocket then 0.62 else 1)
 		boxScale.Scale = size
-		box.Position = UDim2.new(0.5, 0, 0, (if pocket then 50 else 192) * scale)
+		box.Position = UDim2.new(1, -right * scale, 0, from * scale)
 		return 150 * size
 	end
 	local function stripCount(strip, dt: number)
@@ -69,7 +73,8 @@ function HudPores.new(parent: Instance)
 		countScale.Scale, layerScale.Scale = 1 + 0.22 * kick, 1
 	end
 
-	local function update(ctx, dt: number, scale: number, pocket: boolean): number
+	local function update(ctx, dt: number, scale: number, pocket: boolean, x: number, y: number): number
+		right, from = x, y
 		local pores = ctx.view and ctx.view.pores
 		local t = ctx.view and ctx.view.t or 0
 		local strip = ctx.view and ctx.view.strip

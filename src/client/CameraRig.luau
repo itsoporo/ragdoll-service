@@ -55,6 +55,15 @@ function CameraRig.move(left: number, away: number, up: number)
 	distanceTarget = math.clamp(distanceTarget + away, 0, 1)
 end
 
+-- How high the stylist looks from: 0 = up under the chin, 1 = down on the crown (the eye slider at the side of the screen).
+function CameraRig.height(): number
+	return (tiltTarget - Orbit.TILT_LO) / (Orbit.TILT_HI - Orbit.TILT_LO)
+end
+
+function CameraRig.setHeight(share: number)
+	tiltTarget = Orbit.TILT_LO + math.clamp(share, 0, 1) * (Orbit.TILT_HI - Orbit.TILT_LO)
+end
+
 -- The mouse at the left (-1) or right (+1) edge of the screen: round the customer a little that way; at a bench, a look along it.
 function CameraRig.edge(push: number, dt: number)
 	if viewIndex == 1 then
@@ -115,7 +124,7 @@ function CameraRig.setChair(i: number)
 	peek, peekWant = 0, 0
 end
 
--- dir = +1 turns left (A), -1 turns right (D): to the benches
+-- dir = +1 turns left, -1 turns right: to the benches (client/Station)
 function CameraRig.turn(dir: number)
 	local n = #Config.VIEWS
 	viewIndex = (viewIndex - 1 + dir) % n + 1
@@ -157,6 +166,11 @@ end
 -- True while a turn is under way and for half a second after (Hands glides instead of swinging).
 function CameraRig.turning(): boolean
 	return math.abs(yawTarget - yaw) > 0.05 or os.clock() - lastTurnAt < 0.5
+end
+
+-- Looking where it was told to: the turn is over, but for the last few degrees.
+function CameraRig.arrived(): boolean
+	return math.abs(yawTarget - yaw) < 0.2
 end
 
 -- Close-up for detail work. Called every frame; the fine tools' own amount changes only after it has been asked

@@ -8,6 +8,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 local MetaConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MetaConfig"))
 local Art = require(script.Parent:WaitForChild("HudArt"))
 local HudLobby = require(script.Parent:WaitForChild("HudLobby"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Shop = require(script.Parent:WaitForChild("HudShop"))
 
@@ -129,8 +130,7 @@ function Day.card(H)
 	local REST = UDim2.fromScale(0.5, 0.5)
 	local holder, face = Ui.card({ Name = "DayCard", Parent = H.gui, AnchorPoint = MID, Position = REST - UDim2.fromScale(0, 1.3), Size = UDim2.fromOffset(W, Hh), Rotation = -1, corner = 8, shadow = if pocket then 5 else 8, ZIndex = 20 })
 	-- friends (HudLobby): astride the top edge, so it stays over both pages
-	local onPad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
-	local invite = Ui.key({ Name = "Invite", Parent = holder, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -pad, 0, 0), Size = if pocket then UDim2.fromOffset(110, 36) else UDim2.fromOffset(240, 72), text = if onPad then "Y: INVITE" else "INVITE", font = F.comic, textSize = if onPad then 22 elseif pocket then 16 else 32, labelStroke = if pocket then 2 else 3, ZIndex = 4, onClick = HudLobby.together })
+	local invite = Ui.key({ Name = "Invite", Parent = holder, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -pad, 0, 0), Size = if pocket then UDim2.fromOffset(110, 36) else UDim2.fromOffset(240, 72), text = "INVITE", font = F.comic, textSize = if pocket then 16 else 32, labelStroke = if pocket then 2 else 3, ZIndex = 4, onClick = HudLobby.together })
 	invite.label.Position, invite.label.Size = UDim2.fromScale(0.32, 0), UDim2.fromScale(0.66, 1)
 	Art.put({ Parent = invite.face, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.03, 0.42), Size = UDim2.fromScale(0.33, 1.1), ZIndex = 8 }, "friends")
 	local body
@@ -334,11 +334,7 @@ function Day.card(H)
 
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
 		local kc = input.KeyCode
-		if HudLobby.up() then
-			return
-		elseif kc == Enum.KeyCode.ButtonY then
-			HudLobby.together()
-		elseif os.clock() - shownAt < 0.6 or GuiService.SelectedObject then
+		if HudLobby.up() or os.clock() - shownAt < 0.6 or GuiService.SelectedObject then
 			return -- a pad with a key selected presses that key
 		end
 		if kc == Enum.KeyCode.Return or kc == Enum.KeyCode.Space or kc == Enum.KeyCode.ButtonA then
@@ -351,6 +347,7 @@ function Day.card(H)
 		end
 	end))
 	closing() -- makes `wait`
+	PadFocus.menu(holder)
 	task.spawn(function()
 		while api.open do
 			local at = H.opensAt()

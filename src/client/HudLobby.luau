@@ -2,7 +2,7 @@
 -- own invite, the salon's code, the mode, who is here), a friend's code, who else is open on this server, the scores of a Compete round.
 -- Beside them, over the running game: who is at our door, where we are knocking, and the bar while watching somebody else's salon.
 -- What it shows and the requests are client/Lobby's. Drawn after design/art/UI.md, in units of its 1440x810 desktop study: the same sheet
--- on a phone, smaller (a key of 76 is 44 pt there). Pads: A and the D-pad inside a sheet, B back; D-pad up goes to whoever is at the door.
+-- on a phone, smaller (a key of 76 is 44 pt there). Pads: client/PadFocus; D-pad up goes to whoever is at the door.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +13,7 @@ local Codes = require(Shared:WaitForChild("Codes"))
 local Config = require(Shared:WaitForChild("Config"))
 local Modes = require(Shared:WaitForChild("Modes"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local C, F = Ui.C, Ui.F
@@ -25,12 +26,13 @@ local HudLobby = {}
 
 local H -- {toast(text), hold(on): the game hears no keys, free(): nothing is being read or shown off, turn(dir): next chair}
 local gui, corner, bar, barWords
-local sheet = nil -- the open one: {name, root, board, face, page, side, status, build(page, s), first, back, onClose, ...its own state}
+local sheet = nil -- the open one: {name, root, board, face, page, side, status, build(page, s), first, onClose, ...its own state}
 local busy = false -- a request is under way
 local knock = nil -- where we asked to come in: the line about it
 local guests = {} -- at our door: {id, name, tag}
 local due = nil -- scores waiting for the cover to be read
 local answering = false -- the pad's focus is on the door
+local shutAt = 0 -- when the last sheet was closed: that press of B does not go home from a salon we watch as well
 local door -- draws the corner
 
 local function pad(): boolean
@@ -99,7 +101,7 @@ end
 local function close()
 	if sheet then
 		local s = drop()
-		focus(s.back)
+		shutAt = os.clock()
 		release()
 		door()
 		if s.onClose then
@@ -124,20 +126,15 @@ local function fill()
 end
 
 local function open(id: string, title: string, build, props)
-	local back = if sheet then sheet.back else GuiService.SelectedObject
 	if sheet then
 		drop()
 	end
 	H.hold(true)
-	answering = false
 	local s: any = props or {}
-	s.name, s.build, s.back, s.conns = id, build, back, {}
+	s.name, s.build, s.conns = id, build, {}
 	s.root = Ui.new("TextButton", { Name = "Sheet", Parent = gui, Size = UDim2.new(1, 200, 1, 200), Position = UDim2.fromOffset(-100, -100), Text = "", AutoButtonColor = false, Selectable = false, BackgroundColor3 = C.ink, BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 10 })
 	s.root.Activated:Connect(close)
-	s.board = Ui.frame({ Name = id, Parent = s.root, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, HIGH), Active = true, SelectionGroup = true, ZIndex = 11 })
-	for _, side in { "Up", "Down", "Left", "Right" } do
-		s.board["SelectionBehavior" .. side] = Enum.SelectionBehavior.Stop
-	end
+	s.board = Ui.frame({ Name = id, Parent = s.root, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, HIGH), Active = true, ZIndex = 11 })
 	Ui.scaleOf(s.board).Scale = fit()
 	local _, face = Ui.card({ Parent = s.board, Size = UDim2.fromScale(1, 1), Rotation = -1, corner = 8, shadow = 10, ZIndex = 1 })
 	s.face = face
@@ -152,6 +149,7 @@ local function open(id: string, title: string, build, props)
 	s.status = words(face, "", 40, 494, W - 80, 32, 24, { TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Center })
 	sheet = s
 	fill()
+	PadFocus.menu(s.board, close, s.first or s.close)
 	door()
 	Ui.sfx("whoosh", 0.4, 0.9)
 	return s
@@ -526,19 +524,21 @@ end
 local answer = Instance.new("InputContext") -- above the salon's own (client/Input), and only while somebody waits
 answer.Name, answer.Priority, answer.Sink, answer.Enabled = "DoorContext", 2100, true, false
 
-local function toDoor()
-	local no = corner:FindFirstChild("Decline", true)
-	if no then
-		answering = true
-		H.hold(true)
-		focus(no) -- never ACCEPT: whoever mashes A lets nobody in
-	end
-end
+local shownGuest = nil
 local function fromDoor()
 	if answering then
-		answering = false
-		focus(sheet and (sheet.first or sheet.close) or nil)
+		answering, shownGuest = false, nil -- drawn anew: PadFocus forgets the old card, the pad goes back to what it had
+		shutAt = os.clock() -- (that B is not also the way home from watching)
 		release()
+		door()
+	end
+end
+local function toDoor()
+	local no = corner:FindFirstChild("Decline", true)
+	if no and not answering then
+		answering = true
+		H.hold(true)
+		PadFocus.menu(corner.Door, fromDoor, no) -- never ACCEPT: whoever mashes A lets nobody in
 	end
 end
 
@@ -552,7 +552,6 @@ local function reply(yes: boolean)
 	door()
 end
 
-local shownGuest = nil
 function door()
 	local g = guests[1]
 	answer.Enabled = g ~= nil and pad() and not sheet and not answering
@@ -572,10 +571,7 @@ function door()
 	if not g then
 		return
 	end
-	local holder = Ui.frame({ Name = "Door", Parent = corner, LayoutOrder = 2, Size = UDim2.fromOffset(500, 250), Active = true, SelectionGroup = true, ZIndex = 20 })
-	for _, side in { "Up", "Down", "Left", "Right" } do
-		holder["SelectionBehavior" .. side] = Enum.SelectionBehavior.Stop
-	end
+	local holder = Ui.frame({ Name = "Door", Parent = corner, LayoutOrder = 2, Size = UDim2.fromOffset(500, 250), Active = true, ZIndex = 20 })
 	local _, face = Ui.card({ Parent = holder, Position = UDim2.fromOffset(0, 18), Size = UDim2.fromOffset(484, 220), corner = 10, color = C.white, ZIndex = 20 })
 	local tab = Ui.frame({ Parent = face, Position = UDim2.fromOffset(20, -20), Size = UDim2.fromOffset(220, 42), BackgroundColor3 = C.ink, ZIndex = 6 }, { Ui.corner(6) })
 	Ui.text({ Parent = tab, Size = UDim2.fromScale(1, 1), Text = "JOIN REQUEST", TextColor3 = C.paper, FontFace = F.print, TextSize = 25, ZIndex = 7 })
@@ -592,7 +588,6 @@ function door()
 		no.set("paper")
 		yes.set("glove")
 	end)
-	Ui.sfx("bell", 0.5)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -607,10 +602,11 @@ function HudLobby.refresh()
 	local host = Lobby.crew()[1]
 	bar.Visible = Lobby.watch
 	if Lobby.watch and host then
-		barWords.Text = "You are watching " .. host.name .. "'s salon" .. (if pad() then "\nL1 / R1: chairs, B: back" else "")
+		barWords.Text = "You are watching " .. host.name .. "'s salon" .. (if pad() then "\nLB / RB: chairs, B: back" else "")
 	end
 	if not Lobby.hosting() then
 		table.clear(guests)
+		fromDoor()
 	end
 	if sheet and sheet.name == "Together" then
 		tell("")
@@ -633,13 +629,14 @@ end
 function HudLobby.push(what: string, a: any, b: any)
 	if what == "ask" and type(a) == "table" then
 		table.insert(guests, a)
+		Ui.sfx("bell", 0.5)
 	elseif what == "asked" then -- they gave up, or it took too long
 		for i, g in table.clone(guests) do
 			if g.id == a then
 				table.remove(guests, i)
 			end
 		end
-		if not guests[1] then
+		if not table.find(guests, shownGuest) then
 			fromDoor()
 		end
 	elseif what == "knock" then
@@ -684,18 +681,13 @@ function HudLobby.init(hooks)
 		local kc = input.KeyCode
 		if UserInputService:GetFocusedTextBox() then
 			return -- (X is a letter of a code)
-		elseif answering then
-			if kc == Enum.KeyCode.ButtonB then
-				fromDoor()
-				door()
-			end
 		elseif sheet then
-			if kc == Enum.KeyCode.ButtonB or kc == Enum.KeyCode.X then
+			if kc == Enum.KeyCode.X then
 				close()
 			elseif kc == Enum.KeyCode.ButtonX and guests[1] then
 				toDoor()
 			end
-		elseif Lobby.watch then
+		elseif Lobby.watch and not answering and os.clock() - shutAt > 0.2 then
 			if kc == Enum.KeyCode.ButtonB or kc == Enum.KeyCode.X then
 				goHome()
 			elseif kc == Enum.KeyCode.C or kc == Enum.KeyCode.ButtonR1 then

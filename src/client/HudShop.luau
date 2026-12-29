@@ -7,6 +7,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 local Repairs = require(ReplicatedStorage.Shared:WaitForChild("Repairs"))
 local CatalogueArt = require(script.Parent:WaitForChild("CatalogueArt"))
 local PageTurn = require(script.Parent:WaitForChild("PageTurn"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local ToolIcon = require(script.Parent:WaitForChild("ToolIcon"))
 
@@ -705,7 +706,7 @@ function Shop.new(H)
 		local closeKey = Ui.key({ Parent = root, Size = UDim2.fromOffset(cs, cs), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, if pocket then -10 else 0, 0, if pocket then -36 else -4), ZIndex = 60, onClick = close })
 		Ui.glyph(closeKey.face, "cross", math.floor(cs * 0.4), C.ink, nil, 66)
 		if not pocket then
-			Ui.keycap(root, "X", UDim2.new(1, -42, 0, -21), 34, Vector2.new(1, 0), 60) -- ESC belongs to the Roblox menu
+			Ui.keycap(root, Ui.forPad(Enum.KeyCode.ButtonB, "X"), UDim2.new(1, -42, 0, -21), 34, Vector2.new(1, 0), 60) -- ESC belongs to the Roblox menu
 		end
 		local kw, kh = if pocket then 56 else 64, if pocket then 52 else 58
 		local prev = Ui.key({ Parent = root, Size = UDim2.fromOffset(kw, kh), Position = if pocket then UDim2.new(0, 10, 1, -10) else UDim2.new(0, -40, 1, -20), AnchorPoint = Vector2.new(if pocket then 0 else 0.5, 1), ZIndex = 60, onClick = function()
@@ -731,15 +732,16 @@ function Shop.new(H)
 		end
 		table.insert(conns, UserInputService.InputBegan:Connect(function(input)
 			local kc = input.KeyCode
-			if kc == Enum.KeyCode.X or kc == Enum.KeyCode.ButtonB then
+			if kc == Enum.KeyCode.X then
 				close()
-			elseif kc == Enum.KeyCode.PageDown or kc == Enum.KeyCode.DPadRight then
+			elseif kc == Enum.KeyCode.PageDown or kc == Enum.KeyCode.ButtonR1 then
 				turnTo(pageIndex + (if pocket then 1 else 2))
-			elseif kc == Enum.KeyCode.PageUp or kc == Enum.KeyCode.DPadLeft then
+			elseif kc == Enum.KeyCode.PageUp or kc == Enum.KeyCode.ButtonL1 then
 				turnTo(pageIndex - (if pocket then 1 else 2))
 			end
 		end))
 
+		PadFocus.menu(root, close)
 		noteOwned()
 		lookAhead()
 		-- rises from below, swinging straight (only the cover under the pages stays crooked)

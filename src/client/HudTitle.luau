@@ -8,6 +8,7 @@ local Art = require(script.Parent:WaitForChild("HudArt"))
 local HudLobby = require(script.Parent:WaitForChild("HudLobby"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Logo = require(script.Parent:WaitForChild("Logo"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -70,7 +71,7 @@ function Title.new(H)
 	end)
 	local punch = Ui.key({ Name = "PunchIn", Parent = canvas, Position = at(1176, 716, 446, 246), Size = if pocket then UDim2.fromOffset(222, 74) else UDim2.fromOffset(500, 140), text = "PUNCH IN", font = F.comic, textSize = if pocket then 34 else 74, labelStroke = if pocket then 3 else 5, ZIndex = 88 })
 	if not pocket then
-		Ui.keycap(canvas, "ENTER", UDim2.fromOffset(1676, 862), 80, Vector2.new(1, 0), 92)
+		Ui.keycap(canvas, Ui.forPad(Enum.KeyCode.ButtonA, "ENTER"), UDim2.fromOffset(1676, 862), 80, Vector2.new(1, 0), 92)
 	end
 	-- the glove that pokes at the key
 	local pointer = Art.put({ Name = "Pointer", Parent = canvas, Position = at(1640, 700, 660, 240), Size = box(210, 152), ZIndex = 93 }, "pointer")
@@ -112,7 +113,6 @@ function Title.new(H)
 	end
 
 	-- friends: Roblox's own invite, our page with the code and the modes, and who is already here
-	local onPad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 	local wide, high = if pocket then 114 else 242, if pocket then 48 else 92
 	local function small(id: string, text: string, pos: UDim2, onClick)
 		return Ui.key({ Name = id, Parent = canvas, Position = pos, Size = UDim2.fromOffset(wide, high), text = text, font = F.comic, textSize = if pocket then 16 elseif #text > 8 then 28 else 34, labelStroke = if pocket then 2 else 3, ZIndex = 88, onClick = onClick })
@@ -120,11 +120,11 @@ function Title.new(H)
 	local friends = small("Friends", "FRIENDS", at(1392, 924, 450, 336), HudLobby.friends)
 	friends.label.Position, friends.label.Size = UDim2.fromScale(0.32, 0), UDim2.fromScale(0.66, 1)
 	Art.put({ Parent = friends.face, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.03, 0.42), Size = UDim2.fromScale(0.33, 1.1), ZIndex = 92 }, "friends")
-	small("Invite", if onPad then "Y: INVITE" else "INVITE", at(1652, 924, 572, 336), HudLobby.together)
+	small("Invite", "INVITE", at(1652, 924, 572, 336), HudLobby.together)
 	local partners = Ui.plate({ Name = "Partners", Parent = canvas, AnchorPoint = Vector2.new(1, 0), Position = at(1372, 950, 444, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
 	-- the save slot being played, right of the card key (StylistCard.KEYS)
 	local slotText = Ui.plate({ Name = "Slot", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = if pocket then UDim2.new(0, 14, 1, -62) else UDim2.new(0, 36, 1, -120), Size = UDim2.fromOffset(0, if pocket then 26 else 34), Text = "", TextSize = if pocket then 12 else 21, ZIndex = 88 })
-	Ui.key({ Name = "Saves", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = if pocket then UDim2.new(0, 126, 1, -10) else UDim2.new(0, 242, 1, -36), Size = if pocket then UDim2.fromOffset(104, 46) else UDim2.fromOffset(200, 72), text = if onPad then "X: SAVES" else "SAVES", textSize = if pocket then 13 else 24, ZIndex = 88, onClick = HudLobby.slots })
+	Ui.key({ Name = "Saves", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = if pocket then UDim2.new(0, 126, 1, -10) else UDim2.new(0, 242, 1, -36), Size = if pocket then UDim2.fromOffset(104, 46) else UDim2.fromOffset(200, 72), text = "SAVES", textSize = if pocket then 13 else 24, ZIndex = 88, onClick = HudLobby.slots })
 
 	local function fill()
 		local pr, today = H.profile(), H.day()
@@ -186,16 +186,11 @@ function Title.new(H)
 		local kc = input.KeyCode
 		if HudLobby.up() then
 			return -- typing a code, or picking a save
-		elseif kc == Enum.KeyCode.ButtonX then
-			HudLobby.slots()
-		elseif kc == Enum.KeyCode.ButtonY then
-			HudLobby.together()
-		elseif GuiService.SelectedObject and GuiService.SelectedObject ~= punch.button then
-			return -- a pad with another key selected presses that key
-		elseif kc == Enum.KeyCode.Return or kc == Enum.KeyCode.KeypadEnter or kc == Enum.KeyCode.ButtonA then
+		elseif kc == Enum.KeyCode.Return or kc == Enum.KeyCode.KeypadEnter or (kc == Enum.KeyCode.ButtonA and not GuiService.SelectedObject) then
 			punchIn()
 		end
 	end))
+	PadFocus.menu(root, nil, punch.button)
 	return api
 end
 
@@ -267,15 +262,22 @@ function Title.rules(H)
 		end
 		draw()
 		local dragging = false
-		local function setFrom(x: number)
-			local f = math.clamp((x - vtrack.AbsolutePosition.X) / math.max(vtrack.AbsoluteSize.X, 1), 0, 1)
-			local v = math.round(f * 10) / 10 -- steps of 0.1
+		local function put(share: number)
+			local v = math.round(share * 10) / 10 -- steps of 0.1
 			if v ~= s[key] then
 				s[key] = v
 				draw()
 				H.changed()
 			end
 		end
+		local function setFrom(x: number)
+			put(math.clamp((x - vtrack.AbsolutePosition.X) / math.max(vtrack.AbsoluteSize.X, 1), 0, 1))
+		end
+		vtrack.Activated:Connect(function(input)
+			if string.find(input.UserInputType.Name, "Gamepad", 1, true) then -- A: a step up, from the top back to nothing
+				put(if s[key] > 0.95 then 0 else s[key] + 0.1)
+			end
+		end)
 		vtrack.InputBegan:Connect(function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 				dragging = true
@@ -318,10 +320,11 @@ function Title.rules(H)
 	end
 	Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -28, 1, -22), Size = UDim2.fromOffset(154, 54), text = "CLOSE", textSize = 20, ZIndex = 76, onClick = api.close })
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
-		if input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.ButtonB then
+		if input.KeyCode == Enum.KeyCode.X then
 			api.close()
 		end
 	end))
+	PadFocus.menu(holder, api.close)
 
 	-- slides in from the right
 	holder.Position = REST + UDim2.fromOffset(700, 0)
