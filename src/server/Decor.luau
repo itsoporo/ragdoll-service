@@ -211,8 +211,8 @@ BUILD.jukebox = function(m)
 	end
 	Kit.light(Kit.anchor(m, "JukeGlow", f * Vector3.new(0, 3.5, 1.8)), "PointLight", C(255, 170, 120), 10, 1)
 	local notes = Kit.anchor(m, "Notes", f * Vector3.new(0, 5.8, 0.6), Vector3.new(2, 0.5, 0.5))
-	Kit.emitter(notes, {
-		Texture = Kit.SPARKLE, Color = ColorSequence.new(C(255, 220, 120), C(255, 120, 200)), Size = NumberSequence.new(0.25), Rate = 2,
+	Kit.emitter(notes, "note", {
+		Texture = Kit.SPARKLE, Color = ColorSequence.new(C(255, 220, 120), C(255, 120, 200)), Size = NumberSequence.new(0.45), Rate = 2,
 		Lifetime = NumberRange.new(2, 3), Speed = NumberRange.new(0.6, 1), EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(25, 25),
 		LightEmission = 1, LightInfluence = 0, Transparency = Kit.seq(0, 1, 0.2, 0, 1, 1),
 	})
@@ -234,7 +234,7 @@ BUILD.disco = function(m)
 			box(m, "DiscoTile", Vector3.new(0.26, 0.26, 0.04), CFrame.lookAt(p + dir * 0.86, p + dir * 2), WHITE, M.Glass, { Reflectance = 0.6 })
 		end
 		local glints = Kit.anchor(m, "Glints", p, Vector3.new(1.8, 1.8, 1.8))
-		Kit.emitter(glints, {
+		Kit.emitter(glints, "glint", {
 			Texture = Kit.SPARKLE, Color = ColorSequence.new(WHITE, C(255, 180, 240)), Size = Kit.seq(0, 0, 0.5, 0.5, 1, 0), Rate = 6,
 			Lifetime = NumberRange.new(0.4, 0.8), Speed = NumberRange.new(0), LightEmission = 1, LightInfluence = 0,
 			Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface,
@@ -261,7 +261,7 @@ BUILD.fountain = function(m, tier)
 	cyl(m, "WaterRound", 2.3, 0.06, f * CFrame.new(0, 3.02, -1.45), C(110, 190, 230), M.Glass, { Transparency = 0.25 })
 	box(m, "Pedestal", Vector3.new(1, 2.2, 0.8), f * CFrame.new(0, 1.1, -0.6), stone, smat)
 	local splash = Kit.anchor(m, "Splash", (f * CFrame.new(0, 3.05, -0.92)).Position, Vector3.new(0.4, 0.1, 0.4))
-	Kit.emitter(splash, {
+	Kit.emitter(splash, "drop", {
 		Texture = Kit.SPARKLE, Color = ColorSequence.new(C(200, 235, 255)), Size = NumberSequence.new(0.12), Rate = 14,
 		Lifetime = NumberRange.new(0.3, 0.5), Speed = NumberRange.new(1.5, 2.5), SpreadAngle = Vector2.new(50, 50),
 		Acceleration = Vector3.new(0, -20, 0), EmissionDirection = Enum.NormalId.Top, LightEmission = 0.5,
@@ -294,8 +294,8 @@ BUILD.piano = function(m)
 		box(m, "BenchLeg", Vector3.new(0.15, 1.45, 0.7), f * CFrame.new(sx * 0.95, 0.72, 3), BLACK)
 	end
 	local music = Kit.anchor(m, "Notes", f * Vector3.new(0, 4, 0), Vector3.new(2, 0.5, 2))
-	Kit.emitter(music, {
-		Texture = Kit.SPARKLE, Color = ColorSequence.new(GOLD), Size = NumberSequence.new(0.22), Rate = 1.5,
+	Kit.emitter(music, "note", {
+		Texture = Kit.SPARKLE, Color = ColorSequence.new(GOLD), Size = NumberSequence.new(0.42), Rate = 1.5,
 		Lifetime = NumberRange.new(2, 3), Speed = NumberRange.new(0.4, 0.8), EmissionDirection = Enum.NormalId.Top,
 		SpreadAngle = Vector2.new(30, 30), LightEmission = 1, LightInfluence = 0, Transparency = Kit.seq(0, 1, 0.2, 0, 1, 1),
 	})
@@ -330,7 +330,7 @@ BUILD.statue = function(m)
 	local up = Kit.anchor(m, "Uplight", base * Vector3.new(-1.6, 3.4, 0))
 	Kit.light(up, "SpotLight", C(255, 225, 170), 10, 2.5, { Face = Enum.NormalId.Top, Angle = 50 })
 	local sparkles = Kit.anchor(m, "Glints", palm.Position, Vector3.new(1.5, 2.5, 2))
-	Kit.emitter(sparkles, {
+	Kit.emitter(sparkles, "glint", {
 		Texture = Kit.SPARKLE, Color = ColorSequence.new(C(255, 240, 190)), Size = Kit.seq(0, 0, 0.5, 0.35, 1, 0), Rate = 4,
 		Lifetime = NumberRange.new(0.6, 1), Speed = NumberRange.new(0), LightEmission = 1, LightInfluence = 0,
 		Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface,

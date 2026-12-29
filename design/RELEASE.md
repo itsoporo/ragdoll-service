@@ -67,8 +67,8 @@ Every agent reads this first. The bar the user set: feels like a real game, read
 - **Gamepasses** (prices can change later): Time Stone 399 R$ (or $10,000 salon cash, the most expensive item), Boombox
   199 R$, More Save Slots 149 R$, Jewelry Box 149 R$ (equip more at once; all 50 accessories stay earnable without it).
 - Cash dev products already exist (`Config.CASH_PACKS`).
-- **Decor rolls are paid random items** (cash can be bought with Robux): show the odds, and honour
-  `PolicyService` `ArePaidRandomItemsRestricted` (offer direct purchase there).
+- **Decor rolls cost Stamps, a token earned only by playing** (serving customers, goals, closing a shift). Stamps can never be
+  bought with Robux or with anything Robux buys, so rolls are not paid random items. Show each rarity's chance anyway.
 - **Content switches** (pimples, pore pulling): asked before the first salon, changeable in settings, and an order never asks
   for a service somebody in that salon switched off.
 - Maturity stays Mild.
@@ -96,3 +96,22 @@ Every agent reads this first. The bar the user set: feels like a real game, read
 
 ## Cut off in the first message
 "also when your hands collide with each other I don't..." was completed by the second message.
+
+## Created on Roblox (2026-12-28, off sale until each one works)
+Game passes: Time Stone 2134932821 (399 R$), Boombox 2134633291 (199), More Save Slots 2134531492 (149),
+Jewelry Box 2134805089 (149). Badges: not yet (waiting on the user sharing the repo folder for uploads).
+
+## Added by the user 2026-12-29
+- Fix clipping (cloth with hands/body; customer hands into knees when impatient).
+- A patience timer with green, yellow and red zones; customers never walk out without paying.
+
+## Badges
+The user declined the Open Cloud permission that creating badges needs (it is named as a Robux-spending scope). Do not ask
+again. They can create them on the Creator Dashboard (design/launch/badges.md) and the ids go in `Config.BADGES`.
+- Research (design/research/release_research.md): wave 2 also takes its items 1 (first customer done in under 3 minutes),
+  5 (something new each of the first five days), 6 (reason to come back tomorrow) and 8 (compete ends on a side-by-side reveal).
+  Rename of the "Time Stone" pass (Marvel likeness) is the user's call.
+- Accessories: the user rejected cartoon-toy designs. They want real, shop-quality jewellery and watches (gold, silver,
+  chains, stones, pearls). Show the user art sheets (accessories, station, decor) before any modelling from them.
+- Art style (all props, tools, decor, jewellery): "don't make it super cartoony, we can roughen up the sides a little bit".
+  Real objects slightly stylized: harder edges, some wear, less gloss.

@@ -159,7 +159,7 @@ function render.regulars(m)
 			if rec.slaps > 0 then
 				status ..= "  |  Holds a grudge: you slapped them"
 			elseif rec.walked then
-				status ..= "  |  Walked out last time"
+				status ..= "  |  Waited too long last time"
 			elseif rec.stars > 0 and rec.stars <= 2 then
 				status ..= "  |  Wants their haircut fixed"
 			elseif rec.hearts >= MC.BEST_FRIEND then

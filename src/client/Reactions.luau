@@ -435,7 +435,7 @@ local function achoo(s)
 	local fwd = view.cf.LookVector -- customer faces the stylist
 	kick(view, nose, (Vector3.new(0, -14, 0) + fwd * 10) * s.amp, 1.2)
 	view:express("knocked", 0.4, "surprised", 0.6)
-	view:_burst(view.decoded.points.noseTip, Vector3.new(0, -0.2, -1).Unit, view.boneIndex.Nose or view.iHead, 30, ColorSequence.new(C(255, 255, 255), C(225, 235, 255)))
+	view:_burst("spray", view.decoded.points.noseTip, Vector3.new(0, -0.2, -1).Unit, view.boneIndex.Nose or view.iHead, 24)
 	view:vocal("sneeze", 1)
 	Sfx.play("whoosh", nose, 0.9, 0.6)
 	Tools.popText(nose + Vector3.new(0, 0.6, 0), "ACHOO!", C(140, 200, 255))

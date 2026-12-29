@@ -5,6 +5,7 @@ local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Patience = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Patience"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local Ui = {}
@@ -21,6 +22,9 @@ Ui.C = {
 local C = Ui.C
 -- One colour per clipper guard: those of the snap-on guards on the clippers (design/gen_clippers.py), which the map of the haircut wears too (tools/hud/heads.py).
 Ui.GUARD = { rgb(247, 244, 236), rgb(155, 224, 74), rgb(255, 122, 89), rgb(240, 85, 155), rgb(76, 125, 240) }
+
+-- The customer's timer (Shared.Patience), wherever it is drawn.
+Ui.ZONE = { green = rgb(84, 196, 92), yellow = C.star, red = rgb(236, 76, 84) }
 
 Ui.F = {
 	print = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.Bold),
@@ -574,6 +578,22 @@ function Ui.comb(parent: Instance, n: number, w: number, h: number, pos: UDim2?,
 	return api
 end
 
+-- How a customer feels: a smile (4+ stars), a shrug, a frown (1 star).
+function Ui.mug(parent: Instance, stars: number, px: number, order: number, z: number?)
+	z = z or 2
+	local f = Ui.frame({ Parent = parent, LayoutOrder = order, Size = UDim2.fromOffset(px, px), BackgroundColor3 = Ui.band(stars * 20), ZIndex = z }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(math.max(2, px // 18)) })
+	local function bar(x, y, w, h, rot)
+		Ui.frame({ Parent = f, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(x, y), Size = UDim2.fromScale(w, h), Rotation = rot, BackgroundColor3 = C.ink, ZIndex = z + 1 }, { Ui.corner(UDim.new(0.5, 0)) })
+	end
+	bar(0.34, 0.4, 0.12, 0.16, 0)
+	bar(0.66, 0.4, 0.12, 0.16, 0)
+	local bend = if stars >= 4 then 1 elseif stars >= 2 then 0 else -1
+	bar(0.5, 0.66 + 0.04 * bend, 0.22, 0.08, 0)
+	bar(0.35, 0.66 - 0.01 * bend, 0.18, 0.08, 35 * bend)
+	bar(0.65, 0.66 - 0.01 * bend, 0.18, 0.08, -35 * bend)
+	return f
+end
+
 -- Patience candle: saucer, wax (height = patience), drip, wick and a swaying flame.
 local flames = setmetatable({}, { __mode = "k" })
 function Ui.candle(parent: Instance, w: number, h: number, pos: UDim2?, anchor: Vector2?, z: number?)
@@ -598,7 +618,6 @@ function Ui.candle(parent: Instance, w: number, h: number, pos: UDim2?, anchor: 
 	local flameSize = math.max(8, math.floor(w * 0.62))
 	local flame, body = Ui.flame(wax, flameSize, UDim2.new(0.5, 0, 0, -wickH + 2), z + 2)
 	flames[flame] = true
-	local fs = Ui.scaleOf(flame)
 	local api = { frame = f, frac = 1 }
 	function api.set(frac: number, instant: boolean?)
 		frac = math.clamp(frac, 0, 1)
@@ -609,8 +628,7 @@ function Ui.candle(parent: Instance, w: number, h: number, pos: UDim2?, anchor: 
 		else
 			Ui.tw(wax, 0.4, goal, Ui.LIN)
 		end
-		body.BackgroundColor3 = if frac > 0.6 then C.star elseif frac >= 0.3 then C.cuff else C.sore
-		fs.Scale = if frac < 0.3 then 1.4 else 1
+		body.BackgroundColor3 = Ui.ZONE[Patience.zone(frac)]
 	end
 	return api
 end

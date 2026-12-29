@@ -241,12 +241,13 @@ function Cover.new(H)
 		Ui.new("UISizeConstraint", { Parent = quote, MaxSize = Vector2.new(420 * K, math.huge) })
 		-- one line per service on the receipt (on the cover they hid the face), revealed and counted up one by one
 		local steps = table.clone(result.steps or {})
-		if result.wait then
-			table.insert(steps, { label = "Speed", score = result.wait, kind = "speed" })
+		if result.wait then -- good work that lost its tip to the timer says so here
+			local slow = if stars >= Orders.TIP_STARS and (result.tipShare or 1) < 1 then (if result.tipShare == 0 then ", no tip" else ", half tip") else ""
+			table.insert(steps, { label = "Speed" .. slow, score = result.wait, kind = "speed" })
 		end
 		local function picture(parent, s, px, pos)
-			if s.kind == "speed" then -- the patience candle, burned down as far as the score says
-				Ui.candle(parent, px * 0.5, px, pos + UDim2.fromOffset(px * 0.25, 0), nil, 64).set(s.score / 100, true)
+			if s.kind == "speed" then -- the patience candle, as far down as their timer was
+				Ui.candle(parent, px * 0.5, px, pos + UDim2.fromOffset(px * 0.25, 0), nil, 64).set(result.patience or s.score / 100, true)
 			elseif s.kind then
 				Shop.icon(parent, s, px, pos, 64)
 			end

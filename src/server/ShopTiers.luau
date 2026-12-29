@@ -80,7 +80,7 @@ local function lightShaft(parent, from: Vector3, to: Vector3, color: Color3, tra
 	strip(parent, "LightShaft", 5.6, 4.2, from, to, color, M.Neon, nil, { Transparency = transparency, CastShadow = false, CanQuery = false })
 	if motes then
 		local a = Kit.anchor(parent, "Motes", (from + to) / 2, Vector3.new(3, 3.5, 5))
-		Kit.emitter(a, {
+		Kit.emitter(a, "dot", {
 			Texture = Kit.SPARKLE, Color = ColorSequence.new(C(255, 245, 220)), Size = NumberSequence.new(0.07), Rate = 10,
 			Lifetime = NumberRange.new(4, 7), Speed = NumberRange.new(0.05, 0.25), SpreadAngle = Vector2.new(180, 180),
 			LightEmission = 1, LightInfluence = 0, Transparency = Kit.seq(0, 1, 0.3, 0.2, 0.7, 0.2, 1, 1),
@@ -91,7 +91,7 @@ end
 
 local function flies(parent, pos: Vector3, rate: number)
 	local a = Kit.anchor(parent, "Flies", pos, Vector3.new(2.4, 1.4, 2.4))
-	Kit.emitter(a, {
+	Kit.emitter(a, "dot", {
 		Texture = Kit.SPARKLE, Color = ColorSequence.new(C(15, 15, 15)), Size = NumberSequence.new(0.16), Rate = rate,
 		Lifetime = NumberRange.new(1.2, 2.4), Speed = NumberRange.new(1.5, 3), SpreadAngle = Vector2.new(180, 180), Drag = 1.2,
 		RotSpeed = NumberRange.new(-400, 400), LightEmission = 0, LightInfluence = 0, Transparency = Kit.seq(0, 1, 0.1, 0, 0.9, 0, 1, 1),
@@ -127,7 +127,7 @@ local function leak(d)
 	local lx, lz = 3.6, 6.6
 	box(d, "SaggingTile", Vector3.new(3, 0.12, 3), CFrame.new(lx + 3, ROOM.h - 0.35, lz + 1) * CFrame.Angles(0.05, 0, 0.2), C(190, 180, 150), M.Plaster)
 	local drip = Kit.anchor(d, "Leak", Vector3.new(lx, ROOM.h - 0.1, lz))
-	Kit.emitter(drip, {
+	Kit.emitter(drip, "dot", {
 		Texture = Kit.SPARKLE, Color = ColorSequence.new(C(160, 210, 255)), Size = NumberSequence.new(0.2), Rate = 1.3,
 		Lifetime = NumberRange.new(0.82), Speed = NumberRange.new(0), Acceleration = Vector3.new(0, -40, 0),
 		EmissionDirection = Enum.NormalId.Bottom, LightEmission = 0.4, LightInfluence = 0.5, Squash = NumberSequence.new(-1.5),
@@ -765,7 +765,7 @@ local function aquarium(m, x, z0, z1, _S)
 		Kit.wedge(m, "FishTail", Vector3.new(0.06, 0.4, 0.3), CFrame.new(p - Vector3.new(0, 0, dir * 0.4)) * CFrame.Angles(0, if dir > 0 then math.pi else 0, 0), c:Lerp(C(0, 0, 0), 0.15))
 	end
 	local bub = Kit.anchor(m, "Bubbles", Vector3.new(x, ty0 + 0.4, cz), Vector3.new(0.3, 0.1, L - 1))
-	Kit.emitter(bub, {
+	Kit.emitter(bub, "bubble", {
 		Texture = Kit.SPARKLE, Color = ColorSequence.new(C(220, 245, 255)), Size = Kit.seq(0, 0.08, 1, 0.14), Rate = 6,
 		Lifetime = NumberRange.new(2, 2.4), Speed = NumberRange.new(1.3, 1.7), SpreadAngle = Vector2.new(6, 6),
 		EmissionDirection = Enum.NormalId.Top, LightEmission = 0.4, Shape = Enum.ParticleEmitterShape.Box,

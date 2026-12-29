@@ -24,7 +24,7 @@ quarter of their contrast) and **size** (under about 15 real pixels, worst in th
 
 Paper is for reading between customers (catalogue, cover, day card). While you work there are only drawn things, loose over the scene.
 
-- **Ticket** = a thought bubble: the goal face, the guard map, name, pay, patience candle. Under it the NOW strip (tool, guard, place, bar), then the other steps in order with ticks. Folds to the strip.
+- **Ticket** = a thought bubble: the goal face, the guard map, name, pay. Under it the customer's timer (face, red / yellow / green, what the tip is worth, seconds left), the NOW strip (tool, guard, place, bar), then the other steps in order with ticks. Folds to the timer and the strip.
 - **Big words and numbers** on drawn things are `Ui.F.comic`, white with a fat ink outline, never under about 17 px. Everything else keeps the rules in 0.
 - **Tools** hang loose down the right edge with their key: lilac disc = in hand, orange ring = take this next. **Guard cards** stand bottom centre and lift when chosen; a ring marks the one the hair needs.
 - **Top**: day pill in the middle, card / book / shop / rules right, own money with + CASH under them. **Bell** bottom right (phone: under the rules key).
@@ -211,14 +211,14 @@ From top to bottom:
 A 5 px ink spine with 10 teeth (7 on phone) under it. Each tooth is rounded at the bottom with a 2 px stroke. A tooth
 fills when `(i+0.5)/n*100 <= score`. Fill colour follows the score band.
 
-### 6.5 Patience candle
+### 6.5 Patience candle (now only on the receipt; the ticket and the rail chips have the timer, ARCHITECTURE.md "The customer's timer")
 A steel saucer with stroke, the wax (stroke 2.5, height = `patience` × max), a melted drip, a 3 px ink wick and the
-flame. Flame colour: star above 60%, cuff from 30% to 60%, sore below 30%. Below 30% the flame is 1.4x larger. Wax height
-tweens linearly. Mini version on the rail chips (14 wide), and on phone chips a 5 pt bar along the chip's bottom edge.
+flame. Flame colour: that of the zone (`Ui.ZONE`). Wax height
+tweens linearly.
 
 ### 6.6 Ticket rail (co-op)
 A steel bar 12 tall with stroke. One chip per chair (`#Config.CHAIRS` = 3): paper 186x78, a cuff peg on top, slight
-random rotation. Contents: "CHAIR n" TILL 15, customer short name PEN 26, mini candle, and a stylist badge (36 circle)
+random rotation. Contents: "CHAIR n" TILL 15, customer short name PEN 26, timer bar, and a stylist badge (36 circle)
 in the bottom-right corner: "YOU" in glove, or a co-op player's initial in their colour. Open chair: paper at 45%
 opacity, "chair n: open" PEN. The current chair has a 4 px glove-lo outline. Clicking or tapping a chip goes to that chair.
 `C` still cycles.
@@ -377,7 +377,7 @@ Budget: at most 2 sfx from UI events in any 100 ms. Tool sounds stay in charge d
 | `ticket` (tName, tMood, tLine) | Slip: name in PEN, personality stamp, price in TILL, quote |
 | `refBox` GOAL/NOW panels (`buildReference`, `refreshNow`) | Slip style chart, the same dot plot on head silhouettes; phone shows front views only and expands on tap |
 | `checklist` rows (box, label, bar) | Slip rows: checkbox with marker tick, PEN label, comb meter |
-| `patienceRow` | Candle in the slip, plus a mini candle on the rail chip |
+| `patienceRow` | Timer in the slip, plus a bar on the rail chip |
 | `thirst` label | Glass sticky note slapped on the slip |
 | `stats` cash / stars / served | Till receipt (top right) |
 | Shop button | SHOP rubber key with a catalogue icon |

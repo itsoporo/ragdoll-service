@@ -142,8 +142,8 @@ sets the pace. The room uses the best chair and the best cape among present play
 | barber | 950 | +30% | silk | 660 | +6 |
 | throne | 2800 | +40% | gold | 2200 | +10 |
 
-Pacing sim (always buying the cheapest next thing, no decor): last unlock at minute 283 instead of 271 for the average player, 175 either way
-for a great one; the throne comes at 346 and 173. The chairs in the room are stand-ins (`buildSeat` in World), no longer coloured by tier.
+Pacing sim (always buying the cheapest next thing, no decor): last unlock at minute 277 instead of 266 for the average player, 177 and 176
+for a great one; the throne comes at 338 and 147. The chairs in the room are stand-ins (`buildSeat` in World), no longer coloured by tier.
 
 ## Renovation moment
 Tier change: server bursts dust from the walls and ceiling (~1 s), swaps the room at peak dust, tweens the

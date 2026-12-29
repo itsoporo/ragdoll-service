@@ -1,0 +1,3765 @@
+{
+  "version": 1,
+  "currency": "Stamps",
+  "sources": [
+    "serve",
+    "goal",
+    "closeShift"
+  ],
+  "purchasable": false,
+  "selection": "uniformWithinRarity",
+  "rarities": [
+    {
+      "name": "Common",
+      "chancePercent": 50
+    },
+    {
+      "name": "Uncommon",
+      "chancePercent": 30
+    },
+    {
+      "name": "Rare",
+      "chancePercent": 16
+    },
+    {
+      "name": "Epic",
+      "chancePercent": 3
+    },
+    {
+      "name": "Legendary",
+      "chancePercent": 1
+    }
+  ],
+  "mood": {
+    "unit": "patiencePercent",
+    "cap": 10,
+    "oncePerPlacedId": true
+  },
+  "sizeOrder": "width height depth",
+  "frame": "X right, Y up, Z toward viewer",
+  "palette": {
+    "ink": "292939",
+    "slate": "515765",
+    "steel": "A5AFB1",
+    "cream": "EADCBD",
+    "white": "F4EEE0",
+    "gold": "D5A450",
+    "brass": "B58952",
+    "oak": "BF8F65",
+    "clay": "AE5A43",
+    "cherry": "BE3E39",
+    "coral": "D77059",
+    "pink": "CE8588",
+    "lilac": "A699BF",
+    "iris": "74618D",
+    "blue": "486F9B",
+    "pool": "65ADB9",
+    "teal": "318C89",
+    "mint": "98C7AF",
+    "jade": "24584B",
+    "leaf": "55875A",
+    "lime": "99B666",
+    "cocoa": "684131",
+    "night": "27394C",
+    "lemon": "EABA50"
+  },
+  "categories": [
+    {
+      "id": "screens",
+      "name": "Channel Flop   /   TVs",
+      "sheet": "design/png/art/decor/01_screens.png"
+    },
+    {
+      "id": "fans",
+      "name": "Good hair day   /   Fans",
+      "sheet": "design/png/art/decor/02_fans.png"
+    },
+    {
+      "id": "purifiers",
+      "name": "Fresh air   /   Purifiers",
+      "sheet": "design/png/art/decor/03_purifiers.png"
+    },
+    {
+      "id": "candles",
+      "name": "After hours   /   Candles",
+      "sheet": "design/png/art/decor/04_candles.png"
+    },
+    {
+      "id": "plants",
+      "name": "Roots showing   /   Plants",
+      "sheet": "design/png/art/decor/05_plants.png"
+    },
+    {
+      "id": "prints",
+      "name": "Pin it up   /   Posters",
+      "sheet": "design/png/art/decor/06_prints.png"
+    },
+    {
+      "id": "lamps",
+      "name": "Golden hour   /   Lamps",
+      "sheet": "design/png/art/decor/07_lamps.png"
+    },
+    {
+      "id": "tanks",
+      "name": "Finishing school   /   Aquariums",
+      "sheet": "design/png/art/decor/08_tanks.png"
+    },
+    {
+      "id": "trophies",
+      "name": "Questionable honours   /   Trophies",
+      "sheet": "design/png/art/decor/09_trophies.png"
+    },
+    {
+      "id": "clocks",
+      "name": "Closing time   /   Clocks",
+      "sheet": "design/png/art/decor/10_clocks.png"
+    }
+  ],
+  "items": [
+    {
+      "id": "stamp_rabbit_block",
+      "name": "Rabbit Block",
+      "category": "screens",
+      "row": 1,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.55,
+        1.55,
+        1.0
+      ],
+      "footprintStuds": [
+        1.55,
+        1.0
+      ],
+      "colors": [
+        "ink",
+        "clay",
+        "slate",
+        "night",
+        "pool",
+        "steel",
+        "cocoa",
+        "cream",
+        "coral"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "show",
+          "parent": "body",
+          "pivot": [
+            -0.1216,
+            0.6399,
+            0.4087
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 3,
+          "amplitude": 0.152
+        }
+      ],
+      "detail": "Bent aerials. Butter toast skates across the news ticker."
+    },
+    {
+      "id": "stamp_picnic_portable",
+      "name": "Picnic Portable",
+      "category": "screens",
+      "row": 2,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.3,
+        1.1,
+        0.8
+      ],
+      "footprintStuds": [
+        1.3,
+        0.8
+      ],
+      "colors": [
+        "ink",
+        "teal",
+        "slate",
+        "blue",
+        "pool",
+        "steel",
+        "white",
+        "coral"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "show",
+          "parent": "body",
+          "pivot": [
+            -0.1008,
+            0.5305,
+            0.3438
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 4,
+          "amplitude": 0.126
+        }
+      ],
+      "detail": "Suitcase handle. A cloud tries to catch the forecast."
+    },
+    {
+      "id": "stamp_sideboard_six",
+      "name": "Sideboard Six",
+      "category": "screens",
+      "row": 3,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "floor",
+      "sizeStuds": [
+        2.75,
+        3.4,
+        1.8
+      ],
+      "footprintStuds": [
+        2.75,
+        1.8
+      ],
+      "colors": [
+        "cocoa",
+        "oak",
+        "gold",
+        "ink",
+        "slate",
+        "night",
+        "pool",
+        "steel",
+        "coral",
+        "cream"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "show",
+          "parent": "body",
+          "pivot": [
+            -0.216,
+            1.809,
+            0.696
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 5,
+          "amplitude": 0.27
+        }
+      ],
+      "detail": "Walnut cabinet. One fish hosts the evening news."
+    },
+    {
+      "id": "stamp_kitten_cable",
+      "name": "Kitten Cable",
+      "category": "screens",
+      "row": 4,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.5,
+        1.4,
+        0.9
+      ],
+      "footprintStuds": [
+        1.5,
+        0.9
+      ],
+      "colors": [
+        "ink",
+        "pink",
+        "slate",
+        "blue",
+        "pool",
+        "steel",
+        "cream"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "show",
+          "parent": "body",
+          "pivot": [
+            -0.116,
+            0.6104,
+            0.4027
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 6,
+          "amplitude": 0.145
+        }
+      ],
+      "detail": "Two pyramid ears. A paw chases the dial."
+    },
+    {
+      "id": "stamp_twin_woofer",
+      "name": "Twin Woofer",
+      "category": "screens",
+      "row": 5,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "counter",
+      "sizeStuds": [
+        1.8,
+        1.05,
+        0.95
+      ],
+      "footprintStuds": [
+        1.8,
+        0.95
+      ],
+      "colors": [
+        "ink",
+        "blue",
+        "slate",
+        "night",
+        "pool",
+        "steel",
+        "gold",
+        "pink",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "show",
+          "parent": "body",
+          "pivot": [
+            -0.1112,
+            0.5852,
+            0.3598
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 3,
+          "amplitude": 0.139
+        }
+      ],
+      "detail": "Big speakers. A saucer scans the sound bars."
+    },
+    {
+      "id": "stamp_daybreak_wide",
+      "name": "Daybreak Wide",
+      "category": "screens",
+      "row": 6,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "wall",
+      "sizeStuds": [
+        5.05,
+        2.75,
+        0.9
+      ],
+      "footprintStuds": [
+        5.05,
+        2.75
+      ],
+      "colors": [
+        "ink",
+        "slate",
+        "blue",
+        "pool",
+        "gold",
+        "coral"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "show",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.0,
+            0.749
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 4,
+          "amplitude": 1.065
+        }
+      ],
+      "detail": "Wide breakfast show with a smiling sun."
+    },
+    {
+      "id": "stamp_ribbon_replay",
+      "name": "Ribbon Replay",
+      "category": "screens",
+      "row": 7,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "wall",
+      "sizeStuds": [
+        4.4,
+        2.2,
+        0.8
+      ],
+      "footprintStuds": [
+        4.4,
+        2.2
+      ],
+      "colors": [
+        "ink",
+        "iris",
+        "slate",
+        "night",
+        "pool",
+        "pink",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "show",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.0,
+            0.6014
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 5,
+          "amplitude": 0.855
+        }
+      ],
+      "detail": "Candy bumpers. Follow the missing bow."
+    },
+    {
+      "id": "stamp_comet_console",
+      "name": "Comet Console",
+      "category": "screens",
+      "row": 8,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "floor",
+      "sizeStuds": [
+        4.45,
+        3.45,
+        0.85
+      ],
+      "footprintStuds": [
+        4.45,
+        0.85
+      ],
+      "colors": [
+        "cocoa",
+        "oak",
+        "gold",
+        "ink",
+        "slate",
+        "blue",
+        "pool",
+        "coral",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "show",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            2.2475,
+            0.1984
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 6,
+          "amplitude": 0.93
+        }
+      ],
+      "detail": "Oak lowboy. A comet races its own tail."
+    },
+    {
+      "id": "stamp_matinee_giant",
+      "name": "Matinee Giant",
+      "category": "screens",
+      "row": 9,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "wall",
+      "sizeStuds": [
+        5.9,
+        3.2,
+        1.05
+      ],
+      "footprintStuds": [
+        5.9,
+        3.2
+      ],
+      "colors": [
+        "ink",
+        "cherry",
+        "slate",
+        "night",
+        "pool",
+        "cream",
+        "pink"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "show",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.0,
+            0.8693
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 3,
+          "amplitude": 1.236
+        }
+      ],
+      "detail": "Pearl edge bulbs. Heart on a runway."
+    },
+    {
+      "id": "stamp_royal_broadcast",
+      "name": "Royal Broadcast",
+      "category": "screens",
+      "row": 10,
+      "rarity": "Legendary",
+      "moodBonus": 5,
+      "placement": "floor",
+      "sizeStuds": [
+        6.0,
+        5.75,
+        2.65
+      ],
+      "footprintStuds": [
+        6.0,
+        2.65
+      ],
+      "colors": [
+        "ink",
+        "steel",
+        "jade",
+        "slate",
+        "blue",
+        "pool",
+        "gold",
+        "pink"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "show",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            3.0595,
+            0.4473
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 4,
+          "amplitude": 1.266
+        }
+      ],
+      "detail": "Three-point crown. A gold star takes a bow."
+    },
+    {
+      "id": "stamp_lunch_break",
+      "name": "Lunch Break",
+      "category": "fans",
+      "row": 1,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.15,
+        1.25,
+        0.7
+      ],
+      "footprintStuds": [
+        1.15,
+        0.7
+      ],
+      "colors": [
+        "teal",
+        "steel",
+        "ink",
+        "cream",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "rotor",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.6566,
+            0.1474
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 2,
+          "amplitude": 360
+        }
+      ],
+      "detail": "Three pressed blades on a mint desk stand."
+    },
+    {
+      "id": "stamp_tin_whisk",
+      "name": "Tin Whisk",
+      "category": "fans",
+      "row": 2,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "wall",
+      "sizeStuds": [
+        1.75,
+        1.75,
+        0.95
+      ],
+      "footprintStuds": [
+        1.75,
+        1.75
+      ],
+      "colors": [
+        "ink",
+        "night",
+        "steel",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "rotor",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.0,
+            0.7035
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 1.6,
+          "amplitude": 360
+        }
+      ],
+      "detail": "Squared steel vanes on a navy bracket."
+    },
+    {
+      "id": "stamp_stilt_breeze",
+      "name": "Stilt Breeze",
+      "category": "fans",
+      "row": 3,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "floor",
+      "sizeStuds": [
+        2.15,
+        3.85,
+        1.3
+      ],
+      "footprintStuds": [
+        2.15,
+        1.3
+      ],
+      "colors": [
+        "cherry",
+        "steel",
+        "ink",
+        "coral",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "rotor",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            2.7795,
+            0.2805
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 2.2,
+          "amplitude": 360
+        }
+      ],
+      "detail": "Long chrome neck with cherry petals."
+    },
+    {
+      "id": "stamp_window_box",
+      "name": "Window Box",
+      "category": "fans",
+      "row": 4,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.5,
+        1.55,
+        0.65
+      ],
+      "footprintStuds": [
+        1.5,
+        0.65
+      ],
+      "colors": [
+        "cream",
+        "steel",
+        "ink",
+        "blue",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "rotor",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.8183,
+            0.1586
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 2.6,
+          "amplitude": 360
+        }
+      ],
+      "detail": "Square feet and a dark recessed drum."
+    },
+    {
+      "id": "stamp_field_fan",
+      "name": "Field Fan",
+      "category": "fans",
+      "row": 5,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "counter",
+      "sizeStuds": [
+        1.25,
+        1.5,
+        0.75
+      ],
+      "footprintStuds": [
+        1.25,
+        0.75
+      ],
+      "colors": [
+        "leaf",
+        "steel",
+        "ink",
+        "oak",
+        "lime",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "rotor",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.7252,
+            0.1628
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 2,
+          "amplitude": 360
+        }
+      ],
+      "detail": "Wooden carry handle over a wire guard."
+    },
+    {
+      "id": "stamp_oak_cross",
+      "name": "Oak Cross",
+      "category": "fans",
+      "row": 6,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "ceiling",
+      "sizeStuds": [
+        4.9,
+        1.95,
+        4.9
+      ],
+      "footprintStuds": [
+        4.9,
+        4.9
+      ],
+      "colors": [
+        "cocoa",
+        "gold",
+        "ink",
+        "cream",
+        "oak"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "rotor",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            -1.421,
+            0.0
+          ],
+          "axis": "Y",
+          "motion": "spin",
+          "seconds": 3.2,
+          "amplitude": 360
+        }
+      ],
+      "detail": "Four broad boards and a milk globe."
+    },
+    {
+      "id": "stamp_sugar_daisy",
+      "name": "Sugar Daisy",
+      "category": "fans",
+      "row": 7,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "wall",
+      "sizeStuds": [
+        1.75,
+        1.75,
+        0.9
+      ],
+      "footprintStuds": [
+        1.75,
+        1.75
+      ],
+      "colors": [
+        "ink",
+        "lilac",
+        "steel",
+        "pink",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "rotor",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.0,
+            0.6867
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 2.9,
+          "amplitude": 360
+        }
+      ],
+      "detail": "Six pink petals and a yolk hub."
+    },
+    {
+      "id": "stamp_studio_stand",
+      "name": "Studio Stand",
+      "category": "fans",
+      "row": 8,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "floor",
+      "sizeStuds": [
+        2.5,
+        4.7,
+        1.5
+      ],
+      "footprintStuds": [
+        2.5,
+        1.5
+      ],
+      "colors": [
+        "teal",
+        "steel",
+        "ink",
+        "lemon",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "rotor",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            3.2155,
+            0.3245
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 2,
+          "amplitude": 360
+        }
+      ],
+      "detail": "Steel handle on a telescoping stand."
+    },
+    {
+      "id": "stamp_brass_sweep",
+      "name": "Brass Sweep",
+      "category": "fans",
+      "row": 9,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "ceiling",
+      "sizeStuds": [
+        5.7,
+        2.3,
+        5.7
+      ],
+      "footprintStuds": [
+        5.7,
+        5.7
+      ],
+      "colors": [
+        "jade",
+        "gold",
+        "ink",
+        "cream"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "rotor",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            -1.6562,
+            0.0
+          ],
+          "axis": "Y",
+          "motion": "spin",
+          "seconds": 2.8,
+          "amplitude": 360
+        }
+      ],
+      "detail": "Three bold brass paddles on dark enamel."
+    },
+    {
+      "id": "stamp_lotus_draft",
+      "name": "Lotus Draft",
+      "category": "fans",
+      "row": 10,
+      "rarity": "Epic",
+      "moodBonus": 4,
+      "placement": "ceiling",
+      "sizeStuds": [
+        6.4,
+        2.6,
+        6.4
+      ],
+      "footprintStuds": [
+        6.4,
+        6.4
+      ],
+      "colors": [
+        "pink",
+        "gold",
+        "ink",
+        "cream",
+        "coral"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "rotor",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            -1.8865,
+            0.0
+          ],
+          "axis": "Y",
+          "motion": "spin",
+          "seconds": 4,
+          "amplitude": 360
+        }
+      ],
+      "detail": "Eight rose petals around a pearl drop."
+    },
+    {
+      "id": "stamp_scrap_filter",
+      "name": "Scrap Filter",
+      "category": "purifiers",
+      "row": 1,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.0,
+        0.8,
+        0.75
+      ],
+      "footprintStuds": [
+        1.0,
+        0.75
+      ],
+      "colors": [
+        "slate",
+        "steel",
+        "ink",
+        "mint"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Repaired brick with a seafoam power stud."
+    },
+    {
+      "id": "stamp_pipe_cleaner",
+      "name": "Pipe Cleaner",
+      "category": "purifiers",
+      "row": 2,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "floor",
+      "sizeStuds": [
+        1.8,
+        2.6,
+        1.8
+      ],
+      "footprintStuds": [
+        1.8,
+        1.8
+      ],
+      "colors": [
+        "cream",
+        "teal",
+        "ink",
+        "mint"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Reeded cylinder with a black outlet."
+    },
+    {
+      "id": "stamp_boot_box",
+      "name": "Boot Box",
+      "category": "purifiers",
+      "row": 3,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.2,
+        1.15,
+        0.8
+      ],
+      "footprintStuds": [
+        1.2,
+        0.8
+      ],
+      "colors": [
+        "lemon",
+        "blue",
+        "ink",
+        "mint"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Overhanging cover and two rubber feet."
+    },
+    {
+      "id": "stamp_toolbox_breeze",
+      "name": "Toolbox Breeze",
+      "category": "purifiers",
+      "row": 4,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.7,
+        1.1,
+        0.85
+      ],
+      "footprintStuds": [
+        1.7,
+        0.85
+      ],
+      "colors": [
+        "cherry",
+        "ink",
+        "mint"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Two-piece bent carry handle."
+    },
+    {
+      "id": "stamp_peppermint_tower",
+      "name": "Peppermint Tower",
+      "category": "purifiers",
+      "row": 5,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "floor",
+      "sizeStuds": [
+        2.25,
+        4.05,
+        2.25
+      ],
+      "footprintStuds": [
+        2.25,
+        2.25
+      ],
+      "colors": [
+        "teal",
+        "mint",
+        "ink",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "meter",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            3.7584,
+            1.044
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 4,
+          "amplitude": 37
+        }
+      ],
+      "detail": "Tapered tower with a moving pollen gauge."
+    },
+    {
+      "id": "stamp_bubble_loop",
+      "name": "Bubble Loop",
+      "category": "purifiers",
+      "row": 6,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "floor",
+      "sizeStuds": [
+        2.95,
+        3.3,
+        1.85
+      ],
+      "footprintStuds": [
+        2.95,
+        1.85
+      ],
+      "colors": [
+        "white",
+        "lilac",
+        "mint",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "meter",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.3419,
+            0.8548
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 4,
+          "amplitude": 37
+        }
+      ],
+      "detail": "Empty hoop on a conical base."
+    },
+    {
+      "id": "stamp_twin_louvre",
+      "name": "Twin Louvre",
+      "category": "purifiers",
+      "row": 7,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "counter",
+      "sizeStuds": [
+        1.15,
+        1.25,
+        0.9
+      ],
+      "footprintStuds": [
+        1.15,
+        0.9
+      ],
+      "colors": [
+        "pink",
+        "cream",
+        "ink",
+        "steel",
+        "mint",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "meter",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.8333,
+            0.3948
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 4,
+          "amplitude": 37
+        }
+      ],
+      "detail": "Two angled exhaust flaps above the pollen gauge."
+    },
+    {
+      "id": "stamp_whale_vent",
+      "name": "Whale Vent",
+      "category": "purifiers",
+      "row": 8,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "wall",
+      "sizeStuds": [
+        2.7,
+        1.85,
+        1.3
+      ],
+      "footprintStuds": [
+        2.7,
+        1.85
+      ],
+      "colors": [
+        "teal",
+        "blue",
+        "ink",
+        "steel",
+        "cream",
+        "mint",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "meter",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.4729,
+            1.2005
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 4,
+          "amplitude": 37
+        }
+      ],
+      "detail": "Twin dials and a steel exhaust cap."
+    },
+    {
+      "id": "stamp_sprout_stack",
+      "name": "Sprout Stack",
+      "category": "purifiers",
+      "row": 9,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "floor",
+      "sizeStuds": [
+        3.2,
+        4.05,
+        2.1
+      ],
+      "footprintStuds": [
+        3.2,
+        2.1
+      ],
+      "colors": [
+        "jade",
+        "gold",
+        "ink",
+        "leaf",
+        "mint",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "meter",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            3.0039,
+            0.969
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 4,
+          "amplitude": 37
+        }
+      ],
+      "detail": "Twin leaf outriggers flank the exhaust."
+    },
+    {
+      "id": "stamp_north_star_halo",
+      "name": "North Star Halo",
+      "category": "purifiers",
+      "row": 10,
+      "rarity": "Legendary",
+      "moodBonus": 5,
+      "placement": "floor",
+      "sizeStuds": [
+        4.2,
+        4.45,
+        1.5
+      ],
+      "footprintStuds": [
+        4.2,
+        1.5
+      ],
+      "colors": [
+        "jade",
+        "gold",
+        "mint",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "meter",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.2782,
+            0.6955
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 4,
+          "amplitude": 37
+        }
+      ],
+      "detail": "Suspended compass in an enamel ring."
+    },
+    {
+      "id": "stamp_tin_vanilla",
+      "name": "Tin Vanilla",
+      "category": "candles",
+      "row": 1,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        0.85,
+        1.1,
+        0.85
+      ],
+      "footprintStuds": [
+        0.85,
+        0.85
+      ],
+      "colors": [
+        "steel",
+        "cream",
+        "ink",
+        "coral",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "flame",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.7308,
+            0.0
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 1.3,
+          "amplitude": 9
+        }
+      ],
+      "detail": "Reused metal tin with paper seal."
+    },
+    {
+      "id": "stamp_peach_puddle",
+      "name": "Peach Puddle",
+      "category": "candles",
+      "row": 2,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        0.7,
+        0.65,
+        0.7
+      ],
+      "footprintStuds": [
+        0.7,
+        0.7
+      ],
+      "colors": [
+        "clay",
+        "coral",
+        "ink",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "flame",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.343,
+            0.0
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 1.6,
+          "amplitude": 9
+        }
+      ],
+      "detail": "A nearly spent pool of peach wax."
+    },
+    {
+      "id": "stamp_blue_drip",
+      "name": "Blue Drip",
+      "category": "candles",
+      "row": 3,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        0.7,
+        1.2,
+        0.7
+      ],
+      "footprintStuds": [
+        0.7,
+        0.7
+      ],
+      "colors": [
+        "blue",
+        "pool",
+        "ink",
+        "coral",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "flame",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.8832,
+            0.0
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 1.44,
+          "amplitude": 9
+        }
+      ],
+      "detail": "Three long icicles down a taper."
+    },
+    {
+      "id": "stamp_berry_jam",
+      "name": "Berry Jam",
+      "category": "candles",
+      "row": 4,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        0.95,
+        1.05,
+        0.95
+      ],
+      "footprintStuds": [
+        0.95,
+        0.95
+      ],
+      "colors": [
+        "cherry",
+        "pink",
+        "cream",
+        "ink",
+        "coral",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "flame",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.6336,
+            0.0
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 1.6,
+          "amplitude": 9
+        }
+      ],
+      "detail": "Scarlet cuff with a cream button."
+    },
+    {
+      "id": "stamp_orbit_wick",
+      "name": "Orbit Wick",
+      "category": "candles",
+      "row": 5,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "counter",
+      "sizeStuds": [
+        1.2,
+        1.25,
+        0.95
+      ],
+      "footprintStuds": [
+        1.2,
+        0.95
+      ],
+      "colors": [
+        "oak",
+        "mint",
+        "ink",
+        "coral",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "flame",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.8235,
+            0.0
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 1.58,
+          "amplitude": 9
+        }
+      ],
+      "detail": "Bent halo on an oak tray."
+    },
+    {
+      "id": "stamp_petal_melt",
+      "name": "Petal Melt",
+      "category": "candles",
+      "row": 6,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "counter",
+      "sizeStuds": [
+        1.05,
+        1.0,
+        1.05
+      ],
+      "footprintStuds": [
+        1.05,
+        1.05
+      ],
+      "colors": [
+        "pink",
+        "lemon",
+        "ink",
+        "coral"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "flame",
+          "parent": "body",
+          "pivot": [
+            -0.0426,
+            0.5606,
+            0.0
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 1.6,
+          "amplitude": 9
+        }
+      ],
+      "detail": "Five petals hold a honey centre."
+    },
+    {
+      "id": "stamp_tall_tea",
+      "name": "Tall Tea",
+      "category": "candles",
+      "row": 7,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "counter",
+      "sizeStuds": [
+        0.85,
+        2.0,
+        0.85
+      ],
+      "footprintStuds": [
+        0.85,
+        0.85
+      ],
+      "colors": [
+        "brass",
+        "lilac",
+        "ink",
+        "coral",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "flame",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            1.6263,
+            0.0
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 1.72,
+          "amplitude": 9
+        }
+      ],
+      "detail": "Thin taper on a turned brass stem."
+    },
+    {
+      "id": "stamp_moon_sconce",
+      "name": "Moon Sconce",
+      "category": "candles",
+      "row": 8,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "wall",
+      "sizeStuds": [
+        1.25,
+        1.6,
+        1.35
+      ],
+      "footprintStuds": [
+        1.25,
+        1.6
+      ],
+      "colors": [
+        "gold",
+        "lilac",
+        "cream",
+        "ink",
+        "coral",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "flame",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.2478,
+            0.6814
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 1.6,
+          "amplitude": 9
+        }
+      ],
+      "detail": "Round brass reflector behind lilac wax."
+    },
+    {
+      "id": "stamp_water_lily",
+      "name": "Water Lily",
+      "category": "candles",
+      "row": 9,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "counter",
+      "sizeStuds": [
+        1.5,
+        1.45,
+        1.5
+      ],
+      "footprintStuds": [
+        1.5,
+        1.5
+      ],
+      "colors": [
+        "jade",
+        "pink",
+        "ink",
+        "coral",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "flame",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.8734,
+            0.0
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 1.86,
+          "amplitude": 9
+        }
+      ],
+      "detail": "Eight jade leaves around rose wax."
+    },
+    {
+      "id": "stamp_crown_light",
+      "name": "Crown Light",
+      "category": "candles",
+      "row": 10,
+      "rarity": "Epic",
+      "moodBonus": 4,
+      "placement": "counter",
+      "sizeStuds": [
+        1.0,
+        2.15,
+        1.0
+      ],
+      "footprintStuds": [
+        1.0,
+        1.0
+      ],
+      "colors": [
+        "gold",
+        "jade",
+        "ink",
+        "coral",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "flame",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            1.6779,
+            0.0
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 1.6,
+          "amplitude": 9
+        }
+      ],
+      "detail": "Six gold prongs cradle a green pillar."
+    },
+    {
+      "id": "stamp_prickle_pal",
+      "name": "Prickle Pal",
+      "category": "plants",
+      "row": 1,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        0.85,
+        1.35,
+        0.8
+      ],
+      "footprintStuds": [
+        0.85,
+        0.8
+      ],
+      "colors": [
+        "clay",
+        "cream",
+        "cocoa",
+        "leaf"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "A crooked arm over a worn terracotta pot."
+    },
+    {
+      "id": "stamp_soap_aloe",
+      "name": "Soap Aloe",
+      "category": "plants",
+      "row": 2,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        0.75,
+        0.75,
+        0.75
+      ],
+      "footprintStuds": [
+        0.75,
+        0.75
+      ],
+      "colors": [
+        "teal",
+        "cream",
+        "cocoa",
+        "lime",
+        "jade"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Six low blades in a soap dish."
+    },
+    {
+      "id": "stamp_tall_grass",
+      "name": "Tall Grass",
+      "category": "plants",
+      "row": 3,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "floor",
+      "sizeStuds": [
+        1.95,
+        3.0,
+        1.8
+      ],
+      "footprintStuds": [
+        1.95,
+        1.8
+      ],
+      "colors": [
+        "oak",
+        "cream",
+        "cocoa",
+        "lime",
+        "leaf"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Two-tone folded spears."
+    },
+    {
+      "id": "stamp_sunny_shelf",
+      "name": "Sunny Shelf",
+      "category": "plants",
+      "row": 4,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "wall",
+      "sizeStuds": [
+        1.9,
+        2.0,
+        1.25
+      ],
+      "footprintStuds": [
+        1.9,
+        2.0
+      ],
+      "colors": [
+        "oak",
+        "blue",
+        "cream",
+        "cocoa",
+        "jade",
+        "lemon"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Three sunny faces over a wall ledge."
+    },
+    {
+      "id": "stamp_desert_deputy",
+      "name": "Desert Deputy",
+      "category": "plants",
+      "row": 5,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "counter",
+      "sizeStuds": [
+        0.95,
+        1.6,
+        0.85
+      ],
+      "footprintStuds": [
+        0.95,
+        0.85
+      ],
+      "colors": [
+        "cream",
+        "cocoa",
+        "jade",
+        "pink",
+        "oak"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Flowering cactus with a walnut hat."
+    },
+    {
+      "id": "stamp_split_ends",
+      "name": "Split Ends",
+      "category": "plants",
+      "row": 6,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "ceiling",
+      "sizeStuds": [
+        2.0,
+        3.25,
+        1.65
+      ],
+      "footprintStuds": [
+        2.0,
+        1.65
+      ],
+      "colors": [
+        "oak",
+        "gold",
+        "clay",
+        "cream",
+        "cocoa",
+        "lime",
+        "leaf"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Two braids spill from a hanging pot."
+    },
+    {
+      "id": "stamp_bubble_cut",
+      "name": "Bubble Cut",
+      "category": "plants",
+      "row": 7,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "floor",
+      "sizeStuds": [
+        2.2,
+        4.4,
+        1.9
+      ],
+      "footprintStuds": [
+        2.2,
+        1.9
+      ],
+      "colors": [
+        "pink",
+        "cream",
+        "cocoa",
+        "jade"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Three clipped spheres stagger up the stem."
+    },
+    {
+      "id": "stamp_waiting_palm",
+      "name": "Waiting Palm",
+      "category": "plants",
+      "row": 8,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "floor",
+      "sizeStuds": [
+        3.7,
+        4.2,
+        3.8
+      ],
+      "footprintStuds": [
+        3.7,
+        3.8
+      ],
+      "colors": [
+        "jade",
+        "gold",
+        "cocoa",
+        "leaf",
+        "lime",
+        "oak"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "A tilted palm with three nuts."
+    },
+    {
+      "id": "stamp_blush_bloom",
+      "name": "Blush Bloom",
+      "category": "plants",
+      "row": 9,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "ceiling",
+      "sizeStuds": [
+        2.45,
+        3.05,
+        2.4
+      ],
+      "footprintStuds": [
+        2.45,
+        2.4
+      ],
+      "colors": [
+        "oak",
+        "gold",
+        "iris",
+        "cocoa",
+        "lime",
+        "jade",
+        "pink"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Nine leaves open around a pink torch."
+    },
+    {
+      "id": "stamp_honeymoon_isle",
+      "name": "Honeymoon Isle",
+      "category": "plants",
+      "row": 10,
+      "rarity": "Legendary",
+      "moodBonus": 5,
+      "placement": "floor",
+      "sizeStuds": [
+        5.85,
+        4.85,
+        4.4
+      ],
+      "footprintStuds": [
+        5.85,
+        4.4
+      ],
+      "colors": [
+        "cream",
+        "gold",
+        "cocoa",
+        "leaf",
+        "jade",
+        "oak"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Two palms share a gilt-rimmed island."
+    },
+    {
+      "id": "stamp_last_crumb",
+      "name": "Last Crumb",
+      "category": "prints",
+      "row": 1,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "wall",
+      "sizeStuds": [
+        2.2,
+        2.5,
+        0.2
+      ],
+      "footprintStuds": [
+        2.2,
+        2.5
+      ],
+      "colors": [
+        "oak",
+        "teal",
+        "cream",
+        "cocoa",
+        "ink",
+        "coral"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "A breakfast mascot stuck up with two strips of tape."
+    },
+    {
+      "id": "stamp_paw_prints",
+      "name": "Paw Prints",
+      "category": "prints",
+      "row": 2,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "wall",
+      "sizeStuds": [
+        2.55,
+        1.85,
+        0.2
+      ],
+      "footprintStuds": [
+        2.55,
+        1.85
+      ],
+      "colors": [
+        "steel",
+        "lemon",
+        "cocoa"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Lost salon cat. Only one clue."
+    },
+    {
+      "id": "stamp_fast_fringe",
+      "name": "Fast Fringe",
+      "category": "prints",
+      "row": 3,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "wall",
+      "sizeStuds": [
+        1.95,
+        2.35,
+        0.15
+      ],
+      "footprintStuds": [
+        1.95,
+        2.35
+      ],
+      "colors": [
+        "cream",
+        "night",
+        "coral",
+        "pink",
+        "lemon"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Diagonal speed lines behind a shooting star."
+    },
+    {
+      "id": "stamp_love_your_roots",
+      "name": "Love Your Roots",
+      "category": "prints",
+      "row": 4,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "wall",
+      "sizeStuds": [
+        1.95,
+        2.4,
+        0.2
+      ],
+      "footprintStuds": [
+        1.95,
+        2.4
+      ],
+      "colors": [
+        "clay",
+        "cream",
+        "cherry"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "A single candy heart on blush stock."
+    },
+    {
+      "id": "stamp_bubble_school",
+      "name": "Bubble School",
+      "category": "prints",
+      "row": 5,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "wall",
+      "sizeStuds": [
+        3.35,
+        2.3,
+        0.25
+      ],
+      "footprintStuds": [
+        3.35,
+        2.3
+      ],
+      "colors": [
+        "teal",
+        "blue",
+        "mint",
+        "pool",
+        "gold",
+        "cream",
+        "ink",
+        "coral"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "One pupil and four bubbles."
+    },
+    {
+      "id": "stamp_sky_shampoo",
+      "name": "Sky Shampoo",
+      "category": "prints",
+      "row": 6,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "wall",
+      "sizeStuds": [
+        2.15,
+        2.35,
+        0.2
+      ],
+      "footprintStuds": [
+        2.15,
+        2.35
+      ],
+      "colors": [
+        "pink",
+        "lilac",
+        "cream",
+        "ink",
+        "coral"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "A cloud models the foam treatment."
+    },
+    {
+      "id": "stamp_flying_saucer_cut",
+      "name": "Flying Saucer Cut",
+      "category": "prints",
+      "row": 7,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "wall",
+      "sizeStuds": [
+        2.85,
+        2.25,
+        0.2
+      ],
+      "footprintStuds": [
+        2.85,
+        2.25
+      ],
+      "colors": [
+        "jade",
+        "night",
+        "mint",
+        "pool",
+        "teal",
+        "lemon"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Spaceship surrounded by dots."
+    },
+    {
+      "id": "stamp_best_in_bow",
+      "name": "Best In Bow",
+      "category": "prints",
+      "row": 8,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "wall",
+      "sizeStuds": [
+        2.7,
+        3.35,
+        0.2
+      ],
+      "footprintStuds": [
+        2.7,
+        3.35
+      ],
+      "colors": [
+        "brass",
+        "cream",
+        "pink",
+        "cherry",
+        "gold"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "A pink ribbon between two racing stripes."
+    },
+    {
+      "id": "stamp_sunset_strip",
+      "name": "Sunset Strip",
+      "category": "prints",
+      "row": 9,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "wall",
+      "sizeStuds": [
+        4.3,
+        2.9,
+        0.25
+      ],
+      "footprintStuds": [
+        4.3,
+        2.9
+      ],
+      "colors": [
+        "ink",
+        "pink",
+        "clay",
+        "lemon",
+        "coral"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Laughing sun over a striped horizon."
+    },
+    {
+      "id": "stamp_star_treatment",
+      "name": "Star Treatment",
+      "category": "prints",
+      "row": 10,
+      "rarity": "Epic",
+      "moodBonus": 4,
+      "placement": "wall",
+      "sizeStuds": [
+        4.95,
+        3.65,
+        0.25
+      ],
+      "footprintStuds": [
+        4.95,
+        3.65
+      ],
+      "colors": [
+        "gold",
+        "night",
+        "iris"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Five-point star on an iris medallion."
+    },
+    {
+      "id": "stamp_paper_cone",
+      "name": "Paper Cone",
+      "category": "lamps",
+      "row": 1,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.1,
+        1.0,
+        1.1
+      ],
+      "footprintStuds": [
+        1.1,
+        1.1
+      ],
+      "colors": [
+        "oak",
+        "coral",
+        "lemon"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Octagonal card shade with a rolled edge."
+    },
+    {
+      "id": "stamp_mushroom_mug",
+      "name": "Mushroom Mug",
+      "category": "lamps",
+      "row": 2,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.1,
+        1.3,
+        1.1
+      ],
+      "footprintStuds": [
+        1.1,
+        1.1
+      ],
+      "colors": [
+        "cream",
+        "cherry"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Turned ceramic stem under a spotted cap."
+    },
+    {
+      "id": "stamp_reading_light",
+      "name": "Reading Light",
+      "category": "lamps",
+      "row": 3,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "floor",
+      "sizeStuds": [
+        2.55,
+        4.25,
+        2.55
+      ],
+      "footprintStuds": [
+        2.55,
+        2.55
+      ],
+      "colors": [
+        "slate",
+        "mint",
+        "lemon"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Wide pool of mint above a narrow stand."
+    },
+    {
+      "id": "stamp_button_cap",
+      "name": "Button Cap",
+      "category": "lamps",
+      "row": 4,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "wall",
+      "sizeStuds": [
+        1.45,
+        1.5,
+        1.45
+      ],
+      "footprintStuds": [
+        1.45,
+        1.5
+      ],
+      "colors": [
+        "iris",
+        "cream",
+        "lilac"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "A spotted mushroom on a bent bracket."
+    },
+    {
+      "id": "stamp_honey_drum",
+      "name": "Honey Drum",
+      "category": "lamps",
+      "row": 5,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "ceiling",
+      "sizeStuds": [
+        1.75,
+        1.8,
+        1.75
+      ],
+      "footprintStuds": [
+        1.75,
+        1.75
+      ],
+      "colors": [
+        "cocoa",
+        "lemon"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Straight honey shade on a cocoa cord."
+    },
+    {
+      "id": "stamp_three_scoops",
+      "name": "Three Scoops",
+      "category": "lamps",
+      "row": 6,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "floor",
+      "sizeStuds": [
+        3.25,
+        4.9,
+        1.65
+      ],
+      "footprintStuds": [
+        3.25,
+        1.65
+      ],
+      "colors": [
+        "brass",
+        "cream",
+        "coral"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Two side globes and a peach centre."
+    },
+    {
+      "id": "stamp_night_market",
+      "name": "Night Market",
+      "category": "lamps",
+      "row": 7,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "ceiling",
+      "sizeStuds": [
+        1.3,
+        2.25,
+        1.3
+      ],
+      "footprintStuds": [
+        1.3,
+        1.3
+      ],
+      "colors": [
+        "gold",
+        "cream",
+        "cherry"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Eight cage rails and a red tassel."
+    },
+    {
+      "id": "stamp_star_struck",
+      "name": "Star Struck",
+      "category": "lamps",
+      "row": 8,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "floor",
+      "sizeStuds": [
+        3.0,
+        5.65,
+        1.65
+      ],
+      "footprintStuds": [
+        3.0,
+        1.65
+      ],
+      "colors": [
+        "brass",
+        "lemon"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "A star stretched across an upright hoop."
+    },
+    {
+      "id": "stamp_double_orbit",
+      "name": "Double Orbit",
+      "category": "lamps",
+      "row": 9,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "floor",
+      "sizeStuds": [
+        2.8,
+        5.75,
+        1.75
+      ],
+      "footprintStuds": [
+        2.8,
+        1.75
+      ],
+      "colors": [
+        "gold",
+        "pool"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Two rings overlap a blue moon."
+    },
+    {
+      "id": "stamp_crystal_rain",
+      "name": "Crystal Rain",
+      "category": "lamps",
+      "row": 10,
+      "rarity": "Legendary",
+      "moodBonus": 5,
+      "placement": "ceiling",
+      "sizeStuds": [
+        3.4,
+        3.4,
+        3.05
+      ],
+      "footprintStuds": [
+        3.4,
+        3.05
+      ],
+      "colors": [
+        "gold",
+        "cream",
+        "pool"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Six pointed drops below warm pearl bulbs."
+    },
+    {
+      "id": "stamp_goldie",
+      "name": "Goldie",
+      "category": "tanks",
+      "row": 1,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.8,
+        1.2,
+        0.9
+      ],
+      "footprintStuds": [
+        1.8,
+        0.9
+      ],
+      "colors": [
+        "blue",
+        "teal",
+        "oak",
+        "mint",
+        "lime",
+        "coral",
+        "pool",
+        "lemon",
+        "cream",
+        "ink"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "swimmer",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.6184,
+            0.0356
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 5.0,
+          "amplitude": 0.3108
+        }
+      ],
+      "detail": "Single goldfish in a crate with bubble dots."
+    },
+    {
+      "id": "stamp_midnight_snack",
+      "name": "Midnight Snack",
+      "category": "tanks",
+      "row": 2,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.85,
+        1.45,
+        0.9
+      ],
+      "footprintStuds": [
+        1.85,
+        0.9
+      ],
+      "colors": [
+        "night",
+        "teal",
+        "slate",
+        "mint",
+        "lime",
+        "coral",
+        "oak",
+        "pool",
+        "cream",
+        "ink"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "swimmer",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.7141,
+            0.0342
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 5.4,
+          "amplitude": 0.3201
+        }
+      ],
+      "detail": "Orange fish under the feeding hatch."
+    },
+    {
+      "id": "stamp_hoop_school",
+      "name": "Hoop School",
+      "category": "tanks",
+      "row": 3,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.9,
+        1.35,
+        0.95
+      ],
+      "footprintStuds": [
+        1.9,
+        0.95
+      ],
+      "colors": [
+        "blue",
+        "teal",
+        "mint",
+        "lime",
+        "coral",
+        "oak",
+        "pool",
+        "gold",
+        "cream",
+        "ink"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "swimmer",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.7011,
+            0.0364
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 5.8,
+          "amplitude": 0.3243
+        }
+      ],
+      "detail": "A training ring behind one pupil."
+    },
+    {
+      "id": "stamp_short_swim",
+      "name": "Short Swim",
+      "category": "tanks",
+      "row": 4,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "wall",
+      "sizeStuds": [
+        3.1,
+        1.5,
+        0.7
+      ],
+      "footprintStuds": [
+        3.1,
+        1.5
+      ],
+      "colors": [
+        "night",
+        "teal",
+        "cream",
+        "mint",
+        "lime",
+        "coral",
+        "oak",
+        "pool",
+        "ink",
+        "pink",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "swimmer",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.0507,
+            0.3944
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 6.2,
+          "amplitude": 0.5378
+        }
+      ],
+      "detail": "Three fish in a shallow horizontal frame."
+    },
+    {
+      "id": "stamp_herb_harbour",
+      "name": "Herb Harbour",
+      "category": "tanks",
+      "row": 5,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "floor",
+      "sizeStuds": [
+        3.35,
+        4.45,
+        1.4
+      ],
+      "footprintStuds": [
+        3.35,
+        1.4
+      ],
+      "colors": [
+        "jade",
+        "oak",
+        "gold",
+        "blue",
+        "teal",
+        "mint",
+        "lime",
+        "coral",
+        "pool",
+        "leaf",
+        "cream",
+        "ink"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "swimmer",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            2.602,
+            0.0476
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 6.6,
+          "amplitude": 0.5826
+        }
+      ],
+      "detail": "Twin planters over an oak cabinet."
+    },
+    {
+      "id": "stamp_pearl_pool",
+      "name": "Pearl Pool",
+      "category": "tanks",
+      "row": 6,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "wall",
+      "sizeStuds": [
+        3.05,
+        2.3,
+        0.8
+      ],
+      "footprintStuds": [
+        3.05,
+        2.3
+      ],
+      "colors": [
+        "night",
+        "teal",
+        "iris",
+        "mint",
+        "lime",
+        "coral",
+        "oak",
+        "pool",
+        "gold",
+        "cream",
+        "ink"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "swimmer",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            -0.0505,
+            0.4274
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 7.0,
+          "amplitude": 0.5035
+        }
+      ],
+      "detail": "Gold corner posts and a pearl fish."
+    },
+    {
+      "id": "stamp_long_division",
+      "name": "Long Division",
+      "category": "tanks",
+      "row": 7,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "floor",
+      "sizeStuds": [
+        4.85,
+        4.25,
+        1.6
+      ],
+      "footprintStuds": [
+        4.85,
+        1.6
+      ],
+      "colors": [
+        "cocoa",
+        "oak",
+        "gold",
+        "blue",
+        "teal",
+        "mint",
+        "lime",
+        "coral",
+        "pool",
+        "cream",
+        "ink",
+        "pink",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "swimmer",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            2.885,
+            0.055
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 7.4,
+          "amplitude": 0.8421
+        }
+      ],
+      "detail": "Three pupils and one broad hatch."
+    },
+    {
+      "id": "stamp_moon_gate",
+      "name": "Moon Gate",
+      "category": "tanks",
+      "row": 8,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "floor",
+      "sizeStuds": [
+        3.9,
+        4.4,
+        1.6
+      ],
+      "footprintStuds": [
+        3.9,
+        1.6
+      ],
+      "colors": [
+        "gold",
+        "jade",
+        "night",
+        "teal",
+        "mint",
+        "lime",
+        "coral",
+        "oak",
+        "pool",
+        "pink",
+        "cream",
+        "ink"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "swimmer",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            3.0295,
+            0.0539
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 7.8,
+          "amplitude": 0.6708
+        }
+      ],
+      "detail": "Gold circle against midnight water."
+    },
+    {
+      "id": "stamp_gilt_gallery",
+      "name": "Gilt Gallery",
+      "category": "tanks",
+      "row": 9,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "wall",
+      "sizeStuds": [
+        5.55,
+        2.95,
+        1.0
+      ],
+      "footprintStuds": [
+        5.55,
+        2.95
+      ],
+      "colors": [
+        "blue",
+        "teal",
+        "jade",
+        "mint",
+        "lime",
+        "coral",
+        "oak",
+        "pool",
+        "gold",
+        "cream",
+        "ink",
+        "pink",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "swimmer",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            -0.069,
+            0.561
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 8.2,
+          "amplitude": 0.9486
+        }
+      ],
+      "detail": "Tall finials over a shoal of three."
+    },
+    {
+      "id": "stamp_tidal_palace",
+      "name": "Tidal Palace",
+      "category": "tanks",
+      "row": 10,
+      "rarity": "Epic",
+      "moodBonus": 4,
+      "placement": "floor",
+      "sizeStuds": [
+        5.8,
+        5.8,
+        1.8
+      ],
+      "footprintStuds": [
+        5.8,
+        1.8
+      ],
+      "colors": [
+        "gold",
+        "jade",
+        "night",
+        "teal",
+        "mint",
+        "lime",
+        "coral",
+        "oak",
+        "pool",
+        "cream",
+        "ink",
+        "pink",
+        "lemon"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "swimmer",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            3.3577,
+            0.0614
+          ],
+          "axis": "X",
+          "motion": "slide",
+          "seconds": 8.6,
+          "amplitude": 1.0172
+        }
+      ],
+      "detail": "Three roof spires and a travelling family."
+    },
+    {
+      "id": "stamp_missing_tooth",
+      "name": "Missing Tooth",
+      "category": "trophies",
+      "row": 1,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        0.85,
+        0.95,
+        0.6
+      ],
+      "footprintStuds": [
+        0.85,
+        0.6
+      ],
+      "colors": [
+        "ink",
+        "brass",
+        "gold",
+        "oak",
+        "cream"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "The only comb to finish a haircut with fewer teeth."
+    },
+    {
+      "id": "stamp_best_plunge",
+      "name": "Best Plunge",
+      "category": "trophies",
+      "row": 2,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        0.75,
+        1.25,
+        0.7
+      ],
+      "footprintStuds": [
+        0.75,
+        0.7
+      ],
+      "colors": [
+        "ink",
+        "oak",
+        "gold",
+        "coral",
+        "cherry"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "The drain has been saved. Again."
+    },
+    {
+      "id": "stamp_good_egg",
+      "name": "Good Egg",
+      "category": "trophies",
+      "row": 3,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        0.95,
+        1.35,
+        0.7
+      ],
+      "footprintStuds": [
+        0.95,
+        0.7
+      ],
+      "colors": [
+        "ink",
+        "cream",
+        "gold",
+        "coral",
+        "pink"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Two pink shoes under a very proud egg."
+    },
+    {
+      "id": "stamp_slippery_winner",
+      "name": "Slippery Winner",
+      "category": "trophies",
+      "row": 4,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.0,
+        1.05,
+        0.65
+      ],
+      "footprintStuds": [
+        1.0,
+        0.65
+      ],
+      "colors": [
+        "ink",
+        "teal",
+        "gold",
+        "pool"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Soap caught mid-escape with three bubbles."
+    },
+    {
+      "id": "stamp_foam_cup",
+      "name": "Foam Cup",
+      "category": "trophies",
+      "row": 5,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "counter",
+      "sizeStuds": [
+        1.5,
+        1.6,
+        1.1
+      ],
+      "footprintStuds": [
+        1.5,
+        1.1
+      ],
+      "colors": [
+        "ink",
+        "gold",
+        "cream"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Twin handles and a head of shampoo foam."
+    },
+    {
+      "id": "stamp_best_upper_lip",
+      "name": "Best Upper Lip",
+      "category": "trophies",
+      "row": 6,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "counter",
+      "sizeStuds": [
+        1.1,
+        1.6,
+        0.85
+      ],
+      "footprintStuds": [
+        1.1,
+        0.85
+      ],
+      "colors": [
+        "ink",
+        "oak",
+        "gold",
+        "cocoa"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "The moustache is bigger than the haircut."
+    },
+    {
+      "id": "stamp_snip_champion",
+      "name": "Snip Champion",
+      "category": "trophies",
+      "row": 7,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "floor",
+      "sizeStuds": [
+        1.85,
+        3.2,
+        1.3
+      ],
+      "footprintStuds": [
+        1.85,
+        1.3
+      ],
+      "colors": [
+        "ink",
+        "steel",
+        "gold"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Open silver shears on a brass spindle."
+    },
+    {
+      "id": "stamp_king_kipper",
+      "name": "King Kipper",
+      "category": "trophies",
+      "row": 8,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "counter",
+      "sizeStuds": [
+        1.3,
+        1.55,
+        0.95
+      ],
+      "footprintStuds": [
+        1.3,
+        0.95
+      ],
+      "colors": [
+        "ink",
+        "coral",
+        "gold",
+        "cream"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "A crowned fish on a turned plinth."
+    },
+    {
+      "id": "stamp_tallest_hat",
+      "name": "Tallest Hat",
+      "category": "trophies",
+      "row": 9,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "floor",
+      "sizeStuds": [
+        2.45,
+        3.35,
+        1.55
+      ],
+      "footprintStuds": [
+        2.45,
+        1.55
+      ],
+      "colors": [
+        "ink",
+        "gold",
+        "lemon",
+        "coral"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "A canary head under a giant stove pipe."
+    },
+    {
+      "id": "stamp_winged_roller",
+      "name": "Winged Roller",
+      "category": "trophies",
+      "row": 10,
+      "rarity": "Legendary",
+      "moodBonus": 5,
+      "placement": "floor",
+      "sizeStuds": [
+        4.35,
+        4.7,
+        1.7
+      ],
+      "footprintStuds": [
+        4.35,
+        1.7
+      ],
+      "colors": [
+        "ink",
+        "jade",
+        "gold"
+      ],
+      "animated": false,
+      "joints": [],
+      "detail": "Six gold feathers lift a haloed hair roller."
+    },
+    {
+      "id": "stamp_five_more_minutes",
+      "name": "Five More Minutes",
+      "category": "clocks",
+      "row": 1,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "counter",
+      "sizeStuds": [
+        1.15,
+        1.45,
+        0.5
+      ],
+      "footprintStuds": [
+        1.15,
+        0.5
+      ],
+      "colors": [
+        "cherry",
+        "ink",
+        "gold",
+        "cream"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "hand",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.6569,
+            0.2015
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 60,
+          "amplitude": -360
+        }
+      ],
+      "detail": "Double bells and a cherry hand."
+    },
+    {
+      "id": "stamp_punch_in",
+      "name": "Punch In",
+      "category": "clocks",
+      "row": 2,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "wall",
+      "sizeStuds": [
+        1.7,
+        1.7,
+        0.7
+      ],
+      "footprintStuds": [
+        1.7,
+        1.7
+      ],
+      "colors": [
+        "slate",
+        "steel",
+        "cream",
+        "ink",
+        "cherry",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "hand",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.0,
+            0.5952
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 60,
+          "amplitude": -360
+        }
+      ],
+      "detail": "Punched corners like an old time card."
+    },
+    {
+      "id": "stamp_kitty_minute",
+      "name": "Kitty Minute",
+      "category": "clocks",
+      "row": 3,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "wall",
+      "sizeStuds": [
+        1.6,
+        1.9,
+        0.7
+      ],
+      "footprintStuds": [
+        1.6,
+        1.9
+      ],
+      "colors": [
+        "pink",
+        "iris",
+        "cream",
+        "ink",
+        "cherry",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "hand",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            -0.1672,
+            0.6336
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 60,
+          "amplitude": -360
+        }
+      ],
+      "detail": "Pointed ears above a pink dial."
+    },
+    {
+      "id": "stamp_sun_hours",
+      "name": "Sun Hours",
+      "category": "clocks",
+      "row": 4,
+      "rarity": "Common",
+      "moodBonus": 1,
+      "placement": "wall",
+      "sizeStuds": [
+        1.95,
+        1.9,
+        0.7
+      ],
+      "footprintStuds": [
+        1.95,
+        1.9
+      ],
+      "colors": [
+        "coral",
+        "lemon",
+        "cream",
+        "ink",
+        "cherry",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "hand",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.0,
+            0.585
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 60,
+          "amplitude": -360
+        }
+      ],
+      "detail": "Ten stubby rays on an orange case."
+    },
+    {
+      "id": "stamp_chalet_tick",
+      "name": "Chalet Tick",
+      "category": "clocks",
+      "row": 5,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "wall",
+      "sizeStuds": [
+        2.6,
+        2.45,
+        0.85
+      ],
+      "footprintStuds": [
+        2.6,
+        2.45
+      ],
+      "colors": [
+        "cocoa",
+        "oak",
+        "cream",
+        "ink",
+        "cherry",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "hand",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            -0.2809,
+            0.7696
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 60,
+          "amplitude": -360
+        }
+      ],
+      "detail": "A peaked roof shelters the face."
+    },
+    {
+      "id": "stamp_daisy_days",
+      "name": "Daisy Days",
+      "category": "clocks",
+      "row": 6,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "wall",
+      "sizeStuds": [
+        2.65,
+        2.65,
+        0.85
+      ],
+      "footprintStuds": [
+        2.65,
+        2.65
+      ],
+      "colors": [
+        "pink",
+        "gold",
+        "cream",
+        "ink",
+        "cherry"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "hand",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            0.0,
+            0.7573
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 60,
+          "amplitude": -360
+        }
+      ],
+      "detail": "A petal wreath around the minute dots."
+    },
+    {
+      "id": "stamp_big_benji",
+      "name": "Big Benji",
+      "category": "clocks",
+      "row": 7,
+      "rarity": "Uncommon",
+      "moodBonus": 2,
+      "placement": "floor",
+      "sizeStuds": [
+        2.45,
+        5.0,
+        1.25
+      ],
+      "footprintStuds": [
+        2.45,
+        1.25
+      ],
+      "colors": [
+        "teal",
+        "ink",
+        "lemon",
+        "gold",
+        "cream"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "pendulum",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            2.42,
+            0.5431
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 2.4,
+          "amplitude": 12
+        }
+      ],
+      "detail": "A huge alarm clock on a swinging cabinet."
+    },
+    {
+      "id": "stamp_tail_tock",
+      "name": "Tail Tock",
+      "category": "clocks",
+      "row": 8,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "wall",
+      "sizeStuds": [
+        1.85,
+        2.85,
+        0.85
+      ],
+      "footprintStuds": [
+        1.85,
+        2.85
+      ],
+      "colors": [
+        "ink",
+        "pink",
+        "cream",
+        "gold"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "pendulum",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            -0.5427,
+            0.7638
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 2.4,
+          "amplitude": 12
+        }
+      ],
+      "detail": "A pink bob swings below two ears."
+    },
+    {
+      "id": "stamp_time_flies",
+      "name": "Time Flies",
+      "category": "clocks",
+      "row": 9,
+      "rarity": "Rare",
+      "moodBonus": 3,
+      "placement": "wall",
+      "sizeStuds": [
+        3.8,
+        2.3,
+        0.95
+      ],
+      "footprintStuds": [
+        3.8,
+        2.3
+      ],
+      "colors": [
+        "jade",
+        "gold",
+        "cream",
+        "ink",
+        "cherry"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "hand",
+          "parent": "body",
+          "pivot": [
+            -0.0,
+            0.0,
+            0.832
+          ],
+          "axis": "Z",
+          "motion": "spin",
+          "seconds": 60,
+          "amplitude": -360
+        }
+      ],
+      "detail": "Three gilt feathers on either side."
+    },
+    {
+      "id": "stamp_last_appointment",
+      "name": "Last Appointment",
+      "category": "clocks",
+      "row": 10,
+      "rarity": "Epic",
+      "moodBonus": 4,
+      "placement": "floor",
+      "sizeStuds": [
+        3.75,
+        5.9,
+        1.35
+      ],
+      "footprintStuds": [
+        3.75,
+        1.35
+      ],
+      "colors": [
+        "jade",
+        "ink",
+        "gold",
+        "cream"
+      ],
+      "animated": true,
+      "joints": [
+        {
+          "name": "pendulum",
+          "parent": "body",
+          "pivot": [
+            0.0,
+            2.6576,
+            0.5964
+          ],
+          "axis": "Z",
+          "motion": "rock",
+          "seconds": 2.4,
+          "amplitude": 12
+        }
+      ],
+      "detail": "Star gable, velvet well and gold pendulum."
+    }
+  ]
+}

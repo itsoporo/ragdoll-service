@@ -1,13 +1,14 @@
 -- HudSlip: the order, as a thought bubble over the customer's name: their face with the goal on it, and beside it the same head as a
 -- map that says which clipper guard goes where (before there is a trimmer: the tools for the job). Under it the NOW strip (tool, guard, place, how far) and the other steps, in order,
 -- and last in plain words how many jobs that is and what this customer did not ask for.
--- Folded away, only the NOW strip stays. The guard on the strip follows the hair under the clippers (api.point).
+-- Folded away, only the customer's timer (Shared.Patience: a face, three zones, what the tip is worth and for how long) and the NOW strip stay. The guard on the strip follows the hair under the clippers (api.point).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local BrowCut = require(Shared:WaitForChild("BrowCut"))
+local Patience = require(Shared:WaitForChild("Patience"))
 local Art = require(script.Parent:WaitForChild("HudArt"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local ToolIcon = require(script.Parent:WaitForChild("ToolIcon"))
@@ -41,8 +42,8 @@ end
 -- pick(id) takes a tool. folded / onFold(folded): folded away before, and told when that changes.
 function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number, keys: boolean, pick: (string) -> (), folded: boolean, onFold: (boolean) -> ())
 	local D = if pocket
-		then { w = 250, k = 0.52, name = 17, coin = 18, pin = 21, stripH = 48, icon = 40, guard = Vector2.new(32, 40), text = 18, bar = 11, mark = 12, candle = Vector2.new(13, 36) }
-		else { w = 440, k = 1, name = 32, coin = 34, pin = 34, stripH = 92, icon = 78, guard = Vector2.new(60, 74), text = 30, bar = 18, mark = 18, candle = Vector2.new(24, 72) }
+		then { w = 250, k = 0.52, name = 17, coin = 18, pin = 21, stripH = 48, icon = 40, guard = Vector2.new(32, 40), text = 18, bar = 11, mark = 12, timer = 24, tip = 14 }
+		else { w = 440, k = 1, name = 32, coin = 34, pin = 34, stripH = 92, icon = 78, guard = Vector2.new(60, 74), text = 30, bar = 18, mark = 18, timer = 38, tip = 24 }
 	local REST = UDim2.fromOffset(if pocket then 6 else 24, topY)
 	local MID = Vector2.new(0.5, 0.5)
 	local LEFT = Enum.TextXAlignment.Left
@@ -57,18 +58,33 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	local nameLabel = Ui.text({ Parent = who, LayoutOrder = 1, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = if pocket then F.body else F.pen, TextSize = D.name, ZIndex = 6 })
 	Art.put({ Parent = who, LayoutOrder = 2, Size = UDim2.fromOffset(D.coin, D.coin), ZIndex = 6 }, "coin")
 	local price = Ui.text({ Parent = who, LayoutOrder = 3, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.key, TextSize = D.name - 2, TextColor3 = C.tealLo, ZIndex = 6 })
-	local candle = Ui.candle(bubble, D.candle.X, D.candle.Y, UDim2.fromOffset(64 * D.k, 262 * D.k), Vector2.new(0.5, 1), 7)
 
 	-- franchise neighbourhood and its house rule (phone: only the name)
 	local hoodRow = Ui.plate({ Name = "Hood", Parent = holder, LayoutOrder = 2, Size = UDim2.fromOffset(0, if pocket then 20 else 28), Visible = false, Text = "", TextSize = if pocket then 12 else 16, ZIndex = 3 })
 	local browChart = Ui.frame({ Name = "Brows", Parent = holder, LayoutOrder = 3, Visible = false, ZIndex = 3 })
-	local strip = Ui.frame({ Name = "Now", Parent = holder, LayoutOrder = 4, Size = UDim2.new(1, -44, 0, D.stripH), BackgroundColor3 = C.ink, BackgroundTransparency = 0.1, Active = not pocket, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)) })
+	-- the timer: the zones left to right, red, yellow, green; what is spent goes dark from the right
+	local timer = Ui.frame({ Name = "Timer", Parent = holder, LayoutOrder = 4, Size = UDim2.new(1, -44, 0, D.timer), Active = not pocket, ZIndex = 5 })
+	local timerScale = Ui.scaleOf(timer)
+	local moods = {}
+	for zone, stars in { green = 4, yellow = 2, red = 1 } do
+		moods[zone] = Ui.mug(timer, stars, D.timer, 1, 6)
+		moods[zone].BackgroundColor3 = Ui.ZONE[zone]
+	end
+	local track = Ui.frame({ Parent = timer, Position = UDim2.fromOffset(D.timer + 6, 0), Size = UDim2.new(1, -D.timer - 6, 1, 0), BackgroundColor3 = C.white, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(if pocket then 2 else 3) })
+	local Z, Y, G = Ui.ZONE, Patience.YELLOW, Patience.GREEN
+	Ui.new("UIGradient", { Parent = track, Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Z.red), ColorSequenceKeypoint.new(Y, Z.red), ColorSequenceKeypoint.new(Y + 0.001, Z.yellow),
+		ColorSequenceKeypoint.new(G, Z.yellow), ColorSequenceKeypoint.new(G + 0.001, Z.green), ColorSequenceKeypoint.new(1, Z.green),
+	}) })
+	local spent = Ui.frame({ Parent = track, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.25, ZIndex = 6 }, { Ui.corner(UDim.new(0.5, 0)) })
+	local worth = Ui.comic({ Parent = track, Size = UDim2.fromScale(1, 1), Text = "", TextSize = D.tip, ZIndex = 7 }, if pocket then 2 else 3)
+	local strip = Ui.frame({ Name = "Now", Parent = holder, LayoutOrder = 5, Size = UDim2.new(1, -44, 0, D.stripH), BackgroundColor3 = C.ink, BackgroundTransparency = 0.1, Active = not pocket, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)) })
 	local stripScale = Ui.scaleOf(strip)
-	local list = Ui.frame({ Name = "Steps", Parent = holder, LayoutOrder = 5, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, {
+	local list = Ui.frame({ Name = "Steps", Parent = holder, LayoutOrder = 6, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, {
 		Ui.new("UIListLayout", { Padding = UDim.new(0, if pocket then 4 else 5), SortOrder = Enum.SortOrder.LayoutOrder, Wraps = pocket, FillDirection = if pocket then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical }),
 	})
 
-	local restBox = Ui.frame({ Name = "NotAsked", Parent = holder, LayoutOrder = 6, Size = UDim2.new(1, -20, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.ink, BackgroundTransparency = 0.35, ZIndex = 3 }, { Ui.corner(8), Ui.pad(if pocket then 8 else 14, if pocket then 2 else 5) })
+	local restBox = Ui.frame({ Name = "NotAsked", Parent = holder, LayoutOrder = 7, Size = UDim2.new(1, -20, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.ink, BackgroundTransparency = 0.35, ZIndex = 3 }, { Ui.corner(8), Ui.pad(if pocket then 8 else 14, if pocket then 2 else 5) })
 	local restText = Ui.text({ Parent = restBox, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "", TextSize = if pocket then 15 else 20, TextColor3 = C.paper, TextWrapped = true, TextXAlignment = LEFT, ZIndex = 4 })
 
 	----------------------------------------------------------------------------------------------------
@@ -84,8 +100,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	local stripBar, stripTile
 	local ticked = {} -- keys of the lines already done
 	local lastScored = nil
-	local lowSince = false
-	local wobbleUntil, nextWobble = 0, 0
+	local zoneNow: string? = nil -- the zone the timer shows; nil = a customer it has not shown yet
 
 	local tab
 	local function fold()
@@ -372,6 +387,24 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		return tool, now == nil
 	end
 
+	local function setTimer(left: number, patience: number)
+		local zone = Patience.zone(left)
+		if zone ~= zoneNow then
+			for z, mood in moods do
+				mood.Visible = z == zone
+			end
+			if zoneNow and zone ~= "green" then -- it got worse while we watched
+				Ui.sfx("grumble", 0.6)
+				timerScale.Scale = 1.15
+				Ui.tw(timerScale, 0.4, { Scale = 1 }, Ui.BACK)
+			end
+		end
+		spent.Size = UDim2.fromScale(1 - left, 1)
+		zoneNow = zone
+		local secs = Patience.untilNext(left, patience)
+		worth.Text = Patience.LABEL[zone] .. (if secs then string.format("  %d:%02d", math.ceil(secs) // 60, math.ceil(secs) % 60) else "")
+	end
+
 	local function fill()
 		local o = info.order
 		nameLabel.Text = Ui.short(o.name or "Customer")
@@ -382,8 +415,9 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		buildPictures(o, info.seed)
 		score(o, 0, false, "hands")
 		strip.Visible = #lines > 0 -- the head may still be on its way
-		candle.set(1, true)
-		lowSince = false
+		timer.Visible = not o.tutorial -- no clock while you learn
+		setTimer(1, o.patience or 100)
+		zoneNow = nil -- the next tick knows how it really stands, and need not grumble about it
 		fold()
 	end
 
@@ -478,29 +512,8 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			lastScored = info.order
 			refreshBrows(ctx.order)
 		end
-		local frac = math.clamp(ctx.patience or 1, 0, 1)
-		candle.set(frac)
-		if frac < 0.3 and not lowSince then
-			lowSince = true
-			Ui.sfx("grumble", 0.6)
-		elseif frac >= 0.35 then
-			lowSince = false
-		end
+		setTimer(math.clamp(ctx.patience or 1, 0, 1), ctx.order.patience or 100)
 		return tool, done
-	end
-
-	-- every frame: a customer about to leave rattles the ticket
-	function api.frame(t: number)
-		if not holder.Visible or not info then
-			return
-		end
-		if candle.frac < 0.3 then
-			if t >= nextWobble then
-				nextWobble = t + 3
-				wobbleUntil = t + 0.4
-			end
-			holder.Rotation = if t < wobbleUntil then 1.2 * math.sin(t * 4 * 2 * math.pi) else 0
-		end
 	end
 
 	-- turned away from the chair: slide off to the left, leaving the fold tab to show it is still there

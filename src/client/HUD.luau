@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local State = require(Shared:WaitForChild("CustomerState"))
+local Patience = require(Shared:WaitForChild("Patience"))
 local Reading = require(Shared:WaitForChild("Reading"))
 
 local Art = require(script.Parent:WaitForChild("HudArt"))
@@ -284,7 +285,7 @@ local GUIDES = {
 	clippers = { pickStep("clippers", "Electric Clippers"), useStep("cut", "Bzzzz!", "Hold and sweep over the hair. 1-5 changes the guard.", "haircut"), bell },
 	fan = mop("fan", "Hand Fan", "Waft it off!", "Hold the fan over the hair on their clothes."),
 	leafblower = mop("leafblower", "Leaf Blower", "Full blast!", "Hold it on their clothes. Mind the face. Or don't."),
-	airblower = mop("airblower", "Pressure Blower", "Pssst... BANG!", "Hold to charge it, let go to fire."),
+	airblower = mop("airblower", "Pressure Blower", "Pssst... BANG!", "One click blows it all away."),
 	clay = { pickStep("maskbrush", "Clay Mask"), useStep("mask", "Paint it on!", "Cover the dots, then let it dry pale."), useStep("peel", "Peel!", "Put it down. Pinch an edge and pull slowly: the dots come along.", "pores"), bell },
 	strips = { pickStep("strip", "Nose Strips"), useStep("strip", "Stick it on!", "Press it across the nose, then wait until it is white and stiff."), useStep("tug", "Peel!", "Empty hands: grab an end and drag it slowly across the nose.", "pores"), bell },
 	tweezers = { pickStep("extractor", "Tweezers"), useStep("vac", "Pluck!", "Hold them on the dots, all over the nose and beside it.", "pores"), bell },
@@ -771,13 +772,10 @@ local function railChip(parent: Instance, i: number, small: boolean, pos: UDim2,
 	local stroke = face:FindFirstChildOfClass("UIStroke")
 	Ui.frame({ Parent = btn, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(if small then 0.3 else 0.5, 0, 0, if small then -3 else 0), Size = UDim2.fromOffset(if small then 14 else 22, if small then 12 else 20), BackgroundColor3 = C.cuff, ZIndex = 9 }, { Ui.corner(5), Ui.stroke(2) })
 	local chairLbl = Ui.text({ Parent = face, Position = UDim2.fromOffset(if small then 5 else 14, if small then 4 else 10), Size = UDim2.fromOffset(100, if small then 12 else 18), Text = "CHAIR " .. i, FontFace = F.till, TextSize = if small then 12 else 16, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 })
-	local name = Ui.text({ Parent = face, Position = UDim2.fromOffset(if small then 5 else 14, if small then 16 else 30), Size = UDim2.new(1, if small then -8 else -70, 0, if small then 18 else 34), Text = "", TextSize = if small then 15 else 22, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
-	local candle, bar
-	if small then
-		bar = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 3, 1, -3), Size = UDim2.new(1, -6, 0, 5), BackgroundColor3 = C.star, ZIndex = 5 }, { Ui.corner(2) })
-	else
-		candle = Ui.candle(face, 14, 52, UDim2.new(1, -40, 0, 12), Vector2.new(0.5, 0), 5)
-	end
+	local name = Ui.text({ Parent = face, Position = UDim2.fromOffset(if small then 5 else 14, if small then 16 else 30), Size = UDim2.new(1, if small then -8 else -24, 0, if small then 18 else 34), Text = "", TextSize = if small then 15 else 22, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
+	-- their timer, in the colour of its zone (on a big chip it stops short of the YOU badge)
+	local barW, barH = if small then -6 else -46, if small then 6 else 9
+	local bar = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, if small then 3 else 14, 1, if small then -3 else -6), Size = UDim2.new(1, barW, 0, barH), BackgroundColor3 = Ui.ZONE.green, ZIndex = 5 }, { Ui.corner(3) })
 	local bs = if small then 18 else 40
 	local badge = Ui.frame({ Parent = btn, AnchorPoint = Vector2.new(0.5, 0.5), Position = if small then UDim2.new(1, -4, 0, 2) else UDim2.new(1, -6, 1, -6), Size = UDim2.fromOffset(bs, bs), BackgroundColor3 = C.glove, ZIndex = 10, Visible = false }, {
 		Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2),
@@ -793,15 +791,9 @@ local function railChip(parent: Instance, i: number, small: boolean, pos: UDim2,
 		name.Text = if open then (if small then "open" else "chair " .. i .. ": open") else Ui.short(info.order and info.order.name)
 		name.TextColor3 = if open then C.muted else C.ink
 		local frac = math.clamp(mood and mood.patience or 1, 0, 1)
-		if candle then
-			candle.frame.Visible = not open
-			candle.set(frac)
-		end
-		if bar then
-			bar.Visible = not open
-			bar.Size = UDim2.new(frac, -6, 0, 5)
-			bar.BackgroundColor3 = if frac > 0.6 then C.teal elseif frac >= 0.3 then C.star else C.sore
-		end
+		bar.Visible = not open
+		bar.Size = UDim2.new(math.max(frac, 0.08), barW * frac, 0, barH) -- (empty: a red stub)
+		bar.BackgroundColor3 = Ui.ZONE[Patience.zone(frac)]
 		if current == chip.current then
 			return
 		end
@@ -1113,7 +1105,7 @@ local function build()
 	-- desktop: legend, guard cards and make-up
 	if not pocket then
 		L.legend, L.showKeys = legend(root, UserInputService.PreferredInput == Enum.PreferredInput.Gamepad)
-		L.paused = Ui.plate({ Parent = root, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 100, 1, -40), Text = "patience is paused while you learn", Visible = false, ZIndex = 3 })
+		L.paused = Ui.plate({ Parent = root, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 100, 1, -40), Text = "no timer while you learn", Visible = false, ZIndex = 3 })
 
 		local tray = Ui.frame({ Name = "Tray", Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -20), Size = UDim2.fromOffset(5 * 78 + 4 * 24, 112), ZIndex = 3, Visible = false })
 		tray.Active = true -- a click between two cards is not a stroke on the customer behind
@@ -1495,7 +1487,6 @@ function HUD.update(dt, ctx)
 	local t = os.clock()
 	Ui.sway(t)
 	if L.slip then
-		L.slip.frame(t)
 		L.slip.point(ctx.guardHint)
 		L.slip.tuck(CameraRig.view() ~= "front") -- out of the way of the bench tools
 	end
