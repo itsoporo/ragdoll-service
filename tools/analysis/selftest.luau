@@ -6383,12 +6383,23 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 		-- of the fingers sit about a finger radius outside the shaft, on opposite sides.
 		fakes.ClipperModel, fakes.PoreStream = {}, {}
 		fakes.ToolModels = client(TOOLMODELS_SOURCE, "=client/ToolModels")
-		local brush = client(TOOLDEFS_SOURCE, "=client/ToolDefs").def("hairbrush")
+		local defs = client(TOOLDEFS_SOURCE, "=client/ToolDefs")
+		local brush = defs.def("hairbrush")
 		for _, left in { false, true } do
 			local hand = Hands.new(left)
-			hand.pose, hand.toolGrip = brush.pose, brush.grip
-			Hands.workOffset(hand, nil, brush.tip)
-			hand.boneWorld = hand.rig.fk[hand.pose]
+			-- Change tools on the same glove, as on the wash card. The point the
+			-- player aims with must coincide with the rendered tip at rest.
+			local function equip(id)
+				local def = defs.def(id)
+				hand.pose = def.pose
+				Hands.attachTool(hand, nil, def.grip)
+				local tip = Hands.workOffset(hand, nil, def.tip)
+				hand.boneWorld = hand.rig.fk[hand.pose]
+				assert((Hands.toolCFrame(hand) * def.tip - tip).Magnitude < 1e-4, id .. " aim misses the tip")
+			end
+			equip("foam")
+			equip("rinse")
+			equip("hairbrush")
 			local cf = Hands.gripCFrame(hand)
 			for _, name in { "Index2", "Index3", "Middle2", "Middle3", "Ring2", "Ring3", "Thumb2", "Thumb3" } do
 				local p = cf:PointToObjectSpace(hand.boneWorld[name].Position)

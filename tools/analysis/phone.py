@@ -10,7 +10,7 @@ modules = {
     "shared": "Config Repairs Modes Codes MetaConfig JewelryList Patience Reading Stylist Gestures",
 }
 out = here / ".gen" / "phone.gen.luau"
-modules["client"] += " HudBuild"
+modules["client"] += " HudBuild Station"
 modules["shared"] += " Furnishings DecorList"
 out.parent.mkdir(exist_ok=True)
 measure = "--fonts" in sys.argv

@@ -203,7 +203,8 @@ local function audit(d, desktop)
 		run(1.2)
 		assert(not find(modal, "Title") and not Lobby.up(), "resume should enter the salon")
 		Card.place("game")
-		HUD.setUnlocked({starter = true, wash = true})
+		local kit = {starter = true, wash = true}
+		HUD.setUnlocked(kit)
 		local ctx = {view = {state = {}}, order = order, held = {id = "foam"}, stone = 0}
 		HUD.setCustomer({order = order, seed = 123}, ctx.view, 1)
 		HUD.update(0.5, ctx)
@@ -214,13 +215,19 @@ local function audit(d, desktop)
 		local swapped, dropped, selected = false, false, nil
 		loaded.Input.on("Swap", function() swapped = not swapped end)
 		loaded.Input.on("Drop", function() dropped = true end)
-		HUD.on("tool", function(id) selected = id end)
+		local Station, Config = load("Station"), load("Config")
+		loaded.CameraRig.faceView = function(view) away = view ~= "front" end
+		Station.init({grab = function(id) selected = id end})
+		HUD.on("tool", function(id) Station.fetch(Config.rung(id, kit)) end)
 		click(root, "Swap")
 		ctx.left = swapped
 		HUD.update(0.1, ctx)
 		assert(swapped and root.Swap.Face.Left.kids[1].BackgroundColor3 == loaded.Ui.C.star, "left hand should light up")
+		click(find(root, "Now"), "foam")
+		assert(selected == "foam" and not away, "soap should leave the camera on the customer")
+		away = true
 		click(find(root, "Now"), "rinse")
-		assert(selected == "rinse" and not root.Drop.Visible, "washer from the job card")
+		assert(selected == "rinse" and not away and not root.Drop.Visible, "washer should bring the camera back")
 		ctx.view.state.soapy = true
 		ctx.held.id = selected
 		HUD.update(0.4, ctx)
