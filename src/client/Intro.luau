@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local FxArt = require(Shared:WaitForChild("FxArt"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local Repairs = require(Shared:WaitForChild("Repairs"))
 local Street = require(Shared:WaitForChild("Street"))
@@ -284,6 +285,7 @@ local function dust(): Part
 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(0.3, 6), NumberSequenceKeypoint.new(1, 8) })
 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.2), NumberSequenceKeypoint.new(0.6, 0.4), NumberSequenceKeypoint.new(1, 1) })
 	e.Color = ColorSequence.new(Color3.fromRGB(225, 210, 185), Color3.fromRGB(190, 175, 150))
+	FxArt.dress(e, "puff")
 	e.Rotation, e.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-40, 40)
 	e.Parent = p
 	e:Emit(if Quality.tier == "low" then 70 else 160)

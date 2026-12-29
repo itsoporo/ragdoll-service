@@ -2872,7 +2872,7 @@ if SCENERY_SOURCE and Config then
 	local siblings = {}
 	for _, m in { { "Kit", KIT_SOURCE }, { "ShopTiers", SHOPTIERS_SOURCE }, { "Decor", DECOR_SOURCE }, { "Seat", SEAT_SOURCE }, { "World", WORLD_SOURCE } } do
 		local fn = assert(loadstring(string.gsub(m[2], "task%.spawn%(flickerLoop%)", "", 1), "=server/" .. m[1]))
-		setfenv(fn, env({ Parent = siblings }, { Shared = { Config = Config, Net = remotes, Chairs = loaded["shared/Chairs"], Repairs = Repairs } }))
+		setfenv(fn, env({ Parent = siblings }, { Shared = { Config = Config, Net = remotes, Chairs = loaded["shared/Chairs"], Repairs = Repairs, FxArt = loaded["shared/FxArt"] } }))
 		siblings[m[1]] = fn()
 	end
 	local World = siblings.World
@@ -3831,6 +3831,95 @@ if GESTURE_SOURCE and loaded["shared/Gestures"] then
 		assert(#poked == 1, "nowhere to poke there")
 		run(Gestures.AIM_HOLD, aim)
 		assert(not hands.right.sign, "after a while the finger goes down by itself")
+	end)
+end
+
+-- client/Fx and client/FxRewind (tools/art/fx_fakes.luau): every effect with uploaded images, with drawn ones, and with neither.
+if FX_SOURCES then
+	local T = { Vector3 = V3, Vector2 = V2, CFrame = CF, Color3 = C3 }
+	local function world(opts)
+		return setfenv(assert(loadstring(FX_SOURCES.fakes, "=fx_fakes")), getfenv())()(T, FX_SOURCES, opts)
+	end
+	check("client/Fx: every kind flies and lands, on emitters or drawn", function()
+		local w = world({})
+		for name, s in w.FxArt.SHEETS do
+			local d = assert(w.FxData[name], "not packed: " .. name .. " (tools/art/vfx.py)")
+			assert(d.size == s.grid * (s.px or 128) and d.colours == (s.colours or 64), name .. ": packed with other numbers, run tools/art/vfx.py pack")
+		end
+		assert(#FX_SOURCES.asked > 10, "the call sites were not found")
+		for _, kind in FX_SOURCES.asked do
+			assert(w.Fx.KINDS[kind], "no such effect: " .. kind)
+		end
+		for kind, layers in w.Fx.KINDS do
+			w.Fx.burst(kind, V3.new(1, 2, 3))
+			local up = w.sprites()
+			assert(#up > 0 and #up <= 48, kind .. " shows nothing")
+			for _, g in up do
+				assert(g.Parent.WorldPosition == V3.new(1, 2, 3), "they start where they are told")
+			end
+			for _ = 1, 240 do
+				w.step(1 / 60)
+			end
+			assert(#w.sprites() == 0 and w.steps.sprites == nil, kind .. " never ends")
+			assert(#w.emitted == 0, "an emitter cannot show a drawn image")
+			local _ = layers
+		end
+		local before = #w.all
+		for _ = 1, 20 do
+			w.Fx.burst("stars", V3.zero, 30, V3.new(0, -1, 0))
+		end
+		assert(#w.sprites() == 48 and #w.all - before < 3 * 48, "a full sky takes no more, and old billboards are used again")
+
+		for _, opts in { { uploaded = true }, { poor = true }, { uploaded = true, lost = true, poor = true } } do
+			w = world(opts)
+			for kind in w.Fx.KINDS do
+				table.clear(w.emitted)
+				w.Fx.burst(kind, V3.zero, 10, V3.new(0, 0, 1), C3.fromRGB(200, 10, 10))
+				assert(#w.emitted > 0 and #w.sprites() == 0, kind .. " emits nothing")
+				for _, em in w.emitted do
+					assert((em.e.Texture == "rbxassetid://1234") == (opts.poor ~= true), "wrong texture")
+				end
+			end
+		end
+		w = world({ uploaded = true, lost = true })
+		w.Fx.burst("stars", V3.zero)
+		assert(#w.sprites() > 0, "an image that does not come is drawn instead")
+	end)
+	check("client/FxRewind: bends the camera a little, ends by itself, leaves nothing behind", function()
+		for _, opts in { {}, { calm = true }, { tier = "low" }, { poor = true } } do
+			local w = world(opts)
+			local home, bent = w.camera.CFrame, 0
+			local count = #w.all
+			w.FxRewind.play(3)
+			for i = 1, 60 * 2.9 do
+				if i % 3 ~= 0 then -- CameraRig places it most frames; when it does not, nothing may add up
+					w.camera.CFrame, w.camera.FieldOfView = home, 70
+				end
+				w.step(1 / 60)
+				for k, v in { w.camera.CFrame:GetComponents() } do
+					local off = math.abs(v - select(k, home:GetComponents()))
+					bent = math.max(bent, off)
+					assert(off < 0.15, "too far, or it adds up")
+				end
+				assert(math.abs(w.camera.FieldOfView - 70) < 32)
+				for j = count + 1, #w.all do
+					local tr = w.all[j].ImageTransparency
+					assert(tr == nil or (tr >= -1e-6 and tr <= 1 + 1e-6), "transparency out of range")
+				end
+				if i == 90 and opts.calm == nil and opts.tier == nil then
+					w.FxRewind.play(1.4) -- again in the middle of it
+				end
+			end
+			assert((bent > 0.03) == (opts.calm ~= true), "reduced motion keeps the camera still")
+			for _ = 1, 30 do
+				w.step(1 / 60)
+			end
+			assert(w.steps.FxRewind == nil and w.camera.CFrame == home and w.camera.FieldOfView == 70, "the camera is where it was")
+			for i = count + 1, #w.all do
+				local o = w.all[i]
+				assert(o.gone or (o.Parent and o.Parent ~= w.camera), "left behind: " .. o.ClassName)
+			end
+		end
 	end)
 end
 

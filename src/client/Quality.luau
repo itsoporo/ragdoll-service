@@ -17,11 +17,12 @@ local Quality = {}
 -- zeta 1) go unstable under semi-implicit Euler above ~1/100, so low tiers run slow-mo after a hitch instead.
 -- hairGrid: undercoat columns, rows on the scalp, rows hanging free; strand rings, points per ring, share of strands (Hair).
 -- plugs: pore plugs in the air at once, beads: pellets in the vacuum's chamber (PoreStream).
+-- fx: share of a burst's particles, and how many may be in the air while they are drawn as billboards (Fx).
 -- offscreen: "sim" = full rate, "slow" = 20 Hz with 2 substeps and no soft body, "frozen" = no work at all.
 local KNOBS = {
-	high = { maxSteps = 12, offscreen = "sim", hairGrid = { 112, 20, 3, 12, 7, 1.6 }, roundHead = true, fineSoft = true, plugs = 56, beads = 42, shadows = true, smallLights = true, particleScale = 1, bloom = true },
-	mid = { maxSteps = 8, offscreen = "slow", hairGrid = { 88, 13, 3, 8, 5, 1.2 }, roundHead = false, fineSoft = false, plugs = 32, beads = 28, shadows = true, smallLights = true, particleScale = 1, bloom = true },
-	low = { maxSteps = 5, offscreen = "frozen", hairGrid = { 56, 10, 2, 6, 3, 1 }, roundHead = false, fineSoft = false, plugs = 14, beads = 14, shadows = false, smallLights = false, particleScale = 0.35, bloom = false },
+	high = { maxSteps = 12, offscreen = "sim", hairGrid = { 112, 20, 3, 12, 7, 1.6 }, roundHead = true, fineSoft = true, plugs = 56, beads = 42, fx = { count = 1, sprites = 48 }, shadows = true, smallLights = true, particleScale = 1, bloom = true },
+	mid = { maxSteps = 8, offscreen = "slow", hairGrid = { 88, 13, 3, 8, 5, 1.2 }, roundHead = false, fineSoft = false, plugs = 32, beads = 28, fx = { count = 0.7, sprites = 28 }, shadows = true, smallLights = true, particleScale = 1, bloom = true },
+	low = { maxSteps = 5, offscreen = "frozen", hairGrid = { 56, 10, 2, 6, 3, 1 }, roundHead = false, fineSoft = false, plugs = 14, beads = 14, fx = { count = 0.4, sprites = 14 }, shadows = false, smallLights = false, particleScale = 0.35, bloom = false },
 }
 local ORDER = { "low", "mid", "high" }
 local RANK = { low = 1, mid = 2, high = 3 }

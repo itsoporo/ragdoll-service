@@ -16,6 +16,7 @@ local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Body = require(script.Parent:WaitForChild("Body"))
 local Capes = require(Shared:WaitForChild("Capes"))
 local Net = require(Shared:WaitForChild("Net"))
+local Fx = require(script.Parent:WaitForChild("Fx"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Voice = require(script.Parent:WaitForChild("Voice"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
@@ -506,22 +507,6 @@ function CustomerView:_initBits()
 		self.blackBits[i] = newBit(model, Enum.PartType.Cylinder, Vector3.new(0.09, 0.035, 0.035), C(48, 36, 30))
 	end
 	self.spinach = newBit(model, Enum.PartType.Block, Vector3.new(0.085, 0.06, 0.015), C(60, 150, 50), Enum.Material.Plastic)
-
-	local att = Instance.new("Attachment")
-	att.Parent = self.part
-	local pe = Instance.new("ParticleEmitter")
-	pe.Enabled = false
-	pe.Speed = NumberRange.new(3, 7)
-	pe.SpreadAngle = Vector2.new(40, 40)
-	pe.Lifetime = NumberRange.new(0.45, 0.85)
-	pe.Acceleration = Vector3.new(0, -24, 0)
-	pe.Drag = 2
-	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(1, 0.02) })
-	pe.Rotation = NumberRange.new(0, 360)
-	pe.RotSpeed = NumberRange.new(-240, 240)
-	pe.LightEmission = 0.6
-	pe.Parent = att
-	self.fxAtt, self.fx = att, pe
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -948,10 +933,10 @@ function CustomerView:_bits(dt: number)
 	end
 end
 
-function CustomerView:_burst(dataPos: Vector3, n: Vector3, bone: number, count: number, color: ColorSequence)
-	self.fxAtt.WorldCFrame = self:_world(bone) * basis(dataPos, n)
-	self.fx.Color = color
-	self.fx:Emit(count)
+-- Fx.burst(kind) at a spot of the head as it is now, away from the skin.
+function CustomerView:_burst(kind: string, dataPos: Vector3, n: Vector3, bone: number, count: number)
+	local at = self:_world(bone) * basis(dataPos, n)
+	Fx.burst(kind, at.Position, count, at.UpVector)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1121,8 +1106,7 @@ function CustomerView:apply(op): boolean
 		local p = st.pimples[op.i]
 		local v, q = p.v, tonumber(p.popped) or 0.5
 		self.popAnim[op.i] = self.t
-		local goo = ColorSequence.new(C(255, 250, 205), C(255, 215, 240))
-		self:_burst(d.positions[v], d.normals[v] or Vector3.zAxis, self.dom[v], 10 + math.floor(q * 16), goo)
+		self:_burst("pop", d.positions[v], d.normals[v] or Vector3.zAxis, self.dom[v], 6 + math.floor(q * 10))
 		if self.skin then
 			self.skin:mark(self.skin:nearestCell(d.positions[v]), 1.4, 0.25 + (1 - q) * 0.35)
 		end
@@ -1134,7 +1118,7 @@ function CustomerView:apply(op): boolean
 		Sfx.play("suction_pop", pos, 0.8, 0.9 + self.rng:NextNumber() * 0.3)
 		task.delay(0.3, function()
 			if not self.dead then
-				self:_burst(d.positions[b.v], d.normals[b.v] or Vector3.zAxis, self.dom[b.v], 4, ColorSequence.new(C(255, 255, 255)))
+				self:_burst("sparkle", d.positions[b.v], d.normals[b.v] or Vector3.zAxis, self.dom[b.v], 3)
 			end
 		end)
 		self:express("surprised", 0.3, "happy", 0.6)
@@ -1204,11 +1188,11 @@ function CustomerView:apply(op): boolean
 	elseif t == "brush" then
 		self:express("bite", 0.8)
 		if stainBefore and stainBefore > 0 and st.teeth[op.tooth] <= 0 then
-			self:_toothSparkle(op.tooth, 14)
+			self:_toothSparkle(op.tooth, 5)
 			Sfx.play("ding", self:mouthPosition(), 0.6, 1.7 + self.rng:NextNumber() * 0.3)
 		end
 	elseif t == "gem" then
-		self:_toothSparkle(op.tooth, 20)
+		self:_toothSparkle(op.tooth, 9)
 		Sfx.play("ding", self:mouthPosition(), 0.8, 2.1)
 		local grill = true
 		for n = 1, 6 do
@@ -1585,8 +1569,7 @@ end
 function CustomerView:_toothSparkle(n: number, count: number)
 	local c = self.toothC[n]
 	if c then
-		local glint = ColorSequence.new(C(255, 255, 255), C(170, 240, 255))
-		self:_burst(Vector3.new(c.X, c.Y, self.toothFront[n] - 0.02), Vector3.new(0, 0.3, -1).Unit, self.toothBone[n], count, glint)
+		self:_burst("tooth", Vector3.new(c.X, c.Y, self.toothFront[n] - 0.02), Vector3.new(0, 0.3, -1).Unit, self.toothBone[n], count)
 	end
 end
 
