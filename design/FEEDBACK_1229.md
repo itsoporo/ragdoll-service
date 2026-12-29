@@ -80,3 +80,14 @@ should take the whole night". Screenshots are in `C:/Users/Itsou/.t3/userdata/at
   paid with Stamps (earned by playing only, never bought), rarities with shown chances, placed decor lifts mood.
 - H2 Models for the 100 decorations from design/png/art/decor_v2/ (fans turn, TVs show something, and so on).
 - H3 Models from design/png/art/tool_ladders_v2/ and design/png/art/cloth_and_chairs/ (tools, chairs, towels, capes).
+
+### I. Store art, ads and dev log (added the same night; do after A-H are merged and checked in Studio)
+The user's words: "take screenshots and make new thumbnails and ads for the game so I can post, and then make a dev log
+video with all the new stuff we added in the same format as the last time (captions and the game name (with thumbnail) on
+roblox and discord server in the description and bio) can be as long as you want 20-60 seconds, make it funny but also
+interesting deep research make sure nothing clips if something happens during recording then fix it and rerecord, hill
+climb and swarm"
+- I1 Screenshots of the real game, new thumbnails and ads. The user posts them.
+- I2 Dev log video, 20-60 s, same format as `design/launch/ragdoll_devlog.mp4`. Earlier wishes still apply: funny opening
+  hook, ElevenLabs voiceover, "Discord in bio". Write the script first and keep it beside the video (the user usually
+  wants to see it). Anything that looks wrong or clips while recording gets fixed and the shot recorded again.
