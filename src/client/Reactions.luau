@@ -32,7 +32,6 @@ local sin, cos, abs, clamp = math.sin, math.cos, math.abs, math.clamp
 local views = {}
 local net
 local me = Players.LocalPlayer.UserId
-local data = setmetatable({}, { __mode = "k" }) -- [view] = reaction state
 local remote = {} -- [userId] = {chair, points={Vector3}, t}
 local hinted = {}
 
@@ -263,7 +262,9 @@ local function targets(s, _dt)
 end
 
 local function get(view)
-	local s = data[view]
+	-- The state points back to the view. A module cache with weak keys would still
+	-- keep every departed customer alive through its values.
+	local s = view.reaction
 	if s then
 		return s
 	end
@@ -278,7 +279,7 @@ local function get(view)
 	if view.order and view.order.grudge then
 		s.helmet = buildHelmet(view)
 	end
-	data[view] = s
+	view.reaction = s
 	view.onTargets = function(dt)
 		targets(s, dt)
 	end
@@ -505,13 +506,13 @@ end
 
 -- Your own hand sign or poke, once it is there.
 function Reactions.sign(chair: number, id: string)
-	local s = data[views[chair]]
+	local s = views[chair] and views[chair].reaction
 	if s and s.current then
 		sign(s, id, true)
 	end
 end
 function Reactions.poke(chair: number, zone: string, spot: Vector3)
-	local s = data[views[chair]]
+	local s = views[chair] and views[chair].reaction
 	if s and s.current then
 		poke(s, zone, spot, true)
 	end

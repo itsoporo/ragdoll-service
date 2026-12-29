@@ -452,6 +452,16 @@ for _, path in paths do
 	end
 end
 
+check("shared/MeshData: a rigid shell shares one immutable root influence", function()
+	local d = MeshData.decode(requireShim(find("shared/meshes/Shop1")))
+	local rootWeight = d.skin[1]
+	assert(#rootWeight.ids == 1 and rootWeight.ids[1] == 1 and rootWeight.weights[1] == 1)
+	assert(table.isfrozen(rootWeight) and table.isfrozen(rootWeight.ids) and table.isfrozen(rootWeight.weights))
+	for _, s in d.skin do
+		assert(s == rootWeight)
+	end
+end)
+
 -- Jewellery: a mesh for each item of the list and no other, on the glove's own bones, and what it costs a phone.
 check("shared/JewelryList and its meshes", function()
 	local glove, most, total = {}, 0, 0
@@ -1281,7 +1291,27 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		assert(glow.part.Parent == "model", "shown")
 		-- a hand on the crown (Grip) squashes the hair under it, leaves the rest alone, and it stands up again after
 		local before, crown = table.clone(hair.pos), hair.middle + V3.yAxis
+		local function checkRay()
+			local origin, dir = crown + V3.yAxis * 3, -V3.yAxis
+			local best, at, normal, cell = math.huge
+			for _, st in hair.strands do
+				if st.len > 0.67 then
+					for i = 0.5, hair.S, 0.5 do
+						local p = st.line[math.floor(i)]:Lerp(st.line[math.ceil(i)], 0.5)
+						local t = (p - origin):Dot(dir)
+						if t > 0 and t < best and (origin + dir * t - p).Magnitude < st.wide * 0.7 then
+							best, at, normal, cell = t, p, st.out[math.min(#st.out, i // 1 + 1)], st.cells[1]
+						end
+					end
+				end
+			end
+			local p, n, c = hair:hit(origin, dir)
+			assert(c == cell and n == normal and (not p and not at or (p - at).Magnitude < 1e-6), "ray follows the current strands")
+			return cell
+		end
+		assert(checkRay(), "the crown is under the ray")
 		hair:press(crown)
+		checkRay()
 		local moved, lower = 0, 0
 		for v = 1, hair.A * hair.rows do
 			local far = (before[v] - crown).Magnitude
@@ -1319,6 +1349,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		cut(function() return true end)
 		tick(0.11)
 		local _, lit = look("all cut")
+		assert(not checkRay(), "no stale hits on cropped strands")
 		assert(lit == 0 and Orders.score(state, order, 0).steps[1].score > 97, "done: nothing glows")
 		hair:setGuide(nil)
 		assert(glow.part.Parent == nil, "off with the clippers put down")
@@ -3167,6 +3198,24 @@ do
 			assert(b.got[i][1] == "mood" or b.got[i][1] == "say", "b hears nothing of it: " .. b.got[i][1])
 		end
 	end)
+	check("server/Room: viewer snapshots survive a move and do not keep departed players", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local R = room.Room
+		local host, guest, a, b = room.join(1), room.join(2), room.alone(3), room.alone(4)
+		local s = R.of(host)
+		R.look(a, s)
+		R.look(b, s)
+		R.look(b, s)
+		local viewers = R.viewers(s)
+		assert(#viewers == 4 and R.viewers(s) == viewers and table.isfrozen(viewers))
+		s.ready[guest] = true
+		room.quit(guest)
+		assert(not s.ready[guest] and #viewers == 4 and #R.viewers(s) == 3)
+		room.quit(host)
+		assert(#R.viewers(s) == 0 and R.seen(a) == R.of(a) and R.seen(b) == R.of(b), "both watchers return home")
+	end)
 	check("server/Lobby: a code, a knock, and the host decides", function()
 		table.clear(sleepers)
 		table.clear(codes)
@@ -4459,6 +4508,37 @@ if GAIT_SOURCE and loaded["shared/Motion"] then
 	end)
 end
 
+check("client/Reactions: replacing customers releases old views and keeps the live reaction", function()
+	local shared = { Net = { get = function() return {} end } }
+	local player = { LocalPlayer = { UserId = 1 } }
+	function shared:WaitForChild(name)
+		return self[name] or loaded["shared/" .. name]
+	end
+	local fn = assert(loadstring(CLIENT_REACTIONS_SOURCE, "=client/Reactions"))
+	setfenv(fn, setmetatable({
+		game = { GetService = function(_, name)
+			return if name == "Players" then player else { WaitForChild = function() return shared end }
+		end },
+		script = { Parent = { WaitForChild = function() return { init = function() end } end } },
+		require = function(m) return m end,
+	}, { __index = makeEnv(root) }))
+	local reactions, views, seen = fn(), {}, setmetatable({}, { __mode = "k" })
+	reactions.init(views)
+	for _ = 1, 100 do
+		views[1] = { state = {}, headPosition = function() return V3.zero end }
+		reactions.frame(1 / 30, { chair = 1 })
+		seen[views[1]] = true
+	end
+	local callback = assert(views[1].onTargets)
+	collectgarbage("collect")
+	collectgarbage("collect")
+	reactions.frame(1 / 30, { chair = 1 })
+	assert(views[1].onTargets == callback and seen[views[1]], "active customer lost their reaction")
+	local count = 0
+	for _ in seen do count += 1 end
+	assert(count == 1, tostring(count - 1) .. " old customers still reachable")
+end)
+
 -- client/Grip and client/Hands on the real head and gloves: each hand takes hold everywhere, tilts, lets go, and a partner sees it.
 if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 	check("client/Grip: both hands hold the head, tilt it, let go, and a partner sees it", function()
@@ -4698,6 +4778,36 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 		views[1] = nil
 		run(0.02)
 		assert(h.grip == nil, "a customer who leaves is let go")
+
+		-- Simulate a yielding MeshBuilder. A burst of packets still owns just two hands.
+		local new, built, freed = Hands.new, 0, 0
+		Hands.new = function(...)
+			local hand = new(...)
+			built += 1
+			hand.mesh = { mesh = { Destroy = function() freed += 1 end } }
+			coroutine.yield()
+			return hand
+		end
+		local build = coroutine.wrap(Hands.receive)
+		build(8, sent)
+		local last = Hands.encode(2, 1, 0, { { cf = eye, left = true }, { cf = eye, left = false } })
+		for _ = 1, 5 do
+			coroutine.wrap(Hands.receive)(8, last)
+		end
+		build()
+		Hands.updateRemotes(1 / 30)
+		assert(built == 2 and #Hands.remoteList() == 0, "no duplicate or partial pairs")
+		build()
+		assert(#Hands.remoteList() == 2 and Hands.remoteList()[1].chair == 2, "latest packet wins")
+		local late = coroutine.wrap(Hands.receive)
+		late(9, sent)
+		late()
+		Hands.pruneRemotes(function(id) return id == 8 end)
+		late()
+		assert(freed == 2 and #Hands.remoteList() == 2, "discard both halves of a cancelled build")
+		Hands.pruneRemotes()
+		assert(freed == built and #Hands.remoteList() == 0, "changing salons frees every glove")
+		Hands.new = new
 	end)
 end
 

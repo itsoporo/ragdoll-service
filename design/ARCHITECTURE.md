@@ -81,6 +81,8 @@ fingers pointing -Z, palm facing -Y. All bones have identity bind rotation (tran
 Bone names and positions come from `design/rig.json`.
 
 ## MeshData
+`MeshData.decode` shares frozen single-bone influences per bone. Treat each skin entry and its
+`ids` and `weights` arrays as read-only. To reweight a vertex, replace the entry in a copy of the skin array.
 `MeshData.decode(require(Shared.meshes.HeadData))` (cached) returns
 ```
 { positions={Vector3}, normals={Vector3}, uvs={Vector2}, colors={Color3}, tris={ {a,b,c} },  -- 1-based
@@ -410,6 +412,7 @@ and tool see-through; a slow mouse gets the steady hand springs and the hover ga
 ear tug, bench clutter). The first slap per session is sent as a bump (init.client `send`).
 
 ## Reactions: customers fight back
+- Client reaction state lives on `view.reaction`. Its back-reference to the view would keep old customers alive in a module table with weak keys.
 `Shared.ReactionRules` (tuning, pure, selfTest), `server/Reactions.luau`, `client/Reactions.luau`.
 - Server-timed (same wind-up on every co-op client): Shop `("react", chair, {k, id, lead?, dur?, amp?, bonus?, by?})`,
   k = `squirm sneeze achoo blessed steadied teamwork dizzy forgive`.
@@ -909,6 +912,9 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - **The key legend** is shown for the first 6 customers (`LEARNT`).
 
 ## Several salons on one server (2026-12-29, checked headlessly, not yet run in Studio)
+- `Room.viewers(s)` returns an immutable snapshot. Only `Room.look` and `Room.leave` change the audience. A loop sending watchers home can finish on the old snapshot.
+- `Hands.receive` reserves each remote pair before the first mesh build yields and applies the newest packet when both gloves are ready.
+  `Hands.remoteList()` exposes complete pairs only. Use `Hands.pruneRemotes(Lobby.has)` on a crew change and `Hands.pruneRemotes()` on entry to cancel pending builds too.
 - **A salon** is a record `s` of `server/Room.luau` (its header lists the fields). Everybody starts alone in one; `Room.of(player)` = where they work, `Room.seen(player)` =
   the one their client shows, `Room.viewers(s)` = who gets its messages. `Shift` runs all of them from one loop, `tick(s, dt)`. **Nothing in `Shift`, `Meta`, `Reactions` or `Cards` may
   keep per-salon state in a module variable**: it goes on `s` or on the customer (`c.salon`). Time in a salon is `Room.now(s)`, which stops while everybody who works there is away watching.

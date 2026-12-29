@@ -25,6 +25,7 @@ function Room.new()
 		host = nil, -- who came first; when they go, whoever came next
 		crew = {}, -- the same people in the order they came
 		present = {}, -- [Player] = true: they work here
+		viewers = table.freeze({}), -- snapshot, including spectators. Replaced only on a change of audience.
 		seat = {}, -- [Player] = lowest free number when they came (Modes.station: their chair in Compete)
 		playing = {}, -- [Player] = true once they pressed Play: until somebody has, customers wait in line outside
 		mode = "shop", -- Modes.LIST id
@@ -91,15 +92,28 @@ local function pace(s)
 	end
 end
 
--- Everybody whose client shows this salon: whoever works here and whoever watches.
+-- A hand packet can arrive 20 times a second per player. Keep the audience here rather than
+-- scanning the whole server per packet. Closing a salon moves people while iterating the old list.
 function Room.viewers(s)
-	local out = {}
-	for p, seen in eyes do
-		if seen == s then
-			table.insert(out, p)
-		end
+	return s.viewers
+end
+
+local function setView(player: Player, s)
+	local old = eyes[player]
+	if old == s then
+		return
 	end
-	return out
+	if old then
+		local list = table.clone(old.viewers)
+		table.remove(list, table.find(list, player))
+		old.viewers = table.freeze(list)
+	end
+	eyes[player] = s
+	if s then
+		local list = table.clone(s.viewers)
+		table.insert(list, player)
+		s.viewers = table.freeze(list)
+	end
 end
 
 -- A Shop message to everybody who sees this salon.
@@ -148,12 +162,13 @@ end
 -- Out of the salon they work in; returns it. The last one out closes it (s.gone).
 function Room.leave(player: Player)
 	local s = at[player]
-	eyes[player] = nil
+	setView(player, nil)
 	if not s then
 		return nil
 	end
 	at[player] = nil
 	s.present[player], s.playing[player], s.seat[player] = nil, nil, nil
+	s.ready[player] = nil
 	table.remove(s.crew, table.find(s.crew, player))
 	if #s.crew == 0 then
 		s.gone, s.host = true, nil
@@ -167,7 +182,7 @@ end
 
 -- Their client shows this salon from now on (Shift sends it whole right after).
 function Room.look(player: Player, s)
-	eyes[player] = s
+	setView(player, s)
 	if at[player] then
 		pace(at[player])
 	end

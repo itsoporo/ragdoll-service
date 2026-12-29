@@ -942,9 +942,7 @@ local function enterSalon(e)
 	Lobby.enter(e)
 	emptyHands()
 	CameraRig.endReveal()
-	for _, h in Hands.remoteList() do
-		Hands.removeRemote(h.userId)
-	end
+	Hands.pruneRemotes()
 	for chair in Config.CHAIRS do
 		for _, list in { views, leavers } do
 			if list[chair] then
@@ -995,11 +993,7 @@ local function onShop(kind, a, b)
 			if kept and not Lobby.watch then
 				goChair(kept)
 			end
-			for _, h in Hands.remoteList() do
-				if not Lobby.has(h.userId) then
-					Hands.removeRemote(h.userId)
-				end
-			end
+			Hands.pruneRemotes(Lobby.has)
 			refreshTicket()
 			HudLobby.refresh()
 		end
