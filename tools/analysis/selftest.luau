@@ -3656,26 +3656,28 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 		end
 		view.hair = nil
 
-		-- limits: a slap, a yank, a pull far past the end, and a customer who has had enough
+		-- limits: a slap, a yank, a pull far past the end, and a customer who has had enough. None of them takes the hand off
 		chin()
 		view.state.slaps += 1
 		run(0.02)
-		assert(h.grip == nil, "a slap knocks the head out of the hand")
-		chin()
+		assert(h.grip and view.heldTilt, "a slap leaves the holding hand where it is")
 		drag(260, 0.05)
 		assert(fuss[1] == "yank", "a yank: they complain")
 		Grip.release(h)
 		table.clear(fuss)
 		chin()
 		drag(790, 1.5)
-		assert(h.grip == nil and fuss[#fuss] == "slip", "pulled much too far: it slips out")
+		assert(h.grip and select(2, G.limit(h.grip.tilt)) <= 1 + 1e-6, "pulled much too far: the neck stops, the hand stays")
 		table.clear(fuss)
 		chin()
 		drag(330, 1)
 		local _, far = G.limit(h.grip.tilt)
 		assert(far <= 1 + 1e-6 and far > 0.9, "never past the limit: " .. far)
 		run(G.FUSS.ticklish + G.WRIGGLE + 1)
-		assert(h.grip == nil and fuss[1] == "wriggle" and fuss[2] == "slip", "ticklish and bent for long: warns, then squirms free")
+		assert(h.grip and fuss[1] == "wriggle" and h.grip.tilt.Magnitude < 0.1, "ticklish and bent for long: warns, then sits up straight in the hand")
+		Grip.release(h)
+		assert(Grip.take(h, view, "chin") and h.grip.point.Y < -0.55 and h.grip.point.Z < -0.3, "the chin is found without pointing at it")
+		run(1)
 		view.personality = "chill"
 		chin()
 		run(30)

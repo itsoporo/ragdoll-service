@@ -394,7 +394,7 @@ Budget: at most 2 sfx from UI events in any 100 ms. Tool sounds stay in charge d
 | `settingsPanel` | House rules card |
 | `results` modal | GLOSSIP cover plus till receipt |
 | Touch: Use, Swap, Drop, GuardCycle | Glove cluster: palm, thumb, DROP finger, GUARD finger |
-| Touch: TurnLeft / TurnRight, SpinLeft / SpinRight | Left-thumb TURN and SPIN CHAIR pairs |
+| Touch: `ViewPad` (stick, eye bar), `Station` | Bottom left: stick = walk round, bar with eyes = view height (all devices). "Tools" / "Back" key in the right column (`TouchKeys`) |
 | Touch: Chair | Rail chips |
 
 **New pieces** (wiring needed, `src/` untouched by this pass): the ticket rail (needs `HUD.on("chair", i)` to jump

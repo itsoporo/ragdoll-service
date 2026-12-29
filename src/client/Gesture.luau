@@ -72,7 +72,6 @@ function Gesture.frame(dt: number)
 			end
 			h.pose = "sign_" .. sign.id
 			h.using, h.jitter, h.squeeze, h.overhead = false, 0, 0, 0
-			Hands.follow(h, nil)
 			Hands.fadeTool(h, 1, dt)
 			if not sign.aims then
 				Hands.setTarget(h, Gestures.place(sign, h.left, camera.CFrame, math.rad(camera.FieldOfView), vp.X / math.max(vp.Y, 1), CameraRig.back(), t), Hands.shoulderFor(CameraRig.eyeCFrame(), h.left))

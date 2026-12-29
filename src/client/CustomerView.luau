@@ -1233,9 +1233,6 @@ function CustomerView:apply(op): boolean
 	elseif t == "slap" or t == "bump" then
 		local at = if typeof(op.at) == "Vector3" then op.at else self.headC
 		local vel = if typeof(op.v) == "Vector3" then op.v else ZERO
-		if t == "slap" then
-			self.heldTilt = nil -- knocked right out of the hand (Grip lets go too)
-		end
 		self:_impulse(at, vel, if t == "slap" then 1.3 else 1)
 		if self.extras then
 			self.extras:hit(t, at, vel) -- hat and glasses fly off

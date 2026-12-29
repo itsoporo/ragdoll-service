@@ -479,6 +479,36 @@ function Orders.jobs(order)
 	return jobs
 end
 
+-- What the salon could do but this customer did not ask for, by name, in ticket order: the ticket says so, or a player who just
+-- bought the face wash washes everybody.
+function Orders.notAsked(order, unlocked): { string }
+	local asked, sold, list = {}, { haircut = true }, {}
+	for _, s in order.services do
+		asked[s.kind] = true
+	end
+	for _, u in Config.UNLOCKS do
+		for _, s in if unlocked[u.id] then u.services else {} do
+			sold[s] = true
+		end
+	end
+	for _, k in Orders.KINDS do
+		if sold[k] and not asked[k] then
+			table.insert(list, if k == "haircut" then "Haircut" elseif k == "makeup" then "Makeup" else Orders.KIND_LABEL[k])
+		end
+	end
+	return list
+end
+
+-- Is this tool any use on this order? Any rung of a ladder does its job, and damp hair cuts faster.
+function Orders.uses(state, order, id: string): boolean
+	for _, s in Orders.jobs(order) do
+		if table.find((Orders.toolsFor(state, s)), id) or Orders.alsoDoes(id, s.kind) or (id == "spray" and s.kind == "haircut") then
+			return true
+		end
+	end
+	return false
+end
+
 local function stepScore(state, order, s): number
 	local head = state.head
 	if s.kind == "haircut" then
@@ -815,6 +845,14 @@ function Orders.selfTest()
 	assert(messy.steps[2].kind == "sweep" and messy.steps[2].score == 0 and messy.stars == 4 and messy.total < perfect.total - 8, "hair left on the clothes costs a star, got " .. messy.total)
 	assert(perfect.steps[2].score == 100 and untouched.steps[2].score == 0, "sweeping counts after cutting")
 	assert(#run({ { kind = "wash", label = "Face Wash" } }).steps == 1, "no cut, nothing to sweep")
+	do -- a wash that is for sale is not a wash that was asked for
+		local own, order = { starter = true, wash = true, pimples = true }, { services = cut }
+		assert(table.concat(Orders.notAsked(order, own), ", ") == "Face Wash, Pimple Pop", "the rest of the menu")
+		assert(#Orders.notAsked(order, { starter = true }) == 0, "nothing else for sale")
+		assert(table.concat(Orders.notAsked({ services = { { kind = "wash" } } }, own), ", ") == "Haircut, Pimple Pop", "a wash without a cut")
+		local _, state = run(cut)
+		assert(not Orders.uses(state, order, "foam") and Orders.uses(state, order, "scissors") and Orders.uses(state, order, "spray"), "foam is no use on a haircut")
+	end
 	for seed = 1, 20 do -- sweeping up is on the ticket from the brush on, and paid
 		local without = Orders.generate(Random.new(seed), { starter = true }, false)
 		local with = Orders.generate(Random.new(seed), { starter = true, brush = true }, false)

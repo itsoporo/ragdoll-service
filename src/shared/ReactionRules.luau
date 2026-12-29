@@ -87,8 +87,8 @@ function R.pick(rng: Random, list: { string }): string
 end
 
 -- Ops a client may send ({t="react", k, id?}); RELAY ones are cosmetic and only echoed to other clients.
-R.KINDS = { bless = true, held = true, boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true, wriggle = true, yank = true, slip = true }
-R.RELAY = { boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true, wriggle = true, yank = true, slip = true }
+R.KINDS = { bless = true, held = true, boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true, wriggle = true, yank = true }
+R.RELAY = { boop = true, giggle = true, chomp = true, unchomp = true, swat = true, dodge = true, helmetoff = true, wriggle = true, yank = true }
 -- The signs (shared/Gestures) and a poke (id = Gestures.ZONES) are for show only; seconds one player has to wait between two.
 R.SIGN_REST, R.POKE_REST = 1, 0.25
 R.POKES = { sweet = 2, cross = 6, forget = 5, annoy = 0.35 } -- pokes in a row they like, pokes until they have had it, s until forgotten

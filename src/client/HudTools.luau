@@ -1,5 +1,6 @@
 -- HudTools: the mouse player's tools, loose down the right edge, each a drawing with its key; one click takes it.
--- Only what the ticket takes shows (and the bare hand, and what is in it); the ALL TOOLS key under them opens the lot until it is closed.
+-- Only what the ticket takes shows (and the bare hand, and what is in it); the ALL TOOLS key under them opens the lot until it is closed,
+-- and there what the order has no use for says so.
 -- The one the order needs next wears a pulsing orange ring. The tab folds the lot away and brings it back.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -93,7 +94,12 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 		layout()
 	end
 
-	-- needs: {[tool id] = true} the ticket takes (a new table when it changes)
+	-- How far in from the right edge the tools reach: what else stands there keeps left of it.
+	function panel.reach(): number
+		return if not holder.Visible or folded then 80 else holder.Size.X.Offset + 74
+	end
+
+	-- needs: {[tool id] = true} the ticket takes, false = the order has no use for it (a new table when it changes)
 	function panel.set(visible: boolean, inHand: string, nextTool: string?, needs: { [string]: boolean }?)
 		holder.Visible = visible
 		if inHand ~= held or (needs or need) ~= need then
@@ -101,7 +107,7 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 			layout()
 		end
 		for id, tile in panel.tiles do
-			tile.set(if id == held then "held" elseif id == nextTool then "next" else nil)
+			tile.set(if id == held then "held" elseif id == nextTool then "next" elseif need[id] == false then "off" else nil)
 		end
 	end
 
