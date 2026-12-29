@@ -29,7 +29,7 @@ local gui, corner, bar, barWords
 local sheet = nil -- the open one: {name, root, board, face, page, side, status, build(page, s), first, onClose, ...its own state}
 local busy = false -- a request is under way
 local knock = nil -- where we asked to come in: the line about it
-local guests = {} -- at our door: {id, name, tag}
+local guests = Lobby.guests
 local due = nil -- scores waiting for the cover to be read
 local answering = false -- the pad's focus is on the door
 local shutAt = 0 -- when the last sheet was closed: that press of B does not go home from a salon we watch as well
@@ -354,10 +354,7 @@ function codePage(page, s)
 			if ok and sheet == s then
 				close()
 			end
-			if ok and how == "asked" then
-				knock = text
-				HudLobby.refresh()
-			else
+			if how ~= "asked" then -- the wait and its answer both come over Shop
 				tell(text)
 			end
 		end)
@@ -511,7 +508,7 @@ function HudLobby.duel(d)
 			due = nil
 			open("Duel", "WHO DID IT BETTER?", duelPage, { duel = d, onClose = function()
 				if not Lobby.watch then
-					task.spawn(Lobby.ask, "ready") -- the next one comes once everybody has read this
+					task.spawn(Lobby.ask, "ready", d.ticket) -- the next one comes once everybody has read this
 				end
 			end })
 		end
@@ -542,10 +539,13 @@ local function toDoor()
 	end
 end
 
-local function reply(yes: boolean)
-	local g = table.remove(guests, 1)
+local function reply(g, yes: boolean)
+	if Lobby.atDoor() ~= g then
+		return -- the next guest must be answered on their own card
+	end
+	table.remove(guests, 1)
 	task.spawn(function()
-		local _, text = Lobby.ask("answer", { id = g.id, yes = yes })
+		local _, text = Lobby.ask("answer", { id = g.id, ticket = g.ticket, yes = yes })
 		tell(text)
 	end)
 	fromDoor()
@@ -553,7 +553,7 @@ local function reply(yes: boolean)
 end
 
 function door()
-	local g = guests[1]
+	local g = Lobby.atDoor()
 	answer.Enabled = g ~= nil and pad() and not sheet and not answering
 	corner.Knock.Visible = knock ~= nil and sheet == nil
 	corner.Knock.Words.Text = knock or ""
@@ -561,7 +561,7 @@ function door()
 	if card and card:FindFirstChild("Hint", true) then
 		card:FindFirstChild("Hint", true).Text = if not pad() then "" elseif sheet then "X: answer" else "D-PAD UP: answer"
 	end
-	if g == shownGuest then
+	if g == shownGuest and (g or not card) then
 		return
 	end
 	shownGuest = g
@@ -579,10 +579,10 @@ function door()
 	name(face, g.name, 22, 32, 440, 34)
 	name(face, "@" .. g.tag .. " · " .. Modes.BY_ID[Lobby.mode()].name .. (if #guests > 1 then " · " .. #guests - 1 .. " more waiting" else ""), 22, 76, 440, 24).TextColor3 = C.muted
 	local no = key(face, "Decline", "DECLINE", 18, 122, 216, 80, function()
-		reply(false)
+		reply(g, false)
 	end, "off")
 	local yes = key(face, "Accept", "ACCEPT", 250, 122, 216, 80, function()
-		reply(true)
+		reply(g, true)
 	end, "off")
 	task.delay(ARM, function()
 		no.set("paper")
@@ -605,7 +605,9 @@ function HudLobby.refresh()
 		barWords.Text = "You are watching " .. host.name .. "'s salon" .. (if pad() then "\nLB / RB: chairs, B: back" else "")
 	end
 	if not Lobby.hosting() then
-		table.clear(guests)
+		if not Lobby.watch then
+			table.clear(guests)
+		end
 		fromDoor()
 	end
 	if sheet and sheet.name == "Together" then
@@ -684,7 +686,7 @@ function HudLobby.init(hooks)
 		elseif sheet then
 			if kc == Enum.KeyCode.X then
 				close()
-			elseif kc == Enum.KeyCode.ButtonX and guests[1] then
+			elseif kc == Enum.KeyCode.ButtonX and Lobby.atDoor() then
 				toDoor()
 			end
 		elseif Lobby.watch and not answering and os.clock() - shutAt > 0.2 then

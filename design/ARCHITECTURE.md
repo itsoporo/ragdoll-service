@@ -262,13 +262,15 @@ measurements), renders 16, 17. Rebuild: `blender -b --factory-startup -P tools/b
 
 ## Net
 `Net.get()` returns `{Op, Hands, Shop, Request}` from `ReplicatedStorage.Remotes` (server creates, client waits).
-- `Op` RemoteEvent. client->server `(chair, op)`. server->whoever sees that salon `(chair, op, userId, seq)`; the sender skips its own echo
-  (it already applied it).
-- `Hands` UnreliableRemoteEvent, buffer <= 1000 bytes, 20 Hz. client->server `(buf)`, server->others who see that salon `(userId, buf)`.
+- `Op` RemoteEvent. client->server `(chair, op, visit)`. server->whoever sees that salon `(chair, op, userId, seq, visit)`. The sender
+  skips its own echo except for makeup and brow edits, which replay in server order when two stylists touch the same cell.
+  Each seated customer has a unique `visit` in their info. Keep it across snapshots of the same customer and with queued strokes.
+  A chair number or seed can repeat. An op or request for an old visit cannot affect the next customer in that chair.
+- `Hands` UnreliableRemoteEvent, buffer <= 1000 bytes, 20 Hz. client->server `(buf, stream)`, server->others who see that salon `(userId, buf, stream)`.
   Layout owned by Hands.luau.
 - `Shop` RemoteEvent server->client: `("profile", {cash, unlocked={[id]=true}, stars, served})`,
   `("customer", chair, {order, seed, state=snapshot} | nil)`, `("result", chair, result)`, `("toast", text)`.
-- `Request` RemoteFunction: `("sync")` -> true: "I listen now", the salon follows as `Shop ("enter", {..., profile, chairs={[i]=customerInfo}})`; `("finish", chair)`;
+- `Request` RemoteFunction: `("sync")` -> true: "I listen now", the salon follows as `Shop ("enter", {..., profile, chairs={[i]=customerInfo}})`; `("finish", chair, visit)`, `("stuck", chair, visit)`;
   `("buy", unlockId)` -> `ok, message`.
 Server validates every argument type and range, and rate-limits ops.
 Additions: `Shop ("say", chair, text)` customer speech (arrival, thirst, impatience, slap, reaction);
@@ -287,7 +289,7 @@ Arrivals: customerInfo also has `walk` (seconds since they set off; -1 = still i
 `Request ("play")` = this player pressed Play. Until somebody here has, customers are held in line; then `Shop ("walk", chair)` sends them off.
 Ops, DONE, the order line and patience all wait for `arriveAt` (`Motion.IN` / `Motion.QUEUE` seconds after they set off).
 customerInfo also has `patience` and `thirsty`. In `enter`, `chairs` is a dense array: empty chair = `false`.
-`("finish", chair)` -> `result` or `nil, message`. Ops are ignored after Finish until the next customer.
+`("finish", chair, visit)` -> `result` or `nil, message`. Ops are ignored after Finish until the next customer.
 The result is followed ~6 s later by `("customer", chair, nil)`, then a new customer ~3 s after that.
 
 ## CustomerView (client)
@@ -916,11 +918,13 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   somewhere else = one message, `Shop ("enter", {id, watch, slot, shared, chairs, seq, profile, shift?, summary?})`, and everything on the client is rebuilt from it
   (`enterSalon` in init.client). Later `Shop` messages are changes to that; an `Op` with `seq` <= the snapshot's is already in it. `Request ("sync")` only says "I listen now".
 - **About the salon as a whole**: `Room.set(s, key, value)` keeps it for whoever comes later and sends `Shop ("room", key, value)` to whoever is here. In use: `look`
-  (`{tier, decor, repairs, chair, cape, unlocks}`), `mode`, `crew` (`{{id, name, seat}}`, host first). Client: `Lobby.shared[key]`, changes in `onShop` of init.client.
+  (`{tier, decor, repairs, chair, cape, unlocks}`), `mode`, `crew` (`{{id, name, seat, stream?}}`, host first). Client: `Lobby.shared[key]`, changes in `onShop` of init.client.
 - **Modes** (`Shared.Modes`, the host picks, starts once the seated customers are done): `shop` = a chair each; `coop` = everybody on chair 1, a share is half of an even one
   (`Orders.mayFinish`), four people one eighth; `compete` = the same seed and order for each at their own station (`c.only`, `c.round`), one customer of the day, up to three (the chairs).
-  `Shop ("duel", {rows, winner})` when the last of a round is done; `Modes.rank`: better cut, then quicker. The next round comes when all pressed NEXT CUSTOMER
-  (`LobbyRequest "ready"`) or after `DUEL_REST` 20 s. A customer whose timer is empty while a rival is done is rung for by the server after `LAST_CALL` 20 s: nobody can hold a round up.
+  A mode change keeps a started round together through the last score and admits only as many players as both modes can seat.
+  `Shop ("duel", {rows, winner, ticket})` when the last of a round is done. `Modes.rank` prefers the better cut, then the quicker one.
+  The next round comes when all readers pressed NEXT CUSTOMER (`LobbyRequest "ready", ticket`), left or went watching, or after `DUEL_REST` 20 s.
+  If a rival finished or a late arrival is waiting for the next round, the server rings the bell `LAST_CALL` 20 s after the timer runs out.
 - **Save slots** (`Shared.Slots`, pure): slot 1 = the key from before, `u_<userId>`; the others `u_<userId>_s<n>`, each with its own lock. **`a_<userId>` = the account**, no lock, only ever
   changed by one `UpdateAsync` of its own part: `{last, settings, receipts, bought, slots}`. The first visit moves settings and receipts over from slot 1. Add a per-player
   setting in `Slots.SETTINGS`; it then follows them into every slot and is still read and written as `profile.<name>`. `Save.ownsMoreSlots(player)` is the one place that
@@ -930,8 +934,11 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - **Getting in**: one way for all. A code (`Shared.Codes`, 6 characters, in the MemoryStore map `SalonCodes` for 30 min, one per salon, dead with a new one, with its host, with the server)
   arrives typed, as `LaunchData` of Roblox's own invite, or as teleport data; `server/Lobby` only ever reads it as a code. Same server: knock, the host answers within 60 s
   (`Shop ("lobby", "ask" | "asked" | "answer" | "knock", ...)`), `Shift.move`. Another server: `TeleportAsync` with `ServerInstanceId` (`VipServerId` for a private one), and they knock there. A code
-  from a teleport is followed once, never on to a third server.
+  from a teleport is followed once, never on to a third server. Each `ask` carries a unique `ticket`. Reply with `LobbyRequest ("answer", {id, ticket, yes})`.
+  Both the guest's `knock` and `answer` come over Shop in order. A typed code or cancellation supersedes outstanding invite lookups and pending retries.
 - **Watching**: `LobbyRequest ("salons")`, `("watch", id | nil)`. Nothing is sent about a salon nobody looks at. A watcher gets no books (`shift`), sends nothing, and is sent home when it closes.
+  While watching, a stylist stays in the crew without a hands `stream`. The other clients drop those hands, including unfinished builds.
+  Returning starts a new stream. Both BACK TO MINE and the watched salon closing restore the home snapshot and any open end-of-day card.
 - **`LobbyRequest`** RemoteFunction (made by `Lobby.start`): every kind is documented at its function in server/Lobby.luau.
 - **Client**: `Lobby` (what the server said, the requests, Roblox's invite) and `HudLobby` (every screen: slots, together, code, salons, scores, the door, the watch bar; own ScreenGui, hooks
   given in `HudLobby.init`; the sheets and the door are `PadFocus` menus). Never test `#Players:GetPlayers()` for co-op: `Lobby.many()`, `Lobby.crew()`. The chair somebody is kept to: `Lobby.station()`.

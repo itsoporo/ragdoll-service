@@ -65,7 +65,6 @@ local net = Net.get()
 ----------------------------------------------------------------------------------------------------
 -- Customers
 local views = {} -- [chair] = CustomerView
-Reactions.init(views)
 local sent = {} -- [chair] = the server's info, also if this player must not see that customer (Prefs.hides)
 local infos = {} -- [chair] = {order, seed, state, patience, thirsty}
 local moods = {} -- [chair] = {patience 0..1, thirsty}
@@ -111,6 +110,14 @@ local function freeSpare(): boolean
 end
 
 local freeSlap, freeSlapAt = true, -10
+local function sendOnly(chair: number, op, visit: number?)
+	local info = infos[chair]
+	if info and not Lobby.watch and (not visit or visit == info.visit) then
+		net.Op:FireServer(chair, op, info.visit)
+	end
+end
+Reactions.init(views, sendOnly)
+
 local function send(chair: number, op)
 	if op.t == "slap" then
 		Hands.hitstop(90)
@@ -132,11 +139,7 @@ local function send(chair: number, op)
 	if view then
 		view:apply(op)
 	end
-	net.Op:FireServer(chair, op)
-end
-
-local function sendOnly(chair: number, op)
-	net.Op:FireServer(chair, op)
+	sendOnly(chair, op)
 end
 
 local function currentChair()
@@ -200,6 +203,7 @@ local function buildView(chair: number)
 			break
 		end
 		if ok and view then
+			view.visit = info.visit
 			views[chair] = view
 			for _, e in pendingOps[chair] or {} do -- partners kept working while we built
 				if e.seq > (info.seq or 0) then -- older ones are already in the snapshot
@@ -244,7 +248,10 @@ local function buildView(chair: number)
 			local off = string.find(tostring(view), "not accessible", 1, true) ~= nil -- not the device: the experience's own setting
 			meshOff = off
 			task.spawn(function()
-				local called, _, message = pcall(net.Request.InvokeServer, net.Request, "stuck", chair)
+				if Lobby.watch then
+					return
+				end
+				local called, _, message = pcall(net.Request.InvokeServer, net.Request, "stuck", chair, info.visit)
 				if called and message then
 					message = if off then "No customers: turn on Allow Mesh / Image APIs in Experience Settings, Security." else message
 					repeat -- kept up while the chair stays empty: an empty salon with no reason given looks broken
@@ -723,8 +730,12 @@ local function finish()
 		HUD.toast("Hardly anything is done: finish now and you earn $0. Ring again to finish anyway.")
 		return
 	end
+	local visit = infos[chair].visit
 	task.spawn(function()
-		local ok, result, message = pcall(net.Request.InvokeServer, net.Request, "finish", chair)
+		local ok, result, message = pcall(net.Request.InvokeServer, net.Request, "finish", chair, visit)
+		if not infos[chair] or infos[chair].visit ~= visit then
+			return
+		end
 		if not ok then
 			HUD.toast("Couldn't reach the register. Try again!")
 		elseif not result and message then
@@ -942,9 +953,10 @@ local function enterSalon(e)
 	Lobby.enter(e)
 	emptyHands()
 	CameraRig.endReveal()
-	for _, h in Hands.remoteList() do
-		Hands.removeRemote(h.userId)
-	end
+	Hands.prune()
+	Reactions.prune()
+	table.clear(pendingOps)
+	table.clear(walked)
 	for chair in Config.CHAIRS do
 		for _, list in { views, leavers } do
 			if list[chair] then
@@ -961,13 +973,11 @@ local function enterSalon(e)
 		HUD.setDay(e.shift)
 	end
 	look(e.shared.look, true)
-	local start = select(2, Lobby.station())
+	local start = select(2, Lobby.station(Orders.wantsTutorial(profile)))
 	if e.watch then
 		for chair = #Config.CHAIRS, 1, -1 do -- the first one with somebody in it
 			start = if e.chairs[chair] then chair else start
 		end
-	elseif Orders.wantsTutorial(profile) then
-		start = 1 -- where Tilly sits down (server/Shift)
 	end
 	CameraRig.setChair(start)
 	hands.left.initialized, hands.right.initialized = false, false
@@ -981,7 +991,7 @@ local function enterSalon(e)
 	end
 end
 
-local function onShop(kind, a, b)
+local function onShop(kind, a, b, c)
 	if kind == "profile" then
 		onProfile(a)
 	elseif kind == "enter" then
@@ -995,16 +1005,13 @@ local function onShop(kind, a, b)
 			if kept and not Lobby.watch then
 				goChair(kept)
 			end
-			for _, h in Hands.remoteList() do
-				if not Lobby.has(h.userId) then
-					Hands.removeRemote(h.userId)
-				end
-			end
+			Hands.prune(Lobby.stream)
+			Reactions.prune(Lobby.stream)
 			refreshTicket()
 			HudLobby.refresh()
 		end
 	elseif kind == "lobby" then
-		HudLobby.push(a, b)
+		HudLobby.push(a, b, c)
 	elseif kind == "duel" then
 		HudLobby.duel(a)
 	elseif kind == "customer" and type(a) == "number" then
@@ -1060,29 +1067,27 @@ end
 World.changed = onShop -- "renovate" and "decor"
 net.Shop.OnClientEvent:Connect(onShop)
 
-net.Op.OnClientEvent:Connect(function(chair, op, userId, seq)
-	if userId == player.UserId then
-		return -- already applied locally
-	elseif infos[chair] and seq and seq <= (infos[chair].seq or 0) then
-		return -- already in the state this customer came with
+net.Op.OnClientEvent:Connect(function(chair, op, userId, seq, visit)
+	if not Lobby.acceptOp(infos[chair], op, userId, seq, visit) then
+		return
 	end
 	local view = views[chair]
-	if view and type(op) == "table" and op.t == "react" then
+	if view and op.t == "react" then
 		Reactions.onOp(chair, op, userId)
-	elseif view and type(op) == "table" then
+	elseif view then
 		view:apply(op)
-	elseif type(op) == "table" and op.t ~= "react" then
+	elseif op.t ~= "react" then
 		local queue = pendingOps[chair] or {}
 		pendingOps[chair] = queue
 		table.insert(queue, { seq = seq or 0, op = op })
 	end
 end)
 
-net.Hands.OnClientEvent:Connect(function(userId, buf)
+net.Hands.OnClientEvent:Connect(function(userId, buf, stream)
 	-- unreliable packets can land after somebody left: don't respawn ghost hands for whoever does not work here
-	if userId ~= player.UserId and Lobby.has(userId) then
-		Hands.receive(userId, buf, Tools.factory)
+	if userId ~= player.UserId and stream and Lobby.stream(userId) == stream then
 		Reactions.remoteHands(userId, buf)
+		Hands.receive(userId, buf, Tools.factory)
 	end
 end)
 
@@ -1724,7 +1729,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		-- (holding still still has to be repeated: partners let go of a hand they stop hearing from)
 		if s ~= lastSent or ((active.grip or parked.grip) and os.clock() - lastSentAt > 0.3) then
 			lastSent, lastSentAt = s, os.clock()
-			net.Hands:FireServer(buf)
+			net.Hands:FireServer(buf, Lobby.stream(player.UserId))
 		end
 	end
 end)

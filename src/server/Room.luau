@@ -13,6 +13,7 @@ local remotes
 local at = {} -- [Player] = the salon they work in
 local eyes = {} -- [Player] = the salon their client shows (nil: not listening yet, or between two salons)
 local nextId = 0
+local nextStream = 0 -- a fresh hands stream every time a stylist starts or returns from watching
 
 function Room.start(r)
 	remotes = r
@@ -26,6 +27,7 @@ function Room.new()
 		crew = {}, -- the same people in the order they came
 		present = {}, -- [Player] = true: they work here
 		seat = {}, -- [Player] = lowest free number when they came (Modes.station: their chair in Compete)
+		stream = {}, -- [Player] = hands stream, nil while away
 		playing = {}, -- [Player] = true once they pressed Play: until somebody has, customers wait in line outside
 		mode = "shop", -- Modes.LIST id
 		wanted = nil, -- the mode the host picked, until the customers of the old one are gone
@@ -42,7 +44,7 @@ function Room.new()
 		-- One day of the campaign, shared: the furthest day of anyone here (as the best chair and shop are). Whoever served somebody
 		-- moves on by one day of their own. At closing time everybody gets their summary and the supply truck.
 		shift = { n = 1, open = false, size = 0, spawned = 0, tier = 1, chairs = 1, nextAt = 0 },
-		ready = {}, -- [Player] = true: they have read the scores (Compete)
+		reading = {}, -- [Player] = ticket of the scorecard still open (Compete)
 		shopping = {}, -- [Player] = true from closing time until they asked for the next day (Request "nextShift")
 		tally = {}, -- [Player] = this shift's numbers for the summary
 		gear = { chair = Config.GEAR.chair[1], cape = Config.GEAR.cape[1] }, -- the best chair and cape here: everyone works with those
@@ -119,14 +121,14 @@ end
 local function rollCall(s)
 	local list = {}
 	for i, p in s.crew do
-		list[i] = { id = p.UserId, name = p.DisplayName, seat = s.seat[p] }
+		list[i] = { id = p.UserId, name = p.DisplayName, seat = s.seat[p], stream = s.stream[p] }
 	end
 	s.host = s.crew[1]
 	Room.set(s, "crew", list)
 end
 
 function Room.full(s): boolean
-	return #s.crew >= Modes.BY_ID[s.wanted or s.mode].max
+	return #s.crew >= math.min(Modes.BY_ID[s.mode].max, Modes.BY_ID[s.wanted or s.mode].max)
 end
 
 function Room.join(s, player: Player)
@@ -141,6 +143,8 @@ function Room.join(s, player: Player)
 		seat += 1
 	end
 	s.seat[player] = seat
+	nextStream += 1
+	s.stream[player] = nextStream
 	pace(s)
 	rollCall(s)
 end
@@ -153,6 +157,7 @@ function Room.leave(player: Player)
 		return nil
 	end
 	at[player] = nil
+	s.stream[player], s.reading[player] = nil, nil
 	s.present[player], s.playing[player], s.seat[player] = nil, nil, nil
 	table.remove(s.crew, table.find(s.crew, player))
 	if #s.crew == 0 then
@@ -168,8 +173,15 @@ end
 -- Their client shows this salon from now on (Shift sends it whole right after).
 function Room.look(player: Player, s)
 	eyes[player] = s
-	if at[player] then
-		pace(at[player])
+	local own = at[player]
+	if own then
+		pace(own)
+		if (own == s) ~= (own.stream[player] ~= nil) then
+			own.reading[player] = nil
+			nextStream += 1
+			own.stream[player] = if own == s then nextStream else nil
+			rollCall(own)
+		end
 	end
 end
 

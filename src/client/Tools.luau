@@ -389,10 +389,11 @@ local BATCH = 0.12
 local pending = {} -- [key] = {chair, op template, cells set}
 local lastFlush = 0
 
-local function queueCells(chair, key, template, cells)
+local function queueCells(chair, visit, key, template, cells)
+	key = visit .. ":" .. key
 	local b = pending[key]
 	if not b then
-		b = { chair = chair, template = template, cells = {} }
+		b = { chair = chair, visit = visit, template = template, cells = {} }
 		pending[key] = b
 	end
 	for _, c in cells do
@@ -409,7 +410,7 @@ local function flush()
 		for i = 1, #list, 200 do
 			local op = table.clone(b.template)
 			op.cells = table.move(list, i, math.min(#list, i + 199), 1, {})
-			hooks.sendOnly(b.chair, op)
+			hooks.sendOnly(b.chair, op, b.visit)
 		end
 		pending[key] = nil
 	end
@@ -424,7 +425,7 @@ local function cellsOp(view, chair, key, template, cells)
 	op.cells = cells
 	local changed = view:apply(op)
 	if changed then
-		queueCells(chair, key, template, cells)
+		queueCells(chair, view.visit, key, template, cells)
 	end
 	return changed
 end
@@ -1224,6 +1225,8 @@ function Tools.use(ctx)
 		end
 		peel.view, peel.active, peel.progress, peel.tears = view, false, 0, 0
 		brow.last, brow.best, brow.done = nil, 0, false
+		table.clear(brush.acc)
+		brush.still, brush.dir, massage.acc = 0, nil, 0
 		foam.dollops, rinse.done, cream.rub, cream.glowed, brush.cleanSaid, mk.done, mk.zoneSets = {}, {}, {}, false, nil, {}, nil
 		coat.again = false
 	end

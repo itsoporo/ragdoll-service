@@ -926,6 +926,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Remote players
 local remotes = {} -- [userId] = {hands={[left]=hand}, last, toolIds}
+local building = {} -- [userId] = latest pose while Hands.new yields
 local PLAYER_SLEEVES = {
 	Color3.fromRGB(110, 200, 255), Color3.fromRGB(140, 230, 120), Color3.fromRGB(255, 190, 90), Color3.fromRGB(190, 140, 255),
 }
@@ -938,15 +939,28 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 	end
 	local r = remotes[userId]
 	if not r then
+		if building[userId] then
+			building[userId].data = data
+			return
+		end
+		local job = { data = data }
+		building[userId] = job
 		local color = PLAYER_SLEEVES[userId % #PLAYER_SLEEVES + 1]
 		r = { hands = {}, toolIds = {} }
 		for _, left in { true, false } do
 			local h = Hands.new(left, color)
+			if building[userId] ~= job then -- left or changed salon while the mesh was being made
+				Hands.destroy(h)
+				for _, made in r.hands do
+					Hands.destroy(made)
+				end
+				return
+			end
 			h.remote = true -- world space, no camera keep-out
 			h.userId = userId -- MetaUI reads the owner's MetaEquip attribute for cosmetics
 			r.hands[left] = h
 		end
-		remotes[userId] = r
+		data, building[userId], remotes[userId] = job.data, nil, r
 	end
 	r.last, r.chair = os.clock(), data.chair
 	local eye = Orbit.eye(Config.CHAIRS[data.chair], data.orbit, ((data.view - 1) % 4) * math.pi / 2)
@@ -963,6 +977,12 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 			local model, grip
 			if e.tool ~= 0 and toolFactory then
 				model, grip = toolFactory(e.tool)
+				if remotes[userId] ~= r or r.toolIds[e.left] ~= e.tool then
+					if model then
+						model:Destroy()
+					end
+					return
+				end
 				if model then
 					model.Parent = h.model
 				end
@@ -1009,11 +1029,23 @@ function Hands.remoteList()
 end
 
 function Hands.removeRemote(userId: number)
+	building[userId] = nil
 	local r = remotes[userId]
 	if r then
 		Hands.destroy(r.hands[true])
 		Hands.destroy(r.hands[false])
 		remotes[userId] = nil
+	end
+end
+
+-- A change of salon drops everybody, a change of crew only those no longer here.
+function Hands.prune(keep)
+	for _, list in { remotes, building } do
+		for userId in list do
+			if not keep or not keep(userId) then
+				Hands.removeRemote(userId)
+			end
+		end
 	end
 end
 

@@ -2,7 +2,7 @@
 -- arrive as Shop("react", chair, ev); local ones (boop, tickle giggle fit, chomp, swat, helmet dodge) are
 -- detected here and relayed to co-op partners as cosmetic {t="react"} ops. Each has a wind-up you can read,
 -- a counter, and a timeout, so no task is ever blocked. Tuning lives in Shared.ReactionRules.
---   Reactions.init(views)                    -- init.client's [chair] = CustomerView table
+--   Reactions.init(views, sendOnly)          -- init.client's [chair] = CustomerView table and op relay
 --   Reactions.frame(dt, ctx)                 -- ctx = {view, chair, active, parked, steadied}; before Hands.step
 --   Reactions.sign(chair, id)  Reactions.poke(chair, zone, at)  -- client/Gesture: a hand sign, the pointing finger
 --   Reactions.onServer(chair, ev)  Reactions.onOp(chair, op, userId)  Reactions.remoteHands(userId, buf)
@@ -13,7 +13,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Gestures = require(Shared:WaitForChild("Gestures"))
 local R = require(Shared:WaitForChild("ReactionRules"))
 local G = require(Shared:WaitForChild("HeadGrip"))
-local Net = require(Shared:WaitForChild("Net"))
 local Hands = require(script.Parent:WaitForChild("Hands"))
 local Grip = require(script.Parent:WaitForChild("Grip"))
 local Input = require(script.Parent:WaitForChild("Input"))
@@ -30,7 +29,7 @@ local ZERO = Vector3.zero
 local sin, cos, abs, clamp = math.sin, math.cos, math.abs, math.clamp
 
 local views = {}
-local net
+local sendOnly
 local me = Players.LocalPlayer.UserId
 local data = setmetatable({}, { __mode = "k" }) -- [view] = reaction state
 local remote = {} -- [userId] = {chair, points={Vector3}, t}
@@ -44,7 +43,7 @@ local function hint(s, key: string, text: string)
 end
 
 local function send(chair: number, k: string, id: number?)
-	net.Op:FireServer(chair, { t = "react", k = k, id = id })
+	sendOnly(chair, { t = "react", k = k, id = id })
 end
 
 local function bone(view, name: string)
@@ -445,12 +444,20 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Public
 
-function Reactions.init(viewTable)
+function Reactions.init(viewTable, relay)
 	views = viewTable
-	net = Net.get()
+	sendOnly = relay
 	Grip.init(function(view, kind: string)
 		grip(get(view), kind, true)
 	end)
+end
+
+function Reactions.prune(keep)
+	for userId in remote do
+		if not keep or not keep(userId) then
+			remote[userId] = nil
+		end
+	end
 end
 
 -- Server events for any chair (co-op sees every customer react in sync).

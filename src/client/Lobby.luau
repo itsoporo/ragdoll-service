@@ -15,18 +15,26 @@ local Lobby = {
 	watch = false, -- it is somebody else's: look, do not touch
 	slot = 1, -- the save slot being played
 	shared = {}, -- "look", "mode", "crew" (server/Room.set)
+	guests = {}, -- unanswered knocks at our own door, also while watching
 }
 
 function Lobby.enter(e)
+	if not e.watch and not Lobby.watch and e.id ~= Lobby.id then
+		table.clear(Lobby.guests)
+	end
 	Lobby.id, Lobby.watch, Lobby.slot = e.id, e.watch == true, e.slot or Lobby.slot
 	Lobby.shared = e.shared or {}
+end
+
+function Lobby.atDoor()
+	return if Lobby.hosting() then Lobby.guests[1] else nil
 end
 
 function Lobby.set(key: string, value)
 	Lobby.shared[key] = value
 end
 
--- Who works here, host first: {{id, name, seat}}
+-- Who works here, host first: {{id, name, seat, stream?}}
 function Lobby.crew()
 	return Lobby.shared.crew or {}
 end
@@ -35,13 +43,20 @@ function Lobby.mode(): string
 	return Lobby.shared.mode or "shop"
 end
 
-function Lobby.has(userId: number): boolean
+function Lobby.stream(userId: number): number?
 	for _, p in Lobby.crew() do
 		if p.id == userId then
-			return true
+			return p.stream
 		end
 	end
-	return false
+	return nil
+end
+
+-- Two stylists can paint the same cell before either hears the other. Replay absolute colours and brow edits
+-- in server order, including our own. Repeating an additive op (a rub, a slap...) would count it twice.
+function Lobby.acceptOp(info, op, userId, seq, visit): boolean
+	return info ~= nil and info.visit == visit and type(op) == "table" and (not seq or seq > info.seq)
+		and (userId ~= player.UserId or op.t == "makeup" or op.t == "brow")
 end
 
 -- More than one stylist in our own salon.
@@ -55,11 +70,11 @@ function Lobby.hosting(): boolean
 end
 
 -- The chair this player is kept to (nil = any), and the one they start at.
-function Lobby.station(): (number?, number)
+function Lobby.station(learning: boolean?): (number?, number)
 	for _, p in Lobby.crew() do
 		if p.id == player.UserId then
 			local kept = Modes.station(Lobby.mode(), p.seat)
-			return kept, kept or math.min(p.seat, #Config.CHAIRS)
+			return kept, kept or (if learning then 1 else math.min(p.seat, #Config.CHAIRS))
 		end
 	end
 	return nil, 1
