@@ -89,6 +89,8 @@ def run():
     src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {}, nextFresh = function(list) return (list or {})[1] end }"                      # MetaConfig loads it, the day card uses nothing of it
     src["ToolIcon"] = "return { photo = function() end }"
     src["Logo"] = "return {}"
+    src["Lobby"] = "return { slot = 1, many = function() return false end }"
+    src["HudLobby"] = "return { names = function() return '' end, up = function() return false end }"
     src["PadFocus"] = "return { menu = function() end }"
     pics = {}
     for text in re.findall(r'\w+ = "([^"]{200,})"', "".join(src[n] for n in src if "Data" in n)):

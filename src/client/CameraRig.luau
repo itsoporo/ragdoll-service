@@ -212,6 +212,10 @@ function CameraRig.reveal(center: Vector3, duration: number, done: (() -> ())?)
 	reveal = { center = center, start = os.clock(), duration = duration, done = done }
 end
 
+function CameraRig.endReveal() -- without its `done`: whoever it was about is gone
+	reveal = nil
+end
+
 function CameraRig.revealing()
 	return reveal ~= nil
 end

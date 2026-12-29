@@ -1,4 +1,5 @@
--- Player profiles in a DataStore keyed "u_"..UserId; silent in-memory fallback in unpublished places.
+-- Player profiles in a DataStore, one per save slot, and one account record per player (Shared.Slots has the keys and what goes
+-- where); silent in-memory fallback in unpublished places.
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +9,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Lock = require(ReplicatedStorage.Shared.SaveLock)
 local Orders = require(ReplicatedStorage.Shared.Orders)
 local Repairs = require(ReplicatedStorage.Shared.Repairs)
+local Slots = require(ReplicatedStorage.Shared.Slots)
 local Stylist = require(ReplicatedStorage.Shared.Stylist)
 
 local Save = {}
@@ -23,17 +25,20 @@ local function getStore()
 	store = store or DataStoreService:GetDataStore(STORE_NAME)
 	return store
 end
-local memory = {} -- userId -> profile copy (unpublished places only: survives rejoining the same server)
+local memory = {} -- key -> copy of a profile or an account (unpublished places only: survives rejoining the same server)
 -- [Player] (not userId: a rejoin's new Player is another session) -> lock id, set only when the load succeeded (never
 -- overwrite data we failed to read) and cleared by the last save
 local canSave = {}
+local slotOf = setmetatable({}, { __mode = "k" }) -- [Player] -> the slot they play
+local accounts = setmetatable({}, { __mode = "k" }) -- [Player] -> their account record as this server last wrote it
+local offline = setmetatable({}, { __mode = "k" }) -- [Player] -> true: their account lives in this server's memory only
 local saving = {} -- userId -> saves in flight or queued; a rejoin waits for them so it never loads a stale profile
 local writing = {} -- userId -> true during a write: one at a time, so the last save really is the last
 local loading = 0
 local closing = false
 
 function Save.default()
-	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, repairs = {}, chair = "stool", cape = "towel", day = 1, kit = 2, receipts = {} }
+	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, repairs = {}, chair = "stool", cape = "towel", day = 1, kit = 2, claimed = 0 }
 end
 
 -- Before kit 2 a new salon had clippers, kitchen scissors, a spray bottle, buzz cuts and low fades; face wash brought the towel, and pore
@@ -62,21 +67,7 @@ local function sanitize(data)
 	p.noTutorial = if data.noTutorial == true then true else nil -- skipped Tilly
 	p.franchise = if type(data.franchise) == "number" then math.clamp(math.floor(data.franchise), 0, 99) else 0
 	p.unlocked = Orders.newSalon(p.franchise) -- franchises opened before neighbourhoods existed get their kit too
-	p.distance = if type(data.distance) == "number" and data.distance >= 0 and data.distance <= 1 then data.distance else nil -- camera (Shared/Orbit); nil = never touched
-	p.voices = if data.voices == false then false else nil -- customers' voices switched off (House Rules)
-	p.zoomHold = if data.zoomHold == true then true else nil -- zoom only while the button is held (House Rules)
-	if type(data.off) == "table" then -- services switched off (Config.SWITCHES); nil = never asked, {} = asked, all on
-		p.off = {}
-		for kind in Config.SWITCHES do
-			p.off[kind] = if data.off[kind] == true then true else nil
-		end
-	end
-	if type(data.tracksOff) == "table" then -- music switched off (Config.MUSIC ids)
-		p.tracksOff = {}
-		for _, m in Config.MUSIC do
-			p.tracksOff[m.id] = if data.tracksOff[m.id] == true then true else nil
-		end
-	end
+	p.claimed = if type(data.claimed) == "number" then data.claimed else 0 -- bought cash this slot has had (Shared.Slots)
 	p.meta = if type(data.meta) == "table" then data.meta else nil -- regulars, book, goals, cosmetics; Meta.luau sanitizes it
 	if type(data.grudges) == "table" then -- slapped customers who come back in a helmet (Reactions.luau)
 		p.grudges = {}
@@ -111,11 +102,6 @@ local function sanitize(data)
 			p.repairs[id] = if data.repairs[id] == true then true else nil
 		end
 	end
-	for _, id in if type(data.receipts) == "table" then data.receipts else {} do -- Robux purchases already paid out (Purchases.luau)
-		if type(id) == "string" then
-			table.insert(p.receipts, id)
-		end
-	end
 	p.chair, p.cape = Config.gearOf("chair", data.chair).id, Config.gearOf("cape", data.cape).id
 	p.life = Stylist.clean(data.life, p) -- a save from before the card gets its numbers from the rest
 	-- last: old tools say nothing about the day they got to or what they earned. (Nobody served yet: they start like anybody new.)
@@ -140,15 +126,80 @@ local function retry(fn)
 	return false, err
 end
 
+-- One write to the account record: change(acc) edits it, whatever another server wrote meanwhile stays. Returns the record, or nil
+-- when the store would not answer.
+local function updateAccount(player: Player, change)
+	local uid = player.UserId
+	if offline[player] or not PERSISTENT then
+		local acc = Slots.clean(accounts[player])
+		change(acc)
+		accounts[player], memory[Slots.accountKey(uid)] = acc, acc
+		return acc
+	end
+	local ok, data = retry(function()
+		return getStore():UpdateAsync(Slots.accountKey(uid), function(old)
+			local acc = Slots.clean(old)
+			change(acc)
+			return acc, { uid }
+		end)
+	end)
+	if not ok then
+		warn("[Save] account write failed for", uid, data)
+		return nil
+	end
+	accounts[player] = Slots.clean(data)
+	return accounts[player]
+end
+
+-- 8 slots with the game pass, 4 without. The one place that decides it: the pass module answers here once there is one.
+function Save.ownsMoreSlots(_player: Player): boolean
+	return false
+end
+function Save.slotCount(player: Player): number
+	return if Save.ownsMoreSlots(player) then Slots.ALL else Slots.FREE
+end
+function Save.slotOf(player: Player): number
+	return slotOf[player] or 1
+end
+-- [tostring(slot)] = Slots.summary, as of the last time each was closed.
+function Save.slots(player: Player)
+	return if accounts[player] then accounts[player].slots else {}
+end
+
+-- What the account gives every slot: the settings, and bought cash this slot has not had yet.
+local function dress(player: Player, profile)
+	local acc = accounts[player]
+	for name in Slots.SETTINGS do
+		profile[name] = acc.settings[name]
+	end
+	Slots.claim(acc, slotOf[player], profile)
+	return profile
+end
+
+-- A Robux purchase: booked in the account for the slot being played, once for all slots and servers. Yields. Returns true once it is
+-- booked, now or before. Save.claim then moves what is due into the profile.
+function Save.purchase(player: Player, id: string, cash: number): boolean
+	local n = Save.slotOf(player)
+	return updateAccount(player, function(acc)
+		Slots.grant(acc, id, n, cash)
+	end) ~= nil
+end
+function Save.claim(player: Player, profile): number
+	return Slots.claim(accounts[player], Save.slotOf(player), profile)
+end
+
+-- Loads a slot (nil = the one they played last) and makes it theirs.
 -- Returns profile, persistent (false = memory only for this session), or nil when the player left before it loaded.
 -- Keeps trying until the profile is ours: playing on defaults would be progress that is never saved. tell(text) = what is going on.
-function Save.load(player: Player, tell: (string) -> ())
+function Save.load(player: Player, tell: (string) -> (), slot: number?)
+	slotOf[player] = slot or 1
 	-- Filming and testing: in Studio, ServerStorage.DemoProfile (a StringValue of profile JSON) is the salon played.
 	-- It gets no save lock, so it is never written, and Meta keeps it off the leaderboards.
 	local demo = RunService:IsStudio() and game:GetService("ServerStorage"):FindFirstChild("DemoProfile")
 	if demo then
 		local profile = sanitize(HttpService:JSONDecode(demo.Value))
 		profile.demo = true
+		accounts[player], offline[player] = Slots.clean(accounts[player]), true
 		return profile, true
 	end
 	local uid = player.UserId
@@ -163,23 +214,42 @@ function Save.load(player: Player, tell: (string) -> ())
 	local id = HttpService:GenerateGUID(false)
 	if not PERSISTENT then
 		canSave[player] = id
-		return sanitize(memory[uid]), false
+		accounts[player] = Slots.clean(memory[Slots.accountKey(uid)])
+		slotOf[player] = Slots.pick(slot or accounts[player].last, Save.slotCount(player))
+		return dress(player, sanitize(memory[Slots.key(uid, slotOf[player])])), false
 	end
 	local watch = {} -- the other session's lock as we last saw it (Lock.claim)
 	while player.Parent and not closing do
-		local held = false
+		local held, new = false, false
 		loading += 1
 		local ok, data = retry(function()
-			return getStore():UpdateAsync("u_" .. uid, function(old)
+			-- the account first: it knows which slot they played last
+			local stored = getStore():UpdateAsync(Slots.accountKey(uid), function(old)
+				new = old == nil
+				if new then
+					return nil -- first visit since there are slots: made below, from slot 1
+				end
+				local acc = Slots.clean(old)
+				acc.last = Slots.pick(slot or acc.last, Save.slotCount(player))
+				return acc, { uid }
+			end)
+			accounts[player] = Slots.clean(stored)
+			slotOf[player] = accounts[player].last
+			return getStore():UpdateAsync(Slots.key(uid, slotOf[player]), function(old)
 				local mine = Lock.claim(old, id, os.time(), watch)
 				held = mine == nil
 				return mine, { uid }
 			end)
 		end)
+		if ok and not held and new then
+			ok = updateAccount(player, function(acc)
+				Slots.adopt(acc, data)
+			end) ~= nil -- (failed: the next round claims the slot again, the lock is ours)
+		end
 		loading -= 1
 		if ok and not held then
 			canSave[player] = id
-			local profile = sanitize(data)
+			local profile = dress(player, sanitize(data))
 			if player.Parent and not closing then
 				return profile, true
 			end
@@ -189,7 +259,8 @@ function Save.load(player: Player, tell: (string) -> ())
 			table.clear(watch) -- the other server probably cannot save either: its time to do so starts when the store answers
 			warn("[Save] load failed for", uid, data)
 			if RunService:IsStudio() then -- API access is off: a test session on defaults, never saved
-				return Save.default(), false
+				accounts[player], offline[player] = Slots.clean(accounts[player]), true
+				return dress(player, Save.default()), false
 			end
 		end
 		tell(if held then "Your last visit is still being saved. One moment..." else "Couldn't load your salon. It is safe, trying again...")
@@ -198,22 +269,42 @@ function Save.load(player: Player, tell: (string) -> ())
 	return nil
 end
 
--- release = true on the last save of a session (leaving, shutdown): the next server may load right away. Nobody will save
+-- The account's part of a save: settings that changed, and at the end the slot's line for the picker.
+local function saveAccount(player: Player, profile, slot: number, release: boolean?)
+	local mine, stored = Slots.settingsOf(profile), accounts[player] and accounts[player].settings or {}
+	local changed = release == true
+	for name in Slots.SETTINGS do
+		changed = changed or not Slots.same(mine[name], stored[name])
+	end
+	if changed then
+		updateAccount(player, function(acc)
+			acc.settings = mine
+			if release then
+				acc.slots[tostring(slot)] = Slots.summary(profile, os.time())
+			end
+		end)
+	end
+end
+
+-- release = true on the last save of a session (leaving, another slot, shutdown): the next server may load right away. Nobody will save
 -- this profile again, so it keeps trying for as long as the server lives (after a shutdown starts: Save.close's seconds).
 -- Returns true only once this profile, as it was at the call or newer, is in the store.
 function Save.save(player: Player, profile, release: boolean?)
-	local uid, id = player.UserId, canSave[player]
+	local uid, id, slot = player.UserId, canSave[player], Save.slotOf(player)
 	if not id or not profile then
 		return false
 	end
+	local key = Slots.key(uid, slot)
 	if release then
 		canSave[player] = nil -- saves still queued for this session have nothing left to do
 	end
 	if not PERSISTENT then
-		memory[uid] = table.clone(profile)
-		memory[uid].unlocked = table.clone(profile.unlocked)
-		memory[uid].decor = table.clone(profile.decor or {})
-		memory[uid].repairs = table.clone(profile.repairs or {})
+		local copy = table.clone(profile)
+		copy.unlocked = table.clone(profile.unlocked)
+		copy.decor = table.clone(profile.decor or {})
+		copy.repairs = table.clone(profile.repairs or {})
+		memory[key] = copy
+		saveAccount(player, profile, slot, release)
 		return true
 	end
 	saving[uid] = (saving[uid] or 0) + 1
@@ -227,7 +318,7 @@ function Save.save(player: Player, profile, release: boolean?)
 			skipped = true
 			return -- the last save is waiting behind us and writes the same profile
 		end
-		return getStore():UpdateAsync("u_" .. uid, function(old)
+		return getStore():UpdateAsync(key, function(old)
 			local data = Lock.write(old, profile, id, os.time(), release)
 			refused = data == nil
 			return data, { uid }
@@ -238,6 +329,9 @@ function Save.save(player: Player, profile, release: boolean?)
 		warn("[Save] last save failed for", uid, err, "- still trying")
 		task.wait(LOAD_WAIT)
 		ok, err = retry(write)
+	end
+	if ok and not refused and not skipped then
+		saveAccount(player, profile, slot, release)
 	end
 	writing[uid] = nil
 	saving[uid] -= 1

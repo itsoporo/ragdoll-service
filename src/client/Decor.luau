@@ -2,8 +2,8 @@
 -- position (for the sparkle and sound), or nil. Spots are reserved in ShopTiers so nothing overlaps.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Shared.Config)
-local Kit = require(script.Parent.Kit)
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local C, M = Kit.C, Kit.M
 local ROOM = Kit.ROOM

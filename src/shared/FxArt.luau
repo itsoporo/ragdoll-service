@@ -1,5 +1,5 @@
 -- FxArt: the effect textures, and the one place to change them. `id` = the uploaded image ("rbxassetid://..." or the bare number); empty =
--- the client draws the packed copy (client/FxData) and the server's room emitters keep their stand-in.
+-- the client draws the packed copy (client/FxData) and the room's emitters (client/Kit) keep their stand-in.
 -- A sheet is grid x grid pictures (design/png/fx, or any other artist's: set its id, and its grid if that differs). play = what a
 -- particle does with them: "random" keeps one of them, "once" runs through them in its life, a number loops them at that many a second.
 -- px = one picture in the packed copy, colours = its palette (tools/art/vfx.py reads both). `tint` = drawn white, to be coloured.

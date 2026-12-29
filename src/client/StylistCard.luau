@@ -14,6 +14,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Reading = require(Shared:WaitForChild("Reading"))
 local Stylist = require(Shared:WaitForChild("Stylist"))
 local Data = require(script.Parent:WaitForChild("CardData"))
+local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Logo = require(script.Parent:WaitForChild("Logo"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
@@ -299,15 +300,15 @@ local function draw(card, L)
 	end
 	Ui.glyph(rail({ Name = "Close", w = L.key, onClick = StylistCard.close }).face, "cross", L.key * 0.38, C.ink, nil, 10)
 	local others = 0
-	local list = Players:GetPlayers()
+	local list = Lobby.crew() -- who works in the salon on screen
 	for _, p in list do
-		others += if p ~= player then 1 else 0
+		others += if p.id ~= player.UserId then 1 else 0
 	end
 	for _, p in if others > 0 then list else {} do
 		local k = rail({
-			Name = "Tab", text = if p == player then "YOU" else p.DisplayName, variant = if p.UserId == shown.userId then "glove" else "paper",
+			Name = "Tab", text = if p.id == player.UserId then "YOU" else p.name, variant = if p.id == shown.userId then "glove" else "paper",
 			onClick = function()
-				open(p.UserId)
+				open(p.id)
 			end,
 		})
 		k.label.TextWrapped, k.label.TextTruncate = false, Enum.TextTruncate.AtEnd
@@ -380,6 +381,9 @@ local function layout()
 	local size = if pocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3) -- the HUD's
 	scale.Scale = math.min(size, vp.X / (L.w + L.gap + L.rail + (if pocket then 20 else 80)))
 	StylistCard.close()
+	if mode == "title" then -- the title's layer shrinks with the width too (HUD modalScale): or the key ran over SAVES
+		size = math.min(size, vp.X / (if pocket then 820 else 1720))
+	end
 	if key then
 		key.button:Destroy()
 		key = nil

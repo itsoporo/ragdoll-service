@@ -38,6 +38,10 @@ local Antics = require(script:WaitForChild("Antics"))
 local Gait = require(script:WaitForChild("Gait"))
 local Intro = require(script:WaitForChild("Intro"))
 local Quality = require(script:WaitForChild("Quality"))
+local Lobby = require(script:WaitForChild("Lobby"))
+local HudLobby = require(script:WaitForChild("HudLobby"))
+local World = require(script:WaitForChild("World"))
+World.build() -- first: the rest dresses it
 require(script:WaitForChild("Scenery")).init()
 require(script:WaitForChild("Filth")).init()
 
@@ -69,7 +73,6 @@ local pendingOps = {} -- [chair] = {{seq, op}}: partners' ops for a customer we 
 local bubbles = {} -- [chair] = {att, label, view, untilT}
 local walked = {} -- [chair] = when they set off, if that was heard before the customer themselves
 local leavers = {} -- [chair] = the view of whoever is on the way out
-local heardLive = {} -- [chair] = true once a live "customer" message arrived (newer than the join snapshot)
 
 -- When a customer set off and when they sit, on this client's clock (nil and never while they wait in line).
 local function clocks(chair: number, info)
@@ -397,11 +400,16 @@ local function makeupDefault()
 	end
 end
 
--- Trimmers start on the guard the ticket asks for now; 1-5 changes it.
+-- Trimmers start on the guard the ticket asks for now (or the one clicked on it); 1-5 changes it.
+local rowGuard: number? = nil -- clicked while the trimmer was still on the bench
 local function guardDefault()
 	local info = infos[currentChair()]
 	local held = active.held
 	if not (info and held and Orders.guarded(held.id)) then
+		return
+	end
+	if rowGuard then
+		guard, rowGuard = rowGuard, nil
 		return
 	end
 	for _, s in info.order.services do
@@ -631,7 +639,14 @@ Gesture.init({
 		return true
 	end,
 })
-HUD.on("tool", takeTool)
+-- a click on the tool panel or on a job of the ticket (which may name a guard)
+HUD.on("tool", function(id: string, clicked: number?)
+	takeTool(id)
+	if clicked then
+		guard, manualGuard = clicked, seatedView(currentChair())
+		rowGuard = if active.held and Orders.guarded(active.held.id) then nil else clicked
+	end
+end)
 for id in Config.TOOL_BY_ID do
 	Input.on("Tool_" .. id, function()
 		if Gesture.key(tonumber(Config.TOOL_KEY[id])) then
@@ -654,10 +669,7 @@ Input.on("GuardCycle", function()
 	local isMakeup = active.held and (active.held.id == "lipstick" or active.held.id == "blush" or active.held.id == "shadow")
 	setGuard(if isMakeup then colorIndex % 7 + 1 else guard % #Config.GUARDS + 1)
 end)
-local function goChair(nextChair: number)
-	if nextChair == currentChair() or not Config.CHAIRS[nextChair] then
-		return
-	end
+local function emptyHands()
 	Gesture.cancel()
 	for _, hand in { hands.left, hands.right } do
 		Grip.release(hand)
@@ -667,6 +679,17 @@ local function goChair(nextChair: number)
 	end
 	Tools.silence()
 	Station.close()
+end
+local function goChair(nextChair: number)
+	if nextChair == currentChair() or not Config.CHAIRS[nextChair] then
+		return
+	end
+	local kept = Lobby.station()
+	if kept and nextChair ~= kept then
+		HUD.toast(if Lobby.mode() == "coop" then "Co-op: everybody works on this customer." else "Compete: you stay at your own chair.")
+		return
+	end
+	emptyHands()
 	local last = currentChair()
 	CameraRig.setChair(nextChair)
 	if solo then
@@ -856,6 +879,13 @@ local function onResult(chair, result)
 		view.patience = nil -- the wait is over: from here on their face is about the work
 	end
 	local order = sent[chair] and sent[chair].order -- (also of somebody this player does not see)
+	if Lobby.watch then -- no cover: that is for whoever did it
+		if view then
+			view:express(if (result.stars or 1) >= 3 then "happy" else "annoyed", 3)
+			view:vocal(if (result.stars or 1) >= 3 then "happy" else "grumble", 0.8)
+		end
+		return
+	end
 	if chair == currentChair() then
 		Station.close()
 		Gesture.cancel()
@@ -895,11 +925,89 @@ local function onResult(chair, result)
 	end
 end
 
-net.Shop.OnClientEvent:Connect(function(kind, a, b)
+local synced = false -- in a salon: there is something to show
+
+-- What the salon looks like and what may be used in it (server/Shift refreshShop). The attributes are this client's own: everything
+-- that builds a customer, a walk or a tool panel reads them. instant = another salon, not a change to this one.
+local function look(l, instant: boolean?)
+	local room = net.Op.Parent
+	room:SetAttribute("Chair", l.chair)
+	room:SetAttribute("Cape", l.cape)
+	room:SetAttribute("Unlocks", table.concat(l.unlocks, ","))
+	World.setShop(l.tier, l.decor, l.chair, l.repairs, instant)
+end
+
+-- Another salon on screen: our own, a friend's, one we watch, or the one of another save slot. Everything of the last one goes at once.
+local function enterSalon(e)
+	Lobby.enter(e)
+	emptyHands()
+	CameraRig.endReveal()
+	for _, h in Hands.remoteList() do
+		Hands.removeRemote(h.userId)
+	end
+	for chair in Config.CHAIRS do
+		for _, list in { views, leavers } do
+			if list[chair] then
+				list[chair]:destroy()
+				list[chair] = nil
+			end
+		end
+		sent[chair], infos[chair], moods[chair] = nil, nil, nil
+	end
+	HUD.enter()
+	if not e.watch then
+		profile.cash = e.profile.cash -- (another save's money is no pay: no till bell)
+		onProfile(e.profile)
+		HUD.setDay(e.shift)
+	end
+	look(e.shared.look, true)
+	local start = select(2, Lobby.station())
+	if e.watch then
+		for chair = #Config.CHAIRS, 1, -1 do -- the first one with somebody in it
+			start = if e.chairs[chair] then chair else start
+		end
+	elseif Orders.wantsTutorial(profile) then
+		start = 1 -- where Tilly sits down (server/Shift)
+	end
+	CameraRig.setChair(start)
+	hands.left.initialized, hands.right.initialized = false, false
+	synced = true
+	for chair = 1, #Config.CHAIRS do
+		task.spawn(setCustomer, chair, e.chairs[chair]) -- one chair's slow build must not hold up the others
+	end
+	HudLobby.enter()
+	if e.summary then
+		HUD.showSummary(e.summary)
+	end
+end
+
+local function onShop(kind, a, b)
 	if kind == "profile" then
 		onProfile(a)
+	elseif kind == "enter" then
+		enterSalon(a)
+	elseif kind == "room" then
+		Lobby.set(a, b)
+		if a == "look" then
+			look(b)
+		else -- the mode, the people
+			local kept = Lobby.station()
+			if kept and not Lobby.watch then
+				goChair(kept)
+			end
+			for _, h in Hands.remoteList() do
+				if not Lobby.has(h.userId) then
+					Hands.removeRemote(h.userId)
+				end
+			end
+			refreshTicket()
+			HudLobby.refresh()
+		end
+	elseif kind == "lobby" then
+		HudLobby.push(a, b)
+	elseif kind == "duel" then
+		HudLobby.duel(a)
 	elseif kind == "customer" and type(a) == "number" then
-		heardLive[a] = true
 		setCustomer(a, b)
 	elseif kind == "walk" and type(a) == "number" then -- out of the line
 		walked[a] = os.clock()
@@ -917,7 +1025,7 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 		HUD.toast(a)
 	elseif kind == "summary" and type(a) == "table" then
 		HUD.showSummary(a)
-	elseif kind == "renovate" and type(b) == "string" then -- server swaps the room at peak dust (~0.9 s)
+	elseif kind == "renovate" and type(b) == "string" then -- World swaps the room at peak dust (~0.9 s)
 		Sfx.play("whoosh", nil, 1, 0.6)
 		task.delay(1, function()
 			Sfx.play("ding", nil, 0.9)
@@ -948,11 +1056,15 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 			infos[a].order.thirsty = b.thirsty
 		end
 	end
-end)
+end
+World.changed = onShop -- "renovate" and "decor"
+net.Shop.OnClientEvent:Connect(onShop)
 
 net.Op.OnClientEvent:Connect(function(chair, op, userId, seq)
 	if userId == player.UserId then
 		return -- already applied locally
+	elseif infos[chair] and seq and seq <= (infos[chair].seq or 0) then
+		return -- already in the state this customer came with
 	end
 	local view = views[chair]
 	if view and type(op) == "table" and op.t == "react" then
@@ -967,15 +1079,11 @@ net.Op.OnClientEvent:Connect(function(chair, op, userId, seq)
 end)
 
 net.Hands.OnClientEvent:Connect(function(userId, buf)
-	-- unreliable packets can land after PlayerRemoving: don't respawn ghost hands for someone who left
-	if userId ~= player.UserId and Players:GetPlayerByUserId(userId) then
+	-- unreliable packets can land after somebody left: don't respawn ghost hands for whoever does not work here
+	if userId ~= player.UserId and Lobby.has(userId) then
 		Hands.receive(userId, buf, Tools.factory)
 		Reactions.remoteHands(userId, buf)
 	end
-end)
-
-Players.PlayerRemoving:Connect(function(p)
-	Hands.removeRemote(p.UserId)
 end)
 
 ----------------------------------------------------------------------------------------------------
@@ -1456,7 +1564,6 @@ metaUI.setHidden(true) -- the title is up
 StylistCard.init()
 StylistCard.place("title")
 
-local synced = false
 Intro.start(function()
 	if not synced or next(infos) == nil or next(building) ~= nil then
 		return nil
@@ -1513,6 +1620,9 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		Reticle.update(nil)
 	elseif CameraRig.revealing() then
 		view, chair = views[currentChair()], currentChair()
+		Reticle.update(nil)
+	elseif Lobby.watch then -- hands off: those are not our customers
+		chair = currentChair()
 		Reticle.update(nil)
 	else
 		view, chair = aimFrame(dt)
@@ -1604,7 +1714,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 
 	-- 20 Hz hands
 	sendAcc += dt
-	if sendAcc >= 0.05 then
+	if sendAcc >= 0.05 and not Lobby.watch then
 		sendAcc = 0
 		local buf = encodeHands(currentChair())
 		local s = buffer.tostring(buf)
@@ -1616,23 +1726,11 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	end
 end)
 
--- Join: pull the current profile and customers
+-- Join: we are listening. The salon comes as Shop "enter" (enterSalon), now and whenever we change to another.
 task.spawn(function()
 	for attempt = 1, 5 do
-		local ok, data = pcall(net.Request.InvokeServer, net.Request, "sync")
-		if ok and type(data) == "table" then
-			onProfile(data.profile)
-			if data.shift then
-				HUD.setDay(data.shift)
-			end
-			synced = true
-			for chair, info in data.chairs or {} do
-				chair = tonumber(chair) or chair
-				-- each customer takes a while to build: someone who walked in meanwhile must not be erased by this older snapshot
-				if not heardLive[chair] then
-					task.spawn(setCustomer, chair, info) -- one chair's slow build must not hold up the others
-				end
-			end
+		local ok, on = pcall(net.Request.InvokeServer, net.Request, "sync")
+		if ok and on then
 			return
 		end
 		task.wait(attempt)
