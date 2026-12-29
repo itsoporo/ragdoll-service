@@ -1,10 +1,17 @@
--- Pause menu calls HudBuild.open(onClose). One set of keys for mouse, touch and pad.
--- The player previews a piece in the actual room. Only Save/Place/Store changes the room.
+-- The builder: HudBuild.open(onClose). A free camera over the salon with a grid on the floor (client/BuildCam), the decorations in a
+-- tray along the bottom, gift boxes at the top right (client/HudGifts). A picked piece hangs on the pointer and clicks to the grid,
+-- teal where it may stand, red where it may not. Clicking a piece in the room turns, moves or stores it.
+-- Everything here is a preview by Shared.Furnishings' rules; the server decides again ("furnish").
+-- Modes: tray, free (tray folded), carry (a piece in hand), piece (one picked out), gifts.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
 local F = require(Shared:WaitForChild("Furnishings"))
 local Net = require(Shared:WaitForChild("Net"))
+local Cam = require(script.Parent:WaitForChild("BuildCam"))
+local Gifts = require(script.Parent:WaitForChild("HudGifts"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
@@ -13,19 +20,18 @@ local View = require(script.Parent:WaitForChild("DecorView"))
 
 local HudBuild = {}
 local player = Players.LocalPlayer
-local C, font = Ui.C, Ui.F
+local C, font, TINT = Ui.C, Ui.F, Gifts.TINT
 local px = UDim2.fromOffset
-local LEFT, RIGHT = Enum.TextXAlignment.Left, Enum.TextXAlignment.Right
-local W, H = 820, 402
-local ROWS = 3
-local TINT = { C.steel, C.teal, C.glass, C.gloveHi, C.star }
+local LEFT = Enum.TextXAlignment.Left
+local KEY = 60 -- the smallest key: 44 px on the smallest phone (its scale is 0.74)
+local CARD, TRAY = 112, 188
 local SURFACE = { wall = "Wall", counter = "Counter", floor = "Floor", ceiling = "Ceiling" }
 local profile, menu
 local draw, submit
 
 local function label(parent, text, x, y, w, h, size, face, color, align)
 	local o = Ui.text({
-		Parent = parent, Text = text, Position = px(x, y), Size = px(w, h), ZIndex = 8,
+		Parent = parent, Text = text, Position = px(x, y), Size = px(w, h), ZIndex = 8, TextTruncate = Enum.TextTruncate.AtEnd,
 		TextColor3 = color or C.ink, FontFace = face or font.body, TextXAlignment = align or Enum.TextXAlignment.Center,
 	})
 	o.TextSize = size -- has its own scale independent of the HUD
@@ -33,274 +39,457 @@ local function label(parent, text, x, y, w, h, size, face, color, align)
 end
 
 local function key(parent, name, text, x, y, w, h, variant, fn)
-	local owner = menu
+	local owner, page = menu, menu.root
 	local k = Ui.key({
 		Parent = parent, Name = name, text = text, Position = px(x, y), Size = px(w, h),
 		font = font.key, variant = variant, ZIndex = 5, onClick = function()
-			if menu == owner and not owner.pending and parent:IsDescendantOf(owner.root) then
+			if menu == owner and not owner.pending and owner.root == page then
 				fn()
 			end
 		end,
 	})
-	k.label.TextSize = 21
+	k.label.TextSize = 20
 	return k
 end
 
-local function arrow(parent, name, x, y, w, h, dir, fn)
-	local k = key(parent, name, "", x, y, w, h, "paper", fn)
+local function arrow(parent, name, x, y, dir, fn)
+	local k = key(parent, name, "", x, y, KEY, KEY, "paper", fn)
 	Ui.glyph(k.face, if dir < 0 then "left" else "right", 22, C.ink, nil, 9)
-	return k.button
+	return k
 end
 
-local function panel(root, height, anchor, color)
-	local holder, face = Ui.card({
-		Name = "Decor", Parent = root, Size = px(W, height), AnchorPoint = Vector2.new(0.5, anchor),
-		Position = UDim2.new(0.5, 0, anchor, (0.5 - anchor) * 18), corner = 12, color = color, shadow = 5,
-	})
-	local function resize()
-		local area = root.AbsoluteSize
-		Ui.scaleOf(holder).Scale = math.clamp(math.min(area.X / (W + 26), area.Y / (H + 26)), 0.1, 1.18)
-	end
-	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
-	resize()
-	return face
+local function cross(parent, name, x, y, fn)
+	local k = key(parent, name, "", x, y, KEY, KEY, "paper", fn)
+	Ui.glyph(k.face, "cross", 20, C.ink, nil, 9)
+	return k
 end
 
+local function pad(): boolean
+	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+end
+local function hint(mouse: string, touch: string, gamepad: string): string
+	local pref = UserInputService.PreferredInput
+	return if pref == Enum.PreferredInput.Touch then touch elseif pref == Enum.PreferredInput.Gamepad then gamepad else mouse
+end
+
+----------------------------------------------------------------------------------------------------
 local function close()
 	local m = menu
 	if not m then return end
 	menu = nil
 	View.preview(nil)
+	View.mark(nil)
+	View.unpictured()
+	Cam.close()
 	m.gui:Destroy()
 	Input.setEnabled(true, "building")
 	if m.onClose then m.onClose() end
 end
 
+local function home(mode: string?)
+	menu.mode, menu.hand, menu.piece, menu.gift, menu.notice = mode or "tray", nil, nil, nil, nil
+	draw()
+end
+
 local function back()
-	if menu.edit and not menu.pending then
-		menu.edit, menu.notice = nil, nil
+	local m = menu
+	if m.pending then
+		return
+	elseif m.mode == "gifts" and m.counter == "details" then
+		m.counter = "shop"
 		draw()
-	else
+	elseif m.mode == "carry" and m.hand.from then
+		m.mode, m.piece, m.hand = "piece", m.hand.from, nil
+		draw()
+	elseif m.mode == "tray" then
 		close()
+	else
+		home()
 	end
 end
 
--- Only offer legal destinations. A full room can still inspect a reward or put a saved piece away.
-local function options(m, layout)
-	local e = m.edit
-	local all = F.mounts[F.byId[e.id].mount]
-	local choices, reason = {}, nil
-	for _, site in all do
-		local why = F.check(profile, layout, player.UserId, e.id, e.from, site.key, e.turn)
-		if why then
-			reason = why
-		else
-			table.insert(choices, site)
-		end
-	end
-	if #choices == 0 then
-		local site = (e.from and F.bySpot[e.from]) or all[1]
-		return site, choices, if reason == "That spot is taken" then "No free spots. Store a piece first." else reason
-	end
-	local selected = F.bySpot[e.to]
-	return if table.find(choices, selected) then selected else choices[1], choices, nil
+local function select(k: string)
+	menu.mode, menu.piece, menu.hand, menu.notice = "piece", k, nil, nil
+	draw()
 end
 
-local function editor(root, m, layout)
-	local e = m.edit
-	local item = F.byId[e.id]
-	local site, choices, why = options(m, layout)
-	e.to = site.key
-	local current = layout.places[e.from]
-	View.preview({ id = e.id, turn = e.turn, to = e.to, hide = if current and current.uid == player.UserId then e.from else nil })
-	local top = panel(root, 88, 0, C.paper)
-	key(top, "Back", "Back", 10, 8, 104, 72, "paper", back)
-	local title = (if e.reward then "Received   /   " else "") .. item.name
-	label(top, title, 128, 7, 539, 38, 27, font.print)
-	local details = F.rarities[item.tier].name .. "   /   " .. SURFACE[item.mount] .. "   /   +" .. item.mood .. "% patience"
-	label(top, m.notice or why or details, 123, 46, 550, 28, 19, font.body, if why or m.notice then C.stamp else C.tealLo)
-	if e.from then
-		key(top, "Store", "Remove", 680, 8, 128, 72, "stamp", function()
-			submit({ action = "store", id = e.id, from = e.from })
+-- Takes a piece in hand: a new one out of the tray, or one that stands (from).
+local function lift(id: string, turn: number, from: string?)
+	local m = menu
+	m.mode, m.piece, m.notice = "carry", nil, nil
+	m.hand = { id = id, turn = turn, from = from, to = from, since = os.clock() }
+	draw()
+end
+
+-- Where the pointer wants it, and whether it may stand there. Only draws when something changed.
+local function follow(m)
+	local h = m.hand
+	h.ray = Cam.ray() or h.ray or Cam.ray(true)
+	local to = (h.ray and F.aim(h.id, h.turn, h.ray.Origin, h.ray.Direction)) or h.to
+	if not to or (to == h.to and h.turn == h.shown and not h.stale) then
+		return
+	end
+	local layout = Lobby.shared.furniture
+	h.to, h.shown, h.stale = to, h.turn, false
+	h.why = F.check(profile, layout, player.UserId, h.id, h.from, to, h.turn)
+	local here = layout.places[h.from]
+	View.preview({ id = h.id, turn = h.turn, to = to, hide = if here and here.uid == player.UserId then h.from else nil, ok = h.why == nil })
+	m.line.Text, m.line.TextColor3 = h.why or m.help, if h.why then C.stamp else C.muted
+	m.place.set(if h.why then "off" else "glove")
+end
+
+local function put()
+	local h = menu.hand
+	if h.to and not h.why and not menu.pending then
+		submit({ action = "place", id = h.id, from = h.from, turn = h.turn, to = h.to }, "Place", function()
+			select(h.to)
 		end)
-	else
-		label(top, profile.stamps .. " Stamps", 673, 19, 139, 48, 19, font.key)
 	end
-
-	local bottom = panel(root, 90, 1, C.paper)
-	local function cycle(dir)
-		if #choices < 2 then return end
-		local idx = table.find(choices, site)
-		e.to = choices[(idx - 1 + dir) % #choices + 1].key
-		m.notice = nil
-		draw(if dir < 0 then "Previous" else "Next")
-	end
-	local prev = arrow(bottom, "Previous", 12, 10, 74, 72, -1, function() cycle(-1) end)
-	local nextKey = arrow(bottom, "Next", 359, 10, 74, 72, 1, function() cycle(1) end)
-	prev.Visible, nextKey.Visible = #choices > 1, #choices > 1
-	label(bottom, site.name, 89, 12, 267, 36, 22, font.key)
-	local position = table.find(choices, site)
-	local caption = if position then string.format("Spot %d of %d", position, #choices) else "Preview only"
-	label(bottom, caption, 90, 46, 265, 28, 18, font.body, C.muted)
-	local rotate = key(bottom, "Rotate", "Rotate", 454, 10, 154, 72, "paper", function()
-		e.turn = (e.turn + 1) % F.turns(site)
-		m.notice = nil
-		draw("Rotate")
-	end)
-	local place = key(bottom, "Place", if e.from then "Save move" else "Place", 624, 10, 184, 72, if why then "off" else "glove", function()
-		submit({ action = "place", id = e.id, from = e.from, turn = e.turn, to = e.to })
-	end)
-	return if why then rotate.button else place.button
 end
 
-local function list(placed, layout)
-	local rows = {}
-	if placed then
-		for _, site in F.spots do
-			local row = profile.placed[site.key]
-			if row then
-				local shown = layout.places[site.key]
-				local visible = shown and shown.uid == player.UserId
-				table.insert(rows, { id = row.id, from = site.key, to = site.key, turn = row.turn, caption = if visible then site.name else "Hidden here" })
+local function turn(dir: number)
+	local m = menu
+	if m.pending then
+		return
+	elseif m.mode == "carry" then
+		m.hand.turn = (m.hand.turn + dir) % F.turns(F.byId[m.hand.id])
+	elseif m.mode == "piece" then
+		local row = profile.placed[m.piece]
+		local n = F.turns(F.byId[row.id])
+		for step = 1, n - 1 do -- the next way round that has room
+			local to = (row.turn + dir * step) % n
+			if not F.check(profile, Lobby.shared.furniture, player.UserId, row.id, m.piece, m.piece, to) then
+				submit({ action = "place", id = row.id, from = m.piece, to = m.piece, turn = to }, "Turn", draw)
+				return
 			end
 		end
-	else
-		for _, item in F.items do
-			local n = F.available(profile, item.id)
-			if n > 0 then
-				table.insert(rows, { id = item.id, turn = 0, caption = SURFACE[item.mount] .. "   x" .. n })
-			end
-		end
+		m.notice = "No room to turn it here"
+		draw()
 	end
-	return rows
 end
 
-local function inventory(root, m, layout)
-	View.preview(nil)
-	-- Shade the entire display, including the space outside a phone's safe area.
-	-- The inventory and its controls still lay out inside the safe area.
-	Ui.frame({
-		Name = "Shade", Parent = root, Position = UDim2.fromScale(-1, -1), Size = UDim2.fromScale(3, 3),
-		BackgroundColor3 = C.ink, BackgroundTransparency = 0.34, ZIndex = 0,
-	})
-	local face = panel(root, H, 0.5, C.paper)
-	label(face, "SALON DECOR", 20, 3, 205, 53, 31, font.print, C.ink, LEFT)
-	local status = string.format("%d/%d on show   +%d%% patience", layout.count, F.LIMIT, layout.mood)
-	label(face, status, 218, 11, 272, 38, 19, font.key, C.tealLo, RIGHT)
-	local closeKey = key(face, "Close", "", 734, 9, 72, 72, "paper", close)
-	Ui.glyph(closeKey.face, "cross", 22, C.ink, nil, 10)
-	local function tab(placed)
-		m.placed, m.page, m.notice = placed, 1, nil
-		draw(if placed then "Placed" else "Storage")
+local function store()
+	local m = menu
+	local k = if m.mode == "piece" then m.piece elseif m.mode == "carry" then m.hand.from else nil
+	if k and not m.pending then
+		submit({ action = "store", id = profile.placed[k].id, from = k }, "Store", home)
 	end
-	local rows = list(m.placed, layout)
-	local pages = math.max(1, math.ceil(#rows / ROWS))
-	-- Even the 568x320 phone has 262 usable pixels. At its scale a 72-point key is 44 px.
-	local inset = if pages > 1 then 84 else 0
-	key(face, "Storage", "Inventory", 19 + inset, 59, 228 - inset, 72, if m.placed then "paper" else "glove", function() tab(false) end)
-	key(face, "Placed", "Placed", 260, 59, 229 - inset, 72, if m.placed then "glove" else "paper", function() tab(true) end)
-	m.page = math.min(m.page, pages)
-	local first
-	for i = 1, ROWS do
-		local row = rows[(m.page - 1) * ROWS + i]
-		if not row then break end
+end
+
+local function click()
+	local m = menu
+	if m.pending or m.mode == "gifts" then
+		return
+	elseif m.mode == "carry" then
+		-- (the press that took it out of the tray is not the one that puts it down; a finger has the PLACE key)
+		if UserInputService.PreferredInput ~= Enum.PreferredInput.Touch and os.clock() - m.hand.since > 0.25 then
+			follow(m)
+			put()
+		end
+		return
+	end
+	local ray = Cam.ray()
+	local layout = Lobby.shared.furniture
+	local k = ray and F.pick(layout, ray.Origin, ray.Direction)
+	local row = k and layout.places[k]
+	if row and row.uid ~= player.UserId then
+		m.notice = "That one belongs to somebody else here"
+		draw()
+	elseif not row then
+		if m.mode == "piece" then
+			home()
+		end
+	elseif m.mode == "piece" and m.piece == k then
+		lift(row.id, row.turn, k)
+	else
+		select(k)
+	end
+end
+
+----------------------------------------------------------------------------------------------------
+-- What the tray shows: spare pieces, best first, then own ones that a partner's piece covers in this salon.
+local function stock(m)
+	local rows, cats, tiers = {}, {}, {}
+	local layout = Lobby.shared.furniture
+	local function add(row)
 		local item = F.byId[row.id]
-		local k = key(face, "Item" .. i, "", 19, 140 + (i - 1) * 80, 470, 72, "paper", function()
-			m.edit, m.notice = row, nil
+		cats[item.category], tiers[item.tier] = true, true
+		row.item = item
+		table.insert(rows, row)
+	end
+	for _, item in F.items do
+		local n = F.available(profile, item.id)
+		if n > 0 then
+			add({ id = item.id, n = n })
+		end
+	end
+	for _, k in F.ordered(profile.placed or {}) do
+		local shown = layout.places[k]
+		if not shown or shown.uid ~= player.UserId then
+			add({ id = profile.placed[k].id, key = k })
+		end
+	end
+	m.cat, m.tier = if cats[m.cat] then m.cat else nil, if tiers[m.tier] then m.tier else nil
+	local out = {}
+	for i, row in rows do
+		row.i = i
+		if (not m.cat or row.item.category == m.cat) and (not m.tier or row.item.tier == m.tier) then
+			table.insert(out, row)
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.item.tier ~= b.item.tier then
+			return a.item.tier > b.item.tier
+		end
+		return a.i < b.i
+	end)
+	return out, cats, tiers, #rows
+end
+
+local function topBar(root, m, W)
+	local layout = Lobby.shared.furniture
+	local _, face = Ui.card({ Name = "Decor", Parent = root, Position = px(12, 10), Size = px(272, 58), corner = 12, shadow = 4 })
+	label(face, "DECORATE", 14, 2, 130, 54, 27, font.print, C.ink, LEFT)
+	label(face, layout.count .. " / " .. F.LIMIT .. " placed", 144, 7, 122, 24, 17, font.key, C.ink, LEFT)
+	label(face, "+" .. layout.mood .. "% patience", 144, 29, 122, 22, 16, font.body, C.tealLo, LEFT)
+	cross(root, "Close", W - 12 - KEY, 8, close)
+	local free = F.free(profile, Gifts.sold())
+	local k = key(root, "GiftBoxes", "GIFT BOXES", W - 280, 8, 200, KEY, "glove", function()
+		m.mode, m.counter, m.notice, m.gift = "gifts", "shop", nil, nil
+		draw()
+	end)
+	k.label.Position, k.label.Size = px(54, 0), UDim2.new(1, -58, 1, 0)
+	Gifts.box(k.face, "ribbon", 32, 27, 44, 9)
+	if free > 0 then
+		local dot = Ui.circle(k.button, 26, C.stamp, px(196, 6), 2, 14)
+		dot.Name = "Free"
+		label(dot, tostring(free), 0, 0, 26, 26, 16, font.key, C.white).ZIndex = 15
+	end
+	Ui.plate({ Name = "Till", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = px(W - 290, 22), Size = px(0, 32), Text = Ui.money(profile.cash or 0), FontFace = font.key, ZIndex = 5 }).TextSize = 19
+end
+
+local function tray(root, m, W, H)
+	local rows, cats, tiers, all = stock(m)
+	local _, face = Ui.card({ Name = "Tray", Parent = root, Position = px(12, H - TRAY - 12), Size = px(W - 24, TRAY), corner = 14, shadow = 5 })
+	face.Active = true -- blank paper is not the room behind it
+	local inner = W - 24
+	-- categories, rarity, fold
+	local names = {}
+	for name in cats do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	local chips = Ui.new("ScrollingFrame", {
+		Name = "Categories", Parent = face, Position = px(8, 3), Size = px(inner - 258, KEY + 6), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X,
+		ScrollingDirection = Enum.ScrollingDirection.X, BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0, ZIndex = 5,
+	}, { Ui.list(8, true), Ui.pad(3) }) -- (room for the keys' outlines)
+	table.insert(names, 1, "all")
+	for i, name in names do
+		local cat = if name == "all" then nil else name
+		local k = key(chips, "Cat_" .. name, string.upper(name), 0, 0, 30 + #name * 13, KEY, if m.cat == cat then "glove" else "paper", function()
+			m.cat, m.page = cat, 1
 			draw()
 		end)
-		first = first or k.button
-		local chip = Ui.frame({ Parent = k.face, Position = px(10, 15), Size = px(42, 36), BackgroundColor3 = TINT[item.tier], ZIndex = 7 }, { Ui.corner(8) })
-		label(chip, "+" .. item.mood, 0, 0, 42, 36, 19, font.key)
-		label(k.face, item.name, 64, 6, 199, 30, 20, font.key, C.ink, LEFT)
-		label(k.face, F.rarities[item.tier].name, 64, 34, 197, 23, 18, font.body, C.muted, LEFT)
-		label(k.face, row.caption, 258, 0, 176, 66, 17, font.body, C.navy, RIGHT)
-		Ui.glyph(k.face, "right", 15, C.ink, px(450, 33), 9)
+		k.button.LayoutOrder, k.label.TextSize = i, 17
 	end
+	local rarity = key(face, "Rarity", if m.tier then string.upper(F.rarities[m.tier].name) else "ANY RARITY", inner - 242, 6, 150, KEY, "paper", function()
+		local t = m.tier or 0
+		repeat
+			t += 1
+		until t > #F.rarities or tiers[t]
+		m.tier, m.page = if t > #F.rarities then nil else t, 1
+		draw()
+	end)
+	rarity.label.TextSize = 16
+	if m.tier then
+		rarity.face.BackgroundColor3 = TINT[m.tier]
+	end
+	key(face, "Fold", "HIDE", inner - 84, 6, 74, KEY, "paper", function() home("free") end).label.TextSize = 16
+
 	if #rows == 0 then
-		label(face, if m.placed then "Nothing placed yet" else "No spare decorations", 20, 169, 468, 44, 28, font.print)
-		label(face, if m.placed then "Pick a piece in Inventory to place it." else "Use Stamps to add a piece to your collection.", 20, 217, 468, 36, 19)
+		label(face, if all == 0 then "Nothing in the bag" else "None of those", 20, 82, inner - 40, 40, 27, font.print)
+		label(face, if all == 0 then "Open a gift box for a decoration, or click one in the room to move it." else "Try another category.", 20, 120, inner - 40, 28, 18, font.body, C.muted)
+		return nil
+	end
+	local fit = math.floor((inner - 2 * (KEY + 14)) / CARD)
+	local pages = math.ceil(#rows / fit)
+	m.page = math.clamp(m.page, 1, pages)
+	local left = (inner - fit * CARD) / 2
+	local first
+	for i = 1, fit do
+		local row = rows[(m.page - 1) * fit + i]
+		if not row then break end
+		local item = row.item
+		local k = key(face, "Item" .. i, "", left + (i - 1) * CARD + 3, 74, CARD - 6, 106, "paper", function()
+			if row.key then
+				select(row.key)
+			else
+				lift(row.id, 0)
+			end
+		end)
+		first = first or k.button
+		Gifts.picture(k.face, row.id, px(7, 6), px(CARD - 20, 66), 7)
+		label(k.face, item.name, 4, 74, CARD - 14, 22, 15, font.key)
+		local tag = if row.key then "HIDDEN" elseif row.n > 1 then "x" .. row.n else nil
+		if tag then
+			Ui.plate({ Parent = k.face, AnchorPoint = Vector2.new(1, 0), Position = px(CARD - 12, 5), Size = px(0, 22), Text = tag, FontFace = font.key, ZIndex = 11 }).TextSize = 14
+		end
 	end
 	if pages > 1 then
-		local function page(delta)
-			m.page = (m.page - 1 + delta) % pages + 1
-			draw(if delta < 0 then "Earlier" else "Later")
-		end
-		arrow(face, "Earlier", 19, 59, 72, 72, -1, function() page(-1) end)
-		arrow(face, "Later", 417, 59, 72, 72, 1, function() page(1) end)
-		label(face, string.format("Page %d / %d", m.page, pages), 101, 373, 304, 26, 18, font.key)
-	else
-		label(face, "Each design adds patience once, up to " .. F.MOOD .. "%.", 14, 373, 481, 26, 18, font.body, C.muted)
+		arrow(face, "Earlier", 8, 92, -1, function()
+			m.page = (m.page - 2) % pages + 1
+			draw("Earlier")
+		end)
+		arrow(face, "Later", inner - 8 - KEY, 92, 1, function()
+			m.page = m.page % pages + 1
+			draw("Later")
+		end)
 	end
-
-	-- The odds and duplicate rule stay beside the button, including when it is disabled.
-	Ui.frame({ Parent = face, Position = px(505, 16), Size = px(3, 368), BackgroundColor3 = C.paper2 })
-	label(face, tostring(profile.stamps) .. " STAMPS", 524, 12, 200, 55, 30, font.print, C.ink, LEFT)
-	local slip = Ui.frame({ Parent = face, Position = px(522, 86), Size = px(282, 134), BackgroundColor3 = C.wax }, { Ui.corner(6), Ui.stroke(2, C.paper2) })
-	for i, r in F.rarities do
-		local y = 2 + 26 * (i - 1)
-		Ui.circle(slip, 17, TINT[i], px(21, y + 13), 1.5, 6)
-		label(slip, r.name, 41, y, 164, 26, 19, font.body, C.ink, LEFT)
-		label(slip, r.chance .. "%", 205, y, 60, 26, 19, font.key, C.ink, RIGHT)
-	end
-	label(face, "Equal odds within each rarity.", 517, 222, 293, 26, 18)
-	label(face, "One item. Repeats possible.", 517, 245, 293, 26, 18)
-	local note = label(face, m.notice or "Earn Stamps from customers, goals and closing shifts.", 520, 271, 286, 46, 17, font.body, if m.notice then C.stamp else C.muted)
-	note.TextWrapped = true
-	local canRoll = profile.stamps >= F.COST
-	local roll = key(face, "Roll", "Roll for " .. F.COST .. " Stamps", 524, 321, 278, 72, if canRoll then "glove" else "off", function()
-		submit({ action = "roll" })
-	end)
-	return first or (if canRoll then roll.button else closeKey.button)
+	return first
 end
 
-draw = function(focus)
+-- The bar under a piece: turn it left and right, and what else can be done with it.
+local function bar(root, W, H, name: string, line: string, warn: boolean, keys)
+	local wide = 2 * (KEY + 8) + 232 + 8
+	for _, k in keys do
+		wide += k[3] + 8
+	end
+	local _, face = Ui.card({ Name = "Bar", Parent = root, Position = px((W - wide) / 2, H - 92), Size = px(wide, 78), corner = 14, shadow = 5 })
+	face.Active = true
+	arrow(face, "TurnBack", 8, 9, -1, function() turn(-1) end)
+	label(face, name, 74, 8, 228, 34, 21, font.key)
+	local words = label(face, line, 74, 40, 228, 28, 15, font.body, if warn then C.stamp else C.muted)
+	arrow(face, "Turn", 308, 9, 1, function() turn(1) end)
+	local x, made = 376, {}
+	for _, k in keys do
+		made[k[1]] = if k[2] then key(face, k[1], k[2], x, 9, k[3], KEY, k[4], k[5]) else cross(face, k[1], x, 9, k[5])
+		x += k[3] + 8
+	end
+	return words, made
+end
+
+draw = function(focus: string?)
 	local m = menu
 	if not m or m.pending then return end
+	if m.mode == "piece" and not (profile.placed or {})[m.piece] then -- it went meanwhile (another device, a new slot)
+		m.mode, m.piece = "tray", nil
+	elseif m.mode == "carry" and m.hand.from and not (profile.placed or {})[m.hand.from] then
+		m.mode, m.hand = "tray", nil
+	end
 	local selected = GuiService.SelectedObject
 	if m.root then
-		if not focus and selected and selected:IsDescendantOf(m.root) then
-			focus = selected.Name
+		if type(focus) ~= "string" then
+			focus = if selected and selected:IsDescendantOf(m.root) then selected.Name else nil
 		end
 		m.root:Destroy()
 	end
-	local root = Ui.frame({ Name = "Builder", Parent = m.gui, Active = true, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 1 })
+	local area = m.gui.AbsoluteSize
+	local scale = math.clamp(math.min(area.X / 1000, area.Y / 600), 0.74, 1.3)
+	local W, H = area.X / scale, area.Y / scale
+	local root = Ui.frame({ Name = "Builder", Parent = m.gui, Size = px(W, H) })
+	Ui.scaleOf(root).Scale = scale
 	m.root = root
-	local layout = Lobby.shared.furniture
-	local first = if m.edit then editor(root, m, layout) else inventory(root, m, layout)
-	local keyToKeep = focus and root:FindFirstChild(focus, true)
-	PadFocus.menu(root, back, keyToKeep or first)
+
+	local menuRoot, first = nil, nil
+	if m.mode ~= "carry" then
+		View.preview(nil)
+	end
+	View.mark(if m.mode == "piece" then m.piece else nil)
+	Cam.carry(if m.mode == "carry" then F.byId[m.hand.id].mount else nil)
+	if m.mode == "carry" then
+		local h = m.hand
+		m.help = hint("Click to place     Q / R to turn", "Drag it where you want it", "A place   LB / RB turn   B cancel")
+		local keys = { { "Place", "PLACE", 124, "glove", put }, { "Cancel", nil, KEY, "paper", back } }
+		if h.from then
+			table.insert(keys, 2, { "Store", "STORE", 100, "stamp", store })
+		end
+		local line, made = bar(root, W, H, F.byId[h.id].name, m.help, false, keys)
+		m.line, m.place, h.stale = line, made.Place, true
+		follow(m)
+	elseif m.mode == "piece" then
+		local item = F.byId[profile.placed[m.piece].id]
+		local shown = Lobby.shared.furniture.places[m.piece]
+		local covered = not shown or shown.uid ~= player.UserId
+		local line = m.notice or (if covered then "Hidden by a partner's piece" else string.format("%s   /   %s   /   +%d%%", F.rarities[item.tier].name, SURFACE[item.mount], item.mood))
+		bar(root, W, H, item.name, line, m.notice ~= nil, {
+			{ "Move", if pad() then "A  MOVE" else "MOVE", 112, "glove", function()
+				local row = profile.placed[m.piece]
+				lift(row.id, row.turn, m.piece)
+			end },
+			{ "Store", if pad() then "X  STORE" else "STORE", 112, "stamp", store },
+			{ "Cancel", nil, KEY, "paper", back },
+		})
+	elseif m.mode == "gifts" then
+		menuRoot, first = Gifts.draw(root, W, H, {
+			key = key, label = label, profile = profile, page = m.counter, gift = m.gift, notice = m.notice, leave = home,
+			go = function(page)
+				m.counter, m.gift, m.notice = page, nil, nil
+				draw()
+			end,
+			place = function(id) lift(id, 0) end,
+			open = function(box, free)
+				local gift = { box = box, since = os.clock() }
+				m.gift, m.notice = gift, nil
+				draw()
+				Ui.sfx("whoosh", 0.45)
+				submit({ action = "open", box = box, free = free or nil }, nil, function(id)
+					gift.id = id
+				end)
+			end,
+		})
+	else
+		topBar(root, m, W)
+		if m.mode == "tray" then
+			first = tray(root, m, W, H) or root:FindFirstChild("GiftBoxes")
+			menuRoot = root
+		else
+			local k = key(root, "Items", if pad() then "Y  DECORATIONS" else "DECORATIONS", (W - 220) / 2, H - 76, 220, KEY, "glove", function() home() end)
+			k.label.TextSize = 19
+		end
+		if m.notice then
+			Ui.plate({ Name = "Notice", Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = px(W / 2, 78), Text = m.notice, FontFace = font.key, ZIndex = 12 }).TextSize = 18
+		elseif H > 500 or m.mode == "free" then
+			Ui.plate({ Name = "Help", Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = px(W / 2, H - (if m.mode == "tray" then TRAY + 22 else 88)), Text = hint(
+				"WASD move     drag look     wheel zoom     click a piece to change it", "Drag to look     two fingers move and zoom     tap a piece",
+				if m.mode == "tray" then "A take it     Y look round     B leave" else "Sticks move and look     LT / RT zoom     A pick a piece     B back"), FontFace = font.body, ZIndex = 4 }).TextSize = 16
+		end
+	end
+	if menuRoot then
+		local keep = focus and menuRoot:FindFirstChild(focus, true)
+		PadFocus.menu(menuRoot, back, if keep and keep.Selectable then keep else first)
+	end
 end
 
-submit = function(arg)
+-- Asks the server; `which` key says "..." meanwhile. done(reply) when it agreed, otherwise its reason is shown.
+submit = function(arg, which: string?, done)
 	local m = menu
 	if not m or m.pending then return end
 	arg.revision = profile.buildRevision or 0
 	local id = Lobby.id
 	m.pending = true
-	-- Keep the pad in this menu while waiting. Disabling the entire root would
-	-- send its next button press through to the pause screen underneath.
-	local pending = m.root:FindFirstChild(if arg.action == "roll" then "Roll" elseif arg.action == "store" then "Store" else "Place", true)
-	if pending then
-		local text = pending:FindFirstChild("Label", true)
-		if text then text.Text = "..." end
+	local waiting = which and m.root:FindFirstChild(which, true)
+	local text = waiting and waiting:FindFirstChild("Label", true)
+	if text then
+		text.Text = "..."
 	end
 	task.spawn(function()
 		local req = Net.get().Request
 		local called, ok, reply = pcall(req.InvokeServer, req, "furnish", arg, id)
 		if menu ~= m then return end
-		m.pending = false
-		if not called or not ok then
-			m.notice = if called then reply else "Connection lost. Try again."
-		elseif arg.action == "roll" then
-			m.placed, m.page, m.notice = false, 1, nil
-			m.edit = { id = reply, turn = 0, reward = true }
-			Ui.sfx("whoosh", 0.45)
+		m.pending, m.notice = false, nil
+		if called and ok then
+			if which == "Place" then
+				Ui.sfx("grab", 0.4, 0.8)
+			end
+			done(reply)
 		else
-			m.edit, m.notice, m.page = nil, nil, 1
-			m.placed = arg.action == "place"
+			m.gift = nil
+			m.notice = if called and type(reply) == "string" then reply else "Connection lost. Try again."
+			draw()
+			if m.mode == "carry" then
+				m.line.Text, m.line.TextColor3 = m.notice, C.stamp
+			end
 		end
-		draw()
 	end)
 end
 
@@ -310,8 +499,23 @@ function HudBuild.open(onClose): boolean
 		Name = "SalonBuilder", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, ClipToDeviceSafeArea = false,
 		DisplayOrder = 20, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = player:WaitForChild("PlayerGui"),
 	})
-	menu = { gui = gui, onClose = onClose, page = 1, placed = false }
+	menu = { gui = gui, onClose = onClose, page = 1, mode = "tray" }
 	Input.setEnabled(false, "building")
+	local _, chair = Lobby.station()
+	Cam.open({
+		click = click, turn = turn, cancel = function()
+			if menu.mode ~= "tray" then
+				back()
+			end
+		end, store = store, tray = function()
+			if menu.mode == "tray" then
+				home("free")
+			elseif menu.mode == "free" then
+				home()
+			end
+		end,
+	}, Config.CHAIRS[chair or 1].Position)
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() draw() end)
 	draw()
 	return true
 end
@@ -332,7 +536,20 @@ end
 
 function HudBuild.update(dt)
 	View.update(dt)
-	if menu and menu.edit then View.camera(menu.root) end
+	local m = menu
+	if not m then return end
+	local gift = m.gift
+	if gift and not gift.shown and Gifts.shake(gift) then
+		gift.shown = true
+		Ui.sfx("ding", 0.5, 0.9 + 0.1 * F.byId[gift.id].tier)
+		draw()
+	end
+	-- a pad that walks the keys of the tray, and anybody at the gift counter, leaves the camera alone
+	Cam.listen(m.mode ~= "gifts" and not (m.mode == "tray" and pad()) and not GuiService.MenuIsOpen)
+	Cam.update(dt)
+	if m.mode == "carry" and not m.pending then
+		follow(m)
+	end
 end
 
 HudBuild.close = close

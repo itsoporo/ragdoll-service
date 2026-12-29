@@ -1,5 +1,5 @@
 -- The visible salon only. One build worker, frozen rigid MeshParts shared by all
--- copies of a design. The editor reuses them for its local placement preview.
+-- copies of a design. The builder (client/HudBuild) reuses them for the piece in hand and the pictures in its tray.
 local GuiService = game:GetService("GuiService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local F = require(Shared:WaitForChild("Furnishings"))
@@ -12,16 +12,10 @@ local meshes = Shared:WaitForChild("meshes")
 local folder = Instance.new("Folder")
 folder.Name, folder.Parent = "SalonFurniture", workspace -- outside Salon: a new shop tier clears its children
 local places, live, templates = {}, {}, {}
-local preview, worker = nil, false
-
--- Offsets from the handoff origin to the centre of the swept box.
-local function offset(item)
-	local size = item.size
-	if item.mount == "wall" then
-		return Vector3.new(0, 0, -size.Z / 2)
-	end
-	return Vector3.new(0, if item.mount == "ceiling" then -size.Y / 2 else size.Y / 2, 0)
-end
+local preview, worker, marked = nil, false, nil
+local icons, kept = {}, {} -- pictures still without a model: {id, frame}; [id] = its template stays while the tray is open
+local GHOST = "ghost" -- its row in `live`; no site has that key
+local GOOD, BAD = Color3.fromRGB(35, 181, 166), Color3.fromRGB(236, 76, 84)
 
 local function box(model, name, size, cf, color)
 	local p = Instance.new("Part")
@@ -119,7 +113,28 @@ local function missing()
 			return row.id
 		end
 	end
+	for _, icon in icons do
+		if templates[icon.id] == nil then
+			return icon.id
+		end
+	end
 	return nil
+end
+
+-- Hangs up the pictures whose model is there.
+local function picture()
+	for i = #icons, 1, -1 do
+		local icon, pieces = icons[i], templates[icons[i].id]
+		if not icon.frame.Parent then
+			table.remove(icons, i) -- its page was turned
+		elseif pieces ~= nil then
+			table.remove(icons, i)
+			for _, piece in pieces or {} do
+				local part = piece.part:Clone()
+				part.CFrame, part.Parent = piece.center, icon.frame
+			end
+		end
+	end
 end
 
 local function populate()
@@ -144,14 +159,15 @@ local function populate()
 				end
 			end
 		end
-		if needed and ok and built then
+		if (needed or kept[id]) and ok and built then
 			templates[id] = pieces
 		else
 			discard(pieces)
-			if needed then
+			if needed or kept[id] then
 				templates[id] = false -- missing or out of memory, keep the sized box
 			end
 		end
+		picture()
 		task.wait()
 	end
 end
@@ -162,29 +178,42 @@ local function refresh()
 		if preview.hide then
 			want[preview.hide] = nil
 		end
-		want[preview.to] = preview
+		want[GHOST] = preview
 	end
 	for key, row in live do
 		local nextRow = want[key]
-		if not nextRow or row.id ~= nextRow.id or row.turn ~= nextRow.turn then
+		if not nextRow or row.id ~= nextRow.id or row.turn ~= nextRow.turn or row.to ~= nextRow.to then
 			row.model:Destroy()
 			live[key] = nil
 		end
 	end
-	local used = {}
+	local used = table.clone(kept)
 	for key, data in want do
 		used[data.id] = true
 		if not live[key] then
-			local site, item = F.bySpot[key], F.byId[data.id]
+			local site, item = F.site(data.to or key), F.byId[data.id]
 			local at = F.pose(site, data.turn)
 			local model = Instance.new("Model")
 			model.Name = data.id
 			stand(model, site)
-			local placeholder = box(model, "Box", item.size, at * CFrame.new(offset(item)), Color3.fromRGB(75, 169, 162))
-			local row = { id = data.id, turn = data.turn, at = at, model = model, box = placeholder }
+			local placeholder = box(model, "Box", item.size, at * CFrame.new(F.offset(item)), Color3.fromRGB(75, 169, 162))
+			local row = { id = data.id, turn = data.turn, to = data.to, at = at, model = model, box = placeholder }
 			live[key] = row
 			install(row, templates[data.id])
 			model.Parent = folder
+		end
+		-- the piece in hand: teal where it may stand, red where it may not; the one picked out: white
+		local row = live[key]
+		local color = if key == GHOST then (if data.ok then GOOD else BAD) elseif key == marked then Color3.new(1, 1, 1) else nil
+		if color and not row.glow then
+			row.glow = Instance.new("Highlight")
+			row.glow.Parent = row.model
+		elseif not color and row.glow then
+			row.glow:Destroy()
+			row.glow = nil
+		end
+		if color then
+			row.glow.FillColor, row.glow.OutlineColor, row.glow.FillTransparency = color, color, if key == GHOST then 0.65 else 0.9
 		end
 	end
 	for id, pieces in templates do
@@ -204,34 +233,37 @@ function View.show(layout)
 	refresh()
 end
 
+-- The piece in hand: {id, turn, to = key, hide = the key it was lifted from, ok = it may stand there}
 function View.preview(data)
 	preview = data
 	refresh()
 end
 
--- Camera sits in front of the mounting plane even when the player rotates the item.
--- Give the ceiling an underside view, and look down over the benches at floor pieces.
-function View.camera(root)
-	if not preview then return end
-	local site, item = F.bySpot[preview.to], F.byId[preview.id]
-	local center = (site.at * CFrame.new(offset(item))).Position
-	local s = item.size
-	local radius = s.Magnitude / 2
-	local lift = if site.mount == "ceiling" then -1.25 elseif site.mount == "wall" then 0 else 0.55
-	local dir = site.at:VectorToWorldSpace(Vector3.new(0.14, lift, -1).Unit)
-	local camera = workspace.CurrentCamera
-	local dist = math.max(3.6, radius * 2.15)
-	-- Frame the swept bounding sphere in the opening between the two paper bars.
-	-- The interactive region starts below the top bar, so its centre can be lower
-	-- than the optical centre of a phone's camera.
-	local h = math.max(1, camera.ViewportSize.Y)
-	local safe = root.AbsoluteSize.Y
-	local centre = GuiService:GetGuiInset().Y + root.AbsolutePosition.Y + safe * 0.5
-	local fraction = math.clamp(0.48 * safe / h, 0.34, 0.48)
-	local slope = math.clamp(radius / math.sqrt(dist * dist - radius * radius) / fraction, 0.25, 1.42)
-	local tilt = math.atan((2 * centre / h - 1) * slope)
-	camera.CFrame = CFrame.lookAt(center + dir * dist, center) * CFrame.Angles(tilt, 0, 0)
-	camera.FieldOfView = math.deg(2 * math.atan(slope))
+function View.mark(key)
+	marked = key
+	refresh()
+end
+
+-- A picture of a design in `frame` (a ViewportFrame), as soon as its model is built. Their models are kept until View.unpictured().
+function View.picture(frame: ViewportFrame, id: string)
+	local item = F.byId[id]
+	local camera = Instance.new("Camera")
+	local middle, far = F.offset(item), item.size.Magnitude / 2 / math.sin(math.rad(15))
+	camera.FieldOfView, camera.CFrame = 30, CFrame.lookAt(middle + Vector3.new(0.45, if item.mount == "ceiling" then -0.2 else 0.35, -1).Unit * far, middle)
+	camera.Parent, frame.CurrentCamera = frame, camera
+	kept[id] = true
+	table.insert(icons, { id = id, frame = frame })
+	picture()
+	if not worker and missing() then
+		worker = true
+		task.defer(populate)
+	end
+end
+
+function View.unpictured()
+	table.clear(icons)
+	table.clear(kept)
+	refresh()
 end
 
 local elapsed = 0

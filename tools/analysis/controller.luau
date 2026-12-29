@@ -92,9 +92,9 @@ local function setup()
 	local shared = { WaitForChild = function(_, name) return if name == "Net" then net else assert(loaded["shared/" .. name], name) end }
 	storage.Shared = shared
 	function storage:WaitForChild(n) return if n == "Shared" then shared else self:FindFirstChild(n) end
-	local beat = signal()
+	local beat, attributes = signal(), {}
 	local services = {
-		Players = { LocalPlayer = { WaitForChild = function() return pg end, UserId = 1 } },
+		Players = { LocalPlayer = { WaitForChild = function() return pg end, UserId = 1, GetAttribute = function(_, k) return attributes[k] end } },
 		GuiService = gui, UserInputService = user, ReplicatedStorage = storage, RunService = { Heartbeat = beat },
 		TweenService = { Create = function() return { Play = function() end } end },
 	}
@@ -113,11 +113,12 @@ local function setup()
 	function user:IsGamepadButtonDown(_, key) return down[key] end
 	function pg:GetGuiObjectsAtPosition() return if pg.cover then { pg.cover } else {} end
 	local function noop() end
-	local ui = setmetatable({ new = new, C = {}, F = {}, money = tostring, scaleOf = function() return {} end }, { __index = function() return noop end })
+	local ui = setmetatable({ new = new, C = setmetatable({}, { __index = function() return { Lerp = function(c) return c end } end }), F = {}, money = tostring, scaleOf = function() return {} end }, { __index = function() return noop end })
 	function ui.frame(p) return new("Frame", p) end
 	function ui.glyph(parent) return ui.frame({ Parent = parent }) end
 	function ui.text(p) return new("TextLabel", p) end
 	ui.comic, ui.plate = ui.text, ui.text
+	function ui.circle(parent) return ui.frame({ Parent = parent }) end
 	function ui.burst(parent) return { frame = ui.frame({ Parent = parent }) } end
 	function ui.dashed(parent) return ui.frame({ Parent = parent }) end
 	function ui.card(p)
@@ -135,7 +136,7 @@ local function setup()
 	local view = "front"
 	local guests, owned = {}, {}
 	local modules = {
-		Net = net, DecorView = { show = noop, preview = noop },
+		Net = net, DecorView = { show = noop, preview = noop, mark = noop, picture = noop, unpictured = noop, update = noop }, attributes = attributes,
 		Phone = {}, HudCover = { photo = noop }, Music = { song = noop }, requests = requests, owned = owned,
 		PassKeys = { has = function(name) return owned[name] end, price = function() return "R$" end,
 			changed = function() return { Disconnect = noop } end, buy = function(name) table.insert(requests, { "buy", name }) end },
@@ -145,7 +146,7 @@ local function setup()
 			assert(not keyboard, "keyboard key on a controller")
 			return { button = new("TextButton", { Parent = parent, Name = id }), set = noop }
 		end },
-		Lobby = { slot = 1, guests = guests, atDoor = function() return guests[1] end, stream = function() return 11 end, hosting = function() return true end, many = function() return false end, crew = function() return {} end,
+		Lobby = { slot = 1, guests = guests, atDoor = function() return guests[1] end, stream = function() return 11 end, hosting = function() return true end, many = function() return false end, station = function() return 1, 1 end, crew = function() return {} end,
 			mode = function() return "shop" end, ask = noop },
 	}
 	-- Skip only the paper animation. HudShop draws and replaces the real controls for each spread.
@@ -165,7 +166,8 @@ local function setup()
 	local function xy(x, y) return setmetatable({ X = { Offset = x }, Y = { Offset = y } }, dims) end
 	local env = setmetatable({
 		game = data, Instance = { new = new }, Enum = enum, UDim2 = { fromScale = xy, fromOffset = xy, new = xy },
-		UDim = { new = noop }, NumberSequence = { new = noop }, NumberSequenceKeypoint = { new = noop }, TweenInfo = { new = noop }, workspace = { GetServerTimeNow = function() return 100000 end, CurrentCamera = { ViewportSize = hud.AbsoluteSize } },
+		UDim = { new = noop }, NumberSequence = { new = noop }, NumberSequenceKeypoint = { new = noop }, TweenInfo = { new = noop }, workspace = { GetServerTimeNow = function() return 100000 end, FindFirstChild = noop, CurrentCamera = { ViewportSize = hud.AbsoluteSize,
+			ViewportPointToRay = function() return modules.look or { Origin = Vector3.new(-18, 9, -12.5), Direction = Vector3.new(0, -1, 0) } end } }, ColorSequence = { new = noop },
 		task = { delay = function(_, f, ...) f(...) end, defer = function(f, ...) f(...) end,
 			spawn = function(f, ...) assert(coroutine.resume(coroutine.create(f), ...)) end, wait = coroutine.yield },
 		script = { Parent = setmetatable({ WaitForChild = function(_, n) return assert(modules[n], n) end }, { __index = modules }) }, require = function(m) return m end,
@@ -176,8 +178,8 @@ local function setup()
 	end
 	modules.env = env
 	modules.actions = actions
-	if src.HudBuild then
-		modules.HudBuild = setfenv(assert(loadstring(src.HudBuild, "=HudBuild")), env)()
+	for _, name in { "BuildCam", "HudGifts", "HudBuild" } do
+		modules[name] = setfenv(assert(loadstring(src[name], "=" .. name)), env)()
 	end
 	modules.PadFocus.init(hud)
 	local function action(name)
@@ -485,54 +487,81 @@ local function reach(gui, press, name)
 	error("unreachable: " .. name)
 end
 
-check("pad: Stamp roll, preview, change spot, rotate, place, move, remove and back", function()
-	local m, _, _, gui, _, _, _, step, press = setup()
+check("pad: buy a gift box, open it, place, turn, move, store and leave the builder", function()
+	local m, action, _, gui, _, _, _, step, press = setup()
 	local F, build = loaded["shared/Furnishings"], m.HudBuild
-	local profile, me = { stamps = F.COST, furniture = {}, placed = {} }, { UserId = 1 }
+	local profile, me = { cash = 100, stamps = 0, furniture = {}, placed = {} }, { UserId = 1 }
 	local room = { furniture = F.layout({}, {}) }
 	m.Lobby.shared, m.Lobby.id = room, 8
-	local ghost, closed
+	local now, ghost, marked, closed = 100, nil, nil, false
+	m.env.os = setmetatable({ clock = function() return now end }, { __index = os })
 	m.DecorView.preview = function(piece) ghost = piece end
+	m.DecorView.mark = function(k) marked = k end
 	m.Net.get = function()
 		return { Request = { InvokeServer = function(_, name, arg, id)
 			assert(name == "furnish" and id == 8)
-			local ok, reply = F.request(profile, room.furniture, 1, arg, { NextInteger = function() return 1 end })
+			local ok, reply = F.request(profile, room.furniture, 1, arg, { NextInteger = function() return 1 end }, m.attributes.GiftBoxes)
 			room.furniture = F.layout({ me }, { [me] = profile })
 			build.layout(room.furniture)
 			build.profile(profile)
 			return ok, reply
 		end } }
 	end
+	local function wait(t)
+		now += t
+		build.update(1 / 60)
+		step()
+	end
 	local function activate(name)
 		reach(gui, press, name).Activated.fire()
-		step()
+		wait(0.5)
+	end
+	local function push(name) -- a button of the builder itself: heard only while it listens
+		assert(action(name).Parent.Enabled, name .. " is not heard")
+		action(name).Pressed.fire()
+		wait(0.5)
 	end
 	build.profile(profile)
 	assert(build.open(function() closed = true end) and not build.open())
 	step()
-	activate("Roll")
-	assert(ghost.id == "rabbit_block" and profile.stamps == 0)
+	activate("GiftBoxes")
+	for _ = 1, 48 do -- nobody has been told that boxes may be sold here
+		press("ButtonR2")
+		assert(not gui.SelectedObject.Name:find("^Box"), "sold before Roblox allowed it")
+	end
+	activate("Close")
+	m.attributes.GiftBoxes = true
+	activate("GiftBoxes")
+	activate("Details")
+	activate("Back")
+	activate("Box1")
+	wait(1)
+	assert(profile.cash == 100 - F.boxById.little.price and profile.furniture.rabbit_block == 1)
+	activate("Place")
+	assert(ghost.id == "rabbit_block" and ghost.ok and action("BuildPick").Parent.Enabled)
+	push("BuildTurn")
 	local first = ghost.to
-	activate("Next")
-	activate("Rotate")
+	assert(ghost.turn == 1 and not next(profile.placed))
+	push("BuildPick")
+	assert(profile.placed[first].turn == 1 and not ghost and marked == first)
+	push("BuildTurnBack")
+	assert(profile.placed[first].turn == 0)
+	push("BuildPick") -- the crosshair is on it: up again
+	assert(ghost.hide == first)
+	m.look = { Origin = Vector3.new(20, 9, -12), Direction = Vector3.new(0, -1, 0) }
+	wait(0.1)
 	local second = ghost.to
-	assert(first ~= second and ghost.turn == 1 and not next(profile.placed))
-	activate("Place")
-	assert(profile.placed[second].turn == 1 and not ghost)
-	activate("Item1")
-	activate("Previous")
-	activate("Place")
-	assert(profile.placed[first].turn == 1 and not profile.placed[second])
-	activate("Item1")
-	activate("Store")
+	assert(second ~= first)
+	push("BuildPick")
+	assert(profile.placed[second] and not profile.placed[first])
+	push("BuildStore")
 	assert(not next(profile.placed) and not ghost)
 	activate("Item1")
-	press("ButtonB")
-	step()
+	push("BuildCancel")
 	assert(not ghost and build.isOpen())
 	press("ButtonB")
 	step()
-	assert(closed and not build.isOpen() and gui.SelectedObject == nil)
+	assert(closed and not build.isOpen() and gui.SelectedObject == nil and not action("BuildPick").Parent.Enabled)
 	m.Lobby.watch = true
 	assert(not build.open())
 end)
