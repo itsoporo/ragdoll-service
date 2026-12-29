@@ -28,21 +28,6 @@ local function calendar(parent: Instance, px: number, day: number, pos: UDim2, a
 	return page
 end
 
--- How a customer left: a smile (4+ stars), a shrug, a frown (1 star, or 0 = walked out).
-local function mug(parent: Instance, stars: number, px: number, order: number)
-	local f = Ui.frame({ Parent = parent, LayoutOrder = order, Size = UDim2.fromOffset(px, px), BackgroundColor3 = Ui.band(stars * 20), ZIndex = 2 }, { Ui.corner(ROUND), Ui.stroke(math.max(2, px // 18)) })
-	local function bar(x, y, w, h, rot)
-		Ui.frame({ Parent = f, AnchorPoint = MID, Position = UDim2.fromScale(x, y), Size = UDim2.fromScale(w, h), Rotation = rot, BackgroundColor3 = C.ink, ZIndex = 3 }, { Ui.corner(ROUND) })
-	end
-	bar(0.34, 0.4, 0.12, 0.16, 0)
-	bar(0.66, 0.4, 0.12, 0.16, 0)
-	local bend = if stars >= 4 then 1 elseif stars >= 2 then 0 else -1
-	bar(0.5, 0.66 + 0.04 * bend, 0.22, 0.08, 0)
-	bar(0.35, 0.66 - 0.01 * bend, 0.18, 0.08, 35 * bend)
-	bar(0.65, 0.66 - 0.01 * bend, 0.18, 0.08, -35 * bend)
-	return f
-end
-
 local function goalBar(parent: Instance, size: UDim2, pos: UDim2, textSize: number)
 	local track = Ui.frame({ Parent = parent, Position = pos, Size = size, BackgroundColor3 = C.paper2, ZIndex = 2 }, { Ui.corner(ROUND), Ui.stroke(2) })
 	local fill = Ui.frame({ Parent = track, Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.star, ZIndex = 3 }, { Ui.corner(ROUND) })
@@ -305,7 +290,7 @@ function Day.card(H)
 				if not body.Parent or page ~= 1 then
 					return
 				end
-				local sc = Ui.scaleOf(mug(faces, stars, size, i))
+				local sc = Ui.scaleOf(Ui.mug(faces, stars, size, i))
 				sc.Scale = 0.01
 				Ui.tw(sc, 0.2, { Scale = 1 }, Ui.BACK)
 				Ui.sfx("pop", 0.4, 0.9 + 0.08 * i)

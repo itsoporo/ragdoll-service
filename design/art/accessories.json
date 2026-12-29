@@ -1,0 +1,1947 @@
+{
+  "version": 2,
+  "currency": "salonCash",
+  "accessories": [
+    {
+      "id": "watch_linen_dial",
+      "number": 1,
+      "name": "Linen Dial",
+      "kind": "watch",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Uncommon",
+      "price": 260,
+      "earn": {
+        "method": "purchase",
+        "served": 7
+      },
+      "design": "Champagne round case, baton indices, tobacco calf strap and tang buckle.",
+      "colors": [
+        "#EABB63",
+        "#FFFAF0",
+        "#7C4731"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 980,
+      "sheet": "01_timepieces.png",
+      "row": 1,
+      "motion": {
+        "part": "Sweep",
+        "axis": "+Y",
+        "periodSeconds": 60,
+        "exploded": "11_watch_assembly.png"
+      }
+    },
+    {
+      "id": "watch_nocturne",
+      "number": 2,
+      "name": "Nocturne",
+      "kind": "watch",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Rare",
+      "price": 540,
+      "earn": {
+        "method": "purchase",
+        "served": 15
+      },
+      "design": "Fluted steel bezel, midnight dial and three-row brushed bracelet.",
+      "colors": [
+        "#C6CDD7",
+        "#172A44",
+        "#C6CDD7"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 980,
+      "sheet": "01_timepieces.png",
+      "row": 2,
+      "motion": {
+        "part": "Sweep",
+        "axis": "+Y",
+        "periodSeconds": 60,
+        "exploded": "11_watch_assembly.png"
+      }
+    },
+    {
+      "id": "watch_rue_claire",
+      "number": 3,
+      "name": "Rue Claire",
+      "kind": "watch",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Rare",
+      "price": 710,
+      "earn": {
+        "method": "purchase",
+        "served": 20
+      },
+      "design": "Soft rectangular case, stepped rose bezel and oxblood strap.",
+      "colors": [
+        "#E7A48C",
+        "#F9E8D9",
+        "#532231"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 980,
+      "sheet": "01_timepieces.png",
+      "row": 3,
+      "motion": {
+        "part": "Sweep",
+        "axis": "+Y",
+        "periodSeconds": 60,
+        "exploded": "11_watch_assembly.png"
+      }
+    },
+    {
+      "id": "watch_sounding",
+      "number": 4,
+      "name": "Sounding",
+      "kind": "watch",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Epic",
+      "price": 990,
+      "earn": {
+        "method": "purchase",
+        "served": 28
+      },
+      "design": "Scalloped dive bezel, minute scale, luminous plots and black rubber strap.",
+      "colors": [
+        "#C6CDD7",
+        "#075548",
+        "#18191D"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 980,
+      "sheet": "01_timepieces.png",
+      "row": 4,
+      "motion": {
+        "part": "Sweep",
+        "axis": "+Y",
+        "periodSeconds": 60,
+        "exploded": "11_watch_assembly.png"
+      }
+    },
+    {
+      "id": "watch_meridian",
+      "number": 5,
+      "name": "Meridian",
+      "kind": "watch",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Legendary",
+      "price": 2250,
+      "earn": {
+        "method": "purchase",
+        "served": 64
+      },
+      "design": "Bimetal bracelet, gilt chapter ring and two recessed register dials.",
+      "colors": [
+        "#EABB63",
+        "#18191D",
+        "#C6CDD7"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 980,
+      "sheet": "01_timepieces.png",
+      "row": 5,
+      "motion": {
+        "part": "Sweep",
+        "axis": "+Y",
+        "periodSeconds": 60,
+        "exploded": "11_watch_assembly.png"
+      }
+    },
+    {
+      "id": "bracelet_flat_curb",
+      "number": 6,
+      "name": "Flat Curb",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Uncommon",
+      "price": 340,
+      "earn": {
+        "method": "purchase",
+        "served": 10
+      },
+      "design": "Heavy flattened curb links, broad polished shoulders and engraved box clasp.",
+      "colors": [
+        "#EABB63",
+        "#EABB63",
+        "#EABB63"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1880,
+      "sheet": "02_link_work.png",
+      "row": 1
+    },
+    {
+      "id": "bracelet_studio_figaro",
+      "number": 7,
+      "name": "Studio Figaro",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Rare",
+      "price": 480,
+      "earn": {
+        "method": "purchase",
+        "served": 14
+      },
+      "design": "Three short cable links between long links, oval lobster closure.",
+      "colors": [
+        "#C6CDD7",
+        "#C6CDD7",
+        "#C6CDD7"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1880,
+      "sheet": "02_link_work.png",
+      "row": 2
+    },
+    {
+      "id": "bracelet_long_oval",
+      "number": 8,
+      "name": "Long Oval",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Uncommon",
+      "price": 190,
+      "earn": {
+        "method": "purchase",
+        "served": 5
+      },
+      "design": "Slim paperclip links and a sculpted lobster clasp in rose gold.",
+      "colors": [
+        "#E7A48C",
+        "#E7A48C",
+        "#E7A48C"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1880,
+      "sheet": "02_link_work.png",
+      "row": 3
+    },
+    {
+      "id": "bracelet_vault",
+      "number": 9,
+      "name": "Vault",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Epic",
+      "price": 1200,
+      "earn": {
+        "method": "purchase",
+        "served": 34
+      },
+      "design": "Paperclip chain with a fixed pavé padlock on the centre link.",
+      "colors": [
+        "#EABB63",
+        "#E0EEFF",
+        "#EABB63"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1880,
+      "sheet": "02_link_work.png",
+      "row": 4
+    },
+    {
+      "id": "bracelet_double_trace",
+      "number": 10,
+      "name": "Double Trace",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Epic",
+      "price": 770,
+      "earn": {
+        "method": "purchase",
+        "served": 22
+      },
+      "design": "Two offset traces, white and yellow metals, common clasp.",
+      "colors": [
+        "#C6CDD7",
+        "#EABB63",
+        "#C6CDD7"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1880,
+      "sheet": "02_link_work.png",
+      "row": 5
+    },
+    {
+      "id": "bracelet_reed",
+      "number": 11,
+      "name": "Reed",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Common",
+      "price": 0,
+      "earn": {
+        "method": "starter",
+        "served": 0
+      },
+      "design": "Slim closed bangle with irregular planished flats along its rim.",
+      "colors": [
+        "#EABB63",
+        "#EABB63",
+        "#EABB63"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1200,
+      "sheet": "03_cable_and_leather.png",
+      "row": 1
+    },
+    {
+      "id": "bracelet_torsade",
+      "number": 12,
+      "name": "Torsade",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Epic",
+      "price": 1150,
+      "earn": {
+        "method": "purchase",
+        "served": 33
+      },
+      "design": "Twisted silver cable with a gap between two gold pavé ferrules.",
+      "colors": [
+        "#C6CDD7",
+        "#E0EEFF",
+        "#EABB63"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1200,
+      "sheet": "03_cable_and_leather.png",
+      "row": 2
+    },
+    {
+      "id": "bracelet_solstice",
+      "number": 13,
+      "name": "Solstice",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Epic",
+      "price": 1700,
+      "earn": {
+        "method": "purchase",
+        "served": 49
+      },
+      "design": "Twin gold cables with green cabochon ends and ridged collars.",
+      "colors": [
+        "#EABB63",
+        "#0D8862",
+        "#EABB63"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1200,
+      "sheet": "03_cable_and_leather.png",
+      "row": 3
+    },
+    {
+      "id": "bracelet_rivet_row",
+      "number": 14,
+      "name": "Rivet Row",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Common",
+      "price": 175,
+      "earn": {
+        "method": "purchase",
+        "served": 5
+      },
+      "design": "Black hide, stitched edges, two rows of low silver pyramids and snaps.",
+      "colors": [
+        "#C6CDD7",
+        "#29262A",
+        "#C6CDD7"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1200,
+      "sheet": "03_cable_and_leather.png",
+      "row": 4
+    },
+    {
+      "id": "bracelet_oxide_stud",
+      "number": 15,
+      "name": "Oxide Stud",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Uncommon",
+      "price": 350,
+      "earn": {
+        "method": "purchase",
+        "served": 10
+      },
+      "design": "Oxblood leather, blackened edging, tapered silver studs and buckle.",
+      "colors": [
+        "#62616A",
+        "#532231",
+        "#C6CDD7"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1200,
+      "sheet": "03_cable_and_leather.png",
+      "row": 5
+    },
+    {
+      "id": "bracelet_rivi_re",
+      "number": 16,
+      "name": "Rivière",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Legendary",
+      "price": 1850,
+      "earn": {
+        "method": "purchase",
+        "served": 53
+      },
+      "design": "Close-set round brilliants in white four-prong baskets with box clasp.",
+      "colors": [
+        "#C6CDD7",
+        "#E0EEFF",
+        "#C6CDD7"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1200,
+      "sheet": "04_stone_settings.png",
+      "row": 1
+    },
+    {
+      "id": "bracelet_confetti_line",
+      "number": 17,
+      "name": "Confetti Line",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Epic",
+      "price": 795,
+      "earn": {
+        "method": "purchase",
+        "served": 23
+      },
+      "design": "Ruby, citrine, aqua and green bezel stations on fine oval chain.",
+      "colors": [
+        "#EABB63",
+        "#CB2541",
+        "#55C5D2"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1880,
+      "sheet": "04_stone_settings.png",
+      "row": 2
+    },
+    {
+      "id": "bracelet_bridal_strand",
+      "number": 18,
+      "name": "Bridal Strand",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Rare",
+      "price": 625,
+      "earn": {
+        "method": "purchase",
+        "served": 18
+      },
+      "design": "Graduated ivory pearls with small gold spacers and a ribbed barrel clasp.",
+      "colors": [
+        "#EABB63",
+        "#F6EBE2",
+        "#EABB63"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1200,
+      "sheet": "04_stone_settings.png",
+      "row": 3
+    },
+    {
+      "id": "bracelet_baguette_rail",
+      "number": 19,
+      "name": "Baguette Rail",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Epic",
+      "price": 1480,
+      "earn": {
+        "method": "purchase",
+        "served": 42
+      },
+      "design": "Alternating rose bars and channel-set clear baguettes around a hinged-look rail.",
+      "colors": [
+        "#E7A48C",
+        "#E0EEFF",
+        "#E7A48C"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1200,
+      "sheet": "04_stone_settings.png",
+      "row": 4
+    },
+    {
+      "id": "bracelet_lagoon_trio",
+      "number": 20,
+      "name": "Lagoon Trio",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Legendary",
+      "price": 2450,
+      "earn": {
+        "method": "purchase",
+        "served": 70
+      },
+      "design": "Fine triple bangles with a central blue stone and two rows of seed pearls.",
+      "colors": [
+        "#EABB63",
+        "#55C5D2",
+        "#F6EBE2"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1200,
+      "sheet": "04_stone_settings.png",
+      "row": 5
+    },
+    {
+      "id": "handchain_single_drop",
+      "number": 21,
+      "name": "Single Drop",
+      "kind": "handChain",
+      "slot": "wrist",
+      "occupies": [
+        "wrist",
+        "finger"
+      ],
+      "rarity": "Epic",
+      "price": 890,
+      "earn": {
+        "method": "purchase",
+        "served": 25
+      },
+      "design": "Fine trace to one middle ring, three bezel-set diamond stations.",
+      "colors": [
+        "#EABB63",
+        "#E0EEFF",
+        "#EABB63"
+      ],
+      "mount": "bridge",
+      "bones": [
+        "Forearm",
+        "Wrist",
+        "Palm",
+        "Middle1"
+      ],
+      "triMax": 2300,
+      "sheet": "05_across_the_hand.png",
+      "row": 1,
+      "articulation": {
+        "type": "boneWeights",
+        "exploded": "12_flex_assembly.png"
+      }
+    },
+    {
+      "id": "handchain_cathedral_web",
+      "number": 22,
+      "name": "Cathedral Web",
+      "kind": "handChain",
+      "slot": "wrist",
+      "occupies": [
+        "wrist",
+        "finger"
+      ],
+      "rarity": "Legendary",
+      "price": 2950,
+      "earn": {
+        "method": "purchase",
+        "served": 84
+      },
+      "design": "Three silver drapes to separate rings meet a dark red pointed central setting.",
+      "colors": [
+        "#62616A",
+        "#841532",
+        "#C6CDD7"
+      ],
+      "mount": "bridge",
+      "bones": [
+        "Forearm",
+        "Wrist",
+        "Palm",
+        "Index1",
+        "Middle1",
+        "Ring1"
+      ],
+      "triMax": 2300,
+      "sheet": "05_across_the_hand.png",
+      "row": 2,
+      "articulation": {
+        "type": "boneWeights",
+        "exploded": "12_flex_assembly.png"
+      }
+    },
+    {
+      "id": "handchain_pearl_veil",
+      "number": 23,
+      "name": "Pearl Veil",
+      "kind": "handChain",
+      "slot": "wrist",
+      "occupies": [
+        "wrist",
+        "finger"
+      ],
+      "rarity": "Epic",
+      "price": 1750,
+      "earn": {
+        "method": "purchase",
+        "served": 50
+      },
+      "design": "Two rose chains meet at a pearl, splitting to index and outer bands.",
+      "colors": [
+        "#E7A48C",
+        "#F6EBE2",
+        "#E7A48C"
+      ],
+      "mount": "bridge",
+      "bones": [
+        "Forearm",
+        "Wrist",
+        "Palm",
+        "Index1",
+        "Ring1"
+      ],
+      "triMax": 2300,
+      "sheet": "05_across_the_hand.png",
+      "row": 3,
+      "articulation": {
+        "type": "boneWeights",
+        "exploded": "12_flex_assembly.png"
+      }
+    },
+    {
+      "id": "mitt_cashmere_rib",
+      "number": 24,
+      "name": "Cashmere Rib",
+      "kind": "mitt",
+      "slot": "wrist",
+      "occupies": [
+        "wrist",
+        "finger"
+      ],
+      "rarity": "Common",
+      "price": 160,
+      "earn": {
+        "method": "purchase",
+        "served": 5
+      },
+      "design": "Fawn rib-knit fingerless glove, turned hem and silver cuff buttons.",
+      "colors": [
+        "#C6CDD7",
+        "#B6A08D",
+        "#B6A08D"
+      ],
+      "mount": "mitt",
+      "bones": [
+        "Forearm",
+        "Wrist",
+        "Palm",
+        "Thumb2",
+        "Index1",
+        "Middle1",
+        "Ring1"
+      ],
+      "triMax": 1600,
+      "sheet": "05_across_the_hand.png",
+      "row": 4,
+      "articulation": {
+        "type": "boneWeights",
+        "exploded": "12_flex_assembly.png"
+      }
+    },
+    {
+      "id": "mitt_after_hours",
+      "number": 25,
+      "name": "After Hours",
+      "kind": "mitt",
+      "slot": "wrist",
+      "occupies": [
+        "wrist",
+        "finger"
+      ],
+      "rarity": "Uncommon",
+      "price": 375,
+      "earn": {
+        "method": "purchase",
+        "served": 11
+      },
+      "design": "Black fishnet mitt, solid piping, narrow studded leather wrist strap.",
+      "colors": [
+        "#C6CDD7",
+        "#29262A",
+        "#18191D"
+      ],
+      "mount": "mitt",
+      "bones": [
+        "Forearm",
+        "Wrist",
+        "Palm",
+        "Thumb2",
+        "Index1",
+        "Middle1",
+        "Ring1"
+      ],
+      "triMax": 1600,
+      "sheet": "05_across_the_hand.png",
+      "row": 5,
+      "articulation": {
+        "type": "boneWeights",
+        "exploded": "12_flex_assembly.png"
+      }
+    },
+    {
+      "id": "ring_court_band",
+      "number": 26,
+      "name": "Court Band",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Common",
+      "price": 0,
+      "earn": {
+        "method": "starter",
+        "served": 0
+      },
+      "design": "Plain comfort-fit wedding band with rolled edges.",
+      "colors": [
+        "#EABB63",
+        "#EABB63",
+        "#EABB63"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "06_bench_rings.png",
+      "row": 1
+    },
+    {
+      "id": "ring_forge_band",
+      "number": 27,
+      "name": "Forge Band",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Common",
+      "price": 120,
+      "earn": {
+        "method": "purchase",
+        "served": 3
+      },
+      "design": "Broad hammered silver with a narrow polished bevel.",
+      "colors": [
+        "#C6CDD7",
+        "#C6CDD7",
+        "#C6CDD7"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "06_bench_rings.png",
+      "row": 2
+    },
+    {
+      "id": "ring_two_strand",
+      "number": 28,
+      "name": "Two Strand",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Uncommon",
+      "price": 250,
+      "earn": {
+        "method": "purchase",
+        "served": 7
+      },
+      "design": "Two wires twisted together, yellow and blush gold.",
+      "colors": [
+        "#EABB63",
+        "#E7A48C",
+        "#EABB63"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "06_bench_rings.png",
+      "row": 3
+    },
+    {
+      "id": "ring_open_orbit",
+      "number": 29,
+      "name": "Open Orbit",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Rare",
+      "price": 420,
+      "earn": {
+        "method": "purchase",
+        "served": 12
+      },
+      "design": "Asymmetric bypass with two bezel-set brilliant terminals.",
+      "colors": [
+        "#C6CDD7",
+        "#E0EEFF",
+        "#C6CDD7"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "06_bench_rings.png",
+      "row": 4
+    },
+    {
+      "id": "ring_continuum",
+      "number": 30,
+      "name": "Continuum",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Rare",
+      "price": 490,
+      "earn": {
+        "method": "purchase",
+        "served": 14
+      },
+      "design": "Crossing gold wire makes a horizontal infinity loop.",
+      "colors": [
+        "#EABB63",
+        "#EABB63",
+        "#EABB63"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "06_bench_rings.png",
+      "row": 5
+    },
+    {
+      "id": "ring_amour",
+      "number": 31,
+      "name": "Amour",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Uncommon",
+      "price": 330,
+      "earn": {
+        "method": "purchase",
+        "served": 9
+      },
+      "design": "Open heart in bent rose wire on a fine shank.",
+      "colors": [
+        "#E7A48C",
+        "#E7A48C",
+        "#E7A48C"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "07_fine_settings.png",
+      "row": 1
+    },
+    {
+      "id": "ring_seal_table",
+      "number": 32,
+      "name": "Seal Table",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Rare",
+      "price": 730,
+      "earn": {
+        "method": "purchase",
+        "served": 21
+      },
+      "design": "Octagonal yellow signet with an inset black onyx tablet.",
+      "colors": [
+        "#EABB63",
+        "#18191D",
+        "#EABB63"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "07_fine_settings.png",
+      "row": 2
+    },
+    {
+      "id": "ring_crown_solitaire",
+      "number": 33,
+      "name": "Crown Solitaire",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Epic",
+      "price": 1450,
+      "earn": {
+        "method": "purchase",
+        "served": 41
+      },
+      "design": "High six-prong brilliant on a narrow white shank.",
+      "colors": [
+        "#C6CDD7",
+        "#E0EEFF",
+        "#C6CDD7"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "07_fine_settings.png",
+      "row": 3
+    },
+    {
+      "id": "ring_willow_trio",
+      "number": 34,
+      "name": "Willow Trio",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Epic",
+      "price": 1600,
+      "earn": {
+        "method": "purchase",
+        "served": 46
+      },
+      "design": "Three graduated stacking bands, marquise green centre and two clear shoulders.",
+      "colors": [
+        "#EABB63",
+        "#0D8862",
+        "#E0EEFF"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "07_fine_settings.png",
+      "row": 4
+    },
+    {
+      "id": "ring_salon_suite",
+      "number": 35,
+      "name": "Salon Suite",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Legendary",
+      "price": 2320,
+      "earn": {
+        "method": "purchase",
+        "served": 66
+      },
+      "design": "Four-digit stack of plain, pearl and pavé bands with fine beaded borders.",
+      "colors": [
+        "#E7A48C",
+        "#F6EBE2",
+        "#E0EEFF"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Thumb2",
+        "Index1",
+        "Middle1",
+        "Ring1"
+      ],
+      "triMax": 960,
+      "sheet": "07_fine_settings.png",
+      "row": 5
+    },
+    {
+      "id": "ring_vesper",
+      "number": 36,
+      "name": "Vesper",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Epic",
+      "price": 1200,
+      "earn": {
+        "method": "purchase",
+        "served": 34
+      },
+      "design": "Blackened silver scroll shoulders and a large faceted garnet in a rope bezel.",
+      "colors": [
+        "#62616A",
+        "#841532",
+        "#C6CDD7"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "08_blackened_silver.png",
+      "row": 1
+    },
+    {
+      "id": "ring_lancet",
+      "number": 37,
+      "name": "Lancet",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Epic",
+      "price": 920,
+      "earn": {
+        "method": "purchase",
+        "served": 26
+      },
+      "design": "Tall shield with fluted pointed shoulders and an onyx centre.",
+      "colors": [
+        "#C6CDD7",
+        "#18191D",
+        "#62616A"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "08_blackened_silver.png",
+      "row": 2
+    },
+    {
+      "id": "ring_gauntlet",
+      "number": 38,
+      "name": "Gauntlet",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger",
+        "nails"
+      ],
+      "rarity": "Epic",
+      "price": 1790,
+      "earn": {
+        "method": "purchase",
+        "served": 51
+      },
+      "design": "Three fitted, overlapping silver plates along the index with a red rivet.",
+      "colors": [
+        "#62616A",
+        "#C6CDD7",
+        "#841532"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Index1",
+        "Index2",
+        "Index3"
+      ],
+      "triMax": 960,
+      "sheet": "08_blackened_silver.png",
+      "row": 3,
+      "articulation": {
+        "type": "boneWeights",
+        "exploded": "12_flex_assembly.png"
+      }
+    },
+    {
+      "id": "ring_talon",
+      "number": 39,
+      "name": "Talon",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger",
+        "nails"
+      ],
+      "rarity": "Epic",
+      "price": 750,
+      "earn": {
+        "method": "purchase",
+        "served": 21
+      },
+      "design": "Polished tapered claw with dark recessed ribs on the distal middle segment.",
+      "colors": [
+        "#C6CDD7",
+        "#62616A",
+        "#C6CDD7"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Middle3"
+      ],
+      "triMax": 580,
+      "sheet": "08_blackened_silver.png",
+      "row": 4
+    },
+    {
+      "id": "ring_iron_choir",
+      "number": 40,
+      "name": "Iron Choir",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Legendary",
+      "price": 2500,
+      "earn": {
+        "method": "purchase",
+        "served": 71
+      },
+      "design": "Four heavy rings, dark shield, curb band, black signet and ribbed thumb band.",
+      "colors": [
+        "#62616A",
+        "#18191D",
+        "#C6CDD7"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Thumb2",
+        "Index1",
+        "Middle1",
+        "Ring1"
+      ],
+      "triMax": 960,
+      "sheet": "08_blackened_silver.png",
+      "row": 5
+    },
+    {
+      "id": "manicure_atelier_french",
+      "number": 41,
+      "name": "Atelier French",
+      "kind": "manicure",
+      "slot": "nails",
+      "occupies": [
+        "nails"
+      ],
+      "rarity": "Common",
+      "price": 0,
+      "earn": {
+        "method": "starter",
+        "served": 0
+      },
+      "design": "Soft square, sheer blush and curved porcelain tip.",
+      "colors": [
+        "#E6B5AA",
+        "#FFFAF0",
+        "#E6B5AA"
+      ],
+      "mount": "caps",
+      "bones": [
+        "Thumb3",
+        "Index3",
+        "Middle3",
+        "Ring3"
+      ],
+      "triMax": 400,
+      "sheet": "09_manicure.png",
+      "row": 1,
+      "shape": "square"
+    },
+    {
+      "id": "manicure_bordeaux",
+      "number": 42,
+      "name": "Bordeaux",
+      "kind": "manicure",
+      "slot": "nails",
+      "occupies": [
+        "nails"
+      ],
+      "rarity": "Common",
+      "price": 70,
+      "earn": {
+        "method": "purchase",
+        "served": 2
+      },
+      "design": "Short glossy almond in a deep red lacquer.",
+      "colors": [
+        "#76142C",
+        "#76142C",
+        "#76142C"
+      ],
+      "mount": "caps",
+      "bones": [
+        "Thumb3",
+        "Index3",
+        "Middle3",
+        "Ring3"
+      ],
+      "triMax": 400,
+      "sheet": "09_manicure.png",
+      "row": 2,
+      "shape": "almond"
+    },
+    {
+      "id": "manicure_milk_bath",
+      "number": 43,
+      "name": "Milk Bath",
+      "kind": "manicure",
+      "slot": "nails",
+      "occupies": [
+        "nails"
+      ],
+      "rarity": "Common",
+      "price": 120,
+      "earn": {
+        "method": "purchase",
+        "served": 3
+      },
+      "design": "Milky oval, translucent-look blush centre.",
+      "colors": [
+        "#F9E8D9",
+        "#E6B5AA",
+        "#F9E8D9"
+      ],
+      "mount": "caps",
+      "bones": [
+        "Thumb3",
+        "Index3",
+        "Middle3",
+        "Ring3"
+      ],
+      "triMax": 400,
+      "sheet": "09_manicure.png",
+      "row": 3,
+      "shape": "oval"
+    },
+    {
+      "id": "manicure_rose_moon",
+      "number": 44,
+      "name": "Rose Moon",
+      "kind": "manicure",
+      "slot": "nails",
+      "occupies": [
+        "nails"
+      ],
+      "rarity": "Uncommon",
+      "price": 225,
+      "earn": {
+        "method": "purchase",
+        "served": 6
+      },
+      "design": "Warm nude squoval with a fine rose half-moon.",
+      "colors": [
+        "#C98F7F",
+        "#E7A48C",
+        "#C98F7F"
+      ],
+      "mount": "caps",
+      "bones": [
+        "Thumb3",
+        "Index3",
+        "Middle3",
+        "Ring3"
+      ],
+      "triMax": 400,
+      "sheet": "09_manicure.png",
+      "row": 4,
+      "shape": "squoval"
+    },
+    {
+      "id": "manicure_ink_edge",
+      "number": 45,
+      "name": "Ink Edge",
+      "kind": "manicure",
+      "slot": "nails",
+      "occupies": [
+        "nails"
+      ],
+      "rarity": "Common",
+      "price": 155,
+      "earn": {
+        "method": "purchase",
+        "served": 4
+      },
+      "design": "Almond micro French with a black arc.",
+      "colors": [
+        "#C98F7F",
+        "#18191D",
+        "#C98F7F"
+      ],
+      "mount": "caps",
+      "bones": [
+        "Thumb3",
+        "Index3",
+        "Middle3",
+        "Ring3"
+      ],
+      "triMax": 400,
+      "sheet": "09_manicure.png",
+      "row": 5,
+      "shape": "almond"
+    },
+    {
+      "id": "manicure_liquid_silver",
+      "number": 46,
+      "name": "Liquid Silver",
+      "kind": "manicure",
+      "slot": "nails",
+      "occupies": [
+        "nails"
+      ],
+      "rarity": "Uncommon",
+      "price": 360,
+      "earn": {
+        "method": "purchase",
+        "served": 10
+      },
+      "design": "Oval mirror chrome with a narrow rolled rim.",
+      "colors": [
+        "#C6CDD7",
+        "#C6CDD7",
+        "#C6CDD7"
+      ],
+      "mount": "caps",
+      "bones": [
+        "Thumb3",
+        "Index3",
+        "Middle3",
+        "Ring3"
+      ],
+      "triMax": 400,
+      "sheet": "10_metal_finishes.png",
+      "row": 1,
+      "shape": "oval"
+    },
+    {
+      "id": "manicure_champagne_foil",
+      "number": 47,
+      "name": "Champagne Foil",
+      "kind": "manicure",
+      "slot": "nails",
+      "occupies": [
+        "nails"
+      ],
+      "rarity": "Rare",
+      "price": 445,
+      "earn": {
+        "method": "purchase",
+        "served": 13
+      },
+      "design": "Irregular gold leaf pieces sealed into nude lacquer.",
+      "colors": [
+        "#C98F7F",
+        "#EABB63",
+        "#C98F7F"
+      ],
+      "mount": "caps",
+      "bones": [
+        "Thumb3",
+        "Index3",
+        "Middle3",
+        "Ring3"
+      ],
+      "triMax": 400,
+      "sheet": "10_metal_finishes.png",
+      "row": 2,
+      "shape": "squoval"
+    },
+    {
+      "id": "manicure_pearl_glaze",
+      "number": 48,
+      "name": "Pearl Glaze",
+      "kind": "manicure",
+      "slot": "nails",
+      "occupies": [
+        "nails"
+      ],
+      "rarity": "Uncommon",
+      "price": 300,
+      "earn": {
+        "method": "purchase",
+        "served": 9
+      },
+      "design": "Rounded opalescent white with a cool reflected streak.",
+      "colors": [
+        "#F6EBE2",
+        "#F9E8D9",
+        "#F6EBE2"
+      ],
+      "mount": "caps",
+      "bones": [
+        "Thumb3",
+        "Index3",
+        "Middle3",
+        "Ring3"
+      ],
+      "triMax": 400,
+      "sheet": "10_metal_finishes.png",
+      "row": 3,
+      "shape": "oval"
+    },
+    {
+      "id": "manicure_velvet_malachite",
+      "number": 49,
+      "name": "Velvet Malachite",
+      "kind": "manicure",
+      "slot": "nails",
+      "occupies": [
+        "nails"
+      ],
+      "rarity": "Rare",
+      "price": 640,
+      "earn": {
+        "method": "purchase",
+        "served": 18
+      },
+      "design": "Deep green cat-eye with a diagonal satin highlight.",
+      "colors": [
+        "#075548",
+        "#55C5D2",
+        "#075548"
+      ],
+      "mount": "caps",
+      "bones": [
+        "Thumb3",
+        "Index3",
+        "Middle3",
+        "Ring3"
+      ],
+      "triMax": 400,
+      "sheet": "10_metal_finishes.png",
+      "row": 4,
+      "shape": "almond"
+    },
+    {
+      "id": "manicure_midnight_pav",
+      "number": 50,
+      "name": "Midnight Pavé",
+      "kind": "manicure",
+      "slot": "nails",
+      "occupies": [
+        "nails"
+      ],
+      "rarity": "Epic",
+      "price": 950,
+      "earn": {
+        "method": "purchase",
+        "served": 27
+      },
+      "design": "Midnight square, three flush-set crystals along the cuticle.",
+      "colors": [
+        "#172A44",
+        "#E0EEFF",
+        "#C6CDD7"
+      ],
+      "mount": "caps",
+      "bones": [
+        "Thumb3",
+        "Index3",
+        "Middle3",
+        "Ring3"
+      ],
+      "triMax": 400,
+      "sheet": "10_metal_finishes.png",
+      "row": 5,
+      "shape": "square"
+    }
+  ],
+  "gloveColors": [
+    {
+      "id": "glove_lilac",
+      "name": "Classic Lilac",
+      "slot": "glove",
+      "color": "#9A7BFF",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "glove_bubblegum",
+      "name": "Bubblegum",
+      "slot": "glove",
+      "color": "#FF82BE",
+      "price": 80,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "glove_mint",
+      "name": "Mint",
+      "slot": "glove",
+      "color": "#78E6B4",
+      "price": 80,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "glove_sunny",
+      "name": "Sunny",
+      "slot": "glove",
+      "color": "#FFD746",
+      "price": 120,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "glove_tomato",
+      "name": "Tomato",
+      "slot": "glove",
+      "color": "#F0503C",
+      "price": 120,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "glove_snow",
+      "name": "Snow",
+      "slot": "glove",
+      "color": "#F5F5FA",
+      "price": 180,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Uncommon"
+    },
+    {
+      "id": "glove_midnight",
+      "name": "Midnight",
+      "slot": "glove",
+      "color": "#2D2D50",
+      "price": 220,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Uncommon"
+    },
+    {
+      "id": "glove_gold",
+      "name": "Regulars' Gold",
+      "slot": "glove",
+      "color": "#EBB92D",
+      "price": 0,
+      "earn": {
+        "method": "book",
+        "page": "regulars"
+      },
+      "rarity": "Rare"
+    },
+    {
+      "id": "glove_holo",
+      "name": "Holo Pearl",
+      "slot": "glove",
+      "color": "#D2EBFF",
+      "price": 0,
+      "earn": {
+        "method": "book",
+        "page": "customers"
+      },
+      "rarity": "Rare"
+    },
+    {
+      "id": "glove_lagoon",
+      "name": "Lagoon",
+      "slot": "glove",
+      "color": "#0E918F",
+      "price": 100,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "glove_apricot",
+      "name": "Apricot",
+      "slot": "glove",
+      "color": "#FFA26B",
+      "price": 120,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "glove_blue_soda",
+      "name": "Blue Soda",
+      "slot": "glove",
+      "color": "#487CDE",
+      "price": 160,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Uncommon"
+    },
+    {
+      "id": "glove_mulberry",
+      "name": "Mulberry",
+      "slot": "glove",
+      "color": "#8F3977",
+      "price": 180,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Uncommon"
+    },
+    {
+      "id": "glove_cactus",
+      "name": "Cactus",
+      "slot": "glove",
+      "color": "#58953C",
+      "price": 150,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "glove_lemon_ice",
+      "name": "Lemon Ice",
+      "slot": "glove",
+      "color": "#F0F999",
+      "price": 140,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "glove_currant",
+      "name": "Currant",
+      "slot": "glove",
+      "color": "#BD2C55",
+      "price": 180,
+      "earn": {
+        "method": "purchase"
+      },
+      "rarity": "Uncommon"
+    }
+  ],
+  "skinTones": [
+    {
+      "id": "skin_01",
+      "name": "Tone 01",
+      "slot": "skin",
+      "color": "#FFE7DA",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_02",
+      "name": "Tone 02",
+      "slot": "skin",
+      "color": "#FADCC2",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_03",
+      "name": "Tone 03",
+      "slot": "skin",
+      "color": "#F7CBB9",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_04",
+      "name": "Tone 04",
+      "slot": "skin",
+      "color": "#EBBE96",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_05",
+      "name": "Tone 05",
+      "slot": "skin",
+      "color": "#E7A987",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_06",
+      "name": "Tone 06",
+      "slot": "skin",
+      "color": "#C99779",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_07",
+      "name": "Tone 07",
+      "slot": "skin",
+      "color": "#B78164",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_08",
+      "name": "Tone 08",
+      "slot": "skin",
+      "color": "#A66D52",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_09",
+      "name": "Tone 09",
+      "slot": "skin",
+      "color": "#925B42",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_10",
+      "name": "Tone 10",
+      "slot": "skin",
+      "color": "#805041",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_11",
+      "name": "Tone 11",
+      "slot": "skin",
+      "color": "#6C4436",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_12",
+      "name": "Tone 12",
+      "slot": "skin",
+      "color": "#59372F",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_13",
+      "name": "Tone 13",
+      "slot": "skin",
+      "color": "#492F2A",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_14",
+      "name": "Tone 14",
+      "slot": "skin",
+      "color": "#382423",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_15",
+      "name": "Tone 15",
+      "slot": "skin",
+      "color": "#2F1D1B",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    },
+    {
+      "id": "skin_16",
+      "name": "Tone 16",
+      "slot": "skin",
+      "color": "#23181A",
+      "price": 0,
+      "earn": {
+        "method": "starter"
+      },
+      "rarity": "Common"
+    }
+  ]
+}

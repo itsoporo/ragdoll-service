@@ -14,6 +14,7 @@ local Config = require(Shared.Config)
 local Orders = require(Shared.Orders)
 local MC = require(Shared.MetaConfig)
 local State = require(Shared.CustomerState)
+local Patience = require(Shared.Patience)
 local Net = require(Shared.Net)
 local Save = require(script.Parent.Save)
 local Analytics = require(script.Parent.Analytics)
@@ -356,24 +357,6 @@ function Meta.onSpawn(c, head)
 	visiting[c] = true
 end
 
--- Called by Shift when patience runs out: the regular remembers being left waiting (host and helpers).
-function Meta.onWalkout(c)
-	visiting[c] = nil
-	local reg = ctx and c.meta and MC.REG_BY_ID[c.meta.reg]
-	if not reg then
-		return
-	end
-	for p in ctx.present do
-		local prof = ctx.profiles[p]
-		if prof and (p == c.meta.host or (c.helpers or {})[p]) then
-			local meta = ensure(prof)
-			local delta, first = MC.recordVisit(meta, reg, { walked = true, slaps = c.state.slaps or 0 })
-			metaEvent:FireClient(p, "visit", { name = c.order.name, goals = {}, stamps = {}, rewards = {},
-				regular = { id = reg.id, name = reg.name, hearts = meta.regs[reg.id].hearts, delta = delta, first = first } })
-		end
-	end
-end
-
 -- Called by Shift in finish() after scoring, before cash is paid. Adds the friend bonus to result.cash,
 -- updates every helper's regulars, book, goals, streak and leaderboard numbers.
 function Meta.onFinish(c, result)
@@ -416,7 +399,7 @@ function Meta.onFinish(c, result)
 			local summary = { name = order.name, goals = {}, stamps = {}, rewards = {} }
 			local pstats, pstamps = table.clone(stats), table.clone(stamps)
 			if reg then
-				local delta, first = MC.recordVisit(meta, reg, { stars = result.stars, slaps = slaps, style = cutStyle, hair = hair, kind = c.meta.kind, day = day, cover = cover })
+				local delta, first = MC.recordVisit(meta, reg, { stars = result.stars, slaps = slaps, style = cutStyle, hair = hair, kind = c.meta.kind, day = day, cover = cover, waited = Patience.zone(result.patience or 1) == "red" })
 				local rec = meta.regs[reg.id]
 				pstats.hearts = math.max(delta, 0)
 				summary.regular = { id = reg.id, name = reg.name, hearts = rec.hearts, delta = delta, first = first, bonus = result.friendBonus, booked = rec.appt ~= nil,

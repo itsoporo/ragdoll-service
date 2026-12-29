@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Orders = require(Shared.Orders)
+local Patience = require(Shared.Patience)
 local Repairs = require(Shared.Repairs)
 local BrowCut = require(Shared.BrowCut)
 local State = require(Shared.CustomerState)
@@ -278,7 +279,7 @@ local function refreshShop()
 end
 
 local function patienceFrac(c): number
-	return math.clamp(1 - c.drained / (1.5 * c.order.patience), 0, 1)
+	return Patience.left(c.drained, c.order.patience)
 end
 
 local function info(c)
@@ -291,7 +292,7 @@ local function say(chair: number, text: string)
 end
 
 local function tallyFor(p: Player)
-	tally[p] = tally[p] or { cash = 0, served = 0, stars = 0, walkouts = 0, visits = {} }
+	tally[p] = tally[p] or { cash = 0, served = 0, stars = 0, visits = {} }
 	return tally[p]
 end
 
@@ -345,8 +346,8 @@ local function endShift()
 		shopping[p] = true
 		local summary = {
 			n = shift.n, cash = tl.cash, bonus = bonus, target = target, hit = hit, served = tl.served,
-			walkouts = tl.walkouts, stars = if tl.served > 0 then tl.stars / tl.served else 0, best = tl.best,
-			visits = tl.visits, -- stars of each customer they helped, 0 = walked out
+			stars = if tl.served > 0 then tl.stars / tl.served else 0, best = tl.best,
+			visits = tl.visits, -- stars of each customer they helped
 		}
 		remotes.Shop:FireClient(p, "profile", prof)
 		remotes.Shop:FireClient(p, "summary", summary)
@@ -370,19 +371,6 @@ local function leave(chair: number, c, delay: number)
 			endShift()
 		end
 	end)
-end
-
-local function walkOut(chair: number, c)
-	c.done = true
-	say(chair, Orders.line(rng, "walkout"))
-	remotes.Shop:FireAllClients("walkout", chair, c.order.name)
-	Meta.onWalkout(c) -- a regular remembers being left waiting
-	for p in present do
-		tallyFor(p).walkouts += 1
-		table.insert(tallyFor(p).visits, 0)
-		Stylist.life(profiles[p]).walkouts += 1
-	end
-	leave(chair, c, 2.5)
 end
 
 local function anyWantsTutorial(): boolean
@@ -443,7 +431,7 @@ local function spawnCustomer(i: number)
 	local seed = if order.tutorial then 328 else rng:NextInteger(1, 2 ^ 30) -- 328: a plain, friendly Tilly every time
 	local c = {
 		order = order, seed = seed, state = State.new(head, order, seed), fresh = fresh,
-		drained = 0, arriveAt = math.huge, queue = next(playing) == nil, thirsty = false, said = {},
+		drained = 0, arriveAt = math.huge, queue = next(playing) == nil, thirsty = false,
 		work = {}, -- [Player] = cells and pieces they changed (Orders.mayFinish)
 		stuck = {}, -- [Player] = true: their device cannot build this customer
 		helpers = {}, -- [Player] = true once they changed this customer (full pay; others get Config.SHIFT.coopShare)
@@ -506,10 +494,6 @@ local function tick(dt: number)
 			if not c.order.tutorial then -- no clock while you learn
 				c.drained += dt * (if c.thirsty then 2.5 else 1)
 			end
-			if c.drained >= 1.5 * c.order.patience then
-				walkOut(i, c) -- patience ran out: storms off, no pay, no star
-				continue
-			end
 			if c.thirstAt and c.drained >= c.thirstAt then
 				c.thirstAt = nil
 				if not c.state.watered then -- already had a drink: skip
@@ -518,9 +502,13 @@ local function tick(dt: number)
 					say(i, Orders.line(rng, "thirsty"))
 				end
 			end
-			if not c.said.impatient and patienceFrac(c) < 0.35 then
-				c.said.impatient = true
-				say(i, Orders.line(rng, if c.order.personality == "sleepy" then "sleepy" else "impatient"))
+			local zone = Patience.zone(patienceFrac(c)) -- an empty timer changes nothing more: they sit there until somebody rings
+			if zone ~= c.zone then
+				c.zone = zone
+				local line = Orders.zoneLine(rng, c.order, zone)
+				if line then
+					say(i, line)
+				end
 			end
 		end
 	end
@@ -654,7 +642,7 @@ local function serve(player: Player?, chair: number, c, result)
 	result.name = c.order.name
 	result.line = if c.order.tutorial and result.stars >= 4
 		then "WOW! Everyone at school is getting this cut."
-		else Orders.line(rng, result.stars)
+		else Orders.verdict(rng, result)
 	Reactions.onFinish(chair, c, result)
 	for p, how in c.helpers do -- a helper did a quarter of the work, as the bell asks (or held the head through a squirm)
 		if how ~= "held" and not Orders.mayFinish(c.work, p, present) then
@@ -670,13 +658,14 @@ local function serve(player: Player?, chair: number, c, result)
 		before[p] = profiles[p].cash
 	end
 	Meta.onFinish(c, result) -- friend bonus into result.cash; helpers' regulars, book, goals, streak
-	if result.stars < Orders.TIP_STARS then
+	if result.stars < Orders.TIP_STARS or result.tipShare == 0 then -- (poor or unpaid work, or the timer in the red)
 		result.tip = 0 -- a friend's or a teamwork bonus still counts, as part of the pay
 	else -- decor and cape make a tip bigger, they do not make one
 		local decorTip = gear.cape.tip
 		for id in shopDecor() do
 			decorTip += Config.DECOR_BY_ID[id] and Config.DECOR_BY_ID[id].tip or 0
 		end
+		decorTip = math.ceil(decorTip * result.tipShare)
 		result.tip = (result.tip or 0) + decorTip
 		result.cash += decorTip
 		result.decorTip = decorTip
@@ -735,7 +724,7 @@ local function finish(player: Player, chair)
 		return nil, "They just walked in!"
 	end
 	local overdue = c.order.tutorial and now() - c.arriveAt >= TUTORIAL_MAX
-	if not Orders.mayFinish(c.work, player, present, overdue) then
+	if not Orders.mayFinish(c.work, player, present, overdue or patienceFrac(c) == 0) then
 		return nil, "Do at least a quarter of the work on " .. c.order.name .. " first, then ring."
 	end
 	local result = Orders.score(c.state, c.order, c.drained)
@@ -812,7 +801,8 @@ local function skipTutorial(player: Player)
 end
 
 -- A client could not build this customer after several tries (out of mesh memory): nobody can work on them there. Send them
--- off without pay or hard feelings once everyone here is stuck; while a partner still sees them, patience is the way out.
+-- off without pay or hard feelings once everyone here is stuck; while a partner still sees them, the partner serves them (once
+-- the timer is empty anybody may ring).
 local function stuck(player: Player, chair)
 	local c = present[player] and int(chair, 1, #Config.CHAIRS) and chairs[chair]
 	if not c or c.done then

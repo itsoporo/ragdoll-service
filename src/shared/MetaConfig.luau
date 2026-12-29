@@ -201,11 +201,11 @@ function M.look(reg)
 	return { skin = c(l.skin), hair = c(l.hair), eyes = c(l.eyes), shirt = c(l.shirt), scale = Vector3.new(l.scale[1], l.scale[2], l.scale[3]) }
 end
 
--- Any regular who walked out (patience ran out) opens the next visit with one of these.
+-- Any regular whose timer was in the red (rec.walked) opens the next visit with one of these.
 M.WALKED = {
-	"Last time I waited so long I left. Let's try that again.",
-	"I walked out on you last visit. Don't make me do it twice.",
-	"Round two. Last time the queue beat me.",
+	"Last time I waited so long my coffee grew a beard. Quicker today?",
+	"I brought a book this time. A long one.",
+	"Round two. Last time my timer hit the red.",
 }
 
 -- What the regular remembers: "intro" | "slapped" | "walked" | "botched" | "beat" | "finale" | "fond" | "back".
@@ -363,7 +363,7 @@ end
 
 -- Updates the regular's record after a visit; returns the heart change.
 -- info = {stars, slaps, style = haircut style or nil, hair = encoded hair or nil, kind = visitKind, cover = finale photo data}
--- or {walked = true, slaps} when they ran out of patience and left (no stars, no cut, last cut kept).
+-- waited = rung in the red: costs a heart and is remembered.
 function M.recordVisit(meta, reg, info)
 	local rec = meta.regs[reg.id]
 	local first = not rec
@@ -375,14 +375,9 @@ function M.recordVisit(meta, reg, info)
 	rec.visits += 1
 	rec.slaps = math.min(info.slaps, 99)
 	meta.lastReg = reg.id
-	if info.walked then
-		rec.walked, rec.appt = true, nil
-		rec.hearts = math.clamp(rec.hearts - 1 - math.min(info.slaps, 3), 0, M.HEARTS_MAX)
-		return rec.hearts - before, first
-	end
-	rec.walked = nil
-	local delta = ({ -2, -1, 0, 1, 2 })[math.clamp(info.stars, 1, 5)] - math.min(info.slaps, 3)
-	if (info.kind == "slapped" or info.kind == "botched" or info.kind == "walked") and info.stars >= 4 and info.slaps == 0 then
+	rec.walked = info.waited or nil
+	local delta = ({ -2, -1, 0, 1, 2 })[math.clamp(info.stars, 1, 5)] - math.min(info.slaps, 3) - (if info.waited then 1 else 0)
+	if (info.kind == "slapped" or info.kind == "botched" or info.kind == "walked") and info.stars >= 4 and info.slaps == 0 and not info.waited then
 		delta += 1 -- forgiven
 	end
 	if info.kind == "beat" or (info.kind == "finale" and info.stars >= 3) then -- a lost race is run again
@@ -909,11 +904,11 @@ function M.selfTest()
 	M.recordVisit(meta, gert, { stars = 3, slaps = 0, kind = "beat" })
 	assert(meta.regs.gertrude.beat == 1, "beat advances")
 	local h0 = meta.regs.gertrude.hearts
-	assert(M.recordVisit(meta, gert, { walked = true, slaps = 0 }) == -1 and meta.regs.gertrude.hearts == h0 - 1, "walkout costs a heart")
-	assert(M.visitKind(gert, meta.regs.gertrude) == "walked" and M.sanitize(meta).regs.gertrude.walked, "walkout remembered and saved")
-	assert(table.find(M.WALKED, M.arrivalLine(gert, meta.regs.gertrude, "walked", rng)), "walkout line")
+	assert(M.recordVisit(meta, gert, { waited = true, stars = 3, slaps = 0 }) == -1 and meta.regs.gertrude.hearts == h0 - 1, "a long wait costs a heart")
+	assert(M.visitKind(gert, meta.regs.gertrude) == "walked" and M.sanitize(meta).regs.gertrude.walked, "remembered and saved")
+	assert(table.find(M.WALKED, M.arrivalLine(gert, meta.regs.gertrude, "walked", rng)), "and mentioned")
 	M.recordVisit(meta, gert, { stars = 4, slaps = 0, kind = "walked" })
-	assert(not meta.regs.gertrude.walked and meta.regs.gertrude.hearts == h0 + 1, "a good visit after a walkout forgives")
+	assert(not meta.regs.gertrude.walked and meta.regs.gertrude.hearts == h0 + 1, "a good visit after a long wait forgives")
 	local gm0 = M.sanitize({ grudges = { { name = "Bob", skin = "ff0000" }, { name = 5 }, "x" } })
 	assert(#gm0.grudges == 1 and gm0.grudges[1].hair == "ffffff" and #M.new().grudges == 0, "helmet grudges live in meta")
 	for _ = 1, 50 do
