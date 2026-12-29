@@ -7,6 +7,7 @@ local GuiService = game:GetService("GuiService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local MetaConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MetaConfig"))
+local Orders = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Orders"))
 local Art = require(script.Parent:WaitForChild("HudArt"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Shop = require(script.Parent:WaitForChild("HudShop"))
@@ -211,10 +212,10 @@ function Day.card(H)
 				end })
 				first = first or (short <= 0 and k.button)
 			else
-				if Config.inStock(it, p.day) then -- it only waits for the one before it
+				if Config.inStock(it, p.day, p.off) then -- it only waits for the one before it
 					Ui.text({ Parent = inside, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then -14 else -30), Size = UDim2.new(1, 0, 0, if pocket then 30 else 50), Text = "up next", TextSize = if pocket then 15 else 24, TextColor3 = C.muted, ZIndex = 3 })
 				else
-					calendar(inside, if pocket then 60 else 120, it.day, UDim2.new(0.5, 0, 1, if pocket then -10 else -24), Vector2.new(0.5, 1), 4)
+					calendar(inside, if pocket then 60 else 120, Config.truckDay(it, p.off), UDim2.new(0.5, 0, 1, if pocket then -10 else -24), Vector2.new(0.5, 1), 4)
 				end
 			end
 			if not seen[it.id] then -- new on the row: pops in, one after another
@@ -224,7 +225,7 @@ function Day.card(H)
 			end
 		end
 		seen = now
-		local new = Config.UNLOCK_BY_ID[p.fresh and p.fresh[1]]
+		local new = Config.UNLOCK_BY_ID[Orders.nextFresh(p.fresh, p.off)]
 		if new then -- what was just bought is what the first customer will ask for (Orders.withFresh)
 			Ui.text({ Parent = body, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = if pocket then UDim2.fromOffset(430, 52) else UDim2.fromOffset(660, 84), Text = "First up tomorrow: " .. new.name .. "!", TextSize = if pocket then 17 else 30, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
 		end
@@ -257,7 +258,7 @@ function Day.card(H)
 		end
 		local crate = Config.supplies(p)[1]
 		if crate then
-			table.insert(list, { "ON THE TRUCK", crate.item.name, if crate.stock then "tonight, " .. Ui.money(crate.item.price) else "on day " .. crate.item.day, crate.item.id })
+			table.insert(list, { "ON THE TRUCK", crate.item.name, if crate.stock then "tonight, " .. Ui.money(crate.item.price) else "on day " .. Config.truckDay(crate.item, p.off), crate.item.id })
 		end
 		local gap, h = if pocket then 8 else 16, if pocket then 58 else 132
 		local w = (W - 2 * pad - 3 * gap) // 4

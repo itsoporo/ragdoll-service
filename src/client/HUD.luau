@@ -31,6 +31,12 @@ local Tools = require(script.Parent:WaitForChild("Tools"))
 local C, F = Ui.C, Ui.F
 local HUD = {}
 HUD.settings = { steady = false, voices = true, zoomHold = false, volume = 0.8, twoThumb = false, distance = 0.5 } -- distance: init.client keeps it at the camera's; it, voices and zoomHold are saved
+for kind in Config.SWITCHES do -- (these and the music tracks: Prefs reads and saves them)
+	HUD.settings[kind] = true
+end
+for _, m in Config.MUSIC do
+	HUD.settings[m.id] = true
+end
 -- shortcut: folded away until opened again, for this visit; save it with the profile if players ask
 local folded = { ticket = false, tools = false }
 
@@ -54,6 +60,7 @@ local modal, modalScale = screen("SalonModal", 6, true)
 local profile = { cash = 0, unlocked = {}, stars = 0, served = 0, decor = {} }
 local cur = { info = nil, view = nil, before = nil, slipInfo = nil, chair = 1 }
 local chairInfos, chairMoods = {}, {}
+local known = false -- the real profile has arrived
 local L: any = {} -- widgets of the current layout
 local unlocked = { starter = true } -- what the room may use (co-op: the partners' unlocks too)
 local pocket, isTouch, uiScale = false, false, 1
@@ -1191,7 +1198,7 @@ end
 local layoutKey = nil
 local function makeTitle()
 	-- "still loading your salon" has to be readable over the title: the HUD's own layer is off until PUNCH IN
-	local old, home = modal:FindFirstChild("Toasts"), L.toasts.Parent
+	local old = modal:FindFirstChild("Toasts")
 	if old then
 		old:Destroy() -- from before a layout change
 	end
@@ -1214,9 +1221,6 @@ local function makeTitle()
 			return day
 		end,
 		onPunch = function()
-			L.title = nil
-			L.toasts.Parent = home
-			placeToasts()
 			local function go()
 				setModal(false)
 				if day and day.open then
@@ -1226,11 +1230,29 @@ local function makeTitle()
 					startTutorial()
 				end
 			end
-			if callbacks.play then
-				callbacks.play(go)
-			else
-				go()
+			local function enter()
+				L.title = nil
+				L.toasts.Parent = L.root
+				placeToasts()
+				if callbacks.play then
+					callbacks.play(go)
+				else
+					go()
+				end
 			end
+			while not known do
+				task.wait(0.1)
+			end
+			if profile.off then
+				enter()
+				return
+			end
+			Title.ask({ gui = modal, pocket = pocket, settings = HUD.settings, onDone = function() -- the first visit
+				if callbacks.settings then
+					callbacks.settings(HUD.settings) -- before Play: the server hears it first
+				end
+				enter()
+			end })
 		end,
 	})
 end
@@ -1298,6 +1320,7 @@ end
 
 function HUD.setProfile(p)
 	profile = p or profile
+	known = true
 	profile.unlocked = profile.unlocked or {}
 	refreshWallet(true)
 	applyDim()

@@ -1,4 +1,4 @@
-"""Looks at the catalogue, its page turn, the supply truck and the ticket's portraits without Studio: runs the real client code (preview.luau) and draws the GUI.
+"""Looks at the catalogue, its page turn, the supply truck, the House Rules, the first-visit card and the ticket's portraits without Studio: runs the real client code (preview.luau) and draws the GUI.
 
     python tools/art/preview.py [out folder [shot ...]]         (default tools/art/_out/preview; also checks that every turn ends clean)
 
@@ -23,7 +23,7 @@ WEEK = dict(cash=95, day=6, unlocked={k: True for k in "starter pimples mohawk b
             meta=dict(regs=dict(gertrude=dict(appt=int(time.time()) // 86400 + 1)), daily=dict(goals=[dict(done=True), dict(done=False), dict(done=True)]), streak=dict(n=2, last=int(time.time()) // 86400 - 1)))
 DAY = dict(n=5, cash=71, bonus=0, target=60, hit=True, visits=[5, 4, 2, 5], best=dict(name="Backflip Barry", total=93.4, stars=5))
 RICH = dict(cash=2400, day=9, unlocked={k: True for k in "starter brush kitchen spray hottowel wash fan pores taper handtrim cooler clay highfade pimples".split()}, decor=dict(plant=True), chair="salon", cape="cotton")
-SERVICES = {k: True for k in "starter brush kitchen spray hottowel wash fan pores taper handtrim cooler clay highfade pimples clippers leafblower mohawk tweezers brows mask teeth airblower burstfade skinvac massage makeup curtains".split()}
+SERVICES = {k: True for k in "starter brush kitchen spray hottowel wash fan pores taper handtrim cooler clay highfade pimples clippers leafblower mohawk tweezers brows mask teeth airblower burstfade skinvac massage makeup curtains strips".split()}
 DECOR = {k: True for k in "plant lavalamp luckycat art neon claw jukebox disco fountain piano statue".split()}
 ALL = dict(cash=9000, day=30, unlocked=SERVICES, decor=DECOR, chair="throne", cape="gold")
 STEPS = [x for _ in range(8) for x in (1 / 24, "frame")]                       # 8 frames, 42 ms apart
@@ -63,6 +63,12 @@ SHOTS = [
     dict(name="fade", w=1740, h=1000, profile=RICH, reduced=True, acts=["PageDown", 0.07, "frame", "PageDown", 1, "settled"]),
     dict(name="gear_left", w=1740, h=1000, profile={**ALL, "chair": "salon", "cape": "silk"}, says="next up: Barber Chair, $950"),
     dict(name="all_owned", w=1740, h=1000, profile=ALL, says="every page is in your salon!"),
+    dict(name="switched_off", w=1740, h=1000, profile={**RICH, "off": dict(pores=True, pimples=True)}, acts=["PageDown", 1, "PageDown", 1, "frame"]),
+    dict(name="switched_off_phone", phone=True, w=812, h=440, profile={**START, "unlocked": dict(starter=True, mohawk=True, brush=True), "off": dict(pores=True)}, acts=["PageDown", 1, "frame"]),
+    *[dict(name=n + ("_phone" if p else ""), card=n, phone=p, scroll=s, w=844 if p else 1000, h=390 if p else 1080) for n, p, s in
+      (("ask", False, 0), ("ask", True, 0), ("rules", False, 0), ("rules", True, 0))],
+    dict(name="rules_end", card="rules", scroll=560, w=1000, h=1080),
+    dict(name="rules_end_phone", card="rules", phone=True, scroll=460, w=844, h=390),
     dict(name="phone", phone=True, w=812, h=440, profile=RICH, acts=["frame", "PageDown", *STEPS, "settled", "PageUp", 0.12, "frame", 1, "settled", "home"]),
 ]
 SHOTS = [s for s in SHOTS if len(sys.argv) < 3 or s["name"] in sys.argv[2:]]
@@ -77,11 +83,12 @@ def lua(v):
 
 
 def run():
-    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3")}
+    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "HudTitle", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3")}
     for n in ("Config", "Repairs", "MetaConfig", "Faces", "Looks"):
         src[n] = read("src", "shared", n + ".luau")
-    src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {} }"                      # MetaConfig loads it, the day card uses nothing of it
+    src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {}, nextFresh = function(list) return (list or {})[1] end }"                      # MetaConfig loads it, the day card uses nothing of it
     src["ToolIcon"] = "return { photo = function() end }"
+    src["Logo"] = "return {}"
     pics = {}
     for text in re.findall(r'\w+ = "([^"]{200,})"', "".join(src[n] for n in src if "Data" in n)):
         pics[text[:200]] = subprocess.run(["zstd", "-dcq"], input=base64.b64decode(text), check=True, capture_output=True).stdout.hex()
@@ -147,7 +154,7 @@ class Screen:
             layer = self.body(layer, o, x, y, w, h, s)
             layer = layer.rotate(-o["Rotation"], Image.BICUBIC, center=(x + w / 2, y + h / 2))
             return Image.alpha_composite(im, layer)
-        if o["ClassName"] == "CanvasGroup" or o.get("ClipsDescendants"):
+        if o["ClassName"] == "CanvasGroup" or o["ClassName"] == "ScrollingFrame" or o.get("ClipsDescendants"):
             if w < 1 or h < 1:
                 return im
             layer = self.body(Image.new("RGBA", im.size), o, x, y, w, h, s)

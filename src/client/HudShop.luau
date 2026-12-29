@@ -127,6 +127,7 @@ do
 	-- late-game franchise (Request "franchise"): price is set per profile in itemState
 	table.insert(ITEMS, { u = { id = "franchise", name = "Franchise Licence", price = Config.FRANCHISE.fee, tools = {}, services = {}, franchise = true }, section = #SECTIONS, no = #SECTIONS * 100 + 1 })
 end
+local HIDDEN = " is switched off in the House Rules"
 local NO_OF = {}
 for _, it in ITEMS do
 	NO_OF[it.u.id] = it.no
@@ -306,7 +307,7 @@ function Shop.new(H)
 	local function nextIndex()
 		local p = H.profile()
 		for i, u in Config.UNLOCKS do
-			if not (p.unlocked and p.unlocked[u.id]) and u.price > 0 then
+			if not (p.unlocked and p.unlocked[u.id]) and u.price > 0 and not Config.hides(u, p.off) then
 				return i
 			end
 		end
@@ -316,7 +317,7 @@ function Shop.new(H)
 	-- one item row (desktop) or the whole page body (phone)
 	local function allUnlocked(p)
 		for _, u in Config.UNLOCKS do
-			if not (p.unlocked and p.unlocked[u.id]) and u.price > 0 then
+			if not (p.unlocked and p.unlocked[u.id]) and u.price > 0 and not Config.hides(u, p.off) then
 				return false
 			end
 		end
@@ -337,6 +338,10 @@ function Shop.new(H)
 			return Repairs.fixed(Config.tierFor(p.unlocked), p.repairs)[it.u.id] == true
 		end
 		return (p.unlocked and p.unlocked[it.u.id]) == true or it.u.price == 0
+	end
+
+	local function hidden(it): boolean -- a switched-off service (House Rules): its place in the book stays, without picture or name
+		return Config.hides(it.u, H.profile().off)
 	end
 
 	-- owned | next (on the supply truck at closing time, the one place to buy things) | open (the licence: order it now) | later
@@ -370,7 +375,8 @@ function Shop.new(H)
 	end
 
 	local function laterText(it, kind)
-		if kind == "next" and not (it.u.index and not Config.inStock(it.u, H.profile().day)) then
+		local off = H.profile().off
+		if kind == "next" and not (it.u.index and not Config.inStock(it.u, H.profile().day, off)) then
 			return "sold at closing time"
 		end
 		if it.u.franchise then
@@ -386,9 +392,9 @@ function Shop.new(H)
 		if it.u.repair then
 			return "after the cheaper ones"
 		end
-		local prev = Config.missingBefore(it.u, H.profile().unlocked or {})
+		local prev = Config.missingBefore(it.u, H.profile().unlocked or {}, off)
 		return if prev then "after No. " .. (NO_OF[prev.id] or 0)
-			else "sold at the end of day " .. it.u.day
+			else "sold at the end of day " .. Config.truckDay(it.u, off)
 	end
 
 	local function stampMark(parent, pos, size, z, animate)
@@ -432,6 +438,10 @@ function Shop.new(H)
 	local function row(parent, it, y, w, z)
 		local kind, cash = itemState(it)
 		local r = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(w, 152), ZIndex = z })
+		if hidden(it) then
+			Ui.text({ Parent = r, Size = UDim2.new(1, 0, 1, -6), Text = "No. " .. it.no .. HIDDEN, TextSize = 18, TextColor3 = C.muted, ZIndex = z + 1 })
+			return
+		end
 		if kind == "next" then
 			Ui.frame({ Parent = r, Position = UDim2.fromOffset(-10, 0), Size = UDim2.new(1, 20, 1, -6), BackgroundColor3 = C.note, BackgroundTransparency = 0.4, ZIndex = z }, { Ui.corner(4), Ui.stroke(3) })
 		end
@@ -528,6 +538,11 @@ function Shop.new(H)
 		local sec = SECTIONS[it.section]
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(18, 6), Size = UDim2.fromOffset(300, 40), Text = "The Catalogue", FontFace = F.mast, TextSize = 32, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(18, 44), Size = UDim2.fromOffset(300, 16), Text = "No. " .. it.no .. " · " .. sec.name, FontFace = F.till, TextSize = 13, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+		Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(300, 18), Text = string.format("%d / %d · swipe the page", index, #ITEMS), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, ZIndex = z })
+		if hidden(it) then
+			Ui.text({ Parent = parent, Size = UDim2.fromScale(1, 1), Text = "No. " .. it.no .. HIDDEN, TextSize = 17, TextColor3 = C.muted, ZIndex = z })
+			return
+		end
 		local art = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(18, 70), Size = UDim2.fromOffset(150, 136), ZIndex = z + 1 })
 		illustrate(art, it.u.id, z + 1, kind == "later")
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 74), Size = UDim2.fromOffset(330, 44), Text = it.u.name, FontFace = F.print, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
@@ -548,7 +563,6 @@ function Shop.new(H)
 				Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 150), Size = UDim2.fromOffset(240, 22), Text = laterText(it, kind), TextSize = 17, TextColor3 = C.muted, ZIndex = z + 3 })
 			end
 		end
-		Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(300, 18), Text = string.format("%d / %d · swipe the page", index, #ITEMS), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, ZIndex = z })
 	end
 
 	local book
@@ -568,7 +582,9 @@ function Shop.new(H)
 		local px = (if pocket then 150 else 124) * root.AbsoluteSize.X / root.Size.X.Offset
 		for _, i in if pocket then { pageIndex + 1, pageIndex - 1 } else { pageIndex + 2, pageIndex + 3, pageIndex - 2, pageIndex - 1 } do
 			for _, it in if pocket then { ITEMS[i] } else (PAGES[i] or { items = {} }).items do
-				CatalogueArt.prepare(it.u.id, px, itemState(it) == "later")
+				if not hidden(it) then
+					CatalogueArt.prepare(it.u.id, px, itemState(it) == "later")
+				end
 			end
 		end
 	end

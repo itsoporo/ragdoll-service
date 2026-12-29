@@ -767,7 +767,8 @@
     "seconds": 2.16,
     "loop": false,
     "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [excited] Zibba noink, gleeka deek deek!",
-    "id": "", "removedByModeration": "94787276025757"
+    "id": "",
+    "removedByModeration": "94787276025757"
   },
   "nasal_hum": {
     "file": "audio/nasal_hum.mp3",
@@ -817,5 +818,40 @@
     "loop": false,
     "prompt": "eleven_v4 speech, voice Dr. Quibble - Nerdy Cartoon Scientist (RDSy0QN68yhrjuOgqzQ4): [gulps] [swallows] Aaah!",
     "id": "111013050125931"
+  },
+  "music_noodle": {
+    "file": "audio/music_noodle.ogg",
+    "seconds": 28.794,
+    "loop": true,
+    "prompt": "Goofy cozy cartoon waddle groove: bouncy tuba bass, plucky pizzicato strings, a simple toy xylophone melody, soft brushed snare and an occasional slide whistle wobble. Playful, clumsy and warm, exactly 100 bpm, 4/4. Steady even energy throughout, no intro, no build, no ending, starts straight on the groove, sparse mix that sits quietly under sound effects, instrumental game background loop.",
+    "id": ""
+  },
+  "music_towel": {
+    "file": "audio/music_towel.ogg",
+    "seconds": 47.988,
+    "loop": true,
+    "prompt": "Cozy sleepy lo-fi beat: soft felt piano, round upright bass, warm muted electric guitar plucks, dusty laid-back drums with a gentle vinyl warmth and a tiny music box answering the piano. Snug, calm and slightly wonky, exactly 80 bpm, 4/4. Steady even energy throughout, no intro, no build, no ending, starts straight on the groove, sparse mix that sits quietly under sound effects, instrumental game background loop.",
+    "id": ""
+  },
+  "music_boogie": {
+    "file": "audio/music_boogie.ogg",
+    "seconds": 32.001,
+    "loop": true,
+    "prompt": "Cheeky retro barbershop boogie: walking double bass, wobbly combo organ, twangy clean guitar, finger snaps, handclaps and a light swinging shuffle beat, with a kazoo doubling the hook now and then. Bouncy, silly and upbeat, exactly 120 bpm, 4/4. Steady even energy throughout, no intro, no build, no ending, starts straight on the groove, instrumental game background loop.",
+    "id": ""
+  },
+  "music_chacha": {
+    "file": "audio/music_chacha.ogg",
+    "seconds": 52.339,
+    "loop": true,
+    "prompt": "Playful light cha-cha: marimba riff, soft muted trumpet, guiro, congas, upright bass and tiny scissor-like shaker ticks on the off-beats. Sunny, mischievous and relaxed, exactly 110 bpm, 4/4. Steady even energy throughout, no intro, no build, no ending, starts straight on the groove, sparse mix that sits quietly under sound effects, instrumental game background loop.",
+    "id": ""
+  },
+  "upgrade_brew": {
+    "file": "audio/upgrade_brew.mp3",
+    "seconds": 4.276,
+    "loop": false,
+    "prompt": "Cartoon magic upgrade: a cauldron bubbles and brews, bubbling faster with a rising shimmering whoosh for the first half, then a soft pop and a bright shiny sparkle, glittering chimes twinkling out. Playful, clean, crisp, no voice, no music",
+    "id": ""
   }
 }

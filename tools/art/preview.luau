@@ -249,7 +249,7 @@ local services = {
 		end }
 	end },
 	RunService = { PreRender = preRender, Heartbeat = preRender },
-	UserInputService = setmetatable({ InputBegan = signal(), InputEnded = signal() }, { __index = function(_, k) return if k == "TouchEnabled" then touch else nil end }),
+	UserInputService = setmetatable({ InputBegan = signal(), InputEnded = signal(), InputChanged = signal() }, { __index = function(_, k) return if k == "TouchEnabled" then touch else nil end }),
 	GuiService = setmetatable({}, { __index = function(_, k) return if k == "ReducedMotionEnabled" then reduced else nil end }),
 	EncodingService = {
 		Base64Decode = function(_, text) return buffer.tostring(text) end,
@@ -399,6 +399,7 @@ local function count(o)
 end
 
 for _, shot in SHOTS do
+	env.workspace = { CurrentCamera = { ViewportSize = V2.new(shot.w, shot.h) } }
 	loaded = { MeshBuilder = loaded.MeshBuilder, Sfx = loaded.Sfx }
 	reduced, touch = shot.reduced == true, shot.phone == true
 	local gui = new("Frame")
@@ -412,6 +413,18 @@ for _, shot in SHOTS do
 	local open
 	if shot.portraits then
 		portraits(gui, shot)
+	elseif shot.card then
+		local Title, Config = requireShim(node("HudTitle")), requireShim(node("Config"))
+		H.settings, H.touch, H.changed = { steady = true, volume = 0.8, distance = 0.5, pimples = true, pores = false }, shot.phone, function() end
+		for i, m in Config.MUSIC do
+			H.settings[m.id] = i % 3 ~= 0
+		end
+		Title[shot.card](H)
+		run(1)
+		local body = shot.card == "rules" and gui.HouseRules.Face.Rules
+		for _, c in if body then body.kids else {} do
+			c.Position -= UD2.fromOffset(0, shot.scroll)
+		end
 	elseif shot.truck then
 		H.data = shot.data or { n = 1, cash = 35, bonus = 0, target = 60, hit = false, visits = {} }
 		open = requireShim(node("HudDay")).card(H)

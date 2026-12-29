@@ -80,7 +80,7 @@ folder.Parent = workspace
 -- only the best one owned is there (Config.rung).
 local stations = {}
 local places = {} -- [chair] = the Model its tools are in
-local unlocked = {}
+local unlocked, off = {}, {} -- off: services this player switched off; their tools are not on any bench
 
 -- Not bought yet: a solid dark stand-in with a padlock. No price: the supply truck sells it, once the day is over.
 local function eachLook(entry, f) -- its parts and those of its jar
@@ -125,8 +125,6 @@ local function setLocked(entry, locked)
 		l.TextColor3 = C(255, 255, 255)
 		l.FontFace = require(script.Parent:WaitForChild("Ui")).F.key
 		l.TextSize = 17
-		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
-		l.Text = entry.tool.name .. (if u then " · supply truck, end of day " .. u.day else " · locked")
 		local pad = Instance.new("UIPadding", l)
 		pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 14), UDim.new(0, 14)
 		Instance.new("UICorner", l).CornerRadius = UDim.new(0.5, 0)
@@ -135,6 +133,10 @@ local function setLocked(entry, locked)
 	elseif not locked and tag then
 		tag:Destroy()
 		entry.model.Padlock:Destroy()
+	end
+	if locked then
+		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
+		tag.TextLabel.Text = entry.tool.name .. (if u then " · supply truck, end of day " .. Config.truckDay(u, off) else " · locked")
 	end
 end
 
@@ -170,18 +172,18 @@ function Tools.buildStations()
 		station.Parent = folder
 		places[chair] = station
 	end
-	Tools.setUnlocked(unlocked)
+	Tools.setUnlocked(unlocked, off)
 end
 
-function Tools.setUnlocked(map)
-	unlocked = map or {}
+function Tools.setUnlocked(map, switchedOff)
+	unlocked, off = map or {}, switchedOff or {}
 	for chair, list in stations do
 		for _, t in Config.TOOLS do
 			local entry = list[t.id]
-			if Config.rung(t.id, unlocked) == t.id then
+			if Config.rung(t.id, unlocked) == t.id and not Config.hidesTool(t, off) then
 				entry = entry or place(chair, t)
 				setLocked(entry, not Config.owns(t, unlocked))
-			elseif entry then -- something better took its place
+			elseif entry then -- something better took its place, or it was switched off
 				if entry.heldBy then
 					Tools.drop(entry.heldBy)
 				end
@@ -1573,7 +1575,7 @@ function Tools.use(ctx)
 					hooks.send(chair, { t = "towel" })
 					emit("steam", hit.pos, 20)
 					Tools.popText(hit.pos + hit.normal * 0.4, "STEAMY!", C(255, 255, 255))
-					hooks.toast("Pores open: suction and pimples are easier now.")
+					hooks.toast("All warmed up: the skin work is easier now.")
 					hooks.event("towel")
 					haptic("thud")
 				end

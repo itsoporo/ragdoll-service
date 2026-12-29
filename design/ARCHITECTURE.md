@@ -41,7 +41,8 @@ src/shared/Config.luau Orders.luau CustomerState.luau Net.luau   [server]
 src/server/init.server.luau World.luau Shift.luau Save.luau      [server]
 src/client/CustomerView.luau Hair.luau Skin.luau Lumps.luau SoftBody.luau   [customer]
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
-audio/*.mp3, audio/manifest.json                                 [audio]
+audio/*.mp3 *.ogg, audio/manifest.json                           [audio]     (.ogg: music that has to loop without a gap)
+src/client/Prefs.luau Music.luau                                 [settings]  what a player switched off; the playlist
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
 src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the vacuum's pore field  design/png/31_pore_pop.jpg
 src/client/NoseStrip.luau                                        [pores]    the peel-off nose strip  design/png/40_nose_strip.jpg
@@ -342,6 +343,22 @@ Once a voice's `babble` id is filled in, its lines are gibberish: upload all 14 
 key; bubbles and moving mouths stay. Saved as `profile.voices` (`Request ("voices", bool)`; nil = on).
 **Timed text**: whatever puts a sentence on a timer asks `Shared.Reading.seconds(text)`. A bubble also waits for `Voice.speaking(view)` and
 follows whoever said it out of the door; the next line on that chair replaces it.
+
+## Switched-off services and music (House Rules)
+- **Per account, not per salon**: `profile.off = {[kind] = true}` (`Config.SWITCHES`: `pimples`, `pores`; pores = everything done to the nose dots: cream, strips, clay, tweezers,
+  vacuum) and `profile.tracksOff = {[track id] = true}`. `off = nil` = never asked, `{}` = asked, all on. Save slots must share both. Sent with `Request ("off" | "tracksOff", set)` -> true.
+- **First visit**: `HUD.makeTitle` waits for the profile after PUNCH IN and shows `Title.ask` if `off` is nil; the answer goes out before `("play")`. Later: House Rules.
+- **Room** (Shift): `offHere()` = the union of everybody present, so one "off" wins; somebody not asked yet counts as all off for customers still to come. `Orders.generate(..., off)` leaves
+  the services out. Switching off, or joining with it off, sends the seated ones away without pay (`dropImpossible`) and somebody else comes instead.
+- **Campaign**: `Config.hides(unlock, off)` = not sold, not on the truck, nothing waits for it, not needed for the franchise; owned ones are kept. Always pass `profile.off` to `inStock`,
+  `missingBefore` and `MetaConfig.refresh`, and show `Config.truckDay(u, off)`, never `u.day` (what follows a hidden item comes a day early). The Corner Shop also opens with the kitchen scissors.
+  A purchase about it waits in `profile.fresh` (`Orders.nextFresh`).
+- **Client**: `Prefs` keeps the flags in `HUD.settings` (true = on) and sends changes until the server took them. `setCustomer` keeps what the server said in `sent` and shows nobody `Prefs.hides`,
+  the moment before the server reacts and everything before the first answer included. `applyUnlocks` takes the tools off bench, wheel and panel; the catalogue keeps the number, without picture or name.
+- **Music**: `Config.MUSIC` = play order and the list in House Rules; ids in `Config.SFX` (`""` = skipped). `Music` starts with the shop tier's track, goes on after 150 s, `Config.nextTrack` skips what
+  is off; one that is switched on plays at once. A new track = a row in `MUSIC`, an id in `SFX`, an entry in `audio/manifest.json`.
+- `Config.SFX.upgrade_brew` (4.3 s: brews for 2.6 s, then a pop and a sparkle) is not played anywhere yet.
+- Still named in words: the stylist card's "Pimples popped" row and its Pop Star stamp.
 
 ## Player side notes
 PC: mouse aims the active hand; hold LMB = use/grab/touch; a click with an empty hand on their head takes hold of it;
@@ -725,7 +742,7 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   memory: the old frame-built icon.
 - **Page turn**: `PageTurn` owns the pages. A leaf is two finished pages in clipped windows that meet at the fold; the free edge runs from the outer edge to the other outer
   edge, the fold halfway behind it. Up to three leaves in the air, a click the other way sends the last one back, `refresh` waits for the landing, reduced motion cross-fades.
-- **Without Studio**: `python tools/art/preview.py` runs the real HudShop, HudDay, PageTurn and CatalogueArt and draws the spread, the phone page, the truck and frames of the turn;
+- **Without Studio**: `python tools/art/preview.py` runs the real HudShop, HudDay, HudTitle (House Rules, first-visit card), PageTurn and CatalogueArt and draws the spread, the phone page, the truck and frames of the turn;
   it fails if a turn leaves anything behind.
 - **Seats outside** are `Chairs.HIGH`: `high_stool`, `high_wood`, `high_salon` = the same chairs on legs long enough for level thighs. They are not in
   `Chairs.ORDER` and never sold. The salon's own chairs keep their height (benches and the fixed head depend on it).

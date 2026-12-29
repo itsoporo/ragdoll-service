@@ -1541,6 +1541,24 @@ do
 		assert(again.profile.voices == false, "voices stay off")
 		assert(again.profile.repairs.leak and not again.profile.repairs.roof and not again.profile.repairs.mold, "repairs are kept, junk is not")
 	end)
+	check("server/Save: what is switched off is kept, junk is not, and never asked stays never asked", function()
+		cloud, down = { u_7 = { cash = 5 } }, false
+		local C = newServer()
+		local p, got = join(C)
+		run(5)
+		assert(got.profile.off == nil and got.profile.tracksOff == nil, "not asked yet")
+		got.profile.off, got.profile.tracksOff = {}, { music_towel = true, noise = true }
+		spawn(C.save, p, got.profile, true)
+		run(5)
+		local _, again = join(newServer())
+		run(5)
+		assert(again.profile.off and next(again.profile.off) == nil, "asked: everything on")
+		assert(again.profile.tracksOff.music_towel and not again.profile.tracksOff.noise, "a track that is none")
+		cloud.u_7.off, cloud.u_7.lock = { pores = true, pimples = "yes", cash = true }, nil
+		_, again = join(newServer())
+		run(5)
+		assert(again.profile.off.pores and not again.profile.off.pimples and not again.profile.off.cash, "only the services, only true")
+	end)
 	check("server/Save: the day is kept; a save from before days starts where its salon is", function()
 		cloud, down = { u_7 = { cash = 5, served = 9, unlocked = { wash = true, taper = true, pores = true } } }, false
 		local C = newServer()
@@ -1921,9 +1939,12 @@ do
 		function room.start()
 			load("Shift", SHIFT_SOURCE).start()
 		end
-		function room.join(uid, unlocked, title) -- title = still looking at it: Play not pressed
+		function room.join(uid, unlocked, title, off) -- title = still looking at it: Play not pressed; off = services switched off
 			local p = { UserId = uid, Parent = true, Presence = 1, SetAttribute = nop, got = {} }
-			p.profile = { cash = 0, unlocked = unlocked or { starter = true }, stars = 0, served = 5, decor = {} }
+			p.profile = { cash = 0, unlocked = unlocked or { starter = true }, stars = 0, served = 5, decor = {}, off = {} }
+			if off ~= nil then
+				p.profile.off = off or nil -- false = never asked
+			end
 			players[p] = true
 			services.Players.PlayerAdded.fire(p)
 			assert(title or remotes.Request.OnServerInvoke(p, "play"), "Play")
@@ -2291,6 +2312,82 @@ do
 		room.op(host, 1, { t = "paint", layer = "mask", cells = { 4 }, again = true })
 		local again = state(host)
 		assert(again.peeled == false and again.mask[4] and not again.mask[1], "a new coat")
+	end)
+	check("server/Shift: nobody comes for a service that anyone here has switched off", function()
+		local function all()
+			local u = { starter = true }
+			for _, item in Config.UNLOCKS do
+				u[item.id] = true
+			end
+			return u
+		end
+		local function wants(info, kind)
+			for _, s in if info then info.order.services else {} do
+				if s.kind == kind then
+					return true
+				end
+			end
+			return false
+		end
+		-- a salon with everything: what the first two customers want, by who is here
+		local function salon(offs)
+			table.clear(sleepers)
+			local room, who = newRoom(), {}
+			room.start()
+			for i, off in offs do
+				who[i] = room.join(i, all(), nil, off)
+			end
+			run(8)
+			return room, who
+		end
+		local seen = {}
+		for _ = 1, 40 do
+			local _, who = salon({ {} })
+			for _, kind in { "pores", "pimples" } do
+				seen[kind] = seen[kind] or wants(seated(who[1], 1), kind)
+			end
+			_, who = salon({ {}, { pores = true } })
+			for chair = 1, 2 do
+				assert(seated(who[1], chair) and not wants(seated(who[1], chair), "pores"), "a partner's switch counts")
+				seen.partner = seen.partner or wants(seated(who[1], chair), "pimples")
+			end
+			_, who = salon({ {}, false })
+			for chair = 1, 2 do
+				local c = seated(who[1], chair)
+				assert(c and not wants(c, "pores") and not wants(c, "pimples"), "nothing until everybody has been asked")
+			end
+		end
+		assert(seen.pores and seen.pimples and seen.partner, "and only what is switched off is missing")
+
+		local room, who
+		repeat
+			room, who = salon({ {} })
+		until wants(seated(who[1], 1), "pores")
+		local host = who[1]
+		assert(not room.request(host, "off", "pores") and not room.request(host, "tracksOff", 1), "a set, or nothing")
+		assert(room.request(host, "off", { pores = true, cash = true, pimples = 1 }), "switched off")
+		assert(host.profile.off.pores and not host.profile.off.pimples and not host.profile.off.cash, "only the services, only true")
+		run(1)
+		assert(seated(host, 1) == nil and host.profile.cash == 0, "they leave at once, without pay")
+		assert(room.request(host, "tracksOff", { music_towel = true, junk = true }) and host.profile.tracksOff.music_towel and not host.profile.tracksOff.junk, "music")
+		local size, served = nil, 0
+		for _, m in host.got do
+			size = if m[1] == "shift" then m[2].size else size
+		end
+		for _ = 1, 400 do
+			if host.profile.day == 2 then
+				break -- the day is over
+			end
+			local c = seated(host, 1)
+			assert(not wants(c, "pores"), "still coming for it")
+			if c then
+				room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+				run(60)
+				served += if room.request(host, "finish", 1) then 1 else 0
+			end
+			run(5)
+		end
+		assert(served == size, "the day is as long as ever: " .. served .. " of " .. tostring(size))
 	end)
 	check("server/Shift: a day closes, sells tomorrow's kit, and opens when everybody is ready", function()
 		table.clear(sleepers)

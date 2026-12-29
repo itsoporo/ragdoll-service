@@ -159,7 +159,8 @@ local function hoodPatience(level: number?): number
 end
 
 -- level: the room's franchise level (Config.hoodFor); kept as order.hood, so a customer keeps the rule they came in with.
-function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: boolean?, level: number?)
+-- off: services nobody may ask for ({[kind] = true}, Config.SWITCHES).
+function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: boolean?, level: number?, off: { [string]: boolean }?)
 	if first then
 		return tutorialOrder()
 	end
@@ -171,7 +172,7 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 					table.insert(styles, s)
 				elseif s == "thirst" then
 					thirst = true
-				else
+				elseif not (off and off[s]) then
 					kinds[s] = true
 				end
 			end
@@ -304,6 +305,16 @@ function Orders.cleanFresh(list, unlocked)
 		end
 	end
 	return out
+end
+
+-- The purchase the next customer asks for: the first in line that is not about a switched-off service (those wait).
+function Orders.nextFresh(list, off): string?
+	for _, id in list or {} do
+		if not Config.hides(Config.UNLOCK_BY_ID[id], off) then
+			return id
+		end
+	end
+	return nil
 end
 
 -- The visit after a purchase: a short order built around what was just bought (order.guide starts the HUD's how-to).
@@ -1172,6 +1183,66 @@ function Orders.selfTest()
 		assert(not next or next.day - Config.startDay(saved.unlocked, 0) <= 1, "an old save waits a day at most for " .. (next or u).id)
 	end
 	assert(#Config.supplies(saved) == 3 and Config.supplies(saved)[1].item.kind == "chair", "all unlocked: chair, cape and decor are left")
+
+	-- Switched-off services: never asked for, never sold, and the campaign goes on without them (and picks them up when they are back on).
+	for _, off in { { pimples = true }, { pores = true }, { pimples = true, pores = true } } do
+		local skipper, gaps = { unlocked = { starter = true }, decor = {}, day = 2, off = off }, 0
+		for _ = 2, 40 do
+			local truck = Config.supplies(skipper)
+			for _, s in truck do
+				assert(not (s.item.services and Config.hides(s.item, off)), "sold although switched off")
+			end
+			local u = truck[1].item
+			if not u.services then
+				break
+			elseif truck[1].stock then
+				assert(Config.missingBefore(u, skipper.unlocked, off) == nil, u.id .. " waits for something that is not sold")
+				skipper.unlocked[u.id], gaps = true, 0
+			else
+				gaps += 1
+				assert(skipper.day > 2 and gaps <= 2, "an evening too many without anything new")
+			end
+			skipper.day += 1
+		end
+		for _, u in Config.UNLOCKS do
+			assert(skipper.unlocked[u.id] == true or Config.hides(u, off), u.id .. " can never be bought")
+		end
+		assert(Config.tierFor(skipper.unlocked) == #Config.SHOP_TIERS and Config.tierFor({ starter = true, kitchen = true }) == 2, "every building still comes")
+		local all, seen = { starter = true }, {}
+		for _, u in Config.UNLOCKS do
+			all[u.id] = true
+		end
+		for _ = 1, 400 do
+			for _, s in Orders.generate(Random.new(math.random(1, 1e6)), all, false, math.random(0, 5), off).services do
+				seen[s.kind] = true
+			end
+		end
+		assert(seen.wash and not (off.pimples and seen.pimples) and not (off.pores and seen.pores), "asked for although switched off")
+		assert((off.pimples or seen.pimples) and (off.pores or seen.pores), "only what is switched off is gone")
+		skipper.off = {}
+		assert(Config.hides(Config.supplies(skipper)[1].item, off) and Config.supplies(skipper)[1].stock, "back on: back on the truck")
+	end
+	assert(Orders.nextFresh({ "pores", "clay", "wash" }, { pores = true }) == "wash" and Orders.nextFresh({ "pores" }, {}) == "pores" and Orders.nextFresh({ "strips" }, { pores = true }) == nil and Orders.nextFresh(nil, nil) == nil, "a switched-off purchase waits its turn")
+	assert(Config.hidesTool(Config.TOOL_BY_ID.strip, { pores = true }) and not Config.hidesTool(Config.TOOL_BY_ID.cream, { pores = true }) and not Config.hidesTool(Config.TOOL_BY_ID.strip, nil), "the pore tools leave the bench, the cream stays")
+
+	-- Music: round and round through what is switched on and uploaded.
+	local ids = {}
+	for _, m in Config.MUSIC do
+		ids[m.id], Config.SFX[m.id] = Config.SFX[m.id], "1"
+	end
+	assert(Config.nextTrack(nil, {}) == "music_dump" and Config.nextTrack("music_dump", { music_clean = true }) == "music_stylish" and Config.nextTrack(Config.MUSIC[#Config.MUSIC].id, {}) == "music_dump", "the list goes round")
+	Config.SFX.music_dump = ""
+	assert(Config.nextTrack(Config.MUSIC[#Config.MUSIC].id, {}) == "music_clean", "no asset: skipped")
+	local none = {}
+	for _, m in Config.MUSIC do
+		none[m.id] = m.id ~= "music_towel" or nil
+	end
+	assert(Config.nextTrack("music_towel", none) == "music_towel", "the only one goes on")
+	none.music_towel = true
+	assert(Config.nextTrack("music_towel", none) == nil, "all off: silence")
+	for id, asset in ids do
+		Config.SFX[id] = asset
+	end
 
 	-- Tips are for really good work: none under TIP_STARS, always one from there on, and the pay does not depend on it.
 	local tipped, dry = 0, 0

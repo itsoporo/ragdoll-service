@@ -65,6 +65,18 @@ local function sanitize(data)
 	p.distance = if type(data.distance) == "number" and data.distance >= 0 and data.distance <= 1 then data.distance else nil -- camera (Shared/Orbit); nil = never touched
 	p.voices = if data.voices == false then false else nil -- customers' voices switched off (House Rules)
 	p.zoomHold = if data.zoomHold == true then true else nil -- zoom only while the button is held (House Rules)
+	if type(data.off) == "table" then -- services switched off (Config.SWITCHES); nil = never asked, {} = asked, all on
+		p.off = {}
+		for kind in Config.SWITCHES do
+			p.off[kind] = if data.off[kind] == true then true else nil
+		end
+	end
+	if type(data.tracksOff) == "table" then -- music switched off (Config.MUSIC ids)
+		p.tracksOff = {}
+		for _, m in Config.MUSIC do
+			p.tracksOff[m.id] = if data.tracksOff[m.id] == true then true else nil
+		end
+	end
 	p.meta = if type(data.meta) == "table" then data.meta else nil -- regulars, book, goals, cosmetics; Meta.luau sanitizes it
 	if type(data.grudges) == "table" then -- slapped customers who come back in a helmet (Reactions.luau)
 		p.grudges = {}

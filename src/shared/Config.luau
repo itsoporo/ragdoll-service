@@ -173,6 +173,17 @@ for i, u in Config.UNLOCKS do
 	Config.UNLOCK_BY_ID[u.id] = u
 end
 
+-- Services a player can switch off (first visit and House Rules; saved as profile.off = {[kind] = true}, nil = not asked yet).
+Config.SWITCHES = { pimples = true, pores = true }
+-- Is this unlock only about a switched-off service? Then it is not sold, shown or asked for, and nothing waits for it.
+function Config.hides(u, off): boolean
+	return off ~= nil and off[u.services[1] or u.job] == true
+end
+-- The same for a tool on the bench; one that comes with something else as well (cream, clay mask) stays.
+function Config.hidesTool(t, off): boolean
+	return t.also == nil and Config.hides(Config.UNLOCK_BY_ID[t.unlock], off)
+end
+
 Config.GUARDS = { 0.05, 0.2, 0.4, 0.6, 0.8 }
 
 -- Asset ids of the clips in audio/ (same names as audio/manifest.json), owned by Factorial Studios; "" = silent.
@@ -219,6 +230,11 @@ Config.SFX = {
 	music_clean = "75370573317517",
 	music_stylish = "133286591609603",
 	music_luxury = "119274740775727",
+	music_noodle = "",
+	music_towel = "",
+	music_boogie = "",
+	music_chacha = "",
+	upgrade_brew = "", -- 4.3 s: brews for 2.6 s, then a pop and a shiny sparkle
 	jingle_five_star = "127294868035879",
 	jingle_one_star = "129193930109473",
 	jingle_unlock = "104197492387569",
@@ -322,18 +338,44 @@ function Config.toolCFrame(chairIndex: number, tool): CFrame
 	return Config.benchCFrame(chairIndex, t.view) * CFrame.new(x0 + col * 1.1, row * 0.7, row * -0.75 + 0.2)
 end
 
--- Shop building look (design/SHOP.md): the highest tier whose `from` unlock is owned.
+-- The music, in the order it plays and as listed in the House Rules. id = its name in Config.SFX; one without an asset id is skipped.
+Config.MUSIC = {
+	{ id = "music_dump", name = "Dusty Piano" }, -- (the first four: also what a renovation starts with, music_<SHOP_TIERS id>)
+	{ id = "music_clean", name = "Ukulele Morning" },
+	{ id = "music_stylish", name = "Boutique Groove" },
+	{ id = "music_luxury", name = "Harp and Bubbles" },
+	{ id = "music_noodle", name = "Wet Noodle Waddle" },
+	{ id = "music_towel", name = "Warm Towel" },
+	{ id = "music_boogie", name = "Barbershop Boogie" },
+	{ id = "music_chacha", name = "Cha-Cha Clippers" },
+}
+-- The next track after `id` that is not switched off and can be played: `id` itself if it is the only one, nil if there is none.
+function Config.nextTrack(id: string?, off): string?
+	local at = 0
+	for i, m in Config.MUSIC do
+		at = if m.id == id then i else at
+	end
+	for k = 1, #Config.MUSIC do
+		local m = Config.MUSIC[(at + k - 1) % #Config.MUSIC + 1]
+		if not off[m.id] and (Config.SFX[m.id] or "") ~= "" then
+			return m.id
+		end
+	end
+	return nil
+end
+
+-- Shop building look (design/SHOP.md): the highest tier whose `from` unlock is owned (or `also`: with pore care switched off nobody buys that).
 -- pay: order price multiplier (nicer shop, richer customers). target: per-player cash goal of a day with 8 customers (Config.dayTarget).
 Config.SHOP_TIERS = {
 	{ id = "dump", name = "The Dump", from = "starter", pay = 1.0, target = 160 },
-	{ id = "clean", name = "Corner Shop", from = "pores", pay = 1.2, target = 310 },
+	{ id = "clean", name = "Corner Shop", from = "pores", also = "kitchen", pay = 1.2, target = 310 },
 	{ id = "stylish", name = "Studio Salon", from = "mask", pay = 1.35, target = 440 },
 	{ id = "luxury", name = "Floppy Grand Spa", from = "makeup", pay = 1.5, target = 540 },
 }
 function Config.tierFor(unlocked): number
 	local tier = 1
 	for i, t in Config.SHOP_TIERS do
-		if unlocked and unlocked[t.from] then
+		if unlocked and (unlocked[t.from] or unlocked[t.also]) then
 			tier = i
 		end
 	end
@@ -352,9 +394,14 @@ function Config.dayTarget(tier: number, day: number, chairs: number): number
 	local target = Config.SHOP_TIERS[tier].target * Config.daySize(day) / 8 * (1 + Config.SHIFT.coopShare * (chairs - 1))
 	return math.floor(target / 5 + 0.5) * 5
 end
+-- The day at whose close the truck first brings it: a day early if the one before it is switched off, so that evening is not empty.
+function Config.truckDay(u, off): number
+	local before = Config.UNLOCKS[u.index - 1]
+	return if before and Config.hides(before, off) then u.day - 1 else u.day
+end
 -- profile.day = the day a player is on: closing day N makes it N + 1, and the truck then sells what is marked N.
-function Config.inStock(u, day: number?): boolean
-	return (day or 1) > u.day
+function Config.inStock(u, day: number?, off): boolean
+	return (day or 1) > Config.truckDay(u, off)
 end
 -- The day for a save from before days were counted: never earlier than what it already owns, or its visits, would take.
 function Config.startDay(unlocked, served: number?): number
@@ -388,9 +435,9 @@ function Config.hoodLine(level: number?): string?
 end
 
 -- The unlock to buy before `u`: the nearest earlier one not owned (a franchise kit leaves gaps in the row), or nil.
-function Config.missingBefore(u, unlocked)
+function Config.missingBefore(u, unlocked, off)
 	for i = u.index - 1, 1, -1 do
-		if not unlocked[Config.UNLOCKS[i].id] then
+		if not unlocked[Config.UNLOCKS[i].id] and not Config.hides(Config.UNLOCKS[i], off) then
 			return Config.UNLOCKS[i]
 		end
 	end
@@ -474,8 +521,8 @@ end
 function Config.supplies(profile)
 	local out, owned = {}, profile.unlocked or {}
 	for _, u in Config.UNLOCKS do
-		if u.price > 0 and not owned[u.id] then
-			table.insert(out, { item = u, stock = #out == 0 and Config.inStock(u, profile.day) })
+		if u.price > 0 and not owned[u.id] and not Config.hides(u, profile.off) then
+			table.insert(out, { item = u, stock = #out == 0 and Config.inStock(u, profile.day, profile.off) })
 			if #out == 2 then
 				break
 			end

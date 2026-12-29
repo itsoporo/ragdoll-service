@@ -559,7 +559,8 @@ function M.goalText(g): string
 end
 
 -- Deterministic per period (same goals for everyone with the same unlocks).
-function M.makeGoals(pool, count: number, seed: number, unlocked)
+-- off: switched-off services (Config.SWITCHES); no goal is about those.
+function M.makeGoals(pool, count: number, seed: number, unlocked, off)
 	local rng = Random.new(seed)
 	local pay = M.GOAL_PAY[Config.tierFor(unlocked)]
 	local styles, kinds = {}, {}
@@ -568,7 +569,7 @@ function M.makeGoals(pool, count: number, seed: number, unlocked)
 			for _, s in u.services do
 				if Orders.STYLES[s] then
 					table.insert(styles, s)
-				elseif Orders.KIND_LABEL[s] then
+				elseif Orders.KIND_LABEL[s] and not (off and off[s]) then
 					table.insert(kinds, s)
 				end
 			end
@@ -589,14 +590,20 @@ function M.makeGoals(pool, count: number, seed: number, unlocked)
 	return out
 end
 
--- New goals when the day/week changed.
-function M.refresh(meta, day: number, unlocked)
+-- New goals when the day/week changed. One that is under way for a service switched off meanwhile becomes a face wash (every salon
+-- with "kind" goals has that).
+function M.refresh(meta, day: number, unlocked, off)
 	if meta.daily.day ~= day then
-		meta.daily = { day = day, goals = M.makeGoals(M.DAILY, M.DAILY_COUNT, day, unlocked) }
+		meta.daily = { day = day, goals = M.makeGoals(M.DAILY, M.DAILY_COUNT, day, unlocked, off) }
 	end
 	local week = M.weekOf(day)
 	if meta.weekly.week ~= week then
-		meta.weekly = { week = week, goals = M.makeGoals(M.WEEKLY, M.WEEKLY_COUNT, week * 7919, unlocked) }
+		meta.weekly = { week = week, goals = M.makeGoals(M.WEEKLY, M.WEEKLY_COUNT, week * 7919, unlocked, off) }
+	end
+	for _, g in if off then meta.daily.goals else {} do
+		if g.k == "kind" and off[g.p] and not g.done then
+			g.p = "wash"
+		end
 	end
 end
 
@@ -983,6 +990,14 @@ function M.selfTest()
 	local again = M.new()
 	M.refresh(again, 100, all)
 	assert(M.goalText(again.daily.goals[1]) == M.goalText(gm.daily.goals[1]), "same day, same goals")
+	for seed = 1, 40 do
+		for _, g in M.makeGoals(M.DAILY, 99, seed, all, { pores = true, pimples = true }) do
+			assert(g.p ~= "pores" and g.p ~= "pimples", "a goal for a switched-off service")
+		end
+	end
+	again.daily.goals = { { k = "kind", p = "pores", n = 3, c = 1, r = 5, done = false }, { k = "kind", p = "pores", n = 3, c = 3, r = 5, done = true } }
+	M.refresh(again, 100, all, { pores = true })
+	assert(again.daily.goals[1].p == "wash" and again.daily.goals[1].c == 1 and again.daily.goals[2].p == "pores", "switched off half way: a wash instead")
 	local starter = M.makeGoals(M.DAILY, 10, 5, {})
 	for _, g in starter do
 		assert(g.k ~= "water" and g.k ~= "kind", "goals respect unlocks")

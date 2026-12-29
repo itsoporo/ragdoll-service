@@ -211,6 +211,18 @@ local function union()
 	return u
 end
 
+-- Services nobody here is asked for: one player's switch (profile.off, House Rules) counts for all. Whoever has not been asked yet
+-- counts as "all off", but only for customers still to come (asked = leave those players out).
+local function offHere(asked: boolean?)
+	local off = {}
+	for p in present do
+		for kind in profiles[p].off or (if asked then {} else Config.SWITCHES) do
+			off[kind] = true
+		end
+	end
+	return off
+end
+
 -- The building shows the best tier among present players and every present player's decor (design/SHOP.md).
 local function shopDecor()
 	local d = {}
@@ -360,10 +372,10 @@ local function leave(chair: number, c, delay: number)
 	end)
 end
 
--- The room lost unlocks (a franchise opened, or a co-op owner left): nobody can finish what some seated customers ordered,
--- so they leave without pay or hard feelings. Any haircut stays: scissors cut every style.
+-- The room lost unlocks (a franchise opened, or a co-op owner left), or somebody here has a service switched off: nobody can finish
+-- what some seated customers ordered, so they leave without pay or hard feelings. Any haircut stays: scissors cut every style.
 local function dropImpossible()
-	local u, can = union(), {}
+	local u, can, off = union(), {}, offHere(true)
 	for id in u do
 		for _, s in (Config.UNLOCK_BY_ID[id] or { services = {} }).services do
 			can[s] = true
@@ -374,8 +386,9 @@ local function dropImpossible()
 			c.thirstAt, c.thirsty, c.order.thirsty = nil, false, nil
 		end
 		for _, s in if c.done or c.order.tutorial then {} else c.order.services do
-			if s.kind ~= "haircut" and not can[s.kind] then
+			if s.kind ~= "haircut" and (off[s.kind] or not can[s.kind]) then
 				c.done = true
+				shift.spawned -= if off[s.kind] then 1 else 0 -- somebody else comes instead
 				leave(i, c, 0)
 				break
 			end
@@ -433,18 +446,19 @@ end
 
 local function spawnCustomer(i: number)
 	local first = i == 1 and anyWantsTutorial() -- a brand-new player gets the scripted tutorial customer (chair 1, where everyone starts)
-	local order = Orders.generate(rng, union(), first, roomLevel)
+	local off = offHere()
+	local order = Orders.generate(rng, union(), first, roomLevel, off)
 	local fresh -- {uid = buyer, id = unlock}: stays in the buyer's queue until this visit is served (finish)
 	for p in if first then {} else present do
-		local queue = profiles[p].fresh
+		local want = Orders.nextFresh(profiles[p].fresh, off)
 		local seated = false
 		for _, other in chairs do
 			seated = seated or (not other.done and other.fresh ~= nil and other.fresh.uid == p.UserId)
 		end
 		-- just bought something: the next customer in the buyer's own chair wants exactly that, one purchase per visit
-		if queue and queue[1] and not seated and math.min(lastChair[p] or 1, shift.chairs) == i then
-			fresh = { uid = p.UserId, id = queue[1] }
-			Orders.withFresh(order, rng, union(), queue[1])
+		if want and not seated and math.min(lastChair[p] or 1, shift.chairs) == i then
+			fresh = { uid = p.UserId, id = want }
+			Orders.withFresh(order, rng, union(), want)
 			break
 		end
 	end
@@ -867,12 +881,12 @@ local function buy(player: Player, id)
 	if prof.unlocked[id] then
 		return false, "Already owned"
 	end
-	local prev = Config.missingBefore(u, prof.unlocked)
+	local prev = Config.missingBefore(u, prof.unlocked, prof.off)
 	if prev then
 		return false, "Unlock " .. prev.name .. " first"
 	end
-	if not Config.inStock(u, prof.day) then
-		return false, u.name .. " can't come before the close of day " .. u.day
+	if not Config.inStock(u, prof.day, prof.off) then
+		return false, u.name .. " can't come before the close of day " .. Config.truckDay(u, prof.off)
 	end
 	if prof.cash < u.price then
 		return false, "Need $" .. (u.price - prof.cash) .. " more"
@@ -898,7 +912,7 @@ local function franchise(player: Player)
 		return false, "Your franchise is maxed out"
 	end
 	for _, u in Config.UNLOCKS do
-		if not prof.unlocked[u.id] then
+		if not prof.unlocked[u.id] and not Config.hides(u, prof.off) then
 			return false, "Own every unlock first"
 		end
 	end
@@ -975,6 +989,27 @@ local function onRequest(player: Player, kind, arg)
 		end
 		profiles[player][kind] = arg
 		return true
+	elseif kind == "off" or kind == "tracksOff" then -- House Rules: services and music switched off, {[id] = true}; saved with the rest
+		local prof = profiles[player]
+		if not prof or type(arg) ~= "table" then
+			return false
+		end
+		local set = {}
+		if kind == "off" then
+			for id in Config.SWITCHES do
+				set[id] = if arg[id] == true then true else nil
+			end
+		else
+			for _, m in Config.MUSIC do
+				set[m.id] = if arg[m.id] == true then true else nil
+			end
+		end
+		prof[kind] = set
+		if kind == "off" then
+			remotes.Shop:FireClient(player, "profile", prof) -- the truck and the catalogue follow it
+			dropImpossible()
+		end
+		return true
 	end
 	return nil, "Unknown request"
 end
@@ -1004,6 +1039,7 @@ local function onPlayer(player: Player)
 	present[player] = true
 	Analytics.step(player, profile, 1)
 	refreshShop()
+	dropImpossible() -- (what they switched off)
 	for i = 1, #Config.CHAIRS do
 		if not chairs[i] then
 			nextAt[i] = math.max(nextAt[i] or 0, now() + 3) -- give the client a moment to sync first

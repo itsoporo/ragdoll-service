@@ -40,7 +40,7 @@ local function ensure(prof)
 		prof.meta, prof.grudges = MC.sanitize(m), nil
 		ready[prof] = true
 	end
-	MC.refresh(prof.meta, today(), prof.unlocked or {})
+	MC.refresh(prof.meta, today(), prof.unlocked or {}, prof.off)
 	return prof.meta
 end
 

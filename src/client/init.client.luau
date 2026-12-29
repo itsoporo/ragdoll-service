@@ -22,6 +22,8 @@ local Hands = require(script:WaitForChild("Hands"))
 local Tools = require(script:WaitForChild("Tools"))
 local Ui = require(script:WaitForChild("Ui"))
 local HUD = require(script:WaitForChild("HUD"))
+local Music = require(script:WaitForChild("Music"))
+local Prefs = require(script:WaitForChild("Prefs"))
 local Reactions = require(script:WaitForChild("Reactions"))
 local Grip = require(script:WaitForChild("Grip"))
 local Gesture = require(script:WaitForChild("Gesture"))
@@ -55,6 +57,7 @@ local net = Net.get()
 -- Customers
 local views = {} -- [chair] = CustomerView
 Reactions.init(views)
+local sent = {} -- [chair] = the server's info, also if this player must not see that customer (Prefs.hides)
 local infos = {} -- [chair] = {order, seed, state, patience, thirsty}
 local moods = {} -- [chair] = {patience 0..1, thirsty}
 local pendingOps = {} -- [chair] = {{seq, op}}: partners' ops for a customer we have not built yet (replayed after)
@@ -256,11 +259,20 @@ end
 
 local function setCustomer(chair: number, info)
 	info = info or nil -- sync sends `false` for empty chairs; HUD tests `~= nil`
-	if info then
+	sent[chair] = info
+	if info and not info.setOff then
 		clocks(chair, info)
 	end
 	walked[chair] = nil
+	if info and Prefs.hides(info.order, HUD.settings) then
+		info = nil
+	end
 	local old = views[chair]
+	if old and infos[chair] and Prefs.hides(infos[chair].order, HUD.settings) then -- gone at once, no walk to the door
+		views[chair] = nil
+		old:destroy()
+		old = nil
+	end
 	if info and infos[chair] and infos[chair].seed == info.seed and old then
 		-- same visit re-sent (e.g. thirst): keep the view, refresh the order
 		infos[chair] = info
@@ -301,6 +313,16 @@ local function setCustomer(chair: number, info)
 	end
 	if chair == currentChair() then
 		refreshTicket()
+	end
+end
+
+-- The switches moved: hide or show the customers in the chairs accordingly.
+local function applyPrefs()
+	Music.set(HUD.settings)
+	for chair, info in sent do
+		if (infos[chair] == nil) ~= Prefs.hides(info.order, HUD.settings) then
+			task.spawn(setCustomer, chair, info)
+		end
 	end
 end
 
@@ -710,6 +732,8 @@ HUD.on("settings", function(s)
 	Input.twoThumb = s.twoThumb
 	CameraRig.setDistance(s.distance)
 	ToolWheel.setTwoThumb(s.twoThumb)
+	Prefs.changed(s)
+	applyPrefs()
 end)
 local metaUI = nil
 local StylistCard = require(script:WaitForChild("StylistCard"))
@@ -763,9 +787,14 @@ local function applyUnlocks()
 			u[id] = true
 		end
 	end
+	for _, item in Config.UNLOCKS do -- not the tools of a service this player switched off
+		if Config.hides(item, profile.off) then
+			u[item.id] = nil
+		end
+	end
 	kit = u
 	Orders.kit = u -- which rung of a ladder the slip and the hints point at
-	Tools.setUnlocked(u)
+	Tools.setUnlocked(u, profile.off)
 	ToolWheel.setUnlocked(u)
 	HUD.setUnlocked(u)
 end
@@ -798,13 +827,15 @@ local function onProfile(p)
 		HUD.settings.voices, HUD.settings.zoomHold = saved.voices, saved.zoomHold
 		Voice.setOn(saved.voices)
 		Input.zoomHold = saved.zoomHold
+		Prefs.load(p, HUD.settings)
+		applyPrefs()
 	end
 	local before = profile.cash
 	profile = p
 	profile.unlocked = profile.unlocked or {}
 	profile.unlocked.starter = true
 	HUD.setProfile(profile)
-	require(script:WaitForChild("Music")).profile(profile) -- first call starts the music
+	Music.profile(profile) -- first call starts the music
 	applyUnlocks()
 	if (p.cash or 0) > (before or 0) then
 		Sfx.play("register", nil, 0.8) -- "cash" is not in the audio manifest
