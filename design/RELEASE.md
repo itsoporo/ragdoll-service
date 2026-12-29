@@ -108,3 +108,6 @@ Jewelry Box 2134805089 (149). Badges: not yet (waiting on the user sharing the r
 ## Badges
 The user declined the Open Cloud permission that creating badges needs (it is named as a Robux-spending scope). Do not ask
 again. They can create them on the Creator Dashboard (design/launch/badges.md) and the ids go in `Config.BADGES`.
+- Research (design/research/release_research.md): wave 2 also takes its items 1 (first customer done in under 3 minutes),
+  5 (something new each of the first five days), 6 (reason to come back tomorrow) and 8 (compete ends on a side-by-side reveal).
+  Rename of the "Time Stone" pass (Marvel likeness) is the user's call.
