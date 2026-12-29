@@ -32,7 +32,8 @@ function Purchases.start(remotes, profiles)
 		if not profileOf(player) then
 			return Decision.NotProcessedYet
 		end
-		while not Save.purchase(player, receipt.PurchaseId, pack.cash) do
+		local slot = Save.slotOf(player) -- keep the original destination through every retry
+		while not Save.purchase(player, receipt.PurchaseId, pack.cash, slot) do
 			task.wait(RETRY)
 			if not player.Parent then -- left: the receipt comes back at the next join
 				return Decision.NotProcessedYet

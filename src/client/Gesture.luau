@@ -10,6 +10,7 @@ local Gestures = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Hands = require(script.Parent:WaitForChild("Hands"))
 local Reactions = require(script.Parent:WaitForChild("Reactions"))
+local Phone = require(script.Parent:WaitForChild("Phone"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local Gesture = {}
@@ -137,20 +138,28 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- The row
-local gui = Ui.new("ScreenGui", { Name = "HandSigns", ResetOnSpawn = false, DisplayOrder = 7, IgnoreGuiInset = true, Enabled = false })
+local gui = Ui.new("ScreenGui", { Name = "HandSigns", ResetOnSpawn = false, DisplayOrder = 5, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, Enabled = false })
 local OPEN = 7 -- seconds it waits: the number keys belong to it as long as it is there
 local openedAt = 0
 
 local function draw()
 	gui:ClearAllChildren()
-	local vp = workspace.CurrentCamera.ViewportSize
+	local vp = gui.AbsoluteSize
 	local keys = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
-	local rows = if vp.X < 520 then 2 else 1
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local rows = if not touch and vp.X < 520 then 2 else 1
 	local cols = math.ceil(#Gestures.LIST / rows)
-	local pitch = math.min(math.clamp(vp.Y * 0.09, 56, 92), (vp.X - 24) / cols)
+	local pitch = if touch then 60 else math.min(math.clamp(vp.Y * 0.09, 56, 92), (vp.X - 24) / cols)
+	local parent = gui
+	if touch then
+		Phone.signs = true
+		Ui.scaleOf(gui).Scale = Phone.scale(vp)
+		parent = Phone.tray(gui, 86)
+		parent.CanvasSize, parent.Visible = UDim2.fromOffset(cols * pitch + 18, 0), true
+	end
 	-- along the bottom edge on a phone, over the guard tray elsewhere: well below the customer's face
 	local _, face = Ui.card({
-		Name = "Row", Parent = gui, corner = 18, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -(if vp.Y < 500 then 12 else vp.Y * 0.145)),
+		Name = "Row", Parent = parent, corner = 18, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -(if touch or vp.Y < 500 then 10 else vp.Y * 0.145)),
 		Size = UDim2.fromOffset(cols * pitch + 10, rows * pitch + 10),
 	})
 	face.Active = true -- a click between two tiles is not a click on the salon (Input.overButton)
@@ -171,6 +180,9 @@ local function draw()
 end
 
 local function close()
+	if gui.Enabled then
+		Phone.signs = false
+	end
 	gui.Enabled = false
 end
 

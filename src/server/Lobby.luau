@@ -3,7 +3,7 @@
 -- invited friend and somebody teleported here from another server all end in the same place: ask() puts them at the host's door.
 -- Whatever a client brings along (typed text, launch data, teleport data) is only ever read as a code.
 -- LobbyRequest RemoteFunction (in ReplicatedStorage.Remotes, created here): (kind, arg) -> as documented at each request below.
--- Pushes go over Shop, in order with everything else: ("lobby", "ask", {id, name, tag, secs}) and ("lobby", "asked", id) for the host,
+-- Pushes go over Shop, in order with everything else: ("lobby", "ask", {id, name, tag, secs, ticket}) and ("lobby", "asked", id) for the host,
 -- ("lobby", "answer", came in?, text) for the guest.
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
@@ -38,10 +38,11 @@ local remotes
 local rng = Random.new()
 local buckets = {} -- [Player][kind] = {tokens, t}
 local published = {} -- [code] = the salon.code record it was made for: other servers can find these
-local asks = {} -- [guest Player] = {s, host, untilT}
+local asks = {} -- [guest Player] = {s, host, untilT, ticket}
+local nextTicket = 0
 local refused = {} -- [guest Player] = {[salon id] = when they may ask again}
-local waiting = {} -- [Player] = a code to use as soon as they have pressed Play
-local hopped = {} -- [Player] = true: came here by a code's teleport, so it is not followed any further
+local waiting = {} -- [Player] = {text, hopped?} to use as soon as they have pressed Play
+local lookups = {} -- [Player] = the one lookup still allowed to send them to another server
 local trips = {} -- [Player] = {options, tries}: on the way to another server
 
 local function allow(player: Player, kind: string, rate: number, burst: number): boolean
@@ -100,11 +101,11 @@ local function codeFor(s, fresh: boolean)
 	end
 	local text, anywhere = nil, true
 	for _ = 1, 5 do
-		text = Codes.make(rng)
-		if not salonWith(text) then
+		local candidate = Codes.make(rng)
+		if not salonWith(candidate) and (not old or candidate ~= old.text) then
 			local taken = false
 			local ok, err = pcall(function()
-				map():UpdateAsync(text, function(theirs)
+				map():UpdateAsync(candidate, function(theirs)
 					taken = theirs ~= nil
 					return if taken then nil else { job = game.JobId, place = game.PlaceId, private = if game.PrivateServerId ~= "" then game.PrivateServerId else nil, host = host.DisplayName }
 				end, LIFE)
@@ -113,12 +114,16 @@ local function codeFor(s, fresh: boolean)
 				warn("[Lobby] code not published:", err)
 				anywhere = false -- still good for whoever is on this server
 			end
-			if not taken then
+			if not taken and not salonWith(candidate) then
+				text = candidate
 				break
 			end
 		end
 	end
 	s.coding = nil
+	if not text then
+		return nil
+	end
 	s.code = { text = text, host = host, untilT = os.clock() + LIFE, anywhere = anywhere and game.JobId ~= "" }
 	if anywhere then
 		published[text] = s.code
@@ -156,9 +161,12 @@ local function ask(guest: Player, s)
 		return false, "Give them a moment before you ask again."
 	end
 	withdraw(guest) -- one door at a time
-	asks[guest] = { s = s, host = s.host, untilT = os.clock() + ASK }
-	remotes.Shop:FireClient(s.host, "lobby", "ask", { id = guest.UserId, name = guest.DisplayName, tag = guest.Name, secs = ASK })
-	return true, "Knocking at " .. s.host.DisplayName .. "'s door...", "asked"
+	nextTicket += 1
+	asks[guest] = { s = s, host = s.host, untilT = os.clock() + ASK, ticket = nextTicket }
+	remotes.Shop:FireClient(s.host, "lobby", "ask", { id = guest.UserId, name = guest.DisplayName, tag = guest.Name, secs = ASK, ticket = nextTicket })
+	local message = "Knocking at " .. s.host.DisplayName .. "'s door..."
+	remotes.Shop:FireClient(guest, "lobby", "knock", message) -- in order with the answer, even if the request returns late
+	return true, message, "asked"
 end
 
 -- Off to the server the code is from. True once Roblox has taken it on; what goes wrong after that comes to TeleportInitFailed.
@@ -181,28 +189,38 @@ local function travel(player: Player, entry, text: string)
 end
 
 -- A code, wherever it came from (nil = not one). -> ok, text for the player, "asked" (the host decides) | "trip" (they are leaving) | nil
-local function use(player: Player, text: string?)
+local function use(player: Player, text: string?, hopped: boolean?)
 	if not text then
 		return false, "A code is " .. Codes.LENGTH .. " letters and numbers."
 	end
+	waiting[player], lookups[player], trips[player] = nil, nil, nil
 	local own = Room.of(player)
 	if not own or not own.playing[player] then -- still on the title: they come along once they punch in
-		waiting[player] = text
+		waiting[player] = { text = text, hopped = hopped }
 		return true, "Got it! Punch in and we'll knock for you.", "later"
 	end
 	local s = salonWith(text)
 	if s then
 		return ask(player, s)
 	end
+	local lookup = {}
+	lookups[player] = lookup
 	local ok, entry = pcall(function()
 		return map():GetAsync(text)
 	end)
+	if lookups[player] ~= lookup then
+		return false
+	end
+	lookups[player] = nil
+	if Room.of(player) ~= own then
+		return false
+	end
 	if not ok then
 		warn("[Lobby] code not looked up:", entry)
 		return false, "Couldn't look that code up. Try again in a moment."
 	elseif type(entry) ~= "table" or entry.place ~= game.PlaceId or entry.job == game.JobId then
 		return false, EXPIRED -- (one of ours that salonWith does not know: the host has gone or made a new one)
-	elseif hopped[player] then
+	elseif hopped then
 		return false, "That salon has closed."
 	end
 	return travel(player, entry, text)
@@ -211,18 +229,24 @@ end
 -- Friends who come in through an invitation or a teleport carry a code.
 local function arrive(player: Player)
 	local t0 = os.clock()
-	while player.Parent and os.clock() - t0 < LAUNCH_WAIT do
+	local launch = {}
+	lookups[player] = launch -- a typed code or cancel supersedes even join data still on its way
+	while player.Parent and lookups[player] == launch and os.clock() - t0 < LAUNCH_WAIT do
 		local ok, data = pcall(player.GetJoinData, player)
-		local brought = if ok and type(data) == "table" then data.TeleportData else nil
-		if type(brought) == "table" then
-			hopped[player] = true
-			waiting[player] = waiting[player] or Codes.clean(brought.code)
-			return
-		elseif ok and type(data) == "table" and type(data.LaunchData) == "string" and data.LaunchData ~= "" then
-			waiting[player] = waiting[player] or Codes.clean(data.LaunchData)
+		if lookups[player] ~= launch then
 			return
 		end
+		local brought = if ok and type(data) == "table" then data.TeleportData else nil
+		local fromTrip = if type(brought) == "table" then Codes.clean(brought.code) else nil
+		local text = fromTrip or (ok and type(data) == "table" and Codes.clean(data.LaunchData))
+		if text then
+			waiting[player] = { text = text, hopped = fromTrip ~= nil }
+			break
+		end
 		task.wait(1)
+	end
+	if lookups[player] == launch then
+		lookups[player] = nil
 	end
 end
 
@@ -233,17 +257,29 @@ local REQUESTS = {}
 
 -- -> {at = slot being played, list = {[n] = summary | false}}
 function REQUESTS.slots(player: Player)
-	local kept, at, list = Save.slots(player), Save.slotOf(player), {}
-	for n = 1, Save.slotCount(player) do
-		list[n] = kept[tostring(n)] or false
+	local profile = Shift.profiles[player]
+	local count, more = Save.slotCount(player)
+	if not profile or Shift.profiles[player] ~= profile then
+		return nil, "Your salon changed. Try again."
 	end
-	list[at] = Slots.summary(Shift.profiles[player], os.time())
-	return { at = at, list = list }
+	local kept, at, list = Save.slots(player), Save.slotOf(player), {}
+	for n = 1, count do
+		list[n] = (more or n <= Slots.FREE) and kept[tostring(n)] or false
+	end
+	list[at] = Slots.summary(profile, os.time())
+	return { at = at, list = list, onlyCurrent = not more and at > Slots.FREE }
 end
 
 -- n -> ok, text. Yields until the other salon is open.
 function REQUESTS.slot(player: Player, n)
-	if type(n) ~= "number" or Slots.pick(n, Save.slotCount(player)) ~= n then
+	local profile = Shift.profiles[player]
+	if Slots.pick(n, Slots.ALL) ~= n then
+		return false, "You don't have that slot."
+	end
+	local _, more = Save.slotCount(player)
+	if not profile or Shift.profiles[player] ~= profile then
+		return false, "Your salon changed. Try again."
+	elseif n > Slots.FREE and n ~= Save.slotOf(player) and not more then
 		return false, "You don't have that slot."
 	elseif n == Save.slotOf(player) then
 		return true
@@ -280,21 +316,24 @@ function REQUESTS.join(player: Player, typed)
 end
 
 function REQUESTS.cancel(player: Player)
-	waiting[player] = nil
+	waiting[player], lookups[player], trips[player] = nil, nil, nil
 	withdraw(player)
 	return true
 end
 
--- {id = guest, yes = boolean} -> ok, text
+-- {id = guest, ticket = the knock shown, yes = boolean} -> ok, text
 function REQUESTS.answer(player: Player, arg)
 	local id, yes = nil, false
 	if type(arg) == "table" then
 		id, yes = arg.id, arg.yes == true
 	end
 	for guest, a in asks do
-		if guest.UserId == id and a.host == player and a.s == Room.of(player) and a.s.host == player then
+		if guest.UserId == id and a.ticket == arg.ticket and a.host == player and a.s == Room.of(player) and a.s.host == player then
 			local s, name = a.s, player.DisplayName
-			if not yes then
+			if os.clock() >= a.untilT then
+				answer(guest, false, name .. " didn't come to the door.")
+				return false, "They are gone already."
+			elseif not yes then
 				refused[guest] = refused[guest] or {}
 				refused[guest][s.id] = os.clock() + SULK
 				answer(guest, false, name .. " can't take anybody right now.")
@@ -328,9 +367,8 @@ function REQUESTS.mode(player: Player, id)
 end
 
 -- The scores are read: on to the next customer (Compete).
-function REQUESTS.ready(player: Player)
-	Shift.ready(player)
-	return true
+function REQUESTS.ready(player: Player, ticket)
+	return Shift.ready(player, ticket)
 end
 
 -- Back to a salon of their own (the host too: the next in line takes over).
@@ -356,7 +394,7 @@ end
 function REQUESTS.watch(player: Player, id)
 	local own = Room.of(player)
 	local s = if id == nil then own elseif type(id) == "number" then Room.all[id] else nil
-	if not s or (s ~= own and s.pausedAt) then
+	if not s or (s ~= own and (s.pausedAt or not next(s.playing))) then
 		return false, "That salon has closed."
 	elseif not own.playing[player] then
 		return false, "Punch in first."
@@ -382,16 +420,13 @@ end
 
 -- Once a second: whoever punched in with a code goes to its door, and nobody waits at a door for ever.
 local function round()
-	for player, text in table.clone(waiting) do
+	for player, request in table.clone(waiting) do
 		local own = Room.of(player)
 		if own and own.playing[player] and Room.seen(player) then
 			waiting[player] = nil
 			task.spawn(function() -- (looking a code up yields)
-				local _, message, how = use(player, text)
-				hopped[player] = nil -- a code they type later is a new one
-				if how == "asked" then
-					remotes.Shop:FireClient(player, "lobby", "knock", message) -- their client shows the wait, with a way out of it
-				else
+				local _, message, how = use(player, request.text, request.hopped)
+				if how ~= "asked" and message then
 					remotes.Shop:FireClient(player, "toast", message)
 				end
 			end)
@@ -425,7 +460,7 @@ function Lobby.start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		withdraw(player)
-		for _, t in { buckets, refused, waiting, hopped, trips } do
+		for _, t in { buckets, refused, waiting, lookups, trips } do
 			t[player] = nil
 		end
 	end)

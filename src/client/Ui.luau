@@ -387,6 +387,7 @@ function Ui.key(p)
 			label.TextColor3 = v.label
 		end
 		k.enabled = variant ~= "off"
+		btn.Selectable = k.enabled
 	end
 	k.set(k.variant)
 	if p.labelStroke then

@@ -12,7 +12,13 @@ local Boombox = {}
 local AUDIO = 3 -- AssetTypeId
 
 -- text = an id, "rbxassetid://id" or a link to the sound; nil = stop. Returns ok, text. Yields.
-function Boombox.play(s, player: Player, text): (boolean, string?)
+function Boombox.play(s, player: Player, text, stream): (boolean, string?)
+	if not stream or s.stream[player] ~= stream then
+		return false
+	end
+	-- A slower lookup must never overwrite a more recent successful Play or Stop.
+	s.songRequest = (s.songRequest or 0) + 1
+	local request = s.songRequest
 	local owns = Passes.owns(player, "boombox")
 	if not owns then
 		return false, if owns == nil then "Roblox isn't answering. Try again in a moment." else "You don't have the Boombox."
@@ -31,9 +37,10 @@ function Boombox.play(s, player: Player, text): (boolean, string?)
 		end
 		song = { id = tonumber(id), name = tostring(info.Name), by = player.DisplayName, uid = player.UserId }
 	end
-	if Room.of(player) ~= s then
-		return false -- left while Roblox was asked
+	if s.stream[player] ~= stream or request < (s.songVersion or 0) then
+		return false
 	end
+	s.songVersion = request
 	Room.set(s, "song", song)
 	return true, if song then "Playing " .. song.name else "Boombox off"
 end

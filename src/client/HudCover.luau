@@ -281,8 +281,8 @@ function Cover.new(H)
 		})
 
 		-- till receipt on the left
-		local rw = if pocket then 196 else 330
-		local receipt, rface = Ui.card({ Parent = root, AnchorPoint = Vector2.new(if pocket then 0 else 1, 0), Position = if pocket then UDim2.fromOffset(12, 30) else UDim2.new(0.5, -360, 0, 90), Size = UDim2.fromOffset(rw, 0), auto = true, shadow = if pocket then 4 else 6, ZIndex = 52 })
+		local rw = if pocket then 212 else 330
+		local receipt, rface = Ui.card({ Parent = root, AnchorPoint = Vector2.new(if pocket then 0 else 1, 0), Position = if pocket then UDim2.fromOffset(12, 16) else UDim2.new(0.5, -360, 0, 90), Size = UDim2.fromOffset(rw, 0), auto = true, shadow = if pocket then 4 else 6, ZIndex = 52 })
 		Ui.scallops(receipt, rw, if pocket then 18 else 22)
 		local rbody = Ui.frame({ Parent = rface, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 53 }, { Ui.list(2), Ui.pad(14, 12, 14, 18) })
 		local function rline(text, font, size, color, order2, h)
@@ -293,7 +293,7 @@ function Cover.new(H)
 		local paid = math.max(0, (result.cash or 0) - (result.tip or 0))
 		local tipped = result.tip or 0
 		local lines, lost = {}, result.lost or {}
-		local lh = if pocket then math.clamp(190 // (#steps + #lost), 15, 25) else 44
+		local lh = if pocket then math.clamp(202 // math.max(1, #steps + #lost) - 2, 14, 25) else 44
 		local function line(text: string, color: Color3?)
 			local holder = Ui.frame({ Parent = rbody, LayoutOrder = 2 + #lines, Size = UDim2.new(1, 0, 0, lh), Visible = false, ZIndex = 54 })
 			Ui.text({ Parent = holder, Position = UDim2.fromOffset(lh + 6, 0), Size = UDim2.new(1, -lh - (if pocket then 50 else 76), 1, 0), Text = text, TextColor3 = color, TextSize = if pocket then 13 else 20, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 54 })
@@ -317,13 +317,13 @@ function Cover.new(H)
 			rline(string.upper(result.unpaid), F.print, if pocket then 15 else 19, C.stamp, 55)
 		end
 		local balanceNow = data.cash or 0
-		local balance = rline("= " .. Ui.money(math.max(0, balanceNow - (result.cash or 0))), F.till, if pocket then 30 else 34, C.tealLo, 60)
+		local balance = rline("= " .. Ui.money(math.max(0, balanceNow - (result.cash or 0))), F.till, if pocket then 23 else 34, C.tealLo, 60)
 		local banked = false
 
 		-- buttons: pinned to the right edge (centre offsets fell off screen on viewports narrower than 16:9)
 		local nextKey = Ui.key({
 			Parent = root, Size = if pocket then UDim2.fromOffset(260, 72) else UDim2.fromOffset(330, 86), AnchorPoint = Vector2.new(1, 1),
-			Position = if pocket then UDim2.new(1, -16, 1, -84) else UDim2.new(1, -110, 0.5, 400), text = "NEXT CUSTOMER", textSize = if pocket then 22 else 26, ZIndex = 70,
+			Position = if pocket then UDim2.new(1, -16, 1, -100) else UDim2.new(1, -110, 0.5, 400), text = "NEXT CUSTOMER", textSize = if pocket then 22 else 26, ZIndex = 70,
 			onClick = function()
 				api.close()
 				H.onNext()
@@ -333,7 +333,7 @@ function Cover.new(H)
 			Ui.keycap(root, Ui.forPad(Enum.KeyCode.ButtonA, "SPACE"), UDim2.new(1, -98, 0.5, 340), 70, Vector2.new(0, 0.5), 70)
 		end
 		local saveKey = Ui.key({
-			Parent = root, Size = if pocket then UDim2.fromOffset(180, 52) else UDim2.fromOffset(240, 62), AnchorPoint = Vector2.new(1, 1),
+			Parent = root, Size = if pocket then UDim2.fromOffset(180, 68) else UDim2.fromOffset(240, 62), AnchorPoint = Vector2.new(1, 1),
 			Position = if pocket then UDim2.new(1, -56, 1, -18) else UDim2.new(1, -200, 0.5, 490), text = "SAVE COVER", textSize = if pocket then 17 else 20, variant = "paper", ZIndex = 70,
 		})
 		saveKey.button.Activated:Connect(function()

@@ -442,6 +442,9 @@ function Hands.destroy(h)
 		h.tool:Destroy()
 	end
 	h.model:Destroy()
+	if h.mesh and h.mesh.mesh then
+		h.mesh.mesh:Destroy() -- the EditableMesh is not a descendant of the model
+	end
 end
 
 function Hands.setTarget(h, cf: CFrame, shoulder: Vector3)
@@ -937,16 +940,24 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 		return
 	end
 	local r = remotes[userId]
-	if not r then
+	if r and r.pending then
+		r.pending = data -- keep the latest pose, even if the sender goes quiet during the build
+		return
+	elseif not r then
 		local color = PLAYER_SLEEVES[userId % #PLAYER_SLEEVES + 1]
-		r = { hands = {}, toolIds = {} }
+		r = { hands = {}, toolIds = {}, pending = data }
+		remotes[userId] = r -- Hands.new yields. Only this thread builds the pair.
 		for _, left in { true, false } do
 			local h = Hands.new(left, color)
+			if remotes[userId] ~= r then -- left or changed salons while the mesh was building
+				Hands.destroy(h)
+				return
+			end
 			h.remote = true -- world space, no camera keep-out
 			h.userId = userId -- MetaUI reads the owner's MetaEquip attribute for cosmetics
 			r.hands[left] = h
 		end
-		remotes[userId] = r
+		data, r.pending = r.pending, nil
 	end
 	r.last, r.chair = os.clock(), data.chair
 	local eye = Orbit.eye(Config.CHAIRS[data.chair], data.orbit, ((data.view - 1) % 4) * math.pi / 2)
@@ -963,6 +974,12 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 			local model, grip
 			if e.tool ~= 0 and toolFactory then
 				model, grip = toolFactory(e.tool)
+				if remotes[userId] ~= r or r.toolIds[e.left] ~= e.tool then
+					if model then
+						model:Destroy()
+					end
+					return
+				end
 				if model then
 					model.Parent = h.model
 				end
@@ -980,7 +997,9 @@ function Hands.updateRemotes(dt: number)
 	local now = os.clock()
 	local mode = Quality.get("offscreen")
 	for userId, r in remotes do
-		if now - r.last > REMOTE_TIMEOUT then
+		if r.pending then
+			continue
+		elseif now - r.last > REMOTE_TIMEOUT then
 			Hands.removeRemote(userId)
 		elseif r.chair == CameraRig.chair() or mode == "sim" then
 			r.acc = 0
@@ -1002,8 +1021,10 @@ end
 function Hands.remoteList()
 	local list = {}
 	for _, r in remotes do
-		table.insert(list, r.hands[true])
-		table.insert(list, r.hands[false])
+		if not r.pending then
+			table.insert(list, r.hands[true])
+			table.insert(list, r.hands[false])
+		end
 	end
 	return list
 end
@@ -1011,9 +1032,19 @@ end
 function Hands.removeRemote(userId: number)
 	local r = remotes[userId]
 	if r then
-		Hands.destroy(r.hands[true])
-		Hands.destroy(r.hands[false])
 		remotes[userId] = nil
+		for _, h in r.hands do
+			Hands.destroy(h)
+		end
+	end
+end
+
+-- Includes pairs still being built, which remoteList deliberately hides.
+function Hands.pruneRemotes(keep: ((number) -> (number | boolean)?)?)
+	for userId in remotes do
+		if not keep or not keep(userId) then
+			Hands.removeRemote(userId)
+		end
 	end
 end
 

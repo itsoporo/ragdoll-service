@@ -257,7 +257,7 @@ local services = {
 	Players = { LocalPlayer = { UserId = 1, WaitForChild = function() return playerGui end } },
 	RunService = { PreRender = preRender, Heartbeat = preRender },
 	UserInputService = setmetatable({ GetPropertyChangedSignal = signal, InputBegan = signal(), InputEnded = signal(), InputChanged = signal() }, { __index = function(_, k) return if k == "TouchEnabled" then touch else nil end }),
-	GuiService = setmetatable({}, { __index = function(_, k) return if k == "ReducedMotionEnabled" then reduced else nil end }),
+	GuiService = setmetatable({ GetPropertyChangedSignal = signal }, { __index = function(_, k) return if k == "ReducedMotionEnabled" then reduced else nil end }),
 	EncodingService = {
 		Base64Decode = function(_, text) return buffer.tostring(text) end,
 		DecompressBuffer = function(_, text) -- preview.py did it: PICTURES[data] = bytes in hex
@@ -411,6 +411,15 @@ for _, shot in SHOTS do
 	reduced, touch = shot.reduced == true, shot.phone == true
 	local gui = new("Frame")
 	gui.Size, gui.BackgroundTransparency = UD2.fromOffset(shot.w, shot.h), 1
+	local canvas = gui
+	if shot.safe then
+		local scale = requireShim(node("Phone")).paper(gui.AbsoluteSize)
+		gui = new("Frame")
+		gui.Size, gui.BackgroundTransparency, gui.Parent = UD2.fromOffset(shot.w / scale, shot.h / scale), 1, canvas
+		local s = new("UIScale")
+		s.Scale, s.Parent = scale, gui
+		requireShim(node("Ui")).floor = 12
+	end
 	if shot.scale then
 		local s = new("UIScale")
 		s.Scale, s.Parent = shot.scale, gui
@@ -496,7 +505,7 @@ for _, shot in SHOTS do
 	assert(not shot.says or has(gui), shot.name .. ": does not say " .. tostring(shot.says))
 	if not shot.acts then
 		print("frame", shot.name)
-		dump(gui, 0)
+		dump(canvas, 0)
 	end
 	print("ok", shot.name)
 	services.UserInputService.InputBegan.list = {}
