@@ -2359,17 +2359,38 @@ do
 		end
 		assert(seen.pores and seen.pimples and seen.partner, "and only what is switched off is missing")
 
-		local room, who
-		repeat
-			room, who = salon({ {} })
-		until wants(seated(who[1], 1), "pores")
-		local host = who[1]
+		-- a salon whose first customer asks for that service, with something else or on its own
+		local function find(kind, alone: boolean, offs)
+			for _ = 1, 400 do
+				local room, who = salon(offs)
+				local c = seated(who[1], 1)
+				if wants(c, kind) and (#c.order.services == 1) == alone then
+					return room, who, c
+				end
+			end
+			error("nobody wants " .. kind)
+		end
+		local room, who, c = find("pores", false, { {}, {} })
+		local host, mate = who[1], who[2]
 		assert(not room.request(host, "off", "pores") and not room.request(host, "tracksOff", 1), "a set, or nothing")
+		local seed, n, price = c.seed, #c.order.services, c.order.price
 		assert(room.request(host, "off", { pores = true, cash = true, pimples = 1 }), "switched off")
 		assert(host.profile.off.pores and not host.profile.off.pimples and not host.profile.off.cash, "only the services, only true")
-		run(1)
-		assert(seated(host, 1) == nil and host.profile.cash == 0, "they leave at once, without pay")
+		for _, p in { host, mate } do
+			c = seated(p, 1)
+			assert(c.seed == seed and #c.order.services == n - 1 and not wants(c, "pores") and c.order.price < price and c.state.pores == "", "the same customer, without it, for both")
+		end
 		assert(room.request(host, "tracksOff", { music_towel = true, junk = true }) and host.profile.tracksOff.music_towel and not host.profile.tracksOff.junk, "music")
+		run(5)
+		assert(count(host, "walkout") == 0 and seated(host, 1).seed == seed, "still in the chair")
+
+		-- nothing else on the order, nothing done: a trim instead
+		room, who, c = find("pimples", true, { {} })
+		host, seed = who[1], c.seed
+		assert(room.request(host, "off", { pimples = true }))
+		c = seated(host, 1)
+		assert(c.seed == seed and c.order.services[1].style == "trim" and #c.state.pimples == 0 and count(host, "result") == 0, "a trim instead")
+		-- every day is as long as ever, and everybody pays
 		local size, served = nil, 0
 		for _, m in host.got do
 			size = if m[1] == "shift" then m[2].size else size
@@ -2378,8 +2399,8 @@ do
 			if host.profile.day == 2 then
 				break -- the day is over
 			end
-			local c = seated(host, 1)
-			assert(not wants(c, "pores"), "still coming for it")
+			c = seated(host, 1)
+			assert(not wants(c, "pimples"), "still coming for it")
 			if c then
 				room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
 				run(60)
@@ -2387,7 +2408,18 @@ do
 			end
 			run(5)
 		end
-		assert(served == size, "the day is as long as ever: " .. served .. " of " .. tostring(size))
+		assert(served == size and count(host, "walkout") == 0, "the day is as long as ever: " .. served .. " of " .. tostring(size))
+
+		-- nothing else on the order, some of it done: paid for that, and gone like any other
+		room, who, c = find("pimples", true, { {} })
+		host = who[1]
+		run(8)
+		room.op(host, 1, { t = "pop", i = 1, q = 1 })
+		run(5)
+		assert(host.profile.cash == 0 and room.request(host, "off", { pimples = true }))
+		assert(count(host, "result") == 1 and host.profile.cash > 0 and host.profile.served == 6, "paid for the work done: " .. host.profile.cash)
+		run(20)
+		assert(seated(host, 1).seed ~= c.seed and not wants(seated(host, 1), "pimples"), "then somebody else")
 	end)
 	check("server/Shift: a day closes, sells tomorrow's kit, and opens when everybody is ready", function()
 		table.clear(sleepers)

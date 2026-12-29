@@ -1441,7 +1441,7 @@ function HUD.showResult(result, order)
 	HUD.endTutorial()
 	local data: any = {
 		result = result, order = order or (cur.info and cur.info.order), served = profile.served or 0, cash = profile.cash or 0,
-		slaps = view and view.state and view.state.slaps or 0, before = cur.before,
+		slaps = view and view.state and view.state.slaps or 0, before = if view then cur.before else nil, -- (not a picture of somebody they switched off)
 	}
 	if view and view.model then
 		local ok, err = pcall(function() -- the HUD is put away: no photo is better than no cover

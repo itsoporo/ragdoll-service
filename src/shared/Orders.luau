@@ -355,6 +355,34 @@ function Orders.withFresh(order, rng: Random, unlocked, unlockId: string)
 	order.patience, order.guide = patience * hoodPatience(order.hood), if u.job then unlockId else kind
 end
 
+-- Takes services off the order of somebody who is already here (gone = {[kind] = true}). The price keeps the share of what is left; if
+-- that is nothing, they have a trim instead.
+function Orders.drop(order, gone: { [string]: boolean })
+	local function priceOf(s): number
+		return if s.kind == "haircut" then PRICE.haircut + STYLE_EXTRA[s.style] + (if order.noSweep then 0 else SWEEP_PAY) else PRICE[s.kind]
+	end
+	local kept, names, before, after = {}, {}, 0, 0
+	for _, s in order.services do
+		before += priceOf(s)
+		if not gone[s.kind] then
+			table.insert(kept, s)
+		end
+	end
+	if #kept == 0 then
+		kept = { { kind = "haircut", style = "trim", label = Orders.STYLES.trim } }
+		order.patience += PATIENCE.haircut
+	end
+	for _, s in kept do
+		after += priceOf(s)
+		table.insert(names, s.label)
+	end
+	order.services, order.price = kept, math.floor(order.price * after / before + 0.5)
+	order.line = "Change of plan! Just this, please: " .. table.concat(names, ", ") .. "."
+	if order.guide and Config.hides(Config.UNLOCK_BY_ID[order.guide], gone) then
+		order.guide = nil
+	end
+end
+
 local function smooth(e0: number, e1: number, x: number): number
 	local t = math.clamp((x - e0) / (e1 - e0), 0, 1)
 	return t * t * (3 - 2 * t)
@@ -1224,6 +1252,26 @@ function Orders.selfTest()
 	end
 	assert(Orders.nextFresh({ "pores", "clay", "wash" }, { pores = true }) == "wash" and Orders.nextFresh({ "pores" }, {}) == "pores" and Orders.nextFresh({ "strips" }, { pores = true }) == nil and Orders.nextFresh(nil, nil) == nil, "a switched-off purchase waits its turn")
 	assert(Config.hidesTool(Config.TOOL_BY_ID.strip, { pores = true }) and not Config.hidesTool(Config.TOOL_BY_ID.cream, { pores = true }) and not Config.hidesTool(Config.TOOL_BY_ID.strip, nil), "the pore tools leave the bench, the cream stays")
+
+	-- A service that comes off a running order: its share of the price and what was on the skin go, the rest stays as it was.
+	do
+		local cut, pop, pore = { kind = "haircut", style = "trim", label = "Trim" }, { kind = "pimples", label = "Pop" }, { kind = "pores", label = "Pores" }
+		local order = { services = { cut, pop, pore }, price = 80, patience = 100, personality = "chill", guide = "clay" }
+		local state = State.new(head, order, 42)
+		state.hair[1] = 0.01
+		state.strip, state.cream[1] = { side = 0, p = 0, pores = {}, heads = {} }, true
+		Orders.drop(order, { pores = true })
+		State.drop(state, order)
+		assert(#order.services == 2 and order.price == 60 and order.guide == nil and not string.find(order.line, "Pore"), "pores are off the order")
+		assert(#state.pimples > 0 and #state.pores == 0 and #state.poreAt == 0 and #state.blackheads == 0 and not state.strip and next(state.cream) == nil, "and off the face")
+		assert(state.hair[1] == 0.01 and #State.restore(head, State.snapshot(state)).pimples == #state.pimples, "the work on the rest stays")
+		Orders.drop(order, { pimples = true, pores = true })
+		State.drop(state, order)
+		assert(#order.services == 1 and order.price == 40 and order.patience == 100 and #state.pimples == 0, "just the cut")
+		order = { services = { pop }, price = 13, patience = 67, personality = "chill", noSweep = true }
+		Orders.drop(order, { pimples = true })
+		assert(order.services[1].style == "trim" and order.price == 23 and order.patience > 100, "nothing left: a trim instead, at its own price")
+	end
 
 	-- Music: round and round through what is switched on and uploaded.
 	local ids = {}

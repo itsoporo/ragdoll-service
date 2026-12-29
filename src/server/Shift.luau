@@ -372,30 +372,6 @@ local function leave(chair: number, c, delay: number)
 	end)
 end
 
--- The room lost unlocks (a franchise opened, or a co-op owner left), or somebody here has a service switched off: nobody can finish
--- what some seated customers ordered, so they leave without pay or hard feelings. Any haircut stays: scissors cut every style.
-local function dropImpossible()
-	local u, can, off = union(), {}, offHere(true)
-	for id in u do
-		for _, s in (Config.UNLOCK_BY_ID[id] or { services = {} }).services do
-			can[s] = true
-		end
-	end
-	for i, c in chairs do
-		if not can.thirst then
-			c.thirstAt, c.thirsty, c.order.thirsty = nil, false, nil
-		end
-		for _, s in if c.done or c.order.tutorial then {} else c.order.services do
-			if s.kind ~= "haircut" and (off[s.kind] or not can[s.kind]) then
-				c.done = true
-				shift.spawned -= if off[s.kind] then 1 else 0 -- somebody else comes instead
-				leave(i, c, 0)
-				break
-			end
-		end
-	end
-end
-
 local function walkOut(chair: number, c)
 	c.done = true
 	say(chair, Orders.line(rng, "walkout"))
@@ -659,40 +635,19 @@ local function onHands(player: Player, buf)
 	end
 end
 
-local function finish(player: Player, chair)
-	if not present[player] then
-		return nil, "Still loading"
-	end
-	if not int(chair, 1, #Config.CHAIRS) then
-		return nil, "Bad chair"
-	end
-	local c = chairs[chair]
-	if not c or c.done then
-		return nil, "No customer here"
-	end
-	if now() < c.arriveAt then
-		return nil, "They just walked in!"
-	end
-	local overdue = c.order.tutorial and now() - c.arriveAt >= TUTORIAL_MAX
-	if not Orders.mayFinish(c.work, player, present, overdue) then
-		return nil, "Do at least a quarter of the work on " .. c.order.name .. " first, then ring."
-	end
-	local result = Orders.score(c.state, c.order, c.drained)
-	if c.order.tutorial and result.steps[1].score < TUTORIAL_DONE and not overdue then -- the first customer always leaves with a real haircut
-		return nil, string.format("Not done yet: %d%%. Cut the red patches!", result.steps[1].score)
-	end
-	c.done = true
-	for p in if overdue then present else {} do -- somebody is away from the keyboard: do not seat Tilly again for them
-		if Orders.wantsTutorial(profiles[p]) then
-			profiles[p].noTutorial = true
-		end
-	end
+-- Pay by the clock: untouched, or inhumanly fast (ops replayed by a script).
+local function rushed(c): boolean
 	local least = 0
 	for _, s in c.order.services do
 		least += if s.kind == "haircut" then MIN_CUT_SECS else MIN_SERVICE_SECS
 	end
-	if not c.workAt or (not c.order.tutorial and now() - c.workAt < least) then
-		-- untouched, or inhumanly fast (ops replayed by a script): served, but no pay, tip or stars to farm
+	return not c.workAt or (not c.order.tutorial and now() - c.workAt < least)
+end
+
+-- The visit is over: score, pay, goals, cards. player = who rang the bell, nil if nobody had to (dropImpossible).
+local function serve(player: Player?, chair: number, c, result)
+	c.done = true
+	if rushed(c) then -- served, but no pay, tip or stars to farm
 		result.cash, result.tip, result.stars = 0, 0, 1
 		result.unpaid = if c.workAt then "Too rushed: no pay" else "Nothing done: no pay"
 	end
@@ -706,8 +661,10 @@ local function finish(player: Player, chair)
 			c.helpers[p] = nil
 		end
 	end
-	c.helpers[player] = true
-	Analytics.step(player, profiles[player], 4)
+	if player then
+		c.helpers[player] = true
+		Analytics.step(player, profiles[player], 4)
+	end
 	local before = {} -- goals, streaks and book pages are paid inside Meta: earned = whatever the till gained
 	for p in present do
 		before[p] = profiles[p].cash
@@ -761,6 +718,83 @@ local function finish(player: Player, chair)
 	say(chair, result.line)
 	leave(chair, c, REVEAL_TIME)
 	return result
+end
+
+local function finish(player: Player, chair)
+	if not present[player] then
+		return nil, "Still loading"
+	end
+	if not int(chair, 1, #Config.CHAIRS) then
+		return nil, "Bad chair"
+	end
+	local c = chairs[chair]
+	if not c or c.done then
+		return nil, "No customer here"
+	end
+	if now() < c.arriveAt then
+		return nil, "They just walked in!"
+	end
+	local overdue = c.order.tutorial and now() - c.arriveAt >= TUTORIAL_MAX
+	if not Orders.mayFinish(c.work, player, present, overdue) then
+		return nil, "Do at least a quarter of the work on " .. c.order.name .. " first, then ring."
+	end
+	local result = Orders.score(c.state, c.order, c.drained)
+	if c.order.tutorial and result.steps[1].score < TUTORIAL_DONE and not overdue then -- the first customer always leaves with a real haircut
+		return nil, string.format("Not done yet: %d%%. Cut the red patches!", result.steps[1].score)
+	end
+	for p in if overdue then present else {} do -- somebody is away from the keyboard: do not seat Tilly again for them
+		if Orders.wantsTutorial(profiles[p]) then
+			profiles[p].noTutorial = true
+		end
+	end
+	return serve(player, chair, c, result)
+end
+
+-- Somebody here switched a service off, or the room lost an unlock (a franchise opened, a co-op owner left): it comes off the order of
+-- whoever is in the salon, and the visit goes on with the rest. Nobody is sent away for it without paying: if there was nothing else on
+-- the order they pay for what was done and go, and if that is worth nothing yet they have a trim instead (Orders.drop).
+local function dropImpossible()
+	local u, can, off = union(), {}, offHere(true)
+	for id in u do
+		for _, s in (Config.UNLOCK_BY_ID[id] or { services = {} }).services do
+			can[s] = true
+		end
+	end
+	for i, c in chairs do
+		if not can.thirst then
+			c.thirstAt, c.thirsty, c.order.thirsty = nil, false, nil
+		end
+		local gone, left = {}, 0
+		for _, s in if c.done or c.order.tutorial then {} else c.order.services do
+			if s.kind ~= "haircut" and (off[s.kind] or not can[s.kind]) then -- (scissors cut every style)
+				gone[s.kind] = true
+			else
+				left += 1
+			end
+		end
+		if not next(gone) then
+			continue
+		end
+		if left == 0 and not rushed(c) then
+			local result = Orders.score(c.state, c.order, c.drained)
+			if result.cash > 0 then
+				serve(nil, i, c, result)
+				continue
+			end
+		end
+		if left == 0 then
+			c.drained = 0 -- the new job starts with fresh patience
+		end
+		Orders.drop(c.order, gone)
+		State.drop(c.state, c.order)
+		if c.fresh and Config.hides(Config.UNLOCK_BY_ID[c.fresh.id], gone) then
+			c.fresh = nil -- stays in the buyer's queue
+		end
+		remotes.Shop:FireAllClients("customer", i, info(c))
+		if now() >= c.arriveAt then
+			say(i, c.order.line)
+		end
+	end
 end
 
 -- "Skip" on the tutorial note: no more Tilly for this player, and she leaves unless another newcomer is still learning on her.

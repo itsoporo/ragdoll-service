@@ -268,20 +268,13 @@ local function setCustomer(chair: number, info)
 		info = nil
 	end
 	local old = views[chair]
-	if old and infos[chair] and Prefs.hides(infos[chair].order, HUD.settings) then -- gone at once, no walk to the door
+	local was = infos[chair]
+	if old and was and ((info and was.seed == info.seed) or Prefs.hides(was.order, HUD.settings)) then
+		-- gone at once, no walk to the door: this player must not see them, or something came off the order (Shift.dropImpossible)
+		-- and they are drawn again without it
 		views[chair] = nil
 		old:destroy()
 		old = nil
-	end
-	if info and infos[chair] and infos[chair].seed == info.seed and old then
-		-- same visit re-sent (e.g. thirst): keep the view, refresh the order
-		infos[chair] = info
-		old.order = info.order
-		moods[chair] = { patience = info.patience or 1, thirsty = info.thirsty }
-		if chair == currentChair() then
-			refreshTicket()
-		end
-		return
 	end
 	if old then
 		views[chair] = nil
@@ -847,7 +840,7 @@ local function onResult(chair, result)
 	if view then
 		view.angry = (result.stars or 1) <= 2 -- how they walk out
 	end
-	local order = infos[chair] and infos[chair].order
+	local order = sent[chair] and sent[chair].order -- (also of somebody this player does not see)
 	if chair == currentChair() then
 		ToolWheel.close()
 		Gesture.cancel()
@@ -876,7 +869,7 @@ local function onResult(chair, result)
 			end
 		end)
 		HUD.event("finish")
-	elseif chair == currentChair() then
+	elseif chair == currentChair() and not modalUp then -- (joining can finish a partner's visit: no cover over the title)
 		HUD.showResult(result, order)
 	end
 end

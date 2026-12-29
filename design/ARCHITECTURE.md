@@ -262,7 +262,7 @@ best={name,total,stars}, visits={stars, 0 = walked out}})` per player at closing
 patience hits 0 (customer leaves, no pay). `Request ("nextShift")` = done shopping; `Request ("franchise")` ->
 `ok, message` (late-game reset, `profile.franchise` level). Each level opens in a neighbourhood (`Config.HOODS`, no
 save field: it follows from the level): a kit unlock owned from day one, a customer mix, a house rule on tips or slips.
-The room uses the highest level present (`roomLevel` in Shift), `order.hood` carries it, `Orders.score` applies it; `dropImpossible` sends off seated customers whose order the room just lost the unlock for; `sync` also returns `shift`. Co-op pay: full share to
+The room uses the highest level present (`roomLevel` in Shift), `order.hood` carries it, `Orders.score` applies it; `dropImpossible` takes what the room just lost the unlock for off the orders of whoever is seated; `sync` also returns `shift`. Co-op pay: full share to
 players who sent work ops to that customer, `Config.SHIFT.coopShare` to other present players.
 Chairs and capes (`Config.GEAR`, design/SHOP.md): `profile.chair` / `profile.cape` = the player's own best id (saved; missing or unknown = the
 starting one, `Config.gearOf`), bought with `Request ("buy", id)`. **Draw the room's, not the player's**: string attributes `Chair` and `Cape` on
@@ -349,7 +349,10 @@ follows whoever said it out of the door; the next line on that chair replaces it
   vacuum) and `profile.tracksOff = {[track id] = true}`. `off = nil` = never asked, `{}` = asked, all on. Save slots must share both. Sent with `Request ("off" | "tracksOff", set)` -> true.
 - **First visit**: `HUD.makeTitle` waits for the profile after PUNCH IN and shows `Title.ask` if `off` is nil; the answer goes out before `("play")`. Later: House Rules.
 - **Room** (Shift): `offHere()` = the union of everybody present, so one "off" wins; somebody not asked yet counts as all off for customers still to come. `Orders.generate(..., off)` leaves
-  the services out. Switching off, or joining with it off, sends the seated ones away without pay (`dropImpossible`) and somebody else comes instead.
+  the services out.
+- **Mid-visit** (`dropImpossible`: switched off, joined with it off, or an unlock lost): the customer stays and pays. `Orders.drop` + `State.drop` take the service, its share of the price and
+  what was on the skin away, and `Shop ("customer")` comes again with the same seed (= draw them anew). Nothing else ordered: paid at once for the work done (`serve` without a bell), or, if that
+  is worth nothing yet, a trim instead. A cut never goes: scissors do every style.
 - **Campaign**: `Config.hides(unlock, off)` = not sold, not on the truck, nothing waits for it, not needed for the franchise; owned ones are kept. Always pass `profile.off` to `inStock`,
   `missingBefore` and `MetaConfig.refresh`, and show `Config.truckDay(u, off)`, never `u.day` (what follows a hidden item comes a day early). The Corner Shop also opens with the kitchen scissors.
   A purchase about it waits in `profile.fresh` (`Orders.nextFresh`).

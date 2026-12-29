@@ -411,6 +411,22 @@ function State.new(head, order, seed: number)
 	return state
 end
 
+-- Services came off the order half way (Shift.dropImpossible): what was on the skin for them alone goes too.
+function State.drop(state, order)
+	if not hasService(order, "pimples") then
+		state.pimples = {}
+	end
+	if not hasService(order, "pores") then
+		state.blackheads, state.poreAt, state.pores, state.strip = {}, {}, {}, false
+		if not hasService(order, "mask") then
+			state.mask, state.peeled = {}, false
+		end
+		if not hasService(order, "moisturize") then
+			state.cream = {}
+		end
+	end
+end
+
 local function wrap(a: number): number
 	return (a + math.pi) % (2 * math.pi) - math.pi
 end
