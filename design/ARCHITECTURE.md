@@ -894,6 +894,13 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   A pull over `YANK` rad/s hurts: they complain, and it counts toward a swat. All cosmetic: nothing is scored, `CustomerState` does not know about it.
 - **Squash**: `Hair:press(p)` flattens the hair round the hand (redrawn once per grip); on skin the fingertips dent the jelly every frame.
 ## The tool counter (2026-12-29, checked headlessly, not yet run in Studio)
+- **`client/Counter`** reuses twelve non-queryable SurfaceGui plates across the three benches and all chairs. It labels the tools actually present in `Tools.entry` after each kit change.
+  The number is the tool's position in `Config.LADDERS` (1 for a single-tier tool). Short screens use T1–T4. A small brass lock sits beside the number.
+  Front plates sit on the lip, raised plates above the second row. On phones the stick and hand keys move clear while the wallet and chair tabs tuck away.
+  The back bench supplies the only water cooler, including in the part fallback. The cup adds none.
+- **Time Stone display** on the right bench after `HUD.settled()`. A fresh press on its sign opens `HudShop.show(Config.TIME_STONE.id)` using the same aim ray as a tool.
+  The sign shows `Config.TIME_STONE.price` and the local `PassKeys.price("timeStone", refresh)` quote when on sale, or OWNED for this save or a pass holder.
+  The catalogue and sign share a pending lookup. Only the catalogue can order it. Cash goes through `Shift.buyStone` for the current save and `server/Passes` verifies the pass with Roblox.
 - **`client/Station`**: Q / R / LB / touch "Tools" looks from the customer to the bench with the tool the order needs next (`HUD.nextTool`, lit up there), and back.
   A/D, a stick push, the D-pad or the arrows beside the key go to the other benches. Something taken = back to the customer by itself.
 - **Physical pickup** requires `Station.open()` (turned to a bench and arrived). `Tools.pick` selects there and `Input.consumeUse` waits for lift before the tool can work.

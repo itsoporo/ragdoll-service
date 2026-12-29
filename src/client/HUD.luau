@@ -482,6 +482,13 @@ local SETTLED = 3 -- (day 1) customers before the shop, the cash form, the book,
 function HUD.settled(): boolean
 	return (profile.served or 0) >= SETTLED
 end
+
+function HUD.showStone()
+	if HUD.settled() and L.shop and not L.shop.open and not Lobby.watch then
+		L.shop.show(Config.TIME_STONE.id)
+	end
+end
+
 local function applyDim()
 	if L.pauseKey then
 		L.pauseKey.set(if profile.testSlot then "stamp" else "glove")
@@ -1678,12 +1685,13 @@ function HUD.update(dt, ctx)
 	acc += dt
 	local t = os.clock()
 	Ui.sway(t)
+	local away = CameraRig.view() ~= "front"
 	if L.slip then
 		if pocket then
-			L.ticket.Visible = not Phone.door
+			L.ticket.Visible = not Phone.door and not away
 		end
 		L.slip.point(ctx.guardHint)
-		L.slip.tuck(CameraRig.view() ~= "front") -- out of the way of the bench tools
+		L.slip.tuck(away) -- out of the way of the bench tools
 	end
 	if L.panel then
 		local visible = if Input.preferred() == Enum.PreferredInput.Gamepad then PadFocus.onHud() else CameraRig.view() == "front"
@@ -1694,7 +1702,6 @@ function HUD.update(dt, ctx)
 	end
 	-- tutorial note: bottom centre over the customer, top centre over a bench (the tools sit low)
 	local nh = L.note and L.note.holder
-	local away = CameraRig.view() ~= "front"
 	if L.release then
 		L.release.button.Visible = (away or pocket) and (ctx.held ~= nil or ctx.gripping == true)
 		L.release.label.Text = if ctx.gripping then "LET GO" else "DROP"
@@ -1738,7 +1745,7 @@ function HUD.update(dt, ctx)
 	local dots, pores = showDots(ctx), showPores(ctx, dt)
 	if L.status and (not modalOn or Lobby.watch) then
 		local head = not away and ctx.view and ctx.view:headPosition() or nil
-		L.status(dt, day, Phone.clear(workspace.CurrentCamera, head, (Phone.width + 8) * uiScale), dots or pores, Lobby.watch, hideLesson)
+		L.status(dt, day, Phone.clear(workspace.CurrentCamera, head, (Phone.width + 8) * uiScale), dots or pores, Lobby.watch, hideLesson, away)
 	end
 	local held = ctx.held
 	local showGuard = held ~= nil and Orders.guarded(held.id)
@@ -1762,6 +1769,13 @@ function HUD.update(dt, ctx)
 		L.showKeys(held ~= nil, showGuard)
 	end
 	if isTouch then
+		if T.atBench ~= away then
+			-- Zoom works on the customer only. Keep swap and drop clear of the last two tier plates.
+			T.atBench = away
+			T.zoomKey.button.Visible = not away
+			Phone.key(T.swapKey.button, if away then 0 else 2, 1)
+			Phone.key(T.dropKey.button, if away then 2 else 1, if away then 0 else 1)
+		end
 		T.combs.Visible = showGuard and not (tutorial.active and TUTORIAL == FIRST) -- Tilly's guard is picked for you
 		T.dropKey.button.Visible = held ~= nil or ctx.gripping == true
 		T.swapKey.button.Visible = HUD.settled() or ctx.holding == true

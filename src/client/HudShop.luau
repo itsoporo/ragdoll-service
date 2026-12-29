@@ -92,7 +92,7 @@ local BLURB = {
 	floor = "Tiles. All of them. Even the corner ones.",
 	windows = "Glass, instead of tape and hope.",
 	mold = "It was starting to say hello.",
-	timestone = "Oops? What oops? Ten seconds never happened.",
+	timestone = "Cash for this save.\nPass for all saves.",
 	franchise = "Sell the lot, open a fresh salon. Every unlock resets; the pay bonus stays forever.",
 }
 
@@ -389,6 +389,8 @@ function Shop.new(H)
 		local level = H.profile().franchise or 0
 		if it.u.franchise and level < Config.FRANCHISE.max then
 			return "Next: " .. (Config.hoodLine(level + 1) :: string)
+		elseif it.u.stone and pocket then
+			return "Rewind " .. Config.TIME_STONE.back .. " seconds.\n" .. BLURB.timestone
 		end
 		return BLURB[it.u.id] or ""
 	end
@@ -671,27 +673,21 @@ function Shop.new(H)
 	end
 	api.close = close
 
-	function api.show()
+	function api.show(itemId: string?)
 		if api.open then
 			close()
 			return
 		end
 		api.open = true
 		local ni = nextIndex()
+		local target = itemId or (ni and Config.UNLOCKS[ni].id)
 		pageIndex = 1
-		if ni then
-			for i, it in ITEMS do
-				if it.u.index == ni then
-					pageIndex = if pocket then i else sectionPage(it.section)
-				end
-			end
-			if not pocket then
-				-- jump to the spread holding the next item
-				for i, pg in PAGES do
-					for _, it in pg.items do
-						if it.u.index == ni then
-							pageIndex = i - (i - 1) % 2
-						end
+		if target then
+			for i, pg in PAGES do
+				for rowIndex, it in pg.items do
+					if it.u.id == target then
+						pageIndex = if pocket then pg.first + rowIndex - 1 else i - (i - 1) % 2
+						break
 					end
 				end
 			end

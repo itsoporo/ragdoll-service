@@ -334,12 +334,7 @@ DEFS.cup = {
 	play = function(move, s) -- s.level: what is left in your own cup (Tools); a partner's just drains while it is tipped
 		move("water", s.level or math.max(0, 1 - s.t / 3))
 	end,
-	decor = function(m, spot)
-		-- water cooler
-		add(m, BLOCK, Vector3.new(0.9, 1.4, 0.9), spot * at(-1.2, 0.7, 0.1), C(240, 240, 245))
-		add(m, CYL, Vector3.new(1.0, 0.8, 0.8), spot * at(-1.2, 1.9, 0.1) * UPCYL, C(120, 200, 255), GLASS, { Transparency = 0.35 })
-		add(m, BLOCK, Vector3.new(0.12, 0.12, 0.2), spot * at(-1.2, 1.1, -0.5), C(80, 140, 255))
-	end,
+	-- The back bench already has a water cooler (World and its Scenery replacement).
 }
 
 
@@ -452,23 +447,6 @@ DEFS.suction = {
 		move("button", if s.using then 1 else 0)
 	end,
 }
-
--- A padlock as long as a finger, standing on the near edge of the tool's pad and leaning back to face the stylist.
-function ToolDefs.padlock(parent, spot: CFrame)
-	local m = Instance.new("Model")
-	m.Name = "Padlock"
-	local cf = spot * at(0, 0.26, 0.46) * CFrame.Angles(-0.5, 0, 0)
-	local brass, steel, hole = C(255, 196, 40), C(70, 70, 82), C(45, 35, 30)
-	add(m, BLOCK, Vector3.new(0.4, 0.32, 0.15), cf, brass)
-	for _, x in { -0.12, 0.12 } do
-		add(m, CYL, Vector3.new(0.2, 0.07, 0.07), cf * at(x, 0.24, 0) * UPCYL, steel)
-		add(m, BALL, Vector3.new(0.07, 0.07, 0.07), cf * at(x, 0.34, 0), steel)
-	end
-	add(m, CYL, Vector3.new(0.24, 0.07, 0.07), cf * at(0, 0.34, 0), steel)
-	add(m, CYL, Vector3.new(0.02, 0.11, 0.11), cf * at(0, 0.03, 0.075) * FWDCYL, hole)
-	add(m, BLOCK, Vector3.new(0.045, 0.12, 0.02), cf * at(0, -0.05, 0.075), hole)
-	m.Parent = parent
-end
 
 ToolDefs.DEFS = DEFS
 function ToolDefs.def(id: string)

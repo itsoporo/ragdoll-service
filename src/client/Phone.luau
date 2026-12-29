@@ -143,7 +143,7 @@ function Phone.panel(root, wallet, cash, buy)
 		end
 	end
 	local lastDay, lastCash, lastN
-	return function(dt, day, clear, reading, watching, hideLesson)
+	return function(dt, day, clear, reading, watching, hideLesson, atBench)
 		if day and day.open then
 			if day ~= lastDay or day.cash ~= lastCash or day.done ~= lastN then
 				goal.Text = string.format("Day %d   %d/%d   $%d/%d", day.n, day.done, day.size, day.cash, day.target)
@@ -152,13 +152,15 @@ function Phone.panel(root, wallet, cash, buy)
 		elseif lastDay then
 			goal.Text, lastDay = "", nil
 		end
-		panel.Visible = (not watching or notice ~= nil) and (clear or reading ~= nil or gauge.Visible)
+		-- The wallet covers the far right stand. Keep messages (including locked tool hints) and the lesson.
+		local m = notice or (if hideLesson then nil else hint)
+		panel.Visible = (not watching or notice ~= nil) and (not atBench or m ~= nil)
+			and (clear or reading ~= nil or gauge.Visible)
 		if not panel.Visible then
 			return
 		end
 		local showCard = card ~= nil and not reading and not notice and not gauge.Visible
 		look.button.Visible = showCard
-		local m = notice or (not hideLesson and hint)
 		wallet.Visible = not (reading or m or showCard or gauge.Visible)
 		label.Visible = not wallet.Visible and not showCard
 		label.TextYAlignment = if gauge.Visible then Enum.TextYAlignment.Top else Enum.TextYAlignment.Center

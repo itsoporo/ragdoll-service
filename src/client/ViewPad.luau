@@ -62,6 +62,12 @@ function ViewPad.new(parent: Instance, touch: boolean, pocket: boolean)
 	end)
 	local last
 	table.insert(conns, RunService.Heartbeat:Connect(function()
+		-- Only the stick changes benches. Slide it into the height bar's space, off the first tool.
+		local showHeight = CameraRig.view() == "front"
+		if bar.Visible ~= showHeight then
+			bar.Visible = showHeight
+			frame.Size = UDim2.fromOffset(if not touch then 48 elseif showHeight then 148 else H, H)
+		end
 		local height = CameraRig.height()
 		if height ~= last then
 			knob.Position = UDim2.fromScale(0.5, 1 - height)

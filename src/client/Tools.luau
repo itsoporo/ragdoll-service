@@ -82,9 +82,9 @@ local stations = {}
 local places = {} -- [chair] = the Model its tools are in
 local unlocked, off = {}, {} -- off: services this player switched off; their tools are not on any bench
 
--- Not bought yet: a solid dark stand-in with a padlock. No price: the supply truck sells it, once the day is over.
+-- Not bought yet: a solid dark stand-in. The small lock lives on the tier plate (Counter).
 local function eachLook(entry, f) -- its parts and those of its jar
-	for _, m in { entry.model, if entry.id ~= "cup" then entry.decor else nil } do -- (the water cooler is furniture)
+	for _, m in { entry.model, entry.decor } do
 		for _, p in m:GetChildren() do
 			if p:IsA("BasePart") and p.Name ~= "Pivot" and p.Name ~= "Plug" then
 				f(p)
@@ -109,7 +109,6 @@ local function setLocked(entry, locked)
 	end)
 	local tag = entry.model:FindFirstChild("LockTag")
 	if locked and not tag then
-		ToolDefs.padlock(entry.model, entry.spot)
 		tag = Instance.new("BillboardGui")
 		tag.Name = "LockTag"
 		tag.Size = UDim2.fromOffset(400, 28)
@@ -132,7 +131,6 @@ local function setLocked(entry, locked)
 		tag.Parent = entry.model
 	elseif not locked and tag then
 		tag:Destroy()
-		entry.model.Padlock:Destroy()
 	end
 	if locked then
 		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
