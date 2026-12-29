@@ -277,6 +277,7 @@ local REST_SPEED, BOUNCE_SPEED = 0.8, 3
 local PROBES = { ZERO, Vector3.new(0, -0.1, -0.45) } -- wrist and mid-palm keep out of the head sphere
 
 local obstacle: Vector3?, obstacleR = nil, 0.72
+local customerAt
 local KEEP_IN = 4 -- studs/s: how fast a hand that stops working is eased out to its own distance (h.keep)
 local stopUntil = 0
 
@@ -475,8 +476,14 @@ function Hands.calm(h, seconds: number?)
 end
 
 -- Keep the wrist and palm out of a sphere (the customer's head). nil clears it.
-function Hands.setObstacle(center: Vector3?, radius: number?)
+function Hands.setObstacle(center: Vector3?, radius: number?, seatedView)
 	obstacle, obstacleR = center, radius or obstacleR
+	customerAt = seatedView
+end
+
+function Hands.towelOffset(h, cf: CFrame): Vector3
+	local view = customerAt and customerAt(if h.remote then h.chair else CameraRig.chair())
+	return if view then ToolDefs.clearTowel(cf, view) else ZERO
 end
 
 function Hands.attachTool(h, model: Model?, grip: CFrame?, owned: boolean?)
@@ -522,7 +529,7 @@ end
 
 function Hands.toolCFrame(h): CFrame
 	local tilt = h.toolTilt
-	local jit = h.jitter
+	local jit = if h.tool and h.tool.Name == "towel" then 0 else h.jitter
 	local j = if jit > 0
 		then CFrame.new((math.random() - 0.5) * jit, (math.random() - 0.5) * jit, (math.random() - 0.5) * jit)
 		else CFrame.new()
@@ -753,6 +760,15 @@ local function render(h, C: CFrame, alpha: number, dt: number)
 		end
 	end
 
+	-- Resolve the whole grip after the spring integration, before drawing
+	-- either mesh. No correction feeds back into the next aiming target.
+	if h.tool and h.tool.Name == "towel" and not h.toolFly then
+		local push = Hands.towelOffset(h, Hands.toolCFrame(h))
+		h.cf += push
+		for name, bone in h.boneWorld do
+			h.boneWorld[name] = bone + push
+		end
+	end
 	if h.mesh then
 		h.mesh.pivot(h.cf)
 	else
@@ -779,6 +795,9 @@ local function render(h, C: CFrame, alpha: number, dt: number)
 				h.toolFly = nil
 			else
 				goal = fly.from:Lerp(goal, 1 - (1 - fly.t) ^ 3)
+			end
+			if h.tool.Name == "towel" then
+				goal += Hands.towelOffset(h, goal)
 			end
 		end
 		h.tool:PivotTo(goal)

@@ -618,19 +618,21 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Camera and count**: `pores:closeUp` frames the field (init.client), closer once it bites and with every layer. `HudPores.luau` shows plugs to go, the layer, bursts.
 - Preview: `python tools/blender/render_pores.py` plays all of this headless on a real head. The blackheads keep their hold-to-pop; they rattle down the hose into the machine's tank.
 
-## Body, capes and chairs (2026-12-23, not yet run in Studio)
+## Body, capes, chairs and towels (2026-12-29, checked headlessly)
 Everything below the neck: `CustomerBody` and `CustomerCape`, two skinned parts per customer beside `CustomerN` and `Face`. Same data
 space and same Chest joint as the head, whose size and place did not change (standing they would be 4.6 heads tall). `BodyData` (7200
-triangles, 37 bones, five-digit hands) and `CapeData` (1620 worn, 3100 for gold) come from `tools/blender/build_body.py`, joints from
+triangles, 37 bones, five-digit hands) and `CapeData` (about 1600 worn, 3084 for gold) come from `tools/blender/build_body.py`, joints from
 `rig.json` `assets.body`, sheets 07-09 from `design/gen_body.py`, renders 10-13 from `python tools/blender/render_body.py`. Sheets and renders run
 the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - `Body.new(look, seed, chairId?, capeId?, woman?)` -> body | nil (yields; nil ids = stool, towel); `body:setChair(id)`; `body:setCape(id)` (yields, the
   old cape stays until the new one is built); `body:show(parent)`; `body:update(dt, seatCF, chestDelta, expr, cup?, spin?)`; `body:hit(velocity)`; `body:destroy()`.
 - **Hook**: `CustomerView:_moveBody` reads the string attributes `Chair` and `Cape` of `ReplicatedStorage.Remotes` (the room's, set by
   `look` in init.client) every frame and passes them on. Nothing else to call when somebody buys one.
-- **`Shared.Chairs`** is the one table for chairs: ids stool, wood, salon, barber, throne; `arm` = armrest pad or nil, `sit` = how comfortable it is,
-  `parts` = shapes to build (133 for a throne; three are drawn at once). `client/Seat.build(chairModel, id, i)` makes the `Stand` and `Swivel` models from it. All seats are at the same height (the head
-  cannot move). Change a number there and pose, props and sheets follow.
+- **Chairs.** `Shared.Chairs` defines the armrest targets, comfort settings and fallback parts for stool, wood, salon, barber and throne.
+  `tools/blender/build_seating.py` exports the five `Chair_*` meshes and three raised queue seats in the same seat space.
+  `client/Seat.build(chairModel, id, i)` uses `Seat.at` at station i. Intro and Street also use seat frames. The client draws the fallback
+  while building frozen templates. Once both groups are ready it clones them at the current pivots so the stand stays fixed
+  and the swivel keeps its turn. Keep the seat height and arm targets in sync with the pose rig.
 - **Comfort** is all in `sit` (fields in the header of Chairs.luau): legs, arms, shoulders, belly and idle motion. Stool: on tiptoe, shoulders up,
   fidgets. Wood: upright. Salon: forearms down, a finger drums. Barber: legs out on the rest. Throne: legs crossed, one hand in the air. Head
   and hips are the same for all. `tuck` = where a leg that sticks out goes while the chair is turned (`spin`), or it would hit the benches.
@@ -643,9 +645,19 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   `Cloth.new(net):step(dt, rig, chest)` after `rig:step` lets the net go where the shoulders carry it (the mesh's old weights: `DrapeR/L` follow the
   upper arm's place, not its turn), pushes it out of the same solids and limits how far neighbours part. It writes `rig.out.Net*`. It sleeps while hands,
   elbows, knees and chest move less than `STILL`. `rig.wrap` = room the hands leave for a cape on the chest; Body sets it.
+  The towel bib's two front columns lag the chest before contact is solved. Gold includes the hem radius in the chest clearance
+  and gets a fourth pass for the roll. Run Blender with `-P tools/blender/build_body.py -- --capes` to regenerate just the cloth.
+- **Towels.** `tools/blender/build_linens.py` exports `HotTowel`, `LinenRail` and `HangingTowels`. The hot pad stays on the grip.
+  `Shared.Towels.step` drives two three-joint chains from the movement of its edges. Hands and Tools use `Towels.clear`
+  to push the whole tool and glove out along a separating normal. `CustomerView:towelSupport` measures the posed head along
+  that normal, including the soft face. The clearance bounds cover the swinging hem. `Scenery` animates the three hanging
+  towels near the camera, with their loops fixed to the rail.
 - **Checks**: `Cloth.selfTest` plays every mood, blow, walk and the queue on every chair with several figures and fails on depth, on time spent in each
   other, on a torn cape and on folded arms that tremble. `python tools/analysis/clip_check.py [seat | walk] [--quick] [--worst N]` measures the
   real triangles (10 minutes, needs numpy and numba): run it after changing a pose, chair, build or mesh.
+  `python tools/blender/render_body.py fit` checks the exported chairs against 45 skinned body and cape poses, allowing
+  trouser compression against the cushion and soles on the footplate. `python tools/blender/render_body.py chairs capes`
+  renders the two seating sheets. `python tools/blender/render_linens.py` renders the towel springs and a customer at the press.
 - **`Shared.Capes`**: ids towel, cotton, striped, silk, gold; which cloth shape each uses and its pattern, painted into one frozen 256x128
   image per cape. u runs round the neck (0.5 = front), v from neck to hem. A new pattern is one function in `PAINT`.
 - **`BodyPose`** is pure: face expression -> pose (`EXPR`, `POSES`), two-bone IK for arms and legs with 15% stretch, springs, finger grips (`GRIP`: first joint,

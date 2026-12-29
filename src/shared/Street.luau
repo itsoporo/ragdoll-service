@@ -39,7 +39,7 @@ function Street.look(tier: number)
 	return LOOK[tier] or LOOK[1]
 end
 
-function Street.parts(tier: number)
+function Street.parts(tier: number, withoutSeats: boolean?)
 	local L, k = Street.look(tier), Chairs.kit()
 	local box, cyl, ball = k.box, k.cyl, k.ball
 	local wall = FRONT + 0.25
@@ -98,6 +98,9 @@ function Street.parts(tier: number)
 		box(V(2.5, 3.7, 0.12), Street.BOARD * CFrame.new(0, 1.8, s * 0.42) * CFrame.Angles(-s * 0.2, 0, 0), C(176, 118, 66), "Wood")
 	end
 	-- the seats
+	if withoutSeats then
+		return k.parts
+	end
 	for _, seat in Street.SEATS do
 		for _, p in Chairs.get(seat.chair).parts do
 			local q = table.clone(p)

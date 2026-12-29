@@ -1,6 +1,7 @@
 """Contact sheets of the seated customer, posed and reshaped by the game's own Luau (BodyPose, Chairs, Capes): design/png/10-13 and 35.
 
     python tools/blender/render_body.py [sheet ...]        sheets: body capes chairs hands clippings (default: all)
+    python tools/blender/render_body.py fit                surface contact against the exported chairs
 
 Runs itself in Blender for the pictures (BLENDER = path to blender.exe), then puts them together with Pillow.
 Hair is a placeholder: the scalp pushed out. The face poses come from rig.json.
@@ -10,11 +11,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.environ.get("MESH_SCRATCH", os.path.join(HERE, "_out"))
-BLENDER = os.environ.get("BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe")
+BLENDER = os.environ.get("BLENDER", r"C:\Program Files\Blender Foundation\Blender 4.4\blender.exe")
 
 Q, STYLIST = ((5, 4.2, -10), (0, 0.8, -0.3), 7.4), ((0, 6.2, -8), (0, 1.0, -0.4), 6.6)
 FRONT, SIDE, BACK = ((0, 1.6, -12), (0, 0.8, -0.3), 7.4), ((12, 1.6, -0.3), (0, 0.8, -0.3), 7.4), ((-4, 3.4, 11), (0, 0.8, -0.3), 7.4)
 UPPER = ((3.5, 3.2, -10), (0, 1.6, -0.1), 5.2)
+SEATED = (*Q[:2], 8.25)
+ABOVE = (STYLIST[0], (0, .72, -.48), 8.4)
 TIERS = (("stool", "classic", "towel"), ("wood", "curvy", "cotton"), ("salon", "broad", "striped"), ("barber", "curvy", "silk"), ("throne", "classic", "gold"))
 # sheet: (columns, [(caption, silhouette, build, chair, cape, expression, view)])
 SHEETS = {
@@ -25,13 +28,14 @@ SHEETS = {
         ("Classic, slim build", "classic", "slim", "wood", None, "idle", Q), ("Broad, round build", "broad", "round", "wood", None, "idle", Q),
         ("Flinch", "curvy", "regular", "salon", None, "surprised", Q), ("Slapped", "classic", "regular", "stool", None, "slapL", Q),
         ("Annoyed", "broad", "regular", "barber", None, "annoyed", Q), ("Delighted", "curvy", "regular", "throne", None, "happy", Q)]),
-    "chairs": ("12_chairs_capes.jpg", 5, [(f"{k + 1} {n} + {c}", b, "regular", n, c, "idle", Q) for k, (n, b, c) in enumerate(TIERS)]
-        + [("side", "classic", "regular", n, None, "idle", SIDE) for n, _, _ in TIERS] + [("", "classic", "regular", n, None, "idle", Q) for n, _, _ in TIERS]
-        + [("from the stylist: " + n, b, "regular", n, c, "idle", STYLIST) for n, b, c in TIERS]
-        + [(n, None, None, n, None, None, ((5, 4.2, -10), (0, -0.4, 0), 5.8)) for n, _, _ in TIERS]),
-    "capes": ("11_cape.jpg", 5, [(f"{c}, {e}", s, b, ch, c, e, v) for c, s, b, ch in (("towel", "broad", "round", "stool"), ("cotton", "classic", "regular", "salon"), ("gold", "curvy", "slim", "throne"))
-                                 for e, v in (("surprised", Q), ("annoyed", Q), ("happy", Q), ("drink", Q), ("idle", BACK))]
-        + [(c, s, "regular", "stool", c, "idle", UPPER) for c, s in (("towel", "classic"), ("cotton", "curvy"), ("striped", "broad"), ("silk", "curvy"), ("gold", "classic"))]),
+    "chairs": ("12_chairs_capes.jpg", 5, [(f"0{k + 1}   {n.title()} + {c}", b, "regular", n, c, "idle", SEATED) for k, (n, b, c) in enumerate(TIERS)]
+        + [("Side", "classic", "regular", n, None, "idle", (*SIDE[:2], 8.1)) for n, _, _ in TIERS]
+        + [("Seat fit", "classic", "regular", n, None, "idle", SEATED) for n, _, _ in TIERS]
+        + [("Stylist view", b, "regular", n, c, "idle", ABOVE) for n, b, c in TIERS]
+        + [(n.title(), None, None, n, None, None, ((5, 4.2, -10), (0, -0.48, -.25), 6.62)) for n, _, _ in TIERS]),
+    "capes": ("11_cape.jpg", 5, [(f"{c.title()}   /   {e}", s, b, ch, c, e, v) for c, s, b, ch in (("towel", "broad", "round", "stool"), ("cotton", "classic", "regular", "salon"), ("gold", "curvy", "slim", "throne"))
+                                 for e, v in (("surprised", SEATED), ("annoyed", SEATED), ("happy", SEATED), ("drink", SEATED), ("idle", (*BACK[:2], 8.25)))]
+        + [(c.title(), s, "regular", "stool", c, "idle", (*UPPER[:2], 5.85)) for c, s in (("towel", "classic"), ("cotton", "curvy"), ("striped", "broad"), ("silk", "curvy"), ("gold", "classic"))]),
     "clippings": ("35_hair_on_clothes.jpg", 5, [(c, b, "regular", n, c, "idle", v) for v in (STYLIST, Q, BACK) for n, b, c in TIERS]),
     "hands": ("13_hands.jpg", 4, [
         ("On the thigh", "classic", "regular", "stool", None, "idle", ((3, 5, -7), (0.62, 0.0, -1.0), 1.9)), ("From above", "classic", "regular", "stool", None, "idle", ((0.62, 9, -2.6), (0.62, 0, -1.0), 1.9)),
@@ -252,14 +256,53 @@ def studio(D):
     return prim, person
 
 
+def check_fit(s, body, seat, label):
+    """Test the actual skinned surfaces against the decoded chair triangles.
+    Do not count trouser compression into the seat or rubber sole contact.
+    Crossings at any other part of the customer fail the fit check.
+    """
+    import numpy as np
+    from mathutils.bvhtree import BVHTree
+
+    def tree(p, t):
+        return BVHTree.FromPolygons(p, t, all_triangles=True)
+
+    chair = tree(seat["p"], (np.array(seat["t"])-1).tolist())
+    for data, bind, tris, cape in ((body, s, body["tris"], False),
+                                   (s["cape"], s["cape"], s["cape"]["T"], True)):
+        t = np.array(tris)-1
+        p = np.zeros_like(bind["P"], dtype=float)
+        for i, (ids, weights) in enumerate(zip(data["ids"],data["w"])):
+            for j, w in zip(ids, weights):
+                name = data["names"][j-1]
+                cf = np.array(s["W"][name])
+                p[i] += w * ((np.array(bind["P"][i])-s["rest"][name]) @ cf[1:] + cf[0])
+        for _, j in chair.overlap(tree(p.tolist(), t.tolist())):
+            center = p[t[j]].mean(0)
+            tag = "cape" if cape else body["tags"][t[j,0]]
+            if tag == "pants" and center[1] < -1.19 and center[2] > -.55:
+                continue
+            if tag == "sole" and center[1] < -2:
+                continue
+            raise AssertionError((label, tag, center.tolist()))
+
+
 def pictures(names):
     import meshkit as mk
+    import numpy as np
     D = json.load(open(os.path.join(OUT, "dump.json")))
     prim, person = studio(D)
-    _, chairs, _, *solved = D
+    solved = D[3:]
+    seats = json.load(open(os.path.join(OUT, "seats.json")))
     solved = iter(solved)
+    if "fit" in names:
+        for name, i, shot in shots_of(["fit"]):
+            check_fit(next(solved), D[0]["body"], seats[shot[3]], shot[:6])
+        print("Passed", i+1, "chair contact checks")
+        return
     for name, i, (cap, sil, build, chair, cape, expr, view) in shots_of(names):
-        objs = [prim(p) for p in chairs[chair]]
+        seat = seats[chair]
+        objs = [(np.array(seat["p"]), np.array(seat["t"])-1, np.array(seat["c"])**2.2, np.array(seat["n"]))]
         if sil:
             objs += person(next(solved), *LOOK[sil][:2], expr, sil, cape)
             if expr == "drink":
@@ -268,25 +311,47 @@ def pictures(names):
 
 
 def main():
+    import luau_body
     names = [n for n in sys.argv[1:] if n in SHEETS] or list(SHEETS)
     os.makedirs(OUT, exist_ok=True)
     json.dump(dump(names), open(os.path.join(OUT, "dump.json"), "w"))
+    seats = luau_body.dump("""
+local md, seats = load("shared/MeshData"), {}
+for id in load("shared/Chairs").BY_ID do
+    local d = md.decode(load("shared/meshes/Chair_" .. id))
+    seats[id] = {p=d.positions, n=d.normals, t=d.tris, c=d.colors}
+end
+emit(seats)""")[0]
+    json.dump(seats, open(os.path.join(OUT, "seats.json"), "w"))
     r = subprocess.run([BLENDER, "--background", "--factory-startup", "--python-exit-code", "1", "--python", os.path.abspath(__file__), "--", *names], capture_output=True, text=True)
     if r.returncode:
         raise SystemExit(r.stdout[-3000:] + r.stderr[-3000:])
+    if "fit" in names:
+        print("Passed", len(SHEETS["fit"][2]), "chair contact checks")
+        return
     from PIL import Image, ImageDraw, ImageEnhance, ImageFont
     font = ImageFont.truetype("arialbd.ttf", 20)
     for n in names:
         file, cols, shots = SHEETS[n]; z = 400
-        im = Image.new("RGB", (cols * z, -(-len(shots) // cols) * z)); d = ImageDraw.Draw(im)
+        band = 40 if n in ("chairs", "capes") else 0
+        im = Image.new("RGB", (cols * z, -(-len(shots) // cols) * (z+band)), "#fff9ec")
+        d = ImageDraw.Draw(im)
         for i, s in enumerate(shots):
-            at = (i % cols * z, i // cols * z)
-            im.paste(ImageEnhance.Brightness(Image.open(os.path.join(OUT, "%s_%02d_x.png" % (n, i))).convert("RGB")).enhance(1.4).resize((z, z), Image.LANCZOS), at)
-            d.text((at[0] + 10, at[1] + 8), s[0], font=font, fill="white", stroke_width=2, stroke_fill="#2a2140")
-        im.save(os.path.join(ROOT, "design", "png", file), quality=88); print("wrote", file)
+            x, y = i % cols * z, i // cols * (z+band)
+            frame = Image.open(os.path.join(OUT, "%s_%02d_x.png" % (n, i))).convert("RGB")
+            im.paste(ImageEnhance.Brightness(frame).enhance(1.4).resize((z,z),Image.LANCZOS),(x,y+band))
+            if band:
+                d.text((x+15,y+8),s[0],font=font,fill="#153e36")
+            else:
+                d.text((x+10,y+8),s[0],font=font,fill="white",stroke_width=2,stroke_fill="#2a2140")
+        im.save(os.path.join(ROOT, "design", "png", file), quality=92 if band else 88); print("wrote", file)
 
 
 if __name__ == "__main__":
+    if "fit" in sys.argv:
+        SHEETS = {"fit": ("", 5, [("fit", s, b, chair, cape, e, None) for chair, _, cape in TIERS
+                  for s, b in (("classic","regular"),("broad","round"),("curvy","slim"))
+                  for e in ("idle","annoyed","happy")])}
     try:
         import bpy
     except ImportError:

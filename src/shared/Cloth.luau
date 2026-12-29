@@ -37,7 +37,7 @@ function Cloth.rig(shaped)
 			used[v] = true
 		end
 	end
-	-- the outer cloth as a grid; it comes before its lining and hem, and the ermine and gold lie on the robe's
+	-- The outer cloth comes before its lining and hem. The mantle uses rings 0..4 of the robe.
 	local grid = {}
 	for v, tag in shaped.tags do
 		if used[v] and (tag == "towel" or tag == "cape" or tag == "robe") and shaped.uvs[v].Y < 0.9 then
@@ -109,7 +109,7 @@ function Cloth.rig(shaped)
 		if not used[v] then
 			out.skin[v] = solid
 		elseif u.Y < 0.9 then
-			out.skin[v] = weigh(u.Y / CLOTH_V * (if tag == "mantle" then 4 else RINGS), u.X * COLUMNS)
+			out.skin[v] = weigh(u.Y / CLOTH_V * RINGS, u.X * COLUMNS)
 		else
 			if tag ~= "regal" or u.X > 0.5 then
 				out.skin[v] = solid -- peg, neck band, clasp
@@ -159,12 +159,16 @@ function Cloth.rig(shaped)
 			table.insert(points, q)
 		end
 	end
-	out.net = { nodes = nodes, points = points, threads = threads, joints = { UpperArmR = at.UpperArmR, UpperArmL = at.UpperArmL, DrapeR = at.DrapeR, DrapeL = at.DrapeL } }
+	out.net = { bib = shaped.tags[grid[0]] == "towel", roll = roll, nodes = nodes, points = points, threads = threads,
+		joints = { UpperArmR = at.UpperArmR, UpperArmL = at.UpperArmL, DrapeR = at.DrapeR, DrapeL = at.DrapeL } }
 	return out
 end
 
 function Cloth.new(net)
 	local self = setmetatable({ net = net, d = {}, base = {}, solids = {}, near = {}, walls = {}, since = {}, turn = 0, awake = 0 }, Cloth)
+	if net.bib then
+		self.lag = { 0, 0, 0 }
+	end
 	for i in net.nodes do
 		self.d[i], self.base[i] = NONE, NONE
 	end
@@ -200,6 +204,22 @@ function Cloth:step(dt: number, rig, chest: CFrame)
 		end
 		base[i] = fast(p)
 		d[i] *= keep
+	end
+	-- Only the two front columns of the short towel lag the chest. Keep their
+	-- offsets in the target, before contact, so a folded arm still wins.
+	if net.bib then
+		local tilt = chest.LookVector.Y
+		local drive = clamp(((self.tilt or tilt) - tilt) / max(dt, 1 / 240) * 0.05, -0.035, 0.085)
+		self.tilt = tilt
+		local blend = 1 - exp(-dt * 21)
+		for row = 1, 3 do
+			local lag = self.lag[row]
+			self.lag[row] = lag + (drive - lag) * blend
+			drive = self.lag[row]
+			local offset = vector.create(0, 0, -drive * row / 3)
+			local i = (row - 1) * ACROSS + 6
+			base[i], base[i + 1] = base[i] + offset, base[i + 1] + offset
+		end
 	end
 	-- what may not come through
 	local back, solids, count = chest:Inverse(), self.solids, 0
@@ -251,7 +271,7 @@ function Cloth:step(dt: number, rig, chest: CFrame)
 			end
 		end
 		local at: any = p
-		local by = rig:outOfTrunk(chest * V(at.x, at.y, at.z), GAP + 0.15)
+		local by = rig:outOfTrunk(chest * V(at.x, at.y, at.z), GAP + q.r + 0.15)
 		if by then
 			local m = by.Magnitude
 			local wall = { n = fast(chest:VectorToObjectSpace(by / m)), at = 0 }
@@ -261,7 +281,9 @@ function Cloth:step(dt: number, rig, chest: CFrame)
 			walls[i] = nil
 		end
 	end
-	for _ = 1, ROUNDS do
+	-- A raised forearm can trap the heavy roll against the chest. Give the
+	-- hem one more pass to settle after its neighbours have pulled it taut.
+	for _ = 1, ROUNDS + (if net.roll then 1 else 0) do
 		local met = false
 		for i, q in net.points do
 			local list, wall = near[i], walls[i]

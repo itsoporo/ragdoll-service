@@ -1488,6 +1488,31 @@ function CustomerView:headPosition(): Vector3
 	return self:_world(self.iHead) * self.headC
 end
 
+-- Farthest point of this customer's posed head along a world-space normal.
+-- A pad can touch the nose even when its working point aims at the cheek.
+function CustomerView:towelSupport(axis: Vector3): number
+	local n, d = self.cf:VectorToObjectSpace(axis), self.decoded
+	local center = self.bones[self.iHead].dl * self.headC
+	local far = 0
+	for i, p in d.positions do
+		local tag = d.tags[i]
+		if tag == "torso" or tag == "collar" or (tag == "neck" and p.Y < 1.95) then
+			continue
+		end
+		local skin = d.skin[i]
+		local point = ZERO
+		for j, id in skin.ids do
+			point += (self.bones[id].dl * p) * skin.weights[j]
+		end
+		local dist = n:Dot(point - center)
+		if self.soft and dist > far - 0.4 then
+			dist += n:Dot(self.bones[self.dom[i]].dl:VectorToWorldSpace(self.soft:offset(i)))
+		end
+		far = math.max(far, dist)
+	end
+	return far
+end
+
 -- Extra (not in the contract): explicit eye/head look target, e.g. the active hand. Lasts 0.6 s per call.
 function CustomerView:lookAt(worldPos: Vector3)
 	self.lookTarget, self.lookT = worldPos, self.t

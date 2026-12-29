@@ -612,7 +612,7 @@ def played():
     keys = ",".join("%s={%g,{%s}}" % (k, v[0], ",".join("%g" % t for t in v[1])) for k, v in KEYS.items())
     tools = luau_body.dump("local KEYS = {%s}\nlocal SRC = { PoreStream = [==[%s]==], ToolModels = [==[%s]==], ToolDefs = [==[%s]==] }\n" % (keys, *src.values()) + """
 local function kids(t) t.WaitForChild = function(s, k) return s[k] end return t end
-local shared = kids({ MeshData = load("shared/MeshData"), CustomerState = load("shared/CustomerState"), meshes = kids({ ToolData = load("shared/meshes/ToolData") }) })
+local shared = kids({ MeshData = load("shared/MeshData"), Towels = load("shared/Towels"), CustomerState = load("shared/CustomerState"), meshes = kids({ ToolData = load("shared/meshes/ToolData") }) })
 local siblings = kids({ MeshBuilder = {}, Quality = {}, ClipperModel = { modelled = function() return false end } })
 local PART = {}
 PART.__index = { SetAttribute = function(s, k, v) s.a[k] = v end, GetAttribute = function(s, k) return s.a[k] end, GetChildren = function(s) return s.kids end }

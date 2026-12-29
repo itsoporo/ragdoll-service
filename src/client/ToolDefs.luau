@@ -5,9 +5,11 @@
 local ToolModels = require(script.Parent:WaitForChild("ToolModels"))
 local ClipperModel = require(script.Parent:WaitForChild("ClipperModel"))
 local PoreStream = require(script.Parent:WaitForChild("PoreStream"))
-local State = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("CustomerState"))
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local State = require(Shared:WaitForChild("CustomerState"))
+local Towels = require(Shared:WaitForChild("Towels"))
 
-local ToolDefs = {}
+local ToolDefs = { clearTowel = Towels.clear }
 
 -- Tool space: pivot at the grip, working tip toward -Z, +Y up.
 local function add(model, shape, size, cf, color, material, extra)
@@ -111,20 +113,30 @@ DEFS.spray = {
 		move("trigger", s.on)
 	end,
 }
+local towels = setmetatable({}, { __mode = "k" })
 DEFS.towel = {
+	ready = ToolModels.towelReady,
+	load = ToolModels.loadTowel,
 	pose = "massage_knead",
 	grip = at(0, 0.12, 0.05),
 	tip = Vector3.new(0, -0.1, -0.35),
 	rest = at(0, 0.12, 0),
 	gap = 0.06,
 	build = function(m)
-		add(m, BLOCK, Vector3.new(0.75, 0.18, 0.75), at(0, 0, -0.1), C(250, 250, 255))
-		add(m, BLOCK, Vector3.new(0.77, 0.19, 0.12), at(0, 0, -0.3), C(120, 190, 255))
-		add(m, BLOCK, Vector3.new(0.77, 0.19, 0.12), at(0, 0, 0.1), C(120, 190, 255))
-		add(m, BLOCK, Vector3.new(0.72, 0.05, 0.24), at(0, 0.02, -0.57), C(250, 250, 255)).Name = "flap"
+		local bones = ToolModels.towel(m)
+		if bones then
+			towels[m] = bones
+			return {}
+		end
+		local cream = C(255, 235, 204)
+		add(m, BLOCK, Vector3.new(0.75, 0.2, 0.66), at(0, 0, -0.05), cream)
+		for _, x in { 0.216, 0.29 } do
+			add(m, BLOCK, Vector3.new(0.035, 0.205, 0.665), at(x, 0, -0.05), C(46, 157, 157))
+		end
+		add(m, BLOCK, Vector3.new(0.74, 0.06, 0.31), at(0, 0.07, -0.525), cream).Name = "flap"
 		return {}
 	end,
-	joints = { flap = { kind = "turn", at = { 0, 0.02, -0.46 }, axis = { 1, 0, 0 }, range = { -30, 30 }, rest = 0.35 } },
+	joints = { flap = { kind = "turn", at = { 0, 0.07, -0.38 }, axis = { 1, 0, 0 }, range = { -25, 25 }, rest = 0.35 } },
 	play = function(move, s)
 		move("flap", 0.35 + 0.35 * math.sin(s.t * 9) * s.on)
 	end,
@@ -557,6 +569,11 @@ function ToolDefs.step(model: Model, using: boolean, dt: number)
 	end
 	local s = ToolDefs.state(model)
 	ToolDefs.advance(def, s, using, dt)
+	if towels[model] and model.PrimaryPart then
+		s.rails = s.rails or Towels.new()
+		Towels.step(s.rails, model.PrimaryPart.CFrame, dt, using, towels[model])
+		return
+	end
 	local moving = using or s.on > 0 or s.phase > 0 or s.kick > 0 or s.held < 0.6
 	if moving or s.posed or s.children ~= #model:GetChildren() then
 		s.posed = moving
@@ -568,6 +585,12 @@ end
 function ToolDefs.rest(model: Model)
 	local def = defOf[model]
 	states[model] = nil
+	if towels[model] then
+		for _, bone in towels[model] do
+			bone.Transform = CFrame.identity
+		end
+		return
+	end
 	if def.joints then
 		pose(model, { joints = def.joints, play = function(move)
 			for name, joint in def.joints do

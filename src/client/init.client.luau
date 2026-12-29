@@ -47,7 +47,8 @@ local HudBoombox = require(script:WaitForChild("HudBoombox"))
 local HudLobby = require(script:WaitForChild("HudLobby"))
 local World = require(script:WaitForChild("World"))
 World.build() -- first: the rest dresses it
-require(script:WaitForChild("Scenery")).init()
+local Scenery = require(script:WaitForChild("Scenery"))
+Scenery.init()
 require(script:WaitForChild("Filth")).init()
 
 local CustomerView
@@ -1757,11 +1758,12 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	Reactions.frame(dt, { chair = chair, active = if CameraRig.revealing() or not view then nil else active, parked = parked, steadied = steadied })
 
 	local steady = HUD.settings.steady
-	Hands.setObstacle(view and view:headPosition(), 0.72) -- hands never pass through the head
+	Hands.setObstacle(view and view:headPosition(), 0.72, seatedView)
 	-- a slow mouse (popping, fine work) gets a hand that does not flop; a slapped one still goes limp
 	Hands.step(active, dt, steady or (view ~= nil and mouseSpeed < 0.4 and active.t >= active.flopUntil))
 	Hands.step(parked, dt, steady)
 	Hands.updateRemotes(dt)
+	Scenery.step(dt)
 	remoteSoft()
 	Grip.squish(hands)
 	spinSwivels()

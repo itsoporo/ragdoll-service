@@ -537,7 +537,8 @@ def cloth(X, T, tag, thick=0.03):
     grid = lambda a: np.concatenate([a.reshape(m, n, *a.shape[1:]), a.reshape(m, n, *a.shape[1:])[:, :1]], 1).reshape(-1, *a.shape[1:])
     P, N, W, s = grid(X), grid(N), grid(W), grid(s)
     w = n + 1
-    uv = np.stack([np.tile(np.arange(w) / n, m), np.repeat(np.arange(m) / (m - 1) * CLOTH_V, w)], 1)
+    # Same UV and net coordinates on the overskirt and on the robe underneath.
+    uv = np.stack([np.tile(np.arange(w) / n, m), np.repeat(np.arange(m) / (RINGS - 1) * CLOTH_V, w)], 1)
     F = np.array([t for i in range(m - 1) for j in range(n) for a in (i * w + j,) for t in ((a, a + w, a + 1), (a + 1, a + w, a + w + 1))])
     if (np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]) * N[F[:, 0]]).sum() < 0:
         F = F[:, [0, 2, 1]]
@@ -588,29 +589,43 @@ def capes():
     for name, length in SHAPES.items():
         X, T = drape(length)
         front = SEG // 2
-        out += cloth(X, T, name, 0.045 if name == "towel" else 0.03)
+        # Press a point into the bib. The other cuts keep a little fullness in
+        # the hem, fading to zero at the neck and round the back of the chair.
+        grid = X.reshape(RINGS, SEG, 3)
+        h = np.linspace(0, 1, RINGS)[:, None]
+        a = (np.arange(SEG) - front) * (2 * np.pi / SEG)
+        if name == "towel":
+            grid[:, :, 1] += h**2 * (.09 - .13 * np.maximum(0, 1 - np.abs(a) * 2.6)) * np.maximum(0, np.cos(a))
+            grid[:, :, 2] -= h * (.036 + .022 * np.sin(h * 14 + a * 3)) * np.maximum(0, np.cos(a))
+        else:
+            fold = (.5 + .5 * np.cos(10 * a + h * 1.4)) * np.maximum(0, np.cos(a))
+            grid[:, :, 2] -= h**2 * fold * (.046 if name == "cape" else .062)
+            grid[:, :, 1] += h**3 * fold * .045
+        out += cloth(X, T, name, 0.032 if name == "towel" else 0.022)
         at = X[front]
         if name == "towel":                                        # a clothes peg holds it at the side of the neck
-            c = X[front + 4] * [1, 0, 1] + [0, X[front + 4][1] + 0.0, -0.07]
-            for dx in (-0.045, 0.045):
-                out.append(plain(*slab(c + [dx, 0.0, 0], (0.06, 0.34, 0.09), 0.15), name, 0))
-            out.append(plain(*slab(c + [0, 0.03, -0.02], (0.17, 0.05, 0.11), 0.15), name, 1))
-            P, F = neck_band(X, 0.06, 1.0); out.append(plain(P, F, name, 2))
+            c = grid[1, front + 5] + [.04, -.04, -.065]
+            for y in (-.035, .035):
+                P, F = slab([0, 0, 0], (.32, .056, .095))
+                P[:, 1] += .25 * P[:, 0] + y
+                P[:, 2] += .56 * P[:, 0]
+                out.append(plain(P + c, F, name, 0))
+            out.append(plain(*ball(c + [0, 0, -.05], [.045, .066, .04], 6, 4), name, 1))
+            P, F = neck_band(X, 0.058, 1.0); out.append(plain(P, F, name, 2))
         else:
             P, F = neck_band(X, 0.075, 0.7); out.append(plain(P, F, name, 2))
         if name == "cape":
-            out.append(plain(*ball(at + [0, 0.02, -0.11], 0.055, 6, 4), name, 1))   # popper
+            out.append(plain(*ball(X[front + 2] + [.025, .015, -.095], .071), name, 1))
         if name == "robe":
-            # the golden one adds an ermine mantle over the shoulders, a rolled hem and a clasp with a chain
+            # Short cream mantle, burgundy rolled hem and brass clasp.
             rows = 5
             M = X[:rows * SEG]; F = T[(T < rows * SEG).all(1)]
             out += cloth(M + mk.smooth_normals(X, T)[:rows * SEG] * np.repeat(np.linspace(0.02, 0.075, rows), SEG)[:, None], F, "mantle", 0.05)
             P, F = tube(X[-SEG:] , 0.06, 5); w = plain(P, F, "regal", 3); out.append((*w[:4], np.repeat(cape_w(X, T)[-SEG:], 5, 0), *w[5:]))
             for sx in (-1, 1):
-                out.append(plain(*ball(at + [sx * 0.2, 0.0, -0.13], 0.1), "regal", 4))
-                out.append(plain(*ball(at + [sx * 0.2, 0.0, -0.21], 0.05, 6, 4), "regal", 5))
-            for i in range(5):
-                t = (i - 2) / 2; out.append(plain(*ball(at + [t * 0.13, -0.07 * (1 - t * t) - 0.02, -0.17], 0.036, 5, 3), "regal", 4))
+                out.append(plain(*ball(at + [sx * .195, -.08, -.135], [.103, .103, .077]), "regal", 4))
+            for t in np.linspace(-1, 1, 7):
+                out.append(plain(*ball(at + [t * .139, -.07 * (1 - t * t) - .112, -.184], .033, 5, 3), "regal", 4))
     res = []
     for P, N, F, tag, W, s, uv in out:
         used, F2 = np.unique(F, return_inverse=True)
