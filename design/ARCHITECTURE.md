@@ -47,6 +47,7 @@ src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the 
 src/client/NoseStrip.luau                                        [pores]    the peel-off nose strip  design/png/40_nose_strip.jpg
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/ArmPath.luau tools/blender/render_hands.py hands_dump.luau   [hands]   the sleeves  design/png/36_sleeves.jpg
+design/art/accessories.json design/art/ACCESSORIES.md   [hand art]   proposed cosmetics and mounts, design/png/art/accessories/00..13
 src/shared/Reading.luau                                          [player]   how long timed text stays up
 src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
 src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
