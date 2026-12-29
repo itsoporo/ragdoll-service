@@ -132,7 +132,7 @@ local function audit(d, desktop)
 	loaded = {
 		MeshBuilder = {}, Sfx = { play = noop }, PadFocus = { menu = noop, shortcut = noop, onHud = noop }, PadHints = {}, Music = { song = noop },
 		PassKeys = { has = function() return false end, price = function() return "R$ 399" end, changed = function() return {Disconnect = noop} end }, Tools = {}, ToolDefs = {def = noop},
-		Street = {}, StreetArt = {}, CustomerView = {}, Gait = {}, FxArt = {},
+		Street = {}, StreetArt = {}, Seat = {at = noop}, CustomerView = {}, Gait = {}, FxArt = {},
 		Logo = { new = noop, unpack = noop }, CardData = { sprites = {} }, Hands = {}, Jewelry = {show = noop}, Quality = {}, Reactions = {},
 		CameraRig = { height = function() return 0.5 end, view = function() return if away then "left" else "front" end, revealing = function() return false end },
 		Net = { get = function() return net end }, PoreStream = {}, CustomerState = { plugsLeft = function() return 7 end }, BrowCut = { slitsOf = noop },
@@ -181,7 +181,9 @@ local function audit(d, desktop)
 	if desktop then
 		run(1)
 		click(modal, "PunchIn")
+		click(lobby, "Slot1")
 		run(1.2)
+		assert(not find(modal, "Title") and not Lobby.up(), "resume should enter the salon")
 		Card.place("game")
 		local order = {name = "Dolores", patience = 100, services = {{kind = "wash", label = "Face Wash"}}}
 		HUD.setUnlocked({starter = true, wash = true})
@@ -192,6 +194,27 @@ local function audit(d, desktop)
 		local s = ui.UIScale.Scale
 		assert(s < math.clamp(h / 1080, 0.75, 1.3) and s == pg.MetaUI.UIScale.Scale, "desktop HUD scale")
 		local root = find(ui, "Paper")
+		local swapped, dropped, selected = false, false, nil
+		loaded.Input.on("Swap", function() swapped = not swapped end)
+		loaded.Input.on("Drop", function() dropped = true end)
+		HUD.on("tool", function(id) selected = id end)
+		click(root, "Swap")
+		ctx.left = swapped
+		HUD.update(0.1, ctx)
+		assert(swapped and root.Swap.Face.Left.kids[1].BackgroundColor3 == loaded.Ui.C.star, "left hand should light up")
+		click(find(root, "Now"), "rinse")
+		assert(selected == "rinse" and not root.Drop.Visible, "washer from the job card")
+		ctx.view.state.soapy = true
+		ctx.held.id = selected
+		HUD.update(0.4, ctx)
+		assert(not find(root, "Now").foam and find(root, "Now").rinse, "washer takes over")
+		ctx.view.state.soapy, ctx.stone = false, 60
+		HUD.update(0.4, ctx)
+		assert(find(root, "Now").foam and find(root, "Now").rinse and root.Rewind.Face.Label.Text == "60",
+			"rewinding the wash should restore both tools and start the cooldown")
+		ctx.stone = 0
+		HUD.update(0.1, ctx)
+		assert(root.Rewind.Face.Label.Text == "REWIND", "Time Stone ready again")
 		local function left(key)
 			return w/s * key.Position.X.Scale + key.Position.X.Offset - key.AnchorPoint.X * key.Size.X.Offset
 		end
@@ -225,6 +248,11 @@ local function audit(d, desktop)
 		away = true
 		HUD.update(0.1, ctx)
 		assert(root.Station.Face.Customer.Visible and not root.Station.Face.Label.Visible, "customer icon at bench")
+		assert(root.Drop.Visible and not root.Rewind.Visible, "release at the bench")
+		assert(left(root.BenchLeft) + root.BenchLeft.Size.X.Offset < left(root.Drop) - 20 and
+			left(root.Drop) + root.Drop.Size.X.Offset < left(root.BenchRight), "release covers a bench key")
+		click(root, "Drop")
+		assert(dropped, "release key should fire Drop")
 		assert(left(root.BenchRight) + root.BenchRight.Size.X.Offset < left(root.Swap) - 37, "bench control covers swap")
 		print(string.format("%dx%d laptop HUD at %.2f", w, h, s))
 		pg:Destroy()

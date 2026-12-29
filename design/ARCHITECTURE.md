@@ -662,7 +662,8 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   upper arm's place, not its turn), pushes it out of the same solids and limits how far neighbours part. It writes `rig.out.Net*`. It sleeps while hands,
   elbows, knees and chest move less than `STILL`. `rig.wrap` = room the hands leave for a cape on the chest; Body sets it.
   The towel bib's two front columns lag the chest before contact is solved. Gold includes the hem radius in the chest clearance
-  and gets a fourth pass for the roll. Run Blender with `-P tools/blender/build_body.py -- --capes` to regenerate just the cloth.
+  and gets a fourth pass for the roll. Two shoulder solids follow the rounded shirt panels between trunk and sleeves
+  so the raised hem cannot pull the robe straight through them. Run Blender with `-P tools/blender/build_body.py -- --capes` to regenerate just the cloth.
 - **Towels.** `tools/blender/build_linens.py` exports `HotTowel`, `LinenRail` and `HangingTowels`. The hot pad stays on the grip.
   `Shared.Towels.step` drives two three-joint chains from the movement of its edges. Hands and Tools use `Towels.clear`
   to push the whole tool and glove out along a separating normal. `CustomerView:towelSupport` measures the posed head along

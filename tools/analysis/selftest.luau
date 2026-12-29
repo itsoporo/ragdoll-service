@@ -457,6 +457,25 @@ for _, path in paths do
 	end
 end
 
+check("shared/DecorList: every design has a model and its moving piece can be separated", function()
+	for _, item in loaded["shared/DecorList"].items do
+		local raw = requireShim(find("shared/meshes/decor/" .. item.id))
+		local motion = raw.motion
+		if motion then
+			local mesh = MeshData.decode(raw)
+			local moving = 0
+			for _, tri in mesh.tris do
+				if mesh.tags[tri[1]] == motion.piece then
+					moving += 1
+				end
+			end
+			assert(moving > 0 and moving < #mesh.tris, item.id .. " needs both a body and a moving piece")
+			assert(V3.new(table.unpack(motion.axis)).Magnitude > 0 and #motion.pivot == 3, item.id .. " motion axis or pivot")
+			assert(motion.speed ~= 0 and (motion.kind == "spin" or (motion.amplitude or 0) > 0), item.id .. " has no motion")
+		end
+	end
+end)
+
 check("shared/MeshData: a rigid shell shares one immutable root influence", function()
 	local d = MeshData.decode(requireShim(find("shared/meshes/Shop1")))
 	local rootWeight = d.skin[1]

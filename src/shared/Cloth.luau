@@ -235,6 +235,13 @@ function Cloth:step(dt: number, rig, chest: CFrame)
 		local o = solid(a.from, a.E - a.from, SLEEVE[1] * k, SLEEVE[2] * k)
 		local up = vector.create(if s == "R" then 1 else -1, 0.6, 0)
 		o.out = (up - o.ab * (dot(up, o.ab) * o.k)) * 0.6
+		if net.roll then
+			-- The gold hem can lift the robe into the rounded shirt panel
+			-- between trunk and sleeve (build_body.py, chest).
+			local panel = V((if s == "R" then 0.8 else -0.8) * rig.shape.chest, 0.76, 0.08)
+			local radius = 0.45 * rig.shape.deep
+			solid(chest * panel, ZERO, radius, radius)
+		end
 		for j = 2, #a.solids do
 			local o = a.solids[j]
 			solid(o.a, o.ab, o.ra, o.ra + o.dr)

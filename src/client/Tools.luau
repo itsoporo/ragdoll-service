@@ -1249,6 +1249,7 @@ function Tools.use(ctx)
 		table.clear(brush.acc)
 		brush.still, brush.dir, massage.acc = 0, nil, 0
 		foam.dollops, rinse.done, cream.rub, cream.glowed, brush.cleanSaid, mk.done, mk.zoneSets = {}, {}, {}, false, nil, {}, nil
+		rinse.frac, rinse.dry = 0, 0 -- no stale meter or splash penalty after a rewind or chair change
 		coat.again = false
 	end
 	if brow.last and not (touching and (FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag])) then

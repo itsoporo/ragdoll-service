@@ -43,7 +43,9 @@ if (-not (Test-Path "$bin/luau.exe")) {
 # Native tools write diagnostics to stderr; in Windows PowerShell 5.1 "Stop" would turn those into exceptions.
 $ErrorActionPreference = "Continue"
 $failed = @()
-$files = Get-ChildItem src -Recurse -Include *.luau, *.lua | ForEach-Object { $_.FullName }
+# The decor catalogue adds 100 modules. Absolute paths overflow the Windows
+# command line in a worktree, so pass paths relative to the project root.
+$files = Get-ChildItem src -Recurse -Include *.luau, *.lua | ForEach-Object { $_.FullName.Substring($root.Length + 1) }
 
 # 1. Compile (syntax) ----------------------------------------------------------
 Write-Host "== compile ($($files.Count) files)"
