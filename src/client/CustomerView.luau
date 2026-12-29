@@ -10,6 +10,7 @@ local MeshData = require(Shared:WaitForChild("MeshData"))
 local State = require(Shared:WaitForChild("CustomerState"))
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
+local Patience = require(Shared:WaitForChild("Patience"))
 local BrowCut = require(Shared:WaitForChild("BrowCut"))
 local HeadGrip = require(Shared:WaitForChild("HeadGrip"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
@@ -104,6 +105,7 @@ local PUSH_SHARE = { Chest = 0.2, Neck = 0.35, Head = 0.45 }
 local PUSH_GAIN, MAX_SPIN = 0.6, 14 -- rad/s cap on one knock
 local STEADY_K, STEADY_C, STEADY_PUSH = 2.5, 2.2, 0.35
 local HELD_K, HELD_C, HELD_PUSH = 4, 6, 0.08 -- a hand holds the head: about 7 Hz with no swing left in it
+local CROSS = { green = 0, yellow = 0.4, red = 0.85 } -- how much of the annoyed face they wear in each zone of their timer (view.patience)
 local LID_CLOSED, LID_LOWER_CLOSED = -78 * RAD, 22 * RAD
 
 -- massage and towel are not "contact": they must not wake a dozing customer
@@ -278,7 +280,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 		expr = "idle", exprUntil = 0, w = {}, thenExpr = nil, thenSecs = 0,
 		nextBlink = 1 + rng:NextNumber() * 3, blinkT = -1,
 		saccade = ZERO, nextSaccade = 0, lastHitT = -10, lookT = -10,
-		droop = 0, lastTouch = 0, nextChat = 4 + rng:NextNumber() * 5, nextSnore = 0, tickleCD = 0,
+		droop = 0, lastTouch = 0, nextChat = 4 + rng:NextNumber() * 5, nextSnore = 0, nextHuff = 0, tickleCD = 0,
 		squeeze = {}, squeezeT = {}, popAnim = {}, suckAnim = {}, pickAnim = nil,
 		melt = 0, maskT = -100, tongueOff = ZERO, tonguePull = nil, foodTug = nil, suckP = {}, suckPT = {}, gemBits = {},
 		rng = rng, pts = {}, inv = {}, moveParts = {}, moveCFs = {}, offAcc = 0,
@@ -611,9 +613,15 @@ function CustomerView:_targets(dt: number)
 	local p = self.personality
 	local base = if p == "chill" then 0.25 elseif p == "sleepy" then 0.2 else 0
 	local ease = math.min(1, dt * 10)
+	-- the timer shows between their other faces; a massage melts it away, and brows being slit keep still
+	local cross = if self.expr == "idle" or self.expr == "talk" then CROSS[Patience.zone(self.patience or 1)] * (1 - self.melt) else 0
+	if self.brows.slits then
+		cross *= 1 - (self.work or 0)
+	end
 	for key, cur in w do
 		local target = if key == active or key == "neutral_idle" then 1
-			elseif key == "relaxed_massage" then base
+			elseif key == "relaxed_massage" then base * (1 - cross)
+			elseif key == "annoyed" then cross
 			elseif key == "melted" then self.melt
 			else 0
 		w[key] = cur + (target - cur) * ease
@@ -802,6 +810,16 @@ function CustomerView:_personality(dt: number)
 		self.nextChat = t + 5 + self.rng:NextNumber() * 6
 		if self.expr == "idle" then
 			Voice.say(self, nil, 1.5 + self.rng:NextNumber() * 2)
+		end
+	end
+	-- waiting: a sidelong look now and then in the yellow, a grumble and a shake of the head in the red; never under a tool or a hand
+	local zone = Patience.zone(self.patience or 1)
+	if zone ~= "green" and t > self.nextHuff and self.expr == "idle" and (self.work or 0) < 0.1 and not self.heldTilt and self.droop < 0.45 then
+		self.nextHuff = t + (if zone == "red" then 6 else 10) + self.rng:NextNumber() * 4
+		self:express("annoyed", 1.4)
+		if zone == "red" then
+			self:vocal("grumble", 0.7)
+			self.bones[self.iNeck or self.iHead].vr += Vector3.new(0, 6, 0)
 		end
 	end
 end

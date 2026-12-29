@@ -2,11 +2,12 @@
 -- Saved as profile.life = counters nothing else in the profile keeps; the rest (served, stars, day, franchise) is read from where
 -- it always was. The server alone changes them (Shift); clients only draw Stylist.stats.
 local Config = require(script.Parent.Config)
+local Patience = require(script.Parent.Patience)
 
 local Stylist = {}
 
 -- time = seconds with the shop open. earned = every dollar into the till. best = best review in %. bestDay = $ of the best day.
--- hairs = tufts cut. oops = nicks, drops, spills and the like.
+-- hairs = tufts cut. oops = nicks, drops, spills and the like. walkouts = served in the red (saved under the old name: they used to storm out).
 local COUNTERS = { "time", "earned", "tips", "best", "bestDay", "fives", "slaps", "hairs", "pops", "drinks", "oops", "walkouts" }
 
 -- Titles by card rank; color = the card itself.
@@ -90,6 +91,7 @@ function Stylist.onServed(prof, result, helped: boolean?, cash: number, tip: num
 	if helped and not result.unpaid then
 		life.best = math.max(life.best, result.total)
 		life.fives += if result.stars >= 5 then 1 else 0
+		life.walkouts += if Patience.zone(result.patience or 1) == "red" then 1 else 0
 	end
 end
 

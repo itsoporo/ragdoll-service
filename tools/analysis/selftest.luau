@@ -1831,7 +1831,7 @@ do
 			remotes[name] = folder:FindFirstChild(name)
 		end
 		local shared = {
-			Config = loaded["shared/Config"], Orders = Orders, BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"], Repairs = loaded["shared/Repairs"], Stylist = loaded["shared/Stylist"],
+			Config = loaded["shared/Config"], Orders = Orders, Patience = loaded["shared/Patience"], BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"], Repairs = loaded["shared/Repairs"], Stylist = loaded["shared/Stylist"],
 			MetaConfig = loaded["shared/MetaConfig"], Net = { get = function() return remotes end },
 			MeshData = { decode = Orders.stubHead }, meshes = { WaitForChild = function() return {} end },
 		}
@@ -2022,6 +2022,33 @@ do
 		run(2)
 		assert(count(host, "say") == 1 and room.request(late, "sync").chairs[1].patience < 1, "seated: orders, and the clock runs")
 		assert(seated(host, 2).walk == 0 and not seated(host, 2).queue, "somebody plays: the next one comes in by the door")
+	end)
+	check("server/Shift: nobody walks out: past an empty timer they sit, pay for the work and give no tip", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1), room.join(2)
+		run(10)
+		local c = seated(host, 1)
+		-- all the work is the partner's, who then leaves the bell alone
+		local scalp = State.new(Orders.stubHead(), c.order, c.seed)
+		for cell, v in scalp.scalp do
+			if cell % 20 == 1 then
+				local cells = {}
+				for i = cell, math.min(cell + 19, #scalp.scalp) do
+					table.insert(cells, i)
+				end
+				room.op(mate, 1, { t = "cut", cells = cells, len = 0.3 })
+				run(0.5)
+			end
+		end
+		assert(not room.request(host, "finish", 1), "in time, only who worked may ring")
+		run(4 * c.order.patience)
+		assert(seated(host, 1).seed == c.seed and room.request(host, "sync").chairs[1].patience == 0, "still in the chair, timer empty")
+		local cash, late = host.profile.cash, host.profile.life.walkouts
+		local result = room.request(host, "finish", 1)
+		assert(result and not result.unpaid and result.tip == 0 and result.cash > 0 and result.wait == 0, "anybody may ring now, and the work is paid")
+		assert(host.profile.cash >= cash + result.cash and host.profile.life.walkouts == late + 1, "paid, and on the card as kept waiting")
 	end)
 	check("server/Shift: a phone's failures beside a partner who serves do not empty the salon", function()
 		table.clear(sleepers)
@@ -2317,6 +2344,23 @@ do
 			assert(room.request(p, "finish", chair), "served")
 			run(10)
 		end
+		local function work(p) -- on everybody who comes, until the day closes: nobody leaves by themselves
+			local _, was = last(p, "summary")
+			for _ = 1, 60 do
+				for chair = 1, #Config.CHAIRS do
+					if seated(p, chair) then
+						room.op(p, chair, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+						run(10)
+						room.request(p, "finish", chair)
+					end
+				end
+				run(5)
+				if select(2, last(p, "summary")) ~= was then
+					return
+				end
+			end
+			error("the day never closes")
+		end
 		local host = room.join(1)
 		host.profile.cash = 500
 		run(5)
@@ -2358,29 +2402,19 @@ do
 		run(8)
 		info = last(host, "shift")
 		assert(info.n == 9 and info.size == 12 and seated(host, 2), "day 9 for two")
-		run(1)
-		room.quit(mate)
-		for _ = 1, 12 do -- two chairs stay booked; one of them walks out, which is not a visit
-			if last(host, "summary").n == 9 then
-				break
-			end
-			run(300)
-		end
+		run(1200)
+		assert(last(host, "summary").n == 1, "twenty minutes of nobody working closes nothing")
+		work(mate)
 		sum = last(host, "summary")
-		assert(sum.n == 9 and sum.served == 0 and sum.cash == 0, "nobody served anybody")
+		assert(sum.n == 9 and sum.served == 0 and #sum.visits == 0, "the partner served them all")
+		room.quit(mate)
 		assert(host.profile.day == 2, "a day you only watched does not count")
 		-- co-op closing: the first one ready starts the clock for the other
 		mate = room.join(3)
 		run(2)
 		assert(room.request(host, "nextShift"))
 		run(5)
-		serve(host, 1)
-		for _ = 1, 12 do
-			if last(host, "summary").n ~= 9 then
-				break
-			end
-			run(300)
-		end
+		work(host)
 		assert(last(host, "summary").n == 2 and host.profile.day == 3 and (mate.profile.day or 1) == 1, "only who worked moves on")
 		local before = select(2, last(host, "shift"))
 		assert(room.request(host, "nextShift"))
@@ -2446,7 +2480,7 @@ do
 		assert(host.profile.cash == 1000 - 110 - 70 and host.profile.chair == "wood" and host.profile.cape == "cotton", "paid and owned")
 		run(10)
 		local c = seated(host, 1)
-		assert(math.abs(c.order.patience - 110) < 1e-6, "a haircut customer waits 10% longer: " .. c.order.patience)
+		assert(math.abs(c.order.patience - 126.5) < 1e-6, "a haircut customer waits 10% longer: " .. c.order.patience)
 		local groups, scalp = {}, State.new(Orders.stubHead(), c.order, c.seed)
 		for cell, v in scalp.scalp do -- a decent cut, one stroke per clipper guard
 			local want, best = Orders.hairTarget(c.order.services[1].style, scalp.head.positions[v], scalp.head.normals[v]), 1
@@ -2521,6 +2555,7 @@ if Config and MC and Orders then
 		local MOOD = { chill = 1.1, ticklish = 1.0, sleepy = 0.9, chatty = 1.0, vip = 1.35 }
 		local at, onDay, goalShare, waits, idles, hits, days = {}, {}, {}, {}, {}, 0, 0
 		local RUNS = 15
+		local zones = { green = 0, yellow = 0, red = 0 } -- customers served in each
 		for run = 1, RUNS do
 			local rng = RandomShim.new(run * 101)
 			local cash, t, served, unlocked, day = 0, 0, 0, { starter = true }, 1000 + run
@@ -2530,7 +2565,7 @@ if Config and MC and Orders then
 			local earned, goals = 0, 0
 			local own = { chair = 1, cape = 1 }
 			local repairs = {} -- bought ones
-			local Repairs = loaded["shared/Repairs"]
+			local Repairs, Patience = loaded["shared/Repairs"], loaded["shared/Patience"]
 			local lastBuy, longest, idle, longestIdle = 0, 0, 0, 0
 			local function nextBuy() -- the cheapest thing on sale, or nil when everything is owned
 				local best = Config.UNLOCKS[nextU]
@@ -2554,6 +2589,7 @@ if Config and MC and Orders then
 				local function rung(ladder)
 					return table.find(Config.LADDERS[ladder], Config.bestOf(ladder, unlocked)) or 0
 				end
+				local from = t
 				for _, s in order.services do -- better tools are faster; the third one of each ladder is what `who` was measured with
 					if s.kind == "haircut" then
 						t += who.cut * (({ 1.4, 1.2, 1, 0.85 })[rung("cut")] + ({ [0] = 0, 0.22, 0.14, 0.09, 0.06 })[rung("sweep")])
@@ -2563,11 +2599,16 @@ if Config and MC and Orders then
 						t += who.skin
 					end
 				end
+				-- the timer runs for as long as the work took (Patience), and faster for a while if they get thirsty
+				local waited = t - from + (if order.canThirst and rng:NextNumber() < 0.3 then 15 else 0)
+				local left = if order.tutorial then 1 else Patience.left(waited, order.patience * Config.GEAR.chair[own.chair].patience * Repairs.patience(repairs))
+				local zone = Patience.zone(left)
+				zones[zone] += 1
 				t += 13
-				local total = 0.8 * acc + 20 * math.clamp(1.5 - 0.75 / (Config.GEAR.chair[own.chair].patience * Repairs.patience(repairs)), 0, 1) - 3
+				local total = 0.8 * acc + 0.2 * Patience.score(left) - 3
 				local stars = if total >= 88 then 5 elseif total >= 72 then 4 elseif total >= 55 then 3 elseif total >= 35 then 2 else 1
 				local pay = math.floor(order.price * acc / 100 + 0.5)
-					+ (if stars >= Orders.TIP_STARS then math.floor(order.price * (total / 100) ^ 2 * MOOD[order.personality]) + 2 + Config.GEAR.cape[own.cape].tip else 0)
+					+ (if stars >= Orders.TIP_STARS then math.floor((math.floor(order.price * (total / 100) ^ 2 * MOOD[order.personality]) + 2) * Patience.TIP[zone]) + math.ceil(Config.GEAR.cape[own.cape].tip * Patience.TIP[zone]) else 0)
 				local steps = {}
 				for i in order.services do
 					steps[i] = { score = acc + (rng:NextNumber() - 0.5) * 20 }
@@ -2579,7 +2620,7 @@ if Config and MC and Orders then
 				if isReg then
 					local reg = MC.pickRegular(rng, meta, served, {})
 					if reg then
-						local delta = MC.recordVisit(meta, reg, { stars = stars, slaps = 0 })
+						local delta = MC.recordVisit(meta, reg, { stars = stars, slaps = 0, waited = zone == "red" })
 						stats.regular, stats.hearts = 1, math.max(delta, 0)
 						pay += MC.friendBonus(order.price, meta.regs[reg.id].hearts, reg)
 						if MC.bookMark(meta, "reg_" .. reg.id, 1) then
@@ -2666,7 +2707,8 @@ if Config and MC and Orders then
 			end
 		end
 		local share = median(goalShare)
-		print("       median minutes: " .. table.concat(line, ", ") .. string.format(" | goals+book = %d%% of income | day goal reached %d%%", math.floor(share * 100 + 0.5), math.floor(hits / days * 100 + 0.5)))
+		print("       median minutes: " .. table.concat(line, ", ") .. string.format(" | goals+book = %d%% of income | day goal reached %d%%", math.floor(share * 100 + 0.5), math.floor(hits / days * 100 + 0.5))
+			.. string.format(" | timer green %d, yellow %d, red %d", zones.green, zones.yellow, zones.red))
 		local function within(id, lo, hi)
 			local m = median(at[id] or {})
 			assert(m >= lo and m <= hi, string.format("%s unlocks at minute %.0f, want %d-%d", id, m, lo, hi))

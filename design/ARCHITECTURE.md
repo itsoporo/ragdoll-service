@@ -47,6 +47,7 @@ src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the 
 src/client/NoseStrip.luau                                        [pores]    the peel-off nose strip  design/png/40_nose_strip.jpg
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/ArmPath.luau tools/blender/render_hands.py hands_dump.luau   [hands]   the sleeves  design/png/36_sleeves.jpg
+src/shared/Patience.luau                                         [server]   the customer's timer: zones, tip share, speed score
 src/shared/Reading.luau                                          [player]   how long timed text stays up
 src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
 src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
@@ -161,10 +162,10 @@ Haircut styles: `trim buzz lowfade highfade taper mohawk burstfade curtains`.
 `Orders.score(state, order, waitSeconds) -> {steps={ {label, score=0..100} }, total=0..100, stars=1..5, tip=int}`
 `Orders.selfTest()` asserts the scoring behaves (perfect cut = high, untouched = low, slaps lower it).
 Additions: makeup services are one entry per part `{kind="makeup", style="lips"|"blush"|"shadow", color=index}`.
-`order.patience` (seconds; full wait marks up to half of it), `order.canThirst`, `order.thirsty` (set by the server
+`order.patience` (seconds; the timer is `Patience.CLOCK` = 1.5 times that, see "The customer's timer"), `order.canThirst`, `order.thirsty` (set by the server
 when the customer asks for water). `Orders.MAKEUP = { {name, color=Color3} }`, `Orders.STYLES = {[style]=label}`,
 `Orders.KIND_LABEL`, `Orders.LINES`, `Orders.stubHead()` (test head). Result also has `accuracy`, `wait`,
-`cash` (= price * accuracy/100 + tip, paid to every present player; no tip under `Orders.TIP_STARS` 4 stars), and the server adds `name` and `line` (reaction).
+`cash` (= price * accuracy/100 + tip, paid to every present player; no tip under `Orders.TIP_STARS` 4 stars), `patience` (0..1 of the timer left), `tipShare` (0 = no tip at all), and the server adds `name` and `line` (reaction).
 
 ## Config (`Shared.Config`)
 `CHAIRS` = array of CFrames (seat: customer mesh origin, facing -Z of the CFrame toward the stylist).
@@ -256,9 +257,8 @@ Server validates every argument type and range, and rate-limits ops.
 Additions: `Shop ("say", chair, text)` customer speech (arrival, thirst, impatience, slap, reaction);
 `Shop ("mood", chair, {patience=0..1, thirsty=bool})` about once a second per occupied chair.
 Shifts are the days of the campaign (see "Campaign" below): `Shop ("shift", {n, open, size, done, target, cash})` per player when a day opens,
-the same table as `("today", ...)` whenever a customer leaves; `Shop ("summary", {n, cash, bonus, target, hit, served, walkouts, stars (avg),
-best={name,total,stars}, visits={stars, 0 = walked out}})` per player at closing time; `Shop ("opening", seconds)`: a partner is ready; `Shop ("walkout", chair, name)` when
-patience hits 0 (customer leaves, no pay). `Request ("nextShift")` = done shopping; `Request ("franchise")` ->
+the same table as `("today", ...)` whenever a customer leaves; `Shop ("summary", {n, cash, bonus, target, hit, served, stars (avg),
+best={name,total,stars}, visits={stars}})` per player at closing time; `Shop ("opening", seconds)`: a partner is ready. `Request ("nextShift")` = done shopping; `Request ("franchise")` ->
 `ok, message` (late-game reset, `profile.franchise` level). Each level opens in a neighbourhood (`Config.HOODS`, no
 save field: it follows from the level): a kit unlock owned from day one, a customer mix, a house rule on tips or slips.
 The room uses the highest level present (`roomLevel` in Shift), `order.hood` carries it, `Orders.score` applies it; `dropImpossible` sends off seated customers whose order the room just lost the unlock for; `sync` also returns `shift`. Co-op pay: full share to
@@ -440,7 +440,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   can change it. The last save retries for as long as the server lives (a shutdown gives it 25 s) and a rejoin on that server waits for it; a store
   that would not open is opened again on every use. `selftest.luau` runs Save against a fake store. Not tried against live DataStores.
 - **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Raise them with any faster tool.
-- **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with a quarter of the work may finish. Alone: always. The hint over the bell and one toast say so in co-op. An overdue tutorial customer (`TUTORIAL_MAX`): anyone.
+- **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with a quarter of the work may finish. Alone: always. Once the timer is empty: anyone. The hint over the bell and one toast say so in co-op. An overdue tutorial customer (`TUTORIAL_MAX`): anyone.
 - **Ways out**: `Request ("skipTutorial")` (SKIP on the note; sets `profile.noTutorial`), `Request ("stuck", chair)` (client could not build the
   customer after 4 tries; sent off without pay once every present player says so). Only such a send-off counts as a failure, for everyone present. When
   everyone present has `UNABLE_MAX` 2 in a row, nobody new is seated and the server tells every client each 6 s to free memory and rejoin; any applied op resets the count.
@@ -702,6 +702,28 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   view on its way out. Short of memory, leavers and title extras are freed first (`freeSpare`), before `solo`.
 - **`Shared.Street`** (data) + **`Intro`** (client only): shop front, three seats, title camera, the flight in after the first customer (`Street.FLY` s, any
   input skips it). Extras fill the line up to 3 / 2 / 0 customers in all on high / mid / low. Everything is destroyed when the flight ends.
+
+## The customer's timer (2026-12-29, checked headlessly, not yet seen in Studio)
+- **Nobody walks out.** `Shared.Patience` (pure, selfTest) is the one place for the rules; `left` = 1 (just sat down) .. 0 (empty). The whole timer is 1.5 x
+  `order.patience`; it starts when they sit, runs 2.5 x as fast while they are thirsty, and not at all for Tilly.
+
+  | Zone | Timer left | Tip | Speed score (20% of the total) | Face |
+  |---|---|---|---|---|
+  | green | 100% to 50% | full | 100 | their usual self |
+  | yellow | 50% to 20% | half | 100 down to 40 | a little cross, sidelong looks |
+  | red | 20% to 0% | none | 40 down to 0 | annoyed, grumbles, shakes their head |
+  | empty | 0% | none | 0 | as red: they stay until the bell |
+
+- **Pay** (price x accuracy) never depends on the timer. A tip still needs 4 stars; decor and cape shrink with it (rounded up), and friend and teamwork bonuses count as pay in the red.
+  With the timer empty even perfect work is 4 stars. Rush Street's double tip = rung in the green. Empty in co-op: anybody may ring, so an absent partner never blocks a chair.
+- **Remembered**: a regular served in the red loses a heart and mentions it next time (`rec.walked`, the old saved name); `life.walkouts` counts customers served in
+  the red ("Kept waiting" on the card).
+- **Drawn** on the ticket, left of the face, between the bubble and the NOW strip (`HudSlip`, "Timer"): a face, the three zones, what the tip is worth and the seconds until that changes.
+  It stays when the ticket is folded. Rail chips carry the same as a bar. Colours: `Ui.ZONE`. The receipt says "Speed, half tip" or "Speed, no tip" when good work lost it.
+- **On them**: `view.patience` (from `mood`; nil = green, and after the bell) blends the annoyed face in under their other expressions; not while a massage melts them or a brow is being slit.
+- **Economy sim**: serves in the time the work really takes, so zones come out of the player's speed, tools and chair, and prints how many customers ended in each:
+  average 75% green, 25% yellow; great all green; clumsy 25% green, 71% yellow, 4% red. The last unlock moved by five minutes at most.
+- The one customer who still leaves unpaid: their order needs a tool that just left the room (`dropImpossible`), or no device here can draw them (`stuck`).
 
 ## Stylist card, lifetime numbers, badges (2026-12-23, checked headlessly, not yet run in Studio)
 - **`profile.life`** = counters nothing else in the profile keeps (`Shared.Stylist`: time, earned, tips, best, bestDay, fives, slaps, hairs, pops, drinks,
