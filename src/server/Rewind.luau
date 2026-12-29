@@ -54,6 +54,18 @@ function Rewind.keep(c, t: number)
 	end
 end
 
+-- A player can return on another save while the same customer is still here.
+-- Keep the crew's undo, without reviving the departing stylist's share or card.
+function Rewind.left(c, player: Player, prof)
+	local p = c.past
+	if p then
+		p.tally[prof] = nil
+		for _, mark in p.marks do
+			mark.work[player], mark.tally[prof] = nil, nil
+		end
+	end
+end
+
 -- Their order changed (Shift.dropImpossible): what was before that is out of reach.
 function Rewind.forget(c)
 	c.past = nil
@@ -69,21 +81,25 @@ function Rewind.owns(player: Player, prof): boolean? -- (may yield; nil = Roblox
 end
 
 -- Returns true, or false and why not. Shift tells everybody.
-function Rewind.use(s, player: Player, chair, profiles, head): (boolean, string?)
+function Rewind.use(s, player: Player, chair, visit, profiles, head): (boolean, string?)
+	local stream = s.stream[player]
+	if not stream or not s.chairs[chair] or s.chairs[chair].visit ~= visit then
+		return false, "Nobody to rewind here."
+	end
 	local prof = profiles[player]
 	local owns = Rewind.owns(player, prof)
 	if owns == nil then
 		return false, "Roblox isn't answering. Try again in a moment."
 	elseif not owns then
 		return false, "You don't have the Time Stone."
-	elseif Room.of(player) ~= s or profiles[player] ~= prof then
+	elseif s.stream[player] ~= stream or profiles[player] ~= prof then
 		return false -- left while Roblox was asked
 	elseif s.mode == "compete" then
 		return false, "No Time Stone in Compete!"
 	end
 	local c, t = s.chairs[chair], Room.now(s)
 	local mark = c and c.past and c.past.marks[1]
-	if not mark or c.done or c.order.tutorial then
+	if not mark or c.visit ~= visit or c.done or c.order.tutorial then
 		return false, if c and c.order.tutorial then "Not in your first lesson." else "Nobody to rewind here."
 	elseif t < s.stoneAt then
 		return false, "The Time Stone needs " .. math.ceil(s.stoneAt - t) .. " more seconds."

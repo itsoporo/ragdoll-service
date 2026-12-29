@@ -20,6 +20,8 @@ function Passes.owns(player: Player, pass: string, fresh: boolean?): boolean?
 		if ok then
 			mine[pass] = mine[pass] or has == true -- (an answer from before the purchase may come after it)
 			player:SetAttribute(Config.passAttribute(pass), mine[pass])
+		elseif fresh and mine[pass] == false then
+			mine[pass] = nil -- a pre-purchase "no" must not prevent a retry after an outage
 		end
 	end
 	return mine[pass]

@@ -520,6 +520,7 @@ function Hair.new(decoded, state, look, rng: Random, hatted: boolean?)
 			tier = tier, j = j, cells = {}, root = g.e[min(R, row0 + 1) * A + j], tail = tail ~= nil,
 			tone = rng:NextNumber(0.88, 1.1), raise = rng:NextNumber(-0.015, 0.015), wide = (if tail then 0.17 else style.wide / dense ^ 0.6) * rng:NextNumber(0.88, 1.14), phase = rng:NextNumber(),
 			full = {}, knee = {}, out = {}, arc = {}, over = {}, flat = {}, line = {}, len = 0, run = 0, off = 0,
+			samples = table.create(2 * S),
 		}
 		local arc = 0
 		local function add(q: Vector3, kn: Vector3, o: Vector3, v: number?)
@@ -936,6 +937,12 @@ function Hair:_draw(st, P: { Vector3 }, N: { Vector3 }, C: { Color3 })
 			p = st.knee[1] - st.out[1] * 0.35 -- gone: folded up inside the head
 		end
 		st.line[k] = p
+		-- The ray visits every midpoint and endpoint each frame a cutting tool is held.
+		-- They change only when this strand is redrawn.
+		if k > 0 and len > KNEE + 0.02 then
+			st.samples[2 * k - 1] = st.line[k - 1]:Lerp(p, 0.5)
+			st.samples[2 * k] = p
+		end
 		local band = ((p - self.middle).Unit.Y - 0.63 - st.raise * 3) / 0.1
 		local shine = 0.4 * math.exp(-band * band) * smooth(0, 0.25, t) * lie
 		local c = scaled(self.color, st.tone * (0.78 + 0.3 * smooth(0, 0.6, t)))
@@ -976,12 +983,10 @@ function Hair:hit(origin: Vector3, dir: Vector3): (Vector3?, Vector3?, number?)
 	local best, at, out, cell = math.huge, nil, nil, nil
 	for _, st in self.strands do
 		if st.len > KNEE + 0.02 then
-			for k = 1, self.S * 2 do
-				local i = k / 2
-				local q = st.line[floor(i)]:Lerp(st.line[math.ceil(i)], 0.5)
+			for k, q in st.samples do
 				local t = (q - origin):Dot(dir)
 				if t > 0 and t < best and (origin + dir * t - q).Magnitude < st.wide * 0.7 then
-					best, at, out, cell = t, q, st.out[min(#st.out, i // 1 + 1)], st.cells[1]
+					best, at, out, cell = t, q, st.out[min(#st.out, k // 2 + 1)], st.cells[1]
 				end
 			end
 		end

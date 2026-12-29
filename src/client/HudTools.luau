@@ -12,7 +12,7 @@ local Panel = {}
 local everything = false -- ALL TOOLS is open (kept when the HUD is rebuilt)
 
 -- room: height it may take. pick(id) takes a tool ("hands" puts it down). folded / onFold(folded): folded away before, and told when that changes.
-function Panel.new(parent: Instance, topY: number, room: number, pick: (string) -> (), folded: boolean, onFold: (boolean) -> ())
+function Panel.new(parent: Instance, topY: number, room: number, pick: (string) -> (), folded: boolean, onFold: (boolean) -> (), pad: boolean?)
 	local holder = Ui.frame({ Name = "ToolPanel", Parent = parent, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, topY), Size = UDim2.new(), ZIndex = 3, Visible = false })
 	-- Active: a click between two tools is not a stroke on the customer behind
 	local box = Ui.frame({ Name = "Tools", Parent = holder, Size = UDim2.fromScale(1, 1), Active = true, ZIndex = 3 })
@@ -21,7 +21,8 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 	local owned, need, held = {}, {}, "hands"
 	local shown = ""
 	local tab, allKey
-	room -= 64 -- the ALL TOOLS key hangs under the tiles
+	-- R3 opens the full grid for one choice. Never inherit the mouse player's folds or filter.
+	room = if pad then 660 else room - 64 -- the ALL TOOLS key hangs under the tiles
 
 	local function fold()
 		box.Visible, name.Visible = not folded, false
@@ -29,23 +30,30 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 		tab.set(folded)
 	end
 	function panel.fold()
+		if pad then
+			return
+		end
 		folded = not folded
 		fold()
 		Ui.sfx(if folded then "towel" else "pick", 0.4)
 		onFold(folded)
 	end
-	tab = Ui.foldTab(holder, UDim2.new(), Vector2.new(1, 0), "]", "right", 5, panel.fold)
-	fold()
+	if pad then
+		folded = false
+	else
+		tab = Ui.foldTab(holder, UDim2.new(), Vector2.new(1, 0), "]", "right", 5, panel.fold)
+		fold()
+	end
 
 	local function layout()
 		local ids = {}
 		for _, id in owned do
-			if everything or need[id] or id == held or id == "hands" then
+			if pad or everything or need[id] or id == held or id == "hands" then
 				table.insert(ids, id)
 			end
 		end
 		allKey.label.Text = if everything then "FEWER" else "ALL TOOLS"
-		allKey.button.Visible = everything or #ids < #owned
+		allKey.button.Visible = not pad and (everything or #ids < #owned)
 		local sig = table.concat(ids, " ")
 		if sig == shown then
 			return
@@ -62,20 +70,22 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 		holder.Size = UDim2.fromOffset(cols * pitch, math.ceil(#ids / cols) * pitch)
 		for i, id in ids do
 			local x, y = ((i - 1) % cols + 0.5) * pitch, ((i - 1) // cols + 0.5) * pitch
-			local tile = ToolIcon.tile(box, id, pitch - 14, UDim2.fromOffset(x, y), 4, true, true)
+			local tile = ToolIcon.tile(box, id, pitch - 14, UDim2.fromOffset(x, y), 4, not pad, true)
 			panel.tiles[id] = tile
 			tile.button.Activated:Connect(function()
 				pick(id)
 			end)
-			tile.button.MouseEnter:Connect(function()
+			local function showName()
 				local t = Config.TOOL_BY_ID[id]
 				name.Text, name.Position, name.Visible = if t then t.name else "Empty hands", UDim2.fromOffset(-52, y), true
-			end)
-			tile.button.MouseLeave:Connect(function()
+			end
+			local function hideName()
 				if name.Position.Y.Offset == y then
 					name.Visible = false
 				end
-			end)
+			end
+			tile.button[if pad then "SelectionGained" else "MouseEnter"]:Connect(showName)
+			tile.button[if pad then "SelectionLost" else "MouseLeave"]:Connect(hideName)
 		end
 	end
 	allKey = Ui.key({ Name = "AllTools", Parent = box, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -7, 1, 8), Size = UDim2.fromOffset(170, 50), text = "ALL TOOLS", textSize = 22, ZIndex = 4, onClick = function()

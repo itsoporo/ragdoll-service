@@ -1,5 +1,8 @@
 # Mobile performance: runtime skinned meshes, editables and the salon
 
+For the current build, see the [December 29 offline audit](mobile-perf-audit.md). The December 23 hot spots
+and proposed tiers below predate the split head, strands, client-built salons and the cloth solver.
+
 Research date 2026-12-23. Code read at branch `salon-game` (working tree, uncommitted edits by others included).
 Sources are tagged **[doc]** (create.roblox.com), **[staff]** (Roblox staff announcement), or **[forum]** (community
 report, not confirmed by Roblox). Numbers from [forum] sources are hypotheses to verify on a device.

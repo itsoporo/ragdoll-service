@@ -26,7 +26,7 @@ local Meta = {}
 local ctx -- {profiles = {[Player]=profile}} (Shift's); who is there for a customer c is c.salon.present (server/Room.luau)
 local remotes, metaEvent
 local rng = Random.new()
-local ready = setmetatable({}, { __mode = "k" }) -- [profile] = true once profile.meta is sanitized
+local ready = setmetatable({}, { __mode = "k" }) -- [profile] = "clean" once sanitized, "equipped" after the initial outfit check starts
 local visiting = setmetatable({}, { __mode = "k" }) -- [customer record] = true while a regular sits there
 local buckets = {}
 
@@ -41,7 +41,7 @@ local function ensure(prof)
 			m.grudges = prof.grudges -- old saves kept helmet grudges beside meta; one memory now
 		end
 		prof.meta, prof.grudges = MC.sanitize(m), nil
-		ready[prof] = true
+		ready[prof] = "clean"
 	end
 	MC.refresh(prof.meta, today(), prof.unlocked or {}, prof.off)
 	return prof.meta
@@ -442,7 +442,7 @@ function Meta.onFinish(c, result)
 			end
 			local e = pending[p.UserId] or { total = 0, weeks = {} }
 			local stars = if result.unpaid then 0 else result.stars
-			e.total = (prof.stars or 0) + stars -- Shift adds the stars right after this hook
+			e.total = math.max(e.total, (prof.stars or 0) + stars) -- keep the best slot until flush; Shift adds these stars next
 			if stars > 0 then
 				local week = MC.weekOf(day)
 				e.weeks[week] = (e.weeks[week] or 0) + stars
@@ -460,9 +460,9 @@ local function onRequest(player: Player, kind, arg)
 	if not ctx or not allow(player) then
 		return nil, "Slow down"
 	end
-	local box = (kind == "buy" or kind == "wear") and Passes.owns(player, "jewelryBox") == true -- first: nothing below may yield between looking and paying
 	local prof = ctx.profiles[player]
-	if not prof then
+	local box = prof and (kind == "buy" or kind == "wear") and Passes.owns(player, "jewelryBox") == true
+	if not prof or ctx.profiles[player] ~= prof then -- the pass check can yield across a slot change
 		return nil, "Still loading"
 	end
 	local meta = ensure(prof)
@@ -550,8 +550,9 @@ function Meta.start(context)
 	task.spawn(function()
 		while true do
 			for p, prof in ctx.profiles do
-				if not ready[prof] then
+				if ready[prof] ~= "equipped" then
 					setEquipAttribute(p, ensure(prof))
+					ready[prof] = "equipped"
 					task.spawn(checkBox, p, prof)
 				end
 			end

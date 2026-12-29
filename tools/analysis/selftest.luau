@@ -427,6 +427,11 @@ for _, path in paths do
 	end
 end
 
+if PAD_SOURCES then
+	local run = setfenv(assert(loadstring(PAD_SOURCES.tests, "=controller")), makeEnv(root))
+	run(PAD_SOURCES, check, loaded)
+end
+
 local MeshData = loaded["shared/MeshData"]
 for _, path in paths do
 	if MeshData and string.find(path, "/meshes/") and string.find(SOURCES[path], "format%s*=") then
@@ -451,6 +456,16 @@ for _, path in paths do
 		end)
 	end
 end
+
+check("shared/MeshData: a rigid shell shares one immutable root influence", function()
+	local d = MeshData.decode(requireShim(find("shared/meshes/Shop1")))
+	local rootWeight = d.skin[1]
+	assert(#rootWeight.ids == 1 and rootWeight.ids[1] == 1 and rootWeight.weights[1] == 1)
+	assert(table.isfrozen(rootWeight) and table.isfrozen(rootWeight.ids) and table.isfrozen(rootWeight.weights))
+	for _, s in d.skin do
+		assert(s == rootWeight)
+	end
+end)
 
 -- Jewellery: a mesh for each item of the list and no other, on the glove's own bones, and what it costs a phone.
 check("shared/JewelryList and its meshes", function()
@@ -1289,7 +1304,27 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		assert(glow.part.Parent == "model", "shown")
 		-- a hand on the crown (Grip) squashes the hair under it, leaves the rest alone, and it stands up again after
 		local before, crown = table.clone(hair.pos), hair.middle + V3.yAxis
+		local function checkRay()
+			local origin, dir = crown + V3.yAxis * 3, -V3.yAxis
+			local best, at, normal, cell = math.huge
+			for _, st in hair.strands do
+				if st.len > 0.67 then
+					for i = 0.5, hair.S, 0.5 do
+						local p = st.line[math.floor(i)]:Lerp(st.line[math.ceil(i)], 0.5)
+						local t = (p - origin):Dot(dir)
+						if t > 0 and t < best and (origin + dir * t - p).Magnitude < st.wide * 0.7 then
+							best, at, normal, cell = t, p, st.out[math.min(#st.out, i // 1 + 1)], st.cells[1]
+						end
+					end
+				end
+			end
+			local p, n, c = hair:hit(origin, dir)
+			assert(c == cell and n == normal and (not p and not at or (p - at).Magnitude < 1e-6), "ray follows the current strands")
+			return cell
+		end
+		assert(checkRay(), "the crown is under the ray")
 		hair:press(crown)
+		checkRay()
 		local moved, lower = 0, 0
 		for v = 1, hair.A * hair.rows do
 			local far = (before[v] - crown).Magnitude
@@ -1327,6 +1362,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		cut(function() return true end)
 		tick(0.11)
 		local _, lit = look("all cut")
+		assert(not checkRay(), "no stale hits on cropped strands")
 		assert(lit == 0 and Orders.score(state, order, 0).steps[1].score > 97, "done: nothing glows")
 		hair:setGuide(nil)
 		assert(glow.part.Parent == nil, "off with the clippers put down")
@@ -1478,8 +1514,8 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			assert(hair:fringe() == nil, "cropped: nothing to hold back")
 		end
 	end)
-	-- Seconds of cutting until the haircut is `done` % right, by a hand that goes for what still looks wrong and hits it `aim` of the time.
-	local function cutting(head, order, style: string, seed: number, id: string, aim: number, done: number): number
+	-- Seconds of cutting until the haircut is `done` % right (nil: until the ticket clears).
+	local function cutting(head, order, style: string, seed: number, id: string, aim: number, done: number?)
 		local rng = RandomShim.new(9)
 		local state = State.new(head, order, seed)
 		local hair = assert(Hair.new(Variety.morph(head, seed, order.look, order.name), state, order.look, RandomShim.new(1)))
@@ -1489,7 +1525,8 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			goals[cell] = Orders.hairTarget(style, head.positions[v], head.normals[v])
 		end
 		local bites = 0
-		while Orders.score(state, order, 0).steps[1].score < done and bites < 900 do
+		local result = Orders.score(state, order, 0)
+		while bites < 900 and (if done then result.steps[1].score < done else Orders.nextStep(state, order, result.steps) ~= nil) do
 			bites += 1
 			local worst, most = nil, 0.12 -- the hand goes for what still looks wrong, not quite accurately
 			for _ = 1, 60 do
@@ -1509,9 +1546,10 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 					State.apply(state, { t = "cut", len = len, cells = cells })
 					hair:refresh(cells, old)
 				end
+				result = Orders.score(state, order, 0)
 			end
 		end
-		return bites / tool.beat
+		return bites / tool.beat, result
 	end
 	check("client/Hair: every cutter of the ladder finishes a haircut, each faster than the last", function()
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
@@ -1520,21 +1558,23 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			order.tutorial, order.minLen = nil, nil
 			order.services = { { kind = "haircut", style = job[1], label = job[1] } }
 			for _, id in { "safetyscissors", "scissors", "handtrimmer" } do
-				table.insert(took, cutting(head, order, job[1], job[2], id, 0.75, 85))
+				table.insert(took, (cutting(head, order, job[1], job[2], id, 0.75, 85)))
 			end
 			print(string.format("  %s: %d s with safety scissors, %d kitchen scissors, %d hand trimmer", job[1], took[1], took[2], took[3]))
 			assert(took[1] > took[2] and took[2] > took[3], job[1] .. ": each cutter faster than the last")
 			assert(took[1] >= job[3][1] and took[1] <= job[3][2], job[1] .. ": the first scissors take a reasonable time")
 		end
 	end)
-	check("client/Hair: anybody has the first customer ready for the bell long before the bell stops asking", function()
+	check("client/Hair: Tilly's first ticket-complete bell prompt earns a tip before the lesson timeout", function()
 		local head, L = MeshData.decode(requireShim(find("shared/meshes/HeadData"))), loaded["shared/Config"].LESSON
 		for _, who in { { "good aim", 0.75, 1 }, { "poor aim", 0.4, 1 }, { "poor aim at half the speed", 0.4, 2 } } do
 			local order = Orders.generate(RandomShim.new(1), {}, true)
 			assert(order.tutorial, "Tilly comes first")
-			local secs = cutting(head, order, "trim", 328, "safetyscissors", who[2], L.cut) * who[3]
-			print(string.format("  Tilly at %d%%, %s: %d s of cutting", L.cut, who[1], secs))
-			assert(secs < L.secs, who[1] .. ": the bell opens by the clock, not by the work: " .. secs)
+			local secs, result = cutting(head, order, "trim", 328, "safetyscissors", who[2], nil)
+			secs *= who[3]
+			print(string.format("  Tilly's ticket clear at %d%%, %s: %d s of cutting", result.accuracy, who[1], secs))
+			assert(result.accuracy > L.cut and result.tip > 0, "prompted finish should earn a tip")
+			assert(secs < L.secs, who[1] .. ": lesson took too long: " .. secs)
 		end
 	end)
 	check("client/Hair: scissors that go on over a finished cut warn first, then take too much, but never a disaster", function()
@@ -1935,9 +1975,30 @@ do
 		assert(S.slotOf(p) == 6 and S.slotCount(p) == 6 and six.cash == 44 and six.timeStone == true, "nobody is put out of their salon by an outage")
 		leave()
 		local one
+		S, p, one, leave = visit(nil, 5)
+		assert(S.slotOf(p) == 1 and not cloud.u_7_s5, "an outage cannot open another paid slot")
+		leave()
+		cloud.a_7.last = 6
 		S, p, one, leave = visit(false)
 		assert(S.slotOf(p) == 1 and S.slotCount(p) == 4 and one.cash == 80 and one.timeStone == nil and cloud.u_7_s6.cash == 44, "without it: slot 1, and slot 6 waits")
 		leave()
+	end)
+	check("server/Save: closing a paid slot retries an outstanding daily bonus before handoff", function()
+		cloud, down = { a_7 = { last = 8 } }, false
+		local A = newServer({ owns = function() return true end })
+		local p, got = join(A)
+		run(2)
+		down = true
+		spawn(A.daily, p, 100, 35)
+		run(12) -- all four attempts failed
+		spawn(A.save, p, got.profile, true)
+		down = false
+		run(15)
+		local B = newServer({ owns = function() return true end })
+		local q, again = join(B)
+		run(3)
+		assert(B.slotOf(q) == 8 and again.profile.cash == 35 and cloud.a_7.paidDay == 100, "the daily is waiting in slot 8")
+		assert(not cloud.a_7.bought["1"] and B.claim(q, again.profile) == 0, "only once, in the original salon")
 	end)
 	check("server/Save: the daily bonus is paid once per account and day: not after a rejoin, nor in another slot, nor lost in a crash", function()
 		cloud, down = {}, false
@@ -1964,6 +2025,34 @@ do
 		run(5)
 		assert(B.slotOf(q) == 2 and again.profile.cash == 0 and not daily(B, q, 100) and not daily(B, q, 99), "another slot, the same day")
 		assert(daily(B, q, 101) and B.claim(q, again.profile) == 30, "tomorrow, in whatever slot")
+	end)
+	check("server/Save: a teleport that overlaps release sees the latest House Rules", function()
+		cloud, down = {}, false
+		local A, B = newServer(), newServer()
+		local p, got = join(A)
+		run(2)
+		got.profile.off = { pores = true }
+		got.profile.cash = 50
+		spawn(A.save, p, got.profile, true)
+		run(0.05)
+		local _, again = join(B)
+		run(10)
+		assert(again.profile.cash == 50 and again.profile.off and again.profile.off.pores, "a handoff must keep the content switches")
+	end)
+	check("server/Save: switching slots waits out an outage writing the account at release", function()
+		cloud, down = {}, false
+		local A = newServer()
+		local p, got = join(A)
+		run(2)
+		got.profile.voices, got.profile.cash = false, 75
+		spawn(A.save, p, got.profile, true)
+		run(0.25) -- the profile made it, the account write did not
+		down = true
+		local _, again = join(A, nil, 2)
+		run(20)
+		down = false
+		run(20)
+		assert(again.profile.voices == false and cloud.a_7.slots["1"].cash == 75 and not cloud.u_7.lock, "account changes survived the outage")
 	end)
 	check("server/Save: an outage between the slot and the account record loses neither", function()
 		cloud, down = { u_7 = { cash = 80, receipts = { "old" }, voices = false } }, false
@@ -2130,6 +2219,37 @@ do
 		run(5)
 		assert(A.cash(p) == PACK.cash and cloud.u_7.cash == 5 and cloud.u_7_s3.cash == PACK.cash and #cloud.a_7.receipts == 3, "and nowhere twice")
 	end)
+	check("server/Purchases: retrying an account write after a slot switch still credits the original till", function()
+		cloud, down = {}, false
+		local A = shopServer()
+		local p = A.join()
+		run(2)
+		down = true
+		local receipt = A.receipt("delayed")
+		run(11) -- all four writes failed, waiting for the next attempt
+		down = false
+		A.switch(p, 2)
+		run(10)
+		assert(receipt.answer == "granted" and A.cash(p) == 0 and cloud.a_7.bought["1"] == PACK.cash, "slot 2 never gets slot 1's purchase")
+		A.switch(p, 1)
+		run(5)
+		assert(A.cash(p) == PACK.cash, "waiting for the buyer in slot 1")
+	end)
+	check("server/Purchases: a late duplicate after 100 other grants is still just acknowledged", function()
+		cloud, down = {}, false
+		local A = shopServer()
+		local p = A.join()
+		run(2)
+		A.receipt("delayed acknowledgement")
+		for i = 1, 100 do
+			run(1)
+			A.receipt("later" .. i)
+		end
+		run(1)
+		local again = A.receipt("delayed acknowledgement")
+		run(1)
+		assert(again.answer == "granted" and A.cash(p) == PACK.cash * 101, "the oldest receipt paid twice")
+	end)
 	check("server/Save: a save that the last save overtook does not report success", function()
 		cloud, down = {}, false
 		local A = newServer()
@@ -2163,8 +2283,19 @@ do
 		}
 	end
 	local awards = {} -- "userId:badge id" of every try to award a badge
-	local function newRoom(job: string?, restless: boolean?) -- restless = customers squirm: the real server/Reactions
-		local players, folder, made = {}, {}, {}
+	local function seated(p, chair) -- the customer this client sees there: {order, seed, state, visit} or nil
+		for i = #p.got, 1, -1 do
+			if p.got[i][1] == "customer" and p.got[i][2] == chair then
+				return p.got[i][3]
+			elseif p.got[i][1] == "enter" then
+				return p.got[i][2].chairs[chair] or nil
+			end
+		end
+		return nil
+	end
+	local function newRoom(job: string?, restless: boolean?, saves) -- optional real server/Reactions and server/Save
+		local players, folder, made, closing = {}, {}, {}, signal()
+		local soundDelay = {}
 		function folder.FindFirstChild(_, name)
 			local r = folder[name]
 			if not r then
@@ -2221,10 +2352,11 @@ do
 				end
 				return list
 			end },
-			ReplicatedStorage = { Shared = shared },
+			ReplicatedStorage = { Shared = shared, WaitForChild = function() return shared end },
 			DataStoreService = { GetOrderedDataStore = openBoard },
 			UserService = {},
 			MarketplaceService = { GetProductInfoAsync = function(_, id, kind)
+				if soundDelay[id] then coroutine.yield(soundDelay[id]) end
 				assert(kind == "asset" and id ~= 404404, "no such asset")
 				return { AssetTypeId = if id == 1234567 then 1 else 3, Name = "Song " .. id }
 			end },
@@ -2276,14 +2408,19 @@ do
 				p.profile.off = p.profile.off or p.off
 				return p.profile, true
 			end, daily = function(p, day, cash)
+				local slot = p.slot
 				coroutine.yield(0.2)
 				p.acc = p.acc or shared.Slots.clean(nil)
-				return shared.Slots.daily(p.acc, p.slot, day, cash)
+				return shared.Slots.daily(p.acc, slot, day, cash)
 			end, claim = function(p, prof) return shared.Slots.claim(p.acc, p.slot, prof) end,
-			slotOf = function(p) return p.slot end, slotCount = function() return 4 end, slots = function() return {} end },
+			slotOf = function(p) return p.slot end, slotCount = function(p)
+				if p.slotsDelay then coroutine.yield(p.slotsDelay) end
+				return shared.Slots.count(p.more, p.slot), p.more
+			end, slots = function() return {} end },
 			Reactions = { start = nop, decorate = nop, observe = nop, onReact = nop, onFinish = nop },
 			Purchases = { start = nop },
 			Passes = { start = nop, owns = function(p, pass) -- p.owned[pass] = nil: no; "?" = Roblox does not say
+				if p.passDelay and p.passDelay[pass] then coroutine.yield(p.passDelay[pass]) end
 				local has = (p.owned or {})[pass] or false
 				return if has == "?" then nil else has
 			end },
@@ -2292,7 +2429,7 @@ do
 		local function load(name, source)
 			local fn = assert(loadstring(source, "=server/" .. name))
 			setfenv(fn, setmetatable({
-				game = { PlaceId = 1, JobId = job or "here", PrivateServerId = "", GetService = function(_, s) return services[s] end, BindToClose = nop },
+				game = { PlaceId = 1, JobId = job or "here", PrivateServerId = "", GetService = function(_, s) return services[s] end, BindToClose = function(_, f) closing:Connect(f) end },
 				script = { Parent = siblings },
 				Instance = { new = function(class)
 					local inst = { SetTeleportData = function(o, data) o.data = data end }
@@ -2324,8 +2461,13 @@ do
 		siblings.Cards = load("Cards", CARDS_SOURCE)
 		siblings.Reactions = if restless then load("Reactions", REACTIONS_SOURCE) else siblings.Reactions
 		local Room, order = siblings.Room, {} -- order = who is on this server, first come first
-		local room = { Meta = siblings.Meta, Room = Room, trips = made, TeleportService = services.TeleportService }
+		local room = { Meta = siblings.Meta, Room = Room, trips = made, TeleportService = services.TeleportService, shutdown = closing.fire, soundDelay = soundDelay }
+		function room.client(p)
+			services.Players.LocalPlayer = p
+			return load("ClientLobby", CLIENT_LOBBY_SOURCE)
+		end
 		function room.start()
+			siblings.Save = saves or siblings.Save
 			siblings.Shift = load("Shift", SHIFT_SOURCE)
 			siblings.Shift.start()
 			load("Lobby", LOBBY_SOURCE).start()
@@ -2338,6 +2480,10 @@ do
 			players[p] = true
 			table.insert(order, p)
 			services.Players.PlayerAdded.fire(p)
+			if saves then
+				run(1) -- account and slot loaded from the simulated store
+				p.profile = siblings.Shift.profiles[p]
+			end
 			assert(remotes.Request.OnServerInvoke(p, "sync") == true, "Sync")
 			assert(title or remotes.Request.OnServerInvoke(p, "play"), "Play")
 			return p
@@ -2357,14 +2503,29 @@ do
 		function room.look(p) -- what clients were told their salon looks like
 			return Room.of(p).shared.look
 		end
-		function room.op(p, chair, op)
-			remotes.Op.OnServerEvent.fire(p, chair, op)
+		function room.op(p, chair, op, visit)
+			remotes.Op.OnServerEvent.fire(p, chair, op, visit or (seated(p, chair) or {}).visit)
 		end
-		function room.hands(p)
-			remotes.Hands.OnServerEvent.fire(p, buffer.create(8))
+		function room.hands(p, packet, stream)
+			if not packet then
+				packet = buffer.create(4 + 21)
+				for i = 0, 2 do
+					buffer.writeu8(packet, i, 1)
+				end
+				buffer.writei8(packet, 4 + 14, -127)
+				buffer.writei8(packet, 4 + 16, 127)
+			end
+			remotes.Hands.OnServerEvent.fire(p, packet, stream or Room.of(p).stream[p])
+			return packet
 		end
 		function room.request(p, kind, ...)
-			local ok, more = remotes.Request.OnServerInvoke(p, kind, ...)
+			local arg, visit = ...
+			if kind == "song" then
+				visit = visit or Room.of(p).stream[p]
+			elseif kind == "finish" or kind == "stuck" or kind == "rewind" then
+				visit = visit or (seated(p, arg) or {}).visit
+			end
+			local ok, more = remotes.Request.OnServerInvoke(p, kind, arg, visit)
 			if kind == "sync" then -- the answer comes as an "enter"
 				for i = #p.got, 1, -1 do
 					if p.got[i][1] == "enter" then
@@ -2373,6 +2534,9 @@ do
 				end
 			end
 			return ok, more
+		end
+		function room.invokeLobby(p, kind, arg)
+			return lobbyRequest.OnServerInvoke(p, kind, arg)
 		end
 		function room.lobby(p, kind, arg) -- (may yield)
 			local out
@@ -2432,6 +2596,32 @@ do
 		assert(ask("wear", { id = "watch_nocturne", off = true }) and prof.meta.equip.wristR == "watch_meridian", "it is not on that hand")
 		assert(ask("wear", { id = "watch_nocturne", left = true, off = true }) and not prof.meta.equip.wristL, "off")
 	end)
+	check("server/Meta: switching profiles during a pass check cancels the pending sale", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.alone(7)
+		p.profile.cash, p.profile.served, p.passDelay = 1000, 9, { jewelryBox = 1 }
+		local bought
+		spawn(function()
+			bought = room.meta(p, "buy", "ring_amour")
+		end)
+		assert(room.lobby(p, "slot", 2))
+		p.profile.cash, p.profile.served = 1000, 9
+		run(2)
+		assert(not bought and p.saves[1].cash == 1000 and p.saves[2].cash == 1000, "no charge in either till")
+	end)
+	check("server/Meta: opening the book before the equipment poll still checks a saved two-hand outfit", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.alone(7)
+		p.owned = { jewelryBox = false }
+		p.profile.meta = { owned = { watch_meridian = true, watch_nocturne = true }, equip = { wristR = "watch_meridian", wristL = "watch_nocturne" } }
+		assert(room.meta(p, "get").meta.equip.wristL, "loaded both saved watches")
+		run(3)
+		assert(p.profile.meta.equip.wristR and not p.profile.meta.equip.wristL, "a confirmed non-owner can only wear one watch")
+	end)
 	check("server/Passes: only Roblox's answer counts, a failed question is asked again", function()
 		local finished, asked, answer = signal(), 0, nil
 		local fn = assert(loadstring(PASSES_SOURCE, "=server/Passes"))
@@ -2469,6 +2659,15 @@ do
 		answer = true
 		run(60)
 		assert(shown.JewelryBox == true and shown.TimeStone == false and shown.Boombox == false and shown.MoreSlots == false, "asked again until all of them are known")
+		-- A prior negative answer must not suppress verification after a purchase during an outage.
+		local other = { UserId = 7, SetAttribute = function() end }
+		answer = false
+		assert(Passes.owns(other, "jewelryBox") == false)
+		answer = nil
+		finished.fire(other, Config.PASSES.jewelryBox, true)
+		assert(Passes.owns(other, "jewelryBox") == nil, "no benefits without verification")
+		answer = true
+		assert(Passes.owns(other, "jewelryBox") == true, "retry after the outage even after a cached no")
 	end)
 	check("server/Meta: leaderboard retries keep the newest total and the week the stars were earned in", function()
 		table.clear(sleepers)
@@ -2505,16 +2704,25 @@ do
 		run(65)
 		assert(boards.FloppySalon_Stars["7"] == 64 and new["7"] == 7, "a normal flush still counts, once")
 	end)
-	local function seated(p, chair) -- the customer this client sees there: {order, seed, state} or nil
-		for i = #p.got, 1, -1 do
-			if p.got[i][1] == "customer" and p.got[i][2] == chair then
-				return p.got[i][3]
-			elseif p.got[i][1] == "enter" then
-				return p.got[i][2].chairs[chair] or nil
-			end
+	check("server/Meta: a lower-star slot cannot replace a higher total waiting to flush", function()
+		table.clear(sleepers)
+		boards, boardsDown = {}, false
+		local room = newRoom()
+		room.start()
+		local p = room.alone(7)
+		local function finish(stars)
+			local order = Orders.generate(RandomShim.new(1), {})
+			room.Meta.onFinish({ salon = room.Room.of(p), order = order, state = State.new(Orders.stubHead(), order, 1), helpers = { [p] = true } },
+				{ stars = stars, cash = 10, tip = 1, total = 80, accuracy = 80, steps = {} })
+			p.profile.stars += stars
 		end
-		return nil
-	end
+		p.profile.stars = 60
+		finish(5)
+		assert(room.lobby(p, "slot", 2))
+		finish(3)
+		run(65)
+		assert(boards.FloppySalon_Stars["7"] == 65, "the best slot's stars must reach the board")
+	end)
 	check("server/Shift: customers wait in line for Play, and nothing runs out while they walk", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -2540,7 +2748,7 @@ do
 		assert(count(host, "say") == 1 and room.request(late, "sync").chairs[1].patience < 1, "seated: orders, and the clock runs")
 		assert(seated(host, 2).walk == 0 and not seated(host, 2).queue, "somebody plays: the next one comes in by the door")
 	end)
-	local function mow(room, p, chair) -- everything off, at a human pace
+	local function mow(room, p, chair, partner) -- everything off, at a human pace
 		local c = seated(p, chair)
 		local cells = #State.new(Orders.stubHead(), c.order, c.seed).scalp
 		for from = 1, cells, 20 do
@@ -2549,9 +2757,89 @@ do
 				table.insert(list, i)
 			end
 			room.op(p, chair, { t = "cut", cells = list, len = 0.3 })
+			if partner then
+				p, partner = partner, p
+			end
 			run(0.5)
 		end
 	end
+	check("server/Shift: solo NEXT seats once, with a full timer after a quick or lingering cover", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.alone(1)
+		run(12)
+		local function patience()
+			return room.request(p, "sync").chairs[1].patience
+		end
+		assert(patience() == 1, "still waiting for the client to finish the walk")
+		for i, seconds in { 0, 30 } do
+			mow(room, p, 1)
+			run(10)
+			assert(room.request(p, "finish", 1))
+			local visit = seated(p, 1).visit
+			assert(room.request(p, "nextCustomer", visit - 1) and seated(p, 1).visit == visit, "a late dismissal cannot skip this reveal")
+			run(seconds)
+			assert(room.request(p, "nextCustomer", visit) and room.request(p, "nextCustomer", visit))
+			local c = seated(p, 1)
+			assert(c and c.waiting == "cover" and c.walk >= loaded["shared/Motion"].IN - 1e-6, "seated immediately")
+			room.request(p, "seated", -1) -- stale message
+			run(1) -- even the new mesh takes time to build
+			assert(patience() == 1, "no drain behind a cover or while loading")
+			assert(room.request(p, "seated", c.visit))
+			run(7)
+			assert(patience() < 1 and count(p, "customer") == i + 1, "timer runs, old reveal cannot replace them again")
+		end
+	end)
+	check("server/Shift + Save: the last solo bell survives quitting before or after the reveal and shopping, exactly once", function()
+		local function rejoin()
+			table.clear(sleepers)
+			local room = newRoom(nil, nil, newServer())
+			room.start()
+			return room, room.alone(7, nil, true)
+		end
+		for _, seconds in { 0, 4, 7 } do
+			cloud, down = {}, false
+			local room, p = rejoin()
+			assert(room.request(p, "off", {}) and room.request(p, "play"))
+			run(12)
+			for n = 1, 3 do
+				if n > 1 then
+					assert(room.request(p, "nextCustomer", seated(p, 1).visit))
+					assert(room.request(p, "seated", seated(p, 1).visit))
+				end
+				mow(room, p, 1)
+				run(10)
+				assert(room.request(p, "finish", 1).tip > 0, "paid trim")
+			end
+			local card = room.request(p, "sync").summary
+			assert(card and card.served == 3 and card.bonus > 0 and card.bonus == math.floor(card.cash * Config.SHIFT.bonus), "settled at the bell")
+			local cash = p.profile.cash + Config.dailyBonus(1) -- account write is still in flight
+			assert(not room.request(p, "finish", 1), "no second bell")
+			run(seconds)
+			for visit = 1, 3 do
+				room.quit(p)
+				run(2)
+				room, p = rejoin()
+				local entry = room.request(p, "sync")
+				assert(p.profile.day == 2 and p.profile.served == 3 and p.profile.cash == cash, "same pay, bonus and day after " .. seconds .. " seconds")
+				assert(room.request(p, "play"))
+				run(12)
+				if visit < 3 then
+					assert(entry.summary and entry.summary.bonus == card.bonus and not seated(p, 1), "still shopping")
+					if visit == 1 then
+						assert(room.request(p, "buy", "pimples"), "kit immediately for sale")
+						cash -= Config.UNLOCK_BY_ID.pimples.price
+					else
+						assert(p.profile.unlocked.pimples and not room.request(p, "buy", "pimples"), "bought once")
+						assert(room.request(p, "nextShift"))
+					end
+				else
+					assert(not entry.summary and seated(p, 1), "NEXT DAY cleared the visit")
+				end
+			end
+		end
+	end)
 	check("server/Shift: nobody walks out: past an empty timer they sit, pay for the work and give no tip", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -2604,6 +2892,25 @@ do
 		cash = host.profile.cash
 		room.quit(host)
 		assert(host.profile.cash > cash, "nobody forgets to pay on the way out")
+	end)
+	check("server/Shift: shutdown pays both stylists for unfinished work before closing either profile", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1), room.join(2)
+		run(10)
+		mow(room, a, 1)
+		mow(room, b, 2)
+		run(10)
+		local s = room.Room.of(a)
+		local expected = {}
+		for i, c in s.chairs do
+			local result = Orders.score(c.state, c.order, c.drained)
+			expected[i] = result.cash - result.tip
+		end
+		room.shutdown()
+		assert(a.profile.cash == expected[1] + math.round(expected[2] * Config.SHIFT.coopShare), "first stylist's till")
+		assert(b.profile.cash == expected[2] + math.round(expected[1] * Config.SHIFT.coopShare), "second stylist's till")
 	end)
 	check("server/Shift: whoever did the work is paid in full while they watch another salon", function()
 		table.clear(sleepers)
@@ -2717,21 +3024,9 @@ do
 		local room = newRoom()
 		room.start()
 		local host, mate = room.join(1, { starter = true, pores = true }), room.join(2)
+		host.profile.fresh = { "pores" } -- guarantee the service before the shift can close
 		run(10)
-		local chair
-		for _ = 1, 30 do -- until somebody orders it
-			for c = 1, 3 do
-				chair = chair or (seated(host, c) and seated(host, c).state.pores ~= "" and c or nil)
-			end
-			if chair then
-				break
-			end
-			room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
-			room.request(host, "finish", 1)
-			run(10)
-		end
-		assert(chair, "nobody ordered pores")
-		run(10) -- until they sit
+		local chair = 1
 		local function pores(p)
 			return room.request(p, "sync").chairs[chair].state.pores
 		end
@@ -2755,21 +3050,9 @@ do
 		local room = newRoom()
 		room.start()
 		local host, mate = room.join(1, { starter = true, pores = true }), room.join(2)
+		host.profile.fresh = { "pores" }
 		run(10)
-		local chair
-		for _ = 1, 30 do -- until somebody orders pores
-			for c = 1, 3 do
-				chair = chair or (seated(host, c) and seated(host, c).state.pores ~= "" and c or nil)
-			end
-			if chair then
-				break
-			end
-			room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
-			room.request(host, "finish", 1)
-			run(10)
-		end
-		assert(chair, "nobody ordered pores")
-		run(10)
+		local chair = 1
 		local function now(p)
 			return room.request(p, "sync").chairs[chair].state
 		end
@@ -2815,6 +3098,28 @@ do
 		room.op(mate, 2, { t = "massage", amt = 0.05 })
 		assert(room.request(host, "finish", 2))
 		assert(host.profile.served == 7 and mate.profile.served == 6, "a real rub does")
+	end)
+	check("server/Shift: repeated cells and sweep spots count only once toward a fair share", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1), room.join(2)
+		run(10)
+		local cells = {}
+		for i = 1, 40 do
+			cells[i] = i
+		end
+		room.op(host, 1, { t = "cut", cells = cells, len = 0.05 })
+		room.op(mate, 1, { t = "cut", cells = table.create(40, 50), len = 0.05 })
+		local c = room.Room.of(host).chairs[1]
+		local fallen = State.fallen(c.state)
+		for i, amount in fallen do
+			if amount > 0 then
+				room.op(mate, 1, { t = "sweep", spots = table.create(15, i), upto = table.create(15, amount) })
+				break
+			end
+		end
+		assert((c.work[mate] or 0) <= 2 and not room.request(mate, "finish", 1), "one snip and one spot cannot ring")
 	end)
 	check("server/Shift: a drive-by snip earns only the share, each card shows its own pay, a partner leaving shrinks the day", function()
 		table.clear(sleepers)
@@ -3015,6 +3320,49 @@ do
 		print("  a new player who hardly cuts: first customer done after " .. secs .. " s, the join and the question included")
 		assert(early > 10, "the bell waits for a real haircut first")
 		assert(secs + 6 < 180, "too long: " .. secs)
+	end)
+	check("server/Shift: leaving during the final reveal keeps the completed day and bonus once", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.join(1)
+		run(10)
+		local s = room.Room.of(p)
+		s.shift.spawned = s.shift.size -- last customer, already hit today's goal
+		s.tally[p].cash = 1000
+		mow(room, p, 1)
+		run(10)
+		assert(room.request(p, "finish", 1))
+		local cash, bonus = p.profile.cash, math.floor(s.tally[p].cash * Config.SHIFT.bonus)
+		assert(s.tally[p].summary.bonus == bonus and p.profile.day == 2, "the solo bell settled the day immediately")
+		room.quit(p)
+		run(10)
+		assert(p.profile.day == 2 and p.profile.cash == cash, "exit must not pay the solo bonus twice")
+		assert(p.acc and p.acc.bought["1"] == Config.dailyBonus(1), "the last bell earns the daily even during the reveal")
+	end)
+	check("server/Shift: multiplayer exit after the last bell pays the leaver and remaining worker exactly once", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p, mate, other = room.join(1), room.join(2), room.join(3)
+		assert(room.lobby(p, "mode", "coop"))
+		run(12)
+		local s = room.Room.of(p)
+		s.shift.spawned = s.shift.size
+		s.tally[p].cash, s.tally[mate].cash = 1000, 800
+		mow(room, p, 1, mate)
+		run(10)
+		assert(room.request(p, "finish", 1) and not room.request(mate, "finish", 1))
+		local cash, bonus = p.profile.cash, math.floor(s.tally[p].cash * Config.SHIFT.bonus)
+		local kept = mate.profile.cash + math.floor(s.tally[mate].cash * Config.SHIFT.bonus) + Config.dailyBonus(1)
+		room.quit(p)
+		run(10)
+		assert(p.profile.day == 2 and p.profile.cash == cash + bonus and p.acc.bought["1"] == Config.dailyBonus(1))
+		assert(mate.profile.day == 2 and mate.profile.cash == kept and mate.acc.bought["1"] == Config.dailyBonus(1))
+		assert(not other.acc and not s.shift.open, "a spectator cannot earn a daily")
+		room.quit(mate)
+		run(1)
+		assert(mate.profile.day == 2 and mate.profile.cash == kept, "no second payment on exit")
 	end)
 	check("server/Shift: a day closes, sells tomorrow's kit, and opens when everybody is ready", function()
 		table.clear(sleepers)
@@ -3282,6 +3630,83 @@ do
 		State.rewind(state, before)
 		assert(state.hair[1] == long and state.since == nil and state.hair ~= before.hair and #state.scalp > 0, "all of it, and nothing shared with the snapshot")
 	end)
+	check("server/Rewind: stale keys and pass replies cannot rewind another visit or act while watching", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1), room.alone(2)
+		a.owned = { timeStone = true }
+		run(20)
+		local s = room.Room.of(a)
+		local visit = seated(a, 1).visit
+		assert(not room.request(a, "rewind", 1, visit + 1), "wrong customer")
+		local done
+		a.passDelay = { timeStone = 1 }
+		spawn(function() done = room.request(a, "rewind", 1, visit) end)
+		assert(room.lobby(a, "watch", room.Room.of(b).id))
+		run(2)
+		assert(done == false and s.stoneAt == 0, "the answer came back after going away")
+		assert(room.lobby(a, "watch"))
+		a.passDelay = nil
+		assert(room.request(a, "rewind", 1))
+		assert(not room.request(a, "stuck", 1) and not s.chairs[1].done, "the show holds a device failure too")
+	end)
+	check("server/Shift: a delayed Time Stone purchase cannot charge another save", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.join(1)
+		p.profile.cash, p.passDelay = 20000, { timeStone = 1 }
+		local bought
+		spawn(function() bought = room.request(p, "buy", "timestone") end)
+		assert(room.lobby(p, "slot", 2))
+		run(2)
+		assert(bought == false and not p.profile.timeStone and p.saves[1].cash == 20000 and p.profile.cash == 0)
+	end)
+	check("server/Boombox: a late sound lookup cannot follow a watcher, replace a newer song or undo Stop", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b, other = room.join(1), room.join(2), room.alone(3)
+		a.owned, b.owned = { boombox = true }, { boombox = true }
+		local s = room.Room.of(a)
+		run(12)
+		local stream = s.stream[a]
+		room.soundDelay[1837849285] = 1
+		local function later() spawn(room.request, a, "song", "1837849285") end
+		later()
+		assert(room.lobby(a, "watch", room.Room.of(other).id))
+		run(2)
+		assert(not s.shared.song, "no playback while watching")
+		assert(room.lobby(a, "watch"))
+		assert(not room.request(a, "song", "123456", stream), "previous stream")
+		later()
+		assert(room.request(b, "song", "123456"))
+		run(2)
+		assert(s.shared.song.uid == 2, "newer choice wins")
+		later()
+		assert(room.request(b, "song", nil))
+		run(2)
+		assert(not s.shared.song, "Stop wins even against a slow lookup")
+	end)
+	check("server/Lobby: an outage keeps only the current paid slot open and a stale check cannot switch saves", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.join(1)
+		p.more = true
+		assert(room.lobby(p, "slot", 8) and p.slot == 8)
+		p.more = nil
+		assert(not room.lobby(p, "slot", 6) and p.slot == 8, "a saved slot is not a pass")
+		p.more, p.slotsDelay = true, 1
+		local late
+		spawn(function() late = room.invokeLobby(p, "slot", 5) end)
+		-- An immediate switch can overtake the pass service.
+		p.slotsDelay = nil
+		assert(room.lobby(p, "slot", 2))
+		run(2)
+		assert(not late and p.slot == 2)
+	end)
 	check("server/Rewind: ten seconds of one customer go back, and nothing that was paid does", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -3372,6 +3797,290 @@ do
 		run(1)
 		assert(not s.shared.song and latest(a, "room", "song")[3] == nil, "gone with its owner")
 	end)
+	local function reply(room, host, guest, yes, ask)
+		local card = ask or latest(host, "lobby", "ask")[3]
+		return room.lobby(host, "answer", { id = guest.UserId, yes = yes, ticket = card.ticket })
+	end
+	check("server/Rewind: returning on slot 8 cannot inherit another save's work, even from a mark", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1), room.join(2)
+		a.owned, b.more = { timeStone = true }, true
+		run(12)
+		local c = room.Room.of(a).chairs[1]
+		room.op(a, 1, { t = "cut", cells = { 10, 11, 12 }, len = 0 })
+		room.op(b, 1, CUT)
+		run(12)
+		assert(c.work[b] and c.past.marks[1].work[b], "both have already worked")
+		assert(room.lobby(b, "slot", 8) and b.slot == 8)
+		assert(room.lobby(b, "join", room.lobby(a, "code").text) and reply(room, a, b, true))
+		assert(not c.helpers[b] and not c.work[b] and not room.request(b, "finish", 1), "old work bought a bell on slot 8")
+		assert(room.request(a, "rewind", 1) and c.work[a] and not c.work[b], "undo must keep only the remaining partner's work")
+		run(4)
+		assert(not room.request(b, "finish", 1) and room.request(a, "finish", 1))
+		assert(b.profile.served == 5 and a.profile.served == 6, "credit belongs to the worker")
+	end)
+	check("client/Lobby: entering Compete for the first time starts at your station", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1), room.join(2)
+		room.lobby(a, "mode", "compete")
+		run(12)
+		local lobby = room.client(b)
+		lobby.enter(room.request(b, "sync"))
+		assert(select(2, lobby.station(true)) == 2, "a new stylist cannot do a lesson on the rival's customer")
+		lobby.set("mode", "shop")
+		assert(select(2, lobby.station(true)) == 1 and select(2, lobby.station(false)) == 2, "Tilly in the shop")
+	end)
+	check("client/Lobby: simultaneous colours agree with the server without doubling additive work", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1, { starter = true, makeup = true }), room.join(2)
+		room.lobby(a, "mode", "coop")
+		run(12)
+		local c = seated(b, 1)
+		local view = State.restore(Orders.stubHead(), c.state)
+		local lobby = room.client(b)
+		local blue = { t = "makeup", kind = "lips", cells = { 1 }, color = 2 }
+		local red = { t = "makeup", kind = "lips", cells = { 1 }, color = 3 }
+		State.apply(view, red) -- b saw their own colour before either echo came back
+		room.op(a, 1, blue)
+		room.op(b, 1, red)
+		assert(from(b, "Op") == 2)
+		for _, m in b.got do
+			if m.from == "Op" and lobby.acceptOp(c, m[2], m[3], m[4], m[5]) then
+				State.apply(view, m[2])
+			end
+		end
+		assert(view.makeup.lips[1] == room.Room.of(a).chairs[1].state.makeup.lips[1], "last colour wins on both screens")
+		assert(not lobby.acceptOp(c, { t = "massage" }, b.UserId, c.seq + 1, c.visit), "no second rub")
+		assert(not lobby.acceptOp(c, red, a.UserId, c.seq, c.visit), "snapshot covers this one")
+		assert(not lobby.acceptOp(c, red, a.UserId, c.seq + 1, -1), "different visit")
+	end)
+	check("client/Lobby: a partner watching another salon leaves no hands behind", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b, star = room.join(1), room.join(2), room.alone(3)
+		run(12)
+		local lobby = room.client(a)
+		lobby.enter(room.request(a, "sync"))
+		local old = lobby.stream(b.UserId)
+		assert(old and room.lobby(b, "watch", room.Room.of(star).id))
+		lobby.set("crew", latest(a, "room", "crew")[3])
+		assert(not lobby.stream(b.UserId) and #lobby.crew() == 2, "still on the team, gloves gone")
+		assert(room.lobby(b, "watch"))
+		lobby.set("crew", latest(a, "room", "crew")[3])
+		assert(lobby.stream(b.UserId) and lobby.stream(b.UserId) ~= old, "stale packets cannot put the old grip back")
+		room.hands(b, nil, old)
+		assert(from(a, "Hands") == 0)
+		room.hands(b)
+		assert(from(a, "Hands") == 1 and a.got[#a.got][3] == lobby.stream(b.UserId))
+	end)
+	check("server/Lobby: a late answer cannot accept a new knock by the same player", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.alone(1), room.alone(2)
+		local code = room.lobby(a, "code").text
+		assert(room.lobby(b, "join", code))
+		local first = latest(a, "lobby", "ask")[3]
+		assert(room.lobby(b, "cancel") and room.lobby(b, "join", code))
+		assert(not reply(room, a, b, true, first) and room.Room.of(a) ~= room.Room.of(b), "the old accept is late")
+		assert(reply(room, a, b, true) and room.Room.of(a) == room.Room.of(b), "the new one works")
+	end)
+	check("client/Lobby: watching hides a knock and going home brings it back", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b, star = room.alone(1), room.alone(2), room.alone(3)
+		local lobby = room.client(a)
+		lobby.enter(room.request(a, "sync"))
+		assert(room.lobby(b, "join", room.lobby(a, "code").text))
+		local card = latest(a, "lobby", "ask")[3]
+		table.insert(lobby.guests, card)
+		assert(lobby.atDoor() == card and room.lobby(a, "watch", room.Room.of(star).id))
+		lobby.enter(latest(a, "enter")[2])
+		assert(not lobby.atDoor() and room.lobby(a, "watch"))
+		lobby.enter(latest(a, "enter")[2])
+		assert(lobby.atDoor() == card and reply(room, a, b, true, card))
+		assert(latest(b, "lobby", "answer")[4], "the guest gets the reason or welcome")
+	end)
+	check("server/Lobby: no fourth chair during a pending switch out of Compete", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a = room.join(1)
+		room.join(2)
+		room.join(3)
+		local late = room.alone(4)
+		local code = room.lobby(a, "code").text
+		assert(room.lobby(a, "mode", "compete"))
+		run(12)
+		room.op(a, 1, CUT)
+		assert(room.lobby(a, "mode", "coop"))
+		assert(not room.lobby(late, "join", code), "the current stations must fit everyone too")
+	end)
+	check("server/Lobby: running out of code attempts never takes another host's code", function()
+		table.clear(sleepers)
+		table.clear(codes)
+		local A, B = newRoom("A"), newRoom("B")
+		A.start()
+		B.start()
+		local text = A.lobby(A.alone(1), "code").text
+		local b, Codes = B.alone(2), loaded["shared/Codes"]
+		local make = Codes.make
+		Codes.make = function() return text end
+		local clash = B.lobby(b, "code")
+		Codes.make = make
+		assert(not clash, "no code was free")
+		B.quit(b)
+		run(2)
+		assert(codes[text].value.job == "A", "the rightful host still owns it")
+	end)
+	check("server/Lobby: late launch data cannot override a typed code", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b, c = room.alone(1), room.alone(2), room.alone(3)
+		local old = room.lobby(a, "code").text
+		assert(room.lobby(b, "join", room.lobby(c, "code").text))
+		b.GetJoinData = function() return { LaunchData = old } end
+		run(3)
+		assert(not latest(a, "lobby", "ask") and reply(room, c, b, true), "their choice stands")
+	end)
+	check("server/Lobby: the door closes at the deadline, even between sweeps", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.alone(1), room.alone(2)
+		assert(room.lobby(b, "join", room.lobby(a, "code").text))
+		run(60.1)
+		assert(not reply(room, a, b, true) and room.Room.of(a) ~= room.Room.of(b))
+	end)
+	check("server/Lobby: cancelling during a lookup or a retry prevents a late teleport", function()
+		table.clear(sleepers)
+		table.clear(codes)
+		local A, B = newRoom("A"), newRoom("B")
+		A.start()
+		B.start()
+		local code = A.lobby(A.alone(1), "code").text
+		local b = B.alone(2, nil, nil, { LaunchData = code })
+		run(0.9) -- A's code took 0.2 s. B's first sweep is looking it up.
+		B.lobby(b, "cancel")
+		run(1)
+		assert(#B.trips == 0, "the lookup came back after cancel")
+		assert(B.lobby(b, "join", code) and #B.trips == 1)
+		B.TeleportService.TeleportInitFailed.fire(b, "busy", "")
+		B.lobby(b, "cancel")
+		run(6)
+		assert(#B.trips == 1, "no retry after cancel")
+	end)
+	check("server/Shift: multiplayer late strokes, bells and device failures belong to one visit", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.alone(1), room.alone(2)
+		run(12)
+		local old = seated(b, 1).visit
+		assert(room.lobby(b, "join", room.lobby(a, "code").text) and reply(room, a, b, true))
+		local whole = hair(seated(a, 1))
+		room.op(b, 1, CUT, old)
+		assert(hair(room.request(a, "sync").chairs[1]) == whole, "a cut in the guest's salon reached the host")
+		room.op(b, 1, CUT)
+		room.op(a, 1, CUT)
+		assert(from(a, "Op") == 1, "the same cut on the same cells changes them only once")
+		run(10)
+		assert(not room.request(b, "finish", 1, old), "the old bell cannot end this visit")
+		room.quit(a)
+		assert(not room.request(b, "stuck", 1, old), "the old device failure cannot send this one away")
+		assert(room.request(b, "finish", 1) and not room.request(b, "finish", 1), "the real bell works once")
+	end)
+	check("server/Shift: multiplayer mode change keeps a started duel together", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1), room.join(2)
+		assert(room.lobby(a, "mode", "compete"))
+		run(12)
+		local s = room.Room.of(a)
+		room.op(a, 1, CUT)
+		assert(room.lobby(a, "mode", "coop"))
+		run(10)
+		assert(seated(b, 2) and s.mode == "compete", "the other stylist still has their copy")
+		assert(room.request(a, "finish", 1) and serve(room, b, 2))
+		assert(#latest(b, "duel")[2].rows == 2, "both cuts were compared")
+		run(25)
+		assert(s.mode == "coop" and seated(a, 1) and not seated(b, 2), "then one customer again")
+	end)
+	check("server/Shift: multiplayer changing mode after the first reveal does not erase a round", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1), room.join(2)
+		assert(room.lobby(a, "mode", "compete"))
+		run(12)
+		assert(serve(room, a, 1))
+		run(8)
+		assert(not seated(a, 1) and room.lobby(a, "mode", "shop"))
+		run(2)
+		assert(room.Room.of(a).shift.spawned == 1 and seated(b, 2), "a finished cut still counts")
+	end)
+	check("server/Shift: multiplayer a late rival does not wait forever on a solo round", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a = room.join(1)
+		assert(room.lobby(a, "mode", "compete"))
+		run(12)
+		local b = room.join(2)
+		local first = seated(a, 1)
+		run(first.order.patience * 1.5 + 35)
+		assert(seated(b, 2) and seated(b, 2).seed == seated(a, 1).seed, "a fair start for both after last call")
+	end)
+	check("server/Shift: multiplayer ready belongs to one scorecard and stops waiting on a leaver", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1), room.join(2)
+		room.lobby(a, "mode", "compete")
+		run(12)
+		room.op(b, 2, CUT)
+		assert(serve(room, a, 1) and room.request(b, "finish", 2))
+		run(9)
+		local ticket = latest(a, "duel")[2].ticket
+		assert(room.lobby(b, "ready", ticket))
+		assert(not room.lobby(a, "ready", -1), "a late reply is not for these scores")
+		run(2)
+		assert(not seated(b, 2), "the host is still reading")
+		room.quit(a)
+		run(3)
+		assert(seated(b, 2), "no longer waiting for the old host")
+	end)
+	check("server/Shift: multiplayer forced home from watching gets the same closing time as Back to Mine", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b, star = room.join(1), room.join(2), room.alone(3)
+		room.lobby(a, "mode", "coop")
+		run(12)
+		local own = room.Room.of(a)
+		own.shift.size = 1
+		assert(room.lobby(b, "watch", room.Room.of(star).id))
+		assert(serve(room, a, 1))
+		run(8)
+		room.quit(star)
+		assert(latest(b, "enter")[2].summary and room.Room.seen(b) == own)
+		room.request(a, "nextShift")
+		run(1)
+		assert(not own.shift.open, "the truck waits for both readers")
+		room.request(b, "nextShift")
+		run(1)
+		assert(own.shift.open, "both have read it")
+	end)
 	check("server/Room: salons side by side share nothing", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -3397,6 +4106,65 @@ do
 			assert(b.got[i][1] == "mood" or b.got[i][1] == "say", "b hears nothing of it: " .. b.got[i][1])
 		end
 	end)
+	check("server/Shift: only well-formed hand packets reach other people", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1), room.join(2)
+		local packet = room.hands(a)
+		assert(from(b, "Hands") == 1, "a normal glove")
+		room.hands(a, buffer.create(2))
+		room.hands(a, buffer.create(1000))
+		buffer.writef32(packet, 4, 0 / 0)
+		room.hands(a, packet)
+		buffer.writef32(packet, 4, 0)
+		buffer.writeu8(packet, 2, 2)
+		room.hands(a, packet)
+		assert(from(b, "Hands") == 1, "drop invalid packets before fan-out")
+	end)
+	check("server/Lobby: an expired request cannot be accepted between sweeps", function()
+		table.clear(sleepers)
+		table.clear(codes)
+		local room = newRoom()
+		room.start()
+		local host, guest = room.alone(1), room.alone(2)
+		assert(room.lobby(guest, "join", room.lobby(host, "code").text))
+		run(60.1)
+		assert(not reply(room, host, guest, true) and room.Room.of(guest) ~= room.Room.of(host), "the invitation timed out")
+	end)
+	check("server/Lobby: exhausting code candidates leaves the existing code with its owner", function()
+		table.clear(sleepers)
+		table.clear(codes)
+		local room = newRoom()
+		room.start()
+		local host, other = room.alone(1), room.alone(2)
+		local text = room.lobby(host, "code").text
+		local Codes = loaded["shared/Codes"]
+		local make = Codes.make
+		Codes.make = function() return text end
+		local duplicate = room.lobby(other, "code")
+		Codes.make = make
+		run(2)
+		assert(not duplicate and codes[text] and codes[text].value.host == host.DisplayName, "no second owner or deletion")
+	end)
+	check("server/Room: viewer snapshots survive a move and do not keep departed players", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local R = room.Room
+		local host, guest, a, b = room.join(1), room.join(2), room.alone(3), room.alone(4)
+		local s = R.of(host)
+		R.look(a, s)
+		R.look(b, s)
+		R.look(b, s)
+		local viewers = R.viewers(s)
+		assert(#viewers == 4 and R.viewers(s) == viewers and table.isfrozen(viewers))
+		s.reading[guest] = true
+		room.quit(guest)
+		assert(not s.reading[guest] and #viewers == 4 and #R.viewers(s) == 3)
+		room.quit(host)
+		assert(#R.viewers(s) == 0 and R.seen(a) == R.of(a) and R.seen(b) == R.of(b), "both watchers return home")
+	end)
 	check("server/Lobby: a code, a knock, and the host decides", function()
 		table.clear(sleepers)
 		table.clear(codes)
@@ -3412,16 +4180,16 @@ do
 		local ok, text, how = room.lobby(guest, "join", " " .. string.lower(code.text) .. " ")
 		assert(ok and how == "asked" and latest(host, "lobby", "ask")[3].id == 2 and room.Room.of(guest) ~= s, "at the door: " .. tostring(text))
 		assert(not room.lobby(other, "answer", { id = 2, yes = true }) and not room.lobby(guest, "answer", { id = 2, yes = true }) and not room.lobby(host, "answer", { id = 3, yes = true }), "only the host, only who knocked")
-		assert(room.lobby(host, "answer", { id = 2, yes = false }) and latest(guest, "lobby", "answer")[3] == false and room.Room.of(guest) ~= s, "turned away")
+		assert(reply(room, host, guest, false) and latest(guest, "lobby", "answer")[3] == false and room.Room.of(guest) ~= s, "turned away")
 		assert(not room.lobby(guest, "join", code.text), "not again at once")
 		run(31)
 		room.lobby(guest, "join", code.text)
-		assert(room.lobby(guest, "cancel") and latest(host, "lobby", "asked")[3] == 2 and not room.lobby(host, "answer", { id = 2, yes = true }), "thought better of it")
+		assert(room.lobby(guest, "cancel") and latest(host, "lobby", "asked")[3] == 2 and not reply(room, host, guest, true), "thought better of it")
 		room.lobby(guest, "join", code.text)
 		run(62)
-		assert(latest(guest, "lobby", "answer")[3] == false and not room.lobby(host, "answer", { id = 2, yes = true }), "nobody came to the door")
+		assert(latest(guest, "lobby", "answer")[3] == false and not reply(room, host, guest, true), "nobody came to the door")
 		room.lobby(guest, "join", code.text)
-		assert(room.lobby(host, "answer", { id = 2, yes = true }) and room.Room.of(guest) == s and latest(guest, "enter")[2].id == s.id, "in")
+		assert(reply(room, host, guest, true) and room.Room.of(guest) == s and latest(guest, "enter")[2].id == s.id, "in")
 		assert(not latest(guest, "enter")[2].watch and #latest(host, "room", "crew")[3] == 2 and s.playing[guest], "one of the crew, straight to work")
 		run(12)
 		assert(seated(guest, 2) and seated(host, 2).seed == seated(guest, 2).seed, "a chair more, the same for both")
@@ -3451,7 +4219,7 @@ do
 		late = room.alone(9)
 		assert(room.lobby(late, "join", code.text), "one place left")
 		crew[4] = room.join(4)
-		local ok, text = room.lobby(host, "answer", { id = 9, yes = true })
+		local ok, text = reply(room, host, late, true)
 		assert(not ok and string.find(text, "full") and latest(late, "lobby", "answer")[3] == false, "taken meanwhile")
 		assert(not room.lobby(late, "join", code.text), "full")
 		ok = room.lobby(host, "mode", "compete")
@@ -3507,6 +4275,18 @@ do
 		assert(not A.lobby(lost, "join", dead), "and the others cannot be looked up")
 		codesDown = false
 	end)
+	check("server/Lobby: unrelated teleport data does not block a later typed invitation", function()
+		table.clear(sleepers)
+		table.clear(codes)
+		local A, B = newRoom("A"), newRoom("B")
+		A.start()
+		B.start()
+		local host = A.alone(1)
+		local guest = B.alone(2, nil, false, { TeleportData = {} })
+		local code = A.lobby(host, "code").text
+		local ok, _, how = B.lobby(guest, "join", code)
+		assert(ok and how == "trip" and #B.trips == 1, "the player's own request is a new trip")
+	end)
 	check("server/Shift: co-op is one customer for everybody, and an even share rings the bell", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -3524,15 +4304,24 @@ do
 		run(15)
 		assert(s.mode == "coop" and latest(crew[4], "room", "mode")[3] == "coop" and seated(crew[4], 1) and not seated(crew[4], 2), "one customer")
 		assert(s.shift.chairs == 1, "and a day for one line")
-		local shares = { 200, 60, 40, 30 } -- cells: an eighth of the work is a share when four are here
+		local available = {} -- a bald patch is no work, and the stub scalp may be shorter than 330 cells
+		for i, length in s.chairs[1].state.hair do
+			if length > 0.05 then
+				table.insert(available, i)
+			end
+		end
+		local unit = math.min(10, #available // 33)
+		assert(unit > 0, "enough hair to divide")
+		local shares = { 20 * unit, 6 * unit, 4 * unit, 3 * unit } -- an eighth of the work is a share when four are here
 		local at = 0
 		for i, p in crew do
 			local cells = {}
 			for k = 1, shares[i] do
-				cells[k] = at + k
+				cells[k] = available[at + k]
 			end
 			at += shares[i]
 			room.op(p, 1, { t = "cut", cells = cells, len = 0.05 })
+			assert(s.chairs[1].work[p] == shares[i], "each share was actually cut")
 		end
 		run(60)
 		assert(not room.request(crew[4], "finish", 1), "less than that is not")
@@ -3574,10 +4363,10 @@ do
 		assert(duel.winner == best and duel.rows[1].id == best and duel.rows[1].total >= duel.rows[2].total, "the better cut wins")
 		assert(a.profile.served == 6 and b.profile.served == 6, "each served their own")
 		run(9)
-		assert(room.lobby(a, "ready") and not seated(a, 1), "a has read it")
+		assert(room.lobby(a, "ready", duel.ticket) and not seated(a, 1), "a has read it")
 		run(3)
 		assert(not seated(a, 1), "b has not")
-		room.lobby(b, "ready")
+		room.lobby(b, "ready", duel.ticket)
 		run(3)
 		assert(seated(a, 1) and seated(b, 2) and seated(a, 1).seed == seated(b, 2).seed and s.shift.spawned == 2, "the next round")
 		-- somebody leaves in the middle of one: the other has won it, and the day goes on
@@ -3661,6 +4450,7 @@ do
 		local list = room.lobby(fan, "salons")
 		assert(#list == 1 and list[1].host == "P1" and list[1].people == 1 and list[1].tier == 1, "those at work, not your own and not those on the title")
 		assert(not room.lobby(title, "watch", list[1].id) and not room.lobby(fan, "watch", 999) and not room.lobby(fan, "watch", "x"), "no such show")
+		assert(not room.lobby(fan, "watch", room.Room.of(title).id), "nobody watches a salon still on its title")
 		room.op(star, 1, CUT)
 		run(2)
 		local own = room.request(fan, "sync").chairs[1]
@@ -3721,7 +4511,7 @@ do
 		run(5)
 		assert(seated(host, 1).queue, "waiting in line")
 		room.lobby(guest, "join", room.lobby(host, "code").text)
-		assert(room.lobby(host, "answer", { id = 2, yes = true }))
+		assert(reply(room, host, guest, true))
 		assert(latest(host, "walk")[2] == 1 and seated(guest, 1).walk >= 0, "and in they come")
 	end)
 end
@@ -4878,6 +5668,37 @@ if GAIT_SOURCE and loaded["shared/Motion"] then
 	end)
 end
 
+check("client/Reactions: replacing customers releases old views and keeps the live reaction", function()
+	local shared = { Net = { get = function() return {} end } }
+	local player = { LocalPlayer = { UserId = 1 } }
+	function shared:WaitForChild(name)
+		return self[name] or loaded["shared/" .. name]
+	end
+	local fn = assert(loadstring(CLIENT_REACTIONS_SOURCE, "=client/Reactions"))
+	setfenv(fn, setmetatable({
+		game = { GetService = function(_, name)
+			return if name == "Players" then player else { WaitForChild = function() return shared end }
+		end },
+		script = { Parent = { WaitForChild = function() return { init = function() end } end } },
+		require = function(m) return m end,
+	}, { __index = makeEnv(root) }))
+	local reactions, views, seen = fn(), {}, setmetatable({}, { __mode = "k" })
+	reactions.init(views)
+	for _ = 1, 100 do
+		views[1] = { state = {}, headPosition = function() return V3.zero end }
+		reactions.frame(1 / 30, { chair = 1 })
+		seen[views[1]] = true
+	end
+	local callback = assert(views[1].onTargets)
+	collectgarbage("collect")
+	collectgarbage("collect")
+	reactions.frame(1 / 30, { chair = 1 })
+	assert(views[1].onTargets == callback and seen[views[1]], "active customer lost their reaction")
+	local count = 0
+	for _ in seen do count += 1 end
+	assert(count == 1, tostring(count - 1) .. " old customers still reachable")
+end)
+
 -- client/Grip and client/Hands on the real head and gloves: each hand takes hold everywhere, tilts, lets go, and a partner sees it.
 if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 	check("client/Grip: both hands hold the head, tilt it, let go, and a partner sees it", function()
@@ -5024,6 +5845,21 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 
 		-- what a partner gets
 		local sent = Hands.encode(1, 1, 0.5, { { cf = h.target, pose = h.pose, left = true, hold = h.grip }, { cf = hands.right.target, pose = "rest_open", left = false } })
+		-- A mesh build can yield across the next packet and a switch of salon.
+		local build, builds = fakes.MeshBuilder.build, 0
+		fakes.MeshBuilder.build = function()
+			builds += 1
+			if builds == 1 then
+				coroutine.yield()
+			end
+		end
+		local first = coroutine.create(Hands.receive)
+		assert(coroutine.resume(first, 8, sent) and coroutine.status(first) == "suspended")
+		Hands.receive(8, sent)
+		Hands.removeRemote(8)
+		assert(coroutine.resume(first))
+		assert(#Hands.remoteList() == 0 and builds == 1, "one build, no ghost hands after leaving")
+		fakes.MeshBuilder.build = build
 		local mine = view.heldTilt
 		Grip.release(h)
 		run(0.02)
@@ -5117,6 +5953,36 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 		views[1] = nil
 		run(0.02)
 		assert(h.grip == nil, "a customer who leaves is let go")
+
+		-- Simulate a yielding MeshBuilder. A burst of packets still owns just two hands.
+		local new, built, freed = Hands.new, 0, 0
+		Hands.new = function(...)
+			local hand = new(...)
+			built += 1
+			hand.mesh = { mesh = { Destroy = function() freed += 1 end } }
+			coroutine.yield()
+			return hand
+		end
+		local build = coroutine.wrap(Hands.receive)
+		build(8, sent)
+		local last = Hands.encode(2, 1, 0, { { cf = eye, left = true }, { cf = eye, left = false } })
+		for _ = 1, 5 do
+			coroutine.wrap(Hands.receive)(8, last)
+		end
+		build()
+		Hands.updateRemotes(1 / 30)
+		assert(built == 2 and #Hands.remoteList() == 0, "no duplicate or partial pairs")
+		build()
+		assert(#Hands.remoteList() == 2 and Hands.remoteList()[1].chair == 2, "latest packet wins")
+		local late = coroutine.wrap(Hands.receive)
+		late(9, sent)
+		late()
+		Hands.pruneRemotes(function(id) return id == 8 end)
+		late()
+		assert(freed == 2 and #Hands.remoteList() == 2, "discard both halves of a cancelled build")
+		Hands.pruneRemotes()
+		assert(freed == built and #Hands.remoteList() == 0, "changing salons frees every glove")
+		Hands.new = new
 	end)
 end
 

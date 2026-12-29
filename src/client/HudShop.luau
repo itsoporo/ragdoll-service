@@ -1,6 +1,7 @@
 -- HudShop: the mail-order beauty-supply catalogue (UI_SPEC 6.15). Desktop: an open two-page spread with index tabs.
 -- Phone: one item per page with tabs across the top, prev/next keys and swipe.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -457,7 +458,7 @@ function Shop.new(H)
 	local function passKey(parent, it, pos, z)
 		local price = it.u.stone and PassKeys.price("timeStone", api.refresh)
 		if price then
-			Ui.key({ Name = "Pass", Parent = parent, Size = UDim2.fromOffset(170, 56), Position = pos, text = "OR " .. price, textSize = if pocket then 24 else 22, variant = "paper", ZIndex = z, onClick = function()
+			Ui.key({ Name = "Pass", Parent = parent, Size = UDim2.fromOffset(170, if pocket then 68 else 56), Position = pos, text = "OR " .. price, textSize = if pocket then 24 else 22, variant = "paper", ZIndex = z, onClick = function()
 				PassKeys.buy("timeStone")
 			end })
 		end
@@ -477,7 +478,7 @@ function Shop.new(H)
 		illustrate(art, it.u.id, z + 1, kind == "later")
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 8), Size = UDim2.fromOffset(200, 18), Text = "No. " .. it.no, FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1 })
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 26), Size = UDim2.fromOffset(w - 330, 40), Text = it.u.name, FontFace = F.print, TextSize = 31, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - 330, 48), Text = blurb(it), FontFace = F.body, TextSize = 18, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - (if it.u.stone and kind == "open" then 500 else 330), 48), Text = blurb(it), FontFace = F.body, TextSize = 18, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 120), Size = UDim2.fromOffset(w - 330, 18), Text = addsLine(it.u), FontFace = F.key, TextSize = 17, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
 		Ui.frame({ Parent = r, Position = UDim2.new(0, 0, 1, -4), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.75, ZIndex = z })
 		if kind == "owned" then
@@ -485,8 +486,8 @@ function Shop.new(H)
 		elseif kind == "open" then
 			priceBurst(r, it, kind, 96, UDim2.new(1, -90, 0, 50), z + 2)
 			local _, short = orderKey(r, it, cash, UDim2.fromOffset(138, 56), UDim2.new(1, -20, 1, -16), Vector2.new(1, 1), z + 4)
-			passKey(r, it, UDim2.new(1, -190, 1, 4), z + 4)
-			if short > 0 then
+			passKey(r, it, UDim2.new(1, -350, 0, 80), z + 4)
+			if short > 0 and not it.u.stone then
 				Ui.text({ Parent = r, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -168, 1, -18), Size = UDim2.fromOffset(140, 30), Text = Ui.money(short) .. " short", FontFace = F.marker, TextSize = 20, TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z + 4 })
 			end
 		else
@@ -575,17 +576,17 @@ function Shop.new(H)
 		local art = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(18, 70), Size = UDim2.fromOffset(150, 136), ZIndex = z + 1 })
 		illustrate(art, it.u.id, z + 1, kind == "later")
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 74), Size = UDim2.fromOffset(330, 44), Text = it.u.name, FontFace = F.print, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
-		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 118), Size = UDim2.fromOffset(330, 40), Text = blurb(it), FontFace = F.body, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z })
-		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 166), Size = UDim2.fromOffset(330, 18), Text = addsLine(it.u), FontFace = F.key, TextSize = 13, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 118), Size = UDim2.fromOffset(338, 60), Text = blurb(it), FontFace = F.body, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z })
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 184), Size = UDim2.fromOffset(330, 36), Visible = not it.u.stone or kind ~= "open", Text = addsLine(it.u), FontFace = F.key, TextSize = 13, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
 		if kind == "owned" then
 			stampMark(parent, UDim2.fromOffset(640, 120), 24, z + 4, lastOwned[it.u.id] == false)
 		else
-			priceBurst(parent, it, kind, 96, UDim2.fromOffset(640, 66), z + 1)
+			priceBurst(parent, it, kind, 96, UDim2.fromOffset(622, 66), z + 1)
 			if kind == "open" then
-				local _, short = orderKey(parent, it, cash, UDim2.fromOffset(170, 60), UDim2.fromOffset(640, 150), Vector2.new(0.5, 0), z + 3)
-				passKey(parent, it, UDim2.fromOffset(184, 200), z + 3)
+				local _, short = orderKey(parent, it, cash, UDim2.fromOffset(170, 68), UDim2.fromOffset(622, 138), Vector2.new(0.5, 0), z + 3)
+				passKey(parent, it, UDim2.fromOffset(184, 184), z + 3)
 				Ui.text({
-					Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 214), Size = UDim2.fromOffset(200, 22),
+					Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(610, 211), Size = UDim2.fromOffset(176, 44), TextWrapped = true,
 					Text = if short > 0 then Ui.money(short) .. " short" else "you have " .. Ui.money(cash), FontFace = if short > 0 then F.marker else F.pen,
 					TextSize = 17, TextColor3 = if short > 0 then C.stamp else C.ink, ZIndex = z + 3,
 				})
@@ -695,11 +696,11 @@ function Shop.new(H)
 				end
 			end
 		end
-		local W, Hh = if pocket then 780 else 1568, if pocket then 306 else 920
+		local W, Hh = if pocket then 780 else 1568, if pocket then 292 else 920
 		-- one paper at a time: the HUD under it goes dark, and a click there closes the book
 		shade = Ui.new("TextButton", { Name = "Shade", Parent = H.gui, Size = UDim2.new(1, 200, 1, 200), Position = UDim2.fromOffset(-100, -100), Text = "", AutoButtonColor = false, BorderSizePixel = 0, BackgroundColor3 = C.ink, BackgroundTransparency = 0.4, ZIndex = 37 })
 		shade.Activated:Connect(close)
-		root = Ui.frame({ Name = "Catalogue", Parent = H.gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, if pocket then 24 else 10), Size = UDim2.fromOffset(W, Hh), ZIndex = 40 })
+		root = Ui.frame({ Name = "Catalogue", Parent = H.gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, if pocket then 30 else 10), Size = UDim2.fromOffset(W, Hh), ZIndex = 40 })
 		root.Active = true -- blank paper must not pass clicks through to the HUD behind it
 		Ui.frame({ Parent = root, Position = UDim2.fromOffset(if pocket then -12 else 0, if pocket then -12 else 0), Size = UDim2.new(1, if pocket then 24 else 0, 1, if pocket then 24 else 0), Rotation = if pocket then 0 else -0.8, BackgroundColor3 = C.tealLo, ZIndex = 40 }, { Ui.corner(if pocket then 18 else 24), Ui.stroke(4) })
 		Ui.frame({ Parent = root, Position = UDim2.fromOffset(12, 12), Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.65, ZIndex = 39 }, { Ui.corner(24) })
@@ -733,9 +734,9 @@ function Shop.new(H)
 		-- index tabs
 		for si, sec in SECTIONS do
 			local tab = Ui.new("TextButton", {
-				Parent = root, AutoButtonColor = false, Text = "", BackgroundColor3 = sec.color, BorderSizePixel = 0, ZIndex = if pocket then 39 else 38,
-				Size = if pocket then UDim2.fromOffset(74, 58) else UDim2.fromOffset(84, 88),
-				Position = if pocket then UDim2.fromOffset(110 + (si - 1) * 79, -60) else UDim2.new(1, -14, 0, 80 + (si - 1) * 96),
+				Name = "Section_" .. sec.id, Parent = root, AutoButtonColor = false, Text = "", BackgroundColor3 = sec.color, BorderSizePixel = 0, ZIndex = if pocket then 39 else 38,
+				Size = if pocket then UDim2.fromOffset(76, 68) else UDim2.fromOffset(84, 88),
+				Position = if pocket then UDim2.fromOffset(18 + (si - 1) * 84, -78) else UDim2.new(1, -14, 0, 80 + (si - 1) * 96),
 			}, { Ui.corner(10), Ui.stroke(3) })
 			Ui.text({
 				Parent = tab, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, if pocket then 0 else 6, if pocket then 0.4 else 0.5, 0), Size = UDim2.fromOffset(if pocket then 74 else 96, 40),
@@ -747,18 +748,18 @@ function Shop.new(H)
 		end
 
 		-- close key + ESC keycap, prev/next keys
-		local cs = if pocket then 52 else 64
-		local closeKey = Ui.key({ Parent = root, Size = UDim2.fromOffset(cs, cs), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, if pocket then -10 else 0, 0, if pocket then -36 else -4), ZIndex = 60, onClick = close })
+		local cs = if pocket then 68 else 64
+		local closeKey = Ui.key({ Parent = root, Size = UDim2.fromOffset(cs, cs), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, if pocket then -38 else 0, 0, if pocket then -44 else -4), ZIndex = 60, onClick = close })
 		Ui.glyph(closeKey.face, "cross", math.floor(cs * 0.4), C.ink, nil, 66)
 		if not pocket then
 			Ui.keycap(root, Ui.forPad(Enum.KeyCode.ButtonB, "X"), UDim2.new(1, -42, 0, -21), 34, Vector2.new(1, 0), 60) -- ESC belongs to the Roblox menu
 		end
-		local kw, kh = if pocket then 56 else 64, if pocket then 52 else 58
+		local kw, kh = if pocket then 68 else 64, if pocket then 68 else 58
 		local prev = Ui.key({ Parent = root, Size = UDim2.fromOffset(kw, kh), Position = if pocket then UDim2.new(0, 10, 1, -10) else UDim2.new(0, -40, 1, -20), AnchorPoint = Vector2.new(if pocket then 0 else 0.5, 1), ZIndex = 60, onClick = function()
 			turnTo(pageIndex - (if pocket then 1 else 2))
 		end })
 		Ui.glyph(prev.face, "left", 24, C.ink, nil, 66)
-		local nextK = Ui.key({ Parent = root, Size = UDim2.fromOffset(kw, kh), Position = if pocket then UDim2.new(1, -10, 1, -10) else UDim2.new(1, 40, 1, -20), AnchorPoint = Vector2.new(if pocket then 1 else 0.5, 1), ZIndex = 60, onClick = function()
+		local nextK = Ui.key({ Name = "NextPage", Parent = root, Size = UDim2.fromOffset(kw, kh), Position = if pocket then UDim2.new(1, -10, 1, -10) else UDim2.new(1, 40, 1, -20), AnchorPoint = Vector2.new(if pocket then 1 else 0.5, 1), ZIndex = 60, onClick = function()
 			turnTo(pageIndex + (if pocket then 1 else 2))
 		end })
 		Ui.glyph(nextK.face, "right", 24, C.ink, nil, 66)
@@ -777,7 +778,9 @@ function Shop.new(H)
 		end
 		table.insert(conns, UserInputService.InputBegan:Connect(function(input)
 			local kc = input.KeyCode
-			if kc == Enum.KeyCode.X then
+			if GuiService.MenuIsOpen or (GuiService.SelectedObject and not GuiService.SelectedObject:IsDescendantOf(root)) then
+				return
+			elseif kc == Enum.KeyCode.X then
 				close()
 			elseif kc == Enum.KeyCode.PageDown or kc == Enum.KeyCode.ButtonR1 then
 				turnTo(pageIndex + (if pocket then 1 else 2))
@@ -787,7 +790,7 @@ function Shop.new(H)
 		end))
 
 		table.insert(conns, PassKeys.changed("timeStone", api.refresh))
-		PadFocus.menu(root, close)
+		PadFocus.menu(root, close, closeKey.button)
 		noteOwned()
 		lookAhead()
 		-- rises from below, swinging straight (only the cover under the pages stays crooked)

@@ -90,7 +90,7 @@ function Cash.new(H)
 		face.Active = true -- blank paper must not pass clicks through to the HUD behind it
 		local x = if pocket then 20 else 40
 		Ui.text({ Parent = face, Position = UDim2.fromOffset(x, if pocket then 6 else 28), Size = UDim2.new(1, -2 * x, 0, if pocket then 40 else 70), Text = "Cash by Post", FontFace = F.mast, TextSize = if pocket then 34 else 64, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
-		balance = Ui.text({ Parent = face, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, if pocket then -56 else -80, 0, if pocket then 16 else 52), Size = UDim2.fromOffset(300, 30), FontFace = F.till, TextSize = if pocket then 17 else 26, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
+		balance = Ui.text({ Parent = face, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -80, 0, if pocket then 16 else 52), Size = UDim2.fromOffset(300, 30), FontFace = F.till, TextSize = if pocket then 17 else 26, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
 		Ui.frame({ Parent = face, Position = UDim2.fromOffset(x, if pocket then 50 else 108), Size = UDim2.new(1, -2 * x, 0, 3), BackgroundColor3 = C.ink, ZIndex = 3 })
 
 		local w, h = if pocket then 158 else 230, if pocket then 206 else 350 -- 24 k + 14: whole dashes (Ui.dashed)
@@ -102,7 +102,7 @@ function Cash.new(H)
 			Ui.text({ Parent = slot, Position = UDim2.fromOffset(0, if pocket then 70 else 152), Size = UDim2.new(1, 0, 0, if pocket then 20 else 30), Text = pack.name, FontFace = F.print, TextSize = if pocket then 17 else 24, ZIndex = 3 })
 			Ui.text({ Parent = slot, Position = UDim2.fromOffset(0, if pocket then 93 else 188), Size = UDim2.new(1, 0, 0, if pocket then 34 else 60), Text = Ui.money(pack.cash), FontFace = F.till, TextSize = if pocket then 30 else 50, ZIndex = 3 })
 			keys[i] = Ui.key({
-				Name = "Buy" .. i, Parent = slot, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then -10 else -20), Size = UDim2.fromOffset(w - 36, if pocket then 52 else 62),
+				Name = "Buy" .. i, Parent = slot, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then -10 else -20), Size = UDim2.fromOffset(w - 36, if pocket then 68 else 62),
 				textSize = if pocket then 20 else 24, font = F.key, ZIndex = 4,
 				onClick = function()
 					MarketplaceService:PromptProductPurchase(Players.LocalPlayer, pack.product)
@@ -114,15 +114,15 @@ function Cash.new(H)
 			Text = "You never need this: the whole salon can be earned by playing. Cash skips no days: new kit still waits for its truck.",
 			TextSize = if pocket then 14 else 21, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3,
 		})
-		local cs = if pocket then 48 else 64
-		local closeKey = Ui.key({ Name = "Close", Parent = root, Size = UDim2.fromOffset(cs, cs), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, if pocket then -20 else -8, 0, if pocket then 20 else 8), ZIndex = 60, onClick = api.close })
+		local cs = if pocket then 68 else 64
+		local closeKey = Ui.key({ Name = "Close", Parent = root, Size = UDim2.fromOffset(cs, cs), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, if pocket then -32 else -8, 0, if pocket then 22 else 8), ZIndex = 60, onClick = api.close })
 		Ui.glyph(closeKey.face, "cross", math.floor(cs * 0.4), C.ink, nil, 66)
 		conn = UserInputService.InputBegan:Connect(function(input)
 			if input.KeyCode == Enum.KeyCode.X then
 				api.close()
 			end
 		end)
-		PadFocus.menu(root, api.close)
+		PadFocus.menu(root, api.close, closeKey.button)
 		api.refresh()
 		fetch()
 		Ui.sfx("whoosh", 0.5, 0.8)

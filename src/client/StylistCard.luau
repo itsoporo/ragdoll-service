@@ -18,6 +18,8 @@ local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Logo = require(script.Parent:WaitForChild("Logo"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
+local PadLayout = require(script.Parent:WaitForChild("PadLayout"))
+local Phone = require(script.Parent:WaitForChild("Phone"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local C, F = Ui.C, Ui.F
@@ -26,9 +28,9 @@ local StylistCard = {}
 -- Where the key that opens the card sits: {anchor, position, size}. "pocket" = phone.
 local KEYS = {
 	title = { Vector2.new(0, 1), UDim2.new(0, 36, 1, -36), Vector2.new(190, 72) },
-	titlePocket = { Vector2.new(0, 1), UDim2.new(0, 14, 1, -10), Vector2.new(104, 46) },
+	titlePocket = { Vector2.new(0, 1), UDim2.new(0, 14, 1, -10), Vector2.new(104, 68) },
 	game = { Vector2.new(1, 0), UDim2.new(1, -266, 0, 76), Vector2.new(84, 56) }, -- left of the book, the shop and settings
-	gamePocket = { Vector2.new(1, 0), UDim2.new(1, -172, 0, 6), Vector2.new(50, 50) }, -- left of the book
+	gamePocket = { Vector2.new(1, 0), UDim2.new(1, -156, 0, 6), Vector2.new(44, 44) }, -- left of the book
 }
 
 -- Two sizes of the same card. Boxes are {x, y, w, h} in the card's own px; the rail (close, whose card, SHOW) stands right of it.
@@ -40,7 +42,7 @@ local DESK = {
 	stamps = { 30, 518, 1176, 180 }, stamp = 106, stampY = 14, hint = 20,
 }
 local PHONE = {
-	w = 696, h = 356, corner = 18, stroke = 3, rail = 96, gap = 12, key = 44, keyText = 13,
+	w = 696, h = 356, corner = 18, stroke = 3, rail = 96, gap = 12, key = 66, keyText = 13,
 	mirror = { 17, 44, 168, 184 }, ribbon = { 4, 212, 194, 47 }, title = 12, glove = { 142, 134, 62, 65 },
 	rank = { 12, 268, 178, 76 }, rankText = 20, nextText = 12, bar = 9,
 	name = { 208, 8, 474, 30 }, nameText = 24, sheet = { 208, 44, 474, 212 }, hero = { 66, 22, 12 }, rows = { 12, 14 }, pad = 10,
@@ -48,7 +50,7 @@ local PHONE = {
 }
 
 local player = Players.LocalPlayer
-local request, gui, scale, key, dot
+local request, gui, scale, area, key, dot
 local mode = nil -- "title" | "game" | nil
 local pocket = false
 local shown = nil -- the open card: {root, box, userId}
@@ -293,8 +295,14 @@ local function draw(card, L)
 
 	-- the rail
 	local x, y = L.w + L.gap, 0
+	local railParent = holder
+	if pocket then
+		railParent = Ui.new("ScrollingFrame", { Parent = holder, Name = "Players", Position = UDim2.fromOffset(x, 0), Size = UDim2.fromOffset(L.rail, L.h),
+			AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y, Active = true, BorderSizePixel = 0, BackgroundTransparency = 1, ScrollBarThickness = 3, ZIndex = 5 })
+		x, y = 3, 3
+	end
 	local function rail(p)
-		p.Parent, p.Position, p.Size, p.textSize, p.font, p.ZIndex = holder, UDim2.fromOffset(x, y), UDim2.fromOffset(p.w or L.rail, L.key), L.keyText, F.key, 5
+		p.Parent, p.Position, p.Size, p.textSize, p.font, p.ZIndex = railParent, UDim2.fromOffset(x, y), UDim2.fromOffset(p.w or (L.rail - x * 2), L.key), L.keyText, F.key, 5
 		y += L.key + L.gap * 0.6
 		return Ui.key(p)
 	end
@@ -376,13 +384,19 @@ end
 -- The key, and the note when somebody shows theirs
 local function layout()
 	local vp = workspace.CurrentCamera.ViewportSize
-	pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or vp.Y < 500
+	pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or (vp.Y < 500 and PadLayout.margin() == 0)
 	local L = if pocket then PHONE else DESK
-	local size = if pocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3) -- the HUD's
-	scale.Scale = math.min(size, vp.X / (L.w + L.gap + L.rail + (if pocket then 20 else 80)))
+	gui.ScreenInsets = if pocket then Enum.ScreenInsets.CoreUISafeInsets else Enum.ScreenInsets.DeviceSafeInsets
+	local safe = gui.AbsoluteSize
+	if safe.X <= 0 or safe.Y <= 0 then
+		return
+	end
+	local size = if pocket then Phone.scale(safe) else math.clamp(vp.Y / 1080, 0.75, 1.3) -- the HUD's
+	size = PadLayout.fit(gui, size)
+	scale.Scale = math.min(size, safe.X / (L.w + L.gap + L.rail + (if pocket then 20 else 80)), safe.Y / (L.h + 18))
 	StylistCard.close()
 	if mode == "title" then -- the title's layer shrinks with the width too (HUD modalScale): or the key ran over SAVES
-		size = math.min(size, vp.X / (if pocket then 820 else 1720))
+		size = if pocket then Phone.paper(safe) else math.min(size, vp.X / 1720)
 	end
 	if key then
 		key.button:Destroy()
@@ -394,12 +408,13 @@ local function layout()
 	end
 	local at = KEYS[mode .. (if pocket then "Pocket" else "")]
 	key = Ui.key({
-		Name = "CardKey", Parent = gui, AnchorPoint = at[1], Position = at[2], Size = UDim2.fromOffset(at[3].X, at[3].Y), text = if mode == "title" then "MY CARD" else "CARD",
+		Name = "CardKey", Parent = area, AnchorPoint = at[1], Position = at[2], Size = UDim2.fromOffset(at[3].X, at[3].Y), text = if mode == "title" then "MY CARD" else "CARD",
 		textSize = if pocket then 13 elseif mode == "title" then 24 else 18,
 		onClick = function()
 			open(player.UserId)
 		end,
 	})
+	PadFocus.shortcut(key.button, mode == "title")
 	-- on a squarer window this layer is smaller than the HUD's: the key keeps the HUD's size and place, or it ran under the book
 	local k, pos = size / scale.Scale, at[2]
 	key.button.Position = UDim2.new(pos.X.Scale, pos.X.Offset * k, pos.Y.Scale, pos.Y.Offset * k)
@@ -426,6 +441,12 @@ local function onShown(card)
 	if note then
 		note:Destroy()
 	end
+	if pocket then
+		Phone.showCard(card.name, function()
+			open(card.userId, card)
+		end)
+		return
+	end
 	local holder, face = Ui.card({
 		Name = "CardNote", Parent = gui, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -92, 0, 108) else UDim2.new(1, -216, 0, 210), Size = if pocket then UDim2.fromOffset(210, 70) else UDim2.fromOffset(420, 80), -- beside the face
 		corner = 12, color = Stylist.rank(card.stats).color:Lerp(C.white, 0.45), ZIndex = 10,
@@ -434,9 +455,10 @@ local function onShown(card)
 	local w = if pocket then 70 else 104
 	local words = card.name .. " shows you their stylist card!"
 	Ui.text({ Parent = face, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -w - 36, 1, 0), Text = words, TextSize = if pocket then 14 else 20, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11 })
-	Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(w, if pocket then 44 else 56), text = "LOOK", textSize = if pocket then 13 else 18, ZIndex = 12, onClick = function()
+	local look = Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(w, if pocket then 44 else 56), text = "LOOK", textSize = if pocket then 13 else 18, ZIndex = 12, onClick = function()
 		open(card.userId, card)
 	end })
+	PadFocus.shortcut(look.button)
 	Ui.sfx("ding", 0.4, 1.3)
 	task.delay(math.max(6, Reading.seconds(words)), function() -- (and time to press LOOK)
 		if note == holder then
@@ -452,9 +474,10 @@ function StylistCard.init()
 		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, Parent = player:WaitForChild("PlayerGui"),
 	})
 	scale = Ui.new("UIScale", { Parent = gui })
+	area = PadLayout.canvas(gui)
 	layout()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
-	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	task.spawn(function()
 		local remotes = Net.get().Op.Parent
 		request = remotes:WaitForChild("CardRequest")

@@ -84,6 +84,9 @@ function MeshData.decode(data, pause: (() -> ())?)
 	local readu16, readu8 = buffer.readu16, buffer.readu8
 	local positions, normals, uvs, colors = table.create(n), table.create(n), table.create(n), table.create(n)
 	local tags, skin = table.create(n), table.create(n)
+	-- Most vertices belong entirely to one bone (every vertex of a rigid prop).
+	-- Share immutable influences per bone instead of allocating three tables per vertex.
+	local single = {}
 	for i = 0, n - 1 do
 		if pause and i % 256 == 0 then
 			pause()
@@ -104,6 +107,14 @@ function MeshData.decode(data, pause: (() -> ())?)
 		uvs[i + 1] = Vector2.new(readu16(blob, oUv + i * 4) / 65535, readu16(blob, oUv + i * 4 + 2) / 65535)
 		colors[i + 1] = palette[readu8(blob, oCol + i)]
 		tags[i + 1] = data.tags[readu8(blob, oTag + i) + 1]
+		if buffer.readu32(blob, oW + i * 4) == 255 then -- little-endian {255, 0, 0, 0}
+			local id = readu8(blob, oIds + i * 4) + 1
+			if not single[id] then
+				single[id] = table.freeze({ ids = table.freeze({ id }), weights = table.freeze({ 1 }) })
+			end
+			skin[i + 1] = single[id]
+			continue
+		end
 		local ids, weights = {}, {}
 		for k = 0, 3 do
 			local w = readu8(blob, oW + i * 4 + k)

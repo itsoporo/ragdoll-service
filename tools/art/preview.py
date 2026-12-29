@@ -53,6 +53,10 @@ SHOTS = [
     dict(name="portraits", portraits=PEOPLE, cols=4, w=1820, h=1716, face=(9, 6, 246), map=(222, 46, 186)),       # face, map = HudSlip's boxes
     dict(name="truck", truck=True, w=1360, h=800, profile=START),
     dict(name="truck_phone", truck=True, phone=True, w=812, h=375, profile=START),
+    dict(name="truck_small", truck=True, phone=True, safe=True, w=568, h=262, profile=START),
+    dict(name="catalogue_small", phone=True, safe=True, w=568, h=262, profile=RICH),
+    dict(name="ask_small", card="ask", phone=True, safe=True, scroll=0, w=568, h=262),
+    dict(name="rules_small", card="rules", phone=True, safe=True, scroll=0, w=568, h=262),
     dict(name="closing", closing=True, truck=True, w=1360, h=800, profile=WEEK, data={**DAY, "bonus": 18}),
     dict(name="closing_phone", closing=True, truck=True, phone=True, w=812, h=375, profile=WEEK, data={**DAY, "cash": 41, "hit": False}, says="$19 short of the goal"),
     dict(name="closing_free", closing=True, truck=True, w=1360, h=800, profile={**WEEK, "meta": {**WEEK["meta"], "regs": {}}}, data=DAY),
@@ -88,17 +92,19 @@ def lua(v):
 
 def run():
     src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "HudTitle", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3")}
-    for n in ("Config", "Repairs", "MetaConfig", "JewelryList", "Faces", "Looks", "Patience", "Codes", "Modes"):
+    src["Phone"] = read("src", "client", "Phone.luau")
+    for n in ("Config", "Repairs", "MetaConfig", "JewelryList", "Faces", "Looks", "Patience", "Reading", "Codes", "Modes"):
         src[n] = read("src", "shared", n + ".luau")
     src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {}, nextFresh = function(list) return (list or {})[1] end }"                      # MetaConfig loads it, the day card uses nothing of it
     src["ToolIcon"] = "return { photo = function() end }"
     src["Logo"] = "return {}"
-    src["Lobby"] = "return { slot = 1, many = function() return false end, mode = function() return 'compete' end, crew = function() return {} end }"
+    src["Lobby"] = "return { slot = 1, guests = {}, atDoor = function() end, many = function() return false end, mode = function() return 'compete' end, crew = function() return {} end }"
     src["HudLobby"] = "return { names = function() return '' end, up = function() return false end }"
     src["HudBoombox"] = "return {}"
     src["PassKeys"] = "return { has = function() return false end, price = function() return 'R$ 99' end, changed = function() return { Disconnect = function() end } end }"
     src["HudLobbyReal"], src["HudCover"] = read("src", "client", "HudLobby.luau"), read("src", "client", "HudCover.luau")
-    src["PadFocus"] = "return { menu = function() end }"
+    src["PadFocus"] = "return { menu = function() end, shortcut = function() end }"
+    src["PadLayout"] = "return { margin = function() return 0 end }"
     pics = {}
     for text in re.findall(r'\w+ = "([^"]{200,})"', "".join(src[n] for n in src if "Data" in n)):
         pics[text[:200]] = subprocess.run(["zstd", "-dcq"], input=base64.b64decode(text), check=True, capture_output=True).stdout.hex()
@@ -263,6 +269,8 @@ class Screen:
                 lines[0] = lines[0][:-1]
             lines[0] += "..."
         up, down = f.getmetrics()
+        if o.get("TextScaled") and f.size > 1 and ((up + down) * len(lines) > h or max(map(f.getlength, lines)) > w):
+            return self.words(im, {**o, "TextSize": (f.size - 1) / s}, x, y, w, h, s)
         top = y if "Top" in o.get("TextYAlignment", "") else y + (h - (up + down) * len(lines)) / 2
         side = o.get("TextXAlignment", "").split(".")[-1]
         edge = [st for st in self.kids(o, "UIStroke") if "Border" not in str(st.get("ApplyStrokeMode", ""))]

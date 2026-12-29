@@ -189,7 +189,7 @@ function Reactions.onReact(player: Player, chair: number, c, op)
 			say(c, chair, R.pick(rng, R.LINES.yank))
 		end
 		for _, p in Room.viewers(c.salon) do
-			remotes.Op:FireClient(p, chair, { t = "react", k = k, id = if k == "poke" then clean.id else nil }, player.UserId)
+			remotes.Op:FireClient(p, chair, { t = "react", k = k, id = if k == "poke" then clean.id else nil }, player.UserId, nil, c.visit)
 		end
 	end
 end

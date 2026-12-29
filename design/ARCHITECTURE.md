@@ -60,7 +60,7 @@ design/art/accessories.json design/art/ACCESSORIES.md   [hand art]   jewellery v
 src/shared/Patience.luau                                         [server]   the customer's timer: zones, tip share, speed score
 src/shared/Reading.luau                                          [player]   how long timed text stays up
 src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
-src/shared/Swing.luau src/client/Station.luau ViewPad.luau TouchKeys.luau PadFocus.luau   [controls]   what slaps, the tool counter, stick and eye bar, phone keys, menus on a gamepad
+src/shared/Swing.luau src/client/Station.luau ViewPad.luau TouchKeys.luau PadFocus.luau PadLayout.luau PadHints.luau   [controls]   what slaps, the tool counter, stick and eye bar, phone keys, menus and TV layout on a gamepad
 src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
 src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
@@ -84,6 +84,8 @@ fingers pointing -Z, palm facing -Y. All bones have identity bind rotation (tran
 Bone names and positions come from `design/rig.json`.
 
 ## MeshData
+`MeshData.decode` shares frozen single-bone influences per bone. Treat each skin entry and its
+`ids` and `weights` arrays as read-only. To reweight a vertex, replace the entry in a copy of the skin array.
 `MeshData.decode(require(Shared.meshes.HeadData))` (cached) returns
 ```
 { positions={Vector3}, normals={Vector3}, uvs={Vector2}, colors={Color3}, tris={ {a,b,c} },  -- 1-based
@@ -159,7 +161,7 @@ mood; client widens the pimple band and speeds suction); `gem` needs a clean too
 `State.MAX_GEMS`, unlock teeth; 6 upper gems = gold grill; gems move tip mood (VIP likes many, others past 2
 dislike). Mistake kind `hot` = 5. `Orders.generate(rng, unlocked, first)` with `first` returns the scripted
 tutorial order (`order.tutorial`, a `trim`; Shift uses it for chair 1 while any present player has
-served 0 and freezes its patience until the first cut). `Orders.guardFor(state, style)` = the guard the ticket asks for now, which a trimmer starts on.
+served 0 and freezes its patience throughout the lesson). `Orders.guardFor(state, style)` = the guard the ticket asks for now, which a trimmer starts on.
 CustomerView extras for Tools: `setHairGuide(on)`, `hairTargetAt(v)`, `setSuck(i,p)`, `tongueTo(pos?)`,
 `tugFood(pos?)`, `toothPosition(n)`, `maskSetFraction()`, `wipe(layer,cells)`, `smear(cells)`,
 `wetAt(pos,r,amt)`, `markAt(pos,r,amt)`, `peelTo(frac?)`, `vocal(kind)`; `view.melt` (massage, drowsy).
@@ -279,13 +281,15 @@ measurements), renders 16, 17. Rebuild: `blender -b --factory-startup -P tools/b
 
 ## Net
 `Net.get()` returns `{Op, Hands, Shop, Request}` from `ReplicatedStorage.Remotes` (server creates, client waits).
-- `Op` RemoteEvent. client->server `(chair, op)`. server->whoever sees that salon `(chair, op, userId, seq)`; the sender skips its own echo
-  (it already applied it).
-- `Hands` UnreliableRemoteEvent, buffer <= 1000 bytes, 20 Hz. client->server `(buf)`, server->others who see that salon `(userId, buf)`.
-  Layout owned by Hands.luau.
+- `Op` RemoteEvent. client->server `(chair, op, visit)`. server->whoever sees that salon `(chair, op, userId, seq, visit)`. The sender
+  skips its own echo except for makeup and brow edits, which replay in server order when two stylists touch the same cell.
+  Each seated customer has a unique `visit` in their info. Keep it across snapshots of the same customer and with queued strokes.
+  A chair number or seed can repeat. An op or request for an old visit cannot affect the next customer in that chair.
+- `Hands` UnreliableRemoteEvent, buffer <= 1000 bytes, 20 Hz. client->server `(buf, stream)`, server->others who see that salon `(userId, buf, stream)`.
+  Layout owned by Hands.luau. Shift checks the chair, view, length, glove count, positions, orientation, tools and optional grip before relay.
 - `Shop` RemoteEvent server->client: `("profile", {cash, unlocked={[id]=true}, stars, served})`,
-  `("customer", chair, {order, seed, state=snapshot} | nil)`, `("result", chair, result)`, `("toast", text)`.
-- `Request` RemoteFunction: `("sync")` -> true: "I listen now", the salon follows as `Shop ("enter", {..., profile, chairs={[i]=customerInfo}})`; `("finish", chair)`;
+  `("customer", chair, {visit, seq, order, seed, state=snapshot} | nil)`, `("result", chair, result)`, `("toast", text)`.
+- `Request` RemoteFunction: `("sync")` -> true: "I listen now", the salon follows as `Shop ("enter", {..., profile, chairs={[i]=customerInfo}})`; `("finish", chair, visit)`, `("stuck", chair, visit)`;
   `("buy", unlockId)` -> `ok, message`.
 Server validates every argument type and range, and rate-limits ops.
 Additions: `Shop ("say", chair, text)` customer speech (arrival, thirst, impatience, slap, reaction);
@@ -302,10 +306,12 @@ starting one, `Config.gearOf`), bought with `Request ("buy", id)`. **Draw the ro
 `ReplicatedStorage.Remotes` (beside `Unlocks`) = the best present. Each client sets them for itself from the `look` of the salon it shows (init.client). `World.setShop(tier, decor, chairId)`.
 Arrivals: customerInfo also has `walk` (seconds since they set off; -1 = still in the line outside) and `queue` (true = came from that line).
 `Request ("play")` = this player pressed Play. Until somebody here has, customers are held in line; then `Shop ("walk", chair)` sends them off.
-Ops, DONE, the order line and patience all wait for `arriveAt` (`Motion.IN` / `Motion.QUEUE` seconds after they set off).
+Walk-ins take `Motion.IN` / `Motion.QUEUE` seconds. Solo, `Request ("nextCustomer", visit)` dismisses a finished customer's reveal and seats the next immediately.
+After six seconds the same change happens behind the cover. For `customerInfo.waiting` (`"walk"` or `"cover"`), patience waits for both the end of any walk
+and `Request ("seated", visit)` from the client with a built view and the cover closed. The first work stroke also counts as ready.
 customerInfo also has `patience` and `thirsty`. In `enter`, `chairs` is a dense array: empty chair = `false`.
-`("finish", chair)` -> `result` or `nil, message`. Ops are ignored after Finish until the next customer.
-The result is followed ~6 s later by `("customer", chair, nil)`, then a new customer ~3 s after that.
+`("finish", chair, visit)` -> `result` or `nil, message`. Ops are ignored after Finish until the next customer.
+In multiplayer the result is followed ~6 s later by `("customer", chair, nil)`, then a new customer ~3 s after that.
 
 ## CustomerView (client)
 ```
@@ -419,7 +425,7 @@ ends outside the picture, whatever the camera does (self-check), and goes round 
 that does nothing (`hand.idle`) links over the whole customer (`ArmPath.overThem`); pointed past their far side its arm leaves by the bottom there instead of running back across them. A partner's ends at their shoulder and
 fades out there. No arm ever ends in view. `Hands.fadeGhost` = glove and sleeve, `Hands.fadeTool` = what it holds; both fade in a
 close-up (`CameraRig.closeUp()` 0..1, init.client). `Hands.pointing(h, tip, dir, up)` = goal rotation that points a tool. Preview:
-`python tools/blender/render_hands.py [scene ...] [--draft]`. A first frame back at the chair counts as `jumped`: no flick, no slap. Input: touch finger on the scene aims + uses (56 px offset once it moves; holding HUD USE
+`python tools/blender/render_hands.py [scene ...] [--draft]`. A first frame back at the chair counts as `jumped`: no flick, no slap. Input: touch finger on the scene aims + uses (up to 56 px lift once it moves, fading to zero at the bottom edge; holding HUD USE
 switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H, RB: hold the head),
 `Station` (Q, R, LB). `CameraRig.setZoom(point, amount, face?, pinned?)` debounces the fine tools' own
 close-up and latches its focus; pinned (the player's zoom) comes and goes at once. A pimple under the cursor turns glove
@@ -428,6 +434,7 @@ and tool see-through; a slow mouse gets the steady hand springs and the hover ga
 ear tug, bench clutter). The first slap per session is sent as a bump (init.client `send`).
 
 ## Reactions: customers fight back
+- Client reaction state lives on `view.reaction`. Its back-reference to the view would keep old customers alive in a module table with weak keys.
 `Shared.ReactionRules` (tuning, pure, selfTest), `server/Reactions.luau`, `client/Reactions.luau`.
 - Server-timed (same wind-up on every co-op client): Shop `("react", chair, {k, id, lead?, dur?, amp?, bonus?, by?})`,
   k = `squirm sneeze achoo blessed steadied teamwork dizzy forgive`.
@@ -462,9 +469,11 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Passes** (`server/Passes`, `Config.PASSES`: jewelryBox, timeStone, boombox, moreSlots): `Passes.owns(player, name)` = true, false or nil (Roblox did not answer; asked again next time). Only that
   answer decides; the player attribute `Config.passAttribute(name)` (`JewelryBox`, `TimeStone`, ...) just tells the client what to show. Client: `PassKeys.has / changed / price / buy`; `price` is
   nil until the pass is for sale, and no key to buy it is drawn then.
+  Opening the book early still triggers the saved outfit check. A profile change during verification cancels the pending purchase or change of hand.
+  A failed purchase recheck clears a previous negative answer so the next check asks Roblox again.
 - Leaderboards: OrderedDataStore `FloppySalon_Stars` (key = UserId string, lifetime stars; registrable in Creator Hub as the
   platform Friends/Global board) and `FloppySalon_WeekStars` scope `w<week>`; flushed every 60 s and on leave (a total never goes
-  down, stars count in the week they were earned, however late the write); silent when
+  down, even if a lower-star slot earns stars before the write. Stars count in the week they were earned, however late the write). Silent when
   unpublished or failing.
 
 ## Round 2 additions (2026-12-23, played)
@@ -473,7 +482,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   floppy tip, decides scores. `view:setWorking(on)` makes the customer hold still; `Hands.fadeGhost` fades the glove.
 - **Slaps**: only a bare hand slung across them slaps: `Shared.Swing` (pure, selfTest) wants 0.6 screen heights in one sweep at 6.5 heights/s or more. It sets
   `hand.swingUntil`; the hand goes in instead of hovering. Never with a tool, a cloth, a grip, a button down (mouse and pad), at the counter or on the clothes. A stick aims at
-  1.1 heights/s at most, so a gamepad cannot slap. A hand that does nothing keeps `hand.keep` studs from the middle of the head.
+  1.1 heights/s except for a deliberate empty-hand flick with L3 held. A hand that does nothing keeps `hand.keep` studs from the middle of the head.
 - **Zones**: `zones.shadow` is the arch above the lid (the old zone sat behind the lid shell). A stroke touching a zone colours
   only inside it. `view:setMakeupGuide(kind?, color?)` hatches the zone (Skin `setGuide`).
 - **Skin**: `cellR` = brush radius per tag; coverage is upsampled 2x; region 3 = eyelids (tinted as shadow fills in);
@@ -487,8 +496,9 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   Check new lighting at `settings().Rendering.QualityLevel` 4 and 21.
 - **Orders**: `Orders.withFresh(order, rng, unlocked, unlockId)`; `profile.fresh` = purchases not served yet (saved; an entry leaves on a paid finish); `order.guide`
   = kind, or the unlock's id for a tool upgrade; starts HUD `GUIDES[guide]`. `result.unpaid` = reason text when a finish pays nothing.
-- **Tutorial**: boop their nose, grab the scissors, cut, walk round, match, bell (`FIRST` in HUD). Sweeping is taught by `GUIDES.brush`. `finish` returns nil + message until the cut is `Config.LESSON.cut` (60%) or they have sat for `LESSON.secs` (100 s): then the bell always works, and the note moves on to it. No patience drain. Selftest keeps the
-  whole first customer, join included, under three minutes.
+- **Tutorial**: boop their nose, grab the scissors, cut, walk round, match, bell (`FIRST` in HUD). Sweeping is taught by `GUIDES.brush`. The bell hint waits for the ticket's
+  `Orders.nextStep` to return nil. The server still accepts an early finish at `Config.LESSON.cut` (60%) or `LESSON.secs` (100 s). No patience drain.
+  Selftest checks a clean finish earns a tip and the first visit, join included, fits in three minutes.
 - **Tutorial glow**: on `order.tutorial` the hair gets `hair:addGlow()`, a second mesh (Neon, `HairGlow`) over the hair that `Orders.lengthOff` calls too
   long. Next to it the points sit 0.03 under their own hair (never deep in the head: that drew spikes); strands with nothing too long fold away. Its
   vertex colours shade the locks. `setHairGuide` shows it, so it needs a cutting tool in hand. The pulse is Transparency and
@@ -507,10 +517,11 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   older than `LEASE` 180 s, watched for `WATCH` 75 s without a renewal while the store answers (an outage ages leases of live servers too), is taken over. `Save.load(player, tell)` keeps trying (toast each time) and returns nil if the player leaves; only
   Studio without API access plays on defaults. Leaving and shutdown take the profile out of `profiles` before the last save, so nothing
   can change it. The last save retries for as long as the server lives (a shutdown gives it 25 s) and a rejoin on that server waits for it; a store
-  that would not open is opened again on every use. `selftest.luau` runs Save against a fake store. Not tried against live DataStores.
-- **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Raise them with any faster tool.
+  that would not open is opened again on every use. The last save writes progress under the lease, writes the account, then releases the slot.
+  A receiving server looks up the last slot once and loads settings and purchases after claiming it. `selftest.luau` runs Save against a fake store. Not tried against live DataStores.
+- **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Each cell or sweep spot counts once per op. Raise the caps with any faster tool.
 - **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with half of an even share of the work may finish (two: a quarter). Alone: always. Once the timer is empty: anyone, but ringing alone earns only the coopShare. The hint over the bell and one toast say so in co-op. An overdue tutorial customer (`Config.LESSON.secs`): anyone.
-- **Ways out**: `Request ("skipTutorial")` (SKIP on the note; sets `profile.noTutorial`), `Request ("stuck", chair)` (client could not build the
+- **Ways out**: `Request ("skipTutorial")` (SKIP on the note; sets `profile.noTutorial`), `Request ("stuck", chair, visit)` (client could not build the
   customer after 4 tries; sent off once every present player says so, paying for any work done). Only such a send-off counts as a failure, for everyone present. When
   everyone present has `UNABLE_MAX` 2 in a row, nobody new is seated and the server tells every client each 6 s to free memory and rejoin; any applied op resets the count.
 - **Low memory** (init.client `buildView`): the first failed build turns on `solo` for the session: only the chair in view is built, the others
@@ -662,10 +673,14 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   it pays +25%. A missed goal costs only the bonus: the campaign never sends anybody back a day.
 - **Saved** as `profile.day` (the day you are on). Saves without it start at `Config.startDay(unlocked, served)`, so what they could buy
   before is at most one day away. Franchises keep counting days.
-- **Closing time**: `endShift` pays the bonus, moves everybody who served somebody to their next day, saves, and sends `summary`. Client:
+- **Closing time**: `endShift` pays the bonus, moves everybody who served somebody to their next day, saves, and sends `summary`. If a worker leaves after all visits finish but before multiplayer closing, exit settles that worker once.
+  A closed shift skips this exit payment, including during the last solo reveal.
+  During shutdown the server pays unfinished chairs to their crews before closing any remaining profile. Client:
   `HudDay.card` (page 1 the day, with tiles for the best customer, who is booked, the daily goals or streak and what is on the truck; page 2 the truck from
-  `Config.supplies(profile)`, and what the first customer tomorrow wants). `buy` of anything is refused while a day is open, and of an unlock
-  before its `day` has closed; the SHOP book only says what the truck brings (the franchise licence is the one thing ordered there); the first customer of the next day wants it (`profile.fresh`).
+  `Config.supplies(profile)`, and what the first customer tomorrow wants). The truck sells unlocks after their `day` has closed.
+  The first customer of the next day wants the new service (`profile.fresh`). The catalogue also takes orders for the franchise licence and Time Stone during the day.
+- **Solo**: the last bell settles the job, day and bonus together. The slot keeps the paid closing card in `profile.truck` through purchases until NEXT DAY.
+  Rejoining restores the closed shop and shows the card after punch-in without calling `endShift` again.
 - **Co-op**: the room plays the furthest day of anyone present, like the best chair and shop, so the tools of the room fit it. Everybody
   moves on by one day of their own, buys for themselves, and sees only their own truck. The next day opens when all are ready, or
   45 s after the first (`OPEN_WAIT`). Alone there is no clock. When the salon empties the day is dropped with it.
@@ -865,10 +880,16 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   Wash, ..." (`Orders.notAsked`: services this salon owns that the customer did not ask for); a tool the order has no use for is faded with a "not needed" plate in the panel, and a toast says so when it is taken anyway.
 
 ## Gamepad (2026-12-29, checked headlessly, never tried with a pad)
-- Left stick aims, RT works, right stick walks round and higher / lower, LT zoom, RB hold head, LB tool counter, Y other hand, B put down / back, X guard or colour, A hold hair,
-  D-pad left / right benches, down signs, up folds the ticket, View rings the bell, R3 = the keys of the HUD.
-- **`client/PadFocus`**: a menu calls `PadFocus.menu(root, close?, first?)` once when built. While it is on screen it has the d-pad focus (boundary included), B closes it, and the salon's
-  actions are off until the closing button is up. A new menu needs that call and nothing else. R3 lends the focus to the HUD for one press.
+- Left stick aims from centre, RT works even over HUD keys, right stick walks round and higher / lower, LT zoom, RB hold head, LB tool counter, Y other hand, B put down / back,
+  X guard or colour, A hold hair, D-pad left / right benches, down signs, up folds the ticket or answers a knock, View rings the bell. B at a bench keeps the tool in hand.
+  Aim speed is quadratic beyond 15% stick travel, up to 1.1 screen heights/s. Holding L3 for a full empty-hand flick raises that to 8 so the same `Swing` rules apply.
+- **`client/PadFocus`**: call `PadFocus.menu(root, close?, first?)` once per sheet. The newest visible sheet owns focus. A activates, B calls close when provided,
+  D-pad or left stick moves, LT / RT step through enabled controls, right stick scrolls long pages. Return to the previous valid key under a nested sheet.
+  The Roblox menu and text entry take precedence. Gameplay waits for the closing press to lift. Set a safe first key, and use `SelectionOrder` when rebuilding a page in place.
+  R3 lends focus to HUD keys and the full owned tool grid for one choice, including `PadFocus.shortcut(button)` launchers in other screens. The title alone links Saves
+  (fourth argument of `menu`) to My Card (`shortcut(button, true)`). A join request uses X while navigating, leaving D-pad up free.
+- **TV**: `PadLayout.canvas` and `fit` keep paper and launchers inside a 5% margin on each side on gamepad. `PadHints` draws the stick target in viewport pixels.
+  Keep projected markers in that space. `tools/analysis/controller.luau` runs with the repository checks. See [the Xbox checklist](controller-check.md) for the hardware pass.
 - **Prompts**: `Input.names()` = words for the current device, `Ui.keycap(Enum.KeyCode)` = the button's picture. `Ui.forPad(button, key)` picks between them. Never write a key into a text by hand.
 
 ## Hand signs (2026-12-23, checked headlessly, not yet run in Studio)
@@ -904,7 +925,8 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 - **`Config.CASH_PACKS`**: four developer products (universe 10793284830). The cash amounts are here; the Robux prices live on Roblox and the client
   asks for them (`GetProductInfoAsync`). Nothing random is sold, and cash does not skip days: kit stays day-gated.
 - **`server/Purchases`** owns `ProcessReceipt`, bound in `Shift.start` before anything yields (without a callback Roblox closes receipts unpaid).
-  The purchase id is kept in the account (`a_<userId>`, `receipts`, the last 100) with the cash it bought per slot, in one write; the slot takes it from there once (see "Several salons
+  The account (`a_<userId>`) keeps each purchase id in `receipts` with the cash it bought per slot in one write. Retries keep the slot open when processing started.
+  Even after 100 newer purchases an old id stays paid. The slot takes its cash once (see "Several salons
   on one server"). `PurchaseGranted` only after that write is confirmed.
   An open receipt comes back at the next join and is only acknowledged if its id is there.
 - **`HudCash`** ("Cash by Post") opens from the + CASH key on the till and nowhere else. No timers, no "best value", no prompts.
@@ -930,9 +952,19 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - **First customers**: until `HUD.settled()` (3 served) there is no shop, cash form, book, stylist card or, on touch, the hand swap key.
 - **Reveal**: `HUD.reveal()` puts the whole HUD away while the finished customer turns before the camera; `HUD.showResult` must follow.
 - **Folding**: `[` / D-pad up folds the ticket to its NOW strip, `]` folds the tools, or click / tap the coral tab. Kept in `folded` (HUD.luau) through rebuilds, for this visit only.
-- **The key legend** is shown for the first 6 customers (`LEARNT`).
+- **The key legend** is shown for the first 3 customers (`LEARNT`). The controller's R3 and contextual bench, drop, guard and colour prompts remain.
+
+## Small landscape phones (2026-12-29, checked headlessly)
+- `client/Phone` sizes play controls and paper menus separately from each ScreenGui's `CoreUISafeInsets` rectangle. Both landscape orientations work. No walking avatar or jump action is needed, so the game turns off Roblox movement controls. ViewPad owns the bottom left.
+- The ticket scrolls above ViewPad, keeping the timer and NOW first. Other chair keys take a row above it. An incoming guest replaces this corner while the request is up. HUD and TouchKeys share a lower-right button grid. Guard, colour and sign choices scroll horizontally between the two thumbs. Opening Tools closes signs.
+- Code entry and Boombox use `HudLobby.sheet.keyboard` to raise the active field above the keyboard and restore it when focus leaves.
+- During play the upper right can show the wallet and day progress, one paged notice, a lesson, a card invitation or a live tool reading. Customer speech for the current chair also uses this space. A newer notice replaces the last. A projected head that reaches this area pauses notices until there is room again. Live readings keep priority during a stroke.
+- `python tools/analysis/phone.py` runs the client UI constructors against the art renderer's Luau stand-ins. It asserts safe bounds, 44-point targets, overlap and selected transitions at six landscape sizes with explicit inset assumptions. Add `--fonts` to measure button labels against the installed Roblox fonts with Pillow. `python tools/art/preview.py tools/art/_out/phone rules_small ask_small catalogue_small truck_small` renders short-screen examples. Check actual font metrics, keyboard, insets, finger aim, simultaneous touches and scroll capture on hardware.
 
 ## Several salons on one server (2026-12-29, checked headlessly, not yet run in Studio)
+- `Room.viewers(s)` returns an immutable snapshot. Only `Room.look` and `Room.leave` change the audience. A loop sending watchers home can finish on the old snapshot.
+- `Hands.receive` reserves each remote pair before the first mesh build yields and applies the newest packet when both gloves are ready.
+  `Hands.remoteList()` exposes complete pairs only. Use `Hands.pruneRemotes(Lobby.stream)` on a crew change and `Hands.pruneRemotes()` on entry to cancel pending builds too.
 - **A salon** is a record `s` of `server/Room.luau` (its header lists the fields). Everybody starts alone in one; `Room.of(player)` = where they work, `Room.seen(player)` =
   the one their client shows, `Room.viewers(s)` = who gets its messages. `Shift` runs all of them from one loop, `tick(s, dt)`. **Nothing in `Shift`, `Meta`, `Reactions` or `Cards` may
   keep per-salon state in a module variable**: it goes on `s` or on the customer (`c.salon`). Time in a salon is `Room.now(s)`, which stops while everybody who works there is away watching.
@@ -940,37 +972,50 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   somewhere else = one message, `Shop ("enter", {id, watch, slot, shared, chairs, seq, profile, shift?, summary?})`, and everything on the client is rebuilt from it
   (`enterSalon` in init.client). Later `Shop` messages are changes to that; an `Op` with `seq` <= the snapshot's is already in it. `Request ("sync")` only says "I listen now".
 - **About the salon as a whole**: `Room.set(s, key, value)` keeps it for whoever comes later and sends `Shop ("room", key, value)` to whoever is here. In use: `look`
-  (`{tier, decor, repairs, chair, cape, unlocks}`), `mode`, `crew` (`{{id, name, seat}}`, host first), `song` (the boombox's). Client: `Lobby.shared[key]`, changes in `onShop` of init.client.
+  (`{tier, decor, repairs, chair, cape, unlocks}`), `mode`, `crew` (`{{id, name, seat, stream?}}`, host first), `song` (the boombox's). Client: `Lobby.shared[key]`, changes in `onShop` of init.client.
 - **Modes** (`Shared.Modes`, the host picks, starts once the seated customers are done): `shop` = a chair each; `coop` = everybody on chair 1, a share is half of an even one
   (`Orders.mayFinish`), four people one eighth; `compete` = the same seed and order for each at their own station (`c.only`, `c.round`), one customer of the day, up to three (the chairs).
-  `Shop ("duel", {rows, winner})` when the last of a round is done; `Modes.rank`: better cut, then quicker. The next round comes when all pressed NEXT CUSTOMER
-  (`LobbyRequest "ready"`) or after `DUEL_REST` 20 s. `HudLobby.keep` photographs every head 3.5 s after its bell; the round ends on them side by side, marks climbing together, then the winner's
-  stamp; SCORES has the table. A `solo` device has no photo of the others (paper head). A customer whose timer is empty while a rival is done is rung for by the server after `LAST_CALL` 20 s: nobody can hold a round up.
+  A mode change keeps a started round together through the last score and admits only as many players as both modes can seat.
+  `Shop ("duel", {rows, winner, ticket})` when the last of a round is done. `Modes.rank` prefers the better cut, then the quicker one.
+  The next round comes when all readers pressed NEXT CUSTOMER (`LobbyRequest "ready", ticket`), left or went watching, or after `DUEL_REST` 20 s.
+  If a rival finished or a late arrival is waiting for the next round, the server rings the bell `LAST_CALL` 20 s after the timer runs out.
+  `HudLobby.keep` photographs every head 3.5 s after its bell; the round ends on them side by side, marks climbing together, then the winner's
+  stamp; SCORES has the table. A `solo` device has no photo of the others (paper head).
 - **Save slots** (`Shared.Slots`, pure): slot 1 = the key from before, `u_<userId>`; the others `u_<userId>_s<n>`, each with its own lock. **`a_<userId>` = the account**, no lock, only ever
   changed by one `UpdateAsync` of its own part: `{last, settings, receipts, bought, slots, paidDay}`. The first visit moves settings and receipts over from slot 1. Add a per-player
   setting in `Slots.SETTINGS`; it then follows them into every slot and is still read and written as `profile.<name>`. `Save.ownsMoreSlots(player)` (the More Save Slots
-  pass) decides between 4 and 8, `Slots.count` keeps the slot that is being played open while Roblox does not answer. A new player goes straight into slot 1; the title shows the slot with a SAVES key, House Rules has one too.
+  pass) decides between 4 and 8. `Save.slotCount` returns the visible range and whether the pass is confirmed. During an outage the current or last played slot
+  stays open (`onlyCurrent` in the slots reply for a paid slot). Every other slot above 4 requires a positive answer. List and switch check the same profile is still open after the lookup.
+  A new player starts in slot 1. The title and House Rules both have a SAVES key.
 - **Purchases**: the receipt id and `bought[slot]` go into the account in one write, then Roblox hears PurchaseGranted; the slot keeps `claimed`, what it took of that. One receipt pays
   one slot once, whatever crashes in between.
-- **Daily bonus**: whoever earned something in a day that closes gets `Config.dailyBonus(tier)` (half a day-1 goal), once per account and real day (UTC, the server's clock). `Save.daily` puts
+- **Daily bonus**: a stylist who served a customer and earned cash in a day that closes gets `Config.dailyBonus(tier)` (half a day-1 goal), once per account and real day (UTC, the server's clock). `Save.daily` puts
   `paidDay` and the cash (`bought[slot]`) into the account in one write, `Slots.claim` hands it over: no second one from a rejoin, another slot or another clock. The day card's TOMORROW tile announces it.
+  If the write is still outstanding at exit, the last account save retries it for the original slot before giving up the lease.
 - **Getting in**: one way for all. A code (`Shared.Codes`, 6 characters, in the MemoryStore map `SalonCodes` for 30 min, one per salon, dead with a new one, with its host, with the server)
   arrives typed, as `LaunchData` of Roblox's own invite, or as teleport data; `server/Lobby` only ever reads it as a code. Same server: knock, the host answers within 60 s
   (`Shop ("lobby", "ask" | "asked" | "answer" | "knock", ...)`), `Shift.move`. Another server: `TeleportAsync` with `ServerInstanceId` (`VipServerId` for a private one), and they knock there. A code
-  from a teleport is followed once, never on to a third server.
+  from a teleport is followed once, never on to a third server. Each `ask` carries a unique `ticket`. Reply with `LobbyRequest ("answer", {id, ticket, yes})`.
+  Both the guest's `knock` and `answer` come over Shop in order. A typed code or cancellation supersedes outstanding invite lookups and pending retries.
+  The host must answer before the deadline even between sweeps.
+  If all candidates are taken, code creation fails and leaves those codes alone.
 - **Watching**: `LobbyRequest ("salons")`, `("watch", id | nil)`. Nothing is sent about a salon nobody looks at. A watcher gets no books (`shift`), sends nothing, and is sent home when it closes.
+  While watching, a stylist stays in the crew without a hands `stream`. The other clients drop those hands, including unfinished builds.
+  Returning starts a new stream. Both BACK TO MINE and the watched salon closing restore the home snapshot and any open end-of-day card.
 - **`LobbyRequest`** RemoteFunction (made by `Lobby.start`): every kind is documented at its function in server/Lobby.luau.
 - **Client**: `Lobby` (what the server said, the requests, Roblox's invite) and `HudLobby` (every screen: slots, together, code, salons, scores, the door, the watch bar; own ScreenGui, hooks
   given in `HudLobby.init`; the sheets and the door are `PadFocus` menus). Never test `#Players:GetPlayers()` for co-op: `Lobby.many()`, `Lobby.crew()`. The chair somebody is kept to: `Lobby.station()`.
 - **Something new per salon** (furniture): validate the request in Shift, `Room.set(s, key, ...)`, handle the key in `onShop`; latecomers and watchers get it by themselves.
-- **Time Stone** (`Config.TIME_STONE`, `server/Rewind`; the pass, or $10,000 in the catalogue's HQ for this save: `profile.timeStone`, survives a franchise). `Request ("rewind", chair)` takes the customer
+- **Time Stone** (`Config.TIME_STONE`, `server/Rewind`; the pass, or $10,000 in the catalogue's HQ for this save: `profile.timeStone`, survives a franchise). `Request ("rewind", chair, visit)` takes the customer
   in that chair back 10 s, or to when they sat down. **Goes back**: what was done to them, patience, thirst, each stylist's share of the work and what those seconds put on the stylist cards. **Never**:
   money, stars, the day, purchases, goals, tips from reactions, the other chairs, anybody who was rung for. A new field that a chair's work changes goes in `Rewind`'s `FIELDS`; anything that pays must not.
-  Any owner who works in the salon may use it, on any chair; it then rests 60 s for the whole salon. Not in Compete, not in the lesson, not for watchers. The chair takes nothing for the
+  Recheck the visit, profile and uninterrupted crew stream after the pass lookup. Leaving the crew clears a stylist's share from the chair and its rewind marks.
+  Watching preserves that share. Any owner who works in the salon may use it, on any chair; it then rests 60 s for the whole salon. Not in Compete, not in the lesson, not for watchers. The chair takes nothing for the
   3 s of the show (`c.heldUntil`). Everybody who sees the salon gets `Shop ("rewind", chair, info, name, userId)`: `RewindView` turns the customer on screen back in place (`State.rewind`), and whoever
-  is at that chair sees `FxRewind`. Keys: E, left stick click, REWIND on a phone (`stone()` in init.client says when it is there).
-- **Boombox** (pass, `server/Boombox`): `Request ("song", text | nil)`: an id, an asset link, nil = off; the server asks Roblox whether it is a sound. Room key `song` = `{id, name, by, uid}`: everybody who
+  is at that chair sees `FxRewind`. Press E, choose REWIND with R3 then A, or tap REWIND on a phone (`stone()` in init.client says when it is there).
+- **Boombox** (pass, `server/Boombox`): `Request ("song", text | nil, stream)`: an id, an asset link, nil = off; the server asks Roblox whether it is a sound. Room key `song` = `{id, name, by, uid}`: everybody who
   works in or watches that salon hears it instead of its music, from the start of the song for each. Any owner there may change or stop it; it goes when whoever put it on leaves.
+  A request needs the same active crew stream after both lookups. A late reply cannot replace a newer successful Play or Stop.
   Each listener's own switch is the last row of `Config.MUSIC`, and Volume counts. Only a client can tell that a sound will not load (`Music.song`, 15 s): it goes back to the salon's music, and the
   owner's client takes the song off. Sheet: `HudBoombox`, drawn with `HudLobby.sheet`, opened beside MUSIC in the House Rules by whoever has the pass or can buy it.
 - **Checks**: selftest.luau runs Room, Shift, Lobby, Save and Purchases for real on fake services, two servers at a time (salons side by side, knocking, full, host gone, expired, another
