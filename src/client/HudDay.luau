@@ -9,6 +9,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 local MetaConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MetaConfig"))
 local Orders = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Orders"))
 local Art = require(script.Parent:WaitForChild("HudArt"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Shop = require(script.Parent:WaitForChild("HudShop"))
 
@@ -351,6 +352,7 @@ function Day.card(H)
 		end
 	end))
 	closing() -- makes `wait`
+	PadFocus.menu(holder)
 	task.spawn(function()
 		while api.open do
 			local at = H.opensAt()

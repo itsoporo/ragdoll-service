@@ -1,5 +1,6 @@
 -- Grip: a hand holding the customer's head. It grips where it was put, fingers closed round the shape, and rides the head
--- (hand.grip), round with the chair too, until it lets go; dragging it tilts the head. Partners' grips arrive in the Hands buffer and run through here too.
+-- (hand.grip), round with the chair too, until the player lets go: no slap, no other hand and no hard pull takes it off. Dragging it
+-- tilts the head. Partners' grips arrive in the Hands buffer and run through here too.
 -- Rules and limits: Shared.HeadGrip. The head's side of it: CustomerView:setHeld, Hair:press.
 -- The other hold is the fringe (Grip.fringe, hand.grip.fringe): a fist takes it at the forehead and keeps it up and back
 -- (Hair:hold) while the other hand works on what was under it. That also keeps the head upright, but it is not for steering.
@@ -19,9 +20,10 @@ local ZERO = Vector3.zero
 local NOT_HEAD = { neck = true, torso = true, collar = true, cloth = true }
 local TIPS = { "IndexTip", "MiddleTip", "ThumbTip", "PalmContact" }
 local REACH = 2.6 -- studs from the middle of the head: outside of any face
+local CHIN = Vector3.new(0, -0.85, -0.9) -- where the chin is from there
 local STALE = 2 -- seconds without word from a partner (they send several times a second while holding)
 
-local onFuss = function(_view, _kind: string) end -- "yank" | "wriggle" | "slip", see Reactions.grip
+local onFuss = function(_view, _kind: string) end -- "yank" | "wriggle", see Reactions.grip
 function Grip.init(fuss)
 	onFuss = fuss
 end
@@ -61,9 +63,9 @@ local function attach(h, view, hit, look: Vector3, tilt: Vector3)
 	local g = h.grip
 	if not g then
 		g = { strain = 0, rate = 0, yankAt = -10 }
-		h.grip, h.glue, h.anchor = g, 0, nil
+		h.grip, h.glue = g, 0
 	end
-	g.view, g.tilt, g.point, g.slaps = view, tilt, out, view.state.slaps or 0
+	g.view, g.tilt, g.point, g.easing = view, tilt, out, nil
 	g.bone = if view.dom[hit.vertex] == view.iJaw then view.iJaw else view.iHead -- a hand on the chin rides the jaw
 	g.cf = view:_world(g.bone):ToObjectSpace(cf)
 	g.soft = hit.tag ~= "scalp"
@@ -76,12 +78,17 @@ local function attach(h, view, hit, look: Vector3, tilt: Vector3)
 	end
 end
 
--- The empty hand takes hold where hit is (nil = on the crown, which also sets the head upright).
-function Grip.take(h, view, hit)
-	local tilt = ZERO
-	if hit then -- as the head hangs right now
+-- The empty hand takes hold where hit is: a raycast hit, "chin", or nil = on the crown. The last two also set the head upright.
+function Grip.take(h, view, hit: any)
+	local tilt, asIs = ZERO, hit ~= nil and hit ~= "chin"
+	if hit == "chin" then
+		local head, from = view:_world(view.iHead), CHIN.Unit * REACH
+		hit = view:raycast(head * (view.headC + from), head:VectorToWorldSpace(-from))
+		hit = if Grip.canHold(hit) then hit else nil
+	end
+	if asIs then -- as the head hangs right now
 		tilt = G.limit(view.bones[view.iNeck].xr + view.bones[view.iHead].xr)
-	else
+	elseif not hit then
 		local head, side = view:headPosition(), CameraRig.eyeCFrame().RightVector * (if h.left then -0.3 else 0.3)
 		hit = view:raycast(head + side + Vector3.new(0, 3, 0), Vector3.new(0, -4, 0))
 		if not hit then
@@ -114,10 +121,10 @@ function Grip.fringe(h, view): boolean
 		local rot = CFrame.lookAlong(ZERO, across, up)
 		return CFrame.new(p - rot:VectorToWorldSpace(fist)) * rot
 	end
-	h.grip, h.glue, h.anchor = {
-		fringe = true, view = view, tilt = ZERO, point = knot - view.headC, slaps = view.state.slaps or 0, bone = view.iHead,
+	h.grip, h.glue = {
+		fringe = true, view = view, tilt = ZERO, point = knot - view.headC, bone = view.iHead,
 		cf = at(knot, out), low = at(hem, (out - Vector3.zAxis).Unit), strain = 0,
-	}, 0, nil
+	}, 0
 	Hands.calm(h)
 	Sfx.play("grab", head * hem, 0.6, 1.2)
 	if not h.remote then
@@ -131,7 +138,7 @@ function Grip.release(h)
 	if not g then
 		return
 	end
-	h.grip, h.overhead, h.goRest = nil, 0, true
+	h.grip, h.overhead = nil, 0
 	g.view.heldTilt = nil -- (a partner still holding on sets it again this frame)
 	if not g.view.dead and g.view.hair then
 		g.view.hair:press(nil)
@@ -160,6 +167,7 @@ end
 function Grip.steer(h, dt: number)
 	local g, camera = h.grip, workspace.CurrentCamera
 	local view = g.view
+	g.easing = nil
 	if not g.from then
 		local cam = camera.CFrame
 		local at = Hands.palmPosition(h)
@@ -173,10 +181,7 @@ function Grip.steer(h, dt: number)
 	g.rate += ((tilt - g.tilt).Magnitude / math.max(dt, 1e-3) - g.rate) * math.min(1, dt * 18)
 	g.tilt = tilt
 	local now = os.clock()
-	if far > G.SLIP then
-		Grip.release(h)
-		onFuss(view, "slip")
-	elseif g.rate > G.YANK and now - g.yankAt > 1.2 then
+	if g.rate > G.YANK and now - g.yankAt > 1.2 then
 		g.yankAt = now
 		g.strain = math.min(1, g.strain + G.ROUGH)
 		Input.haptic("slap")
@@ -189,7 +194,7 @@ function Grip.steer(h, dt: number)
 	end
 end
 
--- Some customers only stand being bent for so long.
+-- Some customers only stand being bent for so long: then they sit up straight again, hand and all.
 local function patience(h, g, dt: number)
 	local view = g.view
 	local react = view.order.react
@@ -203,9 +208,13 @@ local function patience(h, g, dt: number)
 			g.wriggle, g.strain = nil, 0
 			view:express("relaxed", 1)
 		elseif g.wriggle <= 0 then
-			Grip.release(h)
-			onFuss(view, "slip")
+			g.wriggle, g.strain, g.easing = nil, 0, true
+			view:express("happy", 0.9)
+			Sfx.play("boing", h.cf.Position, 0.5, 1.1)
 		end
+	elseif g.easing then
+		g.tilt = g.tilt:Lerp(ZERO, 1 - math.exp(-dt * 3))
+		g.easing = if far < G.CALM * 0.3 then nil else true
 	else
 		g.strain = G.strain(g.strain, far, G.FUSS[view.personality], dt)
 		if g.strain >= 1 then
@@ -262,9 +271,9 @@ function Grip.frame(dt: number, mine, views, seatedView)
 			follow(h, seatedView)
 		end
 		local g = h.grip
-		if g and (g.view.dead or seatedView(g.view.chair) ~= g.view or (g.view.state.slaps or 0) ~= g.slaps
+		if g and (g.view.dead or seatedView(g.view.chair) ~= g.view
 			or (g.fringe and math.abs(wrapAngle((g.view.state.spin or 0) - g.view.spin)) > 0.04)) then
-			Grip.release(h) -- they left, a slap knocked the head out of the hand, or the chair turns the fringe away
+			Grip.release(h) -- they left, or the chair turns the fringe away
 		elseif g and not h.remote then
 			patience(h, g, dt)
 		end

@@ -7,6 +7,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Art = require(script.Parent:WaitForChild("HudArt"))
 local Logo = require(script.Parent:WaitForChild("Logo"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -69,7 +70,7 @@ function Title.new(H)
 	end)
 	local punch = Ui.key({ Name = "PunchIn", Parent = canvas, Position = at(1176, 716, 446, 246), Size = if pocket then UDim2.fromOffset(222, 74) else UDim2.fromOffset(500, 140), text = "PUNCH IN", font = F.comic, textSize = if pocket then 34 else 74, labelStroke = if pocket then 3 else 5, ZIndex = 88 })
 	if not pocket then
-		Ui.keycap(canvas, "ENTER", UDim2.fromOffset(1676, 862), 80, Vector2.new(1, 0), 92)
+		Ui.keycap(canvas, Ui.forPad(Enum.KeyCode.ButtonA, "ENTER"), UDim2.fromOffset(1676, 862), 80, Vector2.new(1, 0), 92)
 	end
 	-- the glove that pokes at the key
 	local pointer = Art.put({ Name = "Pointer", Parent = canvas, Position = at(1640, 700, 660, 240), Size = box(210, 152), ZIndex = 93 }, "pointer")
@@ -193,10 +194,11 @@ function Title.new(H)
 	punch.button.Activated:Connect(punchIn)
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
 		local kc = input.KeyCode
-		if kc == Enum.KeyCode.Return or kc == Enum.KeyCode.KeypadEnter or kc == Enum.KeyCode.ButtonA then
+		if kc == Enum.KeyCode.Return or kc == Enum.KeyCode.KeypadEnter or (kc == Enum.KeyCode.ButtonA and not GuiService.SelectedObject) then
 			punchIn()
 		end
 	end))
+	PadFocus.menu(root, nil, punch.button)
 	return api
 end
 
@@ -259,9 +261,7 @@ function Title.ask(H)
 			H.onDone()
 		end
 	end })
-	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-		GuiService.SelectedObject = first
-	end
+	PadFocus.menu(shade, nil, first)
 end
 
 -- House rules card: toggles (steady hands, voices, zoom, the skin services, two thumbs on touch), camera distance and volume sliders, and at the
@@ -313,15 +313,22 @@ function Title.rules(H)
 		end
 		draw()
 		local dragging = false
-		local function setFrom(x: number)
-			local f = math.clamp((x - vtrack.AbsolutePosition.X) / math.max(vtrack.AbsoluteSize.X, 1), 0, 1)
-			local v = math.round(f * 10) / 10 -- steps of 0.1
+		local function put(share: number)
+			local v = math.round(share * 10) / 10 -- steps of 0.1
 			if v ~= s[key] then
 				s[key] = v
 				draw()
 				H.changed()
 			end
 		end
+		local function setFrom(x: number)
+			put(math.clamp((x - vtrack.AbsolutePosition.X) / math.max(vtrack.AbsoluteSize.X, 1), 0, 1))
+		end
+		vtrack.Activated:Connect(function(input)
+			if string.find(input.UserInputType.Name, "Gamepad", 1, true) then -- A: a step up, from the top back to nothing
+				put(if s[key] > 0.95 then 0 else s[key] + 0.1)
+			end
+		end)
 		vtrack.InputBegan:Connect(function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 				dragging, body.ScrollingEnabled = true, false
@@ -373,10 +380,11 @@ function Title.rules(H)
 	end
 	Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, if H.pocket then 0 else 1), Position = if H.pocket then UDim2.new(1, -28, 0, 6) else UDim2.new(1, -28, 1, -18), Size = UDim2.fromOffset(154, 54), text = "CLOSE", textSize = 20, ZIndex = 76, onClick = api.close })
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
-		if input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.ButtonB then
+		if input.KeyCode == Enum.KeyCode.X then
 			api.close()
 		end
 	end))
+	PadFocus.menu(holder, api.close)
 
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 		GuiService.SelectedObject = first

@@ -3,7 +3,9 @@
 -- moves, the aim eases to TOUCH_OFFSET above the fingertip so the finger never covers the work. House Rules can turn
 -- on two-thumb mode (Input.twoThumb): then a scene finger only aims and the HUD USE button works.
 -- Looking round the customer: A/D walk round, W/S from higher or lower, the mouse at the left or right edge of the screen
--- (Input.edge), the right stick, two fingers on the scene (drag, pinch), the mouse wheel for distance. Never arrow keys.
+-- (Input.edge), the right stick, the stick drawn on a phone (Input.stick, client/ViewPad), two fingers on the scene (drag,
+-- pinch), the mouse wheel for distance. Never arrow keys. At the counter a push left or right goes to the next bench (Input.step).
+-- Gamepad: left stick aims, RT works, right stick looks. Input.names has the words for its buttons, Input.cap the picture.
 -- Zoom (right button, ZOOM key): a press goes in, the next steps back; House Rules can make it hold-to-zoom.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -21,7 +23,8 @@ Input.zoomHold = false
 Input.jumped = false -- true for the frame the aim teleported (touch-down): Hands should glide, not swing
 Input.twoThumb = false
 Input.left, Input.away, Input.up = 0, 0, 0 -- this frame's walk: radians round the customer to the left, share of the camera's range back, radians higher
-Input.strolling = false -- the stick or two fingers sideways: somebody turned to a bench wants the customer back
+Input.stick = Vector2.zero -- the phone's look stick, held by its thumb: right and up are positive
+Input.step = 0 -- -1 or 1 on the frame a key or stick is pushed left or right: at the counter, the next bench that way
 Input.edge = 0 -- -1..1: how far the mouse is into the left or right edge of the screen (0 while the button is down or over the HUD)
 
 local handlers = {} -- [actionName] = {fn}
@@ -79,18 +82,17 @@ local stickAction = action("AimStick", Enum.InputActionType.Direction2D, { { Key
 local useAction = action("Use", Bool, { { KeyCode = K.MouseLeftButton }, { KeyCode = K.ButtonR2 } })
 local zoomAction = action("Zoom", Bool, { { KeyCode = K.MouseRightButton }, { KeyCode = K.ButtonL2 } })
 action("Swap", Bool, { { KeyCode = K.Tab }, { KeyCode = K.ButtonY } })
-action("TurnLeft", Bool, { { KeyCode = K.DPadLeft } }) -- the benches (keyboard and touch: the arrows on the HUD)
-action("TurnRight", Bool, { { KeyCode = K.DPadRight } })
-action("SpinLeft", Bool, { { KeyCode = K.Q }, { KeyCode = K.ButtonL1 } })
-action("SpinRight", Bool, { { KeyCode = K.E }, { KeyCode = K.ButtonR1 } })
+action("Station", Bool, { { KeyCode = K.Q }, { KeyCode = K.R }, { KeyCode = K.ButtonL1 } }) -- to the counter with the tools, and back
+action("BenchLeft", Bool, { { KeyCode = K.DPadLeft } }) -- (keyboard and sticks: Input.step)
+action("BenchRight", Bool, { { KeyCode = K.DPadRight } })
 action("Drop", Bool, { { KeyCode = K.G }, { KeyCode = K.ButtonB } })
 action("Finish", Bool, { { KeyCode = K.F }, { KeyCode = K.ButtonSelect } })
 action("Chair", Bool, { { KeyCode = K.C } })
 action("GuardCycle", Bool, { { KeyCode = K.ButtonX } })
-action("Steady", Bool, { { KeyCode = K.H }, { KeyCode = K.ButtonL3 } }) -- hold the head / let go
+action("Steady", Bool, { { KeyCode = K.H }, { KeyCode = K.ButtonR1 } }) -- hold the head / let go
 action("Gesture", Bool, { { KeyCode = K.Space }, { KeyCode = K.DPadDown } }) -- the row of hand signs
 action("Fringe", Bool, { { KeyCode = K.LeftShift }, { KeyCode = K.ButtonA } }) -- hold the hair back / let it fall
-action("ToolWheel", Bool, { { KeyCode = K.R }, { KeyCode = K.ButtonR3 } })
+action("Focus", Bool, { { KeyCode = K.ButtonR3 } }) -- the keys of the HUD, with the d-pad (client/PadFocus)
 action("FoldTicket", Bool, { { KeyCode = K.LeftBracket }, { KeyCode = K.DPadUp } })
 action("FoldTools", Bool, { { KeyCode = K.RightBracket } })
 for i, key in { K.One, K.Two, K.Three, K.Four, K.Five, K.Six, K.Seven } do -- 6-7: makeup swatches only
@@ -109,7 +111,7 @@ function Input.on(name: string, fn: () -> ())
 	table.insert(handlers[name], fn)
 end
 
--- Touch buttons come from the HUD (or other modules): {Use=, Swap=, TurnLeft=, ...} GuiButtons.
+-- Touch buttons come from the HUD (or other modules): {Use=, Swap=, Station=, ...} GuiButtons.
 local useButtonDown = false
 function Input.bindButtons(buttons)
 	for name, button in buttons do
@@ -211,6 +213,7 @@ local parked = false
 local lastAimState = Vector2.zero
 local virtualAim = nil
 local rawUse, blockUse = false, false
+local pushed = 0 -- the way the look keys or stick were pushed last frame
 
 local zoomed = false
 function Input.unzoom()
@@ -279,9 +282,11 @@ function Input.update(dt: number)
 	local free = not down and (rim or not onButton) and finger == nil and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
 	Input.edge = if not free then 0 elseif x < EDGE then x / EDGE - 1 elseif x > 1 - EDGE then 1 - (1 - x) / EDGE else 0
 
-	local move = moveAction:GetState()
+	local move = if Input.stick ~= Vector2.zero then Input.stick else moveAction:GetState()
 	move = if typeof(move) == "Vector2" and move.Magnitude > 0.15 then move else Vector2.zero
-	Input.strolling = math.abs(move.X) > 0.3 or math.abs(dragged) > 4
+	local push = if math.abs(move.X) > 0.5 then math.sign(move.X) else 0
+	Input.step = if push ~= pushed then push else 0
+	pushed = push
 	-- dragging the scene to the right is walking to the left, dragging it down is looking from higher
 	Input.left, Input.up = dragged / vp.Y * 2.4 - move.X * WALK * dt, lifted / vp.Y * 1.6 + move.Y * TILT * dt
 	Input.away = pinched / vp.Y * 1.8
@@ -297,20 +302,36 @@ function Input.preferred()
 	return UserInputService.PreferredInput
 end
 
--- What the controls for holding the head and the hair are called on this device, for hints.
-function Input.holdNames(): { hold: string, fringe: string, swap: string, drag: string, click: string }
+-- What the controls are called on this device, for hints.
+function Input.names(): { hold: string, fringe: string, swap: string, drag: string, click: string, station: string, look: string }
 	local pref = UserInputService.PreferredInput
 	if pref == Enum.PreferredInput.Touch then
-		return { hold = "Hold head", fringe = "Hold hair", swap = "SWAP", drag = "Drag", click = "a tap" }
+		return { hold = "Hold head", fringe = "Hold hair", swap = "SWAP", drag = "Drag", click = "a tap", station = "TOOLS", look = "the stick" }
 	elseif pref == Enum.PreferredInput.Gamepad then
-		return { hold = "L3", fringe = "A", swap = "Y", drag = "RT + stick", click = "a tap of RT" }
+		return { hold = "RB", fringe = "A", swap = "Y", drag = "Hold RT and move", click = "a tap of RT", station = "LB", look = "the right stick" }
 	end
-	return { hold = "H", fringe = "SHIFT", swap = "TAB", drag = "Drag", click = "a click" }
+	return { hold = "H", fringe = "SHIFT", swap = "TAB", drag = "Drag", click = "a click", station = "Q", look = "A / D and W / S" }
 end
 
-function Input.setEnabled(on: boolean)
-	context.Enabled = on
-	if not on then
+-- What to draw on a keycap for an action: the pad's own button (Ui.keycap shows its picture), or `key` for everybody else.
+function Input.cap(name: string, key: string): string | Enum.KeyCode
+	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		for _, b in actions[name]:GetChildren() do
+			local code = b:IsA("InputBinding") and b.KeyCode.Name or ""
+			if string.find(code, "^Button") or string.find(code, "^DPad") or string.find(code, "^Thumbstick") then
+				return b.KeyCode
+			end
+		end
+	end
+	return key
+end
+
+-- The hands and the camera stop listening while anybody (`who`) has the screen: a card of the HUD, a menu under the pad's focus.
+local blockers = {}
+function Input.setEnabled(on: boolean, who: string?)
+	blockers[who or "modal"] = if on then nil else true
+	context.Enabled = next(blockers) == nil
+	if not context.Enabled then
 		finger, pair = nil, nil
 		zoomed = false
 	end

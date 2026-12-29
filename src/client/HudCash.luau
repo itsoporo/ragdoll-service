@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local C, F = Ui.C, Ui.F
@@ -117,10 +118,11 @@ function Cash.new(H)
 		local closeKey = Ui.key({ Name = "Close", Parent = root, Size = UDim2.fromOffset(cs, cs), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, if pocket then -20 else -8, 0, if pocket then 20 else 8), ZIndex = 60, onClick = api.close })
 		Ui.glyph(closeKey.face, "cross", math.floor(cs * 0.4), C.ink, nil, 66)
 		conn = UserInputService.InputBegan:Connect(function(input)
-			if input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.ButtonB then
+			if input.KeyCode == Enum.KeyCode.X then
 				api.close()
 			end
 		end)
+		PadFocus.menu(root, api.close)
 		api.refresh()
 		fetch()
 		Ui.sfx("whoosh", 0.5, 0.8)

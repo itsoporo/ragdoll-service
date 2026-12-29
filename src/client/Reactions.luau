@@ -340,7 +340,7 @@ local function dodge(s, fromPos: Vector3, mine: boolean)
 	end
 end
 
--- Held by the head (Grip): "yank" = pulled about, "wriggle" = about to get out, "slip" = got out of the hand.
+-- Held by the head (Grip): "yank" = pulled about, "wriggle" = about to sit up straight whatever the hand wants.
 local function grip(s, kind: string, mine: boolean)
 	local view = s.view
 	local over = view:headPosition() + Vector3.new(0, 1.5, 0)
@@ -354,13 +354,7 @@ local function grip(s, kind: string, mine: boolean)
 		view:express(if view.personality == "ticklish" then "happy" else "annoyed", G.WRIGGLE)
 		view:vocal(if view.personality == "ticklish" then "giggle" else "grumble", 0.8)
 		Tools.popText(over, "lemme gooo!", C(255, 200, 90))
-		hint(s, "wriggle", "They're wriggling free! Ease the head back to the middle.")
-	else
-		s.wriggleUntil = 0
-		kick(view, view:headPosition() + Vector3.new(0, 0.6, 0), view.cf.RightVector * (if math.random() < 0.5 then 22 else -22), 1)
-		view:express("happy", 0.9)
-		Sfx.play("boing", view:headPosition(), 0.9, 1.1)
-		Tools.popText(over, "FREE!", C(120, 220, 140))
+		hint(s, "wriggle", "They've been bent long enough! Ease the head back to the middle.")
 	end
 	if mine then
 		send(view.chair, kind)
@@ -472,7 +466,7 @@ function Reactions.onServer(chair: number, ev)
 		s.squirm = { id = ev.id, t0 = now, lead = ev.lead or 1, dur = ev.dur or 2, amp = ev.amp or s.amp, held = 0 }
 		view:vocal("hum", 0.6, 1.2)
 		Tools.popText(head + Vector3.new(0, 1.5, 0), "?!", C(255, 230, 120))
-		hint(s, "squirm", "Squirmy customer! " .. Input.holdNames().hold .. " holds their head still.")
+		hint(s, "squirm", "Squirmy customer! " .. Input.names().hold .. " holds their head still.")
 	elseif k == "sneeze" then
 		s.sneeze = { id = ev.id, t0 = now, lead = ev.lead or 1.6 }
 		view:vocal("gasp", 0.6, 1.2)
@@ -548,7 +542,7 @@ function Reactions.onOp(chair: number, op, userId: number)
 		dodge(s, view:headPosition() + view.cf.RightVector * (if math.random() < 0.5 then 1 else -1), false)
 	elseif k == "helmetoff" then
 		helmetOff(s, false)
-	elseif k == "yank" or k == "wriggle" or k == "slip" then
+	elseif k == "yank" or k == "wriggle" then
 		grip(s, k, false)
 	elseif k == "poke" and Gestures.ZONES[op.id] then
 		poke(s, Gestures.ZONES[op.id], nil, false)
@@ -661,7 +655,7 @@ local function local_(s, dt: number, ctx)
 		end
 	end
 
-	-- Annoyance -> swat (rough hands, extra boops, slaps; massage and time calm it)
+	-- Annoyance -> swat (yanks, extra boops and pokes, slaps; massage and time calm it). Never at a hand that holds the head.
 	local slaps = view.state.slaps or 0
 	if slaps > s.slaps then
 		s.annoy += 0.7 * (slaps - s.slaps)
@@ -669,12 +663,9 @@ local function local_(s, dt: number, ctx)
 	s.slaps = slaps
 	local hand = Hands.palmPosition(active)
 	local near = (hand - head).Magnitude
-	if near < 1.6 and active.vel.Magnitude > 9 then
-		s.annoy += dt * 0.5
-	end
 	s.annoy = math.max(0, s.annoy - dt * R.SWAT.decay * (if view.expr == "relaxed" then 4 else 1))
 	local sw = s.swat
-	if not sw and s.served >= R.GATE.swat and s.annoy >= 1 and now > s.swatCD and near < 2 then
+	if not sw and s.served >= R.GATE.swat and s.annoy >= 1 and now > s.swatCD and near < 2 and not active.grip then
 		local lead = R.lead(R.SWAT.lead, s.level)
 		s.swat = { t0 = now, lead = lead }
 		view:express("annoyed", lead + 0.8)
@@ -685,10 +676,9 @@ local function local_(s, dt: number, ctx)
 		view:lookAt(hand)
 		if now - sw.t0 >= sw.lead then
 			s.swat, s.swatCD = nil, now + R.SWAT.cooldown
-			if near < R.SWAT.reach then
+			if near < R.SWAT.reach and not active.grip then
 				local away = (hand - head)
 				away = if away.Magnitude > 1e-3 then away.Unit else -view.cf.LookVector
-				Grip.release(active)
 				Hands.impulse(active, (away + Vector3.new(0, 0.4, 0)) * R.SWAT.force * s.amp)
 				Sfx.play("slap", hand, 0.5, 1.5)
 				Tools.popText(hand, "swat!", C(255, 120, 90))

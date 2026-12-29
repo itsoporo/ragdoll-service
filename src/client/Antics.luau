@@ -1,4 +1,4 @@
--- Antics: free, penalty-free comedy that falls out of having two floppy hands. Clap your own hands, high-five
+-- Antics: free, penalty-free comedy that falls out of having two floppy hands. Clap your own empty hands, high-five
 -- a co-op partner, boop the customer's nose, tug an ear, sweep loose clutter off the benches.
 -- Uses only public interfaces (Hands, CustomerView, Sfx, HUD, Tools.popText).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -117,17 +117,17 @@ function Antics.step(ctx)
 	local active, parked, view = ctx.active, ctx.parked, ctx.view
 	buildClutter(ctx.chair)
 
-	-- clap: own palms meet
-	local clap = meet(active, parked, 4)
+	-- clap: own palms meet, with nothing in them and nothing to do (one that works or holds the head is left in peace)
+	local idle = not (active.held or active.grip or ctx.using)
+	local clap = if idle and not (parked.held or parked.grip) then meet(active, parked, 4) else nil
 	if clap and ready("clap", 0.25) then
 		Sfx.play("slap", clap, 0.5, 1.5 + math.random() * 0.2)
 		popText(clap, "CLAP!", Color3.fromRGB(255, 220, 90))
-		Hands.hitstop(30)
 		Input.haptic("tick")
 	end
 
 	-- high-five: my active palm meets a co-op partner's
-	for _, other in Hands.remoteList() do
+	for _, other in if idle then Hands.remoteList() else {} do
 		local five = meet(active, other, 3)
 		if five and ready("five", 0.6) then
 			Sfx.play("slap", five, 0.9, 1.2)

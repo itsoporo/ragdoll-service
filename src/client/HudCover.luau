@@ -3,9 +3,11 @@
 -- The review is told in this order: a percentage per service, what slaps and slips cost, the total, what they say, the pay, and a tip if there is one.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 local AssetService = game:GetService("AssetService")
 
 local Orders = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Orders"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Shop = require(script.Parent:WaitForChild("HudShop")) -- the service pictures
@@ -319,7 +321,7 @@ function Cover.new(H)
 		local banked = false
 
 		-- buttons: pinned to the right edge (centre offsets fell off screen on viewports narrower than 16:9)
-		Ui.key({
+		local nextKey = Ui.key({
 			Parent = root, Size = if pocket then UDim2.fromOffset(260, 72) else UDim2.fromOffset(330, 86), AnchorPoint = Vector2.new(1, 1),
 			Position = if pocket then UDim2.new(1, -16, 1, -84) else UDim2.new(1, -110, 0.5, 400), text = "NEXT CUSTOMER", textSize = if pocket then 22 else 26, ZIndex = 70,
 			onClick = function()
@@ -328,7 +330,7 @@ function Cover.new(H)
 			end,
 		})
 		if not pocket then
-			Ui.keycap(root, "SPACE", UDim2.new(1, -98, 0.5, 340), 70, Vector2.new(0, 0.5), 70)
+			Ui.keycap(root, Ui.forPad(Enum.KeyCode.ButtonA, "SPACE"), UDim2.new(1, -98, 0.5, 340), 70, Vector2.new(0, 0.5), 70)
 		end
 		local saveKey = Ui.key({
 			Parent = root, Size = if pocket then UDim2.fromOffset(180, 52) else UDim2.fromOffset(240, 62), AnchorPoint = Vector2.new(1, 1),
@@ -349,7 +351,7 @@ function Cover.new(H)
 		local landed = false
 		table.insert(conns, UserInputService.InputBegan:Connect(function(input)
 			local kc = input.KeyCode
-			if landed and (kc == Enum.KeyCode.Space or kc == Enum.KeyCode.Return or kc == Enum.KeyCode.ButtonA) then
+			if landed and (kc == Enum.KeyCode.Space or kc == Enum.KeyCode.Return or (kc == Enum.KeyCode.ButtonA and not GuiService.SelectedObject)) then
 				api.close()
 				H.onNext()
 				return
@@ -454,6 +456,7 @@ function Cover.new(H)
 			end)
 			banked = true
 			landed = true
+			PadFocus.menu(root, nil, nextKey.button)
 		end)
 	end
 

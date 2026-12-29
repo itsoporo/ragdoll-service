@@ -1,5 +1,6 @@
 -- HudSlip: the order, as a thought bubble over the customer's name: their face with the goal on it, and beside it the same head as a
--- map that says which clipper guard goes where (before there is a trimmer: the tools for the job). Under it the NOW strip (tool, guard, place, how far) and the other steps, in order.
+-- map that says which clipper guard goes where (before there is a trimmer: the tools for the job). Under it the NOW strip (tool, guard, place, how far) and the other steps, in order,
+-- and last in plain words how many jobs that is and what this customer did not ask for.
 -- Folded away, only the customer's timer (Shared.Patience: a face, three zones, what the tip is worth and for how long) and the NOW strip stay. The guard on the strip follows the hair under the clippers (api.point).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -83,6 +84,9 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		Ui.new("UIListLayout", { Padding = UDim.new(0, if pocket then 4 else 5), SortOrder = Enum.SortOrder.LayoutOrder, Wraps = pocket, FillDirection = if pocket then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical }),
 	})
 
+	local restBox = Ui.frame({ Name = "NotAsked", Parent = holder, LayoutOrder = 7, Size = UDim2.new(1, -20, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.ink, BackgroundTransparency = 0.35, ZIndex = 3 }, { Ui.corner(8), Ui.pad(if pocket then 8 else 14, if pocket then 2 else 5) })
+	local restText = Ui.text({ Parent = restBox, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "", TextSize = if pocket then 15 else 20, TextColor3 = C.paper, TextWrapped = true, TextXAlignment = LEFT, ZIndex = 4 })
+
 	----------------------------------------------------------------------------------------------------
 	local api = { holder = holder, guard = nil }
 	local info, state = nil, nil
@@ -100,7 +104,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 
 	local tab
 	local function fold()
-		bubble.Visible, list.Visible = not folded, not folded
+		bubble.Visible, list.Visible, restBox.Visible = not folded, not folded, not folded and restText.Text ~= ""
 		browChart.Visible = hasBrows and not folded
 		hoodRow.Visible = hoodRow.Text ~= "" and not folded
 		tab.set(folded)
@@ -301,6 +305,14 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			return
 		end
 		listSig = sig
+		local jobs = Orders.jobs(info.order)
+		local rest = Orders.notAsked(info.order, Orders.kit)
+		local none = if #rest == 0 then "" else "No need for: " .. table.concat(rest, ", ")
+		restText.Text = if pocket then none else (if #jobs == 1 then "Just this one job. " else "Just these " .. #jobs .. " jobs. ") .. none
+		restBox.Visible = restText.Text ~= "" and not folded
+		if pocket then -- wider than the ticket, into the gap beside the face: a long order shrinks it all, and this has to stay legible
+			restBox.Size = UDim2.fromOffset(math.min(330, 24 + 8 * #none), 0)
+		end
 		for _, c in list:GetChildren() do
 			if c:IsA("GuiObject") then
 				c:Destroy()

@@ -203,6 +203,11 @@ highlight.OutlineColor = C(255, 240, 120)
 highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 highlight.Parent = folder
 
+-- The tool of that name at a chair, if it is there.
+function Tools.entry(chair: number, id: string)
+	return stations[chair] and stations[chair][id]
+end
+
 -- Ray against resting tools of a chair. Returns entry, distance.
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
@@ -2290,7 +2295,7 @@ function Tools.use(ctx)
 		hand.brushing = true -- (a quick pull across the face is no slap)
 		pose = "pinch"
 	end
-	if hand.vel.Magnitude > 14 and not hand.brushing then
+	if os.clock() < (hand.swingUntil or 0) and not hand.brushing then
 		pose = "swat"
 	end
 	if pinch.soft then
@@ -2336,10 +2341,10 @@ function Tools.silence()
 end
 
 ----------------------------------------------------------------------------------------------------
--- Contact: hand or tool tip overlapping the head pushes it; a fast swipe is a slap.
+-- Contact: a rubbing hand or a tool on the head pushes it a little. Only an empty hand that was swung on purpose slaps
+-- (hand.swingUntil: shared/Swing), however fast it got there otherwise.
 local HEAD_R = 1.05
-local SLAP_SPEED = 20
-local SWING_SPEED = 9 -- hand speed that counts once the cursor has been flicked (init.client SWING)
+local SWING_SPEED = 9 -- hand speed that still counts at the end of a swing
 local lastSlap = 0
 
 -- Ops carry head-local points: the customer's spun seat frame (CustomerView.cf when available).
@@ -2354,7 +2359,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 	end
 	local c = view:headPosition()
 	local now0 = os.clock()
-	local slapSpeed = SLAP_SPEED * (1 + CameraRig.back() / 4.4) -- from farther back the same mouse move sweeps the hand faster
+	local swung = not hand.held and not hand.brushing and now0 < (hand.swingUntil or 0) + 0.1 and hand.vel.Magnitude > SWING_SPEED
 	local touching = false
 	for i, p in points do
 		local d = p - c
@@ -2362,10 +2367,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 		if dist < HEAD_R and dist > 1e-3 then
 			touching = true
 			local n = d / dist
-			local vIn = -hand.vel:Dot(n)
-			if not hand.held and now0 < (hand.swingUntil or 0) + 0.1 and hand.vel.Magnitude > SWING_SPEED then
-				vIn = math.max(vIn, slapSpeed + 0.1, hand.vel.Magnitude) -- a flick across the cheek is a slap from any angle
-			end
+			local vIn = if swung then hand.vel.Magnitude else -hand.vel:Dot(n) -- across the cheek is a slap from any angle
 			if not active then
 				continue
 			end
@@ -2375,7 +2377,7 @@ function Tools.contact(hand, view, chair, points, steady, active)
 				view.soft:touch(p, r, hand.vel, if hand.pose == "massage_knead" then 1 else 0.2)
 			end
 			local now = os.clock()
-			if vIn > slapSpeed and not hand.held and not hand.brushing and now - lastSlap > 0.6 then
+			if swung and now - lastSlap > 0.6 then
 				lastSlap = now
 				local seat = seatFrame(view, chair)
 				local v = seat:VectorToObjectSpace(hand.vel)
@@ -2392,14 +2394,14 @@ function Tools.contact(hand, view, chair, points, steady, active)
 				hooks.toast(string.format("SLAP! The customer will remember that... (-%d)", Orders.slapCost(math.max(1, view.state.slaps), view.order.tutorial)))
 				hooks.event("slap")
 			elseif vIn > 2 then
-				-- a tool being used rests on the skin: only a real knock moves the head (every stroke used to shove it)
-				local k = if hand.held and hand.wasTouching and vIn < 14 then 0.05 elseif steady then 0.25 else 0.6
+				-- a tool rests on the skin, however quick the stroke, and fingers rub it: neither shoves the head about
+				local k = if hand.held then 0.05 elseif steady then 0.15 else 0.3
 				local push = hand.vel * 0.25 * k - n * (HEAD_R - dist) * 6 * k
 				view:push(p, push)
 				if every("bump", 0.15) then
 					local seat = seatFrame(view, chair)
 					hooks.sendOnly(chair, { t = "bump", at = seat:PointToObjectSpace(p), v = seat:VectorToObjectSpace(push) })
-					if vIn > 8 and every("boing", 0.4) then
+					if vIn > 8 and not hand.held and every("boing", 0.4) then
 						Sfx.play("boing", p, 0.6, 1.2)
 					end
 				end

@@ -6,12 +6,11 @@ local rad, deg, abs, clamp = math.rad, math.deg, math.abs, math.clamp
 
 G.DOWN, G.BACK, G.TURN, G.ROLL = rad(40), rad(40), rad(70), rad(38) -- how far a held head goes, by itself on each axis
 G.NECK = 0.4 -- the neck's share of the tilt, the head bone does the rest
-G.SLIP = 2 -- pulling this many times past the limit slips the hand off
 G.YANK = 7 -- rad/s: a normal tilt stays under 4
 G.ROUGH = 0.35 -- what one yank adds to the strain
 G.CALM = 0.35 -- share of the limits: at less than this nobody minds being held
 G.FUSS = { ticklish = 9, vip = 14, chatty = 18 } -- seconds bent all the way before they wriggle; the others put up with it
-G.WRIGGLE = 1.8 -- seconds of wriggling: ease the head back in that time or it is free
+G.WRIGGLE = 1.8 -- seconds of wriggling: ease the head back in that time or they do it themselves
 
 local TAP, SLOP = 0.25, 0.03 -- longest click that lets go (seconds), screen heights that count as moving
 local ARM = 1.2 -- studs of drag for a radian, when the pull is square to the grip
