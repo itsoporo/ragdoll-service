@@ -1188,9 +1188,10 @@ end)
 
 net.Hands.OnClientEvent:Connect(function(userId, buf, stream)
 	-- unreliable packets can land after somebody left: don't respawn ghost hands for whoever does not work here
-	if userId ~= player.UserId and stream and Lobby.stream(userId) == stream then
+	local member = Lobby.member(userId)
+	if userId ~= player.UserId and stream and member and member.stream == stream then
 		Reactions.remoteHands(userId, buf)
-		Hands.receive(userId, buf, Tools.factory)
+		Hands.receive(userId, buf, Tools.factory, member.seat)
 	end
 end)
 
@@ -1505,7 +1506,7 @@ local function aimFrame(dt)
 		color = colorIndex,
 		dt = dt,
 	})
-	return view, chair, strike
+	return view, chair, strike, if hit then hit.pos elseif entry or away or tug then point else face
 end
 
 -- Parked hand: holds the head, or waits at the stylist's side, clear of the customer and of the hand that works. True if it holds.
@@ -1708,7 +1709,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	end
 	Upgrade.update()
 
-	local parked, view, chair, strike
+	local parked, view, chair, strike, workPoint
 	if Intro.active() or Upgrade.showing() or (modalUp and infos[here] and infos[here].waiting == "cover") then
 		chair = currentChair()
 		Reticle.update(nil)
@@ -1724,7 +1725,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		local eye = CameraRig.eyeCFrame().Position
 		Tools.use({ hand = active, chair = chair, tip = eye, rawTip = eye, using = false, pressed = false, guard = guard, color = colorIndex, dt = dt })
 	else
-		view, chair, strike = aimFrame(dt)
+		view, chair, strike, workPoint = aimFrame(dt)
 	end
 	parked = otherHand()
 	local steadied = parkedFrame(view, parked, dt) or active.grip ~= nil
@@ -1754,7 +1755,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	-- a slow mouse (popping, fine work) gets a hand that does not flop; a slapped one still goes limp
 	Hands.step(active, dt, steady or (view ~= nil and mouseSpeed < 0.4 and active.t >= active.flopUntil), strike)
 	Hands.step(parked, dt, steady)
-	Hands.updateRemotes(dt)
+	Hands.updateRemotes(dt, workPoint)
 	Scenery.step(dt)
 	remoteSoft()
 	Grip.squish(hands)
@@ -1834,7 +1835,8 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		local buf = encodeHands(currentChair())
 		local s = buffer.tostring(buf)
 		-- (holding still still has to be repeated: partners let go of a hand they stop hearing from)
-		if s ~= lastSent or ((active.grip or parked.grip) and os.clock() - lastSentAt > 0.3) then
+		if s ~= lastSent or ((active.grip or parked.grip) and os.clock() - lastSentAt > 0.3)
+			or (Lobby.many() and os.clock() - lastSentAt > 2) then -- let new partners see even a motionless stylist
 			lastSent, lastSentAt = s, os.clock()
 			net.Hands:FireServer(buf, Lobby.stream(player.UserId))
 		end

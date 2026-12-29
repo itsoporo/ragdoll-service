@@ -3,6 +3,7 @@
 -- Local hands are simulated at a fixed 120 Hz in the stylist's body frame (CameraRig.eyeCFrame), so turning
 -- carries them along instead of swinging them into the customer, and rendered interpolated between steps.
 -- Also owns the 20 Hz Hands buffer layout and renders other players' hands.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -392,14 +393,17 @@ function Hands.setGhost(h, alpha: number)
 	end
 end
 
+local function fade(a: number, alpha: number, dt: number): number
+	a += (alpha - a) * math.min(1, dt * 9)
+	return if math.abs(alpha - a) < 0.02 then alpha else a
+end
+
 -- Eased version, call every frame: the glove fades instead of blinking as strokes start and stop.
 function Hands.fadeGhost(h, alpha: number, dt: number, popping: boolean?)
 	if popping then
 		alpha = math.min(alpha, 0.32) -- even a close-up should show the fingers doing the squeeze
 	end
-	local a = h.ghost or 0
-	a += (alpha - a) * math.min(1, dt * 9)
-	Hands.setGhost(h, if math.abs(alpha - a) < 0.02 then alpha else a)
+	Hands.setGhost(h, fade(h.ghost or 0, alpha, dt))
 end
 
 -- The same for what it holds. (A tool that is put down or handed over is solid again: attachTool.)
@@ -729,7 +733,7 @@ local function drawArm(h, C: CFrame)
 	if a then
 		n, pitch = ArmPath.links(a, b, c, d, PITCH, LINKS, cfs)
 	end
-	local view = if not h.remote and obstacle then workspace.CurrentCamera.CFrame else nil
+	local view = if obstacle and (not h.remote or h.chair == CameraRig.chair()) then workspace.CurrentCamera.CFrame else nil
 	local head = if view then view:PointToObjectSpace(obstacle) else nil
 	local low = if view then view:PointToObjectSpace(obstacle - Vector3.new(0, HIPS * h.idle, 0)) else nil
 	for i = 1, math.max(n, #h.links) do
@@ -742,7 +746,10 @@ local function drawArm(h, C: CFrame)
 			p.Parent = h.model
 			h.links[i] = p
 		end
-		local see = if i > n then 1 elseif h.remote then FADE[n - i + 1] or 0 elseif view and i > 1 then ArmPath.overThem(view:PointToObjectSpace(cfs[i].Position), head, low) else 0
+		local see = if i > n then 1 elseif h.remote then FADE[n - i + 1] or 0 else 0
+		if view and i > 1 and i <= n then
+			see = math.max(see, ArmPath.overThem(view:PointToObjectSpace(cfs[i].Position), head, low))
+		end
 		if p.Transparency ~= see then
 			p.Transparency = see
 		end
@@ -992,12 +999,53 @@ local PLAYER_SLEEVES = {
 	Color3.fromRGB(110, 200, 255), Color3.fromRGB(140, 230, 120), Color3.fromRGB(255, 190, 90), Color3.fromRGB(190, 140, 255),
 }
 
--- toolFactory(index) -> (model, gripCFrame) or nil
-function Hands.receive(userId: number, b: buffer, toolFactory)
-	local data = Hands.decode(b)
-	if not data or not Config.CHAIRS[data.chair] then
+-- Characters never spawn in the salon. Start with a classic smile (also for Studio's
+-- negative test IDs), then take just the visual head from Roblox's R6 or R15 rig.
+local function partnerHead(r, userId: number)
+	local head = part({ Name = "PartnerHead", Size = V(2, 1, 1), Color = Color3.fromRGB(255, 212, 111),
+		CFrame = r.eye, CastShadow = false, Parent = folder })
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType, mesh.Parent = Enum.MeshType.Head, head
+	local face = Instance.new("Decal")
+	face.Texture, face.Parent = "rbxasset://textures/face.png", head
+	r.head, r.decals, r.fade = head, { face }, 0
+	if userId <= 0 then
 		return
 	end
+	task.spawn(function()
+		local ok, avatar = pcall(Players.CreateHumanoidModelFromUserIdAsync, Players, userId)
+		if not ok or not avatar then
+			return
+		end
+		local real = avatar:FindFirstChild("Head")
+		if remotes[userId] == r and real and real:IsA("BasePart") and real.Transparency < 1 and real.Size.Y > 0.2 then
+			local decals = {}
+			for _, child in real:GetChildren() do
+				if child:IsA("Decal") then
+					child.LocalTransparencyModifier = r.fade
+					table.insert(decals, child)
+				elseif not (child:IsA("DataModelMesh") or child:IsA("SurfaceAppearance") or child:IsA("Bone")
+					or child:IsA("FaceControls") or child:IsA("WrapTarget")) then
+					child:Destroy()
+				end
+			end
+			real.Anchored, real.CanCollide, real.CanTouch, real.CanQuery, real.CastShadow = true, false, false, false, false
+			real.Name, real.CFrame, real.LocalTransparencyModifier = head.Name, head.CFrame, r.fade
+			real.Parent = folder
+			r.head, r.decals = real, decals
+			head:Destroy()
+		end
+		avatar:Destroy()
+	end)
+end
+
+-- toolFactory(index) -> (model, gripCFrame) or nil
+function Hands.receive(userId: number, b: buffer, toolFactory, seat: number?)
+	local data = Hands.decode(b)
+	if not data or not Config.CHAIRS[data.chair] or not Config.VIEWS[data.view] then
+		return
+	end
+	data.seat = seat or 1
 	local r = remotes[userId]
 	if r and r.pending then
 		r.pending = data -- keep the latest pose, even if the sender goes quiet during the build
@@ -1018,10 +1066,17 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 		end
 		data, r.pending = r.pending, nil
 	end
+	local eye = Orbit.partnerEye(Config.CHAIRS[data.chair], data.orbit, data.view, data.seat)
+	r.eye = eye * CFrame.Angles(0.25, 0, 0)
+	if not r.head then
+		partnerHead(r, userId)
+	elseif r.chair ~= data.chair then
+		r.head.CFrame = r.eye
+	end
 	r.last, r.chair = os.clock(), data.chair
-	local eye = Orbit.eye(Config.CHAIRS[data.chair], data.orbit, ((data.view - 1) % 4) * math.pi / 2)
 	for _, e in data.hands do
 		local h = r.hands[e.left]
+		h.seat = data.seat
 		Hands.setTarget(h, e.cf, Hands.shoulderFor(eye, e.left))
 		Hands.setPose(h, e.pose)
 		h.chair, h.pinch = data.chair, e.pinch -- co-op soft-body pokes and stretches (init.client remoteSoft)
@@ -1041,6 +1096,11 @@ function Hands.receive(userId: number, b: buffer, toolFactory)
 				end
 				if model then
 					model.Parent = h.model
+					if h.ghost and h.ghost > 0 then
+						local alpha = h.ghost
+						h.ghost = nil -- include the new tool even if the fade was steady
+						Hands.setGhost(h, alpha)
+					end
 				end
 			end
 			Hands.attachTool(h, model, grip, true)
@@ -1052,7 +1112,29 @@ end
 -- EditableMeshes behind them) for a minute instead of destroying and rebuilding them; leaving removes them.
 local REMOTE_TIMEOUT = 60
 
-function Hands.updateRemotes(dt: number)
+local function stepPartner(r, dt: number, target: Vector3?)
+	local camera = workspace.CurrentCamera.CFrame.Position
+	local head = r.head
+	head.CFrame = head.CFrame:Lerp(r.eye, math.min(1, dt * 16))
+	local across = target and ArmPath.blocks(camera, target, head.CFrame.Position, 0.88)
+	local alpha = fade(r.fade, if across then 0.9 else 0, dt)
+	if alpha ~= r.fade then
+		r.fade = alpha
+		head.LocalTransparencyModifier = alpha
+		for _, decal in r.decals do
+			decal.LocalTransparencyModifier = alpha
+		end
+	end
+	for _, h in r.hands do
+		Hands.step(h, dt, false)
+		local blocked = target and ArmPath.blocks(camera, target, Hands.palmPosition(h), 0.72)
+		if blocked or (h.ghost or 0) > 0 then
+			Hands.fadeGhost(h, if blocked then 0.85 else 0, dt)
+		end
+	end
+end
+
+function Hands.updateRemotes(dt: number, workPoint: Vector3?)
 	local now = os.clock()
 	local mode = Quality.get("offscreen")
 	for userId, r in remotes do
@@ -1062,15 +1144,13 @@ function Hands.updateRemotes(dt: number)
 			Hands.removeRemote(userId)
 		elseif r.chair == CameraRig.chair() or mode == "sim" then
 			r.acc = 0
-			Hands.step(r.hands[true], dt, false)
-			Hands.step(r.hands[false], dt, false)
+			stepPartner(r, dt, if r.chair == CameraRig.chair() then workPoint or obstacle else nil)
 		elseif mode == "slow" then -- at another chair (off-screen): 20 Hz, capped at 2 sim steps (slow-mo)
 			r.acc = (r.acc or 0) + dt
 			if r.acc >= 0.05 then
 				local step = math.min(r.acc, 2 * STEP)
 				r.acc = 0
-				Hands.step(r.hands[true], step, false)
-				Hands.step(r.hands[false], step, false)
+				stepPartner(r, step, nil)
 			end
 		end -- "frozen": no work until it is in view
 	end
@@ -1092,6 +1172,9 @@ function Hands.removeRemote(userId: number)
 	local r = remotes[userId]
 	if r then
 		remotes[userId] = nil
+		if r.head then
+			r.head:Destroy()
+		end
 		for _, h in r.hands do
 			Hands.destroy(h)
 		end

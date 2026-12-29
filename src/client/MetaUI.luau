@@ -435,7 +435,7 @@ function render.style(m)
 						if it.occupies then
 							shelf.piece = it.id
 							labelShelf(now)
-						elseif now.equip[it.slot] ~= it.id then
+						elseif now.equip[it.slot] ~= it.id or (it.id == MC.DEFAULT_EQUIP.glove and not now.pickedLilac) then
 							ask(if MC.owns(now, it.id) then "equip" else "buy", it.id)
 						end
 					end, swatch)
@@ -509,12 +509,12 @@ local function patternColor(pattern, base: Color3, p: Vector3, i: number, finger
 	return base
 end
 
-local function applyGlove(h, equip)
+local function applyGlove(h, equip, partnerRGB)
 	local glove, pattern = MC.ITEM_BY_ID[equip.glove], MC.ITEM_BY_ID[equip.pattern]
 	if glove.skin then
 		pattern = MC.ITEM_BY_ID[MC.DEFAULT_EQUIP.pattern] -- bare hands are bare
 	end
-	local base = rgb(pattern.base) or rgb(glove.rgb) or C(154, 123, 255)
+	local base = rgb(pattern.base) or rgb(partnerRGB) or rgb(glove.rgb) or C(154, 123, 255)
 	local mesh = h.mesh
 	if mesh and mesh.mesh and mesh.decoded and mesh.decoded.tags and mesh.colorId then
 		local d, em = mesh.decoded, mesh.mesh
@@ -642,11 +642,11 @@ end
 local function remoteCosmetics(Hands)
 	for _, h in Hands.remoteList() do
 		local p = h.userId and Players:GetPlayerByUserId(h.userId)
-		local key = p and p:GetAttribute("MetaEquip")
-		if type(key) == "string" and key ~= h.metaKey then
-			h.metaKey = key
-			local equip = MC.parseEquip(key)
-			applyGlove(h, equip)
+		local key = (p and p:GetAttribute("MetaEquip")) or ""
+		if key ~= h.metaKey or h.seat ~= h.metaSeat then
+			h.metaKey, h.metaSeat = key, h.seat
+			local equip, tint = MC.partnerEquip(key, h.seat)
+			applyGlove(h, equip, tint)
 			Jewelry.apply(h, equip)
 		end
 	end

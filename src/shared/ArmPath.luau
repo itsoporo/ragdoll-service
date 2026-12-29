@@ -76,6 +76,19 @@ function ArmPath.overThem(link: Vector3, head: Vector3, low: Vector3): number
 	return 0.8 * math.clamp((1.35 - (p - a - ab * t).Magnitude) / 0.3, 0, 1)
 end
 
+-- A partner's head or palm against the sight line to the work. Use a finite segment:
+-- a hand on the far side of the customer can be in line without hiding anything.
+function ArmPath.blocks(eye: Vector3, target: Vector3, center: Vector3, radius: number): boolean
+	local line, offset = target - eye, center - eye
+	local length2 = line:Dot(line)
+	if length2 < 1e-6 then
+		return false
+	end
+	local nearest = line * math.clamp(offset:Dot(line) / length2, 0, 1)
+	local gap = offset - nearest
+	return gap:Dot(gap) < radius * radius
+end
+
 local STEPS = 48
 -- Cuts a curve into at most `most` links of `pitch` studs (longer ones when that does not reach): `out[i]` = CFrame of link i,
 -- X along the arm, from the glove on. Returns how many, and their length.
@@ -122,6 +135,13 @@ end
 function ArmPath.selfTest()
 	do
 		local eye = Vector3.new(0, 6.9, -3.2)
+		local target = eye + Vector3.new(3, 0, 4)
+		local mid = eye:Lerp(target, 0.5)
+		assert(ArmPath.blocks(eye, target, mid, 0.6) and ArmPath.blocks(eye, target, target, 0.6))
+		assert(not ArmPath.blocks(eye, target, mid + Vector3.yAxis, 0.6), "clear beside the work")
+		assert(not ArmPath.blocks(eye, target, target:Lerp(eye, -0.2), 0.6), "beyond the work")
+		assert(not ArmPath.blocks(eye, target, eye:Lerp(target, -0.2), 0.6), "behind the camera")
+		assert(not ArmPath.blocks(eye, eye, eye, 0.6))
 		local link = CFrame.new(3, 3.7, -1) * CFrame.Angles(0, 1, 0.5)
 		local raised, scale = ArmPath.clearBench(eye, link, 3.8)
 		assert(raised.Position.Y > 4.8 and scale < 1, "sleeve clears the bench")

@@ -502,6 +502,9 @@ local function onRequest(player: Player, kind, arg)
 		if not it or it.occupies or not MC.owns(meta, arg) then
 			return false, "You don't own that yet"
 		end
+		if it.slot == "glove" then
+			meta.pickedLilac = if arg == MC.DEFAULT_EQUIP.glove then true else nil
+		end
 		meta.equip[it.slot] = arg
 		setEquipAttribute(player, meta)
 		remotes.Shop:FireClient(player, "profile", prof)

@@ -43,13 +43,18 @@ function Lobby.mode(): string
 	return Lobby.shared.mode or "shop"
 end
 
-function Lobby.stream(userId: number): number?
+function Lobby.member(userId: number)
 	for _, p in Lobby.crew() do
 		if p.id == userId then
-			return p.stream
+			return p
 		end
 	end
 	return nil
+end
+
+function Lobby.stream(userId: number): number?
+	local member = Lobby.member(userId)
+	return member and member.stream
 end
 
 -- Two stylists can paint the same cell before either hears the other. Replay absolute colours and brow edits
