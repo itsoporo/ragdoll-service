@@ -1,6 +1,6 @@
 # Fine jewellery · Blender handoff
 
-[Collection](../png/art/accessories/00_collection.png) · [Catalog](accessories.json) · [Working poses](../png/art/accessories/14_first_person.png)
+[Collection](../png/art/accessories/00_collection.png) · [Catalog](accessories.json) · [Working poses](../png/art/accessories/14_first_person.png) · [Nail close-ups](../png/art/accessories/15_nail_fit.png)
 
 Sheets 01–10 follow catalog order. Each row includes a beauty view, a first-person fit check and six independently scaled orthographic views. These cropped offline views use HandData, simulated Hands transforms and CameraRig's 70° projection for cheek and lap poses. Check final shine in salon lighting on a phone.
 
@@ -14,11 +14,15 @@ Use studs and right-hand rest space from `design/rig.json`. Map game (X,Y,Z) to 
 | bridge | 21–23 use a wrist chain, flexible traces, a Palm setting and one to three proximal rings. Seat the centre at hand (0,0.17,−0.282). Route from (0,0.199,0.105) via (0,0.191,0.026) and (0,0.195,−0.074). Fan laterally toward each anchor. |
 | mitt | 24–25 follow the glove's weights. Bind trim to Forearm, short hems to the four digits. Stop near hand Z −0.60, thumb −0.35. Keep the pads bare. Generate a 64 × 64 knit or fishnet tile locally, with the base colour in the gaps and solid edging. Fall back to solid cloth. |
 | digit | Centre at 45% of each listed segment. Outer radius 0.111, thumb 0.120 on Thumb2, distal segments 0.103. Thin bands 0.015–0.023 wide, broad bands up to 0.066. Keep settings within ±0.075 X. Cap the claw before the pad. |
-| caps | Fit a 0.12 × 0.17 plate, 0.012 thick, on each distal bone. Measure along its own axis from the bone tail to the mesh tip. Centre the free edge 0.003 past that tip, then work back toward the cuticle. |
+| nailSurface | Paint the dorsal skin triangles of the four distal segments. All ten finishes share one rounded footprint per digit. Keep the silhouette, normals and skin weights intact. |
 
 **Hide the stock glove cuff whenever `occupies` includes wrist.** [The hand generator](../../tools/blender/build_hand.py) builds a separate `cuff` shell on Forearm. Omit its triangles in the equipped hand mesh, keeping the underlying `glove` wrist, the Forearm bone and sleeve links. All fitting sheets show this bare wrist. To close the exposed seam, shape the first sleeve link's leading rings in hand space at (Z, radius) = (0.151, 0.166), (0.165, 0.185), (0.201, 0.191), blending back to the arm path.
 
-**Nail placement.** In thumb/index/middle/ring order the current mesh extends 0.1302/0.1250/0.1252/0.1226 studs past the bone tails. Place the plate centres 0.0482/0.0430/0.0432/0.0406 beyond the tails. Start from dorsal lifts 0.098/0.092/0.092/0.090. Curve the distal portion over the rounded pad, lowering it by `5.2 × max(0, d − 0.030)²` for axial distance d beyond the tail. Check both cheek and lap views, including the angled thumb.
+**Nail placement.** Project a colour mask onto the hand in rest space. Work along each distal bone from its head to the mesh tip, including the rounded pad. Use 54% of that distance for nail length and stop 0.018 studs before the tip. Full widths in thumb/index/middle/ring order are 0.114/0.108/0.108/0.104 studs. Shift the thumb centre 0.006 studs toward the index along its local X. Keep skin visible on both sides.
+
+Normalise the footprint to ±1 in width (u) and length (v, positive toward the tip). On the dorsal surface at least 0.023 studs above the bone axis, paint where `abs(u)^a + abs(v)^b ≤ 1`. Use (a,b) = (2.45,2.18) at the cuticle (v < 0) and (3,2.8) toward the tip. Bake French arcs, foil and pavé into this mask. The reference sheets interpolate these coordinates on the original skinned triangles.
+
+For face colours, split the hand faces along the boundary in Blender, interpolate weights and normals at cuts, and share edge positions with the skin. Use zero offset and no additional shell or underside. Count any extra faces against the 400-triangle allowance. Replace the broad tip tint in [MetaUI](../../src/client/MetaUI.luau) for these finishes. In CHEEK and LAP, compare against a bare hand from the same camera. The outline must match even when the fingers curl and hide the polish.
 
 [Watch assembly](../png/art/accessories/11_watch_assembly.png) shows the single moving seconds hand on 01–05. Pivot +0.240 Y from band centre, 0.002 clearance each side, clockwise 6°/s viewed from above. Pin the hour and minute hands, subdials, clasps and charm. Freeze motion for remote hands.
 
@@ -41,6 +45,6 @@ Use studs and right-hand rest space from `design/rig.json`. Map game (X,Y,Z) to 
 
 ## Inventory
 
-`slot` lists the shop category. Reserve every entry in `occupies` together per hand. Chains and mitts occupy wrist + finger. Gauntlet and Talon occupy finger + nails. A multi-slot piece is one equip and remains available without Jewelry Box. Map finger to the existing ring slot. Suppress legacy polish below caps.
+`slot` lists the shop category. Reserve every entry in `occupies` together per hand. Chains and mitts occupy wrist + finger. Gauntlet and Talon occupy finger + nails. A multi-slot piece is one equip and remains available without Jewelry Box. Map finger to the existing ring slot.
 
 Grant starter items immediately. For purchases, reach `earn.served` customers on this save (default zero), then pay `price` once in salon cash. Keep both book rewards tied to their pages. [All 32 colours](../png/art/accessories/13_colours.png) retain their existing IDs and prices. Skin replaces glove fill and disables patterns. Preserve sleeve stripes.
