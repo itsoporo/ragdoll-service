@@ -67,8 +67,8 @@ Every agent reads this first. The bar the user set: feels like a real game, read
 - **Gamepasses** (prices can change later): Time Stone 399 R$ (or $10,000 salon cash, the most expensive item), Boombox
   199 R$, More Save Slots 149 R$, Jewelry Box 149 R$ (equip more at once; all 50 accessories stay earnable without it).
 - Cash dev products already exist (`Config.CASH_PACKS`).
-- **Decor rolls are paid random items** (cash can be bought with Robux): show the odds, and honour
-  `PolicyService` `ArePaidRandomItemsRestricted` (offer direct purchase there).
+- **Decor rolls cost Stamps, a token earned only by playing** (serving customers, goals, closing a shift). Stamps can never be
+  bought with Robux or with anything Robux buys, so rolls are not paid random items. Show each rarity's chance anyway.
 - **Content switches** (pimples, pore pulling): asked before the first salon, changeable in settings, and an order never asks
   for a service somebody in that salon switched off.
 - Maturity stays Mild.
