@@ -10,7 +10,7 @@ modules = {
     "shared": "Config Repairs Modes Codes MetaConfig JewelryList Patience Reading Stylist Gestures",
 }
 out = here / ".gen" / "phone.gen.luau"
-modules["client"] += " HudBuild Station"
+modules["client"] += " HudBuild HudGifts Station"
 modules["shared"] += " Furnishings DecorList"
 out.parent.mkdir(exist_ok=True)
 measure = "--fonts" in sys.argv
@@ -22,6 +22,8 @@ with out.open("w", encoding="utf-8") as run:
             src = (root / "src" / folder / (name + ".luau")).read_text(encoding="utf-8")
             run.write(f'{name} = [====[{src}]====],\n')
     run.write("}\n")
+    types = (here / "selftest.luau").read_text(encoding="utf-8")
+    run.write("local REAL = (function()\n" + types[:types.index("local RNGmt")] + "return { Vector3 = V3, CFrame = CF }\nend)()\n")
     preview = (root / "tools/art/preview.luau").read_text(encoding="utf-8")
     run.write(preview[:preview.index("for _, shot in SHOTS do")])
     run.write((here / "phone.luau").read_text(encoding="utf-8"))

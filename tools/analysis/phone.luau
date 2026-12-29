@@ -13,6 +13,11 @@ function Inst:GetPropertyChangedSignal(key)
 	return signal()
 end
 function Inst:GetAttributeChangedSignal() return signal() end
+function Inst:IsDescendantOf(root)
+	local o = self
+	repeat o = o.Parent until not o or o == root
+	return o ~= nil
+end
 function Inst:GetAttribute(k) return self.props[k] end
 function Inst:SetAttribute(k, v) self.props[k] = v end
 function Inst:WaitForChild(k) return self:FindFirstChild(k) end
@@ -134,13 +139,15 @@ local function audit(d, desktop)
 	local crew = {{id = 1, name = "You"}, {id = 2, name = "Jo"}, {id = 3, name = "Alex"}, {id = 4, name = "Pip"}}
 	local remote = new("Folder")
 	local net = { Op = { Parent = remote }, Shop = { OnClientEvent = signal() } }
-	local mockOwner, held = nil, false
+	local mockOwner, held, furnish = nil, false, nil
 	net.Request = { InvokeServer = function(_, kind, arg)
 		if kind == "pause" then
 			held = arg
 			return true
 		elseif kind == "dev" and arg == "check" then
 			return mockOwner
+		elseif kind == "furnish" then
+			return furnish(arg)
 		end
 	end }
 	local profile = { day = 5, served = 12, stars = 47, off = {}, unlocked = {starter = true}, decor = {}, cash = 92875 }
@@ -313,7 +320,7 @@ local function audit(d, desktop)
 				local width = dx/s - (if pad then pad.PaddingLeft.Offset + pad.PaddingRight.Offset else 0)
 				print("label", scene, o.FontFace and o.FontFace.file or "", o.TextSize, width, dy/s, (o.Text:gsub("%s+", " ")))
 			end
-			local hit = button and id ~= "Shade" and id ~= "DayShade" and id ~= "CashShade" and id ~= "Backdrop" and id ~= "Sheet" and id ~= "Card"
+			local hit = button and id ~= "Shade" and id ~= "DayShade" and id ~= "CashShade" and id ~= "Backdrop" and id ~= "Sheet" and id ~= "Paper" and id ~= "Card"
 			if hit or id == "Status" or id == "Slip" or id == "Choices" then
 				local detail = string.format("%dx%d %s %s (%.1f,%.1f %.1fx%.1f)", w, h, scene, id, x, y, dx, dy)
 				if hit then assert(math.min(dx, dy) >= 43.99, "small target " .. detail) end
@@ -352,7 +359,8 @@ local function audit(d, desktop)
 			if o.ClassName == "ScrollingFrame" then
 				local canvas = o.CanvasSize or UD2.new()
 				dx, dy = math.max(dx, canvas.X.Offset * s), math.max(dy, canvas.Y.Offset * s)
-				scroll = {x, y, x + dx, if o.AutomaticCanvasSize then math.huge else y + dy, {}}
+				local sideways = o.AutomaticCanvasSize == Enum.AutomaticSize.X
+				scroll = {x, y, if sideways then math.huge else x + dx, if o.AutomaticCanvasSize and not sideways then math.huge else y + dy, {}}
 			end
 			local list, cursor = o.UIListLayout, 0
 			local horizontal = list and list.FillDirection == Enum.FillDirection.Horizontal
@@ -370,32 +378,63 @@ local function audit(d, desktop)
 		for _, g in roots do walk(g, 0, 0, w, h, 1) end
 		assert(checked - before >= minimum, scene .. " missing controls: " .. (checked - before))
 	end
-	-- The builder uses the real catalogue, placement picker and paper keys. No room geometry is drawn here.
-	cfMt.__mul = function(a) return a end
-	local ghost
-	loaded.DecorView = { preview = function(piece) ghost = piece end }
-	local build = load("HudBuild")
-	local saved = { stamps = 19, furniture = { rabbit_block = 3, waiting_palm = 2, berry_jam = 1, last_appointment = 1 },
+	-- The builder with the real catalogue, rules, boxes and keys. No room geometry is drawn here.
+	local loose = { env.Vector3, env.CFrame }
+	env.Vector3, env.CFrame = REAL.Vector3, REAL.CFrame
+	local ghost, room = nil, {}
+	loaded.DecorView = { preview = function(piece) ghost = piece end, show = function(l) room.furniture = l end, mark = noop, picture = noop, unpictured = noop, update = noop }
+	loaded.BuildCam = { open = noop, close = noop, update = noop, listen = noop, carry = noop, ray = function()
+		return { Origin = REAL.Vector3.new(-18, 9, -12.5), Direction = REAL.Vector3.new(0, -1, 0) }
+	end }
+	SOURCES.DecorView, SOURCES.BuildCam = "", ""
+	loaded.Lobby.shared, loaded.Lobby.station = room, function() return 1, 1 end
+	local build, F = load("HudBuild"), load("Furnishings")
+	local saved = { cash = 500, stamps = 3, furniture = { rabbit_block = 3, waiting_palm = 2, berry_jam = 1, last_appointment = 1 },
 		placed = { a1 = { id = "rabbit_block", turn = 0 } } }
-	loaded.Lobby.shared = { furniture = loaded.Furnishings.layout({ player }, { [player] = saved }) }
-	build.profile(saved)
+	local function refresh()
+		build.layout(F.layout({ player }, { [player] = saved }))
+		build.profile(saved)
+	end
+	furnish = function(arg)
+		local ok, reply = F.request(saved, room.furniture, player.UserId, arg, { NextInteger = function(_, n) return n end }, true)
+		refresh()
+		return ok, reply
+	end
+	refresh()
 	assert(build.open())
 	local builder = pg.SalonBuilder
 	assert(builder.ScreenInsets == Enum.ScreenInsets.CoreUISafeInsets)
-	check("decor inventory", {builder}, 9)
-	click(builder, "Later")
-	click(builder, "Item1")
-	assert(ghost and ghost.id == "last_appointment")
-	check("decor preview", {builder}, 5)
-	click(builder, "Next")
-	click(builder, "Rotate")
-	assert(ghost.turn == 1)
+	check("decor tray", {builder}, 9)
+	click(builder, "GiftBoxes")
+	check("gift boxes locked", {builder}, 5)
+	player:SetAttribute("GiftBoxes", true)
+	click(builder, "Details")
+	check("gift odds", {builder}, 2)
 	click(builder, "Back")
-	click(builder, "Placed")
+	check("gift boxes", {builder}, 5)
+	click(builder, "Box3")
+	run(1)
+	build.update(1)
+	assert(saved.cash == 500 - F.boxById.grand.price)
+	check("gift prize", {builder}, 3)
+	click(builder, "Keep")
 	click(builder, "Item1")
-	check("decor move", {builder}, 6)
+	check("decor in hand", {builder}, 4)
+	click(builder, "Turn")
+	build.update(0.1)
+	assert(ghost.turn == 1 and ghost.ok)
+	click(builder, "Place")
+	assert(saved.placed[ghost and ghost.to or ""] == nil and find(builder, "Move"))
+	check("decor picked", {builder}, 5)
+	click(builder, "Move")
+	check("decor move", {builder}, 5)
+	click(builder, "Cancel")
+	click(builder, "Cancel")
+	click(builder, "Fold")
+	check("decor folded", {builder}, 3)
 	build.close()
 	assert(not ghost and not pg.SalonBuilder)
+	env.Vector3, env.CFrame, player.props.GiftBoxes = loose[1], loose[2], nil
 	run(1)
 	check("title", {modal, pg.StylistCard}, 4)
 	click(modal, "PunchIn")

@@ -4,9 +4,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local HudLobby = require(script.Parent:WaitForChild("HudLobby"))
+local Art = require(script.Parent:WaitForChild("HudArt"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Sheet = HudLobby.sheet
 local HudPause = {}
+local WIDE, HIGH = 600, 446 -- a small card: rows of 79 so that its keys stay 44 px on the smallest phone
 local active
 
 local function stream()
@@ -44,9 +46,16 @@ end
 local draw
 local function page(parent, s)
 	local menu = s.menu
-	local function button(col, row, name, label, handler, variant)
-		local k = Sheet.key(parent, name, label, 40 + (col - 1) * 340, 131 + (row - 1) * 121, 325, 100, handler, variant)
-		k.label.TextSize = 26
+	-- col 0 takes the whole row
+	local function button(col, row, name, label, handler, variant, art)
+		local wide = col == 0
+		local k = Sheet.key(parent, name, label, if col == 2 then 306 else 32, 101 + (row - 1) * 79, if wide then 536 else 262, 68, handler, variant or "paper")
+		k.label.TextSize = math.max(if wide then 28 else 20, Ui.floor)
+		if art then
+			Art.put({ Parent = k.face, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(46, 46), ZIndex = 9 }, art)
+			k.label.Position, k.label.Size = UDim2.fromOffset(62, 0), UDim2.new(1, -70, 1, 0)
+			k.label.TextXAlignment = Enum.TextXAlignment.Left
+		end
 		return k.button
 	end
 	local function back()
@@ -83,66 +92,66 @@ local function page(parent, s)
 	local data = menu.dev
 	if menu.page == "main" then
 		s.side.Text = if menu.paused then "TIMER PAUSED" elseif menu.pending then "PAUSING…" else "TIMER RUNNING"
-		s.first = button(1, 1, "Resume", if menu.paused then "RESUME" else "BACK TO WORK", Sheet.close)
-		button(2, 1, "Hands", "STYLE HANDS", function()
-			external(require(script.Parent:WaitForChild("MetaUI")).openHands)
-		end, "paper")
-		button(3, 1, "Rules", "HOUSE RULES", function()
-			Sheet.close()
-			menu.rules()
-		end, "paper")
-		if Lobby.shared.testSlot then
-			button(1, 2, "TestSlots", "TEST SLOTS", function()
-				Sheet.close()
-				HudLobby.slots()
-			end, "paper")
-		else
-			button(1, 2, "Spectate", "SPECTATE SALONS", function()
-				HudLobby.salons()
-				Sheet.current().onClose = back
-			end)
-		end
-		button(2, 2, "Build", "DECORATE", function()
+		s.first = button(0, 1, "Resume", if menu.paused then "RESUME" else "BACK TO WORK", Sheet.close, "glove")
+		button(1, 2, "Build", "DECORATE", function()
 			external(function(done)
 				if not require(script.Parent:WaitForChild("HudBuild")).open(done) then
 					done()
 					Sheet.tell("Decorating is unavailable right now.")
 				end
 			end)
-		end, "paper")
-		if data then
-			button(3, 2, "Developer", if data.slot then "TEST CONTROLS" else "DEV MENU", function()
-				draw(menu, if data.slot then "test" else "start")
-			end, "stamp")
+		end, "paper", "shop")
+		button(2, 2, "Hands", "STYLE HANDS", function()
+			external(require(script.Parent:WaitForChild("MetaUI")).openHands)
+		end, "paper", "hands")
+		button(1, 3, "Rules", "HOUSE RULES", function()
+			Sheet.close()
+			menu.rules()
+		end, "paper", "book")
+		if Lobby.shared.testSlot then
+			button(2, 3, "TestSlots", "TEST SLOTS", function()
+				Sheet.close()
+				HudLobby.slots()
+			end, "paper", "clock")
+		else
+			button(2, 3, "Spectate", "SPECTATE SALONS", function()
+				HudLobby.salons()
+				Sheet.current().onClose = back
+			end, "paper", "friends")
 		end
-		local note = if Lobby.shared.testSlot then "TEST SLOT " .. Lobby.shared.testSlot .. "   /   Nothing here saves."
+		if data then
+			button(1, 4, "Developer", if data.slot then "TEST CONTROLS" else "DEV MENU", function()
+				draw(menu, if data.slot then "test" else "start")
+			end, "stamp", "gear")
+		end
+		local note = if Lobby.shared.testSlot then "TEST SLOT " .. Lobby.shared.testSlot .. ": nothing here saves."
 			elseif menu.paused then "Take your time. Your customer can wait."
 			elseif menu.pending then "Checking the salon clock…"
 			else "Only a solo stylist can pause the clock."
-		Sheet.words(parent, note, 40, 377, 1000, 66, 32, { FontFace = Ui.F.pen, TextXAlignment = Enum.TextXAlignment.Center })
+		Sheet.words(parent, note, if data then 306 else 32, 342, if data then 262 else 536, 60, 25, { FontFace = Ui.F.pen, TextXAlignment = Enum.TextXAlignment.Center })
 		return
 	end
 	if menu.page == "start" or menu.page == "reset" then
 		local reset = menu.page == "reset"
 		local text = if reset then "Clear test slot " .. data.slot .. " and start the lesson again?"
 			else "Your real salon will save and close. Test slots are private and disappear when you leave. Purchases are off."
-		Sheet.words(parent, text, 52, 126, 984, 194, 34, { TextXAlignment = Enum.TextXAlignment.Center })
-		s.first = button(1, 3, "Cancel", "CANCEL", back, "paper")
-		button(3, 3, "Confirm", if reset then "RESET TEST SLOT" else "OPEN TEST SLOT", function()
+		Sheet.words(parent, text, 32, 110, 536, 200, 27, { TextXAlignment = Enum.TextXAlignment.Center })
+		s.first = button(1, 4, "Cancel", "CANCEL", back)
+		button(2, 4, "Confirm", if reset then "RESET TEST SLOT" else "OPEN TEST SLOT", function()
 			dev(if reset then "reset" else "start")
 		end, "stamp")
 		return
 	end
-	s.side.Text = "DAY " .. data.day .. "   /   " .. Ui.money(data.cash)
+	s.side.Text = "DAY " .. data.day .. "  ·  " .. Ui.money(data.cash)
 	if menu.page == "test" then
 		s.first = button(1, 1, "Cash", "+$10,000", function() dev("cash") end)
 		button(2, 1, "Kit", "UNLOCK ALL KIT", function() dev("unlock") end)
-		button(3, 1, "Passes", "TEST PASSES", function() draw(menu, "passes") end)
-		button(1, 2, "Day", "DAY & TIME", function() draw(menu, "time") end, "paper")
-		button(2, 2, "Orders", "CUSTOMERS", function() draw(menu, "customers") end, "paper")
-		button(3, 2, "Reset", "RESET TEST SLOT", function() draw(menu, "reset") end, "stamp")
-		button(1, 3, "Back", "BACK", back, "paper")
-		button(3, 3, "End", "RETURN TO SAVE", function() dev("exit") end)
+		button(1, 2, "Passes", "TEST PASSES", function() draw(menu, "passes") end)
+		button(2, 2, "Day", "DAY & TIME", function() draw(menu, "time") end)
+		button(1, 3, "Orders", "CUSTOMERS", function() draw(menu, "customers") end)
+		button(2, 3, "Reset", "RESET TEST SLOT", function() draw(menu, "reset") end, "stamp")
+		button(1, 4, "Back", "BACK", back)
+		button(2, 4, "End", "RETURN TO SAVE", function() dev("exit") end, "glove")
 	else
 		local rows = if menu.page == "passes" then {
 			{ "timeStone", "Time Stone" }, { "boombox", "Boombox" }, { "moreSlots", "8 slots" }, { "jewelryBox", "Jewelry Box" }, { "handSigns", "Hand Signs" },
@@ -155,18 +164,18 @@ local function page(parent, s)
 			local pass = menu.page == "passes"
 			local on = data.passes[item[1]]
 			local label = item[2] .. (if pass then (if on then "   ON" else "   OFF") else "")
-			button((i - 1) % 3 + 1, math.ceil(i / 3), item[1], label, function() dev(item[1]) end, if pass and not on then "paper" else "glove")
+			button((i - 1) % 2 + 1, math.ceil(i / 2), item[1], label, function() dev(item[1]) end, if on then "glove" else "paper")
 		end
-		s.first = button(1, 3, "Back", "BACK", function() draw(menu, "test") end, "paper")
-		button(3, 3, "Resume", "RESUME", Sheet.close)
+		s.first = button(1, 4, "Back", "BACK", function() draw(menu, "test") end)
+		button(2, 4, "Resume", "RESUME", Sheet.close, "glove")
 	end
 end
 
 draw = function(menu, name)
 	menu.page = name
 	local heading = if name == "main" then "SALON MENU" elseif name == "start" then "OWNER TESTING"
-		else "TEST SLOT " .. menu.dev.slot .. "   /   UNSAVED"
-	Sheet.open("Pause", heading, page, { menu = menu, onClose = function() resume(menu) end })
+		else "TEST SLOT " .. menu.dev.slot .. ": UNSAVED"
+	Sheet.open("Pause", heading, page, { wide = WIDE, high = HIGH, menu = menu, onClose = function() resume(menu) end })
 end
 
 function HudPause.open(rules)

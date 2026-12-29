@@ -47,12 +47,12 @@ local function pad(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 end
 
-local function fit(id: string?, high: number?): number
+local function fit(id: string?, high: number?, wide: number?): number
 	local size = gui.AbsoluteSize
-	if size.Y >= 500 and (id == "Slots" or id == "Together" or id == "Code") and UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then
-		return math.min((size.X - 16) / W, math.clamp(size.Y / 1120, 0.7, 1))
+	if size.Y >= 500 and (wide or id == "Slots" or id == "Together" or id == "Code") and UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then
+		return math.min((size.X - 16) / (wide or W), math.clamp(size.Y / 1120, 0.7, 1))
 	end
-	return math.max(0.3, math.min((size.X - 16) / W, (size.Y - 12) / (high or HIGH), math.max(0.6, size.Y / 810)))
+	return math.max(0.3, math.min((size.X - 16) / (wide or W), (size.Y - 12) / (high or HIGH), math.max(0.6, size.Y / 810)))
 end
 
 local function cornerScale()
@@ -71,7 +71,7 @@ end
 local function key(parent, id: string, text: string, x: number, y: number, w: number, h: number, onClick, variant: string?, big: boolean?)
 	-- Keep the actual hit rectangle at least 44 pt even in a short safe area.
 	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
-		local scale = if parent == bar then math.max(0.57, fit()) elseif id == "Accept" or id == "Decline" or id == "Cancel" then cornerScale() else fit(nil, sheet and sheet.high)
+		local scale = if parent == bar then math.max(0.57, fit()) elseif parent:IsDescendantOf(corner) then cornerScale() else fit(nil, sheet and sheet.high, sheet and sheet.wide)
 		local target = math.ceil(44 / scale)
 		local dw, dh = math.max(0, target - w), math.max(0, target - h)
 		x, y, w, h = x - dw / 2, y - dh / 2, w + dw, h + dh
@@ -171,6 +171,7 @@ local function fill()
 	end
 end
 
+-- props.wide makes a compact sheet: a smaller head, with the side line under the title.
 local function open(id: string, title: string, build, props)
 	if sheet then
 		drop()
@@ -178,25 +179,32 @@ local function open(id: string, title: string, build, props)
 	H.hold(true)
 	local s: any = props or {}
 	s.name, s.build, s.conns = id, build, {}
+	local small, w = s.wide ~= nil, s.wide or W
+	sheet = s
 	s.root = Ui.new("TextButton", { Name = "Sheet", Parent = gui, Size = UDim2.new(1, 200, 1, 200), Position = UDim2.fromOffset(-100, -100), Text = "", AutoButtonColor = false, Selectable = false, BackgroundColor3 = C.ink, BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 10 })
 	s.root.Activated:Connect(close)
-	s.board = Ui.frame({ Name = id, Parent = s.root, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, s.high or HIGH), Active = true, ZIndex = 11 })
-	Ui.scaleOf(s.board).Scale = fit(id, s.high)
+	s.board = Ui.frame({ Name = id, Parent = s.root, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(w, s.high or HIGH), Active = true, ZIndex = 11 })
+	Ui.scaleOf(s.board).Scale = fit(id, s.high, s.wide)
 	-- A button under the paper: without it a click on blank paper reaches the shade and shuts the sheet.
 	Ui.new("TextButton", { Name = "Paper", Parent = s.board, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 0 })
 	local _, face = Ui.card({ Parent = s.board, Size = UDim2.fromScale(1, 1), Rotation = -1, corner = 8, shadow = 10, ZIndex = 1 })
 	s.face = face
-	local clip = Ui.frame({ Parent = face, AnchorPoint = MID, Position = UDim2.new(0.5, 0, 0, if gui.AbsoluteSize.Y < 500 then 16 else 0), Size = UDim2.fromOffset(126, 26), Rotation = -4, BackgroundColor3 = C.cuff, ZIndex = 6 }, { Ui.corner(8), Ui.stroke(3) })
+	local clip = Ui.frame({ Parent = face, AnchorPoint = MID, Position = UDim2.new(if small then 0.72 else 0.5, 0, 0, if gui.AbsoluteSize.Y < 500 then 16 else 0), Size = UDim2.fromOffset(126, 26), Rotation = -4, BackgroundColor3 = C.cuff, ZIndex = 6 }, { Ui.corner(8), Ui.stroke(3) })
 	Ui.frame({ Parent = clip, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.1), Size = UDim2.fromOffset(56, 20), BackgroundColor3 = C.glove, ZIndex = 7 }, { Ui.corner(6), Ui.stroke(3) })
-	s.heading = words(face, title, 40, 22, 640, 70, 50, { FontFace = F.print })
-	s.side = words(face, "", 560, 42, 390, 40, 24, { FontFace = F.rubber, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right })
-	Ui.frame({ Parent = face, Position = UDim2.fromOffset(40, 100), Size = UDim2.fromOffset(W - 80, 4), BackgroundColor3 = C.ink, ZIndex = 4 })
-	local x = key(face, "Close", "", 972, 14, 76, 78, close)
-	Ui.glyph(x.face, "cross", 30, C.ink, nil, 12)
+	if small then
+		s.heading = words(face, title, 32, 12, w - 130, 46, 38, { FontFace = F.print })
+		s.side = words(face, "", 32, 56, w - 130, 28, 19, { FontFace = F.rubber, TextColor3 = C.tealLo })
+	else
+		s.heading = words(face, title, 40, 22, 640, 70, 50, { FontFace = F.print })
+		s.side = words(face, "", 560, 42, 390, 40, 24, { FontFace = F.rubber, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right })
+	end
+	local edge = if small then 32 else 40
+	Ui.frame({ Parent = face, Position = UDim2.fromOffset(edge, if small then 90 else 100), Size = UDim2.fromOffset(w - 2 * edge, if small then 3 else 4), BackgroundColor3 = C.ink, ZIndex = 4 })
+	local x = if small then key(face, "Close", "", w - 88, 16, 60, 62, close, "paper") else key(face, "Close", "", 972, 14, 76, 78, close)
+	Ui.glyph(x.face, "cross", if small then 22 else 30, C.ink, nil, 12)
 	s.close = x.button
 	s.close.ZIndex = 21 -- over the loading veil: a slow server never traps anyone
-	s.status = words(face, "", 40, (s.high or HIGH) - 40, W - 80, 32, 24, { TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Center })
-	sheet = s
+	s.status = words(face, "", edge, (s.high or HIGH) - (if small then 33 else 40), w - 2 * edge, if small then 28 else 32, if small then 21 else 24, { TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Center })
 	fill()
 	PadFocus.menu(s.board, close, s.first or s.close)
 	door()
@@ -388,9 +396,9 @@ local function slotsPage(page, s)
 		if playing and s.onPick then s.first = k.button end
 	end
 	words(page, if Lobby.many() then "Opening another save takes you out of the salon you share." else "Keep one save for solo play and another for friends. Switch anytime in House Rules.", 40, 580, 650, 70, 25, { TextColor3 = C.muted })
-	for _, turn in { { "Prev", "<", 862, 1 }, { "Next", ">", 962, 5 } } do
+	for _, turn in { { "Prev", "<", 815, 1 }, { "Next", ">", 950, 5 } } do
 		local name, label, x, from = turn[1], turn[2], turn[3], turn[4]
-		key(page, name, label, x, 578, 86, 76, function()
+		key(page, name, label, x, 582, 86, 76, function()
 			s.from = from
 			fill()
 		end, if s.from == from then "off" else nil, true)
@@ -1035,7 +1043,7 @@ function HudLobby.init(hooks)
 		corner.Position = if touch then UDim2.fromOffset(6, 12) else UDim2.new(margin, 16, 0.55, 0)
 		Ui.scaleOf(corner).Scale, Ui.scaleOf(bar).Scale = cornerScale(), math.max(0.57, scale)
 		if sheet then
-			Ui.scaleOf(sheet.board).Scale = fit(sheet.name, sheet.high)
+			Ui.scaleOf(sheet.board).Scale = fit(sheet.name, sheet.high, sheet.wide)
 		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
