@@ -106,7 +106,33 @@ function ArmPath.links(a: Vector3, b: Vector3, c: Vector3, d: Vector3, pitch: nu
 	return n, pitch
 end
 
+-- The first-person sleeve can run into a counter near the bottom of the picture.
+-- Pull low links towards the camera and scale the entire link about the eye.
+-- Every point stays on its original sight line, including the overlapping ends.
+function ArmPath.clearBench(eye: Vector3, link: CFrame, top: number): (CFrame, number)
+	local down = eye.Y - link.Position.Y
+	local clearance = eye.Y - top - 1.1 -- leave room for the tools on their stands
+	if down <= clearance or clearance <= 0 then
+		return link, 1
+	end
+	local scale = math.max(0.35, clearance / down)
+	return link + (eye - link.Position) * (1 - scale), scale
+end
+
 function ArmPath.selfTest()
+	do
+		local eye = Vector3.new(0, 6.9, -3.2)
+		local link = CFrame.new(3, 3.7, -1) * CFrame.Angles(0, 1, 0.5)
+		local raised, scale = ArmPath.clearBench(eye, link, 3.8)
+		assert(raised.Position.Y > 4.8 and scale < 1, "sleeve clears the bench")
+		for _, x in { -0.25, 0.25 } do
+			local before = link * Vector3.new(x, 0.2, 0) - eye
+			local after = raised * (Vector3.new(x, 0.2, 0) * scale) - eye
+			assert((after - before * scale).Magnitude < 1e-4, "sleeve projection changed")
+		end
+		local high = CFrame.new(1, 5.5, 0)
+		assert(ArmPath.clearBench(eye, high, 3.8) == high, "above the counter stays put")
+	end
 	local rng = Random.new(3)
 	local function some(a, b)
 		return rng:NextNumber(a, b)

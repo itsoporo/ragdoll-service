@@ -713,6 +713,7 @@ local FADE = { 0.9, 0.72, 0.5, 0.25 } -- a partner's arm dissolves toward the sh
 local HIPS = 2.6 -- studs from the middle of a customer's head down to the seat
 local cfs = {}
 
+local BENCH_Y = Config.CHAIRS[1].Y + Config.BENCH_TOP
 local function drawArm(h, C: CFrame)
 	local wrist, back = h.cf * Vector3.new(0, 0.02, 0.2), -h.cf.LookVector
 	local sway = C:VectorToWorldSpace(h.sway)
@@ -747,11 +748,15 @@ local function drawArm(h, C: CFrame)
 		end
 		if i <= n then
 			local thick = 0.36 + 0.02 * math.min(i - 1, 6)
-			local size = Vector3.new(pitch * 1.3, thick, thick)
+			local cf, scale = cfs[i], 1
+			if not h.remote and i > 2 then -- keep the cuff at the actual wrist
+				cf, scale = ArmPath.clearBench(workspace.CurrentCamera.CFrame.Position, cf, BENCH_Y)
+			end
+			local size = Vector3.new(pitch * 1.3, thick, thick) * scale
 			if p.Size ~= size then
 				p.Size = size
 			end
-			p.CFrame = cfs[i]
+			p.CFrame = cf
 		end
 	end
 end
