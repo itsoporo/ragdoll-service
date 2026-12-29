@@ -96,3 +96,7 @@ Every agent reads this first. The bar the user set: feels like a real game, read
 
 ## Cut off in the first message
 "also when your hands collide with each other I don't..." was completed by the second message.
+
+## Created on Roblox (2026-12-28, off sale until each one works)
+Game passes: Time Stone 2134932821 (399 R$), Boombox 2134633291 (199), More Save Slots 2134531492 (149),
+Jewelry Box 2134805089 (149). Badges: not yet (waiting on the user sharing the repo folder for uploads).
