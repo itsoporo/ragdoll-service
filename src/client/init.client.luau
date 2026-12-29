@@ -10,6 +10,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Motion = require(Shared:WaitForChild("Motion"))
 local Orbit = require(Shared:WaitForChild("Orbit"))
 local Orders = require(Shared:WaitForChild("Orders"))
+local Patience = require(Shared:WaitForChild("Patience"))
 local Reading = require(Shared:WaitForChild("Reading"))
 local Street = require(Shared:WaitForChild("Street"))
 local State = require(Shared:WaitForChild("CustomerState"))
@@ -816,6 +817,7 @@ local function onResult(chair, result)
 	local view = views[chair]
 	if view then
 		view.angry = (result.stars or 1) <= 2 -- how they walk out
+		view.patience = nil -- the wait is over: from here on their face is about the work
 	end
 	local order = infos[chair] and infos[chair].order
 	if chair == currentChair() then
@@ -897,20 +899,15 @@ net.Shop.OnClientEvent:Connect(function(kind, a, b)
 		HUD.setDay(a)
 	elseif kind == "opening" and type(a) == "number" then
 		HUD.dayOpening(a)
-	elseif kind == "walkout" and type(a) == "number" then
-		local view = views[a]
-		if view then
-			view.angry = true
-			view:express("annoyed", 2)
-			view:vocal("grumble", 0.9)
-		end
-		HUD.toast(tostring(b or "A customer") .. " got tired of waiting and walked out.")
 	elseif kind == "react" and type(a) == "number" and type(b) == "table" then
 		Reactions.onServer(a, b)
 	elseif kind == "say" and type(a) == "number" then
 		say(a, b)
 	elseif kind == "mood" and type(a) == "number" and type(b) == "table" then
 		moods[a] = b
+		if views[a] then
+			views[a].patience = b.patience
+		end
 		if infos[a] then
 			infos[a].order.thirsty = b.thirsty
 		end
@@ -1528,7 +1525,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 			info.told = true
 			if c == currentChair() then
 				refreshTicket()
-				guardDefault() -- the clippers may still be in hand from somebody who walked out
+				guardDefault() -- the clippers may still be in hand from the customer before
 			end
 		end
 	end
@@ -1547,7 +1544,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	local info = seated(currentChair())
 	local mood = moods[currentChair()]
 	local order = info and info.order
-	local waited = if order and mood then (1 - (mood.patience or 1)) * 1.5 * (order.patience or 100) else 0
+	local waited = if order and mood then Patience.waited(mood.patience or 1, order.patience or 100) else 0
 	HUD.update(dt, {
 		view = seatedView(currentChair()),
 		order = order,

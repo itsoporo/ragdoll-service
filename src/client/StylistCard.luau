@@ -134,7 +134,7 @@ local ROWS = {
 	{ "Days closed", function(s) return short(s.days) end },
 	{ "Franchise", function(s) return if s.franchise > 0 then "Lv " .. s.franchise else "-" end },
 	{ "Pimples popped", function(s) return short(s.pops) end },
-	{ "Stormed out", function(s) return short(s.walkouts) end },
+	{ "Kept waiting", function(s) return short(s.walkouts) end },
 	{ "Drinks served", function(s) return short(s.drinks) end },
 	{ "Oopsies", function(s) return short(s.oops) end },
 }
