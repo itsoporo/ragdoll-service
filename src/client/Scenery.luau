@@ -55,6 +55,39 @@ local props: { [string]: { any } } = {} -- prop name or decor id -> the PropData
 local fixed: { [string]: boolean } = {} -- what is in order (Repairs)
 local rows: { { part: BasePart, at: any, color: Color3, clear: number } } = {} -- shell pieces a repair changes
 local furnishing = 0 -- the run whose props are being built, 0 = none
+local linens = {}
+
+-- A07. The hooks stay fixed. Pitch away from the wall only, with a shorter
+-- swing at the pin. Each pair of chains carries one woven drop.
+local function hang(part: BasePart)
+	local bones = {}
+	for _, b in part:GetDescendants() do
+		if b:IsA("Bone") then
+			local side, row, drop = string.match(b.Name, "^Rail([LR])(%d)(%d)$")
+			if row then
+				table.insert(bones, { bone = b, lag = tonumber(row) * 0.31 + tonumber(drop) * 1.67 + (if side == "L" then 0.17 else 0) })
+			end
+		end
+	end
+	table.insert(linens, { part = part, bones = bones })
+end
+
+local linenTime = 0
+function Scenery.step(dt: number)
+	if #linens == 0 then
+		return
+	end
+	linenTime += dt
+	local camera = Workspace.CurrentCamera
+	for _, item in linens do
+		if camera and (camera.CFrame.Position - item.part.Position).Magnitude < 14 then
+			for _, link in item.bones do
+				local a = 0.019 * (1 + math.sin(linenTime * 2.4 - link.lag))
+				link.bone.Transform = CFrame.Angles(a, 0, 0)
+			end
+		end
+	end
+end
 
 local function placeOf(at): CFrame
 	return CFrame.new(at[1], at[2], at[3]) * CFrame.fromEulerAnglesYXZ(math.rad(at[5] or 0), math.rad(at[4] or 0), math.rad(at[6] or 0))
@@ -134,8 +167,8 @@ local function hideAll(kind: string?)
 end
 
 -- These triangles as one frozen MeshPart in `into`, or nil: one that could not be frozen would hold editable budget the customers need.
-local function mesh(decoded, name: string, tris, look, into: Instance): BasePart?
-	local built = MeshBuilder.build(decoded, { name = name, tris = tris, rigid = true, static = true })
+local function mesh(decoded, name: string, tris, look, into: Instance, skinned: boolean?): BasePart?
+	local built = MeshBuilder.build(decoded, { name = name, tris = tris, rigid = not skinned, static = true })
 	if not built or built.mesh then
 		if built then
 			built.part:Destroy()
@@ -201,7 +234,14 @@ local function buildProp(pieces: { any }, mine: number, decodeSet: (string) -> a
 			Quality.yieldSlice()
 			local look = table.clone(LOOK[g[1]])
 			look.shadow = g[1] == "matte" and math.max(p.size[1], p.size[2], p.size[3]) >= 1.5 -- Kit's rule for parts
-			local part = run == mine and mesh(decoded, p.name, table.move(decoded.tris, g[2], g[3], 1, {}), look, into)
+			local data, tris = decoded, table.move(decoded.tris, g[2], g[3], 1, {})
+			local cloth = p.name == "TowelHooks_clean" and g[1] == "matte"
+			if p.name == "TowelHooks_clean" then
+				data = decode(require(Shared.meshes:WaitForChild(if cloth then "HangingTowels" else "LinenRail")))
+				tris = data.tris
+				look.material = "SmoothPlastic"
+			end
+			local part = run == mine and mesh(data, p.name, tris, look, into, cloth)
 			if not part then
 				into:Destroy()
 				return nil
@@ -280,6 +320,13 @@ local function furnish()
 		else
 			props[key] = pieces
 			built.Parent = room
+			if key == "TowelHooks_clean" then
+				for _, part in built:GetChildren() do
+					if part:FindFirstChild("TowelRoot") then
+						hang(part)
+					end
+				end
+			end
 			hideAll(pieces[1].into)
 		end
 	end
@@ -310,6 +357,7 @@ local function repair()
 end
 
 local function show(tier: number)
+	table.clear(linens)
 	run += 1
 	local mine = run
 	shown, props, rows = 0, {}, {}

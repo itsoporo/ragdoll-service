@@ -20,6 +20,56 @@ local TOOLS = require(Meshes:WaitForChild("ToolData")).tools
 
 local ToolModels = {}
 
+-- This tool is a single skinned mesh. Keep the same Pivot, tip, grip and
+-- picking surface when it leaves its station or a partner picks one up.
+local towel, loadingTowel
+function ToolModels.towelReady()
+	return towel ~= nil
+end
+
+function ToolModels.loadTowel()
+	while loadingTowel do
+		task.wait()
+	end
+	if towel ~= nil then
+		return
+	end
+	loadingTowel = true
+	local ok, built = pcall(function()
+		local data = MeshData.decode(require(Meshes:WaitForChild("HotTowel")), Quality.yieldSlice)
+		return MeshBuilder.build(data, { name = "HotTowel", tris = data.tris, static = true })
+	end)
+	loadingTowel = false
+	if ok and built and not built.mesh then
+		towel = built.part
+		towel.CanTouch = false
+		towel.CastShadow = false
+		towel:PivotTo(CFrame.identity)
+	else
+		if ok and built then
+			built.part:Destroy()
+			built.mesh:Destroy()
+		end
+		towel = false
+		warn("[ToolModels] using the folded towel fallback", if ok then "" else built)
+	end
+end
+
+function ToolModels.towel(model: Model)
+	if not towel then
+		return nil
+	end
+	local part = towel:Clone()
+	local bones = {}
+	for _, b in part:GetDescendants() do
+		if b:IsA("Bone") then
+			bones[b.Name] = b
+		end
+	end
+	part.Parent = model
+	return bones
+end
+
 -- as Scenery's LOOK; Material.Glass renders blown-out white indoors
 local MATERIAL = { matte = Enum.Material.SmoothPlastic, metal = Enum.Material.Metal, glow = Enum.Material.Neon, glass = Enum.Material.SmoothPlastic }
 local GLASS = 0.5

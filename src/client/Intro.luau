@@ -14,6 +14,7 @@ local Street = require(Shared:WaitForChild("Street"))
 local CustomerView = require(script.Parent:WaitForChild("CustomerView"))
 local Gait = require(script.Parent:WaitForChild("Gait"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local Seat = require(script.Parent:WaitForChild("Seat"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local StreetArt = require(script.Parent:WaitForChild("StreetArt"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
@@ -81,11 +82,16 @@ local function build(tier: number, fixed: { [string]: boolean })
 	folder = Instance.new("Folder")
 	folder.Name = "Street"
 	local pole = {}
-	for _, p in Street.parts(tier) do
+	for _, p in Street.parts(tier, true) do
 		local made = part(folder, "Street", p.shape, p.size, p.cf, p.color, p.material)
 		if p.pole then
 			pole[p.pole + 1] = made
 		end
+	end
+	for _, seat in Street.SEATS do
+		local model = Instance.new("Model")
+		model.Name, model.Parent = seat.chair, folder
+		Seat.at(model, seat.chair, seat.at)
 	end
 	if not GuiService.ReducedMotionEnabled then
 		task.spawn(turn, folder, pole, fixed.bulb)

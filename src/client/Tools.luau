@@ -332,7 +332,11 @@ function Tools.drop(hand)
 		while os.clock() - t0 < 0.35 and not entry.heldBy do
 			local a = (os.clock() - t0) / 0.35
 			local hop = math.sin(a * math.pi) * 0.8
-			entry.model:PivotTo(from:Lerp(to, a * a * (3 - 2 * a)) + Vector3.new(0, hop, 0))
+			local at = from:Lerp(to, a * a * (3 - 2 * a)) + Vector3.new(0, hop, 0)
+			if entry.id == "towel" then
+				at += Hands.towelOffset(hand, at)
+			end
+			entry.model:PivotTo(at)
 			task.wait()
 		end
 		if not entry.heldBy then

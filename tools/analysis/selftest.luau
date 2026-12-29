@@ -5010,7 +5010,10 @@ if SCENERY_SOURCE and Config then
 			inst.attrChanged[name] = inst.attrChanged[name] or signal()
 			return inst.attrChanged[name]
 		end,
-		GetPivot = function() return CF.identity end, -- only the bounce of new decor asks; it ends where it began
+		GetPivot = function(inst)
+			local p = inst.PrimaryPart or inst
+			return p.CFrame * (p.PivotOffset or CF.identity)
+		end,
 		PivotTo = function(inst, at)
 			if inst.p.PivotOffset then
 				inst.CFrame = at * inst.p.PivotOffset:Inverse()
@@ -5072,10 +5075,14 @@ if SCENERY_SOURCE and Config then
 	end
 	local Repairs = loaded["shared/Repairs"]
 	local wait = function(s, k) return s[k] end
-	local siblings = { WaitForChild = wait }
+	local seatBuilder = {}
+	local siblings = { WaitForChild = wait, MeshBuilder = seatBuilder, Quality = { yieldSlice = function() end } }
+	local meshes = { WaitForChild = function(_, name)
+		return SOURCES["shared/meshes/" .. name] and find("shared/meshes/" .. name)
+	end }
 	for _, m in { { "Kit", KIT_SOURCE }, { "ShopTiers", SHOPTIERS_SOURCE }, { "Decor", DECOR_SOURCE }, { "Seat", SEAT_SOURCE }, { "World", WORLD_SOURCE } } do
 		local fn = assert(loadstring(string.gsub(m[2], "task%.spawn%(flickerLoop%)", "", 1), "=client/" .. m[1]))
-		setfenv(fn, env({ Parent = siblings }, { Shared = { Config = Config, Chairs = loaded["shared/Chairs"], Repairs = Repairs, FxArt = loaded["shared/FxArt"], WaitForChild = wait } }))
+		setfenv(fn, env({ Parent = siblings }, { Shared = { Config = Config, Chairs = loaded["shared/Chairs"], Repairs = Repairs, FxArt = loaded["shared/FxArt"], WaitForChild = wait, meshes = meshes, MeshData = MeshData } }))
 		siblings[m[1]] = fn()
 	end
 	local World = siblings.World
@@ -5124,9 +5131,10 @@ if SCENERY_SOURCE and Config then
 	local PROPS = requireShim(find("shared/meshes/PropData")).pieces
 	local count, failAt, onBuild = 0, nil, nil
 	local builder = { build = function(decoded, opts)
-		count += 1
-		assert(opts.static and opts.rigid and #opts.tris > 0)
-		if onBuild then
+		local chair = opts.name == "Chair"
+		if not chair then count += 1 end
+		assert(opts.static and (opts.rigid or #decoded.bones > 0) and #opts.tris > 0)
+		if onBuild and not chair then
 			onBuild()
 		end
 		local lo, hi = V3.one * math.huge, -(V3.one * math.huge)
@@ -5136,14 +5144,20 @@ if SCENERY_SOURCE and Config then
 			end
 		end
 		local part = newInstance("MeshPart")
-		live[part] = #opts.tris
+		if not chair then live[part] = #opts.tris end -- Scenery's count excludes the separately cached seats
 		part.Name, part.Size, part.PivotOffset = opts.name, hi - lo, CF.new(-((lo + hi) * 0.5))
-		return { part = part, mesh = if count == failAt then newInstance("EditableMesh") else nil }
+		local bones = {}
+		if not opts.rigid then
+			for _, b in decoded.bones do
+				local bone = newInstance("Bone")
+				bone.Name, bone.Parent = b.name, bones[b.parent] or part
+				bones[b.name] = bone
+			end
+		end
+		return { part = part, mesh = if not chair and count == failAt then newInstance("EditableMesh") else nil }
 	end }
-	local meshes = { WaitForChild = function(_, name)
-		return SOURCES["shared/meshes/" .. name] and find("shared/meshes/" .. name)
-	end }
-	local shared = { MeshData = MeshData, Repairs = Repairs, meshes = meshes, WaitForChild = function(s, k) return s[k] end }
+	seatBuilder.build = builder.build
+	local shared = { MeshData = MeshData, Repairs = Repairs, meshes = meshes, Towels = loaded["shared/Towels"], WaitForChild = function(s, k) return s[k] end }
 	local fn = assert(loadstring(SCENERY_SOURCE, "=client/Scenery"))
 	setfenv(fn, env({ Parent = { MeshBuilder = builder, Quality = { yieldSlice = function() end }, WaitForChild = function(s, k) return s[k] end } }, { Shared = shared }))
 	local salon = World.build()
@@ -5245,6 +5259,7 @@ if SCENERY_SOURCE and Config then
 				end
 			end
 			print(string.format("       tier %d with all its decor: %d mesh parts, %d triangles; %d of %d parts still drawn, %d of them the thrones", tier, n, tris, seen, built, seats))
+			assert(seats == 6, "the three thrones should each have one stand and one swivel")
 			for name, p in PROPS do
 				if not table.find(p.tiers, tier) or (p.decor and not decor[p.decor]) then
 					continue
@@ -5728,6 +5743,22 @@ if SCENERY_SOURCE and Config then
 			assert(#model:GetChildren() > 1 and (def.model == nil or filled == model or siblings.ToolModels.ready(def.model)), t.id .. " has no parts")
 			model.PrimaryPart.CFrame = at
 			ToolDefs.rest(model)
+			if t.id == "towel" then
+				local cloth = assert(model:FindFirstChild("HotTowel"), "the hot towel has no skinned mesh")
+				local lip = cloth:FindFirstChild("TowelRoot"):FindFirstChild("TowelL1")
+				for _ = 1, 24 do
+					model.PrimaryPart.CFrame += V3.new(0, 0.14, 0)
+					ToolDefs.step(model, true, DT)
+				end
+				assert(apart(lip.Transform, CF.identity) > 0.1, "waving the towel did not move its lip")
+				ToolDefs.rest(model)
+				assert(apart(lip.Transform, CF.identity) < 1e-4, "the lip did not reset on dock")
+				-- Also run the ordinary joint checks on the low-memory flap.
+				siblings.ToolModels.towel = function() return nil end
+				model = ToolDefs.build(t.id)
+				model.PrimaryPart.CFrame = at
+				ToolDefs.rest(model)
+			end
 			local parts, home, far = {}, {}, {}
 			for name, joint in def.joints or {} do
 				assert(def.play, t.id .. " has joints and no motion")
