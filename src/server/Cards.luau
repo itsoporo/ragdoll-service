@@ -1,4 +1,4 @@
--- Stylist cards, server side: anybody here may look at anybody's, "show everyone" pushes yours, and the stamps on it are handed
+-- Stylist cards, server side: anybody on this server may look at anybody's, "show everyone" pushes yours to your salon, and the stamps on it are handed
 -- out as Roblox badges. The numbers are Shared.Stylist's, counted by Shift.
 -- Remotes (in ReplicatedStorage.Remotes, created here):
 --   CardRequest RemoteFunction: ("get", userId) -> {userId, name, stats} | nil; ("show") -> ok, message
@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
 local Stylist = require(Shared.Stylist)
+local Room = require(script.Parent.Room)
 
 local Cards = {}
 
@@ -17,7 +18,7 @@ local SHOW_WAIT = 15 -- seconds between two "show everyone" of one player
 local ROUND = 5 -- seconds between two looks for newly earned badges
 local TRIES = 3 -- per badge and visit: a badge that will not go out is no reason to keep asking Roblox
 
-local ctx -- {profiles = {[Player]=profile}, present = {[Player]=true}} (Shift's tables)
+local ctx -- {profiles = {[Player]=profile}} (Shift's)
 local event
 -- by player, weak: gone with them
 local shownAt = setmetatable({}, { __mode = "k" })
@@ -38,20 +39,21 @@ local function onRequest(player: Player, kind, arg)
 	end
 	b.tokens -= 1
 	if kind == "get" then
-		for p in ctx.present do
+		for p in ctx.profiles do
 			if p.UserId == arg then
 				return card(p)
 			end
 		end
 		return nil, "Still loading"
 	elseif kind == "show" then
-		if not ctx.present[player] then
+		local s = Room.of(player)
+		if not s then
 			return false, "Still loading"
 		elseif t - (shownAt[player] or -SHOW_WAIT) < SHOW_WAIT then
 			return false, "They just saw it!"
 		end
 		shownAt[player] = t
-		for p in ctx.present do
+		for _, p in Room.viewers(s) do
 			if p ~= player then
 				event:FireClient(p, card(player))
 			end
@@ -81,11 +83,11 @@ local function award(player: Player)
 			mine[o.BadgeId] = true
 		end
 	end
-	local stats = ctx.present[player] and Stylist.stats(ctx.profiles[player]) -- they may have left meanwhile
+	local stats = ctx.profiles[player] and Stylist.stats(ctx.profiles[player]) -- they may have left meanwhile
 	for _, b in if stats then Config.BADGES else {} do
 		local id = tonumber(b.badge)
 		local n = id and (mine[id] or 0)
-		if id and n ~= true and n < TRIES and Stylist.has(stats, b) and ctx.present[player] then
+		if id and n ~= true and n < TRIES and Stylist.has(stats, b) and ctx.profiles[player] then
 			local ok, given = pcall(BadgeService.AwardBadgeAsync, BadgeService, player.UserId, id)
 			mine[id] = if ok and given then true else n + 1
 			if mine[id] == TRIES then
@@ -103,7 +105,7 @@ local function remote(class: string, name: string)
 	return r
 end
 
--- context: Shift's profiles and present tables (shared by reference).
+-- context: Shift's profiles table (shared by reference).
 function Cards.start(context)
 	ctx = context
 	event = remote("RemoteEvent", "CardEvent")
@@ -111,7 +113,7 @@ function Cards.start(context)
 	task.spawn(function()
 		while true do
 			task.wait(ROUND)
-			for p in table.clone(ctx.present) do -- a copy: awarding yields
+			for p in table.clone(ctx.profiles) do -- a copy: awarding yields
 				award(p)
 			end
 		end

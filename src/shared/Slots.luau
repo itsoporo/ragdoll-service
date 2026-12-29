@@ -1,0 +1,152 @@
+-- Save slots and the account record: the pure half of server/Save.luau, so it is tested headlessly.
+-- Progress is per slot (cash, tools, regulars, day...), one DataStore key each; slot 1 is the key from before there were slots.
+-- The account record holds what belongs to the person whatever slot they play: settings, the Robux purchases already paid out, and a
+-- line about each slot for the picker. No session lock on it: every write is one UpdateAsync that only changes its own part.
+-- A purchase is written there first, in one go: its id and `bought[slot]`, the cash that slot has coming. The slot keeps `claimed`, what
+-- it has taken of that. So a receipt counts once whichever slot is open, and a crash between the two writes loses nothing.
+local Config = require(script.Parent.Config)
+
+local Slots = {}
+
+Slots.FREE, Slots.ALL = 4, 8
+local KEEP = 100 -- purchase ids kept: every new purchase also redelivers the open ones, so an open one is never this old
+
+function Slots.key(userId: number, n: number): string
+	return if n == 1 then "u_" .. userId else "u_" .. userId .. "_s" .. n
+end
+function Slots.accountKey(userId: number): string
+	return "a_" .. userId
+end
+
+-- The slot somebody gets who asks for `n`: a whole number they have, else the first.
+function Slots.pick(n: any, count: number): number
+	return if type(n) == "number" and n % 1 == 0 and n >= 1 and n <= count then n else 1
+end
+
+-- Settings that follow the player into every slot, as they stand in the profile (nil = never touched). [name] = cleans a stored value.
+Slots.SETTINGS = {
+	distance = function(v) -- camera (Shared/Orbit)
+		return if type(v) == "number" and v >= 0 and v <= 1 then v else nil
+	end,
+	voices = function(v) -- customers' voices switched off (House Rules)
+		return if v == false then false else nil
+	end,
+	zoomHold = function(v) -- zoom only while the button is held (House Rules)
+		return if v == true then true else nil
+	end,
+}
+function Slots.settingsOf(from)
+	local out = {}
+	for name, clean in Slots.SETTINGS do
+		out[name] = clean(from[name])
+	end
+	return out
+end
+
+local function count(v): number
+	return if type(v) == "number" and v == v then math.max(0, math.floor(v)) else 0
+end
+
+-- The line the picker shows about a slot.
+function Slots.summary(profile, at: number)
+	return { day = count(profile.day), cash = count(profile.cash), stars = count(profile.stars), served = count(profile.served),
+		tier = Config.tierFor(profile.unlocked or {}), franchise = count(profile.franchise), at = at }
+end
+
+-- A stored account record made safe to use; anything else gives a new one.
+function Slots.clean(data)
+	data = if type(data) == "table" then data else {}
+	local acc = { v = 1, last = Slots.pick(data.last, Slots.ALL), settings = Slots.settingsOf(if type(data.settings) == "table" then data.settings else {}), receipts = {}, bought = {}, slots = {} }
+	for _, id in if type(data.receipts) == "table" then data.receipts else {} do
+		if type(id) == "string" then
+			table.insert(acc.receipts, id)
+		end
+	end
+	for n = 1, Slots.ALL do -- (string keys: a store turns {[3] = x} into a list with holes)
+		local k = tostring(n)
+		acc.bought[k] = if type(data.bought) == "table" and count(data.bought[k]) > 0 then count(data.bought[k]) else nil
+		local line = type(data.slots) == "table" and data.slots[k]
+		if type(line) == "table" then
+			acc.slots[k] = { day = count(line.day), cash = count(line.cash), stars = count(line.stars), served = count(line.served), tier = count(line.tier), franchise = count(line.franchise), at = count(line.at) }
+		end
+	end
+	return acc
+end
+
+-- First visit since there are slots: what slot 1 (stored data, may be nil) kept for the whole account moves over.
+function Slots.adopt(acc, old)
+	old = if type(old) == "table" then old else {}
+	for _, id in if type(old.receipts) == "table" then old.receipts else {} do
+		if type(id) == "string" and not table.find(acc.receipts, id) then
+			table.insert(acc.receipts, id)
+		end
+	end
+	for name, v in Slots.settingsOf(old) do
+		if acc.settings[name] == nil then
+			acc.settings[name] = v
+		end
+	end
+end
+
+-- Books a purchase for slot n. False if this one was booked before.
+function Slots.grant(acc, id: string, n: number, cash: number): boolean
+	if table.find(acc.receipts, id) then
+		return false
+	end
+	table.insert(acc.receipts, id)
+	if #acc.receipts > KEEP then
+		table.remove(acc.receipts, 1)
+	end
+	local k = tostring(n)
+	acc.bought[k] = (acc.bought[k] or 0) + cash
+	return true
+end
+
+-- Puts what slot n still has coming into its profile (never yields: cash and `claimed` are saved together). Returns the amount.
+function Slots.claim(acc, n: number, profile): number
+	local due = math.max(0, (acc.bought[tostring(n)] or 0) - (profile.claimed or 0))
+	profile.cash += due
+	profile.claimed = (profile.claimed or 0) + due
+	return due
+end
+
+function Slots.selfTest()
+	assert(Slots.key(7, 1) == "u_7" and Slots.key(7, 2) == "u_7_s2" and Slots.accountKey(7) == "a_7", "slot 1 is the old key")
+	local keys = {}
+	for uid = 1, 30 do
+		for n = 1, Slots.ALL do
+			assert(not keys[Slots.key(uid, n)], "one key per person and slot")
+			keys[Slots.key(uid, n)] = true
+		end
+	end
+	assert(Slots.pick(4, 4) == 4 and Slots.pick(5, 4) == 1 and Slots.pick(1.5, 4) == 1 and Slots.pick("2", 4) == 1 and Slots.pick(nil, 4) == 1 and Slots.pick(0, 4) == 1, "only slots they have")
+
+	-- an account from before slots: receipts and settings move, once
+	local old = { cash = 50, receipts = { "r1", 5, "r2" }, voices = false, zoomHold = true, distance = 0.4 }
+	local acc = Slots.clean(nil)
+	Slots.adopt(acc, old)
+	Slots.adopt(acc, old)
+	assert(#acc.receipts == 2 and acc.settings.voices == false and acc.settings.zoomHold == true and acc.settings.distance == 0.4, "moved over")
+	assert(not Slots.grant(acc, "r1", 2, 500) and next(acc.bought) == nil, "an old receipt pays nothing in a new slot either")
+
+	-- a receipt bought in slot 2 and delivered again while slot 3 is open
+	local two, three = { cash = 10 }, { cash = 0 }
+	assert(Slots.grant(acc, "r3", 2, 500) and not Slots.grant(acc, "r3", 3, 500), "one receipt, one slot")
+	assert(Slots.claim(acc, 3, three) == 0 and Slots.claim(acc, 2, two) == 500 and Slots.claim(acc, 2, two) == 0 and two.cash == 510, "paid to its slot, once")
+	-- the server died before slot 2 was saved: the stored slot has claimed nothing, so it is paid on the next load
+	local stored = { cash = 10 }
+	assert(Slots.claim(Slots.clean(acc), 2, stored) == 500 and stored.cash == 510 and stored.claimed == 500, "nothing lost in a crash")
+	for i = 1, KEEP do
+		Slots.grant(acc, "x" .. i, 1, 1)
+	end
+	assert(#acc.receipts == KEEP and Slots.clean(acc).bought["1"] == KEEP, "the list stays short, the money stays right")
+
+	local line = Slots.summary({ day = 3, cash = 12.7, stars = 9, served = 2, unlocked = { starter = true } }, 99)
+	acc.slots["4"], acc.last = line, 4
+	local again = Slots.clean(acc)
+	assert(again.last == 4 and again.slots["4"].cash == 12 and again.slots["4"].tier == 1 and again.slots["4"].at == 99 and again.slots["1"] == nil, "a slot's line survives")
+	local junk = Slots.clean({ last = "x", receipts = 4, bought = { ["1"] = -5, ["2"] = "9", ["99"] = 5 }, slots = { ["1"] = 3 }, settings = { voices = "no", distance = 9 } })
+	assert(junk.last == 1 and #junk.receipts == 0 and next(junk.bought) == nil and next(junk.slots) == nil and next(junk.settings) == nil, "junk is dropped")
+end
+
+return Slots

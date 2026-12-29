@@ -1,4 +1,6 @@
--- Builds the salon from Parts at runtime and re-dresses it per shop tier (design/SHOP.md):
+-- Builds the salon this client is in (its own, or the one it watches) from Parts at runtime and re-dresses it per shop tier
+-- (design/SHOP.md). The server only says what it should look like (Shop("room", "look")): every salon stands in the same place, so
+-- nobody ever has more than one of them.
 -- shell (floor, walls, ceiling, door, windows), chairs, stations, work lights and Lighting come from the tier
 -- style in ShopTiers; ShopTiers adds the tier's own props, Decor adds bought decorations.
 -- workspace.Salon children are rebuilt on renovation: look parts up by name, never cache them.
@@ -6,14 +8,17 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local Config = require(ReplicatedStorage.Shared.Config)
-local Net = require(ReplicatedStorage.Shared.Net)
-local Repairs = require(ReplicatedStorage.Shared.Repairs)
-local Kit = require(script.Parent.Kit)
-local Tiers = require(script.Parent.ShopTiers)
-local Decor = require(script.Parent.Decor)
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Repairs = require(Shared:WaitForChild("Repairs"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
+local Tiers = require(script.Parent:WaitForChild("ShopTiers"))
+local Decor = require(script.Parent:WaitForChild("Decor"))
 
 local World = {}
+
+-- (kind, a, b): "renovate", tier, name | "decor", what, where. Set by init.client, for the sounds.
+World.changed = function(_kind: string, _a: any, _b: any) end
 
 local C, M = Kit.C, Kit.M
 local ROOM = Kit.ROOM
@@ -238,7 +243,7 @@ local function buildWorkLight(m, S, i: number)
 	Kit.light(bulb, "PointLight", W.color, 17, W.brightness, { Shadows = true })
 end
 
-local buildSeat = require(script.Parent.Seat).build
+local buildSeat = require(script.Parent:WaitForChild("Seat")).build
 
 local function buildChair(parent, S, i: number, id: string)
 	local m = Kit.model(parent, "Chair" .. i)
@@ -418,7 +423,7 @@ local function fxFolder()
 	return fx
 end
 
--- Box-volume emitter for a short burst; Enabled toggles replicate (server Emit() calls may not).
+-- Box-volume emitter for a short burst.
 local function burst(pos: Vector3, size: Vector3, art: string, props, seconds: number)
 	local a = Kit.anchor(fxFolder(), "Burst", pos, size)
 	props.Shape = Enum.ParticleEmitterShape.Box
@@ -480,15 +485,15 @@ local function buildDecor(id: string, tier: number, animate: boolean)
 	end)
 	tw:Play()
 	sparkle(focus, Vector3.new(4, 3, 4), 80, 0.5)
-	Net.get().Shop:FireAllClients("decor", id, focus)
+	World.changed("decor", id, focus)
 end
 
 local function apply(want)
 	local folder = root:FindFirstChild("Decor")
 	if want.tier ~= current.tier then
-		local first = current.tier == 0
+		local first = current.tier == 0 or want.instant
 		if not first then
-			Net.get().Shop:FireAllClients("renovate", want.tier, Config.SHOP_TIERS[want.tier].name)
+			World.changed("renovate", want.tier, Config.SHOP_TIERS[want.tier].name)
 			dust()
 			task.wait(0.9) -- swap at peak dust
 		end
@@ -512,20 +517,24 @@ local function apply(want)
 		end
 		for id in want.decor do
 			if not current.decor[id] and Config.DECOR_BY_ID[id] then
-				buildDecor(id, want.tier, true)
+				buildDecor(id, want.tier, not want.instant)
 			end
 		end
 		if want.chair ~= current.chair then
 			for i, seat in Config.CHAIRS do
 				buildSeat(root:FindFirstChild("Chair" .. i), want.chair, i)
-				sparkle(seat.Position, Vector3.new(4, 3, 4), 80, 0.5)
+				if not want.instant then
+					sparkle(seat.Position, Vector3.new(4, 3, 4), 80, 0.5)
+				end
 			end
-			Net.get().Shop:FireAllClients("decor", want.chair, Config.CHAIRS[1].Position)
+			if not want.instant then
+				World.changed("decor", want.chair, Config.CHAIRS[1].Position)
+			end
 		end
 		if Repairs.encode(want.fixed) ~= Repairs.encode(current.fixed) then
 			local better = false -- not when a partner takes their repairs home
 			for id in want.fixed do
-				better = better or not current.fixed[id]
+				better = better or (not current.fixed[id] and not want.instant)
 			end
 			if better then
 				dust()
@@ -534,7 +543,7 @@ local function apply(want)
 			dress(want.tier, want.fixed)
 			if better then
 				sparkle(ROOM_MID, ROOM_SIZE - Vector3.new(0, 4, 0), 120, 0.8)
-				Net.get().Shop:FireAllClients("decor", "repair", ROOM_MID)
+				World.changed("decor", "repair", ROOM_MID)
 			end
 		end
 	end
@@ -543,12 +552,14 @@ end
 
 -- Show this tier, decor set ({[id] = true}), chair (Config.GEAR.chair id) and bought repairs ({[id] = true}, shared/Repairs).
 -- Safe to call often: updates are applied in order and a renovation in progress finishes before the next state is applied.
-function World.setShop(tier: number, decor: { [string]: boolean }?, chair: string?, repairs: { [string]: boolean }?)
+-- instant = this is another salon, not a change to the one on screen: no builders, no dust.
+function World.setShop(tier: number, decor: { [string]: boolean }?, chair: string?, repairs: { [string]: boolean }?, instant: boolean?)
 	local d = {}
 	for id in decor or {} do
 		d[id] = true
 	end
-	desired = { tier = math.clamp(tier, 1, #Tiers), decor = d, chair = chair or "stool", fixed = Repairs.fixed(tier, repairs) }
+	desired = { tier = math.clamp(tier, 1, #Tiers), decor = d, chair = chair or "stool", fixed = Repairs.fixed(tier, repairs),
+		instant = instant or (desired ~= nil and desired.instant) } -- (the other salon may not be up yet when it changes)
 	if busy then
 		return
 	end
@@ -583,6 +594,7 @@ local function flickerLoop()
 	end
 end
 
+-- An empty plot, lit like the first shop, until setShop says what stands on it.
 function World.build()
 	for _, name in { "Baseplate", "SpawnLocation" } do
 		local old = workspace:FindFirstChild(name)
@@ -600,7 +612,7 @@ function World.build()
 	decor.Name = "Decor"
 	decor.Parent = root
 	current = { tier = 0, decor = {}, chair = "stool", fixed = {} }
-	apply({ tier = 1, decor = {}, chair = "stool", fixed = {} })
+	applyLighting(Tiers[1].lighting, 0)
 	root.Parent = workspace
 	task.spawn(flickerLoop)
 	return root

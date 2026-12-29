@@ -2,9 +2,9 @@
 -- (init.client spins it by its PrimaryPart). Calling it again swaps the chair.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Chairs = require(ReplicatedStorage.Shared.Chairs)
-local Config = require(ReplicatedStorage.Shared.Config)
-local Kit = require(script.Parent.Kit)
+local Chairs = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Chairs"))
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local Seat = {}
 

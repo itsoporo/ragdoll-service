@@ -5,8 +5,8 @@
 -- front corners, front wall x = -19 / 8.5 / 25, ceiling at z = -15.5.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Shared.Config)
-local Kit = require(script.Parent.Kit)
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Kit = require(script.Parent:WaitForChild("Kit"))
 
 local C, M = Kit.C, Kit.M
 local ROOM = Kit.ROOM
