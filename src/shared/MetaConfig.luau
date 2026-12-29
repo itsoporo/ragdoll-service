@@ -464,7 +464,7 @@ do
 	M.BOOK = {
 		{ id = "regulars", name = "Regulars", gold = "Best friends with", entries = regs, reward = { cash = 200, item = "glove_gold" }, goldReward = { cash = 600, item = "ring_crown" } },
 		{ id = "styles", name = "Haircuts", gold = "90+ score", entries = styles, reward = { cash = 120, item = "pattern_rainbow" }, goldReward = { cash = 500, item = "tool_golden" } },
-		{ id = "treatments", name = "Treatments", gold = "90+ score", entries = kinds, reward = { cash = 150, item = "nails_galaxy" }, goldReward = { cash = 600, item = "tool_galaxy" } },
+		{ id = "treatments", name = "Treatments", gold = "90+ score", entries = kinds, reward = { cash = 150, item = "glove_rose" }, goldReward = { cash = 600, item = "tool_galaxy" } },
 		{ id = "customers", name = "Customer Types", gold = "5 stars", entries = moods, reward = { cash = 60, item = "glove_holo" }, goldReward = { cash = 200, item = "pattern_hearts" } },
 	}
 end
@@ -678,9 +678,9 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Cosmetics, bought with salon cash, each at its own price (nothing random: cash can be bought for Robux). price 0 = owned by default; book = only from that book page.
 -- glove: base colour. pattern: accent drawn over the glove (base overrides the glove colour).
--- ring: band + gem on the ring finger. nails: fingertip colour. tool: tool skin (a, b = dark/light ramp).
-M.SLOTS = { "glove", "pattern", "ring", "nails", "tool" }
-M.SLOT_LABEL = { glove = "Glove", pattern = "Pattern", ring = "Ring", nails = "Nail Art", tool = "Tool Skin" }
+-- ring: band + gem on the ring finger. tool: tool skin (a, b = dark/light ramp).
+M.SLOTS = { "glove", "pattern", "ring", "tool" }
+M.SLOT_LABEL = { glove = "Glove", pattern = "Pattern", ring = "Ring", tool = "Tool Skin" }
 M.ITEMS = {
 	{ id = "glove_lilac", slot = "glove", name = "Classic Lilac", price = 0, rgb = { 154, 123, 255 } },
 	{ id = "glove_bubblegum", slot = "glove", name = "Bubblegum", price = 80, rgb = { 255, 130, 190 } },
@@ -691,6 +691,7 @@ M.ITEMS = {
 	{ id = "glove_midnight", slot = "glove", name = "Midnight", price = 220, rgb = { 45, 45, 80 } },
 	{ id = "glove_gold", slot = "glove", name = "Regulars' Gold", book = "regulars", rgb = { 235, 185, 45 } },
 	{ id = "glove_holo", slot = "glove", name = "Holo Pearl", book = "customers", rgb = { 210, 235, 255 } },
+	{ id = "glove_rose", slot = "glove", name = "Spa Rose", book = "treatments", rgb = { 255, 170, 190 } },
 
 	{ id = "pattern_none", slot = "pattern", name = "Plain", price = 0 },
 	{ id = "pattern_stripes", slot = "pattern", name = "Candy Stripes", price = 150, kind = "stripes", accent = { 255, 255, 255 } },
@@ -708,13 +709,6 @@ M.ITEMS = {
 	{ id = "ring_mood", slot = "ring", name = "Mood Ring", price = 450, band = { 200, 200, 210 }, gem = { 255, 255, 255 }, gemSize = 0.1, mood = true },
 	{ id = "ring_diamond", slot = "ring", name = "Absurd Diamond", price = 800, band = { 235, 235, 245 }, gem = { 200, 240, 255 }, gemSize = 0.17, glass = true },
 	{ id = "ring_crown", slot = "ring", name = "Crown Jewel", book = "regulars", band = { 235, 185, 45 }, gem = { 120, 40, 220 }, gemSize = 0.14 },
-
-	{ id = "nails_none", slot = "nails", name = "Bare", price = 0 },
-	{ id = "nails_cherry", slot = "nails", name = "Cherry Polish", price = 80, rgb = { 205, 30, 60 } },
-	{ id = "nails_french", slot = "nails", name = "French Tips", price = 150, rgb = { 250, 250, 250 } },
-	{ id = "nails_neon", slot = "nails", name = "Neon Lime", price = 200, rgb = { 170, 255, 60 } },
-	{ id = "nails_rainbow", slot = "nails", name = "Rainbow Tips", price = 300, rainbow = true },
-	{ id = "nails_galaxy", slot = "nails", name = "Galaxy Tips", book = "treatments", rgb = { 60, 30, 130 }, sparkle = true },
 
 	{ id = "tool_classic", slot = "tool", name = "Classic", price = 0 },
 	{ id = "tool_chrome", slot = "tool", name = "Chrome", price = 250, a = { 90, 95, 110 }, b = { 235, 240, 250 }, material = "Metal" },
@@ -1027,7 +1021,7 @@ function M.selfTest()
 	assert(not M.canBuy(cm, 1000, "glove_lilac") and not M.canBuy(cm, 1000, {}), "defaults owned, junk rejected")
 	local ok, _, price = M.canBuy(cm, 1000, "ring_ruby")
 	assert(ok and price == 300, "buy ok")
-	assert(M.equipString(cm) == "glove_lilac,pattern_none,ring_none,nails_none,tool_classic", M.equipString(cm))
+	assert(M.equipString(cm) == "glove_lilac,pattern_none,ring_none,tool_classic", M.equipString(cm))
 	for _, page in M.BOOK do
 		for _, r in { page.reward, page.goldReward } do
 			assert(M.ITEM_BY_ID[r.item] and M.ITEM_BY_ID[r.item].book == page.id, "book reward item " .. r.item)

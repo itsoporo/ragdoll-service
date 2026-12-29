@@ -1,5 +1,5 @@
 -- MetaUI: the "Salon Life" book (regulars, collection, goals + streak, leaderboards, cosmetics shop), visit
--- notes, and the cosmetics themselves (glove colour/pattern/nails via vertex colours, a ring that follows the
+-- notes, and the cosmetics themselves (glove colour/pattern via vertex colours, a ring that follows the
 -- ring-finger bones, tool skins). Plain and self-contained so a redesign can restyle it; logic stays server-side.
 -- MetaUI.init({hands = {right = hand, left = hand}}) after Hands.new and Tools.buildStations.
 local Players = game:GetService("Players")
@@ -392,7 +392,7 @@ local function patternColor(pattern, base: Color3, p: Vector3, i: number, finger
 end
 
 local function applyGlove(h, equip)
-	local glove, pattern, nails = MC.ITEM_BY_ID[equip.glove], MC.ITEM_BY_ID[equip.pattern], MC.ITEM_BY_ID[equip.nails]
+	local glove, pattern = MC.ITEM_BY_ID[equip.glove], MC.ITEM_BY_ID[equip.pattern]
 	local base = rgb(pattern.base) or rgb(glove.rgb) or C(154, 123, 255)
 	local mesh = h.mesh
 	if mesh and mesh.mesh and mesh.decoded and mesh.decoded.tags and mesh.colorId then
@@ -408,7 +408,7 @@ local function applyGlove(h, equip)
 			for i, tag in d.tags do
 				local cid = mesh.colorId[i]
 				if tag == "glove" and cid then
-					local p, n = d.positions[i], d.normals[i]
+					local p = d.positions[i]
 					local nearest, dist = nil, math.huge
 					for k, t in tips do
 						local dd = (p - t).Magnitude
@@ -416,13 +416,7 @@ local function applyGlove(h, equip)
 							nearest, dist = k, dd
 						end
 					end
-					local col = patternColor(pattern, base, p, i, if dist < 0.42 then nearest else nil)
-					if nails.price ~= 0 or nails.book then
-						if dist < 0.1 and n.Y > -0.2 then
-							col = if nails.rainbow then RAINBOW[nearest] elseif nails.sparkle and hash(i) < 0.3 then C(255, 255, 255) else rgb(nails.rgb)
-						end
-					end
-					em:SetColor(cid, col)
+					em:SetColor(cid, patternColor(pattern, base, p, i, if dist < 0.42 then nearest else nil))
 				end
 			end
 		end)
@@ -581,7 +575,7 @@ local function applyCosmetics()
 	local function slot(s)
 		return string.split(old, ",")[table.find(MC.SLOTS, s)] ~= m.equip[s]
 	end
-	if slot("glove") or slot("pattern") or slot("nails") then
+	if slot("glove") or slot("pattern") then
 		for _, h in hands do
 			applyGlove(h, m.equip)
 		end
@@ -594,7 +588,7 @@ local function applyCosmetics()
 	end
 end
 
--- Co-op: partners' glove, pattern, nails and ring from their MetaEquip attribute (Meta.luau sets it).
+-- Co-op: partners' glove, pattern and ring from their MetaEquip attribute (Meta.luau sets it).
 -- shortcut: tool skins stay local-only (partners' held tools keep the classic look); add if players ask.
 local function remoteCosmetics(Hands)
 	for _, h in Hands.remoteList() do
