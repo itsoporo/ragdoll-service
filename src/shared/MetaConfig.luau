@@ -3,6 +3,7 @@
 -- Saved under profile.meta; every load goes through MetaConfig.sanitize.
 local Config = require(script.Parent.Config)
 local Orders = require(script.Parent.Orders)
+local JewelryList = require(script.Parent.JewelryList)
 
 local M = {}
 
@@ -462,7 +463,7 @@ do
 		table.insert(moods, { id = "mood_" .. p, name = M.PERSONALITY_LABEL[p] .. " customer" })
 	end
 	M.BOOK = {
-		{ id = "regulars", name = "Regulars", gold = "Best friends with", entries = regs, reward = { cash = 200, item = "glove_gold" }, goldReward = { cash = 600, item = "ring_crown" } },
+		{ id = "regulars", name = "Regulars", gold = "Best friends with", entries = regs, reward = { cash = 200, item = "glove_gold" }, goldReward = { cash = 600, item = "ring_crown_solitaire" } },
 		{ id = "styles", name = "Haircuts", gold = "90+ score", entries = styles, reward = { cash = 120, item = "pattern_rainbow" }, goldReward = { cash = 500, item = "tool_golden" } },
 		{ id = "treatments", name = "Treatments", gold = "90+ score", entries = kinds, reward = { cash = 150, item = "glove_rose" }, goldReward = { cash = 600, item = "tool_galaxy" } },
 		{ id = "customers", name = "Customer Types", gold = "5 stars", entries = moods, reward = { cash = 60, item = "glove_holo" }, goldReward = { cash = 200, item = "pattern_hearts" } },
@@ -677,10 +678,12 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Cosmetics, bought with salon cash, each at its own price (nothing random: cash can be bought for Robux). price 0 = owned by default; book = only from that book page.
--- glove: base colour. pattern: accent drawn over the glove (base overrides the glove colour).
--- ring: band + gem on the ring finger. tool: tool skin (a, b = dark/light ramp).
-M.SLOTS = { "glove", "pattern", "ring", "tool" }
-M.SLOT_LABEL = { glove = "Glove", pattern = "Pattern", ring = "Ring", tool = "Tool Skin" }
+-- glove: base colour, or a bare hand (skin = true: no pattern on it). pattern: accent drawn over the glove (base overrides the glove
+-- colour). tool: tool skin (a, b = dark/light ramp). Jewellery (JewelryList) takes places on a hand instead of a slot: equip.wristR,
+-- fingerR, wristL and fingerL hold ids or nothing, a piece that takes two places stands in both. One piece a place, on either hand;
+-- the Jewelry Box pass fills both hands.
+M.PLACES = { "wrist", "finger" }
+M.SLOTS = { "glove", "pattern", "tool", "wristR", "fingerR", "wristL", "fingerL" }
 M.ITEMS = {
 	{ id = "glove_lilac", slot = "glove", name = "Classic Lilac", price = 0, rgb = { 154, 123, 255 } },
 	{ id = "glove_bubblegum", slot = "glove", name = "Bubblegum", price = 80, rgb = { 255, 130, 190 } },
@@ -689,6 +692,13 @@ M.ITEMS = {
 	{ id = "glove_tomato", slot = "glove", name = "Tomato", price = 120, rgb = { 240, 80, 60 } },
 	{ id = "glove_snow", slot = "glove", name = "Snow", price = 180, rgb = { 245, 245, 250 } },
 	{ id = "glove_midnight", slot = "glove", name = "Midnight", price = 220, rgb = { 45, 45, 80 } },
+	{ id = "glove_lagoon", slot = "glove", name = "Lagoon", price = 100, rgb = { 14, 145, 143 } },
+	{ id = "glove_apricot", slot = "glove", name = "Apricot", price = 120, rgb = { 255, 162, 107 } },
+	{ id = "glove_blue_soda", slot = "glove", name = "Blue Soda", price = 160, rgb = { 72, 124, 222 } },
+	{ id = "glove_mulberry", slot = "glove", name = "Mulberry", price = 180, rgb = { 143, 57, 119 } },
+	{ id = "glove_cactus", slot = "glove", name = "Cactus", price = 150, rgb = { 88, 149, 60 } },
+	{ id = "glove_lemon_ice", slot = "glove", name = "Lemon Ice", price = 140, rgb = { 240, 249, 153 } },
+	{ id = "glove_currant", slot = "glove", name = "Currant", price = 180, rgb = { 189, 44, 85 } },
 	{ id = "glove_gold", slot = "glove", name = "Regulars' Gold", book = "regulars", rgb = { 235, 185, 45 } },
 	{ id = "glove_holo", slot = "glove", name = "Holo Pearl", book = "customers", rgb = { 210, 235, 255 } },
 	{ id = "glove_rose", slot = "glove", name = "Spa Rose", book = "treatments", rgb = { 255, 170, 190 } },
@@ -702,14 +712,6 @@ M.ITEMS = {
 	{ id = "pattern_rainbow", slot = "pattern", name = "Rainbow Fingers", book = "styles", kind = "rainbow" },
 	{ id = "pattern_hearts", slot = "pattern", name = "Lovestruck", book = "customers", kind = "polka", base = { 255, 120, 170 }, accent = { 220, 20, 70 } },
 
-	{ id = "ring_none", slot = "ring", name = "No Ring", price = 0 },
-	{ id = "ring_band", slot = "ring", name = "Gold Band", price = 120, band = { 230, 180, 40 } },
-	{ id = "ring_ruby", slot = "ring", name = "Ruby", price = 300, band = { 230, 180, 40 }, gem = { 220, 20, 60 }, gemSize = 0.09 },
-	{ id = "ring_duck", slot = "ring", name = "Rubber Duck", price = 260, band = { 255, 200, 40 }, gem = { 255, 220, 50 }, gemSize = 0.12 },
-	{ id = "ring_mood", slot = "ring", name = "Mood Ring", price = 450, band = { 200, 200, 210 }, gem = { 255, 255, 255 }, gemSize = 0.1, mood = true },
-	{ id = "ring_diamond", slot = "ring", name = "Absurd Diamond", price = 800, band = { 235, 235, 245 }, gem = { 200, 240, 255 }, gemSize = 0.17, glass = true },
-	{ id = "ring_crown", slot = "ring", name = "Crown Jewel", book = "regulars", band = { 235, 185, 45 }, gem = { 120, 40, 220 }, gemSize = 0.14 },
-
 	{ id = "tool_classic", slot = "tool", name = "Classic", price = 0 },
 	{ id = "tool_chrome", slot = "tool", name = "Chrome", price = 250, a = { 90, 95, 110 }, b = { 235, 240, 250 }, material = "Metal" },
 	{ id = "tool_bubblegum", slot = "tool", name = "Bubblegum", price = 300, a = { 200, 60, 140 }, b = { 255, 190, 225 } },
@@ -717,12 +719,28 @@ M.ITEMS = {
 	{ id = "tool_golden", slot = "tool", name = "Solid Gold", book = "styles", a = { 150, 100, 20 }, b = { 255, 225, 110 }, material = "Foil" },
 	{ id = "tool_galaxy", slot = "tool", name = "Galaxy", book = "treatments", a = { 25, 15, 70 }, b = { 150, 110, 255 }, material = "Glass" },
 }
+for i, hex in {
+	"FFE7DA", "FADCC2", "F7CBB9", "EBBE96", "E7A987", "C99779", "B78164", "A66D52",
+	"925B42", "805041", "6C4436", "59372F", "492F2A", "382423", "2F1D1B", "23181A",
+} do -- everybody's hands: free
+	local rgb = {}
+	for k = 1, 5, 2 do
+		table.insert(rgb, tonumber(string.sub(hex, k, k + 1), 16))
+	end
+	table.insert(M.ITEMS, { id = string.format("skin_%02d", i), slot = "glove", name = string.format("Tone %02d", i), price = 0, rgb = rgb, skin = true })
+end
+local BOOK_JEWELRY = { ring_crown_solitaire = "regulars" } -- a book page's reward is not for sale
+for _, it in JewelryList do
+	it = table.clone(it)
+	it.book = BOOK_JEWELRY[it.id]
+	table.insert(M.ITEMS, it)
+end
 M.ITEM_BY_ID = {}
-M.DEFAULT_EQUIP = {}
+M.DEFAULT_EQUIP = {} -- the first free thing of each slot; no jewellery
 for _, it in M.ITEMS do
 	M.ITEM_BY_ID[it.id] = it
-	if it.price == 0 then
-		M.DEFAULT_EQUIP[it.slot] = it.id
+	if it.price == 0 and not it.occupies then
+		M.DEFAULT_EQUIP[it.slot] = M.DEFAULT_EQUIP[it.slot] or it.id
 	end
 end
 
@@ -731,8 +749,8 @@ function M.owns(meta, id: string): boolean
 	return it ~= nil and (it.price == 0 or meta.owned[id] == true)
 end
 
--- -> ok, message, price
-function M.canBuy(meta, cash: number, id): (boolean, string, number)
+-- served = customers so far: jewellery comes in as the salon gets known. -> ok, message, price
+function M.canBuy(meta, cash: number, id, served: number?): (boolean, string, number)
 	local it = type(id) == "string" and M.ITEM_BY_ID[id]
 	if not it then
 		return false, "Unknown item", 0
@@ -743,18 +761,83 @@ function M.canBuy(meta, cash: number, id): (boolean, string, number)
 	if it.book then
 		return false, "Finish the book page to earn this", 0
 	end
+	if (it.served or 0) > (served or 0) then
+		return false, "In stock once you have served " .. it.served .. " customers", 0
+	end
 	if cash < it.price then
 		return false, "Need $" .. (it.price - cash) .. " more", 0
 	end
 	return true, "Bought " .. it.name .. "!", it.price
 end
 
+-- Takes the piece at `key` ("wristL") off, from every place it takes on that hand.
+function M.takeOff(equip, key: string)
+	local it = M.ITEM_BY_ID[equip[key]]
+	for _, place in if it then it.occupies else {} do
+		equip[place .. string.sub(key, -1)] = nil
+	end
+end
+
+-- Puts a piece on one hand; what was in its places comes off. box = owns the Jewelry Box: without it the other hand gives the place up too.
+function M.wear(equip, id: string, left: boolean, box: boolean)
+	local it = M.ITEM_BY_ID[id]
+	local hand, other = if left then "L" else "R", if left then "R" else "L"
+	for _, place in it.occupies do
+		M.takeOff(equip, place .. hand)
+		if not box then
+			M.takeOff(equip, place .. other)
+		end
+	end
+	for _, place in it.occupies do
+		equip[place .. hand] = id
+	end
+end
+
+-- For somebody without the Jewelry Box: a place filled on both hands keeps the right one. -> whether anything came off
+function M.oneHand(equip): boolean
+	local cut = false
+	for _, place in M.PLACES do
+		if equip[place .. "R"] and equip[place .. "L"] then
+			M.takeOff(equip, place .. "L")
+			cut = true
+		end
+	end
+	return cut
+end
+
+-- What somebody wears as one string (the MetaEquip attribute), and back. Whatever the text says, the result can be worn.
 function M.equipString(meta): string
 	local t = {}
 	for i, s in M.SLOTS do
-		t[i] = meta.equip[s] or M.DEFAULT_EQUIP[s]
+		t[i] = meta.equip[s] or M.DEFAULT_EQUIP[s] or ""
 	end
 	return table.concat(t, ",")
+end
+
+-- ids[slot] -> a clean equip table. may(id) = is this one allowed (nil: all are).
+local function cleanEquip(ids, may: ((string) -> boolean)?)
+	local equip = table.clone(M.DEFAULT_EQUIP)
+	for _, s in M.SLOTS do
+		local id = ids[s]
+		local it = type(id) == "string" and M.ITEM_BY_ID[id]
+		if not it or (may and not may(id)) then
+			continue
+		elseif it.occupies then
+			if table.find(it.occupies, (string.sub(s, 1, -2))) then
+				M.wear(equip, id, string.sub(s, -1) == "L", true)
+			end
+		elseif it.slot == s then
+			equip[s] = id
+		end
+	end
+	return equip
+end
+function M.parseEquip(text: string)
+	local ids, list = {}, string.split(text, ",")
+	for i, s in M.SLOTS do
+		ids[s] = list[i]
+	end
+	return cleanEquip(ids)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -792,6 +875,12 @@ local function cleanGoals(list)
 	return out
 end
 
+-- The six rings from before the jewellery: whoever bought one owns the nearest real piece.
+local OLD_RINGS = {
+	ring_band = "ring_forge_band", ring_ruby = "ring_amour", ring_duck = "ring_wishbone", ring_mood = "ring_continuum",
+	ring_diamond = "ring_crown_solitaire", ring_crown = "ring_crown_solitaire",
+}
+
 function M.sanitize(m)
 	local out = M.new()
 	if type(m) ~= "table" then
@@ -825,8 +914,8 @@ function M.sanitize(m)
 					if key == "book" and M.ENTRY[id] then
 						local lv = int(v, 0, 2, 0)
 						out.book[id] = if lv > 0 then lv else nil
-					elseif key == "owned" and M.ITEM_BY_ID[id] and v == true then
-						out.owned[id] = true
+					elseif key == "owned" and M.ITEM_BY_ID[OLD_RINGS[id] or id] and v == true then
+						out.owned[OLD_RINGS[id] or id] = true
 					elseif key == "paid" and v == true and #id <= 24 then
 						out.paid[id] = true
 					end
@@ -835,13 +924,11 @@ function M.sanitize(m)
 		end
 	end
 	if type(m.equip) == "table" then
-		for _, slot in M.SLOTS do
-			local id = m.equip[slot]
-			local it = type(id) == "string" and M.ITEM_BY_ID[id]
-			if it and it.slot == slot and M.owns(out, id) then
-				out.equip[slot] = id
-			end
-		end
+		local ids = table.clone(m.equip)
+		ids.fingerR = ids.fingerR or OLD_RINGS[ids.ring]
+		out.equip = cleanEquip(ids, function(id)
+			return M.owns(out, id)
+		end)
 	end
 	if type(m.daily) == "table" then
 		out.daily = { day = int(m.daily.day, -1, 1e7, -1), goals = cleanGoals(m.daily.goals) }
@@ -877,10 +964,11 @@ function M.selfTest()
 	end
 	-- sanitize survives garbage and keeps good data
 	local m = M.sanitize({ regs = { gertrude = { hearts = 99, visits = 2, hair = "123x" }, nobody = {} }, book = { style_buzz = 2, junk = 1 },
-		owned = { ring_ruby = true, fake = true }, equip = { ring = "ring_ruby", glove = "glove_gold", tool = 5 }, streak = "x" })
+		owned = { ring_ruby = true, fake = true }, equip = { ring = "ring_ruby", glove = "glove_gold", tool = 5, wristL = "watch_meridian", wristR = "ring_court_band" }, streak = "x" })
 	assert(m.regs.gertrude.hearts == M.HEARTS_MAX and m.regs.gertrude.hair == nil and not m.regs.nobody, "sanitize regs")
-	assert(m.book.style_buzz == 2 and not m.book.junk and m.owned.ring_ruby and not m.owned.fake, "sanitize sets")
-	assert(m.equip.ring == "ring_ruby" and m.equip.glove == "glove_lilac" and m.equip.tool == "tool_classic", "equip needs ownership")
+	assert(m.book.style_buzz == 2 and not m.book.junk and m.owned.ring_amour and not m.owned.ring_ruby and not m.owned.fake, "sanitize sets, old rings become real ones")
+	assert(m.equip.fingerR == "ring_amour" and not m.equip.ring and m.equip.glove == "glove_lilac" and m.equip.tool == "tool_classic", "equip needs ownership")
+	assert(not m.equip.wristL and not m.equip.wristR, "a piece needs an owner and its own place")
 	assert(M.sanitize(nil).streak.n == 0 and M.sanitize(42).equip.glove == "glove_lilac", "sanitize nil")
 
 	-- regulars: intro, grudge, forgiveness, beats, never repeat back to back, busy ones skipped
@@ -1017,11 +1105,44 @@ function M.selfTest()
 	-- cosmetics
 	local cm = M.new()
 	assert(not M.canBuy(cm, 1000, "glove_gold"), "book items are not for sale")
-	assert(not M.canBuy(cm, 10, "ring_ruby"), "need the cash")
+	assert(not M.canBuy(cm, 10, "ring_amour", 9), "need the cash")
+	assert(not M.canBuy(cm, 1000, "ring_amour", 8) and not M.canBuy(cm, 1000, "ring_amour"), "need the customers")
 	assert(not M.canBuy(cm, 1000, "glove_lilac") and not M.canBuy(cm, 1000, {}), "defaults owned, junk rejected")
-	local ok, _, price = M.canBuy(cm, 1000, "ring_ruby")
-	assert(ok and price == 300, "buy ok")
-	assert(M.equipString(cm) == "glove_lilac,pattern_none,ring_none,tool_classic", M.equipString(cm))
+	local ok, _, price = M.canBuy(cm, 1000, "ring_amour", 9)
+	assert(ok and price == 330, "buy ok")
+	assert(M.equipString(cm) == "glove_lilac,pattern_none,tool_classic,,,,", M.equipString(cm))
+	local pieces, free = 0, {}
+	for _, it in M.ITEMS do
+		if it.occupies then
+			pieces += 1
+			assert(table.find(M.PLACES, it.slot) and table.find(it.occupies, it.slot) and (it.price > 0 or it.served == 0), it.id)
+			if M.owns(cm, it.id) then
+				table.insert(free, it.id)
+			end
+		end
+	end
+	assert(pieces == 50 and #free == 2, "50 pieces, two to start with")
+	local e = cm.equip
+	M.wear(e, "ring_court_band", false, false)
+	M.wear(e, "bracelet_reed", true, false)
+	assert(e.fingerR == "ring_court_band" and e.wristL == "bracelet_reed", "one of each, on either hand")
+	M.wear(e, "ring_amour", true, false)
+	assert(e.fingerL == "ring_amour" and not e.fingerR, "without the box the ring moves to the other hand")
+	M.wear(e, "handchain_single_drop", false, false)
+	assert(e.wristR == "handchain_single_drop" and e.fingerR == e.wristR and not e.wristL and not e.fingerL, "a hand chain takes both places")
+	M.takeOff(e, "fingerR")
+	assert(M.equipString(cm) == "glove_lilac,pattern_none,tool_classic,,,,", "and comes off both")
+	M.wear(e, "handchain_single_drop", false, true)
+	M.wear(e, "ring_amour", true, true)
+	M.wear(e, "watch_meridian", true, true)
+	local text = M.equipString(cm)
+	assert(e.fingerR and e.fingerL and M.equipString({ equip = M.parseEquip(text) }) == text, "the box fills both hands; partners read the same")
+	assert(M.oneHand(e) and e.fingerR == "handchain_single_drop" and not e.fingerL and not e.wristL and not M.oneHand(e), "without it one of each stays")
+	M.wear(e, "ring_amour", false, true)
+	assert(not e.wristR, "a ring takes the hand chain off")
+	local odd = M.parseEquip("glove_gold,ring_amour,,ring_amour,watch_meridian,handchain_single_drop,ring_amour,x")
+	assert(odd.glove == "glove_gold" and odd.pattern == "pattern_none" and not odd.wristR and not odd.fingerR and not odd.wristL and odd.fingerL == "ring_amour", "text nobody could wear")
+	assert(M.ITEM_BY_ID[M.parseEquip("skin_07").glove].skin and M.DEFAULT_EQUIP.glove == "glove_lilac", "skin")
 	for _, page in M.BOOK do
 		for _, r in { page.reward, page.goldReward } do
 			assert(M.ITEM_BY_ID[r.item] and M.ITEM_BY_ID[r.item].book == page.id, "book reward item " .. r.item)

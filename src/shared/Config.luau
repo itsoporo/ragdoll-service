@@ -515,6 +515,11 @@ for _, p in Config.CASH_PACKS do
 	Config.CASH_BY_PRODUCT[p.product] = p
 end
 
+-- Game passes (server/Passes says who owns them).
+Config.PASSES = {
+	jewelryBox = 2134805089, -- jewellery on both hands at once (MetaConfig.wear)
+}
+
 -- What the supply truck shows at closing time: the next unlock and the one behind it, the next chair, cape and decoration.
 -- stock = can be bought tonight (money aside).
 -- After that the repairs, the cheapest first: as many as the row still holds (Shared.Repairs).

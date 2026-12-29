@@ -54,7 +54,7 @@ local function template(name: string, silhouette: string, build: string, key: st
 	return templates[key]
 end
 
-local function image(w: number, h: number, px: buffer): Content?
+function Body.image(w: number, h: number, px: buffer): Content?
 	local ok, img = pcall(AssetService.CreateEditableImage, AssetService, { Size = Vector2.new(w, h) })
 	if not ok or not img then
 		return nil
@@ -75,12 +75,12 @@ local function palette(colors: { Color3 }): Content?
 		buffer.writeu8(px, i * 4 + 2, math.round(c.B * 255))
 		buffer.writeu8(px, i * 4 + 3, 255)
 	end
-	return image(COLUMNS * TEXEL, TEXEL, px)
+	return Body.image(COLUMNS * TEXEL, TEXEL, px)
 end
 
 local cloth = {} -- cape id -> its pattern
 local function pattern(id: string): Content?
-	cloth[id] = cloth[id] or image(Capes.WIDTH, Capes.HEIGHT, Capes.pixels(id))
+	cloth[id] = cloth[id] or Body.image(Capes.WIDTH, Capes.HEIGHT, Capes.pixels(id))
 	return cloth[id]
 end
 

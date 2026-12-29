@@ -34,7 +34,7 @@ Use studs and right-hand rest space from `design/rig.json`. Map game (X,Y,Z) to 
 
 ## Phone targets
 
-`triMax` covers the whole item per hand after triangulation, including fasteners. Budget 980 for watches, 1,200 for ordinary cuffs, 1,880 for link or station bracelets, 2,300 for hand chains, 1,600 for mitts, 580 for single rings and 960 for sets or armour. Heaviest legal combination adds 2,840 triangles per hand. These are build ceilings, pending profiling.
+`triMax` covers the whole item per hand after triangulation, including fasteners. Budget 980 for watches, 1,200 for ordinary cuffs, 1,880 for link or station bracelets, 2,300 for hand chains, 1,600 for mitts, 580 for single rings and 960 for sets or armour. Heaviest legal combination adds 2,840 triangles per hand. These are build ceilings, pending profiling. As built the ceilings are 1,900 for one place and 3,200 for wrist and fingers: stones, clasps and nets needed it.
 
 - A hollow link with eight path steps and four cross-section points costs 64 triangles. Use 24 links for a curb (1,536) plus up to 344 for clasp and detail. Interlock successive planes. Flatten and twist the curb. For double trace use 36 links at 8 × 3 × 2 = 1,728 plus 152 for closures.
 - For 22 allow 18 wrist links at 48 triangles and 48 tiny drape links at 20 (five-sided open-centre fronts with five inner walls). Reserve 476 for rings, stones and closures. Use bright bevel colours to separate crossings. Simplify distant hands to a striped band and one setting. Drop fine traces on distant hands.
