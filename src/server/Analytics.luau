@@ -10,7 +10,7 @@ local seen = setmetatable({}, { __mode = "k" }) -- [Player] = {[step] = true}: o
 function Analytics.step(player: Player, prof, n: number)
 	local mine = seen[player] or {}
 	seen[player] = mine
-	if mine[n] or not prof or (prof.day or 1) > 2 then
+	if mine[n] or not prof or prof.demo or (prof.day or 1) > 2 then
 		return
 	end
 	mine[n] = true
@@ -21,7 +21,7 @@ end
 
 -- Cash earned (amount > 0) or spent (< 0); balance = the till after it. kind = an Enum.AnalyticsEconomyTransactionType name.
 function Analytics.cash(player: Player, amount: number, balance: number, kind: string, sku: string?)
-	if amount == 0 then
+	if amount == 0 or player:GetAttribute("TestingSalon") then
 		return
 	end
 	pcall(function()

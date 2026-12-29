@@ -40,7 +40,7 @@ local function onRequest(player: Player, kind, arg)
 	b.tokens -= 1
 	if kind == "get" then
 		for p in ctx.profiles do
-			if p.UserId == arg then
+			if p.UserId == arg and (p == player or not ctx.profiles[p].testSlot) then
 				return card(p)
 			end
 		end
@@ -83,11 +83,12 @@ local function award(player: Player)
 			mine[o.BadgeId] = true
 		end
 	end
-	local stats = ctx.profiles[player] and Stylist.stats(ctx.profiles[player]) -- they may have left meanwhile
+	local prof = ctx.profiles[player]
+	local stats = prof and not prof.demo and Stylist.stats(prof)
 	for _, b in if stats then Config.BADGES else {} do
 		local id = tonumber(b.badge)
 		local n = id and (mine[id] or 0)
-		if id and n ~= true and n < TRIES and Stylist.has(stats, b) and ctx.profiles[player] then
+		if id and n ~= true and n < TRIES and Stylist.has(stats, b) and ctx.profiles[player] == prof then
 			local ok, given = pcall(BadgeService.AwardBadgeAsync, BadgeService, player.UserId, id)
 			mine[id] = if ok and given then true else n + 1
 			if mine[id] == TRIES then

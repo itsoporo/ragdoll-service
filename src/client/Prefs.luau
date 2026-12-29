@@ -20,6 +20,11 @@ local saved = nil -- {off, tracksOff} as the server has them; nil = profile not 
 local asked = false -- the two services were asked about, now or on an earlier visit
 local sending = {}
 
+-- Disposable salons do not carry their filters back into the player's real slot.
+function Prefs.reset()
+	saved, asked, sending = nil, false, {}
+end
+
 local function read(kind: string, settings)
 	local set = {}
 	for _, key in LISTS[kind] do
@@ -60,14 +65,17 @@ function Prefs.changed(settings)
 	for kind in LISTS do
 		if not sending[kind] and differs(kind, settings) then
 			sending[kind] = true
+			local account = saved
 			task.spawn(function()
 				repeat
 					local set = read(kind, settings)
 					local ok, taken = pcall(Net.get().Request.InvokeServer, Net.get().Request, kind, set)
+					if account ~= saved then return end
 					if ok and taken then
 						saved[kind] = set
 					end
 					task.wait(0.5) -- (the server takes 6 requests a second)
+					if account ~= saved then return end
 				until not differs(kind, settings)
 				sending[kind] = nil
 			end)

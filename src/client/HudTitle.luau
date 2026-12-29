@@ -85,7 +85,8 @@ function Title.new(H)
 	note.Visible = false
 	local shownOrder = nil
 	local function waiting()
-		local o, seed = H.order()
+		local o, seed, continued = H.order()
+		punch.label.Text = if continued then "CONTINUE" else "PUNCH IN"
 		if o == shownOrder then
 			return
 		end

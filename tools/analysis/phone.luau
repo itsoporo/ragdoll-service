@@ -1,7 +1,13 @@
 -- Executed after tools/art/preview.luau's GUI shim by phone.py. Check actual module-created widgets, not
 -- a second copy of their offsets. Static layout only: no font rasterization, hit testing or tween overshoot.
 local noop = function() end
-function Inst:GetPropertyChangedSignal() return signal() end
+function Inst:GetPropertyChangedSignal(key)
+	if key == "Visible" then
+		self.visibleChanged = self.visibleChanged or signal()
+		return self.visibleChanged
+	end
+	return signal()
+end
 function Inst:GetAttributeChangedSignal() return signal() end
 function Inst:GetAttribute(k) return self.props[k] end
 function Inst:SetAttribute(k, v) self.props[k] = v end
@@ -123,6 +129,15 @@ local function audit(d)
 	local crew = {{id = 1, name = "You"}, {id = 2, name = "Jo"}, {id = 3, name = "Alex"}, {id = 4, name = "Pip"}}
 	local remote = new("Folder")
 	local net = { Op = { Parent = remote }, Shop = { OnClientEvent = signal() } }
+	local mockOwner, held = nil, false
+	net.Request = { InvokeServer = function(_, kind, arg)
+		if kind == "pause" then
+			held = arg
+			return true
+		elseif kind == "dev" and arg == "check" then
+			return mockOwner
+		end
+	end }
 	local profile = { day = 5, served = 12, stars = 47, off = {}, unlocked = {starter = true}, decor = {}, cash = 92875 }
 	loaded = {
 		MeshBuilder = {}, Sfx = { play = noop }, PadFocus = { menu = noop, shortcut = noop, onHud = noop }, PadHints = {}, Music = { song = noop },
@@ -142,7 +157,7 @@ local function audit(d)
 			return { button = loaded.Ui.new("TextButton", {Name = "Tile", Parent = parent, Position = pos, AnchorPoint = V2.new(0.5, 0.5), Size = UD2.fromOffset(size, size)}), set = noop }
 		end },
 		CatalogueArt = { show = noop, prepare = noop },
-		Lobby = { guests = {}, atDoor = function() return loaded.Lobby.guests[1] end, slot = 1, watch = false, hosting = function() return true end, mode = function() return "shop" end, crew = function() return crew end,
+		Lobby = { shared = {}, stream = function() return 1 end, guests = {}, atDoor = function() return loaded.Lobby.guests[1] end, slot = 1, watch = false, hosting = function() return true end, mode = function() return "shop" end, crew = function() return crew end,
 			many = function() return many end, ask = function(kind)
 				if kind == "slots" then return {at = 1, list = table.create(8, false)} end
 				if kind == "salons" then return {{id = 1, tier = 1, mode = "shop", day = 4, host = "Jo", people = 2}} end
@@ -310,7 +325,43 @@ local function audit(d)
 	for _, two in {false, true} do
 		if two then
 			click(ui, "SettingsKey")
+			run(0.2)
+			check("pause", {lobby}, 5)
+			assert(held and not find(lobby, "Developer"), "ordinary player has no dev key")
+			net.Shop.OnClientEvent.fire("profile", {meta = load("MetaConfig").new(), served = 12, cash = 1200})
+			click(lobby, "Hands")
+			local style = find(pg.MetaUI, "SalonLife")
+			assert(held and not Lobby.up() and style.Visible, "hands open with timer stopped")
+			check("paused hands", {pg.MetaUI}, 7)
+			style.Visible = false
+			style.visibleChanged.fire()
+			run(0.2)
+			assert(held and Lobby.up(), "back from hands still paused")
+			click(lobby, "Build")
+			assert(held and not Lobby.up() and build.isOpen(), "build mode takes over with timer stopped")
+			build.close()
+			assert(held and Lobby.up(), "back from build still paused")
+			click(lobby, "Spectate")
+			run(0.2)
+			assert(held and find(lobby, "Watch1"))
+			Lobby.sheet.close()
+			click(lobby, "Resume")
+			run(0.2)
+			assert(not held)
+			mockOwner = { slot = 1, cash = 10000, day = 2, passes = { timeStone = true } }
+			click(ui, "SettingsKey")
+			run(0.2)
+			click(lobby, "Developer")
+			check("test slot", {lobby}, 9)
+			for _, id in { "Day", "Orders", "Passes" } do
+				click(lobby, id)
+				check("test " .. id, {lobby}, 7)
+				click(lobby, "Back")
+			end
+			click(lobby, "Back")
+			click(lobby, "Rules")
 			run(0.6)
+			assert(not held)
 			assert(find(modal, "Boombox").Visible)
 			check("rules", {modal}, 13)
 			click(modal, "twoThumb")

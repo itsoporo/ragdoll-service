@@ -92,7 +92,7 @@ function Rewind.use(s, player: Player, chair, visit, profiles, head): (boolean, 
 		return false, "Roblox isn't answering. Try again in a moment."
 	elseif not owns then
 		return false, "You don't have the Time Stone."
-	elseif s.stream[player] ~= stream or profiles[player] ~= prof then
+	elseif s.stream[player] ~= stream or profiles[player] ~= prof or s.shared.paused or s.loading then
 		return false -- left while Roblox was asked
 	elseif s.mode == "compete" then
 		return false, "No Time Stone in Compete!"

@@ -29,7 +29,8 @@ function Purchases.start(remotes, profiles)
 			return Decision.NotProcessedYet
 		end
 		local player = Players:GetPlayerByUserId(receipt.PlayerId)
-		if not profileOf(player) then
+		local active = profileOf(player)
+		if not active or active.demo then
 			return Decision.NotProcessedYet
 		end
 		local slot = Save.slotOf(player) -- keep the original destination through every retry

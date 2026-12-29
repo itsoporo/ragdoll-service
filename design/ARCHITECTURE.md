@@ -826,7 +826,8 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 - **Economy sim**: serves in the time the work really takes, so zones come out of the player's speed, tools and chair, and prints how many customers ended in each:
   average 75% green, 25% yellow; great all green; clumsy 25% green, 71% yellow, 4% red. The last unlock moved by five minutes at most.
 - **Who cannot stay until the bell pays too** (`payWork` in Shift: price x accuracy so far, shared as after a bell; no tip, no stars, no Meta): their order needs a tool that just left the room
-  (`dropImpossible`), no device here can draw them (`stuck`), the lesson is skipped, the last one out closes the salon, a Compete player leaves. Untouched, or faster than a hand can work: nothing.
+  (`dropImpossible`), no device here can draw them (`stuck`), the lesson is skipped, the last one out closes a shared day, or a Compete player leaves. Untouched, or faster than a hand can work: nothing.
+  An unfinished solo visit stays in its save slot instead. See Continue below.
 
 ## Stylist card, lifetime numbers, badges (2026-12-23, checked headlessly, not yet run in Studio)
 - **`profile.life`** = counters nothing else in the profile keeps (`Shared.Stylist`: time, earned, tips, best, bestDay, fives, slaps, hairs, pops, drinks,
@@ -1056,6 +1057,34 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   `slide = true`. Flicker also modulates brightness. Face -Z, pivot the whole model at bottom centre (counter/floor), top centre
   (ceiling) or back centre (wall). One worker bakes rigid parts serially, shares frozen copies, drops templates outside the displayed
   salon and preview, and leaves a correctly sized box when a model or bake is unavailable. No editable is retained for decor.
+
+## Continue, pause, spectating and the owner's test salon (2026-12-29)
+
+- **Continue** keeps a solo day in its own locked slot. `server/Continue.capture` runs inside the same save transform as the till,
+  including autosaves, and once before a solo player leaves, switches slots or shuts down. There is no early payment on that path.
+  A solo day has one chair, no second stylist since opening and no Compete round. A day that had partners keeps shared settlement.
+  Once a bell has rung, only the day's tally remains in the checkpoint until another customer arrives. The last solo bell
+  replaces it with the paid truck card. No client can submit, select or redeem a saved customer.
+- `resume` is private to the slot. The server stores plain colour and scale triples, the original order, seed, `State.snapshot`,
+  regular and fresh purchase information, work, elapsed service and setting times, thirst, patience, reaction earnings and the
+  Time Stone cooldown. It rebuilds Player keys and assigns a new visit id on entry. The title reads **Continue**.
+  The clock waits for the existing seated acknowledgement. Rewind history and in-flight animations start fresh.
+- The **pause key** opens `client/HudPause`. `Request("pause", boolean, stream)` checks the current stylist and salon.
+  Only a solo stylist outside Compete can stop the clock. A second stylist automatically resumes it. Hands, work, bells and
+  rewinds stop during pause. `MetaUI.openHands(onClose)` opens Style. `HudBuild.open(onClose)` opens Decorate.
+  Both return to the menu with the timer held. House Rules returns to live play. Spectate Salons opens the existing list.
+  Watching uses the salon's existing away clock and Back to Mine returns to work.
+- **Dev menu** appears there only after the server confirms the group owner. `Request("dev", command, stream)` uses
+  `server/OwnerTools`. Every command checks the current creator group and owner with GroupService, then rechecks the same
+  player, solo salon, stream and profile after the lookup. A failed lookup gives no access. No group rank, local attribute
+  or Studio exception grants rights. The only operation that starts testing saves and closes the real slot first.
+- The red **TEST** key identifies a private disposable salon. Its first slot starts with 30 test Stamps. Cash, unlocks,
+  day changes, customer selection, timer controls, pass switches and reset affect only these temporary profiles.
+  Test slots use no DataStore keys. They cannot join another salon, grant badges or daily cash, publish stars, claim
+  receipts or change real passes. Return to Save reopens the original slot with real ownership. Leaving clears the session.
+- Offline checks use the simulated services in `tools/analysis/selftest.luau` and the layout checks in `tools/analysis/phone.py`.
+  In a private published test verify the group owner and a non-owner, cross-server resume with a partly completed service,
+  opening Style and Decorate from pause, accepting a guest, and returning from a spectator visit.
 
 ## Release art references
 

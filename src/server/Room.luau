@@ -86,13 +86,18 @@ function Room.here(s)
 end
 
 local function pace(s)
-	local empty = next(Room.here(s)) == nil
+	local empty = s.shared.paused or s.loading or next(Room.here(s)) == nil
 	if empty and not s.pausedAt then
 		s.pausedAt = os.clock()
 	elseif not empty and s.pausedAt then
 		s.lost += os.clock() - s.pausedAt
 		s.pausedAt = nil
 	end
+end
+
+function Room.loading(s, on: boolean)
+	s.loading = on
+	pace(s)
 end
 
 -- A hand packet can arrive 20 times a second per player. Keep the audience here rather than
@@ -133,6 +138,17 @@ function Room.set(s, key: string, value)
 	Room.tell(s, "room", key, value)
 end
 
+function Room.pause(s, on: boolean)
+	if on and (#s.crew ~= 1 or s.mode == "compete" or s.wanted == "compete") then
+		return false
+	end
+	if (s.shared.paused == true) ~= on then
+		Room.set(s, "paused", on)
+		pace(s)
+	end
+	return true
+end
+
 local function rollCall(s)
 	local list = {}
 	for i, p in s.crew do
@@ -150,6 +166,10 @@ function Room.join(s, player: Player)
 	at[player] = s
 	s.present[player] = true
 	table.insert(s.crew, player)
+	if #s.crew > 1 then
+		s.shift.shared = true -- this day's work belongs to the room
+		Room.pause(s, false)
+	end
 	local seat, taken = 1, {}
 	for _, n in s.seat do
 		taken[n] = true
@@ -190,6 +210,9 @@ function Room.look(player: Player, s)
 	setView(player, s)
 	local own = at[player]
 	if own then
+		if own ~= s then
+			Room.pause(own, false) -- away now holds the clock instead
+		end
 		pace(own)
 		if (own == s) ~= (own.stream[player] ~= nil) then
 			own.reading[player] = nil

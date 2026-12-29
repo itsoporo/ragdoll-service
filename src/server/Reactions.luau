@@ -63,6 +63,13 @@ local function served(c): number
 	return c.order.react and c.order.react.served or 0
 end
 
+-- Keep already earned reaction tips and their per-customer limits across a solo rejoin.
+function Reactions.restore(c, player: Player, saved)
+	local r = rec(c)
+	r.bonus, r.boops, r.dizzyTimes = saved.bonus, saved.boops, saved.dizzyTimes
+	r.slappers[player.UserId] = saved.slapped
+end
+
 local function level(c): number
 	return c.order.react and c.order.react.level or 0
 end

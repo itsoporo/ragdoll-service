@@ -46,6 +46,7 @@ local Lobby = require(script:WaitForChild("Lobby"))
 local HudBuild = require(script:WaitForChild("HudBuild"))
 local HudBoombox = require(script:WaitForChild("HudBoombox"))
 local HudLobby = require(script:WaitForChild("HudLobby"))
+local HudPause = require(script:WaitForChild("HudPause"))
 local World = require(script:WaitForChild("World"))
 World.build() -- first: the rest dresses it
 require(script:WaitForChild("Scenery")).init()
@@ -117,13 +118,13 @@ end
 
 local still = {} -- [chair] = until when time runs backwards there (the Time Stone): hands off, the server takes nothing
 local function standsStill(chair: number): boolean
-	return os.clock() < (still[chair] or 0)
+	return Lobby.shared.paused == true or os.clock() < (still[chair] or 0)
 end
 
 local freeSlap, freeSlapAt = true, -10
 local function sendOnly(chair: number, op, visit: number?)
 	local info = infos[chair]
-	if info and not Lobby.watch and (not visit or visit == info.visit) then
+	if info and not Lobby.watch and not Lobby.shared.paused and (not visit or visit == info.visit) then
 		net.Op:FireServer(chair, op, info.visit)
 	end
 end
@@ -934,6 +935,10 @@ local function onProfile(p)
 	if type(p) ~= "table" then
 		return
 	end
+	if profile.testSlot ~= p.testSlot then
+		savedDistance, saved.voices = nil, nil
+		Prefs.reset()
+	end
 	if not savedDistance then
 		savedDistance = p.distance or Orbit.START
 		CameraRig.setDistance(savedDistance)
@@ -1029,6 +1034,7 @@ end
 local function enterSalon(e)
 	HudBuild.close()
 	Upgrade.stop()
+	HudPause.enter()
 	Lobby.enter(e)
 	emptyHands()
 	CameraRig.endReveal()
@@ -1082,6 +1088,9 @@ local function onShop(kind, a, b, c, d)
 	elseif kind == "room" then
 		local before = Lobby.shared[a]
 		Lobby.set(a, b)
+		if a == "crew" or a == "paused" then
+			HudPause.refresh()
+		end
 		if a == "look" then
 			Upgrade.look(b, before)
 		elseif a == "furniture" then

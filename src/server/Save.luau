@@ -75,6 +75,7 @@ local function sanitize(data)
 	p.unlocked = Orders.newSalon(p.franchise) -- franchises opened before neighbourhoods existed get their kit too
 	p.claimed = if type(data.claimed) == "number" then data.claimed else 0 -- bought cash this slot has had (Shared.Slots)
 	p.meta = if type(data.meta) == "table" then data.meta else nil -- regulars, book, goals, cosmetics; Meta.luau sanitizes it
+	p.resume = if type(data.resume) == "table" then data.resume else nil -- decoded and detached before the first enter
 	if type(data.grudges) == "table" then -- slapped customers who come back in a helmet (Reactions.luau)
 		p.grudges = {}
 		for _, g in data.grudges do
@@ -220,6 +221,9 @@ function Save.daily(player: Player, day: number, cash: number): boolean
 	return written ~= nil and booked
 end
 function Save.claim(player: Player, profile): number
+	if profile.demo then
+		return 0
+	end
 	return Slots.claim(accounts[player], Save.slotOf(player), profile)
 end
 
@@ -339,8 +343,15 @@ end
 -- Returns true only once this profile, as it was at the call or newer, is in the store.
 function Save.save(player: Player, profile, release: boolean?)
 	local uid, id, slot = player.UserId, canSave[player], Save.slotOf(player)
-	if not id or not profile then
+	if not id or not profile or profile.demo then
 		return false
+	end
+	-- The live checkpoint is private. Only the copy going into the store carries it.
+	local function snapshot(data)
+		if data and not data.resume and Save.checkpoint then
+			data.resume = Save.checkpoint(player, profile)
+		end
+		return data
 	end
 	local key = Slots.key(uid, slot)
 	if release then
@@ -351,7 +362,7 @@ function Save.save(player: Player, profile, release: boolean?)
 		copy.unlocked = table.clone(profile.unlocked)
 		copy.decor = table.clone(profile.decor or {})
 		copy.repairs = table.clone(profile.repairs or {})
-		memory[key] = copy
+		memory[key] = snapshot(copy)
 		saveAccount(player, profile, slot, release)
 		return true
 	end
@@ -369,7 +380,7 @@ function Save.save(player: Player, profile, release: boolean?)
 			return -- the last save is waiting behind us and writes the same profile
 		end
 		return getStore():UpdateAsync(key, function(old)
-			local data = Lock.write(old, profile, id, os.time(), unlock)
+			local data = snapshot(Lock.write(old, profile, id, os.time(), unlock))
 			refused = data == nil
 			return data, { uid }
 		end)
