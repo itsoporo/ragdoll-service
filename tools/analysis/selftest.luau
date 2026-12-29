@@ -2700,7 +2700,6 @@ do
 		end
 		local events, guid = {}, 0
 		services.HttpService = { GenerateGUID = function() guid += 1 return "guid-" .. guid end }
-		services.RunService = { IsStudio = function() return false end }
 		services.AnalyticsService = {
 			LogFunnelStepEvent = function(_, _, name, id, n, label, fields)
 				table.insert(events, { name, id, n, label, fields })

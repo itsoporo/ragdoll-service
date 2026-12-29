@@ -808,7 +808,7 @@ end
 
 local function spring()
 	opened = nil
-	Ui.scaleOf(panel).Scale = 1
+	Ui.scaleOf(panel).Scale = Ui.scaleOf(panel):GetAttribute("Rest") or 1
 	Ui.pop(panel, 0.75)
 	Ui.sfx("whoosh", 0.5, 0.8)
 	MetaUI.fetch()
@@ -843,9 +843,13 @@ local function build()
 		-- 820x640 ran off every edge of a phone, close key included: fit the screen and let the page scroll
 		local room = gui.AbsoluteSize / uiScale.Scale
 		panel.Size = UDim2.fromOffset(math.min(820, room.X - (if pocket then 18 else 90)), math.min(640, room.Y - (if pocket then 20 else 34)))
+		-- the whole card is zoomed on a desktop: at the HUD's scale its words and keys were too small to read
+		local zoom = if pocket then 1 else math.clamp(math.min(room.X / 880, room.Y / 690), 1, 1.3)
+		Ui.scaleOf(panel):SetAttribute("Rest", zoom)
+		Ui.scaleOf(panel).Scale = zoom
 		for _, k in tabButtons do
 			k.button.Size = UDim2.fromOffset(math.min(146, (panel.Size.X.Offset - 52 - 32 - (if pocket then 44 else 0)) / 5), 48)
-			k.label.TextSize = if pocket then 13 else 16
+			k.label.TextSize = if pocket then 13 else 19
 		end
 		-- a phone has no height for the title: the tabs take its place beside the close key
 		head = if pocket then 70 else 134
@@ -948,6 +952,7 @@ local function build()
 	layout()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
 
 	launch.Activated:Connect(function()
 		panel.Visible = not panel.Visible

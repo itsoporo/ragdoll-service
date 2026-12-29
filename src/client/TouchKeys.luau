@@ -10,6 +10,7 @@ local TouchKeys = {}
 
 local INK = Ui.C.ink
 local Phone = require(script.Parent:WaitForChild("Phone"))
+local Art = require(script.Parent:WaitForChild("HudArt"))
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "HandsTouch"
@@ -46,7 +47,10 @@ column.Parent = gui
 local columnScale = Instance.new("UIScale")
 columnScale.Parent = gui
 local steadyBtn = btn({ Name = "Steady", Text = "Hold head", Parent = column })
-local signsBtn = btn({ Name = "Signs", Text = "Signs", Parent = column })
+local signsBtn = btn({ Name = "Signs", Text = "", Parent = column })
+Art.put({ Parent = signsBtn, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 0.82), ZIndex = signsBtn.ZIndex + 1 }, "thumb", function()
+	signsBtn.Text = "Signs"
+end)
 local fringeBtn = btn({ Name = "Fringe", Text = "Hold hair", Visible = false, Parent = column })
 local toolsBtn = btn({ Name = "Tools", Text = "Tools", BackgroundColor3 = Ui.C.glove, Parent = column })
 local back = Icons.back(toolsBtn, 26)

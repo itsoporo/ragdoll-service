@@ -60,15 +60,15 @@ function Title.new(H)
 	local LEFT = Enum.TextXAlignment.Left
 
 	-- today's card, standing in the clock's slot: the day and what it should earn
-	local card, cardFace = Ui.card({ Name = "Today", Parent = canvas, Position = at(1240, 84, 486, 6), Size = box(360, 300), corner = 3, shadow = 6 * ck, ZIndex = 83 })
+	local card, cardFace = Ui.card({ Name = "Today", Parent = canvas, Position = at(1240, 54, 486, 6), Size = box(360, 300), corner = 3, shadow = 6 * ck, ZIndex = 83 })
 	local dayText = Ui.comic({ Parent = cardFace, Position = box(24, 18), Size = UDim2.new(1, -48 * ck, 0, 58 * ck), Text = "", TextSize = 58 * ck, TextColor3 = C.cuff, TextXAlignment = LEFT, ZIndex = 84 }, if pocket then 2 else 4)
 	Ui.text({ Parent = cardFace, Position = box(24, 88), Size = box(80, 44), Text = "goal", TextSize = math.max(13, 28 * ck), TextColor3 = C.muted, TextXAlignment = LEFT, ZIndex = 84 })
 	Art.put({ Parent = cardFace, Position = box(if pocket then 104 else 92, 86), Size = box(48, 48), ZIndex = 84 }, "coin")
 	local goalText = Ui.text({ Parent = cardFace, Position = box(if pocket then 160 else 148, 88), Size = box(190, 44), Text = "", FontFace = F.key, TextSize = math.max(16, 40 * ck), TextXAlignment = LEFT, ZIndex = 84 })
 	-- the appointment book: who is coming back, and when
-	local bookText = Ui.text({ Parent = cardFace, Position = box(24, 134), Size = UDim2.new(1, -40 * ck, 0, 40 * ck), Text = "", TextSize = math.max(12, 22 * ck), TextColor3 = C.tealLo, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 84 })
+	local bookText = Ui.text({ Parent = cardFace, Position = box(24, 134), Size = UDim2.new(1, -40 * ck, 0, if pocket then 28 else 60), Text = "", TextSize = math.max(12, 22 * ck), TextColor3 = C.tealLo, TextXAlignment = LEFT, ZIndex = 84 })
 
-	local clock = Art.put({ Name = "Clock", Parent = canvas, Position = at(1196, 258, 474, 76), Size = box(560, 548), ZIndex = 85 }, "clock", function(label)
+	local clock = Art.put({ Name = "Clock", Parent = canvas, Position = at(1196, 258, 474, 90), Size = box(560, 548), ZIndex = 85 }, "clock", function(label)
 		Ui.frame({ Parent = label, Size = UDim2.fromScale(0.76, 1), BackgroundColor3 = C.teal, ZIndex = 85 }, { Ui.corner(24 * ck), Ui.stroke(4) })
 	end)
 	local punch = Ui.key({ Name = "PunchIn", Parent = canvas, Position = at(1176, 716, 446, 232), Size = if pocket then UDim2.fromOffset(222, 74) else UDim2.fromOffset(500, 140), text = "PUNCH IN", font = F.comic, textSize = if pocket then 34 else 74, labelStroke = if pocket then 3 else 5, ZIndex = 88 })
@@ -104,7 +104,8 @@ function Title.new(H)
 		local px = if pocket then 98 else 228
 		local face = Ui.frame({ Parent = who, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -2), Size = UDim2.fromOffset(px, px), ZIndex = 86 })
 		Art.face(face, o, seed, style, paint, 86, function() end)
-		Ui.text({ Parent = who, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, if pocket then -26 else -54), Size = UDim2.new(1, 0, 0, if pocket then 18 else 40), Text = (string.match(o.name or "", "^%S+") or "Someone") .. " is waiting", FontFace = if pocket then F.body else F.pen, TextSize = if pocket then 14 else 32, ZIndex = 88 })
+		local name = string.match(o.name or "", "^%S+") or "Someone"
+		Ui.text({ Parent = who, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, if pocket then -26 else -54), Size = UDim2.new(1, 0, 0, if pocket then 18 else 40), Text = if pocket then name else name .. " is waiting", FontFace = if pocket then F.body else F.pen, TextSize = if pocket then 14 else 30, ZIndex = 88 })
 		local row = Ui.frame({ Parent = who, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, if pocket then -4 else -10), Size = UDim2.new(1, 0, 0, if pocket then 22 else 42), ZIndex = 88 }, { Ui.list(8 * ck, true, Enum.HorizontalAlignment.Center) })
 		if style and Orders.guarded(Config.bestOf("cut", Orders.kit)) then
 			local start = Orders.GUARD_STEPS[style][1].guards[1]
@@ -126,8 +127,8 @@ function Title.new(H)
 	small("Invite", "INVITE", at(1434, 924, 564, 316), HudLobby.together)
 	local partners = Ui.plate({ Name = "Partners", Parent = canvas, AnchorPoint = Vector2.new(1, 0), Position = at(1156, 950, 436, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
 
-	local plea = Ui.frame({ Name = "Plea", Parent = root, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -sz(24, 8), 1, -sz(16, 4)), Size = px(10, 44), ZIndex = 87 }, { Ui.list(0, true, Enum.HorizontalAlignment.Right) })
-	Ui.dymo(plea, "Keep coming back? Favorite and like the game!", sz(44, 20), sz(22, 11))
+	local plea = Ui.frame({ Name = "Plea", Parent = if pocket then canvas else root, AnchorPoint = Vector2.new(1, 1), Position = if pocket then UDim2.fromOffset(270, 248) else UDim2.new(1, -24, 1, -16), Size = px(10, 44), ZIndex = 87 }, { Ui.list(0, true, Enum.HorizontalAlignment.Right) })
+	Ui.dymo(plea, "Keep coming back? Favorite and like the game!", sz(44, 20), sz(22, 11), nil, if pocket then 264 else nil)
 
 	local function fill()
 		local pr, today = H.profile(), H.day()
@@ -136,7 +137,7 @@ function Title.new(H)
 		partners.Visible, partners.Text = not pocket and Lobby.many(), "here: " .. HudLobby.names()
 		goalText.Text = Ui.money(if today then today.target else Config.dayTarget(Config.tierFor(pr.unlocked or {}), n, 1))
 		local reg, days = MetaConfig.nextBooking(pr.meta, MetaConfig.dayOf(workspace:GetServerTimeNow()))
-		bookText.Text = if reg then reg.name .. " " .. MetaConfig.bookedText(days)
+		bookText.Text = if reg then Ui.short(reg.name) .. "\n" .. MetaConfig.bookedText(days)
 			elseif (pr.served or 0) == 0 then "first day on the job!" else ""
 		waiting()
 	end
@@ -206,7 +207,8 @@ local LEFT = Enum.TextXAlignment.Left
 local function switch(parent: Instance, s, key: string, name: string, about: string?, x: number, y: number, changed: () -> (), high: number?): TextButton
 	Ui.text({ Parent = parent, Position = UDim2.fromOffset(x, y + (if about then 0 else 11)), Size = UDim2.fromOffset(310, 34), Text = name, FontFace = F.pen, TextSize = 30, TextXAlignment = LEFT, ZIndex = 72 })
 	if about then
-		Ui.text({ Parent = parent, Position = UDim2.fromOffset(x, y + 32), Size = UDim2.fromOffset(310, 22), Text = about, TextSize = 18, TextColor3 = C.muted, TextXAlignment = LEFT, ZIndex = 72 })
+		-- wraps before the track (at x + 314)
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(x, y + 31), Size = UDim2.fromOffset(300, 40), Text = about, TextSize = 18, TextColor3 = C.muted, TextWrapped = true, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 72 })
 	end
 	local hit = Ui.new("TextButton", { Name = key, Parent = parent, Position = UDim2.fromOffset(x, y - 4), Size = UDim2.fromOffset(424, high or (if about then 68 else 64)), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 73 })
 	local track = Ui.frame({ Parent = hit, Position = UDim2.fromOffset(314, 6), Size = UDim2.fromOffset(110, 52), ZIndex = 73 }, {
@@ -232,7 +234,7 @@ local function switch(parent: Instance, s, key: string, name: string, about: str
 end
 -- The services a player can switch off (Config.SWITCHES), in words that show nothing.
 local SKIN = {
-	{ "pimples", "Pimple popping", "Off removes pimples from orders." },
+	{ "pimples", "Pimple popping", "Keeps pimple orders from customers." },
 	{ "pores", "Pore cleaning", "nose dots, strips, skin vacuum" },
 }
 

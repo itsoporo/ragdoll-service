@@ -425,7 +425,7 @@ local function noteFor(step)
 		Parent = n.parent, Size = UDim2.fromOffset(w, 0), Position = n.pos, AnchorPoint = n.anchor or Vector2.new(0.5, 0), auto = true, Rotation = -2, ZIndex = 20, tape = if pocket then 60 else 90,
 	})
 	local body = Ui.frame({ Parent = face, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 21 }, { Ui.list(if pocket then 2 else 6), Ui.pad(if pocket then 12 else 22) })
-	Ui.text({ Parent = body, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, if pocket then 26 else 46), Text = s.title, FontFace = F.marker, TextSize = if pocket then 22 else 40, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 })
+	Ui.text({ Parent = body, LayoutOrder = 1, Size = UDim2.new(1, 0, 0, if pocket then 26 else 46), Text = s.title, FontFace = F.marker, TextScaled = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22 })
 	Ui.text({
 		Parent = body, LayoutOrder = 2, Size = UDim2.new(1, if pocket then -70 else -80, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = if isTouch then s.touch elseif pad then s.pad or s.text else s.text,
 		TextSize = if pocket then 15 else 24, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 22,
@@ -906,7 +906,7 @@ end
 -- Key legend (desktop / gamepad), for a player's first customers: a sticky note with only the keys that do something now.
 -- Third field: shown only while holding a tool ("held") or a tool with guards ("guard").
 local LEGEND = {
-	mouse = { { { "A", "D" }, "walk round" }, { { "W", "S" }, "high / low" }, { { "Q" }, "tools" }, { { "RMB" }, "zoom spot" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "SPACE" }, "signs" }, { { "1-5" }, "guard", "guard" } },
+	mouse = { { { "A", "D" }, "walk round" }, { { "W", "S" }, "high / low" }, { { "Q" }, "tools" }, { { "RMB" }, "zoom spot" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "ALT" }, "signs" }, { { "1-5" }, "guard", "guard" } },
 	pad = {
 		{ { K.ButtonR2 }, "use" }, { { K.Thumbstick2 }, "walk, high / low" }, { { K.ButtonL1 }, "tools" }, { { K.ButtonL2 }, "zoom spot" }, { { K.ButtonY }, "swap hand" }, { { K.ButtonR1 }, "hold head" },
 		{ { K.DPadDown }, "signs" }, { { K.DPadUp }, "fold order" }, { { K.ButtonA }, "hold hair" }, { { K.ButtonL3 }, "hold + flick" },
@@ -1085,8 +1085,8 @@ local function build()
 			Input.fire(name)
 		end })
 		if cap and not pocket then
-			local swap = name == "Swap"
-			Ui.keycap(k.button, cap, if swap then UDim2.fromOffset(-9, -9) else UDim2.fromOffset(4, -4), if swap then 52 else 34, Vector2.new(0.5, 0.5), 10)
+			local wide = type(cap) == "string" and #cap > 1 -- TAB, ALT
+			Ui.keycap(k.button, cap, if name == "Swap" then UDim2.fromOffset(-9, -9) else UDim2.fromOffset(4, -4), if wide then 52 else 34, Vector2.new(0.5, 0.5), 10)
 		end
 		return k
 	end
@@ -1115,9 +1115,10 @@ local function build()
 		L.stone.button.Position -= UDim2.fromOffset(0, if pocket then 62 else 104)
 		local swap = stationKey("Swap", if pocket then -102 else -472, if pocket then 76 else 108, "", Input.cap("Swap", "TAB"))
 		L.hands = handKey(swap)
-		if not pocket then -- (a short window has no room over TAB: ` and the d-pad still open the row)
-			local signs = stationKey("Gesture", -472, 108, "SIGNS", Input.cap("Gesture", "`"))
+		if not pocket then -- (a short window has no room over TAB: ALT and the d-pad still open the row)
+			local signs = stationKey("Gesture", -472, 108, "", Input.cap("Gesture", "ALT"))
 			signs.button.Position -= UDim2.fromOffset(0, 104)
+			Art.on(signs, "thumb", 58, "SIGNS", "Strike a hand sign at your customer.")
 		end
 	else
 		L.hands = T.hands
@@ -1180,12 +1181,14 @@ local function build()
 			L.shop.show()
 		end
 	end }).button
-	-- the salon's furniture: in the pause menu too, but nobody looked for it there. In the wallet's row, so it never covers the tools
-	local decorKey = Ui.key({ Name = "DecorateKey", Parent = wallet, Size = if pocket then UDim2.fromOffset(72, 38) else UDim2.fromOffset(124, 40), text = if pocket then "DECOR" else "DECORATE", textSize = if pocket then 14 else 15, variant = "paper", ZIndex = 5, onClick = function()
-		require(script.Parent:WaitForChild("HudPause")).decorate(openRules)
-	end }).button
-	decorKey.LayoutOrder = 0
-	L.later = { cashKey, shopKey, decorKey } -- (applyDim)
+	L.later = { cashKey, shopKey } -- (applyDim)
+	if not pocket then -- the phone wallet uses both lines for cash and the goal. Decorate stays in Pause.
+		local decorKey = Ui.key({ Name = "DecorateKey", Parent = wallet, Size = UDim2.fromOffset(124, 40), text = "DECORATE", textSize = 15, variant = "paper", ZIndex = 5, onClick = function()
+			require(script.Parent:WaitForChild("HudPause")).decorate(openRules)
+		end }).button
+		decorKey.LayoutOrder = 0
+		table.insert(L.later, decorKey)
+	end
 	L.pauseKey = Ui.key({ Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -6, 0, 6) else UDim2.new(1, -36, 0, PadLayout.headerY), Size = icon, round = true, textSize = if pocket then 13 else 18, ZIndex = 4, onClick = function()
 		require(script.Parent:WaitForChild("HudPause")).open(openRules)
 	end })
@@ -1718,7 +1721,8 @@ function HUD.update(dt, ctx)
 	local away = CameraRig.view() ~= "front"
 	if L.slip then
 		if pocket then
-			L.ticket.Visible = not Phone.door and not away
+			L.ticket.Visible = not Phone.signs and not Phone.door and not away
+			L.root.ViewPad.Visible = not Phone.signs
 		end
 		L.slip.point(ctx.guardHint)
 		L.slip.tuck(away) -- out of the way of the bench tools

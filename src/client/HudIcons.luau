@@ -1,4 +1,5 @@
 -- Small HUD drawings. The head doubles as the height slider's moving thumb.
+local Art = require(script.Parent:WaitForChild("HudArt"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local C, MID = Ui.C, Vector2.new(0.5, 0.5)
 local Icons = {}
@@ -38,27 +39,28 @@ function Icons.back(parent, size)
 	return group
 end
 
--- Mirrored gloves. Raise the working one as well as lighting it, so colour isn't the only cue.
+-- The drawn glove of the tool panel, mirrored for the right. The working one is raised as well as lit, so colour isn't the only cue.
 function Icons.hands(parent)
+	local last
 	local function hand(left)
-		local glove = Ui.frame({ Name = if left then "Left" else "Right", Parent = parent, AnchorPoint = MID,
-			Size = UDim2.fromScale(0.43, 0.78), ZIndex = 8 })
-		for i, y in { 0.28, 0.18, 0.12, 0.21 } do
-			oval(glove, if left then i * 0.2 else 1 - i * 0.2, (y + 0.6) / 2, 0.16, 0.6 - y, C.steel)
+		local glove = Art.put({ Name = if left then "Left" else "Right", Parent = parent, AnchorPoint = MID, Size = UDim2.fromScale(0.52, 0.96), ZIndex = 8 }, "hands", function(label)
+			Ui.text({ Parent = label, Size = UDim2.fromScale(1, 1), Text = if left then "L" else "R", FontFace = Ui.F.key, TextSize = 18, TextColor3 = C.paper, ZIndex = 9 })
+		end)
+		if not left then -- the picture is 83 x 128, thumb to the right: a left hand seen from behind
+			glove.ImageRectOffset, glove.ImageRectSize = Vector2.new(83, 0), Vector2.new(-83, 128)
 		end
-		oval(glove, if left then 0.88 else 0.12, 0.59, 0.2, 0.44, C.steel, if left then 36 else -36)
-		oval(glove, 0.5, 0.64, 0.76, 0.46, C.steel)
-		local cuff = oval(glove, 0.5, 0.93, 0.62, 0.11, C.steel)
 		return function(on)
-			glove.Position = UDim2.fromScale(if left then 0.26 else 0.74, if on then 0.42 else 0.53)
-			for _, part in glove:GetChildren() do
-				part.BackgroundColor3 = if on then C.star else C.steel
+			local pos = UDim2.fromScale(if left then 0.26 else 0.74, if on then 0.46 else 0.58)
+			if last == nil then
+				glove.Position = pos
+			else
+				Ui.tw(glove, 0.18, { Position = pos }, Ui.BACK)
 			end
-			cuff.BackgroundColor3 = if on then C.cuff else C.dim
+			glove.ImageColor3 = if on then Color3.new(1, 1, 1) else Color3.fromRGB(215, 215, 230)
+			glove.ImageTransparency = if on then 0 else 0.5
 		end
 	end
 	local left, right = hand(true), hand(false)
-	local last
 	return function(isLeft: boolean)
 		if last ~= isLeft then
 			left(isLeft)

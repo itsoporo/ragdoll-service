@@ -481,6 +481,7 @@ function StylistCard.init()
 	layout()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
 	task.spawn(function()
 		local remotes = Net.get().Op.Parent
 		request = remotes:WaitForChild("CardRequest")

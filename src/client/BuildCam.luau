@@ -28,6 +28,7 @@ local touched = nil -- where a finger last pointed
 local roofless, roof = false, {}
 local kick = 0 -- degrees of a punch still in the lens
 local grid = nil -- {folder, sheet, foot, step}
+local lit = nil -- Folder: everywhere the piece in hand can go
 local held = false -- a press that began on the picked piece drags it (handlers.grab, handlers.drop)
 
 ----------------------------------------------------------------------------------------------------
@@ -226,9 +227,13 @@ function BuildCam.ray(middle: boolean?): Ray?
 end
 
 -- A piece is in hand (its mount), or none: fingers carry it, the camera turns to that surface.
-function BuildCam.carry(mount: string?)
-	carrying, touched = mount ~= nil, nil
+function BuildCam.carry(mount: string?, boxes)
 	local now = if mount == "wall" or mount == "ceiling" then mount else "floor"
+	if not mount or not carrying or now ~= kind then
+		touched = nil
+	end
+	carrying = mount ~= nil
+	BuildCam.zones(boxes)
 	if not mount then
 		BuildCam.grid()
 	end
@@ -340,6 +345,27 @@ function BuildCam.grid(id: string?, turn: number?, to: string?, ok: boolean?, st
 	grid.foot.Position, grid.foot.Color = on(mid, 0.07), if ok then GOOD else BAD
 end
 
+-- Lights up where the piece in hand can stand (F.zones); nothing = lights out.
+function BuildCam.zones(boxes)
+	if lit then
+		lit:Destroy()
+		lit = nil
+	end
+	if not boxes then
+		return
+	end
+	lit = Instance.new("Folder")
+	lit.Name = "SalonZones"
+	for _, box in boxes do
+		local p = flat(GOOD, 0.6)
+		p.Material = Enum.Material.Neon
+		p.Size = (box.hi - box.lo):Max(Vector3.one * 0.04)
+		p.Position = (box.lo + box.hi) / 2 + (NORMAL[box.surface] or Vector3.yAxis) * 0.04
+		p.Parent = lit
+	end
+	lit.Parent = workspace
+end
+
 -- Where a point of the room is on the screen, as AbsolutePosition counts; nil behind the camera.
 function BuildCam.point(at: Vector3): Vector2?
 	local p = workspace.CurrentCamera:WorldToViewportPoint(at)
@@ -370,6 +396,7 @@ function BuildCam.close()
 	table.clear(conns)
 	context.Enabled = false
 	BuildCam.grid()
+	BuildCam.zones()
 	openRoof(false)
 end
 

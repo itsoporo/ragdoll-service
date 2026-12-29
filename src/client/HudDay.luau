@@ -146,7 +146,8 @@ function Day.card(H)
 
 	local wait, advance
 	local function nextKey(text: string, onClick)
-		wait = Ui.text({ Parent = body, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, if pocket then -348 else -330, 1, 0), Size = if pocket then UDim2.fromOffset(136, 58) else UDim2.fromOffset(520, 84), TextWrapped = pocket, Text = "", TextSize = if pocket then 15 else 24, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
+		local pos = if not pocket then UDim2.new(1, -330, 1, 0) elseif page == 2 then UDim2.fromOffset(340, 30) else UDim2.new(1, 0, 0, 116)
+		wait = Ui.text({ Parent = body, AnchorPoint = Vector2.new(1, 1), Position = pos, Size = if pocket then UDim2.fromOffset(144, 30) else UDim2.fromOffset(520, 84), Text = "", TextSize = if pocket then 15 else 24, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
 		advance = Ui.key({ Parent = body, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = if pocket then UDim2.fromOffset(190, 68) else UDim2.fromOffset(310, 86), text = text, textSize = if pocket then 19 else 30, ZIndex = 4, onClick = onClick })
 		advance.button.SelectionOrder = -1
 	end
@@ -168,7 +169,7 @@ function Day.card(H)
 		fresh()
 		local p = H.profile()
 		local money = p.cash or 0
-		Ui.text({ Parent = body, Size = UDim2.new(0.6, 0, 0, if pocket then 30 else 60), Text = "SUPPLY TRUCK", FontFace = F.print, TextSize = if pocket then 27 else 54, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+		Ui.text({ Parent = body, Size = if pocket then UDim2.fromOffset(190, 30) else UDim2.new(0.6, 0, 0, 60), Text = "SUPPLY TRUCK", FontFace = F.print, TextSize = if pocket then 27 else 54, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
 		Ui.text({ Parent = body, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.4, 0, 0, if pocket then 30 else 60), Text = Ui.money(money), FontFace = F.till, TextSize = if pocket then 29 else 56, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
 		local list = Config.supplies(p)
 		local n = math.max(#list, 1)
@@ -224,15 +225,15 @@ function Day.card(H)
 		local p = H.profile()
 		local list = {}
 		if d.best then
-			table.insert(list, { "BEST CUSTOMER", d.best.name, string.format("%d stars, %d%%", d.best.stars, math.round(d.best.total)) })
+			table.insert(list, { "BEST CUSTOMER", Ui.short(d.best.name), string.format("%d stars, %d%%", d.best.stars, math.round(d.best.total)) })
 		end
 		local meta, today = p.meta, MetaConfig.dayOf(workspace:GetServerTimeNow())
 		local reg, days = MetaConfig.nextBooking(meta, today)
 		local daily = "+" .. Ui.money(Config.dailyBonus(Config.tierFor(p.unlocked or {})))
 		if reg and days == 0 then
-			table.insert(list, { "BOOKED", reg.name, MetaConfig.bookedText(days) })
+			table.insert(list, { "BOOKED", Ui.short(reg.name), MetaConfig.bookedText(days) })
 		elseif reg then
-			table.insert(list, { "TOMORROW", reg.name, "is booked, " .. daily .. " bonus" })
+			table.insert(list, { "TOMORROW", Ui.short(reg.name), "is booked, " .. daily .. " bonus" })
 		else
 			table.insert(list, { "TOMORROW", daily .. " bonus", "for your first shift" })
 		end

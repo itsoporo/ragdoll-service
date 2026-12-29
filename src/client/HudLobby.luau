@@ -340,6 +340,8 @@ local function slotsPage(page, s)
 			fill()
 		end
 	end) or nil
+	-- Take the extra touch height from the picture so DELETE stays below OPEN and inside the card.
+	local lift = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then math.max(0, math.ceil(44 / fit(nil, s.high, s.wide)) - 52) else 0
 	for i = 1, 4 do
 		local n = s.from + i - 1
 		local line = s.list[n]
@@ -369,17 +371,17 @@ local function slotsPage(page, s)
 				fill()
 			end
 		end, "paper")
-		local tag = box(k.face, 12, 12, 216, 200, TAGS[i])
+		local tag = box(k.face, 12, 12, 216, 200 - lift, TAGS[i])
 		words(tag, "0" .. n, 0, 4, 216, 64, 50, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
 		if line then
-			Art.put({ Parent = tag, Position = UDim2.fromOffset(46, 70), Size = UDim2.fromOffset(124, 124), ZIndex = 5 }, "clock")
+			Art.put({ Parent = tag, Position = UDim2.fromOffset(46 + lift / 2, 70), Size = UDim2.fromOffset(124 - lift, 124 - lift), ZIndex = 5 }, "clock")
 		else
-			Ui.glyph(tag, "cross", 80, C.ink, UDim2.fromOffset(108, 132)).Rotation = 45
+			Ui.glyph(tag, "cross", math.min(80, 124 - lift), C.ink, UDim2.fromOffset(108, 132 - lift / 2)).Rotation = 45
 		end
 		local title = if line then Config.SHOP_TIERS[math.clamp(line.tier, 1, #Config.SHOP_TIERS)].name else "New salon"
-		words(k.face, title, 6, 220, 228, 46, 31, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
-		words(k.face, if line then "Day " .. math.max(line.day, 1) .. " · " .. Ui.money(line.cash) else "Empty slot", 6, 262, 228, 34, 24, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd })
-		local action = box(k.face, 12, 304, 216, 50, if playing then C.glove elseif line then C.teal else C.white)
+		words(k.face, title, 6, 220 - lift, 228, 46, 31, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
+		words(k.face, if line then "Day " .. math.max(line.day, 1) .. " · " .. Ui.money(line.cash) else "Empty slot", 6, 262 - lift, 228, 34, 24, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd })
+		local action = box(k.face, 12, 304 - lift, 216, 50, if playing then C.glove elseif line then C.teal else C.white)
 		words(action, if playing then (if s.onPick then "RESUME" else "CURRENT") elseif line then "OPEN" else "START", 0, 0, 190, 50, 23, { FontFace = F.rubber, TextXAlignment = Enum.TextXAlignment.Center })
 		Ui.glyph(action, "right", 25, C.ink, UDim2.fromOffset(187, 25))
 		highlight(k.button, function(over)
@@ -389,7 +391,7 @@ local function slotsPage(page, s)
 		if playing then
 			words(k.face, "Open another save to delete this one.", 16, 362, 208, 60, 20, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
 		elseif line and not (Lobby.shared and Lobby.shared.testSlot) then
-			local bin = key(page, "Delete" .. n, "DELETE", x + 12, 492, 216, 52, function()
+			local bin = key(page, "Delete" .. n, "DELETE", x + 12, 492 - lift, 216, 52 + lift, function()
 				if not busy and sheet == s then
 					s.confirm = n
 					fill()

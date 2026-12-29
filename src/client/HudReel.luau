@@ -10,6 +10,7 @@ local Cam = require(script.Parent:WaitForChild("BuildCam"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
+local Art = require(script.Parent:WaitForChild("HudArt"))
 local View = require(script.Parent:WaitForChild("DecorView"))
 
 local Reel = {}
@@ -63,7 +64,15 @@ local function cards(gift)
 	for _, y in { 0, 1 } do
 		Ui.frame({ Parent = band, AnchorPoint = Vector2.new(0, y), Position = UDim2.fromScale(0, y), Size = UDim2.new(1, 0, 0, 5), BackgroundColor3 = C.star, ZIndex = 29 })
 	end
-	local pointer = Ui.frame({ Name = "Pointer", Parent = art.stage, AnchorPoint = MID, Position = px(W / 2, H * 0.46), Size = px(STEP, 184), ZIndex = 30 }, { Ui.corner(18), Ui.stroke(5, C.star) })
+	local pointer = Ui.frame({ Name = "Pointer", Parent = art.stage, AnchorPoint = MID, Position = px(W / 2, H * 0.46), Size = px(STEP, 176), ZIndex = 30 }, { Ui.corner(18), Ui.stroke(5, C.star) })
+	Ui.frame({ Name = "Backing", Parent = band, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = px(STEP, 176), BackgroundColor3 = C.star, ZIndex = 23 })
+	-- the clapper of a prize wheel: it hangs from a pin on top, the cards push it aside and it springs back (Reel.update)
+	-- it turns round its holder's middle, so the picture hangs with its pin there (a fifth of the way down)
+	local flapper = Ui.frame({ Name = "Flapper", Parent = pointer, AnchorPoint = MID, Position = UDim2.new(0.5, 0, 0, -12), Size = px(120, 120), ZIndex = 31 })
+	Art.put({ Parent = flapper, AnchorPoint = Vector2.new(0.5, 0.2), Position = UDim2.fromScale(0.5, 0.5), Size = px(30, 72), ZIndex = 31 }, "clapper", function(plain)
+		plain.BackgroundTransparency, plain.BackgroundColor3 = 0, C.stamp
+	end)
+	art.flapper, art.angle, art.vel, art.last = flapper, 0, 0, nil
 	art.band, art.pointer, art.row = band, pointer, {}
 	for i, id in F.strip(F.boxById[gift.box], gift.id, rng, STOP + 1 + AFTER, STOP + 1) do
 		local color = art.tint[F.byId[id].tier]
@@ -133,6 +142,16 @@ function Reel.update(gift): boolean
 			row.what.Visible = row.frame:FindFirstChildWhichIsA("BasePart") == nil
 		end
 	end
+	-- the edge of the next card drags the clapper along, lets go as it passes, and the clapper swings back
+	local dt = math.min(now - (art.last or now), 1 / 30)
+	art.last = now
+	art.vel += (-500 * art.angle - 16 * art.vel) * dt
+	art.angle += art.vel * dt
+	local push = math.clamp(((at + 0.5) % 1 - 0.7) / 0.3, 0, 1) * 34
+	if push > art.angle then
+		art.angle, art.vel = push, 0
+	end
+	art.flapper.Rotation = art.angle -- cards run left, so its tip goes left: clockwise
 	local passed = math.floor(at + 0.5)
 	if passed ~= art.passed then
 		art.passed = passed

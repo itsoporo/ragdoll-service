@@ -144,12 +144,12 @@ function F.box(item, site, turn): (Vector3, Vector3)
 end
 
 -- What the salon itself needs, in any tier: chairs and the way round them, benches, sinks, doors, lamps, the front sign.
--- {x0, x1, y0, y1, z0, z1}. The fixed spots are older than this list and keep their exception.
+-- The fixed spots are older than this list and keep their exception.
 F.blocked = { floor = {}, wall = {}, ceiling = {} }
 F.blocked.counter = F.blocked.floor
 do
 	local function no(list, x0, x1, z0, z1, y0: number?, y1: number?)
-		table.insert(F.blocked[list], { x0, x1, y0 or 0, y1 or 15, z0, z1 })
+		table.insert(F.blocked[list], { lo = Vector3.new(x0, y0 or 0, z0), hi = Vector3.new(x1, y1 or 15, z1) })
 	end
 	for _, b in { -20, 0, 20 } do
 		local s = if b == 20 then -1 else 1
@@ -190,37 +190,35 @@ local function meet(aLo, aHi, bLo, bHi): boolean
 		and aLo.Z < bHi.Z - EDGE and bLo.Z < aHi.Z - EDGE
 end
 
--- Does the salon itself leave room for it there? nil = yes.
-local function fits(item, site, turn): string?
+local roomLo, roomHi = LO - Vector3.one * EDGE, HI + Vector3.one * EDGE
+local function fits(item, site, lo, hi): string?
 	if site.fixed then
 		return nil
 	end
-	local lo, hi = F.box(item, site, turn)
-	if lo:Max(LO - Vector3.one * EDGE) ~= lo or hi:Min(HI + Vector3.one * EDGE) ~= hi then
+	if lo:Max(roomLo) ~= lo or hi:Min(roomHi) ~= hi then
 		return "It doesn't fit in the room there"
 	end
 	for _, b in F.blocked[item.mount] do
-		if meet(lo, hi, Vector3.new(b[1], b[3], b[5]), Vector3.new(b[2], b[4], b[6])) then
+		if meet(lo, hi, b.lo, b.hi) then
 			return "Keep that part of the salon free"
 		end
 	end
 	return nil
 end
 
--- Would it stand in one of `rows` ({[key] = {id, turn}})? skip = the key it is moving from.
-local function crowded(rows, item, site, turn, skip: string?): boolean
-	local lo, hi = F.box(item, site, turn)
-	for k, row in rows do
-		local other = k ~= skip and F.site(k)
-		-- (two fixed spots never meet, whatever stands there)
-		if other and (k == site.key or not (other.fixed and site.fixed)) then
-			local oLo, oHi = F.box(F.byId[row.id], other, row.turn)
-			if k == site.key or meet(lo, hi, oLo, oHi) then
-				return true
-			end
+local function crowded(obstacles, site, lo, hi): boolean
+	for _, b in obstacles do
+		if site.key == b.key or (not (site.fixed and b.fixed) and meet(lo, hi, b.lo, b.hi)) then
+			return true
 		end
 	end
 	return false
+end
+
+local function limits(min, max, lo, hi)
+	local first = math.ceil((min - lo) / F.CELL - 1e-3) * F.CELL
+	local last = math.floor((max - hi) / F.CELL + 1e-3) * F.CELL
+	return first, math.max(first, last)
 end
 
 -- The cell a ray points at, for a piece of that kind: snapped, and pushed back inside the room. nil = it points at nothing.
@@ -257,16 +255,15 @@ function F.aim(id: string, turn: number, from: Vector3, dir: Vector3, step: numb
 	local at = from + dir * bestT
 	-- Its box around the origin of the surface says how close to the edges the middle may come.
 	local lo, hi = F.box(item, F.site(best .. "0_0"), turn)
-	local function snap(want: number, below: number, above: number, min: number, max: number): number
-		local first, last = math.ceil((min + below) / F.CELL - 1e-3), math.floor((max - above) / F.CELL + 1e-3)
+	local function snap(want, min, max, low, high)
 		local wide = step or F.CELL
-		return math.clamp(cell(math.round(want / wide) * wide), first, math.max(first, last)) * F.CELL
+		return math.clamp(math.round(want / wide) * wide, limits(min, max, low, high))
 	end
-	local x, z = snap(at.X, -lo.X, hi.X, LO.X, HI.X), snap(at.Z, -lo.Z, hi.Z, LO.Z, HI.Z)
+	local x, z = snap(at.X, LO.X, HI.X, lo.X, hi.X), snap(at.Z, LO.Z, HI.Z, lo.Z, hi.Z)
 	if SURFACE[best].y then
 		return key(best, x, z)
 	end
-	return key(best, if best == "n" then x else z, snap(at.Y, -lo.Y, hi.Y, LO.Y, HI.Y))
+	return key(best, if best == "n" then x else z, snap(at.Y, LO.Y, HI.Y, lo.Y, hi.Y))
 end
 
 -- The key of the piece a ray hits first. mine = only this player's.
@@ -302,8 +299,8 @@ local function whole(n)
 	return type(n) == "number" and n >= 0 and n <= 1e9 and n % 1 == 0
 end
 
-local function valid(item, site, turn)
-	return item and site and item.mount == site.mount and whole(turn) and turn < F.turns(site)
+local function validTurn(item, turn)
+	return whole(turn) and turn < F.turns(item)
 end
 
 -- The fixed spots in their own order, then the grid by name: everybody walks a layout the same way.
@@ -350,8 +347,9 @@ function F.load(p, data)
 		local count = 0
 		for _, k in ordered(data.placed) do
 			local row, site = data.placed[k], F.site(k)
-			if type(row) == "table" and valid(F.byId[row.id], site, row.turn) and F.available(p, row.id) > 0
-				and not fits(F.byId[row.id], site, row.turn) then
+			local item = type(row) == "table" and F.byId[row.id]
+			if item and site and item.mount == site.mount and validTurn(item, row.turn) and F.available(p, row.id) > 0
+				and not fits(item, site, F.box(item, site, row.turn)) then
 				p.placed[k] = { id = row.id, turn = row.turn }
 				count += 1
 				if count == F.LIMIT then
@@ -365,12 +363,15 @@ end
 -- Crew join order breaks ties. A covered piece is only hidden here, never erased in its owner's save.
 function F.layout(crew, profiles)
 	local layout = { count = 0, mood = 0, places = {} }
-	local seen = {}
+	local seen, obstacles = {}, {}
 	for _, player in crew do
 		local placed = profiles[player].placed or {}
 		for _, k in ordered(placed) do
 			local row, site = placed[k], F.site(k)
-			if site and not crowded(layout.places, F.byId[row.id], site, row.turn) then
+			if not site then continue end
+			local lo, hi = F.box(F.byId[row.id], site, row.turn)
+			if not crowded(obstacles, site, lo, hi) then
+				table.insert(obstacles, { key = k, fixed = site.fixed, lo = lo, hi = hi })
 				layout.places[k] = { uid = player.UserId, id = row.id, turn = row.turn }
 				if not seen[row.id] then
 					seen[row.id] = true
@@ -411,10 +412,9 @@ function F.strip(box, won: string, rng, n: number, at: number): { string }
 	return out
 end
 
--- Shared with the editor. The server calls this again against the live layout at commit.
-function F.check(p, layout, uid, id, from, to, turn): string?
+local function placement(p, layout, uid, id, from, turn)
 	local placed = p.placed or {}
-	local item, site = F.byId[id], F.site(to)
+	local item = F.byId[id]
 	if not item then
 		return "Unknown decoration"
 	end
@@ -426,18 +426,11 @@ function F.check(p, layout, uid, id, from, to, turn): string?
 	elseif F.available(p, id) < 1 then
 		return "No spare copies"
 	end
-	if not valid(item, site, turn) then
+	if not validTurn(item, turn) then
 		return "That spot doesn't fit"
-	end
-	local why = fits(item, site, turn)
-	if why then
-		return why
 	end
 	local here = layout.places[from]
 	local own = here and here.uid == uid
-	if crowded(layout.places, item, site, turn, if own then from else nil) or crowded(placed, item, site, turn, from) then
-		return "Something is in the way"
-	end
 	if layout.count >= F.LIMIT and not own then
 		return "Salon full. Store a piece first."
 	end
@@ -450,7 +443,116 @@ function F.check(p, layout, uid, id, from, to, turn): string?
 			return "Your layout is full. Store a piece first."
 		end
 	end
-	return nil
+	local obstacles = {}
+	local function add(rows, skip, visible)
+		for k, row in rows do
+			local other = visible and visible[k]
+			if other and other.id == row.id and other.turn == row.turn then continue end
+			local site = k ~= skip and F.site(k)
+			if site then
+				local lo, hi = F.box(F.byId[row.id], site, row.turn)
+				table.insert(obstacles, { key = k, fixed = site.fixed, lo = lo, hi = hi })
+			end
+		end
+	end
+	add(layout.places, if own then from else nil)
+	add(placed, from, layout.places) -- the player's covered pieces still occupy their saved spots
+	return nil, obstacles
+end
+
+-- Shared with the editor. The server calls this again against the live layout at commit.
+function F.check(p, layout, uid, id, from, to, turn): string?
+	local why, obstacles = placement(p, layout, uid, id, from, turn)
+	if why then return why end
+	local item, site = F.byId[id], F.site(to)
+	if not site or item.mount ~= site.mount then
+		return "That spot doesn't fit"
+	end
+	local lo, hi = F.box(item, site, turn)
+	return fits(item, site, lo, hi) or (if crowded(obstacles, site, lo, hi) then "Something is in the way" else nil)
+end
+
+-- Light the pointer cells, including the ones that snap back from the edge of the room.
+function F.zones(p, layout, uid, id, from, turn, step)
+	local why, obstacles = placement(p, layout, uid, id, from, turn)
+	if why then return {} end
+	local item, out = F.byId[id], {}
+	for surface, s in SURFACE do
+		if s.mount ~= item.mount then continue end
+		local site = F.site(surface .. "0_0")
+		local lo, hi = F.box(item, site, turn)
+		local origin = if surface == "c" then Vector3.zero else site.at.Position
+		local side = surface == "w" or surface == "e"
+		local across = if side then Vector3.zAxis else Vector3.xAxis
+		local up = if s.y then Vector3.zAxis else Vector3.yAxis
+		-- A box blocks a rectangle of centres. Test each row and column once per box.
+		local function axis(dir, other)
+			local min, max = LO:Dot(dir), HI:Dot(dir)
+			local first, last = limits(min, max, lo:Dot(dir), hi:Dot(dir))
+			local low, high = lo + other * LO:Dot(other), hi + other * HI:Dot(other)
+			local strips = {}
+			for i = math.round(min / step), math.round(max / step) do
+				local offset = math.clamp(i * step, first, last) * dir
+				table.insert(strips, { lo = low + offset, hi = high + offset })
+			end
+			return strips, math.round(min / step) * step - step / 2
+		end
+		local xs, left = axis(across, up)
+		local ys, bottom = axis(up, across)
+		local function span(strips, box)
+			local first, last
+			for i, strip in strips do
+				if meet(strip.lo, strip.hi, box.lo, box.hi) then
+					first, last = first or i, i
+				elseif first then
+					break
+				end
+			end
+			return first, last
+		end
+		local blocked = {}
+		for y = 1, #ys do
+			blocked[y] = table.create(#xs, false)
+		end
+		for _, boxes in { F.blocked[item.mount], obstacles } do
+			for _, box in boxes do
+				local x0, x1 = span(xs, box)
+				if not x0 then continue end
+				local y0, y1 = span(ys, box)
+				if not y0 then continue end
+				for y = y0, y1 do
+					for x = x0, x1 do
+						blocked[y][x] = true
+					end
+				end
+			end
+		end
+		local function at(x, y)
+			return origin + across * (left + x * step) + up * (bottom + y * step)
+		end
+		local open = {}
+		for y, row in blocked do
+			local start
+			for x = 1, #xs + 1 do
+				if x <= #xs and not row[x] then
+					start = start or x
+				elseif start then
+					-- Equal runs on consecutive rows share one part.
+					local run = start .. ":" .. x
+					local rect = open[run]
+					local corner = at(start - 1, y - 1):Max(LO)
+					if not rect or rect.hi:Dot(up) ~= corner:Dot(up) then
+						rect = { surface = surface, lo = corner }
+						open[run] = rect
+						table.insert(out, rect)
+					end
+					rect.hi = at(x - 1, y):Min(HI)
+					start = nil
+				end
+			end
+		end
+	end
+	return out
 end
 
 -- Called under Shift's player, room and rate checks. No yields. Replace maps on write
@@ -535,12 +637,36 @@ function F.selfTest()
 				local k = F.aim(item.id, 0, from, dir)
 				local site = F.site(k)
 				assert(site and site.mount == item.mount, item.id .. " aimed at " .. tostring(k))
-				local why = fits(item, site, 0)
+				local why = fits(item, site, F.box(item, site, 0))
 				assert(why ~= "It doesn't fit in the room there", item.id .. " at " .. k)
 				free += if why then 0 else 1
 			end
 		end
 		assert(free >= 6, item.id .. " has room only " .. free .. " times")
+		local zones = F.zones({ furniture = { [item.id] = 1 } }, F.layout({}, {}), 1, item.id, nil, 0, F.CELL)
+		assert(#zones > 0 and #zones < 200, item.id .. " lights " .. #zones .. " boxes")
+	end
+	do
+		local p, layout = { furniture = { rabbit_block = 2 }, placed = {} }, F.layout({}, {})
+		local function zones(from, step)
+			return F.zones(p, layout, 1, "rabbit_block", from, 0, step or F.CELL)
+		end
+		local function lit(boxes, x, z)
+			for _, b in boxes do
+				if b.surface == "c" and b.lo.X <= x and x <= b.hi.X and b.lo.Z <= z and z <= b.hi.Z then return true end
+			end
+			return false
+		end
+		local fine, coarse = zones(), zones(nil, 2)
+		assert(not lit(fine, 26, 0) and lit(fine, -24, 8.5), "blocked c52_0 and free c-48_17")
+		assert(not lit(coarse, -24, 8.5) and lit(coarse, -24, 9.5), "coarse snap and edge clamp")
+		local k = "c-48_17"
+		p.placed[k] = { id = "rabbit_block", turn = 0 }
+		assert(not lit(zones(), -24, 8.5) and lit(zones(k), -24, 8.5), "covered piece still takes space until lifted")
+		layout.count = F.LIMIT
+		assert(#zones() == 0 and #zones(k) == 0, "no space for a new or covered piece")
+		layout.places[k] = { id = "rabbit_block", turn = 0, uid = 1 }
+		assert(lit(zones(k), -24, 8.5), "can still move a visible piece in a full salon")
 	end
 	assert(F.aim("rabbit_block", 0, Vector3.new(-18.4, 9, -12.6), Vector3.new(0, -1, 0), 2) == key(string.sub(F.aim("rabbit_block", 0, Vector3.new(-18.4, 9, -12.6), Vector3.new(0, -1, 0)) :: string, 1, 1), -18, -12))
 	-- The reel shows the odds on the label: over a long strip every rarity comes as often as it says, and the prize is where it stops.

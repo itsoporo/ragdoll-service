@@ -460,7 +460,7 @@ function Shop.new(H)
 	local function passKey(parent, it, pos, z)
 		local price = it.u.stone and PassKeys.price("timeStone", api.refresh)
 		if price then
-			Ui.key({ Name = "Pass", Parent = parent, Size = UDim2.fromOffset(170, if pocket then 68 else 56), Position = pos, text = "OR " .. price, textSize = if pocket then 24 else 22, variant = "paper", ZIndex = z, onClick = function()
+			return Ui.key({ Name = "Pass", Parent = parent, Size = UDim2.fromOffset(170, if pocket then 68 else 56), Position = pos, text = "OR " .. price, textSize = if pocket then 24 else 22, variant = "paper", ZIndex = z, onClick = function()
 				PassKeys.buy("timeStone")
 			end })
 		end
@@ -480,17 +480,17 @@ function Shop.new(H)
 		illustrate(art, it.u.id, z + 1, kind == "later")
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 8), Size = UDim2.fromOffset(200, 18), Text = "No. " .. it.no, FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1 })
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 26), Size = UDim2.fromOffset(w - 330, 40), Text = it.u.name, FontFace = F.print, TextSize = 31, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - (if it.u.stone and kind == "open" then 500 else 330), 48), Text = blurb(it), FontFace = F.body, TextSize = 18, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 120), Size = UDim2.fromOffset(w - 330, 18), Text = addsLine(it.u), FontFace = F.key, TextSize = 17, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
+		local pass = kind == "open" and passKey(r, it, UDim2.new(1, -350, 0, 80), z + 4)
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - (if pass then 500 else 330), 48), Text = blurb(it), FontFace = F.body, TextSize = 18, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 120), Size = UDim2.fromOffset(w - 330, 18), Visible = not pass, Text = addsLine(it.u), FontFace = F.key, TextSize = 17, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
 		Ui.frame({ Parent = r, Position = UDim2.new(0, 0, 1, -4), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.75, ZIndex = z })
 		if kind == "owned" then
 			stampMark(r, UDim2.new(1, -90, 0, 62), 22, z + 4, lastOwned[it.u.id] == false)
 		elseif kind == "open" then
 			priceBurst(r, it, kind, 96, UDim2.new(1, -90, 0, 50), z + 2)
 			local _, short = orderKey(r, it, cash, UDim2.fromOffset(138, 56), UDim2.new(1, -20, 1, -16), Vector2.new(1, 1), z + 4)
-			passKey(r, it, UDim2.new(1, -350, 0, 80), z + 4)
 			if short > 0 and not it.u.stone then
-				Ui.text({ Parent = r, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -168, 1, -18), Size = UDim2.fromOffset(140, 30), Text = Ui.money(short) .. " short", FontFace = F.marker, TextSize = 20, TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z + 4 })
+				Ui.text({ Parent = r, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -158, 0, 2), Size = UDim2.fromOffset(170, 24), Text = Ui.money(short) .. " short", FontFace = F.marker, TextSize = 20, TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z + 4 })
 			end
 		else
 			priceBurst(r, it, kind, 86, UDim2.new(1, -90, 0, 50), z + 2)
@@ -700,8 +700,8 @@ function Shop.new(H)
 		shade.Activated:Connect(close)
 		root = Ui.frame({ Name = "Catalogue", Parent = H.gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, if pocket then 30 else 10), Size = UDim2.fromOffset(W, Hh), ZIndex = 40 })
 		root.Active = true -- blank paper must not pass clicks through to the HUD behind it
-		Ui.frame({ Parent = root, Position = UDim2.fromOffset(if pocket then -12 else 0, if pocket then -12 else 0), Size = UDim2.new(1, if pocket then 24 else 0, 1, if pocket then 24 else 0), Rotation = if pocket then 0 else -0.8, BackgroundColor3 = C.tealLo, ZIndex = 40 }, { Ui.corner(if pocket then 18 else 24), Ui.stroke(4) })
-		Ui.frame({ Parent = root, Position = UDim2.fromOffset(12, 12), Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.65, ZIndex = 39 }, { Ui.corner(24) })
+		Ui.frame({ Parent = root, Position = UDim2.fromOffset(if pocket then -12 else 0, if pocket then -12 else 0), Size = UDim2.new(1, if pocket then 24 else 0, 1, if pocket then 24 else 0), Rotation = if pocket then 0 else -0.8, BackgroundColor3 = C.tealLo, ZIndex = 39 }, { Ui.corner(if pocket then 18 else 24), Ui.stroke(4) })
+		Ui.frame({ Parent = root, Position = UDim2.fromOffset(12, 12), Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.65, ZIndex = 38 }, { Ui.corner(24) })
 		local touchStart
 		book = PageTurn.new({
 			root = root, at = pageIndex, h = if pocket then Hh else Hh - 36,
@@ -729,17 +729,29 @@ function Shop.new(H)
 			})
 		end
 
-		-- index tabs
+		-- index tabs: stuck between the cover and the pages, and pulled further out under the pointer
 		for si, sec in SECTIONS do
+			local size = if pocket then UDim2.fromOffset(76, 68) else UDim2.fromOffset(84, 88)
+			local at = if pocket then UDim2.fromOffset(18 + (si - 1) * 84, -62) else UDim2.new(1, -42, 0, 68 + (si - 1) * 96)
 			local tab = Ui.new("TextButton", {
-				Name = "Section_" .. sec.id, Parent = root, AutoButtonColor = false, Text = "", BackgroundColor3 = sec.color, BorderSizePixel = 0, ZIndex = 59,
-				Size = if pocket then UDim2.fromOffset(76, 68) else UDim2.fromOffset(84, 88),
-				Position = if pocket then UDim2.fromOffset(18 + (si - 1) * 84, -62) else UDim2.new(1, -42, 0, 68 + (si - 1) * 96),
+				Name = "Section_" .. sec.id, Parent = root, AutoButtonColor = false, Text = "", BackgroundColor3 = sec.color, BorderSizePixel = 0, ZIndex = 40,
+				Size = size, Position = at,
 			}, { Ui.corner(10), Ui.stroke(3) })
 			Ui.text({
-				Parent = tab, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(if pocket then 74 else 96, 40),
-				Rotation = if pocket then 0 else 90, Text = sec.name, FontFace = F.print, TextSize = if pocket then 19 else 24, ZIndex = 39,
+				Parent = tab, AnchorPoint = Vector2.new(0.5, 0.5), Position = if pocket then UDim2.fromScale(0.5, 0.5) else UDim2.new(0.5, 8, 0.5, 0), Size = UDim2.fromOffset(if pocket then 74 else 96, 40),
+				Rotation = if pocket then 0 else 90, Text = sec.name, FontFace = F.print, TextSize = if pocket then 19 else 24, ZIndex = 1,
 			})
+			local function pull(out: number)
+				Ui.tw(tab, 0.18, {
+					Size = size + (if pocket then UDim2.fromOffset(0, out) else UDim2.fromOffset(out, 0)),
+					Position = if pocket then at - UDim2.fromOffset(0, out) else at,
+				}, Ui.BACK)
+			end
+			for signal, out in { MouseEnter = 22, MouseLeave = 0, SelectionGained = 22, SelectionLost = 0 } do
+				tab[signal]:Connect(function()
+					pull(out)
+				end)
+			end
 			tab.Activated:Connect(function()
 				turnTo(sectionPage(si))
 			end)

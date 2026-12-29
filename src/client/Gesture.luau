@@ -1,7 +1,8 @@
--- Gesture: strikes the hand signs of shared/Gestures. ` or the "Signs" button opens a row of them, a number key or a
+-- Gesture: strikes the hand signs of shared/Gestures. ALT or the thumbs-up button opens the wheel, a number key or a
 -- click picks one, the glove holds it up for a moment and goes back to what it did. A tool in that glove is tucked away
 -- meanwhile. The pointing finger stays up, follows the cursor and pokes the customer. hand.sign = the sign a glove makes now:
 -- init.client keeps such a hand off the customer, Reactions has them answer.
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -9,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Gestures = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Gestures"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Hands = require(script.Parent:WaitForChild("Hands"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Reactions = require(script.Parent:WaitForChild("Reactions"))
 local PassKeys = require(script.Parent:WaitForChild("PassKeys"))
 local Phone = require(script.Parent:WaitForChild("Phone"))
@@ -19,7 +21,6 @@ local Gesture = {}
 local C = Ui.C
 local hooks -- {hands = {right, left}, active() -> hand, view() -> the seated customer | nil, before(id) -> may this sign be made now, tell(text)}
 local sign, t, told = nil, 0, false -- what is up, for how long, and whether the customer has seen it
-local last = 0 -- the gamepad goes through the signs one by one
 local poke = nil -- {t, zone, landed}: the jab under way
 local POKE = { gap = 0.35, deep = -0.12, give = 0.35, out = 0.1, rest = 0.3 } -- studs off the skin and into it; s to get there, to stay in, from poke to poke
 
@@ -150,59 +151,132 @@ function Gesture.aim(h, view, hit, origin: Vector3, dir: Vector3, pressed: boole
 end
 
 ----------------------------------------------------------------------------------------------------
--- The row
-local gui = Ui.new("ScreenGui", { Name = "HandSigns", ResetOnSpawn = false, DisplayOrder = 5, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, Enabled = false })
-local OPEN = 7 -- seconds it waits: the number keys belong to it as long as it is there
-local openedAt = 0
+-- The wheel
+local gui = Ui.new("ScreenGui", { Name = "HandSigns", ResetOnSpawn = false, DisplayOrder = 5, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false })
+local OPEN = 7 -- seconds the number keys belong to the wheel
+local MID = Vector2.new(0.5, 0.5)
+local wheel, mount, title, hint, current
+local buttons, locks = {}, {}
+
+-- Optical centres and vertical field of view for the posed gloves, including the cuff; a 4th number turns it side-on.
+local SHOTS = {
+	point = { 0, 0.35, 15 }, peace = { -0.05, 0.37, 16 }, fingerheart = { -0.08, 0.2, 14 },
+	heart = { 0, 0.17, 17 }, thumbsup = { -0.25, 0.26, 14, 50 }, ok = { -0.14, 0.38, 16 },
+	guns = { -0.24, 0.25, 16 }, rock = { 0, 0.34, 15 }, wave = { -0.19, 0.38, 17 },
+}
+
+local function preview(button, g)
+	local vf = Ui.new("ViewportFrame", {
+		Parent = button, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.94, 0.94), BackgroundTransparency = 1, ZIndex = 2,
+		Ambient = Color3.fromRGB(164, 158, 185), LightColor = C.wax, LightDirection = Vector3.new(0.4, -0.7, -1),
+	})
+	local shot = SHOTS[g.id]
+	vf.CurrentCamera = Ui.new("Camera", { Parent = vf, FieldOfView = shot[3], CFrame = CFrame.new(shot[1], shot[2], 6) })
+	local world = Ui.new("WorldModel", { Parent = vf })
+	for _, h in hooks.hands do
+		if g.both then
+			-- Zero field of view centres the pair while keeping the wrist spacing of the real heart.
+			local at = Gestures.place(g, h.left, CFrame.identity, 0, 1, 0, 0)
+			Hands.preview(h, g.pose, at - Vector3.new(0, 0, at.Z), world)
+		elseif not h.left then
+			Hands.preview(h, g.pose, CFrame.Angles(0, math.rad(shot[4] or 0), 0) * CFrame.lookAlong(Vector3.zero, (g.look or Vector3.yAxis).Unit, g.up or Vector3.zAxis), world)
+		end
+	end
+end
+
+local function highlight(i)
+	local previous = current
+	current = i
+	local g = Gestures.LIST[i]
+	title.Text = if g then g.name else "Hand signs"
+	local input = UserInputService.PreferredInput
+	hint.Text = if g and locked(g) then "Fancy sign" elseif input == Enum.PreferredInput.Gamepad then "A Pick   B Back"
+		elseif input == Enum.PreferredInput.Touch then "Tap a sign" else "Click or 1–9"
+	for index, b in buttons do
+		local paid = locks[index] and locks[index].Visible
+		b.BackgroundColor3 = if index == i then C.star elseif paid then C.steel else C.glass
+		b.ZIndex = if index == i then 5 else 3
+		local scale = Ui.scaleOf(b)
+		local size = if index == i then 1.12 else 1
+		if GuiService.ReducedMotionEnabled then
+			scale.Scale = size
+		elseif index == previous or index == i or scale.Scale ~= size then
+			Ui.tw(scale, 0.16, { Scale = size }, Ui.BACK)
+		end
+	end
+end
+
+local function layout()
+	if not mount then
+		return
+	end
+	local vp = gui.AbsoluteSize
+	Phone.signs = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local size = if Phone.signs then math.min(vp.Y - 18, vp.X * 0.44, 480) else math.min(vp.Y * 0.54, vp.X * 0.34, 560)
+	Ui.scaleOf(mount).Scale = math.max(1, size) / 480
+	mount.Position = if Phone.signs then UDim2.new(0, 10 + size / 2, 0.5, 0) else UDim2.fromScale(0.5, 0.5)
+	highlight(current)
+end
+
+local function close()
+	if mount then
+		gui.Enabled, Phone.signs = false, false
+		wheel.Parent = nil
+		mount:Destroy() -- PadFocus forgets this menu; the nine viewports stay together for next time
+		mount, current = nil, nil
+	end
+end
 
 local function draw()
-	gui:ClearAllChildren()
-	local vp = gui.AbsoluteSize
-	local keys = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
-	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	local rows = if not touch and vp.X < 520 then 2 else 1
-	local cols = math.ceil(#Gestures.LIST / rows)
-	local pitch = if touch then 60 else math.min(math.clamp(vp.Y * 0.09, 56, 92), (vp.X - 24) / cols)
-	local parent = gui
-	if touch then
-		Phone.signs = true
-		Ui.scaleOf(gui).Scale = Phone.scale(vp)
-		parent = Phone.tray(gui, 86)
-		parent.CanvasSize, parent.Visible = UDim2.fromOffset(cols * pitch + 18, 0), true
-	end
-	-- along the bottom edge on a phone, over the guard tray elsewhere: well below the customer's face
-	local _, face = Ui.card({
-		Name = "Row", Parent = parent, corner = 18, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -(if touch or vp.Y < 500 then 10 else vp.Y * 0.145)),
-		Size = UDim2.fromOffset(cols * pitch + 10, rows * pitch + 10),
-	})
-	face.Active = true -- a click between two tiles is not a click on the salon (Input.overButton)
+	local CENTER = UDim2.fromScale(0.5, 0.5)
+	local face
+	wheel, face = Ui.card({ Name = "Wheel", AnchorPoint = MID, Position = CENTER, Size = UDim2.fromScale(1, 1), corner = 240, stroke = 5 })
+	Ui.circle(face, 246, C.glove, CENTER, 3)
+	local hub = Ui.circle(face, 220, C.ink, CENTER, nil, 2)
+	title = Ui.text({ Parent = hub, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(194, 46),
+		TextColor3 = C.paper, FontFace = Ui.F.key, TextScaled = true, ZIndex = 3 })
+	hint = Ui.text({ Parent = hub, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.65), Size = UDim2.fromOffset(158, 30),
+		TextColor3 = C.star, FontFace = Ui.F.key, TextScaled = true, ZIndex = 3 })
 	for i, g in Gestures.LIST do
+		local angle = 2 * math.pi * (i - 1) / #Gestures.LIST
 		local b = Ui.new("TextButton", {
-			Name = g.id, Parent = face, Text = "", BackgroundColor3 = Color3.fromRGB(214, 204, 238), ZIndex = 3,
-			Position = UDim2.fromOffset(8 + (i - 1) % cols * pitch, 8 + (i - 1) // cols * pitch), Size = UDim2.fromOffset(pitch - 6, pitch - 6),
-		}, { Ui.corner(12), Ui.stroke(3) })
-		Ui.text({ Parent = b, Size = UDim2.fromScale(1, 0.68), Text = if locked(g) then "🔒" else g.icon, TextSize = pitch * 0.42, ZIndex = 4 })
-		if locked(g) then
-			b.BackgroundColor3 = C.steel
+			Name = g.id, Parent = face, Text = "", AutoButtonColor = false, AnchorPoint = MID, Size = UDim2.fromOffset(92, 92),
+			Position = UDim2.new(0.5, 181 * math.sin(angle), 0.5, -181 * math.cos(angle)),
+		}, { Ui.corner(46), Ui.stroke(3) })
+		buttons[i] = b
+		preview(b, g)
+		local number = Ui.circle(b, 30, C.ink, UDim2.fromScale(0.12, 0.12), nil, 3)
+		Ui.text({ Parent = number, AnchorPoint = MID, Position = CENTER, Size = UDim2.fromScale(0.9, 0.9), Text = tostring(i),
+			FontFace = Ui.F.key, TextColor3 = C.paper, TextScaled = true, ZIndex = 4 })
+		if g.paid then
+			local lock = Ui.frame({ Name = "Padlock", Parent = b, Position = UDim2.fromScale(0.71, 0.68), Size = UDim2.fromOffset(26, 30), ZIndex = 3 })
+			Ui.frame({ Parent = lock, Position = UDim2.fromOffset(6, 2), Size = UDim2.fromOffset(14, 18) }, { Ui.corner(7), Ui.stroke(4) })
+			local body = Ui.frame({ Parent = lock, Position = UDim2.fromOffset(0, 12), Size = UDim2.fromOffset(26, 18), BackgroundColor3 = C.star, ZIndex = 2 }, { Ui.corner(4), Ui.stroke(3) })
+			Ui.circle(body, 6, C.ink, CENTER, nil, 3)
+			locks[i] = lock
 		end
-		Ui.text({ Parent = b, Position = UDim2.fromScale(0, 0.66), Size = UDim2.fromScale(1, 0.3), Text = g.name, FontFace = Ui.F.key, TextSize = math.max(10, pitch * 0.17), ZIndex = 4 })
-		if keys then
-			Ui.keycap(b, tostring(i), UDim2.fromOffset(-5, -7), 24, nil, 5)
+		local function enter()
+			highlight(i)
 		end
+		b.SelectionGained:Connect(enter)
+		b.MouseEnter:Connect(enter)
+		b.MouseLeave:Connect(function()
+			if current == i and GuiService.SelectedObject ~= b then
+				highlight(nil)
+			end
+		end)
 		b.Activated:Connect(function()
 			Gesture.key(i)
 		end)
 	end
-end
-
-local function close()
-	if gui.Enabled then
-		Phone.signs = false
+	for i, b in buttons do
+		b.NextSelectionLeft = buttons[(i - 2) % #buttons + 1]
+		b.NextSelectionRight = buttons[i % #buttons + 1]
 	end
-	gui.Enabled = false
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
 end
 
--- A number key: true if it picked a sign (the row is up), else it means what it always does.
 function Gesture.key(i: number?): boolean
 	if not gui.Enabled or not i or not Gestures.LIST[i] then
 		return false
@@ -214,28 +288,38 @@ end
 
 function Gesture.toggle()
 	if sign then
-		Gesture.stop() -- the hand goes down
+		Gesture.stop()
 	elseif gui.Enabled then
 		close()
-	elseif UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-		repeat -- shortcut: one sign after the other, a wheel on the stick if pad players want to choose
-			last = last % #Gestures.LIST + 1
-		until not locked(Gestures.LIST[last])
-		strike(Gestures.LIST[last].id)
 	elseif not CameraRig.revealing() then
-		draw()
+		if not wheel then
+			draw()
+		end
+		for i, lock in locks do
+			lock.Visible = locked(Gestures.LIST[i])
+		end
+		-- Active even between signs, so Input.overButton parks the hand over the whole wheel.
+		mount = Ui.frame({ Name = "Signs", Parent = gui, Active = true, AnchorPoint = MID, Size = UDim2.fromOffset(480, 480) })
+		wheel.Parent = mount
+		layout()
 		gui.Enabled = true
-		local mine = os.clock()
-		openedAt = mine
-		task.delay(OPEN, function()
-			if openedAt == mine then
-				close()
+		PadFocus.menu(mount, close, buttons[1])
+		Ui.pop(wheel)
+		local mine = mount
+		local function expire()
+			if mount == mine then
+				if current then
+					task.delay(OPEN, expire) -- a sign under the pointer is still being read
+				else
+					close()
+				end
 			end
-		end)
+		end
+		task.delay(OPEN, expire)
 	end
 end
 
--- The title, a card, the end of a visit: hands down, row away.
+-- The title, a card, the end of a visit: hands down, wheel away.
 function Gesture.cancel()
 	Gesture.stop()
 	close()

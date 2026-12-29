@@ -768,6 +768,48 @@ local function drawArm(h, C: CFrame)
 	end
 end
 
+local function drawParts(h)
+	local palm = h.boneWorld.Palm or h.cf
+	h.palmPart.CFrame = palm * CFrame.new(0, -0.02, -0.2)
+	for name, p in h.parts do
+		local info = h.rig.byName[name]
+		local wcf = h.boneWorld[name]
+		local mid = wcf * (info.dir * info.len * 0.5)
+		local tip = wcf * (info.dir * info.len)
+		p.CFrame = CFrame.lookAt(mid, tip) * CFrame.Angles(0, math.pi / 2, 0)
+	end
+end
+
+-- The copy shares the glove's painted mesh, but has its own bones and no sleeve or springs.
+function Hands.preview(h, pose, at: CFrame, world: WorldModel)
+	local function copy(p)
+		local twin = p:Clone()
+		twin.LocalTransparencyModifier = 0
+		twin.Parent = world
+		return twin
+	end
+	if h.mesh then
+		local glove = copy(h.mesh.part)
+		glove:PivotTo(at)
+		for _, bone in glove:GetDescendants() do
+			if bone:IsA("Bone") then
+				local a = poseAngles(pose, bone.Name, h.left)
+				bone.Transform = CFrame.Angles(a.X, a.Y, a.Z)
+			end
+		end
+	else
+		local parts, bones = {}, {}
+		for _, info in h.rig.bones do
+			local a = poseAngles(pose, info.name, h.left)
+			bones[info.name] = (bones[info.parent] or at) * CFrame.new(info.offset) * CFrame.Angles(a.X, a.Y, a.Z)
+			if h.parts[info.name] then
+				parts[info.name] = copy(h.parts[info.name])
+			end
+		end
+		drawParts({ rig = h.rig, palmPart = copy(h.palmPart), parts = parts, boneWorld = bones })
+	end
+end
+
 local function render(h, C: CFrame, alpha: number, dt: number)
 	h.cf = C * CFrame.new(h.pp:Lerp(h.p, alpha)) * h.pq:Lerp(h.q, alpha)
 	h.target = C * CFrame.new(h.tp) * h.tq
@@ -798,15 +840,7 @@ local function render(h, C: CFrame, alpha: number, dt: number)
 	if h.mesh then
 		h.mesh.pivot(h.cf)
 	else
-		local palm = h.boneWorld.Palm or h.cf
-		h.palmPart.CFrame = palm * CFrame.new(0, -0.02, -0.2)
-		for name, p in h.parts do
-			local info = rig.byName[name]
-			local wcf = h.boneWorld[name]
-			local mid = wcf * (info.dir * info.len * 0.5)
-			local tip = wcf * (info.dir * info.len)
-			p.CFrame = CFrame.lookAt(mid, tip) * CFrame.Angles(0, math.pi / 2, 0)
-		end
+		drawParts(h)
 	end
 
 	h.idle += ((if h.keep > 0 then 1 else 0) - h.idle) * math.min(1, dt * 8)

@@ -2,6 +2,7 @@
 -- Every price and chance is Shared.Furnishings', which the server draws with. The odds come up on a box that is hovered, focused or
 -- asked (its info key); ODDS lists every single decoration with its own chance. All of that before anything is bought. Where Roblox
 -- does not allow paid random items (server/Gifts, attribute GiftBoxes) nothing can be bought here: only the free boxes.
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local F = require(Shared:WaitForChild("Furnishings"))
@@ -111,7 +112,7 @@ local function shop(face, H)
 	local first
 	for i, box in F.boxes do
 		local card = Ui.frame({ Name = "Card" .. i, Parent = face, Position = px(16 + (i - 1) * 238, 80), Size = px(230, 236), BackgroundColor3 = C.wax, ZIndex = 4 }, { Ui.corner(18), Ui.stroke(3) })
-		wrapped(card, box.id, 92, 88, 156, 5)
+		local present = wrapped(card, box.id, 92, 88, 156, 5)
 		local gives = box.id == "ribbon" and free > 0
 		local ask = H.key(card, "Info" .. i, "", 164, 6, 60, 60, "paper", function() end)
 		local show = Ui.tip(ask.button, box.name, "One decoration, any design:", nil, odds(box))
@@ -124,7 +125,19 @@ local function shop(face, H)
 			Art.put({ Parent = k.face, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 22, 0.5, 0), Size = px(40, 40), ZIndex = 12 }, if gives then "stamp" else "coin")
 			k.label.Position, k.label.Size = px(60, 0), UDim2.new(1, -74, 1, 0)
 		end
-		Ui.tip(k.button, box.name, "One decoration, any design:", nil, odds(box))
+		-- under the pointer the box tips and its lid comes up: a peek (no card here, it would cover it: the odds are on the i)
+		local function peek(on: boolean)
+			if GuiService.ReducedMotionEnabled then
+				return
+			end
+			Ui.tw(present.frame, 0.25, { Rotation = if on then 9 else 0 }, Ui.BACK)
+			Ui.tw(present.lid, 0.25, { Position = UDim2.fromScale(if on then 0.44 else 0.5, if on then 0.38 else 0.5), Rotation = if on then -16 else 0 }, Ui.BACK)
+		end
+		for signal, on in { MouseEnter = true, MouseLeave = false, SelectionGained = true, SelectionLost = false } do
+			k.button[signal]:Connect(function()
+				peek(on)
+			end)
+		end
 		if gives and free > 1 then
 			H.label(Ui.circle(k.button, 30, C.stamp, px(200, 6), 2, 14), tostring(free), 0, 0, 30, 30, 17, font.key, C.white).ZIndex = 15
 		end
@@ -190,7 +203,10 @@ function HudGifts.draw(root: GuiObject, width: number, height: number, H)
 	end
 	local holder, face = Ui.card({ Name = "Gifts", Parent = shade, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = px(740, 344), corner = 14, shadow = 8, ZIndex = 21 })
 	face.Active = true
-	Ui.scaleOf(holder).Scale = math.clamp(math.min((width - 12) / 746, (height - 4) / 348), 0.5, 1.35)
+	local phone = height < 500 -- (it needs all of a phone; anywhere bigger the salon stays in view round it)
+	Ui.scaleOf(holder).Scale = if phone
+		then math.clamp(math.min((width - 12) / 746, (height - 4) / 348), 0.5, 1.35)
+		else math.clamp(math.min(width * 0.62 / 746, height * 0.6 / 348), 0.5, 1.1)
 	H.label(face, if H.page == "details" then "WHAT'S INSIDE" else "GIFT BOXES", 18, 8, 300, 60, 34, font.print, C.ink, LEFT)
 	if H.fresh then
 		Ui.pop(holder, 0.8)

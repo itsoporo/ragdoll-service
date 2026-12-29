@@ -21,7 +21,7 @@ LIMIT, ROOT, zstd = art.LIMIT, art.ROOT, art.zstd
 COLOURS = 64
 TOOLS = {"hand": "hands"}
 TOOLS.update((n, n) for n in "safetyscissors scissors handtrimmer clippers hairbrush fan leafblower airblower spray trimmer browpencil foam rinse towel suction extractor toothbrush maskbrush cream cup lipstick blush shadow".split())
-SIZES = dict(clock=440, bell=200, pointer=230, friends=120, shop=112, book=112, gear=112, coin=80, tick=56)      # the longest side
+SIZES = dict(clock=440, bell=200, pointer=230, friends=120, shop=112, book=112, gear=112, coin=80, tick=56, thumb=128, clapper=160)      # the longest side
 SIZES.update((n, 96) for n in "play skip stamp lamp eye info turnleft turnright store gridfine gridwide everything candle deskfan plant picture purifier screen fishtank trophy".split())
 SIZES.update((n, 168) for n in "gift_little gift_little_lid gift_ribbon gift_ribbon_lid gift_grand gift_grand_lid".split())
 FACE = 224                  # a whole portrait; its layers are cut to what they cover

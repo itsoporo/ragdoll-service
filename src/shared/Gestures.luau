@@ -27,7 +27,7 @@ end
 Gestures.LIST = {
 	{ id = "point", name = "Point", icon = "☝️", aims = true, pose = pose({ Index = { V(2, 0, 0) } }) },
 	{ id = "peace", name = "Peace", icon = "✌️", look = V(0, 1, 0), up = V(0, 0, 1), pose = pose({ Index = { V(2, 17, 0) }, Middle = { V(2, -13, 0) } }) },
-	{ id = "fingerheart", paid = true, name = "Saranghe", icon = "💕", look = V(-1.2, 1, 0), up = V(0, 0, -1), pose = pose({
+	{ id = "fingerheart", paid = true, name = "Saranghae", icon = "💕", look = V(-1.2, 1, 0), up = V(0, 0, -1), pose = pose({
 		Index = { V(57, 100, 0), V(-70, 0, 0), V(64, 0, 0) }, Thumb = { V(-6, -28, 27), V(2, 14, 7), V(11, -10, -5) },
 	}) },
 	{ id = "heart", paid = true, name = "Heart", icon = "❤️", both = true, look = V(0, 1, 0), up = V(1, 0, 0), pose = pose({

@@ -135,20 +135,53 @@ local function lift(id: string, turn: number, from: string?)
 	draw()
 end
 
--- Where the pointer wants it, and whether it may stand there. Only draws when something changed.
-local function follow(m)
-	local h = m.hand
-	h.ray = Cam.ray() or h.ray or Cam.ray(true)
-	local to = (h.ray and F.aim(h.id, h.turn, h.ray.Origin, h.ray.Direction, STEPS[if coarse then 2 else 1])) or h.to
-	if not to or (to == h.to and h.turn == h.shown and not h.stale) then
+-- Fresh snapshots can have the same pieces, even when the rest of the profile changed.
+local function sameRows(a, b)
+	if a == b then return true end
+	if not a or not b then return false end
+	for k, row in a do
+		local other = b[k]
+		if not other or row.uid ~= other.uid or row.id ~= other.id or row.turn ~= other.turn then return false end
+	end
+	for k in b do
+		if not a[k] then return false end
+	end
+	return true
+end
+
+local function carry(m, layout, wide)
+	local h, lit = m.hand, m.lit
+	local owned = (profile.furniture or {})[h.id]
+	if lit and lit.id == h.id and lit.from == h.from and lit.turn == h.turn and lit.step == wide
+		and lit.count == layout.count and lit.owned == owned and sameRows(lit.places, layout.places) and sameRows(lit.placed, profile.placed) then
 		return
 	end
-	local layout = Lobby.shared.furniture
+	m.lit = { id = h.id, from = h.from, turn = h.turn, step = wide, count = layout.count, owned = owned, places = layout.places, placed = profile.placed }
+	Cam.carry(F.byId[h.id].mount, F.zones(profile, layout, player.UserId, h.id, h.from, h.turn, wide))
+end
+
+-- Where the pointer wants it, and whether it may stand there. Only draws when something changed.
+local function follow(m)
+	local h, layout = m.hand, Lobby.shared.furniture
+	local wide = STEPS[if coarse then 2 else 1]
+	if h.stale or h.turn ~= h.shown then
+		carry(m, layout, wide)
+	end
+	h.ray = Cam.ray() or h.ray or Cam.ray(true)
+	local to = (h.ray and F.aim(h.id, h.turn, h.ray.Origin, h.ray.Direction, wide)) or h.to
+	if to == h.to and h.turn == h.shown and not h.stale then
+		return
+	end
 	h.to, h.shown, h.stale = to, h.turn, false
+	if not to then
+		View.preview(nil)
+		Cam.grid()
+		return
+	end
 	h.why = F.check(profile, layout, player.UserId, h.id, h.from, to, h.turn)
 	local here = layout.places[h.from]
 	View.preview({ id = h.id, turn = h.turn, to = to, hide = if here and here.uid == player.UserId then h.from else nil, ok = h.why == nil })
-	Cam.grid(h.id, h.turn, to, h.why == nil, STEPS[if coarse then 2 else 1])
+	Cam.grid(h.id, h.turn, to, h.why == nil, wide)
 	m.line.Text, m.line.Visible = h.why or "", h.why ~= nil
 	if m.place then
 		m.place.set(if h.why then "off" else "glove")
@@ -196,9 +229,6 @@ end
 -- The other grid; a piece in hand clicks over to it.
 local function step()
 	coarse = not coarse
-	if menu.hand then
-		menu.hand.stale = true
-	end
 	draw()
 end
 
@@ -528,10 +558,11 @@ draw = function(focus: string?)
 	m.drawn, m.ring, m.place, m.scale, m.high = page, nil, nil, scale, H
 	local menuRoot, first = nil, nil
 	if m.mode ~= "carry" then
+		m.lit = nil
 		View.preview(nil)
+		Cam.carry()
 	end
 	View.mark(m.piece)
-	Cam.carry(if m.mode == "carry" then F.byId[m.hand.id].mount else nil)
 	if m.mode == "gifts" then
 		menuRoot, first = Gifts.draw(root, W, H, {
 			key = key, label = label, profile = profile, page = m.counter, gift = m.gift, notice = m.notice, leave = home, fresh = fresh,

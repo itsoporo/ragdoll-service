@@ -282,11 +282,8 @@ function CameraRig.update(dt: number)
 			local e = a * a * (3 - 2 * a)
 			local base = chairCF(chair)
 			local ang = CameraRig.orbit() + e * math.pi * 2 -- from where the stylist stands: a straight line from behind goes through the head
-			local radius = 4.2
-			local offset = base:VectorToWorldSpace(Vector3.new(math.sin(ang) * radius, 0.6, -math.cos(ang) * radius))
-			local orbit = CFrame.lookAt(reveal.center + offset, reveal.center)
 			local blend = math.min(1, a * 6, (1 - a) * 6)
-			cf = cf:Lerp(orbit, blend)
+			cf = cf:Lerp(Orbit.reveal(base, reveal.center, ang), blend)
 		end
 	end
 

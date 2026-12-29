@@ -1,5 +1,5 @@
 -- HudCover: results as the cover of GLOSSIP (UI_SPEC 6.16): cover photo and "before" polaroid (ViewportFrames),
--- headline, pull-quote, star sticker, tip flag, plus the till receipt with the scores and NEXT CUSTOMER / SAVE COVER.
+-- headline, pull-quote, stars, grade stamp, tip flag, plus the till receipt with the scores and NEXT CUSTOMER / SAVE COVER.
 -- The review is told in this order: a percentage per service, what slaps and slips cost, the total, what they say, the pay, and a tip if there is one.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -133,6 +133,7 @@ function Cover.new(H)
 	local api = { open = false }
 	local root, conns = nil, {}
 	local skip = false
+	local pending = {}
 
 	local function go(obj, t, goal, style, dir)
 		if skip then
@@ -140,7 +141,7 @@ function Cover.new(H)
 				obj[k] = v
 			end
 		else
-			Ui.tw(obj, t, goal, style, dir)
+			pending[obj] = { tween = Ui.tw(obj, t, goal, style, dir), goal = goal }
 		end
 	end
 	local function pause(t)
@@ -150,7 +151,9 @@ function Cover.new(H)
 		end
 	end
 	local function run(t, fn)
-		Ui.run(if skip then 0 else t, Ui.QUAD, Ui.OUT, fn)
+		Ui.run(if skip then 0 else t, Ui.QUAD, Ui.OUT, function(a)
+			fn(if skip then 1 else a)
+		end)
 	end
 
 	function api.close()
@@ -185,6 +188,7 @@ function Cover.new(H)
 		conns = {}
 		api.open = true
 		skip = false
+		table.clear(pending)
 		local result, order = data.result, data.order or {}
 		local stars = result.stars or 1
 		local scandal = stars <= 2
@@ -226,8 +230,9 @@ function Cover.new(H)
 		Ui.scaleOf(mast).Scale = 1.6
 		-- headline
 		local headText = if result.headline then result.headline elseif scandal then "SALON\nDISASTER" elseif style then first .. "'S\nSHOCK\n" .. string.upper(style) else first .. "'S\nGLOW-UP"
+		local headHeight = 62 * #string.split(headText, "\n")
 		local headline = T({
-			Position = UDim2.fromOffset(28 * K, 200 * K), Size = UDim2.fromOffset(420 * K, 190 * K), Text = headText, FontFace = F.print, TextSize = 52,
+			Position = UDim2.fromOffset(28 * K, 200 * K), Size = UDim2.fromOffset(420 * K, headHeight * K), Text = headText, FontFace = F.print, TextSize = 52,
 			TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, LineHeight = 0.92, MaxVisibleGraphemes = 0,
 		})
 		Ui.outline(math.max(1.5, 3 * K)).Parent = headline
@@ -252,14 +257,38 @@ function Cover.new(H)
 				Shop.icon(parent, s, px, pos, 64)
 			end
 		end
-		-- star sticker
-		local bad = (result.total or 0) < 40
-		local sticker = Ui.frame({ Parent = face, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(470 * K, 290 * K), Size = UDim2.fromOffset(170 * K, 170 * K), ZIndex = 63, Visible = false })
-		Ui.burst(sticker, math.floor(170 * K), if bad then C.steel else C.note, UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), 63)
-		local starRow = T({ Parent = sticker, Position = UDim2.fromScale(0, 0.22), Size = UDim2.new(1, 0, 0, 24 * K), Text = "", FontFace = F.key, TextSize = 22, RichText = true, ZIndex = 68 })
-		local total = T({ Parent = sticker, Position = UDim2.fromScale(0, 0.36), Size = UDim2.new(1, 0, 0, 50 * K), Text = "0%", FontFace = F.print, TextSize = 44, ZIndex = 68 })
-		T({ Parent = sticker, Position = UDim2.fromScale(0, 0.64), Size = UDim2.new(1, 0, 0, 16 * K), Text = "TOTAL", FontFace = F.print, TextSize = 16, ZIndex = 68 })
-		local stickerScale = Ui.scaleOf(sticker)
+		local center = Vector2.new(0.5, 0.5)
+		local starY = (200 + headHeight + 60) * K
+		local row, glints = {}, {}
+		local gold = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, C.star), ColorSequenceKeypoint.new(0.32, C.star),
+			ColorSequenceKeypoint.new(0.5, C.white), ColorSequenceKeypoint.new(0.68, C.star), ColorSequenceKeypoint.new(1, C.star),
+		})
+		for i = 1, 5 do
+			local earned = i <= stars
+			row[i] = T({
+				Name = "Star", AnchorPoint = center, Position = UDim2.fromOffset((62 + (i - 1) * 74) * K, starY),
+				Size = UDim2.fromOffset(76 * K, 76 * K), Text = if earned then "★" else "☆", FontFace = F.key, TextSize = 76,
+				TextColor3 = if earned then C.white else C.paper, ZIndex = if earned then 63 else 62, Visible = false,
+			}, { Ui.outline(math.max(1, (if earned then 3 else 2) * K)) })
+			if earned then
+				glints[i] = Ui.new("UIGradient", { Parent = row[i], Color = gold, Rotation = 20, Offset = Vector2.new(-1, 0) })
+			end
+		end
+		-- Follow the earned stars, reserving S for a perfect score.
+		local total = result.total or 0
+		local rank = if total == 100 then 6 else stars
+		local grade = ({ "F", "D", "C", "B", "A", "S" })[rank]
+		local verdict = ({ "FLOP", "ROUGH", "OKAY", "FRESH", "FAB", "PERFECT" })[rank]
+		local ink = if scandal then C.stamp else C.tealLo
+		local stamp = Ui.frame({
+			Name = "Grade", Parent = face, AnchorPoint = center, Position = UDim2.fromOffset(518 * K, 294 * K),
+			Size = UDim2.fromOffset(168 * K, 160 * K), Rotation = 9, BackgroundColor3 = C.paper, ZIndex = 64, Visible = false,
+		}, { Ui.corner(8 * K), Ui.stroke(6 * K, ink) })
+		Ui.frame({ Parent = stamp, Position = UDim2.fromOffset(6 * K, 6 * K), Size = UDim2.new(1, -12 * K, 1, -12 * K), ZIndex = 65 }, { Ui.stroke(math.max(1, 2 * K), ink) })
+		T({ Parent = stamp, Size = UDim2.fromScale(1, 0.52), Text = grade, FontFace = F.print, TextSize = 86, TextColor3 = ink, ZIndex = 66 })
+		T({ Parent = stamp, Position = UDim2.fromScale(0, 0.52), Size = UDim2.fromScale(1, 0.22), BackgroundColor3 = ink, BackgroundTransparency = 0, Text = verdict, FontFace = F.print, TextSize = 30, TextColor3 = C.paper, ZIndex = 66 })
+		T({ Parent = stamp, Position = UDim2.fromScale(0, 0.74), Size = UDim2.fromScale(1, 0.21), Text = total .. "%", FontFace = F.key, TextSize = 32, TextColor3 = ink, ZIndex = 66 })
 		-- before polaroid
 		local pol = Ui.frame({ Parent = face, Position = UDim2.fromOffset(40 * K, 640 * K), Size = UDim2.fromOffset(150 * K, 180 * K), BackgroundColor3 = C.white, ZIndex = 64 }, { Ui.stroke(math.max(2, 3 * K)) })
 		local polPhoto = Ui.frame({ Parent = pol, Position = UDim2.fromOffset(10 * K, 10 * K), Size = UDim2.new(1, -20 * K, 1, -50 * K), BackgroundColor3 = Color3.fromRGB(122, 136, 178), ZIndex = 64 }, { Ui.stroke(math.max(1, 2 * K)) })
@@ -282,7 +311,7 @@ function Cover.new(H)
 
 		-- till receipt on the left
 		local rw = if pocket then 212 else 330
-		local receipt, rface = Ui.card({ Parent = root, AnchorPoint = Vector2.new(if pocket then 0 else 1, 0), Position = if pocket then UDim2.fromOffset(12, 16) else UDim2.new(0.5, -360, 0, 90), Size = UDim2.fromOffset(rw, 0), auto = true, shadow = if pocket then 4 else 6, ZIndex = 52 })
+		local receipt, rface = Ui.card({ Parent = root, AnchorPoint = Vector2.new(if pocket then 0 else 1, 0), Position = if pocket then UDim2.fromOffset(12, 16) else UDim2.new(0.5, -360, 0.5, -Hh / 2), Size = UDim2.fromOffset(rw, 0), auto = true, shadow = if pocket then 4 else 6, ZIndex = 52 })
 		Ui.scallops(receipt, rw, if pocket then 18 else 22)
 		local rbody = Ui.frame({ Parent = rface, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 53 }, { Ui.list(2), Ui.pad(14, 12, 14, 18) })
 		local function rline(text, font, size, color, order2, h)
@@ -347,6 +376,38 @@ function Cover.new(H)
 			end)
 		end)
 
+		local smoke = Ui.frame({ Parent = face, Size = UDim2.fromScale(1, 1), ZIndex = 61 })
+		local function slam(mark, pitch, big)
+			mark.Visible = true
+			if skip then
+				return
+			end
+			local scale = Ui.scaleOf(mark)
+			scale.Scale = if big then 2.6 else 2.1
+			local fall = if big then 0.18 else 0.12
+			go(scale, fall, { Scale = 1 }, Ui.QUAD, Ui.IN)
+			pause(fall)
+			if skip then
+				return
+			end
+			Ui.sfx("drop", if big then 0.9 else 0.6, pitch)
+			cover.Position = REST + UDim2.fromOffset(0, (if big then 12 else 6) * K)
+			go(cover, 0.13, { Position = REST }, Ui.BACK)
+			local radius = (if big then 100 else 30) * K
+			for i = 1, 8 do
+				local angle = i * math.pi / 4
+				local x, y = math.cos(angle) * radius, math.sin(angle) * radius
+				local size = (if i % 2 == 0 then 1 else 0.7) * radius
+				local puff = Ui.circle(smoke, size * 0.6, C.wax, mark.Position + UDim2.fromOffset(x * 0.8, y * 0.8), nil, 61)
+				puff.BackgroundTransparency = 0.2
+				Ui.tw(puff, 0.32, {
+					Position = mark.Position + UDim2.fromOffset(1.7 * x, 1.4 * y - radius * 0.4),
+					Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1,
+				})
+			end
+			pause(if big then 0.33 else 0.09)
+		end
+
 		-- any input completes the sequence instantly; SPACE / ENTER / A also mean NEXT once it has landed
 		local landed = false
 		table.insert(conns, UserInputService.InputBegan:Connect(function(input)
@@ -356,8 +417,12 @@ function Cover.new(H)
 				H.onNext()
 				return
 			end
-			if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Focus then
+			if not skip and input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Focus then
 				skip = true
+				for obj, anim in pending do
+					anim.tween:Cancel()
+					go(obj, 0, anim.goal)
+				end
 			end
 		end))
 
@@ -374,7 +439,9 @@ function Cover.new(H)
 			cover.Rotation = -12
 			pause(0.15)
 			go(cover, 0.55, { Position = REST, Rotation = 0 }, Ui.BACK)
-			Ui.sfx("drop", 0.7)
+			if not skip then
+				Ui.sfx("drop", 0.7)
+			end
 			pause(0.55)
 			local hn, qn = utf8.len(headline.Text) or #headline.Text, utf8.len(quote.Text) or #quote.Text
 			run(0.4, function(a)
@@ -407,26 +474,18 @@ function Cover.new(H)
 					Ui.sfx("ding", 0.35, 1.2)
 				end
 			end
-			-- star sticker stamps in, stars fill one by one, TOTAL counts up
-			sticker.Visible = true
-			stickerScale.Scale = 2
-			go(stickerScale, 0.18, { Scale = 1 }, Ui.QUAD, Ui.IN)
-			pause(0.18)
-			local totalN = result.total or 0
-			run(0.6, function(a)
-				total.Text = math.floor(a * totalN + 0.5) .. "%"
-			end)
-			local ink, empty = C.ink:ToHex(), C.muted:ToHex()
-			for i = 0, 5 do
-				local filled = math.min(i, stars)
-				starRow.Text = string.format('<font color="#%s">%s</font><font color="#%s">%s</font>', ink, string.rep("★", filled), empty, string.rep("☆", 5 - filled))
-				if i >= 1 and i <= stars and not skip then
-					Ui.sfx("ding", 0.5, 1 + 0.06 * i)
-				end
-				if i < 5 then
-					pause(0.12)
-				end
+			for i, star in row do
+				star.Visible = i > stars
 			end
+			for i = 1, #glints do
+				slam(row[i], 0.9 + 0.1 * i, false)
+			end
+			for _, shine in glints do
+				go(shine, 0.4, { Offset = Vector2.new(1, 0) }, Ui.LIN)
+			end
+			pause(0.4)
+			slam(stamp, 0.72, true)
+			smoke:Destroy()
 			-- what they say about it
 			quoteBox.Visible = true
 			run(0.4, function(a)
@@ -447,7 +506,9 @@ function Cover.new(H)
 				tip.Visible = true
 				tip.Size = UDim2.fromOffset(150 * K, 0)
 				go(tip, 0.25, { Size = UDim2.fromOffset(150 * K, 90 * K) }, Ui.BACK)
-				Ui.sfx("ding", 0.8, 1.5)
+				if not skip then
+					Ui.sfx("ding", 0.8, 1.5)
+				end
 				pause(0.3)
 			end
 			local from = math.max(0, balanceNow - (result.cash or 0))
@@ -456,6 +517,7 @@ function Cover.new(H)
 			end)
 			banked = true
 			landed = true
+			table.clear(pending)
 			PadFocus.menu(root, nil, nextKey.button)
 		end)
 	end

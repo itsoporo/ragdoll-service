@@ -87,6 +87,14 @@ function Orbit.safe(chair: CFrame, cf: CFrame): CFrame
 	return CFrame.new(chair * p) * cf.Rotation
 end
 
+-- The victory lap round a finished customer: one level circle, high enough to pass over everything on the benches, so
+-- Orbit.safe never has to lift it on the way round.
+function Orbit.reveal(chair: CFrame, center: Vector3, ang: number): CFrame
+	local p = chair:PointToObjectSpace(center)
+	local at = Vector3.new(p.X + math.sin(ang) * 4.2, math.max(p.Y + 0.6, TALL + 0.1), p.Z - math.cos(ang) * 4.2)
+	return CFrame.lookAt(chair * at, center)
+end
+
 -- Angles meet at the back of the head: keep them in -pi..pi.
 function Orbit.wrap(a: number): number
 	return (a + math.pi) % (2 * math.pi) - math.pi
@@ -158,6 +166,11 @@ function Orbit.selfTest()
 		assert((p - HEAD).Magnitude > CLEAR - 1e-3, "inside the head")
 	end
 	assert((Orbit.safe(chair, chair * CFrame.new(HEAD)).Position - chair * HEAD).Magnitude > CLEAR - 1e-3, "even from its very middle")
+	local height = Orbit.reveal(chair, chair * HEAD, 0).Position.Y
+	for step = 0, 35 do
+		local cf = Orbit.reveal(chair, chair * HEAD, step * math.pi / 18)
+		assert(math.abs(cf.Position.Y - height) < 1e-3 and (Orbit.safe(chair, cf).Position - cf.Position).Magnitude < 1e-3, "the victory lap bobs at " .. step * 10)
+	end
 	return true
 end
 

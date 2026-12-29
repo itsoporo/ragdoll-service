@@ -340,6 +340,12 @@ def thumb():
     turn(0, 0, 0, 0.95, (0.12, 0, -0.05))
 
 
+def clapper():
+    """The prize wheel's pointer: one slim drop, so no seam runs through it, and its pin."""
+    tube([[(0, 0, 0.66, 0.27), (0, 0, 0.3, 0.22), (0, 0, -0.92, 0.035)]], RED, rough=1, voxel=0.012)
+    ball((0, -0.3, 0.66), 0.1, PAPER)
+
+
 def pointer():
     """A glove with the index finger out to the left."""
     tube([[(0.3, 0, 0, 0.42), (0.1, 0, -0.05, 0.42), (0.1, 0, -0.25, 0.36)], [(0.0, 0, 0.18, 0.22), (-0.5, -0.05, 0.22, 0.2), (-1.0, -0.05, 0.16, 0.19)], [(0.25, -0.1, 0.35, 0.22), (0.0, -0.3, 0.58, 0.18), (-0.25, -0.35, 0.66, 0.17)]], GLOVE)
