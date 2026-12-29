@@ -24,13 +24,13 @@ local Intro = {}
 local ROOM = { high = 3, mid = 2, low = 0 }
 
 local active, playing = false, nil -- playing = { start, done } from Play on
-local showing = nil -- { start, done, tier, fixed, hidden = ScreenGuis, dust } during Intro.reveal
+local showing = nil -- { start, done, tier, fixed, dust } during Intro.reveal
 local seen = nil -- { tier, fixed }: the front as this player last saw it
 local folder, leaves, open = nil, {}, 0
 local extras = {} -- [seat] = CustomerView: people in the line who are only there to be seen
 local building = false -- one of the extras is on its way
 local taken = {} -- [seat] = the view of a real customer, or true while it is being built
-local gui, light
+local light
 local onLeaf = {} -- pictures on the doors: { part, leaf, cf from that leaf's middle }
 
 local function swing()
@@ -214,14 +214,9 @@ local function finish()
 		folder = nil
 	end
 	StreetArt.drop()
-	if gui then
-		gui:Destroy()
-	end
 	local was = playing or showing
 	playing, showing = nil, nil
-	for _, g in was.hidden or {} do
-		g.Enabled = true
-	end
+	Intro.unstage(was)
 	if was.dust then
 		was.dust:Destroy()
 	end
@@ -230,7 +225,8 @@ end
 
 -- A screen over everything on which any key, click or tap ends `state` early.
 local function skippable(state)
-	gui = Ui.new("ScreenGui", { Name = "SalonIntro", ResetOnSpawn = false, DisplayOrder = 7, ScreenInsets = Enum.ScreenInsets.None, Parent = Players.LocalPlayer.PlayerGui })
+	local gui = Ui.new("ScreenGui", { Name = "SalonIntro", ResetOnSpawn = false, DisplayOrder = 7, ScreenInsets = Enum.ScreenInsets.None, Parent = Players.LocalPlayer.PlayerGui })
+	state.gui = gui
 	light = Ui.frame({ Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 240, 206), BackgroundTransparency = 1 })
 	Ui.text({
 		Parent = gui, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -28), Size = UDim2.fromOffset(320, 30), TextSize = 20, TextColor3 = Ui.C.paper,
@@ -239,7 +235,7 @@ local function skippable(state)
 	local conn
 	conn = UserInputService.InputBegan:Connect(function(input)
 		local t = input.UserInputType
-		local on = playing == state or showing == state
+		local on = not state.over
 		if on and os.clock() - state.start > 0.25 and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch
 			or t == Enum.UserInputType.Keyboard or string.find(t.Name, "Gamepad")) then
 			state.skip = true
@@ -248,6 +244,27 @@ local function skippable(state)
 			conn:Disconnect()
 		end
 	end)
+end
+
+-- A show that takes the whole screen (Intro.reveal, client/Upgrade): papers and keys go until Intro.unstage, and any press sets state.skip.
+-- state.start = when it began (os.clock).
+function Intro.stage(state)
+	state.hidden = {}
+	for _, g in Players.LocalPlayer.PlayerGui:GetChildren() do
+		if g:IsA("ScreenGui") and g.Enabled then
+			g.Enabled = false
+			table.insert(state.hidden, g)
+		end
+	end
+	skippable(state)
+end
+
+function Intro.unstage(state)
+	state.over = true
+	state.gui:Destroy()
+	for _, g in state.hidden or {} do
+		g.Enabled = true
+	end
 end
 
 -- Play: the camera goes in after the first in line; any key, click or tap skips it. done() = the stylist is at the chair.
@@ -325,15 +342,8 @@ function Intro.reveal(done: () -> ())
 	while not loaded and os.clock() - asked < 2 do
 		task.wait()
 	end
-	local hidden = {}
-	for _, g in Players.LocalPlayer.PlayerGui:GetChildren() do
-		if g:IsA("ScreenGui") and g.Enabled then
-			g.Enabled = false
-			table.insert(hidden, g)
-		end
-	end
-	local now = { start = os.clock(), done = done, tier = tier, fixed = fixed, hidden = hidden }
-	skippable(now)
+	local now = { start = os.clock(), done = done, tier = tier, fixed = fixed }
+	Intro.stage(now)
 	showing, active, preparing = now, true, false
 	Sfx.play("whoosh", nil, 0.5, 0.8)
 end

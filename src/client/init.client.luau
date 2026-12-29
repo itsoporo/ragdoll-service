@@ -23,6 +23,7 @@ local CameraRig = require(script:WaitForChild("CameraRig"))
 local Fx = require(script:WaitForChild("Fx"))
 local Hands = require(script:WaitForChild("Hands"))
 local Tools = require(script:WaitForChild("Tools"))
+local Upgrade = require(script:WaitForChild("Upgrade"))
 local Ui = require(script:WaitForChild("Ui"))
 local HUD = require(script:WaitForChild("HUD"))
 local Music = require(script:WaitForChild("Music"))
@@ -736,11 +737,19 @@ Input.on("Finish", finish)
 HUD.on("finish", finish)
 HUD.on("buy", function(id)
 	task.spawn(function()
+		Upgrade.ask(id)
+		local tier = workspace.Salon:GetAttribute("Tier")
 		local ok, success, message = pcall(net.Request.InvokeServer, net.Request, "buy", id)
+		if ok and success then
+			Sfx.play("register", nil, 0.9)
+		end
+		local shown = Upgrade.done(id) -- (nobody could read a word before)
 		if ok then
 			HUD.toast(tostring(message or (if success then "Unlocked!" else "Can't buy that yet")))
-			if success then
-				Sfx.play("register", nil, 0.9)
+			local here = workspace.Salon:GetAttribute("Tier")
+			if shown and here ~= tier then
+				HUD.toast("Renovated! Welcome to " .. Config.SHOP_TIERS[here].name)
+			elseif success and not shown then
 				Sfx.play("jingle_unlock", nil, 0.8, 1)
 			end
 		else
@@ -809,9 +818,10 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Server messages
 
--- Co-op: tools follow what the server allows (Remotes "Unlocks" = union of present players) plus your own buys.
+-- Tools follow what the server allows here (Remotes "Unlocks" = union of present players, set by `look`). Not profile.unlocked: that
+-- knows of a purchase before client/Upgrade has shown it.
 local function applyUnlocks()
-	local u = table.clone(profile.unlocked)
+	local u = { starter = true }
 	local room = net.Op.Parent:GetAttribute("Unlocks")
 	for _, id in string.split(if type(room) == "string" then room else "", ",") do
 		if id ~= "" then
@@ -939,6 +949,7 @@ end
 
 -- Another salon on screen: our own, a friend's, one we watch, or the one of another save slot. Everything of the last one goes at once.
 local function enterSalon(e)
+	Upgrade.stop()
 	Lobby.enter(e)
 	emptyHands()
 	CameraRig.endReveal()
@@ -987,9 +998,10 @@ local function onShop(kind, a, b)
 	elseif kind == "enter" then
 		enterSalon(a)
 	elseif kind == "room" then
+		local before = Lobby.shared[a]
 		Lobby.set(a, b)
 		if a == "look" then
-			look(b)
+			Upgrade.look(b, before)
 		else -- the mode, the people
 			local kept = Lobby.station()
 			if kept and not Lobby.watch then
@@ -1037,6 +1049,7 @@ local function onShop(kind, a, b)
 		Sfx.play("ding", b, 0.9, 1.2)
 		Fx.burst("upgrade", b)
 	elseif kind == "shift" then
+		Upgrade.stop()
 		Sfx.play("jingle_shift_start", nil, 0.8, 1)
 		HUD.setDay(a, true)
 	elseif kind == "today" then
@@ -1564,6 +1577,25 @@ metaUI.setHidden(true) -- the title is up
 StylistCard.init()
 StylistCard.place("title")
 
+Upgrade.init({
+	chair = currentChair,
+	free = function()
+		return next(infos) == nil and not Intro.active()
+	end,
+	apply = function(l, instant)
+		look(l, instant)
+		applyUnlocks() -- now, not when the attribute's signal comes
+		spinSwivels() -- (a new chair is turned before anybody measures it)
+	end,
+	stage = function(on)
+		if on then
+			emptyHands()
+		end
+		for _, h in hands do
+			Hands.show(h, not on and not modalUp)
+		end
+	end,
+})
 Intro.start(function()
 	if not synced or next(infos) == nil or next(building) ~= nil then
 		return nil
@@ -1616,9 +1648,10 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	if Intro.active() then
 		Intro.update(dt)
 	end
+	Upgrade.update()
 
 	local parked, view, chair
-	if Intro.active() then
+	if Intro.active() or Upgrade.showing() then
 		chair = currentChair()
 		Reticle.update(nil)
 	elseif CameraRig.revealing() then

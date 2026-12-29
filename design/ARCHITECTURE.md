@@ -63,6 +63,7 @@ src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardDa
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
 src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
 src/shared/Repairs.luau src/client/Filth.luau FilthData.luau tools/blender/render_repairs.py   [repairs]  design/png/31_repairs.jpg 31_filth_art.jpg 32_player_camera.jpg
+src/shared/Morph.luau src/client/Upgrade.luau                    [upgrade]  what was bought turns white, is squashed and springs up new
 src/shared/HeadGrip.luau src/client/Grip.luau                   [grip]    holding the customer's head
 src/shared/Gestures.luau src/client/Gesture.luau                [signs]   hand signs, the poking finger  design/png/37_gestures.jpg
 src/shared/Looks.luau src/client/Variety.luau Accessories.luau   [variety]  design/png/05_variety.png
@@ -224,6 +225,17 @@ attribute, and `Scenery` lays the modelled shell of that tier over it, then the 
 - Rebuild: `python tools/blender/build_shop.py`. Pictures only: `blender -b -P tools/blender/build_shop.py -- [tier] --render`.
   Props: `blender -b --factory-startup -P tools/blender/build_props.py`.
 
+## Upgrade: what you buy changes before your eyes (2026-12-29, checked headlessly, not yet run in Studio)
+- **Timing** is `Shared.Morph` (pure): 0.6 s there, white and trembling, flat at 2.6 s (`POP`, the pop in the sound), springs up, back at 4.1 s. Other sound = other `POP`.
+  `flatAt` = when the new look is applied: `POP`; 1.7 s for a renovation, whose meshes need time to build; 0 for decor, which was not there before.
+- **What has a show**: chair, decor, tools (new or better, at your own chair), shop tier (the whole room), repairs indoors. A new kind of purchase that can be seen in the
+  salon: give it a branch in `Upgrade.target`, which names the instances; any model works. No show: haircuts, capes (nobody wears one between days), potholes (`Intro.reveal`), a franchise.
+- **Only the buyer** sees it; partners and watchers get World's dust. Bought with a customer in the salon: applied plainly (`free()`).
+- **Every `look` of the salon goes through `Upgrade.look`**, never straight to `look()`: looks wait in line behind a show and are applied in order. `Upgrade.stop()` (day opens,
+  another salon) applies the last one at once. So `applyUnlocks` follows the room's `Unlocks` only: `profile.unlocked` knows of a purchase too early.
+- The white is a `Highlight` on each root, which takes no Folder: `SalonScenery` and its props are Models. Parts are resized and put back; `Filth`'s pictures are named after their repair.
+- `Intro.stage(state)` / `Intro.unstage(state)`: hides every ScreenGui and sets `state.skip` on any press. For any show that takes the whole screen.
+
 ## Repairs (2026-12-23, checked headlessly, not yet run in Studio)
 - **One table**: `Shared.Repairs.LIST` = what is broken, its price and `covered`, the tier whose renovation does it for free. `Repairs.fixed(tier, owned)` is what is
   in order; the damage is everything else, a layer of its own over the tier's look. Each bit belongs to one repair: `PARTS` (World's part names), `PROPS` (prop
@@ -376,7 +388,7 @@ follows whoever said it out of the door; the next line on that chair replaces it
   the moment before the server reacts and everything before the first answer included. `applyUnlocks` takes the tools off bench, wheel and panel; the catalogue keeps the number, without picture or name.
 - **Music**: `Config.MUSIC` = play order and the list in House Rules; ids in `Config.SFX` (`""` = skipped). `Music` starts with the shop tier's track, goes on after 150 s, `Config.nextTrack` skips what
   is off; one that is switched on plays at once. A new track = a row in `MUSIC`, an id in `SFX`, an entry in `audio/manifest.json`.
-- `Config.SFX.upgrade_brew` (4.3 s: brews for 2.6 s, then a pop and a sparkle) is not played anywhere yet.
+- `Config.SFX.upgrade_brew` (4.3 s: brews for 2.6 s, then a pop and a sparkle) belongs to `Upgrade`; while its id is empty the pop is the `ding`.
 - Still named in words: the stylist card's "Pimples popped" row and its Pop Star stamp.
 
 ## Player side notes

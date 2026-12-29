@@ -3732,7 +3732,7 @@ if SCENERY_SOURCE and Config then
 		end }
 	end
 	local function newInstance(class, parent)
-		local inst = setmetatable({ ClassName = class, kids = {}, attrs = {}, p = { Name = class, LocalTransparencyModifier = 0, CFrame = CF.identity, Enabled = true },
+		local inst = setmetatable({ ClassName = class, kids = {}, attrs = {}, p = { Name = class, LocalTransparencyModifier = 0, Transparency = 0, CFrame = CF.identity, Enabled = true },
 			ChildAdded = signal(), ChildRemoved = signal(), DescendantAdded = signal(), attrChanged = {}, Changed = signal() }, INST)
 		if parent then
 			inst.Parent = parent
@@ -4146,6 +4146,181 @@ if SCENERY_SOURCE and Config then
 		assert(table.concat(heard, ", ") == "decor luckycat, renovate 3", "bought and renovated: " .. table.concat(heard, ", "))
 		World.setShop(1, {}, "stool", {}, true)
 		assert(#heard == 2 and salon:GetAttribute("Tier") == 1, "and back")
+	end)
+	check("client/Upgrade: whatever is bought is seen, squashed and swapped, and everything is back in its place after it", function()
+		local clock, chair, busy, keys, shows, heard, stations = 0, 1, false, true, 0, {}, {}
+		local rig, camera = CF.identity, newInstance("Camera")
+		workspaceFake.CurrentCamera = camera
+		workspaceFake.Raycast = function(_, from, way, params) -- against World's parts, as the real one would
+			for _, inst in salon:GetDescendants() do
+				if inst.ClassName == "Part" and inst.CanQuery ~= false then
+					local up = inst
+					while up and not table.find(params.FilterDescendantsInstances, up) do
+						up = up.Parent
+					end
+					if not up then
+						local at, d, half = inst.CFrame:PointToObjectSpace(from), inst.CFrame:VectorToObjectSpace(way), inst.Size * 0.5
+						local enter, leave = -math.huge, math.huge
+						for _, k in { "X", "Y", "Z" } do
+							if math.abs(d[k]) > 1e-9 then
+								local a, b = (-half[k] - at[k]) / d[k], (half[k] - at[k]) / d[k]
+								enter, leave = math.max(enter, math.min(a, b)), math.min(leave, math.max(a, b))
+							elseif math.abs(at[k]) > half[k] then
+								leave = -math.huge
+							end
+						end
+						if enter > 0 and enter <= math.min(leave, 1) then
+							return inst
+						end
+					end
+				end
+			end
+			return nil
+		end
+		for i in Config.CHAIRS do
+			stations[i] = {}
+		end
+		local function tools(l) -- the kitchen scissors are all this salon knows of
+			for i, list in stations do
+				for _, entry in list do
+					entry.model:Destroy()
+				end
+				table.clear(list)
+				local id = if table.find(l.unlocks, "kitchen") then "scissors" else "safetyscissors"
+				local model = newInstance("Model", workspaceFake)
+				local part = newInstance("Part", model)
+				part.Size, part.CFrame = v3(0.3, 0.1, 1), Config.toolCFrame(i, id)
+				list[id] = { id = id, model = model, locked = false }
+			end
+		end
+		local modules = {
+			Fx = { burst = function(kind) heard[kind] = (heard[kind] or 0) + 1 end }, Sfx = { player = function() end, play = function(name) heard[name] = 1 end },
+			Input = { setEnabled = function(on) keys = on end }, Tools = { entry = function(i, id) return stations[i][id] end },
+			Intro = { stage = function(state) shows += 1; state.gui = true end, unstage = function(state) state.gui = nil end },
+			ToolDefs = { build = function() return newInstance("Model") end }, WaitForChild = wait,
+		}
+		local e = env({ Parent = modules }, { Shared = { Config = Config, Repairs = Repairs, Morph = loaded["shared/Morph"], WaitForChild = wait } })
+		e.os, e.RaycastParams = { clock = function() return clock end }, { new = function() return {} end }
+		e.Random = { new = function() return { NextUnitVector = function() return V3.xAxis end } end }
+		e.warn = function(...) error(table.concat({ ... }, " ")) end
+		local Upgrade = setfenv(assert(loadstring(UPGRADE_SOURCE, "=client/Upgrade")), e)()
+		local shown -- the look that is up
+		local function apply(l, instant)
+			shown = l
+			World.setShop(l.tier, l.decor, l.chair, l.repairs, instant)
+			tools(l)
+		end
+		Upgrade.init({ chair = function() return chair end, free = function() return not busy end, stage = function() end, apply = apply })
+		local function snapshot(): string
+			local out = {}
+			for _, inst in workspaceFake:GetDescendants() do
+				if inst:IsA("BasePart") then
+					local at, up, size = inst.CFrame.Position, inst.CFrame.UpVector, inst.Size
+					table.insert(out, string.format("%s %.3f %.3f %.3f %.2f %.2f %.3f %.3f %.3f", inst.Name, at.X, at.Y, at.Z, up.X, up.Y, size.X, size.Y, size.Z))
+				end
+			end
+			table.sort(out)
+			return table.concat(out, "\n")
+		end
+		local function frame()
+			clock += 1 / 20
+			camera.CFrame, camera.FieldOfView = rig, 70
+			Upgrade.update()
+		end
+		local function look(tier, chairId, decor, repairs, unlocks)
+			return { tier = tier, chair = chairId, decor = decor or {}, repairs = repairs or {}, unlocks = unlocks or { "starter" } }
+		end
+		local blind = {}
+		local function buy(id, before, after) -- plays all of it, true if there was a show
+			rig = CF.new(Config.stylistCFrame(chair).Position + v3(0, 4.3, 0))
+			apply(after, true)
+			local want = snapshot()
+			apply(before, true)
+			local old, had, far = snapshot(), shows, 0
+			Upgrade.ask(id)
+			Upgrade.look(after, before)
+			frame()
+			if shows == had then
+				assert(shown == after and not Upgrade.showing(), id .. " is not applied")
+				Upgrade.done(id)
+				return false
+			end
+			assert(not keys, "the hands are off")
+			local changed = false
+			while Upgrade.showing() do
+				frame()
+				far = math.max(far, (camera.CFrame.Position - rig.Position).Magnitude)
+				changed = changed or snapshot() ~= old
+			end
+			if far < 0.5 then
+				table.insert(blind, id .. " at chair " .. chair)
+			end
+			assert(changed and heard.upgrade and heard.ding and keys, id .. ": half a show")
+			assert(shown == after and camera.CFrame == rig and Upgrade.done(id), id .. ": not back")
+			assert(snapshot() == want, id .. " left something out of place")
+			assert(not workspaceFake:FindFirstChild("UpgradeGlow"), id .. " still glows")
+			return true
+		end
+		local seen = {}
+		for i in Config.CHAIRS do
+			chair = i
+			for k = 2, #Config.GEAR.chair do
+				assert(buy(Config.GEAR.chair[k].id, look(1, Config.GEAR.chair[k - 1].id), look(1, Config.GEAR.chair[k].id)))
+			end
+			for _, d in Config.DECOR do
+				assert(buy(d.id, look(d.tier, "wood"), look(d.tier, "wood", { [d.id] = true })), d.id)
+			end
+			assert(buy("kitchen", look(1, "wood"), look(1, "wood", nil, nil, { "starter", "kitchen" })))
+		end
+		chair = 2
+		for tier, id in { "pores", "mask", "makeup" } do
+			assert(buy(id, look(tier, "wood", { plant = true }), look(tier + 1, "wood", { plant = true }, nil, { "starter", id })), id)
+		end
+		for _, r in Repairs.LIST do
+			seen[r.id] = buy(r.id, look(1, "wood"), look(1, "wood", nil, { [r.id] = true }))
+		end
+		assert(seen.leak and seen.sweep and seen.windows and not seen.potholes, "repairs of what stands in the room, not of the street")
+		assert(#blind == 0, "the camera found no place to see " .. table.concat(blind, ", "))
+		assert(not buy("cotton", look(1, "wood"), look(1, "wood")), "a cape is seen on nobody")
+		assert(not buy("mohawk", look(1, "wood"), look(1, "wood", nil, nil, { "starter", "mohawk" })), "nor is a haircut")
+
+		busy = true
+		assert(not buy("salon", look(1, "wood"), look(1, "salon")), "not under a customer")
+		busy = false
+		local a, b, c = look(1, "wood"), look(1, "salon"), look(1, "salon", { plant = true })
+		local d = look(1, "salon", { plant = true, luckycat = true })
+		local function start()
+			apply(a, true)
+			shows = 0
+			Upgrade.ask("salon")
+			Upgrade.ask("luckycat")
+			Upgrade.look(b, a) -- mine, a partner's plant, mine again
+			Upgrade.look(c, b)
+			Upgrade.look(d, c)
+			for _ = 1, 10 do
+				frame()
+			end
+			assert(shows == 1 and shown == a, "the first is still white")
+		end
+		start()
+		while Upgrade.showing() do
+			frame()
+		end
+		assert(shows == 2 and shown == d and Upgrade.done("salon") and Upgrade.done("luckycat"), "one after the other")
+		start()
+		Upgrade.stop()
+		frame()
+		assert(shows == 1 and shown == d and keys and not Upgrade.showing(), "the day opens: everything is simply there")
+		Upgrade.done("salon")
+		Upgrade.done("luckycat")
+		local want = shows
+		Upgrade.look(a, d)
+		assert(shown == a and shows == want, "what others bought or took along is applied at once")
+		for _, list in stations do
+			for _, entry in list do
+				entry.model:Destroy()
+			end
+		end
 	end)
 	check("client/Scenery: decor comes and goes, late parts, failures and overtaken builds", function()
 		World.setShop(3, {})

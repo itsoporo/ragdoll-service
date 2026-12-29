@@ -49,7 +49,7 @@ local NEAR = 0.35 -- studs outside a prop's box where the parts it replaces may 
 
 local salon: Instance
 local shown = 0 -- tier whose meshes are on screen, 0 = the part room
-local folder: Folder? = nil
+local folder: Model? = nil
 local run = 0 -- bumped by every tier change; a build that finds a newer number gives up
 local props: { [string]: { any } } = {} -- prop name or decor id -> the PropData pieces of it that are on screen
 local fixed: { [string]: boolean } = {} -- what is in order (Repairs)
@@ -134,7 +134,7 @@ local function hideAll(kind: string?)
 end
 
 -- These triangles as one frozen MeshPart in `into`, or nil: one that could not be frozen would hold editable budget the customers need.
-local function mesh(decoded, name: string, tris, look, into: Folder): BasePart?
+local function mesh(decoded, name: string, tris, look, into: Instance): BasePart?
 	local built = MeshBuilder.build(decoded, { name = name, tris = tris, rigid = true, static = true })
 	if not built or built.mesh then
 		if built then
@@ -192,8 +192,8 @@ local function templates(into: Folder, mine: number, shop): { [string]: BasePart
 end
 
 -- Every piece of one prop or decor at its places, in a folder of its own. nil = a mesh failed, or the tier changed meanwhile.
-local function buildProp(pieces: { any }, mine: number, decodeSet: (string) -> any): Folder?
-	local into = Instance.new("Folder")
+local function buildProp(pieces: { any }, mine: number, decodeSet: (string) -> any): Model?
+	local into = Instance.new("Model") -- (a Highlight takes no folder: client/Upgrade)
 	into.Name = pieces[1].decor or pieces[1].name
 	for _, p in pieces do
 		local decoded = decodeSet(p.set)
@@ -322,7 +322,7 @@ local function show(tier: number)
 		return
 	end
 	local shop = require(module) :: any
-	local store, room = Instance.new("Folder"), Instance.new("Folder")
+	local store, room = Instance.new("Folder"), Instance.new("Model")
 	local ok, parts = pcall(templates, store, mine, shop)
 	if not ok then
 		warn("[Scenery]", parts)

@@ -32,7 +32,8 @@ local function show(tier: number, fixed: { [string]: boolean })
 	local f = Instance.new("Folder")
 	f.Name = "SalonFilth"
 	for _, a in list do
-		art.hang(f, a).CFrame = a.cf
+		local p = art.hang(f, a)
+		p.Name, p.CFrame = a.fix, a.cf
 	end
 	f.Parent = Workspace
 	folder = f
