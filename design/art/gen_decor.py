@@ -26,6 +26,7 @@ CATALOG = dict(
 F, W, C, H = "floor", "wall", "counter", "ceiling"
 INK, G, A, S, T = "ink", "gold", "cream", "steel", "teal"
 sides = (-1, 1)
+COLLECTIONS = {}
 
 
 def face(d, x, y, z, s):
@@ -115,6 +116,7 @@ def emblem(d, m, x, y, z, r, c):
 
 
 def collection(key, title, entries, draw):
+    COLLECTIONS[key] = entries, draw
     num = len(CATALOG["categories"]) + 1
     file = f"{num:02}_{key}.png"
     CATALOG["categories"].append(dict(id=key, name=title, sheet="design/png/art/decor/" + file))
@@ -145,7 +147,7 @@ def collection(key, title, entries, draw):
         rows.append((row, d))
         CATALOG["items"].append(row)
     assert len(rows) == 10
-    if not sys.argv[1:] or key in sys.argv[1:]:
+    if __name__ == "__main__" and (not sys.argv[1:] or key in sys.argv[1:]):
         sheet(num, title, rows, file)
         print(file, flush=True)
 
@@ -908,5 +910,5 @@ for row in items:
         assert joint["seconds"] > 0 and joint["axis"] in ("X", "Y", "Z")
         assert joint["motion"] in ("rock", "slide", "spin") and joint["amplitude"] != 0
 assert [sum(r["rarity"] == k for r in items) for k in RARITY] == [40, 30, 20, 5, 5]
-if not sys.argv[1:]:
+if __name__ == "__main__" and not sys.argv[1:]:
     Path(__file__).with_name("decor.json").write_text(json.dumps(CATALOG, indent=2) + "\n", encoding="utf8")
