@@ -132,14 +132,14 @@ local function updateAccount(player: Player, change)
 	local uid = player.UserId
 	if offline[player] or not PERSISTENT then
 		local acc = Slots.clean(accounts[player])
-		change(acc)
+		change(acc, accounts[player] == nil)
 		accounts[player], memory[Slots.accountKey(uid)] = acc, acc
 		return acc
 	end
 	local ok, data = retry(function()
 		return getStore():UpdateAsync(Slots.accountKey(uid), function(old)
 			local acc = Slots.clean(old)
-			change(acc)
+			change(acc, old == nil)
 			return acc, { uid }
 		end)
 	end)
@@ -218,31 +218,33 @@ function Save.load(player: Player, tell: (string) -> (), slot: number?)
 		return dress(player, sanitize(memory[Slots.key(uid, slotOf[player])])), false
 	end
 	local watch = {} -- the other session's lock as we last saw it (Lock.claim)
+	local selected = slot
 	while player.Parent and not closing do
-		local held, new = false, false
+		local held = false
 		loading += 1
 		local ok, data = retry(function()
-			-- the account first: it knows which slot they played last
-			local stored = getStore():UpdateAsync(Slots.accountKey(uid), function(old)
-				new = old == nil
-				if new then
-					return nil -- first visit since there are slots: made below, from slot 1
-				end
-				local acc = Slots.clean(old)
-				acc.last = Slots.pick(slot or acc.last, Save.slotCount(player))
-				return acc, { uid }
-			end)
-			accounts[player] = Slots.clean(stored)
-			slotOf[player] = accounts[player].last
+			-- Only look up the destination here. The previous server may still be saving the account.
+			if not selected then
+				local last
+				getStore():UpdateAsync(Slots.accountKey(uid), function(old)
+					last = if type(old) == "table" then old.last else nil
+					return nil
+				end)
+				selected = last or 1
+			end
+			slotOf[player] = Slots.pick(selected, Save.slotCount(player))
 			return getStore():UpdateAsync(Slots.key(uid, slotOf[player]), function(old)
 				local mine = Lock.claim(old, id, os.time(), watch)
 				held = mine == nil
 				return mine, { uid }
 			end)
 		end)
-		if ok and not held and new then
-			ok = updateAccount(player, function(acc)
-				Slots.adopt(acc, data)
+		if ok and not held then
+			ok = updateAccount(player, function(acc, new)
+				acc.last = slotOf[player]
+				if new and acc.last == 1 then
+					Slots.adopt(acc, data)
+				end
 			end) ~= nil -- (failed: the next round claims the slot again, the lock is ours)
 		end
 		loading -= 1
@@ -275,14 +277,15 @@ local function saveAccount(player: Player, profile, slot: number, release: boole
 	for name in Slots.SETTINGS do
 		changed = changed or not Slots.same(mine[name], stored[name])
 	end
-	if changed then
-		updateAccount(player, function(acc)
-			acc.settings = mine
-			if release then
-				acc.slots[tostring(slot)] = Slots.summary(profile, os.time())
-			end
-		end)
+	if not changed then
+		return true
 	end
+	return updateAccount(player, function(acc)
+		acc.settings = mine
+		if release then
+			acc.slots[tostring(slot)] = Slots.summary(profile, os.time())
+		end
+	end) ~= nil
 end
 
 -- release = true on the last save of a session (leaving, another slot, shutdown): the next server may load right away. Nobody will save
@@ -312,25 +315,37 @@ function Save.save(player: Player, profile, release: boolean?)
 	end
 	writing[uid] = true
 	local refused, skipped = false, false
+	-- Secure progress first. Keep the lease until the account has caught up, including when leaving.
+	local unlock = false
 	local function write()
 		if not release and canSave[player] ~= id then
 			skipped = true
 			return -- the last save is waiting behind us and writes the same profile
 		end
 		return getStore():UpdateAsync(key, function(old)
-			local data = Lock.write(old, profile, id, os.time(), release)
+			local data = Lock.write(old, profile, id, os.time(), unlock)
 			refused = data == nil
 			return data, { uid }
 		end)
 	end
-	local ok, err = retry(write)
+	local function persist()
+		local ok, err = retry(write)
+		if ok and not refused and not skipped and not unlock then
+			if not saveAccount(player, profile, slot, release) then
+				return false, "account unavailable"
+			end
+			if release then
+				unlock = true
+				return retry(write)
+			end
+		end
+		return ok, err
+	end
+	local ok, err = persist()
 	while release and not ok do
 		warn("[Save] last save failed for", uid, err, "- still trying")
 		task.wait(LOAD_WAIT)
-		ok, err = retry(write)
-	end
-	if ok and not refused and not skipped then
-		saveAccount(player, profile, slot, release)
+		ok, err = persist()
 	end
 	writing[uid] = nil
 	saving[uid] -= 1

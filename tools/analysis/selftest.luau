@@ -1889,6 +1889,34 @@ do
 		assert(again.profile.off and not again.profile.off.pores and again.profile.tracksOff.music_towel, "and on again in slot 1 too")
 		assert(B.slotCount(q) == 4 and B.slotOf(q) == 1 and again.profile.cash == 95 and not cloud.u_7_s5, "nobody gets a slot they do not have")
 	end)
+	check("server/Save: a teleport that overlaps release sees the latest House Rules", function()
+		cloud, down = {}, false
+		local A, B = newServer(), newServer()
+		local p, got = join(A)
+		run(2)
+		got.profile.off = { pores = true }
+		got.profile.cash = 50
+		spawn(A.save, p, got.profile, true)
+		run(0.05)
+		local _, again = join(B)
+		run(10)
+		assert(again.profile.cash == 50 and again.profile.off and again.profile.off.pores, "a handoff must keep the content switches")
+	end)
+	check("server/Save: switching slots waits out an outage writing the account at release", function()
+		cloud, down = {}, false
+		local A = newServer()
+		local p, got = join(A)
+		run(2)
+		got.profile.voices, got.profile.cash = false, 75
+		spawn(A.save, p, got.profile, true)
+		run(0.25) -- the profile made it, the account write did not
+		down = true
+		local _, again = join(A, nil, 2)
+		run(20)
+		down = false
+		run(20)
+		assert(again.profile.voices == false and cloud.a_7.slots["1"].cash == 75 and not cloud.u_7.lock, "account changes survived the outage")
+	end)
 	check("server/Save: an outage between the slot and the account record loses neither", function()
 		cloud, down = { u_7 = { cash = 80, receipts = { "old" }, voices = false } }, false
 		local net = {}

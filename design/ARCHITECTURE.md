@@ -487,7 +487,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   older than `LEASE` 180 s, watched for `WATCH` 75 s without a renewal while the store answers (an outage ages leases of live servers too), is taken over. `Save.load(player, tell)` keeps trying (toast each time) and returns nil if the player leaves; only
   Studio without API access plays on defaults. Leaving and shutdown take the profile out of `profiles` before the last save, so nothing
   can change it. The last save retries for as long as the server lives (a shutdown gives it 25 s) and a rejoin on that server waits for it; a store
-  that would not open is opened again on every use. `selftest.luau` runs Save against a fake store. Not tried against live DataStores.
+  that would not open is opened again on every use. The last save writes progress under the lease, writes the account, then releases the slot.
+  A receiving server looks up the last slot once and loads settings and purchases after claiming it. `selftest.luau` runs Save against a fake store. Not tried against live DataStores.
 - **Server caps**: `State.OP_RATE` (ops/s) and `State.CELL_RATE` (cells actually changed/s, from `State.workIn`). Raise them with any faster tool.
 - **Bell**: `Orders.mayFinish(work, who, here)`: in co-op only a stylist with half of an even share of the work may finish (two: a quarter). Alone: always. Once the timer is empty: anyone, but ringing alone earns only the coopShare. The hint over the bell and one toast say so in co-op. An overdue tutorial customer (`TUTORIAL_MAX`): anyone.
 - **Ways out**: `Request ("skipTutorial")` (SKIP on the note; sets `profile.noTutorial`), `Request ("stuck", chair)` (client could not build the
