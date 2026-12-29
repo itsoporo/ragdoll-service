@@ -186,6 +186,12 @@ away from the stylist. Floor top is y = 0; seat origin y = 2.6.
 (client may pivot it by `state.spin` around the seat CFrame); `Chair<i>.Stand` is the fixed foot. Buying a chair rebuilds both, nothing else. `Salon.Station<i>` holds the benches and
 `Stand_<toolId>` pads at `toolCFrame`. Mirrors are named `Mirror`.
 
+## Stamp decorations (design contract only)
+The 100 placeable designs live in `design/art/decor.json`. Each `stamp_*` id maps to a category sheet and a
+one-based row. See `design/art/DECOR.md` for the placement frame, mood proposal, draw odds and Blender handoff.
+These have their own earned-only Stamp pool. Keep the existing cash catalogue (`Config.DECOR`), tip rewards
+and fixed `PropData.at` locations independent. Placement, inventory, models and animation playback are future work.
+
 ## Scenery (client): the modelled shop
 World still builds the whole room from parts; those are the collision and the fallback. It sets `workspace.Salon`'s `Tier`
 attribute, and `Scenery` lays the modelled shell of that tier over it, then the props: `workspace.SalonScenery`, no collision, no queries.
