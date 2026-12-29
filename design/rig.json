@@ -930,6 +930,40 @@
           "Thumb3": {"rot": [0, -8, 20]}
         }
       },
+      "grip_brush": {
+        "desc": "Wrap around the maple handle, with the thumb behind the shaft.",
+        "bones": {
+          "Index1": {"rot": [-60, 0, 0]},
+          "Index2": {"rot": [-39, 0, 0]},
+          "Index3": {"rot": [-43, 0, 0]},
+          "Middle1": {"rot": [-69, 0, 0]},
+          "Middle2": {"rot": [-32, 0, 0]},
+          "Middle3": {"rot": [-44, 0, 0]},
+          "Ring1": {"rot": [-63, 0, 0]},
+          "Ring2": {"rot": [-35, 0, 0]},
+          "Ring3": {"rot": [-43, 0, 0]},
+          "Thumb1": {"rot": [-42, -17, 48]},
+          "Thumb2": {"rot": [-15, -29, 41]},
+          "Thumb3": {"rot": [-2, -17, 23]}
+        }
+      },
+      "grip_motor": {
+        "desc": "Power grip with clearance for the motor and squeeze handles.",
+        "bones": {
+          "Index1": {"rot": [-39, 0, 0]},
+          "Index2": {"rot": [-49, 0, 0]},
+          "Index3": {"rot": [-32, 0, 0]},
+          "Middle1": {"rot": [-43, 0, 0]},
+          "Middle2": {"rot": [-48, 0, 0]},
+          "Middle3": {"rot": [-34, 0, 0]},
+          "Ring1": {"rot": [-45, 0, 0]},
+          "Ring2": {"rot": [-50, 0, 0]},
+          "Ring3": {"rot": [-36, 0, 0]},
+          "Thumb1": {"rot": [-54, -15, 51]},
+          "Thumb2": {"rot": [-14, -29, 41]},
+          "Thumb3": {"rot": [0, -18, 22]}
+        }
+      },
       "grip_scissors": {
         "desc": "Thumb and ring through the loops, index steadies the blade.",
         "bones": {
@@ -964,6 +998,24 @@
           "Thumb1": {"rot": [0, -21, 16]},
           "Thumb2": {"rot": [0, -15, 8]},
           "Thumb3": {"rot": [0, -6, 4]}
+        }
+      },
+      "grip_post": {
+        "desc": "Thumb behind the fan handle or blower grip, fingers wrapped over the front.",
+        "bones": {
+          "Wrist": {"rot": [0, 0, -80]},
+          "Index1": {"rot": [-48, 0, 0]},
+          "Index2": {"rot": [-50, 0, 0]},
+          "Index3": {"rot": [-28, 0, 0]},
+          "Middle1": {"rot": [-50, 0, 0]},
+          "Middle2": {"rot": [-52, 0, 0]},
+          "Middle3": {"rot": [-30, 0, 0]},
+          "Ring1": {"rot": [-54, 0, 0]},
+          "Ring2": {"rot": [-56, 0, 0]},
+          "Ring3": {"rot": [-32, 0, 0]},
+          "Thumb1": {"rot": [-50, -15, 51]},
+          "Thumb2": {"rot": [-14, -29, 41]},
+          "Thumb3": {"rot": [0, -18, 22]}
         }
       },
       "hold_glass": {

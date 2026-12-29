@@ -16,7 +16,8 @@ local Meshes = Shared:WaitForChild("meshes")
 local MeshData = require(Shared:WaitForChild("MeshData"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
-local TOOLS = require(Meshes:WaitForChild("ToolData")).tools
+local catalogue = require(Meshes:WaitForChild("ToolData"))
+local TOOLS = catalogue.tools
 
 local ToolModels = {}
 
@@ -96,12 +97,15 @@ local function dress(part: BasePart, name: string, material: string, home: CFram
 	part:SetAttribute("Home", home) -- its place at 0 degrees / 0 studs; an attribute survives Clone
 end
 
-local function meshes(t, model: Model): boolean
-	local data = decoded[t.set]
-	if not data then
-		data = MeshData.decode(table.clone(require(Meshes:WaitForChild(t.set))), Quality.yieldSlice)
-		decoded[t.set] = data
+local function geometry(set: string)
+	if not decoded[set] then
+		decoded[set] = MeshData.decode(table.clone(require(Meshes:WaitForChild(set))), Quality.yieldSlice)
 	end
+	return decoded[set]
+end
+
+local function meshes(t, model: Model): boolean
+	local data = geometry(t.set)
 	for name, p in t.parts do
 		for _, g in p.groups do
 			Quality.yieldSlice()
@@ -115,6 +119,9 @@ local function meshes(t, model: Model): boolean
 				return false
 			end
 			dress(built.part, name, g[1], built.part.PivotOffset:Inverse())
+			if t == TOOLS.vacwand and g[1] == "glass" then
+				built.part.Transparency = 0.77
+			end
 			built.part.Parent = model
 		end
 	end
@@ -182,6 +189,102 @@ end
 
 function ToolModels.ready(id: string): boolean
 	return templates[id] ~= nil
+end
+
+-- Each well gets a single low-detail frozen mesh. Reuse the loader lock so only one editable
+-- is built at a time. Failure just leaves the interactive tool in its place.
+local docks: { [string]: BasePart } = {}
+local function buildDock(id: string)
+	local range = catalogue.docks[id]
+	local data = geometry("ToolDataDock")
+	local built = MeshBuilder.build(data, {
+		name = "Dock", tris = table.move(data.tris, range[1], range[2], 1, {}), rigid = true, static = true,
+	})
+	if built and not built.mesh then
+		dress(built.part, "Dock", "matte", built.part.PivotOffset:Inverse())
+		docks[id] = built.part
+	elseif built then
+		built.part:Destroy()
+		built.mesh:Destroy()
+	end
+end
+
+local function loadDock(id: string)
+	while building and not docks[id] do
+		task.wait()
+	end
+	if not docks[id] then
+		building = true
+		local ok, why = pcall(buildDock, id)
+		building = false
+		if not ok then
+			warn("[ToolModels] counter copy", id, why)
+		end
+	end
+end
+
+function ToolModels.hoseLink(): BasePart
+	return if docks.hose then docks.hose:Clone() else Instance.new("Part")
+end
+
+-- Keep the same Model, pivot, lock, ray target and parts table. Its moving pieces leave the world
+-- while parked and are back in place before the hand takes it. No mesh creation during a grab.
+function ToolModels.park(entry, parked: boolean)
+	local dock = entry.dock
+	if not dock or not entry.model.PrimaryPart then
+		return
+	end
+	local model = entry.model
+	if parked then
+		if not entry.stowed and entry.id ~= "suction" then
+			entry.stowed = {}
+			for _, p in model:GetChildren() do
+				if p:IsA("BasePart") and p ~= model.PrimaryPart and p ~= dock then
+					entry.stowed[p] = p.CFrame
+					p.Parent = nil
+				end
+			end
+		end
+		dock:PivotTo(entry.dockCF)
+		dock.Parent = model
+	else
+		dock.Parent = nil
+		if entry.stowed then
+			for p, cf in entry.stowed do
+				p.CFrame = cf
+				p.Parent = model
+			end
+			entry.stowed = nil
+		end
+	end
+end
+
+function ToolModels.prepareDock(entry, id: string)
+	-- The jar and pump stay put. Warm their separate hand models while the station loads.
+	local hand = if id == "vacwand" then id else TOOLS[id] and TOOLS[id].held
+	if hand then
+		template(hand)
+	end
+	if not catalogue.docks[id] then
+		return
+	end
+	loadDock(id)
+	if id == "vacwand" then
+		loadDock("hose")
+	end
+	if not docks[id] or not entry.model.PrimaryPart then
+		return
+	end
+	entry.dock = docks[id]:Clone()
+	entry.dockCF = entry.restCF
+	if id == "vacwand" then
+		entry.dock.Size *= 0.82
+		entry.dock.PivotOffset = CFrame.new(entry.dock.PivotOffset.Position * 0.82)
+		entry.dockCF = entry.spot * CFrame.new(0, 0.117, 0.545)
+	end
+	if not entry.heldBy and not entry.returning then
+		ToolModels.park(entry, true)
+	end
 end
 
 function ToolModels.joints(id: string)

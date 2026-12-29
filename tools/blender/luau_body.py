@@ -40,11 +40,16 @@ end
 """
 
 
-def dump(script):
+def dump(script, mesh_names=None):
     src = ["local SOURCES = {"]
     base = os.path.join(ROOT, "src", "shared")
-    for d, _, files in os.walk(base):
+    for d, dirs, files in os.walk(base):
+        select = mesh_names is not None and d == os.path.join(base, "meshes")
+        if select:
+            dirs.clear()
         for f in files:
+            if select and f.split("_")[0].split(".")[0] not in mesh_names:
+                continue
             s = open(os.path.join(d, f), encoding="utf-8").read()
             if "Instance.new" in s:
                 continue

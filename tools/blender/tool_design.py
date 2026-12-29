@@ -11,19 +11,24 @@ PI = math.pi
 
 # id: (hex, material, where)
 PALETTE = {
-    "wood": ("#C98A4B", "matte", "brush body, spreader handle"), "bristle": ("#FFF1CF", "matte", "bristles"), "coral": ("#F2665A", "matte", "brush cushion"),
-    "sky": ("#58BDF5", "matte", "fan shell"), "white": ("#F7F4EC", "matte", "fan blades, dials, jar"), "sun": ("#FFD23F", "matte", "buttons, star, stripes"),
-    "amber": ("#FFA21A", "matte", "leaf blower shell"), "rubber": ("#3B3F55", "matte", "grips, tubes, tyres"), "blue": ("#2E62E8", "matte", "air blower, toy half B"),
-    "red": ("#EB3B43", "matte", "tank, toy half A, needle"), "steel": ("#C9D2DC", "metal", "blades, tubes, bands"), "brass": ("#E0A93B", "metal", "valves, screws, wing nut"),
-    "green": ("#2E9E6B", "matte", "trimmer grips"), "blush": ("#FFB3CC", "matte", "cream jar"), "cream": ("#FFFDF6", "matte", "cream"), "clay": ("#8CCB5E", "matte", "clay mask"),
-    "stone": ("#E8DCC3", "matte", "mask tub"), "pink": ("#FF4F9A", "matte", "tweezers, vacuum grip"), "pearl": ("#FBF6FF", "matte", "vacuum shell"), "gold": ("#F2C14E", "metal", "vacuum trim"),
-    "glow": ("#5CF0FF", "glow", "power rings"), "clear": ("#BFE8FF", "glass", "vacuum tank, suction cup"), "ink": ("#2A2140", "matte", "holes, slots"),
+    "mint": ("#60E290", "matte", "safety rings, silicone"), "maple": ("#FFAF57", "matte", "spreader handle"),
+    "jade": ("#009B85", "matte", "vacuum, mask tub"), "aqua": ("#00C7B7", "matte", "fan"),
+    "navy": ("#252E52", "matte", "rubber"), "violet": ("#982AA5", "matte", "tweezer arms"),
+    "ice": ("#96D7FF", "matte", "lid"), "edge": ("#F7FAFF", "metal", "cutting bevel"),
+    "lemon": ("#FFCD0A", "matte", "horn, controls"), "cobalt": ("#1E53DE", "matte", "pads and barrel"),
+    "wood": ("#CE6B2D", "matte", "brush body, spreader handle"), "bristle": ("#FFCB32", "matte", "bristles"), "coral": ("#F2665A", "matte", "brush cushion"),
+    "white": ("#F7F4EC", "matte", "fan blades, dials, jar"), "sun": ("#FFD23F", "matte", "buttons, star, stripes"),
+    "amber": ("#FF7710", "matte", "leaf blower shell"), "rubber": ("#3B3F55", "matte", "grips, tubes, tyres"), "blue": ("#2E62E8", "matte", "air blower, toy half B"),
+    "red": ("#F2263C", "matte", "tank, toy half A, needle"), "steel": ("#C9D2DC", "metal", "blades, tubes, bands"), "brass": ("#E0A93B", "metal", "valves, screws, wing nut"),
+    "blush": ("#FF80AD", "matte", "cream jar"), "cream": ("#FFFDF6", "matte", "cream"), "clay": ("#61A72A", "matte", "clay mask"),
+    "stone": ("#E8DCC3", "matte", "mask tub"), "pink": ("#FF4F9A", "matte", "tweezers, vacuum grip"), "pearl": ("#FBF6FF", "matte", "vacuum shell"), "gold": ("#FFC527", "metal", "vacuum trim"),
+    "glow": ("#5CF0FF", "glow", "power rings"), "clear": ("#80E7F2", "glass", "vacuum tank, suction cup"), "ink": ("#2A2140", "matte", "holes, slots"),
 }
 
 # Grips: (position in the hand's grip frame, look = where -Z goes, up). Hand frame: fingers -Z, back of the hand +Y, thumb -X.
-UPRIGHT = ((0, .02, .02), (0, 0, -1), (-1, 0, 0))            # a C-grip round a post, as the cup: pose hold_glass rolls the palm inwards
-FIST = ((0, 0, 0), (-.8, -.45, -.45), (0, 1, 0))            # a fist round a stick that leaves at the thumb, as the clippers
-PEN = ((-.1875, -.0985, -.216), (-.25, -.55, -.8), (0, 1, 0))  # Tools.luau's PENCIL, .12 further out: these are fatter
+UPRIGHT = ((0, -.03, .025), (0, 0, -1), (-1, 0, 0))            # a C-grip round a post, as the cup: pose hold_glass rolls the palm inwards
+FIST = ((-.08, .002, .045), (-1, -.025, -.05), (0, 1, 0))    # maple shaft along the gap between bent fingers and opposing thumb
+PEN = ((-.135, -.077, -.328), (.15, -.235, -.96), (0, 1, 0))  # let the thick heel pass under the palm
 
 
 class Block:
@@ -82,7 +87,7 @@ def tool(id, **kw):
 
 
 # ------------------------------------------------------------------------------------------------- sweep: hair off the clothes
-@tool("hairbrush", ladder="sweep", tier=1, name="Brush", pose="grip_clippers", grip=FIST, tip=(0, -.34, -.76), gap=.02, rest=(0, .36, .2, 0, 0, 0),
+@tool("hairbrush", ladder="sweep", tier=1, name="Brush", pose="grip_brush", grip=FIST, tip=(0, -.34, -.76), gap=.02, rest=(0, .34, .31, 0, 0, 0),
       parts=dict(bristles=dict(kind="turn", at=(0, -.08, -.76), axis=(1, 0, 0), range=(-9, 9), rest=.5, pieces=["bristles"], does="lean back and forth with the stroke")),
       labels=dict(handle="Wooden handle, hanging loop", head="Paddle", cushion="Rubber cushion", bristles="15 fat tufts"),
       explode=dict(head=(0, .25, -.25), cushion=(0, -.12, -.25), bristles=(0, -.55, -.25), handle=(0, 0, .25)))
@@ -96,28 +101,28 @@ def _(b):
             b.cyl(.055, .26, (i - 1) * .15, -.22, -.76 + (k - 2) * .13, "bristle")
 
 
-@tool("fan", ladder="sweep", tier=2, name="Hand Fan", pose="hold_glass", grip=UPRIGHT, tip=(0, .92, -.2), gap=.7, rest=(0, .53, 0, 0, 0, 0), icon=(.62, .35, 1),
+@tool("fan", ladder="sweep", tier=2, name="Hand Fan", pose="grip_post", grip=UPRIGHT, tip=(0, .92, -.2), gap=.7, rest=(0, .43, 0, 0, 0, 0), icon=(.62, .35, 1),
       parts=dict(rotor=dict(kind="turn", at=(0, .92, -.02), axis=(0, 0, 1), range=(0, 360), pieces=["rotor"], does="spins")),
-      labels=dict(handle="Handle, battery inside", button="Button", motor="Motor pod", cage="Cage: hoop and 3 bars", rotor="4 soft blades"),
+      labels=dict(handle="Handle, battery inside", button="Button", motor="Motor pod", cage="Cage: hoop and 4 stays", rotor="3 silver blades"),
       explode=dict(handle=(0, -.35, 0), button=(0, -.35, .4), motor=(0, .1, .5), cage=(0, .1, -.75), rotor=(0, .1, -.25)))
 def _(b):
-    b.piece("handle").cyl(.175, .86, 0, -.05, 0, "sky").cyl(.21, .1, 0, -.48, 0, "white").cyl(.2, .08, 0, .36, 0, "white")
+    b.piece("handle").cyl(.175, .86, 0, -.05, 0, "aqua").cyl(.21, .1, 0, -.48, 0, "white").cyl(.2, .08, 0, .36, 0, "white")
     b.piece("button").cyl(.07, .05, 0, .27, .18, "sun", "z")
-    b.piece("motor").cyl(.17, .2, 0, .92, .13, "sky", "z").ball(.3, 0, .92, .22, "sky")
-    for k in range(3):
-        a = PI / 2 + k * 2 * PI / 3
-        b.box(.34, .05, .05, .29 * math.cos(a), .92 + .29 * math.sin(a), .1, "sky", (0, 0, a))
-    b.piece("cage").ring(.46, .055, 0, .92, -.02, "sky", "xy", 12).cyl(.1, .05, 0, .92, -.17, "sun", "z")
-    for k in range(3):
-        a = PI / 2 + k * 2 * PI / 3
+    b.piece("motor").cyl(.17, .2, 0, .92, .13, "aqua", "z").ball(.3, 0, .92, .22, "aqua")
+    for k in range(4):
+        a = PI / 2 + k * PI / 2
+        b.box(.34, .05, .05, .29 * math.cos(a), .92 + .29 * math.sin(a), .1, "aqua", (0, 0, a))
+    b.piece("cage").ring(.46, .055, 0, .92, -.02, "aqua", "xy", 12).cyl(.1, .05, 0, .92, -.17, "sun", "z")
+    for k in range(4):
+        a = PI / 2 + k * PI / 2
         b.box(.4, .04, .04, .26 * math.cos(a), .92 + .26 * math.sin(a), -.14, "white", (0, 0, a))
     b.piece("rotor").cyl(.085, .1, 0, .92, -.04, "white", "z")
-    for k in range(4):
-        a = PI / 4 + k * PI / 2
+    for k in range(3):
+        a = PI / 4 + k * 2 * PI / 3
         b.box(.3, .2, .03, .22 * math.cos(a), .92 + .22 * math.sin(a), -.02, "white", (.35, 0, a))
 
 
-@tool("leafblower", ladder="sweep", tier=3, name="Leaf Blower", pose="hold_glass", grip=UPRIGHT, tip=(0, .5, -1.2), gap=.5, rest=(0, .72, .25, 0, 0, 0),
+@tool("leafblower", ladder="sweep", tier=3, name="Leaf Blower", pose="grip_post", grip=UPRIGHT, tip=(0, .5, -1.2), gap=.5, rest=(0, .66, .32, 0, 0, 0),
       parts=dict(impeller=dict(kind="turn", at=(0, .66, .02), axis=(1, 0, 0), range=(0, 360), pieces=["impeller"], does="spins behind the grilles"),
                  button=dict(kind="slide", at=(0, .16, -.2), axis=(0, 0, 1), range=(0, .05), pieces=["button"], does="pressed in while blowing")),
       labels=dict(housing="Snail housing", grille="Intake grille, both sides", impeller="Impeller", tube="Tube", nozzle="Flat flared nozzle", handle="Loop handle", button="Red button", battery="Battery"),
@@ -140,8 +145,8 @@ def _(b):
     b.piece("battery").box(.46, .24, .56, 0, -.52, .02, "rubber").box(.47, .07, .57, 0, -.5, .02, "sun")
 
 
-@tool("airblower", ladder="sweep", tier=4, name="Pressure Blower", pose="hold_glass", grip=UPRIGHT, tip=(0, .58, -1.0), gap=.6, rest=(0, .52, .2, 0, 0, 0),
-      parts=dict(needle=dict(kind="turn", at=(0, .63, .487), axis=(0, .5, .866), range=(120, -120), rest=.75, pieces=["needle"], does="0 = empty, 1 = full: falls while blowing"),
+@tool("airblower", ladder="sweep", tier=4, name="Pressure Blower", pose="grip_post", grip=UPRIGHT, tip=(0, .58, -1.0), gap=.6, rest=(0, .51, .18, 0, 0, 0),
+      parts=dict(needle=dict(kind="turn", at=(0, .63, .487), axis=(0, .5, .866), range=(120, -120), rest=.12, pieces=["needle"], does="0 = empty, 1 = full: falls while blowing"),
                  button=dict(kind="slide", at=(0, .16, -.2), axis=(0, 0, 1), range=(0, .05), pieces=["button"], does="pressed in while blowing"),
                  nozzle=dict(kind="slide", at=(0, .58, -.6), axis=(0, 0, 1), range=(0, .1), pieces=["nozzle"], does="kicks back on each blast")),
       labels=dict(barrel="Barrel, steel bands", tanks="Twin air tanks", valve="Brass manifold and wheel", gauge="Pressure gauge, faces the stylist", needle="Needle", nozzle="Big trumpet", ring="Power ring (Neon)",
@@ -150,10 +155,9 @@ def _(b):
 def _(b):
     b.piece("barrel").cyl(.3, .66, 0, .58, 0, "blue", "z").cyl(.325, .07, 0, .58, .24, "steel", "z").cyl(.325, .07, 0, .58, -.2, "steel", "z")
     b.piece("ring").cyl(.32, .06, 0, .58, -.31, "glow", "z")
-    b.piece("tanks")
-    for s in (-1, 1):
-        b.cyl(.17, .5, s * .185, .98, -.04, "red", "z").ball(.34, s * .185, .98, .2, "red").ball(.34, s * .185, .98, -.29, "red").cyl(.18, .06, s * .185, .98, -.2, "steel", "z").cyl(.18, .06, s * .185, .98, .1, "steel", "z")
-    b.piece("valve").cyl(.05, .46, 0, .98, .4, "brass", "x").cyl(.045, .12, 0, .98, .46, "brass", "z").cyl(.13, .05, 0, .98, .52, "brass", "z")
+    for z in (-.141,.185):
+        b.piece("tanks").cyl(.157,.34,0,.98,z,"red")
+        b.piece("valve").cyl(.081,.074,0,1.188,z,"steel")
     b.piece("gauge").cyl(.23, .16, 0, .58, .4, "steel", "z", -30).cyl(.19, .03, 0, .622, .474, "white", "z", -30)
     b.piece("needle").box(.04, .16, .02, 0, .682, .457, "red", (-PI / 6, 0, 0))
     b.piece("nozzle").cyl(.17, .22, 0, .58, -.42, "steel", "z").cyl(.21, .1, 0, .58, -.57, "steel", "z").cyl(.28, .1, 0, .58, -.67, "steel", "z").cyl(.35, .1, 0, .58, -.77, "steel", "z")
@@ -177,21 +181,22 @@ def scissor_parts(z, deg):
                 bladeB=dict(kind="turn", at=(0, 0, z), axis=(0, 1, 0), range=(-deg, 0), rest=.45, pieces=["bladeB"], does="mirrors bladeA"))
 
 
-SCISSOR = ((-.03, .02, -.34), (-.2, -.2, -1), (0, 1, 0))
+# Rotate around the loops so the pin shows beside the extended index finger.
+SCISSOR = ((.053, .018, -.537), (.184, -.1, -1), (0, 1, 0))
 
 
-@tool("safetyscissors", ladder="cut", tier=1, name="Safety Scissors", pose="grip_scissors", grip=SCISSOR, tip=(0, 0, -.72), gap=.03, rest=(0, .1, .1, 0, 25, 0), icon=(.6, 1.5, .5),
+@tool("safetyscissors", ladder="cut", tier=1, name="Safety Scissors", pose="grip_scissors", grip=SCISSOR, tip=(0, 0, -.72), gap=.03, rest=(0, .08, .07, 0, 0, 0), icon=(.6, 1.5, .5),
       parts=scissor_parts(-.16, 24),
-      labels=dict(bladeA="Red half: loop and blunt blade", bladeB="Blue half: mirror of it", screw="Star over the pivot"),
+      labels=dict(bladeA="Mint ring: loop and blunt blade", bladeB="Matching ring and blade", screw="Silver pin"),
       explode=dict(bladeA=(.35, -.1, 0), bladeB=(-.35, .15, 0), screw=(0, .55, 0)))
 def _(b):
-    col = {1: "red", -1: "blue"}
+    col = {1: "mint", -1: "mint"}
     halves(b, lambda b, s: b.ring(.18, .07, s * .25, 0, .3, col[s], "xz", 8).box(.14, .1, .36, s * .1, 0, 0, col[s], (0, s * .55, 0)),
-           lambda b, s, y: b.box(.21, .07, .4, 0, y, -.4, col[s]).cyl(.105, .07, 0, y, -.6, col[s]).box(.04, .075, .36, -s * .085, y, -.4, "steel"))
-    b.piece("screw").cyl(.1, .06, 0, .09, -.16, "sun")
+           lambda b, s, y: b.box(.21, .07, .4, 0, y, -.4, "steel").cyl(.105, .07, 0, y, -.6, "steel").box(.04, .075, .36, -s * .085, y, -.4, "steel"))
+    b.piece("screw").cyl(.1, .06, 0, .09, -.16, "steel")
 
 
-@tool("kitchenscissors", ladder="cut", tier=2, name="Kitchen Scissors", pose="grip_scissors", grip=SCISSOR, tip=(0, 0, -1.02), gap=.03, rest=(0, .1, .2, 0, 25, 0), icon=(.6, 1.5, .5),
+@tool("kitchenscissors", ladder="cut", tier=2, name="Kitchen Scissors", pose="grip_scissors", grip=SCISSOR, tip=(0, 0, -1.02), gap=.03, rest=(0, .07, .19, 0, 0, 0), icon=(.6, 1.5, .5),
       parts=scissor_parts(-.2, 20),
       labels=dict(bladeA="Long blade with saw teeth, round loop", bladeB="Long plain blade, big oval loop, nutcracker jaw", screw="Steel bolt"),
       explode=dict(bladeA=(.35, -.1, 0), bladeB=(-.35, .15, 0), screw=(0, .55, 0)))
@@ -211,11 +216,11 @@ def _(b):
     b.piece("screw").cyl(.085, .05, 0, .08, -.2, "steel").box(.12, .02, .03, 0, .11, -.2, "ink")
 
 
-@tool("handtrimmer", ladder="cut", tier=3, name="Squeeze Trimmer", pose="grip_clippers", grip=((0, 0, 0), (-.8, -.45, -.45), (0, 1, 0)), tip=(0, -.05, -.92), gap=.02, rest=(0, .1, .15, 0, 20, 0), icon=(.6, 1.5, .5),
+@tool("handtrimmer", ladder="cut", tier=3, name="Squeeze Trimmer", pose="grip_motor", grip=((-.366,-.07,.012),(-1,-.11,-.12),(0,1,0)), tip=(0, -.05, -.92), gap=.02, rest=(0, .09, .16, 0, 0, 0), icon=(.6, 1.5, .5),
       parts=dict(lever=dict(kind="turn", at=(.0, 0, -.46), axis=(0, 1, 0), range=(0, -10), pieces=["lever"], does="0 = sprung open, 1 = squeezed"),
                  cutter=dict(kind="slide", at=(0, .02, -.8), axis=(1, 0, 0), range=(-.035, .035), rest=.5, pieces=["cutter"], does="one squeeze carries it across"),
                  spring=dict(kind="turn", at=(-.1, 0, .02), axis=(0, 1, 0), range=(0, -6), pieces=["spring"], does="gives half as much as the lever")),
-      labels=dict(comb="Fixed comb, 7 teeth", cutter="Cutter on top, 6 teeth", nut="Brass wing nut", fixed="Fixed handle, finger hook", lever="Lever: squeezed", spring="Bow spring"),
+      labels=dict(comb="Fixed comb, 7 teeth", cutter="Cutter on top, 6 teeth", nut="Brass wing nut", fixed="Fixed handle, finger hook", lever="Lever: squeezed", spring="Coil spring"),
       explode=dict(comb=(0, -.25, -.3), cutter=(0, .15, -.3), nut=(0, .5, 0), fixed=(-.25, 0, .1), lever=(.4, 0, .1), spring=(.08, .35, .1)))
 def _(b):
     b.piece("comb").box(.5, .05, .22, 0, -.045, -.7, "steel").box(.24, .07, .26, 0, -.04, -.5, "steel")
@@ -225,8 +230,8 @@ def _(b):
     for k in range(6):
         b.box(.036, .036, .12, (k - 2.5) * .074, .005, -.82, "steel")
     b.piece("nut").cyl(.085, .07, 0, .06, -.5, "brass").box(.26, .07, .05, 0, .11, -.5, "brass", (0, .5, 0))
-    b.piece("fixed").box(.11, .1, .32, -.08, 0, -.33, "steel", (0, -.5, 0)).box(.13, .16, .62, -.15, 0, .1, "green").box(.08, .1, .16, -.13, 0, .46, "steel", (0, -.4, 0)).box(.06, .08, .16, -.2, 0, .55, "steel", (0, 1.0, 0))
-    b.piece("lever").box(.11, .1, .32, .09, 0, -.32, "steel", (0, .5, 0)).box(.13, .16, .62, .23, 0, .1, "green", (0, .17, 0)).box(.08, .1, .14, .3, 0, .46, "steel", (0, .17, 0))
+    b.piece("fixed").box(.11, .1, .32, -.08, 0, -.33, "steel", (0, -.5, 0)).box(.13, .16, .62, -.15, 0, .1, "cobalt").box(.08, .1, .16, -.13, 0, .46, "steel", (0, -.4, 0)).box(.06, .08, .16, -.2, 0, .55, "steel", (0, 1.0, 0))
+    b.piece("lever").box(.11, .1, .32, .09, 0, -.32, "steel", (0, .5, 0)).box(.13, .16, .62, .23, 0, .1, "cobalt", (0, .17, 0)).box(.08, .1, .14, .3, 0, .46, "steel", (0, .17, 0))
     b.piece("spring").box(.05, .06, .2, -.03, 0, -.06, "brass", (0, .5, 0)).box(.05, .06, .2, .06, 0, .06, "brass", (0, .5, 0))
 
 
@@ -238,16 +243,16 @@ def _(b):
     b.piece("jar").cyl(.34, .3, 0, .17, 0, "blush").cyl(.3, .08, 0, .36, 0, "white")
     b.piece("label").box(.3, .18, .04, .233, .17, .233, "white", (0, PI / 4, 0)).box(.1, .1, .02, .25, .17, .25, "pink", (0, PI / 4, PI / 4))
     b.piece("cream").cyl(.27, .06, 0, .42, 0, "cream").cyl(.19, .08, 0, .48, 0, "cream").ball(.2, .02, .56, 0, "cream")
-    b.piece("lid").cyl(.33, .1, -.44, .31, -.06, "sky", "x").cyl(.2, .02, -.5, .31, -.06, "white", "x")
+    b.piece("lid").cyl(.33, .1, -.44, .31, -.06, "aqua", "x").cyl(.2, .02, -.5, .31, -.06, "white", "x")
 
 
-@tool("creamdollop", ladder="skin", tier=1, name="Cream on two fingers", pose="apply_cream", grip=((-.12, .2, -.38), (0, 0, -1), (0, 1, 0)), tip=(0, -.05, -.15), gap=.02,
+@tool("creamdollop", ladder="skin", tier=1, name="Cream on two fingers", pose="apply_cream", grip=((-.12, .132, -.407), (0, 0, -1), (0, 1, 0)), tip=(0, -.05, -.15), gap=.02,
       labels=dict(cream="Dollop"), explode=dict(cream=(0, 0, 0)))
 def _(b):
     b.piece("cream").ball(.24, .02, -.05, -.16, "cream").ball(.2, -.05, -.05, -.02, "cream").ball(.15, 0, .01, -.28, "cream")
 
 
-@tool("maskspreader", ladder="skin", tier=2, name="Clay Mask", pose="grip_suction_wand", grip=PEN, tip=(0, -.02, -.92), gap=.02, rest=(0, .08, 0, 0, 0, 0), bench="masktub",
+@tool("maskspreader", ladder="skin", tier=2, name="Clay Mask", pose="grip_suction_wand", grip=PEN, tip=(0, -.02, -.92), gap=.02, rest=(-.22, .09, .19, 0, 0, 0), bench="masktub",
       parts=dict(clay=dict(kind="slide", at=(0, .02, -.76), axis=(0, 1, 0), range=(0, -.09), pieces=["clay"], does="0 = loaded, 1 = wiped off (inside the blade)")),
       labels=dict(handle="Bamboo handle", collar="Collar", blade="Soft silicone blade", clay="Clay on the blade"),
       explode=dict(handle=(0, 0, .3), collar=(0, 0, 0), blade=(0, 0, -.25), clay=(0, .35, -.25)))
@@ -268,48 +273,55 @@ def _(b):
     b.piece("lid").cyl(.38, .08, -.49, .38, -.04, "wood", "x").cyl(.07, .08, -.57, .38, -.04, "wood", "x")
 
 
-@tool("tweezers", ladder="skin", tier=3, name="Tweezers", pose="grip_suction_wand", grip=PEN, tip=(0, 0, -.92), gap=.01, rest=(0, .11, 0, 0, 0, 0), icon=(.75, 1, .35),
+@tool("tweezers", ladder="skin", tier=3, name="Tweezers", pose="grip_suction_wand", grip=((-.16,-.092,-.353),(.1,-.17,-.98),(-.71,1,0)), tip=(0, 0, -.92), gap=.01, rest=(0, .12, .18, 0, 0, 0), icon=(.75, 1, .35),
       parts=dict(prongA=dict(kind="turn", at=(0, 0, .5), axis=(0, 1, 0), range=(-6, 0), pieces=["prongA", "tipA"], does="0 = open, 1 = pinched"),
                  prongB=dict(kind="turn", at=(0, 0, .5), axis=(0, 1, 0), range=(6, 0), pieces=["prongB", "tipB"], does="mirrors prongA")),
       labels=dict(heel="Welded heel", prongA="Right arm, finger pad", prongB="Left arm, finger pad", tipA="Slanted steel tip", tipB="Slanted steel tip"),
       explode=dict(heel=(0, 0, .35), prongA=(.35, 0, 0), prongB=(-.35, 0, 0), tipA=(.35, 0, -.3), tipB=(-.35, 0, -.3)))
 def _(b):
-    b.piece("heel").box(.16, .22, .2, 0, 0, .52, "steel")
+    b.piece("heel").box(.16, .22, .2, 0, 0, .52, "gold")
     for s, n in ((1, "A"), (-1, "B")):
-        b.piece("prong" + n).box(.06, .22, .3, s * .085, 0, .32, "pink", (0, -s * .2, 0)).box(.06, .24, .46, s * .125, 0, -.04, "pink").box(.055, .18, .3, s * .09, 0, -.39, "pink", (0, s * .22, 0))
+        b.piece("prong" + n).box(.06, .22, .3, s * .085, 0, .32, "violet", (0, -s * .2, 0)).box(.06, .24, .46, s * .125, 0, -.04, "violet").box(.055, .18, .3, s * .09, 0, -.39, "violet", (0, s * .22, 0))
         for k in range(3):
-            b.box(.03, .18, .035, s * .155, 0, .04 - k * .08, "white")
-        b.piece("tip" + n).box(.05, .14, .24, s * .045, 0, -.64, "steel", (0, s * .12, 0)).box(.035, .1, .2, s * .02, 0, -.82, "steel")
+            b.box(.03, .18, .035, s * .155, 0, .04 - k * .08, "gold")
+        b.piece("tip" + n).box(.05, .14, .24, s * .045, 0, -.64, "gold", (0, s * .12, 0)).box(.035, .1, .2, s * .02, 0, -.82, "gold")
 
 
-@tool("skinvac", ladder="skin", tier=4, name="Skin Vacuum 3000", pose="hold_glass", grip=UPRIGHT, tip=(0, .85, -.95), gap=.02, rest=(0, .54, .15, 0, 0, 0),
-      parts=dict(turret=dict(kind="turn", at=(0, .62, -.45), axis=(0, 0, 1), range=(0, 360), pieces=["turret", "suction", "suctionring", "pad", "spout"], does="1/3 turn per head: suction, clay pad, cream spout"),
-                 swirl=dict(kind="turn", at=(0, .62, .4), axis=(0, 0, 1), range=(0, 360), pieces=["swirl"], does="spins in the tank while it sucks"),
+@tool("skinvac", ladder="skin", tier=4, name="Skin Vacuum 3000", pose="hold_glass", grip=UPRIGHT, tip=(0, .85, -.95), gap=.02, rest=(0, 0, -.64, 0, 0, 0),
+      parts=dict(turret=dict(kind="turn", at=(0, .30, -.243), axis=(0, 0, 1), range=(0, 360), pieces=["turret", "suction", "suctionring", "pad", "spout"], does="1/3 turn per head: suction, clay pad, cream spout"),
+                 swirl=dict(kind="turn", at=(-.203, .3, .208), axis=(0, 0, 1), range=(0, 360), pieces=["swirl"], does="spins in the tank while it sucks"),
                  button=dict(kind="slide", at=(0, .16, -.2), axis=(0, 0, 1), range=(0, .05), pieces=["button"], does="pressed in while working")),
-      labels=dict(shell="Pearl shell, gold bands", tank="Clear tank, faces the stylist", swirl="Gunk swirl", lamps="Three mode lamps (Neon)", turret="Turret", suction="Suction cup: pores and pops", suctionring="Power ring (Neon)",
-                  pad="Clay pad", spout="Cream spout", handle="Grip", button="Button", hose="Ribbed hose, closes the handle"),
-      explode=dict(shell=(0, 0, 0), tank=(0, 0, .65), swirl=(0, 0, .35), lamps=(0, .4, 0), turret=(0, 0, -.35), suction=(0, .15, -.8), suctionring=(0, .1, -.6), pad=(.15, -.05, -.6), spout=(-.15, -.05, -.6),
-                   handle=(0, -.4, .1), button=(0, -.4, -.2), hose=(0, -.5, -.45)))
+      labels=dict(shell="Pump", tank="Sight glass", swirl="Amber cyclone", lamps="Three lamps", turret="Turret", suction="Suction", suctionring="Trim",
+                  pad="Clay pad", spout="Cream spout", handle="Carry handle", button="Button", hose="Hose port"),
+      explode=dict(shell=(0,0,0), tank=(0,0,.48), swirl=(0,0,.24), lamps=(.25,0,.4), turret=(0,0,-.35), suction=(0,.1,-.55), suctionring=(0,.1,-.46),
+                   pad=(.12,-.08,-.55), spout=(-.12,-.08,-.55), handle=(0,.25,0), button=(.25,0,-.3), hose=(.4,0,0)))
 def _(b):
-    b.piece("shell").cyl(.37, .46, 0, .62, 0, "pearl", "z").cyl(.39, .07, 0, .62, .24, "gold", "z").cyl(.39, .07, 0, .62, -.24, "gold", "z").box(.2, .06, .4, 0, .985, 0, "pink")
-    b.piece("tank").cyl(.32, .18, 0, .62, .34, "clear", "z").ball(.64, 0, .62, .4, "clear")
-    b.piece("swirl").cyl(.05, .3, 0, .62, .42, "gold", "z")
-    for k in range(3):
-        a = k * 2 * PI / 3
-        b.ball(.2, .15 * math.cos(a), .62 + .15 * math.sin(a), .34 + k * .08, "pink")
+    b.piece("shell").box(.8,.58,.42,0,.29,0,"jade")
+    b.piece("tank").cyl(.135,.396,-.203,.30,.208,"clear")
+    b.piece("swirl").box(.14,.04,.05,-.203,.3,.208,"gold")
     b.piece("lamps")
-    for k in range(3):
-        b.box(.12, .04, .08, 0, 1.025, -.12 + k * .12, "glow")
-    b.piece("turret").cyl(.42, .16, 0, .62, -.38, "pink", "z").cyl(.1, .08, 0, .62, -.49, "gold", "z")
-    b.piece("suction").cyl(.14, .2, 0, .85, -.54, "pearl", "z").cyl(.11, .12, 0, .85, -.69, "clear", "z").cyl(.18, .1, 0, .85, -.79, "clear", "z").cyl(.25, .1, 0, .85, -.89, "clear", "z")
-    b.piece("suctionring").cyl(.16, .05, 0, .85, -.63, "glow", "z")
-    b.piece("pad").cyl(.07, .14, .2, .505, -.52, "white", "z").cyl(.155, .1, .2, .505, -.63, "clay", "z")
-    b.piece("spout").cyl(.12, .12, -.2, .505, -.51, "sky", "z").cyl(.06, .14, -.2, .505, -.63, "white", "z")
-    b.piece("handle").box(.32, .72, .36, 0, -.04, .02, "pink").box(.4, .14, .46, 0, -.44, 0, "pearl")
-    b.piece("button").box(.16, .16, .08, 0, .16, -.19, "gold")
-    b.piece("hose")
-    for y, z, tilt in ((-.44, -.24, 0), (-.43, -.33, 15), (-.37, -.41, 45), (-.28, -.46, 75), (-.18, -.47, 90), (-.08, -.47, 90), (.02, -.45, 100), (.12, -.41, 115), (.21, -.36, 125)):
-        b.cyl(.095, .06, 0, y, z, "rubber", "z", tilt)
+    for k,col in enumerate(("mint","lemon","red")):
+        b.ball(.06,.1+.09*k,.16,.22,col)
+    b.piece("turret").cyl(.204,.065,0,.3,-.225,"navy","z")
+    for k,part in enumerate(("suction","spout","pad")):
+        a=k*2*PI/3
+        b.piece(part).cyl(.05,.065,.11*math.sin(a),.3+.11*math.cos(a),-.27,"gold","z")
+    b.piece("suctionring").cyl(.035,.02,0,.41,-.309,"clear","z")
+    b.piece("handle").box(.38,.14,.09,0,.62,0,"navy")
+    b.piece("button").box(.085,.09,.073,.29,.3,-.22,"lemon")
+    b.piece("hose").cyl(.06,.07,.395,.30,0,"gold","x")
+
+
+@tool("vacwand", ladder="skin", tier=4, name="Vacuum wand", pose="grip_suction_wand", grip=PEN, tip=(0,0,-1), gap=.02,
+      parts=dict(rotor=dict(kind="turn", at=(0,0,.33), axis=(0,0,1), range=(0,360), pieces=["rotor"], does="4 turns per second"),
+                 button=dict(kind="slide", at=(0,.08,.06), axis=(0,0,1), range=(0,-.06), pieces=["button"], does="slide on")),
+      labels=dict(body="Wand and chamber", rotor="Tail rotor", button="Switch"),
+      explode=dict(body=(0,0,0), rotor=(0,0,.25), button=(0,.2,0)))
+def _(b):
+    b.piece("body").cyl(.108,.46,0,0,.06,"jade","z").cyl(.15,.31,0,0,-.335,"clear","z").cyl(.06,.5,0,0,-.74,"clear","z").cyl(.12,.044,0,0,-.978,"clear","z")
+    b.piece("body").cyl(.15,.02,0,0,-.174,"glow","z")
+    b.piece("rotor").box(.06,.19,.035,0,0,.33,"gold")
+    b.piece("button").box(.075,.04,.09,0,.111,.06,"mint")
 
 
 LADDERS = {"sweep": ("Sweep ladder: hair off the clothes", ["hairbrush", "fan", "leafblower", "airblower"]),

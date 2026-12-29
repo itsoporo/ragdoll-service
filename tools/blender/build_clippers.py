@@ -1,10 +1,10 @@
-"""The hair clippers and their five snap-on guards, from the measurements of sheets 14 and 15 (design/gen_clippers.py).
+"""The hair clippers and their five snap-on guards, from design/png/art/tool_ladders_v2/04, with the guard measurements of design/gen_clippers.py.
 
     blender -b --factory-startup -P tools/blender/build_clippers.py [-- --render]
 
 Writes src/shared/meshes/ClipperData.luau: MeshData, one vertex tag per piece, plus pieces[tag] = {material, color, shadow?}
-like the Shop modules. Tool space of Tools.luau: grip at the origin, teeth to -Z, +Y up. A piece has one colour, on the part;
-the vertices only carry its shading, so tool skins, the locked grey and the light tint it as they do a plain Part.
+like the Shop modules. Tool space of Tools.luau: grip at the origin, teeth to -Z, +Y up. Part colour tints the vertex shading.
+Guards have white parts with black fins and a colour-coded number plate baked into the vertices.
 --render also writes design/png/16_clippers_mesh.jpg and 17_clippers_glove.jpg.
 """
 import math, os, sys
@@ -12,18 +12,18 @@ sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path
 import numpy as np
 import meshkit as mk
 from build_props import quantise
-from gen_clippers import (BLADE, BODY, COLORS, CUTTER, DIGIT, DIGITS, DROP, EXP, GUARD, GUARD_COLORS, LIGHT, REACH, SEAM, STRIPE, SWITCH)
+from gen_clippers import (BLADE, BODY, COLORS, CUTTER, DIGIT, DIGITS, DROP, EXP, GUARD, GUARD_COLORS, REACH, SEAM)
 from propkit import Geo, PI, WHITE, smooth_path, unit
 
 BUDGET = 2500                                    # triangles in the hand: the clippers and one guard
-PIECES = [("shell", COLORS["shell"], "SmoothPlastic"), ("trim", COLORS["trim"], "SmoothPlastic"), ("rubber", COLORS["rubber"], "SmoothPlastic"),
-          ("steel", COLORS["steel"], "Metal"), ("light", COLORS["light"], "Neon")] + [("guard%d" % (i + 1), c, "SmoothPlastic") for i, c in enumerate(GUARD_COLORS)]
-MOVING = [("cutter", COLORS["steel"], "Metal"), ("switch", COLORS["trim"], "SmoothPlastic")]      # joints: ToolDefs.luau, DEFS.clippers
+PIECES = [("shell", "#009887", "SmoothPlastic"), ("trim", "#FFCB0A", "SmoothPlastic"), ("rubber", COLORS["rubber"], "SmoothPlastic"),
+          ("steel", COLORS["steel"], "Metal"), ("light", COLORS["light"], "Neon")] + [("guard%d" % (i + 1), "#FFFFFF", "SmoothPlastic") for i in range(5)]
+MOVING = [("cutter", COLORS["steel"], "Metal"), ("switch", "#FFF0C9", "SmoothPlastic")]      # joints: ToolDefs.luau, DEFS.clippers
 PIECES[5:5] = MOVING
 NAMES, BASE = [p[0] for p in PIECES], 5 + len(MOVING)
 DARK = WHITE * .17                               # moulded-in marks: a dark shade of the piece's own colour
 
-RINGS = np.array([p for i, p in enumerate(smooth_path(BODY, 2)) if i % 2 == 0 or i in (1, 3, 17)])      # as drawn, with rounder ends
+RINGS = np.array([p for i, p in enumerate(smooth_path(BODY, 2)) if i % 2 == 0])      # as drawn, with rounder ends
 
 
 def body(z):
@@ -116,80 +116,56 @@ def teeth(g, b):
 
 def clippers():
     g = Tool()
-    g.on("shell").skin(shell_rows(13, True), caps=(True, True), out=(0, SEAM, 0))
+    g.on("shell").skin(shell_rows(11, True), caps=(True, True), out=(0, SEAM, 0))
     g.on("rubber")
-    tray = shell_rows(9, False, .007)
+    tray = shell_rows(7, False, .007)
     lip = lambda r, k: r[k] * [.93, 1, 1] + [0, .012, 0]     # its rim folds in under the shell: the seam reads as a line
     g.skin([np.r_[[lip(r, 0)], r, [lip(r, -1)]] for r in tray], caps=(True, True), out=(0, SEAM, 0))
 
     # racing stripe: a raised band that follows the top, narrower at both ends
-    w, z0, z1 = STRIPE
+    w, z0, z1 = .043, -.546, .606
     rows = []
     for z in [z0, z0 + .03] + [z for z in RINGS[:, 0] if z0 + .05 < z < z1 - .05] + [z1 - .03, z1]:
         k, lift = (.6, -.030) if z in (z0, z1) else (1, .016)
         rows.append([(x * k, surface(x * k, z)[0] + y, z) for x, y in ((-w, -.024), (-w + .012, lift), (0, lift), (w - .012, lift), (w, -.024))])
     g.on("trim").skin(rows, out=(0, 0, 0))
 
-    # slide switch in its slot
-    x, z, w, l = SWITCH
-    y, n = surface(x, z)
-    tilt = (math.atan2(n[2], n[1]), 0, -math.atan2(n[0], n[1]))
-    with g.at(x, y, z, tilt):
-        g.on("rubber").box(w * 1.5, .03, l * 1.75, b=.010)
-        g.on("switch").box(w, .045, l * .80, 0, .024, l * .24, b=.011, top=.88)       # off: it slides forward by l * .48
-        for s in (-1, 0, 1):
-            g.box(w * .72, .006, .008, 0, .047, l * .24 + s * .017, DARK * 2.2, b=0)
+    # The thumb comes in from the side. A gold taper lever and a small power light below the stripe.
+    g.on("trim").box(.038,.066,.238,-.214,.018,-.32,b=.012,r=(.26,0,0))
+    g.cyl(.064,.047,-.214,.055,-.424,r=(0,0,PI/2),seg=10,b=0)
+    g.on("steel").cyl(.031,.013,-.238,.055,-.424,r=(0,0,PI/2),seg=8,b=0)
+    g.on("light").box(.075,.031,.032,0,.113,.516,b=.007)
+    # Each trumpet has a flared lip, a dark recessed throat and an angled foot in the housing.
+    for side in (-1,1):
+        for z in (-.491,-.34,-.19):
+            with g.at(side*.114,.074,z,r=(0,0,-side*.188)):
+                g.on("trim").lathe([(.044,0),(.05,.165),(.069,.218),(.07,.24),(.05,.24),(.043,.183)],
+                                   seg=9,b=0)
+                g.lathe([(.044,.19),(0,.19)],seg=9,b=0,col=DARK*.54)
 
-    # power light in its bezel
-    x, z, r = LIGHT
-    y, n = surface(x, z)
-    with g.at(x, y - .004, z, (math.atan2(n[2], n[1]), 0, -math.atan2(n[0], n[1]))):
-        g.on("rubber").lathe([(r * 1.32, -.01), (r * 1.32, .012), (r * .9, .018)], seg=10, b=.005)
-        g.on("light").lathe([(r, .002), (r * .92, .020), (r * .56, .035), (0, .041)], seg=10)
-
-    # cooling slots on both flanks of the heel
-    g.on("rubber")
-    for s in (-1, 1):
-        for z in (.345, .395, .445):
-            y, n = surface(s * .118, z)
-            with g.at(s * .118, y, z, (math.atan2(n[2], n[1]), 0, -math.atan2(n[0], n[1]))):
-                g.box(.062, .008, .020, b=.003, col=WHITE * .8)
-
-    # blades, their clamp and its screws
+    # Ribbed switch in the space between the intakes.
+    g.on("rubber").box(.113,.057,.228,0,.164,-.336,b=.01)
+    g.on("switch").box(.093,.043,.158,0,.2,-.318,b=.011)
+    for z in (-.36,-.318,-.276):
+        g.box(.071,.005,.014,0,.222,z,b=0,col=WHITE*.74)
     g.on("steel")
     teeth(g, BLADE)
     g.on("cutter")
     teeth(g, CUTTER)
-    g.on("steel")
-    clamp = [(-.540, -.045), (-.540, .064), (-.565, .066), (-.660, -.006), (-.660, -.030)]
-    g.ext([(-z, y) for z, y in clamp], .315, r=(0, PI / 2, 0), b=.012)                 # outline in ZY, extruded along X
-    n = unit([0, .095, -.072])
-    for s in (-1, 1):
-        with g.at(s * .085, .031, -.613, (-math.atan2(.072, .095), 0, 0)):
-            g.on("rubber").lathe([(.028, -.01), (.028, .014), (0, .019)], seg=8, b=.006)
-            g.on("steel").box(.040, .006, .009, 0, .018, 0, b=0, r=(0, s * .7, 0))
-
-    # tail cap: cordless (a cord ending in mid air read as "unplugged")
-    g.on("rubber")
-    prof = [(.062, 0), (.062, .026), (.043, .034), (.055, .042), (.055, .066), (.038, .074), (.048, .082), (.048, .104), (.030, .110)]
-    with g.at(0, -.006, .600, (PI / 2 + .16, 0, 0)):
-        g.lathe(prof, seg=8, b=0)
+    g.on("steel").box(.346,.076,.083,0,-.006,-.559,b=.009)
     return g
 
 
 def guard(i):
-    """Band round the neck, two arms, and a comb of curved fins that lifts the blade off the skin."""
-    g = Tool()
-    g.on("guard%d" % (i + 1))
-    z0, z1 = GUARD["band"]
-    A = np.linspace(-.22, PI + .22, 13)
-    g.skin([[outline(z, a, k) for a in A] for z, k in ((z0, .002), (z0 + .012, .019), (z1 - .012, .019), (z1, .002))], out=(0, 0, 0))
+    """Black guide fins with a colour-coded raised number plate above the moving blade."""
+    g = Tool().on("guard%d" % (i + 1))
+    black = np.array([.157,.162,.213])
+    g.box(.46,.048,.084,0,.032,-.595,b=.011,col=black)
+    for side in (-1,1):
+        g.box(.026,.164,.078,side*.219,-.041,-.591,b=0,col=black)
     y = BLADE["y"] - BLADE["thick"] / 2 - .005
     h = GUARD["half"]
-    for s in (-1, 1):                            # arms: from the band down past the blade to the comb
-        poly = [(z0 + .002, .030), (z1 - .002, .030), (z1 - .008, -.040), (-.462, y - .034), (-.580, y - .034), (-.580, y), (z0 - .036, y + .004), (z0 - .004, -.030)]
-        g.ext([(-z, v) for z, v in poly], .030, s * (h - .015), 0, 0, r=(0, PI / 2, 0), b=.006)
-    g.box(h * 2 - .02, .034, .085, 0, y - .017, -.530, b=.009)
+    g.box(h * 2 - .02, .034, .085, 0, y - .017, -.545, b=0,col=black)
     n, drop = GUARD["teeth"], DROP[i]
     for k in range(n):
         x, w = (k / (n - 1) - .5) * 2 * (h - .023), .019      # the outer two start inside the arms
@@ -200,13 +176,14 @@ def guard(i):
         L = [[(x - s * w * q, v, zz) for s, v in ((-1, a), (-1, b + .010), (-.45, b), (.45, b), (1, b + .010), (1, a))] for zz, a, b, q in zip(z, up, low, (1, 1, 1, .9, .5))]
         mid = lambda P: np.mean(np.concatenate(P), 0)
         for P, Q in zip(L, L[1:]):
-            g.flat([(P[j], P[(j + 1) % 6], Q[(j + 1) % 6], Q[j]) for j in (0, 1, 2, 3, 4, 5)], inside=mid([P, Q]))
-        g.flat([L[-1]], inside=mid([L[0]]))
+            g.flat([(P[j], P[(j + 1) % 6], Q[(j + 1) % 6], Q[j]) for j in (0, 1, 2, 3, 4, 5)], inside=mid([P, Q]),col=black)
+        g.flat([L[-1]], inside=mid([L[0]]),col=black)
     d = np.array([((u - .35) * DIGIT, 0, (.5 - v) * DIGIT) for u, v in DIGITS[i]])
-    zc = (z0 + z1) / 2
-    d[:, 2] += zc
-    d[:, 1] = [surface(p[0], p[2])[0] + .021 for p in d]
-    g.tube(d, .0115, DARK, seg=5)
+    chip = np.array(mk.hex_rgb(GUARD_COLORS[i])) / 255
+    g.box(.119,.023,.129,0,.062,-.613,b=.006,col=chip)
+    d[:, 2] += -.613
+    d[:, 1] = .077
+    g.tube(d, .009, black*.4, seg=4)
     return g
 
 
@@ -256,6 +233,7 @@ def main():
         print("%-8s %5d tris" % (n, len(pieces[n]["T"])))
     hand = sum(len(pieces[n]["T"]) for n in NAMES[:BASE]) + max(len(pieces[n]["T"]) for n in NAMES[BASE:])
     print("in the hand:", hand)
+    assert max(len(pieces[n]["T"]) for n in NAMES[BASE:]) <= 460
     assert hand <= BUDGET, "over budget"
     export(pieces)
     if "--render" in sys.argv:
