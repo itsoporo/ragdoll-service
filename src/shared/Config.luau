@@ -529,6 +529,28 @@ for _, p in Config.CASH_PACKS do
 	Config.CASH_BY_PRODUCT[p.product] = p
 end
 
+-- Extra cash per Robux versus the smallest pack, rounded down. Rank the exact rates
+-- only when every price is available. A tie gets no badge.
+function Config.cashValue(prices)
+	local packs, bonus = Config.CASH_PACKS, {}
+	local best, tied = 1, false
+	for i, pack in packs do
+		local price = prices[i]
+		if not price or price <= 0 then
+			return {}, nil
+		end
+		local extra = (100 * pack.cash * prices[1]) // (packs[1].cash * price) - 100
+		if extra > 0 then bonus[i] = extra end
+		local diff = pack.cash * prices[best] - packs[best].cash * price
+		if diff > 0 then
+			best, tied = i, false
+		elseif i ~= best and diff == 0 then
+			tied = true
+		end
+	end
+	return bonus, if not tied and best ~= 1 then best else nil
+end
+
 -- The Time Stone (server/Rewind): the dearest thing there is. Bought once per save, or a game pass. back = how far it goes,
 -- rest = before anybody in that salon can use one again, show = how long the salon holds still for it (client/FxRewind); seconds.
 Config.TIME_STONE = { id = "timestone", name = "Time Stone", price = 10000, back = 10, rest = 60, show = 3 }

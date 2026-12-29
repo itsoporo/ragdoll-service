@@ -25,13 +25,13 @@ local function setup()
 		o.Visible, o.Selectable = o.Visible ~= false, o.Selectable ~= false and (class == "TextButton" or class == "TextBox")
 		o.AbsoluteSize, o.CanvasPosition = Vector2.new(1920, 1080), Vector2.zero
 		for _, ev in { "Pressed", "InputBegan", "InputEnded", "TouchStarted", "TouchMoved", "TouchEnded", "InputChanged",
-			"Activated", "SelectionGained", "SelectionLost", "Destroying", "Focused", "FocusLost", "ReturnPressedFromOnScreenKeyboard" } do
+			"Activated", "MouseEnter", "MouseLeave", "SelectionGained", "SelectionLost", "Destroying", "Focused", "FocusLost", "ReturnPressedFromOnScreenKeyboard" } do
 			o[ev] = signal()
 		end
 		table.insert(all, o)
 		if class == "InputAction" then table.insert(actions, o) end
 		return setmetatable(o, { __index = function(_, k)
-			if k == "Saves" or k == "Knock" or k == "Words" or k == "Door" then return o:FindFirstChild(k) end
+			if k == "Knock" or k == "Words" or k == "Door" then return o:FindFirstChild(k) end
 			return base[k]
 		end })
 	end
@@ -73,6 +73,9 @@ local function setup()
 		self.Destroying.fire()
 		self.Parent = nil
 	end
+	function base:ClearAllChildren()
+		for _, child in self:GetChildren() do child:Destroy() end
+	end
 	function base:GetState() return self.state or Vector2.zero end
 	local data, gui, user = new("Game"), new("GuiService"), new("UserInputService")
 	local pg = new("PlayerGui", { Parent = data })
@@ -112,6 +115,7 @@ local function setup()
 	local function noop() end
 	local ui = setmetatable({ new = new, C = {}, F = {}, money = tostring, scaleOf = function() return {} end }, { __index = function() return noop end })
 	function ui.frame(p) return new("Frame", p) end
+	function ui.glyph(parent) return ui.frame({ Parent = parent }) end
 	function ui.text(p) return new("TextLabel", p) end
 	ui.comic, ui.plate = ui.text, ui.text
 	function ui.burst(parent) return { frame = ui.frame({ Parent = parent }) } end
@@ -310,12 +314,22 @@ check("pad: title, separate card key, nested sheets, keyboard and Back", functio
 	m.PadFocus.shortcut(card, true)
 	local function none() end
 	m.HudLobby.init({ hold = none, toast = none })
-	m.HudTitle.new({ gui = screen, profile = function() return {} end, day = none, order = none })
+	local started = false
+	m.Lobby.ask = function(kind)
+		if kind == "slots" then return { at = 1, list = table.create(4, false) } end
+	end
+	m.HudTitle.new({ gui = screen, profile = function() return {} end, day = none, order = none,
+		choose = function() m.HudLobby.slots(function() started = true end) end })
 	step()
 	local punch = gui.SelectedObject
 	assert(punch.Name == "PunchIn" and punch.NextSelectionDown.Name == "Friends")
-	local saves = punch.NextSelectionLeft
-	assert(saves.Name == "Saves" and saves.NextSelectionLeft == card and card.NextSelectionRight == saves)
+	assert(not screen:FindFirstChild("Saves", true) and punch.NextSelectionLeft == card and card.NextSelectionRight == punch)
+	punch.Activated.fire()
+	step()
+	assert(m.HudLobby.up() and not started)
+	press("ButtonB")
+	step()
+	assert(not started and gui.SelectedObject == punch)
 	gui.SelectedObject = card
 	step()
 	assert(gui.SelectedObject == card)
@@ -484,6 +498,67 @@ check("pad: Boombox opens safely from House Rules, then allows purchase, typing,
 	press("ButtonB")
 	step()
 	assert(gui.SelectedObject == nil and m.Input.inPlay())
+end)
+
+check("pad: rebuilding the title behind the picker keeps focus on the picker", function()
+	local m, _, _, gui, _, screen, _, step, press = setup()
+	m.HudLobby.init({ hold = function() end })
+	local played = 0
+	m.Lobby.ask = function() return nil, "Still loading" end
+	m.HudLobby.slots(function() played += 1 end)
+	step()
+	m.HudTitle.new({ gui = screen, profile = function() return {} end, day = function() end, order = function() end, choose = function() end })
+	step()
+	assert(gui.SelectedObject.Name ~= "PunchIn")
+	reach(gui, press, "Continue").Activated.fire()
+	assert(played == 1 and not m.HudLobby.up())
+end)
+
+check("pad: mode icons select the matching mode", function()
+	local m, _, _, gui, _, _, _, step, press = setup()
+	m.HudLobby.init({ hold = function() end })
+	local selected
+	m.Lobby.ask = function(kind, arg) if kind == "mode" then selected = arg end end
+	m.HudLobby.together()
+	step()
+	for _, mode in { "coop", "compete" } do
+		local button = reach(gui, press, "Mode_" .. mode)
+		button.SelectionGained.fire()
+		assert(selected ~= mode, "focus changed the mode")
+		button.Activated.fire()
+		assert(selected == mode)
+	end
+end)
+
+check("pad: a failed save switch can be retried, and only success punches in", function()
+	local m, _, _, gui, _, _, _, step, press = setup()
+	m.HudLobby.init({ hold = function() end })
+	local played, requests = 0, 0
+	m.Lobby.ask = function(kind, n)
+		if kind == "slots" then return { at = 1, list = table.create(4, false) } end
+		assert(kind == "slot" and n == 3)
+		requests += 1
+		return requests == 2, "Try again"
+	end
+	m.HudLobby.slots(function() played += 1 end)
+	step()
+	local third = reach(gui, press, "Slot3")
+	third.Activated.fire()
+	assert(m.HudLobby.up() and played == 0)
+	third.Activated.fire()
+	assert(not m.HudLobby.up() and played == 1)
+end)
+
+check("pad: the song title mutes and restores that song only", function()
+	local m, _, _, gui, _, screen, _, step, press = setup()
+	local changes, settings = 0, { volume = 1, distance = 0.4, music_dump = true, music_clean = true }
+	m.HudTitle.rules({ gui = screen, settings = settings, changed = function() changes += 1 end })
+	step()
+	local track = reach(gui, press, "music_dump")
+	track.Activated.fire()
+	assert(not settings.music_dump and settings.music_clean and changes == 1)
+	track.Activated.fire()
+	assert(settings.music_dump and changes == 2)
 end)
 
 check("pad: save pass and slots 5-8 can be reached without defaulting to a purchase", function()

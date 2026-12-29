@@ -1288,6 +1288,14 @@ setModal = function(on: boolean)
 end
 
 local layoutKey = nil
+local function chooseSave()
+	if L.title and L.title.open and not HudLobby.up() then
+		HudLobby.slots(function()
+			L.title.punch() -- use the current title even if the window resized during selection
+		end)
+	end
+end
+
 local function makeTitle()
 	-- "still loading your salon" has to be readable over the title: the HUD's own layer is off until PUNCH IN
 	local old = modal:FindFirstChild("Toasts")
@@ -1298,6 +1306,7 @@ local function makeTitle()
 	placeToasts()
 	L.title = Title.new({
 		gui = modal, scale = modalScale, pocket = pocket,
+		choose = chooseSave,
 		profile = function()
 			return profile
 		end,
@@ -1465,6 +1474,7 @@ function HUD.bindChairs(infos, moods)
 end
 
 function HUD.setProfile(p)
+	local first = not known
 	profile = p or profile
 	known = true
 	profile.unlocked = profile.unlocked or {}
@@ -1490,8 +1500,8 @@ function HUD.setProfile(p)
 			startTutorial()
 		end
 	end
-	if L.title and L.title.open and profile.off == nil and Orders.wantsTutorial(profile) then
-		L.title.punch() -- the very first visit: straight to the one question and the first customer. The title is there from the next one on
+	if first and profile.off == nil and Orders.wantsTutorial(profile) then
+		chooseSave() -- on the first visit, go straight to the picker
 	end
 end
 

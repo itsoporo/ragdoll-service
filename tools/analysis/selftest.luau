@@ -2070,6 +2070,25 @@ do
 		p.Parent = nil
 	end)
 
+	check("cash value: extra cash per Robux uses the smallest pack and rounds down", function()
+		local bonus, best = Config.cashValue({25, 60, 150, 350})
+		assert(not bonus[1] and bonus[2] == 16 and bonus[3] == 33 and bonus[4] == 42 and best == 4)
+	end)
+	check("cash value: regional prices can change the winner, even with identical rounded percentages", function()
+		local bonus, best = Config.cashValue({25, 80, 149, 373})
+		assert(not bonus[2] and bonus[3] == 34 and bonus[4] == 34 and best == 3)
+	end)
+	check("cash value: equal best rates or no improvement have no badge", function()
+		assert(not select(2, Config.cashValue({25, 60, 150, 375})))
+		assert(not select(2, Config.cashValue({25, 80, 210, 520})))
+	end)
+	check("cash value: no claims on an incomplete or invalid price list", function()
+		for _, prices in {{25, 60}, {false, 60, 150, 350}, {25, 0, 150, 350}} do
+			local bonus, best = Config.cashValue(prices)
+			assert(next(bonus) == nil and not best)
+		end
+	end)
+
 	-- server/Purchases on the real Save: every way a Robux purchase can be interrupted, against the same fake store.
 	local PACK = Config.CASH_PACKS[2]
 	local function shopServer(net)

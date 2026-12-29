@@ -1,5 +1,5 @@
 -- HudCash: salon cash for Robux, an order form from the same mail-order house as the catalogue. It opens only when asked for: nothing
--- in the game points at it, there is no countdown, no "best value" and nothing random. Prices come live from Roblox.
+-- in the game points at it. Both the price and comparisons use the player's current Roblox prices.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,8 +13,6 @@ local C, F = Ui.C, Ui.F
 local ROBUX = utf8.char(0xE002) -- the Robux sign in Roblox's own fonts
 local Cash = {}
 
-local prices = {} -- [product id] = Robux, false = not for sale; asked for once a session
-
 -- A stack of notes, one more for each bigger pack.
 local function notes(parent, n: number, w: number, z: number)
 	local h = w * 0.5
@@ -24,8 +22,9 @@ local function notes(parent, n: number, w: number, z: number)
 			Size = UDim2.fromOffset(w, h), Rotation = (i % 2) * 8 - 4, BackgroundColor3 = C.teal, ZIndex = z + i,
 		}, { Ui.corner(5), Ui.stroke(3) })
 		if i == n then
+			Ui.frame({ Parent = note, Position = UDim2.fromScale(0.07, 0.13), Size = UDim2.fromScale(0.86, 0.74), BackgroundColor3 = C.tealLo }, { Ui.corner(5) })
 			Ui.circle(note, h * 0.62, C.paper, UDim2.fromScale(0.5, 0.5), 2, z + i)
-			Ui.text({ Parent = note, Size = UDim2.fromScale(1, 1), Text = "$", FontFace = F.till, TextSize = math.floor(h * 0.5), ZIndex = z + i + 1 })
+			Ui.text({ Parent = note, Size = UDim2.fromScale(1, 1), Text = "$", FontFace = F.key, TextSize = math.floor(h * 0.5), ZIndex = z + i + 1 })
 		end
 	end
 end
@@ -35,28 +34,30 @@ function Cash.new(H)
 	local pocket = H.pocket
 	local api = { open = false }
 	local root, shade, balance, conn
-	local keys = {}
-
-	local function setKey(k, price)
-		k.label.Text = if price then ROBUX .. " " .. price elseif price == false then "CLOSED" else "..."
-		k.set(if price then "stamp" else "off")
-	end
-
-	local function fetch()
+	local function fetch(keys)
+		local prices = {}
 		for i, pack in Config.CASH_PACKS do
-			setKey(keys[i], prices[pack.product])
-			if not prices[pack.product] then
+			task.spawn(function()
+				local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, pack.product, Enum.InfoType.Product)
 				local k = keys[i]
-				task.spawn(function()
-					local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, pack.product, Enum.InfoType.Product)
-					if ok and info then
-						prices[pack.product] = if info.IsForSale ~= false and info.PriceInRobux then info.PriceInRobux else false
-					end
-					if k.button.Parent then
-						setKey(k, prices[pack.product])
-					end
-				end)
-			end
+				if not k.button.Parent then return end
+				local price = ok and info and info.IsForSale ~= false and info.PriceInRobux
+				if not price or price <= 0 then
+					k.label.Text = if ok then "CLOSED" else "UNAVAILABLE"
+					return
+				end
+				prices[i] = price
+				k.label.Text = ROBUX .. " " .. price
+				k.set("stamp")
+				local bonus, best = Config.cashValue(prices)
+				for j, extra in bonus do
+					keys[j].rate.Text = "+" .. extra .. "% CASH"
+				end
+				if best then
+					keys[best].badge.Visible = true
+					keys[best].button.Parent.BackgroundColor3 = C.note
+				end
+			end)
 		end
 	end
 
@@ -82,7 +83,7 @@ function Cash.new(H)
 			return
 		end
 		api.open = true
-		local W, Hh = if pocket then 760 else 1080, if pocket then 320 else 600
+		local W, Hh = if pocket then 760 else 1080, if pocket then 370 else 600
 		shade = Ui.new("TextButton", { Name = "CashShade", Parent = H.gui, Size = UDim2.new(1, 200, 1, 200), Position = UDim2.fromOffset(-100, -100), Text = "", AutoButtonColor = false, BorderSizePixel = 0, BackgroundColor3 = C.ink, BackgroundTransparency = 0.4, ZIndex = 37 })
 		shade.Activated:Connect(api.close)
 		local face
@@ -93,29 +94,38 @@ function Cash.new(H)
 		balance = Ui.text({ Parent = face, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -80, 0, if pocket then 16 else 52), Size = UDim2.fromOffset(300, 30), FontFace = F.till, TextSize = if pocket then 17 else 26, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
 		Ui.frame({ Parent = face, Position = UDim2.fromOffset(x, if pocket then 50 else 108), Size = UDim2.new(1, -2 * x, 0, 3), BackgroundColor3 = C.ink, ZIndex = 3 })
 
-		local w, h = if pocket then 158 else 230, if pocket then 206 else 350 -- 24 k + 14: whole dashes (Ui.dashed)
-		local top, gap = if pocket then 60 else 130, (W - 2 * x - #Config.CASH_PACKS * w) / (#Config.CASH_PACKS - 1)
+		local keys = {}
+		local w, h = if pocket then 168 else 232, if pocket then 236 else 368
+		local top, gap = if pocket then 82 else 152, (W - 2 * x - #Config.CASH_PACKS * w) / (#Config.CASH_PACKS - 1)
 		for i, pack in Config.CASH_PACKS do
-			local slot = Ui.frame({ Parent = face, Position = UDim2.fromOffset(x + (i - 1) * (w + gap), top), Size = UDim2.fromOffset(w, h), ZIndex = 3 })
-			Ui.dashed(slot, w, h, C.muted)
-			notes(Ui.frame({ Parent = slot, Position = UDim2.fromOffset(0, if pocket then 8 else 24), Size = UDim2.new(1, 0, 0, if pocket then 62 else 120) }), i, if pocket then 74 else 124, 3)
-			Ui.text({ Parent = slot, Position = UDim2.fromOffset(0, if pocket then 70 else 152), Size = UDim2.new(1, 0, 0, if pocket then 20 else 30), Text = pack.name, FontFace = F.print, TextSize = if pocket then 17 else 24, ZIndex = 3 })
-			Ui.text({ Parent = slot, Position = UDim2.fromOffset(0, if pocket then 93 else 188), Size = UDim2.new(1, 0, 0, if pocket then 34 else 60), Text = Ui.money(pack.cash), FontFace = F.till, TextSize = if pocket then 30 else 50, ZIndex = 3 })
-			keys[i] = Ui.key({
-				Name = "Buy" .. i, Parent = slot, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then -10 else -20), Size = UDim2.fromOffset(w - 36, if pocket then 68 else 62),
-				textSize = if pocket then 20 else 24, font = F.key, ZIndex = 4,
+			local _, slot = Ui.card({ Parent = face, Position = UDim2.fromOffset(x + (i - 1) * (w + gap), top), Size = UDim2.fromOffset(w, h), color = C.white, corner = 12, ZIndex = 3 })
+			local function line(y, height, text, font, size)
+				return Ui.text({ Parent = slot, Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, height), Text = text, FontFace = font, TextSize = size, ZIndex = 3 })
+			end
+			line(if pocket then 10 else 18, if pocket then 30 else 44, pack.name, F.print, if pocket then 22 else 32)
+			notes(Ui.frame({ Parent = slot, Position = UDim2.fromOffset(0, if pocket then 40 else 66), Size = UDim2.new(1, 0, 0, if pocket then 54 else 108) }), i, if pocket then 54 else 110, 3)
+			line(if pocket then 94 else 170, if pocket then 34 else 60, Ui.money(pack.cash), F.key, if pocket then 30 else 46)
+			local k = Ui.key({
+				Name = "Buy" .. i, Parent = slot, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then -10 else -18), Size = UDim2.fromOffset(w - 24, 68),
+				text = "...", variant = "off", textSize = if pocket then 19 else 24, font = F.key, ZIndex = 4,
 				onClick = function()
 					MarketplaceService:PromptProductPurchase(Players.LocalPlayer, pack.product)
 				end,
 			})
+			keys[i] = k
+			k.rate = line(if pocket then 127 else 232, if pocket then 26 else 36, if i == 1 then "BASE RATE" else "", F.key, if pocket then 18 else 24)
+			k.rate.TextColor3 = if i == 1 then C.muted else C.tealLo
+			k.badge = line(if pocket then -17 else -26, if pocket then 28 else 42, "BEST VALUE", F.rubber, if pocket then 16 else 22)
+			k.badge.BackgroundColor3, k.badge.BackgroundTransparency, k.badge.Visible = C.star, 0, false
+			Ui.corner(7).Parent, Ui.stroke(3).Parent = k.badge, k.badge
 		end
 		Ui.text({
-			Parent = face, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, x, 1, if pocket then -8 else -24), Size = UDim2.new(1, -2 * x, 0, if pocket then 46 else 66), TextWrapped = true,
-			Text = "You never need this: the whole salon can be earned by playing. Cash skips no days: new kit still waits for its truck.",
-			TextSize = if pocket then 14 else 21, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3,
+			Parent = face, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, x, 1, if pocket then -4 else -12), Size = UDim2.new(1, -2 * x, 0, if pocket then 40 else 52), TextWrapped = true,
+			Text = "Extra cash per Robux compared with the Tip Jar. You can also earn cash by playing.",
+			TextSize = if pocket then 16 else 22, TextColor3 = C.muted, ZIndex = 3,
 		})
 		local cs = if pocket then 68 else 64
-		local closeKey = Ui.key({ Name = "Close", Parent = root, Size = UDim2.fromOffset(cs, cs), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, if pocket then -32 else -8, 0, if pocket then 22 else 8), ZIndex = 60, onClick = api.close })
+		local closeKey = Ui.key({ Name = "Close", Parent = root, Size = UDim2.fromOffset(cs, cs), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, if pocket then -32 else -8, 0, if pocket then 27 else 8), ZIndex = 60, onClick = api.close })
 		Ui.glyph(closeKey.face, "cross", math.floor(cs * 0.4), C.ink, nil, 66)
 		conn = UserInputService.InputBegan:Connect(function(input)
 			if input.KeyCode == Enum.KeyCode.X then
@@ -124,7 +134,7 @@ function Cash.new(H)
 		end)
 		PadFocus.menu(root, api.close, closeKey.button)
 		api.refresh()
-		fetch()
+		fetch(keys)
 		Ui.sfx("whoosh", 0.5, 0.8)
 	end
 

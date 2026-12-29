@@ -387,7 +387,7 @@ follows whoever said it out of the door; the next line on that chair replaces it
 - **Per account, not per salon**: `profile.off = {[kind] = true}` (`Config.SWITCHES`: `pimples`, `pores`; pores = everything done to the nose dots: cream, strips, clay, tweezers,
   vacuum) and `profile.tracksOff = {[track id] = true}`. `off = nil` = never asked, `{}` = asked, all on. Both are in the account record (`Slots.SETTINGS`), so every save slot has the same. Sent with `Request ("off" | "tracksOff", set)` -> true.
 - **First visit**: `HUD.makeTitle` waits for the profile after PUNCH IN and shows `Title.ask` if `off` is nil; the answer goes out before `("play")`. Later: House Rules.
-  A brand new player (`off` nil and the tutorial still to come) does not wait at the title: `HUD.setProfile` punches in for them.
+  A brand new player (`off` nil and the tutorial still to come) goes straight to the save picker on the first profile. Selecting a save starts the clock animation and leads to the same service question.
 - **Room** (Shift): `offHere()` = the union of everybody present, so one "off" wins; somebody not asked yet counts as all off for customers still to come. `Orders.generate(..., off)` leaves
   the services out.
 - **Mid-visit** (`dropImpossible`: switched off, joined with it off, or an unlock lost): the customer stays and pays. `Orders.drop` + `State.drop` take the service, its share of the price and
@@ -846,8 +846,9 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   memory: the old frame-built icon.
 - **Page turn**: `PageTurn` owns the pages. A leaf is two finished pages in clipped windows that meet at the fold; the free edge runs from the outer edge to the other outer
   edge, the fold halfway behind it. Up to three leaves in the air, a click the other way sends the last one back, `refresh` waits for the landing, reduced motion cross-fades.
-- **Without Studio**: `python tools/art/preview.py` runs the real HudShop, HudDay, HudTitle (House Rules, first-visit card), PageTurn and CatalogueArt and draws the spread, the phone page, the truck and frames of the turn;
-  it fails if a turn leaves anything behind.
+- **Without Studio**: `python tools/art/preview.py` runs the real HudShop, HudDay, HudTitle (House Rules, first-visit card), PageTurn and CatalogueArt and draws the spread, the phone page, the truck and frames of the turn.
+  The index sits above the leaves and overlaps the right page edge (top edge on phones). The preview also runs HudLobby and HudCash with fake services. Choose `slots`, `invite`, `cash`, `catalogue`, `music` or `skin` with a `_laptop` or `_pocket` suffix after the output directory.
+  The preview fails if a turn leaves anything behind.
 - **Seats outside** are `Chairs.HIGH`: `high_stool`, `high_wood`, `high_salon` = the same chairs on legs long enough for level thighs. They are not in
   `Chairs.ORDER` and never sold. The salon's own chairs keep their height (benches and the fixed head depend on it).
 - **The wait** is `ACTS` (what one person does: beats with joint turns, face, gaze) and `SHOW` (who does what, scene by scene, one row per seat) in Motion.
@@ -929,7 +930,8 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   Even after 100 newer purchases an old id stays paid. The slot takes its cash once (see "Several salons
   on one server"). `PurchaseGranted` only after that write is confirmed.
   An open receipt comes back at the next join and is only acknowledged if its id is there.
-- **`HudCash`** ("Cash by Post") opens from the + CASH key on the till and nowhere else. No timers, no "best value", no prompts.
+- **`HudCash`** ("Cash by Post") opens only from + CASH on the till. Prices refresh on open. `Config.cashValue(prices)` takes Robux prices in pack order, smallest cash pack first.
+  It floors extra cash per Robux relative to the Tip Jar and awards BEST VALUE only to a unique better rate. Missing or invalid prices suppress all comparisons. A purchase still requires pressing its price.
 - **Checks**: selftest.luau, server/Purchases: outage, crash before and after the write, leaving with saves queued, another server, early and unknown receipts.
 - Store pictures: `python tools/blender/render_launch.py` (design/launch), drawn from the game's own models.
 - [Launch art v2](launch/v2/README.md) has its own offline cameras, pass art and review sheets. Its render adapter
@@ -986,7 +988,8 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   setting in `Slots.SETTINGS`; it then follows them into every slot and is still read and written as `profile.<name>`. `Save.ownsMoreSlots(player)` (the More Save Slots
   pass) decides between 4 and 8. `Save.slotCount` returns the visible range and whether the pass is confirmed. During an outage the current or last played slot
   stays open (`onlyCurrent` in the slots reply for a paid slot). Every other slot above 4 requires a positive answer. List and switch check the same profile is still open after the lookup.
-  A new player starts in slot 1. The title and House Rules both have a SAVES key.
+  Slot 1 loads by default for a new player. PUNCH IN opens `HudLobby.slots(onPick)`. The current file resumes immediately, a different file waits for a successful switch, and dismissal returns to the title.
+  House Rules opens the same picker without a callback. Its song titles are buttons that toggle the corresponding track in `tracksOff`, including the boombox preference.
 - **Purchases**: the receipt id and `bought[slot]` go into the account in one write, then Roblox hears PurchaseGranted; the slot keeps `claimed`, what it took of that. One receipt pays
   one slot once, whatever crashes in between.
 - **Daily bonus**: a stylist who served a customer and earned cash in a day that closes gets `Config.dailyBonus(tier)` (half a day-1 goal), once per account and real day (UTC, the server's clock). `Save.daily` puts
@@ -1004,7 +1007,8 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   Returning starts a new stream. Both BACK TO MINE and the watched salon closing restore the home snapshot and any open end-of-day card.
 - **`LobbyRequest`** RemoteFunction (made by `Lobby.start`): every kind is documented at its function in server/Lobby.luau.
 - **Client**: `Lobby` (what the server said, the requests, Roblox's invite) and `HudLobby` (every screen: slots, together, code, salons, scores, the door, the watch bar; own ScreenGui, hooks
-  given in `HudLobby.init`; the sheets and the door are `PadFocus` menus). Never test `#Players:GetPlayers()` for co-op: `Lobby.many()`, `Lobby.crew()`. The chair somebody is kept to: `Lobby.station()`.
+  given in `HudLobby.init`; the sheets and the door are `PadFocus` menus). The invite sheet shows the selected mode with a check. Hover or focus previews each icon's mode before the host chooses it.
+  Never test `#Players:GetPlayers()` for co-op: `Lobby.many()`, `Lobby.crew()`. The chair somebody is kept to: `Lobby.station()`.
 - **Something new per salon** (furniture): validate the request in Shift, `Room.set(s, key, ...)`, handle the key in `onShop`; latecomers and watchers get it by themselves.
 - **Time Stone** (`Config.TIME_STONE`, `server/Rewind`; the pass, or $10,000 in the catalogue's HQ for this save: `profile.timeStone`, survives a franchise). `Request ("rewind", chair, visit)` takes the customer
   in that chair back 10 s, or to when they sat down. **Goes back**: what was done to them, patience, thirst, each stylist's share of the work and what those seconds put on the stylist cards. **Never**:

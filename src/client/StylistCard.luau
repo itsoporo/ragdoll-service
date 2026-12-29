@@ -395,7 +395,7 @@ local function layout()
 	size = PadLayout.fit(gui, size)
 	scale.Scale = math.min(size, safe.X / (L.w + L.gap + L.rail + (if pocket then 20 else 80)), safe.Y / (L.h + 18))
 	StylistCard.close()
-	if mode == "title" then -- the title's layer shrinks with the width too (HUD modalScale): or the key ran over SAVES
+	if mode == "title" then -- match the title's layer (HUD modalScale)
 		size = if pocket then Phone.paper(safe) else math.min(size, vp.X / 1720)
 	end
 	if key then
