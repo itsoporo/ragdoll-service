@@ -1,6 +1,10 @@
 -- Executed after tools/art/preview.luau's GUI shim by phone.py. Check actual module-created widgets, not
 -- a second copy of their offsets. Static layout only: no font rasterization, hit testing or tween overshoot.
 local noop = function() end
+local guiObjects = { Frame = true, TextLabel = true, TextButton = true, ImageLabel = true, ScrollingFrame = true, TextBox = true }
+function Inst:IsA(class)
+	return self.ClassName == class or (class == "GuiObject" and guiObjects[self.ClassName] == true)
+end
 function Inst:GetPropertyChangedSignal() return signal() end
 function Inst:GetAttributeChangedSignal() return signal() end
 function Inst:GetAttribute(k) return self.props[k] end
@@ -103,7 +107,8 @@ local devices = {
 	{568, 320, 0, 58, 0}, {667, 375, 0, 58, 0}, {780, 360, 95, 58, 22},
 	{812, 375, 88, 58, 21}, {844, 390, 94, 58, 21}, {932, 430, 118, 58, 21},
 }
-local function audit(d)
+local function audit(d, desktop)
+	services.UserInputService.PreferredInput = if desktop then Enum.PreferredInput.KeyboardAndMouse else Enum.PreferredInput.Touch
 	local w, h = d[1] - d[3], d[2] - d[4] - d[5]
 	local pg = new("PlayerGui")
 	pg.Name, pg.Parent, pg.Size = "PlayerGui", player, UD2.fromOffset(w, h)
@@ -126,7 +131,7 @@ local function audit(d)
 	local profile = { day = 5, served = 12, stars = 47, off = {}, unlocked = {starter = true}, decor = {}, cash = 92875 }
 	loaded = {
 		MeshBuilder = {}, Sfx = { play = noop }, PadFocus = { menu = noop, shortcut = noop, onHud = noop }, PadHints = {}, Music = { song = noop },
-		PassKeys = { has = function() return false end, price = function() return "R$ 399" end, changed = function() return {Disconnect = noop} end }, Tools = {}, HudTools = {},
+		PassKeys = { has = function() return false end, price = function() return "R$ 399" end, changed = function() return {Disconnect = noop} end }, Tools = {}, ToolDefs = {def = noop},
 		Street = {}, StreetArt = {}, CustomerView = {}, Gait = {}, FxArt = {},
 		Logo = { new = noop, unpack = noop }, CardData = { sprites = {} }, Hands = {}, Jewelry = {show = noop}, Quality = {}, Reactions = {},
 		CameraRig = { height = function() return 0.5 end, view = function() return if away then "left" else "front" end, revealing = function() return false end },
@@ -135,12 +140,12 @@ local function audit(d)
 		Orders = { MAKEUP = table.create(7, {name = "Rose"}), STYLES = {}, KIND_LABEL = {}, KINDS = {}, wantsTutorial = noop,
 			guarded = function(id) return id == "clippers" end, nextFresh = noop, jobs = function(o) return o.services end,
 			guardSteps = function() return {{guard = 1, guards = {1}, score = 12, place = "Sides"}} end,
-			toolsFor = function(_, job) return {if job.kind == "haircut" then "clippers" else "foam"}, 1 end,
+			toolsFor = function(state, job)
+				if job.kind == "wash" then return {"foam", "rinse"}, if state.soapy then 2 else 1 end
+				return {"clippers"}, 1
+			end,
 			notAsked = function() return {"Wash", "Massage", "Face mask"} end,
 			score = function() return {steps = table.create(7, {score = 5})} end, DONE = 90, nextStep = function() return 1, "foam" end, alsoDoes = noop },
-		ToolIcon = { photo = noop, tile = function(parent, _, size, pos)
-			return { button = loaded.Ui.new("TextButton", {Name = "Tile", Parent = parent, Position = pos, AnchorPoint = V2.new(0.5, 0.5), Size = UD2.fromOffset(size, size)}), set = noop }
-		end },
 		CatalogueArt = { show = noop, prepare = noop },
 		Lobby = { guests = {}, atDoor = function() return loaded.Lobby.guests[1] end, slot = 1, watch = false, hosting = function() return true end, mode = function() return "shop" end, crew = function() return crew end,
 			many = function() return many end, ask = function(kind)
@@ -156,7 +161,7 @@ local function audit(d)
 		if fallback then fallback(img) end
 		return img
 	end
-	aim(load("Input"), w, h, d[4])
+	if not desktop then aim(load("Input"), w, h, d[4]) end
 	for _, name in {"CardRequest", "CardEvent", "MetaRequest", "MetaEvent"} do
 		local o = new("RemoteEvent")
 		o.Name, o.Parent, o.OnClientEvent, o.InvokeServer = name, remote, signal(), noop
@@ -173,6 +178,58 @@ local function audit(d)
 	Card.init()
 	Card.place("title")
 	local ui, modal, lobby = pg.SalonHUD, pg.SalonModal, pg.SalonLobby
+	if desktop then
+		run(1)
+		click(modal, "PunchIn")
+		run(1.2)
+		Card.place("game")
+		local order = {name = "Dolores", patience = 100, services = {{kind = "wash", label = "Face Wash"}}}
+		HUD.setUnlocked({starter = true, wash = true})
+		local ctx = {view = {state = {}}, order = order, held = {id = "foam"}, stone = 0}
+		HUD.setCustomer({order = order, seed = 123}, ctx.view, 1)
+		HUD.update(0.5, ctx)
+		run(1)
+		local s = ui.UIScale.Scale
+		assert(s < math.clamp(h / 1080, 0.75, 1.3) and s == pg.MetaUI.UIScale.Scale, "desktop HUD scale")
+		local root = find(ui, "Paper")
+		local function left(key)
+			return w/s * key.Position.X.Scale + key.Position.X.Offset - key.AnchorPoint.X * key.Size.X.Offset
+		end
+		-- Account for the largest bell pulse and the picture's hover scale together.
+		local bell = root.Bell
+		local edge = left(bell) - 0.2 * bell.Size.X.Offset
+		for _, key in {root.Station, root.Rewind} do
+			assert(key.Visible and left(key) + key.Size.X.Offset < edge, "bell covers " .. key.Name)
+			assert(left(root.Swap) + root.Swap.Size.X.Offset < left(key) - 20, "swap covers " .. key.Name)
+		end
+		assert(left(root.Tray) + root.Tray.Size.X.Offset < left(root.Swap) - 37, "tray covers swap")
+		for _, a in inputs.SalonContext.kids do
+			for _, b in a.kids do
+				assert(b.KeyCode ~= Enum.KeyCode.LeftBracket and b.KeyCode ~= Enum.KeyCode.RightBracket, a.Name)
+			end
+		end
+		local panel = root.ToolPanel
+		local all = panel.Tools.AllTools
+		click(panel, "AllTools")
+		local panelBottom = panel.Position.Y.Offset + panel.Size.Y.Offset + all.Position.Y.Offset + all.Size.Y.Offset
+		assert(panelBottom < h/s + bell.Position.Y.Offset - bell.Size.Y.Offset * 1.2, "tool grid covers bell")
+		click(panel, "Fold")
+		assert(not panel.Tools.Visible, "tool tab no longer folds")
+		local gauge = pg.SalonOverlay.Squeeze
+		HUD.meter(0.5, 0.3, 0.6, "pop")
+		assert(gauge.Goal.Text == "POP!" and gauge.Warning.Text == "OUCH")
+		HUD.meter(0.5, 0.85, 1, "rinse")
+		assert(gauge.Action.Text == "RINSE" and gauge.Goal.Text == "CLEAN!" and gauge.Warning.Text == "", "pop message while washing")
+		HUD.meter(nil)
+		assert(not gauge.Visible, "stale reading")
+		away = true
+		HUD.update(0.1, ctx)
+		assert(root.Station.Face.Customer.Visible and not root.Station.Face.Label.Visible, "customer icon at bench")
+		assert(left(root.BenchRight) + root.BenchRight.Size.X.Offset < left(root.Swap) - 37, "bench control covers swap")
+		print(string.format("%dx%d laptop HUD at %.2f", w, h, s))
+		pg:Destroy()
+		return
+	end
 	assert(not services.GuiService.TouchControlsEnabled and pg.ScreenOrientation == Enum.ScreenOrientation.LandscapeSensor)
 	for _, g in pg.kids do
 		if g.ClassName == "ScreenGui" and g.Name ~= "SalonOverlay" then
@@ -311,6 +368,28 @@ local function audit(d)
 	local ctx = {order = info.order, view = view, guard = 3, held = {id = "clippers"}}
 	HUD.setDay({open = true, n = 12, size = 6, done = 2, cash = 75, target = 125})
 	local screens = {ui, pg.SalonTouch, pg.HandsTouch, pg.StylistCard, pg.MetaUI}
+	local picked
+	HUD.on("tool", function(id) picked = id end)
+	local strip = find(ui, "Now")
+	click(strip, "foam")
+	assert(picked == "foam", "current tool")
+	click(strip, "rinse")
+	assert(picked == "rinse" and strip.rinse.Size.X.Offset >= 44, "next tool")
+	view.state.soapy = true
+	HUD.update(0.5, ctx)
+	assert(strip.rinse and not strip.foam, "rinse becomes the current tool")
+	local gloves = find(pg.SalonTouch, "Swap").Face
+	assert(gloves.Right.kids[1].BackgroundColor3 == loaded.Ui.C.star and gloves.Left.kids[1].BackgroundColor3 == loaded.Ui.C.steel)
+	ctx.left = true
+	HUD.update(0.1, ctx)
+	assert(gloves.Left.kids[1].BackgroundColor3 == loaded.Ui.C.star and gloves.Right.kids[1].BackgroundColor3 == loaded.Ui.C.steel)
+	local head = find(find(ui, "Height"), "Head")
+	loaded.CameraRig.height = function() return 0 end
+	run(0.1)
+	local chin = head.Face.Size.Y.Scale
+	loaded.CameraRig.height = function() return 1 end
+	run(0.1)
+	assert(head.Position.Y.Scale == 0 and head.Face.Size.Y.Scale < chin, "looking down shows more crown")
 	for _, two in {false, true} do
 		if two then
 			click(ui, "SettingsKey")
@@ -360,8 +439,11 @@ local function audit(d)
 	HUD.toast("A long message about serving customers that wraps onto several lines on the smallest phone.")
 	HUD.update(0.1, ctx)
 	assert(not find(ui, "Wallet").Visible and find(ui, "Status").Visible, "notice competes with cash")
-	HUD.meter(0.5, 0.3, 0.6)
-	HUD.update(0.1, ctx)
+	for action, title in { pop = "SQUEEZE", rinse = "RINSE", peel = "PEEL", towel = "HEAT", pour = "POUR" } do
+		HUD.meter(0.5, 0.3, 0.6, action)
+		HUD.update(0.1, ctx)
+		assert(find(ui, "Notice").Text == title, action .. " meter has wrong label")
+	end
 	assert(find(ui, "Squeeze").Visible and not find(ui, "Wallet").Visible, "gauge competes with cash")
 	HUD.meter(nil)
 	ctx.held.id = "cream"
@@ -386,6 +468,19 @@ local function audit(d)
 	assert(find(ui, "Look").Visible and not find(ui, "Wallet").Visible, "card over wallet")
 	click(ui, "Look")
 	assert(looked, "card action did not open")
+	ctx.order = {guide = "pimples", services = {{kind = "pimples", label = "Pimple Pop"}}}
+	HUD.setCustomer({order = ctx.order, seed = 11}, view, 1)
+	for _, id in {"foam", "rinse"} do
+		ctx.held.id = id
+		HUD.update(0.1, ctx)
+		assert(find(ui, "Wallet").Visible, "empty-hand lesson during " .. id)
+	end
+	ctx.held = nil
+	HUD.update(0.1, ctx)
+	assert(find(ui, "Notice").Text:find("Pop it!"), "empty-hand lesson did not come back")
+	HUD.endTutorial()
+	ctx.order, ctx.held = info.order, {id = "foam"}
+	HUD.setCustomer(info, view, 1)
 	net.Shop.OnClientEvent.fire("profile", {meta = load("MetaConfig").new(), served = 12, cash = 1200})
 	click(pg.MetaUI, "BookKey")
 	run(0.6)
@@ -400,6 +495,7 @@ local function audit(d)
 	Card.close()
 	away = true
 	Touch.set(false, false, false, true)
+	assert(Touch.button.Customer.Visible and Touch.button.Text == "", "tap the customer to return")
 	HUD.update(0.5, ctx)
 	run(0.5)
 	check("bench", screens, 10)
@@ -490,3 +586,6 @@ local function audit(d)
 	services.UserInputService.InputBegan.list = {}
 end
 for _, d in devices do audit(d) end
+for _, size in {{1024, 768}, {1280, 720}, {1366, 768}, {1397, 1075}, {1920, 1080}} do
+	audit({size[1], size[2], 0, 0, 0}, true)
+end

@@ -41,7 +41,7 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 	if pad then
 		folded = false
 	else
-		tab = Ui.foldTab(holder, UDim2.new(), Vector2.new(1, 0), "]", "right", 5, panel.fold)
+		tab = Ui.foldTab(holder, UDim2.new(), Vector2.new(1, 0), "right", 5, panel.fold)
 		fold()
 	end
 
@@ -54,7 +54,9 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 		end
 		allKey.label.Text = if everything then "FEWER" else "ALL TOOLS"
 		allKey.button.Visible = not pad and (everything or #ids < #owned)
-		local sig = table.concat(ids, " ")
+		local pitch = if #ids * 118 <= room then 118 else 90 -- a few big ones in one row down, or more, smaller, side by side
+		local rows = math.max(1, room // pitch)
+		local sig = table.concat(ids, " ") .. ":" .. pitch .. ":" .. rows
 		if sig == shown then
 			return
 		end
@@ -64,8 +66,6 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 		end
 		table.clear(panel.tiles)
 		name.Visible = false
-		local pitch = if #ids * 118 <= room then 118 else 90 -- a few big ones in one row down, or more, smaller, side by side
-		local rows = math.max(1, room // pitch)
 		local cols = math.ceil(#ids / rows)
 		holder.Size = UDim2.fromOffset(cols * pitch, math.ceil(#ids / cols) * pitch)
 		for i, id in ids do
@@ -95,6 +95,13 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 		everything = not everything
 		layout()
 	end })
+
+	function panel.resize(available: number)
+		if not pad then
+			room = available - 64
+			layout()
+		end
+	end
 
 	function panel.setUnlocked(unlocked)
 		owned = {}

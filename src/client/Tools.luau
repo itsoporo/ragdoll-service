@@ -24,7 +24,7 @@ local hooks = {
 	send = function(_chair, _op) end, -- (chair, op): apply locally + send
 	sendOnly = function(_chair, _op) end, -- (chair, op): send without local apply
 	toast = function(_text) end,
-	meter = function(_p, _lo, _hi) end, -- p=nil hides
+	meter = function(_p, _lo, _hi, _action) end, -- p=nil hides
 	event = function(_name) end, -- tutorial events
 }
 
@@ -1205,7 +1205,7 @@ function Tools.use(ctx)
 	local landed = touching and not hand.wasTouching and os.clock() - (hand.pressAt or -10) < 1
 	hand.wasTouching = touching
 	local state = view and view.state
-	local meter = nil -- {p, lo, hi} shown this frame
+	local meter = nil -- {p, lo, hi, action} shown this frame
 	hand.jitter = 0
 	hand.brushing = false
 	hand.using = ctx.using -- ToolDefs.step moves the tool's parts by it
@@ -1437,7 +1437,7 @@ function Tools.use(ctx)
 	elseif id == "towel" then
 		-- hot towel: waving it about cools it; press it still on the face inside the green band
 		towel.temp = math.max(0, towel.temp - dt * (0.03 + math.min(speed, 20) * 0.006))
-		meter = { towel.temp, 0.45, 0.7 }
+		meter = { towel.temp, 0.45, 0.7, "towel" }
 		if towel.temp > 0.3 and every("steam", 0.15) then
 			Fx.burst("steam", ctx.tip + Vector3.new(0, 0.15, 0), math.ceil(towel.temp * 3))
 		end
@@ -1543,7 +1543,7 @@ function Tools.use(ctx)
 						end
 						rinse.frac = if total > 0 then done / total else 0
 					end
-					meter = { rinse.frac, 0.85, 1 }
+					meter = { rinse.frac, 0.85, 1, "rinse" }
 					rinse.dry = 0
 					if rinse.frac >= 0.85 then
 						hooks.send(chair, { t = "rinse" })
@@ -1950,7 +1950,7 @@ function Tools.use(ctx)
 		if cup.level > 0.01 then
 			local threshold = 0.18 + (1 - cup.level) * 0.55
 			local flow = math.max(0, cup.tilt - threshold) * 2.4
-			meter = { math.clamp(flow / (GULP * 2), 0, 1), 0.35, 0.55 }
+			meter = { math.clamp(flow / (GULP * 2), 0, 1), 0.35, 0.55, "pour" }
 			if flow > 0 then
 				cup.level = math.max(0, cup.level - flow * dt)
 				local mouth = view and view:mouthPosition()
@@ -2123,7 +2123,7 @@ function Tools.use(ctx)
 					view:express("wince", 0.4)
 				end
 			end
-			meter = { squeeze.p, lo, hi }
+			meter = { squeeze.p, lo, hi, "pop" }
 			view:setSqueeze(i, 0.4 * squeeze.p + 0.6 * squeeze.core)
 			hand.squeeze = squeeze.p
 			hand.jitter = squeeze.p * 0.02
@@ -2206,7 +2206,7 @@ function Tools.use(ctx)
 				end
 				view:peelTo(peel.progress)
 				loop("mask_spread", ctx.tip, math.clamp(speed / 6, 0.1, 0.8), 0.7 + speed * 0.04) -- sticky crackle
-				meter = { math.min(speed / 12, 1), 0, 0.75 }
+				meter = { math.min(speed / 12, 1), 0, 0.75, "peel" }
 				if peel.progress >= 1 then
 					local q = math.clamp((if set >= 1 then 1 else 0.5) - 0.25 * peel.tears, 0.1, 1)
 					hooks.send(chair, { t = "peel", q = q })
@@ -2313,7 +2313,7 @@ end
 local meterShown = false
 function Tools.meter(m)
 	if m then
-		hooks.meter(m[1], m[2], m[3])
+		hooks.meter(m[1], m[2], m[3], m[4])
 		meterShown = true
 	elseif meterShown then
 		hooks.meter(nil)

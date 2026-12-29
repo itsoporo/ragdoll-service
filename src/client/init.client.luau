@@ -684,7 +684,6 @@ for id in Config.TOOL_BY_ID do
 end
 Input.on("Drop", dropTool)
 Input.on("FoldTicket", HUD.foldTicket)
-Input.on("FoldTools", HUD.foldTools)
 for i = 1, 7 do
 	Input.on("Guard" .. i, function()
 		if not Gesture.key(i) then

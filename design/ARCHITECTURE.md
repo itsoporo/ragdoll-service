@@ -60,7 +60,7 @@ design/art/accessories.json design/art/ACCESSORIES.md   [hand art]   jewellery v
 src/shared/Patience.luau                                         [server]   the customer's timer: zones, tip share, speed score
 src/shared/Reading.luau                                          [player]   how long timed text stays up
 src/shared/Orbit.luau                                            [camera]   where the stylist and the camera may be
-src/shared/Swing.luau src/client/Station.luau ViewPad.luau TouchKeys.luau PadFocus.luau PadLayout.luau PadHints.luau   [controls]   what slaps, the tool counter, stick and eye bar, phone keys, menus and TV layout on a gamepad
+src/shared/Swing.luau src/client/Station.luau ViewPad.luau TouchKeys.luau PadFocus.luau PadLayout.luau PadHints.luau   [controls]   what slaps, the tool counter, stick and height slider, phone keys, menus and TV layout on a gamepad
 src/shared/Stylist.luau src/server/Cards.luau src/client/StylistCard.luau CardData.luau tools/card/   [card]
 src/shared/Motion.luau Street.luau src/client/Gait.luau Intro.luau   [walk]  design/png/14..16, 18
 src/client/StreetArt.luau StreetData.luau tools/street/art.py        [street art]  design/png/17_street_art.jpg
@@ -409,7 +409,7 @@ RMB zooms on the spot under the cursor and stays (again = back; House Rules "Hol
 you left it; one that holds the head goes on holding: see "Holding the head"); the mouse at a side edge walks round (see "Walking round");
 A/D walk round, W/S look from higher or lower (never arrow keys); Q (or R) = to the tool counter and back (see "The tool counter");
 1-5 = clipper guard; wheel = distance;
-G drop; F finish; SPACE hand signs (see "Hand signs"). Touch: drag = aim, hold = use, the stick and the eye bar at the bottom left = round and higher / lower
+G drop; F finish; SPACE hand signs (see "Hand signs"). Touch: drag = aim, hold = use, the stick and the height slider at the bottom left = round and higher / lower
 (two fingers do it too, pinch = distance), keys for Tools / Back, Hold head, Signs, zoom, swap, drop, guard, finish.
 Nobody spins the chair any more: you walk round it. `state.spin`, the `spin` op and everything that draws them stay (arrivals, co-op, saves).
 Accessibility: "Steady hands" (stiffer springs, less knockback) starts on for every device. House Rules can turn it off.
@@ -781,7 +781,7 @@ Sheets 15, 24-26 and 31 (exploded, with every joint), 32-34 (key frames of every
   through the real parts of all four salons with all decor; if new decor or furniture fails there, move it or change the box.
 - **Input**: `Input.left` / `Input.up` / `Input.away` = this frame's walk (WASD, right stick, the phone's `Input.stick`, two fingers drag/pinch, wheel).
   Up tilts the whole stylist about the head (`Orbit.eye` tilt, `TILT_LO`..`TILT_HI`: from under the chin to straight over the crown; under the chin only from in front).
-  `CameraRig.height()` / `setHeight(0..1)` = the same as a share, for the eye bar (`ViewPad`, every device). At a bench `Input.step` (one push left or right) goes to the
+  `CameraRig.height()` / `setHeight(0..1)` = the same as a share, for the height slider (`ViewPad`, every device). At a bench `Input.step` (one push left or right) goes to the
   next bench. `Input.edge` = the mouse in the left or right 5% of the screen: `CameraRig.edge` walks round, up to 60 degrees, and at a bench
   glances along it. While somebody walks in or out, `CameraRig.setCrowded` keeps the stylist off the path behind the chair.
 - **Distance** 0..1 is saved as `profile.distance` (`Request ("distance", share)`, sent 1.5 s after the last change); House Rules has the slider.
@@ -959,7 +959,11 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   teal ring; the rest are dimmed.
 - **First customers**: until `HUD.settled()` (3 served) there is no shop, cash form, book, stylist card or, on touch, the hand swap key.
 - **Reveal**: `HUD.reveal()` puts the whole HUD away while the finished customer turns before the camera; `HUD.showResult` must follow.
-- **Folding**: `[` / D-pad up folds the ticket to its NOW strip, `]` folds the tools, or click / tap the coral tab. Kept in `folded` (HUD.luau) through rebuilds, for this visit only.
+- Click or tap a coral tab to fold the ticket or tools. D-pad up also folds the ticket to its NOW strip. `folded` in HUD keeps the choice through rebuilds for this visit.
+- `PadLayout.desktop` sizes the play HUD, book and card keys from both safe dimensions. The station keys leave room against the right edge for the bell to grow.
+- `HudIcons` draws the customer key at the counter, the moving head on the height slider, and the two hands on Swap. `HUD.update` raises and lights the active hand from `ctx.left`.
+- The wash strip offers both Foam and Rinse Bottle until `Orders.toolsFor` advances to rinse. Each picture takes its own tool.
+- `Tools.meter` sends the action (`rinse`, `towel`, `pour`, `peel`, `pop`) with the reading to `HUD.meter` for both layouts. Only a squeeze shows POP. The empty-hand lesson waits while holding a tool.
 - **The key legend** is shown for the first 3 customers (`LEARNT`). The controller's R3 and contextual bench, drop, guard and colour prompts remain.
 
 ## Small landscape phones (2026-12-29, checked headlessly)

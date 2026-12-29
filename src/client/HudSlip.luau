@@ -32,7 +32,8 @@ local function linesOf(state, order, steps, held: string)
 			end
 		else
 			local color = s.color and Orders.MAKEUP[s.color]
-			table.insert(lines, { key = s.kind .. i, step = i, tool = tool, color = color and color.color, text = if color then color.name else s.label, score = math.min(100, st.score / Orders.DONE * 100), done = st.score >= Orders.DONE })
+			local nextTool = if s.kind == "wash" then tools[at + 1] else nil
+			table.insert(lines, { key = s.kind .. i, step = i, tool = tool, nextTool = nextTool, color = color and color.color, text = if color then color.name else s.label, score = math.min(100, st.score / Orders.DONE * 100), done = st.score >= Orders.DONE })
 		end
 	end
 	return lines
@@ -108,7 +109,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	local lines, nowAt, heldTool = {}, nil, "hands"
 	local hint: number? = nil -- the guard for the hair under the clippers
 	local stripSig, listSig = "", ""
-	local stripBar, stripTile
+	local stripBar, stripTile, nextTile
 	local ticked = {} -- keys of the lines already done
 	local lastScored = nil
 	local zoneNow: string? = nil -- the zone the timer shows; nil = a customer it has not shown yet
@@ -146,7 +147,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		Ui.tw(stripScale, 0.2, { Scale = 1 }, Ui.BACK)
 		onFold(folded)
 	end
-	tab = Ui.foldTab(strip, UDim2.new(1, if pocket then 4 else 8, 0.5, 0), Vector2.new(0, 0.5), if keys then "[" else nil, "left", 6, api.fold)
+	tab = Ui.foldTab(strip, UDim2.new(1, if pocket then 4 else 8, 0.5, 0), Vector2.new(0, 0.5), "left", 6, api.fold)
 
 	local function tag(panel, goal: boolean)
 		Ui.text({
@@ -292,7 +293,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 					c:Destroy()
 				end
 			end
-			stripBar, stripTile = nil, nil
+			stripBar, stripTile, nextTile = nil, nil, nil
 			local x = if pocket then 3 else D.stripH * 0.2
 			if not line then
 				Art.put({ Parent = strip, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, x, 0.5, 0), Size = UDim2.fromOffset(D.icon, D.icon), ZIndex = 6 }, "bell")
@@ -307,15 +308,28 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 				-- the rest of the strip (guard, words) takes it too; under them, so nothing above it sinks the click
 				Ui.new("TextButton", { Name = "Take", Parent = strip, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", Selectable = false, ZIndex = 5 }).Activated:Connect(take)
 				x += D.icon + (if pocket then 6 else 12)
-				if guard then
+				if line.nextTool then
+					-- On phones the two full-sized tap targets flank the name and progress bar.
+					local pos = if pocket then UDim2.new(1, -3 - D.icon / 2, 0.5, 0) else UDim2.new(0, x + 32 + D.icon / 2, 0.5, 0)
+					nextTile = ToolIcon.tile(strip, line.nextTool, D.icon, pos, 6, keys, true)
+					nextTile.button.Selectable = not tucked
+					nextTile.button.Activated:Connect(function()
+						pick(line.nextTool)
+					end)
+					if not pocket then
+						Ui.glyph(strip, "right", 24, C.paper, UDim2.new(0, x + 10, 0.5, 0), 6)
+						x += 32 + D.icon + 12
+					end
+				elseif guard then
 					Ui.guard(strip, guard, D.guard.X, D.guard.Y, UDim2.new(0, x, 0.5, -D.guard.Y / 2), 6)
 					x += D.guard.X + (if pocket then 8 else 16)
 				elseif line.color then
 					Ui.circle(strip, D.icon * 0.5, line.color, UDim2.new(0, x + D.icon * 0.25, 0.5, 0), 3, 6)
 					x += D.icon * 0.5 + (if pocket then 6 else 12)
 				end
-				Ui.comic({ Parent = strip, Position = UDim2.new(0, x, 0.05, 0), Size = UDim2.new(1, -x - (if pocket then 4 else 14), 0.55, 0), Text = line.text, TextScaled = pocket, TextWrapped = pocket, TextSize = if #line.text > 11 then math.floor(D.text * 0.8) else D.text, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }, if pocket then 2 else 3)
-				stripBar = Ui.bar(strip, UDim2.new(1, -x - (if pocket then 18 else 30), 0, D.bar), UDim2.new(0, x, 0.64, 0), 6)
+				local pair = pocket and nextTile ~= nil
+				Ui.comic({ Parent = strip, Position = UDim2.new(0, x, 0.05, 0), Size = UDim2.new(1, -x - (if pair then x elseif pocket then 4 else 14), 0.55, 0), Text = if pair then "Wash" else line.text, TextScaled = pocket, TextWrapped = pocket, TextSize = if #line.text > 11 then math.floor(D.text * 0.8) else D.text, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }, if pocket then 2 else 3)
+				stripBar = Ui.bar(strip, UDim2.new(1, -x - (if pair then x elseif pocket then 18 else 30), 0, D.bar), UDim2.new(0, x, 0.64, 0), 6)
 			end
 			if animate and not pocket then
 				stripScale.Scale = 0.92
@@ -325,6 +339,9 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		if line and stripBar then
 			stripBar.set(if line.done then 1 else line.score / 100, animate)
 			stripTile.set(if heldTool == line.tool then "held" else "next")
+			if nextTile then
+				nextTile.set(if heldTool == line.nextTool then "held" else nil)
+			end
 		end
 	end
 
@@ -571,6 +588,9 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		tab.button.Selectable = not on
 		if stripTile then
 			stripTile.button.Selectable = not on
+		end
+		if nextTile then
+			nextTile.button.Selectable = not on
 		end
 		Ui.tw(holder, 0.25, { Position = if on then REST - UDim2.fromOffset(holder.Size.X.Offset - (if pocket then -10 else 20), 0) else REST }, Ui.QUAD)
 	end

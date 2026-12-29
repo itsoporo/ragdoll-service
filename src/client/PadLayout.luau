@@ -20,6 +20,11 @@ function PadLayout.fit(gui: ScreenGui, normal: number): number
 	return math.min(size.X / 1920, size.Y / 1080) * (1 - 2 * margin)
 end
 
+-- Play controls share a grid across three screens. Keep room for the face on squarer laptops.
+function PadLayout.desktop(size: Vector2): number
+	return math.min(size.X / 1760, math.clamp(math.min(size.X / 1920, size.Y / 1320), 0.6, 1.05))
+end
+
 -- One persistent layer per ScreenGui. Its UIScale remains on the screen, like the desktop HUD's.
 function PadLayout.canvas(gui: ScreenGui): Frame
 	local area = Instance.new("Frame")

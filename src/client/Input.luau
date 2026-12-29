@@ -96,8 +96,7 @@ action("Gesture", Bool, { { KeyCode = K.Space }, { KeyCode = K.DPadDown } }) -- 
 action("Fringe", Bool, { { KeyCode = K.LeftShift }, { KeyCode = K.ButtonA } }) -- hold the hair back / let it fall
 action("Rewind", Bool, { { KeyCode = K.E } }) -- pad: R3, then the REWIND key. L3 is Swing.
 action("Focus", Bool, { { KeyCode = K.ButtonR3 } }) -- the keys of the HUD, with the d-pad (client/PadFocus)
-action("FoldTicket", Bool, { { KeyCode = K.LeftBracket }, { KeyCode = K.DPadUp } })
-action("FoldTools", Bool, { { KeyCode = K.RightBracket } })
+action("FoldTicket", Bool, { { KeyCode = K.DPadUp } })
 for i, key in { K.One, K.Two, K.Three, K.Four, K.Five, K.Six, K.Seven } do -- 6-7: makeup swatches only
 	action("Guard" .. i, Bool, { { KeyCode = key } })
 end
@@ -362,7 +361,7 @@ end
 function Input.names(): { hold: string, fringe: string, swap: string, drag: string, click: string, station: string, look: string }
 	local pref = UserInputService.PreferredInput
 	if pref == Enum.PreferredInput.Touch then
-		return { hold = "Hold head", fringe = "Hold hair", swap = "SWAP", drag = "Drag", click = "a tap", station = "TOOLS", look = "the stick" }
+		return { hold = "Hold head", fringe = "Hold hair", swap = "the two hands", drag = "Drag", click = "a tap", station = "TOOLS", look = "the stick" }
 	elseif pref == Enum.PreferredInput.Gamepad then
 		return { hold = "RB", fringe = "A", swap = "Y", drag = "Hold RT and move", click = "a tap of RT", station = "LB", look = "the right stick" }
 	end

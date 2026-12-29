@@ -131,9 +131,11 @@ function Phone.panel(root, wallet, cash, buy)
 		BackgroundColor3 = C.ink, ZIndex = 8, Visible = false }, { Ui.corner(5), Ui.stroke(2, C.paper) })
 	local good = Ui.frame({ Parent = gauge, BackgroundColor3 = C.teal, ZIndex = 9 })
 	local needle = Ui.frame({ Parent = gauge, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(6, 24), BackgroundColor3 = C.white, ZIndex = 10 }, { Ui.corner(3) })
-	local function squeeze(p, lo, hi)
+	local gaugeLabel
+	local function squeeze(p, lo, hi, title)
 		gauge.Visible = p ~= nil
 		if p then
+			gaugeLabel = title
 			lo, hi = lo or 0.6, hi or 0.8
 			good.Position, good.Size = UDim2.fromScale(lo, 0), UDim2.fromScale(hi - lo, 1)
 			needle.Position = UDim2.fromScale(math.clamp(p, 0, 1), 0.5)
@@ -141,7 +143,7 @@ function Phone.panel(root, wallet, cash, buy)
 		end
 	end
 	local lastDay, lastCash, lastN
-	return function(dt, day, clear, reading, watching)
+	return function(dt, day, clear, reading, watching, hideLesson)
 		if day and day.open then
 			if day ~= lastDay or day.cash ~= lastCash or day.done ~= lastN then
 				goal.Text = string.format("Day %d   %d/%d   $%d/%d", day.n, day.done, day.size, day.cash, day.target)
@@ -156,12 +158,12 @@ function Phone.panel(root, wallet, cash, buy)
 		end
 		local showCard = card ~= nil and not reading and not notice and not gauge.Visible
 		look.button.Visible = showCard
-		local m = notice or hint
+		local m = notice or (not hideLesson and hint)
 		wallet.Visible = not (reading or m or showCard or gauge.Visible)
 		label.Visible = not wallet.Visible and not showCard
 		label.TextYAlignment = if gauge.Visible then Enum.TextYAlignment.Top else Enum.TextYAlignment.Center
 		if gauge.Visible then
-			label.Text, label.TextColor3 = "SQUEEZE", C.white
+			label.Text, label.TextColor3 = gaugeLabel, C.white
 		elseif reading then
 			label.Text, label.TextColor3 = reading, C.star
 		elseif showCard then

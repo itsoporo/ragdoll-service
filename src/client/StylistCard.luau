@@ -397,6 +397,8 @@ local function layout()
 	StylistCard.close()
 	if mode == "title" then -- match the title's layer (HUD modalScale)
 		size = if pocket then Phone.paper(safe) else math.min(size, vp.X / 1720)
+	elseif not pocket then
+		size = PadLayout.fit(gui, PadLayout.desktop(safe))
 	end
 	if key then
 		key.button:Destroy()

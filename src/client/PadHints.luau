@@ -29,7 +29,7 @@ function PadHints.new(root: Frame, overlay: ScreenGui)
 		nav.Visible = PadFocus.onHud()
 		hint.Text = if nav.Visible then "R3   back" else "R3   menu + tools"
 		action.Visible = not nav.Visible and (away or held)
-		action.Position = UDim2.new(0.5, if away then 0 else 438, 1, if away then -56 else -125)
+		action.Position = UDim2.new(0.5, if away then 0 else 375, 1, if away then -56 else -150)
 		action.Text = if away then "D-pad   benches      RT   take      B   back"
 			elseif colour then "X   colour      B   drop" elseif guard then "X   guard      B   drop" else "B   drop"
 	end
