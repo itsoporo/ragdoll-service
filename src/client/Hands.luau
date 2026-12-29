@@ -26,8 +26,11 @@ Hands.POSES = {
 	point = { Index1 = V(0, 0, 0), Index2 = V(0, 0, 0), Index3 = V(0, 0, 0), Middle1 = V(-88, 0, 0), Middle2 = V(-95, 0, 0), Middle3 = V(-60, 0, 0), Ring1 = V(-88, 0, 0), Ring2 = V(-98, 0, 0), Ring3 = V(-62, 0, 0), Thumb1 = V(0, -30, 45), Thumb2 = V(0, -25, 35), Thumb3 = V(0, -10, 25) },
 	pinch = { Wrist = V(-10, 0, 0), Index1 = V(-38, 0, 0), Index2 = V(-38, 0, 0), Index3 = V(-18, 0, 0), Middle1 = V(-60, 0, 0), Middle2 = V(-70, 0, 0), Middle3 = V(-40, 0, 0), Ring1 = V(-70, 0, 0), Ring2 = V(-80, 0, 0), Ring3 = V(-50, 0, 0), Thumb1 = V(0, -14, 19), Thumb2 = V(0, -10, 21), Thumb3 = V(0, -4, 5) },
 	grip_clippers = { Index1 = V(-72, 0, 0), Index2 = V(-80, 0, 0), Index3 = V(-45, 0, 0), Middle1 = V(-76, 0, 0), Middle2 = V(-84, 0, 0), Middle3 = V(-48, 0, 0), Ring1 = V(-80, 0, 0), Ring2 = V(-88, 0, 0), Ring3 = V(-50, 0, 0), Thumb1 = V(0, -30, 40), Thumb2 = V(0, -18, 30), Thumb3 = V(0, -8, 20) },
+	grip_brush = { Index1 = V(-60, 0, 0), Index2 = V(-39, 0, 0), Index3 = V(-43, 0, 0), Middle1 = V(-69, 0, 0), Middle2 = V(-32, 0, 0), Middle3 = V(-44, 0, 0), Ring1 = V(-63, 0, 0), Ring2 = V(-35, 0, 0), Ring3 = V(-43, 0, 0), Thumb1 = V(-42, -17, 48), Thumb2 = V(-15, -29, 41), Thumb3 = V(-2, -17, 23) },
+	grip_motor = { Index1 = V(-39, 0, 0), Index2 = V(-49, 0, 0), Index3 = V(-32, 0, 0), Middle1 = V(-43, 0, 0), Middle2 = V(-48, 0, 0), Middle3 = V(-34, 0, 0), Ring1 = V(-45, 0, 0), Ring2 = V(-50, 0, 0), Ring3 = V(-36, 0, 0), Thumb1 = V(-54, -15, 51), Thumb2 = V(-14, -29, 41), Thumb3 = V(0, -18, 22) },
 	grip_scissors = { Wrist = V(0, 0, -15), Index1 = V(-12, 6, 0), Index2 = V(-10, 0, 0), Index3 = V(-6, 0, 0), Middle1 = V(-55, 0, 0), Middle2 = V(-70, 0, 0), Middle3 = V(-45, 0, 0), Ring1 = V(-62, 0, 0), Ring2 = V(-78, 0, 0), Ring3 = V(-50, 0, 0), Thumb1 = V(0, -20, 35), Thumb2 = V(0, -10, 25), Thumb3 = V(0, 0, 15) },
 	grip_suction_wand = { Wrist = V(-14, 0, 0), Index1 = V(-35, 0, 0), Index2 = V(-28, 0, 0), Index3 = V(-15, 0, 0), Middle1 = V(-45, 0, 0), Middle2 = V(-40, 0, 0), Middle3 = V(-22, 0, 0), Ring1 = V(-70, 0, 0), Ring2 = V(-80, 0, 0), Ring3 = V(-50, 0, 0), Thumb1 = V(0, -21, 16), Thumb2 = V(0, -15, 8), Thumb3 = V(0, -6, 4) },
+	grip_post = { Wrist = V(0, 0, -80), Index1 = V(-48, 0, 0), Index2 = V(-50, 0, 0), Index3 = V(-28, 0, 0), Middle1 = V(-50, 0, 0), Middle2 = V(-52, 0, 0), Middle3 = V(-30, 0, 0), Ring1 = V(-54, 0, 0), Ring2 = V(-56, 0, 0), Ring3 = V(-32, 0, 0), Thumb1 = V(-50, -15, 51), Thumb2 = V(-14, -29, 41), Thumb3 = V(0, -18, 22) },
 	hold_glass = { Wrist = V(0, 0, -80), Index1 = V(-48, 0, 0), Index2 = V(-50, 0, 0), Index3 = V(-28, 0, 0), Middle1 = V(-50, 0, 0), Middle2 = V(-52, 0, 0), Middle3 = V(-30, 0, 0), Ring1 = V(-54, 0, 0), Ring2 = V(-56, 0, 0), Ring3 = V(-32, 0, 0), Thumb1 = V(0, -20, 25), Thumb2 = V(0, -10, 15), Thumb3 = V(0, 0, 10) },
 	massage_flat = { Wrist = V(-12, 0, 0), Palm = V(0, 0, 0), Index1 = V(8, 6, 0), Index2 = V(4, 0, 0), Index3 = V(2, 0, 0), Middle1 = V(8, 0, 0), Middle2 = V(4, 0, 0), Middle3 = V(2, 0, 0), Ring1 = V(8, -6, 0), Ring2 = V(4, 0, 0), Ring3 = V(2, 0, 0), Thumb1 = V(0, 15, 0), Thumb2 = V(0, 0, 0), Thumb3 = V(0, 0, 0) },
 	massage_knead = { Wrist = V(-8, 0, 0), Palm = V(0, 0, 8), Index1 = V(-50, 0, 0), Index2 = V(-40, 0, 0), Index3 = V(-20, 0, 0), Middle1 = V(-55, 0, 0), Middle2 = V(-42, 0, 0), Middle3 = V(-22, 0, 0), Ring1 = V(-58, 0, 0), Ring2 = V(-45, 0, 0), Ring3 = V(-24, 0, 0), Thumb1 = V(0, -6, 25), Thumb2 = V(0, -6, 19), Thumb3 = V(0, -8, 5) },
@@ -45,15 +48,10 @@ for _, g in Gestures.LIST do -- (their place in the list goes over the net: new 
 	Hands.POSES["sign_" .. g.id] = g.pose
 	table.insert(Hands.POSE_NAMES, "sign_" .. g.id)
 end
--- Around the brush's 0.12 stud shaft. Finger pads curl under from the front,
--- thumb opposes them at the neck. Append to preserve every existing wire index.
-Hands.POSES.grip_brush = {
-	Index1 = V(-84, 0, 0), Index2 = V(-26, 0, 0), Index3 = V(-28, 0, 0),
-	Middle1 = V(-92, 0, 0), Middle2 = V(-23, 0, 0), Middle3 = V(-28, 0, 0),
-	Ring1 = V(-84, 0, 0), Ring2 = V(-23, 0, 0), Ring3 = V(-26, 0, 0),
-	Thumb1 = V(-44, 8, 75), Thumb2 = V(28, -25, 66), Thumb3 = V(10, -12, 38),
-}
+-- Append grip poses in wire order so the gestures retain their existing indices.
 table.insert(Hands.POSE_NAMES, "grip_brush")
+table.insert(Hands.POSE_NAMES, "grip_motor")
+table.insert(Hands.POSE_NAMES, "grip_post")
 local POSE_INDEX = {}
 for i, n in Hands.POSE_NAMES do
 	POSE_INDEX[n] = i

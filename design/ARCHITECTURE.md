@@ -257,23 +257,31 @@ attribute, and `Scenery` lays the modelled shell of that tier over it, then the 
 - **Rebuild**: pictures `python tools/street/art.py <Studio's content/fonts folder>`; shell `python tools/blender/build_shop.py`; before/after sheet
   `python tools/blender/render_repairs.py [ids] [--tier N]`; `play` = the game's own camera with a customer in the chair, `design/png/32_player_camera.jpg`.
 
-## ToolModels (client): the tools of the upgrade ladders (2026-12-23, not yet run in Studio)
+## ToolModels (client) and the [Edition 02 tool ladders](png/art/tool_ladders_v2/README.md)
 Sweep: `hairbrush`, `fan`, `leafblower`, `airblower`. Cut: `safetyscissors`, `kitchenscissors`, `handtrimmer` (then the electric clippers,
 `ClipperModel`). Skin: `creamjar` (`creamdollop` in the hand), `maskspreader` (`masktub` on the bench), `tweezers`, `skinvac`.
 - `build(id) -> model, parts` (yields), `move(model, name, amount)`, `info(id)`: see the header of `ToolModels.luau`. Grip, tip, bench
   spot, pose and moving parts are data: the header of `Shared.meshes.ToolData` is their contract, tool space is `ToolDefs.luau`'s.
 - Meshes are frozen like Scenery's. If one fails, the whole tool is built from the plain Parts in `fallback`, with the same part names.
-- `tools/blender/tool_design.py` is the one table behind the sheets, the meshes' measurements and the fallback. Change it first, look at
-  `python tools/blender/render_tools.py design`, then the model in `build_tools.py`, which stops if mesh and sheet disagree.
-- Rebuild: `blender -b --factory-startup -P tools/blender/build_tools.py`. Pictures: `render_tools.py mesh`, drawn from the shipped data
-  with backfaces hidden, as Roblox does; `render_tools.py fallback` for the plain Parts; `render_tools.py motion` for sheets 31-34.
+- `tools/blender/tool_design.py` holds the grips, joints, colours and emergency Parts. `ladder_meshes.py` models the [twelve sheets](png/art/tool_ladders_v2/)
+  at their written sizes. Run `blender -b --factory-startup -P tools/blender/build_tools.py` to check triangle counts and well clearances and write the data.
+  Run the clipper build below as well, then `python tools/blender/render_ladders.py` to see the decoded [cut](png/tools_v2_cut.jpg),
+  [sweep](png/tools_v2_sweep.jpg) and [skin](png/tools_v2_skin.jpg) meshes in both gloves. These are offline renders.
+- `ToolData.docks[id]` is the inclusive triangle range in `ToolDataDock`. `ToolModels.prepareDock` warms one frozen copy.
+  `park(entry, true)` swaps the moving meshes for it on the same pivot after the return hop. Pickup restores those same parts synchronously.
+  If a counter mesh fails the full tool remains available. The scissors lie shut but open to the original rest pose on pickup.
+- The brush, motor and upright grips are appended to the hand pose list, so the original gesture indices stay put. Match new poses in `design/rig.json` and `Hands.POSES`.
+  The off-hand keeps its pose while holding a tool. The blade, nozzle or bristle contact point stays in tool space.
+- `skinvac` stays on the counter. Only its small `vacwand` copy disappears when the full wand is picked up. The clear cup
+  and chamber are part of the wand mesh. `PoreStream.dress` registers the moving beads and tintable ring. Leave Z −0.49 to −0.18
+  clear. The hose runs from below the tail rotor to the pump's right wall. Eight frozen links share the wand's 1,300 triangles.
 
-## ClipperModel (client): the modelled electric clippers (2026-12-23, not yet run in Studio)
-`ToolDefs` waits for `ClipperModel.load()` and fills the clippers from it. Sheets 14, 15 (`design/gen_clippers.py`, which holds the
-measurements), renders 16, 17. Rebuild: `blender -b --factory-startup -P tools/blender/build_clippers.py -- --render`.
+## ClipperModel (client) and the [electric clippers](png/art/tool_ladders_v2/04_cut_4_clippers.png)
+`ToolDefs` waits for `ClipperModel.load()` and fills the clippers from it. `design/gen_clippers.py` holds the blade and guard measurements.
+Run `blender -b --factory-startup -P tools/blender/build_clippers.py` to rebuild and `render_ladders.py` to check guard 5 against both thumbs.
 - `Shared.meshes.ClipperData`: MeshData, one vertex tag per piece, plus `pieces[tag] = {material, color, shadow?}`. Pieces: `shell trim rubber steel light`,
-  the moving `cutter` and `switch` (joints in `ToolDefs`, drawn on sheet 15, in motion on 32) and `guard1..guard5` (index into `Config.GUARDS`). **The colour is the part's, the vertices only shade it**: tool skins, the locked grey and the light
-  recolour `part.Color` as on any Part. Guards keep their colour code under a tool skin.
+  the moving `cutter` and `switch` (joints in `ToolDefs`) and `guard1..guard5` (index into `Config.GUARDS`). Tool skins, locked grey and
+  the light recolour `part.Color`. Guard vertices carry the black fins, colour chip and digit, which keep their colour under a tool skin.
 - `load()` (yields) makes frozen templates once, when the first pair is needed. Any failure (`modelled()` is false): `ToolDefs` builds them from Parts. `parts.meshed` tells the two apart, `parts.guardIndex` is the guard that is on. A partner sees guard 2: the hands stream has no guard.
 - Tool space did not change: grip at the origin, tip `(0, -0.05, -0.72)` on the fixed blade.
 - They are not in `ToolModels`: that loader

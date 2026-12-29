@@ -5592,7 +5592,14 @@ if SCENERY_SOURCE and Config then
 	end)
 
 	check("client/ToolModels: every tool in meshes and in plain parts, and they move alike", function()
-		local TOOLS = requireShim(find("shared/meshes/ToolData")).tools
+		local catalogue = requireShim(find("shared/meshes/ToolData"))
+		local TOOLS = catalogue.tools
+		local limits = {
+			safetyscissors = 640, kitchenscissors = 780, handtrimmer = 800,
+			hairbrush = 720, fan = 1080, leafblower = 1540, airblower = 1700,
+			creamjar = 320, creamdollop = 180, maskspreader = 540, masktub = 180,
+			tweezers = 640, skinvac = 280, vacwand = 1300 - 8 * 24,
+		}
 		local function load()
 			local f = assert(loadstring(TOOLMODELS_SOURCE, "=client/ToolModels"))
 			setfenv(f, env({ Parent = { MeshBuilder = builder, Quality = { yieldSlice = function() end }, WaitForChild = function(s, k) return s[k] end } }, { Shared = shared }))
@@ -5616,7 +5623,7 @@ if SCENERY_SOURCE and Config then
 				end
 			end
 			covered[t.set] = (covered[t.set] or 0) + tris
-			assert(tris <= 1700, id .. " has " .. tris .. " triangles")
+			assert(tris <= limits[id], id .. " has " .. tris .. " triangles")
 
 			failAt = nil
 			local a, aParts = meshed.build(id)
@@ -5650,6 +5657,35 @@ if SCENERY_SOURCE and Config then
 		for set, tris in covered do
 			assert(tris == requireShim(find("shared/meshes/" .. set)).t, set .. " and the catalogue are from different builds")
 		end
+		local budget = { maskspreader = 220, vacwand = 120, hose = 24 }
+		local dockTris = 0
+		for id, range in catalogue.docks do
+			local n = range[2] - range[1] + 1
+			assert(n > 0 and n <= (budget[id] or 400), id .. " counter budget")
+			dockTris += n
+			if id == "hose" or id == "clippers" then continue end
+			local pump = id == "vacwand"
+			local model = meshed.build(if pump then "skinvac" else id)
+			local entry = { model = model, id = if pump then "suction" else id, spot = CF.identity, restCF = CF.identity }
+			local original = model:GetChildren()
+			meshed.prepareDock(entry, id)
+			assert(entry.dock and live[entry.dock] == n and entry.dock.Parent == model, id .. " never appeared on the counter")
+			assert(#model:GetChildren() == (if pump then #original + 1 else 2), id .. " draws both meshes at once")
+			local before = count
+			for _ = 1, 2 do
+				meshed.park(entry, false)
+				for _, p in original do
+					assert(p.Parent == model, id .. " lost " .. p.Name .. " on pickup")
+				end
+				assert(not entry.dock.Parent and count == before, id .. " pickup built another mesh")
+				meshed.park(entry, true)
+			end
+			meshed.park(entry, false)
+			entry.dock:Destroy()
+			model:Destroy()
+		end
+		assert(dockTris == requireShim(find("shared/meshes/ToolDataDock")).t, "stale counter mesh")
+		assert(live[meshed.hoseLink()] == 24, "missing frozen hose link")
 		-- the prongs open outwards
 		local m = plain.build("tweezers")
 		local function tipX(amount): number
@@ -5696,8 +5732,15 @@ if SCENERY_SOURCE and Config then
 			def = if def.bench and not e.held then def.bench else def
 			assert(def and def.pose and def.grip and def.tip and def.gap and def.rest, t.id .. " is not finished")
 			local filled
-			local model = ToolDefs.build(t.id, e.held, function(m) filled = m end)
+			local model, pieces = ToolDefs.build(t.id, e.held, function(m) filled = m end)
 			assert(#model:GetChildren() > 1 and (def.model == nil or filled == model or siblings.ToolModels.ready(def.model)), t.id .. " has no parts")
+			if t.id == "clippers" and pieces.meshed then
+				local entry = { id = t.id, model = model, restCF = CF.identity }
+				siblings.ToolModels.prepareDock(entry, t.id)
+				assert(entry.dock and live[entry.dock] <= 400 and pieces.guard.Parent == nil)
+				siblings.ToolModels.park(entry, false)
+				assert(pieces.guard.Parent == model and pieces.switch.Parent == model, "clippers lost their controls on pickup")
+			end
 			model.PrimaryPart.CFrame = at
 			ToolDefs.rest(model)
 			local parts, home, far = {}, {}, {}

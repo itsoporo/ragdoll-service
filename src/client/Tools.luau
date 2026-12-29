@@ -16,6 +16,7 @@ local CameraRig = require(script.Parent.CameraRig)
 local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
 local ToolDefs = require(script.Parent.ToolDefs)
+local ToolModels = require(script.Parent.ToolModels)
 local ClipperModel = require(script.Parent.ClipperModel)
 
 local Tools = {}
@@ -144,11 +145,25 @@ local function place(chair: number, t)
 	local def = DEFS[t.id]
 	local spot = Config.toolCFrame(chair, t)
 	local entry = { id = t.id, chair = chair, tool = t, spot = spot, restCF = spot * def.rest }
+	local function arrived()
+		if entry.model and entry.model.PrimaryPart then
+			setLocked(entry, entry.locked)
+			ToolModels.prepareDock(entry, def.model or t.id)
+			if entry.model.PrimaryPart then
+				setLocked(entry, entry.locked)
+			end
+		end
+	end
+	local waiting = true
 	entry.model, entry.parts = ToolDefs.build(t.id, false, function()
-		setLocked(entry, entry.locked) -- (its parts have only just arrived)
+		waiting = false
+		task.defer(arrived)
 	end)
 	entry.model:PivotTo(entry.restCF)
 	entry.model.Parent = places[chair]
+	if waiting and #entry.model:GetChildren() > 1 then
+		task.defer(arrived)
+	end
 	if def.decor then
 		local decor = Instance.new("Model")
 		decor.Name = t.id .. "Decor"
@@ -188,6 +203,10 @@ function Tools.setUnlocked(map, switchedOff)
 					Tools.drop(entry.heldBy)
 				end
 				list[t.id] = nil
+				ToolModels.park(entry, false)
+				if entry.dock then
+					entry.dock:Destroy()
+				end
 				entry.model:Destroy()
 				if entry.decor then
 					entry.decor:Destroy()
@@ -288,6 +307,11 @@ function Tools.grab(hand, entry)
 	end
 	local def = DEFS[entry.id]
 	entry.heldBy = hand
+	entry.returning = false
+	ToolModels.park(entry, false)
+	if entry.dock then
+		setLocked(entry, false) -- the detailed copy may have been put away before it was unlocked
+	end
 	hand.held = entry
 	hand.pose = def.pose
 	if def.stays then
@@ -321,6 +345,7 @@ function Tools.drop(hand)
 		hand.heldModel = nil
 	end
 	entry.heldBy = nil
+	entry.returning = true
 	if entry.parts and entry.parts.water then
 		entry.parts.water.Transparency = 0.2 -- refill the cup
 	end
@@ -329,15 +354,17 @@ function Tools.drop(hand)
 	dropPellets(entry)
 	task.spawn(function()
 		local t0 = os.clock()
-		while os.clock() - t0 < 0.35 and not entry.heldBy do
+		while os.clock() - t0 < 0.35 and not entry.heldBy and entry.model.PrimaryPart do
 			local a = (os.clock() - t0) / 0.35
 			local hop = math.sin(a * math.pi) * 0.8
 			entry.model:PivotTo(from:Lerp(to, a * a * (3 - 2 * a)) + Vector3.new(0, hop, 0))
 			task.wait()
 		end
-		if not entry.heldBy then
+		if not entry.heldBy and entry.model.PrimaryPart then
 			entry.model:PivotTo(to)
 			ToolDefs.rest(entry.model)
+			entry.returning = false
+			ToolModels.park(entry, true)
 		end
 	end)
 	Sfx.play("drop", to.Position, 0.7)
@@ -685,9 +712,9 @@ end
 ----------------------------------------------------------------------------------------------------
 -- The skin vacuum's clear hose sags from the wand in your hand to the machine on the bench, which runs along with it. Blackheads and
 -- pimples rattle through it into the glass tank and whirl round in there until the wand is put down.
-local TANK, PORT = Vector3.new(0, 0.62, 0.4), Vector3.new(0, 0.62, 0.72)
+local TANK, PORT = Vector3.new(-0.203, 0.3, 0.259), Vector3.new(0.432, 0.3, 0)
 local function hoseAt(entry, s: number): Vector3
-	local a = (entry.heldBy.heldModel:GetPivot() * CFrame.new(0, 0, 0.36)).Position
+	local a = (entry.heldBy.heldModel:GetPivot() * CFrame.new(0, -0.14, 0.236)).Position
 	local b = entry.model:GetPivot() * PORT
 	local m = a:Lerp(b, 0.2) - Vector3.new(0, 1.4, 0) -- straight down from the hand first: it ran across the face it was cleaning
 	local u = 1 - s
@@ -697,8 +724,12 @@ end
 function hoseTo(hand)
 	hand.hose = {}
 	for i = 1, 8 do
-		local p = Instance.new("Part")
-		p.Name, p.Shape, p.Material, p.Color, p.Transparency = "Plug", Enum.PartType.Cylinder, Enum.Material.SmoothPlastic, C(200, 235, 255), 0.6 -- ("Plug": no tool skin)
+		local p = ToolModels.hoseLink()
+		if p:IsA("Part") then
+			p.Shape = Enum.PartType.Cylinder
+			p.Color = C(37, 46, 82)
+		end
+		p.Name, p.Material, p.Transparency = "Plug", Enum.Material.SmoothPlastic, 0.42 -- ("Plug": no tool skin)
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 		p.Parent = hand.heldModel
 		hand.hose[i] = p
@@ -758,8 +789,8 @@ local function updatePellets()
 	for _, pl in pellets do
 		local t = now - pl.t0
 		local round = pl.seed * 6.28 + ToolDefs.state(pl.entry.model).turns * 6.28 * (0.6 + 0.5 * pl.seed)
-		local r = 0.05 + 0.05 * pl.seed
-		local at = pl.entry.model:GetPivot() * (TANK + Vector3.new(math.cos(round) * r, math.sin(round) * r, (pl.seed * 7 % 1 - 0.5) * 0.14))
+		local r = 0.024 + 0.041 * pl.seed
+		local at = pl.entry.model:GetPivot() * (TANK + Vector3.new(math.cos(round) * r, math.sin(round) * r, (pl.seed * 7 % 1 - 0.5) * 0.045))
 		if t < 0.7 then
 			local s = t / 0.7
 			at = hoseAt(pl.entry, s * s * (3 - 2 * s)) + Vector3.new(math.noise(now * 30, pl.seed * 10), math.noise(pl.seed * 10, now * 30), 0) * 0.025

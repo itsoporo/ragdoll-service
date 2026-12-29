@@ -56,10 +56,10 @@ local function shuttle(s, hz: number): number -- back and forth while the motor 
 	return 0.5 + 0.5 * math.sin(s.t * PI2 * hz) * s.on
 end
 DEFS.clippers = {
-	pose = "grip_clippers",
-	grip = aim(Vector3.new(-0.8, -0.45, -0.45)),
+	pose = "grip_motor",
+	grip = at(-0.235, -0.063, 0.04) * aim(Vector3.new(-1, -0.109, -0.093)),
 	tip = Vector3.new(0, -0.05, -0.72),
-	rest = at(0, 0.27, 0) * CFrame.Angles(0, 0.3, 0) * CFrame.Angles(0.06, 0, 0), -- on the pad by its heel, nose up: the long guards clear the bench
+	rest = at(0, 0.16, 0.12), -- parked with the short comb
 	gap = 0.02,
 	load = ClipperModel.load,
 	ready = ClipperModel.ready,
@@ -74,7 +74,7 @@ DEFS.clippers = {
 		for i = -2, 2 do
 			add(m, BLOCK, Vector3.new(0.05, 0.08, 0.1), at(i * 0.075, -0.06, -0.74), C(230, 230, 240), METAL).Name = "cutter"
 		end
-		add(m, BLOCK, Vector3.new(0.12, 0.05, 0.14), at(-0.055, 0.2, -0.25), C(250, 90, 80)).Name = "switch"
+		add(m, BLOCK, Vector3.new(0.12, 0.05, 0.14), at(0, 0.2, -0.318), C(255, 240, 201)).Name = "switch"
 		add(m, CYL, Vector3.new(0.3, 0.08, 0.08), FWDCYL + Vector3.new(0, 0, 0.62), C(30, 30, 30))
 		local light = add(m, BALL, Vector3.new(0.08, 0.08, 0.08), at(0.1, 0.16, 0.2), C(90, 255, 120), NEON)
 		-- clip-on guard comb under the blades: taller = longer cut (resized for the chosen guard while held)
@@ -83,7 +83,7 @@ DEFS.clippers = {
 	end,
 	joints = {
 		cutter = { kind = "slide", at = { 0, -0.06, -0.74 }, axis = { 1, 0, 0 }, range = { -0.024, 0.024 }, rest = 0.5 }, -- half a tooth each way
-		switch = { kind = "slide", at = { -0.055, 0.2, -0.25 }, axis = { 0, 0, 1 }, range = { 0, -0.036 }, rest = 0 },
+		switch = { kind = "slide", at = { 0, 0.2, -0.318 }, axis = { 0, 0, 1 }, range = { 0, -0.036 }, rest = 0 },
 	},
 	idle = 0.5, -- the motor hums for as long as they are held
 	play = function(move, s)
@@ -342,7 +342,7 @@ local function modelled(id: string, model: string, def)
 	local held = if on.held then ToolModels.info(on.held) else on
 	def.model, def.heldModel, def.stays = model, on.held, on.held ~= nil
 	def.pose, def.grip, def.tip, def.gap, def.rest, def.joints = held.pose, held.grip, held.tip, held.gap, on.rest, ToolModels.joints(on.held or model)
-	def.points = def.pose == "hold_glass"
+	def.points = def.pose == "hold_glass" or def.pose == "grip_post"
 	DEFS[id] = def
 	return def
 end
@@ -356,15 +356,11 @@ modelled("handtrimmer", "handtrimmer", {
 		move("cutter", 0.5 + 0.5 * math.sin(s.phase * PI2 * 2)) -- over and back twice a squeeze, and centred again at its end
 	end,
 })
-local brush = modelled("hairbrush", "hairbrush", {
+modelled("hairbrush", "hairbrush", {
 	play = function(move, s)
 		move("bristles", shuttle(s, 3))
 	end,
 })
--- The narrow shaft runs across the curled fingers, exiting beside the thumb.
--- The clippers' diagonal grip put the butt above the little-finger side of the fist.
-brush.pose = "grip_brush"
-brush.grip = CFrame.lookAlong(Vector3.new(-0.09, 0.065, 0.112), -Vector3.xAxis, Vector3.yAxis)
 modelled("fan", "fan", {
 	up = 3, down = 0.9, spin = 5, -- turns a second at full speed; it coasts down
 	play = function(move, s)
@@ -389,7 +385,7 @@ modelled("airblower", "airblower", {
 modelled("cream", "creamjar", {})
 modelled("maskbrush", "maskspreader", {
 	decor = function(m, spot) -- the tub stays on the bench
-		ToolDefs.fill(m, "masktub", spot * at(0.45, 0, 0.35))
+		ToolDefs.fill(m, "masktub", spot * at(0.225, 0, 0.16))
 	end,
 	play = function(move, s) -- the clay presses flat against the spreader and springs back (further in it comes out underneath)
 		move("clay", s.on * (0.25 + 0.2 * math.sin(s.t * 11)))
@@ -411,35 +407,16 @@ local machine = modelled("suction", "skinvac", {
 	end,
 })
 -- The machine is far too big for a close-up of a nose: it works on the bench, and what you take is its wand, on a hose (Tools).
-DEFS.suction = {
+local wand = modelled("suction", "vacwand", {
 	bench = machine,
-	stays = true,
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -1),
 	aside = PoreStream.lean,
-	rest = machine.rest,
-	gap = 0.02,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.48, 0.15, 0.15), FWDCYL + Vector3.new(0, 0, 0.06), C(250, 250, 255)) -- thin: the chamber shows past it
-		PoreStream.dress(m, Vector3.new(0, 0, -1))
-		add(m, BLOCK, Vector3.new(0.05, 0.03, 0.2), at(0, 0.08, 0.06), C(90, 255, 160), NEON).Name = "button"
-		for i = 0, 2 do -- the fan at its tail, where the stylist sees it
-			add(m, BLOCK, Vector3.new(0.07, 0.13, 0.03), CFrame.new(0, 0, 0.33) * CFrame.Angles(0, 0, i * PI2 / 3) * CFrame.new(0, 0.085, 0) * CFrame.Angles(0, 0.5, 0), if i == 0 then C(255, 200, 40) else C(255, 92, 158)).Name = "rotor"
-		end
-		add(m, CYL, Vector3.new(0.05, 0.09, 0.09), FWDCYL + Vector3.new(0, 0, 0.33), C(255, 200, 40), METAL).Name = "rotor"
-		return {}
-	end,
-	joints = {
-		rotor = { kind = "turn", at = { 0, 0, 0.33 }, axis = { 0, 0, 1 }, range = { 0, 360 }, rest = 0 },
-		button = { kind = "slide", at = { 0, 0.08, 0.06 }, axis = { 0, 0, 1 }, range = { 0, -0.06 }, rest = 0 },
-	},
 	up = 4, down = 1.2, spin = 4,
 	play = function(move, s)
 		move("rotor", s.turns)
 		move("button", if s.using then 1 else 0)
 	end,
-}
+})
+wand.stays, wand.rest = true, machine.rest
 
 -- A padlock as long as a finger, standing on the near edge of the tool's pad and leaning back to face the stylist.
 function ToolDefs.padlock(parent, spot: CFrame)
@@ -586,11 +563,11 @@ end
 function ToolDefs.fill(model: Model, id: string, to: CFrame?)
 	local from = ToolModels.build(id) -- may yield
 	local root = model.PrimaryPart
-	if not root then -- destroyed while the mesh was on its way: a better rung took its place on the bench
+	if not root and not (to and model.Parent) then -- destroyed while the mesh was on its way: a better rung took its place on the bench
 		from:Destroy()
 		return false
 	end
-	local pivot = to or root.CFrame
+	local pivot = to or (root :: BasePart).CFrame
 	for _, p in from:GetChildren() do
 		if p ~= from.PrimaryPart then
 			p.CFrame = pivot * p.CFrame
@@ -598,6 +575,9 @@ function ToolDefs.fill(model: Model, id: string, to: CFrame?)
 		end
 	end
 	from:Destroy()
+	if id == "vacwand" then
+		PoreStream.dress(model, wand.tip, true)
+	end
 	return true
 end
 

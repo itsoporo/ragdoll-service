@@ -22,7 +22,8 @@ def look(f, up=(0, 1, 0)):
     return np.stack([x, np.cross(z, x), z], 1)
 
 
-TOOL = look((-0.8, -0.45, -0.45))                            # DEFS.clippers.grip
+OFFSET = np.array([-.235, -.063, .04])
+TOOL = look((-1, -.109, -.093))                            # DEFS.clippers.grip
 TIP = np.array([0, -0.05, -0.72])                            # DEFS.clippers.tip
 
 
@@ -62,7 +63,7 @@ def bones(pose):
     return W, rest
 
 
-def glove(pose="grip_clippers"):
+def glove(pose="grip_motor"):
     """The posed glove as a render_props mesh, and the grip frame (R, p), both in hand space."""
     d = load("HandData")
     src = open(os.path.join(mk.ROOT, "src", "shared", "meshes", "HandData.luau")).read()
@@ -99,7 +100,7 @@ def move(m, R, p):
 def held(tool):
     """Glove + tool in hand space."""
     g, (R, p) = glove()
-    return merge([g, move(tool, R @ TOOL, p)])
+    return merge([g, move(tool, R @ TOOL, p + R @ OFFSET)])
 
 
 def stylist(tool, at, n):
@@ -110,7 +111,7 @@ def stylist(tool, at, n):
     reach = at - (EYE + E @ np.array([2.5, -2.9, 0.3]))
     H = look(reach - n * (reach @ n), n)
     _, (R, p) = glove()
-    return move(held(tool), H, at - H @ (R @ TOOL @ TIP + p))
+    return move(held(tool), H, at - H @ (R @ (TOOL @ TIP + OFFSET) + p))
 
 
 # ------------------------------------------------------------------------------------------------ sheets

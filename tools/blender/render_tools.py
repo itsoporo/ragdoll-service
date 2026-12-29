@@ -19,7 +19,7 @@ import tool_design as td
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(HERE, "_out", "tools")
 PNG = os.path.join(ROOT, "design", "png")
-BLENDER = os.environ.get("BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe")
+BLENDER = os.environ.get("BLENDER", r"C:\Program Files\Blender Foundation\Blender 4.4\blender.exe")
 SS = 2                                                      # shots are rendered this much bigger, then shrunk
 
 VIEWS = {"left": (-1, 0, 0), "right": (1, 0, 0), "front": (0, 0, -1), "back": (0, 0, 1), "top": (0, 1, 1e-3), "bottom": (0, -1, 1e-3),
@@ -105,7 +105,7 @@ def in_blender(job):
     for s in data["shots"]:
         sc, mats = ink_scene() if s["ink"] else rp.scene((.70, .72, .80), 2.5)
         if not s["ink"]:
-            sc.cycles.samples, sc.cycles.transparent_max_bounces = 32, 16
+            sc.cycles.samples, sc.cycles.transparent_max_bounces = s.get("samples", 32), 16
             for m in mats.values():
                 cull(m)
         for o in s["objs"]:
@@ -159,11 +159,11 @@ def run(shots):
     os.makedirs(OUT, exist_ok=True)
     for i, s in enumerate(shots):
         s["path"] = os.path.join(OUT, "s%03d.png" % i)
-    workers, procs = 4, []
+    workers, procs = int(os.environ.get("TOOL_WORKERS", "2")), []
     for w in range(workers):
         job = os.path.join(OUT, "job%d.json" % w)
         json.dump({"shots": shots[w::workers]}, open(job, "w"), default=lambda a: a.tolist())
-        procs.append(subprocess.Popen([BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "-P", os.path.abspath(__file__), "--", job],
+        procs.append(subprocess.Popen([BLENDER, "-b", "-t", "3", "--factory-startup", "--python-exit-code", "1", "-P", os.path.abspath(__file__), "--", job],
                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"))
     for p in procs:
         log = p.communicate()[0]
@@ -182,7 +182,7 @@ def glove(pose, path):
 local d = load("shared/MeshData").decode(load("shared/meshes/HandData"))
 local ids, w = {}, {}
 for i, s in d.skin do ids[i], w[i] = s.ids, s.weights end
-emit({ P = d.positions, N = d.normals, C = d.colors, T = d.tris, ids = ids, w = w, bones = d.bones })""")[0]
+emit({ P = d.positions, N = d.normals, C = d.colors, T = d.tris, ids = ids, w = w, bones = d.bones })""", {"HandData"})[0]
         GLOVE["poses"] = json.load(open(os.path.join(ROOT, "design", "rig.json"), encoding="utf-8"))["poses"]["hand"]
     h = GLOVE["hand"]
     W, head = [], {b["name"]: np.array(b["position"]) for b in h["bones"]}
@@ -268,9 +268,9 @@ def save(im, name):
 
 # -------------------------------------------------------------------------------------------------- design sheets
 ACT = {"hairbrush": ("mid stroke", dict(bristles=1)), "fan": ("spinning", dict(rotor=.12)), "leafblower": ("button in", dict(button=1, impeller=.1)),
-       "airblower": ("blast: kick, needle falls", dict(nozzle=1, needle=.1, button=1)), "safetyscissors": ("shut", dict(bladeA=1, bladeB=1)), "kitchenscissors": ("shut", dict(bladeA=1, bladeB=1)),
+       "airblower": ("blast: kick, needle falls", dict(nozzle=1, needle=1, button=1)), "safetyscissors": ("shut", dict(bladeA=1, bladeB=1)), "kitchenscissors": ("shut", dict(bladeA=1, bladeB=1)),
        "handtrimmer": ("squeezed", dict(lever=1, cutter=1, spring=1)), "creamjar": None, "creamdollop": None, "maskspreader": None, "masktub": None, "tweezers": ("pinched", dict(prongA=1, prongB=1)),
-       "skinvac": ("turret at the clay pad", dict(turret=1 / 3))}
+       "skinvac": ("turret at the clay pad", dict(turret=1 / 3)), "vacwand": ("spinning", dict(rotor=.2,button=1))}
 
 
 def rest(id, **over):
@@ -282,7 +282,7 @@ COLS = [("Left side", "left"), ("Front, working end", "front"), ("Back, to the s
 
 def ladder_ids(k):
     ids = td.LADDERS[k][1]
-    return ids + (["creamdollop", "masktub"] if k == "skin" else [])
+    return ids + (["creamdollop", "masktub", "vacwand"] if k == "skin" else [])
 
 
 def hold_sheet(holds, name, title, lines):
@@ -460,7 +460,11 @@ def shipped():
     if "tools" not in SHIPPED:
         import luau_body
         SHIPPED["tools"], SHIPPED["sets"] = luau_body.dump("""
-local tools, sets = load("shared/meshes/ToolData").tools, {}
+local catalogue = load("shared/meshes/ToolData")
+local tools, sets = catalogue.tools, {}
+for id, range in catalogue.docks do
+	tools["dock_" .. id] = { set = "ToolDataDock", parts = {body = {groups = {{"matte",range[1],range[2]}}}} }
+end
 for _, t in tools do
 	if not sets[t.set] then
 		local d = load("shared/MeshData").decode(load("shared/meshes/" .. t.set))
@@ -468,7 +472,8 @@ for _, t in tools do
 	end
 end
 emit(tools)
-emit(sets)""")
+emit(sets)""", {"ToolData", "ToolDataDock", "ToolDataSweep", "ToolDataCut", "ToolDataSkin"})
+        SHIPPED["docks"] = {k: SHIPPED["tools"].pop(k) for k in list(SHIPPED["tools"]) if k.startswith("dock_")}
         SHIPPED["sets"] = {k: {a: np.array(v) for a, v in s.items()} for k, s in SHIPPED["sets"].items()}
     return SHIPPED["tools"], SHIPPED["sets"]
 
@@ -476,8 +481,9 @@ emit(sets)""")
 def posed(id, state, R=np.eye(3), o=np.zeros(3)):
     """One tool with its moving parts at `state`, saved for Blender. Returns the path."""
     tools, sets = shipped()
-    s, out, n = sets[tools[id]["set"]], {k: [] for k in "PNCMT"}, 0
-    for name, part in tools[id]["parts"].items():
+    tool = (SHIPPED["docks"] if id.startswith("dock_") else tools)[id]
+    s, out, n = sets[tool["set"]], {k: [] for k in "PNCMT"}, 0
+    for name, part in tool["parts"].items():
         for mat, first, last in part["groups"]:
             T = s["T"][first - 1:last] - 1
             use, T = np.unique(T, return_inverse=True)
@@ -501,7 +507,7 @@ def clippers(joints, amounts, guard="guard2"):
         SHIPPED["clippers"] = luau_body.dump("""
 local data = load("shared/meshes/ClipperData")
 local d = load("shared/MeshData").decode(data)
-emit({ P = d.positions, N = d.normals, C = d.colors, T = d.tris, tags = d.tags, pieces = data.pieces })""")[0]
+emit({ P = d.positions, N = d.normals, C = d.colors, T = d.tris, tags = d.tags, pieces = data.pieces })""", {"ClipperData"})[0]
     d, out, n = SHIPPED["clippers"], {k: [] for k in "PNCMT"}, 0
     P0, N0, C0, T0, tags = (np.array(d[k]) for k in ("P", "N", "C", "T", "tags"))
     for name, piece in d["pieces"].items():
@@ -597,11 +603,11 @@ KEYS = {
     "spray": (.25, (0, .03, .08, .3, .4), 0), "towel": (1, (0, .15, .3, .5, .7), 0), "foam": (.6, (0, .1, .16, .2, .3), 0), "rinse": (.4, (0, .04, .15, .45, .6), 0),
     "lipstick": (1, (0, .1, .2, .3, .5), 0), "blush": (1, (0, .1, .2, .32, .44), 0), "shadow": (1, (0, .1, .18, .26, .36), 0), "cup": (3, (0, .6, 1.2, 1.8, 2.8), 0),
     "safetyscissors": (.2, (0, .044, .08, .12, .25), 0), "scissors": (.2, (0, .037, .07, .1, .2), 0), "handtrimmer": (.2, (0, .05, .075, .12, .17), 0),
-    "hairbrush": (1, (0, .08, .16, .25, .33), 0), "fan": (1, (0, .2, .4, .8, 2), 0), "leafblower": (1, (0, .2, .4, .8, 2), 0), "airblower": (.8, (0, .3, .6, .76, .85), 0),
+    "hairbrush": (1, (0, .08, .16, .25, .33), 0), "fan": (1, (0, .2, .4, .8, 2), 0), "leafblower": (1, (0, .2, .4, .8, 2), 0), "airblower": (.8, (0, .012, .04, .1, .2), 0),
     "maskbrush": (1, (0, .14, .3, .43, .6), .7), "extractor": (.2, (0, .037, .07, .1, .2), 0), "suction": (.8, (0, .1, .3, .6, 1.1), 0), "skinvac": (.8, (0, .06, .14, .5, 1.1), 0),
 }
-SHEETS = [("32_tools_motion_parts.png", "32 · Key frames: the tools built from Parts", ["clippers", "trimmer", "toothbrush", "spray", "foam", "rinse", "towel", "lipstick", "blush", "shadow", "cup", "suction"]),
-          ("33_tools_motion_cut_skin.png", "33 · Key frames: cutting and skin ladders", ["safetyscissors", "scissors", "handtrimmer", "maskbrush", "extractor", "skinvac"]),
+SHEETS = [("32_tools_motion_parts.png", "32 · Key frames: the tools built from Parts", ["clippers", "trimmer", "toothbrush", "spray", "foam", "rinse", "towel", "lipstick", "blush", "shadow", "cup"]),
+          ("33_tools_motion_cut_skin.png", "33 · Key frames: cutting and skin ladders", ["safetyscissors", "scissors", "handtrimmer", "maskbrush", "extractor", "suction", "skinvac"]),
           ("34_tools_motion_sweep.png", "34 · Key frames: sweeping ladder", ["hairbrush", "fan", "leafblower", "airblower"])]
 
 
@@ -631,7 +637,7 @@ end
 local D, out = siblings.ToolDefs, {}
 D.DEFS.skinvac = D.DEFS.suction.bench
 for id, def in D.DEFS do
-	local e = { model = def.model or "", parts = {}, joints = def.joints or {}, frames = {}, gap = def.gap }
+	local e = { grip = def.grip, pose = def.pose, tip = def.tip, rest = def.rest, model = def.heldModel or def.model or "", parts = {}, joints = def.joints or {}, frames = {}, gap = def.gap }
 	if def.build then
 		local m = G.Instance.new("Model")
 		def.build(m)
@@ -652,7 +658,7 @@ for id, def in D.DEFS do
 	end
 	out[id] = e
 end
-emit(out)""")[0]
+emit(out)""", {"ToolData"})[0]
     for t in tools.values():
         t["joints"] = t["joints"] or {}                        # (an empty table comes out as a list)
     return tools

@@ -96,26 +96,36 @@ end
 -- The wand's clear end
 local rigs = {}
 
-function PoreStream.dress(model: Model, tip: Vector3)
-	local CYL, z = Enum.PartType.Cylinder, tip.Z
-	local along = CFrame.Angles(0, math.pi / 2, 0) -- cylinder axis X -> Z
-	local function clear(from: number, to: number, r: number, see: number)
-		part({ Shape = CYL, Size = V(to - from, 2 * r, 2 * r), CFrame = along + V(tip.X, tip.Y, (from + to) / 2), Color = C(214, 242, 255), Transparency = see, CanQuery = r == RADIUS, Parent = model })
-	end
-	-- a bell (State.VAC.radius reaches a little past its lip), a throat, the chamber
-	clear(z + 0.005, z + 0.03, 0.12, 0.92) -- next to nothing: the pores being pulled are behind it
-	clear(z + 0.03, z + 0.055, 0.09, 0.9)
-	clear(z + 0.055, FRONT, 0.055, 0.8)
-	clear(FRONT, BACK, RADIUS, 0.8)
+function PoreStream.dress(model: Model, tip: Vector3, modelled: boolean?)
 	local ring = {}
-	for i = 1, 24 do -- the lip of the bell and the light round the chamber: a cylinder would close them, and hide what is inside
-		local lip = i <= 12
-		local r = if lip then 0.12 else RADIUS
-		local p = part({ Shape = Enum.PartType.Block, Name = "Plug", Size = V(r * 0.54, if lip then 0.009 else 0.013, if lip then 0.009 else 0.035), Color = if lip then C(240, 252, 255) else MINT, Parent = model,
-			CFrame = CFrame.new(tip.X, tip.Y, if lip then z + 0.006 else BACK) * CFrame.Angles(0, 0, i * math.pi / 6) * CFrame.new(0, r, 0) })
-		if not lip then
-			p.Material = Enum.Material.Neon
-			table.insert(ring, p)
+	if modelled then
+		-- The clear cup and hollow chamber are already in the mesh. Keep the same live layer indicator.
+		for _, p in model:GetChildren() do
+			if p:IsA("BasePart") and p.Material == Enum.Material.Neon then
+				p.Name = "Plug"
+				table.insert(ring, p)
+			end
+		end
+	else
+		local CYL, z = Enum.PartType.Cylinder, tip.Z
+		local along = CFrame.Angles(0, math.pi / 2, 0) -- cylinder axis X -> Z
+		local function clear(from: number, to: number, r: number, see: number)
+			part({ Shape = CYL, Size = V(to - from, 2 * r, 2 * r), CFrame = along + V(tip.X, tip.Y, (from + to) / 2), Color = C(214, 242, 255), Transparency = see, CanQuery = r == RADIUS, Parent = model })
+		end
+		-- a bell (State.VAC.radius reaches a little past its lip), a throat, the chamber
+		clear(z + 0.005, z + 0.03, 0.12, 0.92) -- next to nothing: the pores being pulled are behind it
+		clear(z + 0.03, z + 0.055, 0.09, 0.9)
+		clear(z + 0.055, FRONT, 0.055, 0.8)
+		clear(FRONT, BACK, RADIUS, 0.8)
+		for i = 1, 24 do -- the lip of the bell and the light round the chamber: a cylinder would close them, and hide what is inside
+			local lip = i <= 12
+			local r = if lip then 0.12 else RADIUS
+			local p = part({ Shape = Enum.PartType.Block, Name = "Plug", Size = V(r * 0.54, if lip then 0.009 else 0.013, if lip then 0.009 else 0.035), Color = if lip then C(240, 252, 255) else MINT, Parent = model,
+				CFrame = CFrame.new(tip.X, tip.Y, if lip then z + 0.006 else BACK) * CFrame.Angles(0, 0, i * math.pi / 6) * CFrame.new(0, r, 0) })
+			if not lip then
+				p.Material = Enum.Material.Neon
+				table.insert(ring, p)
+			end
 		end
 	end
 	local rig = setmetatable({ model = model, tip = tip, ring = ring, beads = {}, shown = 0 }, Rig)
