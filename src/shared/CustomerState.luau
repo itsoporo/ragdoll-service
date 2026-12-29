@@ -327,9 +327,11 @@ local function pickCells(rng: Random, head, pool: { number }, count: number, min
 end
 
 -- A pimple sits where the stylist can see and pinch it: not edge-on, behind the nose, in an eye socket or under a moustache.
-local function pimpleSpot(p: Vector3, n: Vector3): boolean
+local function pimpleSpot(p: Vector3, n: Vector3, coveredChin: boolean): boolean
 	local x, y = math.abs(p.X), p.Y
 	return n.Z < -0.6
+		and (not coveredChin or y > 2.62)
+		and y < 3.62 and (y < 3.36 or x < 0.22) -- below the hairline, between the brows
 		and not (x < 0.38 and y > 2.55 and y < 3.05)
 		and not (x < 0.66 and y > 2.78 and y < 3.36)
 		and not (x < 0.46 and y > 2.36 and y < 2.62)
@@ -341,7 +343,8 @@ function State.new(head, order, seed: number)
 	derive(state, head)
 
 	-- bald patches start at 0 (Shared.Looks); same name fallback as Variety.morph, so the hair drawn is the hair grown
-	state.hair = Looks.startHair(head, state.scalp, Faces.hair(Looks.get(seed), order.look, order.name or tostring(seed)))
+	local looks, name = Looks.get(seed), order.name or tostring(seed)
+	state.hair = Looks.startHair(head, state.scalp, Faces.hair(looks, order.look, name))
 	state.hair0 = table.clone(state.hair)
 	State.clean(state)
 	-- the tutorial buzz never goes below the length it asks for: hair cannot grow back, so one swipe with guard 1 would
@@ -354,10 +357,13 @@ function State.new(head, order, seed: number)
 	state.strip = false
 
 	-- Pimples on plain face skin, blackheads on and around the nose.
+	local pimples, pores = hasService(order, "pimples"), hasService(order, "pores")
+	local coveredChin = (pimples or pores) and CHIN_BEARD[looks.beard] == true
+		and Faces.traits(looks, order.look, name).beard ~= nil
 	local plain, nosey = {}, {}
 	for _, v in state.face do
 		local tag = head.tags[v]
-		if tag == "face" and pimpleSpot(head.positions[v], head.normals[v]) then
+		if tag == "face" and pimpleSpot(head.positions[v], head.normals[v], coveredChin) then
 			table.insert(plain, v)
 		end
 		if tag == "nose" and head.normals[v].Y > -0.2 then -- not the underside: the stylist looks down and a moustache hides it
@@ -368,22 +374,21 @@ function State.new(head, order, seed: number)
 		nosey = plain
 	end
 	state.pimples = {}
-	if hasService(order, "pimples") then
+	if pimples then
 		for _, p in pickCells(rng, head, plain, rng:NextInteger(3, 5), 0.25) do
 			table.insert(state.pimples, { v = p.v, popped = false })
 		end
 	end
 	state.blackheads = {}
-	if hasService(order, "pores") then
+	if pores then
 		for _, p in pickCells(rng, head, nosey, rng:NextInteger(5, 8), 0.06) do
 			table.insert(state.blackheads, { v = p.v, out = false })
 		end
 	end
 	state.poreAt = {} -- [pore] = vertexIndex
-	if hasService(order, "pores") then
+	if pores then
 		local spots, bearded = poreSpots(head)
-		local beard = Faces.traits(Looks.get(seed), order.look, order.name or tostring(seed)).beard
-		state.poreAt = table.move(spots, 1, if CHIN_BEARD[beard] then bearded else #spots, 1, {})
+		state.poreAt = table.move(spots, 1, if coveredChin then bearded else #spots, 1, {})
 	end
 	state.pores = table.create(#state.poreAt, State.VAC.layers) -- [pore] = plugs left in it, 0 clear
 

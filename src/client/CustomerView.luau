@@ -520,8 +520,8 @@ function CustomerView:_initBits()
 		-- Two white cloth strips on the tangent plane, one just above the other at the crossing.
 		local size, white = Vector3.new(0.29, 0.012, 0.082), C(255, 255, 255)
 		self.gauze = {
-			{ newBit(model, Enum.PartType.Block, size, white, Enum.Material.Fabric), CFrame.new(0, 0.008, 0) },
-			{ newBit(model, Enum.PartType.Block, size, white, Enum.Material.Fabric), CFrame.new(0, 0.021, 0) * CFrame.Angles(0, math.pi / 2, 0) },
+			{ newBit(model, Enum.PartType.Block, size, white, Enum.Material.SmoothPlastic), CFrame.new(0, 0.008, 0) },
+			{ newBit(model, Enum.PartType.Block, size, white, Enum.Material.SmoothPlastic), CFrame.new(0, 0.021, 0) * CFrame.Angles(0, math.pi / 2, 0) },
 		}
 		for _, g in self.gauze do
 			g[1].Transparency = 1

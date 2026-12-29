@@ -735,6 +735,24 @@ if MeshData and State and Orders and SOURCES["shared/meshes/HeadData"] then
 			assert(a.total == b.total, "snapshot/restore changed the score for seed " .. seed .. ": " .. a.total .. " vs " .. b.total)
 		end
 	end)
+	check("real head: popping orders keep spots clear of the beard and hairline", function()
+		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
+		local order = { name = "Bartholomew J.", services = { { kind = "pimples" } } }
+		local looks, faces = loaded["shared/Looks"], loaded["shared/Faces"]
+		local bearded = 0
+		for seed = 1, 80 do
+			local beard = faces.traits(looks.get(seed), nil, order.name).beard
+			local covered = beard == "full" or beard == "goatee" or beard == "chinstrap"
+			if covered then bearded += 1 end
+			local state = State.new(head, order, seed)
+			assert(#state.pimples >= 3)
+			for _, spot in state.pimples do
+				local y = head.positions[spot.v].Y
+				assert(y < 3.62 and (not covered or y > 2.62), "obscured spot on seed " .. seed)
+			end
+		end
+		assert(bearded > 0)
+	end)
 	check("real head: every guard on the ticket has hair to cut", function()
 		local realHead = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
 		for style, steps in Orders.GUARD_STEPS do

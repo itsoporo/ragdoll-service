@@ -2304,8 +2304,13 @@ function Tools.use(ctx)
 			if massage.acc > 1.5 and every("massage", 0.3) then
 				local tempo = massage.acc / math.max(0.1, os.clock() - massage.t0)
 				if tempo > 24 then
-					if every("tooFast", 4) then
-						hooks.toast("Slower... big, gentle circles.")
+					-- A finger can brush the cheek on the way off a popped spot.
+					-- Keep optional rubs, but coach only a requested massage.
+					for _, service in ctx.order and ctx.order.services or {} do
+						if service.kind == "massage" and every("tooFast", 4) then
+							hooks.toast("Slower... big, gentle circles.")
+							break
+						end
 					end
 				else
 					local before = state.massage
