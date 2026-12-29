@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Orders = require(Shared.Orders)
 local MC = require(Shared.MetaConfig)
+local Furnishings = require(Shared.Furnishings)
 local State = require(Shared.CustomerState)
 local Patience = require(Shared.Patience)
 local Net = require(Shared.Net)
@@ -428,6 +429,9 @@ function Meta.onFinish(c, result)
 			pstats.book = newStamps
 			for _, d in MC.progress(meta, pstats) do
 				prof.cash += d.goal.r
+				if not result.unpaid then
+					Furnishings.earn(prof, Furnishings.GOAL)
+				end
 				table.insert(summary.goals, { text = MC.goalText(d.goal), reward = d.goal.r, weekly = d.weekly })
 			end
 			local streakBonus = MC.updateStreak(meta, day)

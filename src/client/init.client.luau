@@ -43,6 +43,7 @@ local Gait = require(script:WaitForChild("Gait"))
 local Intro = require(script:WaitForChild("Intro"))
 local Quality = require(script:WaitForChild("Quality"))
 local Lobby = require(script:WaitForChild("Lobby"))
+local HudBuild = require(script:WaitForChild("HudBuild"))
 local HudBoombox = require(script:WaitForChild("HudBoombox"))
 local HudLobby = require(script:WaitForChild("HudLobby"))
 local World = require(script:WaitForChild("World"))
@@ -950,6 +951,7 @@ local function onProfile(p)
 	profile.unlocked = profile.unlocked or {}
 	profile.unlocked.starter = true
 	HUD.setProfile(profile)
+	HudBuild.profile(profile)
 	Music.profile(profile) -- first call starts the music
 	applyUnlocks()
 	if (p.cash or 0) > (before or 0) then
@@ -1025,6 +1027,7 @@ end
 
 -- Another salon on screen: our own, a friend's, one we watch, or the one of another save slot. Everything of the last one goes at once.
 local function enterSalon(e)
+	HudBuild.close()
 	Upgrade.stop()
 	Lobby.enter(e)
 	emptyHands()
@@ -1049,6 +1052,7 @@ local function enterSalon(e)
 		HUD.setDay(e.shift)
 	end
 	look(e.shared.look, true)
+	HudBuild.layout(e.shared.furniture)
 	HudBoombox.song(e.shared.song)
 	local start = select(2, Lobby.station(Orders.wantsTutorial(profile)))
 	if e.watch then
@@ -1080,6 +1084,8 @@ local function onShop(kind, a, b, c, d)
 		Lobby.set(a, b)
 		if a == "look" then
 			Upgrade.look(b, before)
+		elseif a == "furniture" then
+			HudBuild.layout(b)
 		elseif a == "song" then
 			HudBoombox.song(b)
 		else -- the mode, the people
@@ -1797,6 +1803,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		stone = stone(),
 	})
 
+	HudBuild.update(dt)
 	-- 20 Hz hands
 	sendAcc += dt
 	if sendAcc >= 0.05 and not Lobby.watch then

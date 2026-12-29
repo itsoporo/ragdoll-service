@@ -1639,6 +1639,88 @@ end
 
 local Config, MC = loaded["shared/Config"], loaded["shared/MetaConfig"]
 
+do
+	local F = loaded["shared/Furnishings"]
+	check("shared/Furnishings: every ticket, every design, no money or partial charges", function()
+		local p = { cash = 1000000, stamps = 0 }
+		local layout = F.layout({}, {})
+		local ticket, index, got = 0, 0, {}
+		local rng = { NextInteger = function(_, lo, hi)
+			assert(lo == 1)
+			if hi == 100 then return ticket end
+			assert(hi == ({ 40, 30, 20, 5, 5 })[got.tier])
+			return index
+		end }
+		local roll = { action = "roll", revision = 0, cost = 0, id = "royal_broadcast" }
+		assert(not F.request(p, layout, 1, roll, rng) and p.cash == 1000000)
+		local seen, count = {}, 0
+		for tier, odds in { 50, 30, 16, 3, 1 } do
+			got.tier = tier
+			assert(F.rarities[tier].chance == odds)
+			for _ = 1, odds do
+				ticket += 1
+				for i = 1, ({ 40, 30, 20, 5, 5 })[tier] do
+					index = i
+					p.stamps = F.COST
+					local ok, id = F.request(p, layout, 1, roll, rng)
+					assert(ok and p.stamps == 0 and F.byId[id].tier == tier and p.cash == 1000000)
+					if not seen[id] then count += 1 end
+					seen[id] = true
+					assert(not F.request(p, layout, 1, roll, rng), "duplicate")
+					roll.revision += 1
+				end
+			end
+		end
+		assert(count == 100 and #F.items == 100)
+		for id, n in p.furniture do
+			assert(n == F.rarities[F.byId[id].tier].chance, "same chance for each design in a tier")
+		end
+	end)
+	check("shared/Furnishings: mount, ownership, rotation, overlap, move, mood, return and limits", function()
+		local me = { UserId = 17 }
+		local p = { furniture = {}, placed = {} }
+		local function layout()
+			return F.layout({ me }, { [me] = p })
+		end
+		local function change(id, from, to, turn)
+			return F.request(p, layout(), 17, {
+				revision = p.buildRevision or 0, action = if to then "place" else "store", id = id, from = from, to = to, turn = turn,
+			})
+		end
+		assert(not change("rabbit_block", nil, "a1", 0))
+		for _, item in F.items do
+			p.furniture[item.id] = 1
+			local spots = F.mounts[item.mount]
+			assert(#spots >= 2)
+			local a, b = spots[1].key, spots[2].key
+			assert(change(item.id, nil, a, 0))
+			assert(not change(item.id, nil, b, 0) and F.available(p, item.id) == 0)
+			for _, turn in { -1, 0.5, F.turns(spots[1]), math.huge, 0/0, "1", {} } do
+				assert(not change(item.id, a, b, turn) and p.placed[a].turn == 0)
+			end
+			assert(not change(item.id, a, if item.mount == "wall" then "a1" else "East3", 0))
+			assert(change(item.id, a, b, 1) and not p.placed[a] and p.placed[b].turn == 1)
+			assert(change(item.id, b, b, 2) and layout().mood == item.mood)
+			assert(change(item.id, b) and not change(item.id, b) and F.available(p, item.id) == 1)
+		end
+		p.furniture.royal_broadcast = 2
+		assert(change("royal_broadcast", nil, "West1", 0) and change("royal_broadcast", nil, "East1", 1))
+		assert(not change("sideboard_six", nil, "West1", 1) and layout().mood == 5)
+		assert(change("honeymoon_isle", nil, "West2", 0) and change("crown_light", nil, "a1", 0))
+		assert(layout().mood == 10)
+		local n = 4
+		for _, site in F.spots do
+			if not p.placed[site.key] then
+				local id = ({ floor = "tall_grass", counter = "tin_vanilla", ceiling = "oak_cross", wall = "tin_whisk" })[site.mount]
+				p.furniture[id] = 20
+				assert(change(id, nil, site.key, 0) == (n < F.LIMIT))
+				n += 1
+			end
+		end
+		assert(layout().count == F.LIMIT and change("crown_light", "a1", "a1", 1))
+	end)
+end
+
 -- server/Save against a fake data store that can go down, on a virtual clock (threads sleep in task.wait).
 do
 	local clock, sleepers = 0, {}
@@ -1695,7 +1777,7 @@ do
 					return tostring(clock) .. "-" .. guid .. "-" .. math.random()
 				end,
 			},
-			ReplicatedStorage = { Shared = { SaveLock = loaded["shared/SaveLock"], Orders = Orders, Config = Config, Repairs = loaded["shared/Repairs"], Slots = loaded["shared/Slots"], Stylist = loaded["shared/Stylist"] } },
+			ReplicatedStorage = { Shared = { SaveLock = loaded["shared/SaveLock"], Orders = Orders, Config = Config, Repairs = loaded["shared/Repairs"], Slots = loaded["shared/Slots"], Stylist = loaded["shared/Stylist"], Furnishings = loaded["shared/Furnishings"] } },
 			RunService = { IsStudio = function() return false end },
 		}
 		local fn = assert(loadstring(SAVE_SOURCE, "=server/Save"))
@@ -1723,6 +1805,29 @@ do
 		return p, got
 	end
 
+	check("server/Save: Stamps, inventory and layout follow a slot, never account cash", function()
+		local A = newServer()
+		local p, got = join(A)
+		run(1)
+		assert(got.profile.stamps == 0 and not next(got.profile.furniture))
+		got.profile.stamps = 9
+		got.profile.furniture = { rabbit_block = 1, fake = 88, tall_grass = -2 }
+		got.profile.placed = { a1 = { id = "rabbit_block", turn = 2 }, a2 = { id = "rabbit_block", turn = 3 },
+			West1 = { id = "rabbit_block", turn = 0 }, fake = { id = "fake", turn = 2 } }
+		spawn(A.save, p, got.profile, true)
+		run(2)
+		local q, second = join(A, nil, 2)
+		run(2)
+		assert(second.profile.stamps == 0 and not next(second.profile.placed))
+		spawn(A.save, q, second.profile, true)
+		run(2)
+		local _, again = join(A, nil, 1)
+		run(2)
+		local back = again.profile
+		assert(back.stamps == 9 and back.furniture.rabbit_block == 1 and not back.furniture.fake and not back.furniture.tall_grass)
+		assert(back.placed.a1.turn == 2 and not back.placed.a2 and not back.placed.West1 and not back.placed.fake)
+		cloud = {}
+	end)
 	check("server/Save: an outage on exit loses nothing while the server lives", function()
 		local A = newServer()
 		local p, got = join(A)
@@ -2315,6 +2420,7 @@ do
 			remotes[name] = folder:FindFirstChild(name)
 		end
 		local shared = {
+			Furnishings = loaded["shared/Furnishings"],
 			Config = loaded["shared/Config"], Orders = Orders, Patience = loaded["shared/Patience"], BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"], Repairs = loaded["shared/Repairs"], Stylist = loaded["shared/Stylist"],
 			Gestures = loaded["shared/Gestures"], ReactionRules = loaded["shared/ReactionRules"], Codes = loaded["shared/Codes"], Modes = loaded["shared/Modes"], Slots = loaded["shared/Slots"],
 			MetaConfig = loaded["shared/MetaConfig"], Net = { get = function() return remotes end },
@@ -3616,6 +3722,49 @@ do
 		run(60)
 		return room.request(p, "finish", chair)
 	end
+	check("server/Shift: only earned Stamps, live placement, guests, watchers and stale rooms", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p, mate, fan = room.join(1), room.join(2), room.alone(3)
+		local s = room.Room.of(p)
+		assert(room.lobby(p, "mode", "coop"))
+		run(12)
+		local customer = s.chairs[1]
+		local before = customer.order.patience
+		local roll = { action = "roll", revision = 0 }
+		p.profile.cash = 100000
+		assert(not room.request(p, "furnish", roll, s.id))
+		assert(not room.request(p, "furnish", "roll", s.id))
+		local book = room.Meta.memory(p.profile)
+		book.daily.goals, book.weekly.goals = { { k = "serve", n = 1, c = 0, r = 10 } }, {}
+		s.shift.spawned = s.shift.size
+		mow(room, p, 1)
+		run(10)
+		assert(room.request(p, "finish", 1))
+		run(10)
+		assert(p.profile.stamps == 3 and not mate.profile.stamps, "served, goal, closing; no free ride")
+		local cash = p.profile.cash
+		assert(not room.request(p, "furnish", roll, s.id + 10))
+		local ok, id = room.request(p, "furnish", roll, s.id)
+		assert(ok and p.profile.stamps == 0 and p.profile.furniture[id] == 1 and p.profile.cash == cash)
+		local F = loaded["shared/Furnishings"]
+		local a, b = unpack(F.mounts[F.byId[id].mount])
+		local place = { action = "place", id = id, to = a.key, turn = 0, revision = 1 }
+		assert(room.request(p, "furnish", place, s.id))
+		assert(customer.order.patience == before and latest(mate, "room", "furniture")[3].mood == F.byId[id].mood)
+		assert(room.lobby(fan, "watch", s.id))
+		assert(latest(fan, "enter")[2].shared.furniture.places[a.key].uid == p.UserId)
+		fan.profile.stamps = 3
+		assert(not room.request(fan, "furnish", roll, s.id) and fan.profile.stamps == 3)
+		local move = { action = "place", id = id, from = a.key, to = b.key, turn = 1, revision = 0 }
+		assert(not room.request(mate, "furnish", move, s.id))
+		move.revision = 2
+		assert(room.request(p, "furnish", move, s.id))
+		assert(latest(fan, "room", "furniture")[3].places[b.key].turn == 1)
+		room.quit(p)
+		assert(s.shared.furniture.count == 0 and p.profile.placed[b.key].turn == 1)
+	end)
 	check("shared/CustomerState: a rewound state is the same table, as it was then", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -4910,6 +5059,47 @@ if SCENERY_SOURCE and Config then
 		siblings[m[1]] = fn()
 	end
 	local World = siblings.World
+
+	check("client/DecorView: Stamp motion, shared bakes, cancel, missing models and failed freezes", function()
+		local F = loaded["shared/Furnishings"]
+		local raw = { motion = { kind = "screen", piece = "show", slide = true, axis = { -1, 0, 0 }, pivot = { 0, 0, 0 }, speed = 1, amplitude = 0.2 } }
+		local models = { FindFirstChild = wait, rabbit_block = raw, lunch_break = raw }
+		local shared = { WaitForChild = wait, Furnishings = F, meshes = { FindFirstChild = wait, decor = models },
+			MeshData = { decode = function() return { tags = { "body", "body", "body", "show", "show", "show" }, tris = { { 1, 2, 3 }, { 4, 5, 6 } } } end } }
+		local builds, failed, disposed = 0, false, false
+		local baker = { build = function(_, opts)
+			assert(opts.static and opts.rigid and #opts.tris == 1)
+			builds += 1
+			local part = newInstance("MeshPart")
+			part.Name, live[part] = opts.name, 1
+			local editable = if failed then { Destroy = function() disposed = true end } else nil
+			return { part = part, mesh = editable, center = V3.zero }
+		end }
+		local modules = { WaitForChild = wait, MeshBuilder = baker, Quality = { yieldSlice = function() end } }
+		local e = env({ Parent = modules }, { Shared = shared })
+		e.task.defer = function(f) f() end
+		e.os = { clock = function() return math.pi / 2 end }
+		local view = setfenv(assert(loadstring(DECORVIEW_SOURCE, "=client/DecorView")), e)()
+		local folder = e.workspace:WaitForChild("SalonFurniture")
+		local tv = { id = "rabbit_block", turn = 0 }
+		view.show({ places = { a1 = tv, a2 = tv } })
+		assert(builds == 2 and #folder.kids == 2, "both copies use one template")
+		local show = folder.kids[1]:WaitForChild("show")
+		local start = show.Position
+		view.update(0.1)
+		assert(math.abs((show.Position - start).X + 0.2) < 1e-5)
+		view.preview({ id = tv.id, turn = 1, to = "b2", hide = "a1" })
+		assert(builds == 2 and #folder.kids == 2)
+		view.preview(nil)
+		view.show({ places = { East1 = { id = "tall_grass", turn = 2 } } })
+		assert(folder.kids[1]:WaitForChild("Box").Size == F.byId.tall_grass.size and not next(live))
+		failed = true
+		view.show({ places = { a1 = { id = "lunch_break", turn = 0 } } })
+		assert(disposed and not next(live) and folder.kids[1]:FindFirstChild("Box"))
+		view.show(nil)
+		assert(#folder.kids == 0)
+		folder:Destroy()
+	end)
 
 	local PROPS = requireShim(find("shared/meshes/PropData")).pieces
 	local count, failAt, onBuild = 0, nil, nil

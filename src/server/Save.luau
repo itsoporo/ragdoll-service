@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Furnishings = require(ReplicatedStorage.Shared.Furnishings)
 local Lock = require(ReplicatedStorage.Shared.SaveLock)
 local Orders = require(ReplicatedStorage.Shared.Orders)
 local Repairs = require(ReplicatedStorage.Shared.Repairs)
@@ -40,7 +41,8 @@ local loading = 0
 local closing = false
 
 function Save.default()
-	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, repairs = {}, chair = "stool", cape = "towel", day = 1, kit = 2, claimed = 0 }
+	return { cash = 0, unlocked = { starter = true }, stars = 0, served = 0, decor = {}, repairs = {}, chair = "stool", cape = "towel", day = 1, kit = 2, claimed = 0,
+		stamps = 0, furniture = {}, placed = {} }
 end
 
 -- Before kit 2 a new salon had clippers, kitchen scissors, a spray bottle, buzz cuts and low fades; face wash brought the towel, and pore
@@ -64,6 +66,7 @@ local function sanitize(data)
 		return p
 	end
 	p.cash = if type(data.cash) == "number" then math.max(0, math.floor(data.cash)) else 0
+	Furnishings.load(p, data)
 	p.stars = if type(data.stars) == "number" then data.stars else 0
 	p.served = if type(data.served) == "number" then data.served else 0
 	p.noTutorial = if data.noTutorial == true then true else nil -- skipped Tilly

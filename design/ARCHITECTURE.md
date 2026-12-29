@@ -1030,6 +1030,33 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   the first load of a real old save, two servers fighting over a slot, a real receipt.
 - **Right to erasure**: the Data Stores Manager needs a template for each key: `u_{UserId}`, `a_{UserId}`, `u_{UserId}_s2` ... `u_{UserId}_s8` in `FloppySalon_v1`.
 
+## Stamp decorations (H1, offline checks)
+
+- `design/art/decor.json` supplies the 100 names, classes, swept sizes, mounting surfaces, chances and mood values shown in
+  `design/png/art/decor_v2`. Run `python design/art/export_decor_list.py` after a catalogue change. `Shared.DecorList` uses the catalogue
+  name in lower snake case, without the art file's `stamp_` prefix. `Shared.Furnishings` holds the rules and named placement spots.
+- The slot owns `stamps`, `furniture[id]` (all copies, including those placed) and `placed[spot] = {id, turn}`. A paid customer earns
+  each qualifying helper one Stamp. Each goal achieved on a paid visit and each shift closed with at least one such visit adds one.
+  A roll costs three and always awards one decoration. The server picks a rarity at 50/30/16/3/1 percent, then a design uniformly
+  in that rarity. Repeats are extra copies. Cash, purchases, the regulars book's stamps and the old tip decor stay separate.
+- `Request("furnish", {action, revision, id?, from?, to?, turn?}, roomId)` returns success and the rolled id or a reason for failure.
+  Actions are `roll`, `place` (include `from` to move or rotate), and `store`. Shift checks the displayed salon and worker, validates
+  the edit against the current layout and ownership, then pushes the new profile. `profile.buildRevision` rejects repeated requests
+  in that salon. No money, world coordinates, other player's identifiers or models are accepted as authority.
+- Room key `furniture = {places = {[spot] = {uid, id, turn}}, count, mood}` goes to the crew and watchers. Each stylist edits only
+  their own copies. On entry the host gets first pick, then other stylists in join order. A covered piece stays in its owner's
+  layout and can be moved or removed. The room displays at most 12. Each distinct displayed design increases starting patience once,
+  up to 10% total. An arriving customer's timer keeps that value for the visit.
+- Pause opens `client/HudBuild.open(onClose?)` and stays paused until the callback. Returns false if unavailable. `close()` and
+  `isOpen()` are also public. PadFocus handles navigation and Back. Prev and Next cycle through fitting free spots in a live room
+  preview. Floor, counter and ceiling turn in quarters. Wall art stays flush and can tilt six degrees either way.
+- `client/DecorView` reads `Shared.meshes.decor.<id>`, one MeshData v1 module per design. Tag the moving triangles separately and
+  add top-level `motion = {piece, kind, axis, pivot, speed, amplitude?, slide?}`. Vectors are three-number arrays in model space,
+  speed is radians/second. Spin turns continuously. Swing, flicker and screen use a sine with amplitude in radians, or studs for
+  `slide = true`. Flicker also modulates brightness. Face -Z, pivot the whole model at bottom centre (counter/floor), top centre
+  (ceiling) or back centre (wall). One worker bakes rigid parts serially, shares frozen copies, drops templates outside the displayed
+  salon and preview, and leaves a correctly sized box when a model or bake is unavailable. No editable is retained for decor.
+
 ## Release art references
 
 Offline only. [UI and effects handoff](art/UI.md) covers the [desktop and phone boards](png/art/ui/overview.png), interactions, type and safe areas. [Effects proof](png/vfx/contact.png) samples the nine transparent sheets in `design/png/vfx`. Each animation is 4 × 4 in reading order, 256 px per frame. `rewind_full.png` is a separate single-frame overlay. The drawings come from `design/art/boards.py` and `design/art/effects.py`. No client or server contract changed.

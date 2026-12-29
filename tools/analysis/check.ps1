@@ -110,6 +110,7 @@ foreach ($m in "server/Save", "server/Purchases", "server/Passes", "server/Meta"
     [void]$sb.AppendLine("local $((Split-Path $m -Leaf).ToUpper())_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/$m.luau") + "]==]")
 }
 [void]$sb.AppendLine("local SCENERY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Scenery.luau") + "]==]")
+[void]$sb.AppendLine("local DECORVIEW_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/DecorView.luau") + "]==]")
 [void]$sb.AppendLine("local MESHBUILDER_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/MeshBuilder.luau") + "]==]")
 [void]$sb.AppendLine("local GAIT_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Gait.luau") + "]==]")
 [void]$sb.AppendLine("local TOOLMODELS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/ToolModels.luau") + "]==]")
@@ -119,6 +120,7 @@ foreach ($m in "server/Save", "server/Purchases", "server/Passes", "server/Meta"
 [void]$sb.AppendLine("local CLIENT_REACTIONS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Reactions.luau") + "]==]")
 [void]$sb.AppendLine("local GESTURE_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Gesture.luau") + "]==]")
 [void]$sb.AppendLine("local PAD_SOURCES = {")
+[void]$sb.AppendLine("HudBuild = [==[" + [IO.File]::ReadAllText("$root/src/client/HudBuild.luau") + "]==],")
 foreach ($m in "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobby", "HudBoombox", "HudTitle", "HudShop", "HudDay", "Grip", "HandInput", "Tools") {
     [void]$sb.AppendLine("$m = [==[" + [IO.File]::ReadAllText("$root/src/client/$m.luau") + "]==],")
 }

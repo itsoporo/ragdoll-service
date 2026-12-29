@@ -261,6 +261,32 @@ local function audit(d)
 		for _, g in roots do walk(g, 0, 0, w, h, 1) end
 		assert(checked - before >= minimum, scene .. " missing controls: " .. (checked - before))
 	end
+	-- The builder uses the real catalogue, placement picker and paper keys. No room geometry is drawn here.
+	cfMt.__mul = function(a) return a end
+	local ghost
+	loaded.DecorView = { preview = function(piece) ghost = piece end }
+	local build = load("HudBuild")
+	local saved = { stamps = 19, furniture = { rabbit_block = 3, waiting_palm = 2, berry_jam = 1, last_appointment = 1 },
+		placed = { a1 = { id = "rabbit_block", turn = 0 } } }
+	loaded.Lobby.shared = { furniture = loaded.Furnishings.layout({ player }, { [player] = saved }) }
+	build.profile(saved)
+	assert(build.open())
+	local builder = pg.SalonBuilder
+	assert(builder.ScreenInsets == Enum.ScreenInsets.CoreUISafeInsets)
+	check("decor inventory", {builder}, 9)
+	click(builder, "Later")
+	click(builder, "Item1")
+	assert(ghost and ghost.id == "last_appointment")
+	check("decor preview", {builder}, 5)
+	click(builder, "Next")
+	click(builder, "Rotate")
+	assert(ghost.turn == 1)
+	click(builder, "Back")
+	click(builder, "Placed")
+	click(builder, "Item1")
+	check("decor move", {builder}, 6)
+	build.close()
+	assert(not ghost and not pg.SalonBuilder)
 	run(1)
 	check("title", {modal, pg.StylistCard}, 5)
 	click(modal, "PunchIn")
