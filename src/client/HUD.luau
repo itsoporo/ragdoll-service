@@ -36,7 +36,7 @@ HUD.settings = { steady = false, voices = true, zoomHold = false, volume = 0.8, 
 -- shortcut: folded away until opened again, for this visit; save it with the profile if players ask
 local folded = { ticket = false, tools = false }
 
-local callbacks = {} -- tool(id), buy(id), settings(s), finish(), chair(i), nextShift(), franchise(), skipTutorial(), play(go): Play pressed, go() = open the salon
+local callbacks = {} -- tool(id, guard), buy(id), settings(s), finish(), chair(i), nextShift(), franchise(), skipTutorial(), play(go): Play pressed, go() = open the salon
 function HUD.on(name, fn)
 	callbacks[name] = fn
 end
@@ -991,9 +991,9 @@ local function build()
 	L.root = root
 
 	local mouse = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
-	local function pickTool(id: string)
+	local function pickTool(id: string, guard: number?)
 		if callbacks.tool then
-			callbacks.tool(id)
+			callbacks.tool(id, guard)
 		end
 	end
 	L.slip = Slip.new(root, pocket, topY(), if pocket then 128 else 250, mouse and not pocket, pickTool, folded.ticket, function(on)

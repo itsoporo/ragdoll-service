@@ -382,11 +382,16 @@ local function makeupDefault()
 	end
 end
 
--- Trimmers start on the guard the ticket asks for now; 1-5 changes it.
+-- Trimmers start on the guard the ticket asks for now (or the one clicked on it); 1-5 changes it.
+local rowGuard: number? = nil -- clicked while the trimmer was still on the bench
 local function guardDefault()
 	local info = infos[currentChair()]
 	local held = active.held
 	if not (info and held and Orders.guarded(held.id)) then
+		return
+	end
+	if rowGuard then
+		guard, rowGuard = rowGuard, nil
 		return
 	end
 	for _, s in info.order.services do
@@ -616,7 +621,14 @@ Gesture.init({
 		return true
 	end,
 })
-HUD.on("tool", takeTool)
+-- a click on the tool panel or on a job of the ticket (which may name a guard)
+HUD.on("tool", function(id: string, clicked: number?)
+	takeTool(id)
+	if clicked then
+		guard, manualGuard = clicked, seatedView(currentChair())
+		rowGuard = if active.held and Orders.guarded(active.held.id) then nil else clicked
+	end
+end)
 for id in Config.TOOL_BY_ID do
 	Input.on("Tool_" .. id, function()
 		if Gesture.key(tonumber(Config.TOOL_KEY[id])) then
