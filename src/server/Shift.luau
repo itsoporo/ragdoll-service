@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
+local Furnishings = require(Shared.Furnishings)
 local Orders = require(Shared.Orders)
 local Patience = require(Shared.Patience)
 local Repairs = require(Shared.Repairs)
@@ -41,6 +42,7 @@ local TICK = 0.25
 local remotes
 local head -- decoded HeadData (needed to build and score states)
 local rng = Random.new()
+local decorRng = Random.new()
 local synced = {} -- [Player] = true once their client listens (Request "sync")
 local opening = {} -- [Player] = true while they change to another save slot
 local UNABLE_MAX = 2 -- customers in a row no device could build, for everyone in a salon: stop seating people nobody can see
@@ -250,6 +252,10 @@ local function tellHood(s)
 		Room.tell(s, "toast", line)
 	end
 end
+local function furnish(s)
+	Room.set(s, "furniture", Furnishings.layout(s.crew, profiles))
+end
+
 -- What the salon looks like and what may be used in it: clients build it from this (client/World.luau).
 local function refreshShop(s)
 	local u, ids = union(s), {}
@@ -369,6 +375,9 @@ local function payDay(p: Player, prof, tl, target: number)
 	prof.cash += bonus
 	Analytics.cash(p, bonus, prof.cash, "Gameplay", "dayBonus")
 	Stylist.onDay(prof, tl.cash, bonus)
+	if tl.earnedStamp then
+		Furnishings.earn(prof, Furnishings.CLOSE)
+	end
 	if tl.served > 0 then -- a day you only watched is not a day of your campaign
 		prof.day = (prof.day or 1) + 1
 		Analytics.step(p, prof, 5)
@@ -564,6 +573,7 @@ local function seat(s, i: number, order, seed: number, dry: number?, fresh, only
 		Meta.onSpawn(c, head) -- may turn this customer into a regular who remembers you
 	end
 	order.patience *= s.gear.chair.patience * Repairs.patience(shopRepairs(s))
+	order.patience *= 1 + s.shared.furniture.mood / 100 -- locked in for this visit
 	if order.guide == "thirst" then
 		c.thirstAt = 6
 	elseif dry then
@@ -700,6 +710,10 @@ local function conclude(s, chair: number, c, result, ringer: Player?)
 		prof.cash += cash
 		tl.cash += cash
 		if helped then
+			if not result.unpaid then
+				Furnishings.earn(prof, Furnishings.SERVE)
+				tl.earnedStamp = true
+			end
 			prof.stars += if result.unpaid then 0 else result.stars -- lifetime stars are the leaderboard
 			prof.served += 1
 			tl.served += 1
@@ -1264,6 +1278,7 @@ end
 
 local function enter(player: Player, s, playing: boolean?)
 	Room.join(s, player)
+	furnish(s)
 	local truck = profiles[player].truck
 	if #s.crew == 1 and truck then -- a fresh salon after quitting at the last bell
 		s.shift.n, s.shift.nextAt = truck.n, math.huge
@@ -1312,6 +1327,7 @@ local function exit(player: Player): boolean?
 		return playing
 	end
 	Boombox.left(s, player)
+	furnish(s)
 	refreshShop(s)
 	for i, c in s.chairs do
 		c.work[player], c.helpers[player], c.stuck[player] = nil, nil, nil
@@ -1428,6 +1444,18 @@ local function onRequest(player: Player, kind, arg, visit)
 		return true
 	elseif Room.away(s, player) then
 		return nil, "You are visiting another salon. Go back to yours first."
+	elseif kind == "furnish" then
+		if visit ~= s.id or Room.seen(player) ~= s then
+			return false, "The salon changed."
+		end
+		local ok, reply = Furnishings.request(prof, s.shared.furniture, player.UserId, arg, decorRng)
+		if ok then
+			if arg.action ~= "roll" then
+				furnish(s)
+			end
+			remotes.Shop:FireClient(player, "profile", prof)
+		end
+		return ok, reply
 	elseif kind == "finish" then
 		return finish(s, player, arg, visit)
 	elseif kind == "nextCustomer" then

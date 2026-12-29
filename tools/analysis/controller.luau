@@ -131,6 +131,7 @@ local function setup()
 	local view = "front"
 	local guests, owned = {}, {}
 	local modules = {
+		Net = net, DecorView = { show = noop, preview = noop },
 		Phone = {}, HudCover = { photo = noop }, Music = { song = noop }, requests = requests, owned = owned,
 		PassKeys = { has = function(name) return owned[name] end, price = function() return "R$" end,
 			changed = function() return { Disconnect = noop } end, buy = function(name) table.insert(requests, { "buy", name }) end },
@@ -167,6 +168,9 @@ local function setup()
 	}, { __index = getfenv() })
 	for _, name in { "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobby", "HudBoombox", "HudTitle", "HudShop", "HudDay" } do
 		modules[name] = setfenv(assert(loadstring(src[name], "=" .. name)), env)()
+	end
+	if src.HudBuild then
+		modules.HudBuild = setfenv(assert(loadstring(src.HudBuild, "=HudBuild")), env)()
 	end
 	modules.PadFocus.init(hud)
 	local function action(name)
@@ -456,6 +460,58 @@ local function reach(gui, press, name)
 	end
 	error("unreachable: " .. name)
 end
+
+check("pad: Stamp roll, preview, change spot, rotate, place, move, remove and back", function()
+	local m, _, _, gui, _, _, _, step, press = setup()
+	local F, build = loaded["shared/Furnishings"], m.HudBuild
+	local profile, me = { stamps = F.COST, furniture = {}, placed = {} }, { UserId = 1 }
+	local room = { furniture = F.layout({}, {}) }
+	m.Lobby.shared, m.Lobby.id = room, 8
+	local ghost, closed
+	m.DecorView.preview = function(piece) ghost = piece end
+	m.Net.get = function()
+		return { Request = { InvokeServer = function(_, name, arg, id)
+			assert(name == "furnish" and id == 8)
+			local ok, reply = F.request(profile, room.furniture, 1, arg, { NextInteger = function() return 1 end })
+			room.furniture = F.layout({ me }, { [me] = profile })
+			build.layout(room.furniture)
+			build.profile(profile)
+			return ok, reply
+		end } }
+	end
+	local function activate(name)
+		reach(gui, press, name).Activated.fire()
+		step()
+	end
+	build.profile(profile)
+	assert(build.open(function() closed = true end) and not build.open())
+	step()
+	activate("Roll")
+	assert(ghost.id == "rabbit_block" and profile.stamps == 0)
+	local first = ghost.to
+	activate("Next")
+	activate("Rotate")
+	local second = ghost.to
+	assert(first ~= second and ghost.turn == 1 and not next(profile.placed))
+	activate("Place")
+	assert(profile.placed[second].turn == 1 and not ghost)
+	activate("Item1")
+	activate("Previous")
+	activate("Place")
+	assert(profile.placed[first].turn == 1 and not profile.placed[second])
+	activate("Item1")
+	activate("Store")
+	assert(not next(profile.placed) and not ghost)
+	activate("Item1")
+	press("ButtonB")
+	step()
+	assert(not ghost and build.isOpen())
+	press("ButtonB")
+	step()
+	assert(closed and not build.isOpen() and gui.SelectedObject == nil)
+	m.Lobby.watch = true
+	assert(not build.open())
+end)
 
 check("pad: Boombox opens safely from House Rules, then allows purchase, typing, Play and Stop", function()
 	local m, _, _, gui, _, screen, _, step, press = setup()
