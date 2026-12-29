@@ -1,5 +1,5 @@
--- Decide which action owns a stroke before the glove springs move. A press on the head grabs now, and the same
--- press dragged turns it. A press beside the head winds up: sweeping into them while held slaps (as does a flick).
+-- Decide which action owns a stroke before the glove springs move. A press on the head grabs now (always with the left
+-- hand, whichever is working), and the same press dragged turns it. A press beside the head winds up: sweeping into them while held slaps (as does a flick).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Swing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Swing"))
 local Input = require(script.Parent:WaitForChild("Input"))
@@ -96,35 +96,37 @@ function HandInput.step(hand, other, view, ray, hit, pressed, blocked, jumped, d
 	if changed or not using or pressed then
 		working = false
 	end
-	local grip = Grip.press(hand, using and not blocked, dt)
+	local grip = Grip.press(if firstGrip then firstGrip.hand else hand, using and not blocked, dt)
 	if firstGrip then
-		if hand.grip ~= firstGrip.hold or changed then
+		local held = firstGrip.hand
+		if held.grip ~= firstGrip.hold or changed then
 			firstGrip = nil
 		elseif Input.pairing then
-			Grip.release(hand)
+			Grip.release(held)
 			firstGrip = nil
 		elseif not using then
 			firstGrip = nil
 		elseif massaging(view) then
 			if (point - firstGrip.at).Magnitude > math.max(14, camera.ViewportSize.Y * 0.045) then
-				Grip.release(hand)
+				Grip.release(held)
 				pressed, hit, working, firstGrip = true, firstGrip.hit, true, nil
 			end
 		elseif grip == "drag" then
-			Grip.steer(hand, dt)
+			Grip.steer(held, dt)
 		end
 	elseif grip == "release" then
 		Grip.release(hand)
 	elseif grip == "drag" then
 		Grip.steer(hand, dt)
 	end
-	if pressed and not working and not blocked and view and not hand.held and not hand.grip and not other.grip then
+	local holder = if hand.left then hand else other
+	if pressed and not working and not blocked and view and not hand.held and not holder.held and not hand.grip and not other.grip then
 		local at = grabSpot(view, hit, ray)
 		if at then
-			holdHead(hand, view, at)
-			if hand.grip then
-				Grip.adopt(hand)
-				firstGrip = { hold = hand.grip, at = point, hit = at }
+			holdHead(holder, view, at)
+			if holder.grip then
+				Grip.adopt(holder)
+				firstGrip = { hand = holder, hold = holder.grip, at = point, hit = at }
 			end
 		end
 	end
@@ -167,7 +169,7 @@ function HandInput.step(hand, other, view, ray, hit, pressed, blocked, jumped, d
 	elseif stop then
 		hand.swingUntil = nil
 	end
-	if hand.grip and not blocked then
+	if (hand.grip or firstGrip) and not blocked then -- (a press that is turning the head works nothing else)
 		return nil, false, false, nil
 	end
 	return hit, using, pressed, strike

@@ -2365,6 +2365,24 @@ function Tools.use(ctx)
 	Tools.meter(meter)
 end
 
+-- Is there a spot under the cursor that this hand can pop or pluck right now? (The aim ring turns green.)
+function Tools.ready(hand, view, hit): boolean
+	if not (view and view.state and hit) or hit.tag == "scalp" or (next(view.state.mask) and not view.state.peeled) then
+		return false
+	end
+	local id = hand.held and hand.held.id
+	if not id then
+		return view:pimpleAt(hit.pos, 0.22) ~= nil
+	end
+	local T = State.SKIN[id]
+	if not T then
+		return false
+	end
+	return view:blackheadAt(hit.pos, T.radius + 0.06) ~= nil
+		or (unlocked.pimples and view:pimpleAt(hit.pos, T.radius + 0.06) ~= nil)
+		or (view.pores ~= nil and view.pores.top > 0 and #view.pores:near(hit.pos, T.radius, true) > 0)
+end
+
 local meterShown = false
 function Tools.meter(m)
 	if m then

@@ -1115,6 +1115,10 @@ local function build()
 		L.stone.button.Position -= UDim2.fromOffset(0, if pocket then 62 else 104)
 		local swap = stationKey("Swap", if pocket then -102 else -472, if pocket then 76 else 108, "", Input.cap("Swap", "TAB"))
 		L.hands = handKey(swap)
+		if not pocket then -- (a short window has no room over TAB: ` and the d-pad still open the row)
+			local signs = stationKey("Gesture", -472, 108, "SIGNS", Input.cap("Gesture", "`"))
+			signs.button.Position -= UDim2.fromOffset(0, 104)
+		end
 	else
 		L.hands = T.hands
 	end
@@ -1355,6 +1359,7 @@ local modalOn, revealing, decorating = false, false, false
 local function showPaperwork()
 	local on = modalOn or decorating
 	gui.Enabled = not on
+	modalGui.Enabled = not decorating -- the day's card must not stand between the decorator and the room
 	touchGui.Enabled = isTouch and not on
 	overlay.Enabled = not on
 	Input.setEnabled(not on)
@@ -1763,6 +1768,7 @@ function HUD.update(dt, ctx)
 	-- The empty-hand lesson can stay open while the stylist works on another service.
 	local step = tutorial.active and TUTORIAL[tutorial.step]
 	local hideLesson = (step and step.key == "pop" and ctx.held ~= nil)
+		or (step == bell and not L.allDone) -- the lesson's job is done, the rest of the ticket is not
 		or (not pocket and away and CameraRig.view() == "right" and HUD.settled())
 	if nh then
 		nh.Visible = not hideLesson
@@ -1892,6 +1898,9 @@ function HUD.showSummary(summary)
 			if callbacks.buy then
 				callbacks.buy(id)
 			end
+		end,
+		onDecorate = function()
+			require(script.Parent:WaitForChild("HudPause")).decorate(openRules)
 		end,
 		onNext = function()
 			if callbacks.nextShift then

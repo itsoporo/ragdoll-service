@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Gestures = require(ReplicatedStorage.Shared.Gestures)
+local Passes = require(script.Parent.Passes)
 local R = require(ReplicatedStorage.Shared.ReactionRules)
 local Room = require(script.Parent.Room)
 local Meta = require(script.Parent.Meta) -- grudges live in profile.meta beside the regulars (one memory)
@@ -179,7 +180,11 @@ function Reactions.onReact(player: Player, chair: number, c, op)
 			end
 		end
 	elseif R.RELAY[k] then
-		if k == "poke" or Gestures.BY_ID[k] then
+		local sign = Gestures.BY_ID[k]
+		if sign and sign.paid and Passes.owns(player, "handSigns") ~= true then
+			return -- a client's word is not a pass
+		end
+		if k == "poke" or sign then
 			local id = player.UserId
 			if t - (r.signed[id] or -10) < (if k == "poke" then R.POKE_REST else R.SIGN_REST) then
 				return

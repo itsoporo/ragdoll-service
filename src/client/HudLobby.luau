@@ -6,6 +6,7 @@
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -97,6 +98,29 @@ local function tell(text: any)
 	end
 end
 
+-- The sheet greys out under a turning ring while the server is asked; nil takes it away. The close key stays on top.
+local function loading(text: string?)
+	local s = sheet
+	if not s then
+		return
+	elseif not text then
+		if s.veil then
+			s.veil:Destroy()
+			s.veil, s.why = nil, nil
+		end
+		return
+	end
+	if not s.veil then
+		s.veil = Ui.new("TextButton", { Name = "Loading", Parent = s.face, Size = UDim2.fromScale(1, 1), Text = "", AutoButtonColor = false, Selectable = false, BackgroundColor3 = C.ink, BackgroundTransparency = 0.45, ZIndex = 20 }, { Ui.corner(8) })
+		local ring = Ui.stroke(16, C.glove)
+		local tail = Ui.new("UIGradient", { Parent = ring, Transparency = NumberSequence.new(0, 1) })
+		Ui.frame({ Parent = s.veil, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -40), Size = UDim2.fromOffset(120, 120), BackgroundTransparency = 1 }, { Ui.corner(UDim.new(0.5, 0)), ring })
+		s.why = Ui.text({ Name = "Why", Parent = s.veil, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 50), Size = UDim2.new(1, -80, 0, 50), TextSize = 34, FontFace = F.print, TextColor3 = C.paper }, { Ui.outline(3) })
+		TweenService:Create(tail, TweenInfo.new(0.9, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), { Rotation = 360 }):Play()
+	end
+	s.why.Text, s.status.Text = text, ""
+end
+
 local function focus(object: GuiObject?)
 	GuiService.SelectedObject = if object and object:IsDescendantOf(game) then object else nil
 end
@@ -170,6 +194,7 @@ local function open(id: string, title: string, build, props)
 	local x = key(face, "Close", "", 972, 14, 76, 78, close)
 	Ui.glyph(x.face, "cross", 30, C.ink, nil, 12)
 	s.close = x.button
+	s.close.ZIndex = 21 -- over the loading veil: a slow server never traps anyone
 	s.status = words(face, "", 40, (s.high or HIGH) - 40, W - 80, 32, 24, { TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Center })
 	sheet = s
 	fill()
@@ -206,15 +231,12 @@ local function ask(kind: string, arg: any?, done: (any, any, any) -> ())
 		return
 	end
 	busy = true
-	if sheet then
-		tell("One moment...")
-	end
+	local verb = if kind == "delete" then "Deleting" elseif kind ~= "slot" then nil elseif sheet and sheet.list and sheet.list[arg] then "Opening" else "Starting"
+	loading(if verb then verb .. " save 0" .. arg .. "..." else "One moment...")
 	task.spawn(function()
 		local a, b, c = Lobby.ask(kind, arg)
 		busy = false
-		if sheet then
-			tell("")
-		end
+		loading(nil)
 		done(a, b, c)
 	end)
 end
@@ -295,8 +317,7 @@ end
 
 local function slotsPage(page, s)
 	if not s.list then
-		words(page, "Finding your saves...", 40, 180, W - 80, 54, 32, { TextXAlignment = Enum.TextXAlignment.Center })
-		return
+		return -- still being fetched, under the loading ring
 	elseif s.confirm then
 		return confirmPage(page, s)
 	elseif s.fresh then
@@ -382,9 +403,13 @@ function HudLobby.slots(onPick: (() -> ())?)
 		if sheet ~= s or s.loading then return end
 		s.loading = true
 		tell("")
+		if sheet == s and not s.list then
+			loading("Finding your saves...")
+		end
 		local found, why = Lobby.ask("slots")
 		s.loading = false
 		if sheet == s then
+			loading(nil)
 			if found then
 				local initial = not s.list
 				s.at, s.list, s.onlyCurrent = found.at, found.list, found.onlyCurrent

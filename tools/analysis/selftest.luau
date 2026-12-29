@@ -5756,7 +5756,7 @@ if SCENERY_SOURCE and Config then
 				for _ = 1, 1500 do
 					local yaw, zoom = rng:NextInteger(0, 3) * math.pi / 2, if rng:NextNumber() < 0.5 then 0 else rng:NextNumber()
 					local tilt = rng:NextNumber(Orbit.TILT_LO, Orbit.TILT_HI)
-					local cam = Orbit.eye(chair, rng:NextNumber(-math.pi, math.pi), yaw, tilt) * CF.new(0, 0, Orbit.back(rng:NextNumber(), yaw, zoom, tilt))
+					local cam = Orbit.eye(chair, rng:NextNumber(-math.pi, math.pi), yaw, tilt) * CF.new(0, 0, Orbit.back(rng:NextNumber(), yaw, zoom))
 					cam = Orbit.safe(chair, Orbit.zoom(cam, chair * v3(rng:NextNumber(-12, 12), rng:NextNumber(-6, 10), rng:NextNumber(-12, 12)), zoom)).Position
 					local x, y, z = cam.X, cam.Y, cam.Z
 					for _, n in near do

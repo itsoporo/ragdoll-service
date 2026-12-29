@@ -117,7 +117,7 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Closing time. H: {gui, pocket, data = {n, cash, bonus, target, hit, visits, best = {name, total, stars}}, profile(), buy(id), onNext(), onClose(),
--- opensAt() -> os.clock() time at which the next day starts by itself (a partner is waiting) | nil}
+-- onDecorate(), opensAt() -> os.clock() time at which the next day starts by itself (a partner is waiting) | nil}
 function Day.card(H)
 	local d, pocket = H.data, H.pocket
 	local api = { open = true }
@@ -134,6 +134,8 @@ function Day.card(H)
 	local invite = Ui.key({ Name = "Invite", Parent = holder, AnchorPoint = Vector2.new(1, 0.5), Position = if pocket then UDim2.new(1, -222, 1, -52) else UDim2.new(1, -pad, 0, 0), Size = if pocket then UDim2.fromOffset(130, 68) else UDim2.fromOffset(240, 72), text = "INVITE", font = F.comic, textSize = if pocket then 16 else 32, labelStroke = if pocket then 2 else 3, ZIndex = 4, onClick = HudLobby.together })
 	invite.label.Position, invite.label.Size = UDim2.fromScale(0.32, 0), UDim2.fromScale(0.66, 1)
 	Art.put({ Parent = invite.face, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.03, 0.42), Size = UDim2.fromScale(0.33, if pocket then 0.84 else 1.1), ZIndex = 8 }, "friends")
+	-- the salon's furniture, between days too
+	Ui.key({ Name = "Decorate", Parent = holder, AnchorPoint = if pocket then MID else Vector2.new(1, 0.5), Position = if pocket then UDim2.fromScale(0.5, 0) else UDim2.new(1, -pad - 256, 0, 0), Size = if pocket then UDim2.fromOffset(150, 44) else UDim2.fromOffset(240, 72), text = "DECORATE", textSize = if pocket then 16 else 30, variant = "paper", ZIndex = 4, onClick = H.onDecorate })
 	local body
 	local function fresh()
 		if body then

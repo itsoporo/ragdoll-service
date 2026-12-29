@@ -532,7 +532,7 @@ local function holdHead(hand, view, at)
 		end
 	end
 end
--- H / "Hold head": an empty hand takes hold, the active one where it points, else the other out of the way of the work; again lets go.
+-- H / "Hold head": the left hand takes hold (the right never does), where it points if it is the one working, else out of the way; again lets go.
 Input.on("Steady", function()
 	local other, view = otherHand(), seatedView(currentChair())
 	if other.grip and other.grip.fringe then
@@ -542,12 +542,11 @@ Input.on("Steady", function()
 		Grip.release(active)
 		Grip.release(other)
 	elseif view and not CameraRig.revealing() then
-		if not active.held then
-			holdHead(active, view, holdSpot)
-		elseif not other.held then
-			holdHead(other, view, if workHigh then "chin" else nil)
+		local left = hands.left
+		if not left.held then
+			holdHead(left, view, if left == active then holdSpot elseif workHigh then "chin" else nil)
 		else
-			HUD.toast("Both hands are full: put a tool down to hold the head.")
+			HUD.toast("Your left hand is full: put its tool down to hold the head.")
 		end
 	end
 end)
@@ -648,6 +647,7 @@ end)
 TouchKeys.init()
 Input.on("Gesture", Gesture.toggle)
 Gesture.init({
+	tell = HUD.toast,
 	hands = hands,
 	active = function()
 		return active
@@ -1456,7 +1456,12 @@ local function aimFrame(dt)
 	local close = CameraRig.closeUp() -- there glove and sleeve would fill the picture, and with the zoom held so would the tool (the pore tools have their own close-up)
 	-- Follow actual pressure, including when the cursor wanders, without fading a wash over the same spot.
 	local spotting = view and view.poppingUntil and view.t < view.poppingUntil
-	local glove = if tug then 0.6 elseif not working then (if hit and active.held and FINE_TOOLS[active.held.id] then 0.5 else 0) elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85
+	local ready = Tools.ready(active, view, hit)
+	if ready then
+		view:holdStill()
+	end
+	-- a bare hand that presses or hovers over a spot is in the way of it just as a fine tool is
+	local glove = if tug then 0.6 elseif not working then (if hit and (if active.held then FINE_TOOLS[active.held.id] else using or ready) then 0.5 else 0) elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85
 	local across = view ~= nil and overFace(active, view:headPosition())
 	Hands.fadeGhost(active, math.max(glove, 0.85 * close, if across then 0.6 else 0), dt, spotting)
 	Hands.fadeTool(active, if spotting then 0.25 elseif pinned then close * (if working then 0.35 else 0.7) else 0, dt)
@@ -1466,7 +1471,7 @@ local function aimFrame(dt)
 		local off, slop = tip - point, if HUD.settings.steady then 0.03 else 0.06
 		workTip = (skinPoint or point) + (if off.Magnitude > slop then off.Unit * slop else off)
 	end
-	Reticle.update(hit and hit.pos + hit.normal * hairGap, hit and hit.normal, tip, using and hit ~= nil and (tip - hit.pos).Magnitude < 0.25 + hairGap)
+	Reticle.update(hit and hit.pos + hit.normal * hairGap, hit and hit.normal, tip, using and hit ~= nil and (tip - hit.pos).Magnitude < 0.25 + hairGap, ready)
 	Antics.step({
 		active = active,
 		parked = if active == hands.right then hands.left else hands.right,
@@ -1506,7 +1511,7 @@ end
 -- Parked hand: holds the head, or waits at the stylist's side, clear of the customer and of the hand that works. True if it holds.
 local function parkedFrame(view, parked, dt): boolean
 	-- a holding hand turns see-through while the other works right beside it
-	local beside = parked.grip and os.clock() < workingUntil and (Hands.palmPosition(active) - Hands.palmPosition(parked)).Magnitude < 1.6
+	local beside = parked.grip and (os.clock() < workingUntil or (view ~= nil and view:isStill())) and (Hands.palmPosition(active) - Hands.palmPosition(parked)).Magnitude < 1.6
 	local across = view ~= nil and not parked.grip and overFace(parked, view:headPosition())
 	Hands.fadeGhost(parked, math.max(if beside then 0.55 else 0, 0.85 * CameraRig.closeUp(), if across then 0.6 else 0), dt,
 		view and view.poppingUntil and view.t < view.poppingUntil)
@@ -1689,9 +1694,9 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 				HUD.event("walk")
 			end
 		end
-		CameraRig.edge(if modalUp then 0 else Input.edge, dt)
+		CameraRig.edge(if modalUp then 0 else Input.edge)
 	else
-		CameraRig.edge(0, dt)
+		CameraRig.edge(0)
 	end
 	local here = currentChair()
 	Counter.show(here, if Lobby.watch or modalUp then "front" else CameraRig.view(), kit, profile, HUD.settled())

@@ -116,7 +116,7 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 
 	-- How far in from the right edge the tools reach: what else stands there keeps left of it.
 	function panel.reach(): number
-		return if not holder.Visible or folded then 80 else holder.Size.X.Offset + 74
+		return if not holder.Visible or folded then 80 else holder.Size.X.Offset + 96
 	end
 
 	-- needs: {[tool id] = true} the ticket takes, false = the order has no use for it (a new table when it changes)

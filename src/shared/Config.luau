@@ -561,6 +561,7 @@ Config.PASSES = {
 	timeStone = 2134932821, -- takes a customer back in time (server/Rewind); or for salon cash, Config.TIME_STONE
 	boombox = 2134633291, -- plays a sound of your choice in the salon (server/Boombox)
 	moreSlots = 2134531492, -- 8 save slots, not 4 (Shared.Slots)
+	handSigns = 2135204371, -- the hand signs marked `paid` in Shared.Gestures
 }
 -- The player attribute that shows who has a pass.
 function Config.passAttribute(pass: string): string

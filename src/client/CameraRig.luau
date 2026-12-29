@@ -32,7 +32,7 @@ local fromCF: CFrame? = nil
 
 local down, downWant = 0, false -- bent over a little to see the lap
 local peek, peekWant = 0, 0 -- a glance along a bench, with the mouse at the edge
-local EDGE_SPEED, EDGE_REACH, PEEK = 1.2, math.rad(60), math.rad(14) -- walking round with the mouse at the edge: rad/s, how far
+local PEEK = math.rad(14) -- how far a glance along a bench turns
 local BASE_FOV = 70
 
 local function chairCF(i)
@@ -45,7 +45,7 @@ function CameraRig.eyeCFrame(): CFrame
 end
 
 function CameraRig.back(): number
-	return Orbit.back(distance, yaw, zoom, Orbit.tilted(orbit, tilt))
+	return Orbit.back(distance, yaw, zoom)
 end
 
 -- One frame's walk: radians to the left, share of Orbit.FAR away from the customer, radians higher.
@@ -64,16 +64,10 @@ function CameraRig.setHeight(share: number)
 	tiltTarget = Orbit.TILT_LO + math.clamp(share, 0, 1) * (Orbit.TILT_HI - Orbit.TILT_LO)
 end
 
--- The mouse at the left (-1) or right (+1) edge of the screen: round the customer a little that way; at a bench, a look along it.
-function CameraRig.edge(push: number, dt: number)
-	if viewIndex == 1 then
-		peekWant = 0
-		if push ~= 0 then -- (never pulls back somebody a stick or two fingers took further)
-			orbitTarget = math.clamp(orbitTarget - push * EDGE_SPEED * dt, math.min(-EDGE_REACH, orbitTarget), math.max(EDGE_REACH, orbitTarget))
-		end
-	else
-		peekWant = -push * PEEK
-	end
+-- The mouse at the left (-1) or right (+1) edge of the screen: at a bench, a look along it. At the chair it moves nothing:
+-- the view only walks round when asked (WASD, the stick, two fingers).
+function CameraRig.edge(push: number)
+	peekWant = if viewIndex == 1 then 0 else -push * PEEK
 end
 
 function CameraRig.distance(): number
@@ -273,7 +267,7 @@ function CameraRig.update(dt: number)
 		cf = Orbit.zoom(cf, zoomPoint, zoom)
 	end
 	punch *= math.exp(-dt * 6)
-	camera.FieldOfView = BASE_FOV + Orbit.widen(distance, yaw, zoom, Orbit.tilted(orbit, tilt)) - zoom * 25 - punch
+	camera.FieldOfView = BASE_FOV - zoom * 25 - punch
 
 	if reveal then
 		local a = (os.clock() - reveal.start) / reveal.duration

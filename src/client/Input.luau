@@ -92,7 +92,7 @@ action("Finish", Bool, { { KeyCode = K.F }, { KeyCode = K.ButtonSelect } })
 action("Chair", Bool, { { KeyCode = K.C } })
 action("GuardCycle", Bool, { { KeyCode = K.ButtonX } })
 action("Steady", Bool, { { KeyCode = K.H }, { KeyCode = K.ButtonR1 } }) -- hold the head / let go
-action("Gesture", Bool, { { KeyCode = K.Space }, { KeyCode = K.DPadDown } }) -- the row of hand signs
+action("Gesture", Bool, { { KeyCode = K.Backquote }, { KeyCode = K.DPadDown } }) -- the row of hand signs (not Space: it was hit by accident)
 action("Fringe", Bool, { { KeyCode = K.LeftShift }, { KeyCode = K.ButtonA } }) -- hold the hair back / let it fall
 action("Rewind", Bool, { { KeyCode = K.E } }) -- pad: R3, then the REWIND key. L3 is Swing.
 action("Focus", Bool, { { KeyCode = K.ButtonR3 } }) -- the keys of the HUD, with the d-pad (client/PadFocus)

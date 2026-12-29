@@ -1,4 +1,4 @@
--- Gesture: strikes the hand signs of shared/Gestures. SPACE (or the touch "Signs" button) opens a row of them, a number key or a
+-- Gesture: strikes the hand signs of shared/Gestures. ` or the "Signs" button opens a row of them, a number key or a
 -- click picks one, the glove holds it up for a moment and goes back to what it did. A tool in that glove is tucked away
 -- meanwhile. The pointing finger stays up, follows the cursor and pokes the customer. hand.sign = the sign a glove makes now:
 -- init.client keeps such a hand off the customer, Reactions has them answer.
@@ -10,13 +10,14 @@ local Gestures = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Hands = require(script.Parent:WaitForChild("Hands"))
 local Reactions = require(script.Parent:WaitForChild("Reactions"))
+local PassKeys = require(script.Parent:WaitForChild("PassKeys"))
 local Phone = require(script.Parent:WaitForChild("Phone"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local Gesture = {}
 
 local C = Ui.C
-local hooks -- {hands = {right, left}, active() -> hand, view() -> the seated customer | nil, before(id) -> may this sign be made now}
+local hooks -- {hands = {right, left}, active() -> hand, view() -> the seated customer | nil, before(id) -> may this sign be made now, tell(text)}
 local sign, t, told = nil, 0, false -- what is up, for how long, and whether the customer has seen it
 local last = 0 -- the gamepad goes through the signs one by one
 local poke = nil -- {t, zone, landed}: the jab under way
@@ -34,7 +35,19 @@ function Gesture.stop()
 	end
 end
 
+local function locked(g): boolean
+	return g.paid == true and not PassKeys.has("handSigns")
+end
+
 local function strike(id: string)
+	if locked(Gestures.BY_ID[id]) then -- offer the pass; nothing is made
+		if PassKeys.price("handSigns", function() end) then
+			PassKeys.buy("handSigns")
+		else
+			hooks.tell("Fancy Hand Signs aren't on sale yet.")
+		end
+		return
+	end
 	Gesture.stop()
 	if CameraRig.revealing() or not hooks.before(id) then
 		return
@@ -168,7 +181,10 @@ local function draw()
 			Name = g.id, Parent = face, Text = "", BackgroundColor3 = Color3.fromRGB(214, 204, 238), ZIndex = 3,
 			Position = UDim2.fromOffset(8 + (i - 1) % cols * pitch, 8 + (i - 1) // cols * pitch), Size = UDim2.fromOffset(pitch - 6, pitch - 6),
 		}, { Ui.corner(12), Ui.stroke(3) })
-		Ui.text({ Parent = b, Size = UDim2.fromScale(1, 0.68), Text = g.icon, TextSize = pitch * 0.42, ZIndex = 4 })
+		Ui.text({ Parent = b, Size = UDim2.fromScale(1, 0.68), Text = if locked(g) then "🔒" else g.icon, TextSize = pitch * 0.42, ZIndex = 4 })
+		if locked(g) then
+			b.BackgroundColor3 = C.steel
+		end
 		Ui.text({ Parent = b, Position = UDim2.fromScale(0, 0.66), Size = UDim2.fromScale(1, 0.3), Text = g.name, FontFace = Ui.F.key, TextSize = math.max(10, pitch * 0.17), ZIndex = 4 })
 		if keys then
 			Ui.keycap(b, tostring(i), UDim2.fromOffset(-5, -7), 24, nil, 5)
@@ -202,7 +218,9 @@ function Gesture.toggle()
 	elseif gui.Enabled then
 		close()
 	elseif UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
-		last = last % #Gestures.LIST + 1 -- shortcut: one sign after the other, a wheel on the stick if pad players want to choose
+		repeat -- shortcut: one sign after the other, a wheel on the stick if pad players want to choose
+			last = last % #Gestures.LIST + 1
+		until not locked(Gestures.LIST[last])
 		strike(Gestures.LIST[last].id)
 	elseif not CameraRig.revealing() then
 		draw()

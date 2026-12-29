@@ -121,7 +121,7 @@ local function targets(s, _dt)
 			addR(view, "Head", Vector3.new(0, 0, sin(now * 40) * 0.02 * e / sq.lead))
 		elseif e < sq.lead + sq.dur then -- the squirm: twists to look around unless a hand holds the head
 			local u = (e - sq.lead) / sq.dur
-			local env = sin(u * math.pi) * sq.amp * (if view.steady then R.SQUIRM.steadyDamp else 1)
+			local env = sin(u * math.pi) * sq.amp * (if view:isStill() then 0 elseif view.steady then R.SQUIRM.steadyDamp else 1)
 			local yaw = (sin(now * 5.5) * 0.55 + sin(now * 2.3) * 0.25) * env
 			addR(view, "Neck", Vector3.new(sin(now * 3.1) * 0.12 * env, yaw * 0.5, yaw * 0.2))
 			addR(view, "Head", Vector3.new(0, yaw, -yaw * 0.3))
@@ -161,7 +161,7 @@ local function targets(s, _dt)
 	end
 
 	if now < s.fitUntil then -- giggle fit: shakes with laughter (a steadying hand calms it)
-		local g = amp * (if view.steady then 0.3 else 1)
+		local g = amp * (if view:isStill() then 0 elseif view.steady then 0.3 else 1)
 		addR(view, "Head", Vector3.new(sin(now * 14) * 0.06, sin(now * 9) * 0.18, sin(now * 11) * 0.08) * g)
 		addR(view, "Jaw", Vector3.new(-abs(sin(now * 16)) * 0.3, 0, 0))
 		addR(view, "Chest", Vector3.new(sin(now * 13) * 0.05 * g, 0, 0))
@@ -178,7 +178,7 @@ local function targets(s, _dt)
 		addR(view, "EyeR", Vector3.new(-0.25, 0.4, 0))
 	end
 
-	if now < s.wriggleUntil and view.heldTilt then -- squirming in the hand that holds the head, harder and harder
+	if now < s.wriggleUntil and view.heldTilt and not view:isStill() then -- squirming in the hand that holds the head, harder and harder
 		local w = 1 - 0.6 * (s.wriggleUntil - now) / G.WRIGGLE
 		addR(view, "Head", Vector3.new(sin(now * 13) * 0.08, sin(now * 17) * 0.2, sin(now * 11) * 0.1) * w)
 		addR(view, "Chest", Vector3.new(0, sin(now * 9) * 0.12, sin(now * 7) * 0.08) * w)
@@ -625,7 +625,7 @@ local function local_(s, dt: number, ctx)
 	local near = (hand - head).Magnitude
 	s.annoy = math.max(0, s.annoy - dt * R.SWAT.decay * (if view.expr == "relaxed" then 4 else 1))
 	local sw = s.swat
-	if not sw and s.served >= R.GATE.swat and s.annoy >= 1 and now > s.swatCD and near < 2 and not active.grip then
+	if not sw and s.served >= R.GATE.swat and s.annoy >= 1 and now > s.swatCD and near < 2 and not active.grip and not view:isStill() then
 		local lead = R.lead(R.SWAT.lead, s.level)
 		s.swat = { t0 = now, lead = lead }
 		view:express("annoyed", lead + 0.8)

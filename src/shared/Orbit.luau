@@ -6,7 +6,9 @@ local Config = require(script.Parent:WaitForChild("Config"))
 
 local Orbit = {}
 
-Orbit.FAR = 3.2 -- studs behind the eye with the distance slider at 1
+-- Studs behind the eye with the distance slider at 1: facing the customer, and turned to a bench.
+Orbit.FAR = 1.4 -- (START puts the camera 5 studs from the head, the same from every height)
+local BENCH = 2.08
 Orbit.START = 0.5 -- the slider before anybody touched it (0 = at the eye)
 Orbit.CROWD = math.rad(75) -- how far round you may stand while somebody walks in or out behind the chair
 
@@ -16,18 +18,18 @@ local PULL = 1
 -- Free air round a chair, relative to its seat CFrame: between the partitions, over the benches, in front of the poster behind
 -- the stylist and of the mirror behind the customer, under the lamp. Past OVER studs to the side or BEHIND the
 -- stylist it stays TALL enough to clear what stands on the benches (lucky cat, water cooler).
-local LO, HI = Vector3.new(-8, 2.9, -7.1), Vector3.new(8, 6.5, 7.5)
-local CHIN = 0.9 -- lower than LO, only in front of the customer: to look up under their chin (behind is the chair's back)
+local LO, HI = Vector3.new(-8, 2.9, -7.1), Vector3.new(8, 7.5, 7.5)
+local CHIN = 0.4 -- lower than LO, only before and behind the customer: to look up under their chin or their hair
 local OVER, BEHIND, TALL = 3.2, 5.9, 4.3
 local HEAD, CLEAR = Vector3.new(0, 2.9, 0), 2.4 -- the customer's head with room for hair and lolling
 
 Orbit.TILT_LO, Orbit.TILT_HI = math.rad(-45), math.rad(55) -- from under the chin to straight over the crown
-local RISE = 3.5 -- studs over the head's middle the eye may get (the lamp is above): tilted higher it comes closer instead
+local RISE = 4.3 -- studs over the head's middle the eye may get (the lamp is above): tilted higher it comes closer instead
 
--- Looking from below works in front of them: round at the side it levels out again (the chair's back is in the way).
+-- Looking from below works before and behind them: round at the side it levels out again (the benches are in the way).
 function Orbit.tilted(orbit: number, tilt: number?): number
 	local t = tilt or 0
-	return if t < 0 then t * math.clamp(2 * math.cos(orbit) - 0.4, 0, 1) else t
+	return if t < 0 then t * math.clamp(2 * math.abs(math.cos(orbit)) - 0.4, 0, 1) else t
 end
 
 -- The stylist's eye. tilt = swung about the head, up is positive (the whole stylist, so the hands keep their place in the
@@ -48,22 +50,12 @@ function Orbit.eye(chair: CFrame, orbit: number, yaw: number, tilt: number?): CF
 	return CFrame.new(head + off * math.min(1, RISE / math.max(off.Y, 0.1))) * swung.Rotation
 end
 
--- Studs the camera is behind the eye: less at the benches (the customer is right behind you), none in a full close-up,
--- and coming in as the view tilts (farther back it would meet the lamp above, or what stands behind the stylist).
-local function pullIn(yaw: number, tilt: number?): number
-	local t = tilt or 0 -- all the way in by 11 degrees down, or 20 up
-	return math.clamp(if t < 0 then -5.2 * t else 2.9 * t, 0, 1) * math.max(0, math.cos(yaw))
-end
-
-function Orbit.back(distance: number, yaw: number, zoom: number, tilt: number?): number
-	return distance * Orbit.FAR * (0.65 + 0.35 * math.cos(yaw)) * (1 - zoom) * (1 - pullIn(yaw, tilt))
-end
-
--- At steep angles the lamp or the floor takes away the dolly travel. Widen the lens
--- there instead, with extra room around tall hair as the eye passes over the crown.
-function Orbit.widen(distance: number, yaw: number, zoom: number, tilt: number): number
-	local crown = math.clamp((tilt - 0.35) / (Orbit.TILT_HI - 0.35), 0, 1)
-	return (distance * 16 + crown * 9) * pullIn(yaw, tilt) * (1 - zoom)
+-- Studs the camera is behind the eye: none in a full close-up. Tilting never changes it (no zooming as the view goes up or
+-- down); only over the crown does the lamp stop it a little short (Orbit.safe).
+function Orbit.back(distance: number, yaw: number, zoom: number): number
+	local c = math.cos(yaw)
+	local far = if c > 0 then BENCH + (Orbit.FAR - BENCH) * c else BENCH * (1 + 0.54 * c)
+	return distance * far * (1 - zoom)
 end
 
 -- Close-up: down to the height of the spot (from the standing eye a big nose hid the lips and teeth), turn to it, lean in.
@@ -75,8 +67,8 @@ end
 
 function Orbit.safe(chair: CFrame, cf: CFrame): CFrame
 	local p = chair:PointToObjectSpace(cf.Position)
-	local chin = CHIN + 0.8 * math.clamp((math.abs(p.X) - 1.4) / 0.6, 0, 1) -- the bench tops stick out either side
-	local low = LO.Y - (LO.Y - chin) * math.clamp(-p.Z - 1, 0, 1)
+	local chin = CHIN + 1.3 * math.clamp((math.abs(p.X) - 1.8) / 0.6, 0, 1) -- the bench tops stick out either side
+	local low = LO.Y - (LO.Y - chin) * math.clamp(math.abs(p.Z) - 1, 0, 1)
 	local floor = low + (TALL - low) * math.clamp(math.max(math.abs(p.X) - OVER, -p.Z - BEHIND) + 1, 0, 1)
 	p = Vector3.new(math.clamp(p.X, LO.X, HI.X), math.clamp(p.Y, floor, HI.Y), math.clamp(p.Z, LO.Z, HI.Z))
 	local off = p - HEAD
@@ -94,12 +86,19 @@ function Orbit.wrap(a: number): number
 end
 
 function Orbit.selfTest()
-	assert(Orbit.widen(1, 0, 0, 0) == 0 and Orbit.widen(1, 0, 1, Orbit.TILT_HI) == 0)
-	for _, angle in { Orbit.TILT_HI, Orbit.TILT_LO } do
-		assert(Orbit.widen(0.6, 0, 0, angle) > Orbit.widen(0.5, 0, 0, angle), "distance still works at the stops")
-	end
-	assert(Orbit.widen(0.5, 0, 0, Orbit.TILT_HI) >= 15, "room for high hair")
 	local chair = Config.CHAIRS[2]
+	local function from(orbit: number, tilt: number, distance: number): number
+		local cam = Orbit.eye(chair, orbit, 0, tilt) * CFrame.new(0, 0, Orbit.back(distance, 0, 0))
+		return (Orbit.safe(chair, cam).Position - chair * HEAD).Magnitude
+	end
+	for _, orbit in { 0, math.pi } do
+		local level = from(orbit, 0, Orbit.START)
+		for step = 0, 10 do
+			local tilt = Orbit.TILT_LO + (Orbit.TILT_HI - Orbit.TILT_LO) * step / 10
+			assert(math.abs(from(orbit, tilt, Orbit.START) / level - 1) < 0.08, "tilting zooms: " .. math.deg(tilt))
+		end
+		assert(Orbit.eye(chair, orbit, 0, Orbit.TILT_LO).Position.Y < chair.Y + HEAD.Y - 1.5, "below the chin, and below the hair")
+	end
 	local eye0 = Orbit.eye(chair, 0, 0)
 	assert((Orbit.eye(chair, 0.4, 0).Position - eye0.Position):Dot(eye0.RightVector) < -1, "walking left goes left")
 	assert(math.abs(Orbit.eye(chair, 2, math.pi / 2).Position.X - chair.X) < 1e-3, "a bench is used from the stylist's spot")
@@ -111,8 +110,9 @@ function Orbit.selfTest()
 		assert(tilt ~= Orbit.TILT_HI or -look.Y > math.sin(math.rad(75)), "from the top the crown is seen from above")
 		assert(tilt ~= Orbit.TILT_LO or look.Y > math.sin(math.rad(15)), "from the bottom the chin is seen from below")
 		for distance = 0, 1, 0.25 do
-			local cam = eye * CFrame.new(0, 0, Orbit.back(distance, 0, 0, Orbit.tilted(0.3, tilt)))
-			assert((Orbit.safe(chair, cam).Position - cam.Position).Magnitude < 1e-3, "tilted " .. math.deg(tilt) .. " is cut short")
+			local cam = eye * CFrame.new(0, 0, Orbit.back(distance, 0, 0))
+			-- (far out and low, what stands behind the stylist may lift it half a stud)
+			assert(tilt == Orbit.TILT_HI or (Orbit.safe(chair, cam).Position - cam.Position).Magnitude < (if distance == 1 then 0.7 else 1e-3), "tilted " .. math.deg(tilt) .. " is cut short")
 		end
 	end
 	for step = 0, 35 do

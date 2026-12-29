@@ -145,7 +145,7 @@ local function page(parent, s)
 		button(3, 3, "End", "RETURN TO SAVE", function() dev("exit") end)
 	else
 		local rows = if menu.page == "passes" then {
-			{ "timeStone", "Time Stone" }, { "boombox", "Boombox" }, { "moreSlots", "8 slots" }, { "jewelryBox", "Jewelry Box" },
+			{ "timeStone", "Time Stone" }, { "boombox", "Boombox" }, { "moreSlots", "8 slots" }, { "jewelryBox", "Jewelry Box" }, { "handSigns", "Hand Signs" },
 		} elseif menu.page == "time" then {
 			{ "yesterday", "−1 DAY" }, { "tomorrow", "+1 DAY" }, { "week", "+7 DAYS" }, { "time", "FULL TIMER" }, { "empty", "EMPTY TIMER" },
 		} else {

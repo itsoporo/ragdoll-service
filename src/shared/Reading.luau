@@ -1,9 +1,9 @@
 -- Reading, pure: how long timed text (speech bubbles, toasts, visit notes) stays up. Everything that puts a sentence on a timer asks here.
 local Reading = {}
 
-local NOTICE = 1.5 -- seconds to look up from the haircut and find it
-local RATE = 12 -- characters a second: relaxed (subtitles run at 15 to 17)
-local LEAST = 3
+local NOTICE = 2 -- seconds to look up from the haircut and find it
+local RATE = 8 -- characters a second: unhurried, the hands are busy (subtitles run at 15 to 17)
+local LEAST = 5
 
 function Reading.seconds(text: string): number
 	return math.max(LEAST, NOTICE + (utf8.len(text) or #text) / RATE)

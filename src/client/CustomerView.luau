@@ -589,7 +589,7 @@ function CustomerView:_impulse(localPoint: Vector3, localVel: Vector3, scale: nu
 	if w.Magnitude > MAX_SPIN then
 		w = w.Unit * MAX_SPIN
 	end
-	if self.heldTilt then
+	if self.heldTilt or self:isStill() then
 		w *= HELD_PUSH
 	elseif self.steady then
 		w *= STEADY_PUSH
@@ -637,7 +637,7 @@ function CustomerView:_targets(dt: number)
 
 	-- procedural layers
 	local period = if p == "sleepy" then 5.5 elseif p == "chill" then 4.6 else 3.8
-	self.work = (self.work or 0) + ((self.workGoal or 0) - (self.work or 0)) * math.min(1, dt * 6)
+	self.work = (self.work or 0) + ((if self:isStill() then 1 else self.workGoal or 0) - (self.work or 0)) * math.min(1, dt * 6)
 	local still = 1 - 0.85 * self.work
 	local breath = sin(t * 2 * math.pi / period) * (0.4 + 0.6 * still)
 	local sway = noise(t * 0.23, self.chair) * still
@@ -736,7 +736,7 @@ function CustomerView:_step(dt: number)
 	local kMul, cMul = 1, 1
 	if self.heldTilt then
 		kMul, cMul = HELD_K, HELD_C
-	elseif self.steady or (self.work or 0) > 0.5 then
+	elseif self.steady or self:isStill() or (self.work or 0) > 0.5 then
 		kMul, cMul = STEADY_K, STEADY_C
 	end
 	for _, e in self.primary do
@@ -776,6 +776,9 @@ end
 function CustomerView:_touched()
 	local p = self.personality
 	self.lastTouch = self.t
+	if self:isStill() then
+		return -- no giggle fling or jolt awake under a squeeze
+	end
 	if (p == "sleepy" or self.melt > 0.5) and self.droop > 0.45 then
 		self.droop, self.melt = 0, math.min(self.melt, 0.3)
 		self:express("surprised", 0.6)
@@ -809,7 +812,7 @@ function CustomerView:_personality(dt: number)
 			self.nextSnore = t + 2.8
 			self:vocal("snore", 0.5)
 		end
-		if self.droop > 0.85 and self.rng:NextNumber() < dt * 0.12 then -- nodding-off jolt
+		if self.droop > 0.85 and not self:isStill() and self.rng:NextNumber() < dt * 0.12 then -- nodding-off jolt
 			self.droop = 0.3
 			self.bones[self.iNeck or self.iHead].vr += Vector3.new(5, 0, 0)
 			self:express("surprised", 0.4)
@@ -1551,9 +1554,21 @@ function CustomerView:express(name: string, seconds: number?, thenName: string?,
 	self.thenExpr, self.thenSecs = if thenName and EXPR[thenName] then thenName else nil, thenSeconds or 1
 end
 
+-- A spot is being lined up, squeezed or plucked: they sit still for it. (A sneeze still goes off.)
+function CustomerView:holdStill()
+	self.stillUntil = self.t + 0.5
+end
+
+function CustomerView:isStill(): boolean
+	return self.t < (self.stillUntil or 0)
+end
+
 function CustomerView:setSqueeze(i: number, pressure: number)
 	if not self.state.pimples[i] then
 		return
+	end
+	if pressure > 0 then
+		self:holdStill()
 	end
 	self.squeeze[i], self.squeezeT[i] = clamp(pressure, 0, 1), self.t
 	self.poppingUntil = self.t + 0.35 -- keep the fingers visible as the spot bursts

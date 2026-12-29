@@ -23,14 +23,14 @@ end
 
 -- look = where the fingers point, up = where the back of the hand faces: camera space, right hand (x right, y up, -z away).
 -- aims = the finger follows the cursor instead (client/Gesture.aim). Icons: only old emoji, every font has them.
--- In the order of their number keys. (Never the middle finger on its own: selfTest.)
+-- paid = only with the Fancy Hand Signs pass (Config.PASSES.handSigns). In the order of their number keys. (Never the middle finger on its own: selfTest.)
 Gestures.LIST = {
 	{ id = "point", name = "Point", icon = "☝️", aims = true, pose = pose({ Index = { V(2, 0, 0) } }) },
 	{ id = "peace", name = "Peace", icon = "✌️", look = V(0, 1, 0), up = V(0, 0, 1), pose = pose({ Index = { V(2, 17, 0) }, Middle = { V(2, -13, 0) } }) },
-	{ id = "fingerheart", name = "Saranghe", icon = "💕", look = V(-1.2, 1, 0), up = V(0, 0, -1), pose = pose({
+	{ id = "fingerheart", paid = true, name = "Saranghe", icon = "💕", look = V(-1.2, 1, 0), up = V(0, 0, -1), pose = pose({
 		Index = { V(57, 100, 0), V(-70, 0, 0), V(64, 0, 0) }, Thumb = { V(-6, -28, 27), V(2, 14, 7), V(11, -10, -5) },
 	}) },
-	{ id = "heart", name = "Heart", icon = "❤️", both = true, look = V(0, 1, 0), up = V(1, 0, 0), pose = pose({
+	{ id = "heart", paid = true, name = "Heart", icon = "❤️", both = true, look = V(0, 1, 0), up = V(1, 0, 0), pose = pose({
 		Index = { V(-52, -20, 0), V(-6, 0, 0), V(-81, 0, 0) }, Middle = { V(-46, 0, 0), V(-25, 0, 0), V(-75, 0, 0) }, Ring = { V(-54, 20, 0), V(-5, 0, 0), V(-78, 0, 0) },
 		Thumb = { V(-96, -21, 83), V(-3, 26, 27), V(15, -22, 4) },
 	}) },
@@ -39,8 +39,8 @@ Gestures.LIST = {
 		Index = { V(-54, 3, 0), V(-19, 0, 0), V(-46, 0, 0) }, Middle = { V(-6, 0, 0), V(-6, 0, 0) }, Ring = { V(6, -10, 0) },
 		Thumb = { V(-17, -16, 29), V(-14, -9, 14), V(0, 6, 8) },
 	}) },
-	{ id = "guns", name = "Finger gun", icon = "👉", look = V(-0.85, 0.15, -0.5), up = V(0.5, 0, -0.85), pose = pose({ Index = { V(2, 0, 0) }, Middle = { V(2, 0, 0) }, Thumb = OUT }) },
-	{ id = "rock", name = "Rock on", icon = "🤘", look = V(0, 1, 0), up = V(0, 0, 1), pose = pose({ Index = { V(2, 8, 0) }, Ring = { V(2, -8, 0) } }) },
+	{ id = "guns", paid = true, name = "Finger gun", icon = "👉", look = V(-0.85, 0.15, -0.5), up = V(0.5, 0, -0.85), pose = pose({ Index = { V(2, 0, 0) }, Middle = { V(2, 0, 0) }, Thumb = OUT }) },
+	{ id = "rock", paid = true, name = "Rock on", icon = "🤘", look = V(0, 1, 0), up = V(0, 0, 1), pose = pose({ Index = { V(2, 8, 0) }, Ring = { V(2, -8, 0) } }) },
 	{ id = "wave", name = "Wave", icon = "👋", look = V(0, 1, 0), up = V(0, 0, 1), pose = pose({
 		Index = { V(-4, 10, 0) }, Middle = { V(-4, 0, 0) }, Ring = { V(-4, -10, 0) }, Thumb = { V(0, 20, 0) },
 	}) },

@@ -28,22 +28,24 @@ end
 
 local IDLE = Color3.fromRGB(255, 255, 255)
 local TOUCH = Color3.fromRGB(255, 110, 170)
+local READY = Color3.fromRGB(70, 230, 95) -- a spot here can be popped or plucked
 local ring = adorn("CylinderHandleAdornment", { Height = 0.01, Radius = 0.3, InnerRadius = 0.27, Transparency = 0.2, Color3 = IDLE })
 local shade = adorn("CylinderHandleAdornment", { Height = 0.008, Radius = 0.1, Transparency = 0.65, Color3 = Color3.fromRGB(40, 20, 50) })
 
 -- surface/normal: where the aim ray meets the customer (nil hides it). tip: the working point.
-function Reticle.update(surface: Vector3?, normal: Vector3?, tip: Vector3?, touching: boolean?)
+function Reticle.update(surface: Vector3?, normal: Vector3?, tip: Vector3?, touching: boolean?, ready: boolean?)
 	if not (surface and normal and tip) then
 		ring.Visible, shade.Visible = false, false
 		return
 	end
 	local gap = math.clamp((tip - surface).Magnitude, 0, 1.2)
 	local cf = CFrame.lookAlong(surface + normal * 0.03, normal) -- cylinder axis = Z = the normal
-	local r = 0.06 + gap * 0.4
+	local r = math.max(0.06 + gap * 0.4, if ready then 0.17 else 0)
 	ring.CFrame, shade.CFrame = cf, cf * CFrame.new(0, 0, 0.002)
-	ring.Radius, ring.InnerRadius = r, math.max(r - 0.03, 0)
-	ring.Color3 = if touching then TOUCH else IDLE
-	ring.Transparency = if touching then 0.05 else 0.2 + gap * 0.3
+	ring.Radius, ring.InnerRadius = r, math.max(r - (if ready then 0.045 else 0.03), 0)
+	ring.Color3 = if ready then READY elseif touching then TOUCH else IDLE
+	ring.Transparency = if ready or touching then 0.05 else 0.2 + gap * 0.3
+	ring.AlwaysOnTop = ready == true -- or the fingers hide it
 	shade.Radius = 0.05 + gap * 0.12 -- soft "shadow" grows as the hand lifts
 	shade.Transparency = 0.55 + gap * 0.3
 	ring.Visible, shade.Visible = true, true

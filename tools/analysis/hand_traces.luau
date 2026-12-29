@@ -118,6 +118,27 @@ check("hand: down on either screen grabs now, first up latches, next click relea
 	end
 end)
 
+check("hand: the right never takes hold, the left does it for the same press and the right goes on working", function()
+	for _, device in { "KeyboardAndMouse", "Touch" } do
+		local t = trace(device, 1366, 768)
+		t.hand.left = false
+		t.other.left, t.other.cf, t.other.vel = true, CFrame.identity, Vector3.zero
+		local function frame(x, down) return t:frame(1/60, x, 385, down) end
+		frame(64)
+		local use, began = frame(651, true)
+		assert(t.other.grip and not t.hand.grip and not use and not began, "the left grabs on the down edge")
+		use = frame(697, true)
+		assert(t.other.grip and not t.hand.grip and not use, "dragging turns it with the left")
+		frame(697)
+		use, began = frame(650, true)
+		assert(use and began and t.other.grip and not t.hand.grip, "the next right press works the held head")
+		frame(650)
+		t.other.grip, t.other.held = nil, {}
+		use, began = frame(651, true)
+		assert(use and began and not t.hand.grip and not t.other.grip, "a full left hand: nobody grabs")
+	end
+end)
+
 check("hand: a press beside the head winds up; an easy sweep into it slaps, a slow one does not", function()
 	for _, device in { "KeyboardAndMouse", "Touch" } do
 		for _, case in { { step = 22, slaps = 1 }, { step = 6, slaps = 0 } } do -- about 1.7 and 0.5 screen heights a second
