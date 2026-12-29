@@ -50,6 +50,13 @@ function Orbit.eye(chair: CFrame, orbit: number, yaw: number, tilt: number?): CF
 	return CFrame.new(head + off * math.min(1, RISE / math.max(off.Y, 0.1))) * swung.Rotation
 end
 
+-- All four cameras start at the same spot. Spread the other stylists around the far side
+-- of the chair so we see faces on joining. Only the head and shoulders move, never the grip.
+local SEAT_ANGLE = { math.rad(125), math.rad(-125), math.rad(162), math.rad(-162) }
+function Orbit.partnerEye(chair: CFrame, orbit: number, view: number, seat: number): CFrame
+	return Orbit.eye(chair, orbit + (SEAT_ANGLE[seat] or 0), Config.VIEW_YAW[Config.VIEWS[view]])
+end
+
 -- Studs the camera is behind the eye: none in a full close-up. Tilting never changes it (no zooming as the view goes up or
 -- down); only over the crown does the lamp stop it a little short (Orbit.safe).
 function Orbit.back(distance: number, yaw: number, zoom: number): number
@@ -100,6 +107,13 @@ function Orbit.selfTest()
 		assert(Orbit.eye(chair, orbit, 0, Orbit.TILT_LO).Position.Y < chair.Y + HEAD.Y - 1.5, "below the chin, and below the hair")
 	end
 	local eye0 = Orbit.eye(chair, 0, 0)
+	for seat = 1, 4 do
+		local other = Orbit.partnerEye(chair, 0, 1, seat)
+		assert(other.LookVector:Dot(eye0.LookVector) < 0, "a face, not the back of a head")
+		for prev = 1, seat - 1 do
+			assert((other.Position - Orbit.partnerEye(chair, 0, 1, prev).Position).Magnitude > 2, "heads overlap")
+		end
+	end
 	assert((Orbit.eye(chair, 0.4, 0).Position - eye0.Position):Dot(eye0.RightVector) < -1, "walking left goes left")
 	assert(math.abs(Orbit.eye(chair, 2, math.pi / 2).Position.X - chair.X) < 1e-3, "a bench is used from the stylist's spot")
 	for _, tilt in { Orbit.TILT_LO, Orbit.TILT_LO / 2, Orbit.TILT_HI / 2, Orbit.TILT_HI } do

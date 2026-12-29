@@ -372,7 +372,7 @@ local function layCounter(m)
 	counter.about.Text = if it.occupies then it.rarity .. ". " .. it.about elseif it.skin then "Bare hands" else ABOUT[it.slot]
 	local owned = MC.owns(m, id)
 	if not it.occupies and owned then
-		local worn = m.equip[it.slot] == id
+		local worn = m.equip[it.slot] == id and not (id == MC.DEFAULT_EQUIP.glove and not m.pickedLilac)
 		counter.left.button.Visible, counter.right.button.Visible, counter.buy.button.Visible = false, false, true
 		counter.buy.label.Text = if worn then "WEARING" else "WEAR"
 		counter.buy.set(if worn then "paper" else "glove")
@@ -535,12 +535,12 @@ local function patternColor(pattern, base: Color3, p: Vector3, i: number, finger
 end
 
 -- What colour each vertex of a glove has. P = its vertices, as decoded.
-local function painter(equip, P, left: boolean?)
+local function painter(equip, P, left: boolean?, partnerRGB)
 	local glove, pattern = MC.ITEM_BY_ID[equip.glove], MC.ITEM_BY_ID[equip.pattern]
 	if glove.skin then
 		pattern = MC.ITEM_BY_ID[MC.DEFAULT_EQUIP.pattern] -- bare hands are bare
 	end
-	local base = rgb(pattern.base) or rgb(glove.rgb) or C(154, 123, 255)
+	local base = rgb(pattern.base) or rgb(partnerRGB) or rgb(glove.rgb) or C(154, 123, 255)
 	return function(i: number): Color3
 		local p = P[i]
 		local nearest, dist = nil, math.huge
@@ -554,9 +554,9 @@ local function painter(equip, P, left: boolean?)
 	end, base
 end
 
-local function applyGlove(h, equip)
+local function applyGlove(h, equip, partnerRGB)
 	local mesh = h.mesh
-	local paint, base = painter(equip, mesh and mesh.decoded and mesh.decoded.positions, h.left)
+	local paint, base = painter(equip, mesh and mesh.decoded and mesh.decoded.positions, h.left, partnerRGB)
 	if mesh and mesh.mesh and mesh.decoded and mesh.decoded.tags and mesh.colorId then
 		pcall(function()
 			for i, tag in mesh.decoded.tags do
@@ -717,11 +717,11 @@ end
 local function remoteCosmetics(Hands)
 	for _, h in Hands.remoteList() do
 		local p = h.userId and Players:GetPlayerByUserId(h.userId)
-		local key = p and p:GetAttribute("MetaEquip")
-		if type(key) == "string" and key ~= h.metaKey then
-			h.metaKey = key
-			local equip = MC.parseEquip(key)
-			applyGlove(h, equip)
+		local key = (p and p:GetAttribute("MetaEquip")) or ""
+		if key ~= h.metaKey or h.seat ~= h.metaSeat then
+			h.metaKey, h.metaSeat = key, h.seat
+			local equip, tint = MC.partnerEquip(key, h.seat)
+			applyGlove(h, equip, tint)
 			Jewelry.apply(h, equip)
 		end
 	end
@@ -925,7 +925,7 @@ local function build()
 		local it, m = MC.ITEM_BY_ID[shelf.piece], state.meta
 		if not MC.owns(m, it.id) then
 			ask("buy", it.id)
-		elseif m.equip[it.slot] ~= it.id then
+		elseif m.equip[it.slot] ~= it.id or (it.id == MC.DEFAULT_EQUIP.glove and not m.pickedLilac) then
 			ask("equip", it.id)
 		end
 	end })

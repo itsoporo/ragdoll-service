@@ -811,6 +811,9 @@ function M.equipString(meta): string
 	for i, s in M.SLOTS do
 		t[i] = meta.equip[s] or M.DEFAULT_EQUIP[s] or ""
 	end
+	if meta.pickedLilac and meta.equip.glove == M.DEFAULT_EQUIP.glove then
+		table.insert(t, "picked")
+	end
 	return table.concat(t, ",")
 end
 
@@ -838,6 +841,14 @@ function M.parseEquip(text: string)
 		ids[s] = list[i]
 	end
 	return cleanEquip(ids)
+end
+
+-- The four seats come from Room. These are display colours only, never shop items or unlocks.
+local PARTNER_RGB = { { 39, 204, 185 }, { 255, 143, 76 }, { 77, 175, 255 }, { 247, 103, 149 } }
+function M.partnerEquip(text: string, seat: number)
+	local equip = M.parseEquip(text)
+	local automatic = equip.glove == M.DEFAULT_EQUIP.glove and not string.match(text, ",picked$")
+	return equip, if automatic then PARTNER_RGB[seat] else nil
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -929,6 +940,7 @@ function M.sanitize(m)
 		out.equip = cleanEquip(ids, function(id)
 			return M.owns(out, id)
 		end)
+		out.pickedLilac = if m.pickedLilac == true and ids.glove == M.DEFAULT_EQUIP.glove then true else nil
 	end
 	if type(m.daily) == "table" then
 		out.daily = { day = int(m.daily.day, -1, 1e7, -1), goals = cleanGoals(m.daily.goals) }
@@ -1143,6 +1155,18 @@ function M.selfTest()
 	local odd = M.parseEquip("glove_gold,ring_amour,,ring_amour,watch_meridian,handchain_single_drop,ring_amour,x")
 	assert(odd.glove == "glove_gold" and odd.pattern == "pattern_none" and not odd.wristR and not odd.fingerR and not odd.wristL and odd.fingerL == "ring_amour", "text nobody could wear")
 	assert(M.ITEM_BY_ID[M.parseEquip("skin_07").glove].skin and M.DEFAULT_EQUIP.glove == "glove_lilac", "skin")
+	local seen = { [table.concat(M.ITEM_BY_ID.glove_lilac.rgb, ",")] = true }
+	for seat = 1, 4 do
+		local plain, rgb = M.partnerEquip(M.equipString(M.new()), seat)
+		local key = table.concat(rgb, ",")
+		assert(not seen[key] and plain.glove == "glove_lilac", "distinct partner colours, solo unchanged")
+		seen[key] = true
+	end
+	for _, id in { "skin_07", "glove_gold", "glove_lilac" } do
+		local picked = M.sanitize({ equip = { glove = id }, owned = { glove_gold = true }, pickedLilac = true })
+		local worn, rgb = M.partnerEquip(M.equipString(picked), 2)
+		assert(worn.glove == id and not rgb, "a chosen glove survives a save and wins over the seat")
+	end
 	for _, page in M.BOOK do
 		for _, r in { page.reward, page.goldReward } do
 			assert(M.ITEM_BY_ID[r.item] and M.ITEM_BY_ID[r.item].book == page.id, "book reward item " .. r.item)

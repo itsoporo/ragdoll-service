@@ -2863,6 +2863,9 @@ do
 		assert(p.seen.MetaEquip == "glove_lilac,pattern_none,tool_classic,watch_meridian,ring_amour,watch_nocturne,ring_forge_band", "both hands: " .. p.seen.MetaEquip)
 		assert(ask("wear", { id = "watch_nocturne", off = true }) and prof.meta.equip.wristR == "watch_meridian", "it is not on that hand")
 		assert(ask("wear", { id = "watch_nocturne", left = true, off = true }) and not prof.meta.equip.wristL, "off")
+		assert(not ask("equip", "glove_gold") and not prof.meta.pickedLilac, "no unowned colour")
+		assert(ask("equip", "glove_lilac") and string.match(p.seen.MetaEquip, ",picked$"), "choosing classic lilac replicates")
+		assert(ask("equip", "skin_07") and not prof.meta.pickedLilac and string.match(p.seen.MetaEquip, "^skin_07,"), "a skin replaces lilac")
 	end)
 	check("server/Meta: switching profiles during a pass check cancels the pending sale", function()
 		table.clear(sleepers)
@@ -6610,6 +6613,7 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 		local eye = Config.CHAIRS[1] * Config.EYE
 		local camera = { CFrame = eye, ViewportSize = V2.new(1600, 900), FieldOfView = 70 }
 		local input = { pointer = V2.new(800, 450), haptic = function() end, inPlay = function() return true end }
+		local players, instances = {}, {}
 		local fakes = {
 			CameraRig = { eyeCFrame = function() return eye end, turning = function() return false end, chair = function() return 1 end },
 			Quality = { get = function() return "sim" end }, Input = input, Sfx = { play = function() end }, MeshBuilder = { build = function() return nil end },
@@ -6618,11 +6622,15 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 		local function client(source, name)
 			local fn = assert(loadstring(source, name))
 			setfenv(fn, setmetatable({
-				game = { GetService = function() return { WaitForChild = function() return shared end } end },
+				game = { GetService = function(_, name) return if name == "Players" then players else { WaitForChild = function() return shared end } end },
 				script = { Parent = { WaitForChild = function(_, module) return fakes[module] end } },
 				require = function(m) return if getmetatable(m) == Node then requireShim(m) else m end,
 				workspace = { CurrentCamera = camera },
-				Instance = { new = function() return { Destroy = function() end } end },
+				Instance = { new = function(class)
+					local inst = { Destroy = function(self) self.gone = true end, GetDescendants = function() return {} end }
+					instances[class] = inst
+					return inst
+				end },
 				Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, item) return item end }) end }),
 				os = { clock = function() return clock end },
 			}, { __index = makeEnv(root) }))
@@ -6925,6 +6933,45 @@ if GRIP_SOURCE and loaded["shared/HeadGrip"] and MeshData then
 		Hands.pruneRemotes()
 		assert(freed == built and #Hands.remoteList() == 0, "changing salons frees every glove")
 		Hands.new = new
+
+		-- The default face works even without an avatar service. Fade the decal along with the head.
+		Hands.receive(-1, sent, nil, 3)
+		local smile = instances.Decal
+		local face = smile.Parent
+		local farSide = face.CFrame.Position * 2 - eye.Position
+		Hands.updateRemotes(1/60, farSide)
+		assert(smile.LocalTransparencyModifier > 0 and smile.LocalTransparencyModifier == face.LocalTransparencyModifier)
+		local remote = Hands.remoteList()[1]
+		assert(remote.seat == 3)
+		for _ = 1, 15 do Hands.updateRemotes(1/60, Hands.palmPosition(remote)) end
+		assert(remote.ghost > 0.6, "the obstructing glove fades")
+		for _ = 1, 40 do Hands.updateRemotes(1/60) end
+		assert(smile.LocalTransparencyModifier == 0 and remote.ghost == 0, "solid again")
+		Hands.pruneRemotes()
+		assert(face.gone, "the fallback leaves with its gloves")
+
+		local function fake(class)
+			return { Destroy = function(self) self.gone = true end, IsA = function(_, name) return class == name end }
+		end
+		local rig, real = fake("Model"), fake("BasePart")
+		local controls, decal, joint = fake("FaceControls"), fake("Decal"), fake("AnimationConstraint")
+		real.Size, real.Transparency = v3(1, 1, 1), 0
+		function real:GetChildren() return { controls, decal, joint } end
+		function rig:FindFirstChild(name) return if name == "Head" then real else nil end
+		function players:CreateHumanoidModelFromUserIdAsync()
+			coroutine.yield()
+			return rig
+		end
+		local loading = coroutine.wrap(Hands.receive)
+		loading(22, sent)
+		Hands.pruneRemotes()
+		loading()
+		assert(rig.gone and not real.Parent and #Hands.remoteList() == 0, "a late avatar cannot follow us to another salon")
+		function players:CreateHumanoidModelFromUserIdAsync() return rig end
+		Hands.receive(22, sent)
+		assert(real.Parent and real.Anchored and real.CanQuery == false and joint.gone and not controls.gone and not decal.gone)
+		Hands.pruneRemotes()
+		assert(real.gone, "the real head leaves too")
 	end)
 end
 
