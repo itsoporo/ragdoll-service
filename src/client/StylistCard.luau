@@ -381,6 +381,9 @@ local function layout()
 	local size = if pocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3) -- the HUD's
 	scale.Scale = math.min(size, vp.X / (L.w + L.gap + L.rail + (if pocket then 20 else 80)))
 	StylistCard.close()
+	if mode == "title" then -- the title's layer shrinks with the width too (HUD modalScale): or the key ran over SAVES
+		size = math.min(size, vp.X / (if pocket then 820 else 1720))
+	end
 	if key then
 		key.button:Destroy()
 		key = nil
