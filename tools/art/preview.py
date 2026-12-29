@@ -48,6 +48,8 @@ PEOPLE = [dict(zip(("name", "skin", "hair", "eyes"), p[:4]), **p[4]) for p in [
     ("Mortimer", (198, 134, 88), (150, 150, 155), (40, 40, 40), dict(cut="curtains", glasses="square", frame=(31, 26, 51), beard="goatee")),
 ]]
 SHOTS = [
+    dict(name="hq", w=1740, h=1000, profile=RICH, acts=["PageDown", 1] * 9 + ["frame"]),
+    dict(name="hq_phone", phone=True, w=812, h=440, profile=RICH, acts=["PageDown", 1] * 60 + ["frame"]),
     dict(name="portraits", portraits=PEOPLE, cols=4, w=1820, h=1716, face=(9, 6, 246), map=(222, 46, 186)),       # face, map = HudSlip's boxes
     dict(name="truck", truck=True, w=1360, h=800, profile=START),
     dict(name="truck_phone", truck=True, phone=True, w=812, h=375, profile=START),
@@ -84,13 +86,15 @@ def lua(v):
 
 def run():
     src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "HudTitle", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3")}
-    for n in ("Config", "Repairs", "MetaConfig", "Faces", "Looks", "Patience"):
+    for n in ("Config", "Repairs", "MetaConfig", "JewelryList", "Faces", "Looks", "Patience"):
         src[n] = read("src", "shared", n + ".luau")
     src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {}, nextFresh = function(list) return (list or {})[1] end }"                      # MetaConfig loads it, the day card uses nothing of it
     src["ToolIcon"] = "return { photo = function() end }"
     src["Logo"] = "return {}"
     src["Lobby"] = "return { slot = 1, many = function() return false end }"
     src["HudLobby"] = "return { names = function() return '' end, up = function() return false end }"
+    src["HudBoombox"] = "return {}"
+    src["PassKeys"] = "return { has = function() return false end, price = function() return 'R$ 99' end, changed = function() return { Disconnect = function() end } end }"
     src["PadFocus"] = "return { menu = function() end }"
     pics = {}
     for text in re.findall(r'\w+ = "([^"]{200,})"', "".join(src[n] for n in src if "Data" in n)):

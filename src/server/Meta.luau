@@ -4,7 +4,6 @@
 --   MetaRequest RemoteFunction (kind, arg): "get" -> {meta, day}; "buy"/"equip" (itemId) -> ok, message;
 --     "wear" ({id, left, off}) -> ok, message: a piece of jewellery on (off) one hand;
 --     "board" ("global"|"week"|"friends") -> {{name, value, me}} | nil, "offline"
---   Player attribute JewelryBox = owns that pass (for the shop to show; the rules ask Passes)
 --   MetaEvent RemoteEvent server->client: ("visit", summary) after each finish you helped with.
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -71,16 +70,9 @@ local function setEquipAttribute(player: Player, meta)
 	player:SetAttribute("MetaEquip", MC.equipString(meta))
 end
 
--- Owns the Jewelry Box: both hands full. nil = Roblox does not say; asked again next time. May yield.
-local function hasBox(player: Player): boolean?
-	local owns = Passes.owns(player, "jewelryBox")
-	player:SetAttribute("JewelryBox", owns == true)
-	return owns
-end
-
--- A save from before a refund. While Roblox does not say, what was saved stays on.
+-- A save from before the Jewelry Box (both hands full) was refunded. While Roblox does not say, what was saved stays on.
 local function checkBox(player: Player, prof)
-	if hasBox(player) == false and ctx.profiles[player] == prof and MC.oneHand(ensure(prof).equip) then
+	if Passes.owns(player, "jewelryBox") == false and ctx.profiles[player] == prof and MC.oneHand(ensure(prof).equip) then
 		setEquipAttribute(player, prof.meta)
 		remotes.Shop:FireClient(player, "profile", prof)
 	end
@@ -468,7 +460,7 @@ local function onRequest(player: Player, kind, arg)
 	if not ctx or not allow(player) then
 		return nil, "Slow down"
 	end
-	local box = (kind == "buy" or kind == "wear") and hasBox(player) == true -- first: nothing below may yield between looking and paying
+	local box = (kind == "buy" or kind == "wear") and Passes.owns(player, "jewelryBox") == true -- first: nothing below may yield between looking and paying
 	local prof = ctx.profiles[player]
 	if not prof then
 		return nil, "Still loading"
@@ -553,11 +545,7 @@ function Meta.start(context)
 		buckets[p] = nil
 		task.spawn(flush, p.UserId)
 	end)
-	Passes.start(function(p, pass)
-		if pass == "jewelryBox" then
-			hasBox(p)
-		end
-	end)
+	Passes.start()
 	-- Equip attribute once the profile has loaded (Shift loads it).
 	task.spawn(function()
 		while true do

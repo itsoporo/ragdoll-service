@@ -14,6 +14,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Modes = require(Shared:WaitForChild("Modes"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
+local PassKeys = require(script.Parent:WaitForChild("PassKeys"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local C, F = Ui.C, Ui.F
@@ -155,6 +156,11 @@ local function open(id: string, title: string, build, props)
 	return s
 end
 
+-- For a sheet of somebody else's (client/HudBoombox).
+HudLobby.sheet = { open = open, fill = fill, tell = tell, words = words, key = key, box = box, current = function()
+	return sheet
+end }
+
 -- One request at a time; the open sheet says so.
 local function ask(kind: string, arg: any?, done: (any, any, any) -> ())
 	if busy then
@@ -214,13 +220,23 @@ local function slotsPage(page, s)
 			s.from = if s.from == 1 then 5 else 1
 			fill()
 		end, "paper")
+	elseif not PassKeys.has("moreSlots") then
+		local price = PassKeys.price("moreSlots", function()
+			if sheet == s then
+				fill()
+			end
+		end)
+		if price then
+			key(page, "More", "4 MORE  " .. price, 722, 416, 326, 76, function()
+				PassKeys.buy("moreSlots")
+			end, "paper")
+		end
 	end
 end
 
 function HudLobby.slots()
-	local s = open("Slots", "CHOOSE A SAVE", slotsPage, { from = 1 })
-	s.side.Text = "SALON FILES"
-	task.spawn(function()
+	local s
+	local function fetch()
 		local found, why = Lobby.ask("slots")
 		if sheet == s then
 			if found then
@@ -231,7 +247,11 @@ function HudLobby.slots()
 				tell(why)
 			end
 		end
-	end)
+	end
+	s = open("Slots", "CHOOSE A SAVE", slotsPage, { from = 1 })
+	s.side.Text = "SALON FILES"
+	table.insert(s.conns, PassKeys.changed("moreSlots", fetch)) -- bought just now
+	task.spawn(fetch)
 end
 
 ----------------------------------------------------------------------------------------------------

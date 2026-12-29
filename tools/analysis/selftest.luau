@@ -977,6 +977,14 @@ local function checkVacuum(Pores, PoreStream, State, head, d, order, parts, hear
 		joined:update(1 / 60)
 	end
 	assert(#joined.stream.plugs == 0, "a plug with no nozzle over it still goes away")
+	State.rewind(late, State.snapshot(State.new(head, order, 1)))
+	joined:reset()
+	local count = 0
+	for i, plugs in late.pores do
+		count += if plugs == joined.top then 1 else 0
+		assert(joined.had[i] == plugs, "the Time Stone puts every plug back")
+	end
+	assert(joined.top == State.poreTop(late) and joined.rest == count and next(joined.rise) == nil, "and the count of what is left")
 	return all
 end
 
@@ -1607,8 +1615,9 @@ do
 		clock = stop
 	end
 	local cloud, down, opens = {}, false, 0
-	local function newServer(net) -- net.down = only this server cannot reach the store
+	local function newServer(net) -- net.down = only this server cannot reach the store; net.owns() = Roblox's answer about the slots pass
 		net = net or {}
+		net.owns = net.owns or function() return false end
 		local guid = 0
 		local services = {
 			DataStoreService = {
@@ -1638,6 +1647,10 @@ do
 		local fn = assert(loadstring(SAVE_SOURCE, "=server/Save"))
 		setfenv(fn, setmetatable({
 			game = { PlaceId = 1, GetService = function(_, name) return services[name] end },
+			script = { Parent = { Passes = { owns = function(_, pass)
+				assert(pass == "moreSlots")
+				return net.owns()
+			end } } },
 			require = function(m) return m end,
 			task = { wait = function(s) coroutine.yield(s) end, spawn = spawn },
 			os = { clock = function() return clock end, time = function() return math.floor(clock) end },
@@ -1888,6 +1901,29 @@ do
 		run(5)
 		assert(again.profile.off and not again.profile.off.pores and again.profile.tracksOff.music_towel, "and on again in slot 1 too")
 		assert(B.slotCount(q) == 4 and B.slotOf(q) == 1 and again.profile.cash == 95 and not cloud.u_7_s5, "nobody gets a slot they do not have")
+	end)
+	check("server/Save: the pass opens slots 5 to 8, and what is in them stays when it is gone", function()
+		cloud, down = { u_7 = { cash = 80, served = 4 }, a_7 = { last = 1 } }, false
+		local function visit(owns, slot) -- one session on a server of its own
+			local S = newServer({ owns = function() return owns end })
+			local p, got = join(S, nil, slot)
+			run(5)
+			return S, p, got.profile, function()
+				spawn(S.save, p, got.profile, true)
+				run(5)
+			end
+		end
+		local S, p, six, leave = visit(true, 6)
+		assert(S.slotCount(p) == 8 and S.slotOf(p) == 6 and six.cash == 0, "slot 6 is theirs")
+		six.cash, six.timeStone = 44, true
+		leave()
+		S, p, six, leave = visit(nil) -- Roblox does not say
+		assert(S.slotOf(p) == 6 and S.slotCount(p) == 6 and six.cash == 44 and six.timeStone == true, "nobody is put out of their salon by an outage")
+		leave()
+		local one
+		S, p, one, leave = visit(false)
+		assert(S.slotOf(p) == 1 and S.slotCount(p) == 4 and one.cash == 80 and one.timeStone == nil and cloud.u_7_s6.cash == 44, "without it: slot 1, and slot 6 waits")
+		leave()
 	end)
 	check("server/Save: an outage between the slot and the account record loses neither", function()
 		cloud, down = { u_7 = { cash = 80, receipts = { "old" }, voices = false } }, false
@@ -2148,6 +2184,10 @@ do
 			ReplicatedStorage = { Shared = shared },
 			DataStoreService = { GetOrderedDataStore = openBoard },
 			UserService = {},
+			MarketplaceService = { GetProductInfoAsync = function(_, id, kind)
+				assert(kind == "asset" and id ~= 404404, "no such asset")
+				return { AssetTypeId = if id == 1234567 then 1 else 3, Name = "Song " .. id }
+			end },
 			MemoryStoreService = { GetHashMap = function()
 				local function call(f)
 					return function(_, key, ...)
@@ -2198,7 +2238,10 @@ do
 			end, slotOf = function(p) return p.slot end, slotCount = function() return 4 end, slots = function() return {} end },
 			Reactions = { start = nop, decorate = nop, observe = nop, onReact = nop, onFinish = nop },
 			Purchases = { start = nop },
-			Passes = { start = nop, owns = function(p) return p.box end },
+			Passes = { start = nop, owns = function(p, pass) -- p.owned[pass] = nil: no; "?" = Roblox does not say
+				local has = (p.owned or {})[pass] or false
+				return if has == "?" then nil else has
+			end },
 			Analytics = { step = nop, cash = nop },
 		}
 		local function load(name, source)
@@ -2225,11 +2268,13 @@ do
 				},
 				os = { clock = function() return clock end, time = function() return epoch + math.floor(clock) end },
 				Random = RandomShim, Vector3 = V3, typeof = typeofShim,
-				Enum = { PlayerPresence = { Connected = 1 }, TeleportResult = { GameFull = "full", GameEnded = "ended", GameNotFound = "lost", Unauthorized = "private", Flooded = "busy", Failure = "failure" } },
+				Enum = { PlayerPresence = { Connected = 1 }, InfoType = { Asset = "asset" }, TeleportResult = { GameFull = "full", GameEnded = "ended", GameNotFound = "lost", Unauthorized = "private", Flooded = "busy", Failure = "failure" } },
 			}, { __index = _G }))
 			return fn()
 		end
 		siblings.Room = load("Room", ROOM_SOURCE)
+		siblings.Rewind = load("Rewind", REWIND_SOURCE)
+		siblings.Boombox = load("Boombox", BOOMBOX_SOURCE)
 		siblings.Meta = load("Meta", META_SOURCE)
 		siblings.Cards = load("Cards", CARDS_SOURCE)
 		siblings.Reactions = if restless then load("Reactions", REACTIONS_SOURCE) else siblings.Reactions
@@ -2316,7 +2361,7 @@ do
 	check("server/Meta: jewellery is bought and worn by the server's rules, both hands only with the Jewelry Box", function()
 		table.clear(sleepers)
 		local room = newRoom()
-		local p = { UserId = 7, got = {}, seen = {}, box = false }
+		local p = { UserId = 7, got = {}, seen = {} }
 		function p.SetAttribute(_, name, v)
 			p.seen[name] = v
 		end
@@ -2336,9 +2381,9 @@ do
 			assert(not ask("wear", junk), "junk worn")
 		end
 		assert(not ask("wear", nil) and not ask("equip", "ring_amour") and prof.meta.equip.fingerL == "ring_forge_band", "jewellery goes on a hand")
-		p.box = true
+		p.owned = { jewelryBox = true }
 		assert(ask("wear", { id = "ring_amour" }) and ask("wear", { id = "watch_nocturne", left = true }), "with the box")
-		assert(p.seen.MetaEquip == "glove_lilac,pattern_none,tool_classic,watch_meridian,ring_amour,watch_nocturne,ring_forge_band" and p.seen.JewelryBox == true, "both hands: " .. p.seen.MetaEquip)
+		assert(p.seen.MetaEquip == "glove_lilac,pattern_none,tool_classic,watch_meridian,ring_amour,watch_nocturne,ring_forge_band", "both hands: " .. p.seen.MetaEquip)
 		assert(ask("wear", { id = "watch_nocturne", off = true }) and prof.meta.equip.wristR == "watch_meridian", "it is not on that hand")
 		assert(ask("wear", { id = "watch_nocturne", left = true, off = true }) and not prof.meta.equip.wristL, "off")
 	end)
@@ -2348,29 +2393,37 @@ do
 		local services = {
 			MarketplaceService = { PromptGamePassPurchaseFinished = finished, UserOwnsGamePassAsync = function(_, uid, id)
 				asked += 1
-				assert(uid == 7 and id == Config.PASSES.jewelryBox and answer ~= nil, "outage")
-				return answer
+				assert(uid == 7 and answer ~= nil, "outage")
+				return answer and id == Config.PASSES.jewelryBox
 			end },
-			Players = { PlayerRemoving = signal() },
+			Players = { PlayerAdded = signal(), PlayerRemoving = signal(), GetPlayers = function() return {} end },
 			ReplicatedStorage = { Shared = { Config = Config } },
 		}
-		setfenv(fn, setmetatable({ game = { GetService = function(_, name) return services[name] end }, require = function(m) return m end }, { __index = _G }))
-		local Passes, bought, p = fn(), 0, { UserId = 7 }
-		Passes.start(function(who, pass)
-			assert(who == p and pass == "jewelryBox")
-			bought += 1
-		end)
+		setfenv(fn, setmetatable({ game = { GetService = function(_, name) return services[name] end }, require = function(m) return m end, task = { wait = function(s) coroutine.yield(s) end, spawn = spawn } }, { __index = _G }))
+		local Passes, seen = fn(), {}
+		local p = { UserId = 7, Parent = true, SetAttribute = function(_, name, v) seen[name] = v end }
+		Passes.start()
 		assert(Passes.owns(p, "jewelryBox") == nil, "an outage is not a no")
 		answer = false
 		assert(Passes.owns(p, "jewelryBox") == false and Passes.owns(p, "jewelryBox") == false and asked == 2, "asked until it is known")
 		finished.fire(p, Config.PASSES.jewelryBox, true) -- an exploiter can fire this one
-		assert(bought == 0 and Passes.owns(p, "jewelryBox") == false, "saying so is not owning it")
+		assert(seen.JewelryBox == false and Passes.owns(p, "jewelryBox") == false, "saying so is not owning it")
 		answer = true
 		finished.fire(p, Config.PASSES.jewelryBox, false)
 		finished.fire(p, 1, true)
-		assert(bought == 0, "cancelled, or another pass")
+		assert(seen.JewelryBox == false, "cancelled, or another pass")
 		finished.fire(p, Config.PASSES.jewelryBox, true)
-		assert(bought == 1 and Passes.owns(p, "jewelryBox") == true, "bought while playing")
+		assert(seen.JewelryBox == true and Passes.owns(p, "jewelryBox") == true, "bought while playing")
+		answer = nil
+		table.clear(sleepers)
+		local late, shown = { UserId = 7, Parent = true }, {}
+		late.SetAttribute = function(_, name, v) shown[name] = v end
+		services.Players.PlayerAdded.fire(late)
+		run(5)
+		assert(next(shown) == nil, "nothing is said while Roblox does not answer")
+		answer = true
+		run(60)
+		assert(shown.JewelryBox == true and shown.TimeStone == false and shown.Boombox == false and shown.MoreSlots == false, "asked again until all of them are known")
 	end)
 	check("server/Meta: leaderboard retries keep the newest total and the week the stars were earned in", function()
 		table.clear(sleepers)
@@ -3142,6 +3195,110 @@ do
 		run(60)
 		return room.request(p, "finish", chair)
 	end
+	check("shared/CustomerState: a rewound state is the same table, as it was then", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.join(1)
+		run(12)
+		local state = room.Room.of(p).chairs[1].state
+		local before = State.snapshot(state)
+		local long = state.hair[1]
+		assert(State.apply(state, CUT) and state.hair[1] < long, "test setup")
+		state.since = true -- (whatever came up since)
+		State.rewind(state, before)
+		assert(state.hair[1] == long and state.since == nil and state.hair ~= before.hair and #state.scalp > 0, "all of it, and nothing shared with the snapshot")
+	end)
+	check("server/Rewind: ten seconds of one customer go back, and nothing that was paid does", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1), room.join(2)
+		a.owned = { timeStone = true }
+		run(12)
+		local s = room.Room.of(a)
+		local c, other = s.chairs[1], s.chairs[2]
+		run(4)
+		room.op(b, 1, CUT) -- this stays
+		run(12)
+		local kept, drained, hairs, cash = hair(c), c.drained, b.profile.life.hairs, a.profile.cash
+		room.op(b, 1, { t = "cut", cells = { 10, 11, 12, 13 }, len = 0 })
+		room.op(b, 2, CUT)
+		run(9)
+		assert(hair(c) ~= kept and b.profile.life.hairs == hairs + 7 and c.work[b] == 7, "test setup")
+		assert(not room.request(b, "rewind", 1) and not room.request(a, "rewind", 9) and not room.request(a, "rewind", "1") and not room.request(a, "rewind", 3), "not without the stone, and only a customer")
+		local touched = hair(other)
+		assert(room.request(a, "rewind", 1), "back")
+		assert(hair(c) == kept and c.work[b] == 3 and c.drained < drained + 0.5 and b.profile.life.hairs == hairs + 3, "the customer, the share of the work and the card")
+		assert(hair(other) == touched and a.profile.cash == cash, "not the other chair, not the till")
+		for _, p in { a, b } do
+			local m = latest(p, "rewind")
+			assert(m and m[2] == 1 and hair(m[3]) == kept and m[5] == 1, "everybody here sees it, and who did it")
+		end
+		room.op(b, 1, CUT)
+		drained = c.drained
+		run(1)
+		assert(hair(c) == kept and c.drained == drained and not room.request(b, "finish", 1), "time stands still until every screen is done")
+		run(10)
+		assert(c.drained > drained and not room.request(a, "rewind", 1), "then it goes on, and the stone rests")
+		room.op(b, 1, { t = "cut", cells = { 10 }, len = 0 })
+		assert(hair(c) ~= kept, "work goes on")
+		run(60)
+		assert(room.request(b, "finish", 1) and not room.request(a, "rewind", 1), "nobody comes back from the bell")
+		assert(room.lobby(a, "mode", "compete"))
+		s.mode = "compete"
+		local ok, why = room.request(a, "rewind", 2)
+		assert(not ok and string.find(why, "Compete"), "not in Compete")
+	end)
+	check("server/Shift: the Time Stone costs more than anything else, is paid once, and a pass owner cannot pay for it", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.join(1)
+		for _, list in { Config.UNLOCKS, Config.DECOR, Config.GEAR.chair, Config.GEAR.cape, loaded["shared/Repairs"].LIST } do
+			for _, item in list do
+				assert(item.price < Config.TIME_STONE.price, item.id)
+			end
+		end
+		run(12) -- the day is open: it is ordered from the catalogue
+		p.profile.cash = 9999
+		assert(not room.request(p, "buy", "timestone") and p.profile.cash == 9999, "a dollar short")
+		p.profile.cash = 25000
+		for _, says in { true, "?" } do
+			p.owned = { timeStone = says }
+			assert(not room.request(p, "buy", "timestone") and p.profile.cash == 25000, "they have it, or may have it")
+		end
+		p.owned = nil
+		assert(room.request(p, "buy", "timestone") and p.profile.cash == 15000 and p.profile.timeStone == true, "bought")
+		run(2)
+		assert(not room.request(p, "buy", "timestone") and p.profile.cash == 15000, "once")
+		assert(room.request(p, "rewind", 1), "and it works without the pass")
+	end)
+	check("server/Boombox: owners play real sounds for the whole salon, and take them along when they go", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1), room.join(2)
+		b.owned = { boombox = true }
+		run(5)
+		local s = room.Room.of(a)
+		assert(not room.request(a, "song", "1837849285") and not s.shared.song, "not without the pass")
+		for _, junk in { "", "abc", "12", 1837849285, {}, "1234567", "404404", string.rep("9", 40), string.rep("x", 300) .. "1837849285" } do
+			run(3)
+			assert(not room.request(b, "song", junk) and not s.shared.song, "not a sound: " .. tostring(junk))
+		end
+		run(3)
+		assert(room.request(b, "song", " rbxassetid://1837849285 "), "a sound")
+		local song = latest(a, "room", "song")[3]
+		assert(song.id == 1837849285 and song.name == "Song 1837849285" and song.by == "P2" and song.uid == 2, "the whole salon hears it")
+		run(3)
+		assert(room.request(b, "song", nil) and not s.shared.song, "off")
+		run(3)
+		room.request(b, "song", "1837849285")
+		room.quit(b)
+		run(1)
+		assert(not s.shared.song and latest(a, "room", "song")[3] == nil, "gone with its owner")
+	end)
 	check("server/Room: salons side by side share nothing", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -4909,6 +5066,61 @@ check("client/HudData: a picture of every haircut, hairstyle, beard and pair of 
 		local d = assert(pictures[name], "not drawn: " .. name .. " (tools/hud/heads.py, pack.py)")
 		assert(d.x and d.y and d.x + d.w <= 224 and d.y + d.h <= 224, name .. " reaches out of the portrait")
 	end
+end)
+check("client/Music: a boombox's song plays instead of the salon's, unless it is switched off here or will not load", function()
+	local Config, clock, loop = loaded["shared/Config"], 0, nil
+	local audio = { Play = function() end, Stop = function(p) p.Asset = nil end }
+	local modules = { Config = Config, Repairs = { decode = function() return {} end }, Net = { get = function() return { Shop = { OnClientEvent = { Connect = function() end } } } end }, Sfx = { loop = function() end, loopLevel = function() end, getMaster = function() return 1 end } }
+	local place = { WaitForChild = function(p, name) return modules[name] or p end, GetAttribute = function() end, GetAttributeChangedSignal = function() return { Connect = function() end } end }
+	local fn = assert(loadstring(MUSIC_SOURCE, "=client/Music"))
+	setfenv(fn, setmetatable({
+		game = { GetService = function() return place end },
+		script = { Parent = place }, workspace = { WaitForChild = function() return place end, Salon = place },
+		require = function(m) return m end,
+		Instance = { new = function(class) return if class == "AudioPlayer" then audio else {} end },
+		os = { clock = function() return clock end },
+		task = { spawn = function(f) loop = coroutine.create(f); assert(coroutine.resume(loop)) end, wait = function() coroutine.yield() end },
+	}, { __index = getfenv() }))
+	local Music, failed = fn(), 0
+	local music
+	local function run(seconds: number)
+		for _ = 1, seconds do
+			clock += 1
+			assert(coroutine.resume(music))
+		end
+	end
+	local function plays(id): boolean
+		return audio.Asset == "rbxassetid://" .. id
+	end
+	local function fail()
+		failed += 1
+	end
+	Music.profile({ unlocked = { starter = true } })
+	music = loop -- (the last thing `start` spawns)
+	run(1)
+	local dump, clean = Config.SFX.music_dump, Config.SFX.music_clean
+	assert(plays(dump), "the salon's own")
+	Music.song(123456, fail)
+	run(5)
+	audio.IsReady = true
+	run(200)
+	Music.setTier(2)
+	assert(plays(123456) and failed == 0, "the song, on and on, whatever the shop turns into")
+	Music.set({ boombox = false })
+	run(1)
+	assert(plays(clean), "switched off here: the music of the shop as it is now")
+	Music.set({})
+	run(1)
+	assert(plays(123456), "and on again")
+	Music.song(nil)
+	run(1)
+	assert(plays(clean), "taken off")
+	audio.IsReady = false
+	Music.song(654321, fail)
+	run(10)
+	assert(plays(654321) and failed == 0, "it gets time to load")
+	run(10)
+	assert(plays(clean) and failed == 1, "it does not: said once, and the salon's music again")
 end)
 -- client/Gesture on the real gloves: every sign comes up beside the head and the glove goes back, a tool is tucked away, pokes land.
 if GESTURE_SOURCE and loaded["shared/Gestures"] then

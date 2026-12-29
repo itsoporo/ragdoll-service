@@ -100,7 +100,7 @@ Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
     [void]$sb.AppendLine("[`"$rel`"] = [$eq[$src]$eq],")
 }
 [void]$sb.AppendLine("}")
-foreach ($m in "server/Save", "server/Purchases", "server/Passes", "server/Meta", "server/Cards", "server/Reactions", "server/Room", "server/Shift", "server/Lobby", "client/World", "client/Kit", "client/ShopTiers", "client/Decor", "client/Seat", "client/Jewelry", "client/Upgrade") {
+foreach ($m in "server/Save", "server/Purchases", "server/Passes", "server/Meta", "server/Cards", "server/Reactions", "server/Room", "server/Rewind", "server/Boombox", "server/Shift", "server/Lobby", "client/World", "client/Kit", "client/ShopTiers", "client/Decor", "client/Seat", "client/Jewelry", "client/Upgrade") {
     [void]$sb.AppendLine("local $((Split-Path $m -Leaf).ToUpper())_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/$m.luau") + "]==]")
 }
 [void]$sb.AppendLine("local SCENERY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Scenery.luau") + "]==]")
@@ -117,6 +117,7 @@ foreach ($m in "server/Save", "server/Purchases", "server/Passes", "server/Meta"
 [void]$sb.AppendLine("local PORES_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Pores.luau") + "]==]")
 [void]$sb.AppendLine("local NOSESTRIP_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/NoseStrip.luau") + "]==]")
 [void]$sb.AppendLine("local PORESTREAM_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/PoreStream.luau") + "]==]")
+[void]$sb.AppendLine("local MUSIC_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Music.luau") + "]==]")
 [void]$sb.AppendLine("local VARIETY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Variety.luau") + "]==]")
 [void]$sb.AppendLine("local FX_SOURCES = {")
 foreach ($m in @{ Fx = "src/client/Fx"; FxRewind = "src/client/FxRewind"; FxData = "src/client/FxData"; FxArt = "src/shared/FxArt"; fakes = "tools/art/fx_fakes" }.GetEnumerator()) {

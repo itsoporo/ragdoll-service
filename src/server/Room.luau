@@ -37,6 +37,7 @@ function Room.new()
 		chairs = {}, -- [chair] = customer record
 		nextAt = {}, -- [chair] = when the next customer may come
 		unable = {}, -- [Player] = customers in a row that were sent off because no device here could build them
+		stoneAt = 0, -- when somebody here can use a Time Stone again (server/Rewind)
 		memoryAt = 0, -- when to say so again: an empty salon with no reason given looks broken
 		lastChair = {}, -- [Player] = chair they last worked at
 		-- One day of the campaign, shared: the furthest day of anyone here (as the best chair and shop are). Whoever served somebody
@@ -110,7 +111,7 @@ function Room.tell(s, ...)
 end
 
 -- Something about the salon as a whole, kept for whoever looks at it later and sent to whoever does now: Shop("room", key, value).
--- In use: "look", "mode", "crew". The place for what is still to come (the song on the boombox, where the furniture stands).
+-- In use: "look", "mode", "crew", "song" (server/Boombox). The place for what is still to come (where the furniture stands).
 function Room.set(s, key: string, value)
 	s.shared[key] = value
 	Room.tell(s, "room", key, value)

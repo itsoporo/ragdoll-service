@@ -1338,7 +1338,7 @@ function Orders.selfTest()
 	-- Music: round and round through what is switched on and uploaded.
 	local ids = {}
 	for _, m in Config.MUSIC do
-		ids[m.id], Config.SFX[m.id] = Config.SFX[m.id], "1"
+		ids[m.id], Config.SFX[m.id] = Config.SFX[m.id] or "", "1"
 	end
 	assert(Config.nextTrack(nil, {}) == "music_dump" and Config.nextTrack("music_dump", { music_clean = true }) == "music_stylish" and Config.nextTrack(Config.MUSIC[#Config.MUSIC].id, {}) == "music_dump", "the list goes round")
 	Config.SFX.music_dump = ""

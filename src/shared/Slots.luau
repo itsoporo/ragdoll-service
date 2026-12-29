@@ -23,6 +23,11 @@ function Slots.pick(n: any, count: number): number
 	return if type(n) == "number" and n % 1 == 0 and n >= 1 and n <= count then n else 1
 end
 
+-- How many slots they have. owns = has the pass for all of them; nil = Roblox does not say, and nobody is put out of the one they play.
+function Slots.count(owns: boolean?, playing: number): number
+	return if owns then Slots.ALL elseif owns == nil then math.max(Slots.FREE, playing) else Slots.FREE
+end
+
 -- {[id] = true} for each of `ids` that is switched off; nil = never touched ({} = asked, and everything on).
 local function switches(v, ids)
 	if type(v) ~= "table" then
@@ -162,6 +167,7 @@ function Slots.selfTest()
 		end
 	end
 	assert(Slots.pick(4, 4) == 4 and Slots.pick(5, 4) == 1 and Slots.pick(1.5, 4) == 1 and Slots.pick("2", 4) == 1 and Slots.pick(nil, 4) == 1 and Slots.pick(0, 4) == 1, "only slots they have")
+	assert(Slots.count(true, 1) == 8 and Slots.count(false, 6) == 4 and Slots.count(nil, 2) == 4 and Slots.count(nil, 6) == 6, "the pass decides, and an outage takes nothing away")
 
 	-- an account from before slots: receipts and settings move, once
 	local old = { cash = 50, receipts = { "r1", 5, "r2" }, voices = false, zoomHold = true, distance = 0.4 }

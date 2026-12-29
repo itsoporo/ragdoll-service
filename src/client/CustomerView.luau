@@ -481,6 +481,29 @@ function CustomerView:_initGeometry()
 	self.faceCount = #st.face
 end
 
+-- The red ring round pimple i.
+function CustomerView:_halo(i: number)
+	self.skin:halo(i, self.skin:nearestCell(self.decoded.positions[self.state.pimples[i].v]), if i == 1 then 2.4 else 1.7)
+end
+
+-- The nose strip as the state has it: a new one, or none.
+function CustomerView:_layStrip()
+	if self.strip then
+		self.strip:destroy() -- the last one, perhaps still falling
+		self.strip = nil
+	end
+	if self.state.strip then
+		task.spawn(function() -- yields
+			local strip = NoseStrip.new(self)
+			if strip and (self.dead or strip.held ~= self.state.strip) then
+				strip:destroy()
+			else
+				self.strip = strip
+			end
+		end)
+	end
+end
+
 function CustomerView:_initBits()
 	local st, model = self.state, self.model
 	local look = self.order.look
@@ -490,7 +513,7 @@ function CustomerView:_initBits()
 		local tip = newBit(model, Enum.PartType.Ball, Vector3.one * 0.04, C(255, 248, 222))
 		self.pimpleBits[i] = { bump = bump, tip = tip }
 		if self.skin and not p.popped then
-			self.skin:halo(i, self.skin:nearestCell(self.decoded.positions[p.v]), if i == 1 then 2.4 else 1.7)
+			self:_halo(i)
 		end
 	end
 	if st.pimples[1] then -- the first one is the big one, and gets a patch once it is out
@@ -1144,18 +1167,7 @@ function CustomerView:apply(op): boolean
 		self.pores:pull(op.cells)
 		self:takeOffGlasses()
 	elseif t == "strip" then
-		if self.strip then
-			self.strip:destroy() -- the last one, still falling
-			self.strip = nil
-		end
-		task.spawn(function() -- yields
-			local strip = NoseStrip.new(self)
-			if strip and (self.dead or not st.strip) then
-				strip:destroy()
-			else
-				self.strip = strip
-			end
-		end)
+		self:_layStrip()
 		self:takeOffGlasses()
 		self:express("surprised", 0.4, "relaxed", 1.2)
 	elseif t == "tug" then

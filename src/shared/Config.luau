@@ -348,6 +348,7 @@ Config.MUSIC = {
 	{ id = "music_towel", name = "Warm Towel" },
 	{ id = "music_boogie", name = "Barbershop Boogie" },
 	{ id = "music_chacha", name = "Cha-Cha Clippers" },
+	{ id = "boombox", name = "Boombox songs" }, -- no track: the switch for what a boombox plays (client/Music)
 }
 -- The next track after `id` that is not switched off and can be played: `id` itself if it is the only one, nil if there is none.
 function Config.nextTrack(id: string?, off): string?
@@ -515,10 +516,21 @@ for _, p in Config.CASH_PACKS do
 	Config.CASH_BY_PRODUCT[p.product] = p
 end
 
+-- The Time Stone (server/Rewind): the dearest thing there is. Bought once per save, or a game pass. back = how far it goes,
+-- rest = before anybody in that salon can use one again, show = how long the salon holds still for it (client/FxRewind); seconds.
+Config.TIME_STONE = { id = "timestone", name = "Time Stone", price = 10000, back = 10, rest = 60, show = 3 }
+
 -- Game passes (server/Passes says who owns them).
 Config.PASSES = {
 	jewelryBox = 2134805089, -- jewellery on both hands at once (MetaConfig.wear)
+	timeStone = 2134932821, -- takes a customer back in time (server/Rewind); or for salon cash, Config.TIME_STONE
+	boombox = 2134633291, -- plays a sound of your choice in the salon (server/Boombox)
+	moreSlots = 2134531492, -- 8 save slots, not 4 (Shared.Slots)
 }
+-- The player attribute that shows who has a pass.
+function Config.passAttribute(pass: string): string
+	return string.upper(string.sub(pass, 1, 1)) .. string.sub(pass, 2)
+end
 
 -- What the supply truck shows at closing time: the next unlock and the one behind it, the next chair, cape and decoration.
 -- stock = can be bought tonight (money aside).

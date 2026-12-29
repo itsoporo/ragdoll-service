@@ -1,5 +1,5 @@
 -- TouchKeys: the phone's column of round keys at the bottom right: "Tools" (to the counter and back), "Hold head", "Signs"
--- (client/Gesture) and, beside it, "Hold hair". Own ScreenGui, not scaled down: every target is >= 56 pt.
+-- (client/Gesture) and, beside it, "Hold hair" and the Time Stone's "Rewind". Own ScreenGui, not scaled down: every target is >= 56 pt.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
@@ -51,6 +51,8 @@ local signsBtn = btn({ Name = "Signs", Text = "Signs", Size = UDim2.fromOffset(6
 local fringeBtn = btn({ Name = "Fringe", Text = "Hold hair", Visible = false, Position = UDim2.fromOffset(-76, 76), Size = UDim2.fromOffset(64, 64), Parent = column })
 local toolsBtn = btn({ Name = "Tools", Text = "Tools", Position = UDim2.fromOffset(0, 152), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = Color3.fromRGB(154, 123, 255), Parent = column })
 
+local rewindBtn = btn({ Name = "Rewind", Text = "Rewind", Visible = false, Position = UDim2.fromOffset(-76, 0), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = Color3.fromRGB(110, 230, 150), Parent = column })
+
 TouchKeys.button = toolsBtn -- the tutorial rings it
 
 function TouchKeys.layout()
@@ -72,7 +74,7 @@ function TouchKeys.setTwoThumb(on: boolean)
 end
 
 function TouchKeys.init()
-	for name, button in { Station = toolsBtn, Steady = steadyBtn, Gesture = signsBtn, Fringe = fringeBtn } do
+	for name, button in { Station = toolsBtn, Steady = steadyBtn, Gesture = signsBtn, Fringe = fringeBtn, Rewind = rewindBtn } do
 		button.Activated:Connect(function()
 			Input.fire(name)
 		end)
@@ -84,8 +86,10 @@ function TouchKeys.init()
 end
 
 -- Every frame. holding = a hand holds the head, hair = it holds the hair, fringe = there is hair in the face to hold back,
--- counter = turned to the counter.
-function TouchKeys.set(holding: boolean, hair: boolean, fringe: boolean, counter: boolean)
+-- counter = turned to the counter, stone = seconds until the Time Stone works again (nil = no key for it).
+function TouchKeys.set(holding: boolean, hair: boolean, fringe: boolean, counter: boolean, stone: number?)
+	rewindBtn.Visible = stone ~= nil and not counter
+	rewindBtn.Text = if stone and stone > 0 then tostring(stone) else "Rewind"
 	steadyBtn.Text = if holding then "Let go" else "Hold head"
 	fringeBtn.Text = if hair then "Let go" else "Hold hair"
 	fringeBtn.Visible = (fringe or hair) and not counter

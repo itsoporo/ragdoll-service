@@ -21,6 +21,8 @@ local Reactions = require(script.Parent.Reactions)
 local Meta = require(script.Parent.Meta) -- regulars, book, goals, cosmetics, leaderboards
 local Cards = require(script.Parent.Cards) -- stylist cards and badges
 local Purchases = require(script.Parent.Purchases)
+local Rewind = require(script.Parent.Rewind) -- the Time Stone
+local Boombox = require(script.Parent.Boombox)
 local Analytics = require(script.Parent.Analytics)
 
 local Shift = {}
@@ -678,6 +680,7 @@ local function dropImpossible(s)
 	for i, c in s.chairs do
 		if not can.thirst then
 			c.thirstAt, c.thirsty, c.order.thirsty = nil, false, nil
+			Rewind.forget(c)
 		end
 		local gone, left = {}, 0
 		for _, service in if c.done or c.order.tutorial then {} else c.order.services do
@@ -702,6 +705,7 @@ local function dropImpossible(s)
 		end
 		Orders.drop(c.order, gone)
 		State.drop(c.state, c.order)
+		Rewind.forget(c)
 		if c.fresh and Config.hides(Config.UNLOCK_BY_ID[c.fresh.id], gone) then
 			c.fresh = nil -- stays in the buyer's queue
 		end
@@ -784,7 +788,8 @@ local function tick(s, dt: number)
 			if due and s.mode ~= "compete" and i <= active and t >= (s.nextAt[i] or 0) and shift.spawned < shift.size then
 				spawnCustomer(s, i)
 			end
-		elseif not c.done and t >= c.arriveAt then
+		elseif not c.done and t >= c.arriveAt and not Rewind.held(c) then
+			Rewind.keep(c, t)
 			if not c.order.tutorial then -- no clock while you learn
 				c.drained += dt * (if c.thirsty then 2.5 else 1)
 			end
@@ -830,7 +835,7 @@ local function onOp(player: Player, chair, op)
 		return
 	end
 	local c = s.chairs[chair]
-	if not c or c.done or Room.now(s) < c.arriveAt or (c.only and c.only ~= player) then -- (nobody works on somebody who is still walking in)
+	if not c or c.done or Room.now(s) < c.arriveAt or Rewind.held(c) or (c.only and c.only ~= player) then -- (nobody works on somebody who is still walking in)
 		return
 	end
 	if type(op) == "table" and op.t == "react" then
@@ -877,6 +882,7 @@ local function onOp(player: Player, chair, op)
 		return
 	end
 	Stylist.onOp(profiles[player], clean, work)
+	Rewind.onOp(c, profiles[player], clean, work)
 	s.unable[player], c.stuck[player] = nil, nil -- they can see this one after all
 	if clean.t == "paint" and clean.layer == "mask" then
 		c.maskAt = Room.now(s)
@@ -937,6 +943,8 @@ local function finish(s, player: Player, chair)
 	end
 	if Room.now(s) < c.arriveAt then
 		return nil, "They just walked in!"
+	elseif Rewind.held(c) then
+		return nil, "Time is still running backwards!"
 	end
 	local here = crewOf(s, c)
 	local overdue = c.order.tutorial and Room.now(s) - c.arriveAt >= TUTORIAL_MAX
@@ -1047,9 +1055,28 @@ local function buyRepair(s, player: Player, prof, r)
 	return ok, line
 end
 
+local function buyStone(player: Player, prof)
+	local stone = Config.TIME_STONE
+	local owns = Rewind.owns(player, prof) -- (may yield: everything else is looked at after it)
+	if owns or prof.timeStone then
+		return false, "You already have the " .. stone.name
+	elseif owns == nil or profiles[player] ~= prof then
+		return false, "Roblox isn't answering. Try again in a moment." -- (maybe they have the pass)
+	elseif prof.cash < stone.price then
+		return false, "Need $" .. (stone.price - prof.cash) .. " more"
+	end
+	prof.cash -= stone.price
+	prof.timeStone = true
+	remotes.Shop:FireClient(player, "profile", prof)
+	task.spawn(Save.save, player, prof)
+	return true, "The " .. stone.name .. " is yours!"
+end
+
 local function buy(s, player: Player, id)
 	local prof = profiles[player]
-	if s.shift.open then
+	if id == Config.TIME_STONE.id then -- from the catalogue, any time, like the licence
+		return buyStone(player, prof)
+	elseif s.shift.open then
 		return false, "The supply truck comes at closing time. Closed until then!"
 	end
 	if type(id) == "string" and Config.DECOR_BY_ID[id] then
@@ -1174,6 +1201,7 @@ local function exit(player: Player): boolean?
 		end
 		return playing
 	end
+	Boombox.left(s, player)
 	refreshShop(s)
 	for i, c in s.chairs do
 		if c.only == player and not c.done then -- Compete: their customer goes with them, and so does the round
@@ -1294,6 +1322,17 @@ local function onRequest(player: Player, kind, arg)
 		end
 		Analytics.cash(player, prof.cash - was, prof.cash, "Shop", if kind == "buy" then arg else kind) -- the till only moves on a sale
 		return ok, message
+	elseif kind == "rewind" then -- the Time Stone on the chair they are at
+		local ok, why = Rewind.use(s, player, int(arg, 1, #Config.CHAIRS) and arg, profiles, head)
+		if ok then
+			Room.tell(s, "rewind", arg, info(s.chairs[arg]), player.DisplayName, player.UserId)
+		end
+		return ok, why
+	elseif kind == "song" then -- the boombox: a sound id as they typed it, nil = off
+		if not allow(player, "song", 0.5, 3) then
+			return false, "Slow down"
+		end
+		return Boombox.play(s, player, arg)
 	elseif kind == "nextShift" then -- done shopping: opens once everybody is, or OPEN_WAIT after the first
 		if s.shift.open or not s.shopping[player] then
 			return true
