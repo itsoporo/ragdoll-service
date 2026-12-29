@@ -470,6 +470,184 @@ def chair():
     turn(-28, 12, 0, 0.92)
 
 
+# The builder, the gift boxes and the pause menu
+def play():
+    plate([(-0.62, 0.86), (0.92, 0), (-0.62, -0.86)], (0, 0, 0), 0.24, TEAL, 0.14)
+
+
+def skip():
+    for x in (-0.95, -0.05):
+        plate([(x, 0.62), (x + 0.78, 0), (x, -0.62)], (0, 0, 0), 0.2, CUFF, 0.1)
+    box((0.92, 0, 0), (0.22, 0.4, 1.44), CUFF, 0.08)
+
+
+def stamp():
+    """A rubber stamp over the star it has printed."""
+    plate(rpts(2.0, 0.62, 0.16), (0, 0.3, -0.92), 0.06, PAPER, 0.03)
+    plate(star_pts(0.27, 0.13), (0.62, 0.2, -0.92), 0.04, "#D9576B", 0.02)
+    box((-0.18, 0, -0.42), (1.3, 0.8, 0.22), INK, 0.05)
+    box((-0.18, 0, -0.2), (1.36, 0.86, 0.32), "#D9576B", 0.09)
+    lathe((-0.18, 0, -0.06), [(0, 0), (0.34, 0), (0.2, 0.3), (0.2, 0.62), (0.42, 0.86), (0.42, 1.08), (0.2, 1.24), (0, 1.24)], WOOD)
+    turn(0, 10, -7, 1.0, (0.02, 0, 0))
+
+
+def lamp():
+    lathe((0, 0, -1.05), [(0, 0), (0.56, 0), (0.56, 0.12), (0.18, 0.2), (0.12, 0.36), (0.12, 0.9), (0, 0.9)], GLOVE)
+    cyl((0, 0, 0.42), 0.88, 1.0, STAR, r=0.06, r2=0.5, emit=0.25)
+    cyl((0, 0, -0.07), 0.9, 0.09, CUFF, r=0.03)
+    cyl((0, 0, 0.93), 0.52, 0.09, CUFF, r=0.03)
+    ball((0, 0, 1.05), 0.1, CUFF)
+    turn(0, 10)
+
+
+def eye():
+    n = 24
+    lens = [(math.cos(math.pi * i / n), 0.66 * math.sin(math.pi * i / n) ** 1.2) for i in range(n + 1)]
+    plate(lens + [(-x, -z) for x, z in lens[1:-1]], (0, 0, 0), 0.2, WHITE, 0.12)
+    cyl((0, -0.24, 0), 0.5, 0.1, TEAL, "y")
+    cyl((0, -0.32, 0), 0.26, 0.08, INK, "y")
+    ball((0.15, -0.42, 0.17), 0.11, WHITE)
+    for x, a in ((-0.62, -34), (0, 0), (0.62, 34)):
+        tube([[(x, 0, 0.92 - abs(x) * 0.42, 0.075), (x * 1.32, 0, 1.18 - abs(x) * 0.5, 0.075)]], INK)
+
+
+def info():
+    cyl((0, 0, 0), 0.98, 0.26, "#4C7DF0", "y", 0.09)
+    ball((0, -0.2, 0.5), 0.17, WHITE, (1, 0.5, 1))
+    box((0, -0.2, -0.2), (0.3, 0.2, 0.86), WHITE, 0.1)
+
+
+def swirl(side):
+    """Three quarters round, with an arrow head at the end of it."""
+    tube([[(side * 0.72 * math.cos(a), 0, 0.68 * math.sin(a) - 0.2, 0.17) for a in np.linspace(math.radians(-165), math.radians(88), 16)]], STAR)
+    plate([(side * x, z) for x, z in ((-0.62, 0.48), (0.08, 0.94), (0.08, 0.02))], (0, -0.05, 0), 0.2, STAR, 0.07)
+
+
+def turnleft():
+    swirl(1)
+
+
+def turnright():
+    swirl(-1)
+
+
+def store():
+    """A box to put it away in."""
+    box((0, 0, -0.42), (1.7, 1.1, 1.1), "#D99A55", 0.05)
+    box((0, 0, 0.12), (1.46, 0.86, 0.1), WOOD2, 0.02)
+    for s in (-1, 1):
+        box((s * 1.0, 0, 0.32), (0.62, 1.1, 0.08), "#EBB878", 0.03, (0, -s * 38, 0))
+    box((0, -0.6, 0.0), (1.74, 0.08, 0.3), "#EBB878", 0.03, (-20, 0, 0))
+    plate([(-0.2, 0.42), (0.2, 0.42), (0.2, 0.02), (0.46, 0.02), (0, -0.46), (-0.46, 0.02), (-0.2, 0.02)], (0, -0.5, 0.92), 0.14, "#D9576B", 0.07)
+    turn(0, 12, 0, 0.98, (0, 0, -0.12))
+
+
+def grid(n, color):
+    s = 1.9 / n
+    for i in range(n):
+        for j in range(n):
+            x, z = (i - (n - 1) / 2) * s, (j - (n - 1) / 2) * s
+            box((x, 0, z), (s * 0.86, 0.3, s * 0.86), color if (i + j) % 2 == 0 else PAPER, 0.1)
+
+
+def gridfine():
+    grid(4, TEAL)
+
+
+def gridwide():
+    grid(2, TEAL)
+
+
+def everything():
+    """Four little things: all kinds together."""
+    box((-0.52, 0, 0.52), (0.84, 0.4, 0.84), GLOVE, 0.16)
+    cyl((0.52, 0, 0.52), 0.46, 0.4, CUFF, "y", 0.1)
+    plate([(-0.94, -0.92), (-0.52, -0.14), (-0.1, -0.92)], (0, 0, 0), 0.24, TEAL, 0.08)
+    plate(star_pts(0.5, 0.25), (0.52, 0, -0.55), 0.2, STAR, 0.07)
+
+
+def deskfan():
+    lathe((0, 0.1, -1.1), [(0, 0), (0.5, 0), (0.5, 0.12), (0.12, 0.24), (0.1, 0.5), (0, 0.5)], CUFF)
+    for i in range(4):
+        a = math.radians(90 * i + 20)
+        ball((0.36 * math.cos(a), 0, 0.22 + 0.36 * math.sin(a)), 0.36, TEAL, (1, 0.25, 0.62), (0, -math.degrees(a), 0))
+    cyl((0, -0.12, 0.22), 0.16, 0.2, STAR, "y")
+    ring((0, 0, 0.22), 0.86, 0.075, STEEL, metal=0.4)
+
+
+def plant():
+    lathe((0, 0, -1.1), [(0, 0), (0.42, 0), (0.58, 0.7), (0.66, 0.7), (0.66, 0.9), (0.5, 0.9), (0, 0.86)], CUFF)
+    for x, z, a, s in ((-0.5, 0.2, -52, 1), (0.5, 0.2, 52, 1), (-0.26, 0.5, -20, 1.1), (0.28, 0.48, 22, 1.1), (0, 0.42, 0, 1.15)):
+        ball((x, -0.1 if x == 0 else 0.05, z), 0.52 * s, GREEN if x else "#59CB72", (0.42, 0.25, 1), (0, a, 0))
+
+
+def picture():
+    box((0, 0, 0), (2.0, 0.2, 1.7), STAR, 0.1)
+    box((0, -0.1, 0), (1.66, 0.1, 1.36), "#A9E4FF", 0.02)
+    cyl((0.46, -0.17, 0.32), 0.18, 0.04, "#FFF08A", "y")
+    plate([(-0.8, -0.66), (-0.26, 0.24), (0.16, -0.3), (0.4, -0.02), (0.8, -0.66)], (0, -0.17, 0), 0.04, GREEN, 0.02)
+
+
+def purifier():
+    box((0, 0, -0.32), (1.24, 0.8, 1.4), WHITE, 0.2)
+    for i in range(4):
+        box((0, -0.42, -0.72 + i * 0.2), (0.82, 0.06, 0.08), STEEL, 0.03)
+    cyl((0, -0.42, 0.14), 0.13, 0.08, TEAL, "y", emit=0.4)
+    for x in (-0.38, 0.0, 0.38):
+        tube([[(x, 0, 0.56, 0.07), (x + 0.12, 0, 0.74, 0.075), (x - 0.06, 0, 0.94, 0.07), (x + 0.06, 0, 1.12, 0.05)]], "#59C8F5")
+
+
+def screen():
+    """A folding screen."""
+    for i, (x, a) in enumerate(((-0.72, 24), (0, -24), (0.72, 24))):
+        box((x, 0, 0), (0.76, 0.12, 2.0), WOOD, 0.05, (0, 0, a))
+        box((x, -0.08, 0.05), (0.52, 0.1, 1.66), PINK if i != 1 else CREAM, 0.03, (0, 0, a))
+    turn(0, 6)
+
+
+def fishtank():
+    ball((0, 0, -0.1), 0.98, "#8FD8FF", (1, 0.8, 0.9), rough=0.12)
+    ring((0, 0, 0.68), 0.6, 0.09, WHITE, "z")
+    ball((-0.08, -0.72, -0.12), 0.34, CUFF, (1.2, 0.4, 0.8))
+    plate([(0, 0), (0.34, 0.28), (0.34, -0.28)], (0.24, -0.76, -0.12), 0.08, CUFF, 0.04)
+    ball((-0.28, -0.88, -0.05), 0.07, INK)
+    for x, z, r in ((-0.5, 0.26, 0.08), (-0.36, 0.46, 0.055)):
+        ball((x, -0.8, z), r, WHITE)
+    turn(0, 8)
+
+
+def trophy():
+    box((0, 0, -0.98), (1.1, 0.7, 0.3), WOOD2, 0.06)
+    lathe((0, 0, -0.84), [(0, 0), (0.36, 0), (0.12, 0.2), (0.12, 0.46), (0.5, 0.7), (0.72, 1.2), (0.74, 1.74), (0.62, 1.74), (0, 1.6)], STAR, metal=0.2)
+    for s in (-1, 1):
+        tube([[(s * 0.62, 0, 0.66, 0.09), (s * 1.06, 0, 0.62, 0.09), (s * 0.96, 0, 0.14, 0.09), (s * 0.54, 0, 0.0, 0.09)]], STAR, metal=0.2)
+    plate(star_pts(0.28, 0.14), (0, -0.74, 0.4), 0.06, WHITE, 0.03)
+    turn(0, 6)
+
+
+def bow(at, color, k=1.0):
+    x, y, z = at
+    for s in (-1, 1):
+        ring((x + s * 0.34 * k, y, z + 0.16 * k), 0.27 * k, 0.1 * k, color, rot=(90, s * 28, 0))
+    ball((x, y - 0.06, z + 0.06 * k), 0.17 * k, color)
+
+
+GIFTS = dict(little=(TEAL, PAPER), ribbon=(PINK, "#D9576B"), grand=(GLOVE, STAR))
+def gift(paper, ribbon, lid):
+    """Both pictures of one box share a frame, so the lid sits where it belongs."""
+    if not lid:
+        box((0, 0, -0.44), (1.56, 1.2, 1.1), paper, 0.06)
+        box((0, 0, -0.44), (0.34, 1.24, 1.12), ribbon, 0.03)
+    else:
+        box((0, 0, 0.26), (1.8, 1.4, 0.38), paper, 0.08)
+        box((0, 0, 0.26), (0.38, 1.44, 0.4), ribbon, 0.03)
+        bow((0, -0.5, 0.5), ribbon, 1.15)
+        if paper == GLOVE:
+            for x in (-0.66, 0.66):
+                plate(star_pts(0.15, 0.07), (x, -0.74, 0.25), 0.03, STAR, 0.02)
+    turn(0, 12, 0, 1.0, (0, 0, -0.02))
+
+
 # The rest of the tool panel, in the colours of the models in Tools.luau
 def foam():
     lathe((0, 0, -1.1), [(0, 0), (0.52, 0), (0.58, 0.08), (0.58, 1.05), (0.44, 1.25), (0.24, 1.3), (0, 1.3)], "#FF9CC8")
@@ -582,7 +760,10 @@ def tool(name):
 
 
 PROPS = {k: v for k, v in list(globals().items()) if callable(v) and getattr(v, "__module__", "") == "__main__"
-         and k not in "srgb mat put box cyl ball ring lathe curve tube plate word star_pts rpts turn hand_mesh tool Matrix Vector light".split()}
+         and k not in "srgb mat put box cyl ball ring lathe curve tube plate word star_pts rpts turn hand_mesh tool Matrix Vector light swirl grid bow gift".split()}
+for _id, _two in GIFTS.items():
+    PROPS["gift_" + _id] = lambda two=_two: gift(*two, False)
+    PROPS["gift_" + _id + "_lid"] = lambda two=_two: gift(*two, True)
 for _id, _model in dict(safetyscissors="safetyscissors", scissors="kitchenscissors", handtrimmer="handtrimmer", clippers="clippers", hairbrush="hairbrush", fan="fan",
                         leafblower="leafblower", airblower="airblower", cream="creamjar", maskbrush="maskspreader", extractor="tweezers", suction="skinvac").items():
     PROPS[_id] = tool(_model)

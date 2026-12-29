@@ -1,6 +1,7 @@
 """The drawn HUD as Luau data (src/client/HudData*.luau, read by HudArt.luau).
 
     python tools/hud/pack.py <props dir | -> <heads dir>       (what props.py and heads.py wrote; - keeps the props already packed)
+    python tools/hud/pack.py + <props dir>                     (only the props of SIZES found there: new ones go into the last module)
 
 Per sprite, zstd and base64: a palette of COLOURS RGBA colours, then w*h palette indices."""
 import base64, importlib.util, io, json, os, re, sys
@@ -21,6 +22,8 @@ COLOURS = 64
 TOOLS = {"hand": "hands"}
 TOOLS.update((n, n) for n in "safetyscissors scissors handtrimmer clippers hairbrush fan leafblower airblower spray trimmer browpencil foam rinse towel suction extractor toothbrush maskbrush cream cup lipstick blush shadow".split())
 SIZES = dict(clock=440, bell=200, pointer=230, friends=120, shop=112, book=112, gear=112, coin=80, tick=56)      # the longest side
+SIZES.update((n, 96) for n in "play skip stamp lamp eye info turnleft turnright store gridfine gridwide everything candle deskfan plant picture purifier screen fishtank trophy".split())
+SIZES.update((n, 168) for n in "gift_little gift_little_lid gift_ribbon gift_ribbon_lid gift_grand gift_grand_lid".split())
 FACE = 224                  # a whole portrait; its layers are cut to what they cover
 NECK_SHADE = 0.72           # the neck lies in the shadow of the chin
 PIN_CELLS = 44              # a guard with fewer hairs than this is only the blend between two others
@@ -35,6 +38,12 @@ def small(im, k):
     out = np.clip(np.stack(chans, -1), 0, 255)
     out[..., :3] = np.clip(out[..., :3] * 255 / np.maximum(out[..., 3:], 1), 0, 255)
     return out
+
+
+def prop(props, name):
+    im = inked(os.path.join(props, name + ".png"), 13, 6)
+    im = image(im[50:650, 50:650] if name.startswith("gift_") else crop(im))          # a box and its lid keep their places
+    return small(im, SIZES[name] / max(im.size))
 
 
 def cloud():
@@ -56,9 +65,8 @@ def sprites(props, heads):
     for src, name in TOOLS.items() if props != "-" else ():
         im = image(crop(inked(os.path.join(props, src + ".png"), 16, 7)))
         out[name] = small(im, 128 / max(im.size)), None
-    for name, px in SIZES.items() if props != "-" else ():
-        im = image(crop(inked(os.path.join(props, name + ".png"), 13, 6)))
-        out[name] = small(im, px / max(im.size)), None
+    for name in SIZES if props != "-" else ():
+        out[name] = prop(props, name), None
     out["cloud"] = cloud(), None
 
     def layer(name, rim, gain=1.0):
@@ -117,7 +125,33 @@ def pack(a):
     return w, h, np.round(table).astype(np.uint8), idx
 
 
-if __name__ == "__main__":
+def written(name, w, h, spot, table, idx):
+    return '\t%s = { w = %d, h = %d%s, data = "%s" },\n' % (name, w, h, spot, base64.b64encode(zstd(table.tobytes() + idx.tobytes())).decode())
+
+
+def add(props):
+    folder = os.path.join(ROOT, "src", "client")
+    files = [os.path.join(folder, f) for f in sorted(os.listdir(folder)) if re.fullmatch(r"HudData\d+\.luau", f)]
+    text = {f: open(f, encoding="utf-8").read() for f in files}
+    for name in SIZES:
+        if os.path.exists(os.path.join(props, name + ".png")):
+            w, h, table, idx = pack(prop(props, name))
+            line = written(name, w, h, "", table, idx)
+            had = next((f for f in files if "\n\t%s = {" % name in text[f]), None)
+            if had:
+                text[had] = re.sub(r"\n\t%s = \{.*\n" % name, lambda _: "\n" + line, text[had])
+            else:
+                text[files[-1]] = text[files[-1]][:text[files[-1]].rindex("}")] + line + "}\n"
+    for f in files:
+        assert len(text[f]) < LIMIT + 3000, f + " is full"
+        with open(f, "w", encoding="utf-8", newline="\n") as out:
+            out.write(text[f])
+        print(os.path.basename(f), len(text[f]))
+
+
+if __name__ == "__main__" and sys.argv[1] == "+":
+    add(sys.argv[2])
+elif __name__ == "__main__":
     props, heads = sys.argv[1:3]
     modules = [[]]
     total = memory = 0
@@ -136,7 +170,7 @@ if __name__ == "__main__":
         w, h, table, idx = pack(a)
         shown[name] = Image.fromarray(table[idx].reshape(h, w, 4), "RGBA")
         spot = ", x = %d, y = %d" % at if at else ""
-        line = '\t%s = { w = %d, h = %d%s, data = "%s" },\n' % (name, w, h, spot, base64.b64encode(zstd(table.tobytes() + idx.tobytes())).decode())
+        line = written(name, w, h, spot, table, idx)
         if sum(map(len, modules[-1])) + len(line) > LIMIT:
             modules.append([])
         modules[-1].append(line)
