@@ -2,7 +2,6 @@
 -- notes, and the cosmetics themselves (glove or skin colour and pattern via vertex colours, jewellery (Jewelry), tool skins). Plain and self-contained so a redesign can restyle it; logic stays server-side.
 -- MetaUI.init({hands = {right = hand, left = hand}}) after Hands.new and Tools.buildStations.
 local GuiService = game:GetService("GuiService")
-local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,6 +20,7 @@ local C = Color3.fromRGB
 -- styled with the HUD's "Paper & Rubber" kit (design/ui/UI_SPEC.md): paper to read, lilac rubber to press
 local Art = require(script.Parent:WaitForChild("HudArt"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
+local PassKeys = require(script.Parent:WaitForChild("PassKeys"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Jewelry = require(script.Parent:WaitForChild("Jewelry"))
 local INK, PAPER, ACCENT, MUTED, GOLD = Ui.C.ink, Ui.C.paper, Ui.C.glove, Ui.C.muted, Ui.C.starInk
@@ -330,7 +330,6 @@ local SECTIONS = {
 	{ id = "tools", name = "TOOLS", { "Tool Skin", "tool" } },
 }
 local shelf = { shown = nil, keys = {}, piece = nil } -- the section that is laid out, [item id] = its key, the piece on the counter
-local boxPrice: any = nil -- Robux for the Jewelry Box; false = not for sale
 
 local function handsOf(m, id: string): (boolean, boolean)
 	local slot = MC.ITEM_BY_ID[id].slot
@@ -403,11 +402,15 @@ function render.style(m)
 			continue
 		end
 		if section.id == "wrist" or section.id == "rings" then
-			local box = player:GetAttribute("JewelryBox") == true
+			local box = PassKeys.has("jewelryBox")
+			local price = not box and PassKeys.price("jewelryBox", function()
+				shelf.shown = nil
+				MetaUI.refresh()
+			end)
 			line(if box then "Jewelry Box: a ring and a wrist piece on each hand." else "One wrist piece and one ring at a time, on the hand you like. A hand chain or mitt takes both places.", MUTED)
-			if not box and boxPrice then
-				row("Jewelry Box: fill both hands", utf8.char(0xE002) .. " " .. boxPrice, function()
-					MarketplaceService:PromptGamePassPurchase(player, Config.PASSES.jewelryBox)
+			if price then
+				row("Jewelry Box: fill both hands", price, function()
+					PassKeys.buy("jewelryBox")
 				end)
 			end
 		end
@@ -437,17 +440,6 @@ function render.style(m)
 		end
 	end
 	labelShelf(m)
-	if boxPrice == nil then -- (the pass goes on sale on Roblox's side: nothing to change here then)
-		boxPrice = false
-		task.spawn(function()
-			local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, Config.PASSES.jewelryBox, Enum.InfoType.GamePass)
-			if ok and info and info.IsForSale and info.PriceInRobux then
-				boxPrice = info.PriceInRobux
-				shelf.shown = nil
-				MetaUI.refresh()
-			end
-		end)
-	end
 end
 
 function MetaUI.refresh()
@@ -821,7 +813,7 @@ local function build()
 	counter.buy = Ui.key({ Name = "Buy", Parent = side, AnchorPoint = Vector2.new(0, 1), Position = low, Size = UDim2.new(1, 0, 0, 44), textSize = 15, onClick = function()
 		ask("buy", shelf.piece)
 	end })
-	player:GetAttributeChangedSignal("JewelryBox"):Connect(function()
+	PassKeys.changed("jewelryBox", function()
 		shelf.shown = nil
 		if state.tab == "style" then
 			MetaUI.refresh()

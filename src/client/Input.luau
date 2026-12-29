@@ -92,6 +92,7 @@ action("GuardCycle", Bool, { { KeyCode = K.ButtonX } })
 action("Steady", Bool, { { KeyCode = K.H }, { KeyCode = K.ButtonR1 } }) -- hold the head / let go
 action("Gesture", Bool, { { KeyCode = K.Space }, { KeyCode = K.DPadDown } }) -- the row of hand signs
 action("Fringe", Bool, { { KeyCode = K.LeftShift }, { KeyCode = K.ButtonA } }) -- hold the hair back / let it fall
+action("Rewind", Bool, { { KeyCode = K.E }, { KeyCode = K.ButtonL3 } }) -- the Time Stone
 action("Focus", Bool, { { KeyCode = K.ButtonR3 } }) -- the keys of the HUD, with the d-pad (client/PadFocus)
 action("FoldTicket", Bool, { { KeyCode = K.LeftBracket }, { KeyCode = K.DPadUp } })
 action("FoldTools", Bool, { { KeyCode = K.RightBracket } })

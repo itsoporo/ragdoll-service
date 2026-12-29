@@ -1031,6 +1031,9 @@ local function build()
 	if not isTouch then
 		L.station = stationKey("Station", if pocket then 150 else 430, 150, "TOOLS")
 		Ui.keycap(L.station.button, Input.cap("Station", "Q"), UDim2.new(0, 4, 0, -4), 34, Vector2.new(0.5, 0.5), 10)
+		L.stone = stationKey("Rewind", if pocket then 150 else 430, 150, "REWIND") -- the Time Stone, for whoever has it (a phone: TouchKeys)
+		L.stone.button.Position -= UDim2.fromOffset(0, if pocket then 60 else 84)
+		Ui.keycap(L.stone.button, Input.cap("Rewind", "E"), UDim2.new(0, 4, 0, -4), 34, Vector2.new(0.5, 0.5), 10)
 	end
 
 	L.day = Day.strip(root, pocket)
@@ -1565,6 +1568,12 @@ function HUD.update(dt, ctx)
 	end
 	if L.station then
 		L.station.label.Text = if away then "BACK" else "TOOLS"
+		L.stone.button.Visible = ctx.stone ~= nil and not away
+		local stoneText = if ctx.stone and ctx.stone > 0 then tostring(ctx.stone) else "REWIND"
+		if L.stone.label.Text ~= stoneText then
+			L.stone.label.Text = stoneText
+			L.stone.set(if stoneText == "REWIND" then "glove" else "off")
+		end
 	end
 	if nh and not pocket and nh:GetAttribute("away") ~= away then
 		nh:SetAttribute("away", away)

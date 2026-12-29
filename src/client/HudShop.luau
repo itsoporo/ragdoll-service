@@ -8,6 +8,7 @@ local Repairs = require(ReplicatedStorage.Shared:WaitForChild("Repairs"))
 local CatalogueArt = require(script.Parent:WaitForChild("CatalogueArt"))
 local PageTurn = require(script.Parent:WaitForChild("PageTurn"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
+local PassKeys = require(script.Parent:WaitForChild("PassKeys"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local ToolIcon = require(script.Parent:WaitForChild("ToolIcon"))
 
@@ -22,7 +23,7 @@ local SECTIONS = {
 	{ id = "repairs", name = "FIX-IT", line = "for a shop that is falling apart", color = C.gloveHi },
 	{ id = "decor", name = "DECOR", line = "tips that sit on shelves", color = C.star },
 	{ id = "comfy", name = "COMFY", line = "for bottoms and shoulders", color = C.pink },
-	{ id = "hq", name = "HQ", line = "open another salon", color = C.teal },
+	{ id = "hq", name = "HQ", line = "for people who have it all", color = C.teal },
 }
 local SECTION_OF = {
 	starter = "cuts", taper = "cuts", highfade = "cuts", mohawk = "cuts", burstfade = "cuts", curtains = "cuts",
@@ -90,6 +91,7 @@ local BLURB = {
 	floor = "Tiles. All of them. Even the corner ones.",
 	windows = "Glass, instead of tape and hope.",
 	mold = "It was starting to say hello.",
+	timestone = "Oops? What oops? Ten seconds never happened.",
 	franchise = "Sell the lot, open a fresh salon. Every unlock resets; the pay bonus stays forever.",
 }
 
@@ -127,6 +129,9 @@ do
 	end
 	-- late-game franchise (Request "franchise"): price is set per profile in itemState
 	table.insert(ITEMS, { u = { id = "franchise", name = "Franchise Licence", price = Config.FRANCHISE.fee, tools = {}, services = {}, franchise = true }, section = #SECTIONS, no = #SECTIONS * 100 + 1 })
+	-- the Time Stone: also ordered here, any time; "buy" request, or the game pass
+	local stone = Config.TIME_STONE
+	table.insert(ITEMS, { u = { id = stone.id, name = stone.name, price = stone.price, tools = {}, services = {}, stone = true }, section = #SECTIONS, no = #SECTIONS * 100 + 2 })
 end
 local HIDDEN = " is switched off in the House Rules"
 local NO_OF = {}
@@ -213,6 +218,10 @@ local function plainPicture(box: Instance, id: string, z: number)
 		blob(0.5, 0.62, 0.5, 0.48, C.white, UDim.new(0.4, 0))
 		blob(0.5, 0.36, 0.42, 0.34, C.white).ZIndex = z + 3
 		blob(0.74, 0.4, 0.14, 0.22, C.white, UDim.new(0.5, 0), 20).ZIndex = z + 4
+	elseif id == "timestone" then
+		blob(0.5, 0.52, 0.62, 0.7, C.star, UDim.new(0.3, 0))
+		blob(0.5, 0.52, 0.36, 0.4, Color3.fromRGB(60, 214, 110), UDim.new(0.25, 0), 45).ZIndex = z + 3
+		blob(0.45, 0.45, 0.1, 0.12, C.white).ZIndex = z + 4
 	elseif id == "art" or id == "neon" then
 		blob(0.5, 0.52, 0.66, 0.6, if id == "neon" then C.ink else C.star, UDim.new(0.05, 0))
 		blob(0.5, 0.52, 0.44, 0.38, if id == "neon" then C.pink else C.glass, UDim.new(if id == "neon" then 0.5 else 0.05, 0)).ZIndex = z + 3
@@ -268,6 +277,9 @@ end
 local function addsLine(u)
 	if u.franchise then
 		return string.format("+ %d%% PAY FOREVER, unlocks reset", math.round(Config.FRANCHISE.bonus * 100))
+	end
+	if u.stone then
+		return "+ REWIND " .. Config.TIME_STONE.back .. " SECONDS"
 	end
 	if u.decor then
 		return "+$" .. u.decor.tip .. " TIP at 4+ stars"
@@ -329,6 +341,9 @@ function Shop.new(H)
 		if it.u.franchise then
 			return false
 		end
+		if it.u.stone then
+			return p.timeStone == true or PassKeys.has("timeStone")
+		end
 		if it.u.decor then
 			return (p.decor and p.decor[it.u.id]) == true
 		end
@@ -345,7 +360,7 @@ function Shop.new(H)
 		return Config.hides(it.u, H.profile().off)
 	end
 
-	-- owned | next (on the supply truck at closing time, the one place to buy things) | open (the licence: order it now) | later
+	-- owned | next (on the supply truck at closing time, the one place to buy things) | open (licence, Time Stone: order it now) | later
 	local function itemState(it)
 		local p = H.profile()
 		local kind
@@ -355,6 +370,8 @@ function Shop.new(H)
 			kind = if level < Config.FRANCHISE.max and allUnlocked(p) then "open" else "later"
 		elseif ownedOf(p, it) then
 			kind = "owned"
+		elseif it.u.stone then
+			kind = "open"
 		else
 			kind = "later"
 			for _, s in Config.supplies(p) do
@@ -416,7 +433,7 @@ function Shop.new(H)
 	local function priceBurst(parent, it, kind, size, pos, z)
 		local col = if kind == "next" or kind == "open" then C.cuff else C.paper2
 		local b = Ui.burst(parent, size, col, pos, Vector2.new(0.5, 0.5), z)
-		Ui.text({ Parent = b.frame, Size = UDim2.fromScale(1, 1), Text = Ui.money(it.u.price), FontFace = F.till, TextSize = math.floor(size * 0.24), ZIndex = z + 3 })
+		Ui.text({ Parent = b.frame, Size = UDim2.fromScale(1, 1), Text = Ui.money(it.u.price), FontFace = F.till, TextSize = math.floor(size * if it.u.price < 10000 then 0.24 else 0.2), ZIndex = z + 3 })
 		return b
 	end
 
@@ -434,6 +451,16 @@ function Shop.new(H)
 			end,
 		})
 		return k, short
+	end
+
+	-- the Time Stone is a game pass as well
+	local function passKey(parent, it, pos, z)
+		local price = it.u.stone and PassKeys.price("timeStone", api.refresh)
+		if price then
+			Ui.key({ Name = "Pass", Parent = parent, Size = UDim2.fromOffset(170, 56), Position = pos, text = "OR " .. price, textSize = if pocket then 24 else 22, variant = "paper", ZIndex = z, onClick = function()
+				PassKeys.buy("timeStone")
+			end })
+		end
 	end
 
 	local function row(parent, it, y, w, z)
@@ -458,6 +485,7 @@ function Shop.new(H)
 		elseif kind == "open" then
 			priceBurst(r, it, kind, 96, UDim2.new(1, -90, 0, 50), z + 2)
 			local _, short = orderKey(r, it, cash, UDim2.fromOffset(138, 56), UDim2.new(1, -20, 1, -16), Vector2.new(1, 1), z + 4)
+			passKey(r, it, UDim2.new(1, -190, 1, 4), z + 4)
 			if short > 0 then
 				Ui.text({ Parent = r, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -168, 1, -18), Size = UDim2.fromOffset(140, 30), Text = Ui.money(short) .. " short", FontFace = F.marker, TextSize = 20, TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z + 4 })
 			end
@@ -493,7 +521,7 @@ function Shop.new(H)
 		local nu: any = ni and Config.UNLOCKS[ni]
 		if not nu then -- every service is yours: then the cheapest chair, cape or decoration still for sale
 			for _, it in ITEMS do
-				if not it.u.franchise and itemState(it) == "next" and (not nu or it.u.price < nu.price) then
+				if itemState(it) == "next" and (not nu or it.u.price < nu.price) then
 					nu = it.u
 				end
 			end
@@ -555,6 +583,7 @@ function Shop.new(H)
 			priceBurst(parent, it, kind, 96, UDim2.fromOffset(640, 66), z + 1)
 			if kind == "open" then
 				local _, short = orderKey(parent, it, cash, UDim2.fromOffset(170, 60), UDim2.fromOffset(640, 150), Vector2.new(0.5, 0), z + 3)
+				passKey(parent, it, UDim2.fromOffset(184, 200), z + 3)
 				Ui.text({
 					Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(640, 214), Size = UDim2.fromOffset(200, 22),
 					Text = if short > 0 then Ui.money(short) .. " short" else "you have " .. Ui.money(cash), FontFace = if short > 0 then F.marker else F.pen,
@@ -757,6 +786,7 @@ function Shop.new(H)
 			end
 		end))
 
+		table.insert(conns, PassKeys.changed("timeStone", api.refresh))
 		PadFocus.menu(root, close)
 		noteOwned()
 		lookAhead()

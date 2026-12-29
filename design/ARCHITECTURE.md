@@ -48,6 +48,7 @@ src/client/CustomerView.luau Hair.luau Skin.luau Lumps.luau SoftBody.luau   [cus
 src/client/init.client.luau Input.luau CameraRig.luau Hands.luau Tools.luau HUD.luau Sfx.luau  [player]
 audio/*.mp3 *.ogg, audio/manifest.json                           [audio]     (.ogg: music that has to loop without a gap)
 src/client/Prefs.luau Music.luau                                 [settings]  what a player switched off; the playlist
+src/server/Passes.luau Rewind.luau Boombox.luau src/client/PassKeys.luau RewindView.luau HudBoombox.luau   [passes]   the Time Stone, the boombox
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
 src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the vacuum's pore field  design/png/31_pore_pop.jpg
 src/client/NoseStrip.luau                                        [pores]    the peel-off nose strip  design/png/40_nose_strip.jpg
@@ -441,8 +442,9 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   The cuff's vertices fold into the wrist under a wrist piece or bare skin, and a hem in the sleeve's colour covers the back of the glove.
   Looks: `render_jewelry.py sheets | poses <id> [left] | worn | clip` -> `design/png/jewelry/`.
 - **Skin**: `skin_01..16` are glove-slot items with `skin = true`: free, no pattern, no cuff.
-- **Passes** (`server/Passes`, `Config.PASSES`): `Passes.owns(player, name)` = true, false or nil (Roblox did not answer; asked again next time). Only that answer decides; the player
-  attribute `JewelryBox` just tells the shop what to show. The key to buy it appears in the shop once the pass is for sale.
+- **Passes** (`server/Passes`, `Config.PASSES`: jewelryBox, timeStone, boombox, moreSlots): `Passes.owns(player, name)` = true, false or nil (Roblox did not answer; asked again next time). Only that
+  answer decides; the player attribute `Config.passAttribute(name)` (`JewelryBox`, `TimeStone`, ...) just tells the client what to show. Client: `PassKeys.has / changed / price / buy`; `price` is
+  nil until the pass is for sale, and no key to buy it is drawn then.
 - Leaderboards: OrderedDataStore `FloppySalon_Stars` (key = UserId string, lifetime stars; registrable in Creator Hub as the
   platform Friends/Global board) and `FloppySalon_WeekStars` scope `w<week>`; flushed every 60 s and on leave (a total never goes
   down, stars count in the week they were earned, however late the write); silent when
@@ -916,15 +918,15 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   somewhere else = one message, `Shop ("enter", {id, watch, slot, shared, chairs, seq, profile, shift?, summary?})`, and everything on the client is rebuilt from it
   (`enterSalon` in init.client). Later `Shop` messages are changes to that; an `Op` with `seq` <= the snapshot's is already in it. `Request ("sync")` only says "I listen now".
 - **About the salon as a whole**: `Room.set(s, key, value)` keeps it for whoever comes later and sends `Shop ("room", key, value)` to whoever is here. In use: `look`
-  (`{tier, decor, repairs, chair, cape, unlocks}`), `mode`, `crew` (`{{id, name, seat}}`, host first). Client: `Lobby.shared[key]`, changes in `onShop` of init.client.
+  (`{tier, decor, repairs, chair, cape, unlocks}`), `mode`, `crew` (`{{id, name, seat}}`, host first), `song` (the boombox's). Client: `Lobby.shared[key]`, changes in `onShop` of init.client.
 - **Modes** (`Shared.Modes`, the host picks, starts once the seated customers are done): `shop` = a chair each; `coop` = everybody on chair 1, a share is half of an even one
   (`Orders.mayFinish`), four people one eighth; `compete` = the same seed and order for each at their own station (`c.only`, `c.round`), one customer of the day, up to three (the chairs).
   `Shop ("duel", {rows, winner})` when the last of a round is done; `Modes.rank`: better cut, then quicker. The next round comes when all pressed NEXT CUSTOMER
   (`LobbyRequest "ready"`) or after `DUEL_REST` 20 s. A customer whose timer is empty while a rival is done is rung for by the server after `LAST_CALL` 20 s: nobody can hold a round up.
 - **Save slots** (`Shared.Slots`, pure): slot 1 = the key from before, `u_<userId>`; the others `u_<userId>_s<n>`, each with its own lock. **`a_<userId>` = the account**, no lock, only ever
   changed by one `UpdateAsync` of its own part: `{last, settings, receipts, bought, slots}`. The first visit moves settings and receipts over from slot 1. Add a per-player
-  setting in `Slots.SETTINGS`; it then follows them into every slot and is still read and written as `profile.<name>`. `Save.ownsMoreSlots(player)` is the one place that
-  decides between 4 and 8 (false until the pass module answers there). A new player goes straight into slot 1; the title shows the slot with a SAVES key, House Rules has one too.
+  setting in `Slots.SETTINGS`; it then follows them into every slot and is still read and written as `profile.<name>`. `Save.ownsMoreSlots(player)` (the More Save Slots
+  pass) decides between 4 and 8, `Slots.count` keeps the slot that is being played open while Roblox does not answer. A new player goes straight into slot 1; the title shows the slot with a SAVES key, House Rules has one too.
 - **Purchases**: the receipt id and `bought[slot]` go into the account in one write, then Roblox hears PurchaseGranted; the slot keeps `claimed`, what it took of that. One receipt pays
   one slot once, whatever crashes in between.
 - **Getting in**: one way for all. A code (`Shared.Codes`, 6 characters, in the MemoryStore map `SalonCodes` for 30 min, one per salon, dead with a new one, with its host, with the server)
@@ -935,8 +937,17 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - **`LobbyRequest`** RemoteFunction (made by `Lobby.start`): every kind is documented at its function in server/Lobby.luau.
 - **Client**: `Lobby` (what the server said, the requests, Roblox's invite) and `HudLobby` (every screen: slots, together, code, salons, scores, the door, the watch bar; own ScreenGui, hooks
   given in `HudLobby.init`; the sheets and the door are `PadFocus` menus). Never test `#Players:GetPlayers()` for co-op: `Lobby.many()`, `Lobby.crew()`. The chair somebody is kept to: `Lobby.station()`.
-- **Hooks for what comes next**. A song or furniture per salon: validate the request in Shift, `Room.set(s, "song", ...)`, handle the key in `onShop`; latecomers and watchers get it by themselves.
-  Rewinding a chair: put the older state into `c.state` (and `c.work`, `c.drained`), then `Room.tell(s, "customer", i, info(c))`; clients rebuild that chair from it. Keep snapshots on `c`, they go with the customer.
+- **Something new per salon** (furniture): validate the request in Shift, `Room.set(s, key, ...)`, handle the key in `onShop`; latecomers and watchers get it by themselves.
+- **Time Stone** (`Config.TIME_STONE`, `server/Rewind`; the pass, or $10,000 in the catalogue's HQ for this save: `profile.timeStone`, survives a franchise). `Request ("rewind", chair)` takes the customer
+  in that chair back 10 s, or to when they sat down. **Goes back**: what was done to them, patience, thirst, each stylist's share of the work and what those seconds put on the stylist cards. **Never**:
+  money, stars, the day, purchases, goals, tips from reactions, the other chairs, anybody who was rung for. A new field that a chair's work changes goes in `Rewind`'s `FIELDS`; anything that pays must not.
+  Any owner who works in the salon may use it, on any chair; it then rests 60 s for the whole salon. Not in Compete, not in the lesson, not for watchers. The chair takes nothing for the
+  3 s of the show (`c.heldUntil`). Everybody who sees the salon gets `Shop ("rewind", chair, info, name, userId)`: `RewindView` turns the customer on screen back in place (`State.rewind`), and whoever
+  is at that chair sees `FxRewind`. Keys: E, left stick click, REWIND on a phone (`stone()` in init.client says when it is there).
+- **Boombox** (pass, `server/Boombox`): `Request ("song", text | nil)`: an id, an asset link, nil = off; the server asks Roblox whether it is a sound. Room key `song` = `{id, name, by, uid}`: everybody who
+  works in or watches that salon hears it instead of its music, from the start of the song for each. Any owner there may change or stop it; it goes when whoever put it on leaves.
+  Each listener's own switch is the last row of `Config.MUSIC`, and Volume counts. Only a client can tell that a sound will not load (`Music.song`, 15 s): it goes back to the salon's music, and the
+  owner's client takes the song off. Sheet: `HudBoombox`, drawn with `HudLobby.sheet`, opened beside MUSIC in the House Rules by whoever has the pass or can buy it.
 - **Checks**: selftest.luau runs Room, Shift, Lobby, Save and Purchases for real on fake services, two servers at a time (salons side by side, knocking, full, host gone, expired, another
   server, junk data, co-op, compete, watching, slots, receipts across slots).
 - **Only a published server can show**: a code or invite across servers (MemoryStore, TeleportAsync, `ServerInstanceId`, private servers, launch data and how late it comes, `TeleportInitFailed`),
@@ -956,6 +967,6 @@ Offline only. [UI and effects handoff](art/UI.md) covers the [desktop and phone 
   takes an EditableImage and then draws nothing (devforum 5031488). Neither: the engine's sparkle. The packed copies are 157 KB of source and 5.1 MB of images, frozen; a sheet with an id is not unpacked.
 - **The room** (`Kit.emitter(part, art, props)`) and the dust of Intro wear their sheet only once it has an id: an emitter cannot show the packed copy. Until then they keep the engine's textures.
 - **Who calls**: Tools (water, foam, wind, steam, hair, goo, slap + dazed), CustomerView (pop, sparkle, tooth), Reactions (sneeze), init.client (`shine` from 4 stars and `money` at the result, `upgrade` on decor and renovation).
-- **`FxRewind.play(seconds)`**, `stop()`: the screen while time runs backwards; nobody calls it yet. It changes nothing in the game: the caller rewinds between `CATCH` (0.3 s) after the start and
+- **`FxRewind.play(seconds)`**, `stop()`: the screen while time runs backwards (the Time Stone, `rewound` in init.client). It changes nothing in the game: the caller rewinds between `CATCH` (0.3 s) after the start and
   `LET_GO` (0.45 s) before the end, and takes no clicks on the world meanwhile (the camera is bent). Reduced Motion gets colour and light only, low quality no blur or streaks. Why it looks so: `design/research/rewind-fx.md`.
 - Look without Studio: `python tools/art/vfx.py draw`, `python tools/art/vfx_film.py` (runs the real modules).

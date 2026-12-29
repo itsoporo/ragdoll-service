@@ -5,10 +5,12 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Art = require(script.Parent:WaitForChild("HudArt"))
+local HudBoombox = require(script.Parent:WaitForChild("HudBoombox"))
 local HudLobby = require(script.Parent:WaitForChild("HudLobby"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Logo = require(script.Parent:WaitForChild("Logo"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
+local PassKeys = require(script.Parent:WaitForChild("PassKeys"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -349,7 +351,15 @@ function Title.rules(H)
 		end })
 	end
 
-	y = math.max(y, vy + 312) + 8
+	y = math.max(y, vy + 312) + 28
+	local boom = Ui.key({ Name = "Boombox", Parent = body, Position = UDim2.fromOffset(if H.pocket then 698 else 246, y - 28), Size = UDim2.fromOffset(206, 60), text = "BOOMBOX", textSize = 20, ZIndex = 76, onClick = function()
+		api.close()
+		HudBoombox.open()
+	end })
+	local function offered() -- for whoever has it or can buy it
+		boom.button.Visible = PassKeys.has("boombox") or PassKeys.price("boombox", offered) ~= nil
+	end
+	offered()
 	Ui.text({ Parent = body, Position = UDim2.fromOffset(28, y), Size = UDim2.fromOffset(400, 40), Text = "MUSIC", FontFace = F.print, TextSize = 28, TextXAlignment = LEFT, ZIndex = 72 })
 	Ui.frame({ Parent = body, Position = UDim2.fromOffset(28, y + 40), Size = UDim2.fromOffset(if H.pocket then 876 else 424, 3), BackgroundColor3 = C.ink, ZIndex = 72 })
 	y += 54

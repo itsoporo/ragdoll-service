@@ -1,5 +1,6 @@
 -- Music: the tracks of Config.MUSIC one after another, starting with the shop tier's own ("music_<SHOP_TIERS id>"). Skips what is
 -- switched off in the House Rules and what has no asset id yet. Follows the settings volume through Sfx's master level.
+-- A boombox's song (server/Boombox) plays instead of all that, over and over, unless "Boombox songs" is off.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
@@ -13,6 +14,7 @@ local Music = {}
 
 local LEVEL = 0.3 -- sits under the ASMR tool sounds
 local EACH, FADE = 150, 3 -- seconds a (looping) track plays before the next, and fades out at the end of that
+local LOAD = 15 -- seconds a boombox's song has to load
 
 local player = Instance.new("AudioPlayer")
 player.Name = "SalonMusic"
@@ -29,6 +31,8 @@ local current, tierTrack = nil, nil -- ids in Config.MUSIC
 local endsAt = 0
 local off = {} -- [id] = true
 local started = false
+local song, refused = nil, nil -- the boombox's: a sound id, and what to call when it does not load
+local booming, loadBy = nil, 0 -- the one on the player now
 -- Room tone (Sfx loops): flies, a drip and a buzzing tube, each until its repair is done (Salon's "Fixed" attribute).
 local ROOM_TONE = { sweep = { "flies_loop", 0.25 }, leak = { "drip_loop", 0.3 }, bulb = { "fluorescent_buzz_loop", 0.15 } }
 
@@ -40,19 +44,50 @@ local function tone()
 	end
 end
 
+local function put(asset: string?)
+	player:Stop()
+	if asset then
+		player.Asset = if string.find(asset, "://") then asset else "rbxassetid://" .. asset
+		player.TimePosition = 0
+		player:Play()
+	end
+end
+
 local function play(id: string?)
 	endsAt = os.clock() + EACH
 	if id == current then
 		return
 	end
 	current = id
-	player:Stop()
-	if id then
-		local asset = tostring(Config.SFX[id])
-		player.Asset = if string.find(asset, "://") then asset else "rbxassetid://" .. asset
-		player.TimePosition = 0
-		player:Play()
+	if not booming then
+		put(if id then tostring(Config.SFX[id]) else nil)
 	end
+end
+
+-- id = the sound a boombox plays in the salon we see, nil = none. fail() is called if it won't load here.
+-- shortcut: everybody hears it from its start whenever they come in, send the server's start time along if it must be in step.
+function Music.song(id: number?, fail: () -> ())
+	song, refused = id, fail
+	booming = if id then false else booming -- (the same one again: from the start)
+end
+
+-- Is it the boombox's turn? Every tick of the loop.
+local function boom(): boolean
+	local want = if off.boombox then nil else song
+	if want and want == booming and os.clock() > loadBy and not player.IsReady then
+		song, want = nil, nil
+		task.spawn(refused)
+	end
+	if want ~= booming then
+		booming, loadBy = want, os.clock() + LOAD
+		if want then
+			put(tostring(want))
+		else -- the salon's own music again
+			put(if current then tostring(Config.SFX[current]) else nil)
+			endsAt = os.clock() + EACH
+		end
+	end
+	return want ~= nil
 end
 
 local function playable(id: string): boolean
@@ -102,7 +137,7 @@ local function start()
 	task.spawn(function()
 		while true do
 			local after = Config.nextTrack(current, off)
-			local left = if after == current then FADE else endsAt - os.clock() -- the only one just goes on
+			local left = if boom() or after == current then FADE else endsAt - os.clock() -- the only one just goes on
 			if left <= 0 then
 				play(after)
 			end

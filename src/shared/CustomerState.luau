@@ -792,4 +792,13 @@ function State.restore(head, snap)
 	return state
 end
 
+-- The same table goes back to a snapshot: whoever holds on to it (a client's view) sees the change.
+function State.rewind(state, snap)
+	local old = State.restore(state.head, snap)
+	table.clear(state)
+	for k, v in old do
+		state[k] = v
+	end
+end
+
 return State

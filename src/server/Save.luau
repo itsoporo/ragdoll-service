@@ -11,6 +11,7 @@ local Orders = require(ReplicatedStorage.Shared.Orders)
 local Repairs = require(ReplicatedStorage.Shared.Repairs)
 local Slots = require(ReplicatedStorage.Shared.Slots)
 local Stylist = require(ReplicatedStorage.Shared.Stylist)
+local Passes = require(script.Parent.Passes)
 
 local Save = {}
 
@@ -66,6 +67,7 @@ local function sanitize(data)
 	p.served = if type(data.served) == "number" then data.served else 0
 	p.noTutorial = if data.noTutorial == true then true else nil -- skipped Tilly
 	p.franchise = if type(data.franchise) == "number" then math.clamp(math.floor(data.franchise), 0, 99) else 0
+	p.timeStone = if data.timeStone == true then true else nil -- bought with cash; a franchise does not take it (server/Rewind)
 	p.unlocked = Orders.newSalon(p.franchise) -- franchises opened before neighbourhoods existed get their kit too
 	p.claimed = if type(data.claimed) == "number" then data.claimed else 0 -- bought cash this slot has had (Shared.Slots)
 	p.meta = if type(data.meta) == "table" then data.meta else nil -- regulars, book, goals, cosmetics; Meta.luau sanitizes it
@@ -151,12 +153,12 @@ local function updateAccount(player: Player, change)
 	return accounts[player]
 end
 
--- 8 slots with the game pass, 4 without. The one place that decides it: the pass module answers here once there is one.
-function Save.ownsMoreSlots(_player: Player): boolean
-	return false
+-- 8 slots with the game pass, 4 without (what is in the other four then waits in the store). nil = Roblox does not say. May yield.
+function Save.ownsMoreSlots(player: Player): boolean?
+	return Passes.owns(player, "moreSlots")
 end
 function Save.slotCount(player: Player): number
-	return if Save.ownsMoreSlots(player) then Slots.ALL else Slots.FREE
+	return Slots.count(Save.ownsMoreSlots(player), Save.slotOf(player))
 end
 function Save.slotOf(player: Player): number
 	return slotOf[player] or 1
@@ -215,13 +217,15 @@ function Save.load(player: Player, tell: (string) -> (), slot: number?)
 	if not PERSISTENT then
 		canSave[player] = id
 		accounts[player] = Slots.clean(memory[Slots.accountKey(uid)])
-		slotOf[player] = Slots.pick(slot or accounts[player].last, Save.slotCount(player))
+		local last = accounts[player].last
+		slotOf[player] = Slots.pick(slot or last, Slots.count(Save.ownsMoreSlots(player), slot or last))
 		return dress(player, sanitize(memory[Slots.key(uid, slotOf[player])])), false
 	end
 	local watch = {} -- the other session's lock as we last saw it (Lock.claim)
 	while player.Parent and not closing do
 		local held, new = false, false
 		loading += 1
+		local more = Save.ownsMoreSlots(player) -- (here: nothing may yield inside the updates below)
 		local ok, data = retry(function()
 			-- the account first: it knows which slot they played last
 			local stored = getStore():UpdateAsync(Slots.accountKey(uid), function(old)
@@ -230,7 +234,7 @@ function Save.load(player: Player, tell: (string) -> (), slot: number?)
 					return nil -- first visit since there are slots: made below, from slot 1
 				end
 				local acc = Slots.clean(old)
-				acc.last = Slots.pick(slot or acc.last, Save.slotCount(player))
+				acc.last = Slots.pick(slot or acc.last, Slots.count(more, slot or acc.last))
 				return acc, { uid }
 			end)
 			accounts[player] = Slots.clean(stored)

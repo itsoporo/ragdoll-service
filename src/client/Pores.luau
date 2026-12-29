@@ -453,6 +453,17 @@ function Pores:pull(cells: { number }, strip: boolean?)
 	end
 end
 
+-- The state went back in time (RewindView): the field as it was then.
+function Pores:reset()
+	local st = self.view.state
+	self.had, self.heal, self.gape, self.rise = table.clone(st.pores), {}, {}, {}
+	self.top, self.rest, self.open, self.doneAt, self.chain = State.poreTop(st), 0, 1, nil, 0
+	for i, plugs in st.pores do
+		self.rest += if plugs == self.top then 1 else 0
+		self:_draw(i)
+	end
+end
+
 function Pores:update(dt: number)
 	if self.pops > 0 and self.view.t >= self.nextPop then
 		self.pops, self.nextPop = self.pops - 1, self.view.t + POP_GAP

@@ -26,7 +26,10 @@ local Tools = require(script:WaitForChild("Tools"))
 local Ui = require(script:WaitForChild("Ui"))
 local HUD = require(script:WaitForChild("HUD"))
 local Music = require(script:WaitForChild("Music"))
+local PassKeys = require(script:WaitForChild("PassKeys"))
 local Prefs = require(script:WaitForChild("Prefs"))
+local FxRewind = require(script:WaitForChild("FxRewind"))
+local RewindView = require(script:WaitForChild("RewindView"))
 local Reactions = require(script:WaitForChild("Reactions"))
 local Grip = require(script:WaitForChild("Grip"))
 local Gesture = require(script:WaitForChild("Gesture"))
@@ -39,6 +42,7 @@ local Gait = require(script:WaitForChild("Gait"))
 local Intro = require(script:WaitForChild("Intro"))
 local Quality = require(script:WaitForChild("Quality"))
 local Lobby = require(script:WaitForChild("Lobby"))
+local HudBoombox = require(script:WaitForChild("HudBoombox"))
 local HudLobby = require(script:WaitForChild("HudLobby"))
 local World = require(script:WaitForChild("World"))
 World.build() -- first: the rest dresses it
@@ -110,8 +114,16 @@ local function freeSpare(): boolean
 	return any
 end
 
+local still = {} -- [chair] = until when time runs backwards there (the Time Stone): hands off, the server takes nothing
+local function standsStill(chair: number): boolean
+	return os.clock() < (still[chair] or 0)
+end
+
 local freeSlap, freeSlapAt = true, -10
 local function send(chair: number, op)
+	if standsStill(chair) then
+		return
+	end
 	if op.t == "slap" then
 		Hands.hitstop(90)
 		Input.haptic("slap")
@@ -158,7 +170,7 @@ local meshOff = false -- the experience forbids runtime meshes: the server's "ou
 local function shelve(chair: number)
 	local view = views[chair]
 	if view then
-		infos[chair].state = State.snapshot(view.state)
+		infos[chair].state = view.undone or State.snapshot(view.state)
 		views[chair] = nil
 		view:destroy()
 	end
@@ -806,6 +818,51 @@ for _, kind in { "nextShift", "franchise", "skipTutorial" } do
 	end else ask)
 end
 
+-- The Time Stone (server/Rewind has the rules).
+local STONE = Config.TIME_STONE
+local stoneAt = 0 -- when this salon's works again
+-- Seconds until then; nil = no key for it: not ours, or nobody here to use it on.
+local function stone(): number?
+	local info = seated(currentChair())
+	if not info or info.order.tutorial or Lobby.watch or Lobby.mode() == "compete" or not (profile.timeStone or PassKeys.has("timeStone")) then
+		return nil
+	end
+	return math.max(0, math.ceil(stoneAt - os.clock()))
+end
+Input.on("Rewind", function()
+	local left = stone()
+	if not left or CameraRig.revealing() or Intro.active() then
+		return
+	elseif left > 0 then
+		HUD.toast("The Time Stone needs " .. left .. " more seconds.")
+		return
+	end
+	Tools.flush()
+	local ok, done, why = pcall(net.Request.InvokeServer, net.Request, "rewind", currentChair())
+	if not (ok and done) then
+		HUD.toast(tostring(ok and why or "Couldn't reach the salon. Try again!"))
+	end
+end)
+
+-- Somebody used it on the customer in that chair: info is how they are now.
+local function rewound(chair: number, info, who: string, userId: number)
+	stoneAt, still[chair] = os.clock() + STONE.rest, os.clock() + STONE.show
+	if chair == currentChair() and not modalUp and not CameraRig.revealing() and not Intro.active() then
+		Tools.silence()
+		Gesture.cancel()
+		FxRewind.play(STONE.show)
+		HUD.toast((if userId == player.UserId then "You" else who) .. " turned back time!")
+	end
+	local view, now = views[chair], infos[chair]
+	if view and now and now.seed == info.seed then
+		now.state, now.seq, now.order.thirsty = info.state, info.seq, info.order.thirsty
+		moods[chair], view.patience = { patience = info.patience, thirsty = info.thirsty }, info.patience
+		RewindView.play(view, info.state, STONE.show)
+	else
+		setCustomer(chair, info) -- not drawn here (yet)
+	end
+end
+
 ----------------------------------------------------------------------------------------------------
 -- Server messages
 
@@ -961,6 +1018,7 @@ local function enterSalon(e)
 		HUD.setDay(e.shift)
 	end
 	look(e.shared.look, true)
+	HudBoombox.song(e.shared.song)
 	local start = select(2, Lobby.station())
 	if e.watch then
 		for chair = #Config.CHAIRS, 1, -1 do -- the first one with somebody in it
@@ -971,6 +1029,8 @@ local function enterSalon(e)
 	end
 	CameraRig.setChair(start)
 	hands.left.initialized, hands.right.initialized = false, false
+	stoneAt = 0
+	table.clear(still)
 	synced = true
 	for chair = 1, #Config.CHAIRS do
 		task.spawn(setCustomer, chair, e.chairs[chair]) -- one chair's slow build must not hold up the others
@@ -981,7 +1041,7 @@ local function enterSalon(e)
 	end
 end
 
-local function onShop(kind, a, b)
+local function onShop(kind, a, b, ...)
 	if kind == "profile" then
 		onProfile(a)
 	elseif kind == "enter" then
@@ -990,6 +1050,8 @@ local function onShop(kind, a, b)
 		Lobby.set(a, b)
 		if a == "look" then
 			look(b)
+		elseif a == "song" then
+			HudBoombox.song(b)
 		else -- the mode, the people
 			local kept = Lobby.station()
 			if kept and not Lobby.watch then
@@ -1045,6 +1107,8 @@ local function onShop(kind, a, b)
 		HUD.dayOpening(a)
 	elseif kind == "react" and type(a) == "number" and type(b) == "table" then
 		Reactions.onServer(a, b)
+	elseif kind == "rewind" then
+		rewound(a, b, ...)
 	elseif kind == "say" and type(a) == "number" then
 		say(a, b)
 	elseif kind == "mood" and type(a) == "number" and type(b) == "table" then
@@ -1627,6 +1691,11 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	elseif Lobby.watch then -- hands off: those are not our customers
 		chair = currentChair()
 		Reticle.update(nil)
+	elseif standsStill(currentChair()) then -- the hands stop where they are, and the tools forget what they had done here
+		chair = currentChair()
+		Reticle.update(nil)
+		local eye = CameraRig.eyeCFrame().Position
+		Tools.use({ hand = active, chair = chair, tip = eye, rawTip = eye, using = false, pressed = false, guard = guard, color = colorIndex, dt = dt })
 	else
 		view, chair = aimFrame(dt)
 	end
@@ -1636,7 +1705,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	Gesture.frame(dt)
 	local hair = parked.grip ~= nil and parked.grip.fringe == true
 	local brows = not active.held or active.held.id == "trimmer" or active.held.id == "browpencil" -- (with clippers or make-up the cards stand where that key is)
-	TouchKeys.set(active.grip ~= nil or (parked.grip ~= nil and not hair), hair, brows and kit.brows == true and view ~= nil and view.hair ~= nil and view.hair:fringe() ~= nil, Station.away())
+	TouchKeys.set(active.grip ~= nil or (parked.grip ~= nil and not hair), hair, brows and kit.brows == true and view ~= nil and view.hair ~= nil and view.hair:fringe() ~= nil, Station.away(), stone())
 	if view and CameraRig.view() == "front" and not modalUp and not CameraRig.revealing() and not Intro.active() and (profile.served or 0) < 6
 		and not (infos[chair] and infos[chair].order.tutorial) then -- (Tilly's lesson has enough to say)
 		local pref = Input.preferred()
@@ -1713,6 +1782,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		color = colorIndex,
 		chair = currentChair(),
 		left = active == hands.left,
+		stone = stone(),
 	})
 
 	-- 20 Hz hands
