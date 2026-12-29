@@ -1295,6 +1295,9 @@ local function makeTitle()
 				enter()
 				return
 			end
+			if callbacks.ask then
+				callbacks.ask()
+			end
 			Title.ask({ gui = modal, pocket = pocket, settings = HUD.settings, onDone = function() -- the first visit
 				if callbacks.settings then
 					callbacks.settings(HUD.settings) -- before Play: the server hears it first

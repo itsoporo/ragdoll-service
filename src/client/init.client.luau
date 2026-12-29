@@ -1574,6 +1574,9 @@ Intro.start(function()
 	end
 	return n
 end)
+HUD.on("ask", function() -- the title's card key would stand over the first-visit question
+	StylistCard.place(nil)
+end)
 HUD.on("play", function(go)
 	StylistCard.place(nil)
 	task.spawn(function()
