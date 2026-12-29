@@ -2439,6 +2439,7 @@ do
 	local function newRoom(job: string?, restless: boolean?, saves) -- optional real server/Reactions and server/Save
 		local players, folder, made, closing = {}, {}, {}, signal()
 		local soundDelay = {}
+		local group = { owner = 7, calls = 0 }
 		function folder.FindFirstChild(_, name)
 			local r = folder[name]
 			if not r then
@@ -2497,6 +2498,12 @@ do
 				return list
 			end },
 			ReplicatedStorage = { Shared = shared, WaitForChild = function() return shared end },
+			GroupService = { GetGroupInfoAsync = function(_, id)
+				group.calls += 1
+				if group.delay then coroutine.yield(group.delay) end
+				assert(not group.down and id == 1234, "group unavailable")
+				return { Id = id, Owner = group.owner and { Id = group.owner } }
+			end },
 			DataStoreService = { GetOrderedDataStore = openBoard },
 			UserService = {},
 			MarketplaceService = { GetProductInfoAsync = function(_, id, kind)
@@ -2563,7 +2570,8 @@ do
 			end, slots = function() return {} end },
 			Reactions = { start = nop, decorate = nop, observe = nop, onReact = nop, onFinish = nop },
 			Purchases = { start = nop },
-			Passes = { start = nop, owns = function(p, pass) -- p.owned[pass] = nil: no; "?" = Roblox does not say
+			Passes = { start = nop, simulate = function(p, passes) p.simulated = passes end, owns = function(p, pass) -- p.owned[pass] = nil: no; "?" = Roblox does not say
+				if p.simulated then return p.simulated[pass] == true end
 				if p.passDelay and p.passDelay[pass] then coroutine.yield(p.passDelay[pass]) end
 				local has = (p.owned or {})[pass] or false
 				return if has == "?" then nil else has
@@ -2573,7 +2581,7 @@ do
 		local function load(name, source)
 			local fn = assert(loadstring(source, "=server/" .. name))
 			setfenv(fn, setmetatable({
-				game = { PlaceId = 1, JobId = job or "here", PrivateServerId = "", GetService = function(_, s) return services[s] end, BindToClose = function(_, f) closing:Connect(f) end },
+				game = { PlaceId = 1, CreatorId = 1234, CreatorType = "group", JobId = job or "here", PrivateServerId = "", GetService = function(_, s) return services[s] end, BindToClose = function(_, f) closing:Connect(f) end },
 				script = { Parent = siblings },
 				Instance = { new = function(class)
 					local inst = { SetTeleportData = function(o, data) o.data = data end }
@@ -2593,12 +2601,13 @@ do
 					end,
 				},
 				os = { clock = function() return clock end, time = function() return epoch + math.floor(clock) end },
-				Random = RandomShim, Vector3 = V3, typeof = typeofShim,
-				Enum = { PlayerPresence = { Connected = 1 }, InfoType = { Asset = "asset" }, TeleportResult = { GameFull = "full", GameEnded = "ended", GameNotFound = "lost", Unauthorized = "private", Flooded = "busy", Failure = "failure" } },
+				Random = RandomShim, Vector3 = V3, Color3 = C3, typeof = typeofShim,
+				Enum = { CreatorType = {Group = "group"}, PlayerPresence = { Connected = 1 }, InfoType = { Asset = "asset" }, TeleportResult = { GameFull = "full", GameEnded = "ended", GameNotFound = "lost", Unauthorized = "private", Flooded = "busy", Failure = "failure" } },
 			}, { __index = _G }))
 			return fn()
 		end
 		siblings.Room = load("Room", ROOM_SOURCE)
+		siblings.Continue = load("Continue", CONTINUE_SOURCE)
 		siblings.Rewind = load("Rewind", REWIND_SOURCE)
 		siblings.Boombox = load("Boombox", BOOMBOX_SOURCE)
 		siblings.Meta = load("Meta", META_SOURCE)
@@ -2612,7 +2621,9 @@ do
 		end
 		function room.start()
 			siblings.Save = saves or siblings.Save
+			siblings.OwnerTools = load("OwnerTools", OWNERTOOLS_SOURCE)
 			siblings.Shift = load("Shift", SHIFT_SOURCE)
+			room.group, room.profiles = group, siblings.Shift.profiles
 			siblings.Shift.start()
 			load("Lobby", LOBBY_SOURCE).start()
 		end
@@ -2793,6 +2804,10 @@ do
 		assert(seen.JewelryBox == false, "cancelled, or another pass")
 		finished.fire(p, Config.PASSES.jewelryBox, true)
 		assert(seen.JewelryBox == true and Passes.owns(p, "jewelryBox") == true, "bought while playing")
+		Passes.simulate(p, { timeStone = true })
+		assert(Passes.owns(p, "timeStone") and not Passes.owns(p, "jewelryBox") and seen.TestingSalon)
+		Passes.simulate(p, nil)
+		assert(not Passes.owns(p, "timeStone") and Passes.owns(p, "jewelryBox") and not seen.TestingSalon)
 		answer = nil
 		table.clear(sleepers)
 		local late, shown = { UserId = 7, Parent = true }, {}
@@ -2907,6 +2922,223 @@ do
 			run(0.5)
 		end
 	end
+	check("server/OwnerTools: no rights by name, group membership, client claims, old owner or late replies", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.alone(3)
+		p.Name, p.DisplayName, p.owner, p.TestingSalon = "P7", "P7", true, true
+		local s, prof = room.Room.of(p), p.profile
+		local function dev(action)
+			run(0.6)
+			return room.request(p, "dev", action, s.stream[p])
+		end
+		for _, action in { "check", "start", "cash", "tomorrow", "unlock", "customer", "empty", "moreSlots", "reset", "exit", { owner = 7 }, 0/0 } do
+			assert(not dev(action), "ordinary player got a response")
+		end
+		room.group.owner = nil
+		assert(not dev("start"))
+		room.group.owner, room.group.down = 3, true
+		assert(not dev("start"), "failed lookup")
+		room.group.down = false
+		assert(dev("check") and not dev("cash") and not dev("reset"), "even the owner cannot edit a real slot")
+		room.group.owner = 7
+		assert(not dev("start"), "ownership was not checked again")
+		assert(prof == p.profile and prof.cash == 0 and not p.simulated and s == room.Room.of(p))
+		room.group.owner, room.group.delay = 3, 1
+		local result
+		spawn(function() result = room.request(p, "dev", "start", s.stream[p]) end)
+		assert(room.lobby(p, "slot", 2))
+		run(2)
+		assert(not result and not p.profile.demo and not p.simulated, "lookup returned after the slot changed")
+	end)
+	check("server/OwnerTools + Save: test slots, mock passes and reset cannot write a real slot, account or daily payout", function()
+		table.clear(sleepers)
+		cloud, down = {}, false
+		local store = newServer()
+		local room = newRoom(nil, nil, store)
+		room.start()
+		local p = room.alone(7)
+		local function dev(kind)
+			run(0.6)
+			return room.request(p, "dev", kind, room.Room.of(p).stream[p])
+		end
+		p.profile.cash, p.profile.day = 317, 6
+		assert(room.request(p, "off", {}))
+		run(10)
+		local seed = seated(p, 1).seed
+		assert(dev("start").slot == 1)
+		run(3)
+		local test = room.profiles[p]
+		assert(test.demo and test.testSlot == 1 and test.stamps == 30 and not cloud.u_7.lock)
+		room.group.owner = 8
+		assert(not dev("cash") and test.cash == 0 and not dev("reset"), "owner changed while testing")
+		room.group.owner = 7
+		assert(dev("cash").cash == 10000 and dev("tomorrow").day == 2)
+		assert(dev("unlock") and test.unlocked.teeth and dev("wash"))
+		local s = room.Room.of(p)
+		assert(s.chairs[1].order.guide == "wash" and dev("empty") and s.chairs[1].drained > 0)
+		assert(dev("time") and s.chairs[1].drained == 0)
+		assert(not room.lobby(p, "slot", 8))
+		for pass in Config.PASSES do
+			assert(dev(pass).passes[pass] and p.simulated[pass])
+		end
+		assert(#room.lobby(p, "slots").list == 8 and room.lobby(p, "slot", 8))
+		assert(room.profiles[p].testSlot == 8 and not dev("moreSlots"))
+		assert(dev("cash") and dev("reset").cash == 0 and room.profiles[p].testSlot == 8)
+		assert(room.lobby(p, "slot", 1) and room.profiles[p] == test and test.cash == 10000)
+		local guest = room.alone(8)
+		assert(not room.lobby(guest, "watch", room.Room.of(p).id) and #room.lobby(guest, "salons") == 0)
+		assert(not room.lobby(p, "code") and not room.lobby(p, "watch", room.Room.of(guest).id))
+		run(10)
+		s = room.Room.of(p)
+		s.shift.size = 1
+		mow(room, p, 1)
+		run(30)
+		assert(room.request(p, "finish", 1))
+		run(80)
+		assert(not cloud.u_7_s8 and cloud.u_7.cash == 317 and cloud.u_7.day == 6 and not cloud.u_7.demo and not cloud.u_7.lock)
+		assert(cloud.a_7.last == 1 and not cloud.a_7.bought["1"] and not cloud.a_7.slots["8"])
+		local left
+		spawn(function() left = room.request(p, "dev", "exit", s.stream[p]) end)
+		run(3)
+		assert(left and not p.simulated and room.profiles[p].cash == 317 and not room.profiles[p].demo)
+		assert(seated(p, 1).seed == seed and not store.save(p, test, true), "old demo cannot release a new lease")
+		assert(dev("start") and dev("moreSlots"))
+		room.quit(p)
+		run(3)
+		assert(not p.simulated and not cloud.u_7.lock and cloud.u_7.cash == 317)
+	end)
+	check("server/Room: solo pause holds clock, work, reactions and pay until resume, watching or a partner", function()
+		table.clear(sleepers)
+		local room = newRoom(nil, true)
+		room.start()
+		local p = room.join(1)
+		run(12)
+		local s = room.Room.of(p)
+		local c, stream = s.chairs[1], s.stream[p]
+		room.request(p, "seated", c.visit)
+		run(2)
+		local t, drain, life = room.Room.now(s), c.drained, p.profile.life.time
+		assert(not room.request(p, "pause", true, stream + 1) and room.request(p, "pause", true, stream))
+		p.profile.furniture = { rabbit_block = 1 }
+		assert(room.request(p, "furnish", { action = "place", id = "rabbit_block", to = "a1", turn = 0, revision = 0 }, s.id))
+		assert(s.shared.furniture.places.a1.uid == p.UserId and s.shared.paused, "decorating keeps the solo clock stopped")
+		local hair = c.state.hair[1]
+		run(50)
+		room.op(p, 1, { t = "cut", cells = { 1 }, len = 0 })
+		assert(not room.request(p, "finish", 1) and not room.request(p, "stuck", 1) and not room.request(p, "rewind", 1))
+		assert(room.Room.now(s) == t and c.drained == drain and life == p.profile.life.time and not c.workAt and c.state.hair[1] == hair)
+		assert(room.request(p, "pause", false, stream))
+		run(2)
+		assert(c.drained > drain and c.drained <= drain + 2.25)
+		local other = room.alone(2)
+		assert(room.request(p, "pause", true, stream) and room.lobby(p, "watch", room.Room.of(other).id))
+		assert(not s.shared.paused and s.pausedAt and not room.request(p, "pause", true, stream))
+		assert(room.lobby(p, "watch") and not s.pausedAt and not room.request(p, "pause", true, stream))
+		assert(room.request(p, "pause", true, s.stream[p]))
+		local q = room.join(3)
+		assert(not s.pausedAt and not room.request(p, "pause", true, s.stream[p]) and not room.request(q, "pause", true, s.stream[q]))
+	end)
+	check("server/Continue: same solo visit on rejoin, no early payout, no offline work credit and no second bell", function()
+		cloud, down = {}, false
+		local function rejoin()
+			table.clear(sleepers)
+			local store = newServer()
+			local room = newRoom(nil, true, store)
+			room.start()
+			return room, room.alone(7, nil, true), store
+		end
+		local room, p, store = rejoin()
+		assert(room.request(p, "off", {}) and room.request(p, "play"))
+		run(12)
+		mow(room, p, 1)
+		run(10)
+		assert(room.request(p, "finish", 1).cash > 0)
+		assert(room.request(p, "nextCustomer", seated(p, 1).visit))
+		local s = room.Room.of(p)
+		local c = s.chairs[1]
+		room.request(p, "seated", c.visit)
+		run(8)
+		local cash, seed = p.profile.cash, c.seed
+		room.op(p, 1, { t = "cut", cells = { 1, 2 }, len = 0 })
+		room.op(p, 1, { t = "react", k = "boop" })
+		local drain, name, price, color, work, bonus = c.drained, c.order.name, c.order.price, c.order.look.hair, c.work[p], c.react.bonus
+		spawn(store.save, p, p.profile)
+		run(1)
+		assert(cloud.u_7.resume.chair.seed == seed and not p.profile.resume, "private autosave")
+		local function plain(value)
+			if type(value) == "table" then
+				assert(not getmetatable(value), "engine value in checkpoint")
+				for k, v in value do
+					assert(if #value > 0 then type(k) == "number" and k <= #value else type(k) == "string")
+					plain(v)
+				end
+			else
+				assert(type(value) == "string" or type(value) == "boolean" or (type(value) == "number" and math.abs(value) < math.huge))
+			end
+		end
+		plain(cloud.u_7.resume)
+		drain = c.drained
+		room.quit(p)
+		run(3)
+		assert(cloud.u_7.cash == cash and cloud.u_7.served == 1 and not cloud.u_7.lock)
+		for i = 1, 3 do
+			room, p, store = rejoin()
+			s = room.Room.of(p)
+			c = s.chairs[1]
+			assert(not room.request(p, "seated", c.visit) and c.waiting, "early ready must retry after Play")
+			run(120)
+			assert(c.seed == seed and c.order.name == name and c.order.price == price and c.order.look.hair == color)
+			assert(c.state.hair[1] == 0 and c.work[p] == work and c.react.bonus == bonus and c.drained == drain)
+			assert(s.tally[p].served == 1 and p.profile.cash == cash and room.Room.now(s) - c.workAt < 3)
+			if i < 3 then
+				if i == 1 then room.quit(p) else room.shutdown() end
+				run(3)
+			end
+		end
+		assert(room.request(p, "play") and room.request(p, "seated", c.visit))
+		mow(room, p, 1)
+		run(10)
+		spawn(store.save, p, p.profile) -- UpdateAsync will run after the bell
+		assert(room.request(p, "finish", 1).cash > 0 and not room.request(p, "finish", 1))
+		cash = p.profile.cash
+		run(1)
+		assert(not cloud.u_7.resume.chair and cloud.u_7.cash == cash, "no stale unpaid chair paired with the new till")
+		room.quit(p)
+		run(3)
+		room, p = rejoin()
+		assert(p.profile.cash == cash and p.profile.served == 2 and not room.request(p, "finish", 1))
+		assert(room.request(p, "play"))
+		run(10)
+		assert(room.Room.of(p).shift.spawned == 3 and room.Room.of(p).tally[p].served == 2)
+	end)
+	check("server/Continue: untouched orders and progress belong to one slot, stale visits cannot claim them", function()
+		table.clear(sleepers)
+		cloud, down = {}, false
+		local room = newRoom(nil, true, newServer())
+		room.start()
+		local p = room.alone(7)
+		assert(room.request(p, "off", {}))
+		room.profiles[p].served, room.profiles[p].day = 6, 3
+		run(12)
+		local first = seated(p, 1)
+		assert(room.lobby(p, "slot", 2))
+		run(12)
+		assert(seated(p, 1).order.tutorial and not room.profiles[p].resume)
+		assert(room.lobby(p, "slot", 1))
+		local again = seated(p, 1)
+		assert(again.continued and first.seed == again.seed and first.order.name == again.order.name and first.visit ~= again.visit)
+		assert(room.request(p, "seated", again.visit))
+		room.op(p, 1, { t = "cut", cells = { 1 }, len = 0 }, first.visit)
+		assert(not room.Room.of(p).chairs[1].workAt and not room.request(p, "finish", 1, first.visit))
+		mow(room, p, 1)
+		run(10)
+		assert(room.request(p, "finish", 1).cash > 0 and room.profiles[p].served == 7)
+		room.quit(p)
+		run(3)
+		assert(cloud.u_7.served == 7 and not cloud.u_7.resume.chair and cloud.u_7_s2.served == 0 and cloud.u_7_s2.cash == 0)
+	end)
 	check("server/Shift: solo NEXT seats once, with a full timer after a quick or lingering cover", function()
 		table.clear(sleepers)
 		local room = newRoom()

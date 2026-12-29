@@ -338,7 +338,7 @@ function REQUESTS.answer(player: Player, arg)
 				refused[guest][s.id] = os.clock() + SULK
 				answer(guest, false, name .. " can't take anybody right now.")
 				return true
-			elseif not Room.of(guest) then
+			elseif not Room.of(guest) or Room.of(guest).shared.testSlot then
 				return false, "They are still changing salons. Try again in a moment."
 			elseif full(s) then
 				answer(guest, false, full(s))
@@ -383,7 +383,7 @@ end
 function REQUESTS.salons(player: Player)
 	local list = {}
 	for id, s in Room.all do
-		if s ~= Room.of(player) and not s.pausedAt and next(s.playing) then
+		if s ~= Room.of(player) and not s.shared.testSlot and not s.pausedAt and next(s.playing) then
 			table.insert(list, { id = id, host = s.host.DisplayName, people = #s.crew, mode = s.mode, tier = s.shared.look.tier, day = s.shift.n })
 		end
 	end
@@ -394,10 +394,10 @@ end
 function REQUESTS.watch(player: Player, id)
 	local own = Room.of(player)
 	local s = if id == nil then own elseif type(id) == "number" then Room.all[id] else nil
-	if not s or (s ~= own and (s.pausedAt or not next(s.playing))) then
+	if not s or (s ~= own and (s.shared.testSlot or s.pausedAt or not next(s.playing))) then
 		return false, "That salon has closed."
 	elseif not own.playing[player] then
-		return false, "Punch in first."
+		return false, "Punch in, then open the pause menu and choose Spectate Salons."
 	elseif s ~= Room.seen(player) then
 		Shift.watch(player, if s == own then nil else s)
 	end
@@ -412,6 +412,12 @@ local function onRequest(player: Player, kind, arg)
 		return nil, "Slow down"
 	elseif not Room.of(player) then
 		return nil, "Still loading"
+	elseif Room.of(player).shared.testSlot then
+		if kind == "slots" or kind == "slot" then
+			local result = Shift.dev(player, kind, Room.of(player).stream[player], arg)
+			return if kind == "slot" then result ~= nil else result
+		end
+		return nil, "Leave the test salon first."
 	end
 	return request(player, arg)
 end
@@ -422,7 +428,7 @@ end
 local function round()
 	for player, request in table.clone(waiting) do
 		local own = Room.of(player)
-		if own and own.playing[player] and Room.seen(player) then
+		if own and not own.shared.testSlot and own.playing[player] and Room.seen(player) then
 			waiting[player] = nil
 			task.spawn(function() -- (looking a code up yields)
 				local _, message, how = use(player, request.text, request.hopped)

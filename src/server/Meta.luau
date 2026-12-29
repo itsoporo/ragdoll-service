@@ -267,6 +267,10 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Customers
 
+function Meta.resume(c)
+	visiting[c] = true
+end
+
 -- Called by Shift after the customer record is built, before it is announced. May turn it into a regular.
 function Meta.onSpawn(c, head)
 	if not ctx or not head or c.order.tutorial or c.order.grudge or c.order.guide then
@@ -444,6 +448,10 @@ function Meta.onFinish(c, result)
 				meta.owned[r.item] = true
 				table.insert(summary.rewards, { page = r.page.name, gold = r.gold, cash = r.cash, item = MC.ITEM_BY_ID[r.item].name })
 			end
+			metaEvent:FireClient(p, "visit", summary)
+			if prof.demo then
+				continue -- don't publish test stars or erase the real slot's pending stars
+			end
 			local e = pending[p.UserId] or { total = 0, weeks = {} }
 			local stars = if result.unpaid then 0 else result.stars
 			e.total = math.max(e.total, (prof.stars or 0) + stars) -- keep the best slot until flush; Shift adds these stars next
@@ -451,8 +459,7 @@ function Meta.onFinish(c, result)
 				local week = MC.weekOf(day)
 				e.weeks[week] = (e.weeks[week] or 0) + stars
 			end
-			pending[p.UserId] = if prof.demo then nil else e
-			metaEvent:FireClient(p, "visit", summary)
+			pending[p.UserId] = e
 		end
 	end
 	visiting[c] = nil

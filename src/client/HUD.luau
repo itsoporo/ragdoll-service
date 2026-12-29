@@ -483,6 +483,13 @@ function HUD.settled(): boolean
 	return (profile.served or 0) >= SETTLED
 end
 local function applyDim()
+	if L.pauseKey then
+		L.pauseKey.set(if profile.testSlot then "stamp" else "glove")
+		L.pauseKey.label.Text = if profile.testSlot then "TEST" else ""
+		for _, bar in L.pauseBars do
+			bar.Visible = not profile.testSlot
+		end
+	end
 	local on = tutorial.active and TUTORIAL == FIRST and cur.info ~= nil and cur.info.order.tutorial == true
 	if L.legend then
 		L.legend.Visible = not on and not isTouch and (profile.served or 0) < LEARNT
@@ -1158,7 +1165,13 @@ local function build()
 		end
 	end }).button
 	L.later = { cashKey, shopKey } -- (applyDim)
-	Art.button({ Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -6, 0, 6) else UDim2.new(1, -36, 0, 70), Size = icon, art = "gear", text = "RULES", ZIndex = 4, onClick = openRules })
+	L.pauseKey = Ui.key({ Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -6, 0, 6) else UDim2.new(1, -36, 0, 70), Size = icon, round = true, textSize = if pocket then 13 else 18, ZIndex = 4, onClick = function()
+		require(script.Parent:WaitForChild("HudPause")).open(openRules)
+	end })
+	L.pauseBars = {}
+	for _, x in { 0.39, 0.61 } do
+		table.insert(L.pauseBars, Ui.frame({ Parent = L.pauseKey.face, Position = UDim2.fromScale(x, 0.51), AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromScale(0.135, 0.51), BackgroundColor3 = C.ink, ZIndex = 7 }, { Ui.corner(3) }))
+	end
 	root.SettingsKey.SelectionOrder = -1
 
 	-- service bell (Finish)
@@ -1358,7 +1371,7 @@ local function makeTitle()
 		end,
 		order = function()
 			if cur.info then
-				return cur.info.order, cur.info.seed
+				return cur.info.order, cur.info.seed, cur.info.continued
 			elseif Orders.wantsTutorial(profile) then -- she comes in when the shift starts, with this seed (Shift)
 				return Orders.generate(Random.new(1), { starter = true }, true), 328
 			end

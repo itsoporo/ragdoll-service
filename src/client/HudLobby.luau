@@ -194,7 +194,7 @@ local function keyboard(typed, page, s)
 end
 
 -- For a sheet of somebody else's (client/HudBoombox).
-HudLobby.sheet = { keyboard = keyboard, open = open, fill = fill, tell = tell, words = words, key = key, box = box, current = function()
+HudLobby.sheet = { keyboard = keyboard, open = open, close = close, fill = fill, tell = tell, words = words, key = key, box = box, current = function()
 	return sheet
 end }
 
@@ -336,7 +336,7 @@ function HudLobby.slots(onPick: (() -> ())?)
 		end
 	end
 	s = open("Slots", "CHOOSE A SAVE", slotsPage, { from = 1, onPick = onPick })
-	s.side.Text = "SALON FILES"
+	s.side.Text = if Lobby.shared and Lobby.shared.testSlot then "TEST ONLY • UNSAVED" else "SALON FILES"
 	table.insert(s.conns, PassKeys.changed("moreSlots", fetch)) -- bought just now
 	task.spawn(fetch)
 end
@@ -457,7 +457,7 @@ local function togetherPage(page, s)
 	end
 	local here = box(page, 526, 272, 522, 66, C.white)
 	Ui.text({ Parent = here, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -32, 1, 0), Text = "Stylists  ·  " .. HudLobby.names(true), TextSize = 25, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
-	key(page, "Visit", "VISIT A SALON", 526, 352, if #crew > 1 then 254 else 522, 78, function()
+	key(page, "Visit", "SPECTATE", 526, 352, if #crew > 1 then 254 else 522, 78, function()
 		HudLobby.salons()
 	end, "paper")
 	if #crew > 1 then
@@ -553,7 +553,7 @@ function salonsPage(page, s)
 end
 
 function HudLobby.salons()
-	local s = open("Salons", "VISIT A SALON", salonsPage)
+	local s = open("Salons", "SPECTATE SALONS", salonsPage)
 	task.spawn(function()
 		local list, why = Lobby.ask("salons")
 		if sheet == s then

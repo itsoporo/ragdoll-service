@@ -78,6 +78,9 @@ function Cash.new(H)
 	end
 
 	function api.show()
+		if Players.LocalPlayer:GetAttribute("TestingSalon") then
+			return
+		end
 		if api.open then
 			api.close()
 			return

@@ -17,6 +17,8 @@ local Modes = require(Shared.Modes)
 local Motion = require(Shared.Motion)
 local Stylist = require(Shared.Stylist) -- lifetime numbers for the stylist card
 local Room = require(script.Parent.Room)
+local Continue = require(script.Parent.Continue)
+local OwnerTools = require(script.Parent.OwnerTools)
 local Save = require(script.Parent.Save)
 local Reactions = require(script.Parent.Reactions)
 local Meta = require(script.Parent.Meta) -- regulars, book, goals, cosmetics, leaderboards
@@ -287,7 +289,7 @@ local function patienceFrac(c): number
 end
 
 local function info(c)
-	return { visit = c.visit, seq = opSeq, order = c.order, seed = c.seed, state = State.snapshot(c.state), patience = patienceFrac(c), thirsty = c.thirsty,
+	return { visit = c.visit, continued = c.continued, seq = opSeq, order = c.order, seed = c.seed, state = State.snapshot(c.state), patience = patienceFrac(c), thirsty = c.thirsty,
 		walk = if c.walkAt then Room.now(c.salon) - c.walkAt else -1, queue = c.queue, waiting = c.waiting } -- walk = seconds since they set off, -1 = still in line
 end
 
@@ -343,6 +345,7 @@ local function startShift(s, active: number)
 		shift.n = math.max(shift.n, profiles[p].day or 1)
 	end
 	shift.open, shift.spawned, shift.chairs = true, 0, active
+	shift.shared = #s.crew > 1
 	shift.size = Config.daySize(shift.n) * active
 	shift.tier = Config.tierFor(union(s))
 	table.clear(s.tally)
@@ -381,7 +384,7 @@ local function payDay(p: Player, prof, tl, target: number)
 	if tl.served > 0 then -- a day you only watched is not a day of your campaign
 		prof.day = (prof.day or 1) + 1
 		Analytics.step(p, prof, 5)
-		if tl.cash > 0 then
+		if tl.cash > 0 and not prof.demo then
 			task.spawn(payDaily, p, prof) -- also for a worker leaving during the last multiplayer reveal
 		end
 	end
@@ -414,6 +417,9 @@ end
 local spawnCustomer
 -- Solo: settle the last bell now. NEXT can dismiss the reveal early, or the next head loads behind the cover.
 local function leave(s, chair: number, c, delay: number)
+	if c.continued then
+		Room.loading(s, false)
+	end
 	local solo = delay > 0 and #s.crew == 1 and not c.only
 	if solo and s.shift.open and shiftInfo(s, s.crew[1]).done >= s.shift.size then
 		endShift(s, true)
@@ -626,7 +632,10 @@ spawnCustomer = function(s, i: number, instant: boolean?)
 end
 
 local function seated(s, c)
-	if c.waiting == "cover" then
+	if c.continued then
+		Room.loading(s, false)
+		say(s, 1, "Welcome back! " .. c.order.line)
+	elseif c.waiting == "cover" then
 		say(s, 1, Orders.hello(c.order.line))
 		c.arriveAt = Room.now(s)
 	else
@@ -816,7 +825,7 @@ local function tick(s, dt: number)
 	for _ in here do
 		count += 1
 	end
-	if count == 0 or not head then
+	if count == 0 or s.pausedAt or not head then
 		return
 	end
 	local shift, chairs = s.shift, s.chairs
@@ -910,7 +919,7 @@ local NOT_WORK = { slap = true, bump = true, spin = true, mistake = true } -- op
 
 local function onOp(player: Player, chair, op, visit)
 	local s = Room.of(player)
-	if not s or Room.away(s, player) or not allow(player, "op", 40, 60) then
+	if not s or s.shared.paused or (s.loading and not s.playing[player]) or Room.away(s, player) or not allow(player, "op", 40, 60) then
 		return
 	end
 	if not int(chair, 1, #Config.CHAIRS) then
@@ -1030,7 +1039,7 @@ end
 
 local function onHands(player: Player, buf, stream)
 	local s = Room.of(player)
-	if not s or not stream or s.stream[player] ~= stream or typeof(buf) ~= "buffer" or buffer.len(buf) > 1000 then
+	if not s or s.shared.paused or not stream or s.stream[player] ~= stream or typeof(buf) ~= "buffer" or buffer.len(buf) > 1000 then
 		return
 	end
 	if not allow(player, "hands", 25, 30) or not validHands(buf) then
@@ -1270,7 +1279,7 @@ local function show(player: Player, s)
 	end
 	local tl = s.tally[player]
 	remotes.Shop:FireClient(player, "enter", {
-		id = s.id, watch = not own, slot = Save.slotOf(player), shared = s.shared, chairs = list, seq = opSeq, profile = profiles[player],
+		id = s.id, watch = not own, slot = profiles[player].testSlot or Save.slotOf(player), shared = s.shared, chairs = list, seq = opSeq, profile = profiles[player],
 		shift = if own then shiftInfo(s, player) else nil,
 		summary = if own and tl and not s.shift.open then tl.summary else nil,
 	})
@@ -1279,10 +1288,20 @@ end
 local function enter(player: Player, s, playing: boolean?)
 	Room.join(s, player)
 	furnish(s)
-	local truck = profiles[player].truck
+	local truck, record = profiles[player].truck, profiles[player].resume
+	profiles[player].resume = nil
 	if #s.crew == 1 and truck then -- a fresh salon after quitting at the last bell
 		s.shift.n, s.shift.nextAt = truck.n, math.huge
 		s.shopping[player], tallyFor(s, player).summary = true, truck
+	elseif #s.crew == 1 and record then
+		nextVisit += 1
+		local c = Continue.restore(record, s, player, head, nextVisit)
+		if c and c.meta then
+			Meta.resume(c)
+		end
+		if c and record.chair.reaction then
+			Reactions.restore(c, player, record.chair.reaction)
+		end
 	elseif s.chairs[1] and s.chairs[1].waiting then
 		seated(s, s.chairs[1]) -- a partner joined: the cover no longer holds up the salon
 	end
@@ -1302,15 +1321,18 @@ local function enter(player: Player, s, playing: boolean?)
 end
 
 -- Out of their salon, wherever they go next. True if they had pressed Play.
-local function exit(player: Player): boolean?
+local function exit(player: Player, closing: boolean?): boolean?
 	local s = Room.of(player)
 	local playing = s and s.playing[player]
+	if s and closing then
+		profiles[player].resume = Continue.capture(player, profiles[player])
+	end
 	-- The last bell earned the day even if this player leaves before the mirror reveal ends.
 	if s and s.shift.open and shiftInfo(s, player).done == s.shift.size then
 		payDay(player, profiles[player], s.tally[player], targetFor(s))
 	end
 	for _, c in if s then s.chairs else {} do -- nobody will ring for these: their own in Compete, everybody's when the last one goes
-		if not c.done and (c.only == player or #s.crew == 1) then
+		if not c.done and (c.only == player or #s.crew == 1) and not profiles[player].resume and not profiles[player].testSlot then
 			payWork(s, c)
 		end
 	end
@@ -1370,7 +1392,7 @@ function Shift.setMode(s, mode: string)
 	end
 	local out = {}
 	for i, c in if s.wanted then s.chairs else {} do
-		if not (c.done or c.workAt or c.order.tutorial) then
+		if not (c.done or c.workAt or c.order.tutorial or c.continued) then
 			out[i] = c
 			c.done = true
 			s.shift.spawned -= if s.mode == "compete" then 0 else 1 -- never served: the day still has them to come
@@ -1401,6 +1423,9 @@ local function onRequest(player: Player, kind, arg, visit)
 		return true
 	end
 	local s, prof = Room.of(player), profiles[player]
+	if not s then
+		return nil, "Still loading"
+	end
 	if kind == "distance" then -- how far back their camera stands; saved with the account
 		if not prof or not finite(arg) or arg < 0 or arg > 1 then
 			return false
@@ -1414,7 +1439,7 @@ local function onRequest(player: Player, kind, arg, visit)
 		prof[kind] = arg
 		return true
 	elseif kind == "off" or kind == "tracksOff" then -- House Rules: services and music switched off, {[id] = true}; saved with the account
-		if not prof or type(arg) ~= "table" then
+		if not prof or type(arg) ~= "table" or (s.shared.paused and kind == "off") then
 			return false
 		end
 		local set = {}
@@ -1436,9 +1461,7 @@ local function onRequest(player: Player, kind, arg, visit)
 		end
 		return true
 	end
-	if not s then
-		return nil, "Still loading"
-	elseif kind == "play" then
+	if kind == "play" then
 		Analytics.step(player, prof, 2)
 		play(s, player)
 		return true
@@ -1456,6 +1479,15 @@ local function onRequest(player: Player, kind, arg, visit)
 			remotes.Shop:FireClient(player, "profile", prof)
 		end
 		return ok, reply
+	elseif kind == "dev" then
+		return Shift.dev(player, arg, visit)
+	elseif kind == "pause" then
+		if not visit or visit ~= s.stream[player] or not s.playing[player] or type(arg) ~= "boolean" then
+			return false
+		end
+		return Room.pause(s, arg)
+	elseif kind ~= "seated" and (s.shared.paused or (s.loading and kind ~= "stuck")) then
+		return nil, "Resume the salon first."
 	elseif kind == "finish" then
 		return finish(s, player, arg, visit)
 	elseif kind == "nextCustomer" then
@@ -1467,6 +1499,9 @@ local function onRequest(player: Player, kind, arg, visit)
 	elseif kind == "seated" then
 		local c = s.chairs[1]
 		if c and c.waiting and c.visit == arg then
+			if not s.playing[player] then
+				return false -- the client retries after Play, even if the first request was throttled
+			end
 			seated(s, c)
 		end
 		return true
@@ -1522,6 +1557,9 @@ local function open(player: Player, slot: number?, playing: boolean?)
 		return
 	end
 	profiles[player] = profile
+	while profile.resume and not head and profiles[player] == profile and player.Parent do
+		task.wait(0.1)
+	end
 	-- Start only once the device has loaded (mobile pre-roll ads); pcall in case Presence is unavailable.
 	local t0 = now()
 	while player.Parent and now() - t0 < 120 do
@@ -1546,7 +1584,7 @@ end
 -- Off the books before the last save (it yields): nothing may change a profile that is being handed over.
 local function close(player: Player): boolean?
 	local prof = profiles[player]
-	local playing = exit(player)
+	local playing = exit(player, true)
 	profiles[player] = nil
 	if prof then
 		task.spawn(Save.save, player, prof, true)
@@ -1554,9 +1592,47 @@ local function close(player: Player): boolean?
 	return playing
 end
 
+-- The only way into or out of a test salon. Real play is closed and saved first. A test slot
+-- never passes through Save.load, never has a lease and never joins another salon.
+local testHooks = {
+	profiles = profiles, open = open, close = close, mood = broadcastMood,
+	enter = function(p, prof)
+		local s = Room.new()
+		s.shared.testSlot = prof.testSlot
+		profiles[p] = prof
+		enter(p, s, true)
+	end,
+	restart = function(s)
+		table.clear(s.chairs)
+		Room.tell(s, "customer", 1, nil)
+		startShift(s, 1)
+	end,
+	customer = function(s)
+		refreshShop(s)
+		if not s.shift.open then
+			startShift(s, 1)
+		elseif s.chairs[1] and not s.chairs[1].done then
+			s.shift.spawned -= 1
+		end
+		spawnCustomer(s, 1, true)
+	end,
+	refresh = function(s, p, prof)
+		refreshShop(s)
+		tellOne(s, p, "profile", prof)
+		tellOne(s, p, "today", shiftInfo(s, p))
+	end,
+}
+
+function Shift.dev(player: Player, command, stream, slot)
+	if opening[player] or not allow(player, "dev", 2, 5) then
+		return nil
+	end
+	return OwnerTools.request(player, command, stream, testHooks, slot)
+end
+
 -- Another save slot: the one being played is saved and closed first (Save.load waits for that). Yields until the new one is open.
 function Shift.switch(player: Player, slot: number): boolean
-	if opening[player] or not Room.of(player) then
+	if opening[player] or not Room.of(player) or profiles[player].testSlot then
 		return false
 	end
 	opening[player] = true
@@ -1567,6 +1643,7 @@ end
 
 local function onLeave(player: Player)
 	close(player)
+	OwnerTools.clear(player)
 	buckets[player], synced[player] = nil, nil
 end
 
@@ -1589,6 +1666,9 @@ end
 
 function Shift.start()
 	remotes = Net.get()
+	Save.checkpoint = function(player, prof)
+		return if profiles[player] == prof then Continue.capture(player, prof) else nil
+	end
 	Room.start(remotes)
 	Purchases.start(remotes, profiles) -- first: receipts come as soon as somebody joins
 	remotes.Request.OnServerInvoke = onRequest
@@ -1608,7 +1688,7 @@ function Shift.start()
 	game:BindToClose(function()
 		-- Pay unfinished chairs while all the workers and their tills are still together.
 		for _, s in Room.all do
-			for _, c in s.chairs do
+			for _, c in if Continue.solo(s) and not profiles[s.host].demo then {} else s.chairs do
 				if not c.done then
 					payWork(s, c)
 					c.done, s.shift.open = true, false -- no second payment on exit, no completed day

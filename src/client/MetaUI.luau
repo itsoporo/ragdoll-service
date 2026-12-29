@@ -31,6 +31,7 @@ local state = { meta = nil, cash = 0, served = 0, tab = "goals", board = "global
 local req -- MetaRequest RemoteFunction
 local gui: ScreenGui
 local panel, content, notes, launch
+local returnToPause
 local counter -- the STYLE page's right-hand side: {frame, view, name, about, left, right, buy}
 local tabButtons = {}
 local hands = {}
@@ -841,6 +842,11 @@ local function build()
 	panel:GetPropertyChangedSignal("Visible"):Connect(function()
 		backdrop.Visible = panel.Visible
 		gui.DisplayOrder = if panel.Visible then 7 else 4 -- over the touch buttons while open, under them otherwise
+		if not panel.Visible and returnToPause then
+			local done = returnToPause
+			returnToPause = nil
+			task.defer(done)
+		end
 	end)
 	layout()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
@@ -863,6 +869,14 @@ local function build()
 	end
 	close.button.Activated:Connect(shut)
 	PadFocus.menu(panel, shut, tabButtons.goals.button)
+end
+
+function MetaUI.openHands(done)
+	state.tab, state.section, shelf.shown = "style", "hands", nil
+	returnToPause = done
+	panel.Visible = true
+	MetaUI.fetch()
+	MetaUI.refresh()
 end
 
 -- Results, title and time card own the screen (HUD modal). noBook: the key is not there yet for somebody's first customers.
@@ -890,7 +904,11 @@ function MetaUI.init(opts)
 
 	local net = Net.get()
 	net.Shop.OnClientEvent:Connect(function(kind, a, b)
-		if kind == "profile" and type(a) == "table" then
+		if kind == "enter" and not a.watch then
+			returnToPause, panel.Visible, state.meta, shelf.shown = nil, false, nil, nil
+			state.cash, state.served = a.profile.cash, a.profile.served
+			MetaUI.fetch()
+		elseif kind == "profile" and type(a) == "table" then
 			state.cash = tonumber(a.cash) or state.cash
 			state.served = tonumber(a.served) or state.served
 			setMeta(a.meta)

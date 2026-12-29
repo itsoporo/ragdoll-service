@@ -36,6 +36,9 @@ function PassKeys.price(pass: string, found: () -> ()): string?
 end
 
 function PassKeys.buy(pass: string)
+	if player:GetAttribute("TestingSalon") then
+		return
+	end
 	MarketplaceService:PromptGamePassPurchase(player, Config.PASSES[pass])
 end
 
