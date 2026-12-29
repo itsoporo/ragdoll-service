@@ -6799,12 +6799,13 @@ if GESTURE_SOURCE and loaded["shared/Gestures"] then
 		local Gestures, Config = loaded["shared/Gestures"], loaded["shared/Config"]
 		local clock, eye = 100, Config.CHAIRS[1] * Config.EYE
 		local camera = { CFrame = eye * CF.new(0, 0, 1.6), ViewportSize = V2.new(1600, 900), FieldOfView = 70 }
-		local told, poked = {}, {}
+		local told, poked, owns = {}, {}, true
 		local ui = setmetatable({ C = {}, F = {} }, { __index = function() return function() return { Enabled = false } end end })
 		local fakes = {
 			CameraRig = { eyeCFrame = function() return eye end, turning = function() return false end, chair = function() return 1 end, back = function() return 1.6 end, view = function() return "front" end, revealing = function() return false end },
 			Quality = { get = function() return "sim" end }, MeshBuilder = { build = function() return nil end }, Ui = ui,
 			ToolDefs = { step = function() end },
+			PassKeys = { has = function() return owns end, price = function() return 99 end, buy = function(key) table.insert(told, key) end },
 			Reactions = { sign = function(_, id) table.insert(told, id) end, poke = function(_, zone) table.insert(poked, zone) end },
 		}
 		local shared = find("shared")
@@ -6904,6 +6905,11 @@ if GESTURE_SOURCE and loaded["shared/Gestures"] then
 		assert(#poked == 1, "nowhere to poke there")
 		run(Gestures.AIM_HOLD, aim)
 		assert(not hands.right.sign, "after a while the finger goes down by itself")
+
+		owns = false
+		table.clear(told)
+		Gesture.strike("heart")
+		assert(told[1] == "handSigns" and not hands.left.sign and not hands.right.sign, "a paid sign offers the pass instead")
 	end)
 end
 

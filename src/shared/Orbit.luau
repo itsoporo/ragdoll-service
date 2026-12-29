@@ -67,7 +67,7 @@ end
 
 function Orbit.safe(chair: CFrame, cf: CFrame): CFrame
 	local p = chair:PointToObjectSpace(cf.Position)
-	local chin = CHIN + 1.3 * math.clamp((math.abs(p.X) - 1.8) / 0.6, 0, 1) -- the bench tops stick out either side
+	local chin = CHIN + 1.3 * math.clamp((math.abs(p.X) - 1.4) / 0.5, 0, 1) -- the bench drawers stick out either side
 	local low = LO.Y - (LO.Y - chin) * math.clamp(math.abs(p.Z) - 1, 0, 1)
 	local floor = low + (TALL - low) * math.clamp(math.max(math.abs(p.X) - OVER, -p.Z - BEHIND) + 1, 0, 1)
 	p = Vector3.new(math.clamp(p.X, LO.X, HI.X), math.clamp(p.Y, floor, HI.Y), math.clamp(p.Z, LO.Z, HI.Z))
