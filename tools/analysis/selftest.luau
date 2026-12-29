@@ -2765,21 +2765,9 @@ do
 		local room = newRoom()
 		room.start()
 		local host, mate = room.join(1, { starter = true, pores = true }), room.join(2)
+		host.profile.fresh = { "pores" } -- guarantee the service before the shift can close
 		run(10)
-		local chair
-		for _ = 1, 30 do -- until somebody orders it
-			for c = 1, 3 do
-				chair = chair or (seated(host, c) and seated(host, c).state.pores ~= "" and c or nil)
-			end
-			if chair then
-				break
-			end
-			room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
-			room.request(host, "finish", 1)
-			run(10)
-		end
-		assert(chair, "nobody ordered pores")
-		run(10) -- until they sit
+		local chair = 1
 		local function pores(p)
 			return room.request(p, "sync").chairs[chair].state.pores
 		end
@@ -2803,21 +2791,9 @@ do
 		local room = newRoom()
 		room.start()
 		local host, mate = room.join(1, { starter = true, pores = true }), room.join(2)
+		host.profile.fresh = { "pores" }
 		run(10)
-		local chair
-		for _ = 1, 30 do -- until somebody orders pores
-			for c = 1, 3 do
-				chair = chair or (seated(host, c) and seated(host, c).state.pores ~= "" and c or nil)
-			end
-			if chair then
-				break
-			end
-			room.op(host, 1, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
-			room.request(host, "finish", 1)
-			run(10)
-		end
-		assert(chair, "nobody ordered pores")
-		run(10)
+		local chair = 1
 		local function now(p)
 			return room.request(p, "sync").chairs[chair].state
 		end
