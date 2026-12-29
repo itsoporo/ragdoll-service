@@ -8,6 +8,7 @@ local GuiService = game:GetService("GuiService")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local MetaConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MetaConfig"))
 local Art = require(script.Parent:WaitForChild("HudArt"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Shop = require(script.Parent:WaitForChild("HudShop"))
 
@@ -350,6 +351,7 @@ function Day.card(H)
 		end
 	end))
 	closing() -- makes `wait`
+	PadFocus.menu(holder)
 	task.spawn(function()
 		while api.open do
 			local at = H.opensAt()

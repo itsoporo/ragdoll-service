@@ -41,7 +41,7 @@ end
 
 local PULSE = TweenInfo.new(0.45, Ui.SINE, Enum.EasingDirection.InOut, -1, true)
 -- The tool to press, with `key` its keyboard key. Position is the centre. loose: only the drawing, no square key under it;
--- a lilac glow when held, an orange ring when it is the one to take. tile.set("next" | "held" | nil)
+-- a lilac glow when held, an orange ring when it is the one to take, faded when the order has no use for it. tile.set("next" | "held" | "off" | nil)
 function ToolIcon.tile(parent: Instance, id: string, size: number, pos: UDim2, z: number, key: boolean, loose: boolean?)
 	local edge = Ui.stroke(3)
 	local b = Ui.new("TextButton", {
@@ -49,7 +49,8 @@ function ToolIcon.tile(parent: Instance, id: string, size: number, pos: UDim2, z
 		AutoButtonColor = false, Text = "", ZIndex = z,
 	}, { Ui.corner(if loose then UDim.new(0.5, 0) else math.floor(size * 0.2)), edge })
 	local picture = if loose then 0.94 else 0.86
-	ToolIcon.photo(b, id, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(picture, picture), z + 1)
+	local photo = ToolIcon.photo(b, id, UDim2.fromScale(0.5, 0.5), UDim2.fromScale(picture, picture), z + 1)
+	local off = Ui.plate({ Parent = b, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, 24), Text = "not needed", TextSize = 16, Visible = false, ZIndex = z + 4 })
 	if key then
 		local cap = Ui.frame({ Parent = b, AnchorPoint = Vector2.new(0, if loose then 1 else 0), Position = if loose then UDim2.new(0, -2, 1, 2) else UDim2.fromOffset(-5, -5), Size = UDim2.fromOffset(24, 24), BackgroundColor3 = C.paper, ZIndex = z + 2 }, { Ui.corner(6), Ui.stroke(2) })
 		Ui.text({ Parent = cap, Size = UDim2.fromScale(1, 1), Text = Config.TOOL_KEY[id], FontFace = Ui.F.key, TextSize = 17, ZIndex = z + 3 })
@@ -62,6 +63,7 @@ function ToolIcon.tile(parent: Instance, id: string, size: number, pos: UDim2, z
 			return
 		end
 		tile.state = state
+		off.Visible, photo.ImageTransparency = state == "off", if state == "off" then 0.55 else 0
 		b.BackgroundColor3 = if state == "held" then C.glove else TILE
 		if loose then
 			b.BackgroundTransparency = if state == "held" then 0.25 elseif state == "next" then 0.5 else 1

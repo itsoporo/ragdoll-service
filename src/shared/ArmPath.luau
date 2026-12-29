@@ -14,8 +14,9 @@ end
 
 -- Your own arm: control points in the world, or nil when the wrist is not in front of the camera.
 -- fov = vertical, radians; aspect = width / height; side = 1 right hand, -1 left; back = the way out of the glove, away from the
--- fingers; overhead 0..1 = it comes from above (a head rub); sway = studs the elbow trails behind the hand
-function ArmPath.offScreen(cam: CFrame, fov: number, aspect: number, side: number, wrist: Vector3, back: Vector3, overhead: number, head: Vector3?, sway: Vector3?)
+-- fingers; overhead 0..1 = it comes from above (a head rub); sway = studs the elbow trails behind the hand; idle 0..1 = it does nothing:
+-- past the far side of the customer it then leaves by the bottom there, not back across them to its own corner
+function ArmPath.offScreen(cam: CFrame, fov: number, aspect: number, side: number, wrist: Vector3, back: Vector3, overhead: number, head: Vector3?, sway: Vector3?, idle: number?)
 	local w, b = cam:PointToObjectSpace(wrist), cam:VectorToObjectSpace(back)
 	local depth = -w.Z
 	if depth < 0.4 then
@@ -25,8 +26,11 @@ function ArmPath.offScreen(cam: CFrame, fov: number, aspect: number, side: numbe
 	local hx = hy * aspect
 	-- toward the corner your shoulder is behind (or over the top), bent the way the glove already points
 	local corner = Vector3.new(0.3 * w.X + side * 1.05 * math.min(hx, 1.4 * hy), -OUT * hy, 0):Lerp(Vector3.new(0.3 * w.X + side * 0.7 * hy, OUT * hy, 0), overhead)
+	local h = if head then cam:PointToObjectSpace(head) else nil
+	local past = if h and h.Z < -0.1 then (idle or 0) * math.clamp(side * (h.X * w.Z / h.Z - w.X) / 0.6, 0, 1) else 0
+	corner = corner:Lerp(Vector3.new(w.X - side * 0.5, -OUT * hy, 0), past)
 	local to = Vector3.new(corner.X - w.X, corner.Y - w.Y, 0)
-	to = (if to.Magnitude > 1e-3 then to.Unit else Vector3.new(0, -1, 0)) + Vector3.new(b.X, b.Y, 0) * 0.6
+	to = (if to.Magnitude > 1e-3 then to.Unit else Vector3.new(0, -1, 0)) + Vector3.new(b.X, b.Y, 0) * 0.6 * (1 - past)
 	to = to.Unit
 	local ex, ey = hx * OUT + MARGIN, hy * OUT + MARGIN
 	local tx = if math.abs(to.X) > 1e-4 then ((if to.X > 0 then ex else -ex) - w.X) / to.X else math.huge
@@ -35,11 +39,10 @@ function ArmPath.offScreen(cam: CFrame, fov: number, aspect: number, side: numbe
 	local e = w + to * far
 
 	local mid = w:Lerp(e, 0.55) + Vector3.new(0, -0.12 * far, 0)
-	if head then -- round the face, not over it: under the chin when it has to get past
-		local h = cam:PointToObjectSpace(head)
+	if h then -- round the face, not over it: under the chin when it has to get past
 		local off = Vector3.new(mid.X - h.X, mid.Y - h.Y, 0)
 		if off.Magnitude < AROUND then
-			local way = off + Vector3.new(side * 0.5, if overhead > 0.5 then 0.5 else -0.5, 0)
+			local way = off + Vector3.new(side * (0.5 - past), if overhead > 0.5 then 0.5 else -0.5, 0)
 			mid += (if way.Magnitude > 1e-3 then way.Unit else Vector3.new(side, 0, 0)) * (AROUND - off.Magnitude)
 		end
 	end
@@ -58,13 +61,19 @@ function ArmPath.hanging(wrist: Vector3, back: Vector3, shoulder: Vector3, seg: 
 	return wrist, wrist:Lerp(bend, 0.7) + back * math.min(0.5, far * 0.2), shoulder:Lerp(bend, 0.7), shoulder
 end
 
--- Your own sleeve never hides the face: how see-through a link is (0..0.8) when it lies over the head as seen. Camera space.
-function ArmPath.overFace(link: Vector3, head: Vector3): number
+-- Your own sleeve never hides the customer: how see-through a link is (0..0.8) when it lies over them as seen, from the head down to
+-- `low` (the head itself for an arm at work: only the face counts; the hips for one that does nothing). Camera space.
+function ArmPath.overThem(link: Vector3, head: Vector3, low: Vector3): number
 	if link.Z >= -0.1 or head.Z >= -0.1 or link.Z < head.Z - 0.6 then
 		return 0 -- beside the eye, or behind the head
 	end
-	local k = head.Z / link.Z -- the link carried to the head's depth
-	return 0.8 * math.clamp((1.35 - math.sqrt((link.X * k - head.X) ^ 2 + (link.Y * k - head.Y) ^ 2)) / 0.3, 0, 1)
+	local function seen(p: Vector3) -- carried to the head's depth
+		return Vector3.new(p.X, p.Y, 0) * (head.Z / p.Z)
+	end
+	local p, a = seen(link), seen(head)
+	local ab = if low.Z < -0.1 then seen(low) - a else Vector3.zero
+	local t = math.clamp((p - a):Dot(ab) / math.max(ab:Dot(ab), 1e-6), 0, 1)
+	return 0.8 * math.clamp((1.35 - (p - a - ab * t).Magnitude) / 0.3, 0, 1)
 end
 
 local STEPS = 48
@@ -149,9 +158,22 @@ function ArmPath.selfTest()
 			assert(n >= 3 and n <= 24, "links: " .. n)
 		end
 	end
-	local head = Vector3.new(0, 0, -5)
-	assert(ArmPath.overFace(Vector3.new(0, 0, -4), head) == 0.8, "a sleeve across the face is see-through")
-	assert(ArmPath.overFace(Vector3.new(2, -2, -4), head) == 0 and ArmPath.overFace(Vector3.new(0, 0, -7), head) == 0, "beside or behind the head it is solid")
+	local head, hips = Vector3.new(0, 0, -5), Vector3.new(0, -2.6, -5)
+	assert(ArmPath.overThem(Vector3.new(0, 0, -4), head, head) == 0.8, "a sleeve across the face is see-through")
+	assert(ArmPath.overThem(Vector3.new(2, -2, -4), head, head) == 0 and ArmPath.overThem(Vector3.new(0, 0, -7), head, head) == 0, "beside or behind the head it is solid")
+	assert(ArmPath.overThem(Vector3.new(0, -1.8, -4), head, hips) == 0.8 and ArmPath.overThem(Vector3.new(0, -1.8, -4), head, head) == 0, "over the body: only the arm that does nothing")
+	-- an idle hand pointed past the far side of the customer: its arm never runs back across them
+	for side = -1, 1, 2 do
+		for x = 2, 4, 0.5 do
+			for y = -1.5, 2, 0.5 do
+				local wrist = Vector3.new(-side * x, y, -5)
+				local a, b, c, d = ArmPath.offScreen(CFrame.identity, math.rad(60), 16 / 9, side, wrist, Vector3.new(side * 0.7, -0.5, 0.5).Unit, 0, head, nil, 1)
+				for i = 1, chain(a, b, c, d, wrist) do
+					assert(ArmPath.overThem(links[i].Position, head, hips) < 0.8, "an idle arm lies across the customer")
+				end
+			end
+		end
+	end
 	return true
 end
 

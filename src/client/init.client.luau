@@ -12,6 +12,7 @@ local Orbit = require(Shared:WaitForChild("Orbit"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local Patience = require(Shared:WaitForChild("Patience"))
 local Reading = require(Shared:WaitForChild("Reading"))
+local Swing = require(Shared:WaitForChild("Swing"))
 local Street = require(Shared:WaitForChild("Street"))
 local State = require(Shared:WaitForChild("CustomerState"))
 
@@ -28,7 +29,9 @@ local Reactions = require(script:WaitForChild("Reactions"))
 local Grip = require(script:WaitForChild("Grip"))
 local Gesture = require(script:WaitForChild("Gesture"))
 local Reticle = require(script:WaitForChild("Reticle"))
-local ToolWheel = require(script:WaitForChild("ToolWheel"))
+local TouchKeys = require(script:WaitForChild("TouchKeys"))
+local Station = require(script:WaitForChild("Station"))
+local PadFocus = require(script:WaitForChild("PadFocus"))
 local Antics = require(script:WaitForChild("Antics"))
 local Gait = require(script:WaitForChild("Gait"))
 local Intro = require(script:WaitForChild("Intro"))
@@ -355,6 +358,8 @@ end
 local hands = { right = Hands.new(false), left = Hands.new(true) }
 local active = hands.right
 local holdSpot = nil -- where the empty active hand would take hold of the head with H (a raycast hit)
+local workHigh = false -- the cursor was last on the upper half of the head: the other hand holds the chin, out of its way
+local keepHolder = false -- the player swapped to the hand that holds the head, to tilt it: the cursor does not hand over until they have
 local guard = 3
 local colorIndex = 1
 local lastUse = false
@@ -429,33 +434,6 @@ local function setGuard(i)
 	Sfx.play("ding", nil, 0.3, 0.8 + guard * 0.08)
 end
 
-Input.on("TurnLeft", function()
-	Input.unzoom()
-	CameraRig.turn(1)
-	Sfx.play("whoosh", nil, 0.4)
-end)
-Input.on("TurnRight", function()
-	Input.unzoom()
-	CameraRig.turn(-1)
-	Sfx.play("whoosh", nil, 0.4)
-end)
-local function spin(dir)
-	local chair = currentChair()
-	local view = seatedView(chair)
-	if not view then
-		return
-	end
-	send(chair, { t = "spin", angle = (view.state.spin or 0) + dir * math.pi / 4 })
-	Hands.calm(active)
-	Sfx.play("whoosh", view:headPosition(), 0.6, 0.8)
-	HUD.event("spin")
-end
-Input.on("SpinLeft", function()
-	spin(1)
-end)
-Input.on("SpinRight", function()
-	spin(-1)
-end)
 local hinted = {}
 local function hintOnce(key: string, text: string)
 	if not hinted[key] then
@@ -466,7 +444,8 @@ end
 local function otherHand()
 	return if active == hands.right then hands.left else hands.right
 end
-local function swapHands()
+-- quiet: the cursor went to the other hand's work by itself (aimFrame), nobody pressed TAB
+local function swapHands(quiet: boolean?)
 	Gesture.stop()
 	-- the parked hand stays where it is; one that holds the head goes on holding it, one that holds the hair back is needed now
 	if otherHand().grip and otherHand().grip.fringe then
@@ -475,31 +454,38 @@ local function swapHands()
 	Hands.setGhost(active, 0)
 	active = otherHand()
 	Hands.calm(active) -- it glides to the cursor instead of slapping through the head
-	holdSpot = nil
+	holdSpot, keepHolder = nil, false
 	Tools.silence()
+	if quiet then
+		return
+	end
+	keepHolder = active.grip ~= nil
 	Sfx.play("whoosh", nil, 0.25, 1.4)
 	HUD.swapped(active.left, Input.aim)
 	Hands.flash(active)
 	if not active.held and not active.grip and not otherHand().grip and seatedView(currentChair()) then
-		local k = Input.holdNames()
-		hintOnce("empty", "Empty hand: " .. k.click .. " on their head holds it still.")
+		hintOnce("empty", "Empty hand: " .. Input.names().click .. " on their head holds it still.")
 	end
 end
-Input.on("Swap", swapHands)
--- One hand at a time holds the head (Grip). at = a raycast hit, nil = on the crown.
+Input.on("Swap", function()
+	swapHands()
+end)
+-- One hand at a time holds the head (Grip) and stays there; the other one works. at = a raycast hit, "chin", or nil = on the crown.
 local function holdHead(hand, view, at)
 	Gesture.stop()
-	Grip.release(otherHand())
+	Grip.release(hands.left)
+	Grip.release(hands.right)
+	keepHolder = false
 	if Grip.take(hand, view, at) then
-		local k = Input.holdNames()
-		if hand == active then
-			hintOnce("hold", "Got them! " .. k.drag .. " to tilt the head. " .. k.swap .. " works with the other hand, " .. k.click .. " lets go.")
+		local k = Input.names()
+		if otherHand().held or active.held then
+			hintOnce("holdOff", "Holding still! Work on with the other hand. " .. k.hold .. " lets go, " .. k.swap .. " goes to the holding hand to tilt the head.")
 		else
-			hintOnce("holdOff", "Holding still! " .. k.swap .. " to that hand to tilt the head, " .. k.hold .. " lets go.")
+			hintOnce("hold", "Got them! " .. k.drag .. " on that glove to tilt the head, " .. k.click .. " on it lets go. Your other hand is free.")
 		end
 	end
 end
--- H / "Hold head": an empty hand takes hold, the active one where it points if it can, else the other; again lets go.
+-- H / "Hold head": an empty hand takes hold, the active one where it points, else the other out of the way of the work; again lets go.
 Input.on("Steady", function()
 	local other, view = otherHand(), seatedView(currentChair())
 	if other.grip and other.grip.fringe then
@@ -509,10 +495,10 @@ Input.on("Steady", function()
 		Grip.release(active)
 		Grip.release(other)
 	elseif view and not CameraRig.revealing() then
-		if not active.held and (holdSpot or other.held) then
+		if not active.held then
 			holdHead(active, view, holdSpot)
 		elseif not other.held then
-			holdHead(other, view, nil)
+			holdHead(other, view, if workHigh then "chin" else nil)
 		else
 			HUD.toast("Both hands are full: put a tool down to hold the head.")
 		end
@@ -539,6 +525,7 @@ Input.on("Fringe", function()
 		Grip.fringe(otherHand(), view)
 	end
 end)
+-- G / B: put down what the hand has, else let go of the head, else back from the counter.
 local function dropTool()
 	Gesture.stop()
 	if active.grip then
@@ -546,40 +533,66 @@ local function dropTool()
 	elseif active.held then
 		Tools.drop(active)
 		Tools.silence()
+	elseif Station.away() then
+		Station.close()
+	else
+		Grip.release(otherHand())
 	end
 end
--- One press takes a tool, wherever you look: the tool panel, a tile on the ticket, its key, the tool wheel (R, or the touch
--- "Tools" button). It hops straight into the active hand; one already in the other hand changes hands. nil / "hands" = put down.
+-- A tool asked for by name: the tool panel, a tile on the ticket, its key. Client/Station looks over to its bench, takes it and
+-- looks back; one already in the other hand changes hands. nil / "hands" = put down.
 local function takeTool(id: string?)
 	if not id or id == "hands" then
-		dropTool()
+		if active.held then
+			dropTool()
+		end
 		return
 	end
 	Gesture.stop()
-	local chair = currentChair()
 	id = if Config.TOOL_BY_ID[id] then Config.rung(id, kit) else id -- the best of its kind lies on the bench
-	local t = Config.TOOL_BY_ID[id]
+	local entry = Tools.entry(currentChair(), id)
 	local other = otherHand()
-	if not t or CameraRig.revealing() or (active.held and active.held.id == id) then
+	if not entry or CameraRig.revealing() or Intro.active() or (active.held and active.held.id == id) then
 		return
 	elseif other.held and other.held.id == id then
 		swapHands()
-		return
-	end
-	if active.grip then
-		swapHands() -- that hand is busy holding the head: the free one takes the tool
-	end
-	local at = Config.toolCFrame(chair, t).Position
-	local entry = Tools.pick(at + Vector3.new(0, 2, 0), Vector3.new(0, -3, 0), chair)
-	if entry and entry.id == id then -- pick skips tools already in a hand
-		Tools.grab(active, entry)
+	elseif entry.locked then
+		Tools.grab(active, entry) -- (only says where to buy it)
+	else
+		Station.fetch(id)
 	end
 end
-ToolWheel.init(takeTool, function()
-	Input.fire("Steady")
-end, Gesture.toggle, function()
-	Input.fire("Fringe")
+-- A hand takes it off the bench: the free one, if this one holds the head.
+local function pickUp(entry)
+	if active.grip then
+		swapHands(true)
+	end
+	if Tools.grab(active, entry) then
+		Station.took()
+	end
+end
+Station.init({
+	next = HUD.nextTool,
+	grab = function(id: string)
+		local entry = Tools.entry(currentChair(), id)
+		if entry and not entry.heldBy then
+			pickUp(entry)
+		end
+	end,
+})
+Input.on("Station", function()
+	if not CameraRig.revealing() and not Intro.active() then
+		Gesture.stop()
+		Station.toggle()
+	end
 end)
+Input.on("BenchLeft", function()
+	Station.step(-1)
+end)
+Input.on("BenchRight", function()
+	Station.step(1)
+end)
+TouchKeys.init()
 Input.on("Gesture", Gesture.toggle)
 Gesture.init({
 	hands = hands,
@@ -612,7 +625,6 @@ for id in Config.TOOL_BY_ID do
 		takeTool(id)
 	end)
 end
-Input.on("ToolWheel", ToolWheel.toggle)
 Input.on("Drop", dropTool)
 Input.on("FoldTicket", HUD.foldTicket)
 Input.on("FoldTools", HUD.foldTools)
@@ -639,6 +651,7 @@ local function goChair(nextChair: number)
 		end
 	end
 	Tools.silence()
+	Station.close()
 	local last = currentChair()
 	CameraRig.setChair(nextChair)
 	if solo then
@@ -711,7 +724,7 @@ HUD.on("settings", function(s)
 	Input.unzoom()
 	Input.twoThumb = s.twoThumb
 	CameraRig.setDistance(s.distance)
-	ToolWheel.setTwoThumb(s.twoThumb)
+	TouchKeys.setTwoThumb(s.twoThumb)
 end)
 local metaUI = nil
 local StylistCard = require(script:WaitForChild("StylistCard"))
@@ -722,7 +735,7 @@ HUD.on("modal", function(on)
 	for _, h in hands do
 		Hands.show(h, not on)
 	end
-	ToolWheel.setHidden(on)
+	TouchKeys.setHidden(on)
 	Gesture.cancel()
 	if metaUI then
 		metaUI.setHidden(on, not HUD.settled())
@@ -768,7 +781,6 @@ local function applyUnlocks()
 	kit = u
 	Orders.kit = u -- which rung of a ladder the slip and the hints point at
 	Tools.setUnlocked(u)
-	ToolWheel.setUnlocked(u)
 	HUD.setUnlocked(u)
 end
 net.Op.Parent:GetAttributeChangedSignal("Unlocks"):Connect(applyUnlocks)
@@ -821,7 +833,7 @@ local function onResult(chair, result)
 	end
 	local order = infos[chair] and infos[chair].order
 	if chair == currentChair() then
-		ToolWheel.close()
+		Station.close()
 		Gesture.cancel()
 	end
 	if chair == currentChair() and view then
@@ -947,7 +959,7 @@ end)
 local workingUntil = 0 -- a tool is on the customer: they hold still for it
 local lap = false -- a bare hand is rubbing hair off the clothes: the camera bends over
 local lastAimAt = -10 -- the title, a cover or a reveal has had the cursor since
-local lastAim, lastFlick, SWING = Vector2.zero, 0, 3.4 -- crossing the screen in under 0.3 s; reaching for things stays well below
+local lastAim, swing = Vector2.zero, {} -- swing: shared/Swing, a bare hand slung at them on purpose
 local mouseSpeed = 0 -- screen heights a second, up at once and down over a moment: a moving mouse keeps the glove off the face
 local pinned, pinnedOn = nil, nil -- the player's zoom: the spot from the head's middle, and whose head
 local tap = nil -- an empty hand's press on the head that may turn out to be a click
@@ -957,8 +969,9 @@ local FINE_TOOLS = { suction = true, extractor = true, toothbrush = true, lipsti
 -- The active hand makes a sign (Gesture): nothing under the cursor is worked on. A press ends it, but the pointing finger's pokes.
 local function signFrame(view, chair, origin: Vector3, dir: Vector3, dt: number)
 	local pressed = Input.using and not lastUse
-	lastUse, lastAimAt, lastAim, lastFlick = Input.using, os.clock(), Input.aim, 0
+	lastUse, lastAimAt, lastAim, swing.path = Input.using, os.clock(), Input.aim, nil
 	holdSpot, aimRest, lap = nil, 0, false
+	active.keep = 0 -- the pointing finger may touch them
 	Tools.hover(nil)
 	Reticle.update(nil)
 	CameraRig.lookDown(false)
@@ -971,19 +984,17 @@ local function signFrame(view, chair, origin: Vector3, dir: Vector3, dt: number)
 	end
 end
 
--- An arm between the camera and their face hides the work: see-through while it crosses.
-local function crossesFace(h, head: Vector3): boolean
+-- Studs between the cursor's line of sight and a hand's palm.
+local function fromPalm(h, origin: Vector3, dir: Vector3): number
+	local to = Hands.palmPosition(h) - origin
+	return (to - dir.Unit * math.max(0, to:Dot(dir.Unit))).Magnitude
+end
+local HANDOVER, ON_HOLDER = 1.1, 0.75 -- studs from the palm that holds the head: farther is work for the other hand, a press nearer is for it
+
+-- A glove between the camera and their face hides the work: see-through while it is there. (The sleeves see to themselves: ArmPath.overThem.)
+local function overFace(h, head: Vector3): boolean
 	local eye = workspace.CurrentCamera.CFrame.Position
-	local to = head - eye
-	local dist, dir = to.Magnitude, to.Unit
-	for i = 1, 5 do
-		local p = h.cf.Position:Lerp(h.shoulder, i / 6) - eye
-		local along = p:Dot(dir)
-		if along > 0 and along < dist - 0.6 and (p - dir * along).Magnitude < 0.8 * along / dist then
-			return true
-		end
-	end
-	return false
+	return fromPalm(h, eye, head - eye) < 0.8
 end
 
 local function aimFrame(dt)
@@ -1000,10 +1011,26 @@ local function aimFrame(dt)
 		return view, chair
 	end
 
-	local hit = if view then view:raycast(origin, dir) else nil
-	if view and active.held and State.CUT[active.held.id] then
+	local away = Station.away()
+	-- The hand on their head stays there and the one under the cursor works: pointing away from it hands the cursor over, a press
+	-- on it takes it up again (to tilt the head, or let go). With a tool in hand the press is the tool's: there it takes a swap.
+	local press = Input.using and not lastUse
+	if active.grip and not active.grip.fringe then
+		if (press or not (Input.using or lastUse)) and (away or not keepHolder and fromPalm(active, origin, dir) > HANDOVER) then
+			swapHands(true)
+		elseif lastUse and not Input.using then
+			keepHolder = false
+		end
+	elseif press and not away and not active.held and otherHand().grip and not otherHand().grip.fringe and fromPalm(otherHand(), origin, dir) < ON_HOLDER then
+		swapHands(true)
+	end
+
+	local hit = if view and not away then view:raycast(origin, dir) else nil
+	if not view or away then
+		hit = nil
+	elseif active.held and State.CUT[active.held.id] then
 		hit = view:hairHit(origin, dir, hit) or hit -- the blades close on the strand under the cursor, wherever it hangs
-	elseif view and State.SWEEP[if active.held then active.held.id else "hands"] and (active.held or view.shed.lying > 0) then
+	elseif State.SWEEP[if active.held then active.held.id else "hands"] and (active.held or view.shed.lying > 0) then
 		local cloth = view.shed:hit(origin, dir)
 		-- (with a brush or a blower, hair hanging down over the shoulders does not hide what lies under it)
 		if cloth and not (hit and hit.dist < cloth.dist - (if active.held then 0.8 else 0)) then
@@ -1011,20 +1038,18 @@ local function aimFrame(dt)
 		end
 	end
 	-- the lap is at the bottom edge. Bare hands look down once they rub there: a tool put down must not drop the view
-	if not view or active.held or active.grip or view.shed.lying == 0 or (hit and hit.tag ~= "cloth" and not Input.using) then
+	if not view or away or active.held or active.grip or view.shed.lying == 0 or (hit and hit.tag ~= "cloth" and not Input.using) then
 		lap = false
 	elseif hit and hit.tag == "cloth" and Input.using then
 		lap = true
 	end
 	CameraRig.lookDown(view ~= nil and if active.held then State.SWEEP[active.held.id] ~= nil else lap)
-	local entry, entryDist = Tools.pick(origin, dir, chair)
-	if hit and entry and entryDist and entryDist < hit.dist then
-		hit = nil
+	local entry = if Station.open() then Tools.pick(origin, dir, chair) else nil -- (nothing comes off a bench behind your back)
+	local wanted = if away and not entry then Tools.entry(chair, HUD.nextTool() or "") else nil
+	Tools.hover(entry or (if wanted and not wanted.heldBy then wanted else nil)) -- the one the order needs next stands out by itself
+	if hit and view then
+		workHigh = hit.pos.Y > view:headPosition().Y + 0.1
 	end
-	if hit then
-		entry = nil
-	end
-	Tools.hover(if not active.held then entry else nil)
 
 	local using = Input.using
 	local pressed = using and not lastUse
@@ -1034,7 +1059,7 @@ local function aimFrame(dt)
 	end
 	holdSpot = if view and not active.held and Grip.canHold(hit) then hit else nil
 	-- an empty hand on a nose strip has hold of that, not of the face behind it
-	local tug = Tools.tugStrip(view, chair, if using and not active.held and not active.grip then ray else nil, pressed, dt)
+	local tug = Tools.tugStrip(view, chair, if using and not away and not active.held and not active.grip then ray else nil, pressed, dt)
 	local grip = Grip.press(active, using, dt)
 	if grip == "release" then
 		Grip.release(active)
@@ -1043,7 +1068,7 @@ local function aimFrame(dt)
 	end
 	-- an empty hand's click on their head takes hold of it and stays (a click lets go: HeadGrip). Rubbing, dragging and
 	-- holding the button do what they did (pinch, massage, squeeze).
-	if pressed and view and not active.held and not active.grip and not otherHand().grip and not tug and not entry then
+	if pressed and view and not away and not active.held and not active.grip and not otherHand().grip and not tug then
 		local at = hit
 		if not at then -- a near miss still grabs
 			local head = view:headPosition()
@@ -1064,11 +1089,6 @@ local function aimFrame(dt)
 		end
 	end
 	if active.grip then
-		if pressed and entry and not entry.heldBy and not entry.locked then -- a tool off the bench goes to the free hand
-			swapHands()
-			Tools.grab(active, entry)
-			lastPressAt = -10
-		end
 		hit, using, pressed = nil, false, false
 	end
 	if tug then
@@ -1081,16 +1101,19 @@ local function aimFrame(dt)
 		Hands.calm(active, if fresh then 1.2 else nil) -- touch-down far from the hand: glide there, never slap on the way
 	end
 
-	-- a fast bare-hand flick is a swing: the palm goes in instead of hovering over the skin (hovering made slaps impossible)
-	local flick = (Input.aim - lastAim).Magnitude / math.max(dt, 1e-3) / camera.ViewportSize.Y -- screen heights per second
+	-- a bare hand slung across them (shared/Swing) goes in instead of hovering over the skin, and slaps. Nothing else does: not a
+	-- tool, not a hand at work (button down), not one that sweeps their clothes or holds their head.
+	local moved = (Input.aim - lastAim) / camera.ViewportSize.Y
+	local flick = moved.Magnitude / math.max(dt, 1e-3) -- screen heights per second
 	lastAim = Input.aim
-	-- two frames running: one jump of the cursor (a tap, alt-tab, a lag spike) is not a swing
-	if flick > SWING and lastFlick > SWING and not active.held and not (hit and hit.tag == "cloth") and not active.grip and not jumped then
+	local busy = active.held ~= nil or active.grip ~= nil or tug ~= nil or away or jumped or (hit ~= nil and hit.tag == "cloth")
+		or (using and Input.preferred() ~= Enum.PreferredInput.Touch) -- (a finger on the glass always counts as pressing)
+	if Swing.step(swing, moved, dt, busy) then
 		active.swingUntil = os.clock() + 0.12
 	end
-	lastFlick = if jumped then 0 else flick -- (a jump is not the first half of a swing either)
 	mouseSpeed = math.max(if jumped then 0 else flick, mouseSpeed * math.exp(-dt * 4))
 	local swinging = os.clock() < (active.swingUntil or 0)
+	active.keep = if using or swinging or active.grip or tug then 0 else 1.35 -- a hand that does nothing is not pressed into the face
 
 	local def = active.held and Tools.def(active.held.id)
 	local point, normal
@@ -1136,8 +1159,8 @@ local function aimFrame(dt)
 	end
 	restPoint, restNormal = point, normal
 	-- forgiving grab: a press that lands just off a tool and slides onto it within 0.4 s still grabs
-	if entry and not hit and using and entry.heldBy == nil and (pressed or (not active.held and os.clock() - lastPressAt < 0.4)) then
-		Tools.grab(active, entry)
+	if entry and using and entry.heldBy == nil and (pressed or (not active.held and os.clock() - lastPressAt < 0.4)) then
+		pickUp(entry)
 		lastPressAt = -10
 	end
 
@@ -1192,7 +1215,6 @@ local function aimFrame(dt)
 		wristTarget = shoulder + toWrist.Unit * longest
 	end
 	if not active.grip then -- (Grip.frame places a holding hand)
-		active.goRest, active.restAt, active.stood = nil, nil, CameraRig.orbit()
 		Hands.setTarget(active, CFrame.new(wristTarget) * rot, shoulder)
 	end
 
@@ -1210,7 +1232,7 @@ local function aimFrame(dt)
 		pinned = nil
 		Input.unzoom()
 	end
-	if Input.zooming and face then -- the spot picked stays picked (under the chin, an ear) until the button says otherwise
+	if Input.zooming and face and not away then -- the spot picked stays picked (under the chin, an ear) until the button says otherwise
 		pinned, pinnedOn = pinned or (if hit then hit.pos - face else Vector3.zero), view
 	else
 		pinned = nil
@@ -1240,7 +1262,7 @@ local function aimFrame(dt)
 	end
 	local spotting = os.clock() < clearUntil
 	local glove = if tug then 0.6 elseif not working then (if hit and active.held and FINE_TOOLS[active.held.id] then 0.5 else 0) elseif hit.tag == "scalp" or hit.tag == "hair" then 0.5 else 0.85
-	local across = view ~= nil and active.shoulder ~= nil and crossesFace(active, view:headPosition())
+	local across = view ~= nil and overFace(active, view:headPosition())
 	Hands.fadeGhost(active, math.max(glove, 0.85 * close, if spotting then 0.75 else 0, if across then 0.6 else 0), dt)
 	Hands.fadeTool(active, math.max(if pinned then close * (if working then 0.35 else 0.7) else 0, if spotting then 0.55 else 0), dt)
 	-- what the cursor points at is what gets worked: the wobble only scatters a stroke by a few hundredths of a stud
@@ -1286,32 +1308,23 @@ local function aimFrame(dt)
 	return view, chair
 end
 
--- Parked hand: holds the head, or stays put (its target was set last time it was active) and relaxes or rests on the head.
-local function parkedFrame(view, parked, dt)
+-- Parked hand: holds the head, or waits at the stylist's side, clear of the customer and of the hand that works. True if it holds.
+local function parkedFrame(view, parked, dt): boolean
 	-- a holding hand turns see-through while the other works right beside it
 	local beside = parked.grip and os.clock() < workingUntil and (Hands.palmPosition(active) - Hands.palmPosition(parked)).Magnitude < 1.6
-	local across = view ~= nil and not parked.grip and parked.shoulder ~= nil and crossesFace(parked, view:headPosition())
+	local across = view ~= nil and not parked.grip and overFace(parked, view:headPosition())
 	Hands.fadeGhost(parked, math.max(if beside then 0.55 else 0, 0.85 * CameraRig.closeUp(), if across then 0.6 else 0), dt)
+	parked.keep = if parked.grip or parked.sign then 0 else 1.6
 	if parked.grip then
 		return true
 	elseif parked.sign then
 		return false -- (Gesture.frame places it)
-	elseif not parked.initialized or parked.goRest or (parked.restAt and parked.restAt ~= CameraRig.distance())
-		or math.abs(Orbit.wrap(CameraRig.orbit() - (parked.stood or 0))) > (if parked.restAt then 0.02 else 0.6) then -- walked off: it comes along
-		parked.goRest, parked.restAt, parked.stood = nil, CameraRig.distance(), CameraRig.orbit()
-		local shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), parked.left)
-		local eye = CameraRig.eyeCFrame()
-		local wide = 1 + parked.restAt * Orbit.FAR * 0.33 -- the camera farther back: farther out too, or it lies across the customer
-		Hands.setTarget(parked, CFrame.new((eye * CFrame.new((if parked.left then -1.1 else 1.1) * wide, -1.2 * wide, -2)).Position) * eye.Rotation, shoulder)
-	else
-		parked.shoulder = Hands.shoulderFor(CameraRig.eyeCFrame(), parked.left)
 	end
-	parked.jitter, parked.using = 0, false
-	local onHead = view ~= nil and (Hands.palmPosition(parked) - view:headPosition()).Magnitude < 1.35
-	parked.pose = if onHead then "massage_flat" else "rest_open"
-	parked.squeeze = 0
-	Hands.follow(parked, if onHead then view:headPosition() else nil) -- ride the wobble
-	return onHead
+	local eye = CameraRig.eyeCFrame()
+	local wide = 1 + CameraRig.distance() * Orbit.FAR * 0.33 -- the camera farther back: farther out too, or it lies across the customer
+	Hands.setTarget(parked, CFrame.new((eye * CFrame.new((if parked.left then -1.1 else 1.1) * wide, -1.2 * wide, -2)).Position) * eye.Rotation, Hands.shoulderFor(eye, parked.left))
+	parked.jitter, parked.squeeze, parked.using, parked.pose = 0, 0, false, "rest_open"
+	return false
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1407,6 +1420,7 @@ local function encodeHands(chair)
 end
 
 CameraRig.init()
+PadFocus.init(HUD.gui())
 HUD.init()
 HUD.bindChairs(infos, moods) -- ticket rail reads every chair
 Input.bindButtons(HUD.touchButtons())
@@ -1447,10 +1461,16 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	dt = math.min(dt, 0.1)
 	Input.update(dt)
 	if not CameraRig.revealing() and not Intro.active() then
-		if Input.strolling and CameraRig.view() ~= "front" then
-			CameraRig.faceView("front") -- walking on from a bench goes back to the customer
+		Station.frame()
+		if Station.away() then -- the same keys go along the benches there
+			CameraRig.move(0, Input.away, 0)
+			Station.step(Input.step)
+		else
+			CameraRig.move(Input.left, Input.away, Input.up)
+			if math.abs(CameraRig.orbit()) > 1 then
+				HUD.event("walk")
+			end
 		end
-		CameraRig.move(Input.left, Input.away, Input.up)
 		CameraRig.edge(if modalUp then 0 else Input.edge, dt)
 	else
 		CameraRig.edge(0, dt)
@@ -1478,8 +1498,8 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	Grip.frame(dt, hands, views, seatedView)
 	Gesture.frame(dt)
 	local hair = parked.grip ~= nil and parked.grip.fringe == true
-	ToolWheel.setSteadyLabel(active.grip ~= nil or (parked.grip ~= nil and not hair))
-	ToolWheel.setFringe(kit.brows == true and view ~= nil and view.hair ~= nil and view.hair:fringe() ~= nil, hair)
+	local brows = not active.held or active.held.id == "trimmer" or active.held.id == "browpencil" -- (with clippers or make-up the cards stand where that key is)
+	TouchKeys.set(active.grip ~= nil or (parked.grip ~= nil and not hair), hair, brows and kit.brows == true and view ~= nil and view.hair ~= nil and view.hair:fringe() ~= nil, Station.away())
 	if view and CameraRig.view() == "front" and not modalUp and not CameraRig.revealing() and not Intro.active() and (profile.served or 0) < 6
 		and not (infos[chair] and infos[chair].order.tutorial) then -- (Tilly's lesson has enough to say)
 		local pref = Input.preferred()
@@ -1487,7 +1507,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 			else (if pref == Enum.PreferredInput.Gamepad then "LT" else "Right click") .. " zooms in on a spot and stays there (try under the chin). Press again to step back.")
 	end
 	if view and view.brows.slits and view.hair and view.hair:fringe() and not hinted.fringe and not hair and not CameraRig.revealing() then
-		hintOnce("fringe", "Fringe in the way? " .. Input.holdNames().fringe .. ": your other hand holds it back.")
+		hintOnce("fringe", "Fringe in the way? " .. Input.names().fringe .. ": your other hand holds it back.")
 	end
 	if view then
 		view:setSteadied(steadied)

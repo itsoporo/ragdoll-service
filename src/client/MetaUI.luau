@@ -19,6 +19,7 @@ local player = Players.LocalPlayer
 local C = Color3.fromRGB
 -- styled with the HUD's "Paper & Rubber" kit (design/ui/UI_SPEC.md): paper to read, lilac rubber to press
 local Art = require(script.Parent:WaitForChild("HudArt"))
+local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local INK, PAPER, ACCENT, MUTED, GOLD = Ui.C.ink, Ui.C.paper, Ui.C.glove, Ui.C.muted, Ui.C.starInk
 
@@ -115,14 +116,7 @@ local function note(s: string, color: Color3?)
 	if not notes then
 		return
 	end
-	-- visit notes are sticky notes (information is paper)
-	local l = text({
-		Parent = notes, Text = s, TextColor3 = color or INK, BackgroundTransparency = 0, BackgroundColor3 = Ui.C.note,
-		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = nextOrder(),
-	})
-	corner(3).Parent = l
-	make("UIPadding", { Parent = l, PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) })
-	Ui.stroke(2.5).Parent = l
+	local l = Ui.aside({ Parent = notes, Text = s, TextColor3 = if color then color:Lerp(Ui.C.white, 0.5) else nil, TextSize = if notes.Size.X.Offset < 250 then 13 else 20, LayoutOrder = nextOrder() })
 	task.delay(math.max(6, Reading.seconds(s)), function() -- (they come several at a time)
 		l:Destroy()
 	end)
@@ -723,7 +717,8 @@ local function build()
 		end
 		-- on a phone the panel fills the height: the key goes inside the corner, not over the screen edge
 		closeKey.button.Position = if pocket then UDim2.new(1, -34, 0, 30) else UDim2.new(1, -6, 0, 6)
-		notes.Position = if pocket then UDim2.new(1, -8, 0, 120) else UDim2.new(1, -340, 0, 170) -- left of the tools, under the chair rail
+		-- beside the face, under the toasts (HUD)
+		notes.Position, notes.Size = if pocket then UDim2.new(1, -92, 0, 196) else UDim2.new(1, -216, 0, 420), UDim2.fromOffset(if pocket then 190 else 320, 0)
 	end
 
 	launch = Art.button({ Name = "BookKey", Parent = gui, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(66, 66), art = "book", text = "BOOK" }).button
@@ -766,7 +761,7 @@ local function build()
 
 	panel:GetPropertyChangedSignal("Visible"):Connect(function()
 		backdrop.Visible = panel.Visible
-		gui.DisplayOrder = if panel.Visible then 7 else 4 -- over the touch buttons while open, under the tool wheel otherwise
+		gui.DisplayOrder = if panel.Visible then 7 else 4 -- over the touch buttons while open, under them otherwise
 	end)
 	layout()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
@@ -784,9 +779,11 @@ local function build()
 			MetaUI.refresh()
 		end
 	end)
-	close.button.Activated:Connect(function()
+	local function shut()
 		panel.Visible = false
-	end)
+	end
+	close.button.Activated:Connect(shut)
+	PadFocus.menu(panel, shut)
 end
 
 -- Results, title and time card own the screen (HUD modal). noBook: the key is not there yet for somebody's first customers.

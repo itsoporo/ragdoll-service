@@ -268,13 +268,14 @@ end
 local FLOP_SPEED = 12 -- swinging faster than this goes limp at the wrist for 0.3 s (ANIMATION.md slap)
 local FLOP_K, FLOP_C = (2 * math.pi * 2.5) ^ 2, 2 * 0.3 * 2 * math.pi * 2.5
 local LAG, LAG_MAX = 2.5, 500 -- fingers trail the cuff's acceleration (rad/s^2 per stud/s^2)
-local CALM_SPEED = 11 -- after a swap/turn/teleport the hand glides below Tools' slap speed (20)
+local CALM_SPEED = 11 -- after a swap/turn/teleport the hand glides
 local NEAR_Z, EYE_R = 1.0, 1.25 -- the wrist never comes closer to the eye than this
 -- A resting cursor gets a resting hand: target slower than this (studs/s) eases damping up to 2x and drops finger lag.
 local REST_SPEED, BOUNCE_SPEED = 0.8, 3
 local PROBES = { ZERO, Vector3.new(0, -0.1, -0.45) } -- wrist and mid-palm keep out of the head sphere
 
 local obstacle: Vector3?, obstacleR = nil, 0.72
+local KEEP_IN = 4 -- studs/s: how fast a hand that stops working is eased out to its own distance (h.keep)
 local stopUntil = 0
 
 -- Hitstop: hands (local and remote) run at 5% speed for ms, then ease back over 40 ms. Input and camera keep
@@ -323,6 +324,8 @@ function Hands.new(left: boolean, sleeveColor: Color3?)
 		toolTilt = Vector3.zero,
 		toolTiltVel = Vector3.zero,
 		sway = ZERO, swayVel = ZERO, -- the elbow swings after the glove
+		keep = 0, out = 0, -- studs from the middle of the head it stays while it has no business there, and as eased
+		idle = 0, -- 0..1, eased: it does nothing (keep > 0), so its arm keeps out of the picture
 		jitter = 0,
 		squeeze = 0,
 		initialized = false,
@@ -474,20 +477,6 @@ function Hands.setObstacle(center: Vector3?, radius: number?)
 	obstacle, obstacleR = center, radius or obstacleR
 end
 
--- Pin the target in the world and ride along with a moving anchor (a parked hand resting on the wobbling
--- head stays on it even when the stylist turns away). Call every frame; nil goes back to body-carried.
-function Hands.follow(h, anchor: Vector3?)
-	if anchor then
-		local tgt = h.target -- world, as of the last step
-		if h.anchor and (anchor - h.anchor).Magnitude < 2 then
-			tgt += anchor - h.anchor
-		end
-		local l = carrier(h):ToObjectSpace(tgt)
-		h.tp, h.tq = l.Position, l.Rotation
-	end
-	h.anchor = anchor
-end
-
 function Hands.attachTool(h, model: Model?, grip: CFrame?, owned: boolean?)
 	setToolGhost(h, 0)
 	if h.tool and h.toolOwned and h.tool ~= model then
@@ -572,6 +561,8 @@ end
 
 -- One fixed step. Returns the velocity going into an obstacle if the hand hit one.
 local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
+	h.out = math.min(h.keep, h.out + KEEP_IN * STEP)
+	local radius = math.max(obstacleR, h.out)
 	h.t += STEP
 	-- blend loose -> firm in 80 ms, back in 250 ms
 	local wantFirm = h.tool ~= nil or (h.pose ~= "rest_open" and h.pose ~= "swat")
@@ -618,10 +609,10 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 		for _, o in PROBES do
 			local d = p + q * o - obsC
 			local dist = d.Magnitude
-			if dist < obstacleR then
+			if dist < radius then
 				local n = if dist > 1e-4 then d / dist else Vector3.yAxis
 				hitV = hitV or v
-				p += n * (obstacleR - dist)
+				p += n * (radius - dist)
 				local into = math.min(v:Dot(n), 0)
 				v -= n * into * (if into < -BOUNCE_SPEED then 1.25 else 1) -- a resting touch must not bounce forever
 			end
@@ -696,6 +687,7 @@ end
 local ARM_SEG = 2.5 -- a partner's upper arm = forearm; beyond 2 * ARM_SEG the rubber just stretches
 local PITCH, LINKS = 0.42, 24 -- studs a stripe, and how many an arm has at most
 local FADE = { 0.9, 0.72, 0.5, 0.25 } -- a partner's arm dissolves toward the shoulder: there is no body for it to hang on
+local HIPS = 2.6 -- studs from the middle of a customer's head down to the seat
 local cfs = {}
 
 local function drawArm(h, C: CFrame)
@@ -707,7 +699,7 @@ local function drawArm(h, C: CFrame)
 	else
 		local camera = workspace.CurrentCamera
 		local size = camera.ViewportSize
-		a, b, c, d = ArmPath.offScreen(camera.CFrame, math.rad(camera.FieldOfView), size.X / math.max(size.Y, 1), if h.left then -1 else 1, wrist, back, h.overhead or 0, obstacle, sway)
+		a, b, c, d = ArmPath.offScreen(camera.CFrame, math.rad(camera.FieldOfView), size.X / math.max(size.Y, 1), if h.left then -1 else 1, wrist, back, h.overhead or 0, obstacle, sway, h.idle)
 	end
 	local n, pitch = 0, PITCH
 	if a then
@@ -715,6 +707,7 @@ local function drawArm(h, C: CFrame)
 	end
 	local view = if not h.remote and obstacle then workspace.CurrentCamera.CFrame else nil
 	local head = if view then view:PointToObjectSpace(obstacle) else nil
+	local low = if view then view:PointToObjectSpace(obstacle - Vector3.new(0, HIPS * h.idle, 0)) else nil
 	for i = 1, math.max(n, #h.links) do
 		local p = h.links[i]
 		if not p then
@@ -725,7 +718,7 @@ local function drawArm(h, C: CFrame)
 			p.Parent = h.model
 			h.links[i] = p
 		end
-		local see = if i > n then 1 elseif h.remote then FADE[n - i + 1] or 0 elseif view and i > 1 then ArmPath.overFace(view:PointToObjectSpace(cfs[i].Position), head) else 0
+		local see = if i > n then 1 elseif h.remote then FADE[n - i + 1] or 0 elseif view and i > 1 then ArmPath.overThem(view:PointToObjectSpace(cfs[i].Position), head, low) else 0
 		if p.Transparency ~= see then
 			p.Transparency = see
 		end
@@ -772,6 +765,7 @@ local function render(h, C: CFrame, alpha: number, dt: number)
 		end
 	end
 
+	h.idle += ((if h.keep > 0 then 1 else 0) - h.idle) * math.min(1, dt * 8)
 	drawArm(h, C)
 
 	if h.tool then
