@@ -24,7 +24,7 @@ local function lettering(part, text, color)
 		face = Enum.NormalId.Back, font = Enum.Font.BuilderSansExtraBold,
 		color = color, ppS = 120, light = 0, pad = 0.06,
 	})
-	label.TextWrapped = false
+	-- Kit.text enables TextScaled. Turning wrapping off also disables scaling in Studio.
 	return label
 end
 
@@ -58,13 +58,14 @@ local function mark(top, entry, small)
 		plate.part.CFrame = top * CFrame.new(x, 1.67, -1.03) * CFrame.Angles(-0.32, 0, 0)
 	else
 		-- The near lip projects wider than the row of tools. Tuck the end labels in to line them up.
-		plate.part.CFrame = top * CFrame.new(x * 0.89, 0.08, 1.02) * CFrame.Angles(-0.8, 0, 0)
+		-- Clear the vacuum nozzle and the jaws of the extractor at the outer edge.
+		plate.part.CFrame = top * CFrame.new(x * 0.89, 0.25, 1.31) * CFrame.Angles(-0.8, 0, 0)
 	end
 	plate.part.Name = "Tier_" .. entry.id
 	plate.part.Color = if entry.locked then C.ink else enamel
 	plate.lock.Visible = entry.locked
 	plate.label.Position = UDim2.fromScale(if entry.locked then 0.64 else 0.5, 0.5)
-	plate.label.Size = UDim2.fromScale(if entry.locked then 0.64 else 0.94, 0.94)
+	plate.label.Size = UDim2.fromScale(if entry.locked then 0.56 else 0.90, if small then 0.65 else 0.46)
 	-- A tool without upgrades has one tier. A tool that replaces another gets its actual ladder number.
 	plate.label.Text = (if small then "T" else "Tier ") .. (tiers[entry.id] or 1)
 	plate.part.Parent = rack
@@ -94,7 +95,7 @@ local function makeDisplay()
 	local title = lettering(sign, string.upper(stone.name), C.wax)
 	title.Position, title.Size = UDim2.fromScale(0.58, 0.27), UDim2.fromScale(0.65, 0.41)
 	price = Ui.text({ Name = "Price", Parent = title.Parent, Position = UDim2.fromScale(0.23, 0.49),
-		Size = UDim2.fromScale(0.7, 0.46), Text = "", TextScaled = true, TextWrapped = false,
+		Size = UDim2.fromScale(0.7, 0.46), Text = "", TextScaled = true,
 		FontFace = Ui.F.key, TextColor3 = mint })
 	Ui.glyph(title.Parent, "right", 40, C.star, UDim2.fromScale(0.95, 0.5))
 	local clock = CFrame.new(-1.72, 0, 0.11)
