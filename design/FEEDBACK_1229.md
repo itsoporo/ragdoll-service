@@ -91,3 +91,7 @@ climb and swarm"
 - I2 Dev log video, 20-60 s, same format as `design/launch/ragdoll_devlog.mp4`. Earlier wishes still apply: funny opening
   hook, ElevenLabs voiceover, "Discord in bio". Write the script first and keep it beside the video (the user usually
   wants to see it). Anything that looks wrong or clips while recording gets fixed and the shot recorded again.
+
+### J. Ship it (asked 2026-12-29: "then publish save commit and push")
+After A-I are merged and checked: save and publish the Studio place (no DemoProfile left in it; the game stays private
+unless the user says otherwise), commit, push `salon-game`.
