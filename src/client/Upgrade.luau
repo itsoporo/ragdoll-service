@@ -165,7 +165,7 @@ local function scan()
 	if not now.at then
 		local best = math.huge
 		for _, rest in found do
-			local d = (rest.cf.Position - now.eye).Magnitude
+			local d = (rest.cf.Position - (now.focus or now.eye)).Magnitude
 			if d < best then
 				best, now.at = d, rest.cf.Position
 			end
@@ -234,6 +234,11 @@ local function begin(job): boolean
 	}
 	if now.flatAt == 0 then
 		swap()
+	end
+	-- The nearest hair pile is under the tool counter. Prefer the open aisle
+	-- behind the chair, falling back to the nearest prop if the decals didn't load.
+	if job.id == "sweep" then
+		now.focus = Config.CHAIRS[hooks.chair()].Position + Vector3.new(0, 0, 4.6)
 	end
 	scan()
 	if next(now.rest) == nil then

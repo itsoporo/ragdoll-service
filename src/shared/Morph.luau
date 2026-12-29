@@ -48,8 +48,10 @@ function Morph.spot(at: Vector3, radius: number, eye: Vector3, clear: (Vector3, 
 	local away = math.clamp(radius * 1.8 + 1, 3, 10)
 	for _, far in { away, away * 0.7 } do
 		for _, turn in { 0, 30, -30, 60, -60, 90, -90, 130, -130, 180 } do
-			for _, rise in { 0.5, 0.15, -0.35 } do
-				local to = at + CFrame.Angles(0, math.rad(turn), 0) * (side * far) + Vector3.yAxis * (rise * far)
+			-- Look down on floor repairs, over the backs of the chairs.
+			local across = if at.Y < 1 then 0.32 else 1
+			for _, rise in if at.Y < 1 then { 0.95 } else { 0.5, 0.15, -0.35 } do
+				local to = at + CFrame.Angles(0, math.rad(turn), 0) * (side * far * across) + Vector3.yAxis * (rise * far)
 				to = Vector3.new(math.clamp(to.X, -32, 32), math.clamp(to.Y, 1.5, 13), math.clamp(to.Z, -18.5, 8.5)) -- (Kit.ROOM)
 				if (to - at).Magnitude > far * 0.7 and clear(at, to) then
 					return to
@@ -98,6 +100,8 @@ function Morph.selfTest()
 	assert(math.abs(free.X) < 1e-3 and free.Z < -3, "straight ahead if nothing is in the way")
 	assert(Morph.spot(at, 2, eye, function(_, to) return to.Z > 0 end).Z > 0, "else round it")
 	assert(Morph.spot(at, 2, eye, function() return false end) == eye)
+	local floor = Morph.spot(Vector3.zero, 3, eye, function() return true end)
+	assert(floor.Y > 5 and floor.Z < -1 and floor.Z > -3, "see the floor over the chair")
 
 	local was = { chair = "stool", decor = {}, repairs = { leak = true }, unlocks = { "starter" } }
 	local now = { chair = "wood", decor = { plant = true }, repairs = { leak = true }, unlocks = { "starter", "wash" } }
