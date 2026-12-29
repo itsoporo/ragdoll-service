@@ -853,7 +853,7 @@ local stoneAt = 0 -- when this salon's works again
 -- Seconds until then; nil = no key for it: not ours, or nobody here to use it on.
 local function stone(): number?
 	local info = seated(currentChair())
-	if not info or info.order.tutorial or Lobby.watch or Lobby.mode() == "compete" or not (profile.timeStone or PassKeys.has("timeStone")) then
+	if not info or info.order.tutorial or Lobby.watch or Lobby.shared.paused or Lobby.mode() == "compete" or not (profile.timeStone or PassKeys.has("timeStone")) then
 		return nil
 	end
 	return math.max(0, math.ceil(stoneAt - os.clock()))
@@ -1068,7 +1068,7 @@ local function enterSalon(e)
 	end
 	CameraRig.setChair(start)
 	hands.left.initialized, hands.right.initialized = false, false
-	stoneAt = 0
+	stoneAt = os.clock() + (e.stoneRest or 0)
 	table.clear(still)
 	synced = true
 	for chair = 1, #Config.CHAIRS do
@@ -1152,6 +1152,8 @@ local function onShop(kind, a, b, c, d)
 		Reactions.onServer(a, b)
 	elseif kind == "rewind" then
 		rewound(a, b, c, d)
+	elseif kind == "stoneRest" then
+		stoneAt = os.clock() + a
 	elseif kind == "say" and type(a) == "number" then
 		say(a, b)
 	elseif kind == "mood" and type(a) == "number" and type(b) == "table" then

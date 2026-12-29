@@ -92,6 +92,12 @@ local function pace(s)
 	elseif not empty and s.pausedAt then
 		s.lost += os.clock() - s.pausedAt
 		s.pausedAt = nil
+		-- The HUD uses local seconds. Correct it after a pause or a restored
+		-- customer's loading screen, when only the salon clock stood still.
+		local rest = s.stoneAt - Room.now(s)
+		if rest > 0 then
+			Room.tell(s, "stoneRest", rest)
+		end
 	end
 end
 

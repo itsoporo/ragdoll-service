@@ -1280,6 +1280,7 @@ local function show(player: Player, s)
 	local tl = s.tally[player]
 	remotes.Shop:FireClient(player, "enter", {
 		id = s.id, watch = not own, slot = profiles[player].testSlot or Save.slotOf(player), shared = s.shared, chairs = list, seq = opSeq, profile = profiles[player],
+		stoneRest = math.max(0, s.stoneAt - Room.now(s)),
 		shift = if own then shiftInfo(s, player) else nil,
 		summary = if own and tl and not s.shift.open then tl.summary else nil,
 	})

@@ -1093,6 +1093,8 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - `resume` is private to the slot. The server stores plain colour and scale triples, the original order, seed, `State.snapshot`,
   regular and fresh purchase information, work, elapsed service and setting times, thirst, patience, reaction earnings and the
   Time Stone cooldown. It rebuilds Player keys and assigns a new visit id on entry. The title reads **Continue**.
+  The entry snapshot carries `stoneRest` in seconds. When the salon clock restarts after a pause or loading,
+  `Shop("stoneRest", seconds)` updates any remaining cooldown on the HUD.
   The clock waits for the existing seated acknowledgement. Rewind history and in-flight animations start fresh.
 - The **pause key** opens `client/HudPause`. `Request("pause", boolean, stream)` checks the current stylist and salon.
   Only a solo stylist outside Compete can stop the clock. A second stylist automatically resumes it. Hands, work, bells and

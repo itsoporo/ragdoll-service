@@ -195,12 +195,14 @@ local function audit(d, desktop)
 	local ui, modal, lobby = pg.SalonHUD, pg.SalonModal, pg.SalonLobby
 	if desktop then
 		run(1)
+		local order = {name = "Dolores", patience = 100, services = {{kind = "wash", label = "Face Wash"}}}
+		HUD.setCustomer({order = order, seed = 123, continued = true}, nil, 1)
+		assert(find(modal, "PunchIn").Face.Label.Text == "CONTINUE" and find(modal, "Waiting").Visible)
 		click(modal, "PunchIn")
 		click(lobby, "Slot1")
 		run(1.2)
 		assert(not find(modal, "Title") and not Lobby.up(), "resume should enter the salon")
 		Card.place("game")
-		local order = {name = "Dolores", patience = 100, services = {{kind = "wash", label = "Face Wash"}}}
 		HUD.setUnlocked({starter = true, wash = true})
 		local ctx = {view = {state = {}}, order = order, held = {id = "foam"}, stone = 0}
 		HUD.setCustomer({order = order, seed = 123}, ctx.view, 1)

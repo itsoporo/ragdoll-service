@@ -3020,6 +3020,7 @@ do
 		room.request(p, "seated", c.visit)
 		run(2)
 		local t, drain, life = room.Room.now(s), c.drained, p.profile.life.time
+		s.stoneAt = t + 25
 		assert(not room.request(p, "pause", true, stream + 1) and room.request(p, "pause", true, stream))
 		p.profile.furniture = { rabbit_block = 1 }
 		assert(room.request(p, "furnish", { action = "place", id = "rabbit_block", to = "a1", turn = 0, revision = 0 }, s.id))
@@ -3030,12 +3031,15 @@ do
 		assert(not room.request(p, "finish", 1) and not room.request(p, "stuck", 1) and not room.request(p, "rewind", 1))
 		assert(room.Room.now(s) == t and c.drained == drain and life == p.profile.life.time and not c.workAt and c.state.hair[1] == hair)
 		assert(room.request(p, "pause", false, stream))
+		local rest = p.got[#p.got]
+		assert(rest[1] == "stoneRest" and math.abs(rest[2] - 25) < 0.01, "the HUD must resume the salon's cooldown")
 		run(2)
 		assert(c.drained > drain and c.drained <= drain + 2.25)
 		local other = room.alone(2)
 		assert(room.request(p, "pause", true, stream) and room.lobby(p, "watch", room.Room.of(other).id))
 		assert(not s.shared.paused and s.pausedAt and not room.request(p, "pause", true, stream))
 		assert(room.lobby(p, "watch") and not s.pausedAt and not room.request(p, "pause", true, stream))
+		assert(math.abs(room.request(p, "sync").stoneRest - 23) < 0.1, "returning from spectate keeps the cooldown")
 		assert(room.request(p, "pause", true, s.stream[p]))
 		local q = room.join(3)
 		assert(not s.pausedAt and not room.request(p, "pause", true, s.stream[p]) and not room.request(q, "pause", true, s.stream[q]))
