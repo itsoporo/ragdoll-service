@@ -10,13 +10,17 @@ Use studs and right-hand rest space from `design/rig.json`. Map game (X,Y,Z) to 
 
 | Mount | Construction |
 |---|---|
-| cuff | Forearm offset (0,0,−0.020), hand Z 0.200. Oval X/Y radii 0.376/0.338. Centre the case on +Y, clasp on −Y. Limit case diameter to 0.32 and studs to 0.065 relief. Soften exposed points. |
-| bridge | 21–23 use a closed cuff, flexible traces, a Palm setting and one to three proximal rings. Seat the centre at hand (0,0.17,−0.282). Route over the cuff lip via (0,0.316,0.066) and wrist via (0,0.195,−0.077). Fan laterally toward each anchor. |
+| cuff | Fit directly on the wrist. Forearm offset (0,0,−0.115), hand Z 0.105. Band radii X/Y ≈ 0.196/0.195. Case on +Y, clasp on −Y. Case diameter 0.24, strap width 0.088–0.107. Soften exposed points. |
+| bridge | 21–23 use a wrist chain, flexible traces, a Palm setting and one to three proximal rings. Seat the centre at hand (0,0.17,−0.282). Route from (0,0.199,0.105) via (0,0.191,0.026) and (0,0.195,−0.074). Fan laterally toward each anchor. |
 | mitt | 24–25 follow the glove's weights. Bind trim to Forearm, short hems to the four digits. Stop near hand Z −0.60, thumb −0.35. Keep the pads bare. Generate a 64 × 64 knit or fishnet tile locally, with the base colour in the gaps and solid edging. Fall back to solid cloth. |
 | digit | Centre at 45% of each listed segment. Outer radius 0.111, thumb 0.120 on Thumb2, distal segments 0.103. Thin bands 0.015–0.023 wide, broad bands up to 0.066. Keep settings within ±0.075 X. Cap the claw before the pad. |
-| caps | One design repeated on four distal bones. Centre at 79% of head to tail, dorsal lifts 0.098/0.092/0.092/0.090 for thumb/index/middle/ring. Curve to each pad, ~0.12 × 0.16, 0.012 thick. |
+| caps | Fit a 0.12 × 0.17 plate, 0.012 thick, on each distal bone. Measure along its own axis from the bone tail to the mesh tip. Centre the free edge 0.003 past that tip, then work back toward the cuticle. |
 
-[Watch assembly](../png/art/accessories/11_watch_assembly.png) shows the single moving seconds hand on 01–05. Pivot +0.412 Y from band centre, 0.002 clearance each side, clockwise 6°/s viewed from above. Pin the hour and minute hands, subdials, clasps and charm. Freeze motion for remote hands.
+**Hide the stock glove cuff whenever `occupies` includes wrist.** [The hand generator](../../tools/blender/build_hand.py) builds a separate `cuff` shell on Forearm. Omit its triangles in the equipped hand mesh, keeping the underlying `glove` wrist, the Forearm bone and sleeve links. All fitting sheets show this bare wrist. To close the exposed seam, shape the first sleeve link's leading rings in hand space at (Z, radius) = (0.151, 0.166), (0.165, 0.185), (0.201, 0.191), blending back to the arm path.
+
+**Nail placement.** In thumb/index/middle/ring order the current mesh extends 0.1302/0.1250/0.1252/0.1226 studs past the bone tails. Place the plate centres 0.0482/0.0430/0.0432/0.0406 beyond the tails. Start from dorsal lifts 0.098/0.092/0.092/0.090. Curve the distal portion over the rounded pad, lowering it by `5.2 × max(0, d − 0.030)²` for axial distance d beyond the tail. Check both cheek and lap views, including the angled thumb.
+
+[Watch assembly](../png/art/accessories/11_watch_assembly.png) shows the single moving seconds hand on 01–05. Pivot +0.240 Y from band centre, 0.002 clearance each side, clockwise 6°/s viewed from above. Pin the hour and minute hands, subdials, clasps and charm. Freeze motion for remote hands.
 
 [Flexible assemblies](../png/art/accessories/12_flex_assembly.png) show attachment regions. Weight each bridge link as a unit, blending between neighbouring bones along the strand. Lock endpoints to their receiving loops, with overlap at bends. Keep 38's three overlapping plates rigid on Index1/2/3. Test fist, pinch, scissors, clippers and ghost fade. No physics constraints, collision, query or touch.
 
@@ -39,4 +43,4 @@ Use studs and right-hand rest space from `design/rig.json`. Map game (X,Y,Z) to 
 
 `slot` lists the shop category. Reserve every entry in `occupies` together per hand. Chains and mitts occupy wrist + finger. Gauntlet and Talon occupy finger + nails. A multi-slot piece is one equip and remains available without Jewelry Box. Map finger to the existing ring slot. Suppress legacy polish below caps.
 
-Grant starter items immediately. For purchases, reach `earn.served` customers on this save (default zero), then pay `price` once in salon cash. Keep both book rewards tied to their pages. [All 32 colours](../png/art/accessories/13_colours.png) retain their existing IDs and prices. Skin replaces glove fill and disables patterns. The preview proposes a #2B2A32 cuff while equipped. Restore coral on removal. Preserve sleeve stripes.
+Grant starter items immediately. For purchases, reach `earn.served` customers on this save (default zero), then pay `price` once in salon cash. Keep both book rewards tied to their pages. [All 32 colours](../png/art/accessories/13_colours.png) retain their existing IDs and prices. Skin replaces glove fill and disables patterns. Preserve sleeve stripes.
