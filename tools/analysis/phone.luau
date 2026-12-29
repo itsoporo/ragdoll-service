@@ -630,7 +630,7 @@ local function audit(d, desktop)
 	end
 	Lobby.slots()
 	check("slots", {lobby}, 6)
-	click(lobby, "More")
+	click(lobby, "Next")
 	assert(find(lobby, "Slot8"))
 	check("extra slots", {lobby}, 6)
 	local box = load("HudBoombox")

@@ -1176,7 +1176,12 @@ local function build()
 			L.shop.show()
 		end
 	end }).button
-	L.later = { cashKey, shopKey } -- (applyDim)
+	-- the salon's furniture: in the pause menu too, but nobody looked for it there. In the wallet's row, so it never covers the tools
+	local decorKey = Ui.key({ Name = "DecorateKey", Parent = wallet, Size = if pocket then UDim2.fromOffset(72, 38) else UDim2.fromOffset(124, 40), text = if pocket then "DECOR" else "DECORATE", textSize = if pocket then 14 else 15, variant = "paper", ZIndex = 5, onClick = function()
+		require(script.Parent:WaitForChild("HudPause")).decorate(openRules)
+	end }).button
+	decorKey.LayoutOrder = 0
+	L.later = { cashKey, shopKey, decorKey } -- (applyDim)
 	L.pauseKey = Ui.key({ Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -6, 0, 6) else UDim2.new(1, -36, 0, PadLayout.headerY), Size = icon, round = true, textSize = if pocket then 13 else 18, ZIndex = 4, onClick = function()
 		require(script.Parent:WaitForChild("HudPause")).open(openRules)
 	end })

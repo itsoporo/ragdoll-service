@@ -96,8 +96,16 @@ check("hand: down on either screen grabs now, first up latches, next click relea
 		assert(not t.hand.grip, "second click releases")
 		frame(644, true)
 		use, began = frame(697, true)
-		assert(not t.hand.grip and use and began, "initial drag still works the skin")
+		assert(t.hand.grip and not use and not began, "dragging the first press turns the head and keeps hold")
 		frame(697)
+		frame(650, true)
+		frame(650)
+		t.view.order = { services = { { kind = "massage" } } }
+		frame(644, true)
+		use, began = frame(697, true)
+		assert(not t.hand.grip and use and began, "a massage is still a drag on the skin")
+		frame(697)
+		t.view.order = {}
 		for _, tag in { "nose", "ear", "cloth" } do
 			t.view.tag = tag
 			use, began = frame(675, true)
@@ -107,6 +115,20 @@ check("hand: down on either screen grabs now, first up latches, next click relea
 		t.view.tag, t.view.pimpleAt = nil, function() return 1 end
 		use, began = frame(675, true)
 		assert(use and began and not t.hand.grip and #t.hits == 0, "pimple press")
+	end
+end)
+
+check("hand: a press beside the head winds up; an easy sweep into it slaps, a slow one does not", function()
+	for _, device in { "KeyboardAndMouse", "Touch" } do
+		for _, case in { { step = 22, slaps = 1 }, { step = 6, slaps = 0 } } do -- about 1.7 and 0.5 screen heights a second
+			local t = trace(device, 1366, 768)
+			t:frame(1/60, 440, 385)
+			for x = 440, 700, case.step do
+				t:frame(1/60, x, 385, true)
+			end
+			t:frame(1/60, 700, 385)
+			assert(#t.hits == case.slaps, device .. " step " .. case.step .. " slaps " .. #t.hits)
+		end
 	end
 end)
 

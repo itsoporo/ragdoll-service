@@ -2097,6 +2097,12 @@ do
 		run(5)
 		assert(again.profile.off and not again.profile.off.pores and again.profile.tracksOff.music_towel, "and on again in slot 1 too")
 		assert(B.slotCount(q) == 4 and B.slotOf(q) == 1 and again.profile.cash == 95 and not cloud.u_7_s5, "nobody gets a slot they do not have")
+		local done
+		spawn(function() done = { B.delete(q, 1), B.delete(q, 2) } end)
+		run(30)
+		assert(done and done[1] == false and done[2] == true, "never the open save")
+		assert(cloud.u_7.cash == 95 and cloud.u_7_s2.cash == 0 and cloud.u_7_s2.lock == nil, "slot 2 is a new salon again")
+		assert(not B.slots(q)["2"] and B.slots(q)["1"], "and gone from the picker")
 	end)
 	check("server/Save: the pass opens slots 5 to 8, and what is in them stays when it is gone", function()
 		cloud, down = { u_7 = { cash = 80, served = 4 }, a_7 = { last = 1 } }, false
@@ -2585,7 +2591,7 @@ do
 			slotOf = function(p) return p.slot end, slotCount = function(p)
 				if p.slotsDelay then coroutine.yield(p.slotsDelay) end
 				return shared.Slots.count(p.more, p.slot), p.more
-			end, slots = function() return {} end },
+			end, slots = function() return {} end, delete = function(p, n) p.deleted = n return true end },
 			Reactions = { start = nop, decorate = nop, observe = nop, onReact = nop, onFinish = nop },
 			Purchases = { start = nop },
 			Passes = { start = nop, simulate = function(p, passes) p.simulated = passes end, owns = function(p, pass) -- p.owned[pass] = nil: no; "?" = Roblox does not say
@@ -4943,6 +4949,10 @@ do
 		run(12)
 		assert(seated(host, 1) and seated(mate, 1), "both are busy")
 		assert(room.lobby(host, "slot", 1) and host.profile.cash == 300, "and back")
+		for _, bad in { 1, 0, 5, 1.5, "2", {} } do
+			assert(not room.lobby(host, "delete", bad), "not the open one, nor one that is not theirs")
+		end
+		assert(room.lobby(host, "delete", 2) and host.deleted == 2, "any other one goes to the store")
 	end)
 	check("server/Shift: a guest let in while the host is still on the title gets to work", function()
 		table.clear(sleepers)

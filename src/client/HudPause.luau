@@ -192,6 +192,24 @@ function HudPause.open(rules)
 	end
 end
 
+-- The HUD's DECORATE key: the same held clock, straight into the builder; closing it goes back to work.
+function HudPause.decorate(rules)
+	HudPause.open(rules)
+	local menu, sheet = active, Sheet.current()
+	if not menu or not sheet or sheet.menu ~= menu then
+		return
+	end
+	sheet.onClose = nil
+	Sheet.close()
+	local function done()
+		resume(menu)
+	end
+	if not require(script.Parent:WaitForChild("HudBuild")).open(done) then
+		done()
+		Sheet.tell("Decorating is unavailable right now.")
+	end
+end
+
 function HudPause.refresh()
 	if active then
 		if Lobby.many() then

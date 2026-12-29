@@ -411,7 +411,8 @@ local function layout()
 	local at = KEYS[mode .. (if pocket then "Pocket" else "")]
 	key = Ui.key({
 		Name = "CardKey", Parent = area, AnchorPoint = at[1], Position = at[2], Size = UDim2.fromOffset(at[3].X, at[3].Y), text = if mode == "title" then "MY CARD" else "CARD",
-		textSize = if pocket then 13 elseif mode == "title" then 24 else 18,
+		textSize = if mode == "title" then (if pocket then 16 else 28) elseif pocket then 13 else 18,
+		font = if mode == "title" then F.comic else nil, labelStroke = if mode == "title" then (if pocket then 2 else 3) else nil, -- as PUNCH IN's neighbours
 		onClick = function()
 			open(player.UserId)
 		end,

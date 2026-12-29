@@ -171,6 +171,11 @@ function Grip.press(h, using: boolean, dt: number): string?
 	return event
 end
 
+-- The press that took hold may steer straight away, without a second click.
+function Grip.adopt(h)
+	press.hold = h.grip
+end
+
 -- The holding hand is being dragged.
 function Grip.steer(h, dt: number)
 	local g, camera = h.grip, workspace.CurrentCamera
@@ -178,7 +183,7 @@ function Grip.steer(h, dt: number)
 	g.easing = nil
 	if not g.from then
 		local cam = camera.CFrame
-		local at = Hands.palmPosition(h)
+		local at = view:_world(view.iHead) * (view.headC + g.point) -- (where it took hold: the glove may still be on its way)
 		local neck = view:_world(view.iNeck) * view.bones[view.iNeck].pos
 		g.from, g.t0, g.rate, g.right, g.up = press.at, g.tilt, 0, cam.RightVector, cam.UpVector
 		g.lever = view.cf:VectorToObjectSpace(at - neck + (cam.Position - at).Unit * 1.2)

@@ -179,6 +179,37 @@ function Save.slots(player: Player)
 	return if accounts[player] then accounts[player].slots else {}
 end
 
+-- A save thrown away from the picker: a fresh salon goes over it (the store keeps the old version for 30 days). Robux cash
+-- booked for that slot is paid out again to the fresh one (Slots.claim). false = it is open or still closing somewhere, or
+-- the store did not answer.
+function Save.delete(player: Player, n: number): boolean
+	local uid = player.UserId
+	if n == Save.slotOf(player) or not accounts[player] or (saving[uid] or 0) > 0 then
+		return false
+	end
+	local key = Slots.key(uid, n)
+	if offline[player] or not PERSISTENT then
+		memory[key] = nil
+	else
+		local held = false
+		local ok = retry(function()
+			return getStore():UpdateAsync(key, function(old)
+				held = type(old) == "table" and old.lock ~= nil and type(old.lockAt) == "number" and os.time() - old.lockAt < Lock.LEASE
+				if held then
+					return nil
+				end
+				return Save.default(), { uid }
+			end)
+		end)
+		if not ok or held then
+			return false
+		end
+	end
+	return updateAccount(player, function(acc)
+		acc.slots[tostring(n)] = nil
+	end) ~= nil
+end
+
 -- What the account gives every slot: the settings, and bought cash this slot has not had yet.
 local function dress(player: Player, profile)
 	local acc = accounts[player]

@@ -293,6 +293,25 @@ function REQUESTS.slot(player: Player, n)
 	return Shift.switch(player, n), "Couldn't open that salon. Try again in a moment."
 end
 
+-- n -> ok, text. Any save of theirs but the open one.
+function REQUESTS.delete(player: Player, n)
+	local profile = Shift.profiles[player]
+	if Slots.pick(n, Slots.ALL) ~= n then
+		return false, "You don't have that slot."
+	end
+	local _, more = Save.slotCount(player)
+	if not profile or Shift.profiles[player] ~= profile then
+		return false, "Your salon changed. Try again."
+	elseif n > Slots.FREE and not more then
+		return false, "You don't have that slot."
+	elseif n == Save.slotOf(player) then
+		return false, "That salon is open. Switch to another save first."
+	elseif not allow(player, "delete", 0.2, 3) then
+		return false, "Slow down."
+	end
+	return Save.delete(player, n), "Couldn't delete it just now. Try again in a moment."
+end
+
 -- true = a new one -> {text, left = seconds, anywhere = other servers can use it} | nil, text
 function REQUESTS.code(player: Player, fresh)
 	local s = Room.of(player)

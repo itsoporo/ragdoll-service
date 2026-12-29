@@ -60,7 +60,7 @@ function Title.new(H)
 	local LEFT = Enum.TextXAlignment.Left
 
 	-- today's card, standing in the clock's slot: the day and what it should earn
-	local card, cardFace = Ui.card({ Name = "Today", Parent = canvas, Position = at(1290, 84, 510, 6), Size = box(360, 300), corner = 3, shadow = 6 * ck, ZIndex = 83 })
+	local card, cardFace = Ui.card({ Name = "Today", Parent = canvas, Position = at(1240, 84, 486, 6), Size = box(360, 300), corner = 3, shadow = 6 * ck, ZIndex = 83 })
 	local dayText = Ui.comic({ Parent = cardFace, Position = box(24, 18), Size = UDim2.new(1, -48 * ck, 0, 58 * ck), Text = "", TextSize = 58 * ck, TextColor3 = C.cuff, TextXAlignment = LEFT, ZIndex = 84 }, if pocket then 2 else 4)
 	Ui.text({ Parent = cardFace, Position = box(24, 88), Size = box(80, 44), Text = "goal", TextSize = math.max(13, 28 * ck), TextColor3 = C.muted, TextXAlignment = LEFT, ZIndex = 84 })
 	Art.put({ Parent = cardFace, Position = box(if pocket then 104 else 92, 86), Size = box(48, 48), ZIndex = 84 }, "coin")
@@ -120,11 +120,14 @@ function Title.new(H)
 	local function small(id: string, text: string, pos: UDim2, onClick)
 		return Ui.key({ Name = id, Parent = canvas, Position = pos, Size = UDim2.fromOffset(wide, high), text = text, font = F.comic, textSize = if pocket then 16 elseif #text > 8 then 28 else 34, labelStroke = if pocket then 2 else 3, ZIndex = 88, onClick = onClick })
 	end
-	local friends = small("Friends", "FRIENDS", at(1392, 924, 450, 316), HudLobby.friends)
+	local friends = small("Friends", "FRIENDS", at(1176, 924, 442, 316), HudLobby.friends) -- the pair stands square under PUNCH IN
 	friends.label.Position, friends.label.Size = UDim2.fromScale(0.32, 0), UDim2.fromScale(0.66, 1)
 	Art.put({ Parent = friends.face, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.03, 0.42), Size = UDim2.fromScale(0.33, 1.1), ZIndex = 92 }, "friends")
-	small("Invite", "INVITE", at(1652, 924, 572, 316), HudLobby.together)
-	local partners = Ui.plate({ Name = "Partners", Parent = canvas, AnchorPoint = Vector2.new(1, 0), Position = at(1372, 950, 444, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
+	small("Invite", "INVITE", at(1434, 924, 564, 316), HudLobby.together)
+	local partners = Ui.plate({ Name = "Partners", Parent = canvas, AnchorPoint = Vector2.new(1, 0), Position = at(1156, 950, 436, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
+
+	local plea = Ui.frame({ Name = "Plea", Parent = root, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -sz(24, 8), 1, -sz(16, 4)), Size = px(10, 44), ZIndex = 87 }, { Ui.list(0, true, Enum.HorizontalAlignment.Right) })
+	Ui.dymo(plea, "Keep coming back? Favorite and like the game!", sz(44, 20), sz(22, 11))
 
 	local function fill()
 		local pr, today = H.profile(), H.day()

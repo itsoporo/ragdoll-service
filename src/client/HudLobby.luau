@@ -46,12 +46,12 @@ local function pad(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 end
 
-local function fit(id: string?): number
+local function fit(id: string?, high: number?): number
 	local size = gui.AbsoluteSize
 	if size.Y >= 500 and (id == "Slots" or id == "Together" or id == "Code") and UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then
 		return math.min((size.X - 16) / W, math.clamp(size.Y / 1120, 0.7, 1))
 	end
-	return math.max(0.3, math.min((size.X - 16) / W, (size.Y - 12) / HIGH, math.max(0.6, size.Y / 810)))
+	return math.max(0.3, math.min((size.X - 16) / W, (size.Y - 12) / (high or HIGH), math.max(0.6, size.Y / 810)))
 end
 
 local function cornerScale()
@@ -70,7 +70,7 @@ end
 local function key(parent, id: string, text: string, x: number, y: number, w: number, h: number, onClick, variant: string?, big: boolean?)
 	-- Keep the actual hit rectangle at least 44 pt even in a short safe area.
 	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
-		local scale = if parent == bar then math.max(0.57, fit()) elseif id == "Accept" or id == "Decline" or id == "Cancel" then cornerScale() else fit()
+		local scale = if parent == bar then math.max(0.57, fit()) elseif id == "Accept" or id == "Decline" or id == "Cancel" then cornerScale() else fit(nil, sheet and sheet.high)
 		local target = math.ceil(44 / scale)
 		local dw, dh = math.max(0, target - w), math.max(0, target - h)
 		x, y, w, h = x - dw / 2, y - dh / 2, w + dw, h + dh
@@ -156,8 +156,10 @@ local function open(id: string, title: string, build, props)
 	s.name, s.build, s.conns = id, build, {}
 	s.root = Ui.new("TextButton", { Name = "Sheet", Parent = gui, Size = UDim2.new(1, 200, 1, 200), Position = UDim2.fromOffset(-100, -100), Text = "", AutoButtonColor = false, Selectable = false, BackgroundColor3 = C.ink, BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 10 })
 	s.root.Activated:Connect(close)
-	s.board = Ui.frame({ Name = id, Parent = s.root, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, HIGH), Active = true, ZIndex = 11 })
-	Ui.scaleOf(s.board).Scale = fit(id)
+	s.board = Ui.frame({ Name = id, Parent = s.root, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, s.high or HIGH), Active = true, ZIndex = 11 })
+	Ui.scaleOf(s.board).Scale = fit(id, s.high)
+	-- A button under the paper: without it a click on blank paper reaches the shade and shuts the sheet.
+	Ui.new("TextButton", { Name = "Paper", Parent = s.board, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 0 })
 	local _, face = Ui.card({ Parent = s.board, Size = UDim2.fromScale(1, 1), Rotation = -1, corner = 8, shadow = 10, ZIndex = 1 })
 	s.face = face
 	local clip = Ui.frame({ Parent = face, AnchorPoint = MID, Position = UDim2.new(0.5, 0, 0, if gui.AbsoluteSize.Y < 500 then 16 else 0), Size = UDim2.fromOffset(126, 26), Rotation = -4, BackgroundColor3 = C.cuff, ZIndex = 6 }, { Ui.corner(8), Ui.stroke(3) })
@@ -168,7 +170,7 @@ local function open(id: string, title: string, build, props)
 	local x = key(face, "Close", "", 972, 14, 76, 78, close)
 	Ui.glyph(x.face, "cross", 30, C.ink, nil, 12)
 	s.close = x.button
-	s.status = words(face, "", 40, 494, W - 80, 32, 24, { TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Center })
+	s.status = words(face, "", 40, (s.high or HIGH) - 40, W - 80, 32, 24, { TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Center })
 	sheet = s
 	fill()
 	PadFocus.menu(s.board, close, s.first or s.close)
@@ -251,60 +253,126 @@ local function pick(s, n)
 end
 
 local TAGS = { C.note, C.glass, C.pink, C.gloveHi }
+
+-- Asked before a save is thrown away: the safe key is the one a pad starts on.
+local function confirmPage(page, s)
+	local n = s.confirm
+	local line = s.list[n]
+	words(page, "DELETE SAVE 0" .. n .. "?", 40, 170, W - 80, 80, 56, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
+	words(page, Config.SHOP_TIERS[math.clamp(line.tier, 1, #Config.SHOP_TIERS)].name .. ", day " .. math.max(line.day, 1) .. ", " .. Ui.money(line.cash), 40, 264, W - 80, 44, 32, { TextXAlignment = Enum.TextXAlignment.Center })
+	words(page, "Its cash, tools, regulars and decorations go with it. This can't be undone.", 194, 320, 700, 90, 28, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
+	s.first = key(page, "Keep", "KEEP IT", 214, 450, 310, 96, function()
+		s.confirm = nil
+		fill()
+	end, "paper").button
+	key(page, "Destroy", "DELETE SAVE", 564, 450, 310, 96, function()
+		ask("delete", n, function(ok, why)
+			if sheet ~= s then
+				return
+			elseif not ok then
+				tell(why)
+				return
+			end
+			s.list[n], s.confirm = false, nil
+			fill()
+		end)
+	end, "stamp")
+end
+
+-- Asked before an empty slot becomes a salon, so a slip of the finger makes nothing.
+local function freshPage(page, s)
+	local n = s.fresh
+	words(page, "NEW SALON IN SAVE 0" .. n .. "?", 40, 190, W - 80, 80, 56, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
+	words(page, if Lobby.many() then "It starts from day 1, and takes you out of the salon you share." else "It starts from day 1. Your other saves stay as they are.", 194, 300, 700, 90, 28, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
+	s.first = key(page, "Back", "GO BACK", 214, 450, 310, 96, function()
+		s.fresh = nil
+		fill()
+	end, "paper").button
+	key(page, "Fresh", "START IT", 564, 450, 310, 96, function()
+		pick(s, n)
+	end)
+end
+
 local function slotsPage(page, s)
 	if not s.list then
 		words(page, "Finding your saves...", 40, 180, W - 80, 54, 32, { TextXAlignment = Enum.TextXAlignment.Center })
 		return
+	elseif s.confirm then
+		return confirmPage(page, s)
+	elseif s.fresh then
+		return freshPage(page, s)
 	end
+	local price = not PassKeys.has("moreSlots") and PassKeys.price("moreSlots", function()
+		if sheet == s then
+			fill()
+		end
+	end) or nil
 	for i = 1, 4 do
 		local n = s.from + i - 1
 		local line = s.list[n]
-		if line == nil then
-			break
-		end
 		local playing = n == s.at
-		if s.onlyCurrent and n > 4 and not playing then
+		local x = 40 + (i - 1) * 256
+		if line == nil or (s.onlyCurrent and n > 4 and not playing) then -- the pass's slots, greyed until it is theirs
+			local k = key(page, "Slot" .. n, "", x, 126, 240, 430, function()
+				if price then
+					PassKeys.buy("moreSlots")
+				else
+					tell("Extra saves aren't on sale yet.")
+				end
+			end, "paper")
+			k.face.BackgroundColor3 = C.paper2 -- greyed, but still a key: it offers the pass
+			local tag = box(k.face, 12, 12, 216, 200, C.steel)
+			words(tag, "0" .. n, 0, 6, 216, 70, 52, { FontFace = F.print, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
+			words(tag, "LOCKED", 0, 92, 216, 60, 38, { FontFace = F.rubber, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
+			words(k.face, "More Save Slots", 6, 222, 228, 50, 29, { FontFace = F.print, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
+			words(k.face, if price then "4 more for " .. price else "Not on sale yet", 6, 266, 228, 40, 24, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
 			continue
 		end
-		local k = key(page, "Slot" .. n, "", 40 + (i - 1) * 256, 126, 240, 268, function()
-			pick(s, n)
+		local k = key(page, "Slot" .. n, "", x, 126, 240, 430, function()
+			if line or playing then
+				pick(s, n)
+			elseif not busy and sheet == s then
+				s.fresh = n
+				fill()
+			end
 		end, "paper")
-		local tag = box(k.face, 12, 12, 216, 78, TAGS[i])
-		words(tag, "0" .. n, 14, 0, 96, 76, 52, { FontFace = F.print })
+		local tag = box(k.face, 12, 12, 216, 200, TAGS[i])
+		words(tag, "0" .. n, 0, 4, 216, 64, 50, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
 		if line then
-			Art.put({ Parent = tag, Position = UDim2.fromOffset(122, -6), Size = UDim2.fromOffset(88, 88), ZIndex = 5 }, "clock")
+			Art.put({ Parent = tag, Position = UDim2.fromOffset(46, 70), Size = UDim2.fromOffset(124, 124), ZIndex = 5 }, "clock")
 		else
-			Ui.glyph(tag, "cross", 42, C.ink, UDim2.fromOffset(174, 39)).Rotation = 45
+			Ui.glyph(tag, "cross", 80, C.ink, UDim2.fromOffset(108, 132)).Rotation = 45
 		end
 		local title = if line then Config.SHOP_TIERS[math.clamp(line.tier, 1, #Config.SHOP_TIERS)].name else "New salon"
-		words(k.face, title, 6, 96, 228, 50, 31, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
-		words(k.face, if line then "Day " .. math.max(line.day, 1) .. " · " .. Ui.money(line.cash) else "Empty slot", 6, 145, 228, 40, 24, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd })
-		local action = box(k.face, 12, 198, 216, 50, if playing then C.glove elseif line then C.teal else C.white)
+		words(k.face, title, 6, 220, 228, 46, 31, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
+		words(k.face, if line then "Day " .. math.max(line.day, 1) .. " · " .. Ui.money(line.cash) else "Empty slot", 6, 262, 228, 34, 24, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd })
+		local action = box(k.face, 12, 304, 216, 50, if playing then C.glove elseif line then C.teal else C.white)
 		words(action, if playing then (if s.onPick then "RESUME" else "CURRENT") elseif line then "OPEN" else "START", 0, 0, 190, 50, 23, { FontFace = F.rubber, TextXAlignment = Enum.TextXAlignment.Center })
 		Ui.glyph(action, "right", 25, C.ink, UDim2.fromOffset(187, 25))
 		highlight(k.button, function(over)
 			Ui.tw(k.face, 0.12, { BackgroundColor3 = if over then C.steel else C.paper })
 			Ui.tw(tag, 0.12, { BackgroundColor3 = if over then C.steel else TAGS[i] })
 		end)
+		if playing then
+			words(k.face, "Open another save to delete this one.", 16, 362, 208, 60, 20, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
+		elseif line and not (Lobby.shared and Lobby.shared.testSlot) then
+			local bin = key(page, "Delete" .. n, "DELETE", x + 12, 492, 216, 52, function()
+				if not busy and sheet == s then
+					s.confirm = n
+					fill()
+				end
+			end, "stamp")
+			bin.button.ZIndex = 6 -- over the card, which is a key too
+		end
 		if playing and s.onPick then s.first = k.button end
 	end
-	words(page, if Lobby.many() then "Opening another save takes you out of the salon you share." else "Keep one save for solo play and another for friends. Switch anytime in House Rules.", 40, 418, 650, 70, 25, { TextColor3 = C.muted })
-	if #s.list > 4 then
-		key(page, "More", if s.from == 1 then "SLOTS 5-" .. #s.list else "SLOTS 1-4", 722, 416, 326, 76, function()
-			s.from = if s.from == 1 then 5 else 1
+	words(page, if Lobby.many() then "Opening another save takes you out of the salon you share." else "Keep one save for solo play and another for friends. Switch anytime in House Rules.", 40, 580, 650, 70, 25, { TextColor3 = C.muted })
+	for _, turn in { { "Prev", "<", 862, 1 }, { "Next", ">", 962, 5 } } do
+		local name, label, x, from = turn[1], turn[2], turn[3], turn[4]
+		key(page, name, label, x, 578, 86, 76, function()
+			s.from = from
 			fill()
-		end, "paper")
-	elseif not PassKeys.has("moreSlots") then
-		local price = PassKeys.price("moreSlots", function()
-			if sheet == s then
-				fill()
-			end
-		end)
-		if price then
-			key(page, "More", "4 MORE  " .. price, 722, 416, 326, 76, function()
-				PassKeys.buy("moreSlots")
-			end, "paper")
-		end
+		end, if s.from == from then "off" else nil, true)
 	end
 end
 
@@ -335,7 +403,7 @@ function HudLobby.slots(onPick: (() -> ())?)
 			tell(why)
 		end
 	end
-	s = open("Slots", "CHOOSE A SAVE", slotsPage, { from = 1, onPick = onPick })
+	s = open("Slots", "CHOOSE A SAVE", slotsPage, { from = 1, onPick = onPick, high = 696 })
 	s.side.Text = if Lobby.shared and Lobby.shared.testSlot then "TEST ONLY • UNSAVED" else "SALON FILES"
 	table.insert(s.conns, PassKeys.changed("moreSlots", fetch)) -- bought just now
 	task.spawn(fetch)
@@ -942,7 +1010,7 @@ function HudLobby.init(hooks)
 		corner.Position = if touch then UDim2.fromOffset(6, 12) else UDim2.new(margin, 16, 0.55, 0)
 		Ui.scaleOf(corner).Scale, Ui.scaleOf(bar).Scale = cornerScale(), math.max(0.57, scale)
 		if sheet then
-			Ui.scaleOf(sheet.board).Scale = fit(sheet.name)
+			Ui.scaleOf(sheet.board).Scale = fit(sheet.name, sheet.high)
 		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)

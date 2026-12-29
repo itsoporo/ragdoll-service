@@ -1,5 +1,5 @@
--- Decide which action owns a stroke before the glove springs move. A press on the head
--- grabs now. Only an empty hand starting well outside it can swing into it.
+-- Decide which action owns a stroke before the glove springs move. A press on the head grabs now, and the same
+-- press dragged turns it. A press beside the head winds up: sweeping into them while held slaps (as does a flick).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Swing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Swing"))
 local Input = require(script.Parent:WaitForChild("Input"))
@@ -11,10 +11,39 @@ local previous, owner, customer
 local lastStrike = -1
 local firstGrip -- the grip this press took, until lift, a second finger or a working drag
 local working = false -- this press already belongs to something on the customer
+local armed = false -- this press started beside the head, empty-handed
+local WOUND = 1.2 -- screen heights a second that make a wound-up sweep a slap; slower just touches
+local swept = 0 -- the cursor's speed the frame before: one jump from a standstill is lag, not a sweep
 
 function HandInput.reset()
 	Swing.reset(stroke)
-	previous, owner, customer, firstGrip, working = nil, nil, nil, nil, false
+	previous, owner, customer, firstGrip, working, armed = nil, nil, nil, nil, false, false
+end
+
+-- A head massage is asked for with a drag, so there the drag works the skin instead of turning the head.
+local function massaging(view): boolean
+	for _, service in view.order and view.order.services or {} do
+		if service.kind == "massage" then
+			return true
+		end
+	end
+	return false
+end
+
+-- The head under a stroke from one cursor spot to the next: at its end, else at the nearest the path came.
+local function crossing(camera, view, hit, centre: Vector2, from: Vector2, to: Vector2)
+	if Grip.canHold(hit) then
+		return hit
+	end
+	local delta = to - from
+	local t = (centre - from):Dot(delta) / math.max(1, delta:Dot(delta))
+	if t <= 0 or t >= 1 then
+		return nil
+	end
+	local point = from + delta * t
+	local ray = camera:ViewportPointToRay(point.X, point.Y)
+	hit = view:raycast(ray.Origin, ray.Direction * 30)
+	return if Grip.canHold(hit) then hit else nil
 end
 
 local function grabSpot(view, hit, ray)
@@ -47,18 +76,9 @@ local function contact(camera, view, hit, from, to)
 	if (start - centre).Magnitude < height * math.max(0.35, 1.35 / span + 0.12) then
 		return nil
 	end
-	if not Grip.canHold(hit) then
-		local delta = to - from
-		local t = (centre - from):Dot(delta) / math.max(1, delta:Dot(delta))
-		if t <= 0 or t >= 1 then
-			return nil
-		end
-		local point = from + delta * t
-		local ray = camera:ViewportPointToRay(point.X, point.Y)
-		hit = view:raycast(ray.Origin, ray.Direction * 30)
-		if not Grip.canHold(hit) then
-			return nil
-		end
+	hit = crossing(camera, view, hit, centre, from, to)
+	if not hit then
+		return nil
 	end
 	local velocity = stroke.path * (span / stroke.time)
 	return { hit = hit, v = camera.CFrame:VectorToWorldSpace(Vector3.new(velocity.X, -velocity.Y, 0)) }
@@ -85,11 +105,13 @@ function HandInput.step(hand, other, view, ray, hit, pressed, blocked, jumped, d
 			firstGrip = nil
 		elseif not using then
 			firstGrip = nil
-		elseif (point - firstGrip.at).Magnitude > math.max(14, camera.ViewportSize.Y * 0.045) then
-			-- A drag on the original downstroke is still a massage or skin pinch.
-			-- Dragging after a completed click steers the latched grip instead.
-			Grip.release(hand)
-			pressed, hit, working, firstGrip = true, firstGrip.hit, true, nil
+		elseif massaging(view) then
+			if (point - firstGrip.at).Magnitude > math.max(14, camera.ViewportSize.Y * 0.045) then
+				Grip.release(hand)
+				pressed, hit, working, firstGrip = true, firstGrip.hit, true, nil
+			end
+		elseif grip == "drag" then
+			Grip.steer(hand, dt)
 		end
 	elseif grip == "release" then
 		Grip.release(hand)
@@ -101,6 +123,7 @@ function HandInput.step(hand, other, view, ray, hit, pressed, blocked, jumped, d
 		if at then
 			holdHead(hand, view, at)
 			if hand.grip then
+				Grip.adopt(hand)
 				firstGrip = { hold = hand.grip, at = point, hit = at }
 			end
 		end
@@ -115,7 +138,25 @@ function HandInput.step(hand, other, view, ray, hit, pressed, blocked, jumped, d
 		or (hit ~= nil and not Grip.canHold(hit))
 	local strike
 	local now = os.clock()
-	if Swing.step(stroke, (point - from) / camera.ViewportSize.Y, dt, stop or now - lastStrike <= 0.6) then
+	if pressed then
+		armed = not hit and view ~= nil and not blocked and not hand.held and not hand.grip and not other.grip and not Input.overUI
+	end
+	armed = armed and using and not ((jumped and not pressed) or blocked or hand.held or Input.pairing) -- (a touch-down is itself a jump)
+	local speed, before = (point - from).Magnitude / camera.ViewportSize.Y / math.max(dt, 1e-3), swept
+	swept = speed
+	if armed and not pressed and view and now - lastStrike > 0.6 then
+		local projected = camera:WorldToViewportPoint(view:headPosition())
+		local at = projected.Z > 0 and crossing(camera, view, hit, Vector2.new(projected.X, projected.Y), from, point)
+		if at then
+			armed = false -- one go a press: slow onto the face is just a touch
+			if speed >= WOUND and before >= WOUND / 4 then
+				local span = 2 * projected.Z * math.tan(math.rad(camera.FieldOfView / 2))
+				local velocity = (point - from).Unit * (math.max(speed, Swing.FAST) * span)
+				strike = { hit = at, v = camera.CFrame:VectorToWorldSpace(Vector3.new(velocity.X, -velocity.Y, 0)) }
+			end
+		end
+	end
+	if not strike and Swing.step(stroke, (point - from) / camera.ViewportSize.Y, dt, stop or now - lastStrike <= 0.6) then
 		strike = contact(camera, view, hit, from, point)
 	end
 	if strike then
