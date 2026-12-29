@@ -385,7 +385,11 @@ end
 
 -- The campaign: a shift is a numbered day with customers[day] customers per chair (the last entry from then on). Reaching the
 -- day's goal pays `bonus` of what you earned that day. Every day somebody worked in counts, goal or not.
-Config.SHIFT = { customers = { 3, 3, 4, 4, 5, 5, 6 }, bonus = 0.25, coopShare = 0.3 }
+-- daily: the first day somebody closes on each real day (UTC, the server's clock) pays this much of a day-1 goal on top, once per account.
+Config.SHIFT = { customers = { 3, 3, 4, 4, 5, 5, 6 }, bonus = 0.25, coopShare = 0.3, daily = 0.5 }
+-- The first customer (Tilly): the bell works once `cut` % of the trim is right, and after `secs` in the chair whatever it looks like. So
+-- a first visit fits into three minutes, reading included.
+Config.LESSON = { cut = 60, secs = 100 }
 function Config.daySize(day: number): number
 	local list = Config.SHIFT.customers
 	return list[math.clamp(day, 1, #list)]
@@ -395,10 +399,19 @@ function Config.dayTarget(tier: number, day: number, chairs: number): number
 	local target = Config.SHOP_TIERS[tier].target * Config.daySize(day) / 8 * (1 + Config.SHIFT.coopShare * (chairs - 1))
 	return math.floor(target / 5 + 0.5) * 5
 end
--- The day at whose close the truck first brings it: a day early if the one before it is switched off, so that evening is not empty.
+function Config.dailyBonus(tier: number): number
+	return math.floor(Config.dayTarget(tier, 1, 1) * Config.SHIFT.daily)
+end
+-- The day at whose close the truck first brings it. Evenings that would only bring what is switched off are left out, so none is empty.
 function Config.truckDay(u, off): number
-	local before = Config.UNLOCKS[u.index - 1]
-	return if before and Config.hides(before, off) then u.day - 1 else u.day
+	local day, last = 0, 0
+	for i = 1, u.index do
+		local v = Config.UNLOCKS[i]
+		if v.day ~= last and (v == u or not Config.hides(v, off)) then
+			day, last = day + 1, v.day
+		end
+	end
+	return day
 end
 -- profile.day = the day a player is on: closing day N makes it N + 1, and the truck then sells what is marked N.
 function Config.inStock(u, day: number?, off): boolean

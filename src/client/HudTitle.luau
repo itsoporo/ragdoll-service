@@ -135,7 +135,7 @@ function Title.new(H)
 		partners.Visible, partners.Text = Lobby.many(), "here: " .. HudLobby.names()
 		slotText.Text = "Save " .. Lobby.slot .. " · day " .. (pr.day or 1) .. " · " .. Ui.money(pr.cash or 0) .. ". One for solo, another for friends?"
 		goalText.Text = Ui.money(if today then today.target else Config.dayTarget(Config.tierFor(pr.unlocked or {}), n, 1))
-		local reg, days = MetaConfig.nextBooking(pr.meta, MetaConfig.dayOf(os.time()))
+		local reg, days = MetaConfig.nextBooking(pr.meta, MetaConfig.dayOf(workspace:GetServerTimeNow()))
 		bookText.Text = if reg then reg.name .. " " .. MetaConfig.bookedText(days)
 			elseif (pr.served or 0) == 0 then "first day on the job!" else ""
 		waiting()
@@ -185,6 +185,7 @@ function Title.new(H)
 			H.onPunch()
 		end)
 	end
+	api.punch = punchIn
 	punch.button.Activated:Connect(punchIn)
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
 		local kc = input.KeyCode

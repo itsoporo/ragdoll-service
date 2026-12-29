@@ -186,6 +186,16 @@ function Save.purchase(player: Player, id: string, cash: number): boolean
 		Slots.grant(acc, id, n, cash)
 	end) ~= nil
 end
+-- The bonus for the first shift of a real day: the same way, once per account and day. True if it was booked now. Yields.
+function Save.daily(player: Player, day: number, cash: number): boolean
+	local n, booked = Save.slotOf(player), false
+	if not accounts[player] or accounts[player].paidDay >= day then
+		return false -- (spares a write at every closing time)
+	end
+	return updateAccount(player, function(acc)
+		booked = Slots.daily(acc, n, day, cash)
+	end) ~= nil and booked
+end
 function Save.claim(player: Player, profile): number
 	return Slots.claim(accounts[player], Save.slotOf(player), profile)
 end

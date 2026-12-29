@@ -139,7 +139,7 @@ end
 local render = {}
 
 function render.goals(m)
-	local now = os.time()
+	local now = workspace:GetServerTimeNow() // 1 -- (not the device's clock: the server counts the days)
 	local day = MC.dayOf(now)
 	heading("Daily goals  (new in " .. clock(86400 - now % 86400) .. ")")
 	for _, g in m.daily.goals do

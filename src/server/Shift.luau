@@ -32,8 +32,6 @@ Shift.profiles = profiles
 
 local REVEAL_TIME = 6 -- mirror reveal before the customer leaves
 local MIN_SERVICE_SECS, MIN_CUT_SECS = 2.5, 8 -- first work op to Finish, per ordered service; faster is a scripted client (no pay)
-local TUTORIAL_DONE = 60 -- % of the tutorial cut that must match before DONE works...
-local TUTORIAL_MAX = 100 -- ...for this many seconds: after that the bell always works, so nobody is ever stuck on it
 local NEXT_DELAY = 1 -- before the next customer comes in by the door (Motion.IN more until they sit)
 local DUEL_REST = 20 -- Compete: the most time to read the scores in; Shift.ready ends it early
 local LAST_CALL = 20 -- Compete: a rival is done and this customer's timer is empty: seconds until the bell rings by itself
@@ -345,6 +343,20 @@ local function startShift(s, active: number)
 	tellHood(s)
 end
 
+-- The first day somebody closes on a real day pays extra: a reason to come back tomorrow. Booked in the account before it is in the
+-- till, so neither another slot nor a rejoin pays it again; if they are gone meanwhile it waits in the slot (Slots.claim).
+local function payDaily(p: Player, prof)
+	local booked = Save.daily(p, os.time() // 86400, Config.dailyBonus(Config.tierFor(prof.unlocked)))
+	local due = if booked and profiles[p] == prof then Save.claim(p, prof) else 0
+	if due > 0 then
+		Stylist.life(prof).earned += due
+		Analytics.cash(p, due, prof.cash, "Gameplay", "dailyBonus")
+		remotes.Shop:FireClient(p, "profile", prof)
+		remotes.Shop:FireClient(p, "toast", "First shift today: +$" .. due .. "! The same again tomorrow.")
+		Save.save(p, prof)
+	end
+end
+
 local function endShift(s)
 	local shift = s.shift
 	shift.open = false
@@ -370,6 +382,9 @@ local function endShift(s)
 		tellOne(s, p, "profile", prof)
 		tellOne(s, p, "summary", tl.summary)
 		task.spawn(Save.save, p, prof)
+		if tl.served > 0 and tl.cash > 0 then -- (for paid work: not for watching, nor for ringing an empty bell)
+			task.spawn(payDaily, p, prof)
+		end
 	end
 end
 
@@ -947,12 +962,12 @@ local function finish(s, player: Player, chair)
 		return nil, "Time is still running backwards!"
 	end
 	local here = crewOf(s, c)
-	local overdue = c.order.tutorial and Room.now(s) - c.arriveAt >= TUTORIAL_MAX
+	local overdue = c.order.tutorial and Room.now(s) - c.arriveAt >= Config.LESSON.secs
 	if not Orders.mayFinish(c.work, player, here, overdue or patienceFrac(c) == 0) then
 		return nil, "Do a fair share of the work on " .. c.order.name .. " first, then ring."
 	end
 	local result = Orders.score(c.state, c.order, c.drained)
-	if c.order.tutorial and result.steps[1].score < TUTORIAL_DONE and not overdue then -- the first customer always leaves with a real haircut
+	if c.order.tutorial and result.steps[1].score < Config.LESSON.cut and not overdue then -- the first customer always leaves with a real haircut
 		return nil, string.format("Not done yet: %d%%. Cut the red patches!", result.steps[1].score)
 	end
 	for p in if overdue then here else {} do -- somebody is away from the keyboard: do not seat Tilly again for them

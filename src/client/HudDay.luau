@@ -224,10 +224,15 @@ function Day.card(H)
 		if d.best then
 			table.insert(list, { "BEST CUSTOMER", d.best.name, string.format("%d stars, %d%%", d.best.stars, math.round(d.best.total)) })
 		end
-		local meta, today = p.meta, MetaConfig.dayOf(os.time())
+		local meta, today = p.meta, MetaConfig.dayOf(workspace:GetServerTimeNow())
 		local reg, days = MetaConfig.nextBooking(meta, today)
-		if reg then
+		local daily = "+" .. Ui.money(Config.dailyBonus(Config.tierFor(p.unlocked or {})))
+		if reg and days == 0 then
 			table.insert(list, { "BOOKED", reg.name, MetaConfig.bookedText(days) })
+		elseif reg then
+			table.insert(list, { "TOMORROW", reg.name, "is booked, " .. daily .. " bonus" })
+		else
+			table.insert(list, { "TOMORROW", daily .. " bonus", "for your first shift" })
 		end
 		if meta and #meta.daily.goals > 0 then
 			local n, done = MetaConfig.streakNow(meta, today), 0

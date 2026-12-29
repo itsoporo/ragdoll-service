@@ -1,7 +1,7 @@
 -- Save slots and the account record: the pure half of server/Save.luau, so it is tested headlessly.
 -- Progress is per slot (cash, tools, regulars, day...), one DataStore key each; slot 1 is the key from before there were slots.
 -- The account record holds what belongs to the person whatever slot they play: settings, the Robux purchases already paid out, and a
--- line about each slot for the picker. No session lock on it: every write is one UpdateAsync that only changes its own part.
+-- line about each slot for the picker, and the last real day that paid the daily bonus. No session lock on it: every write is one UpdateAsync that only changes its own part.
 -- A purchase is written there first, in one go: its id and `bought[slot]`, the cash that slot has coming. The slot keeps `claimed`, what
 -- it has taken of that. So a receipt counts once whichever slot is open, and a crash between the two writes loses nothing.
 local Config = require(script.Parent.Config)
@@ -103,7 +103,7 @@ end
 -- A stored account record made safe to use; anything else gives a new one.
 function Slots.clean(data)
 	data = if type(data) == "table" then data else {}
-	local acc = { v = 1, last = Slots.pick(data.last, Slots.ALL), settings = Slots.settingsOf(if type(data.settings) == "table" then data.settings else {}), receipts = {}, bought = {}, slots = {} }
+	local acc = { v = 1, paidDay = count(data.paidDay), last = Slots.pick(data.last, Slots.ALL), settings = Slots.settingsOf(if type(data.settings) == "table" then data.settings else {}), receipts = {}, bought = {}, slots = {} }
 	for _, id in if type(data.receipts) == "table" then data.receipts else {} do
 		if type(id) == "string" then
 			table.insert(acc.receipts, id)
@@ -144,6 +144,17 @@ function Slots.grant(acc, id: string, n: number, cash: number): boolean
 	if #acc.receipts > KEEP then
 		table.remove(acc.receipts, 1)
 	end
+	local k = tostring(n)
+	acc.bought[k] = (acc.bought[k] or 0) + cash
+	return true
+end
+
+-- Books the bonus for the first shift of a real day (days since 1970) for slot n. False if this account has had it, in whatever slot.
+function Slots.daily(acc, n: number, day: number, cash: number): boolean
+	if day <= acc.paidDay then
+		return false
+	end
+	acc.paidDay = day
 	local k = tostring(n)
 	acc.bought[k] = (acc.bought[k] or 0) + cash
 	return true
@@ -193,6 +204,12 @@ function Slots.selfTest()
 		Slots.grant(acc, "x" .. i, 1, 1)
 	end
 	assert(#acc.receipts == KEEP and Slots.clean(acc).bought["1"] == KEEP, "the list stays short, the money stays right")
+
+	acc = Slots.clean(nil)
+	assert(Slots.daily(acc, 2, 100, 30) and not Slots.daily(acc, 2, 100, 30) and not Slots.daily(acc, 3, 100, 30), "once a day, whatever the slot")
+	acc = Slots.clean(acc)
+	assert(not Slots.daily(acc, 1, 100, 30) and not Slots.daily(acc, 1, 99, 30) and acc.bought["2"] == 30, "not after a rejoin, nor with a clock that runs behind")
+	assert(Slots.daily(acc, 1, 101, 30) and Slots.clean({ paidDay = "x" }).paidDay == 0, "tomorrow again")
 
 	local line = Slots.summary({ day = 3, cash = 12.7, stars = 9, served = 2, unlocked = { starter = true } }, 99)
 	acc.slots["4"], acc.last = line, 4

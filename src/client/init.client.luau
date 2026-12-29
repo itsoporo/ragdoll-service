@@ -946,6 +946,7 @@ local function onResult(chair, result)
 		view.patience = nil -- the wait is over: from here on their face is about the work
 	end
 	local order = sent[chair] and sent[chair].order -- (also of somebody this player does not see)
+	HudLobby.keep(chair, view) -- Compete ends on everybody's side by side
 	if Lobby.watch then -- no cover: that is for whoever did it
 		if view then
 			view:express(if (result.stars or 1) >= 3 then "happy" else "annoyed", 3)

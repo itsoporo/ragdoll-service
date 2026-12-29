@@ -84,7 +84,7 @@ local function signal()
 	end
 	return s
 end
-local EVENTS = { InputBegan = 1, InputEnded = 1, InputChanged = 1, MouseEnter = 1, MouseLeave = 1, Activated = 1, Destroying = 1, Changed = 1, Ended = 1 }
+local EVENTS = { InputBegan = 1, InputEnded = 1, InputChanged = 1, MouseEnter = 1, MouseLeave = 1, Activated = 1, Destroying = 1, Changed = 1, Ended = 1, Pressed = 1 }
 local DEFAULT = {
 	Size = UD2.new(), Position = UD2.new(), AnchorPoint = V2.zero, Rotation = 0, ZIndex = 1, BackgroundTransparency = 0, Visible = true, Scale = 1, LayoutOrder = 0,
 	BackgroundColor3 = C3.new(1, 1, 1), GroupTransparency = 0, ImageTransparency = 0, Name = "",
@@ -181,6 +181,12 @@ function Inst.Destroy(o)
 	o.Parent = nil
 	rawset(o, "dead", true)
 end
+function Inst.GetPropertyChangedSignal()
+	return signal()
+end
+function Inst.IsDescendantOf()
+	return true
+end
 function Inst.ClearAllChildren(o)
 	for _, c in Inst.GetChildren(o) do
 		c:Destroy()
@@ -236,7 +242,7 @@ end
 preRender = signal()
 
 -- services ---------------------------------------------------------------------------------------------------------------
-local reduced, touch = false, false
+local reduced, touch, playerGui = false, false, nil
 local images, made = {}, {}
 local services = {
 	TweenService = { GetValue = function(_, a) return a end, Create = function(_, o, info, goal)
@@ -248,8 +254,9 @@ local services = {
 			table.insert(tweens, { o = o, goal = goal, from = from, t0 = clock, time = math.max(info.args[1], 1e-3) })
 		end }
 	end },
+	Players = { LocalPlayer = { UserId = 1, WaitForChild = function() return playerGui end } },
 	RunService = { PreRender = preRender, Heartbeat = preRender },
-	UserInputService = setmetatable({ InputBegan = signal(), InputEnded = signal(), InputChanged = signal() }, { __index = function(_, k) return if k == "TouchEnabled" then touch else nil end }),
+	UserInputService = setmetatable({ GetPropertyChangedSignal = signal, InputBegan = signal(), InputEnded = signal(), InputChanged = signal() }, { __index = function(_, k) return if k == "TouchEnabled" then touch else nil end }),
 	GuiService = setmetatable({}, { __index = function(_, k) return if k == "ReducedMotionEnabled" then reduced else nil end }),
 	EncodingService = {
 		Base64Decode = function(_, text) return buffer.tostring(text) end,
@@ -278,7 +285,7 @@ local loaded = {
 	MeshBuilder = { freeze = function(c) return c end }, Sfx = { play = function() end },
 }
 local function node(path)
-	return setmetatable({ path = path, WaitForChild = function(_, name) return node(if name == "Shared" then "" else name) end }, { __index = function(_, k) return if k == "Parent" or k == "Shared" then node("") elseif SOURCES[k] then node(k) else nil end })
+	return setmetatable({ path = path, WaitForChild = function(_, name) return node(if name == "Shared" then "" else name) end }, { __index = function(_, k) return if k == "Parent" or k == "Shared" then node("") elseif k == "kids" then {} elseif SOURCES[k] then node(k) else nil end })
 end
 local env
 local function requireShim(n)
@@ -334,7 +341,7 @@ local function str(v)
 		end
 		return "[" .. table.concat(out, ",") .. "]"
 	end
-	return tostring(v)
+	return if kind == "number" or kind == "boolean" then tostring(v) else "null" -- (a photo's camera and light)
 end
 local function dump(o, depth)
 	local out = {}
@@ -399,7 +406,7 @@ local function count(o)
 end
 
 for _, shot in SHOTS do
-	env.workspace = { CurrentCamera = { ViewportSize = V2.new(shot.w, shot.h) } }
+	env.workspace = { GetServerTimeNow = function() return os.time() end, CurrentCamera = { ViewportSize = V2.new(shot.w, shot.h) } }
 	loaded = { MeshBuilder = loaded.MeshBuilder, Sfx = loaded.Sfx }
 	reduced, touch = shot.reduced == true, shot.phone == true
 	local gui = new("Frame")
@@ -413,6 +420,13 @@ for _, shot in SHOTS do
 	local open
 	if shot.portraits then
 		portraits(gui, shot)
+	elseif shot.duel then
+		H.hold, H.free = function() end, function() return true end
+		playerGui = gui
+		local HudLobby = requireShim(node("HudLobbyReal"))
+		HudLobby.init(H)
+		gui.SalonLobby.Size, gui.SalonLobby.BackgroundTransparency = UD2.fromScale(1, 1), 1
+		HudLobby.duel({ winner = 2, rows = { { id = 2, name = "Casey", total = 91.2, secs = 95, steps = {} }, { id = 1, name = "Me", total = 84, secs = 120, steps = {} } } })
 	elseif shot.card then
 		local Title, Config = requireShim(node("HudTitle")), requireShim(node("Config"))
 		H.settings, H.touch, H.changed = { steady = true, volume = 0.8, distance = 0.5, pimples = true, pores = false }, shot.phone, function() end
