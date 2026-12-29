@@ -10,12 +10,14 @@ local MeshData = require(Shared:WaitForChild("MeshData"))
 local State = require(Shared:WaitForChild("CustomerState"))
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
+local Patience = require(Shared:WaitForChild("Patience"))
 local BrowCut = require(Shared:WaitForChild("BrowCut"))
 local HeadGrip = require(Shared:WaitForChild("HeadGrip"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Body = require(script.Parent:WaitForChild("Body"))
 local Capes = require(Shared:WaitForChild("Capes"))
 local Net = require(Shared:WaitForChild("Net"))
+local Fx = require(script.Parent:WaitForChild("Fx"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 local Voice = require(script.Parent:WaitForChild("Voice"))
 local Skin = require(script.Parent:WaitForChild("Skin"))
@@ -104,6 +106,7 @@ local PUSH_SHARE = { Chest = 0.2, Neck = 0.35, Head = 0.45 }
 local PUSH_GAIN, MAX_SPIN = 0.6, 14 -- rad/s cap on one knock
 local STEADY_K, STEADY_C, STEADY_PUSH = 2.5, 2.2, 0.35
 local HELD_K, HELD_C, HELD_PUSH = 4, 6, 0.08 -- a hand holds the head: about 7 Hz with no swing left in it
+local CROSS = { green = 0, yellow = 0.4, red = 0.85 } -- how much of the annoyed face they wear in each zone of their timer (view.patience)
 local LID_CLOSED, LID_LOWER_CLOSED = -78 * RAD, 22 * RAD
 
 -- massage and towel are not "contact": they must not wake a dozing customer
@@ -278,7 +281,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 		expr = "idle", exprUntil = 0, w = {}, thenExpr = nil, thenSecs = 0,
 		nextBlink = 1 + rng:NextNumber() * 3, blinkT = -1,
 		saccade = ZERO, nextSaccade = 0, lastHitT = -10, lookT = -10,
-		droop = 0, lastTouch = 0, nextChat = 4 + rng:NextNumber() * 5, nextSnore = 0, tickleCD = 0,
+		droop = 0, lastTouch = 0, nextChat = 4 + rng:NextNumber() * 5, nextSnore = 0, nextHuff = 0, tickleCD = 0,
 		squeeze = {}, squeezeT = {}, popAnim = {}, suckAnim = {}, pickAnim = nil,
 		melt = 0, maskT = -100, tongueOff = ZERO, tonguePull = nil, foodTug = nil, suckP = {}, suckPT = {}, gemBits = {},
 		rng = rng, pts = {}, inv = {}, moveParts = {}, moveCFs = {}, offAcc = 0,
@@ -506,22 +509,6 @@ function CustomerView:_initBits()
 		self.blackBits[i] = newBit(model, Enum.PartType.Cylinder, Vector3.new(0.09, 0.035, 0.035), C(48, 36, 30))
 	end
 	self.spinach = newBit(model, Enum.PartType.Block, Vector3.new(0.085, 0.06, 0.015), C(60, 150, 50), Enum.Material.Plastic)
-
-	local att = Instance.new("Attachment")
-	att.Parent = self.part
-	local pe = Instance.new("ParticleEmitter")
-	pe.Enabled = false
-	pe.Speed = NumberRange.new(3, 7)
-	pe.SpreadAngle = Vector2.new(40, 40)
-	pe.Lifetime = NumberRange.new(0.45, 0.85)
-	pe.Acceleration = Vector3.new(0, -24, 0)
-	pe.Drag = 2
-	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.12), NumberSequenceKeypoint.new(1, 0.02) })
-	pe.Rotation = NumberRange.new(0, 360)
-	pe.RotSpeed = NumberRange.new(-240, 240)
-	pe.LightEmission = 0.6
-	pe.Parent = att
-	self.fxAtt, self.fx = att, pe
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -611,9 +598,15 @@ function CustomerView:_targets(dt: number)
 	local p = self.personality
 	local base = if p == "chill" then 0.25 elseif p == "sleepy" then 0.2 else 0
 	local ease = math.min(1, dt * 10)
+	-- the timer shows between their other faces; a massage melts it away, and brows being slit keep still
+	local cross = if self.expr == "idle" or self.expr == "talk" then CROSS[Patience.zone(self.patience or 1)] * (1 - self.melt) else 0
+	if self.brows.slits then
+		cross *= 1 - (self.work or 0)
+	end
 	for key, cur in w do
 		local target = if key == active or key == "neutral_idle" then 1
-			elseif key == "relaxed_massage" then base
+			elseif key == "relaxed_massage" then base * (1 - cross)
+			elseif key == "annoyed" then cross
 			elseif key == "melted" then self.melt
 			else 0
 		w[key] = cur + (target - cur) * ease
@@ -804,6 +797,16 @@ function CustomerView:_personality(dt: number)
 			Voice.say(self, nil, 1.5 + self.rng:NextNumber() * 2)
 		end
 	end
+	-- waiting: a sidelong look now and then in the yellow, a grumble and a shake of the head in the red; never under a tool or a hand
+	local zone = Patience.zone(self.patience or 1)
+	if zone ~= "green" and t > self.nextHuff and self.expr == "idle" and (self.work or 0) < 0.1 and not self.heldTilt and self.droop < 0.45 then
+		self.nextHuff = t + (if zone == "red" then 6 else 10) + self.rng:NextNumber() * 4
+		self:express("annoyed", 1.4)
+		if zone == "red" then
+			self:vocal("grumble", 0.7)
+			self.bones[self.iNeck or self.iHead].vr += Vector3.new(0, 6, 0)
+		end
+	end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -948,10 +951,10 @@ function CustomerView:_bits(dt: number)
 	end
 end
 
-function CustomerView:_burst(dataPos: Vector3, n: Vector3, bone: number, count: number, color: ColorSequence)
-	self.fxAtt.WorldCFrame = self:_world(bone) * basis(dataPos, n)
-	self.fx.Color = color
-	self.fx:Emit(count)
+-- Fx.burst(kind) at a spot of the head as it is now, away from the skin.
+function CustomerView:_burst(kind: string, dataPos: Vector3, n: Vector3, bone: number, count: number)
+	local at = self:_world(bone) * basis(dataPos, n)
+	Fx.burst(kind, at.Position, count, at.UpVector)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1121,8 +1124,7 @@ function CustomerView:apply(op): boolean
 		local p = st.pimples[op.i]
 		local v, q = p.v, tonumber(p.popped) or 0.5
 		self.popAnim[op.i] = self.t
-		local goo = ColorSequence.new(C(255, 250, 205), C(255, 215, 240))
-		self:_burst(d.positions[v], d.normals[v] or Vector3.zAxis, self.dom[v], 10 + math.floor(q * 16), goo)
+		self:_burst("pop", d.positions[v], d.normals[v] or Vector3.zAxis, self.dom[v], 6 + math.floor(q * 10))
 		if self.skin then
 			self.skin:mark(self.skin:nearestCell(d.positions[v]), 1.4, 0.25 + (1 - q) * 0.35)
 		end
@@ -1134,7 +1136,7 @@ function CustomerView:apply(op): boolean
 		Sfx.play("suction_pop", pos, 0.8, 0.9 + self.rng:NextNumber() * 0.3)
 		task.delay(0.3, function()
 			if not self.dead then
-				self:_burst(d.positions[b.v], d.normals[b.v] or Vector3.zAxis, self.dom[b.v], 4, ColorSequence.new(C(255, 255, 255)))
+				self:_burst("sparkle", d.positions[b.v], d.normals[b.v] or Vector3.zAxis, self.dom[b.v], 3)
 			end
 		end)
 		self:express("surprised", 0.3, "happy", 0.6)
@@ -1204,11 +1206,11 @@ function CustomerView:apply(op): boolean
 	elseif t == "brush" then
 		self:express("bite", 0.8)
 		if stainBefore and stainBefore > 0 and st.teeth[op.tooth] <= 0 then
-			self:_toothSparkle(op.tooth, 14)
+			self:_toothSparkle(op.tooth, 5)
 			Sfx.play("ding", self:mouthPosition(), 0.6, 1.7 + self.rng:NextNumber() * 0.3)
 		end
 	elseif t == "gem" then
-		self:_toothSparkle(op.tooth, 20)
+		self:_toothSparkle(op.tooth, 9)
 		Sfx.play("ding", self:mouthPosition(), 0.8, 2.1)
 		local grill = true
 		for n = 1, 6 do
@@ -1585,8 +1587,7 @@ end
 function CustomerView:_toothSparkle(n: number, count: number)
 	local c = self.toothC[n]
 	if c then
-		local glint = ColorSequence.new(C(255, 255, 255), C(170, 240, 255))
-		self:_burst(Vector3.new(c.X, c.Y, self.toothFront[n] - 0.02), Vector3.new(0, 0.3, -1).Unit, self.toothBone[n], count, glint)
+		self:_burst("tooth", Vector3.new(c.X, c.Y, self.toothFront[n] - 0.02), Vector3.new(0, 0.3, -1).Unit, self.toothBone[n], count)
 	end
 end
 

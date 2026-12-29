@@ -424,11 +424,11 @@ local function fxFolder()
 end
 
 -- Box-volume emitter for a short burst.
-local function burst(pos: Vector3, size: Vector3, props, seconds: number)
+local function burst(pos: Vector3, size: Vector3, art: string, props, seconds: number)
 	local a = Kit.anchor(fxFolder(), "Burst", pos, size)
 	props.Shape = Enum.ParticleEmitterShape.Box
 	props.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
-	local e = Kit.emitter(a, props)
+	local e = Kit.emitter(a, art, props)
 	task.delay(seconds, function()
 		e.Enabled = false
 	end)
@@ -441,7 +441,7 @@ local ROOM_MID = Vector3.new(0, ROOM.h / 2, (ROOM.zMin + ROOM.zMax) / 2)
 local ROOM_SIZE = Vector3.new(ROOM.x * 2, ROOM.h, ROOM.zMax - ROOM.zMin)
 
 local function dust()
-	burst(ROOM_MID, ROOM_SIZE, {
+	burst(ROOM_MID, ROOM_SIZE, "puff", {
 		Texture = Kit.SMOKE, Rate = 260, Lifetime = NumberRange.new(1.6, 2.6), Speed = NumberRange.new(1, 4),
 		SpreadAngle = Vector2.new(180, 180), Drag = 1.5, Acceleration = Vector3.new(0, -1, 0),
 		Size = Kit.seq(0, 2, 0.4, 5, 1, 7), Transparency = Kit.seq(0, 1, 0.2, 0.35, 1, 1),
@@ -451,7 +451,7 @@ local function dust()
 end
 
 local function sparkle(pos: Vector3, size: Vector3, rate: number, seconds: number)
-	burst(pos, size, {
+	burst(pos, size, "glint", {
 		Texture = Kit.SPARKLE, Rate = rate, Lifetime = NumberRange.new(0.8, 1.6), Speed = NumberRange.new(0.5, 2),
 		SpreadAngle = Vector2.new(180, 180), Drag = 2, Size = Kit.seq(0, 0.2, 0.3, 0.6, 1, 0),
 		Color = ColorSequence.new(C(255, 245, 200), C(255, 200, 90)), LightEmission = 1, LightInfluence = 0,

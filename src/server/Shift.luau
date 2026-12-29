@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Orders = require(Shared.Orders)
+local Patience = require(Shared.Patience)
 local Repairs = require(Shared.Repairs)
 local BrowCut = require(Shared.BrowCut)
 local State = require(Shared.CustomerState)
@@ -33,6 +34,7 @@ local TUTORIAL_DONE = 60 -- % of the tutorial cut that must match before DONE wo
 local TUTORIAL_MAX = 100 -- ...for this many seconds: after that the bell always works, so nobody is ever stuck on it
 local NEXT_DELAY = 1 -- before the next customer comes in by the door (Motion.IN more until they sit)
 local DUEL_REST = 20 -- Compete: the most time to read the scores in; Shift.ready ends it early
+local LAST_CALL = 20 -- Compete: a rival is done and this customer's timer is empty: seconds until the bell rings by itself
 local OPEN_WAIT = 45 -- co-op: seconds the others may still shop once the first stylist asked for the next day
 local TICK = 0.25
 
@@ -256,7 +258,7 @@ local function refreshShop(s)
 end
 
 local function patienceFrac(c): number
-	return math.clamp(1 - c.drained / (1.5 * c.order.patience), 0, 1)
+	return Patience.left(c.drained, c.order.patience)
 end
 
 local function info(c)
@@ -279,9 +281,17 @@ end
 local function crewOf(s, c)
 	return if c.only then { [c.only] = s.present[c.only] } else Room.here(s)
 end
+-- Who gets money for them: the same people, and whoever worked on them and is only away watching another salon.
+local function payees(s, c)
+	local out = crewOf(s, c)
+	for p in c.work do
+		out[p] = s.present[p]
+	end
+	return out
+end
 
 local function tallyFor(s, p: Player)
-	s.tally[p] = s.tally[p] or { cash = 0, served = 0, stars = 0, walkouts = 0, visits = {} }
+	s.tally[p] = s.tally[p] or { cash = 0, served = 0, stars = 0, visits = {} }
 	return s.tally[p]
 end
 
@@ -340,8 +350,8 @@ local function endShift(s)
 		s.shopping[p] = if Room.away(s, p) then nil else true -- (nobody waits for whoever is out; Shift.watch gives them their card later)
 		tl.summary = {
 			n = shift.n, cash = tl.cash, bonus = bonus, target = target, hit = hit, served = tl.served,
-			walkouts = tl.walkouts, stars = if tl.served > 0 then tl.stars / tl.served else 0, best = tl.best,
-			visits = tl.visits, -- stars of each customer they helped, 0 = walked out
+			stars = if tl.served > 0 then tl.stars / tl.served else 0, best = tl.best,
+			visits = tl.visits, -- stars of each customer they helped
 		}
 		tellOne(s, p, "profile", prof)
 		tellOne(s, p, "summary", tl.summary)
@@ -415,8 +425,49 @@ local function rowFor(c, more)
 	return row
 end
 
+-- Why nothing is paid (nil: all is well): untouched, or inhumanly fast (ops replayed by a script). part = how much of the order was done.
+local function unpaid(s, c, part: number): string?
+	if not c.workAt then
+		return "Nothing done: no pay"
+	end
+	local least = 0
+	for _, service in c.order.services do
+		least += if service.kind == "haircut" then MIN_CUT_SECS else MIN_SERVICE_SECS
+	end
+	return if not c.order.tutorial and Room.now(s) - c.workAt < least * part then "Too rushed: no pay" else nil
+end
+
+-- Co-op: full pay to whoever worked on a customer, a share to everyone else present (no 3x farm).
+local function shareOf(p: Player, helped: boolean?): number
+	return (if helped then 1 else Config.SHIFT.coopShare) * (1 + Config.FRANCHISE.bonus * (profiles[p].franchise or 0))
+end
+
+-- Nobody leaves without paying: whoever has to go before the bell pays for what was done so far. No tip, no stars.
+local function payWork(s, c)
+	local result, all = Orders.score(c.state, c.order, c.drained), payees(s, c)
+	local pay = if unpaid(s, c, result.accuracy / 100) then 0 else result.cash - result.tip
+	for p in if pay > 0 then all else {} do
+		local prof = profiles[p]
+		local cash = math.floor(pay * shareOf(p, c.helpers[p] == "held" or Orders.mayFinish(c.work, p, all)) + 0.5)
+		prof.cash += cash
+		tallyFor(s, p).cash += cash
+		Stylist.life(prof).earned += cash
+		Analytics.cash(p, cash, prof.cash, "Gameplay", "customer")
+		tellOne(s, p, "profile", prof)
+		tellOne(s, p, "toast", string.format("%s had to go. $%d for the work so far.", c.order.name, cash))
+	end
+end
+
+-- They cannot stay until the bell.
+local function sendOff(s, chair: number, c)
+	c.done = true
+	payWork(s, c)
+	settle(s, c, nil)
+	leave(s, chair, c, 0)
+end
+
 -- The room lost unlocks (a franchise opened, or a co-op owner left): nobody can finish what some seated customers ordered,
--- so they leave without pay or hard feelings. Any haircut stays: scissors cut every style.
+-- so they go, without hard feelings. Any haircut stays: scissors cut every style.
 local function dropImpossible(s)
 	local u, can = union(s), {}
 	for id in u do
@@ -430,29 +481,11 @@ local function dropImpossible(s)
 		end
 		for _, service in if c.done or c.order.tutorial then {} else c.order.services do
 			if service.kind ~= "haircut" and not can[service.kind] then
-				c.done = true
-				settle(s, c, nil)
-				leave(s, i, c, 0)
+				sendOff(s, i, c)
 				break
 			end
 		end
 	end
-end
-
-local function walkOut(s, chair: number, c)
-	c.done = true
-	say(s, chair, Orders.line(rng, "walkout"))
-	Room.tell(s, "walkout", chair, c.order.name)
-	Meta.onWalkout(c) -- a regular remembers being left waiting
-	for p in crewOf(s, c) do
-		tallyFor(s, p).walkouts += 1
-		table.insert(tallyFor(s, p).visits, 0)
-		Stylist.life(profiles[p]).walkouts += 1
-	end
-	if c.round then
-		settle(s, c, rowFor(c, { out = "walked out" }))
-	end
-	leave(s, chair, c, 2.5)
 end
 
 local function anyWantsTutorial(s): boolean
@@ -491,7 +524,7 @@ local function seat(s, i: number, order, seed: number, dry: number?, fresh, only
 	local c = {
 		salon = s, only = only, round = round,
 		order = order, seed = seed, state = State.new(head, order, seed), fresh = fresh,
-		drained = 0, arriveAt = math.huge, queue = next(s.playing) == nil, thirsty = false, said = {},
+		drained = 0, arriveAt = math.huge, queue = next(s.playing) == nil, thirsty = false,
 		work = {}, -- [Player] = cells and pieces they changed (Orders.mayFinish)
 		stuck = {}, -- [Player] = true: their device cannot build this customer
 		helpers = {}, -- [Player] = true once they changed this customer (full pay; others get Config.SHIFT.coopShare)
@@ -563,6 +596,100 @@ local function startRound(s, people)
 	end
 end
 
+-- Done with them: what it was worth, and who gets what. ringer = nil: the bell rang by itself (Compete, LAST_CALL).
+local function conclude(s, chair: number, c, result, ringer: Player?)
+	c.done = true
+	local all = payees(s, c)
+	result.unpaid = unpaid(s, c, 1)
+	if result.unpaid then -- served, but no pay, tip or stars to farm
+		result.cash, result.tip, result.stars = 0, 0, 1
+	end
+	result.name = c.order.name
+	result.line = if c.order.tutorial and result.stars >= 4
+		then "WOW! Everyone at school is getting this cut."
+		else Orders.verdict(rng, result)
+	Reactions.onFinish(chair, c, result)
+	for p, how in c.helpers do -- a helper did their share of the work, as the bell asks (or held the head through a squirm)
+		if how ~= "held" and not Orders.mayFinish(c.work, p, all) then
+			c.helpers[p] = nil
+		end
+	end
+	if ringer and Orders.mayFinish(c.work, ringer, all) then -- alone, whoever rings has served them; beside a partner who did the work, ringing is no work
+		c.helpers[ringer] = true
+	end
+	local before = {} -- goals, streaks and book pages are paid inside Meta: earned = whatever the till gained
+	for p in all do
+		before[p] = profiles[p].cash
+	end
+	Meta.onFinish(c, result) -- friend bonus into result.cash; helpers' regulars, book, goals, streak
+	if result.stars < Orders.TIP_STARS or result.tipShare == 0 then -- (poor or unpaid work, or the timer in the red)
+		result.tip = 0 -- a friend's or a teamwork bonus still counts, as part of the pay
+	else -- decor and cape make a tip bigger, they do not make one
+		local decorTip = s.gear.cape.tip
+		for id in shopDecor(s) do
+			decorTip += Config.DECOR_BY_ID[id] and Config.DECOR_BY_ID[id].tip or 0
+		end
+		decorTip = math.ceil(decorTip * result.tipShare)
+		result.tip = (result.tip or 0) + decorTip
+		result.cash += decorTip
+		result.decorTip = decorTip
+	end
+	for p in if c.fresh and not result.unpaid then s.present else {} do -- by id: the buyer may have rejoined meanwhile
+		local queue = profiles[p].fresh
+		local at = p.UserId == c.fresh.uid and queue and table.find(queue, c.fresh.id)
+		if at then
+			table.remove(queue, at)
+		end
+	end
+	local cards = {} -- [Player] = the result with their own pay: HudCover takes the balance before as profile.cash - result.cash
+	for p in all do
+		local prof, tl, helped = profiles[p], tallyFor(s, p), c.helpers[p]
+		local share = shareOf(p, helped)
+		local cash, tip = math.floor(result.cash * share + 0.5), math.floor((result.tip or 0) * share + 0.5)
+		cards[p] = table.clone(result)
+		cards[p].cash, cards[p].tip = cash, tip
+		prof.cash += cash
+		tl.cash += cash
+		if helped then
+			prof.stars += if result.unpaid then 0 else result.stars -- lifetime stars are the leaderboard
+			prof.served += 1
+			tl.served += 1
+			tl.stars += result.stars
+			table.insert(tl.visits, result.stars)
+			if not tl.best or result.total > tl.best.total then
+				tl.best = { name = result.name, total = result.total, stars = result.stars }
+			end
+		end
+		Stylist.onServed(prof, result, helped, prof.cash - before[p], tip)
+		Analytics.cash(p, prof.cash - before[p], prof.cash, "Gameplay", "customer")
+		tellOne(s, p, "profile", prof)
+	end
+	for _, p in Room.viewers(s) do
+		remotes.Shop:FireClient(p, "result", chair, cards[p] or result)
+	end
+	say(s, chair, result.line)
+	if c.round then
+		settle(s, c, rowFor(c, { total = result.total, stars = result.stars, steps = result.steps, out = if c.workAt then nil else "never started" }))
+	end
+	leave(s, chair, c, REVEAL_TIME)
+end
+
+-- Compete: whoever is done must not wait for ever on somebody who left their customer sitting.
+local function lastCall(s, chair: number, c)
+	local waiting = false
+	for _, row in c.round do
+		waiting = waiting or not row.out
+	end
+	if not waiting or patienceFrac(c) > 0 then
+		return
+	elseif not c.callAt then
+		c.callAt = Room.now(s) + LAST_CALL
+		tellOne(s, c.only, "toast", "Everybody is waiting for you! The bell rings in " .. LAST_CALL .. " seconds.")
+	elseif Room.now(s) >= c.callAt then
+		conclude(s, chair, c, Orders.score(c.state, c.order, c.drained))
+	end
+end
+
 local function tick(s, dt: number)
 	local here, count = Room.here(s), 0
 	for _ in here do
@@ -623,10 +750,6 @@ local function tick(s, dt: number)
 			if not c.order.tutorial then -- no clock while you learn
 				c.drained += dt * (if c.thirsty then 2.5 else 1)
 			end
-			if c.drained >= 1.5 * c.order.patience then
-				walkOut(s, i, c) -- patience ran out: storms off, no pay, no star
-				continue
-			end
 			if c.thirstAt and c.drained >= c.thirstAt then
 				c.thirstAt = nil
 				if not c.state.watered then -- already had a drink: skip
@@ -635,9 +758,16 @@ local function tick(s, dt: number)
 					say(s, i, Orders.line(rng, "thirsty"))
 				end
 			end
-			if not c.said.impatient and patienceFrac(c) < 0.35 then
-				c.said.impatient = true
-				say(s, i, Orders.line(rng, if c.order.personality == "sleepy" then "sleepy" else "impatient"))
+			local zone = Patience.zone(patienceFrac(c)) -- an empty timer changes nothing more: they sit there until somebody rings
+			if zone ~= c.zone then
+				c.zone = zone
+				local line = Orders.zoneLine(rng, c.order, zone)
+				if line then
+					say(s, i, line)
+				end
+			end
+			if c.round then
+				lastCall(s, i, c)
 			end
 		end
 	end
@@ -772,95 +902,20 @@ local function finish(s, player: Player, chair)
 	end
 	local here = crewOf(s, c)
 	local overdue = c.order.tutorial and Room.now(s) - c.arriveAt >= TUTORIAL_MAX
-	if not Orders.mayFinish(c.work, player, here, overdue) then
+	if not Orders.mayFinish(c.work, player, here, overdue or patienceFrac(c) == 0) then
 		return nil, "Do a fair share of the work on " .. c.order.name .. " first, then ring."
 	end
 	local result = Orders.score(c.state, c.order, c.drained)
 	if c.order.tutorial and result.steps[1].score < TUTORIAL_DONE and not overdue then -- the first customer always leaves with a real haircut
 		return nil, string.format("Not done yet: %d%%. Cut the red patches!", result.steps[1].score)
 	end
-	c.done = true
 	for p in if overdue then here else {} do -- somebody is away from the keyboard: do not seat Tilly again for them
 		if Orders.wantsTutorial(profiles[p]) then
 			profiles[p].noTutorial = true
 		end
 	end
-	local least = 0
-	for _, service in c.order.services do
-		least += if service.kind == "haircut" then MIN_CUT_SECS else MIN_SERVICE_SECS
-	end
-	if not c.workAt or (not c.order.tutorial and Room.now(s) - c.workAt < least) then
-		-- untouched, or inhumanly fast (ops replayed by a script): served, but no pay, tip or stars to farm
-		result.cash, result.tip, result.stars = 0, 0, 1
-		result.unpaid = if c.workAt then "Too rushed: no pay" else "Nothing done: no pay"
-	end
-	result.name = c.order.name
-	result.line = if c.order.tutorial and result.stars >= 4
-		then "WOW! Everyone at school is getting this cut."
-		else Orders.line(rng, result.stars)
-	Reactions.onFinish(chair, c, result)
-	for p, how in c.helpers do -- a helper did their share of the work, as the bell asks (or held the head through a squirm)
-		if how ~= "held" and not Orders.mayFinish(c.work, p, here) then
-			c.helpers[p] = nil
-		end
-	end
-	c.helpers[player] = true
 	Analytics.step(player, profiles[player], 4)
-	local before = {} -- goals, streaks and book pages are paid inside Meta: earned = whatever the till gained
-	for p in here do
-		before[p] = profiles[p].cash
-	end
-	Meta.onFinish(c, result) -- friend bonus into result.cash; helpers' regulars, book, goals, streak
-	if result.stars < Orders.TIP_STARS then
-		result.tip = 0 -- a friend's or a teamwork bonus still counts, as part of the pay
-	else -- decor and cape make a tip bigger, they do not make one
-		local decorTip = s.gear.cape.tip
-		for id in shopDecor(s) do
-			decorTip += Config.DECOR_BY_ID[id] and Config.DECOR_BY_ID[id].tip or 0
-		end
-		result.tip = (result.tip or 0) + decorTip
-		result.cash += decorTip
-		result.decorTip = decorTip
-	end
-	for p in if c.fresh and not result.unpaid then s.present else {} do -- by id: the buyer may have rejoined meanwhile
-		local queue = profiles[p].fresh
-		local at = p.UserId == c.fresh.uid and queue and table.find(queue, c.fresh.id)
-		if at then
-			table.remove(queue, at)
-		end
-	end
-	-- Co-op: full pay to whoever worked on this customer, a share to everyone else present (no 3x farm).
-	local cards = {} -- [Player] = the result with their own pay: HudCover takes the balance before as profile.cash - result.cash
-	for p in here do
-		local prof, tl, helped = profiles[p], tallyFor(s, p), c.helpers[p]
-		local share = (if helped then 1 else Config.SHIFT.coopShare) * (1 + Config.FRANCHISE.bonus * (prof.franchise or 0))
-		local cash, tip = math.floor(result.cash * share + 0.5), math.floor((result.tip or 0) * share + 0.5)
-		cards[p] = table.clone(result)
-		cards[p].cash, cards[p].tip = cash, tip
-		prof.cash += cash
-		tl.cash += cash
-		if helped then
-			prof.stars += if result.unpaid then 0 else result.stars -- lifetime stars are the leaderboard
-			prof.served += 1
-			tl.served += 1
-			tl.stars += result.stars
-			table.insert(tl.visits, result.stars)
-			if not tl.best or result.total > tl.best.total then
-				tl.best = { name = result.name, total = result.total, stars = result.stars }
-			end
-		end
-		Stylist.onServed(prof, result, helped, prof.cash - before[p], tip)
-		Analytics.cash(p, prof.cash - before[p], prof.cash, "Gameplay", "customer")
-		tellOne(s, p, "profile", prof)
-	end
-	for _, p in Room.viewers(s) do
-		remotes.Shop:FireClient(p, "result", chair, cards[p] or result)
-	end
-	say(s, chair, result.line)
-	if c.round then
-		settle(s, c, rowFor(c, { total = result.total, stars = result.stars, steps = result.steps }))
-	end
-	leave(s, chair, c, REVEAL_TIME)
+	conclude(s, chair, c, result, player)
 	return result
 end
 
@@ -869,14 +924,14 @@ local function skipTutorial(s, player: Player)
 	profiles[player].noTutorial = true
 	local c = s.chairs[1]
 	if c and c.order.tutorial and not c.done and not anyWantsTutorial(s) then
-		c.done = true
-		leave(s, 1, c, 0)
+		sendOff(s, 1, c)
 	end
 	return true, "Lesson skipped. Real customers are on their way!"
 end
 
 -- A client could not build this customer after several tries (out of mesh memory): nobody can work on them there. Send them
--- off without pay or hard feelings once everyone here is stuck; while a partner still sees them, patience is the way out.
+-- off without hard feelings once everyone here is stuck (paid, if somebody could work on them before); while a partner still sees them,
+-- the partner serves them, and once the timer is empty anybody may ring.
 local function stuck(s, player: Player, chair)
 	local c = int(chair, 1, #Config.CHAIRS) and s.chairs[chair]
 	if not c or c.done or (c.only and c.only ~= player) then
@@ -893,9 +948,7 @@ local function stuck(s, player: Player, chair)
 			return false, "This device can't show " .. c.order.name .. ". Your partner still can."
 		end
 	end
-	c.done = true
-	settle(s, c, nil)
-	leave(s, chair, c, 0)
+	sendOff(s, chair, c)
 	for p in crewOf(s, c) do -- counted only now: beside a partner who serves, a failure says nothing about playing alone later
 		s.unable[p] = (s.unable[p] or 0) + 1
 	end
@@ -1065,6 +1118,11 @@ end
 local function exit(player: Player): boolean?
 	local s = Room.of(player)
 	local playing = s and s.playing[player]
+	for _, c in if s then s.chairs else {} do -- nobody will ring for these: their own in Compete, everybody's when the last one goes
+		if not c.done and (c.only == player or #s.crew == 1) then
+			payWork(s, c)
+		end
+	end
 	Room.leave(player)
 	if not s then
 		return playing
@@ -1121,8 +1179,7 @@ function Shift.setMode(s, mode: string)
 		s.shift.spawned -= 1 -- (a whole round is one of the day's customers)
 	end
 	for i, c in out do
-		settle(s, c, nil)
-		leave(s, i, c, 0)
+		sendOff(s, i, c)
 	end
 end
 

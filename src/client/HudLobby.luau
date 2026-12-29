@@ -619,6 +619,16 @@ function HudLobby.refresh()
 	door()
 end
 
+-- The screen shows another salon from now on: scores of a round in the last one are old news.
+function HudLobby.enter()
+	due = nil
+	if sheet and sheet.name == "Duel" then
+		sheet.onClose = nil
+		close()
+	end
+	HudLobby.refresh()
+end
+
 -- Shop "lobby" messages (server/Lobby).
 function HudLobby.push(what: string, a: any, b: any)
 	if what == "ask" and type(a) == "table" then

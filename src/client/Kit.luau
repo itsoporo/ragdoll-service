@@ -1,6 +1,8 @@
 -- Part helpers shared by World, ShopTiers and Decor. Every part is anchored and touch-free; only the room
 -- shell and benches collide, and parts smaller than 1.5 studs never cast shadows (phone budget).
-local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local FxArt = require(Shared:WaitForChild("FxArt"))
 
 local Kit = {}
 
@@ -10,7 +12,7 @@ Kit.M = Enum.Material
 Kit.ROOM = { x = 34, zMin = -20, zMax = 10, h = 15 }
 Kit.PARTITION_H = 7
 Kit.PARTITION_T = 1
-Kit.SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
+Kit.SPARKLE = "rbxasset://textures/particles/sparkles_main.dds" -- stand-ins, see Kit.emitter
 Kit.SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 
 local SOLID = { Floor = true, Wall = true, Bench = true, BenchTop = true, Partition = true }
@@ -167,11 +169,14 @@ function Kit.light(p: Instance, class: string, color: Color3, range: number, bri
 	return l
 end
 
-function Kit.emitter(p: Instance, props: { [string]: any })
+-- art = the sheet of Shared.FxArt it wears once that is uploaded; until then Texture (an emitter cannot show the drawn copy,
+-- an EditableImage).
+function Kit.emitter(p: Instance, art: string, props: { [string]: any })
 	local e = Instance.new("ParticleEmitter")
 	for k, v in props do
 		e[k] = v
 	end
+	FxArt.dress(e, art)
 	e.Parent = p
 	return e
 end

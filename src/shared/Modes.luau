@@ -23,7 +23,7 @@ function Modes.station(mode: string, seat: number): number?
 	return if mode == "coop" then 1 elseif mode == "compete" then seat else nil
 end
 
--- Compete: puts rows ({id, total 0..100, secs, out = walked out or gone}) best first and returns the winner's id, nil for a draw.
+-- Compete: puts rows ({id, total 0..100, secs, out = why there is no cut: never started, or the stylist left}) best first and returns the winner's id, nil for a draw.
 -- A better cut wins; as good, the quicker one; to the second as quick, nobody.
 function Modes.rank(rows)
 	local function key(r)
@@ -62,8 +62,8 @@ function Modes.selfTest()
 	assert(Modes.rank(rows({ 80, 50 }, { 91, 90 })) == 2, "the better cut wins, however long it took")
 	assert(Modes.rank(rows({ 80.2, 50 }, { 79.9, 40 })) == 2, "the same score on the card: the quicker one")
 	assert(Modes.rank(rows({ 80, 50.1 }, { 80, 50.9 })) == nil, "to the second as good: a draw")
-	assert(Modes.rank(rows({ 0, 0, true }, { 3, 90 })) == 2 and Modes.rank(rows({ 0, 90 }, { 0, 10, true })) == 1, "a customer who walked out loses to any cut")
-	assert(Modes.rank(rows({ 0, 9, true }, { 0, 2, true })) == nil, "two walkouts: nobody")
+	assert(Modes.rank(rows({ 0, 0, true }, { 3, 90 })) == 2 and Modes.rank(rows({ 0, 90 }, { 0, 10, true })) == 1, "no cut at all loses to any cut")
+	assert(Modes.rank(rows({ 0, 9, true }, { 0, 2, true })) == nil, "two of those: nobody")
 	local three = rows({ 50, 9 }, { 90, 9 }, { 70, 9 })
 	assert(Modes.rank(three) == 2 and three[2].id == 3 and three[3].id == 1, "and the rest in order")
 	assert(Modes.rank({}) == nil, "nobody played")

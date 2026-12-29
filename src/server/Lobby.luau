@@ -129,7 +129,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- At the door
 
-local function answer(guest: Player, came: boolean, text: string)
+local function answer(guest: Player, came: boolean, text: string?) -- no text: only the line about the door goes away
 	asks[guest] = nil
 	remotes.Shop:FireClient(guest, "lobby", "answer", came, text)
 end
@@ -250,7 +250,10 @@ function REQUESTS.slot(player: Player, n)
 	elseif not allow(player, "slot", 0.1, 3) then
 		return false, "Slow down. Your salons need a moment to close and open."
 	end
-	withdraw(player)
+	if asks[player] then
+		withdraw(player)
+		answer(player, false)
+	end
 	return Shift.switch(player, n), "Couldn't open that salon. Try again in a moment."
 end
 

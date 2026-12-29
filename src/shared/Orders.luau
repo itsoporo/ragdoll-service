@@ -2,6 +2,7 @@
 local Config = require(script.Parent.Config)
 local BrowCut = require(script.Parent.BrowCut)
 local State = require(script.Parent.CustomerState)
+local Patience = require(script.Parent.Patience)
 
 local Orders = {}
 
@@ -40,7 +41,7 @@ local PRICE = { haircut = 18, wash = 8, pores = 10, pimples = 10, mask = 11, moi
 local SWEEP_PAY = 2 -- on top of a haircut, once the salon has a brush and sweeps up after itself
 local STYLE_EXTRA = { trim = 0, buzz = 0, lowfade = 4, taper = 5, highfade = 8, mohawk = 11, burstfade = 14, curtains = 12 }
 -- Seconds of patience per service: a haircut takes about 3x a skin step.
-local PATIENCE_BASE = 45
+local PATIENCE_BASE = 60 -- a plain cut is green for 86 s: a newcomer with the first scissors ends in the yellow, not in the red
 local PATIENCE = { haircut = 55, makeup = 12 } -- every other kind 22
 Orders.STARS = { 88, 72, 55, 35 } -- total needed for 5, 4, 3, 2 stars
 Orders.TIP_STARS = 4 -- a tip is for really good work only: below this there is none, whatever else would have added to it
@@ -88,7 +89,8 @@ Orders.LINES = {
 	quenched = { "Ahh! Liquid happiness.", "Glug glug glug. Perfect.", "Hydrated and ready!" },
 	impatient = { "Uh... any day now?", "My hair is growing back while I wait.", "Is this a haircut or a hostage situation?" },
 	sleepy = { "zzz... huh? Still here?", "*snore* ...", "Mmm... five more minutes..." },
-	walkout = { "That's it, I'm going to my cousin's salon!", "I've grown a beard waiting. Bye!", "I'll cut it myself. With a spoon.", "My parking meter just expired. And so did my patience." },
+	hurry = { "There goes your tip. I'll sit here till it's done, though.", "My parking meter just expired. So did your tip.", "I've grown a beard waiting. No tip, but do finish.", "I'll pay for the cut. Not for the wait." }, -- the timer is in the red
+	late = { "Worth the wait. Not worth a tip, though.", "Lovely work. Next year, maybe a bit faster?", "I love it! I also missed my bus." }, -- good work, rung in the red
 	slap = { "OW! Hey!", "Did you just SLAP me?!", "Rude!", "I felt that in my soul." },
 	brow = { "Was that my EYEBROW?!", "I needed that eyebrow!", "Why is my forehead cold?", "How will I look surprised now?!" }, -- shaved, not ordered
 	[5] = { "WOW! I look like a movie poster!", "Best day of my life. Take my money!", "I'm going to frame this haircut." },
@@ -104,6 +106,14 @@ end
 
 function Orders.line(rng: Random, key): string
 	return pick(rng, Orders.LINES[key])
+end
+
+-- What they say when their timer enters a zone (nil: nothing), and about the finished work.
+function Orders.zoneLine(rng: Random, order, zone: string): string?
+	return if zone == "green" then nil else Orders.line(rng, if zone == "red" then "hurry" elseif order.personality == "sleepy" then "sleepy" else "impatient")
+end
+function Orders.verdict(rng: Random, result): string
+	return Orders.line(rng, if result.stars >= Orders.TIP_STARS and result.tipShare == 0 then "late" else result.stars)
 end
 
 local SKIN = { Color3.fromRGB(255, 220, 185), Color3.fromRGB(240, 195, 150), Color3.fromRGB(210, 160, 115),
@@ -271,7 +281,7 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 		services = services,
 		price = price,
 		hood = if hood then level else nil,
-		patience = patience * hoodPatience(level), -- full-mark waiting is half of this; the customer walks out at 1.5x
+		patience = patience * hoodPatience(level), -- seconds; the timer is Patience.CLOCK times this
 		canThirst = thirst, -- server may set order.thirsty during the visit
 		noSweep = not unlocked.brush or nil, -- hair on the clothes is nobody's job before there is a brush
 	}
@@ -280,7 +290,7 @@ end
 -- Who may ring the bell. `work` = [stylist] = amount done, `here` = [stylist] = true while in the salon.
 -- Alone: always. In co-op: only with half of an equal share of the work that the stylists still here put into this customer (two: a
 -- quarter of it; four on one customer: an eighth).
--- overdue = the tutorial customer has sat there too long: they never walk out, so then anybody may.
+-- overdue = their timer is empty (Tilly: she has sat there too long). They never walk out, so then anybody may.
 function Orders.mayFinish(work, who, here, overdue: boolean?): boolean
 	local total, people, others = 0, 0, false
 	for p in here do
@@ -680,13 +690,11 @@ function Orders.score(state, order, waitSeconds: number)
 	end
 	local accuracy = if #steps > 0 then sum / weights else 0
 	local P = order.patience or 100
-	local waitScore = 100 * math.clamp(1.5 - waitSeconds / P, 0, 1)
-	-- the tutorial is for learning: no clock, and slips (nicks, drops) are shown but not charged
+	local left = if order.tutorial then 1 else Patience.left(waitSeconds, P) -- the tutorial is for learning: no clock...
+	local waitScore, zone = Patience.score(left), Patience.zone(left)
+	-- ...and slips (nicks, drops) are shown but not charged
 	local hood = Config.hoodFor(order.hood)
 	local penalty = if order.tutorial then 0 else math.min(state.penalty, 25) * (hood and hood.slips or 1) -- slips sting, they never erase good work
-	if order.tutorial then
-		waitScore = 100
-	end
 
 	-- Cutting hair nobody asked to have cut.
 	local damage = 0
@@ -724,8 +732,9 @@ function Orders.score(state, order, waitSeconds: number)
 	local bling = if order.personality == "vip" or (hood and hood.gem) then 0.06 * gems else 0.04 * math.min(gems, 2) - 0.06 * math.max(0, gems - 2)
 	local mood = math.clamp((MOOD[order.personality] or 1) - 0.15 * slaps - 0.2 * state.redness + 0.2 * state.massage
 		+ (if state.steamed then 0.1 else 0) + bling, 0.5, 1.5)
-	local rule = if hood then hoodTip(hood, state, stars, gems, waitSeconds <= 0.75 * P) else 1 -- 0.75 P = half the candle
-	local tip = if stars >= Orders.TIP_STARS then math.floor(order.price * (total / 100) ^ 2 * mood * rule) + 2 else 0
+	local rule = if hood then hoodTip(hood, state, stars, gems, zone == "green") else 1
+	local tipShare = if stars >= Orders.TIP_STARS then Patience.TIP[zone] else 0
+	local tip = math.floor((math.floor(order.price * (total / 100) ^ 2 * mood * rule) + 2) * tipShare)
 	return {
 		steps = steps,
 		accuracy = math.floor(accuracy + 0.5),
@@ -734,6 +743,8 @@ function Orders.score(state, order, waitSeconds: number)
 		lost = lost,
 		stars = stars,
 		tip = tip,
+		tipShare = tipShare, -- 0 = no tip at all: poor work, or the timer was in the red
+		patience = left,
 		-- Base pay follows accuracy so finishing untouched customers is not a cash farm.
 		cash = math.floor(order.price * accuracy / 100 + 0.5) + tip,
 	}
@@ -989,6 +1000,17 @@ function Orders.selfTest()
 
 	local slow = run(cut, perfectCut("lowfade"), 200)
 	assert(slow.total <= 82, "slow service should lose the wait score, got " .. slow.total)
+	-- the timer: nothing lost in the green, half the tip in the yellow, none in the red, and the work is always paid
+	local green, yellow, red = run(cut, perfectCut("lowfade"), 74), run(cut, perfectCut("lowfade"), 76), run(cut, perfectCut("lowfade"), 121)
+	assert(green.tip == perfect.tip and green.total == perfect.total, "the whole green zone is the same")
+	assert(yellow.stars == 5 and yellow.tip > 0 and yellow.tip <= green.tip / 2, "yellow: half a tip")
+	for _, late in { red, slow, (run(cut, perfectCut("lowfade"), 1e6)) } do
+		assert(late.stars >= 4 and late.tip == 0 and late.cash == green.cash - green.tip and late.cash > 0, "red or empty: no tip, but they pay for the work")
+	end
+	assert(slow.stars == 4, "an empty timer is never five stars")
+	local said = Random.new(1)
+	assert(table.find(Orders.LINES.late, Orders.verdict(said, red)) and table.find(Orders.LINES[5], Orders.verdict(said, green)), "and they say why")
+	assert(Orders.zoneLine(said, { personality = "vip" }, "green") == nil and Orders.zoneLine(said, { personality = "vip" }, "red"), "a word when a zone starts")
 
 	-- Unordered haircut damage on a skin-only order.
 	local skin = { { kind = "pores", label = "Pore Cleaning" } }
@@ -1185,7 +1207,7 @@ function Orders.selfTest()
 					state.hair[c] = 1
 				end
 			end, wait)
-			assert((r.tip > 0) == (r.stars >= Orders.TIP_STARS), "a tip at " .. r.total .. "%?")
+			assert((r.tip > 0) == (r.stars >= Orders.TIP_STARS and wait < 120), "a tip at " .. r.total .. "%?")
 			assert(r.cash - r.tip == math.floor(30 * r.accuracy / 100 + 0.5) or math.abs(r.cash - r.tip - 30 * r.accuracy / 100) <= 1, "pay follows the work")
 			tipped += if r.tip > 0 then 1 else 0
 			dry += if r.tip == 0 then 1 else 0
@@ -1343,11 +1365,11 @@ function Orders.selfTest()
 		state.penalty = 10
 	end
 	assert(tipIn(1, 20, sixGems).tip > 1.5 * tipIn(0, 20, sixGems).tip and tipIn(1).tip == perfect.tip, "Glitter Mile: gems tip")
-	assert(tipIn(2, 74).tip > 1.9 * tipIn(0, 74).tip and tipIn(2, 76).tip == tipIn(0, 76).tip, "Rush Street: half the candle")
+	assert(tipIn(2, 74).tip > 1.9 * tipIn(0, 74).tip and tipIn(2, 76).tip == tipIn(0, 76).tip, "Rush Street: the green zone")
 	assert(tipIn(3, 20, rubbed).tip > 1.4 * tipIn(0, 20, rubbed).tip and tipIn(3).tip == perfect.tip, "Nap Quarter: massage tips")
 	assert(tipIn(4, 20, nicked).total == tipIn(0, 20, nicked).total - 10 and tipIn(4).tip == perfect.tip, "Razor Alley: slips cost double")
 	assert(tipIn(5).stars == 5 and tipIn(5).tip > 1.9 * perfect.tip, "Critics' Row: five stars double it")
-	assert(tipIn(5, 200).tip < 0.6 * tipIn(0, 200).tip, "Critics' Row: less halves it")
+	assert(tipIn(5, 90, nicked).stars == 4 and tipIn(5, 90, nicked).tip < 0.6 * tipIn(0, 90, nicked).tip, "Critics' Row: less halves it")
 
 	-- Mask: a set one-piece peel beats a torn one; gems need clean teeth and are capped.
 	local maskOrder = { { kind = "mask", label = "Face Mask" } }

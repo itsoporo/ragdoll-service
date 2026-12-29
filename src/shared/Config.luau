@@ -370,11 +370,11 @@ Config.FRANCHISE = { fee = 3000, bonus = 0.1, max = 10 }
 -- Where each franchise opens (level 1, 2, ...; after the last one they come round again). The first salon has none.
 -- kit: unlock owned from day one, also ordered by about every second customer (never one that opens a shop tier).
 -- who: personality of about half the customers. line: shown in the catalogue, on the slip and at shift start.
--- House rule (Orders): gem / massage = extra tip per tooth gem / full massage, rush = double tip at half candle,
+-- House rule (Orders): gem / massage = extra tip per tooth gem / full massage, rush = double tip in the green zone (Patience),
 -- press = 5 stars doubles the tip and less halves it, slips = cost factor of mistakes, patience = clock factor.
 Config.HOODS = {
 	{ name = "Glitter Mile", kit = "teeth", who = "vip", gem = 0.1, line = "VIPs with dull teeth. Each tooth gem adds 10% to the tip." },
-	{ name = "Rush Street", kit = "highfade", who = "ticklish", patience = 0.8, rush = true, line = "short fuses. Done before the candle is half down: double tip." },
+	{ name = "Rush Street", kit = "highfade", who = "ticklish", patience = 0.8, rush = true, line = "short fuses. Done while the timer is green: double tip." },
 	{ name = "Nap Quarter", kit = "massage", who = "sleepy", massage = 0.5, line = "sleepyheads. A full head massage adds 50% to any tip." },
 	{ name = "Razor Alley", kit = "mohawk", who = "chill", patience = 1.5, slips = 2, line = "mohawks and no hurry, but nicks and drops cost double." },
 	{ name = "Critics' Row", kit = "curtains", who = "chatty", press = true, line = "the press. 5 stars doubles the tip, anything less halves it." },

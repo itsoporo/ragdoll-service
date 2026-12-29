@@ -118,6 +118,13 @@ foreach ($m in "server/Save", "server/Purchases", "server/Meta", "server/Cards",
 [void]$sb.AppendLine("local NOSESTRIP_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/NoseStrip.luau") + "]==]")
 [void]$sb.AppendLine("local PORESTREAM_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/PoreStream.luau") + "]==]")
 [void]$sb.AppendLine("local VARIETY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Variety.luau") + "]==]")
+[void]$sb.AppendLine("local FX_SOURCES = {")
+foreach ($m in @{ Fx = "src/client/Fx"; FxRewind = "src/client/FxRewind"; FxData = "src/client/FxData"; FxArt = "src/shared/FxArt"; fakes = "tools/art/fx_fakes" }.GetEnumerator()) {
+    [void]$sb.AppendLine("$($m.Key) = [==[" + [IO.File]::ReadAllText("$root/$($m.Value).luau") + "]==],")
+}
+# every kind of effect asked for anywhere on the client
+$asked = Get-ChildItem src/client/*.luau | ForEach-Object { [regex]::Matches([IO.File]::ReadAllText($_.FullName), '(?:Fx\.burst\(|Fx\.burst, |_burst\()"(\w+)"') } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+[void]$sb.AppendLine("asked = { " + (($asked | ForEach-Object { "`"$_`"" }) -join ", ") + " } }")
 [void]$sb.AppendLine("local HUDDATA_SOURCES = {")
 Get-ChildItem src/client/HudData*.luau | ForEach-Object { [void]$sb.AppendLine("[==[" + [IO.File]::ReadAllText($_.FullName) + "]==],") }
 [void]$sb.AppendLine("}")

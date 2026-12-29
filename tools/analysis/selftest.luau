@@ -1913,7 +1913,7 @@ do
 			remotes[name] = folder:FindFirstChild(name)
 		end
 		local shared = {
-			Config = loaded["shared/Config"], Orders = Orders, BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"], Repairs = loaded["shared/Repairs"], Stylist = loaded["shared/Stylist"],
+			Config = loaded["shared/Config"], Orders = Orders, Patience = loaded["shared/Patience"], BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"], Repairs = loaded["shared/Repairs"], Stylist = loaded["shared/Stylist"],
 			Gestures = loaded["shared/Gestures"], ReactionRules = loaded["shared/ReactionRules"], Codes = loaded["shared/Codes"], Modes = loaded["shared/Modes"], Slots = loaded["shared/Slots"],
 			MetaConfig = loaded["shared/MetaConfig"], Net = { get = function() return remotes end },
 			MeshData = { decode = Orders.stubHead }, meshes = { WaitForChild = function() return {} end },
@@ -2181,6 +2181,81 @@ do
 		run(2)
 		assert(count(host, "say") == 1 and room.request(late, "sync").chairs[1].patience < 1, "seated: orders, and the clock runs")
 		assert(seated(host, 2).walk == 0 and not seated(host, 2).queue, "somebody plays: the next one comes in by the door")
+	end)
+	local function mow(room, p, chair) -- everything off, at a human pace
+		local c = seated(p, chair)
+		local cells = #State.new(Orders.stubHead(), c.order, c.seed).scalp
+		for from = 1, cells, 20 do
+			local list = {}
+			for i = from, math.min(from + 19, cells) do
+				table.insert(list, i)
+			end
+			room.op(p, chair, { t = "cut", cells = list, len = 0.3 })
+			run(0.5)
+		end
+	end
+	check("server/Shift: nobody walks out: past an empty timer they sit, pay for the work and give no tip", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1), room.join(2)
+		run(10)
+		local c = seated(host, 1)
+		mow(room, mate, 1) -- all the work is the partner's, who then leaves the bell alone
+		assert(not room.request(host, "finish", 1), "in time, only who worked may ring")
+		run(4 * c.order.patience)
+		assert(seated(host, 1).seed == c.seed and room.request(host, "sync").chairs[1].patience == 0, "still in the chair, timer empty")
+		local cash, full = host.profile.cash, mate.profile.cash
+		local result = room.request(host, "finish", 1)
+		assert(result and not result.unpaid and result.tip == 0 and result.cash > 0 and result.wait == 0, "anybody may ring now, and the work is paid")
+		assert(mate.profile.cash >= full + result.cash and mate.profile.life.walkouts == 1 and mate.profile.served == 6, "in full to whoever worked, and on their card as kept waiting")
+		assert(host.profile.cash == cash + math.floor(result.cash * Config.SHIFT.coopShare + 0.5) and host.profile.life.walkouts == 0 and host.profile.served == 5, "ringing alone earns the share, no more")
+	end)
+	check("server/Shift: whoever has to go before the bell pays for the work so far", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate = room.join(1), room.join(2, { starter = true, pores = true })
+		run(10)
+		for chair = 1, 2 do -- both want something only the partner can do
+			room.Room.of(host).chairs[chair].order.services = { { kind = "haircut", style = "trim", label = "Trim" }, { kind = "pores", label = "Pore Cleaning" } }
+		end
+		mow(room, host, 1)
+		run(8) -- (faster is a script)
+		local came, cash = count(host, "customer"), host.profile.cash
+		room.quit(mate)
+		local paid = host.profile.cash - cash
+		assert(paid > 0 and count(host, "toast", "$" .. paid .. " for the work so far") == 1 and count(host, "toast", "had to go") == 1, "the haircut is paid, the untouched one next door is not")
+		assert(host.profile.served == 5 and host.profile.life.earned >= paid and count(host, "result") == 0, "no stars for half a job")
+		run(12)
+		assert(seated(host, 1) and count(host, "customer") == came + 1 and not seated(host, 2), "and the next one comes")
+		-- a device that cannot draw them any more
+		mow(room, host, 1)
+		run(8)
+		cash = host.profile.cash
+		assert(room.request(host, "stuck", 1) and host.profile.cash > cash, "sent off, paid")
+		-- closing the salon with somebody in the chair
+		run(12)
+		mow(room, host, 1)
+		run(8)
+		cash = host.profile.cash
+		room.quit(host)
+		assert(host.profile.cash > cash, "nobody forgets to pay on the way out")
+	end)
+	check("server/Shift: whoever did the work is paid in full while they watch another salon", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local host, mate, star = room.join(1), room.join(2), room.alone(3)
+		run(10)
+		mow(room, mate, 1)
+		run(8)
+		assert(room.lobby(mate, "watch", room.Room.of(star).id))
+		local a, b = host.profile.cash, mate.profile.cash
+		local result = room.request(host, "finish", 1)
+		assert(result and result.cash > 0, "whoever is left may ring")
+		assert(mate.profile.cash >= b + result.cash and mate.profile.served == 6 and count(mate, "result") == 0, "full pay, and nothing about it on their screen")
+		assert(host.profile.cash == a + math.floor(result.cash * Config.SHIFT.coopShare + 0.5) and host.profile.served == 5, "the share for the bell")
 	end)
 	check("server/Shift: a phone's failures beside a partner who serves do not empty the salon", function()
 		table.clear(sleepers)
@@ -2476,6 +2551,23 @@ do
 			assert(room.request(p, "finish", chair), "served")
 			run(10)
 		end
+		local function work(p) -- on everybody who comes, until the day closes: nobody leaves by themselves
+			local _, was = last(p, "summary")
+			for _ = 1, 60 do
+				for chair = 1, #Config.CHAIRS do
+					if seated(p, chair) then
+						room.op(p, chair, { t = "cut", cells = { 1, 2, 3 }, len = 0.05 })
+						run(10)
+						room.request(p, "finish", chair)
+					end
+				end
+				run(5)
+				if select(2, last(p, "summary")) ~= was then
+					return
+				end
+			end
+			error("the day never closes")
+		end
 		local host = room.join(1)
 		host.profile.cash = 500
 		run(5)
@@ -2517,29 +2609,19 @@ do
 		run(8)
 		info = last(host, "shift")
 		assert(info.n == 9 and info.size == 12 and seated(host, 2), "day 9 for two")
-		run(1)
-		room.quit(mate)
-		for _ = 1, 12 do -- two chairs stay booked; one of them walks out, which is not a visit
-			if last(host, "summary").n == 9 then
-				break
-			end
-			run(300)
-		end
+		run(1200)
+		assert(last(host, "summary").n == 1, "twenty minutes of nobody working closes nothing")
+		work(mate)
 		sum = last(host, "summary")
-		assert(sum.n == 9 and sum.served == 0 and sum.cash == 0, "nobody served anybody")
+		assert(sum.n == 9 and sum.served == 0 and #sum.visits == 0, "the partner served them all")
+		room.quit(mate)
 		assert(host.profile.day == 2, "a day you only watched does not count")
 		-- co-op closing: the first one ready starts the clock for the other
 		mate = room.join(3)
 		run(2)
 		assert(room.request(host, "nextShift"))
 		run(5)
-		serve(host, 1)
-		for _ = 1, 12 do
-			if last(host, "summary").n ~= 9 then
-				break
-			end
-			run(300)
-		end
+		work(host)
 		assert(last(host, "summary").n == 2 and host.profile.day == 3 and (mate.profile.day or 1) == 1, "only who worked moves on")
 		local before = select(2, last(host, "shift"))
 		assert(room.request(host, "nextShift"))
@@ -2605,7 +2687,7 @@ do
 		assert(host.profile.cash == 1000 - 110 - 70 and host.profile.chair == "wood" and host.profile.cape == "cotton", "paid and owned")
 		run(10)
 		local c = seated(host, 1)
-		assert(math.abs(c.order.patience - 110) < 1e-6, "a haircut customer waits 10% longer: " .. c.order.patience)
+		assert(math.abs(c.order.patience - 126.5) < 1e-6, "a haircut customer waits 10% longer: " .. c.order.patience)
 		local groups, scalp = {}, State.new(Orders.stubHead(), c.order, c.seed)
 		for cell, v in scalp.scalp do -- a decent cut, one stroke per clipper guard
 			local want, best = Orders.hairTarget(c.order.services[1].style, scalp.head.positions[v], scalp.head.normals[v]), 1
@@ -2932,27 +3014,40 @@ do
 		run(120)
 		assert(latest(b, "react") and from(other, "Shop", got + 1) > 0, "and goes on for whoever watches")
 	end)
-	check("server/Shift: compete, a customer who walks out loses the round and nobody who reads for ever holds up the next", function()
+	check("server/Shift: compete, nobody waits for ever: not on a customer left sitting, not on somebody still reading", function()
 		table.clear(sleepers)
 		local room = newRoom()
 		room.start()
 		local a, b = room.join(1), room.join(2)
 		room.lobby(a, "mode", "compete")
 		run(20)
-		assert(serve(room, a, 1))
-		for _ = 1, 60 do
-			if latest(a, "duel") then
-				break
+		local function round(started) -- a works, b leaves theirs sitting; returns the scores and when they came
+			assert(seated(a, 1) and seated(b, 2), "a station each")
+			local empty = 1.5 * seated(b, 2).order.patience
+			local t0, old = clock, latest(a, "duel")
+			if started then
+				mow(room, b, 2)
 			end
-			run(10)
+			assert(serve(room, a, 1))
+			while latest(a, "duel") == old do
+				assert(clock - t0 < 600, "a waits for ever")
+				run(5)
+			end
+			assert(clock - t0 > empty and clock - t0 < empty + 40, "b has the whole timer, and a last call")
+			return latest(a, "duel")[2]
 		end
-		local duel = latest(a, "duel")[2]
-		assert(duel.winner == 1 and duel.rows[2].id == 2 and duel.rows[2].out == "walked out", "b let them wait")
-		run(25)
+		local duel = round(false)
+		assert(duel.winner == 1 and duel.rows[2].id == 2 and duel.rows[2].out == "never started" and b.profile.served == 5, "nothing done, nothing won")
+		assert(count(b, "toast", "The bell rings in") == 1, "b was told")
+		run(28)
+		duel = round(true)
+		local row = duel.rows[if duel.rows[1].id == 2 then 1 else 2]
+		assert(row.out == nil and row.total > 0 and b.profile.served == 6, "started: the cut counts as it is")
+		run(28)
 		assert(seated(a, 1) and seated(b, 2), "on to the next after a while")
 		assert(room.lobby(a, "mode", "shop"))
 		run(6)
-		assert(room.Room.of(a).mode == "shop" and room.Room.of(a).shift.spawned == 1 + 2, "nobody had started: they make room, and the day still has them to come")
+		assert(room.Room.of(a).mode == "shop" and room.Room.of(a).shift.spawned == 2 + 2, "nobody had started: they make room, and the day still has them to come")
 	end)
 	check("server/Shift: whoever watches sees everything, touches nothing, and their own salon waits", function()
 		table.clear(sleepers)
@@ -3045,6 +3140,7 @@ if Config and MC and Orders then
 		local MOOD = { chill = 1.1, ticklish = 1.0, sleepy = 0.9, chatty = 1.0, vip = 1.35 }
 		local at, onDay, goalShare, waits, idles, hits, days = {}, {}, {}, {}, {}, 0, 0
 		local RUNS = 15
+		local zones = { green = 0, yellow = 0, red = 0 } -- customers served in each
 		for run = 1, RUNS do
 			local rng = RandomShim.new(run * 101)
 			local cash, t, served, unlocked, day = 0, 0, 0, { starter = true }, 1000 + run
@@ -3054,7 +3150,7 @@ if Config and MC and Orders then
 			local earned, goals = 0, 0
 			local own = { chair = 1, cape = 1 }
 			local repairs = {} -- bought ones
-			local Repairs = loaded["shared/Repairs"]
+			local Repairs, Patience = loaded["shared/Repairs"], loaded["shared/Patience"]
 			local lastBuy, longest, idle, longestIdle = 0, 0, 0, 0
 			local function nextBuy() -- the cheapest thing on sale, or nil when everything is owned
 				local best = Config.UNLOCKS[nextU]
@@ -3078,6 +3174,7 @@ if Config and MC and Orders then
 				local function rung(ladder)
 					return table.find(Config.LADDERS[ladder], Config.bestOf(ladder, unlocked)) or 0
 				end
+				local from = t
 				for _, s in order.services do -- better tools are faster; the third one of each ladder is what `who` was measured with
 					if s.kind == "haircut" then
 						t += who.cut * (({ 1.4, 1.2, 1, 0.85 })[rung("cut")] + ({ [0] = 0, 0.22, 0.14, 0.09, 0.06 })[rung("sweep")])
@@ -3087,11 +3184,16 @@ if Config and MC and Orders then
 						t += who.skin
 					end
 				end
+				-- the timer runs for as long as the work took (Patience), and faster for a while if they get thirsty
+				local waited = t - from + (if order.canThirst and rng:NextNumber() < 0.3 then 15 else 0)
+				local left = if order.tutorial then 1 else Patience.left(waited, order.patience * Config.GEAR.chair[own.chair].patience * Repairs.patience(repairs))
+				local zone = Patience.zone(left)
+				zones[zone] += 1
 				t += 13
-				local total = 0.8 * acc + 20 * math.clamp(1.5 - 0.75 / (Config.GEAR.chair[own.chair].patience * Repairs.patience(repairs)), 0, 1) - 3
+				local total = 0.8 * acc + 0.2 * Patience.score(left) - 3
 				local stars = if total >= 88 then 5 elseif total >= 72 then 4 elseif total >= 55 then 3 elseif total >= 35 then 2 else 1
 				local pay = math.floor(order.price * acc / 100 + 0.5)
-					+ (if stars >= Orders.TIP_STARS then math.floor(order.price * (total / 100) ^ 2 * MOOD[order.personality]) + 2 + Config.GEAR.cape[own.cape].tip else 0)
+					+ (if stars >= Orders.TIP_STARS then math.floor((math.floor(order.price * (total / 100) ^ 2 * MOOD[order.personality]) + 2) * Patience.TIP[zone]) + math.ceil(Config.GEAR.cape[own.cape].tip * Patience.TIP[zone]) else 0)
 				local steps = {}
 				for i in order.services do
 					steps[i] = { score = acc + (rng:NextNumber() - 0.5) * 20 }
@@ -3103,7 +3205,7 @@ if Config and MC and Orders then
 				if isReg then
 					local reg = MC.pickRegular(rng, meta, served, {})
 					if reg then
-						local delta = MC.recordVisit(meta, reg, { stars = stars, slaps = 0 })
+						local delta = MC.recordVisit(meta, reg, { stars = stars, slaps = 0, waited = zone == "red" })
 						stats.regular, stats.hearts = 1, math.max(delta, 0)
 						pay += MC.friendBonus(order.price, meta.regs[reg.id].hearts, reg)
 						if MC.bookMark(meta, "reg_" .. reg.id, 1) then
@@ -3190,7 +3292,8 @@ if Config and MC and Orders then
 			end
 		end
 		local share = median(goalShare)
-		print("       median minutes: " .. table.concat(line, ", ") .. string.format(" | goals+book = %d%% of income | day goal reached %d%%", math.floor(share * 100 + 0.5), math.floor(hits / days * 100 + 0.5)))
+		print("       median minutes: " .. table.concat(line, ", ") .. string.format(" | goals+book = %d%% of income | day goal reached %d%%", math.floor(share * 100 + 0.5), math.floor(hits / days * 100 + 0.5))
+			.. string.format(" | timer green %d, yellow %d, red %d", zones.green, zones.yellow, zones.red))
 		local function within(id, lo, hi)
 			local m = median(at[id] or {})
 			assert(m >= lo and m <= hi, string.format("%s unlocks at minute %.0f, want %d-%d", id, m, lo, hi))
@@ -3396,7 +3499,7 @@ if SCENERY_SOURCE and Config then
 	local siblings = { WaitForChild = wait }
 	for _, m in { { "Kit", KIT_SOURCE }, { "ShopTiers", SHOPTIERS_SOURCE }, { "Decor", DECOR_SOURCE }, { "Seat", SEAT_SOURCE }, { "World", WORLD_SOURCE } } do
 		local fn = assert(loadstring(string.gsub(m[2], "task%.spawn%(flickerLoop%)", "", 1), "=client/" .. m[1]))
-		setfenv(fn, env({ Parent = siblings }, { Shared = { Config = Config, Chairs = loaded["shared/Chairs"], Repairs = Repairs, WaitForChild = wait } }))
+		setfenv(fn, env({ Parent = siblings }, { Shared = { Config = Config, Chairs = loaded["shared/Chairs"], Repairs = Repairs, FxArt = loaded["shared/FxArt"], WaitForChild = wait } }))
 		siblings[m[1]] = fn()
 	end
 	local World = siblings.World
@@ -3857,10 +3960,10 @@ if SCENERY_SOURCE and Config then
 			local cut = State.CUT[t.id]
 			assert(cut == nil or math.abs(s.bites - 2 * cut.beat) <= 1, t.id .. " bites " .. (s.bites or 0))
 			if t.id == "airblower" then
-				assert(s.blasts == 2 and s.power == 1, "it goes off by itself when it is full")
-				run(0.2, true)
+				assert(s.blasts == 1, "one press, one blast, however long it is held")
 				run(0.1, false)
-				assert(s.blasts == 3 and s.power < 1 and s.power >= 0.35, "and when you let go")
+				run(0.1, true)
+				assert(s.blasts == 2, "and the next press fires again")
 			end
 			assert(run(6, false) < 1e-3 or def.idle, t.id .. " never lies still")
 			if def.jaw then
@@ -4368,6 +4471,95 @@ if GESTURE_SOURCE and loaded["shared/Gestures"] then
 		assert(#poked == 1, "nowhere to poke there")
 		run(Gestures.AIM_HOLD, aim)
 		assert(not hands.right.sign, "after a while the finger goes down by itself")
+	end)
+end
+
+-- client/Fx and client/FxRewind (tools/art/fx_fakes.luau): every effect with uploaded images, with drawn ones, and with neither.
+if FX_SOURCES then
+	local T = { Vector3 = V3, Vector2 = V2, CFrame = CF, Color3 = C3 }
+	local function world(opts)
+		return setfenv(assert(loadstring(FX_SOURCES.fakes, "=fx_fakes")), getfenv())()(T, FX_SOURCES, opts)
+	end
+	check("client/Fx: every kind flies and lands, on emitters or drawn", function()
+		local w = world({})
+		for name, s in w.FxArt.SHEETS do
+			local d = assert(w.FxData[name], "not packed: " .. name .. " (tools/art/vfx.py)")
+			assert(d.size == s.grid * (s.px or 128) and d.colours == (s.colours or 64), name .. ": packed with other numbers, run tools/art/vfx.py pack")
+		end
+		assert(#FX_SOURCES.asked > 10, "the call sites were not found")
+		for _, kind in FX_SOURCES.asked do
+			assert(w.Fx.KINDS[kind], "no such effect: " .. kind)
+		end
+		for kind, layers in w.Fx.KINDS do
+			w.Fx.burst(kind, V3.new(1, 2, 3))
+			local up = w.sprites()
+			assert(#up > 0 and #up <= 48, kind .. " shows nothing")
+			for _, g in up do
+				assert(g.Parent.WorldPosition == V3.new(1, 2, 3), "they start where they are told")
+			end
+			for _ = 1, 240 do
+				w.step(1 / 60)
+			end
+			assert(#w.sprites() == 0 and w.steps.sprites == nil, kind .. " never ends")
+			assert(#w.emitted == 0, "an emitter cannot show a drawn image")
+			local _ = layers
+		end
+		local before = #w.all
+		for _ = 1, 20 do
+			w.Fx.burst("stars", V3.zero, 30, V3.new(0, -1, 0))
+		end
+		assert(#w.sprites() == 48 and #w.all - before < 3 * 48, "a full sky takes no more, and old billboards are used again")
+
+		for _, opts in { { uploaded = true }, { poor = true }, { uploaded = true, lost = true, poor = true } } do
+			w = world(opts)
+			for kind in w.Fx.KINDS do
+				table.clear(w.emitted)
+				w.Fx.burst(kind, V3.zero, 10, V3.new(0, 0, 1), C3.fromRGB(200, 10, 10))
+				assert(#w.emitted > 0 and #w.sprites() == 0, kind .. " emits nothing")
+				for _, em in w.emitted do
+					assert((em.e.Texture == "rbxassetid://1234") == (opts.poor ~= true), "wrong texture")
+				end
+			end
+		end
+		w = world({ uploaded = true, lost = true })
+		w.Fx.burst("stars", V3.zero)
+		assert(#w.sprites() > 0, "an image that does not come is drawn instead")
+	end)
+	check("client/FxRewind: bends the camera a little, ends by itself, leaves nothing behind", function()
+		for _, opts in { {}, { calm = true }, { tier = "low" }, { poor = true } } do
+			local w = world(opts)
+			local home, bent = w.camera.CFrame, 0
+			local count = #w.all
+			w.FxRewind.play(3)
+			for i = 1, 60 * 2.9 do
+				if i % 3 ~= 0 then -- CameraRig places it most frames; when it does not, nothing may add up
+					w.camera.CFrame, w.camera.FieldOfView = home, 70
+				end
+				w.step(1 / 60)
+				for k, v in { w.camera.CFrame:GetComponents() } do
+					local off = math.abs(v - select(k, home:GetComponents()))
+					bent = math.max(bent, off)
+					assert(off < 0.15, "too far, or it adds up")
+				end
+				assert(math.abs(w.camera.FieldOfView - 70) < 32)
+				for j = count + 1, #w.all do
+					local tr = w.all[j].ImageTransparency
+					assert(tr == nil or (tr >= -1e-6 and tr <= 1 + 1e-6), "transparency out of range")
+				end
+				if i == 90 and opts.calm == nil and opts.tier == nil then
+					w.FxRewind.play(1.4) -- again in the middle of it
+				end
+			end
+			assert((bent > 0.03) == (opts.calm ~= true), "reduced motion keeps the camera still")
+			for _ = 1, 30 do
+				w.step(1 / 60)
+			end
+			assert(w.steps.FxRewind == nil and w.camera.CFrame == home and w.camera.FieldOfView == 70, "the camera is where it was")
+			for i = count + 1, #w.all do
+				local o = w.all[i]
+				assert(o.gone or (o.Parent and o.Parent ~= w.camera), "left behind: " .. o.ClassName)
+			end
+		end
 	end)
 end
 
