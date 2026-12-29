@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 4,
   "currency": "salonCash",
   "accessories": [
     {
@@ -1164,8 +1164,7 @@
       "kind": "ring",
       "slot": "finger",
       "occupies": [
-        "finger",
-        "nails"
+        "finger"
       ],
       "rarity": "Epic",
       "price": 1790,
@@ -1173,7 +1172,7 @@
         "method": "purchase",
         "served": 51
       },
-      "design": "Three fitted, overlapping silver plates along the index with a red rivet.",
+      "design": "Two fitted silver chevrons with a red rivet. The last index segment stays bare.",
       "colors": [
         "#62616A",
         "#C6CDD7",
@@ -1182,8 +1181,7 @@
       "mount": "digit",
       "bones": [
         "Index1",
-        "Index2",
-        "Index3"
+        "Index2"
       ],
       "triMax": 960,
       "sheet": "08_blackened_silver.png",
@@ -1200,8 +1198,7 @@
       "kind": "ring",
       "slot": "finger",
       "occupies": [
-        "finger",
-        "nails"
+        "finger"
       ],
       "rarity": "Epic",
       "price": 750,
@@ -1209,7 +1206,7 @@
         "method": "purchase",
         "served": 21
       },
-      "design": "Polished tapered claw with dark recessed ribs on the distal middle segment.",
+      "design": "Tapered silver crest with a blackened central groove on the first middle-finger segment.",
       "colors": [
         "#C6CDD7",
         "#62616A",
@@ -1217,7 +1214,7 @@
       ],
       "mount": "digit",
       "bones": [
-        "Middle3"
+        "Middle1"
       ],
       "triMax": 580,
       "sheet": "08_blackened_silver.png",
@@ -1256,334 +1253,294 @@
       "row": 5
     },
     {
-      "id": "manicure_atelier_french",
+      "id": "bracelet_tide_fold",
       "number": 41,
-      "name": "Atelier French",
-      "kind": "manicure",
-      "slot": "nails",
+      "name": "Tide Fold",
+      "kind": "bracelet",
+      "slot": "wrist",
       "occupies": [
-        "nails"
+        "wrist"
       ],
       "rarity": "Common",
-      "price": 0,
-      "earn": {
-        "method": "starter",
-        "served": 0
-      },
-      "design": "Soft square, sheer blush and curved porcelain tip.",
-      "colors": [
-        "#E6B5AA",
-        "#FFFAF0",
-        "#E6B5AA"
-      ],
-      "mount": "caps",
-      "bones": [
-        "Thumb3",
-        "Index3",
-        "Middle3",
-        "Ring3"
-      ],
-      "triMax": 400,
-      "sheet": "09_manicure.png",
-      "row": 1,
-      "shape": "square"
-    },
-    {
-      "id": "manicure_bordeaux",
-      "number": 42,
-      "name": "Bordeaux",
-      "kind": "manicure",
-      "slot": "nails",
-      "occupies": [
-        "nails"
-      ],
-      "rarity": "Common",
-      "price": 70,
-      "earn": {
-        "method": "purchase",
-        "served": 2
-      },
-      "design": "Short glossy almond in a deep red lacquer.",
-      "colors": [
-        "#76142C",
-        "#76142C",
-        "#76142C"
-      ],
-      "mount": "caps",
-      "bones": [
-        "Thumb3",
-        "Index3",
-        "Middle3",
-        "Ring3"
-      ],
-      "triMax": 400,
-      "sheet": "09_manicure.png",
-      "row": 2,
-      "shape": "almond"
-    },
-    {
-      "id": "manicure_milk_bath",
-      "number": 43,
-      "name": "Milk Bath",
-      "kind": "manicure",
-      "slot": "nails",
-      "occupies": [
-        "nails"
-      ],
-      "rarity": "Common",
-      "price": 120,
-      "earn": {
-        "method": "purchase",
-        "served": 3
-      },
-      "design": "Milky oval, translucent-look blush centre.",
-      "colors": [
-        "#F9E8D9",
-        "#E6B5AA",
-        "#F9E8D9"
-      ],
-      "mount": "caps",
-      "bones": [
-        "Thumb3",
-        "Index3",
-        "Middle3",
-        "Ring3"
-      ],
-      "triMax": 400,
-      "sheet": "09_manicure.png",
-      "row": 3,
-      "shape": "oval"
-    },
-    {
-      "id": "manicure_rose_moon",
-      "number": 44,
-      "name": "Rose Moon",
-      "kind": "manicure",
-      "slot": "nails",
-      "occupies": [
-        "nails"
-      ],
-      "rarity": "Uncommon",
-      "price": 225,
-      "earn": {
-        "method": "purchase",
-        "served": 6
-      },
-      "design": "Warm nude squoval with a fine rose half-moon.",
-      "colors": [
-        "#C98F7F",
-        "#E7A48C",
-        "#C98F7F"
-      ],
-      "mount": "caps",
-      "bones": [
-        "Thumb3",
-        "Index3",
-        "Middle3",
-        "Ring3"
-      ],
-      "triMax": 400,
-      "sheet": "09_manicure.png",
-      "row": 4,
-      "shape": "squoval"
-    },
-    {
-      "id": "manicure_ink_edge",
-      "number": 45,
-      "name": "Ink Edge",
-      "kind": "manicure",
-      "slot": "nails",
-      "occupies": [
-        "nails"
-      ],
-      "rarity": "Common",
-      "price": 155,
+      "price": 135,
       "earn": {
         "method": "purchase",
         "served": 4
       },
-      "design": "Almond micro French with a black arc.",
-      "colors": [
-        "#C98F7F",
-        "#18191D",
-        "#C98F7F"
-      ],
-      "mount": "caps",
-      "bones": [
-        "Thumb3",
-        "Index3",
-        "Middle3",
-        "Ring3"
-      ],
-      "triMax": 400,
-      "sheet": "09_manicure.png",
-      "row": 5,
-      "shape": "almond"
-    },
-    {
-      "id": "manicure_liquid_silver",
-      "number": 46,
-      "name": "Liquid Silver",
-      "kind": "manicure",
-      "slot": "nails",
-      "occupies": [
-        "nails"
-      ],
-      "rarity": "Uncommon",
-      "price": 360,
-      "earn": {
-        "method": "purchase",
-        "served": 10
-      },
-      "design": "Oval mirror chrome with a narrow rolled rim.",
+      "design": "Planished silver bangle with a wavy oxidized channel between two burnished lips.",
       "colors": [
         "#C6CDD7",
-        "#C6CDD7",
+        "#62616A",
         "#C6CDD7"
       ],
-      "mount": "caps",
+      "mount": "cuff",
       "bones": [
-        "Thumb3",
-        "Index3",
-        "Middle3",
-        "Ring3"
+        "Forearm"
       ],
-      "triMax": 400,
-      "sheet": "10_metal_finishes.png",
-      "row": 1,
-      "shape": "oval"
+      "triMax": 1200,
+      "sheet": "09_smithwork.png",
+      "row": 1
     },
     {
-      "id": "manicure_champagne_foil",
-      "number": 47,
-      "name": "Champagne Foil",
-      "kind": "manicure",
-      "slot": "nails",
+      "id": "bracelet_harbour_link",
+      "number": 42,
+      "name": "Harbour Link",
+      "kind": "bracelet",
+      "slot": "wrist",
       "occupies": [
-        "nails"
+        "wrist"
       ],
       "rarity": "Rare",
-      "price": 445,
-      "earn": {
-        "method": "purchase",
-        "served": 13
-      },
-      "design": "Irregular gold leaf pieces sealed into nude lacquer.",
-      "colors": [
-        "#C98F7F",
-        "#EABB63",
-        "#C98F7F"
-      ],
-      "mount": "caps",
-      "bones": [
-        "Thumb3",
-        "Index3",
-        "Middle3",
-        "Ring3"
-      ],
-      "triMax": 400,
-      "sheet": "10_metal_finishes.png",
-      "row": 2,
-      "shape": "squoval"
-    },
-    {
-      "id": "manicure_pearl_glaze",
-      "number": 48,
-      "name": "Pearl Glaze",
-      "kind": "manicure",
-      "slot": "nails",
-      "occupies": [
-        "nails"
-      ],
-      "rarity": "Uncommon",
-      "price": 300,
-      "earn": {
-        "method": "purchase",
-        "served": 9
-      },
-      "design": "Rounded opalescent white with a cool reflected streak.",
-      "colors": [
-        "#F6EBE2",
-        "#F9E8D9",
-        "#F6EBE2"
-      ],
-      "mount": "caps",
-      "bones": [
-        "Thumb3",
-        "Index3",
-        "Middle3",
-        "Ring3"
-      ],
-      "triMax": 400,
-      "sheet": "10_metal_finishes.png",
-      "row": 3,
-      "shape": "oval"
-    },
-    {
-      "id": "manicure_velvet_malachite",
-      "number": 49,
-      "name": "Velvet Malachite",
-      "kind": "manicure",
-      "slot": "nails",
-      "occupies": [
-        "nails"
-      ],
-      "rarity": "Rare",
-      "price": 640,
+      "price": 645,
       "earn": {
         "method": "purchase",
         "served": 18
       },
-      "design": "Deep green cat-eye with a diagonal satin highlight.",
+      "design": "Flattened yellow-gold mariner links with crossbars, bright cut edges and a box clasp.",
       "colors": [
-        "#075548",
-        "#55C5D2",
-        "#075548"
+        "#EABB63",
+        "#EABB63",
+        "#EABB63"
       ],
-      "mount": "caps",
+      "mount": "cuff",
       "bones": [
-        "Thumb3",
-        "Index3",
-        "Middle3",
-        "Ring3"
+        "Forearm"
       ],
-      "triMax": 400,
-      "sheet": "10_metal_finishes.png",
-      "row": 4,
-      "shape": "almond"
+      "triMax": 1880,
+      "sheet": "09_smithwork.png",
+      "row": 2
     },
     {
-      "id": "manicure_midnight_pav",
-      "number": 50,
-      "name": "Midnight Pavé",
-      "kind": "manicure",
-      "slot": "nails",
+      "id": "bracelet_verdure",
+      "number": 43,
+      "name": "Verdure",
+      "kind": "bracelet",
+      "slot": "wrist",
       "occupies": [
-        "nails"
+        "wrist"
       ],
       "rarity": "Epic",
-      "price": 950,
+      "price": 1130,
       "earn": {
         "method": "purchase",
-        "served": 27
+        "served": 32
       },
-      "design": "Midnight square, three flush-set crystals along the cuticle.",
+      "design": "Fine gold frames around curved malachite panels. Follow the diagonal grain across each panel.",
       "colors": [
-        "#172A44",
+        "#EABB63",
+        "#0C5744",
+        "#389376"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1200,
+      "sheet": "09_smithwork.png",
+      "row": 3
+    },
+    {
+      "id": "bracelet_duet",
+      "number": 44,
+      "name": "Duet",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Rare",
+      "price": 585,
+      "earn": {
+        "method": "purchase",
+        "served": 17
+      },
+      "design": "Open rose-gold bypass with two offset ivory pearls and graduated collars.",
+      "colors": [
+        "#E7A48C",
+        "#F6EBE2",
+        "#E7A48C"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1200,
+      "sheet": "09_smithwork.png",
+      "row": 4
+    },
+    {
+      "id": "bracelet_mesa",
+      "number": 45,
+      "name": "Mesa",
+      "kind": "bracelet",
+      "slot": "wrist",
+      "occupies": [
+        "wrist"
+      ],
+      "rarity": "Legendary",
+      "price": 2140,
+      "earn": {
+        "method": "purchase",
+        "served": 61
+      },
+      "design": "Split sterling cuff with a turquoise cabochon, twisted wire bezel and fan stamps on the shoulders.",
+      "colors": [
+        "#C6CDD7",
+        "#39B8B2",
+        "#62616A"
+      ],
+      "mount": "cuff",
+      "bones": [
+        "Forearm"
+      ],
+      "triMax": 1200,
+      "sheet": "09_smithwork.png",
+      "row": 5
+    },
+    {
+      "id": "ring_wishbone",
+      "number": 46,
+      "name": "Wishbone",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Uncommon",
+      "price": 280,
+      "earn": {
+        "method": "purchase",
+        "served": 8
+      },
+      "design": "Two rose-gold chevrons nesting around a row of five tiny clear stones.",
+      "colors": [
+        "#E7A48C",
         "#E0EEFF",
+        "#E7A48C"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "10_fine_rings.png",
+      "row": 1
+    },
+    {
+      "id": "ring_eastlight",
+      "number": 47,
+      "name": "Eastlight",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Rare",
+      "price": 685,
+      "earn": {
+        "method": "purchase",
+        "served": 20
+      },
+      "design": "East-west step-cut citrine in a yellow-gold bezel with a split shank.",
+      "colors": [
+        "#EABB63",
+        "#DC8126",
+        "#FCCE66"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Index1"
+      ],
+      "triMax": 580,
+      "sheet": "10_fine_rings.png",
+      "row": 2
+    },
+    {
+      "id": "ring_bay_leaf",
+      "number": 48,
+      "name": "Bay Leaf",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Rare",
+      "price": 515,
+      "earn": {
+        "method": "purchase",
+        "served": 15
+      },
+      "design": "Bypass of two curved silver leaves with raised ribs and hand-cut dark veins.",
+      "colors": [
+        "#C6CDD7",
+        "#62616A",
         "#C6CDD7"
       ],
-      "mount": "caps",
+      "mount": "digit",
       "bones": [
-        "Thumb3",
-        "Index3",
-        "Middle3",
-        "Ring3"
+        "Middle1"
       ],
-      "triMax": 400,
-      "sheet": "10_metal_finishes.png",
-      "row": 5,
-      "shape": "square"
+      "triMax": 580,
+      "sheet": "10_fine_rings.png",
+      "row": 3
+    },
+    {
+      "id": "ring_rendezvous",
+      "number": 49,
+      "name": "Rendezvous",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Epic",
+      "price": 1510,
+      "earn": {
+        "method": "purchase",
+        "served": 43
+      },
+      "design": "A pear-cut pink tourmaline beside a round clear stone on an open gold band.",
+      "colors": [
+        "#EABB63",
+        "#D55685",
+        "#E0EEFF"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Ring1"
+      ],
+      "triMax": 580,
+      "sheet": "10_fine_rings.png",
+      "row": 4
+    },
+    {
+      "id": "ring_blue_hour",
+      "number": 50,
+      "name": "Blue Hour",
+      "kind": "ring",
+      "slot": "finger",
+      "occupies": [
+        "finger"
+      ],
+      "rarity": "Legendary",
+      "price": 2350,
+      "earn": {
+        "method": "purchase",
+        "served": 67
+      },
+      "design": "Deep blue sapphire in a stepped platinum-coloured silver setting with paired baguette shoulders.",
+      "colors": [
+        "#C6CDD7",
+        "#16448A",
+        "#E0EEFF"
+      ],
+      "mount": "digit",
+      "bones": [
+        "Middle1"
+      ],
+      "triMax": 580,
+      "sheet": "10_fine_rings.png",
+      "row": 5
     }
   ],
   "gloveColors": [

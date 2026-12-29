@@ -53,7 +53,7 @@ src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the 
 src/client/NoseStrip.luau                                        [pores]    the peel-off nose strip  design/png/40_nose_strip.jpg
 src/shared/BodyPose.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
 src/shared/ArmPath.luau tools/blender/render_hands.py hands_dump.luau   [hands]   the sleeves  design/png/36_sleeves.jpg
-design/art/accessories.json design/art/ACCESSORIES.md   [hand art]   jewellery v2, multi-slot mounts and material guide, design/png/art/accessories/00..14
+design/art/accessories.json design/art/ACCESSORIES.md   [hand art]   jewellery v4, multi-slot mounts and material guide, design/png/art/accessories/00..14
 
 src/shared/Patience.luau                                         [server]   the customer's timer: zones, tip share, speed score
 src/shared/Reading.luau                                          [player]   how long timed text stays up
