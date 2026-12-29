@@ -113,3 +113,5 @@ again. They can create them on the Creator Dashboard (design/launch/badges.md) a
   Rename of the "Time Stone" pass (Marvel likeness) is the user's call.
 - Accessories: the user rejected cartoon-toy designs. They want real, shop-quality jewellery and watches (gold, silver,
   chains, stones, pearls). Show the user art sheets (accessories, station, decor) before any modelling from them.
+- Art style (all props, tools, decor, jewellery): "don't make it super cartoony, we can roughen up the sides a little bit".
+  Real objects slightly stylized: harder edges, some wear, less gloss.
