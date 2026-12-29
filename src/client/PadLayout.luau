@@ -4,6 +4,10 @@ local UserInputService = game:GetService("UserInputService")
 
 local PadLayout = {}
 
+-- At 0.6x the desktop keys need 96 screen pixels above them to clear CoreGui's
+-- performance buttons. Keep the card, book, shop and pause on one row.
+PadLayout.headerY = 164
+
 function PadLayout.margin(): number
 	return if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then 0.05 else 0
 end

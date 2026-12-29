@@ -29,7 +29,7 @@ local StylistCard = {}
 local KEYS = {
 	title = { Vector2.new(0, 1), UDim2.new(0, 36, 1, -36), Vector2.new(190, 72) },
 	titlePocket = { Vector2.new(0, 1), UDim2.new(0, 14, 1, -10), Vector2.new(104, 68) },
-	game = { Vector2.new(1, 0), UDim2.new(1, -266, 0, 76), Vector2.new(84, 56) }, -- left of the book, the shop and settings
+	game = { Vector2.new(1, 0), UDim2.new(1, -266, 0, PadLayout.headerY + 6), Vector2.new(84, 56) }, -- left of the book, the shop and settings
 	gamePocket = { Vector2.new(1, 0), UDim2.new(1, -156, 0, 6), Vector2.new(44, 44) }, -- left of the book
 }
 

@@ -43,7 +43,7 @@ end
 -- pick(id, guard) takes a tool, on that guard if the job names one. folded / onFold(folded): folded away before, and told when that changes.
 function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number, keys: boolean, pick: (string, number?) -> (), folded: boolean, onFold: (boolean) -> ())
 	local D = if pocket
-		then { w = 188, k = 0.38, name = 14, coin = 14, pin = 17, stripH = 48, icon = 44, guard = Vector2.new(24, 34), text = 15, bar = 11, mark = 12, timer = 24, tip = 14 }
+		then { w = 188, k = 0.30, name = 14, coin = 14, pin = 17, stripH = 48, icon = 44, guard = Vector2.new(24, 34), text = 15, bar = 11, mark = 12, timer = 24, tip = 14 }
 		else { w = 440, k = 1, name = 32, coin = 34, pin = 34, stripH = 92, icon = 78, guard = Vector2.new(60, 74), text = 30, bar = 18, mark = 18, timer = 38, tip = 24 }
 	local REST = UDim2.fromOffset(if pocket then 6 else 24, topY)
 	local MID = Vector2.new(0.5, 0.5)
@@ -62,11 +62,18 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		holder = Ui.frame({ Name = "Slip", Parent = parent, Position = REST, Size = UDim2.fromOffset(D.w, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, ZIndex = 2 }, { Ui.list(8) })
 	end
 	local bubble = Ui.frame({ Name = "Bubble", Parent = holder, LayoutOrder = 1, Size = UDim2.fromOffset(D.w, 326 * D.k), Active = not pocket, ZIndex = 3 }) -- Active: a click on it is not a stroke on the customer behind
-	Art.put({ Parent = bubble, Name = "Cloud", Size = UDim2.fromOffset(500 * D.k, 400 * D.k), ZIndex = 3 }, "cloud", function(label)
+	local cloud = Art.put({ Parent = bubble, Name = "Cloud", Size = UDim2.fromOffset(500 * D.k, 400 * D.k), ZIndex = 3 }, "cloud", function(label)
 		Ui.frame({ Parent = label, Size = UDim2.fromScale(0.88, 0.78), BackgroundColor3 = C.white, ZIndex = 3 }, { Ui.corner(40 * D.k), Ui.stroke(3) })
 	end)
 	local pictures = Ui.frame({ Name = "Goal", Parent = bubble, Size = UDim2.fromScale(1, 1), ZIndex = 4 })
 	local who = Ui.frame({ Name = "Who", Parent = bubble, AnchorPoint = MID, Position = UDim2.fromOffset(232 * D.k, 266 * D.k), Size = UDim2.fromOffset(300 * D.k, D.coin + 4), ZIndex = 6 }, { Ui.list(6, true, Enum.HorizontalAlignment.Center) })
+	if pocket then
+		-- Fit the name and the tail above the movement stick. Only the cloud
+		-- stretches to the width of the slip. Portraits keep their proportions.
+		bubble.Size = UDim2.fromOffset(D.w, 110)
+		cloud.Size, cloud.ScaleType = UDim2.fromOffset(186, 111), Enum.ScaleType.Stretch
+		who.Position, who.Size = UDim2.fromOffset(86, 70), UDim2.fromOffset(154, D.coin + 4)
+	end
 	local nameLabel = Ui.text({ Parent = who, LayoutOrder = 1, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = if pocket then F.body else F.pen, TextSize = D.name, ZIndex = 6 })
 	Art.put({ Parent = who, LayoutOrder = 2, Size = UDim2.fromOffset(D.coin, D.coin), ZIndex = 6 }, "coin")
 	local price = Ui.text({ Parent = who, LayoutOrder = 3, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.key, TextSize = D.name - 2, TextColor3 = C.tealLo, ZIndex = 6 })
@@ -252,11 +259,11 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		local function box(x: number, y: number, side: number)
 			return Ui.frame({ Parent = pictures, Position = UDim2.fromOffset(x * D.k, y * D.k), Size = UDim2.fromOffset(side, side), ZIndex = 4 })
 		end
-		local face = box(9, 6, 246 * D.k) -- mostly air round the head: room for big hair
+		local face = if pocket then box(37, -13, 246 * D.k) else box(9, 6, 246 * D.k)
 		Art.face(face, o, seed, style, paint, 4, function() -- no pictures: say it
 			Ui.text({ Parent = face, Size = UDim2.fromScale(1, 1), Text = if style then Orders.STYLES[style] else "", FontFace = F.print, TextSize = D.name, TextWrapped = true, ZIndex = 6 })
 		end)
-		local side = box(222, 46, px)
+		local side = if pocket then box(307, 27, px) else box(222, 46, px)
 		if style and Orders.guarded(Config.bestOf("cut", Orders.kit)) then
 			mapPoint = Art.map(side, o.look, style, D.pin, 4)
 			return
@@ -356,7 +363,9 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		end
 		listSig = sig
 		local jobs = Orders.jobs(info.order)
-		local rest = Orders.notAsked(info.order, Orders.kit)
+		-- Keep unrelated treatment names out of the wash instructions.
+		local washing = nowAt and string.sub(lines[nowAt].key, 1, 4) == "wash"
+		local rest = if washing then {} else Orders.notAsked(info.order, Orders.kit)
 		local none = if #rest == 0 then "" else "No need for: " .. table.concat(rest, ", ")
 		restText.Text = if pocket then none else (if #jobs == 1 then "Just this one job. " else "Just these " .. #jobs .. " jobs. ") .. none
 		restBox.Visible = restText.Text ~= "" and not folded
@@ -467,7 +476,8 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 
 	local function fill()
 		local o = info.order
-		nameLabel.Text = Ui.short(o.name or "Customer")
+		local name = Ui.short(o.name or "Customer")
+		nameLabel.Text = if pocket and #name > 10 then string.match(name, "^%S+") or name else name
 		price.Text = Ui.money(o.price or 0)
 		local hood = Config.hoodFor(o.hood)
 		hoodRow.Text = if not hood then "" elseif pocket then hood.name else Config.hoodLine(o.hood) :: string
@@ -578,7 +588,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		return tool, done
 	end
 
-	-- turned away from the chair: slide off to the left, leaving the fold tab to show it is still there
+	-- The cloud and fold button both overhang the holder. Clear them too at the bench.
 	function api.tuck(on: boolean)
 		if on == tucked or not holder.Visible then
 			return
@@ -592,7 +602,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		if nextTile then
 			nextTile.button.Selectable = not on
 		end
-		Ui.tw(holder, 0.25, { Position = if on then REST - UDim2.fromOffset(holder.Size.X.Offset - (if pocket then -10 else 20), 0) else REST }, Ui.QUAD)
+		Ui.tw(holder, 0.25, { Position = if on then UDim2.fromOffset(-D.w - 80, REST.Y.Offset) else REST }, Ui.QUAD)
 	end
 
 	return api

@@ -753,7 +753,7 @@ local function build()
 		uiScale.Scale = PadLayout.fit(gui, uiScale.Scale)
 		scrollHint.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 		-- the book stands left of the HUD's shop and settings
-		launch.Position = if pocket then UDim2.new(1, -106, 0, 6) else UDim2.new(1, -188, 0, 70)
+		launch.Position = if pocket then UDim2.new(1, -106, 0, 6) else UDim2.new(1, -188, 0, PadLayout.headerY)
 		launch.Size = if pocket then UDim2.fromOffset(44, 44) else UDim2.fromOffset(66, 66)
 		-- 820x640 ran off every edge of a phone, close key included: fit the screen and let the page scroll
 		local room = gui.AbsoluteSize / uiScale.Scale
