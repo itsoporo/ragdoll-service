@@ -2334,8 +2334,17 @@ do
 		function room.op(p, chair, op)
 			remotes.Op.OnServerEvent.fire(p, chair, op)
 		end
-		function room.hands(p)
-			remotes.Hands.OnServerEvent.fire(p, buffer.create(8))
+		function room.hands(p, packet)
+			if not packet then
+				packet = buffer.create(4 + 21)
+				for i = 0, 2 do
+					buffer.writeu8(packet, i, 1)
+				end
+				buffer.writei8(packet, 4 + 14, -127)
+				buffer.writei8(packet, 4 + 16, 127)
+			end
+			remotes.Hands.OnServerEvent.fire(p, packet)
+			return packet
 		end
 		function room.request(p, kind, ...)
 			local ok, more = remotes.Request.OnServerInvoke(p, kind, ...)
@@ -3306,6 +3315,22 @@ do
 		for i = got, #b.got do
 			assert(b.got[i][1] == "mood" or b.got[i][1] == "say", "b hears nothing of it: " .. b.got[i][1])
 		end
+	end)
+	check("server/Shift: only well-formed hand packets reach other people", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local a, b = room.join(1), room.join(2)
+		local packet = room.hands(a)
+		assert(from(b, "Hands") == 1, "a normal glove")
+		room.hands(a, buffer.create(2))
+		room.hands(a, buffer.create(1000))
+		buffer.writef32(packet, 4, 0 / 0)
+		room.hands(a, packet)
+		buffer.writef32(packet, 4, 0)
+		buffer.writeu8(packet, 2, 2)
+		room.hands(a, packet)
+		assert(from(b, "Hands") == 1, "drop invalid packets before fan-out")
 	end)
 	check("server/Lobby: a code, a knock, and the host decides", function()
 		table.clear(sleepers)

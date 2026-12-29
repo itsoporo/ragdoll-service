@@ -265,7 +265,7 @@ measurements), renders 16, 17. Rebuild: `blender -b --factory-startup -P tools/b
 - `Op` RemoteEvent. client->server `(chair, op)`. server->whoever sees that salon `(chair, op, userId, seq)`; the sender skips its own echo
   (it already applied it).
 - `Hands` UnreliableRemoteEvent, buffer <= 1000 bytes, 20 Hz. client->server `(buf)`, server->others who see that salon `(userId, buf)`.
-  Layout owned by Hands.luau.
+  Layout owned by Hands.luau. Shift checks the chair, view, length, glove count, positions, orientation, tools and optional grip before relay.
 - `Shop` RemoteEvent server->client: `("profile", {cash, unlocked={[id]=true}, stars, served})`,
   `("customer", chair, {order, seed, state=snapshot} | nil)`, `("result", chair, result)`, `("toast", text)`.
 - `Request` RemoteFunction: `("sync")` -> true: "I listen now", the salon follows as `Shop ("enter", {..., profile, chairs={[i]=customerInfo}})`; `("finish", chair)`;

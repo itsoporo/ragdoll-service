@@ -915,12 +915,40 @@ local function onOp(player: Player, chair, op)
 	end
 end
 
+-- Hands.encode sends a four-byte header, one or two gloves, and one optional six-byte grip.
+local function validHands(buf: buffer): boolean
+	local size = buffer.len(buf)
+	if size < 4 or not Config.CHAIRS[buffer.readu8(buf, 0)] or not Config.VIEWS[buffer.readu8(buf, 1)] then
+		return false
+	end
+	local count = buffer.readu8(buf, 2)
+	local bytes = 4 + 21 * count
+	if count < 1 or count > 2 or (size ~= bytes and size ~= bytes + 6) then
+		return false
+	end
+	local grip = false
+	for i = 0, count - 1 do
+		local at = 4 + i * 21
+		local p = Vector3.new(buffer.readf32(buf, at), buffer.readf32(buf, at + 4), buffer.readf32(buf, at + 8))
+		if not vec(p, 1e5) or buffer.readu8(buf, at + 19) > #Config.TOOLS then
+			return false
+		end
+		local look = Vector3.new(buffer.readi8(buf, at + 12), buffer.readi8(buf, at + 13), buffer.readi8(buf, at + 14))
+		local up = Vector3.new(buffer.readi8(buf, at + 15), buffer.readi8(buf, at + 16), buffer.readi8(buf, at + 17))
+		if look:Cross(up).Magnitude < 1 then
+			return false
+		end
+		grip = grip or bit32.band(buffer.readu8(buf, at + 20), 16) ~= 0
+	end
+	return size == bytes + (if grip then 6 else 0)
+end
+
 local function onHands(player: Player, buf)
 	local s = Room.of(player)
 	if not s or Room.away(s, player) or typeof(buf) ~= "buffer" or buffer.len(buf) > 1000 then
 		return
 	end
-	if not allow(player, "hands", 25, 30) then
+	if not allow(player, "hands", 25, 30) or not validHands(buf) then
 		return
 	end
 	for _, p in Room.viewers(s) do
