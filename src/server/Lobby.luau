@@ -40,8 +40,7 @@ local buckets = {} -- [Player][kind] = {tokens, t}
 local published = {} -- [code] = the salon.code record it was made for: other servers can find these
 local asks = {} -- [guest Player] = {s, host, untilT}
 local refused = {} -- [guest Player] = {[salon id] = when they may ask again}
-local waiting = {} -- [Player] = a code to use as soon as they have pressed Play
-local hopped = {} -- [Player] = true: came here by a code's teleport, so it is not followed any further
+local waiting = {} -- [Player] = {text, hopped?} to use as soon as they have pressed Play
 local trips = {} -- [Player] = {options, tries}: on the way to another server
 
 local function allow(player: Player, kind: string, rate: number, burst: number): boolean
@@ -100,11 +99,11 @@ local function codeFor(s, fresh: boolean)
 	end
 	local text, anywhere = nil, true
 	for _ = 1, 5 do
-		text = Codes.make(rng)
-		if not salonWith(text) then
+		local candidate = Codes.make(rng)
+		if not salonWith(candidate) and (not old or candidate ~= old.text) then
 			local taken = false
 			local ok, err = pcall(function()
-				map():UpdateAsync(text, function(theirs)
+				map():UpdateAsync(candidate, function(theirs)
 					taken = theirs ~= nil
 					return if taken then nil else { job = game.JobId, place = game.PlaceId, private = if game.PrivateServerId ~= "" then game.PrivateServerId else nil, host = host.DisplayName }
 				end, LIFE)
@@ -113,12 +112,16 @@ local function codeFor(s, fresh: boolean)
 				warn("[Lobby] code not published:", err)
 				anywhere = false -- still good for whoever is on this server
 			end
-			if not taken then
+			if not taken and not salonWith(candidate) then
+				text = candidate
 				break
 			end
 		end
 	end
 	s.coding = nil
+	if not text then
+		return nil
+	end
 	s.code = { text = text, host = host, untilT = os.clock() + LIFE, anywhere = anywhere and game.JobId ~= "" }
 	if anywhere then
 		published[text] = s.code
@@ -181,13 +184,13 @@ local function travel(player: Player, entry, text: string)
 end
 
 -- A code, wherever it came from (nil = not one). -> ok, text for the player, "asked" (the host decides) | "trip" (they are leaving) | nil
-local function use(player: Player, text: string?)
+local function use(player: Player, text: string?, hopped: boolean?)
 	if not text then
 		return false, "A code is " .. Codes.LENGTH .. " letters and numbers."
 	end
 	local own = Room.of(player)
 	if not own or not own.playing[player] then -- still on the title: they come along once they punch in
-		waiting[player] = text
+		waiting[player] = { text = text, hopped = hopped }
 		return true, "Got it! Punch in and we'll knock for you.", "later"
 	end
 	local s = salonWith(text)
@@ -202,7 +205,7 @@ local function use(player: Player, text: string?)
 		return false, "Couldn't look that code up. Try again in a moment."
 	elseif type(entry) ~= "table" or entry.place ~= game.PlaceId or entry.job == game.JobId then
 		return false, EXPIRED -- (one of ours that salonWith does not know: the host has gone or made a new one)
-	elseif hopped[player] then
+	elseif hopped then
 		return false, "That salon has closed."
 	end
 	return travel(player, entry, text)
@@ -214,12 +217,10 @@ local function arrive(player: Player)
 	while player.Parent and os.clock() - t0 < LAUNCH_WAIT do
 		local ok, data = pcall(player.GetJoinData, player)
 		local brought = if ok and type(data) == "table" then data.TeleportData else nil
-		if type(brought) == "table" then
-			hopped[player] = true
-			waiting[player] = waiting[player] or Codes.clean(brought.code)
-			return
-		elseif ok and type(data) == "table" and type(data.LaunchData) == "string" and data.LaunchData ~= "" then
-			waiting[player] = waiting[player] or Codes.clean(data.LaunchData)
+		local fromTrip = if type(brought) == "table" then Codes.clean(brought.code) else nil
+		local text = fromTrip or (ok and type(data) == "table" and Codes.clean(data.LaunchData))
+		if text then
+			waiting[player] = waiting[player] or { text = text, hopped = fromTrip ~= nil }
 			return
 		end
 		task.wait(1)
@@ -292,7 +293,7 @@ function REQUESTS.answer(player: Player, arg)
 		id, yes = arg.id, arg.yes == true
 	end
 	for guest, a in asks do
-		if guest.UserId == id and a.host == player and a.s == Room.of(player) and a.s.host == player then
+		if guest.UserId == id and a.host == player and a.s == Room.of(player) and a.s.host == player and os.clock() < a.untilT then
 			local s, name = a.s, player.DisplayName
 			if not yes then
 				refused[guest] = refused[guest] or {}
@@ -382,13 +383,12 @@ end
 
 -- Once a second: whoever punched in with a code goes to its door, and nobody waits at a door for ever.
 local function round()
-	for player, text in table.clone(waiting) do
+	for player, invite in table.clone(waiting) do
 		local own = Room.of(player)
 		if own and own.playing[player] and Room.seen(player) then
 			waiting[player] = nil
 			task.spawn(function() -- (looking a code up yields)
-				local _, message, how = use(player, text)
-				hopped[player] = nil -- a code they type later is a new one
+				local _, message, how = use(player, invite.text, invite.hopped)
 				if how == "asked" then
 					remotes.Shop:FireClient(player, "lobby", "knock", message) -- their client shows the wait, with a way out of it
 				else
@@ -425,7 +425,7 @@ function Lobby.start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		withdraw(player)
-		for _, t in { buckets, refused, waiting, hopped, trips } do
+		for _, t in { buckets, refused, waiting, trips } do
 			t[player] = nil
 		end
 	end)

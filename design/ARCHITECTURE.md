@@ -936,7 +936,8 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - **Getting in**: one way for all. A code (`Shared.Codes`, 6 characters, in the MemoryStore map `SalonCodes` for 30 min, one per salon, dead with a new one, with its host, with the server)
   arrives typed, as `LaunchData` of Roblox's own invite, or as teleport data; `server/Lobby` only ever reads it as a code. Same server: knock, the host answers within 60 s
   (`Shop ("lobby", "ask" | "asked" | "answer" | "knock", ...)`), `Shift.move`. Another server: `TeleportAsync` with `ServerInstanceId` (`VipServerId` for a private one), and they knock there. A code
-  from a teleport is followed once, never on to a third server.
+  from a teleport is followed once, never on to a third server. A separate typed code can still travel. The host must answer before the deadline even between sweeps.
+  If all candidates are taken, code creation fails and leaves those codes alone.
 - **Watching**: `LobbyRequest ("salons")`, `("watch", id | nil)`. Nothing is sent about a salon nobody looks at. A watcher gets no books (`shift`), sends nothing, and is sent home when it closes.
 - **`LobbyRequest`** RemoteFunction (made by `Lobby.start`): every kind is documented at its function in server/Lobby.luau.
 - **Client**: `Lobby` (what the server said, the requests, Roblox's invite) and `HudLobby` (every screen: slots, together, code, salons, scores, the door, the watch bar; own ScreenGui, hooks
