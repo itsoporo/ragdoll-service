@@ -442,7 +442,10 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   Looks: `render_jewelry.py sheets | poses <id> [left] | worn | clip` -> `design/png/jewelry/`.
 - **Skin**: `skin_01..16` are glove-slot items with `skin = true`: free, no pattern, no cuff.
 - **Passes** (`server/Passes`, `Config.PASSES`): `Passes.owns(player, name)` = true, false or nil (Roblox did not answer; asked again next time). Only that answer decides; the player
-  attribute `JewelryBox` just tells the shop what to show. The key to buy it appears in the shop once the pass is for sale.
+  attribute `JewelryBox` just tells the shop what to show. Opening the book early still triggers the saved outfit check.
+  If the profile changes during the pass check, a pending purchase or change of hand is cancelled.
+  A failed purchase recheck clears a previous negative answer so the next check asks Roblox again.
+  The key to buy it appears in the shop once the pass is for sale.
 - Leaderboards: OrderedDataStore `FloppySalon_Stars` (key = UserId string, lifetime stars; registrable in Creator Hub as the
   platform Friends/Global board) and `FloppySalon_WeekStars` scope `w<week>`; flushed every 60 s and on leave (a total never goes
   down, stars count in the week they were earned, however late the write); silent when

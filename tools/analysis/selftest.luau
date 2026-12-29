@@ -2257,7 +2257,12 @@ do
 			end, slotOf = function(p) return p.slot end, slotCount = function() return 4 end, slots = function() return {} end },
 			Reactions = { start = nop, decorate = nop, observe = nop, onReact = nop, onFinish = nop },
 			Purchases = { start = nop },
-			Passes = { start = nop, owns = function(p) return p.box end },
+			Passes = { start = nop, owns = function(p)
+				if p.boxDelay then
+					coroutine.yield(p.boxDelay)
+				end
+				return p.box
+			end },
 			Analytics = { step = nop, cash = nop },
 		}
 		local function load(name, source)
@@ -2401,6 +2406,32 @@ do
 		assert(ask("wear", { id = "watch_nocturne", off = true }) and prof.meta.equip.wristR == "watch_meridian", "it is not on that hand")
 		assert(ask("wear", { id = "watch_nocturne", left = true, off = true }) and not prof.meta.equip.wristL, "off")
 	end)
+	check("server/Meta: switching profiles during a pass check cancels the pending sale", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.alone(7)
+		p.profile.cash, p.profile.served, p.boxDelay = 1000, 9, 1
+		local bought
+		spawn(function()
+			bought = room.meta(p, "buy", "ring_amour")
+		end)
+		assert(room.lobby(p, "slot", 2))
+		p.profile.cash, p.profile.served = 1000, 9
+		run(2)
+		assert(not bought and p.saves[1].cash == 1000 and p.saves[2].cash == 1000, "no charge in either till")
+	end)
+	check("server/Meta: opening the book before the equipment poll still checks a saved two-hand outfit", function()
+		table.clear(sleepers)
+		local room = newRoom()
+		room.start()
+		local p = room.alone(7)
+		p.box = false
+		p.profile.meta = { owned = { watch_meridian = true, watch_nocturne = true }, equip = { wristR = "watch_meridian", wristL = "watch_nocturne" } }
+		assert(room.meta(p, "get").meta.equip.wristL, "loaded both saved watches")
+		run(3)
+		assert(p.profile.meta.equip.wristR and not p.profile.meta.equip.wristL, "a confirmed non-owner can only wear one watch")
+	end)
 	check("server/Passes: only Roblox's answer counts, a failed question is asked again", function()
 		local finished, asked, answer = signal(), 0, nil
 		local fn = assert(loadstring(PASSES_SOURCE, "=server/Passes"))
@@ -2430,6 +2461,15 @@ do
 		assert(bought == 0, "cancelled, or another pass")
 		finished.fire(p, Config.PASSES.jewelryBox, true)
 		assert(bought == 1 and Passes.owns(p, "jewelryBox") == true, "bought while playing")
+		-- A prior negative answer must not suppress verification after a purchase during an outage.
+		local other = { UserId = 7 }
+		answer = false
+		assert(Passes.owns(other, "jewelryBox") == false)
+		answer = nil
+		finished.fire(other, Config.PASSES.jewelryBox, true)
+		assert(bought == 1 and not Passes.owns(other, "jewelryBox"), "no benefits without verification")
+		answer = true
+		assert(Passes.owns(other, "jewelryBox") == true, "retry after the outage even after a cached no")
 	end)
 	check("server/Meta: leaderboard retries keep the newest total and the week the stars were earned in", function()
 		table.clear(sleepers)
