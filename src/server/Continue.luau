@@ -75,7 +75,8 @@ end
 local function decode(record, s, p, head, visit)
 	local tl = record.tally
 	assert(record.version == 1 and integer(record.day, 1, 1e8) and integer(record.tier, 1, #Config.SHOP_TIERS))
-	assert(record.size == Config.daySize(record.day) and integer(record.spawned, 1, record.size))
+	-- (the size it was saved with: days get longer or shorter with an update, a half-done one keeps its customers)
+	assert(integer(record.size, 1, 12) and integer(record.spawned, 1, record.size))
 	assert(type(tl.visits) == "table" and integer(tl.cash, 0, 1e8) and integer(tl.served, 0, record.spawned)
 		and #tl.visits == tl.served and integer(tl.stars, 0, tl.served * 5))
 	local a, t = record.chair, Room.now(s)

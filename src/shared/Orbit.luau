@@ -111,8 +111,8 @@ function Orbit.selfTest()
 		assert(tilt ~= Orbit.TILT_LO or look.Y > math.sin(math.rad(15)), "from the bottom the chin is seen from below")
 		for distance = 0, 1, 0.25 do
 			local cam = eye * CFrame.new(0, 0, Orbit.back(distance, 0, 0))
-			-- (far out and low, what stands behind the stylist may lift it half a stud)
-			assert(tilt == Orbit.TILT_HI or (Orbit.safe(chair, cam).Position - cam.Position).Magnitude < (if distance == 1 then 0.7 else 1e-3), "tilted " .. math.deg(tilt) .. " is cut short")
+			-- (far out and low, the drawers and what stands behind the stylist lift it up to 0.9)
+			assert(tilt == Orbit.TILT_HI or (Orbit.safe(chair, cam).Position - cam.Position).Magnitude < (if distance == 1 then 0.9 else 1e-3), "tilted " .. math.deg(tilt) .. " is cut short")
 		end
 	end
 	for step = 0, 35 do

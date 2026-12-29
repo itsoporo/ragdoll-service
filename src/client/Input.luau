@@ -144,6 +144,7 @@ local function overButton(pos: Vector2)
 	end
 	return false
 end
+Input.overButton = overButton
 
 -- The wheel reports discrete deltas, including several between renders. Polling a direction
 -- and multiplying by frame time loses notches, especially on fast displays.
@@ -229,7 +230,7 @@ UserInputService.TouchEnded:Connect(function(io)
 end)
 
 ----------------------------------------------------------------------------------------------------
-local WALK, TILT = 1.6, 1 -- radians a second at full stick or key: round the customer, up and down
+local WALK, TILT = 2.8, 1.7 -- radians a second at full stick or key: round the customer, up and down
 local EDGE = 0.05 -- share of the screen's width at each side where the mouse looks round
 local cursor = Vector2.zero -- where the player points; Input.aim follows it, except over the HUD's buttons
 local parked = false

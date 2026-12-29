@@ -386,7 +386,7 @@ end
 -- The campaign: a shift is a numbered day with customers[day] customers per chair (the last entry from then on). Reaching the
 -- day's goal pays `bonus` of what you earned that day. Every day somebody worked in counts, goal or not.
 -- daily: the first day somebody closes on each real day (UTC, the server's clock) pays this much of a day-1 goal on top, once per account.
-Config.SHIFT = { customers = { 3, 3, 4, 4, 5, 5, 6 }, bonus = 0.25, coopShare = 0.3, daily = 0.5 }
+Config.SHIFT = { customers = { 2, 2, 3, 4, 4, 5, 6 }, bonus = 0.25, coopShare = 0.3, daily = 0.5 }
 -- The first customer (Tilly): the bell works once `cut` % of the trim is right, and after `secs` in the chair whatever it looks like. So
 -- a first visit fits into three minutes, reading included.
 Config.LESSON = { cut = 60, secs = 100 }

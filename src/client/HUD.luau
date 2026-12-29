@@ -477,8 +477,8 @@ local function noteFor(step)
 	end
 end
 
-local LEARNT = 3 -- customers after which nobody needs the key legend any more
-local SETTLED = 3 -- (day 1) customers before the shop, the cash form, the book, the card and the spare touch keys show up
+local LEARNT = 2 -- customers after which nobody needs the key legend any more
+local SETTLED = 2 -- (day 1) customers before the shop, the cash form, the book, the card and the spare touch keys show up
 function HUD.settled(): boolean
 	return (profile.served or 0) >= SETTLED
 end
