@@ -111,6 +111,7 @@ Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
 foreach ($m in "server/Save", "server/Purchases", "server/Passes", "server/Gifts", "server/Meta", "server/Cards", "server/Reactions", "server/Room", "server/Continue", "server/OwnerTools", "server/Rewind", "server/Boombox", "server/Shift", "server/Lobby", "client/World", "client/Kit", "client/ShopTiers", "client/Decor", "client/Seat", "client/Jewelry", "client/Upgrade") {
     [void]$sb.AppendLine("local $((Split-Path $m -Leaf).ToUpper())_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/$m.luau") + "]==]")
 }
+[void]$sb.AppendLine("local ANALYTICS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/server/Analytics.luau") + "]==]")
 [void]$sb.AppendLine("local COUNTER_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Counter.luau") + "]==]")
 [void]$sb.AppendLine("local PASSKEYS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/PassKeys.luau") + "]==]")
 [void]$sb.AppendLine("local SCENERY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Scenery.luau") + "]==]")

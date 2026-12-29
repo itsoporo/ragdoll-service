@@ -33,6 +33,7 @@ local memory = {} -- key -> copy of a profile or an account (unpublished places 
 local canSave = {}
 local slotOf = setmetatable({}, { __mode = "k" }) -- [Player] -> the slot they play
 local accounts = setmetatable({}, { __mode = "k" }) -- [Player] -> their account record as this server last wrote it
+local firstSalon = setmetatable({}, { __mode = "k" }) -- stable across account writes until release
 local offline = setmetatable({}, { __mode = "k" }) -- [Player] -> true: their account lives in this server's memory only
 local pendingDaily = setmetatable({}, { __mode = "k" }) -- [Player] = unconfirmed bonuses for the open slot
 local saving = {} -- userId -> saves in flight or queued; a rejoin waits for them so it never loads a stale profile
@@ -261,7 +262,7 @@ end
 -- Loads a slot (nil = the one they played last) and makes it theirs.
 -- Returns profile, persistent (false = memory only for this session), or nil when the player left before it loaded.
 -- Keeps trying until the profile is ours: playing on defaults would be progress that is never saved. tell(text) = what is going on.
-function Save.load(player: Player, tell: (string) -> (), slot: number?)
+function Save.load(player: Player, tell: (string) -> (), slot: number?, firstId: string?)
 	slotOf[player] = slot or 1
 	-- Filming and testing: in Studio, ServerStorage.DemoProfile (a StringValue of profile JSON) is the salon played.
 	-- It gets no save lock, so it is never written, and Meta keeps it off the leaderboards.
@@ -317,6 +318,9 @@ function Save.load(player: Player, tell: (string) -> (), slot: number?)
 				acc.last = slotOf[player]
 				if new and acc.last == 1 then
 					Slots.adopt(acc, data)
+					if firstId and data.cash == nil then -- a new player, not a pre-slots save
+						acc.firstSalon = { id = firstId, step = 0 }
+					end
 				end
 			end) ~= nil -- (failed: the next round claims the slot again, the lock is ours)
 		end
@@ -325,7 +329,8 @@ function Save.load(player: Player, tell: (string) -> (), slot: number?)
 			canSave[player] = id
 			local profile = dress(player, sanitize(data))
 			if player.Parent and not closing then
-				return profile, true
+				firstSalon[player] = accounts[player].firstSalon
+				return profile, true, firstSalon[player]
 			end
 			Save.save(player, profile, true) -- left meanwhile: unchanged, gives the lock back
 			return nil
@@ -361,6 +366,10 @@ local function saveAccount(player: Player, profile, slot: number, release: boole
 				Slots.daily(acc, slot, reward.day, reward.cash)
 			end
 			acc.slots[tostring(slot)] = Slots.summary(profile, os.time())
+			local first = firstSalon[player]
+			if first and acc.firstSalon and first.id == acc.firstSalon.id then
+				acc.firstSalon.step = math.max(acc.firstSalon.step, first.step)
+			end
 		end
 	end)
 	if written and pending then
