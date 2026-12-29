@@ -2506,6 +2506,25 @@ do
 		run(65)
 		assert(boards.FloppySalon_Stars["7"] == 64 and new["7"] == 7, "a normal flush still counts, once")
 	end)
+	check("server/Meta: a lower-star slot cannot replace a higher total waiting to flush", function()
+		table.clear(sleepers)
+		boards, boardsDown = {}, false
+		local room = newRoom()
+		room.start()
+		local p = room.alone(7)
+		local function finish(stars)
+			local order = Orders.generate(RandomShim.new(1), {})
+			room.Meta.onFinish({ salon = room.Room.of(p), order = order, state = State.new(Orders.stubHead(), order, 1), helpers = { [p] = true } },
+				{ stars = stars, cash = 10, tip = 1, total = 80, accuracy = 80, steps = {} })
+			p.profile.stars += stars
+		end
+		p.profile.stars = 60
+		finish(5)
+		assert(room.lobby(p, "slot", 2))
+		finish(3)
+		run(65)
+		assert(boards.FloppySalon_Stars["7"] == 65, "the best slot's stars must reach the board")
+	end)
 	local function seated(p, chair) -- the customer this client sees there: {order, seed, state} or nil
 		for i = #p.got, 1, -1 do
 			if p.got[i][1] == "customer" and p.got[i][2] == chair then

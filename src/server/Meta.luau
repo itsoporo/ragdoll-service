@@ -450,7 +450,7 @@ function Meta.onFinish(c, result)
 			end
 			local e = pending[p.UserId] or { total = 0, weeks = {} }
 			local stars = if result.unpaid then 0 else result.stars
-			e.total = (prof.stars or 0) + stars -- Shift adds the stars right after this hook
+			e.total = math.max(e.total, (prof.stars or 0) + stars) -- keep the best slot until flush; Shift adds these stars next
 			if stars > 0 then
 				local week = MC.weekOf(day)
 				e.weeks[week] = (e.weeks[week] or 0) + stars

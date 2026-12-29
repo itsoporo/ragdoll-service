@@ -448,7 +448,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   The key to buy it appears in the shop once the pass is for sale.
 - Leaderboards: OrderedDataStore `FloppySalon_Stars` (key = UserId string, lifetime stars; registrable in Creator Hub as the
   platform Friends/Global board) and `FloppySalon_WeekStars` scope `w<week>`; flushed every 60 s and on leave (a total never goes
-  down, stars count in the week they were earned, however late the write); silent when
+  down, even if a lower-star slot earns stars before the write. Stars count in the week they were earned, however late the write). Silent when
   unpublished or failing.
 
 ## Round 2 additions (2026-12-23, played)
