@@ -46,12 +46,12 @@ end
 
 function ViewPad.new(parent: Instance, touch: boolean, pocket: boolean)
 	local conns = {}
-	local H = if pocket then 112 else 200
-	local frame = Ui.frame({ Name = "ViewPad", Parent = parent, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, if pocket then 6 else 30, 1, if pocket then -8 else -30), Size = UDim2.fromOffset(if touch then 176 else 48, H), ZIndex = 4 })
+	local H = if pocket then 96 else 200
+	local frame = Ui.frame({ Name = "ViewPad", Parent = parent, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, if pocket then 6 else 30, 1, if pocket then -8 else -30), Size = UDim2.fromOffset(if touch then 148 else 48, H), ZIndex = 4 })
 
 	-- the eye bar: the whole 48 wide strip can be grabbed
 	local bar = Ui.new("TextButton", { Name = "EyeBar", Parent = frame, Size = UDim2.fromOffset(48, H), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 4 })
-	local TOP = 40 -- room for the eye at either end
+	local TOP = if pocket then 34 else 40 -- room for the eye at either end
 	eye(bar, 26, UDim2.new(0.5, 0, 0, 10), 1, 5) -- from the top you look down
 	eye(bar, 26, UDim2.new(0.5, 0, 1, -10), -1, 5)
 	local rail = Ui.frame({ Parent = bar, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 10, 1, 24 - 2 * TOP), BackgroundColor3 = C.paper, BackgroundTransparency = 0.35, ZIndex = 5 }, { Ui.corner(ROUND), Ui.stroke(2) })
@@ -66,7 +66,7 @@ function ViewPad.new(parent: Instance, touch: boolean, pocket: boolean)
 	end))
 
 	if touch then
-		local base = Ui.new("TextButton", { Name = "Stick", Parent = frame, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.fromOffset(112, 112), BackgroundColor3 = C.ink, BackgroundTransparency = 0.72, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 4 }, { Ui.corner(ROUND), Ui.stroke(3) })
+		local base = Ui.new("TextButton", { Name = "Stick", Parent = frame, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.fromOffset(H, H), BackgroundColor3 = C.ink, BackgroundTransparency = 0.72, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 4 }, { Ui.corner(ROUND), Ui.stroke(3) })
 		for _, side in { "left", "right" } do
 			Ui.glyph(base, side, 16, C.paper, UDim2.fromScale(if side == "left" then 0.12 else 0.88, 0.5), 5)
 		end

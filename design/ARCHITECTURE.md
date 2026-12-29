@@ -401,7 +401,7 @@ ends outside the picture, whatever the camera does (self-check), and goes round 
 that does nothing (`hand.idle`) links over the whole customer (`ArmPath.overThem`); pointed past their far side its arm leaves by the bottom there instead of running back across them. A partner's ends at their shoulder and
 fades out there. No arm ever ends in view. `Hands.fadeGhost` = glove and sleeve, `Hands.fadeTool` = what it holds; both fade in a
 close-up (`CameraRig.closeUp()` 0..1, init.client). `Hands.pointing(h, tip, dir, up)` = goal rotation that points a tool. Preview:
-`python tools/blender/render_hands.py [scene ...] [--draft]`. A first frame back at the chair counts as `jumped`: no flick, no slap. Input: touch finger on the scene aims + uses (56 px offset once it moves; holding HUD USE
+`python tools/blender/render_hands.py [scene ...] [--draft]`. A first frame back at the chair counts as `jumped`: no flick, no slap. Input: touch finger on the scene aims + uses (up to 56 px lift once it moves, fading to zero at the bottom edge; holding HUD USE
 switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action)`; new actions `Steady` (H, RB: hold the head),
 `Station` (Q, R, LB). `CameraRig.setZoom(point, amount, face?, pinned?)` debounces the fine tools' own
 close-up and latches its focus; pinned (the player's zoom) comes and goes at once. A pimple under the cursor turns glove
@@ -907,6 +907,12 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - **Reveal**: `HUD.reveal()` puts the whole HUD away while the finished customer turns before the camera; `HUD.showResult` must follow.
 - **Folding**: `[` / D-pad up folds the ticket to its NOW strip, `]` folds the tools, or click / tap the coral tab. Kept in `folded` (HUD.luau) through rebuilds, for this visit only.
 - **The key legend** is shown for the first 6 customers (`LEARNT`).
+
+## Small landscape phones (2026-12-29, checked headlessly)
+- `client/Phone` sizes play controls and paper menus separately from each ScreenGui's `CoreUISafeInsets` rectangle. Both landscape orientations work. No walking avatar or jump action is needed, so the game turns off Roblox movement controls. ViewPad owns the bottom left.
+- The ticket scrolls above ViewPad, keeping the timer and NOW first. Other chair keys take a row above it. An incoming guest replaces this corner while the request is up. HUD and TouchKeys share a lower-right button grid. Guard, colour and sign choices scroll horizontally between the two thumbs. Opening Tools closes signs.
+- During play the upper right can show the wallet and day progress, one paged notice, a lesson, a card invitation or a live tool reading. Customer speech for the current chair also uses this space. A newer notice replaces the last. A projected head that reaches this area pauses notices until there is room again. Live readings keep priority during a stroke.
+- `python tools/analysis/phone.py` runs the client UI constructors against the art renderer's Luau stand-ins. It asserts safe bounds, 44-point targets, overlap and selected transitions at six landscape sizes with explicit inset assumptions. Add `--fonts` to measure button labels against the installed Roblox fonts with Pillow. `python tools/art/preview.py tools/art/_out/phone rules_small ask_small catalogue_small truck_small` renders short-screen examples. Check actual font metrics, keyboard, insets, finger aim, simultaneous touches and scroll capture on hardware.
 
 ## Several salons on one server (2026-12-29, checked headlessly, not yet run in Studio)
 - **A salon** is a record `s` of `server/Room.luau` (its header lists the fields). Everybody starts alone in one; `Room.of(player)` = where they work, `Room.seen(player)` =

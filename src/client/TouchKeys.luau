@@ -1,5 +1,4 @@
--- TouchKeys: the phone's column of round keys at the bottom right: "Tools" (to the counter and back), "Hold head", "Signs"
--- (client/Gesture) and, beside it, "Hold hair". Own ScreenGui, not scaled down: every target is >= 56 pt.
+-- TouchKeys: camera-side actions, sharing the HUD grid in Phone.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
@@ -9,13 +8,13 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local TouchKeys = {}
 
 local INK = Ui.C.ink
-local twoThumb = false -- House Rules: the full touch glove needs the corner, so this column moves beside it
+local Phone = require(script.Parent:WaitForChild("Phone"))
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "HandsTouch"
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 5
-gui.IgnoreGuiInset = true
+gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 
 local function btn(props)
 	local b = Instance.new("TextButton")
@@ -24,11 +23,12 @@ local function btn(props)
 	b.BackgroundTransparency = 0.1
 	b.TextColor3 = INK
 	b.FontFace = Ui.F.key
-	b.TextScaled = true
+	b.TextWrapped = true
+	b.TextSize = 14
 	for k, v in props do
 		b[k] = v
 	end
-	Instance.new("UICorner", b).CornerRadius = UDim.new(0.5, 0)
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 16)
 	local s = Instance.new("UIStroke", b)
 	s.Thickness = 3
 	s.Color = INK
@@ -38,27 +38,25 @@ local function btn(props)
 	return b
 end
 
--- a column left of the HUD glove's GUARD finger, above SWAP
 local column = Instance.new("Frame")
 column.BackgroundTransparency = 1
-column.AnchorPoint = Vector2.new(1, 1)
-column.Size = UDim2.fromOffset(64, 216)
+column.Size = UDim2.fromScale(1, 1)
 column.Parent = gui
 local columnScale = Instance.new("UIScale")
-columnScale.Parent = column
-local steadyBtn = btn({ Name = "Steady", Text = "Hold head", Position = UDim2.fromOffset(0, 76), Size = UDim2.fromOffset(64, 64), Parent = column })
-local signsBtn = btn({ Name = "Signs", Text = "Signs", Size = UDim2.fromOffset(64, 64), Parent = column })
-local fringeBtn = btn({ Name = "Fringe", Text = "Hold hair", Visible = false, Position = UDim2.fromOffset(-76, 76), Size = UDim2.fromOffset(64, 64), Parent = column })
-local toolsBtn = btn({ Name = "Tools", Text = "Tools", Position = UDim2.fromOffset(0, 152), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = Color3.fromRGB(154, 123, 255), Parent = column })
+columnScale.Parent = gui
+local steadyBtn = btn({ Name = "Steady", Text = "Hold head", Parent = column })
+local signsBtn = btn({ Name = "Signs", Text = "Signs", Parent = column })
+local fringeBtn = btn({ Name = "Fringe", Text = "Hold hair", Visible = false, Parent = column })
+local toolsBtn = btn({ Name = "Tools", Text = "Tools", BackgroundColor3 = Ui.C.glove, Parent = column })
+Phone.key(steadyBtn, 1, 2)
+Phone.key(fringeBtn, 2, 2)
+Phone.key(signsBtn, 2, 0)
 
 TouchKeys.button = toolsBtn -- the tutorial rings it
 
 function TouchKeys.layout()
 	column.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	-- follow the HUD touch layer's scale so the column keeps clear of the glove
-	local s = math.clamp(workspace.CurrentCamera.ViewportSize.Y / 390, 1, 1.3)
-	columnScale.Scale = s
-	column.Position = if twoThumb then UDim2.new(1, -204 * s, 1, -112 * s) else UDim2.new(1, -12 * s, 1, -10 * s)
+	columnScale.Scale = Phone.scale(gui.AbsoluteSize)
 end
 
 -- Results and title are up: no touch buttons over them.
@@ -67,8 +65,7 @@ function TouchKeys.setHidden(on: boolean)
 end
 
 function TouchKeys.setTwoThumb(on: boolean)
-	twoThumb = on
-	TouchKeys.layout()
+	Phone.key(toolsBtn, if on then 1 else 0, 0)
 end
 
 function TouchKeys.init()
@@ -77,10 +74,11 @@ function TouchKeys.init()
 			Input.fire(name)
 		end)
 	end
+	TouchKeys.setTwoThumb(false)
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	TouchKeys.layout()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(TouchKeys.layout)
-	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(TouchKeys.layout)
-	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(TouchKeys.layout)
 end
 
 -- Every frame. holding = a hand holds the head, hair = it holds the hair, fringe = there is hair in the face to hold back,

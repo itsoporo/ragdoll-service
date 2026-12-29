@@ -42,13 +42,24 @@ end
 -- pick(id, guard) takes a tool, on that guard if the job names one. folded / onFold(folded): folded away before, and told when that changes.
 function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number, keys: boolean, pick: (string, number?) -> (), folded: boolean, onFold: (boolean) -> ())
 	local D = if pocket
-		then { w = 250, k = 0.52, name = 17, coin = 18, pin = 21, stripH = 48, icon = 40, guard = Vector2.new(32, 40), text = 18, bar = 11, mark = 12, timer = 24, tip = 14 }
+		then { w = 188, k = 0.38, name = 14, coin = 14, pin = 17, stripH = 48, icon = 44, guard = Vector2.new(24, 34), text = 15, bar = 11, mark = 12, timer = 24, tip = 14 }
 		else { w = 440, k = 1, name = 32, coin = 34, pin = 34, stripH = 92, icon = 78, guard = Vector2.new(60, 74), text = 30, bar = 18, mark = 18, timer = 38, tip = 24 }
 	local REST = UDim2.fromOffset(if pocket then 6 else 24, topY)
 	local MID = Vector2.new(0.5, 0.5)
 	local LEFT = Enum.TextXAlignment.Left
 
-	local holder = Ui.frame({ Name = "Slip", Parent = parent, Position = REST, Size = UDim2.fromOffset(D.w, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, ZIndex = 2 }, { Ui.list(if pocket then 4 else 8) })
+	local holder
+	local railHeight = 0
+	if pocket then
+		-- Natural-sized rows. Shrinking a seven-job ticket made its tab and tools impossible to tap.
+		holder = Ui.new("ScrollingFrame", {
+			Name = "Slip", Parent = parent, Position = REST, BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = 2,
+			Size = UDim2.new(0, D.w + 6, 1, -topY - below), AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(),
+			ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 3, ScrollBarImageColor3 = C.paper, Active = true,
+		}, { Ui.list(5), Ui.pad(3, 4, 3, 6) })
+	else
+		holder = Ui.frame({ Name = "Slip", Parent = parent, Position = REST, Size = UDim2.fromOffset(D.w, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, ZIndex = 2 }, { Ui.list(8) })
+	end
 	local bubble = Ui.frame({ Name = "Bubble", Parent = holder, LayoutOrder = 1, Size = UDim2.fromOffset(D.w, 326 * D.k), Active = not pocket, ZIndex = 3 }) -- Active: a click on it is not a stroke on the customer behind
 	Art.put({ Parent = bubble, Name = "Cloud", Size = UDim2.fromOffset(500 * D.k, 400 * D.k), ZIndex = 3 }, "cloud", function(label)
 		Ui.frame({ Parent = label, Size = UDim2.fromScale(0.88, 0.78), BackgroundColor3 = C.white, ZIndex = 3 }, { Ui.corner(40 * D.k), Ui.stroke(3) })
@@ -63,7 +74,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	local hoodRow = Ui.plate({ Name = "Hood", Parent = holder, LayoutOrder = 2, Size = UDim2.fromOffset(0, if pocket then 20 else 28), Visible = false, Text = "", TextSize = if pocket then 12 else 16, ZIndex = 3 })
 	local browChart = Ui.frame({ Name = "Brows", Parent = holder, LayoutOrder = 3, Visible = false, ZIndex = 3 })
 	-- the timer: the zones left to right, red, yellow, green; what is spent goes dark from the right
-	local timer = Ui.frame({ Name = "Timer", Parent = holder, LayoutOrder = 4, Size = UDim2.new(1, -44, 0, D.timer), Active = not pocket, ZIndex = 5 })
+	local timer = Ui.frame({ Name = "Timer", Parent = holder, LayoutOrder = if pocket then -2 else 4, Size = UDim2.new(1, if pocket then -6 else -44, 0, D.timer), Active = not pocket, ZIndex = 5 })
 	local timerScale = Ui.scaleOf(timer)
 	local moods = {}
 	for zone, stars in { green = 4, yellow = 2, red = 1 } do
@@ -78,7 +89,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	}) })
 	local spent = Ui.frame({ Parent = track, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.25, ZIndex = 6 }, { Ui.corner(UDim.new(0.5, 0)) })
 	local worth = Ui.comic({ Parent = track, Size = UDim2.fromScale(1, 1), Text = "", TextSize = D.tip, ZIndex = 7 }, if pocket then 2 else 3)
-	local strip = Ui.frame({ Name = "Now", Parent = holder, LayoutOrder = 5, Size = UDim2.new(1, -44, 0, D.stripH), BackgroundColor3 = C.ink, BackgroundTransparency = 0.1, Active = not pocket, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)) })
+	local strip = Ui.frame({ Name = "Now", Parent = holder, LayoutOrder = if pocket then -1 else 5, Size = UDim2.new(1, if pocket then -52 else -44, 0, D.stripH), BackgroundColor3 = C.ink, BackgroundTransparency = 0.1, Active = not pocket, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)) })
 	local stripScale = Ui.scaleOf(strip)
 	local list = Ui.frame({ Name = "Steps", Parent = holder, LayoutOrder = 6, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, {
 		Ui.new("UIListLayout", { Padding = UDim.new(0, if pocket then 4 else 5), SortOrder = Enum.SortOrder.LayoutOrder, Wraps = pocket, FillDirection = if pocket then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical }),
@@ -103,7 +114,24 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	local zoneNow: string? = nil -- the zone the timer shows; nil = a customer it has not shown yet
 
 	local tab
+	local function fitPhone()
+		holder.Size = if folded then UDim2.fromOffset(D.w + 6, if timer.Visible then 87 else 58)
+			else UDim2.new(0, D.w + 6, 1, -topY - below - railHeight)
+	end
+	function api.rail(many)
+		local y = if many then 56 else 0
+		if railHeight ~= y then
+			railHeight = y
+			REST = UDim2.fromOffset(6, topY + y)
+			Ui.tw(holder, 0.15, { Position = REST }, Ui.QUAD)
+			fitPhone()
+		end
+	end
 	local function fold()
+		if pocket then
+			holder.CanvasPosition = Vector2.zero
+			fitPhone()
+		end
 		bubble.Visible, list.Visible, restBox.Visible = not folded, not folded, not folded and restText.Text ~= ""
 		browChart.Visible = hasBrows and not folded
 		hoodRow.Visible = hoodRow.Text ~= "" and not folded
@@ -264,10 +292,10 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 				end
 			end
 			stripBar, stripTile = nil, nil
-			local x = D.stripH * 0.2
+			local x = if pocket then 3 else D.stripH * 0.2
 			if not line then
 				Art.put({ Parent = strip, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, x, 0.5, 0), Size = UDim2.fromOffset(D.icon, D.icon), ZIndex = 6 }, "bell")
-				Ui.comic({ Parent = strip, Position = UDim2.fromOffset(x + D.icon + 10, 0), Size = UDim2.new(1, -x - D.icon - 20, 1, 0), Text = "Ring the bell!", TextSize = D.text, TextXAlignment = LEFT, ZIndex = 6 }, if pocket then 2 else 3)
+				Ui.comic({ Parent = strip, Position = UDim2.fromOffset(x + D.icon + 10, 0), Size = UDim2.new(1, -x - D.icon - 20, 1, 0), Text = if pocket then "Done!" else "Ring the bell!", TextSize = D.text, TextXAlignment = LEFT, ZIndex = 6 }, if pocket then 2 else 3)
 			else
 				stripTile = ToolIcon.tile(strip, line.tool, D.icon, UDim2.new(0, x + D.icon / 2, 0.5, 0), 6, keys, true)
 				local function take()
@@ -284,10 +312,10 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 					Ui.circle(strip, D.icon * 0.5, line.color, UDim2.new(0, x + D.icon * 0.25, 0.5, 0), 3, 6)
 					x += D.icon * 0.5 + (if pocket then 6 else 12)
 				end
-				Ui.comic({ Parent = strip, Position = UDim2.new(0, x, 0.08, 0), Size = UDim2.new(1, -x - 14, 0.5, 0), Text = line.text, TextSize = if #line.text > 11 then math.floor(D.text * 0.8) else D.text, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }, if pocket then 2 else 3)
+				Ui.comic({ Parent = strip, Position = UDim2.new(0, x, 0.05, 0), Size = UDim2.new(1, -x - (if pocket then 4 else 14), 0.55, 0), Text = line.text, TextScaled = pocket, TextWrapped = pocket, TextSize = if #line.text > 11 then math.floor(D.text * 0.8) else D.text, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }, if pocket then 2 else 3)
 				stripBar = Ui.bar(strip, UDim2.new(1, -x - (if pocket then 18 else 30), 0, D.bar), UDim2.new(0, x, 0.64, 0), 6)
 			end
-			if animate then
+			if animate and not pocket then
 				stripScale.Scale = 0.92
 				Ui.tw(stripScale, 0.25, { Scale = 1 }, Ui.BACK)
 			end
@@ -313,21 +341,21 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		local none = if #rest == 0 then "" else "No need for: " .. table.concat(rest, ", ")
 		restText.Text = if pocket then none else (if #jobs == 1 then "Just this one job. " else "Just these " .. #jobs .. " jobs. ") .. none
 		restBox.Visible = restText.Text ~= "" and not folded
-		if pocket then -- wider than the ticket, into the gap beside the face: a long order shrinks it all, and this has to stay legible
-			restBox.Size = UDim2.fromOffset(math.min(330, 24 + 8 * #none), 0)
+		if pocket then
+			restBox.Size = UDim2.new(1, -8, 0, 0)
 		end
 		for _, c in list:GetChildren() do
 			if c:IsA("GuiObject") then
 				c:Destroy()
 			end
 		end
-		local h = if pocket then 32 else 44
+		local h = 44
 		for i, l in lines do
 			if i == nowAt then
 				continue
 			end
 			local row = Ui.new("TextButton", {
-				Name = l.key, Parent = list, LayoutOrder = i, Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.ink,
+				Name = l.key, Parent = list, LayoutOrder = i, Size = UDim2.fromOffset(if pocket then h else 0, h), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.ink,
 				BackgroundTransparency = if l.done then 0.5 else 0.2, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 3,
 			}, { Ui.corner(UDim.new(0.5, 0)), Ui.list(if pocket then 3 else 8, true), Ui.pad(if pocket then 6 else 12, 0, if pocket then 6 else 16, 0) })
 			row.Activated:Connect(function()
@@ -408,7 +436,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			end
 			if zoneNow and zone ~= "green" then -- it got worse while we watched
 				Ui.sfx("grumble", 0.6)
-				timerScale.Scale = 1.15
+				timerScale.Scale = if pocket then 1 else 1.15
 				Ui.tw(timerScale, 0.4, { Scale = 1 }, Ui.BACK)
 			end
 		end
@@ -496,8 +524,10 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			fit.Scale = math.clamp(room / natural, 0.57, 1)
 		end
 	end
-	holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
-	area:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+	if not pocket then
+		holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+		area:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+	end
 
 	-- every frame: the guard that fits the hair under the clippers (nil = not over hair)
 	function api.point(guard: number?)
@@ -536,7 +566,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			return
 		end
 		tucked = on
-		Ui.tw(holder, 0.25, { Position = if on then REST - UDim2.fromOffset(holder.Size.X.Offset - (if pocket then 44 else 20), 0) else REST }, Ui.QUAD)
+		Ui.tw(holder, 0.25, { Position = if on then REST - UDim2.fromOffset(holder.Size.X.Offset - (if pocket then -10 else 20), 0) else REST }, Ui.QUAD)
 	end
 
 	return api

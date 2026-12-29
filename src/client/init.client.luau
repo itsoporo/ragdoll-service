@@ -332,6 +332,13 @@ local function say(chair: number, text: string)
 	if not view or type(text) ~= "string" then
 		return
 	end
+	if Input.preferred() == Enum.PreferredInput.Touch then
+		if chair == currentChair() then
+			HUD.toast(text)
+		end
+		Voice.say(view, text, math.clamp(#text / 18, 1, 4))
+		return
+	end
 	local b = bubbles[chair]
 	if not b then
 		local att = Instance.new("Attachment")
@@ -605,7 +612,7 @@ Station.init({
 })
 Input.on("Station", function()
 	if not CameraRig.revealing() and not Intro.active() then
-		Gesture.stop()
+		Gesture.cancel()
 		Station.toggle()
 	end
 end)

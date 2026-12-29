@@ -1,0 +1,431 @@
+-- Executed after tools/art/preview.luau's GUI shim by phone.py. Check actual module-created widgets, not
+-- a second copy of their offsets. Static layout only: no font rasterization, hit testing or tween overshoot.
+local noop = function() end
+function Inst:GetPropertyChangedSignal() return signal() end
+function Inst:GetAttributeChangedSignal() return signal() end
+function Inst:GetAttribute(k) return self.props[k] end
+function Inst:SetAttribute(k, v) self.props[k] = v end
+function Inst:WaitForChild(k) return self:FindFirstChild(k) end
+function Inst:GetGuiObjectsAtPosition() return {} end
+function Inst:GetState() return nil end
+for _, event in {"MouseButton1Down", "MouseButton1Up", "Focused", "FocusLost", "Pressed", "ReturnPressedFromOnScreenKeyboard"} do
+	EVENTS[event] = 1
+end
+v2Mt.__div = function(a, n) return V2.new(a.X / n, a.Y / n) end
+v2Mt.__add = function(a, b) return V2.new(a.X + b.X, a.Y + b.Y) end
+env.ColorSequence, env.ColorSequenceKeypoint = plain("ColorSequence"), plain("ColorSequenceKeypoint")
+env.Enum.RenderPriority.Camera.Value = 200
+services.UserInputService.PreferredInput = Enum.PreferredInput.Touch
+services.UserInputService.GetPropertyChangedSignal = signal
+services.UserInputService.GetFocusedTextBox = noop
+services.RunService.BindToRenderStep = noop
+services.TextService = { GetTextSize = function(_, t, px) return V2.new(#t * px * 0.6, px) end }
+services.GuiService.TopbarInset = { Max = V2.new(0, 58) }
+local tween = services.TweenService.Create
+services.TweenService.Create = function(...)
+	local _, o, _, goal = ...
+	for i = #tweens, 1, -1 do
+		local old = tweens[i]
+		if old.o == o and old.goal[next(goal)] ~= nil then table.remove(tweens, i) end
+	end
+	local t = tween(...)
+	t.Cancel = noop
+	return t
+end
+local remoteRoot = node("")
+remoteRoot.kids = {}
+local inputs = new("Folder")
+remoteRoot.FindFirstChild = function(_, name) return if name == "Inputs" then inputs else nil end
+remoteRoot.WaitForChild = function(_, name) return if name == "Inputs" then inputs else node(if name == "Shared" then "" else name) end
+services.ReplicatedStorage = remoteRoot
+-- A ScreenGui is a viewport. Its UIScale scales descendant offsets, not the safe viewport itself.
+local index = instMt.__index
+instMt.__index = function(o, key)
+	if key == "AbsoluteSize" and o.ClassName == "ScreenGui" then return o.Parent.AbsoluteSize end
+	return index(o, key)
+end
+c3Mt.__index.ToHex = function() return "ffffff" end
+local player = new("Player")
+player.UserId = 1
+services.Players = { LocalPlayer = player }
+local function find(o, name)
+	if o.Name == name then return o end
+	for _, k in o.kids do
+		local match = find(k, name)
+		if match then return match end
+	end
+end
+local function tapLabel(o, text)
+	if o.ClassName == "TextLabel" and o.Text == text and o.Name == "Label" then
+		o.Parent.Parent.Activated.fire()
+		return true
+	end
+	for _, k in o.kids do
+		if tapLabel(k, text) then return true end
+	end
+	return false
+end
+local function click(o, name)
+	local button = assert(find(o, name), name)
+	button.Activated.fire()
+end
+
+-- Real Input with a finger starting on the scene. The shim only supplies coordinates and touch events.
+local function aim(Input, w, h, top)
+	local u = services.UserInputService
+	local finger = {Position = V2.new(w/2, h/2)}
+	u.TouchStarted.fire(finger, true)
+	u.TouchStarted.fire(finger, false)
+	Input.update(0.2)
+	assert(Input.using and Input.aim.Y == top + h/2, "tap lifted off the tool")
+	finger.Position = V2.new(w/2 + 32, h/2)
+	u.TouchMoved.fire(finger)
+	Input.update(0.2)
+	assert(Input.aim.Y == top + h/2 - 56, "moving finger hides the stroke")
+	finger.Position = V2.new(w/2, h - 1)
+	u.TouchMoved.fire(finger)
+	Input.update(0.2)
+	assert(Input.aim.Y >= top + h - 2, "finger cannot reach bottom edge")
+	u.TouchEnded.fire(finger)
+	Input.twoThumb = true
+	u.TouchStarted.fire(finger, false)
+	Input.update(0.2)
+	assert(not Input.using, "aiming alone uses a tool in two-thumb mode")
+	u.TouchEnded.fire(finger)
+	Input.twoThumb = false
+end
+
+-- Phones in landscape. Last three numbers reserve the horizontal cutouts (combined), top bar and home indicator.
+-- The 780 case is the field measurement in the project's roblox-ui skill. The others are explicit stress insets.
+local devices = {
+	{568, 320, 0, 58, 0}, {667, 375, 0, 58, 0}, {780, 360, 95, 58, 22},
+	{812, 375, 88, 58, 21}, {844, 390, 94, 58, 21}, {932, 430, 118, 58, 21},
+}
+local function audit(d)
+	local w, h = d[1] - d[3], d[2] - d[4] - d[5]
+	local pg = new("PlayerGui")
+	pg.Name, pg.Parent, pg.Size = "PlayerGui", player, UD2.fromOffset(w, h)
+	for _, event in {"TouchStarted", "TouchMoved", "TouchEnded"} do services.UserInputService[event] = signal() end
+	services.GuiService.GetGuiInset = function() return V2.new(0, d[4]) end
+	local cam = { ViewportSize = V2.new(w, h + d[4]), FieldOfView = 70, GetPropertyChangedSignal = signal,
+		WorldToViewportPoint = function(_, p) return p, true end }
+	env.workspace = { CurrentCamera = cam, WaitForChild = function() return { DescendantAdded = signal() } end }
+	env.Instance.new = function(kind, parent)
+		local o = new(kind)
+		o.Parent = parent
+		if kind == "ScreenGui" then o.Size = UD2.fromScale(1, 1) end
+		return o
+	end
+	local function load(name) return requireShim(node(name)) end
+	local away, many = false, false
+	local crew = {{id = 1, name = "You"}, {id = 2, name = "Jo"}, {id = 3, name = "Alex"}, {id = 4, name = "Pip"}}
+	local remote = new("Folder")
+	local net = { Op = { Parent = remote }, Shop = { OnClientEvent = signal() } }
+	local profile = { day = 5, served = 12, stars = 47, off = {}, unlocked = {starter = true}, decor = {}, cash = 92875 }
+	loaded = {
+		MeshBuilder = {}, Sfx = { play = noop }, PadFocus = { menu = noop }, Tools = {}, HudTools = {},
+		Street = {}, StreetArt = {}, CustomerView = {}, Gait = {}, FxArt = {},
+		Logo = { new = noop, unpack = noop }, CardData = { sprites = {} }, Hands = {}, Jewelry = {show = noop}, Quality = {}, Reactions = {},
+		CameraRig = { height = function() return 0.5 end, view = function() return if away then "left" else "front" end, revealing = function() return false end },
+		Net = { get = function() return net end }, PoreStream = {}, CustomerState = { plugsLeft = function() return 7 end }, BrowCut = { slitsOf = noop },
+		Faces = {}, Looks = {}, HudData1 = {}, HudData2 = {}, HudData3 = {},
+		Orders = { MAKEUP = table.create(7, {name = "Rose"}), STYLES = {}, KIND_LABEL = {}, KINDS = {}, wantsTutorial = noop,
+			guarded = function(id) return id == "clippers" end, nextFresh = noop, jobs = function(o) return o.services end,
+			guardSteps = function() return {{guard = 1, guards = {1}, score = 12, place = "Sides"}} end,
+			toolsFor = function(_, job) return {if job.kind == "haircut" then "clippers" else "foam"}, 1 end,
+			notAsked = function() return {"Wash", "Massage", "Face mask"} end,
+			score = function() return {steps = table.create(7, {score = 5})} end, DONE = 90, nextStep = function() return 1, "foam" end, alsoDoes = noop },
+		ToolIcon = { photo = noop, tile = function(parent, _, size, pos)
+			return { button = loaded.Ui.new("TextButton", {Name = "Tile", Parent = parent, Position = pos, AnchorPoint = V2.new(0.5, 0.5), Size = UD2.fromOffset(size, size)}), set = noop }
+		end },
+		CatalogueArt = { show = noop, prepare = noop },
+		Lobby = { slot = 1, watch = false, hosting = function() return true end, mode = function() return "shop" end, crew = function() return crew end,
+			many = function() return many end, ask = function(kind)
+				if kind == "slots" then return {at = 1, list = table.create(8, false)} end
+				if kind == "salons" then return {{id = 1, tier = 1, mode = "shop", day = 4, host = "Jo", people = 2}} end
+			end },
+	}
+	for name in loaded do SOURCES[name] = SOURCES[name] or "" end
+	local art = load("HudArt")
+	art.face = noop
+	art.put = function(props, _, fallback)
+		local img = loaded.Ui.new("ImageLabel", props)
+		if fallback then fallback(img) end
+		return img
+	end
+	aim(load("Input"), w, h, d[4])
+	for _, name in {"CardRequest", "CardEvent", "MetaRequest", "MetaEvent"} do
+		local o = new("RemoteEvent")
+		o.Name, o.Parent, o.OnClientEvent, o.InvokeServer = name, remote, signal(), noop
+	end
+	local Phone, HUD = load("Phone"), load("HUD")
+	local Touch, Book, Card, Lobby = load("TouchKeys"), load("MetaUI"), load("StylistCard"), load("HudLobby")
+	Touch.init()
+	HUD.init()
+	loaded.Input.bindButtons(HUD.touchButtons())
+	local chosen = 0
+	for i = 1, 7 do loaded.Input.on("Guard" .. i, function() chosen = i end) end
+	HUD.setProfile(profile)
+	Book.init()
+	Card.init()
+	Card.place("title")
+	local ui, modal, lobby = pg.SalonHUD, pg.SalonModal, pg.SalonLobby
+	assert(not services.GuiService.TouchControlsEnabled and pg.ScreenOrientation == Enum.ScreenOrientation.LandscapeSensor)
+	for _, g in pg.kids do
+		if g.ClassName == "ScreenGui" and g.Name ~= "SalonOverlay" then
+			assert(g.ScreenInsets == Enum.ScreenInsets.CoreUISafeInsets, g.Name .. " unsafe canvas")
+		end
+	end
+	local checked = 0
+	local function check(scene, roots, minimum)
+		local boxes = {}
+		local function walk(o, x, y, pw, ph, s, scroll, pos)
+			if not o.Visible or o.ClassName:sub(1, 2) == "UI" then return end
+			local size, anchor = o.Size, o.AnchorPoint
+			local k = if o.UIScale then o.UIScale.Scale else 1
+			if o.ClassName == "ScreenGui" then s *= k k = 1 end
+			local dx, dy = (pw * size.X.Scale + s * size.X.Offset) * k, (ph * size.Y.Scale + s * size.Y.Offset) * k
+			if pos then
+				x, y = x + pos.X, y + pos.Y
+			else
+				x += pw * o.Position.X.Scale + s * o.Position.X.Offset - anchor.X * dx
+				y += ph * o.Position.Y.Scale + s * o.Position.Y.Offset - anchor.Y * dy
+			end
+			s *= k
+			local id = o.Name
+			if scene == "bench" and id == "Slip" then assert(x + dx <= 0, "bench covered by ticket") return end
+			local button = o.ClassName == "TextButton" or o.ClassName == "TextBox"
+			if MEASURE and (id == "Label" or button or (o.ClassName == "TextLabel" and o.Parent.ClassName == "ImageLabel"))
+				and o.Text and #o.Text > 0 and not o.TextScaled and not o.TextTruncate and o.TextSize and dx > 0 and dy > 0 then
+				local pad = o.UIPadding
+				local width = dx/s - (if pad then pad.PaddingLeft.Offset + pad.PaddingRight.Offset else 0)
+				print("label", scene, o.FontFace and o.FontFace.file or "", o.TextSize, width, dy/s, (o.Text:gsub("%s+", " ")))
+			end
+			local hit = button and id ~= "Shade" and id ~= "DayShade" and id ~= "CashShade" and id ~= "Backdrop" and id ~= "Sheet" and id ~= "Card"
+			if hit or id == "Status" or id == "Slip" or id == "Choices" then
+				local detail = string.format("%dx%d %s %s (%.1f,%.1f %.1fx%.1f)", w, h, scene, id, x, y, dx, dy)
+				if hit then assert(math.min(dx, dy) >= 43.99, "small target " .. detail) end
+				local left, top, right, bottom = 0, 0, w, h
+				if scroll then
+					left, top, right, bottom = scroll[1], scroll[2], scroll[3], scroll[4]
+				end
+				assert(x >= left-0.1 and x + dx <= right+0.1 and y >= top-0.1 and y + dy <= bottom+0.1, "outside " .. detail)
+				local peers = if scroll then scroll[5] else boxes
+				for _, a in peers do
+					assert(x >= a[3]-0.1 or x+dx <= a[1]+0.1 or y >= a[4]-0.1 or y+dy <= a[2]+0.1, "overlap " .. detail .. " with " .. a[5])
+				end
+				table.insert(peers, {x, y, x + dx, y + dy, id})
+				checked += 1
+				if id == "Status" then
+					assert(o.Size.X.Offset >= 44 and dy >= 44, "missing room for cash and card actions")
+					assert(x > w/2 + d[2]*0.24, "status over default head")
+					for _, name in {"Look", "CashKey"} do
+						local b = find(o, name)
+						assert(math.min(b.Size.X.Offset, b.Size.Y.Offset) >= 44, "small " .. name)
+						assert(b.Position.X.Offset + b.Size.X.Offset <= o.Size.X.Offset, "clipped " .. name)
+					end
+					return
+				elseif id == "Slip" then
+					assert(o.AutomaticCanvasSize == Enum.AutomaticSize.Y and dy >= (if find(o, "Timer").Visible then 86 else 58), "long ticket clipped")
+					local strip = assert(find(o, "Now"))
+					assert(strip.Size.Y.Offset >= 44 and dx + strip.Size.X.Offset * s > 44)
+					local tab = find(strip, "Fold")
+					assert(tab.Size.X.Offset >= 44 and tab.Size.Y.Offset >= 44, "fold target")
+					for _, c in find(o, "Steps").kids do
+						if c.ClassName == "TextButton" then assert(math.min(c.Size.X.Offset, c.Size.Y.Offset) >= 44, "small tool chip") end
+					end
+					return
+				end
+			end
+			if o.ClassName == "ScrollingFrame" then
+				local canvas = o.CanvasSize or UD2.new()
+				dx, dy = math.max(dx, canvas.X.Offset * s), math.max(dy, canvas.Y.Offset * s)
+				scroll = {x, y, x + dx, if o.AutomaticCanvasSize then math.huge else y + dy, {}}
+			end
+			local list, cursor = o.UIListLayout, 0
+			local horizontal = list and list.FillDirection == Enum.FillDirection.Horizontal
+			for _, c in o.kids do
+				if not c.Visible or c.ClassName:sub(1, 2) == "UI" then continue end
+				local at = if list then (if horizontal then V2.new(cursor, 0) else V2.new(0, cursor)) else nil
+				walk(c, x, y, dx, dy, s, scroll, at)
+				if list then
+					local axis = if horizontal then c.Size.X else c.Size.Y
+					cursor += (axis.Offset + (list.Padding and list.Padding.Offset or 0)) * s + axis.Scale * (if horizontal then dx else dy)
+				end
+			end
+		end
+		local before = checked
+		for _, g in roots do walk(g, 0, 0, w, h, 1) end
+		assert(checked - before >= minimum, scene .. " missing controls: " .. (checked - before))
+	end
+	run(1)
+	check("title", {modal, pg.StylistCard}, 5)
+	click(modal, "PunchIn")
+	run(1.2)
+	loaded.Orders.wantsTutorial = function(p) return p.served == 0 end
+	HUD.setProfile({served = 0, cash = 0, day = 1})
+	HUD.update(0.1, {})
+	assert(find(ui, "Skip").Visible and not find(ui, "ShopKey").Visible, "skip and shop share a key")
+	assert(find(ui, "Notice").Text:find("Boop") and not find(ui, "Wallet").Visible, "lesson over wallet")
+	check("lesson", {ui, pg.SalonTouch, pg.HandsTouch}, 7)
+	HUD.endTutorial()
+	HUD.setProfile(profile)
+	Card.place("game")
+	local info = {seed = 10, order = {name = "Flossie Flo", patience = 100, services = table.create(7, {kind = "wash", label = "Wash"})}}
+	info.order.services[2] = {kind = "haircut"}
+	local view = {state = {}, headPosition = function() return {X = w / 2, Z = 5.8} end}
+	HUD.setCustomer(info, view, 1)
+	local ctx = {order = info.order, view = view, guard = 3, held = {id = "clippers"}}
+	HUD.setDay({open = true, n = 12, size = 6, done = 2, cash = 75, target = 125})
+	local screens = {ui, pg.SalonTouch, pg.HandsTouch, pg.StylistCard, pg.MetaUI}
+	for _, two in {false, true} do
+		if two then
+			click(ui, "SettingsKey")
+			run(0.6)
+			check("rules", {modal}, 12)
+			click(modal, "twoThumb")
+			Touch.setTwoThumb(true)
+			find(modal, "HouseRules"):Destroy()
+		end
+		for _, id in {"clippers", "blush", "foam"} do
+			ctx.held.id = id
+			many = id ~= "foam"
+			Touch.set(true, false, true, false)
+			HUD.update(0.5, ctx)
+			run(0.6)
+			assert(find(ui, "Chair2").Visible == many, "chair rail state")
+			assert(find(ui, "cut1"), "missing guard on ticket")
+			assert(find(pg.SalonTouch, "Use").Visible == two, "USE in wrong scheme")
+			check(id, screens, 14)
+			if id == "clippers" or id == "blush" then
+				click(pg.SalonTouch, if id == "clippers" then "Guard5" else "Swatch7")
+				run(0.1)
+				assert(chosen == (if id == "clippers" then 5 else 7), "last palette tap routed to wrong tool")
+			end
+		end
+	end
+	click(ui, "Fold")
+	run(0.4)
+	assert(not find(ui, "Steps").Visible and find(ui, "Now").Visible, "fold hides the active tool")
+	check("folded", screens, 12)
+	click(ui, "Fold")
+	local signs = load("Gesture")
+	signs.init({ hands = {} })
+	ctx.held.id = "blush"
+	signs.toggle()
+	HUD.update(0.5, ctx)
+	assert(not find(pg.SalonTouch, "Choices").Visible, "signs over colours")
+	check("signs", {ui, pg.SalonTouch, pg.HandsTouch, pg.HandSigns}, 16)
+	signs.cancel()
+	assert(not Phone.signs and not pg.HandSigns.Enabled, "signs still block bench keys")
+	HUD.toast(string.rep("W", 40))
+	HUD.update(0.1, ctx)
+	for word in find(ui, "Notice").Text:gmatch("%S+") do
+		assert(services.TextService:GetTextSize(word, 14).X <= Phone.width, "clipped long name")
+	end
+	HUD.toast("A long message about serving customers that wraps onto several lines on the smallest phone.")
+	HUD.update(0.1, ctx)
+	assert(not find(ui, "Wallet").Visible and find(ui, "Status").Visible, "notice competes with cash")
+	HUD.meter(0.5, 0.3, 0.6)
+	HUD.update(0.1, ctx)
+	assert(find(ui, "Squeeze").Visible and not find(ui, "Wallet").Visible, "gauge competes with cash")
+	HUD.meter(nil)
+	ctx.held.id = "cream"
+	HUD.update(0.1, ctx)
+	assert(find(ui, "Notice").Text == "7 dots left" and not find(pg.SalonOverlay, "DotsLeft").Visible, "dot count over customer")
+	view.strip = {p = 0.5, count = 25, pulled = function() return 10 end}
+	ctx.held.id = "foam"
+	HUD.update(0.1, ctx)
+	assert(find(ui, "Notice").Text:find("PORES EMPTIED") and not find(pg.SalonOverlay, "PoresLeft").Visible, "strip count over customer")
+	view.strip = nil
+	local oldHead = view.headPosition
+	view.headPosition = function() return { X = w * 0.65, Z = 1.8 } end
+	HUD.update(20, ctx)
+	assert(not find(ui, "Status").Visible, "notice over head at zoom")
+	view.headPosition = oldHead
+	HUD.update(0.1, ctx)
+	assert(find(ui, "Notice").Visible and find(ui, "Notice").Text:find("long message"), "notice expired during close-up")
+	for _ = 1, 4 do HUD.update(10, ctx) end
+	local looked = false
+	Phone.showCard("Jo", function() looked = true end)
+	HUD.update(0.1, ctx)
+	assert(find(ui, "Look").Visible and not find(ui, "Wallet").Visible, "card over wallet")
+	click(ui, "Look")
+	assert(looked, "card action did not open")
+	net.Shop.OnClientEvent.fire("profile", {meta = load("MetaConfig").new(), served = 12, cash = 1200})
+	click(pg.MetaUI, "BookKey")
+	run(0.6)
+	for _, tab in {"GOALS", "REGULARS", "BOOK", "BOARDS", "STYLE", "WRIST", "RINGS", "TOOLS", "HANDS"} do
+		assert(tapLabel(find(pg.MetaUI, "SalonLife"), tab), "missing " .. tab)
+		check(tab, {pg.MetaUI}, 7)
+	end
+	find(pg.MetaUI, "SalonLife").Visible = false
+	click(pg.StylistCard, "CardKey")
+	run(0.6)
+	check("stylist", {pg.StylistCard}, 6)
+	Card.close()
+	away = true
+	Touch.set(false, false, false, true)
+	HUD.update(0.5, ctx)
+	run(0.5)
+	check("bench", screens, 10)
+	away = false
+	assert(Phone.clear(cam, view:headPosition(), 192 * Phone.scale(V2.new(w, h))), "normal notice over head")
+	assert(not Phone.clear(cam, {X = w * 0.64, Z = 2}, 192 * Phone.scale(V2.new(w, h))), "close-up notice over head")
+	local H = {gui = modal, pocket = true, settings = HUD.settings, profile = function() return profile end,
+		opensAt = noop, data = {n = 2, target = 50, cash = 42, visits = {4, 4}}, onClose = noop, onNext = noop}
+	for _, scene in {"ask", "cash", "catalogue", "result", "closing"} do
+		modal:ClearAllChildren()
+		loaded.Ui.scaleOf(modal).Scale = Phone.paper(V2.new(w, h))
+		if scene == "ask" then load("HudTitle").ask(H)
+		elseif scene == "cash" then load("HudCash").new(H).show()
+		elseif scene == "catalogue" then load("HudShop").new(H).show()
+		elseif scene == "result" then load("HudCover").new(H).show({order = info.order, result = {total = 75, stars = 4, line = "Looks great!", cash = 29, steps = {{label = "Wash", score = 92}}}})
+		else load("HudDay").card(H) end
+		run(1.5)
+		check(scene, {modal}, if scene == "closing" or scene == "result" then 2 else 3)
+		if scene == "closing" then
+			services.UserInputService.InputBegan.fire({KeyCode = Enum.KeyCode.Return})
+			run(1)
+			check("truck", {modal}, 3)
+		end
+	end
+	Lobby.slots()
+	check("slots", {lobby}, 6)
+	Lobby.together()
+	check("invite", {lobby}, 7)
+	click(lobby, "Code")
+	check("join", {lobby}, 3)
+	local code = find(lobby, "Typed")
+	code.Focused.fire()
+	assert(code.Parent.ZIndex > 6 and code.Position.Y.Offset + code.Size.Y.Offset <= 120, "code obscured by heading or keyboard")
+	check("keyboard", {lobby}, 3)
+	code.FocusLost.fire(false)
+	assert(code.Parent.ZIndex == 3 and code.Position.Y.Offset >= 150, "code covers heading")
+	Lobby.salons()
+	check("salons", {lobby}, 2)
+	Lobby.duel({rows = {{id = 1, secs = 32, total = 50, steps = {}}}})
+	check("scores", {lobby}, 3)
+	click(lobby, "Close")
+	Lobby.push("ask", {name = "Jo", id = 2, tag = "Jo"})
+	assert(lobby.DisplayOrder < modal.DisplayOrder, "door covers paperwork")
+	HUD.update(0.5, ctx)
+	assert(not find(ui, "Ticket").Visible, "door covers ticket")
+	check("door", {lobby, ui, pg.HandsTouch, pg.SalonTouch}, 12)
+	Lobby.push("asked", 2)
+	loaded.Lobby.watch = true
+	Lobby.refresh()
+	check("watch", {lobby}, 3)
+	-- The intro can be skipped anywhere. Its full-bleed ScreenGui uses the raw viewport for its label.
+	env.workspace.WaitForChild = noop
+	local intro = load("Intro")
+	intro.start(noop)
+	intro.play(noop)
+	local skip = assert(pg.SalonIntro:FindFirstChildOfClass("TextLabel"))
+	assert(skip.Text == "tap to skip" and skip.Size.X.Offset <= w and -skip.Position.Y.Offset >= d[5], "skip under cutout")
+	print(string.format("%dx%d -> %dx%d safe: %d rectangles", d[1], d[2], w, h, checked))
+	pg:Destroy()
+	timers, tweens, preRender.list = {}, {}, {}
+	services.UserInputService.InputBegan.list = {}
+end
+for _, d in devices do audit(d) end

@@ -404,6 +404,15 @@ for _, shot in SHOTS do
 	reduced, touch = shot.reduced == true, shot.phone == true
 	local gui = new("Frame")
 	gui.Size, gui.BackgroundTransparency = UD2.fromOffset(shot.w, shot.h), 1
+	local canvas = gui
+	if shot.safe then
+		local scale = requireShim(node("Phone")).paper(gui.AbsoluteSize)
+		gui = new("Frame")
+		gui.Size, gui.BackgroundTransparency, gui.Parent = UD2.fromOffset(shot.w / scale, shot.h / scale), 1, canvas
+		local s = new("UIScale")
+		s.Scale, s.Parent = scale, gui
+		requireShim(node("Ui")).floor = 12
+	end
 	if shot.scale then
 		local s = new("UIScale")
 		s.Scale, s.Parent = shot.scale, gui
@@ -482,7 +491,7 @@ for _, shot in SHOTS do
 	assert(not shot.says or has(gui), shot.name .. ": does not say " .. tostring(shot.says))
 	if not shot.acts then
 		print("frame", shot.name)
-		dump(gui, 0)
+		dump(canvas, 0)
 	end
 	print("ok", shot.name)
 	services.UserInputService.InputBegan.list = {}

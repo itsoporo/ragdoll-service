@@ -69,17 +69,17 @@ function Title.new(H)
 	local clock = Art.put({ Name = "Clock", Parent = canvas, Position = at(1196, 258, 474, 76), Size = box(560, 548), ZIndex = 85 }, "clock", function(label)
 		Ui.frame({ Parent = label, Size = UDim2.fromScale(0.76, 1), BackgroundColor3 = C.teal, ZIndex = 85 }, { Ui.corner(24 * ck), Ui.stroke(4) })
 	end)
-	local punch = Ui.key({ Name = "PunchIn", Parent = canvas, Position = at(1176, 716, 446, 246), Size = if pocket then UDim2.fromOffset(222, 74) else UDim2.fromOffset(500, 140), text = "PUNCH IN", font = F.comic, textSize = if pocket then 34 else 74, labelStroke = if pocket then 3 else 5, ZIndex = 88 })
+	local punch = Ui.key({ Name = "PunchIn", Parent = canvas, Position = at(1176, 716, 446, 232), Size = if pocket then UDim2.fromOffset(222, 74) else UDim2.fromOffset(500, 140), text = "PUNCH IN", font = F.comic, textSize = if pocket then 34 else 74, labelStroke = if pocket then 3 else 5, ZIndex = 88 })
 	if not pocket then
 		Ui.keycap(canvas, Ui.forPad(Enum.KeyCode.ButtonA, "ENTER"), UDim2.fromOffset(1676, 862), 80, Vector2.new(1, 0), 92)
 	end
 	-- the glove that pokes at the key
-	local pointer = Art.put({ Name = "Pointer", Parent = canvas, Position = at(1640, 700, 660, 240), Size = box(210, 152), ZIndex = 93 }, "pointer")
+	local pointer = Art.put({ Name = "Pointer", Parent = canvas, Position = at(1640, 700, 660, 226), Size = box(210, 152), ZIndex = 93 }, "pointer")
 	local poke = TweenService:Create(pointer, TweenInfo.new(0.5, Ui.SINE, Enum.EasingDirection.InOut, -1, true), { Position = pointer.Position - box(26, 0) })
 	poke:Play()
 
 	-- who is already in the chair, and the haircut they want
-	local note, noteFace = Ui.note({ Name = "Waiting", Parent = canvas, Position = at(900, 520, 318, 178), Size = if pocket then UDim2.fromOffset(120, 138) else UDim2.fromOffset(262, 312), Rotation = -2, ZIndex = 85, tape = 80 * ck })
+	local note, noteFace = Ui.note({ Name = "Waiting", Parent = canvas, Position = at(900, 520, 306, 158), Size = if pocket then UDim2.fromOffset(120, 138) else UDim2.fromOffset(262, 312), Rotation = -2, ZIndex = 85, tape = 80 * ck })
 	note.Visible = false
 	local shownOrder = nil
 	local function waiting()
@@ -113,25 +113,28 @@ function Title.new(H)
 	end
 
 	-- friends: Roblox's own invite, our page with the code and the modes, and who is already here
-	local wide, high = if pocket then 114 else 242, if pocket then 48 else 92
+	local wide, high = if pocket then 114 else 242, if pocket then 68 else 92
 	local function small(id: string, text: string, pos: UDim2, onClick)
 		return Ui.key({ Name = id, Parent = canvas, Position = pos, Size = UDim2.fromOffset(wide, high), text = text, font = F.comic, textSize = if pocket then 16 elseif #text > 8 then 28 else 34, labelStroke = if pocket then 2 else 3, ZIndex = 88, onClick = onClick })
 	end
-	local friends = small("Friends", "FRIENDS", at(1392, 924, 450, 336), HudLobby.friends)
+	local friends = small("Friends", "FRIENDS", at(1392, 924, 450, 316), HudLobby.friends)
 	friends.label.Position, friends.label.Size = UDim2.fromScale(0.32, 0), UDim2.fromScale(0.66, 1)
 	Art.put({ Parent = friends.face, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.03, 0.42), Size = UDim2.fromScale(0.33, 1.1), ZIndex = 92 }, "friends")
-	small("Invite", "INVITE", at(1652, 924, 572, 336), HudLobby.together)
+	small("Invite", "INVITE", at(1652, 924, 572, 316), HudLobby.together)
 	local partners = Ui.plate({ Name = "Partners", Parent = canvas, AnchorPoint = Vector2.new(1, 0), Position = at(1372, 950, 444, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
 	-- the save slot being played, right of the card key (StylistCard.KEYS)
-	local slotText = Ui.plate({ Name = "Slot", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = if pocket then UDim2.new(0, 14, 1, -62) else UDim2.new(0, 36, 1, -120), Size = UDim2.fromOffset(0, if pocket then 26 else 34), Text = "", TextSize = if pocket then 12 else 21, ZIndex = 88 })
-	Ui.key({ Name = "Saves", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = if pocket then UDim2.new(0, 126, 1, -10) else UDim2.new(0, 242, 1, -36), Size = if pocket then UDim2.fromOffset(104, 46) else UDim2.fromOffset(200, 72), text = "SAVES", textSize = if pocket then 13 else 24, ZIndex = 88, onClick = HudLobby.slots })
+	local slotText = Ui.plate({ Name = "Slot", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = if pocket then UDim2.new(0, 14, 1, -82) else UDim2.new(0, 36, 1, -120), Size = UDim2.fromOffset(0, if pocket then 26 else 34), Text = "", TextSize = if pocket then 12 else 21, ZIndex = 88 })
+	Ui.key({ Name = "Saves", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = if pocket then UDim2.new(0, 126, 1, -10) else UDim2.new(0, 242, 1, -36), Size = if pocket then UDim2.fromOffset(104, 68) else UDim2.fromOffset(200, 72), text = "SAVES", textSize = if pocket then 13 else 24, ZIndex = 88, onClick = HudLobby.slots })
 
 	local function fill()
 		local pr, today = H.profile(), H.day()
 		local n = if today then today.n else pr.day or 1
 		dayText.Text = "DAY " .. n
-		partners.Visible, partners.Text = Lobby.many(), "here: " .. HudLobby.names()
+		partners.Visible, partners.Text = not pocket and Lobby.many(), "here: " .. HudLobby.names()
 		slotText.Text = "Save " .. Lobby.slot .. " · day " .. (pr.day or 1) .. " · " .. Ui.money(pr.cash or 0) .. ". One for solo, another for friends?"
+		if pocket then
+			slotText.Text = "Save " .. Lobby.slot .. "  /  Day " .. (pr.day or 1) .. "  /  " .. Ui.money(pr.cash or 0)
+		end
 		goalText.Text = Ui.money(if today then today.target else Config.dayTarget(Config.tierFor(pr.unlocked or {}), n, 1))
 		local reg, days = MetaConfig.nextBooking(pr.meta, MetaConfig.dayOf(os.time()))
 		bookText.Text = if reg then reg.name .. " " .. MetaConfig.bookedText(days)
@@ -199,12 +202,13 @@ end
 ----------------------------------------------------------------------------------------------------
 -- A named toggle for s[key] at x, y: a track (teal when on) holding a rubber knob.
 local LEFT = Enum.TextXAlignment.Left
-local function switch(parent: Instance, s, key: string, name: string, about: string?, x: number, y: number, changed: () -> ()): TextButton
+local function switch(parent: Instance, s, key: string, name: string, about: string?, x: number, y: number, changed: () -> (), high: number?): TextButton
 	Ui.text({ Parent = parent, Position = UDim2.fromOffset(x, y + (if about then 0 else 11)), Size = UDim2.fromOffset(310, 34), Text = name, FontFace = F.pen, TextSize = 30, TextXAlignment = LEFT, ZIndex = 72 })
 	if about then
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(x, y + 32), Size = UDim2.fromOffset(310, 22), Text = about, TextSize = 18, TextColor3 = C.muted, TextXAlignment = LEFT, ZIndex = 72 })
 	end
-	local track = Ui.new("TextButton", { Name = key, Parent = parent, Position = UDim2.fromOffset(x + 314, y + 2), Size = UDim2.fromOffset(110, 52), Text = "", AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 72 }, {
+	local hit = Ui.new("TextButton", { Name = key, Parent = parent, Position = UDim2.fromOffset(x, y - 4), Size = UDim2.fromOffset(424, high or (if about then 68 else 64)), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 73 })
+	local track = Ui.frame({ Parent = hit, Position = UDim2.fromOffset(314, 6), Size = UDim2.fromOffset(110, 52), ZIndex = 73 }, {
 		Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3),
 	})
 	local word = Ui.text({ Parent = track, Size = UDim2.fromOffset(62, 52), FontFace = F.key, TextSize = 18, Text = "", ZIndex = 73 })
@@ -217,13 +221,13 @@ local function switch(parent: Instance, s, key: string, name: string, about: str
 		Ui.tw(knob, if animate then 0.15 else 0, { Position = UDim2.new(if on then 1 else 0, if on then -26 else 26, 0.5, 0) })
 	end
 	draw(false)
-	track.Activated:Connect(function()
+	hit.Activated:Connect(function()
 		s[key] = not s[key]
 		draw(true)
 		Ui.sfx("pick", 0.4)
 		changed()
 	end)
-	return track
+	return hit
 end
 -- The services a player can switch off (Config.SWITCHES), in words that show nothing.
 local SKIN = {
@@ -234,21 +238,18 @@ local SKIN = {
 -- Before the first salon: the two services some people would rather not see. H: {gui, pocket, settings, onDone()}
 function Title.ask(H)
 	local shade = Ui.frame({ Name = "Ask", Parent = H.gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.35, Active = true, ZIndex = 80 })
-	local holder, face = Ui.card({ Name = "AskCard", Parent = shade, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(500, 440), corner = 6, shadow = 6, ZIndex = 81 })
-	if H.pocket then
-		Ui.scaleOf(holder).Scale = 0.78
-	end
+	local holder, face = Ui.card({ Name = "AskCard", Parent = shade, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(500, if H.pocket then 368 else 440), corner = 6, shadow = 6, ZIndex = 81 })
 	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 18), Size = UDim2.fromOffset(440, 44), Text = "BEFORE YOU OPEN", FontFace = F.print, TextSize = 34, TextXAlignment = LEFT, ZIndex = 72 })
 	Ui.frame({ Parent = face, Position = UDim2.fromOffset(28, 64), Size = UDim2.new(1, -56, 0, 3), BackgroundColor3 = C.ink, ZIndex = 72 })
-	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 84), Size = UDim2.new(1, -56, 0, 56), Text = "Skin care gets close-up. Switch off anything you would rather not see.", TextSize = 20, TextWrapped = true, TextXAlignment = LEFT, ZIndex = 72 })
+	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, if H.pocket then 68 else 84), Size = UDim2.new(1, -56, 0, 56), Text = "Skin care gets close-up. Switch off anything you would rather not see.", TextSize = 20, TextWrapped = true, TextXAlignment = LEFT, ZIndex = 72 })
 	local first
 	for i, w in SKIN do
-		local track = switch(face, H.settings, w[1], w[2], w[3], 28, 82 + i * 78, function() end)
+		local track = switch(face, H.settings, w[1], w[2], w[3], 28, if H.pocket then 58 + i * 70 else 82 + i * 78, function() end)
 		first = first or track
 	end
-	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 312), Size = UDim2.new(1, -56, 0, 26), Text = "You can change this any time in the House Rules.", TextSize = 18, TextColor3 = C.muted, TextXAlignment = LEFT, ZIndex = 72 })
+	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, if H.pocket then 260 else 312), Size = UDim2.new(1, -56, 0, 26), Text = "You can change this any time in the House Rules.", TextSize = 18, TextColor3 = C.muted, TextXAlignment = LEFT, ZIndex = 72 })
 	local done = false
-	Ui.key({ Parent = face, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -20), Size = UDim2.fromOffset(300, 66), text = "OPEN THE SALON", textSize = 24, ZIndex = 76, onClick = function()
+	Ui.key({ Parent = face, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if H.pocket then -10 else -20), Size = UDim2.fromOffset(300, 68), text = "OPEN THE SALON", textSize = 24, ZIndex = 76, onClick = function()
 		if not done then
 			done = true
 			shade:Destroy()
@@ -265,21 +266,21 @@ function Title.rules(H)
 	local api = { open = true }
 	local conns = {}
 	local REST = if H.pocket then UDim2.new(1, -16, 0.5, 0) else UDim2.new(1, -60, 0.5, 0)
-	local holder, face = Ui.card({ Name = "HouseRules", Parent = H.gui, AnchorPoint = Vector2.new(1, 0.5), Position = REST, Size = if H.pocket then UDim2.fromOffset(932, 400) else UDim2.fromOffset(480, 580), corner = 6, shadow = 6, ZIndex = 70 })
+	local holder, face = Ui.card({ Name = "HouseRules", Parent = H.gui, AnchorPoint = Vector2.new(1, 0.5), Position = REST, Size = if H.pocket then UDim2.fromOffset(932, 448) else UDim2.fromOffset(480, 580), corner = 6, shadow = 6, ZIndex = 70 })
 	if H.pocket then
-		Ui.scaleOf(holder).Scale = 0.76
+		Ui.scaleOf(holder).Scale = 0.84
 	end
 	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 18), Size = UDim2.fromOffset(400, 44), Text = "HOUSE RULES", FontFace = F.print, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
-	Ui.frame({ Parent = face, Position = UDim2.fromOffset(28, 64), Size = UDim2.new(1, -56, 0, 3), BackgroundColor3 = C.ink, ZIndex = 72 })
+	Ui.frame({ Parent = face, Position = UDim2.fromOffset(28, if H.pocket then 90 else 64), Size = UDim2.new(1, -56, 0, 3), BackgroundColor3 = C.ink, ZIndex = 72 })
 	-- everything under the headline scrolls: with the music list it is longer than a phone, or a small window, is high
-	local top, foot = 68, if H.pocket then 14 else 88
+	local top, foot = if H.pocket then 96 else 68, if H.pocket then 14 else 88
 	local body = Ui.new("ScrollingFrame", { Name = "Rules", Parent = face, Position = UDim2.fromOffset(0, top), Size = UDim2.new(1, -6, 1, -top - foot), BackgroundTransparency = 1, BorderSizePixel = 0, Active = true, ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 8, ScrollBarImageColor3 = C.ink, ZIndex = 72 })
-	local y = 16
+	local y = if H.pocket then 8 else 16
 	local first
 	local function toggle(key: string, name: string, about: string)
-		local track = switch(body, s, key, name, about, 28, y, H.changed)
+		local track = switch(body, s, key, name, about, 28, y, H.changed, if H.pocket then 82 else nil)
 		first = first or track
-		y += if H.pocket then 70 else 80
+		y += if H.pocket then 84 else 80
 	end
 	toggle("steady", "Steady hands", "less wobble, easier aim")
 	toggle("voices", "Voices", "off: bubbles only, no talking")
@@ -293,7 +294,8 @@ function Title.rules(H)
 	local x, vy = if H.pocket then 480 else 28, if H.pocket then 16 else y + 12
 	local function slider(vy: number, key: string, name: string)
 		Ui.text({ Parent = body, Position = UDim2.fromOffset(x, vy), Size = UDim2.fromOffset(300, 34), Text = name, FontFace = F.pen, TextSize = 30, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72 })
-		local vtrack = Ui.new("TextButton", { Parent = body, Position = UDim2.fromOffset(x, vy + 50), Size = UDim2.fromOffset(424, 14), Text = "", AutoButtonColor = false, BackgroundColor3 = C.paper2, BorderSizePixel = 0, ZIndex = 72 }, {
+		local hit = Ui.new("TextButton", { Name = key, Parent = body, Position = UDim2.fromOffset(x, vy + 24), Size = UDim2.fromOffset(424, 82), Text = "", AutoButtonColor = false, BackgroundTransparency = 1, ZIndex = 72 })
+		local vtrack = Ui.frame({ Parent = hit, Position = UDim2.fromOffset(0, 26), Size = UDim2.fromOffset(424, 14), BackgroundColor3 = C.paper2, ZIndex = 72 }, {
 			Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3),
 		})
 		local vfill = Ui.frame({ Parent = vtrack, Size = UDim2.fromScale(s[key], 1), BackgroundColor3 = C.glove, ZIndex = 73 }, { Ui.corner(UDim.new(0.5, 0)) })
@@ -306,7 +308,7 @@ function Title.rules(H)
 			vlabel.Text = math.round(s[key] * 100) .. "%"
 		end
 		draw()
-		local dragging = false
+		local dragging = nil
 		local function put(share: number)
 			local v = math.round(share * 10) / 10 -- steps of 0.1
 			if v ~= s[key] then
@@ -318,46 +320,47 @@ function Title.rules(H)
 		local function setFrom(x: number)
 			put(math.clamp((x - vtrack.AbsolutePosition.X) / math.max(vtrack.AbsoluteSize.X, 1), 0, 1))
 		end
-		vtrack.Activated:Connect(function(input)
+		hit.Activated:Connect(function(input)
 			if string.find(input.UserInputType.Name, "Gamepad", 1, true) then -- A: a step up, from the top back to nothing
 				put(if s[key] > 0.95 then 0 else s[key] + 0.1)
 			end
 		end)
-		vtrack.InputBegan:Connect(function(input)
+		hit.InputBegan:Connect(function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				dragging, body.ScrollingEnabled = true, false
+				dragging, body.ScrollingEnabled = input, false
 				setFrom(input.Position.X)
 			end
 		end)
 		table.insert(conns, UserInputService.InputChanged:Connect(function(input)
-			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			if dragging and (input == dragging or (dragging.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
 				setFrom(input.Position.X)
 			end
 		end))
 		table.insert(conns, UserInputService.InputEnded:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				dragging, body.ScrollingEnabled = false, true
+			if input == dragging then
+				dragging, body.ScrollingEnabled = nil, true
 			end
 		end))
 	end
 	slider(vy, "distance", "Camera distance")
 	slider(vy + 120, "volume", "Volume")
 	for i, to in { { "SAVES", HudLobby.slots }, { "INVITE", HudLobby.together } } do
-		Ui.key({ Name = to[1], Parent = body, Position = UDim2.fromOffset(x + (i - 1) * 218, vy + 236), Size = UDim2.fromOffset(206, 60), text = to[1], textSize = 20, ZIndex = 76, onClick = function()
+		Ui.key({ Name = to[1], Parent = body, Position = UDim2.fromOffset(x + (i - 1) * 218, vy + 236), Size = UDim2.fromOffset(206, if H.pocket then 82 else 60), text = to[1], textSize = 20, ZIndex = 76, onClick = function()
 			api.close()
 			to[2]()
 		end })
 	end
 
-	y = math.max(y, vy + 312) + 8
+	y = math.max(y, vy + 330) + 8
 	Ui.text({ Parent = body, Position = UDim2.fromOffset(28, y), Size = UDim2.fromOffset(400, 40), Text = "MUSIC", FontFace = F.print, TextSize = 28, TextXAlignment = LEFT, ZIndex = 72 })
 	Ui.frame({ Parent = body, Position = UDim2.fromOffset(28, y + 40), Size = UDim2.fromOffset(if H.pocket then 876 else 424, 3), BackgroundColor3 = C.ink, ZIndex = 72 })
 	y += 54
 	local cols = if H.pocket then 2 else 1
+	local pitch = if H.pocket then 86 else 64
 	for i, m in Config.MUSIC do
-		switch(body, s, m.id, m.name, nil, 28 + (i - 1) % cols * 452, y + (i - 1) // cols * 64, H.changed)
+		switch(body, s, m.id, m.name, nil, 28 + (i - 1) % cols * 452, y + (i - 1) // cols * pitch, H.changed, if H.pocket then 82 else nil)
 	end
-	y += math.ceil(#Config.MUSIC / cols) * 64 + 6
+	y += math.ceil(#Config.MUSIC / cols) * pitch + 6
 	body.CanvasSize = UDim2.fromOffset(0, y)
 	if not H.pocket then -- as long as what is in it, up to the height of the window
 		local scale = H.gui:FindFirstChildOfClass("UIScale")
@@ -378,7 +381,7 @@ function Title.rules(H)
 			holder:Destroy()
 		end)
 	end
-	Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, if H.pocket then 0 else 1), Position = if H.pocket then UDim2.new(1, -28, 0, 6) else UDim2.new(1, -28, 1, -18), Size = UDim2.fromOffset(154, 54), text = "CLOSE", textSize = 20, ZIndex = 76, onClick = api.close })
+	Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, if H.pocket then 0 else 1), Position = if H.pocket then UDim2.new(1, -28, 0, 6) else UDim2.new(1, -28, 1, -18), Size = UDim2.fromOffset(154, if H.pocket then 82 else 54), text = "CLOSE", textSize = 20, ZIndex = 76, onClick = api.close })
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.X then
 			api.close()

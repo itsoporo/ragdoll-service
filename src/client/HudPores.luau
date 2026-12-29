@@ -42,8 +42,12 @@ function HudPores.new(parent: Instance)
 	local stripShown = 0
 
 	local right, from = 0, 0
-	local function place(scale: number, pocket: boolean): number
-		local size = scale * (if pocket then 0.62 else 1)
+	local function place(scale: number, pocket: boolean)
+		if pocket then
+			box.Visible = false
+			return 0, if done.Visible then done.Text else title.Text .. "  " .. count.Text .. "\n" .. layerLine.Text
+		end
+		local size = scale
 		boxScale.Scale = size
 		box.Position = UDim2.new(1, -right * scale, 0, from * scale)
 		return 150 * size
@@ -73,7 +77,7 @@ function HudPores.new(parent: Instance)
 		countScale.Scale, layerScale.Scale = 1 + 0.22 * kick, 1
 	end
 
-	local function update(ctx, dt: number, scale: number, pocket: boolean, x: number, y: number): number
+	local function update(ctx, dt: number, scale: number, pocket: boolean, x: number, y: number)
 		right, from = x, y
 		local pores = ctx.view and ctx.view.pores
 		local t = ctx.view and ctx.view.t or 0

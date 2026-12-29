@@ -14,6 +14,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Modes = require(Shared:WaitForChild("Modes"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
+local Phone = require(script.Parent:WaitForChild("Phone"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local C, F = Ui.C, Ui.F
@@ -41,7 +42,11 @@ end
 
 local function fit(): number
 	local size = gui.AbsoluteSize
-	return math.max(0.3, math.min(size.X * 0.94 / W, size.Y * 0.92 / HIGH, math.max(0.6, size.Y / 810)))
+	return math.max(0.3, math.min((size.X - 16) / W, (size.Y - 12) / HIGH, math.max(0.6, size.Y / 810)))
+end
+
+local function cornerScale()
+	return if UserInputService.PreferredInput == Enum.PreferredInput.Touch then 0.39 * Phone.scale(gui.AbsoluteSize) else fit()
 end
 
 local function words(parent, text: string, x: number, y: number, w: number, h: number, size: number, props)
@@ -54,6 +59,13 @@ local function name(parent, text: string, x: number, y: number, w: number, size:
 	return Ui.text({ Parent = parent, Text = text, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, size + 10), TextSize = size, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
 end
 local function key(parent, id: string, text: string, x: number, y: number, w: number, h: number, onClick, variant: string?, big: boolean?)
+	-- Keep the actual hit rectangle at least 44 pt even in a short safe area.
+	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+		local scale = if parent == bar then math.max(0.57, fit()) elseif id == "Accept" or id == "Decline" or id == "Cancel" then cornerScale() else fit()
+		local target = math.ceil(44 / scale)
+		local dw, dh = math.max(0, target - w), math.max(0, target - h)
+		x, y, w, h = x - dw / 2, y - dh / 2, w + dw, h + dh
+	end
 	return Ui.key({
 		Name = id, Parent = parent, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), text = text, variant = variant, onClick = onClick, ZIndex = 5,
 		textSize = if big then 36 else 23, font = if big then F.comic else nil, labelStroke = if big then 3 else nil,
@@ -140,7 +152,7 @@ local function open(id: string, title: string, build, props)
 	s.face = face
 	local clip = Ui.frame({ Parent = face, AnchorPoint = MID, Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(126, 26), Rotation = -4, BackgroundColor3 = C.cuff, ZIndex = 6 }, { Ui.corner(8), Ui.stroke(3) })
 	Ui.frame({ Parent = clip, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.1), Size = UDim2.fromOffset(56, 20), BackgroundColor3 = C.glove, ZIndex = 7 }, { Ui.corner(6), Ui.stroke(3) })
-	words(face, title, 40, 22, 640, 70, 50, { FontFace = F.print })
+	s.heading = words(face, title, 40, 22, 640, 70, 50, { FontFace = F.print })
 	s.side = words(face, "", 560, 42, 390, 40, 24, { FontFace = F.rubber, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right })
 	Ui.frame({ Parent = face, Position = UDim2.fromOffset(40, 100), Size = UDim2.fromOffset(W - 80, 4), BackgroundColor3 = C.ink, ZIndex = 4 })
 	local x = key(face, "Close", "", 972, 14, 76, 78, close)
@@ -290,8 +302,8 @@ local function togetherPage(page, s)
 	-- left: getting people in
 	if hosting then
 		s.first = key(page, "Friends", "ASK ROBLOX FRIENDS", 40, 116, 452, 88, HudLobby.friends, nil, true).button
-		words(page, "OR READ OUT THE SALON CODE", 40, 212, 452, 34, 25, { FontFace = F.print, TextColor3 = C.tealLo })
-		local note = box(page, 40, 250, 452, 86, C.note)
+		words(page, "OR READ OUT THE SALON CODE", 40, 209, 452, 34, 25, { FontFace = F.print, TextColor3 = C.tealLo })
+		local note = box(page, 40, 245, 452, 96, C.note)
 		-- a box, so that it can be copied
 		Ui.new("TextBox", { Name = "SalonCode", Parent = note, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = if s.code then Codes.show(s.code.text) else "...", TextEditable = false, ClearTextOnFocus = false, Selectable = false, FontFace = F.till, TextSize = 58, TextColor3 = C.ink, ZIndex = 5 })
 		key(page, "Fresh", "NEW CODE", 40, 352, 218, 78, function()
@@ -368,7 +380,17 @@ function codePage(page, s)
 			typed.Text = t
 		end
 	end)
+	typed.Focused:Connect(function()
+		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+			-- Sibling sorting puts the entire page below the heading and rule.
+			s.heading.Visible, page.ZIndex = false, 7
+			typed.Position = UDim2.fromOffset(42, 4)
+			typed.ZIndex = 15
+		end
+	end)
 	typed.FocusLost:Connect(function(enter)
+		s.heading.Visible, page.ZIndex = true, 3
+		typed.Position, typed.ZIndex = UDim2.fromOffset(42, 166), 5
 		if enter and typed.Text ~= "" then
 			submit()
 		end
@@ -555,8 +577,13 @@ end
 function door()
 	local g = guests[1]
 	answer.Enabled = g ~= nil and pad() and not sheet and not answering
-	corner.Knock.Visible = knock ~= nil and sheet == nil
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	-- The corner can replace a ticket, but should stay behind a book, card or catalogue.
+	gui.DisplayOrder = if touch and not sheet and not Lobby.watch then 3 else 9
+	corner.Visible = not touch or sheet == nil
+	corner.Knock.Visible = knock ~= nil and sheet == nil and not g
 	corner.Knock.Words.Text = knock or ""
+	Phone.door = touch and corner.Visible and (g ~= nil or corner.Knock.Visible)
 	local card = corner:FindFirstChild("Door")
 	if card and card:FindFirstChild("Hint", true) then
 		card:FindFirstChild("Hint", true).Text = if not pad() then "" elseif sheet then "X: answer" else "D-PAD UP: answer"
@@ -576,8 +603,8 @@ function door()
 	local tab = Ui.frame({ Parent = face, Position = UDim2.fromOffset(20, -20), Size = UDim2.fromOffset(220, 42), BackgroundColor3 = C.ink, ZIndex = 6 }, { Ui.corner(6) })
 	Ui.text({ Parent = tab, Size = UDim2.fromScale(1, 1), Text = "JOIN REQUEST", TextColor3 = C.paper, FontFace = F.print, TextSize = 25, ZIndex = 7 })
 	words(face, "", 250, 4, 218, 34, 24, { Name = "Hint", TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right }).Text = if not pad() then "" elseif sheet then "X: answer" else "D-PAD UP: answer"
-	name(face, g.name, 22, 32, 440, 34)
-	name(face, "@" .. g.tag .. " · " .. Modes.BY_ID[Lobby.mode()].name .. (if #guests > 1 then " · " .. #guests - 1 .. " more waiting" else ""), 22, 76, 440, 24).TextColor3 = C.muted
+	name(face, g.name, 22, 26, 440, 34)
+	name(face, "@" .. g.tag .. " · " .. Modes.BY_ID[Lobby.mode()].name .. (if #guests > 1 then " · " .. #guests - 1 .. " more waiting" else ""), 22, 68, 440, 24).TextColor3 = C.muted
 	local no = key(face, "Decline", "DECLINE", 18, 122, 216, 80, function()
 		reply(false)
 	end, "off")
@@ -669,13 +696,17 @@ function HudLobby.init(hooks)
 
 	local function resize()
 		local scale = fit()
-		Ui.scaleOf(corner).Scale, Ui.scaleOf(bar).Scale = scale, scale
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		corner.AnchorPoint = if touch then Vector2.zero else Vector2.new(0, 0.5)
+		corner.Position = if touch then UDim2.fromOffset(6, 12) else UDim2.new(0, 16, 0.55, 0)
+		Ui.scaleOf(corner).Scale, Ui.scaleOf(bar).Scale = cornerScale(), math.max(0.57, scale)
 		if sheet then
 			Ui.scaleOf(sheet.board).Scale = scale
 		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 	resize()
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(resize)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(HudLobby.refresh)
 	UserInputService.InputBegan:Connect(function(input)
 		local kc = input.KeyCode

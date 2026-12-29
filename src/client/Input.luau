@@ -242,7 +242,9 @@ function Input.update(dt: number)
 			finger.offset = math.min(1, finger.offset + dt / 0.15)
 		end
 		local e = finger.offset * finger.offset * (3 - 2 * finger.offset)
-		local p = finger.pos - Vector2.new(0, TOUCH_OFFSET * e)
+		-- A fixed lift left the bottom strip unreachable. Fade it out near the bottom edge.
+		local lift = math.min(TOUCH_OFFSET, math.max(0, vp.Y - finger.pos.Y) * 0.6)
+		local p = finger.pos - Vector2.new(0, lift * e)
 		cursor = Vector2.new(math.clamp(p.X, 0, vp.X), math.clamp(p.Y, 0, vp.Y))
 		virtualAim = nil
 	end

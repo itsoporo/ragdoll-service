@@ -1,0 +1,58 @@
+"""Run the Luau phone checks. Add --fonts for approximate key labels with the art renderer's dependencies."""
+from pathlib import Path
+import subprocess
+import sys
+
+here = Path(__file__).resolve().parent
+root = here.parents[1]
+modules = {
+    "client": "Ui Phone HUD Input Intro HudArt HudTitle HudDay HudCash HudShop HudCover PageTurn HudLobby HudPores HudSlip ViewPad TouchKeys MetaUI StylistCard Gesture",
+    "shared": "Config Repairs Modes Codes MetaConfig JewelryList Patience Reading Stylist Gestures",
+}
+out = here / ".gen" / "phone.gen.luau"
+out.parent.mkdir(exist_ok=True)
+measure = "--fonts" in sys.argv
+with out.open("w", encoding="utf-8") as run:
+    run.write(f"local MEASURE = {str(measure).lower()}\n")
+    run.write("local SOURCES = {\n")
+    for folder, names in modules.items():
+        for name in names.split():
+            src = (root / "src" / folder / (name + ".luau")).read_text(encoding="utf-8")
+            run.write(f'{name} = [====[{src}]====],\n')
+    run.write("}\n")
+    preview = (root / "tools/art/preview.luau").read_text(encoding="utf-8")
+    run.write(preview[:preview.index("for _, shot in SHOTS do")])
+    run.write((here / "phone.luau").read_text(encoding="utf-8"))
+result = subprocess.run([here / "bin/luau.exe", out], check=True, stdout=subprocess.PIPE, encoding="utf-8")
+if not measure:
+    print(result.stdout, end="")
+    sys.exit()
+
+sys.path.insert(0, str(root / "tools/art"))
+import preview
+
+if not preview.FONTS:
+    raise SystemExit("--fonts needs the installed Roblox fonts")
+seen = set()
+for line in result.stdout.splitlines():
+    if not line.startswith("label\t"):
+        print(line)
+        continue
+    _, screen, face, px, width, height, label = line.split("\t")
+    w, h = float(width), float(height)
+    key = (face, label, px, round(w, 2), round(h, 2))
+    if key in seen:
+        continue
+    seen.add(key)
+    font = preview.font([face], round(4 * float(px)))
+    lines = [""]
+    for word in label.split():
+        candidate = (lines[-1] + " " + word).strip()
+        if lines[-1] and font.getlength(candidate) > 4 * w:
+            lines.append(word)
+        else:
+            lines[-1] = candidate
+    # Pillow's ascender and descender include a little leading. Allow half a point horizontally.
+    if max(map(font.getlength, lines)) / 4 > w + 0.5 or len(lines) * sum(font.getmetrics()) / 4 > h * 1.035:
+        raise SystemExit(f"{screen} label {label!r} exceeds {w:.1f} x {h:.1f}")
+print(len(seen), "button label and size combinations")

@@ -21,13 +21,15 @@ local C = Color3.fromRGB
 -- styled with the HUD's "Paper & Rubber" kit (design/ui/UI_SPEC.md): paper to read, lilac rubber to press
 local Art = require(script.Parent:WaitForChild("HudArt"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
+local Phone = require(script.Parent:WaitForChild("Phone"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Jewelry = require(script.Parent:WaitForChild("Jewelry"))
 local INK, PAPER, ACCENT, MUTED, GOLD = Ui.C.ink, Ui.C.paper, Ui.C.glove, Ui.C.muted, Ui.C.starInk
 
 local state = { meta = nil, cash = 0, served = 0, tab = "goals", board = "global", section = "hands" }
 local req -- MetaRequest RemoteFunction
-local gui, panel, content, notes, launch
+local gui: ScreenGui
+local panel, content, notes, launch
 local counter -- the STYLE page's right-hand side: {frame, view, name, about, left, right, buy}
 local tabButtons = {}
 local hands = {}
@@ -97,7 +99,7 @@ end
 
 -- Row: label on the left, optional button (or right-hand label) on the right, optional colour swatch.
 local function row(label: string, right: string?, onClick, swatch: Color3?, rightColor: Color3?)
-	local f = make("Frame", { Parent = content, BackgroundColor3 = Ui.C.white, Size = UDim2.new(1, -6, 0, 44), LayoutOrder = nextOrder() }, { corner(4), Ui.stroke(2) })
+	local f = make("Frame", { Parent = content, BackgroundColor3 = Ui.C.white, Size = UDim2.new(1, -6, 0, 48), LayoutOrder = nextOrder() }, { corner(4), Ui.stroke(2) })
 	local x = 10
 	if swatch then
 		make("Frame", { Parent = f, BackgroundColor3 = swatch, Size = UDim2.fromOffset(24, 24), Position = UDim2.fromOffset(10, 10) }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2) })
@@ -106,7 +108,7 @@ local function row(label: string, right: string?, onClick, swatch: Color3?, righ
 	text({ Parent = f, Text = label, Size = UDim2.new(1, -x - 130, 1, 0), Position = UDim2.fromOffset(x, 0), TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, TextScaled = false })
 	local key
 	if right and onClick then
-		key = Ui.key({ Parent = f, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, -1), Size = UDim2.fromOffset(118, 38), text = right, textSize = 15, onClick = onClick })
+		key = Ui.key({ Parent = f, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, -1), Size = UDim2.fromOffset(118, 44), text = right, textSize = 15, onClick = onClick })
 	elseif right then
 		text({
 			Parent = f, Text = right, Size = UDim2.new(0, 120, 1, 0), Position = UDim2.new(1, -128, 0, 0), FontFace = Ui.F.till,
@@ -118,6 +120,10 @@ end
 
 local function note(s: string, color: Color3?)
 	if not notes then
+		return
+	end
+	if notes.Size.X.Offset < 250 then
+		Phone.tell(s)
 		return
 	end
 	local l = Ui.aside({ Parent = notes, Text = s, TextColor3 = if color then color:Lerp(Ui.C.white, 0.5) else nil, TextSize = if notes.Size.X.Offset < 250 then 13 else 20, LayoutOrder = nextOrder() })
@@ -292,7 +298,7 @@ function render.boards()
 	local bar = make("Frame", { Parent = content, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 46), LayoutOrder = nextOrder() })
 	make("UIListLayout", { Parent = bar, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) })
 	for _, b in { { "global", "All time" }, { "week", "This week" }, { "friends", "Friends" } } do
-		local k = Ui.key({ Parent = bar, Size = UDim2.fromOffset(170, 40), text = string.upper(b[2]), textSize = 15, variant = if state.board == b[1] then "paper" else "glove",
+		local k = Ui.key({ Parent = bar, Size = UDim2.new(1 / 3, -6, 0, 44), text = string.upper(b[2]), textSize = 15, variant = if state.board == b[1] then "paper" else "glove",
 			onClick = function()
 				state.board = b[1]
 				MetaUI.refresh()
@@ -393,7 +399,7 @@ function render.style(m)
 	shelf.shown, shelf.keys, shelf.piece = state.section, {}, nil
 	shelf.cash = line("", MUTED)
 	for i, section in SECTIONS do
-		local k = Ui.key({ Parent = bar, Size = UDim2.new(0.25, -5, 0, 40), text = section.name, textSize = 15, variant = if state.section == section.id then "paper" else "glove",
+		local k = Ui.key({ Parent = bar, Size = UDim2.new(0.25, -5, 0, 44), text = section.name, textSize = 15, variant = if state.section == section.id then "paper" else "glove",
 			onClick = function()
 				state.section = section.id
 				MetaUI.refresh()
@@ -735,7 +741,7 @@ local function build()
 	gui = make("ScreenGui", {
 		Name = "MetaUI", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 4,
 		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, Parent = player:WaitForChild("PlayerGui"),
-	})
+	}) :: ScreenGui
 	-- same two layouts as the HUD: Counter (1920x1080 design px) and Pocket (phone, 844x390 pt)
 	local uiScale = make("UIScale", { Parent = gui })
 	local UserInputService = game:GetService("UserInputService")
@@ -743,19 +749,24 @@ local function build()
 	local function layout()
 		local vp = workspace.CurrentCamera.ViewportSize
 		local pocket = UserInputService.PreferredInput == Enum.PreferredInput.Touch or vp.Y < 500
-		uiScale.Scale = if pocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3)
+		gui.ScreenInsets = if pocket then Enum.ScreenInsets.CoreUISafeInsets else Enum.ScreenInsets.DeviceSafeInsets
+		if gui.AbsoluteSize.Y < 1 then
+			return
+		end
+		uiScale.Scale = if pocket then Phone.scale(gui.AbsoluteSize) else math.clamp(vp.Y / 1080, 0.75, 1.3)
 		-- the book stands left of the HUD's shop and settings
-		launch.Position = if pocket then UDim2.new(1, -116, 0, 6) else UDim2.new(1, -188, 0, 70)
-		launch.Size = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(66, 66)
+		launch.Position = if pocket then UDim2.new(1, -106, 0, 6) else UDim2.new(1, -188, 0, 70)
+		launch.Size = if pocket then UDim2.fromOffset(44, 44) else UDim2.fromOffset(66, 66)
 		-- 820x640 ran off every edge of a phone, close key included: fit the screen and let the page scroll
-		local room = vp / uiScale.Scale
-		panel.Size = UDim2.fromOffset(math.min(820, room.X - 90), math.min(640, room.Y - 34))
+		local room = gui.AbsoluteSize / uiScale.Scale
+		panel.Size = UDim2.fromOffset(math.min(820, room.X - (if pocket then 18 else 90)), math.min(640, room.Y - (if pocket then 20 else 34)))
 		for _, k in tabButtons do
 			k.button.Size = UDim2.fromOffset(math.min(146, (panel.Size.X.Offset - 52 - 32) / 5), 48)
-			k.label.TextSize = if pocket then 12 else 16
+			k.label.TextSize = if pocket then 13 else 16
 		end
 		-- the counter: the piece, its name, what it is (where there is room), the keys
 		local about = if pocket then 0 else 78
+		counter.frame.Size = UDim2.new(0, if pocket then math.min(226, math.floor(panel.Size.X.Offset * 0.32)) else 226, 1, -150)
 		counter.view.Size = UDim2.new(1, 0, 1, -(28 + about + 52))
 		counter.name.Position, counter.name.Size = UDim2.new(0, 0, 1, -(28 + about + 50)), UDim2.new(1, 0, 0, 26)
 		counter.about.Position, counter.about.Size, counter.about.Visible = UDim2.new(0, 0, 1, -(about + 52)), UDim2.new(1, 0, 0, about), not pocket
@@ -765,7 +776,7 @@ local function build()
 		notes.Position, notes.Size = if pocket then UDim2.new(1, -92, 0, 196) else UDim2.new(1, -216, 0, 420), UDim2.fromOffset(if pocket then 190 else 320, 0)
 	end
 
-	launch = Art.button({ Name = "BookKey", Parent = gui, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(66, 66), art = "book", text = "BOOK" }).button
+	launch = Art.button({ Name = "BookKey", Parent = gui, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(66, 66), art = "book", text = "BOOK", ZIndex = 3 }).button
 
 	notes = make("Frame", { Parent = gui, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -36, 0, 310), Size = UDim2.fromOffset(300, 0), AutomaticSize = Enum.AutomaticSize.Y })
 	make("UIListLayout", { Parent = notes, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right })
@@ -834,7 +845,7 @@ local function build()
 	end)
 	layout()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
-	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 
 	local rest = holder.Position
 	launch.Activated:Connect(function()

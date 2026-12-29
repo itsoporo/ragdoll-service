@@ -17,6 +17,7 @@ local Patience = require(Shared:WaitForChild("Patience"))
 local Reading = require(Shared:WaitForChild("Reading"))
 
 local Art = require(script.Parent:WaitForChild("HudArt"))
+local Phone = require(script.Parent:WaitForChild("Phone"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Slip = require(script.Parent:WaitForChild("HudSlip"))
 local ToolPanel = require(script.Parent:WaitForChild("HudTools"))
@@ -53,7 +54,7 @@ end
 local function screen(name: string, order: number, insets: boolean)
 	local g = Ui.new("ScreenGui", {
 		Name = name, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = order,
-		ScreenInsets = if insets then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.None, IgnoreGuiInset = not insets,
+		ScreenInsets = if insets then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.None,
 	})
 	return g, Ui.new("UIScale", { Parent = g })
 end
@@ -100,6 +101,13 @@ function HUD.toast(text: string, kind: string?)
 		if string.find(lower, "joined", 1, true) or string.find(lower, "took chair", 1, true) then
 			kind = "join"
 		end
+	end
+	if pocket and (list.Parent == L.root or Lobby.watch) then
+		Phone.tell(text, if kind == "error" then Color3.fromRGB(255, 160, 160) else nil)
+		if kind == "error" or kind == "join" then
+			Ui.sfx(if kind == "error" then "boing" else "ding", 0.35)
+		end
+		return
 	end
 	for _, c in list:GetChildren() do
 		if c:GetAttribute("text") == text then
@@ -187,6 +195,13 @@ do
 end
 
 function HUD.meter(p: number?, lo: number?, hi: number?)
+	if pocket then
+		meter.holder.Visible = false
+		if L.squeeze then
+			L.squeeze(p, lo, hi)
+		end
+		return
+	end
 	if p == nil then
 		if meter.shown then
 			meter.shown = false
@@ -230,9 +245,12 @@ local dotsScale = Ui.scaleOf(dotsLeft)
 local function showDots(ctx)
 	local on = ctx.view and ctx.held and (ctx.held.id == "cream" or ctx.held.id == "extractor") and CameraRig.view() == "front"
 	local n = if on then State.plugsLeft(ctx.view.state) else 0
-	dotsLeft.Visible = n > 0
+	dotsLeft.Visible = n > 0 and not pocket
 	if n > 0 then
 		dotsLeft.Text = n .. (if n == 1 then " dot left" else " dots left")
+		if pocket then
+			return dotsLeft.Text
+		end
 		dotsLeft.Position = UDim2.fromOffset(Input.aim.X, Input.aim.Y - 90 * uiScale)
 		dotsScale.Scale = uiScale
 	end
@@ -255,7 +273,10 @@ local function placeToasts()
 	L.toasts.UIListLayout.HorizontalAlignment = if beside then Enum.HorizontalAlignment.Right else Enum.HorizontalAlignment.Center
 end
 local function showPores(ctx, dt: number)
-	local h = porePanel.update(ctx, dt, uiScale, pocket, asideAt())
+	local h, reading = porePanel.update(ctx, dt, uiScale, pocket, asideAt())
+	if pocket then
+		return reading
+	end
 	if L.toasts and h ~= toastDrop then
 		toastDrop = h
 		placeToasts()
@@ -281,7 +302,7 @@ end
 local bell = { key = "finish", title = "Ring the bell!", text = "All ticked off? Press F.", touch = "All ticked off? Tap DONE!", pad = "All ticked off? The View button rings DONE!", keys = { "F" }, glove = "DONE!", button = K.ButtonSelect }
 -- kind: the job (Orders.score step) this note waits on being ticked off; without, its first event does
 local function useStep(key: string, title: string, text: string, kind: string?)
-	return { key = key, title = title, text = text, touch = text, pad = string.gsub(text, "1%-5 changes", "X changes"), mouse = true, kind = kind, button = K.ButtonR2 }
+	return { key = key, title = title, text = text, touch = string.gsub(string.gsub(text, "1%-5 changes", "Tap a guard to change"), "Click", "Tap"), pad = string.gsub(text, "1%-5 changes", "X changes"), mouse = true, kind = kind, button = K.ButtonR2 }
 end
 local function mop(id: string, name: string, title: string, text: string) -- sweeping is for after the haircut: the notes wait for it
 	return { pickStep(id, name), useStep("sweep", title, text, "sweep"), bell, afterCut = true }
@@ -332,6 +353,10 @@ end
 -- TAB: which hand you have now, by the cursor, for a moment.
 local swapTag: GuiObject? = nil
 function HUD.swapped(left: boolean, at: Vector2)
+	if pocket then
+		Phone.tell(if left then "Left hand" else "Right hand")
+		return
+	end
 	if swapTag then
 		swapTag:Destroy()
 	end
@@ -350,6 +375,12 @@ local function noteFor(step)
 		return
 	end
 	local s = TUTORIAL[step]
+	if isTouch then
+		tutorial.target = nil
+		n.skip.Visible = s ~= nil and TUTORIAL == FIRST
+		Phone.teach(if s then s.title .. " " .. s.touch else nil)
+		return
+	end
 	local old = n.holder
 	if old then
 		-- old note flies off
@@ -438,13 +469,17 @@ local function applyDim()
 	for _, key in L.later or {} do
 		key.Visible = settled
 	end
-	if L.walletPad then
+	if L.walletPad and not pocket then
 		L.walletPad.PaddingRight = if settled then UDim.new(0, if pocket then 4 else 5) else L.walletPad.PaddingLeft
 	end
 	for _, key in T.later do
 		key.Visible = settled
 	end
 	if not tutorial.active then
+		Phone.teach(nil)
+		if L.note and L.note.skip then
+			L.note.skip.Visible = false
+		end
 		ring.Visible = false
 		hideArrow()
 	end
@@ -583,7 +618,7 @@ end
 -- Viewport-pixel centre of a HUD object.
 -- GUI space -> viewport pixels: the HUD's own AbsolutePosition is (0, -inset), so subtract it (adding put rings 2x inset too high)
 local function screenCentre(obj: GuiObject): Vector2
-	return obj.AbsolutePosition - gui.AbsolutePosition + obj.AbsoluteSize / 2
+	return obj.AbsolutePosition - overlay.AbsolutePosition + obj.AbsoluteSize / 2
 end
 
 -- Where the marker ring goes for this step, in viewport pixels, and its size when not the usual one.
@@ -656,8 +691,8 @@ local function updateRing(ctx)
 		return
 	end
 	ring.Position = UDim2.fromOffset(target.X, target.Y)
-	ring.Size = size or UDim2.fromOffset(240 * uiScale, 160 * uiScale)
-	ringStroke.Thickness = 9 * uiScale
+	ring.Size = size or if pocket then UDim2.fromOffset(80, 68) else UDim2.fromOffset(240 * uiScale, 160 * uiScale)
+	ringStroke.Thickness = if pocket then 4 else 9 * uiScale
 	if tutorial.target ~= tutorial.step then
 		tutorial.target = tutorial.step
 		if breathe then
@@ -675,7 +710,7 @@ local function updateRing(ctx)
 	end
 	local n = L.note and L.note.holder
 	if n then
-		local top = n.AbsolutePosition - gui.AbsolutePosition + Vector2.new(n.AbsoluteSize.X / 2, 0)
+		local top = n.AbsolutePosition - overlay.AbsolutePosition + Vector2.new(n.AbsoluteSize.X / 2, 0)
 		local from = if target.Y < top.Y then top else top + Vector2.new(0, n.AbsoluteSize.Y) -- leave from the side facing the target
 		placeArrow(from, target)
 	end
@@ -881,64 +916,40 @@ do
 		touchButtons[name] = k.button
 		return k
 	end
-	-- glove cluster, bottom-right: palm USE, thumb SWAP, fingers GUARD / DROP / ZOOM, cuff running off the edge
-	T.cuff = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(1, -98, 1, -26), Size = UDim2.fromOffset(150, 60), BackgroundColor3 = C.cuff, ZIndex = 2 }, { Ui.corner(18), Ui.stroke(3) })
-	T.use = key("Use", "USE", UDim2.fromOffset(140, 112), UDim2.new(1, -98, 1, -72), 0, { font = F.rubber, textSize = 38, labelStroke = 3, z = 4 })
-	T.use.label.Size = UDim2.new(1, 0, 0.72, 0)
-	T.useSub = Ui.text({ Parent = T.use.face, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.new(1, -10, 0, 16), Text = "R · free", FontFace = F.key, TextSize = 13, ZIndex = 9, TextTruncate = Enum.TextTruncate.AtEnd })
-	T.guardKey = key("GuardCycle", "GUARD", UDim2.fromOffset(52, 80), UDim2.new(1, -156, 1, -164), -16)
-	T.dropKey = key("Drop", "DROP", UDim2.fromOffset(52, 80), UDim2.new(1, -98, 1, -176), 0)
-	T.zoomKey = key("Zoom", "ZOOM", UDim2.fromOffset(52, 80), UDim2.new(1, -40, 1, -164), 16)
-	T.swapKey = key("Swap", "SWAP", UDim2.fromOffset(52, 82), UDim2.new(1, -196, 1, -60), -62)
-	T.later = { T.swapKey.button } -- (the left thumb's stick and eye bar: ViewPad, in build())
-	-- guard combs / compact, bottom-centre-right (left of the thumb); tapping one picks it (Guard1..5)
-	T.combs = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -250, 1, -10), Size = UDim2.fromOffset(5 * 52 + 4 * 6, 70), Visible = false, ZIndex = 3 })
+	-- Two rows of hand actions, with USE for the two-thumb scheme. TouchKeys fills the other cells.
+	T.use = key("Use", "USE", UDim2.fromOffset(56, 44), UDim2.new(), 0, { textSize = 17 })
+	T.dropKey = key("Drop", "DROP", UDim2.fromOffset(56, 44), UDim2.new())
+	T.zoomKey = key("Zoom", "ZOOM", UDim2.fromOffset(56, 44), UDim2.new())
+	T.swapKey = key("Swap", "SWAP", UDim2.fromOffset(56, 44), UDim2.new())
+	Phone.key(T.use.button, 0, 0)
+	Phone.key(T.zoomKey.button, 0, 1)
+	Phone.key(T.dropKey.button, 1, 1)
+	Phone.key(T.swapKey.button, 2, 1)
+	T.later = { T.swapKey.button }
+	T.tray = Phone.tray(root, 98)
+	T.combs = Ui.frame({ Name = "Guards", Parent = T.tray, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12), Size = UDim2.fromOffset(284, 60), Visible = false, ZIndex = 3 })
 	T.cards = {}
 	for i = 1, 5 do
-		T.cards[i] = guardCard(T.combs, i, 52, 60, UDim2.fromOffset((i - 1) * 58, 0))
+		T.cards[i] = guardCard(T.combs, i, 52, 50, UDim2.fromOffset((i - 1) * 58, 0))
 	end
-	T.compact = compact(root, 44, UDim2.new(1, -250, 1, -20), Vector2.new(1, 1), true)
+	T.compact = compact(T.tray, 44, UDim2.new(0.5, 0, 1, -4), Vector2.new(0.5, 1), true)
 	touchGui.Enabled = false
 end
 
--- One finger (default): the finger on the scene does the work, so the big USE glove is put away and a slim row of
--- keys stays along the bottom edge. Two thumbs (House Rules): the full glove.
 local function touchCluster()
-	local two = HUD.settings.twoThumb
-	for _, o in { T.cuff, T.use.button, T.guardKey.button } do
-		o.Visible = two
-	end
-	local function place(k, size, pos, rot)
-		k.button.Size, k.button.Position, k.button.Rotation, k.label.Rotation = size, pos, rot, -rot
-	end
-	if two then
-		place(T.dropKey, UDim2.fromOffset(52, 80), UDim2.new(1, -98, 1, -176), 0)
-		place(T.zoomKey, UDim2.fromOffset(52, 80), UDim2.new(1, -40, 1, -164), 16)
-		place(T.swapKey, UDim2.fromOffset(52, 82), UDim2.new(1, -196, 1, -60), -62)
-	else
-		for i, k in { T.dropKey, T.swapKey, T.zoomKey } do
-			place(k, UDim2.fromOffset(54, 50), UDim2.new(1, -56 - i * 60, 1, -34), 0)
-		end
-	end
-	-- combs / swatches: beside the glove, or above the slim row (full size: every target 44 pt or more)
-	local room = workspace.CurrentCamera.ViewportSize.X / touchScale.Scale - (if two then 290 + 250 else 100)
-	for _, f in { T.combs, T.compact.frame } do
-		f.Position = if two then UDim2.new(1, -250, 1, -10) else UDim2.new(1, -90, 1, -72)
-		Ui.scaleOf(f).Scale = math.clamp(room / f.Size.X.Offset, 0.6, 1)
-	end
+	T.use.button.Visible = HUD.settings.twoThumb
 end
 
 function HUD.touchButtons()
-	-- the combs and swatches bind to Guard1..5 as well (an action can have several buttons)
-	task.defer(function()
-		for _, set in { T.cards, T.compact.buttons } do
-			local extra = {}
-			for i = 1, #set do -- swatches 6-7 too (Guard6/7 only pick a colour)
-				extra["Guard" .. i] = set[i].holder or set[i].frame
-			end
-			Input.bindButtons(extra)
+	-- Activated only fires on a tap: horizontal drags scroll the palette without picking a colour.
+	for _, set in { T.cards, T.compact.buttons } do
+		for i, item in set do
+			local button = item.holder or item.frame
+			button.Activated:Connect(function()
+				Input.fire("Guard" .. i)
+			end)
 		end
-	end)
+	end
 	return touchButtons
 end
 
@@ -969,7 +980,7 @@ local function tightRail(): boolean
 end
 local function topY()
 	-- keep the slip below the Roblox top bar
-	return math.max(if pocket then 14 else 96, (GuiService.TopbarInset.Max.Y + 8) / uiScale + (if pocket then 0 else 24))
+	return if pocket then 6 else math.max(96, (GuiService.TopbarInset.Max.Y + 8) / uiScale + 24)
 end
 
 -- A desktop guard card or makeup swatch: one click does what its number key does (touch ones: HUD.touchButtons).
@@ -1006,7 +1017,8 @@ local function build()
 			callbacks.tool(id, guard)
 		end
 	end
-	L.slip = Slip.new(root, pocket, topY(), if pocket then 128 else 250, mouse and not pocket, pickTool, folded.ticket, function(on)
+	L.ticket = if pocket then Ui.frame({ Name = "Ticket", Parent = root, Size = UDim2.fromScale(1, 1), ZIndex = 2 }) else root
+	L.slip = Slip.new(L.ticket, pocket, topY(), if pocket then 110 else 250, mouse and not pocket, pickTool, folded.ticket, function(on)
 		folded.ticket = on
 	end)
 	if mouse and not pocket then
@@ -1033,7 +1045,7 @@ local function build()
 		Ui.keycap(L.station.button, Input.cap("Station", "Q"), UDim2.new(0, 4, 0, -4), 34, Vector2.new(0.5, 0.5), 10)
 	end
 
-	L.day = Day.strip(root, pocket)
+	L.day = if pocket then { set = function() end, banner = function() end } else Day.strip(root, pocket)
 	L.day.set(day)
 
 	-- ticket rail
@@ -1051,7 +1063,7 @@ local function build()
 	L.chips = {}
 	for i = 1, n do
 		local x = (i - (n + 1) / 2) * (chipW + gap)
-		L.chips[i] = railChip(root, i, small, UDim2.new(0.5, x, 0, railY + 8), chipW)
+		L.chips[i] = railChip(L.ticket, i, small, UDim2.new(0.5, x, 0, railY + 8), chipW)
 		if pocket then
 			L.chips[i].button.ZIndex = 1 -- the slip, tapped open, lies over them
 		end
@@ -1084,17 +1096,17 @@ local function build()
 	cashKey.LayoutOrder = 2
 
 	-- shop and settings; the book (MetaUI) and the stylist card (StylistCard.KEYS) stand left of them
-	local icon = if pocket then UDim2.fromOffset(50, 50) else UDim2.fromOffset(66, 66)
-	local shopKey = Art.button({ Name = "ShopKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -62, 0, 6) else UDim2.new(1, -112, 0, 70), Size = icon, art = "shop", text = "SHOP", ZIndex = 4, onClick = function()
+	local icon = if pocket then UDim2.fromOffset(44, 44) else UDim2.fromOffset(66, 66)
+	local shopKey = Art.button({ Name = "ShopKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -56, 0, 6) else UDim2.new(1, -112, 0, 70), Size = icon, art = "shop", text = "SHOP", ZIndex = 4, onClick = function()
 		if L.shop and not L.shop.open then
 			L.shop.show()
 		end
 	end }).button
 	L.later = { cashKey, shopKey } -- (applyDim)
-	Art.button({ Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -8, 0, 6) else UDim2.new(1, -36, 0, 70), Size = icon, art = "gear", text = "RULES", ZIndex = 4, onClick = openRules })
+	Art.button({ Name = "SettingsKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -6, 0, 6) else UDim2.new(1, -36, 0, 70), Size = icon, art = "gear", text = "RULES", ZIndex = 4, onClick = openRules })
 
 	-- service bell (Finish)
-	local bw, bh = if pocket then 82 else 190, if pocket then 72 else 167
+	local bw, bh = if pocket then 56 else 190, if pocket then 44 else 167
 	local bell = Art.button({
 		Name = "Bell", Parent = root, AnchorPoint = Vector2.new(1, if pocket then 0 else 1), Position = if pocket then UDim2.new(1, -8, 0, 66) else UDim2.new(1, -36, 1, -34), Size = UDim2.fromOffset(bw, bh), art = "bell", text = "", ZIndex = 4,
 		onClick = function()
@@ -1105,12 +1117,17 @@ local function build()
 		end,
 	}).button
 	bell.Visible = false
-	Ui.comic({ Parent = bell, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then 6 else 12), Size = UDim2.new(1, 0, 0, bh * 0.36), Text = "DONE!", TextSize = if pocket then 19 else 42, ZIndex = 7 }, if pocket then 2 else 4)
+	Ui.comic({ Parent = bell, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then 6 else 12), Size = UDim2.new(1, 0, 0, bh * 0.36), Text = "DONE!", TextSize = if pocket then 15 else 42, ZIndex = 7 }, if pocket then 2 else 4)
 	if not pocket then
 		Ui.keycap(bell, Input.cap("Finish", "F"), UDim2.new(1, 6, 1, 6), 34, Vector2.new(1, 1), 8)
 	end
 	L.bell = bell
-	L.bellScale = Ui.scaleOf(bell)
+	if pocket then
+		Phone.key(bell, 0, 2)
+		L.status, L.squeeze, L.statusRoot = Phone.panel(root, wallet, L.cash, cashKey)
+	else
+		L.bellScale = Ui.scaleOf(bell)
+	end
 
 	-- desktop: legend, guard cards and make-up
 	if not pocket then
@@ -1135,6 +1152,16 @@ local function build()
 	-- desktop: bottom centre, over the customer's chest (top centre hid the scalp you are told to cut)
 	-- pocket: above the combs, a little left of the Tools column (top centre covered the whole face on a phone)
 	L.note = { parent = root, pos = if pocket then UDim2.new(0.5, 10, 1, -6) else UDim2.new(0.5, 0, 1, -150), anchor = Vector2.new(0.5, 1), holder = nil }
+
+	if isTouch then
+		L.note.skip = Ui.key({ Name = "Skip", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -56, 0, 6),
+			Size = UDim2.fromOffset(64, 44), text = "SKIP", textSize = 14, ZIndex = 24, onClick = function()
+				if callbacks.skipTutorial then
+					callbacks.skipTutorial()
+				end
+			end }).button
+		L.note.skip.Visible = false
+	end
 
 	-- modals (catalogue, cover)
 	L.shop = Shop.new({
@@ -1190,7 +1217,7 @@ local function refreshWallet(animate: boolean)
 				L.cash.Text = Ui.money(from + (cash - from) * a)
 			end
 		end)
-		L.walletScale.Scale = 1.12
+		L.walletScale.Scale = if pocket then 1 else 1.12
 		Ui.tw(L.walletScale, 0.3, { Scale = 1 }, Ui.BACK)
 	else
 		L.cash.Text = Ui.money(cash)
@@ -1208,16 +1235,19 @@ local function refreshRail()
 		chip.set(chairInfos[i] or nil, chairMoods[i], cur.chair == i)
 		many = many or (chairInfos[i] and true or false) and i ~= cur.chair
 	end
-	local besideSlip = 268
+	local besideSlip = 46
 	for i, chip in L.chips do
 		chip.button.Visible = many and not (pocket and i == cur.chair)
-		if pocket and chip.button.Visible then -- only the other chairs (the slip is yours), next to the slip and off the customer's hair
+		if pocket and chip.button.Visible then -- only the other chairs above the ticket
 			chip.button.Position = UDim2.fromOffset(besideSlip, 10)
-			besideSlip += 76
+			besideSlip += 82
 		end
 	end
 	for _, o in L.rail do
 		o.Visible = many
+	end
+	if pocket then
+		L.slip.rail(many)
 	end
 	railShown = many
 	placeToasts()
@@ -1312,11 +1342,16 @@ applyLayout = function()
 	local vp = workspace.CurrentCamera.ViewportSize
 	isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local newPocket = isTouch or vp.Y < 500
-	uiScale = if newPocket then math.clamp(vp.Y / 390, 1, 1.5) else math.clamp(vp.Y / 1080, 0.75, 1.3)
+	local inset = if newPocket then Enum.ScreenInsets.CoreUISafeInsets else Enum.ScreenInsets.DeviceSafeInsets
+	gui.ScreenInsets, modal.ScreenInsets, touchGui.ScreenInsets = inset, inset, inset
+	local safe = gui.AbsoluteSize
+	if safe.X <= 0 or safe.Y <= 0 then
+		return
+	end
+	uiScale = if newPocket then Phone.scale(safe) else math.clamp(vp.Y / 1080, 0.75, 1.3)
 	scale.Scale = uiScale
-	-- the catalogue spread is 1568 wide (780 pocket): on a squarer window it ran off both edges (playtest r1)
-	modalScale.Scale = math.min(uiScale, vp.X / (if newPocket then 820 else 1720))
-	touchScale.Scale = math.clamp(vp.Y / 390, 1, 1.3)
+	modalScale.Scale = if newPocket then Phone.paper(safe) else math.min(uiScale, vp.X / 1720)
+	touchScale.Scale = uiScale
 	touchGui.Enabled = isTouch and not modalOn
 	touchCluster()
 	Ui.floor = if newPocket then 12 else math.ceil(14 / math.min(uiScale, modalScale.Scale))
@@ -1351,7 +1386,11 @@ function HUD.init()
 	for _, g in { gui, touchGui, overlay, modal } do
 		g.Parent = pg
 	end
+	-- This experience has no walking avatar. ViewPad owns movement and there is no jump action.
+	GuiService.TouchControlsEnabled = false
+	pg.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 	applyLayout()
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(applyLayout)
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(applyLayout)
 	HUD.settings.steady = UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -1390,6 +1429,9 @@ function HUD.enter()
 	if not L.title then
 		applyLayout()
 		L.toasts.Parent = if Lobby.watch then modal else L.root
+		if L.statusRoot then
+			L.statusRoot.Parent = if Lobby.watch then modal else L.root
+		end
 		placeToasts()
 		setModal(Lobby.watch)
 	end
@@ -1548,6 +1590,9 @@ function HUD.update(dt, ctx)
 	local t = os.clock()
 	Ui.sway(t)
 	if L.slip then
+		if pocket then
+			L.ticket.Visible = not Phone.door
+		end
 		L.slip.point(ctx.guardHint)
 		L.slip.tuck(CameraRig.view() ~= "front") -- out of the way of the bench tools
 	end
@@ -1583,8 +1628,11 @@ function HUD.update(dt, ctx)
 		end
 	end
 
-	showDots(ctx)
-	showPores(ctx, dt)
+	local dots, pores = showDots(ctx), showPores(ctx, dt)
+	if L.status and (not modalOn or Lobby.watch) then
+		local head = not away and ctx.view and ctx.view:headPosition() or nil
+		L.status(dt, day, Phone.clear(workspace.CurrentCamera, head, (Phone.width + 8) * uiScale), dots or pores, Lobby.watch)
+	end
 	local held = ctx.held
 	local showGuard = held ~= nil and Orders.guarded(held.id)
 	local showColor = held ~= nil and isMakeupId(held.id)
@@ -1613,7 +1661,12 @@ function HUD.update(dt, ctx)
 		if showColor then
 			T.compact.set(ctx.color or 1)
 		end
-		T.useSub.Text = (if ctx.left then "L" else "R") .. " · " .. (if held then string.upper(held.tool and held.tool.name or held.id) else "free")
+		T.tray.Visible = not away and not Phone.signs and (T.combs.Visible or showColor)
+		local width = if showColor then T.compact.frame.Size.X.Offset + 6 else T.combs.Size.X.Offset + 26
+		if T.tray.CanvasSize.X.Offset ~= width then
+			T.tray.CanvasSize = UDim2.fromOffset(width, 0)
+			T.tray.CanvasPosition = Vector2.zero
+		end
 	end
 
 	if acc < 0.4 then
