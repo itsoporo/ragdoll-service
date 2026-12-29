@@ -806,3 +806,7 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - **Reveal**: `HUD.reveal()` puts the whole HUD away while the finished customer turns before the camera; `HUD.showResult` must follow.
 - **Folding**: `[` / D-pad up folds the ticket to its NOW strip, `]` folds the tools, or click / tap the coral tab. Kept in `folded` (HUD.luau) through rebuilds, for this visit only.
 - **The key legend** is shown for the first 6 customers (`LEARNT`).
+
+## Release art references
+
+Offline only. [UI and effects handoff](art/UI.md) covers the [desktop and phone boards](png/art/ui/overview.png), interactions, type and safe areas. [Effects proof](png/vfx/contact.png) samples the nine transparent sheets in `design/png/vfx`. Each animation is 4 × 4 in reading order, 256 px per frame. `rewind_full.png` is a separate single-frame overlay. The drawings come from `design/art/boards.py` and `design/art/effects.py`. No client or server contract changed.
