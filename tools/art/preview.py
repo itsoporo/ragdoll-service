@@ -88,23 +88,16 @@ def lua(v):
 
 def run():
     src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "HudTitle", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3")}
-<<<<<<< HEAD
-    for n in ("Config", "Repairs", "MetaConfig", "JewelryList", "Faces", "Looks", "Patience"):
-=======
-    for n in ("Config", "Repairs", "MetaConfig", "Faces", "Looks", "Patience", "JewelryList", "Codes", "Modes"):
->>>>>>> 7555df9a33d68a92e38538983580c353e5196ded
+    for n in ("Config", "Repairs", "MetaConfig", "JewelryList", "Faces", "Looks", "Patience", "Codes", "Modes"):
         src[n] = read("src", "shared", n + ".luau")
     src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {}, nextFresh = function(list) return (list or {})[1] end }"                      # MetaConfig loads it, the day card uses nothing of it
     src["ToolIcon"] = "return { photo = function() end }"
     src["Logo"] = "return {}"
     src["Lobby"] = "return { slot = 1, many = function() return false end, mode = function() return 'compete' end, crew = function() return {} end }"
     src["HudLobby"] = "return { names = function() return '' end, up = function() return false end }"
-<<<<<<< HEAD
     src["HudBoombox"] = "return {}"
     src["PassKeys"] = "return { has = function() return false end, price = function() return 'R$ 99' end, changed = function() return { Disconnect = function() end } end }"
-=======
     src["HudLobbyReal"], src["HudCover"] = read("src", "client", "HudLobby.luau"), read("src", "client", "HudCover.luau")
->>>>>>> 7555df9a33d68a92e38538983580c353e5196ded
     src["PadFocus"] = "return { menu = function() end }"
     pics = {}
     for text in re.findall(r'\w+ = "([^"]{200,})"', "".join(src[n] for n in src if "Data" in n)):
