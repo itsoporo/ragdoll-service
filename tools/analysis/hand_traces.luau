@@ -153,6 +153,19 @@ check("hand: a press beside the head winds up; an easy sweep into it slaps, a sl
 	end
 end)
 
+check("hand: a sweep during a sneeze or its spring back is no slap, the next one is", function()
+	for _, case in { { r = { sneeze = {} }, slaps = 0 }, { r = { settleUntil = 1e9 }, slaps = 0 }, { r = { settleUntil = 0 }, slaps = 1 } } do
+		local t = trace("Touch", 1366, 768)
+		t.view.reaction = case.r
+		t:frame(1/60, 440, 385)
+		for x = 440, 700, 22 do
+			t:frame(1/60, x, 385, true)
+		end
+		t:frame(1/60, 700, 385)
+		assert(#t.hits == case.slaps, "slaps " .. #t.hits)
+	end
+end)
+
 check("hand: a fast mouse or touch entry lands once even with uneven frames, a held button, or a skipped face", function()
 	-- Laptop, a 500 px flick over 110 ms, with a dip mid-flight and a slow tail.
 	for _, down in { false, true } do

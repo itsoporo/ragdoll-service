@@ -212,6 +212,12 @@ the 56 joint pull-outs. Dimensions, mounts and motion still come from the same J
 These have their own earned-only Stamp pool. Keep the existing cash catalogue (`Config.DECOR`), tip rewards
 and fixed `PropData.at` locations independent. Placement, inventory, models and animation playback are future work.
 
+**Decor that lives** (`client/DecorLife`, by piece id, local and never networked): `SCREENS` = glass rectangles and first channel (frames in a
+SurfaceGui), `FALLS` = beams plus splash, `TANKS` = bubbles, `SWAY` = soil height of plants without a `motion` in their mesh (DecorView bakes
+what is above it as the moving part). A new screen, tank or plant only needs a line there. Nearest pieces first under `CAPS`; what is out of
+sight stops; a piece in hand (GHOST) has no life. Taps: `HudBuild.click` when picking a piece, and `tapDecor` in init.client for a short
+press on nothing the hands could work on.
+
 ## Scenery (client): the modelled shop
 World still builds the whole room from parts; those are the collision and the fallback. It sets `workspace.Salon`'s `Tier`
 attribute, and `Scenery` lays the modelled shell of that tier over it, then the props: `workspace.SalonScenery`, no collision, no queries.
@@ -971,6 +977,14 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 - **`HudCash`** ("Cash by Post") opens only from + CASH on the till. Prices refresh on open. `Config.cashValue(prices)` takes Robux prices in pack order, smallest cash pack first.
   It floors extra cash per Robux relative to the Tip Jar and awards BEST VALUE only to a unique better rate. Missing or invalid prices suppress all comparisons. A purchase still requires pressing its price.
 - **Checks**: selftest.luau, server/Purchases: outage, crash before and after the write, leaving with saves queued, another server, early and unknown receipts.
+- **Gifts** (`server/GiftShop`, `client/HudGift`, SEND A GIFT in Cash by Post): Roblox cannot gift a game pass, so every pass (`Config.PASS_GIFTS`) and cash
+  pack (`gift` in `Config.CASH_PACKS`) has a "Gift: ..." developer product at the same price. The buyer's account stores `giftFor[product] = userId`
+  before the prompt; the receipt binds its PurchaseId in the buyer's `sent`, then the receiver's account gets the pass (`passes`) or cash for its
+  `last` slot plus a `news` line, keyed by the PurchaseId in `receipts`. Granted after both writes. Slot saves (leased) are never written; the
+  receiver's server refreshes on a MessagingService "Gifts" ping or at join. `Passes.owns` = Roblox's answer OR `passes` in the account.
+  A gift-made account carries `unvisited`, so the first real visit still adopts pre-slot data. Pass gifts are refused when the receiver has the pass.
+- **Promo codes** (`server/PromoCodes`, `client/HudCodes`, CODES tile in the pause menu): add a line to `PromoCodes.CODES` (CODE = cash).
+  `codes[CODE]` and `bought[slot]` go into the account in one write, once per account; one try per 2 s.
 - Store pictures: `python tools/blender/render_launch.py` (design/launch), drawn from the game's own models.
 - [Launch art v2](launch/v2/README.md) has its own offline cameras, pass art and review sheets. Its render adapter
   uses the existing launch exporter with the game's tool meshes, arm links, skin layers and gesture poses.
@@ -1017,8 +1031,9 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   (`enterSalon` in init.client). Later `Shop` messages are changes to that; an `Op` with `seq` <= the snapshot's is already in it. `Request ("sync")` only says "I listen now".
 - **About the salon as a whole**: `Room.set(s, key, value)` keeps it for whoever comes later and sends `Shop ("room", key, value)` to whoever is here. In use: `look`
   (`{tier, decor, repairs, chair, cape, unlocks}`), `mode`, `crew` (`{{id, name, seat, stream?}}`, host first), `song` (the boombox's). Client: `Lobby.shared[key]`, changes in `onShop` of init.client.
-- **Modes** (`Shared.Modes`, the host picks, starts once the seated customers are done): `shop` = a chair each; `coop` = everybody on chair 1, a share is half of an even one
-  (`Orders.mayFinish`), four people one eighth; `compete` = the same seed and order for each at their own station (`c.only`, `c.round`), one customer of the day, up to three (the chairs).
+- **Modes** (`Shared.Modes`, the host picks Co-op or Compete, starts once the seated customers are done): `shop` = alone in your own salon, any chair, one customer
+  (`Room.join` turns it into `coop` when a guest comes in, `Room.leave` back when the last guest goes; a Compete host left alone goes back after the duel); `coop` = everybody on chair 1, a share is half of an even one
+  (`Orders.mayFinish`), four people one eighth; `compete` = the same seed and order for each at their own station (`c.only`, `c.round`), one customer of the day, up to four (the chairs).
   A mode change keeps a started round together through the last score and admits only as many players as both modes can seat.
   `Shop ("duel", {rows, winner, ticket})` when the last of a round is done. `Modes.rank` prefers the better cut, then the quicker one.
   The next round comes when all readers pressed NEXT CUSTOMER (`LobbyRequest "ready", ticket`), left or went watching, or after `DUEL_REST` 20 s.

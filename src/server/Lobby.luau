@@ -372,17 +372,34 @@ function REQUESTS.answer(player: Player, arg)
 end
 
 -- Modes id -> ok, text
-function REQUESTS.mode(player: Player, id)
+-- -> true, what happens when it waits (nil: it has happened), may it be hurried (REQUESTS.modeNow)
+local function setMode(player: Player, id, now: boolean?)
 	local s, mode = Room.of(player), Modes.BY_ID[id]
 	if s.host ~= player then
 		return false, "Only " .. s.host.DisplayName .. " can change that."
+	elseif Room.away(s, player) then
+		return false, "Go back to your salon first."
 	elseif not mode then
 		return false, "Unknown mode"
 	elseif #s.crew > mode.max then
 		return false, mode.name .. " has room for " .. mode.max .. "."
+	elseif mode == Modes.BY_ID.coop then
+		id = if #s.crew == 1 then "shop" else "coop" -- alone, Co-op is their own salon (shared/Modes)
 	end
-	Shift.setMode(s, id)
-	return true, if s.wanted and next(s.chairs) then mode.name .. " starts with the next customer." else nil
+	Shift.setMode(s, id, now)
+	local waits, hurry = s.wanted ~= nil and next(s.chairs) ~= nil, false
+	for _, c in s.chairs do
+		hurry = hurry or not (c.done or c.order.tutorial)
+	end
+	return true, if waits then mode.name .. " starts with the next customer." else nil, waits and hurry
+end
+
+function REQUESTS.mode(player: Player, id)
+	return setMode(player, id)
+end
+
+function REQUESTS.modeNow(player: Player, id)
+	return setMode(player, id, true)
 end
 
 -- The scores are read: on to the next customer (Compete).
@@ -398,12 +415,12 @@ function REQUESTS.leave(player: Player)
 	return true
 end
 
--- -> {{id, host, people, mode, tier, day}} every other salon that is at work
+-- -> {{id, host, uid, people, mode, tier, day}} every other salon that is at work
 function REQUESTS.salons(player: Player)
 	local list = {}
 	for id, s in Room.all do
 		if s ~= Room.of(player) and not s.shared.testSlot and not s.pausedAt and next(s.playing) then
-			table.insert(list, { id = id, host = s.host.DisplayName, people = #s.crew, mode = s.mode, tier = s.shared.look.tier, day = s.shift.n })
+			table.insert(list, { id = id, host = s.host.DisplayName, uid = s.host.UserId, people = #s.crew, mode = s.mode, tier = s.shared.look.tier, day = s.shift.n })
 		end
 	end
 	return list
@@ -417,8 +434,30 @@ function REQUESTS.watch(player: Player, id)
 		return false, "That salon has closed."
 	elseif not own.playing[player] then
 		return false, "Punch in, then open the pause menu and choose Spectate Salons."
-	elseif s ~= Room.seen(player) then
+	elseif s ~= Room.seen(player) or Room.away(s, player) then
 		Shift.watch(player, if s == own then nil else s)
+	end
+	return true
+end
+
+-- The watch bar's arrows: every salon at work and their own, round and round. Their own is watched like any other
+-- (its clock waits); only Back to Mine puts them to work again.
+function REQUESTS.flip(player: Player, dir)
+	local own, seen = Room.of(player), Room.seen(player)
+	if not (seen and Room.away(own, player)) then
+		return false
+	end
+	local ids = {}
+	for id, s in Room.all do
+		if s == own or not (s.shared.testSlot or s.pausedAt or not next(s.playing)) then
+			table.insert(ids, id)
+		end
+	end
+	table.sort(ids)
+	local at = table.find(ids, seen.id) or table.find(ids, own.id)
+	local s = Room.all[ids[(at - 1 + (if dir == -1 then -1 else 1)) % #ids + 1]]
+	if s ~= seen then
+		Shift.watch(player, s, s == own)
 	end
 	return true
 end

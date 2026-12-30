@@ -59,7 +59,7 @@ function Day.strip(parent: Instance, pocket: boolean)
 	end
 	local top, bottom = line(0.08, 0.5, 8 * k), line(0.58, 0.32, if pocket then 3 else 6)
 	local cash, target = big(top, 1, 38, C.white), big(top, 2, 26, C.star)
-	local dayName = Ui.text({ Parent = bottom, LayoutOrder = 0, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.key, TextSize = 20 * k, TextColor3 = C.paper, ZIndex = 5 })
+	local dayName = Ui.text({ AutoLocalize = false, Parent = bottom, LayoutOrder = 0, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.key, TextSize = 20 * k, TextColor3 = C.paper, ZIndex = 5 })
 	local pop = Ui.scaleOf(coin)
 	local last
 	local api = {}
@@ -70,7 +70,7 @@ function Day.strip(parent: Instance, pocket: boolean)
 			return
 		end
 		local from = if last and last.n == info.n then last.cash else info.cash
-		target.Text, dayName.Text = "/ " .. info.target, "DAY " .. info.n
+		target.Text, dayName.Text = "/ " .. info.target, Ui.format("Day", "DAY %d", info.n)
 		target.TextColor3 = if info.cash >= info.target then Color3.fromRGB(124, 245, 201) else C.star
 		if info.cash > from then -- the pay counts up while the coin jumps
 			Ui.run(0.7, Ui.QUAD, Ui.OUT, function(a)
@@ -147,7 +147,7 @@ function Day.card(H)
 	local wait, advance
 	local function nextKey(text: string, onClick)
 		local pos = if not pocket then UDim2.new(1, -330, 1, 0) elseif page == 2 then UDim2.fromOffset(340, 30) else UDim2.new(1, 0, 0, 116)
-		wait = Ui.text({ Parent = body, AnchorPoint = Vector2.new(1, 1), Position = pos, Size = if pocket then UDim2.fromOffset(144, 30) else UDim2.fromOffset(520, 84), Text = "", TextSize = if pocket then 15 else 24, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
+		wait = Ui.text({ AutoLocalize = false, Parent = body, AnchorPoint = Vector2.new(1, 1), Position = pos, Size = if pocket then UDim2.fromOffset(144, 30) else UDim2.fromOffset(520, 84), Text = "", TextSize = if pocket then 15 else 24, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
 		advance = Ui.key({ Parent = body, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = if pocket then UDim2.fromOffset(190, 68) else UDim2.fromOffset(310, 86), text = text, textSize = if pocket then 19 else 30, ZIndex = 4, onClick = onClick })
 		advance.button.SelectionOrder = -1
 	end
@@ -170,7 +170,7 @@ function Day.card(H)
 		local p = H.profile()
 		local money = p.cash or 0
 		Ui.text({ Parent = body, Size = if pocket then UDim2.fromOffset(190, 30) else UDim2.new(0.6, 0, 0, 60), Text = "SUPPLY TRUCK", FontFace = F.print, TextSize = if pocket then 27 else 54, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
-		Ui.text({ Parent = body, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.4, 0, 0, if pocket then 30 else 60), Text = Ui.money(money), FontFace = F.till, TextSize = if pocket then 29 else 56, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
+		Ui.text({ Parent = body, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.4, 0, 0, if pocket then 30 else 60), Text = Ui.money(money), FontFace = F.till, TextSize = if pocket then 26 else 56, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 })
 		local list = Config.supplies(p)
 		local n = math.max(#list, 1)
 		local gap = if pocket then 10 else 20
@@ -190,9 +190,10 @@ function Day.card(H)
 			local art = Ui.frame({ Parent = inside, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if pocket then 4 else 16), Size = UDim2.fromOffset(side * 1.1, side), ZIndex = 2 })
 			Shop.illustrate(art, it.id, 2, not s.stock)
 			local y = side + (if pocket then 6 else 20)
-			Ui.text({ Parent = inside, Position = UDim2.fromOffset(4, y), Size = UDim2.new(1, -8, 0, if pocket then 20 else 38), Text = it.name, FontFace = F.print, TextSize = if pocket then 16 else 27, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+			local itemName = Ui.text({ Parent = inside, Position = UDim2.fromOffset(4, y), Size = UDim2.new(1, -8, 0, if pocket then 20 else 38), Text = it.name, FontFace = F.print, TextSize = if pocket then 16 else 27, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+			if pocket then Ui.fitLabel(itemName) end
 			if s.stock then
-				Ui.text({ Parent = inside, Position = UDim2.fromOffset(6, y + (if pocket then 20 else 38)), Size = UDim2.new(1, -12, 0, if pocket then 36 else 52), Text = Shop.adds(it), TextSize = if pocket then 14 else 18, TextColor3 = C.tealLo, TextScaled = pocket, TextWrapped = true, ZIndex = 3 })
+				Ui.text({ Parent = inside, Position = UDim2.fromOffset(6, y + (if pocket then 20 else 38)), Size = UDim2.new(1, -12, 0, if pocket then 36 else 52), AutoLocalize = false, Text = Shop.adds(it), TextSize = if pocket then 14 else 18, TextColor3 = C.tealLo, TextScaled = pocket, TextWrapped = true, ZIndex = 3 })
 				local short = it.price - money
 				local k = Ui.key({ Parent = inside, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then -6 else -16), Size = UDim2.fromOffset(w - (if pocket then 16 else 40), if pocket then 68 else 72), text = Ui.money(it.price), textSize = if pocket then 20 else 32, variant = if short > 0 then "off" else "stamp", ZIndex = 4, onClick = function()
 					H.buy(it.id)
@@ -214,7 +215,7 @@ function Day.card(H)
 		seen = now
 		local new = Config.UNLOCK_BY_ID[Orders.nextFresh(p.fresh, p.off)]
 		if new then -- what was just bought is what the first customer will ask for (Orders.withFresh)
-			Ui.text({ Parent = body, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = if pocket then UDim2.fromOffset(248, 60) else UDim2.fromOffset(660, 84), TextWrapped = pocket, Text = "First up tomorrow: " .. new.name .. "!", TextSize = if pocket then 17 else 30, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+			Ui.text({ Parent = body, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = if pocket then UDim2.fromOffset(236, 60) else UDim2.fromOffset(660, 84), TextWrapped = pocket, AutoLocalize = false, Text = Ui.format("Tomorrow", "First up tomorrow: %s!", Ui.translate(new.name)), TextSize = if pocket then 17 else 30, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
 		end
 		nextKey("NEXT DAY", goNext)
 		advance.button.NextSelectionUp = first or invite.button
@@ -263,7 +264,8 @@ function Day.card(H)
 				x += side * 1.1 + (if pocket then 6 else 10)
 			end
 			local function line(top: number, height: number, text: string, size: number, face, color: Color3)
-				Ui.text({ Parent = inside, Position = UDim2.new(0, x, top, 0), Size = UDim2.new(1, -x - 6, height, 0), Text = text, FontFace = face, TextSize = size, TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+				local label = Ui.text({ Parent = inside, Position = UDim2.new(0, x, top, 0), Size = UDim2.new(1, -x - 6, height, 0), Text = text, FontFace = face, TextSize = size, TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 3 })
+				if pocket then Ui.fitLabel(label) end
 			end
 			line(0.06, 0.26, t[1], if pocket then 12 else 18, F.key, C.muted)
 			line(0.32, 0.36, t[2], if pocket then 16 else 26, F.print, C.ink)
@@ -284,7 +286,8 @@ function Day.card(H)
 		local gap = if pocket then 7 else 14
 		local size = math.min(if pocket then 52 else 104, width // math.max(#visits, 1) - gap)
 		local faces = Ui.frame({ Parent = body, Position = UDim2.fromOffset(x, if pocket then 4 else 8), Size = UDim2.fromOffset(width, if pocket then 54 else 108), ZIndex = 3 }, { Ui.list(gap, true) })
-		local money = Ui.text({ Parent = body, Position = UDim2.fromOffset(x, if pocket then 74 else 142), Size = UDim2.fromOffset(width, if pocket then 52 else 104), Text = "$0", FontFace = F.till, TextSize = if pocket then 50 else 96, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+		local money = Ui.text({ Parent = body, Position = UDim2.fromOffset(x, if pocket then 74 else 142), Size = UDim2.fromOffset(if pocket then width - 156 else width, if pocket then 52 else 104), Text = "$0", FontFace = F.till, TextSize = if pocket then 46 else 96, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+		if pocket then Ui.fitLabel(money) end
 		local setGoal = goalBar(body, UDim2.new(1, 0, 0, if pocket then 30 else 56), UDim2.fromOffset(0, px + (if pocket then 26 else 54)), if pocket then 18 else 32)
 		setGoal(0, target)
 		news(px + (if pocket then 64 else 126))
@@ -308,13 +311,13 @@ function Day.card(H)
 			task.wait(0.85)
 			if d.hit and page == 1 and api.open then
 				local stamp = Ui.frame({ Parent = body, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 4, 1, if pocket then -4 else -8), Size = UDim2.fromOffset(0, if pocket then 44 else 76), AutomaticSize = Enum.AutomaticSize.X, ZIndex = 5 }, { Ui.corner(6), Ui.stroke(if pocket then 3 else 5, C.tealLo), Ui.pad(if pocket then 14 else 24, 0) })
-				Ui.text({ Parent = stamp, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "GOAL!  +" .. Ui.money(bonus), FontFace = F.print, TextSize = if pocket then 26 else 46, TextColor3 = C.tealLo, ZIndex = 5 })
+				Ui.text({ Parent = stamp, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, AutoLocalize = false, Text = Ui.format("GoalBonus", "GOAL!  +%s", Ui.money(bonus)), FontFace = F.print, TextSize = if pocket then 26 else 46, TextColor3 = C.tealLo, ZIndex = 5 })
 				local sc = Ui.scaleOf(stamp)
 				sc.Scale = 2.2
 				Ui.tw(sc, 0.16, { Scale = 1 }, Ui.QUAD, Ui.IN)
 				Ui.sfx("register", 0.7)
 			elseif cash < target and page == 1 and api.open then
-				Ui.text({ Parent = body, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = if pocket then UDim2.fromOffset(248, 60) else UDim2.fromOffset(500, 84), TextWrapped = pocket, Text = Ui.money(target - cash) .. " short of the goal", TextSize = if pocket then 17 else 30, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+				Ui.text({ Parent = body, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = if pocket then UDim2.fromOffset(236, 60) else UDim2.fromOffset(500, 84), TextWrapped = pocket, AutoLocalize = false, Text = Ui.format("GoalShort", "%s short of the goal", Ui.money(target - cash)), TextSize = if pocket then 17 else 30, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
 			end
 		end)
 	end
@@ -364,7 +367,7 @@ function Day.card(H)
 			if at and page == 1 and at - os.clock() < 30 then
 				supplies() -- the next day is coming: nobody misses the truck
 			end
-			wait.Text = if at then string.format("next day in %d", math.max(0, math.ceil(at - os.clock()))) else ""
+			wait.Text = if at then Ui.format("Countdown", "next day in %d", math.max(0, math.ceil(at - os.clock()))) else ""
 			task.wait(0.25)
 		end
 	end)

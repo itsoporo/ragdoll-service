@@ -44,7 +44,7 @@ BUILD.plant = function(m, tier)
 		table.insert(spots, Vector3.new(px, 0, -10.9))
 	end
 	table.insert(spots, Vector3.new(-31, 0, -17.4))
-	table.insert(spots, Vector3.new(31, 0, -17.4))
+	table.insert(spots, Vector3.new(ROOM.xMax - 3, 0, -17.4))
 	for _, p in spots do
 		monstera(m, p, tier, rng)
 	end
@@ -303,7 +303,7 @@ BUILD.piano = function(m)
 end
 
 BUILD.statue = function(m)
-	local base = CFrame.new(27, 0, -13)
+	local base = CFrame.new(47, 0, -13) -- the piano's mirror across the room; at x = 27 it stood in the way to the fourth bay
 	local marble = C(236, 231, 223)
 	box(m, "Plinth", Vector3.new(2.6, 3, 2.6), base * CFrame.new(0, 1.5, 0), marble, M.Marble)
 	box(m, "PlinthTop", Vector3.new(3, 0.3, 3), base * CFrame.new(0, 3.15, 0), GOLD, M.Metal)

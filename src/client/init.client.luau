@@ -9,6 +9,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Net"))
 local Motion = require(Shared:WaitForChild("Motion"))
 local Orbit = require(Shared:WaitForChild("Orbit"))
+local Spectate = require(Shared:WaitForChild("Spectate"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local Patience = require(Shared:WaitForChild("Patience"))
 local Reading = require(Shared:WaitForChild("Reading"))
@@ -45,6 +46,7 @@ local Intro = require(script:WaitForChild("Intro"))
 local Quality = require(script:WaitForChild("Quality"))
 local Lobby = require(script:WaitForChild("Lobby"))
 local HudBuild = require(script:WaitForChild("HudBuild"))
+local DecorView = require(script:WaitForChild("DecorView"))
 local HudBoombox = require(script:WaitForChild("HudBoombox"))
 local HudLobby = require(script:WaitForChild("HudLobby"))
 local HudPause = require(script:WaitForChild("HudPause"))
@@ -85,7 +87,7 @@ local leavers = {} -- [chair] = the view of whoever is on the way out
 -- When a customer set off and when they sit, on this client's clock (nil and never while they wait in line).
 local function clocks(chair: number, info)
 	info.setOff = if not info.walk or info.walk >= 0 then os.clock() - (info.walk or 1e3) else walked[chair]
-	info.seatedAt = if info.setOff then info.setOff + (if info.queue then Motion.QUEUE else Motion.IN) else math.huge
+	info.seatedAt = if info.setOff then info.setOff + Motion.walkSecs(chair, info.queue) else math.huge
 end
 
 -- The customer in a chair, once they are sitting in it: until then there is nobody to work on and no order.
@@ -355,9 +357,10 @@ local function say(chair: number, text: string)
 	if not view or type(text) ~= "string" then
 		return
 	end
+	local words = Ui.dialogue(text)
 	if Input.preferred() == Enum.PreferredInput.Touch then
 		if chair == currentChair() then
-			HUD.toast(text)
+			HUD.toast(words, nil, true)
 		end
 		Voice.say(view, text, math.clamp(#text / 18, 1, 4))
 		return
@@ -382,6 +385,7 @@ local function say(chair: number, text: string)
 		l.TextColor3 = Ui.C.ink
 		l.FontFace = Ui.F.body
 		l.TextSize = 18
+		l.AutoLocalize = false
 		l.TextWrapped = true
 		Instance.new("UICorner", l).CornerRadius = UDim.new(0, 14)
 		local s = Instance.new("UIStroke", l)
@@ -395,8 +399,8 @@ local function say(chair: number, text: string)
 		b = { att = att, label = l }
 		bubbles[chair] = b
 	end
-	b.label.Text = text
-	b.view, b.untilT = view, os.clock() + Reading.seconds(text)
+	b.label.Text = words
+	b.view, b.untilT = view, os.clock() + Reading.seconds(words)
 	b.label.Parent.Enabled = true
 	Voice.say(view, text, math.clamp(#text / 18, 1, 4)) -- moves the mouth too
 end
@@ -723,7 +727,7 @@ local function goChair(nextChair: number)
 		return
 	end
 	local kept = Lobby.station()
-	if kept and nextChair ~= kept then
+	if kept and not Lobby.watch and nextChair ~= kept then
 		HUD.toast(if Lobby.mode() == "coop" then "Co-op: everybody works on this customer." else "Compete: you stay at your own chair.")
 		return
 	end
@@ -736,12 +740,23 @@ local function goChair(nextChair: number)
 	end
 	hands.left.initialized, hands.right.initialized = false, false
 	refreshTicket()
-	HUD.toast("Chair " .. nextChair .. (if infos[nextChair] then ": " .. infos[nextChair].order.name else " (empty)"))
+	HUD.toast(if infos[nextChair] then Ui.format("Chair", "Chair %d: %s", nextChair, infos[nextChair].order.name) else Ui.format("Empty", "Chair %d (empty)", nextChair), nil, true)
 end
 Input.on("Chair", function()
 	goChair(currentChair() % #Config.CHAIRS + 1)
 end)
 HUD.on("chair", goChair) -- ticket rail chips jump straight to a chair
+local flipDir = 1 -- which way round the salons the arrows are going
+HUD.on("flip", function(dir: number) -- the watch bar's arrows: the chairs with somebody in them, then on to the next salon
+	for chair = currentChair() + dir, if dir > 0 then #Config.CHAIRS else 1, dir do
+		if infos[chair] then
+			goChair(chair)
+			return
+		end
+	end
+	flipDir = dir
+	task.spawn(Lobby.ask, "flip", dir)
+end)
 
 local function finish()
 	if os.clock() - lastFinishAt < 1 then
@@ -800,9 +815,20 @@ HUD.on("buy", function(id)
 end)
 local saved = {} -- House Rules kept in the profile, as it has them; nil = not read yet
 HUD.on("settings", function(s)
-	Sfx.setMaster(s.volume)
+	Sfx.setMaster(s.volume, s.ambient, s.voiceVolume)
 	Voice.setOn(s.voices)
-	for _, name in { "voices", "zoomHold" } do
+	for _, name in { "volume", "voiceVolume", "musicVolume" } do -- sliders: sent once left alone (the server takes 6 requests a second)
+		local v = s[name]
+		if saved[name] ~= nil and saved[name] ~= v then
+			saved[name] = v
+			task.delay(1, function()
+				if saved[name] == v then
+					pcall(net.Request.InvokeServer, net.Request, name, v)
+				end
+			end)
+		end
+	end
+	for _, name in { "voices", "ambient", "zoomHold", "cheatClosed" } do
 		if saved[name] ~= nil and saved[name] ~= s[name] then
 			saved[name] = s[name]
 			task.spawn(pcall, net.Request.InvokeServer, net.Request, name, s[name])
@@ -873,7 +899,7 @@ Input.on("Rewind", function()
 	if not left or CameraRig.revealing() or Intro.active() then
 		return
 	elseif left > 0 then
-		HUD.toast("The Time Stone needs " .. left .. " more seconds.")
+		HUD.toast(Ui.format("Cooldown", "The Time Stone needs %d more seconds.", left), "error", true)
 		return
 	end
 	Tools.flush()
@@ -890,7 +916,7 @@ local function rewound(chair: number, info, who: string, userId: number)
 		Tools.silence()
 		Gesture.cancel()
 		FxRewind.play(STONE.show)
-		HUD.toast((if userId == player.UserId then "You" else who) .. " turned back time!")
+		HUD.toast(if userId == player.UserId then Ui.translate("You turned back time!") else Ui.format("Rewind", "%s turned back time!", who), nil, true)
 	end
 	local view, now = views[chair], infos[chair]
 	if view and now and now.visit == info.visit then
@@ -956,6 +982,14 @@ local function onProfile(p)
 	if saved.voices == nil then
 		saved.voices, saved.zoomHold = p.voices ~= false, p.zoomHold == true
 		HUD.settings.voices, HUD.settings.zoomHold = saved.voices, saved.zoomHold
+		saved.cheatClosed = p.cheatClosed == true
+		HUD.settings.cheatClosed = saved.cheatClosed
+		saved.ambient = p.ambient ~= false
+		saved.volume, saved.musicVolume = p.volume or HUD.settings.volume, p.musicVolume or HUD.settings.musicVolume
+		HUD.settings.ambient, HUD.settings.volume, HUD.settings.musicVolume = saved.ambient, saved.volume, saved.musicVolume
+		saved.voiceVolume = p.voiceVolume or saved.volume -- (never touched: as loud as the effects, as before)
+		HUD.settings.voiceVolume = saved.voiceVolume
+		Sfx.setMaster(saved.volume, saved.ambient, saved.voiceVolume)
 		Voice.setOn(saved.voices)
 		Input.zoomHold = saved.zoomHold
 		Prefs.load(p, HUD.settings)
@@ -967,6 +1001,7 @@ local function onProfile(p)
 	profile.unlocked.starter = true
 	HUD.setProfile(profile)
 	HudBuild.profile(profile)
+	World.setCash(profile.cash or 0)
 	Music.profile(profile) -- first call starts the music
 	applyUnlocks()
 	if (p.cash or 0) > (before or 0) then
@@ -1062,6 +1097,7 @@ local function enterSalon(e)
 		sent[chair], infos[chair], moods[chair] = nil, nil, nil
 	end
 	HUD.enter()
+	HUD.spectators(#(e.shared.spectators or {}))
 	if not e.watch then
 		profile.cash = e.profile.cash -- (another save's money is no pay: no till bell)
 		onProfile(e.profile)
@@ -1072,11 +1108,18 @@ local function enterSalon(e)
 	HudBoombox.song(e.shared.song)
 	local start = select(2, Lobby.station(Orders.wantsTutorial(profile)))
 	if e.watch then
-		for chair = #Config.CHAIRS, 1, -1 do -- the first one with somebody in it
+		local from, to = #Config.CHAIRS, 1 -- the first one with somebody in it, coming from the left: the last, going back
+		if flipDir < 0 then
+			from, to = 1, #Config.CHAIRS
+		end
+		for chair = from, to, if from > to then -1 else 1 do
 			start = if e.chairs[chair] then chair else start
 		end
 	end
 	CameraRig.setChair(start)
+	if start ~= 1 and not e.watch then
+		HUD.toast(Ui.format("Station", "You're on chair %d in this salon.", start), nil, true)
+	end
 	hands.left.initialized, hands.right.initialized = false, false
 	stoneAt = os.clock() + (e.stoneRest or 0)
 	table.clear(still)
@@ -1107,10 +1150,14 @@ local function onShop(kind, a, b, c, d)
 			HudBuild.layout(b)
 		elseif a == "song" then
 			HudBoombox.song(b)
+		elseif a == "spectators" then -- who watches us work: their heads go when they do (Hands.spectator)
+			Hands.spectators(b)
+			HUD.spectators(#b)
 		else -- the mode, the people
 			local kept = Lobby.station()
-			if kept and not Lobby.watch then
+			if kept and not Lobby.watch and kept ~= currentChair() then
 				goChair(kept)
+				HUD.toast(if Lobby.mode() == "coop" then "Co-op: everybody moves to chair " .. kept .. "." else "Compete: your station is chair " .. kept .. ".") -- (so being moved is no mystery)
 			end
 			Hands.pruneRemotes(Lobby.stream)
 			Reactions.prune(Lobby.stream)
@@ -1200,7 +1247,16 @@ net.Hands.OnClientEvent:Connect(function(userId, buf, stream)
 	local member = Lobby.member(userId)
 	if userId ~= player.UserId and stream and member and member.stream == stream then
 		Reactions.remoteHands(userId, buf)
-		Hands.receive(userId, buf, Tools.factory, member.seat)
+		Hands.receive(userId, buf, Tools.factory, member.seat, Lobby.watch)
+	end
+end)
+
+-- A spectator's camera: only from somebody the server lists as watching (a late packet must not bring a head back).
+net.Look.OnClientEvent:Connect(function(userId, buf)
+	local chair, pos, look = Spectate.decode(buf)
+	if chair and not Lobby.watch and table.find(Lobby.shared.spectators or {}, userId) then
+		local who = Players:GetPlayerByUserId(userId)
+		Hands.spectator(userId, pos :: Vector3, look :: Vector3, if who then who.DisplayName else Ui.translate("Spectator"))
 	end
 end)
 
@@ -1243,6 +1299,20 @@ end
 local function overFace(h, head: Vector3): boolean
 	local eye = workspace.CurrentCamera.CFrame.Position
 	return fromPalm(h, eye, head - eye) < 0.8
+end
+
+-- A short press on nothing the hands could work on, let go where it went down: the decor behind it answers.
+-- It only watches the press, the hands get it all the same.
+local tap = nil
+local function tapDecor(pressed: boolean, free: boolean, ray: Ray, height: number)
+	if pressed then
+		tap = if free then { at = os.clock(), aim = Input.aim } else nil
+	elseif tap and not Input.using then
+		if os.clock() - tap.at < 0.3 and (Input.aim - tap.aim).Magnitude < height * 0.02 then
+			DecorView.pokeAt(ray.Origin, ray.Direction)
+		end
+		tap = nil
+	end
 end
 
 local function aimFrame(dt)
@@ -1291,6 +1361,9 @@ local function aimFrame(dt)
 	local using = Input.using
 	local pressed = using and not lastUse
 	lastUse = using
+	local near = view and view:headPosition() - origin -- (a press right beside their head is a miss, not a tap)
+	tapDecor(pressed, Input.inPlay() and not (hit or entry or atStone or active.grip)
+		and not (near and (near - ray.Direction * near:Dot(ray.Direction)).Magnitude < 1.6), ray, camera.ViewportSize.Y)
 	if pressed and atStone and Input.inPlay() then
 		lastPressAt = -10 -- holding the press as the book opens cannot pick up a tool
 		Input.consumeUse()
@@ -1613,6 +1686,7 @@ end
 
 local sendAcc = 0
 local lastSent, lastSentAt = nil, 0
+local lookAcc, lookSent, lookSentAt = 0, nil, 0
 
 local function encodeHands(chair)
 	local list = {}
@@ -1850,6 +1924,17 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 			or (Lobby.many() and os.clock() - lastSentAt > 2) then -- let new partners see even a motionless stylist
 			lastSent, lastSentAt = s, os.clock()
 			net.Hands:FireServer(buf, Lobby.stream(player.UserId))
+		end
+	end
+	-- Watching somebody else's salon: our camera, for their heads-up (not when it is our own, peeking)
+	lookAcc += dt
+	if lookAcc >= 1 / Spectate.RATE and Lobby.watch and not Lobby.member(player.UserId) then
+		lookAcc = 0
+		local cf = workspace.CurrentCamera.CFrame
+		local s = buffer.tostring(Spectate.encode(currentChair(), cf.Position, cf.LookVector))
+		if s ~= lookSent or os.clock() - lookSentAt > 1 then -- (repeated now and then for a stylist who just came in)
+			lookSent, lookSentAt = s, os.clock()
+			net.Look:FireServer(buffer.fromstring(s))
 		end
 	end
 end)

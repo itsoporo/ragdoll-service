@@ -10,6 +10,7 @@ Config.CHAIRS = {
 	CFrame.new(0, SEAT_Y, 0),
 	CFrame.new(-CHAIR_GAP, SEAT_Y, 0),
 	CFrame.new(CHAIR_GAP, SEAT_Y, 0),
+	CFrame.new(2 * CHAIR_GAP, SEAT_Y, 0), -- the fourth bay, east of the third (the room runs x -34..54, client/Kit)
 }
 
 -- Stylist stands this far in front of the customer.
@@ -30,13 +31,18 @@ function Config.walkPath(chairIndex: number): { Vector3 }
 	local seat = Config.CHAIRS[chairIndex].Position
 	local side = if seat.X > 0 then -1 else 1 -- walk down the aisle nearest the room centre
 	local aisle = seat.X + side * 6.5
-	return {
-		Config.DOOR.Position,
-		Vector3.new(aisle, 0, -11),
-		Vector3.new(aisle, 0, 3.5),
-		Vector3.new(seat.X, 0, 3.5),
-		Vector3.new(seat.X, 0, seat.Z),
-	}
+	local way = { Config.DOOR.Position }
+	if math.abs(aisle) > 20 then -- the fourth bay: along the partition ends, clear of their column feet, and round into its aisle
+		table.insert(way, Vector3.new(-side * 15.5, 0, -12))
+		table.insert(way, Vector3.new(aisle + side * 1.5, 0, -12))
+		table.insert(way, Vector3.new(aisle, 0, -10.5))
+	else
+		table.insert(way, Vector3.new(aisle, 0, -11))
+	end
+	table.insert(way, Vector3.new(aisle, 0, 3.5))
+	table.insert(way, Vector3.new(seat.X, 0, 3.5))
+	table.insert(way, Vector3.new(seat.X, 0, seat.Z))
+	return way
 end
 
 -- Station ring: benches sit BENCH_DIST from the stylist, bench top BENCH_TOP above the seat origin.
@@ -519,10 +525,10 @@ end
 -- developer product's id. If you change `cash`, change the amount in the product's name on the Creator Dashboard too.
 -- Cash only buys what play buys: new kit still waits for its day, and stars, goals and leaderboards do not count it.
 Config.CASH_PACKS = {
-	{ name = "Tip Jar", cash = 250, product = 3750922411 },
-	{ name = "Cash Envelope", cash = 700, product = 3750922448 },
-	{ name = "Full Till", cash = 2000, product = 3750922470 },
-	{ name = "Salon Safe", cash = 5000, product = 3750922485 },
+	{ name = "Tip Jar", cash = 250, product = 3750922411, gift = 3755660942 },
+	{ name = "Cash Envelope", cash = 700, product = 3750922448, gift = 3755660975 },
+	{ name = "Full Till", cash = 2000, product = 3750922470, gift = 3755661010 },
+	{ name = "Salon Safe", cash = 5000, product = 3750922485, gift = 3755661037 },
 }
 Config.CASH_BY_PRODUCT = {}
 for _, p in Config.CASH_PACKS do
@@ -563,6 +569,22 @@ Config.PASSES = {
 	moreSlots = 2134531492, -- 8 save slots, not 4 (Shared.Slots)
 	handSigns = 2135204371, -- the hand signs marked `paid` in Shared.Gestures
 }
+-- Gifts for somebody else (server/GiftShop, client/HudGift). Roblox cannot gift a game pass, so each pass and cash pack has a "Gift: ..."
+-- developer product at the same price; what was gifted is kept in the receiver's account record (Shared.Slots).
+Config.PASS_GIFTS = {
+	{ pass = "timeStone", name = "Time Stone", product = 3755660762 },
+	{ pass = "boombox", name = "Boombox", product = 3755660838 },
+	{ pass = "moreSlots", name = "More Save Slots", product = 3755660867 },
+	{ pass = "jewelryBox", name = "Jewelry Box", product = 3755660895 },
+	{ pass = "handSigns", name = "Fancy Hand Signs", product = 3755660920 },
+}
+Config.GIFT_BY_PRODUCT = {} -- [product] = { pass = name, name } or { cash = n, name }
+for _, g in Config.PASS_GIFTS do
+	Config.GIFT_BY_PRODUCT[g.product] = { pass = g.pass, name = g.name }
+end
+for _, p in Config.CASH_PACKS do
+	Config.GIFT_BY_PRODUCT[p.gift] = { cash = p.cash, name = p.name .. " ($" .. p.cash .. ")" }
+end
 -- The player attribute that shows who has a pass.
 function Config.passAttribute(pass: string): string
 	return string.upper(string.sub(pass, 1, 1)) .. string.sub(pass, 2)
@@ -606,16 +628,16 @@ end
 -- badge = its Roblox badge id; "" = not created yet: the stamp works, nothing is awarded, and whoever already has the stamp gets
 -- the badge on their first visit after the id is filled in. Icons and texts to create them with: design/launch/badges.md.
 Config.BADGES = {
-	{ id = "first_snip", name = "First Snip", how = "Serve your first customer.", stat = "served", n = 1, badge = "" },
-	{ id = "five_alive", name = "Five Alive", how = "Get a five-star review.", stat = "fives", n = 1, badge = "" },
-	{ id = "week_one", name = "Week One", how = "Close the shop on 7 days.", stat = "days", n = 7, badge = "" },
-	{ id = "hand_slipped", name = "My Hand Slipped", how = "Slap 25 times. By accident, of course.", stat = "slaps", n = 25, badge = "" },
-	{ id = "pop_star", name = "Pop Star", how = "Pop 100 pimples.", stat = "pops", n = 100, badge = "" },
-	{ id = "hundred_heads", name = "A Hundred Heads", how = "Serve 100 customers.", stat = "served", n = 100, badge = "" },
-	{ id = "best_buds", name = "Best Buds", how = "Become best friends with a regular.", stat = "friends", n = 1, badge = "" },
-	{ id = "till_tycoon", name = "Till Tycoon", how = "Earn $10,000 in total.", stat = "earned", n = 10000, badge = "" },
-	{ id = "grand_opening", name = "Grand Opening", how = "Turn The Dump into the Floppy Grand Spa.", stat = "tier", n = 4, badge = "" },
-	{ id = "chain_reaction", name = "Chain Reaction", how = "Open your first franchise.", stat = "franchise", n = 1, badge = "" },
+	{ id = "first_snip", name = "First Snip", how = "Serve your first customer.", stat = "served", n = 1, badge = "1046138002436807" },
+	{ id = "five_alive", name = "Five Alive", how = "Get a five-star review.", stat = "fives", n = 1, badge = "1294741882899427" },
+	{ id = "week_one", name = "Week One", how = "Close the shop on 7 days.", stat = "days", n = 7, badge = "1845803505062750" },
+	{ id = "hand_slipped", name = "My Hand Slipped", how = "Slap 25 times. By accident, of course.", stat = "slaps", n = 25, badge = "4148057098988347" },
+	{ id = "pop_star", name = "Pop Star", how = "Pop 100 pimples.", stat = "pops", n = 100, badge = "2310422140340095" },
+	{ id = "hundred_heads", name = "A Hundred Heads", how = "Serve 100 customers.", stat = "served", n = 100, badge = "568345138208257" },
+	{ id = "best_buds", name = "Best Buds", how = "Become best friends with a regular.", stat = "friends", n = 1, badge = "3448951873466489" },
+	{ id = "till_tycoon", name = "Till Tycoon", how = "Earn $10,000 in total.", stat = "earned", n = 10000, badge = "2944265297589784" },
+	{ id = "grand_opening", name = "Grand Opening", how = "Turn The Dump into the Floppy Grand Spa.", stat = "tier", n = 4, badge = "3290731069060977" },
+	{ id = "chain_reaction", name = "Chain Reaction", how = "Open your first franchise.", stat = "franchise", n = 1, badge = "2092538175059872" },
 }
 
 return Config

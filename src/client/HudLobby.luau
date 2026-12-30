@@ -26,7 +26,7 @@ local C, F = Ui.C, Ui.F
 local LEFT, MID = Enum.TextXAlignment.Left, Vector2.new(0.5, 0.5)
 local W, HIGH = 1088, 534
 local ARM = 0.7 -- seconds before ACCEPT works: a finger or cursor busy with the customer must not let anybody in
-local SHORT = { haircut = "CUT", makeup = "MAKEUP", pimples = "SPOTS" } -- column heads of the scores (else the service's own kind)
+local SHORT = { haircut = "CUT", makeup = "MAKEUP", pimples = "SPOTS", moisturize = "CREAM" } -- column heads of the scores (else the service's own kind)
 
 local HudLobby = {}
 
@@ -49,7 +49,7 @@ end
 
 local function fit(id: string?, high: number?, wide: number?): number
 	local size = gui.AbsoluteSize
-	if size.Y >= 500 and (wide or id == "Slots" or id == "Together" or id == "Code") and UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then
+	if size.Y >= 500 and (wide or id == "Slots" or id == "Together" or id == "Code" or id == "Duel") and UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then
 		return math.min((size.X - 16) / (wide or W), math.clamp(size.Y / 1120, 0.7, 1))
 	end
 	return math.max(0.3, math.min((size.X - 16) / (wide or W), (size.Y - 12) / (high or HIGH), math.max(0.6, size.Y / 810)))
@@ -66,7 +66,8 @@ local function words(parent, text: string, x: number, y: number, w: number, h: n
 	return Ui.text(p)
 end
 local function name(parent, text: string, x: number, y: number, w: number, size: number) -- a player's name: one line, whatever they are called
-	return Ui.text({ Parent = parent, Text = text, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, size + 10), TextSize = size, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
+	local label = Ui.text({ Parent = parent, AutoLocalize = false, Text = text, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, size + 10), TextSize = size, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4 })
+	return if UserInputService.PreferredInput == Enum.PreferredInput.Touch then Ui.fitLabel(label) else label
 end
 local function key(parent, id: string, text: string, x: number, y: number, w: number, h: number, onClick, variant: string?, big: boolean?)
 	-- Keep the actual hit rectangle at least 44 pt even in a short safe area.
@@ -88,13 +89,14 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Sheets
 
-local function tell(text: any)
+local function tell(text: any, translated: boolean?)
 	if type(text) ~= "string" then
 		return
 	elseif sheet then
-		sheet.status.Text = text
+		sheet.status.AutoLocalize = false
+		sheet.status.Text = if translated then text else Ui.translate(text)
 	else
-		H.toast(text)
+		H.toast(text, nil, translated)
 	end
 end
 
@@ -181,6 +183,8 @@ local function open(id: string, title: string, build, props)
 	local s: any = props or {}
 	s.name, s.build, s.conns = id, build, {}
 	local small, w = s.wide ~= nil, s.wide or W
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local slots = touch and id == "Slots"
 	sheet = s
 	s.root = Ui.new("TextButton", { Name = "Sheet", Parent = gui, Size = UDim2.new(1, 200, 1, 200), Position = UDim2.fromOffset(-100, -100), Text = "", AutoButtonColor = false, Selectable = false, BackgroundColor3 = C.ink, BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 10 })
 	s.root.Activated:Connect(close)
@@ -188,10 +192,10 @@ local function open(id: string, title: string, build, props)
 	Ui.scaleOf(s.board).Scale = fit(id, s.high, s.wide)
 	-- A button under the paper: without it a click on blank paper reaches the shade and shuts the sheet.
 	Ui.new("TextButton", { Name = "Paper", Parent = s.board, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 0 })
-	local _, face = Ui.card({ Parent = s.board, Size = UDim2.fromScale(1, 1), Rotation = -1, corner = 8, shadow = 10, ZIndex = 1 })
+	local _, face = Ui.card({ Parent = s.board, Size = UDim2.fromScale(1, 1), Rotation = if touch then 0 else -1, corner = 8, shadow = 10, ZIndex = 1 })
 	s.face = face
 	-- The clipboard's clip: its plate is behind the paper, the part that holds the paper is in front.
-	local cx, cy = if small then 0.72 else 0.5, if gui.AbsoluteSize.Y < 500 then 6 else 0
+	local cx, cy = if small then 0.72 else 0.5, if touch then 18 elseif gui.AbsoluteSize.Y < 500 then 6 else 0
 	Ui.frame({ Name = "ClipPlate", Parent = s.board, AnchorPoint = MID, Position = UDim2.new(cx, 0, 0, cy), Size = UDim2.fromOffset(136, 48), Rotation = -4, BackgroundColor3 = C.cuff, ZIndex = 0 }, { Ui.corner(10), Ui.stroke(3) })
 	Ui.frame({ Name = "Clip", Parent = s.board, AnchorPoint = MID, Position = UDim2.new(cx, 0, 0, cy - 2), Size = UDim2.fromOffset(76, 30), Rotation = -4, BackgroundColor3 = C.glove, ZIndex = 6 }, { Ui.corner(8), Ui.stroke(3) })
 	if small then
@@ -199,15 +203,19 @@ local function open(id: string, title: string, build, props)
 		s.side = words(face, "", 32, 56, w - 130, 28, 19, { FontFace = F.rubber, TextColor3 = C.tealLo })
 	else
 		s.heading = words(face, title, 40, 22, 640, 70, 50, { FontFace = F.print })
-		s.side = words(face, "", 560, 42, 390, 40, 24, { FontFace = F.rubber, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right })
+		s.side = words(face, "", 560, 42, if slots then 368 else 390, 40, 24, { FontFace = F.rubber, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right })
 	end
 	local edge = if small then 32 else 40
-	Ui.frame({ Parent = face, Position = UDim2.fromOffset(edge, if small then 90 else 100), Size = UDim2.fromOffset(w - 2 * edge, if small then 3 else 4), BackgroundColor3 = C.ink, ZIndex = 4 })
-	local x = if small then key(face, "Close", "", w - 88, 16, 60, 62, close, "paper") else key(face, "Close", "", 972, 14, 76, 78, close)
+	Ui.frame({ Parent = face, Position = UDim2.fromOffset(edge, if small then 90 else 100), Size = UDim2.fromOffset(w - 2 * edge - (if slots then 118 elseif touch and small then 86 else 0), if small then 3 else 4), BackgroundColor3 = C.ink, ZIndex = 4 })
+	local x = if small then key(face, "Close", "", w - 88, if touch then 20 else 16, 60, 62, close, "paper") else key(face, "Close", "", 972, if slots then 20 else 14, 76, 78, close)
 	Ui.glyph(x.face, "cross", if small then 22 else 30, C.ink, nil, 12)
 	s.close = x.button
 	s.close.ZIndex = 21 -- over the loading veil: a slow server never traps anyone
-	s.status = words(face, "", edge, (s.high or HIGH) - (if small then 33 else 40), w - 2 * edge, if small then 28 else 32, if small then 21 else 24, { TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Center })
+	s.status = words(face, "", edge, (s.high or HIGH) - (if small then 33 else 40), if slots then 690 else w - 2 * edge, if small then 28 else 32, if small then 21 else 24, { TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Center })
+	if touch then
+		Ui.fitLabel(s.status)
+		Ui.fitLabel(s.side)
+	end
 	fill()
 	PadFocus.menu(s.board, close, s.first or s.close)
 	door()
@@ -218,17 +226,22 @@ end
 
 -- Code and Boombox entry use the same space above the phone keyboard.
 local function keyboard(typed, page, s)
+	local rest, size = typed.Position, typed.Size
+	local clip, plate = s.board.Clip, s.board.ClipPlate
 	typed.Focused:Connect(function()
 		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
 			-- Sibling sorting puts the entire page below the heading and rule.
-			s.heading.Visible, page.ZIndex = false, 7
-			typed.Position = UDim2.fromOffset(42, 4)
+			s.heading.Visible, s.side.Visible, page.ZIndex = false, false, 7
+			clip.Visible, plate.Visible = false, false
+			typed.Position = UDim2.fromOffset(rest.X.Offset, 4)
+			typed.Size = UDim2.fromOffset(math.min(size.X.Offset, (s.wide or W) - rest.X.Offset - 112), size.Y.Offset) -- clear of the close key
 			typed.ZIndex = 15
 		end
 	end)
 	typed.FocusLost:Connect(function()
-		s.heading.Visible, page.ZIndex = true, 3
-		typed.Position, typed.ZIndex = UDim2.fromOffset(42, 166), 5
+		s.heading.Visible, s.side.Visible, page.ZIndex = true, true, 3
+		clip.Visible, plate.Visible = true, true
+		typed.Position, typed.Size, typed.ZIndex = rest, size, 5
 	end)
 end
 
@@ -244,7 +257,9 @@ local function ask(kind: string, arg: any?, done: (any, any, any) -> ())
 	end
 	busy = true
 	local verb = if kind == "delete" then "Deleting" elseif kind ~= "slot" then nil elseif sheet and sheet.list and sheet.list[arg] then "Opening" else "Starting"
-	loading(if verb then verb .. " save 0" .. arg .. "..." else "One moment...")
+	if kind ~= "mode" and kind ~= "modeNow" then -- (co-op / compete / shared answers at once: a veil only flashed)
+		loading(if verb then verb .. " save 0" .. arg .. "..." else "One moment...")
+	end
 	task.spawn(function()
 		local a, b, c = Lobby.ask(kind, arg)
 		busy = false
@@ -292,8 +307,8 @@ local TAGS = { C.note, C.glass, C.pink, C.gloveHi }
 local function confirmPage(page, s)
 	local n = s.confirm
 	local line = s.list[n]
-	words(page, "DELETE SAVE 0" .. n .. "?", 40, 170, W - 80, 80, 56, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
-	words(page, Config.SHOP_TIERS[math.clamp(line.tier, 1, #Config.SHOP_TIERS)].name .. ", day " .. math.max(line.day, 1) .. ", " .. Ui.money(line.cash), 40, 264, W - 80, 44, 32, { TextXAlignment = Enum.TextXAlignment.Center })
+	words(page, Ui.format("Delete", "DELETE SAVE 0%d?", n), 40, 170, W - 80, 80, 56, { AutoLocalize = false, FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
+	words(page, Ui.format("SaveSummary", "%s, day %d, %s", Ui.translate(Config.SHOP_TIERS[math.clamp(line.tier, 1, #Config.SHOP_TIERS)].name), math.max(line.day, 1), Ui.money(line.cash)), 40, 264, W - 80, 44, 32, { AutoLocalize = false, TextXAlignment = Enum.TextXAlignment.Center })
 	words(page, "Its cash, tools, regulars and decorations go with it. This can't be undone.", 194, 320, 700, 90, 28, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
 	s.first = key(page, "Keep", "KEEP IT", 214, 450, 310, 96, function()
 		s.confirm = nil
@@ -316,7 +331,7 @@ end
 -- Asked before an empty slot becomes a salon, so a slip of the finger makes nothing.
 local function freshPage(page, s)
 	local n = s.fresh
-	words(page, "NEW SALON IN SAVE 0" .. n .. "?", 40, 190, W - 80, 80, 56, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
+	words(page, Ui.format("Create", "NEW SALON IN SAVE 0%d?", n), 40, 190, W - 80, 80, 56, { AutoLocalize = false, FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
 	words(page, if Lobby.many() then "It starts from day 1, and takes you out of the salon you share." else "It starts from day 1. Your other saves stay as they are.", 194, 300, 700, 90, 28, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
 	s.first = key(page, "Back", "GO BACK", 214, 450, 310, 96, function()
 		s.fresh = nil
@@ -363,7 +378,9 @@ local function slotsPage(page, s)
 			words(k.face, if price then "4 more for " .. price else "Not on sale yet", 6, 266, 228, 40, 24, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
 			continue
 		end
-		local k = key(page, "Slot" .. n, "", x, 126, 240, 430, function()
+		-- A tap beside DELETE must not activate OPEN underneath it.
+		local separate = lift > 0 and line and not playing and not (Lobby.shared and Lobby.shared.testSlot)
+		local k = key(page, "Slot" .. n, "", x, 126, 240, if separate then 358 - lift else 430, function()
 			if line or playing then
 				pick(s, n)
 			elseif not busy and sheet == s then
@@ -379,9 +396,12 @@ local function slotsPage(page, s)
 			Ui.glyph(tag, "cross", math.min(80, 124 - lift), C.ink, UDim2.fromOffset(108, 132 - lift / 2)).Rotation = 45
 		end
 		local title = if line then Config.SHOP_TIERS[math.clamp(line.tier, 1, #Config.SHOP_TIERS)].name else "New salon"
-		words(k.face, title, 6, 220 - lift, 228, 46, 31, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
-		words(k.face, if line then "Day " .. math.max(line.day, 1) .. " · " .. Ui.money(line.cash) else "Empty slot", 6, 262 - lift, 228, 34, 24, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd })
-		local action = box(k.face, 12, 304 - lift, 216, 50, if playing then C.glove elseif line then C.teal else C.white)
+		words(k.face, title, 6, 220 - lift, 228, 46, 31, { AutoLocalize = title ~= "Floppy Grand Spa", FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
+		local summary = words(k.face, if line then Ui.format("Slot", "Day %d · %s", math.max(line.day, 1), Ui.money(line.cash)) else "Empty slot", 6, 262 - lift, 228, 34, 24, { AutoLocalize = not line, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd })
+		if lift > 0 then
+			Ui.fitLabel(summary)
+		end
+		local action = box(k.face, 12, (if separate then 296 else 304) - lift, 216, 50, if playing then C.glove elseif line then C.teal else C.white)
 		words(action, if playing then (if s.onPick then "RESUME" else "CURRENT") elseif line then "OPEN" else "START", 0, 0, 190, 50, 23, { FontFace = F.rubber, TextXAlignment = Enum.TextXAlignment.Center })
 		Ui.glyph(action, "right", 25, C.ink, UDim2.fromOffset(187, 25))
 		highlight(k.button, function(over)
@@ -507,7 +527,7 @@ local function modeIcon(k, m)
 		box(cup, 16, 48, 40, 8, C.star)
 		words(cup, "1", 15, 0, 42, 34, 28, { FontFace = F.key, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 5 })
 	else
-		Art.put({ Parent = k.face, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(78, 68), ZIndex = 9 }, if m.id == "shop" then "shop" else "friends", function()
+		Art.put({ Parent = k.face, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(78, 68), ZIndex = 9 }, "friends", function()
 			k.label.Text, k.label.TextSize = string.upper(m.name), 20
 		end)
 	end
@@ -516,7 +536,36 @@ end
 local function togetherPage(page, s)
 	local crew, now = Lobby.crew(), Modes.BY_ID[Lobby.mode()]
 	local host, hosting = crew[1], Lobby.hosting()
-	s.side.Text = (if hosting then "HOST / " else "GUEST / ") .. #crew .. " OF " .. now.max
+	s.side.Text = (if hosting then "HOST  " else "GUEST  ") .. #crew .. "/" .. now.max
+	-- a glove for each place in the salon, greyed while it is free
+	local small = s.wide ~= nil
+	for i = 1, now.max do
+		local taken, size = i <= #crew, if small then 28 else 40
+		Art.put({ Name = "Place" .. i, Parent = page, Position = UDim2.fromOffset((if small then 140 else 816 - now.max * 40) + (i - 1) * size, if small then 56 else 42), Size = UDim2.fromOffset(size, size),
+			ImageColor3 = if taken then Color3.new(1, 1, 1) else Color3.fromRGB(110, 110, 110), ImageTransparency = if taken then 0 else 0.65, ZIndex = 5 }, "hands")
+	end
+	-- asked in the middle of a customer: start over now, or with the next one (which is already arranged)
+	local want = s.switch
+	if want and hosting and want.id ~= now.id then
+		words(page, "YOU'RE WORKING ON A CUSTOMER", 40, 160, W - 80, 80, 48, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
+		words(page, "Restart now to switch to " .. want.name .. " (you're paid for the work so far), or switch on the next customer?", 194, 270, 700, 110, 28, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
+		s.first = key(page, "Next", "NEXT CUSTOMER", 214, 420, 310, 96, function()
+			s.switch = nil
+			fill()
+		end, "paper").button
+		key(page, "Now", "RESTART NOW", 564, 420, 310, 96, function()
+			ask("modeNow", want.id, function(ok, text)
+				if sheet == s then
+					s.switch = nil
+					fill()
+					if not ok then
+						tell(text)
+					end
+				end
+			end)
+		end, "stamp")
+		return
+	end
 	-- left: getting people in
 	if hosting then
 		local friends = key(page, "Friends", "ROBLOX FRIENDS", 40, 116, 452, 88, HudLobby.friends)
@@ -530,28 +579,38 @@ local function togetherPage(page, s)
 		words(page, "OR SHARE YOUR SALON CODE", 40, 209, 452, 34, 25, { FontFace = F.print, TextColor3 = C.tealLo })
 		local note = box(page, 40, 245, 452, 96, C.note)
 		-- a box, so that it can be copied
-		Ui.new("TextBox", { Name = "SalonCode", Parent = note, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = if s.code then Codes.show(s.code.text) else "...", TextEditable = false, ClearTextOnFocus = false, Selectable = false, FontFace = F.till, TextSize = 58, TextColor3 = C.ink, ZIndex = 5 })
+		Ui.new("TextBox", { AutoLocalize = false, Name = "SalonCode", Parent = note, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = if s.code then Codes.show(s.code.text) else "...", TextEditable = false, ClearTextOnFocus = false, Selectable = false, FontFace = F.till, TextSize = 58, TextColor3 = C.ink, ZIndex = 5 })
 		key(page, "Fresh", "NEW CODE", 40, 352, 218, 78, function()
 			getCode(s, true)
 		end, "paper")
 		words(page, if s.code and not s.code.anywhere then "Same server only. You approve each guest." else "New codes replace old ones. You approve each guest.", 40, 440, 452, 56, 23, { TextColor3 = C.muted })
 	elseif host then
 		local note = box(page, 40, 116, 452, 220, C.note)
-		name(note, host.name .. "'s salon", 24, 18, 404, 36)
-		words(note, "Only they can let people in and change how you work together. What you earn here goes into your own save.", 24, 76, 404, 130, 25)
+		name(note, Ui.format("Salon", "%s's salon", host.name), 24, 18, 404, 36)
+		words(note, if now.id == "compete" then "Only they can let people in and change how you work together. What you earn here goes into your own save." else "The money, supplies and day here are theirs, shared with you. Only they spend, let people in or change how you work together.", 24, 76, 404, 130, if UserInputService.PreferredInput == Enum.PreferredInput.Touch then 21 else 25)
 	end
 	key(page, "Code", if knock then "CANCEL REQUEST" else "ENTER CODE", if hosting then 274 else 40, 352, if hosting then 218 else 452, 78, if knock then cancelKnock else enterCode, if knock then "stamp" else "paper")
 	Ui.frame({ Parent = page, Position = UDim2.fromOffset(507, 120), Size = UDim2.fromOffset(3, 366), BackgroundColor3 = C.paper2, ZIndex = 4 })
 	-- right: how you work, and with whom
 	local hint = words(page, "", 526, 202, 522, 64, 24)
+	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then Ui.fitLabel(hint) end
 	local function describe(m)
-		hint.Text = m.name .. "  ·  " .. m.about
+		hint.AutoLocalize = false
+		hint.Text = Ui.translate(m.name) .. "  ·  " .. Ui.translate(m.about)
 	end
 	describe(now)
 	for i, m in Modes.LIST do
-		local k = key(page, "Mode_" .. m.id, "", 526 + (i - 1) * 178, 116, 166, 78, function()
+		local k
+		k = key(page, "Mode_" .. m.id, "", 526 + (i - 1) * 178, 116, 166, 78, function()
 			if hosting and m ~= now then
-				ask("mode", m.id, function(_, text)
+				ask("mode", m.id, function(ok, text, hurry)
+					if not ok then
+						k.shake()
+					elseif hurry and sheet == s then
+						s.switch = m
+						fill()
+						return
+					end
 					tell(text)
 				end)
 			end
@@ -563,7 +622,10 @@ local function togetherPage(page, s)
 		highlight(k.button, function(over) describe(if over then m else now) end)
 	end
 	local here = box(page, 526, 272, 522, 66, C.white)
-	Ui.text({ Parent = here, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -32, 1, 0), Text = "Stylists  ·  " .. HudLobby.names(true), TextSize = 25, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
+	local roster = Ui.text({ Parent = here, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -32, 1, 0), AutoLocalize = false, Text = Ui.format("Roster", "Stylists  ·  %s", HudLobby.names(true)), TextSize = 25, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
+	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+		Ui.fitLabel(roster)
+	end
 	key(page, "Visit", "SPECTATE", 526, 352, if #crew > 1 then 254 else 522, 78, function()
 		HudLobby.salons()
 	end, "paper")
@@ -577,9 +639,9 @@ end
 function HudLobby.names(all: boolean?): string
 	local list = {}
 	for _, p in Lobby.crew() do
-		table.insert(list, if p.id == Players.LocalPlayer.UserId then "You" else p.name)
+		table.insert(list, if p.id == Players.LocalPlayer.UserId then Ui.translate("You") else p.name)
 	end
-	return if all or #list < 3 then table.concat(list, ", ") else list[1] .. ", " .. list[2] .. " and " .. (#list - 2) .. " more"
+	return if all or #list < 3 then table.concat(list, ", ") else Ui.format("MoreNames", "%s, %s and %d more", list[1], list[2], #list - 2)
 end
 
 function HudLobby.together()
@@ -592,7 +654,7 @@ end
 function codePage(page, s)
 	s.side.Text = "GUEST"
 	words(page, "Enter your friend's code.", 40, 116, 452, 40, 28)
-	local typed = Ui.new("TextBox", { Name = "Typed", Parent = page, Position = UDim2.fromOffset(42, 166), Size = UDim2.fromOffset(448, 112), BackgroundColor3 = C.white, BorderSizePixel = 0, Text = "", PlaceholderText = "CDF 346", PlaceholderColor3 = C.steel, ClearTextOnFocus = false, FontFace = F.till, TextSize = 58, TextColor3 = C.ink, ZIndex = 5 }, { Ui.corner(8), Ui.stroke(4, C.gloveLo) })
+	local typed = Ui.new("TextBox", { AutoLocalize = false, Name = "Typed", Parent = page, Position = UDim2.fromOffset(42, 166), Size = UDim2.fromOffset(448, 112), BackgroundColor3 = C.white, BorderSizePixel = 0, Text = "", PlaceholderText = "CDF 346", PlaceholderColor3 = C.steel, ClearTextOnFocus = false, FontFace = F.till, TextSize = 58, TextColor3 = C.ink, ZIndex = 5 }, { Ui.corner(8), Ui.stroke(4, C.gloveLo) })
 	typed.Selectable = true
 	words(page, "The host approves your request.", 40, 288, 452, 40, 25, { TextColor3 = C.muted })
 	local function submit()
@@ -632,21 +694,34 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Looking in on somebody else
 
+local ROW, SHOWN = 106, 4 -- a salon's row with its gap; more rows than this scroll
+
 function salonsPage(page, s)
 	s.side.Text = "ON THIS SERVER"
 	if not s.list then
 		return
-	elseif #s.list == 0 then
-		words(page, "Nobody else is at work on this server right now.", 40, 240, W - 80, 60, 30, { TextXAlignment = Enum.TextXAlignment.Center })
+	end
+	-- with keys and a mouse it is as high as its salons; on a phone it is the full sheet
+	local wide, rows = s.wide or W, math.clamp(#s.list, 1, SHOWN)
+	if s.wide then
+		s.high = 142 + rows * ROW
+		s.board.Size = UDim2.fromOffset(wide, s.high)
+		Ui.scaleOf(s.board).Scale = fit(s.name, s.high, wide)
+		s.status.Position = UDim2.fromOffset(32, s.high - 33)
+	end
+	if #s.list == 0 then
+		words(page, "Nobody else is at work on this server right now.", 32, 110, wide - 64, 90, 26, { TextXAlignment = Enum.TextXAlignment.Center })
 		return
 	end
-	local list = Ui.new("ScrollingFrame", { Name = "List", Parent = page, Position = UDim2.fromOffset(34, 112), Size = UDim2.fromOffset(W - 62, 380), BackgroundTransparency = 1, BorderSizePixel = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 10, ScrollBarImageColor3 = C.ink, ScrollingDirection = Enum.ScrollingDirection.Y, Selectable = false, ZIndex = 4 }, { Ui.list(14), Ui.pad(6, 6, 16, 6) })
+	local list = Ui.new("ScrollingFrame", { Name = "List", Parent = page, Position = UDim2.fromOffset(34, if s.wide then 100 else 112), Size = UDim2.fromOffset(wide - 62, if s.wide then rows * ROW + 2 else 380), BackgroundTransparency = 1, BorderSizePixel = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 10, ScrollBarImageColor3 = C.ink, ScrollingDirection = Enum.ScrollingDirection.Y, Selectable = false, ZIndex = 4 }, { Ui.list(10), Ui.pad(6, 6, 16, 6) })
 	for i, salon in s.list do
-		local row = box(list, 0, 0, W - 96, 100, C.white)
+		local row = box(list, 0, 0, wide - 96, 96, C.white)
 		row.LayoutOrder = i
-		name(row, salon.host .. "'s salon", 24, 8, 720, 31)
-		words(row, "Day " .. salon.day .. " · " .. Config.SHOP_TIERS[salon.tier].name .. " · " .. Modes.BY_ID[salon.mode].name .. " · " .. salon.people .. (if salon.people == 1 then " stylist" else " stylists"), 24, 52, 720, 34, 24, { TextColor3 = C.muted })
-		local k = key(row, "Watch" .. salon.id, "WATCH", 800, 8, 176, 84, function()
+		-- the host's face (Studio's test players have ids below 0: Roblox's own stands in)
+		Ui.new("ImageLabel", { Name = "Host", Parent = row, Position = UDim2.fromOffset(12, 12), Size = UDim2.fromOffset(72, 72), BackgroundColor3 = C.paper2, Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", math.max(1, salon.uid)), ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
+		name(row, Ui.format("Salon", "%s's salon", salon.host), 96, 8, wide - 348, 30)
+		words(row, Ui.format("SalonInfo", "Day %d · %s · %s · %s", salon.day, Ui.translate(Config.SHOP_TIERS[salon.tier].name), Ui.translate(Modes.BY_ID[salon.mode].name), if salon.people == 1 then Ui.translate("1 stylist") else Ui.format("Stylists", "%d stylists", salon.people)), 96, 48, wide - 348, 44, 22, { AutoLocalize = false, TextColor3 = C.muted })
+		local k = key(row, "Watch" .. salon.id, "WATCH", wide - 244, 10, 136, 76, function()
 			ask("watch", salon.id, function(ok, text)
 				if ok and sheet == s then
 					close()
@@ -660,7 +735,8 @@ function salonsPage(page, s)
 end
 
 function HudLobby.salons()
-	local s = open("Salons", "SPECTATE SALONS", salonsPage)
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local s = open("Salons", "SPECTATE SALONS", salonsPage, if touch then nil else { wide = 800, high = 142 + ROW })
 	task.spawn(function()
 		local list, why = Lobby.ask("salons")
 		if sheet == s then
@@ -685,7 +761,8 @@ local function buildBar()
 		end, "paper")
 		Ui.glyph(k.face, side[1], 30, C.ink, nil, 12)
 	end
-	barWords = Ui.text({ Parent = bar, Position = UDim2.fromOffset(100, 0), Size = UDim2.fromOffset(478, 96), Text = "", TextColor3 = C.paper, TextSize = 27, TextWrapped = true, ZIndex = 4 })
+	barWords = Ui.text({ AutoLocalize = false, Parent = bar, Position = UDim2.fromOffset(100, 0), Size = UDim2.fromOffset(478, 96), Text = "", TextColor3 = C.paper, TextSize = 27, TextWrapped = true, ZIndex = 4 })
+	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then Ui.fitLabel(barWords) end
 	key(bar, "Home", "BACK TO MINE", 680, 8, 188, 80, goHome).label.TextSize = 21
 end
 
@@ -741,10 +818,10 @@ end
 local function verdict(d): string
 	for _, r in d.rows do
 		if r.id == d.winner then
-			return if r.id == Players.LocalPlayer.UserId then "YOU WIN!" else string.upper(r.name) .. " WINS!"
+			return if r.id == Players.LocalPlayer.UserId then Ui.translate("YOU WIN!") else Ui.format("Winner", "%s WINS!", r.name)
 		end
 	end
-	return "IT'S A DRAW!"
+	return Ui.translate("IT'S A DRAW!")
 end
 
 local function revealPage(page, s)
@@ -755,15 +832,18 @@ local function revealPage(page, s)
 	end)
 	s.side.Text = "COMPETE"
 	local wide, gap = if #rows < 3 then 420 else 320, 22
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	if touch then Ui.fitLabel(s.heading) end
 	for i, r in rows do
-		local card = box(page, (W - #rows * (wide + gap) + gap) / 2 + (i - 1) * (wide + gap), 116, wide, 296, C.white)
+		local card = box(page, (W - #rows * (wide + gap) + gap) / 2 + (i - 1) * (wide + gap), if touch then 109 else 116, wide, 296, C.white)
 		local frame = Ui.frame({ Parent = card, Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(wide - 16, 232), BackgroundColor3 = C.teal, ZIndex = 4 })
 		Cover.photo(frame, photos[r.id] and photos[r.id]:Clone(), 5)
-		name(card, if r.id == me then "You" else r.name, 16, 248, wide - 160, 30)
+		name(card, if r.id == me then Ui.translate("You") else r.name, 16, 248, wide - 160, 30)
 		cards[i], marks[i] = card, words(card, "", wide - 146, 240, 132, 54, if r.out then 22 else 42, { FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Right })
 	end
 	local function announce()
 		s.told = true
+		s.heading.AutoLocalize = false
 		s.heading.Text = verdict(d)
 		s.heading.TextSize = if #s.heading.Text > 18 then 32 else 50
 		for i, r in rows do
@@ -813,7 +893,9 @@ local function duelPage(page, s)
 	end
 	local d, me = s.duel, Players.LocalPlayer.UserId
 	local winner = verdict(d)
-	Ui.comic({ Parent = page, Position = UDim2.fromOffset(40, 110), Size = UDim2.fromOffset(W - 80, 72), Text = winner, TextSize = 58, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 }, 5)
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local banner = Ui.comic({ Parent = page, Position = UDim2.fromOffset(40, 110), Size = UDim2.fromOffset(W - 80, 72), AutoLocalize = false, Text = winner, TextSize = 58, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 }, 5)
+	if touch then Ui.fitLabel(banner) end
 	local steps = {}
 	for _, r in d.rows do
 		steps = if #r.steps > #steps then r.steps else steps
@@ -825,6 +907,7 @@ local function duelPage(page, s)
 		props.TextXAlignment, props.TextTruncate = Enum.TextXAlignment.Center, Enum.TextTruncate.AtEnd
 		local l = words(parent, text, x, 0, w, h, size, props)
 		l.TextWrapped = false
+		if touch then Ui.fitLabel(l) end
 	end
 	local head = Ui.frame({ Parent = page, Position = UDim2.fromOffset(40, 184), Size = UDim2.fromOffset(W - 80, 34), ZIndex = 4 })
 	local quiet = function()
@@ -836,8 +919,8 @@ local function duelPage(page, s)
 	cell(head, "TIME", W - 340, 120, 34, 24, quiet())
 	cell(head, "TOTAL", W - 210, 120, 34, 24, quiet())
 	for i, r in d.rows do
-		local row = Ui.frame({ Parent = page, Position = UDim2.fromOffset(40, 222 + (i - 1) * 66), Size = UDim2.fromOffset(W - 80, 60), BackgroundColor3 = if r.id == d.winner then C.note else C.white, ZIndex = 4 }, { Ui.corner(6) })
-		name(row, i .. "  " .. (if r.id == me then "You" else r.name), 16, 10, from - 70, 30)
+		local row = Ui.frame({ Parent = page, Position = UDim2.fromOffset(40, 222 + (i - 1) * (if touch then 61 else 66)), Size = UDim2.fromOffset(W - 80, 60), BackgroundColor3 = if r.id == d.winner then C.note else C.white, ZIndex = 4 }, { Ui.corner(6) })
+		name(row, i .. "  " .. (if r.id == me then Ui.translate("You") else r.name), 16, 10, from - 70, 30)
 		if r.out then
 			cell(row, r.out, from - 40, W - 260 - from, 60, 26, { TextColor3 = C.muted })
 		else
@@ -939,17 +1022,24 @@ function door()
 	if not g then
 		return
 	end
-	local holder = Ui.frame({ Name = "Door", Parent = corner, LayoutOrder = 2, Size = UDim2.fromOffset(500, 250), Active = true, ZIndex = 20 })
-	local _, face = Ui.card({ Parent = holder, Position = UDim2.fromOffset(0, 18), Size = UDim2.fromOffset(484, 220), corner = 10, color = C.white, ZIndex = 20 })
+	local holder = Ui.frame({ Name = "Door", Parent = corner, LayoutOrder = 2, Size = UDim2.fromOffset(500, if touch then 296 else 250), Active = true, ZIndex = 20 })
+	Ui.scaleOf(holder).Scale = if touch then 1 else 0.62 -- (a note in the corner; a phone's is already scaled down, its keys held to a finger's size)
+	local _, face = Ui.card({ Parent = holder, Position = UDim2.fromOffset(0, 18), Size = UDim2.fromOffset(484, if touch then 268 else 220), corner = 10, color = C.white, ZIndex = 20 })
 	local tab = Ui.frame({ Parent = face, Position = UDim2.fromOffset(20, -20), Size = UDim2.fromOffset(220, 42), BackgroundColor3 = C.ink, ZIndex = 6 }, { Ui.corner(6) })
 	Ui.text({ Parent = tab, Size = UDim2.fromScale(1, 1), Text = "JOIN REQUEST", TextColor3 = C.paper, FontFace = F.print, TextSize = 25, ZIndex = 7 })
 	words(face, hint, 250, 4, 218, 34, 24, { Name = "Hint", TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Right })
-	name(face, g.name, 22, 26, 440, 34)
-	name(face, "@" .. g.tag .. " · " .. Modes.BY_ID[Lobby.mode()].name .. (if #guests > 1 then " · " .. #guests - 1 .. " more waiting" else ""), 22, 68, 440, 24).TextColor3 = C.muted
-	local no = key(face, "Decline", "DECLINE", 18, 122, 216, 80, function()
+	Ui.new("ImageLabel", { Name = "Guest", Parent = face, Position = UDim2.fromOffset(20, 28), Size = UDim2.fromOffset(80, 80), BackgroundColor3 = C.paper2, Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", math.max(1, g.id)), ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3) })
+	name(face, g.name, 114, 30, 350, 34)
+	local tag = name(face, "@" .. g.tag .. " · " .. Ui.translate(Modes.BY_ID[Lobby.mode()].name) .. (if #guests > 1 then Ui.format("Waiting", " · %d more waiting", #guests - 1) else ""), 114, 72, 350, 24)
+	tag.TextColor3 = C.muted
+	if touch then
+		tag.Size = UDim2.fromOffset(350, 54)
+	end
+	local answerY = if touch then 156 else 122
+	local no = key(face, "Decline", "DECLINE", 18, answerY, 216, 80, function()
 		reply(g, false)
 	end, "off")
-	local yes = key(face, "Accept", "ACCEPT", 250, 122, 216, 80, function()
+	local yes = key(face, "Accept", "ACCEPT", 250, answerY, 216, 80, function()
 		reply(g, true)
 	end, "off")
 	task.delay(ARM, function()
@@ -970,7 +1060,7 @@ function HudLobby.refresh()
 	local host = Lobby.crew()[1]
 	bar.Visible = Lobby.watch
 	if Lobby.watch and host then
-		barWords.Text = "You are watching " .. host.name .. "'s salon" .. (if pad() then "\nLB / RB: chairs, B: back" else "")
+		barWords.Text = Ui.format("Watching", "You are watching %s's salon", host.name) .. (if pad() then "\n" .. Ui.translate("LB / RB: chairs, B: back") else "")
 	end
 	if not Lobby.hosting() then
 		if not Lobby.watch then
@@ -1011,7 +1101,7 @@ function HudLobby.push(what: string, a: any, b: any)
 			fromDoor()
 		end
 	elseif what == "knock" then
-		knock = a
+		knock = Ui.translate(a)
 	elseif what == "answer" then
 		knock = nil
 		if a and sheet then
@@ -1027,7 +1117,7 @@ function HudLobby.init(hooks)
 	gui = Ui.new("ScreenGui", { Name = "SalonLobby", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 9, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, Parent = Players.LocalPlayer:WaitForChild("PlayerGui") })
 	corner = Ui.frame({ Name = "Corner", Parent = gui, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.55, 0), Size = UDim2.fromOffset(500, 340), ZIndex = 20 }, { Ui.list(10) })
 	local strip = Ui.frame({ Name = "Knock", Parent = corner, LayoutOrder = 1, Size = UDim2.fromOffset(484, 96), BackgroundColor3 = C.ink, BackgroundTransparency = 0.12, Active = true, Visible = false, ZIndex = 20 }, { Ui.corner(14) })
-	words(strip, "", 20, 8, 300, 80, 25, { Name = "Words", TextColor3 = C.paper, ZIndex = 21 })
+	words(strip, "", 20, 8, 300, 80, 25, { Name = "Words", AutoLocalize = false, TextColor3 = C.paper, ZIndex = 21 })
 	local cancel = key(strip, "Cancel", "CANCEL", 328, 8, 144, 78, cancelKnock, "paper")
 	cancel.label.TextSize = 20
 	PadFocus.shortcut(cancel.button)

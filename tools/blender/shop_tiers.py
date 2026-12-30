@@ -7,7 +7,10 @@ import math
 import numpy as np
 from shop_geo import *
 
-BAYS = (0, -20, 20)
+BAYS = (0, -20, 20, 40)                         # Config.CHAIRS x, in chair order
+X0, X1 = -34, 54                                # side walls: the fourth bay went on the east side; the door stays at x = 0
+HALF = (X1 - X0) / 4                            # a floor piece is half the room, 22 wide
+PARTS = tuple(b + 10 for b in sorted(BAYS)[:-1])  # partitions between the bays (Kit.PARTITIONS)
 DADO = 4.15                                     # where the wall pieces take over from the wainscot pieces
 RECT_WIN, ARCH_WIN = rect(-3, 3, 5.25, 9.75), arch(3, 5.25, 7)
 
@@ -45,31 +48,31 @@ class Tier:
 
     def round_room(s, name, tint=None, **on):
         """A 10-wide wainscot piece round the whole room; the outer two on the mirror wall run on behind the corner."""
-        for x in range(-30, 31, 10):
+        for x in range(X0 + 4, X1 - 3, 10):
             s.put(name, x, 0, 10, 180, tint, **on)
-        for x in (9, 19, 29, -9, -19, -29):
+        for x in (9, 19, 29, 39, 49, -9, -19, -29):
             s.put(name, x, 0, -20, 0, tint, **on)
         for z in (-15, -5, 5):
-            s.put(name, -34, 0, z, 90, tint, **on)
-            s.put(name, 34, 0, z, -90, tint, **on)
+            s.put(name, X0, 0, z, 90, tint, **on)
+            s.put(name, X1, 0, z, -90, tint, **on)
 
     def bays(s, name, y=0, z=10, yaw=180, ends=False, tint=None, **on):
-        for c in BAYS + ((-40, 40) if ends else ()):                   # ends: a fourth and fifth bay fill the last 4 studs
+        for c in BAYS + ((X0 - 6, X1 + 6) if ends else ()):           # ends: two more bays fill the last 4 studs
             s.put(name, c, y, z, yaw, tint, **on)
 
     def floor(s, name="floor", **on):
-        s.put(name, -17, 0, -5, **on)
-        s.put(name, 17, 0, -5, 180, **on)
+        s.put(name, X0 + HALF, 0, -5, **on)
+        s.put(name, X1 - HALF, 0, -5, 180, **on)
 
     def sides(s, name, tint=None, **on):
-        s.put(name, -34, 0, -5, 90, tint, **on)
-        s.put(name, 34, 0, -5, -90, tint, **on)
+        s.put(name, X0, 0, -5, 90, tint, **on)
+        s.put(name, X1, 0, -5, -90, tint, **on)
 
     def windows(s, frame, tint):
         for name, t in ((frame, tint), ("view", None), ("sky", None)):
             for z in (-12, 2):
-                s.put(name, -34, 0, z, 90, t)
-                s.put(name, 34, 0, z, -90, t)
+                s.put(name, X0, 0, z, 90, t)
+                s.put(name, X1, 0, z, -90, t)
         s.put("street", 0, 0, -20)
 
     def outside(s, sky, street):
@@ -79,7 +82,7 @@ class Tier:
 
 def door_wall(w, top):
     """The front wall above the wainscot, cut out for a doorway 2w wide."""
-    return [(-34, DADO), (-w, DADO), (-w, top), (w, top), (w, DADO), (34, DADO), (34, 15), (-34, 15)]
+    return [(X0, DADO), (-w, DADO), (-w, top), (w, top), (w, DADO), (X1, DADO), (X1, 15), (X0, 15)]
 
 
 # ------------------------------------------------------------------------------------------------- 1 The Dump
@@ -122,11 +125,11 @@ def dump(rng):
             p.flat([(x - w, y), (x + w, y + .12), (x + w * .9, y + .2), (x - w * .8, y + .09)], .04, (232, 230, 224), .2)
 
     p = T.piece("floor")                                               # concrete slabs, half a room
-    p.at(R=UP).flat(rect(-17.8, 17, -15.8, 15.8), -.1, DARK, 0)     # runs on under the walls
-    for i in range(4):
+    p.at(R=UP).flat(rect(-HALF - .8, HALF, -15.8, 15.8), -.1, DARK, 0)     # runs on under the walls
+    for i in range(5):
         for j in range(4):
-            x, y = -17 + i * 8.5, -15 + j * 7.5
-            L = rect(x + .05, x + 8.45, y + .05, y + 7.45)
+            x, y = -HALF + i * 8.8, -15 + j * 7.5
+            L = rect(x + .05, x + 8.75, y + .05, y + 7.45)
             if rng.random() < .5:                                      # a corner broken off
                 k, u, v = rng.randrange(4), rng.uniform(.07, .2), rng.uniform(.07, .2)
                 a, b, o = L[k], L[(k + 1) % 4], L[k - 1]
@@ -315,10 +318,10 @@ def dump(rng):
             plugged(p, L)
     p = T.piece("oldtiles")                                            # what is left of a checkered floor, half a room
     p.at(R=UP)
-    gone = [(rng.uniform(-17, 17), rng.uniform(-15, 15), rng.uniform(3, 6.4)) for _ in range(9)]
-    for i in range(17):
+    gone = [(rng.uniform(-HALF, HALF), rng.uniform(-15, 15), rng.uniform(3, 6.4)) for _ in range(12)]
+    for i in range(22):
         for j in range(15):
-            x, y = -16 + 2 * i, -14 + 2 * j
+            x, y = -HALF + 1 + 2 * i, -14 + 2 * j
             d = min(math.dist((x, y), g[:2]) - g[2] for g in gone)
             if d < 0 or rng.random() < .08:
                 continue
@@ -333,10 +336,10 @@ def dump(rng):
             else:
                 p.flat(L, .03, c)
     p = T.piece("newfloor")
-    p.at(R=UP).flat(rect(-17.8, 17, -15.8, 15.8), -.02, "#8E8672", 0)
-    for i in range(17):
+    p.at(R=UP).flat(rect(-HALF - .8, HALF, -15.8, 15.8), -.02, "#8E8672", 0)
+    for i in range(22):
         for j in range(15):
-            x, y = -16 + 2 * i, -14 + 2 * j
+            x, y = -HALF + 1 + 2 * i, -14 + 2 * j
             p.flat(rect(x - .97, x + .97, y - .97, y + .97), 0, mix("#F6EDD6" if (i + j) % 2 else "#7CC4B0", WHITE, rng.choice((0, .06, .12))))
     p = T.piece("newframe")                                            # painted, square, all four sides
     p.sweep(rect(-2.75, 2.75, 3.95, 10.05), bar(.55, .36, .1, .1), "#3FA99C", closed=True)
@@ -346,7 +349,7 @@ def dump(rng):
 
     T.floor(unless="floor"); T.bays("bayline", z=0, yaw=0, unless="floor"); T.floor("oldtiles", unless="floor"); T.floor("newfloor", fix="floor")
     T.round_room("low", LOW, paint=FRESHLOW)
-    bad = {(x, 10) for x in (-20, 0, 20)} | {(9, -20), (-19, -20), (-34, -5), (34, -5)}
+    bad = {(x, 10) for x in BAYS} | {(9, -20), (-19, -20), (X0, -5), (X1, -5)}
     for i, (_, x, y, z, yaw, tint, on) in enumerate(T.place):
         if T.place[i][0] == "low":
             if z != -20:                                               # nobody stands close to the front wall
@@ -357,14 +360,14 @@ def dump(rng):
     T.bays("pipe", unless="drain"); T.bays("newpipe", fix="drain"); T.bays("wires", unless="bulb")
     for c in BAYS:
         T.put("boards", c + 7.4, 10.1, 10, 180, unless="holes")
-    T.put("boards", -34, 7, -5.2, 90, unless="holes"); T.put("boards", 34, 7, -4.8, -90, unless="holes"); T.put("boards", -27, 9.1, -20, unless="holes")
+    T.put("boards", X0, 7, -5.2, 90, unless="holes"); T.put("boards", X1, 7, -4.8, -90, unless="holes"); T.put("boards", -27, 9.1, -20, unless="holes")
     T.bays("up", ends=True, tint=PLAS, paint=FRESH); T.sides("side", PLAS, paint=FRESH); T.put("frontwall", 0, 0, -20, 0, PLAS, paint=FRESH)
     T.bays("upbrick", ends=True, unless="holes"); T.sides("sidebrick", unless="holes"); T.put("frontbrick", 0, 0, -20, unless="holes")
     T.bays("upplug", ends=True, tint=PLUG, fix="holes", paint=FRESH); T.sides("sideplug", PLUG, fix="holes", paint=FRESH); T.put("frontplug", 0, 0, -20, 0, PLUG, fix="holes", paint=FRESH)
     T.put("front", 0, 0, -20); T.put("rail", 0, 0, -20)
-    for x in range(-30, 31, 10):
+    for x in range(X0 + 4, X1 - 3, 10):
         T.put("ceil", x, 0, -5)
-    for x in (-10, 10):
+    for x in PARTS:
         T.put("part", x, 0, .5)
     T.bays("mframe", unless="mirror"); T.bays("mglass", unless="mirror"); T.bays("newframe", fix="mirror"); T.bays("newglass", fix="mirror")
     T.windows("rectwin", "#A0967A")
@@ -376,9 +379,9 @@ def clean(rng):
     T = Tier(2, "clean")
     MINT, DEEP, TILE, OAK, RED, CREAM, PALE = "#A9DCCB", "#5FB3A1", "#F7F6F1", "#D9AE7C", "#D6404B", "#F4F1E6", "#CFE6DE"
     p = T.piece("floor")                                               # oak boards, half a room
-    p.at(R=UP).flat(rect(-17.8, 17, -15.8, 15.8), -.05, "#8C6238", 0)
-    for i in range(17):
-        x, y = -17 + i * 2, -15
+    p.at(R=UP).flat(rect(-HALF - .8, HALF, -15.8, 15.8), -.05, "#8C6238", 0)
+    for i in range(22):
+        x, y = -HALF + i * 2, -15
         while y < 15:
             e = y + rng.uniform(6, 11)
             e = 15 if 15 - e < 2.5 else e
@@ -405,7 +408,7 @@ def clean(rng):
     p = T.piece("up", ao=.35); p.grid(-10, 10, DADO, 15, 0, MINT); cornice(p, -10, 10)
     p = T.piece("side"); cornice(p, -15, 15)
     p.slab(rect(-15, 15, DADO, 15), 0, 0, MINT, holes=[hole(shift(RECT_WIN, -7)), hole(shift(RECT_WIN, 7))], ao=.6, sides=False)
-    p = T.piece("front"); cornice(p, -34, 34)
+    p = T.piece("front"); cornice(p, X0, X1)
     p.slab(door_wall(4, 10), 0, 0, MINT, ao=.6, sides=False)
     p.sweep([(3, 0)] + arc(2.3, 9.2, .7, 0, 90, 4) + arc(-2.3, 9.2, .7, 90, 180, 4) + [(-3, 0)], [(1.0, 0), (1.0, .2), (.9, .28), (.12, .28), (0, .18), (0, -.4)], WHITE)
     for s in (-1, 1):
@@ -459,10 +462,10 @@ def clean(rng):
     T.outside((170, 220, 255), (170, 220, 255))
 
     T.floor(); T.bays("mat", z=0, yaw=0); T.round_room("low"); T.bays("up", ends=True); T.sides("side"); T.put("front", 0, 0, -20)
-    for x in range(-30, 31, 10):
+    for x in range(X0 + 4, X1 - 3, 10):
         for z in (-15, -5, 5):
             T.put("coffer", x, 15, z, 0, "#FAFAF6")
-    for x in (-10, 10):
+    for x in PARTS:
         T.put("part", x, 0, .5)
     T.bays("mframe"); T.bays("mglass"); T.bays("awning", y=10.62); T.put("awning", 0, 9.0, -19.75)
     T.windows("rectwin", "#FFFFFF")
@@ -474,16 +477,16 @@ def stylish(rng):
     T = Tier(3, "stylish")
     TER, DEEP, CREAM, WAL, WAL2, BRASS, BLK = "#C8745A", "#A6573F", "#F2E8DA", "#8A5D40", "#553626", "#C9A05C", "#2C2826"
     p = T.piece("floor")                                               # terrazzo with brass seams, half a room
-    p.at(R=UP).flat(rect(-17.8, 17, -15.8, 15.8), -.05, BLK, 0)
-    for i in range(4):
+    p.at(R=UP).flat(rect(-HALF - .8, HALF, -15.8, 15.8), -.05, BLK, 0)
+    for i in range(5):
         for j in range(4):
-            p.flat(rect(-17 + i * 8.5, -8.5 + i * 8.5, -15 + j * 7.5, -7.5 + j * 7.5), 0, mix("#E8DECB", "#DCCFB8", rng.choice((0, .3, .6))))
-    for i in range(1, 5):
-        p.flat(rect(-17 + i * 8.5 - .06, -17 + i * 8.5 + (.06 if i < 4 else 0), -15, 15), .016, BRASS)
+            p.flat(rect(-HALF + i * 8.8, -HALF + (i + 1) * 8.8, -15 + j * 7.5, -7.5 + j * 7.5), 0, mix("#E8DECB", "#DCCFB8", rng.choice((0, .3, .6))))
+    for i in range(1, 6):
+        p.flat(rect(-HALF + i * 8.8 - .06, -HALF + i * 8.8 + (.06 if i < 5 else 0), -15, 15), .016, BRASS)
     for j in range(1, 4):
-        p.flat(rect(-17, 17, -15 + j * 7.5 - .06, -15 + j * 7.5 + .06), .015, BRASS)
-    for _ in range(170):
-        x, y, r, a, n = rng.uniform(-16.5, 16.5), rng.uniform(-14.6, 14.6), rng.uniform(.13, .4), rng.uniform(0, 6), rng.choice((4, 4, 5))
+        p.flat(rect(-HALF, HALF, -15 + j * 7.5 - .06, -15 + j * 7.5 + .06), .015, BRASS)
+    for _ in range(220):
+        x, y, r, a, n = rng.uniform(-HALF + .5, HALF - .5), rng.uniform(-14.6, 14.6), rng.uniform(.13, .4), rng.uniform(0, 6), rng.choice((4, 4, 5))
         p.flat([(x + r * rng.uniform(.75, 1.1) * math.cos(a + k * 2 * math.pi / n), y + r * rng.uniform(.65, 1) * math.sin(a + k * 2 * math.pi / n)) for k in range(n)],
                .009, rng.choice((TER, "#7E9478", "#5A5048", "#FFFFFF", "#D69696")))
     p = T.piece("low")                                                 # fluted walnut, brass rail
@@ -498,18 +501,18 @@ def stylish(rng):
             prof += [(ro - r, z - .04), (ro - r - .04, z), (inner - r, z)]
             col += [c, c, c]
         p.sweep([(r, y0)] + arc(0, ys, r, 0, 180, 14) + [(-r, y0)], prof + [(0, -.72)], col + [spec[-1][2]])
-    cove = lambda p, x: p.sweep([(-x, 14.4), (x, 14.4)], [(0, 0), (-.1, .22), (-.35, .5), (-.6, .6)], CREAM)
+    cove = lambda p, x0, x1: p.sweep([(x0, 14.4), (x1, 14.4)], [(0, 0), (-.1, .22), (-.35, .5), (-.6, .6)], CREAM)
 
-    p = T.piece("up"); cove(p, 10)                                     # an alcove round every mirror
+    p = T.piece("up"); cove(p, -10, 10)                                     # an alcove round every mirror
     over = arc(0, 8.25, 3.3, 180, 0, 14)
     p.slab([(-10, DADO), (-3.3, DADO)] + over + [(3.3, DADO), (10, DADO), (10, 15), (-10, 15)], 0, 0, TER, sides=False, ao=.6)
     p.slab(arch(3.3, DADO, 8.25), -.7, -.7, DEEP, sides=False)
     rings(p, 3.3, DADO, 8.25, [(4.35, .16, "#D98B70"), (3.85, .28, CREAM)])
     p.box(-3.75, 3.75, 3.86, 4.22, -.72, .62, CREAM, .07, "z")
-    p = T.piece("side"); cove(p, 15)
+    p = T.piece("side"); cove(p, -15, 15)
     p.slab(rect(-15, 15, DADO, 15), 0, 0, CREAM, holes=[hole(shift(ARCH_WIN, -7)), hole(shift(ARCH_WIN, 7))], ao=.6, sides=False)
-    p = T.piece("front"); cove(p, 34)                                  # arched steel doors in the same rings
-    p.slab([(-34, DADO), (-3.9, DADO), (-3.9, 0), (-3, 0)] + arc(0, 6.9, 3, 180, 0, 14) + [(3, 0), (3.9, 0), (3.9, DADO), (34, DADO), (34, 15), (-34, 15)], 0, 0, CREAM, sides=False, ao=.6)
+    p = T.piece("front"); cove(p, X0, X1)                                  # arched steel doors in the same rings
+    p.slab([(X0, DADO), (-3.9, DADO), (-3.9, 0), (-3, 0)] + arc(0, 6.9, 3, 180, 0, 14) + [(3, 0), (3.9, 0), (3.9, DADO), (X1, DADO), (X1, 15), (X0, 15)], 0, 0, CREAM, sides=False, ao=.6)
     rings(p, 3.0, 0, 6.9, [(3.95, .18, TER), (3.45, .3, "#E9B49C")])
     for x, y1 in ((-2.93, 6.9), (-1.5, 9.4), (-.09, 9.88), (.09, 9.88), (1.5, 9.4), (2.93, 6.9)):
         p.box(x - .07, x + .07, 0, y1, -.4, -.18, BLK, 0, "zyY")
@@ -555,9 +558,9 @@ def stylish(rng):
     T.outside((255, 199, 154), (255, 214, 176))
 
     T.floor(); T.round_room("low"); T.bays("up", ends=True); T.sides("side"); T.put("front", 0, 0, -20)
-    for x in range(-30, 31, 10):
+    for x in range(X0 + 4, X1 - 3, 10):
         T.put("ceil", x, 0, -5)
-    for x in (-10, 10):
+    for x in PARTS:
         T.put("part", x, 0, .5)
     T.bays("mframe"); T.bays("mglass"); T.windows("archwin", BLK)
     return T
@@ -583,15 +586,16 @@ def luxury(rng):
                 p.box(x0 + k + .2, x0 + k + .6, 14.1, 14.45, 0, .36, GOLD, 0, "zY")
 
     p = T.piece("floor")                                               # marble checker with gold seams, half a room
-    p.at(R=UP).flat(rect(-17.8, 17, -15.8, 15.8), -.05, BLK, 0)
-    for i in range(10):
+    p.at(R=UP).flat(rect(-HALF - .8, HALF, -15.8, 15.8), -.05, BLK, 0)
+    W = 2 * HALF / 13
+    for i in range(13):
         for j in range(9):
             c, d = (BLK, "#4A4654") if (i + j) % 2 else (MAR, VEIN)
-            p.flat(rect(-17 + i * 3.4, -13.6 + i * 3.4, -15 + j * 10 / 3, -15 + (j + 1) * 10 / 3), 0, mix(c, d, rng.choice((0, .2, .4))))
-    for i in range(1, 11):
-        p.flat(rect(-17 + i * 3.4 - .05, -17 + i * 3.4 + (.05 if i < 10 else 0), -15, 15), .012, GOLD)
+            p.flat(rect(-HALF + i * W, -HALF + (i + 1) * W, -15 + j * 10 / 3, -15 + (j + 1) * 10 / 3), 0, mix(c, d, rng.choice((0, .2, .4))))
+    for i in range(1, 14):
+        p.flat(rect(-HALF + i * W - .05, -HALF + i * W + (.05 if i < 13 else 0), -15, 15), .012, GOLD)
     for j in range(1, 9):
-        p.flat(rect(-17, 17, -15 + j * 10 / 3 - .05, -15 + j * 10 / 3 + .05), .011, GOLD)
+        p.flat(rect(-HALF, HALF, -15 + j * 10 / 3 - .05, -15 + j * 10 / 3 + .05), .011, GOLD)
     p = T.piece("medal")                                               # inlaid star under each chair
     p.at(R=UP)
     for r, z, c in ((4.1, .016, GOLD), (3.9, .021, MAR), (3.6, .025, GOLD), (3.5, .029, DEEP)):
@@ -647,10 +651,10 @@ def luxury(rng):
     p.lathe([(.74, .18), (.78, .27), (.7, .36), (.6, .4), (.66, .47), (.55, .55)], GOLD, 10, 0, 180)
 
     p = T.piece("front")
-    p.slab([(-34, DADO), (-4.9, DADO), (-4.9, 0), (-3, 0), (-3, 9.8), (3, 9.8), (3, 0), (4.9, 0), (4.9, DADO), (34, DADO), (34, 15), (-34, 15)], 0, 0, MAR, ao=.6, sides=False)
-    veins(p, ((-30, 5, 1), (-22, 7, 1), (-7, 5, -1), (9, 6, 1), (21, 5, 1), (29, 7, 1)))
+    p.slab([(X0, DADO), (-4.9, DADO), (-4.9, 0), (-3, 0), (-3, 9.8), (3, 9.8), (3, 0), (4.9, 0), (4.9, DADO), (X1, DADO), (X1, 15), (X0, 15)], 0, 0, MAR, ao=.6, sides=False)
+    veins(p, ((-30, 5, 1), (-22, 7, 1), (-7, 5, -1), (9, 6, 1), (21, 5, 1), (29, 7, 1), (38, 6, -1), (47, 5, 1)))
     p.slab([(-3.9, 10.3), (3.9, 10.3), (0, 10.85)], .3, .3, EMR, sides=False)
-    g = T.piece("frontg", "Metal"); dentils(g, -34, 34, 6)
+    g = T.piece("frontg", "Metal"); dentils(g, X0, X1, 6)
     g.sweep([(3, 0), (3, 9.8), (-3, 9.8), (-3, 0)], [(.22, 0), (.22, .14), (.1, .22), (0, .14), (0, -.45)], GOLD)
     g.sweep([(4.9, 10.25), (0, 10.95), (-4.9, 10.25)], [(.14, 0), (.14, .75), (.04, .85), (-.12, .8), (-.12, 0)], GOLD)
     g.box(-4.95, 4.95, 9.92, 10.3, 0, .85, GOLD, .06, "z")
@@ -734,10 +738,10 @@ def luxury(rng):
         T.put(n, 0, 0, -20)
     for x, y, z, yaw in [(c + s * 4.1, 4.2, 10, 180) for c in BAYS for s in (-1, 1)] + [(s * 3.95, 0, -20, 0) for s in (-1, 1)]:
         T.put("foot", x, y, z, yaw); T.put("shaft", x, y + .52, z, yaw); T.put("cap", x, y + 9.2, z, yaw)
-    for x in range(-30, 31, 10):
+    for x in range(X0 + 4, X1 - 3, 10):
         for z in (-15, -5, 5):
             T.put("coffer", x, 15, z, 0, "#F0ECE4"); T.put("rosette", x, 15, z)
-    for x in (-10, 10):
+    for x in PARTS:
         T.put("part", x, 0, .5); T.put("partg", x, 0, .5)
     T.bays("mframe"); T.bays("mglass"); T.windows("archwin", GOLD)
     return T

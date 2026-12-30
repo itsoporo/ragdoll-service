@@ -1,4 +1,4 @@
--- Game passes (Config.PASSES): who owns what. Only Roblox is ever asked; nothing a client says counts.
+-- Game passes (Config.PASSES): who owns what. Roblox is asked, and a pass another player gifted (Passes.gifted) counts too; nothing a client says does.
 -- The answer also stands in a player attribute (jewelryBox -> JewelryBox), for the screens only (client/PassKeys): the rules ask here.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -11,10 +11,19 @@ local Passes = {}
 local AGAIN = 10 -- seconds between questions while Roblox does not answer
 local known = setmetatable({}, { __mode = "k" }) -- [player] = {[pass name] = owns it}
 local simulated = {}
+local given = setmetatable({}, { __mode = "k" }) -- [player] = {[pass name] = true}: gifted by another player (their account, server/Save)
 
 local function display(player, pass)
 	local mine = simulated[player] or known[player] or {}
-	player:SetAttribute(Config.passAttribute(pass), mine[pass] == true)
+	player:SetAttribute(Config.passAttribute(pass), mine[pass] == true or (not simulated[player] and (given[player] or {})[pass] == true))
+end
+
+-- Server/Save, whenever it reads the account record: the passes somebody gave them. A gift is never taken back.
+function Passes.gifted(player: Player, passes)
+	given[player] = passes
+	for pass in passes or {} do
+		display(player, pass)
+	end
 end
 
 -- OwnerTools sets this only between releasing the real lease and reopening a real save.
@@ -30,6 +39,9 @@ end
 function Passes.owns(player: Player, pass: string, fresh: boolean?): boolean?
 	if simulated[player] and not fresh then
 		return simulated[player][pass] == true
+	end
+	if given[player] and given[player][pass] then
+		return true
 	end
 	local mine = known[player] or {}
 	known[player] = mine

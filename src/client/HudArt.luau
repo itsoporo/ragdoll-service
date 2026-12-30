@@ -2,6 +2,7 @@
 -- (nothing is uploaded) when something first shows them, one a frame. What cannot be made leaves its words standing.
 local AssetService = game:GetService("AssetService")
 local EncodingService = game:GetService("EncodingService")
+local UserInputService = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 
 local Faces = require(Shared:WaitForChild("Faces"))
@@ -129,10 +130,10 @@ function Art.button(p)
 end
 
 -- A picture instead of words on a Ui.key; the words come up when somebody asks (Ui.tip).
-function Art.on(k, name: string, size: number, title: string, body: string?, side: string?)
+function Art.on(k, name: string, size: number, title: string, body: string?, side: string?, fallback: string?)
 	k.label.Text = ""
 	Art.put({ Parent = k.face, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(size, size), ZIndex = k.face.ZIndex + 6 }, name, function()
-		k.label.Text, k.label.TextScaled = title, true
+		k.label.Text, k.label.TextScaled = fallback or title, true
 	end)
 	Ui.tip(k.button, title, body, side)
 	return k
@@ -147,9 +148,16 @@ function Art.count(p)
 	local pill = Ui.frame({ Parent = b, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, h), BackgroundColor3 = C.wax, ZIndex = z }, { Ui.corner(ROUND), Ui.stroke(2) })
 	Art.put({ Parent = pill, AnchorPoint = MID, Position = UDim2.new(0, h / 2 + 2, 0.5, 0), Size = UDim2.fromOffset(h - 14, h - 14), ZIndex = z + 1 }, p.art)
 	local label = Ui.text({ Name = "Label", Parent = pill, Position = UDim2.fromOffset(h, 0), Size = UDim2.new(1, -h - 8, 1, 0), Text = p.text, FontFace = Ui.F.key, TextSize = math.floor(h * (if #p.text > 7 then 0.3 else 0.4)), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1 })
+	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+		Ui.fitLabel(label)
+	end
 	local show = Ui.tip(b, p.title, p.body, p.side)
 	b.Activated:Connect(function()
 		if not b:GetAttribute("Held") then
+			if p.art == "coin" and Art.cash then -- every till's coins open the order form (HUD.cash)
+				Art.cash()
+				return
+			end
 			show(5)
 		end
 	end)

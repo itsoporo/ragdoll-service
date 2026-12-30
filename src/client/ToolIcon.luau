@@ -53,7 +53,7 @@ function ToolIcon.tile(parent: Instance, id: string, size: number, pos: UDim2, z
 	local off = Ui.plate({ Parent = b, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, 24), Text = "not needed", TextSize = 16, Visible = false, ZIndex = z + 4 })
 	if key then
 		local cap = Ui.frame({ Parent = b, AnchorPoint = Vector2.new(0, if loose then 1 else 0), Position = if loose then UDim2.new(0, -2, 1, 2) else UDim2.fromOffset(-5, -5), Size = UDim2.fromOffset(24, 24), BackgroundColor3 = C.paper, ZIndex = z + 2 }, { Ui.corner(6), Ui.stroke(2) })
-		Ui.text({ Parent = cap, Size = UDim2.fromScale(1, 1), Text = Config.TOOL_KEY[id], FontFace = Ui.F.key, TextSize = 17, ZIndex = z + 3 })
+		Ui.text({ Parent = cap, Size = UDim2.fromScale(1, 1), AutoLocalize = false, Text = Config.TOOL_KEY[id], FontFace = Ui.F.key, TextSize = 17, ZIndex = z + 3 })
 	end
 	local scale = Ui.scaleOf(b)
 	local pulse = TweenService:Create(scale, PULSE, { Scale = 1.08 })

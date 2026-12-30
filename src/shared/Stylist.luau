@@ -73,11 +73,13 @@ end
 
 local COUNT_OP = { slap = "slaps", pop = "pops", water = "drinks", mistake = "oops" }
 
--- An op that changed the customer; work = cells it changed.
+-- An op that changed the customer; work = cells changed, or pimples popped by a peel.
 function Stylist.onOp(prof, op, work: number)
 	local life = Stylist.life(prof)
 	if op.t == "cut" then
 		life.hairs += work
+	elseif op.t == "peel" then
+		life.pops += work
 	elseif COUNT_OP[op.t] then
 		life[COUNT_OP[op.t]] += 1
 	end

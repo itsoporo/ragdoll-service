@@ -46,15 +46,29 @@ for _, m in Config.MUSIC do
 	table.insert(TRACKS, m.id)
 end
 
+local function share(v) -- a slider: 0..1
+	return if type(v) == "number" and v >= 0 and v <= 1 then v else nil
+end
+
 -- Settings that follow the player into every slot, as they stand in the profile (nil = never touched). [name] = cleans a stored value.
 Slots.SETTINGS = {
-	distance = function(v) -- camera (Shared/Orbit)
-		return if type(v) == "number" and v >= 0 and v <= 1 then v else nil
+	distance = share, -- camera (Shared/Orbit)
+	volume = share, -- sound effects (House Rules)
+	voiceVolume = share,
+	musicVolume = share,
+	ambient = function(v) -- the room's hum switched off (House Rules)
+		return if v == false then false else nil
 	end,
 	voices = function(v) -- customers' voices switched off (House Rules)
 		return if v == false then false else nil
 	end,
 	zoomHold = function(v) -- zoom only while the button is held (House Rules)
+		return if v == true then true else nil
+	end,
+	cheatClosed = function(v) -- the key cheat sheet was crossed out (client/HUD)
+		return if v == true then true else nil
+	end,
+	builderSeen = function(v) -- the builder's how-to has had its first showing (client/HudBuild)
 		return if v == true then true else nil
 	end,
 	off = function(v) -- services nobody may ask them for (House Rules)
@@ -112,6 +126,33 @@ function Slots.clean(data)
 			table.insert(acc.receipts, id)
 		end
 	end
+	-- Gifts and codes (server/GiftShop, server/PromoCodes): passes given to them, who the gift products they are buying are for, which
+	-- gift receipts went to whom, what they were sent and have not been told about yet, and the promo codes they used.
+	acc.passes, acc.giftFor, acc.sent, acc.news, acc.codes = {}, {}, {}, {}, {}
+	acc.unvisited = if data.unvisited == true then true else nil -- made by a gift: their first visit still adopts slot 1 (server/Save)
+	for pass in Config.PASSES do
+		acc.passes[pass] = if type(data.passes) == "table" and data.passes[pass] == true then true else nil
+	end
+	for product, uid in if type(data.giftFor) == "table" then data.giftFor else {} do
+		if Config.GIFT_BY_PRODUCT[tonumber(product) or 0] and type(uid) == "number" and uid >= 1 and uid % 1 == 0 then
+			acc.giftFor[tostring(product)] = uid
+		end
+	end
+	for id, uid in if type(data.sent) == "table" then data.sent else {} do
+		if type(id) == "string" and type(uid) == "number" then
+			acc.sent[id] = uid
+		end
+	end
+	for _, n in if type(data.news) == "table" then data.news else {} do
+		if type(n) == "table" and type(n.from) == "string" and type(n.what) == "string" and #acc.news < 10 then
+			table.insert(acc.news, { from = string.sub(n.from, 1, 20), what = string.sub(n.what, 1, 40) })
+		end
+	end
+	for code, v in if type(data.codes) == "table" then data.codes else {} do
+		if type(code) == "string" and #code <= 20 and v == true then
+			acc.codes[code] = true
+		end
+	end
 	for n = 1, Slots.ALL do -- (string keys: a store turns {[3] = x} into a list with holes)
 		local k = tostring(n)
 		acc.bought[k] = if type(data.bought) == "table" and count(data.bought[k]) > 0 then count(data.bought[k]) else nil
@@ -145,6 +186,55 @@ function Slots.grant(acc, id: string, n: number, cash: number): boolean
 	end
 	-- Acknowledgements can fail and deliveries can arrive out of order. A newer receipt never retires an older id.
 	table.insert(acc.receipts, id)
+	local k = tostring(n)
+	acc.bought[k] = (acc.bought[k] or 0) + cash
+	return true
+end
+
+-- Gifts. 1: before Roblox's window opens, the buyer's account says who this gift product is for (the receipt names only the buyer).
+function Slots.wantGift(acc, product: number, to: number)
+	acc.giftFor[tostring(product)] = to
+end
+-- 2: the receipt, in the buyer's account: who it is for, fixed for good the first time it is seen. nil = nobody was picked.
+function Slots.bindGift(acc, id: string, product: number): number?
+	if acc.sent[id] then
+		return acc.sent[id]
+	end
+	local to = acc.giftFor[tostring(product)]
+	if to then
+		acc.sent[id], acc.giftFor[tostring(product)] = to, nil
+	end
+	return to
+end
+-- 3: in the receiver's account, once per receipt: the pass, or cash for the slot they play (it reaches the till like bought cash).
+-- new = this write makes their account. False if it was delivered before.
+function Slots.receiveGift(acc, id: string, gift, from: string, new: boolean?): boolean
+	if table.find(acc.receipts, id) then
+		return false
+	end
+	table.insert(acc.receipts, id)
+	if gift.pass then
+		acc.passes[gift.pass] = true
+	else
+		local k = tostring(acc.last)
+		acc.bought[k] = (acc.bought[k] or 0) + gift.cash
+	end
+	if new then
+		acc.unvisited = true
+	end
+	table.insert(acc.news, { from = from, what = gift.name })
+	while #acc.news > 10 do
+		table.remove(acc.news, 1)
+	end
+	return true
+end
+
+-- A promo code (server/PromoCodes): once per account, cash for slot n. False if this account has used it.
+function Slots.redeem(acc, code: string, n: number, cash: number): boolean
+	if acc.codes[code] then
+		return false
+	end
+	acc.codes[code] = true
 	local k = tostring(n)
 	acc.bought[k] = (acc.bought[k] or 0) + cash
 	return true
@@ -211,6 +301,27 @@ function Slots.selfTest()
 	acc = Slots.clean(acc)
 	assert(not Slots.daily(acc, 1, 100, 30) and not Slots.daily(acc, 1, 99, 30) and acc.bought["2"] == 30, "not after a rejoin, nor with a clock that runs behind")
 	assert(Slots.daily(acc, 1, 101, 30) and Slots.clean({ paidDay = "x" }).paidDay == 0, "tomorrow again")
+
+	-- gifts: who it is for is fixed at the first receipt; the receiver gets it once, in the slot they play, and it survives a clean
+	local TIP, STONE = Config.CASH_PACKS[1], Config.PASS_GIFTS[1]
+	local buyer, them = Slots.clean(nil), Slots.clean({ last = 3 })
+	assert(Slots.bindGift(buyer, "g1", TIP.gift) == nil, "nobody picked: no receiver")
+	Slots.wantGift(buyer, TIP.gift, 42)
+	buyer = Slots.clean(buyer)
+	assert(buyer.giftFor[tostring(TIP.gift)] == 42 and Slots.bindGift(buyer, "g1", TIP.gift) == 42, "picked before the window")
+	Slots.wantGift(buyer, TIP.gift, 43) -- the next gift is for somebody else: the receipt already seen stays with the first
+	assert(Slots.bindGift(Slots.clean(buyer), "g1", TIP.gift) == 42 and Slots.bindGift(buyer, "g2", TIP.gift) == 43, "fixed for good")
+	assert(Slots.bindGift(buyer, "g3", TIP.gift) == nil and Slots.bindGift(buyer, "g4", STONE.product) == nil, "one pick, one purchase, one product")
+	local cash = Config.GIFT_BY_PRODUCT[TIP.gift]
+	assert(Slots.receiveGift(them, "g1", cash, "Pip") and not Slots.receiveGift(Slots.clean(them), "g1", cash, "Pip"), "delivered once")
+	assert(them.bought["3"] == TIP.cash and Slots.claim(them, 3, { cash = 0 }) == TIP.cash, "into the slot they play")
+	assert(Slots.receiveGift(them, "g5", Config.GIFT_BY_PRODUCT[STONE.product], "Pip", true), "a pass")
+	them = Slots.clean(them)
+	assert(them.passes.timeStone and them.unvisited and #them.news == 2 and them.news[2].what == "Time Stone", "kept")
+	assert(Slots.clean({ passes = { fake = true, boombox = 1 }, giftFor = { ["1"] = 5, [tostring(TIP.gift)] = -1 } }).passes.boombox == nil and next(Slots.clean({ giftFor = { ["1"] = 5 } }).giftFor) == nil, "junk is dropped")
+	-- promo codes: once per account, whatever the slot
+	local coded = Slots.clean(nil)
+	assert(Slots.redeem(coded, "WELCOME", 2, 150) and not Slots.redeem(Slots.clean(coded), "WELCOME", 3, 150) and coded.bought["2"] == 150 and not coded.bought["3"], "a code pays once")
 
 	local line = Slots.summary({ day = 3, cash = 12.7, stars = 9, served = 2, unlocked = { starter = true } }, 99)
 	acc.slots["4"], acc.last = line, 4

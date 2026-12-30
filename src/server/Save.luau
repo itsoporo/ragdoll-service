@@ -147,6 +147,7 @@ local function updateAccount(player: Player, change)
 		local acc = Slots.clean(accounts[player])
 		change(acc, accounts[player] == nil)
 		accounts[player], memory[Slots.accountKey(uid)] = acc, acc
+		Passes.gifted(player, acc.passes)
 		return acc
 	end
 	local ok, data = retry(function()
@@ -161,7 +162,48 @@ local function updateAccount(player: Player, change)
 		return nil
 	end
 	accounts[player] = Slots.clean(data)
+	Passes.gifted(player, accounts[player].passes)
 	return accounts[player]
+end
+
+-- Anybody's account record, by user id (gifts, codes): one UpdateAsync like updateAccount; change returning false writes nothing (a read).
+-- player = that person when they are on this server: this server's copy of their record is then the one changed. nil = no answer.
+function Save.account(uid: number, player: Player?, change)
+	local key = Slots.accountKey(uid)
+	if (player and offline[player]) or not PERSISTENT then
+		local old = if player and accounts[player] then accounts[player] else memory[key]
+		local acc = Slots.clean(old)
+		if change(acc, old == nil) ~= false then
+			memory[key] = acc
+			if player then
+				accounts[player] = acc
+				Passes.gifted(player, acc.passes)
+			end
+		end
+		return acc
+	end
+	local ok, data = retry(function()
+		local seen
+		local written = getStore():UpdateAsync(key, function(old)
+			local acc = Slots.clean(old)
+			seen = acc
+			if change(acc, old == nil) == false then
+				return nil
+			end
+			return acc, { uid }
+		end)
+		return written or seen
+	end)
+	if not ok then
+		warn("[Save] account write failed for", uid, data)
+		return nil
+	end
+	local acc = Slots.clean(data)
+	if player and accounts[player] then
+		accounts[player] = acc
+		Passes.gifted(player, acc.passes)
+	end
+	return acc
 end
 
 -- 8 slots with the game pass, 4 without (what is in the other four then waits in the store). nil = Roblox does not say. May yield.
@@ -295,17 +337,17 @@ function Save.load(player: Player, tell: (string) -> (), slot: number?, firstId:
 	while player.Parent and not closing do
 		local held = false
 		loading += 1
-		local more = Save.ownsMoreSlots(player) -- (here: nothing may yield inside the updates below)
 		local ok, data = retry(function()
-			-- Only look up the destination here. The previous server may still be saving the account.
-			if not selected then
-				local last
-				getStore():UpdateAsync(Slots.accountKey(uid), function(old)
-					last = Slots.pick(if type(old) == "table" then old.last else nil, Slots.ALL)
-					return nil
-				end)
-				selected = last or 1
-			end
+			-- Only look up the destination and gifted passes here. The previous server may still be saving the account.
+			local last, gifted
+			getStore():UpdateAsync(Slots.accountKey(uid), function(old)
+				last = Slots.pick(if type(old) == "table" then old.last else nil, Slots.ALL)
+				gifted = Slots.clean(old).passes
+				return nil
+			end)
+			Passes.gifted(player, gifted) -- (a gifted More Save Slots counts below)
+			selected = selected or last or 1
+			local more = Save.ownsMoreSlots(player) -- (here: nothing may yield inside the updates below)
 			slotOf[player] = Slots.pick(selected, Slots.count(more, if slot then 1 else selected))
 			return getStore():UpdateAsync(Slots.key(uid, slotOf[player]), function(old)
 				local mine = Lock.claim(old, id, os.time(), watch)
@@ -316,12 +358,13 @@ function Save.load(player: Player, tell: (string) -> (), slot: number?, firstId:
 		if ok and not held then
 			ok = updateAccount(player, function(acc, new)
 				acc.last = slotOf[player]
-				if new and acc.last == 1 then
+				if (new or acc.unvisited) and acc.last == 1 then
 					Slots.adopt(acc, data)
 					if firstId and data.cash == nil then -- a new player, not a pre-slots save
 						acc.firstSalon = { id = firstId, step = 0 }
 					end
 				end
+				acc.unvisited = nil
 			end) ~= nil -- (failed: the next round claims the slot again, the lock is ours)
 		end
 		loading -= 1

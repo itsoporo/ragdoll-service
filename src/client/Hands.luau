@@ -723,7 +723,9 @@ local function drawArm(h, C: CFrame)
 	local sway = C:VectorToWorldSpace(h.sway)
 	local a, b, c, d
 	if h.remote then
-		a, b, c, d = ArmPath.hanging(wrist, back, h.shoulder, ARM_SEG, sway)
+		if not h.watched then -- a spectator sees a ghost head and two gloves, no arms
+			a, b, c, d = ArmPath.hanging(wrist, back, h.shoulder, ARM_SEG, sway)
+		end
 	else
 		local camera = workspace.CurrentCamera
 		local size = camera.ViewportSize
@@ -1029,6 +1031,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Remote players
 local remotes = {} -- [userId] = {hands={[left]=hand}, last, toolIds}
+local watchers = {} -- [userId] = {head, decals, fade, eye, tag}: spectators, a head and no hands (Hands.spectator)
 local PLAYER_SLEEVES = {
 	Color3.fromRGB(110, 200, 255), Color3.fromRGB(140, 230, 120), Color3.fromRGB(255, 190, 90), Color3.fromRGB(190, 140, 255),
 }
@@ -1052,7 +1055,7 @@ local function partnerHead(r, userId: number)
 			return
 		end
 		local real = avatar:FindFirstChild("Head")
-		if remotes[userId] == r and real and real:IsA("BasePart") and real.Transparency < 1 and real.Size.Y > 0.2 then
+		if (remotes[userId] == r or watchers[userId] == r) and real and real:IsA("BasePart") and real.Transparency < 1 and real.Size.Y > 0.2 then
 			local decals = {}
 			for _, child in real:GetChildren() do
 				if child:IsA("Decal") then
@@ -1074,7 +1077,7 @@ local function partnerHead(r, userId: number)
 end
 
 -- toolFactory(index) -> (model, gripCFrame) or nil
-function Hands.receive(userId: number, b: buffer, toolFactory, seat: number?)
+function Hands.receive(userId: number, b: buffer, toolFactory, seat: number?, watched: boolean?)
 	local data = Hands.decode(b)
 	if not data or not Config.CHAIRS[data.chair] or not Config.VIEWS[data.view] then
 		return
@@ -1107,15 +1110,13 @@ function Hands.receive(userId: number, b: buffer, toolFactory, seat: number?)
 	elseif r.chair ~= data.chair then
 		r.head.CFrame = r.eye
 	end
-	r.last, r.chair = os.clock(), data.chair
+	r.last, r.chair, r.watched = os.clock(), data.chair, watched
 	for _, e in data.hands do
 		local h = r.hands[e.left]
-		h.seat = data.seat
-		Hands.setTarget(h, e.cf, Hands.shoulderFor(eye, e.left))
+		h.seat, h.watched = data.seat, watched
 		Hands.setPose(h, e.pose)
 		h.chair, h.pinch = data.chair, e.pinch -- co-op soft-body pokes and stretches (init.client remoteSoft)
 		h.using = e.using
-		h.hold, h.wire, h.heardAt = e.hold, e.cf, r.last -- Grip puts a holding hand on the head
 		h.jitter = if e.using and e.tool ~= 0 then 0.02 else 0
 		if r.toolIds[e.left] ~= e.tool then
 			r.toolIds[e.left] = e.tool
@@ -1139,6 +1140,14 @@ function Hands.receive(userId: number, b: buffer, toolFactory, seat: number?)
 			end
 			Hands.attachTool(h, model, grip, true)
 		end
+		local cf = e.cf
+		if string.sub(e.pose, 1, 5) ~= "sign_" then -- (a sign is for you to read: it stays facing you)
+			local def = h.tool and ToolDefs.DEFS[Config.TOOLS[e.tool].id]
+			local attach = if string.sub(e.pose, 1, 8) == "massage_" then "PalmContact" else "IndexTip"
+			cf = Orbit.turned(cf, Hands.workOffset(h, attach, def and def.tip), data.seat) -- the arm comes from their side
+		end
+		h.hold, h.wire, h.heardAt = e.hold, cf, r.last -- Grip puts a holding hand on the head
+		Hands.setTarget(h, cf, Hands.shoulderFor(eye, e.left))
 	end
 end
 
@@ -1150,8 +1159,8 @@ local function stepPartner(r, dt: number, target: Vector3?)
 	local camera = workspace.CurrentCamera.CFrame.Position
 	local head = r.head
 	head.CFrame = head.CFrame:Lerp(r.eye, math.min(1, dt * 16))
-	local across = target and ArmPath.blocks(camera, target, head.CFrame.Position, 0.88)
-	local alpha = fade(r.fade, if across then 0.9 else 0, dt)
+	local across = not r.watched and target and ArmPath.blocks(camera, target, head.CFrame.Position, 0.88) -- (a spectator came to see them)
+	local alpha = fade(r.fade, if r.watched then 0.45 elseif across then 0.9 else 0, dt)
 	if alpha ~= r.fade then
 		r.fade = alpha
 		head.LocalTransparencyModifier = alpha
@@ -1168,8 +1177,65 @@ local function stepPartner(r, dt: number, target: Vector3?)
 	end
 end
 
+-- A spectator's head where their camera is, see-through, with their name very small over it. Whatever stands between our eye and
+-- the work (or sits on our eye) fades out, the name first.
+local function stepWatcher(r, dt: number, target: Vector3?)
+	local camera = workspace.CurrentCamera.CFrame.Position
+	local head = r.head
+	head.CFrame = head.CFrame:Lerp(r.eye, math.min(1, dt * 12))
+	local at = head.CFrame.Position
+	local hidden = (at - camera).Magnitude < 3 or (target ~= nil and ArmPath.blocks(camera, target, at, 0.88))
+	local alpha = fade(r.fade, if hidden then 0.92 else 0.55, dt)
+	if alpha ~= r.fade then
+		r.fade = alpha
+		head.LocalTransparencyModifier = alpha
+		for _, decal in r.decals do
+			decal.LocalTransparencyModifier = alpha
+		end
+	end
+	r.tag.Adornee = head -- (partnerHead swaps in the avatar's own head when it loads)
+	r.tag.Enabled = alpha < 0.8
+end
+
+function Hands.spectator(userId: number, pos: Vector3, look: Vector3, name: string)
+	local r = watchers[userId]
+	local eye = CFrame.lookAlong(pos, look)
+	if r then
+		r.eye = eye
+		return
+	end
+	r = { eye = eye }
+	watchers[userId] = r
+	partnerHead(r, userId)
+	r.fade, r.head.LocalTransparencyModifier, r.decals[1].LocalTransparencyModifier = 1, 1, 1 -- (fades in)
+	local tag = Instance.new("BillboardGui") -- in the workspace, not PlayerGui: it never takes a click or a touch
+	tag.Name, tag.Size, tag.StudsOffset, tag.LightInfluence, tag.MaxDistance = "SpectatorName", UDim2.fromOffset(96, 13), Vector3.new(0, 0.95, 0), 0, 45
+	local label = Instance.new("TextLabel")
+	label.AutoLocalize = false
+	label.Size, label.BackgroundTransparency, label.Text, label.TextSize = UDim2.fromScale(1, 1), 1, name, 11
+	label.FontFace = Font.fromEnum(Enum.Font.BuilderSansBold)
+	label.TextColor3, label.TextTransparency, label.TextStrokeTransparency = Color3.new(1, 1, 1), 0.3, 0.65
+	label.TextTruncate = Enum.TextTruncate.AtEnd
+	label.Parent = tag
+	tag.Adornee, tag.Parent, r.tag = r.head, folder, tag
+end
+
+-- Only these user ids still watch (server/Room "spectators"): the rest go.
+function Hands.spectators(ids: { number })
+	for userId, r in watchers do
+		if not table.find(ids, userId) then
+			watchers[userId] = nil
+			r.head:Destroy()
+			r.tag:Destroy()
+		end
+	end
+end
+
 function Hands.updateRemotes(dt: number, workPoint: Vector3?)
 	local now = os.clock()
+	for _, r in watchers do
+		stepWatcher(r, dt, workPoint or obstacle)
+	end
 	local mode = Quality.get("offscreen")
 	for userId, r in remotes do
 		if r.pending then
@@ -1217,6 +1283,9 @@ end
 
 -- Includes pairs still being built, which remoteList deliberately hides.
 function Hands.pruneRemotes(keep: ((number) -> (number | boolean)?)?)
+	if not keep then -- another salon: its spectators too
+		Hands.spectators({})
+	end
 	for userId in remotes do
 		if not keep or not keep(userId) then
 			Hands.removeRemote(userId)

@@ -84,7 +84,7 @@ local function text(props)
 		props.TextWrapped = true
 	end
 	props.TextXAlignment = props.TextXAlignment or Enum.TextXAlignment.Left
-	return make(if button then "TextButton" else "TextLabel", props)
+	return Ui.fitTranslation(make(if button then "TextButton" else "TextLabel", props), props)
 end
 
 local order = 0
@@ -102,14 +102,16 @@ local function line(s: string, color: Color3?)
 end
 
 -- Row: label on the left, optional button (or right-hand label) on the right, optional colour swatch.
-local function row(label: string, right: string?, onClick, swatch: Color3?, rightColor: Color3?)
+local function row(label: string, right: string?, onClick, swatch: Color3?, rightColor: Color3?, literal: boolean?)
 	local f = make("Frame", { Parent = content, BackgroundColor3 = Ui.C.white, Size = UDim2.new(1, 0, 0, 48), LayoutOrder = nextOrder() }, { corner(4), Ui.stroke(2) })
 	local x = 10
 	if swatch then
 		make("Frame", { Parent = f, BackgroundColor3 = swatch, Size = UDim2.fromOffset(24, 24), Position = UDim2.fromOffset(10, 10) }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2) })
 		x = 42
 	end
-	text({ Parent = f, Text = label, Size = UDim2.new(1, -x - 130, 1, 0), Position = UDim2.fromOffset(x, 0), TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, TextScaled = false })
+	local compact = gui.ScreenInsets == Enum.ScreenInsets.CoreUISafeInsets
+	text({ Parent = f, AutoLocalize = not literal, Text = label, Size = UDim2.new(1, -x - 130, 1, 0), Position = UDim2.fromOffset(x, 0),
+		TextTruncate = if compact then Enum.TextTruncate.None else Enum.TextTruncate.AtEnd, TextWrapped = compact, TextScaled = false })
 	local key
 	if right and onClick then
 		-- the whole row is the key's
@@ -129,7 +131,7 @@ local function note(s: string, color: Color3?)
 		return
 	end
 	if notes.Size.X.Offset < 250 then
-		Phone.tell(s)
+		Phone.tell(Ui.translate(s))
 		return
 	end
 	local l = Ui.aside({ Parent = notes, Text = s, TextColor3 = if color then color:Lerp(Ui.C.white, 0.5) else nil, TextSize = if notes.Size.X.Offset < 250 then 13 else 20, LayoutOrder = nextOrder() })
@@ -155,14 +157,14 @@ function render.goals(m)
 	local day = MC.dayOf(now)
 	heading("Daily goals  (new in " .. clock(86400 - now % 86400) .. ")")
 	for _, g in m.daily.goals do
-		row(MC.goalText(g) .. "  " .. g.c .. "/" .. g.n, if g.done then "Done!" else "$" .. g.r, nil, nil, if g.done then GOLD else nil)
+		row(Ui.translate(MC.goalText(g)) .. "  " .. g.c .. "/" .. g.n, if g.done then "Done!" else "$" .. g.r, nil, nil, if g.done then GOLD else nil, true)
 	end
 	local s = MC.streakNow(m, day)
 	line(string.format("Streak: %d day%s (best %d). Finish all daily goals each day to keep it; +$%d per streak day.",
 		s, if s == 1 then "" else "s", m.streak.best, MC.STREAK_BONUS), MUTED)
 	heading("Weekly goals  (reset Monday)")
 	for _, g in m.weekly.goals do
-		row(MC.goalText(g) .. "  " .. g.c .. "/" .. g.n, if g.done then "Done!" else "$" .. g.r, nil, nil, if g.done then GOLD else nil)
+		row(Ui.translate(MC.goalText(g)) .. "  " .. g.c .. "/" .. g.n, if g.done then "Done!" else "$" .. g.r, nil, nil, if g.done then GOLD else nil, true)
 	end
 end
 
@@ -171,19 +173,19 @@ function render.regulars(m)
 	for _, r in MC.REGULARS do
 		local rec = m.regs[r.id]
 		if rec then
-			local status = "Visits: " .. rec.visits
+			local status = Ui.format("Visits", "Visits: %d", rec.visits)
 			if rec.slaps > 0 then
-				status ..= "  |  Holds a grudge: you slapped them"
+				status ..= "  |  " .. Ui.translate("Holds a grudge: you slapped them")
 			elseif rec.walked then
-				status ..= "  |  Waited too long last time"
+				status ..= "  |  " .. Ui.translate("Waited too long last time")
 			elseif rec.stars > 0 and rec.stars <= 2 then
-				status ..= "  |  Wants their haircut fixed"
+				status ..= "  |  " .. Ui.translate("Wants their haircut fixed")
 			elseif rec.hearts >= MC.BEST_FRIEND then
-				status ..= "  |  Best friends"
+				status ..= "  |  " .. Ui.translate("Best friends")
 			end
-			status ..= "  |  Story " .. rec.beat .. "/" .. #r.beats
+			status ..= "  |  " .. Ui.format("Story", "Story %d/%d", rec.beat, #r.beats)
 			row(r.name, hearts(rec.hearts), nil, rgb(r.look.shirt), C(220, 60, 100))
-			line(status, MUTED)
+			line(status, MUTED).AutoLocalize = false
 		elseif state.served >= r.minServed then
 			row("???  Not met yet", nil)
 		else
@@ -255,9 +257,9 @@ local function coverWall(m)
 				got = false
 			end
 			local card = make("Frame", { Name = "Cover", Parent = content, BackgroundColor3 = Ui.C.teal, Size = UDim2.new(1, -6, 0, H), LayoutOrder = nextOrder(), ClipsDescendants = true }, { corner(4), Ui.stroke(3) })
-			text({ Parent = card, Text = "GLOSSIP", FontFace = Ui.F.mast, TextSize = H * 0.215, TextColor3 = PAPER, Position = UDim2.fromOffset(16, 6), Size = UDim2.new(0.42, -16, 0, H * 0.21), TextWrapped = false })
+			text({ Parent = card, AutoLocalize = false, Text = "GLOSSIP", FontFace = Ui.F.mast, TextSize = H * 0.215, TextColor3 = PAPER, Position = UDim2.fromOffset(16, 6), Size = UDim2.new(0.42, -16, 0, H * 0.21), TextWrapped = false })
 			text({ Parent = card, Text = if reg.finale then select(2, MC.finaleText(reg, cover.stars)) else reg.name, FontFace = Ui.F.print, TextSize = H * 0.1, TextColor3 = PAPER, Position = UDim2.fromOffset(18, H * 0.26), Size = UDim2.new(0.42, -20, 0, H * 0.4), TextYAlignment = Enum.TextYAlignment.Top })
-			text({ Parent = card, Text = string.rep("★", cover.stars) .. "\n" .. Orders.STYLES[cover.style] .. (if cover.lips then " and war paint" else ""), TextSize = math.max(H * 0.07, 14), TextColor3 = PAPER, Position = UDim2.new(0, 18, 1, -H * 0.23), Size = UDim2.new(0.42, -20, 0, H * 0.19) })
+			text({ Parent = card, AutoLocalize = false, Text = string.rep("★", cover.stars) .. "\n" .. (if cover.lips then Ui.format("Paint", "%s and war paint", Ui.translate(Orders.STYLES[cover.style])) else Ui.translate(Orders.STYLES[cover.style])), TextSize = math.max(H * 0.07, 14), TextColor3 = PAPER, Position = UDim2.new(0, 18, 1, -H * 0.23), Size = UDim2.new(0.42, -20, 0, H * 0.19) })
 			for i, which in { "before", "after" } do
 				local pol = make("Frame", { Parent = card, BackgroundColor3 = Ui.C.white, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(if i == 1 then 0.56 else 0.84, 0.5), Size = UDim2.new(0.27, 0, 0, H - 24) }, { Ui.stroke(3) })
 				local box = make("Frame", { Parent = pol, BackgroundColor3 = if i == 1 then C(122, 136, 178) else C(44, 196, 180), Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 1, -8 - H * 0.13), ClipsDescendants = true }, { Ui.stroke(2) })
@@ -287,15 +289,15 @@ function render.book(m)
 			local lv = m.book[e.id] or 0
 			local name = if lv == 0 and page.id == "regulars" then "???" else e.name
 			text({ Parent = grid, LayoutOrder = i, TextSize = 17, TextColor3 = if lv == 2 then GOLD elseif lv == 1 then INK else MUTED,
-				Text = (if lv == 2 then "★ " elseif lv == 1 then "✓ " else "·  ") .. name })
+				AutoLocalize = false, Text = (if lv == 2 then "★ " elseif lv == 1 then "✓ " else "·  ") .. (if page.id == "regulars" then name else Ui.translate(name)) })
 		end
 		local function reward(r, level, label)
 			local it = MC.ITEM_BY_ID[r.item]
-			line(string.format("%s %s: $%d + %s", if m.paid[page.id .. level] then "✓" else "→", label, r.cash, it and it.name or r.item),
-				if m.paid[page.id .. level] then GOLD else MUTED)
+			line(Ui.format("Reward", "%s %s: $%d + %s", if m.paid[page.id .. level] then "✓" else "→", label, r.cash, Ui.translate(it and it.name or r.item)),
+				if m.paid[page.id .. level] then GOLD else MUTED).AutoLocalize = false
 		end
-		reward(page.reward, 1, "Complete the page")
-		reward(page.goldReward, 2, "All gold (" .. page.gold .. ")")
+		reward(page.reward, 1, Ui.translate("Complete the page"))
+		reward(page.goldReward, 2, Ui.format("AllGold", "All gold (%s)", Ui.translate(page.gold)))
 	end
 end
 
@@ -327,7 +329,7 @@ function render.boards()
 		else
 			for i, e in list do
 				local me = e.id == player.UserId
-				row(string.format("%d.  %s%s", i, tostring(e.name), if me then "  (you)" else ""), "★ " .. tostring(e.value), nil, nil, if me then GOLD else nil)
+				row(string.format("%d.  %s%s", i, tostring(e.name), if me then "  " .. Ui.translate("(you)") else ""), "★ " .. tostring(e.value), nil, nil, if me then GOLD else nil, true)
 			end
 		end
 	end)
@@ -1001,10 +1003,10 @@ function MetaUI.init(opts)
 	net.Shop.OnClientEvent:Connect(function(kind, a, b)
 		if kind == "enter" and not a.watch then
 			returnToPause, panel.Visible, state.meta, shelf.shown = nil, false, nil, nil
-			state.cash, state.served = a.profile.cash, a.profile.served
+			state.cash, state.served = a.profile.own or a.profile.cash, a.profile.served -- (cosmetics are paid from your own)
 			MetaUI.fetch()
 		elseif kind == "profile" and type(a) == "table" then
-			state.cash = tonumber(a.cash) or state.cash
+			state.cash = tonumber(a.own or a.cash) or state.cash
 			state.served = tonumber(a.served) or state.served
 			setMeta(a.meta)
 		elseif kind == "customer" and type(a) == "number" then

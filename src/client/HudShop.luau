@@ -134,7 +134,6 @@ do
 	local stone = Config.TIME_STONE
 	table.insert(ITEMS, { u = { id = stone.id, name = stone.name, price = stone.price, tools = {}, services = {}, stone = true }, section = #SECTIONS, no = #SECTIONS * 100 + 2 })
 end
-local HIDDEN = " is switched off in the House Rules"
 local NO_OF = {}
 for _, it in ITEMS do
 	NO_OF[it.u.id] = it.no
@@ -277,30 +276,30 @@ end
 
 local function addsLine(u)
 	if u.franchise then
-		return string.format("+ %d%% PAY FOREVER, unlocks reset", math.round(Config.FRANCHISE.bonus * 100))
+		return Ui.format("Franchise", "+ %d%% PAY FOREVER, unlocks reset", math.round(Config.FRANCHISE.bonus * 100))
 	end
 	if u.stone then
-		return "+ REWIND " .. Config.TIME_STONE.back .. " SECONDS"
+		return Ui.format("RewindTime", "+ REWIND %d SECONDS", Config.TIME_STONE.back)
 	end
 	if u.decor then
-		return "+$" .. u.decor.tip .. " TIP at 4+ stars"
+		return Ui.format("DecorTip", "+$%d TIP at 4+ stars", u.decor.tip)
 	end
 	if u.gear then
-		return Config.gearLine(u.gear)
+		return Ui.translate(Config.gearLine(u.gear))
 	end
 	if u.repair then
-		return Repairs.LINE
+		return Ui.translate(Repairs.LINE)
 	end
 	local what = {}
 	for _, t in u.tools do
 		local tool = Config.TOOL_BY_ID[t]
 		if tool and tool.unlock == u.id then -- (the Facial Spa only brings what most already have)
-			table.insert(what, string.upper(tool.name))
+			table.insert(what, Ui.translate(string.upper(tool.name)))
 		end
 	end
 	local svc = u.services[1]
 	if #what == 0 and svc then
-		table.insert(what, string.upper(u.name) .. " orders")
+		return Ui.format("Orders", "+ %s orders", Ui.translate(string.upper(u.name)))
 	end
 	return "+ " .. table.concat(what, ", ")
 end
@@ -388,11 +387,12 @@ function Shop.new(H)
 	local function blurb(it): string
 		local level = H.profile().franchise or 0
 		if it.u.franchise and level < Config.FRANCHISE.max then
-			return "Next: " .. (Config.hoodLine(level + 1) :: string)
+			return Ui.format("Rule", "Next: %s", Ui.translate(Config.hoodLine(level + 1) :: string))
 		elseif it.u.stone and pocket then
-			return "Rewind " .. Config.TIME_STONE.back .. " seconds.\n" .. BLURB.timestone
+			return Ui.format("Stone", "Rewind %d seconds.", Config.TIME_STONE.back) .. "\n" .. Ui.translate(BLURB.timestone)
 		end
-		return BLURB[it.u.id] or ""
+		local text = BLURB[it.u.id] or ""
+		return if it.u.franchise then Ui.translate(text) else text
 	end
 
 	local function laterText(it, kind)
@@ -470,7 +470,7 @@ function Shop.new(H)
 		local kind, cash = itemState(it)
 		local r = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(w, 152), ZIndex = z })
 		if hidden(it) then
-			Ui.text({ Parent = r, Size = UDim2.new(1, 0, 1, -6), Text = "No. " .. it.no .. HIDDEN, TextSize = 18, TextColor3 = C.muted, ZIndex = z + 1 })
+			Ui.text({ Parent = r, Size = UDim2.new(1, 0, 1, -6), AutoLocalize = false, Text = Ui.format("Hidden", "No. %d is switched off in the House Rules", it.no), TextSize = 18, TextColor3 = C.muted, ZIndex = z + 1 })
 			return
 		end
 		if kind == "next" then
@@ -478,11 +478,11 @@ function Shop.new(H)
 		end
 		local art = Ui.frame({ Parent = r, Position = UDim2.fromOffset(4, 12), Size = UDim2.fromOffset(124, 112), ZIndex = z + 1 })
 		illustrate(art, it.u.id, z + 1, kind == "later")
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 8), Size = UDim2.fromOffset(200, 18), Text = "No. " .. it.no, FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1 })
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 8), Size = UDim2.fromOffset(200, 18), AutoLocalize = false, Text = Ui.format("Number", "No. %d", it.no), FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1 })
 		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 26), Size = UDim2.fromOffset(w - 330, 40), Text = it.u.name, FontFace = F.print, TextSize = 31, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
 		local pass = kind == "open" and passKey(r, it, UDim2.new(1, -350, 0, 80), z + 4)
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - (if pass then 500 else 330), 48), Text = blurb(it), FontFace = F.body, TextSize = 18, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 120), Size = UDim2.fromOffset(w - 330, 18), Visible = not pass, Text = addsLine(it.u), FontFace = F.key, TextSize = 17, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - (if pass then 500 else 330), 48), AutoLocalize = not it.u.franchise and not (it.u.stone and pocket), Text = blurb(it), FontFace = F.body, TextSize = 18, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 120), Size = UDim2.fromOffset(w - 330, 18), Visible = not pass, AutoLocalize = false, Text = addsLine(it.u), FontFace = F.key, TextSize = 17, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
 		Ui.frame({ Parent = r, Position = UDim2.new(0, 0, 1, -4), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.75, ZIndex = z })
 		if kind == "owned" then
 			stampMark(r, UDim2.new(1, -90, 0, 62), 22, z + 4, lastOwned[it.u.id] == false)
@@ -490,7 +490,7 @@ function Shop.new(H)
 			priceBurst(r, it, kind, 96, UDim2.new(1, -90, 0, 50), z + 2)
 			local _, short = orderKey(r, it, cash, UDim2.fromOffset(138, 56), UDim2.new(1, -20, 1, -16), Vector2.new(1, 1), z + 4)
 			if short > 0 and not it.u.stone then
-				Ui.text({ Parent = r, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -158, 0, 2), Size = UDim2.fromOffset(170, 24), Text = Ui.money(short) .. " short", FontFace = F.marker, TextSize = 20, TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z + 4 })
+				Ui.text({ Parent = r, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -158, 0, 2), Size = UDim2.fromOffset(170, 24), AutoLocalize = false, Text = Ui.format("Short", "%s short", Ui.money(short)), FontFace = F.marker, TextSize = 20, TextColor3 = C.stamp, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z + 4 })
 			end
 		else
 			priceBurst(r, it, kind, 86, UDim2.new(1, -90, 0, 50), z + 2)
@@ -529,14 +529,14 @@ function Shop.new(H)
 				end
 			end
 		end
-		Ui.text({ Parent = box, Position = UDim2.fromOffset(260, 34), Size = UDim2.fromOffset(410, 64), Text = if nu then "next up: " .. nu.name .. ", " .. Ui.money(nu.price) else "every page is in your salon!", TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+		Ui.text({ Parent = box, Position = UDim2.fromOffset(260, 34), Size = UDim2.fromOffset(410, 64), AutoLocalize = not nu, Text = if nu then Ui.format("Next", "next up: %s, %s", Ui.translate(nu.name), Ui.money(nu.price)) else "every page is in your salon!", TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 	end
 
 	local function drawPage(parent, index, isLeft, w, z)
 		local pg = PAGES[index] or { section = 0, items = {} }
 		local y = 30
 		if isLeft and pg.first == 1 then
-			Ui.text({ Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(600, 20), Text = "FLOPPY & CO. PROFESSIONAL BEAUTY SUPPLY", FontFace = F.till, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+			Ui.text({ Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(600, 20), AutoLocalize = false, Text = Ui.format("Supply", "%s PROFESSIONAL BEAUTY SUPPLY", "FLOPPY & CO."), FontFace = F.till, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 			Ui.text({ Parent = parent, Position = UDim2.fromOffset(36, y + 20), Size = UDim2.fromOffset(640, 96), Text = "The Catalogue", FontFace = F.mast, TextSize = 84, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 			Ui.text({ Parent = parent, Position = UDim2.fromOffset(40, y + 116), Size = UDim2.fromOffset(640, 24), Text = "Winter issue · Prices good while your hands are floppy", FontFace = F.gloss, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 			Ui.frame({ Parent = parent, Position = UDim2.fromOffset(40, y + 146), Size = UDim2.fromOffset(w - 80, 3), BackgroundColor3 = C.ink, ZIndex = z })
@@ -545,7 +545,7 @@ function Shop.new(H)
 		local sec = SECTIONS[pg.section]
 		if sec then
 			Ui.text({
-				Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(w - 80, 32), Text = sec.name .. " — " .. sec.line, FontFace = F.print, TextSize = 24,
+				Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(w - 80, 32), AutoLocalize = false, Text = Ui.translate(sec.name) .. " — " .. Ui.translate(sec.line), FontFace = F.print, TextSize = 24,
 				TextColor3 = if pg.section == 1 then C.cuffLo else C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z,
 			})
 			if not (isLeft and pg.first == 1) then
@@ -559,7 +559,7 @@ function Shop.new(H)
 		end
 		if not isLeft then
 			coupon(parent, UDim2.fromOffset(36, 742), z + 1)
-			Ui.text({ Parent = parent, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -10), Size = UDim2.fromOffset(300, 20), Text = string.format("p. %d · turn the page", math.ceil(index / 2)), FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z })
+			Ui.text({ Parent = parent, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -10), Size = UDim2.fromOffset(300, 20), AutoLocalize = false, Text = Ui.format("Turn", "p. %d · turn the page", math.ceil(index / 2)), FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z })
 		end
 	end
 
@@ -569,17 +569,19 @@ function Shop.new(H)
 		local kind, cash = itemState(it)
 		local sec = SECTIONS[it.section]
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(18, 6), Size = UDim2.fromOffset(300, 40), Text = "The Catalogue", FontFace = F.mast, TextSize = 32, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
-		Ui.text({ Parent = parent, Position = UDim2.fromOffset(18, 44), Size = UDim2.fromOffset(300, 16), Text = "No. " .. it.no .. " · " .. sec.name, FontFace = F.till, TextSize = 13, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
-		Ui.text({ Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(300, 18), Text = string.format("%d / %d · swipe the page", index, #ITEMS), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, ZIndex = z })
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(18, 44), Size = UDim2.fromOffset(300, 16), AutoLocalize = false, Text = Ui.format("Section", "No. %d · %s", it.no, Ui.translate(sec.name)), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+		Ui.text({ Name = "PageNumber", Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(300, 18), AutoLocalize = false, Text = Ui.format("Swipe", "%d / %d · swipe the page", index, #ITEMS), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, ZIndex = z })
 		if hidden(it) then
-			Ui.text({ Parent = parent, Size = UDim2.fromScale(1, 1), Text = "No. " .. it.no .. HIDDEN, TextSize = 17, TextColor3 = C.muted, ZIndex = z })
+			Ui.text({ Parent = parent, Size = UDim2.fromScale(1, 1), AutoLocalize = false, Text = Ui.format("Hidden", "No. %d is switched off in the House Rules", it.no), TextSize = 17, TextColor3 = C.muted, ZIndex = z })
 			return
 		end
 		local art = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(18, 70), Size = UDim2.fromOffset(150, 136), ZIndex = z + 1 })
 		illustrate(art, it.u.id, z + 1, kind == "later")
-		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 74), Size = UDim2.fromOffset(330, 44), Text = it.u.name, FontFace = F.print, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
-		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 118), Size = UDim2.fromOffset(338, 60), Text = blurb(it), FontFace = F.body, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z })
-		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 184), Size = UDim2.fromOffset(330, 36), Visible = not it.u.stone or kind ~= "open", Text = addsLine(it.u), FontFace = F.key, TextSize = 13, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
+		local itemName = Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 74), Size = UDim2.fromOffset(330, 44), Text = it.u.name, FontFace = F.print, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 118), Size = UDim2.fromOffset(338, 60), AutoLocalize = not it.u.franchise and not (it.u.stone and pocket), Text = blurb(it), FontFace = F.body, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z })
+		local benefit = Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 184), Size = UDim2.fromOffset(330, 36), Visible = not it.u.stone or kind ~= "open", AutoLocalize = false, Text = addsLine(it.u), FontFace = F.key, TextSize = 13, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
+		Ui.fitLabel(itemName)
+		Ui.fitLabel(benefit)
 		if kind == "owned" then
 			stampMark(parent, UDim2.fromOffset(640, 120), 24, z + 4, lastOwned[it.u.id] == false)
 		else
@@ -589,7 +591,7 @@ function Shop.new(H)
 				passKey(parent, it, UDim2.fromOffset(184, 184), z + 3)
 				Ui.text({
 					Parent = parent, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(610, 211), Size = UDim2.fromOffset(176, 44), TextWrapped = true,
-					Text = if short > 0 then Ui.money(short) .. " short" else "you have " .. Ui.money(cash), FontFace = if short > 0 then F.marker else F.pen,
+					AutoLocalize = false, Text = if short > 0 then Ui.format("Short", "%s short", Ui.money(short)) else Ui.format("Balance", "you have %s", Ui.money(cash)), FontFace = if short > 0 then F.marker else F.pen,
 					TextSize = 17, TextColor3 = if short > 0 then C.stamp else C.ink, ZIndex = z + 3,
 				})
 			else
@@ -749,7 +751,7 @@ function Shop.new(H)
 			end
 			for signal, out in { MouseEnter = 22, MouseLeave = 0, SelectionGained = 22, SelectionLost = 0 } do
 				tab[signal]:Connect(function()
-					pull(out)
+					pull(if pocket then math.min(out, 12) else out)
 				end)
 			end
 			tab.Activated:Connect(function()

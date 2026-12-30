@@ -9,7 +9,9 @@ for i in Book.rarities do
 end
 for _, item in F.items do
 	F.byId[item.id] = item
-	table.insert(buckets[item.tier], item.id)
+	if not item.retired then -- no box holds it any more; whoever owns one keeps it and can place it
+		table.insert(buckets[item.tier], item.id)
+	end
 end
 
 -- odds: whole % per rarity, always 100 together. Within a rarity every design is as likely as the next (F.share).
@@ -47,22 +49,23 @@ local function spot(key, mount, name, x, y, z, yaw)
 	table.insert(F.mounts[mount], site)
 	F.bySpot[key] = site
 end
-for i, x in { 0, -20, 20 } do
+for i, x in { 0, -20, 20, 40 } do -- Config.CHAIRS
 	-- Low display counters, beyond the path round the chair. The working benches stay free.
 	spot("a" .. i, "counter", "Chair " .. i .. " / Left", x + 1.35, 2.8, 7.7, 0)
 	spot("b" .. i, "counter", "Chair " .. i .. " / Right", x - 1.35, 2.8, 7.7, 0)
 end
 for _, side in { -1, 1 } do
 	local label = if side < 0 then "West" else "East"
-	spot(label .. "1", "floor", label .. " / Front window", side * 29.4, 0, -5.3, side * 90)
-	spot(label .. "2", "floor", label .. " / Rear window", side * 29.4, 0, 1.3, side * 90)
+	local wall = if side < 0 then -34 else 54 -- the east wall moved out 20 for the fourth bay; its spots went with it
+	spot(label .. "1", "floor", label .. " / Front window", wall - side * 4.6, 0, -5.3, side * 90)
+	spot(label .. "2", "floor", label .. " / Rear window", wall - side * 4.6, 0, 1.3, side * 90)
 	spot(label .. "3", "wall", label .. " / Lobby", side * 21.5, 9.8, -19.5, 180)
-	spot(label .. "4", "wall", label .. " / Corner", side * 29, 9.8, -19.5, 180)
+	spot(label .. "4", "wall", label .. " / Corner", wall - side * 5, 9.8, -19.5, 180)
 	spot(label .. "5", "ceiling", label .. " / Aisle", side * 10, 14.8, -2, 0)
 	spot(label .. "6", "ceiling", label .. " / Back", side * 23, 14.8, 5.5, 0)
 end
 
-local LO, HI = Vector3.new(-33.5, 0, -19.5), Vector3.new(33.5, 14.8, 9.8) -- the room a piece has to fit in
+local LO, HI = Vector3.new(-33.5, 0, -19.5), Vector3.new(53.5, 14.8, 9.8) -- the room a piece has to fit in
 F.LO, F.HI = LO, HI
 local STAND, COUNTER = 2.44, 2.8 -- a counter piece brings its own little counter: width, height
 local SURFACE = {
@@ -151,8 +154,8 @@ do
 	local function no(list, x0, x1, z0, z1, y0: number?, y1: number?)
 		table.insert(F.blocked[list], { lo = Vector3.new(x0, y0 or 0, z0), hi = Vector3.new(x1, y1 or 15, z1) })
 	end
-	for _, b in { -20, 0, 20 } do
-		local s = if b == 20 then -1 else 1
+	for _, b in { -20, 0, 20, 40 } do
+		local s = if b > 0 then -1 else 1 -- Config.walkPath
 		no("floor", b - 5.2, b + 5.2, -9, 7.2) -- the chair, both benches and the stylist's walk
 		no("floor", math.min(b + s * 5, b + s * 8), math.max(b + s * 5, b + s * 8), -9, 5.2) -- the customers' way in
 		no("floor", b - 9.3, b - 7.4, 5.6, 7.6) -- stool
@@ -162,11 +165,14 @@ do
 		no("ceiling", b - 7.3, b - 4.7, -14.3, -11.7)
 		no("ceiling", b - 1.5, b + 1.5, -3.2, 0)
 	end
+	for _, x in { -10, 10, 30 } do
+		no("floor", x - 1.1, x + 1.1, -9.3, 10, 0, 7) -- partition
+	end
 	for _, s in { -1, 1 } do
-		no("floor", s * 10 - 1.1, s * 10 + 1.1, -9.3, 10, 0, 7) -- partition
-		no("floor", s * 31 - 3, s * 31 + 3, -20.3, -14.3) -- corner plant
+		local wall = if s < 0 then -34 else 54
+		no("floor", wall - s * 3 - 3, wall - s * 3 + 3, -20.3, -14.3) -- corner plant
 		-- windows, shelves and mirrors on the side walls
-		local x0, x1 = s * 32 - 2, s * 32 + 2
+		local x0, x1 = wall - s * 2 - 2, wall - s * 2 + 2
 		no("wall", x0, x1, -16.5, -7.5, 0, 10.8)
 		no("wall", x0, x1, -7.5, -2.5, 0, 8.6)
 		no("wall", x0, x1, -2.5, 6.5, 0, 10.8)
@@ -176,10 +182,11 @@ do
 	no("floor", -21, -15, -20, -16.8)
 	no("floor", 15, 18.6, -20, -15.2)
 	no("floor", -30.6, -22.8, -15, -11) -- piano
-	no("floor", 25.4, 28.6, -15, -11.4) -- statue
+	no("floor", 45.4, 48.6, -15, -11.4) -- statue
+	no("floor", 12, 35, -13.4, -9.3) -- the way to the fourth bay, along the partition ends (Config.walkPath)
 	no("floor", 23.3, 26.7, -20, -17.7) -- jukebox
 	no("floor", -32.8, -29.7, 5, 7.5)
-	no("wall", -34, 34, -20, -16.6, 0, 7.4) -- shop front
+	no("wall", -34, 54, -20, -16.6, 0, 7.4) -- shop front
 	no("wall", -15, 19, -20, -16.6)
 	no("ceiling", -6.5, 6.5, -20, -18.3)
 end
@@ -623,6 +630,11 @@ function F.selfTest()
 	end
 	assert(F.site("f-0_0") == nil and F.site("f01_0") == nil and F.site("f0_0 ") == nil and F.site("q1_1") == nil and F.site(5) == nil)
 	assert(F.site("w3_20").at.Position == Vector3.new(LO.X, 10, 1.5))
+	-- The fourth bay: a piece saved where its partition now stands goes back to the tray, never out of the save.
+	local moved = {}
+	F.load(moved, { furniture = { rabbit_block = 1 }, placed = { c62_0 = { id = "rabbit_block", turn = 0 } } })
+	assert(next(moved.placed) == nil and moved.furniture.rabbit_block == 1, "a piece in the new partition returns to the tray")
+	assert(F.site("e3_20").at.Position.X == HI.X and HI.X == 53.5, "east wall cells hang on the east wall wherever it is")
 	-- Every design has room somewhere on the grid; what aims there stands there, and is found again by pointing at it.
 	for _, item in F.items do
 		local free = 0

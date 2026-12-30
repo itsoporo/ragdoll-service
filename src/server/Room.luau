@@ -6,8 +6,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Modes = require(ReplicatedStorage.Shared.Modes)
+local Spectate = require(ReplicatedStorage.Shared.Spectate)
 
-local Room = { all = {} } -- [id] = salon
+local Room = { all = {}, profiles = {} } -- all[id] = salon; profiles = Shift's [Player] = profile
+
+-- Alone and in co-op the salon is its owner's save: till, supplies, upgrades and day. These are theirs for everybody in it.
+local SALON = { "cash", "day", "unlocked", "fresh", "decor", "repairs", "chair", "cape", "franchise", "furniture", "placed", "stamps", "buildRevision" }
 
 local remotes
 local at = {} -- [Player] = the salon they work in
@@ -30,7 +34,7 @@ function Room.new()
 		seat = {}, -- [Player] = lowest free number when they came (Modes.station: their chair in Compete)
 		stream = {}, -- [Player] = hands stream, nil while away
 		playing = {}, -- [Player] = true once they pressed Play: until somebody has, customers wait in line outside
-		mode = "shop", -- Modes.LIST id
+		mode = "shop", -- Modes.BY_ID id: "shop" alone, else what the host picked
 		wanted = nil, -- the mode the host picked, until the customers of the old one are gone
 		shared = {}, -- Room.set: what clients know about this salon as a whole
 		code = nil, -- Lobby's
@@ -60,8 +64,50 @@ end
 function Room.of(player: Player)
 	return at[player]
 end
+local peeking = {} -- [Player] = true: looking at their own salon from the spectator's seat
+
 function Room.seen(player: Player)
 	return eyes[player]
+end
+
+-- Whose save the salon runs on (nil: Compete, everybody their own).
+function Room.owner(s)
+	return if s.mode ~= "compete" then s.host else nil
+end
+
+-- What a player's client is told: a guest sees the owner's salon, keeping their own settings, cosmetics and records.
+function Room.face(player: Player)
+	local prof, s = Room.profiles[player], at[player]
+	local o = s and Room.owner(s)
+	local theirs = o and o ~= player and Room.profiles[o]
+	if not (prof and theirs) then
+		return prof
+	end
+	local out = table.clone(prof)
+	for _, k in SALON do
+		out[k] = theirs[k]
+	end
+	out.own = prof.cash or 0 -- their own money: cosmetics and bought cash go there
+	return out
+end
+
+-- Their money and shop, to their client. An owner's changes go to everybody who shares them. (Whoever is away watching gets it all
+-- when they come back.)
+function Room.profile(player: Player)
+	local s = at[player]
+	local function send(p)
+		if not (s and Room.away(s, p)) then
+			remotes.Shop:FireClient(p, "profile", Room.face(p))
+		end
+	end
+	send(player)
+	if s and Room.owner(s) == player then
+		for p in s.present do
+			if p ~= player then
+				send(p)
+			end
+		end
+	end
 end
 
 -- Seconds on this salon's own clock: customers, patience and the day go by it.
@@ -71,7 +117,7 @@ end
 
 -- Watching somebody else's salon. (A client that has not asked for anything yet is not away, only slow.)
 function Room.away(s, player: Player): boolean
-	return eyes[player] ~= nil and eyes[player] ~= s
+	return eyes[player] ~= nil and (eyes[player] ~= s or peeking[player] == true)
 end
 
 -- Who works here and is not away: {[Player] = true}.
@@ -127,6 +173,19 @@ local function setView(player: Player, s)
 		local list = table.clone(s.viewers)
 		table.insert(list, player)
 		s.viewers = table.freeze(list)
+	end
+	Room.spectators(old)
+	Room.spectators(s)
+end
+
+-- Who watches this salon without working in it, for its stylists: Shop("room", "spectators", {userId}). Sent on a change only.
+function Room.spectators(s)
+	if not s or s.gone then
+		return
+	end
+	local ids = Spectate.list(s.viewers, s.present)
+	if table.concat(ids, ",") ~= table.concat(s.shared.spectators or {}, ",") then
+		Room.set(s, "spectators", ids)
 	end
 end
 
@@ -188,12 +247,18 @@ function Room.join(s, player: Player)
 	s.stream[player] = nextStream
 	pace(s)
 	rollCall(s)
+	if #s.crew > 1 and s.mode == "shop" and not s.wanted then
+		Room.setMode(s, "coop") -- a guest makes it Co-op; nothing to wait for, alone it was one customer on chair 1 already
+	elseif #s.crew > 1 and s.wanted == "shop" then
+		s.wanted = nil -- the host's Compete goes on
+	end
 end
 
 -- Out of the salon they work in; returns it. The last one out closes it (s.gone).
 function Room.leave(player: Player)
 	local s = at[player]
 	setView(player, nil)
+	peeking[player] = nil
 	if not s then
 		return nil
 	end
@@ -207,23 +272,30 @@ function Room.leave(player: Player)
 	else
 		pace(s)
 		rollCall(s)
+		if #s.crew == 1 and s.mode == "coop" then
+			Room.setMode(s, "shop") -- alone again: their own salon, as before anybody came
+		elseif #s.crew == 1 and s.mode == "compete" then
+			s.wanted = "shop" -- after the duel in progress (server/Shift)
+		end
 	end
 	return s
 end
 
 -- Their client shows this salon from now on (Shift sends it whole right after).
-function Room.look(player: Player, s)
+function Room.look(player: Player, s, peek: boolean?)
 	setView(player, s)
+	peeking[player] = peek or nil
 	local own = at[player]
 	if own then
-		if own ~= s then
+		local here = own == s and not peek
+		if not here then
 			Room.pause(own, false) -- away now holds the clock instead
 		end
 		pace(own)
-		if (own == s) ~= (own.stream[player] ~= nil) then
+		if here ~= (own.stream[player] ~= nil) then
 			own.reading[player] = nil
 			nextStream += 1
-			own.stream[player] = if own == s then nextStream else nil
+			own.stream[player] = if here then nextStream else nil
 			rollCall(own)
 		end
 	end
@@ -237,6 +309,9 @@ function Room.setMode(s, mode: string)
 	end
 	Room.set(s, "mode", mode)
 	rollCall(s)
+	for p in s.present do
+		Room.profile(p) -- into or out of Compete, the till changes hands
+	end
 end
 
 return Room

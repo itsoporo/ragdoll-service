@@ -15,7 +15,7 @@ read = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
 SS = 2                                               # drawn bigger, then shrunk: smooth edges
 FONTS = sorted(glob.glob(os.path.expandvars(r"%LOCALAPPDATA%\Roblox\Versions\*\content\fonts")))
 FILES = {"Oswald": "Oswald-Bold.ttf", "BuilderSansExtraBold": "BuilderSans-ExtraBold.otf", "BuilderSans": "BuilderSans-Medium.otf", "PatrickHand": "PatrickHand-Regular.ttf",
-         "PermanentMarker": "PermanentMarker-Regular.ttf", "SpecialElite": "SpecialElite-Regular.ttf", "BuilderExtended": "BuilderExtended-Bold.otf",
+         "PermanentMarker": "PermanentMarker-Regular.ttf", "SpecialElite": "SpecialElite-Regular.ttf", "BuilderExtended": "BuilderExtended-Bold.otf", "LuckiestGuy": "LuckiestGuy-Regular.ttf",
          "AccanthisADFStd": "AccanthisADFStd-Regular.otf", "Merriweather": "Merriweather-Italic.ttf"}
 
 START = dict(cash=35, day=2, unlocked=dict(starter=True), decor={}, chair="stool", cape="towel")
@@ -106,6 +106,7 @@ def run():
     src["Lobby"] = "return { slot = 1, guests = {}, atDoor = function() end, many = function() return false end, mode = function() return 'compete' end, crew = function() return {} end }"
     src["HudLobby"] = "return { names = function() return '' end, up = function() return false end }"
     src["HudBoombox"] = "return {}"
+    src["Music"] = "return { pick = function() end }"
     src["PassKeys"] = "return { has = function() return false end, price = function() return 'R$ 99' end, changed = function() return { Disconnect = function() end } end }"
     src["HudLobbyReal"], src["HudCover"] = read("src", "client", "HudLobby.luau"), read("src", "client", "HudCover.luau")
     src["PadFocus"] = "return { menu = function() end, shortcut = function() end }"
@@ -196,7 +197,7 @@ class Screen:
             alpha = 1 - o.get("BackgroundTransparency", 0)
             grad = self.kids(o, "UIGradient")
             fill = o.get("BackgroundColor3", [255] * 3)
-            if alpha > 0.004 and grad:
+            if alpha > 0.004 and grad and "Transparency" in grad[0]:
                 keys = np.array(grad[0]["Transparency"])
                 t = (np.arange(max(1, round(w))) + 0.5) / max(1, round(w))
                 band = np.tile(255 * alpha * (1 - np.interp(t, keys[:, 0], keys[:, 1])), (max(1, round(h)), 1)).astype(np.uint8)
@@ -261,14 +262,16 @@ class Screen:
 
     def words(self, im, o, x, y, w, h, s):
         f = font(o.get("FontFace"), max(1, int(o["TextSize"] * s)))
-        lines = [o["Text"]]
+        lines = o["Text"].split("\n")
         if o.get("TextWrapped"):
-            lines = [""]
-            for word in o["Text"].split(" "):
-                if lines[-1] and f.getlength(lines[-1] + " " + word) > w:
-                    lines.append(word)
-                else:
-                    lines[-1] = (lines[-1] + " " + word).strip()
+            lines = []
+            for paragraph in o["Text"].split("\n"):
+                lines.append("")
+                for word in paragraph.split(" "):
+                    if lines[-1] and f.getlength(lines[-1] + " " + word) > w:
+                        lines.append(word)
+                    else:
+                        lines[-1] = (lines[-1] + " " + word).strip()
         elif "AtEnd" in o.get("TextTruncate", "") and f.getlength(lines[0]) > w:
             while lines[0] and f.getlength(lines[0] + "...") > w:
                 lines[0] = lines[0][:-1]

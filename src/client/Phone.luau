@@ -56,8 +56,8 @@ local function pages(text: string, width: number)
 		line = word
 		if not fits(word) then -- a long player name
 			line = ""
-			for _, code in utf8.codes(word) do
-				local char = utf8.char(code)
+			for first, last in (utf8.graphemes or utf8.codes)(word) do
+				local char = if utf8.graphemes then string.sub(word, first, last) else utf8.char(last)
 				if not fits(line .. char) then
 					table.insert(lines, line)
 					line = ""
@@ -84,7 +84,7 @@ function Phone.teach(text: string?)
 end
 
 function Phone.showCard(name, look)
-	card = { name = name, look = look, time = 6 }
+	card = { name = Ui.format("Look", "LOOK  %s", name), look = look, time = 6 }
 end
 
 -- A conservative projected head radius, in the camera's device-safe pixels. At a close-up keep a notice
@@ -115,10 +115,10 @@ function Phone.panel(root, wallet, cash, buy)
 	cash.TextScaled = true
 	buy.Size, buy.Position = UDim2.fromOffset(44, 44), UDim2.fromOffset(WIDTH - 44, 0)
 	local goal = Ui.text({ Parent = wallet, Size = UDim2.fromOffset(WIDTH - 56, 18), Position = UDim2.fromOffset(5, 23), Text = "",
-		TextScaled = true, TextColor3 = C.star, ZIndex = 5 })
-	local label = Ui.aside({ Name = "Notice", Parent = panel, Text = "", TextSize = 14, ZIndex = 7 })
+		AutoLocalize = false, TextScaled = true, TextColor3 = C.star, ZIndex = 5 })
+	local label = Ui.aside({ Name = "Notice", AutoLocalize = false, Parent = panel, Text = "", TextSize = 14, ZIndex = 7 })
 	label.AutomaticSize, label.Size = Enum.AutomaticSize.None, UDim2.fromScale(1, 1)
-	local look = Ui.key({ Parent = panel, Name = "Look", Size = UDim2.fromOffset(WIDTH, 44), textSize = 14, ZIndex = 8,
+	local look = Ui.key({ Parent = panel, Name = "Look", autoLocalize = false, Size = UDim2.fromOffset(WIDTH, 44), textSize = 14, ZIndex = 8,
 		onClick = function()
 			local show = card and card.look
 			card = nil
@@ -126,16 +126,18 @@ function Phone.panel(root, wallet, cash, buy)
 				show()
 			end
 		end })
-	look.label.TextWrapped, look.label.TextTruncate = false, Enum.TextTruncate.AtEnd
+	Ui.fitLabel(look.label)
 	local gauge = Ui.frame({ Name = "Squeeze", Parent = panel, Position = UDim2.fromOffset(4, 22), Size = UDim2.fromOffset(WIDTH - 8, 18),
 		BackgroundColor3 = C.ink, ZIndex = 8, Visible = false }, { Ui.corner(5), Ui.stroke(2, C.paper) })
 	local good = Ui.frame({ Parent = gauge, BackgroundColor3 = C.teal, ZIndex = 9 })
 	local needle = Ui.frame({ Parent = gauge, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(6, 24), BackgroundColor3 = C.white, ZIndex = 10 }, { Ui.corner(3) })
-	local gaugeLabel
+	local gaugeLabel, lastTitle
 	local function squeeze(p, lo, hi, title)
 		gauge.Visible = p ~= nil
 		if p then
-			gaugeLabel = title
+			if lastTitle ~= title then
+				lastTitle, gaugeLabel = title, Ui.translate(title)
+			end
 			lo, hi = lo or 0.6, hi or 0.8
 			good.Position, good.Size = UDim2.fromScale(lo, 0), UDim2.fromScale(hi - lo, 1)
 			needle.Position = UDim2.fromScale(math.clamp(p, 0, 1), 0.5)
@@ -146,7 +148,7 @@ function Phone.panel(root, wallet, cash, buy)
 	return function(dt, day, clear, reading, watching, hideLesson, atBench)
 		if day and day.open then
 			if day ~= lastDay or day.cash ~= lastCash or day.done ~= lastN then
-				goal.Text = string.format("Day %d   %d/%d   $%d/%d", day.n, day.done, day.size, day.cash, day.target)
+				goal.Text = Ui.format("DayProgress", "Day %d   %d/%d   $%d/%d", day.n, day.done, day.size, day.cash, day.target)
 				lastDay, lastCash, lastN = day, day.cash, day.done
 			end
 		elseif lastDay then
@@ -169,7 +171,7 @@ function Phone.panel(root, wallet, cash, buy)
 		elseif reading then
 			label.Text, label.TextColor3 = reading, C.star
 		elseif showCard then
-			look.label.Text = "LOOK  " .. card.name
+			look.label.Text = card.name
 			card.time -= dt
 			if card.time <= 0 then
 				card = nil

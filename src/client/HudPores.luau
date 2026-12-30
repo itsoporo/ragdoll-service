@@ -42,10 +42,18 @@ function HudPores.new(parent: Instance)
 	local stripShown = 0
 
 	local right, from = 0, 0
+	local lastHeader, lastLayer, header, detail
 	local function place(scale: number, pocket: boolean)
 		if pocket then
 			box.Visible = false
-			return 0, if done.Visible then done.Text else title.Text .. "  " .. count.Text .. "\n" .. layerLine.Text
+			-- Translate the two labels independently before folding them into
+			-- the phone notice. The animated count changes every frame.
+			local source = if done.Visible then done.Text else title.Text
+			if source ~= lastHeader or layerLine.Text ~= lastLayer then
+				lastHeader, lastLayer = source, layerLine.Text
+				header, detail = Ui.translate(source), Ui.translate(lastLayer)
+			end
+			return 0, if done.Visible then header else header .. "  " .. count.Text .. "\n" .. detail
 		end
 		local size = scale
 		boxScale.Scale = size

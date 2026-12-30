@@ -1,4 +1,4 @@
--- HudBoombox: the boombox (game pass, server/Boombox). Its sheet (client/HudLobby's kind; opened from MUSIC in the House Rules) and the
+-- HudBoombox: the boombox (game pass, server/Boombox). Its sheet (client/HudLobby's kind; opened by ADD SONG in the House Rules) and the
 -- salon's song as the server tells it: HudBoombox.song.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -7,7 +7,6 @@ local UserInputService = game:GetService("UserInputService")
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Music = require(script.Parent:WaitForChild("Music"))
-local PassKeys = require(script.Parent:WaitForChild("PassKeys"))
 local Sheet = require(script.Parent:WaitForChild("HudLobby")).sheet
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
@@ -44,53 +43,49 @@ local function request(text: string?, because: string?)
 	end)
 end
 
+-- Only opened by whoever has the pass (client/HudTitle's ADD SONG sells it to the others).
 local function page(face, s)
-	s.side.Text = "GAME PASS"
-	if PassKeys.has("boombox") then
-		Sheet.words(face, "Type or paste the id of a sound.", 40, 116, 452, 40, 28)
-		local typed = Ui.new("TextBox", { Name = "Typed", Parent = face, Selectable = true, Position = UDim2.fromOffset(42, 166), Size = UDim2.fromOffset(448, 112), BackgroundColor3 = C.white, BorderSizePixel = 0, Text = s.typed or "", PlaceholderText = "1837849285", PlaceholderColor3 = C.steel, ClearTextOnFocus = false, ClipsDescendants = true, FontFace = F.till, TextSize = 46, TextColor3 = C.ink, ZIndex = 5 }, { Ui.corner(8), Ui.stroke(4, C.gloveLo) })
-		Sheet.words(face, "Find sounds in Roblox's Creator Store. Some only work in their owner's games.", 40, 284, 452, 56, 24, { TextColor3 = C.muted })
-		typed:GetPropertyChangedSignal("Text"):Connect(function()
-			s.typed = typed.Text -- (the page is drawn again when the song changes)
-		end)
-		local function submit()
-			if typed.Text ~= "" then
-				request(typed.Text)
-			end
-		end
-		Sheet.keyboard(typed, face, s)
-		typed.FocusLost:Connect(function(enter)
-			if enter then
-				submit()
-			end
-		end)
-		typed.ReturnPressedFromOnScreenKeyboard:Connect(submit)
-		Sheet.key(face, "Play", "PLAY", 40, 352, 290, 88, submit, nil, true)
-		Sheet.key(face, "Stop", "STOP", 346, 352, 146, 88, function()
-			request(nil)
-		end, "paper")
-		s.first = typed
-	else
-		Sheet.words(face, "Your own music in the salon: play any sound Roblox lets this game use, by its id.", 40, 130, 452, 150, 30)
-		local price = PassKeys.price("boombox", redraw)
-		if price then
-			Sheet.key(face, "Buy", "GET IT  " .. price, 40, 352, 452, 88, function()
-				PassKeys.buy("boombox")
-			end, nil, true)
-		else
-			Sheet.words(face, "It isn't on sale right now.", 40, 372, 452, 40, 26, { TextColor3 = C.muted })
+	s.side.Text = "YOUR OWN SONG"
+	-- the compact sheet's heights, else the full one's (a phone)
+	local function at(compact: number, full: number): number
+		return if s.wide then compact else full
+	end
+	Sheet.words(face, "Type or paste the id of a sound.", 32, at(98, 116), 496, 34, 28)
+	local typed = Ui.new("TextBox", { AutoLocalize = false, Name = "Typed", Parent = face, Selectable = true, Position = UDim2.fromOffset(32, at(134, 166)), Size = UDim2.fromOffset(496, at(92, 112)), BackgroundColor3 = C.white, BorderSizePixel = 0, Text = s.typed or "", PlaceholderText = "1837849285", PlaceholderColor3 = C.steel, ClearTextOnFocus = false, ClipsDescendants = true, FontFace = F.till, TextSize = 46, TextColor3 = C.ink, ZIndex = 5 }, { Ui.corner(8), Ui.stroke(4, C.gloveLo) })
+	Sheet.words(face, "Find sounds in Roblox's Creator Store. Some only work in their owner's games.", 32, at(228, 284), 496, 52, 22, { TextColor3 = C.muted })
+	typed:GetPropertyChangedSignal("Text"):Connect(function()
+		s.typed = typed.Text -- (the page is drawn again when the song changes)
+	end)
+	local function submit()
+		if typed.Text ~= "" then
+			request(typed.Text)
 		end
 	end
-	local note = Sheet.box(face, 540, 120, 508, 320, C.note)
-	Sheet.words(note, if now then "Now playing" else "Everybody hears it", 26, 14, 456, 50, 36, { FontFace = F.pen })
-	Sheet.words(note, if now then now.name .. "\nput on by " .. now.by else "The song plays for everyone in the salon, and for anyone who looks in.", 26, 70, 456, 106, 26, { TextTruncate = Enum.TextTruncate.AtEnd })
-	Sheet.words(note, "Don't like it? Switch off \"Boombox songs\" in House Rules: only you stop hearing it.", 26, 190, 456, 110, 26)
+	Sheet.keyboard(typed, face, s)
+	typed.FocusLost:Connect(function(enter)
+		if enter then
+			submit()
+		end
+	end)
+	typed.ReturnPressedFromOnScreenKeyboard:Connect(submit)
+	Sheet.key(face, "Play", "PLAY", 32, at(282, 352), 336, at(72, 88), submit, nil, true)
+	Sheet.key(face, "Stop", "STOP", 380, at(282, 352), 148, at(72, 88), function()
+		request(nil)
+	end, "paper")
+	s.first = typed
+	-- under the keys on the compact sheet, beside them on the full one
+	local note = if s.wide then Sheet.box(face, 32, 366, 496, 76, C.note) else Sheet.box(face, 556, 120, 492, 320, C.note)
+	local description = Sheet.words(note, if now then Ui.format("Playing", "Now playing: %s (put on by %s)", now.name, now.by) else "Everybody in the salon hears it. Mute it for yourself with \"Boombox songs\" in House Rules.", 16, 4, if s.wide then 464 else 468, if s.wide then 68 else 200, if s.wide then 21 else 28, { AutoLocalize = not now, TextTruncate = Enum.TextTruncate.AtEnd })
+	if not s.wide then
+		description.Size = UDim2.fromOffset(460, 300)
+		Ui.fitLabel(description)
+	end
 end
 
 function HudBoombox.open()
-	sheet = Sheet.open("Boombox", "BOOMBOX", page)
-	table.insert(sheet.conns, PassKeys.changed("boombox", redraw)) -- bought just now
-	if PassKeys.has("boombox") and UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	sheet = Sheet.open("Boombox", "BOOMBOX", page, if touch then nil else { wide = 560, high = 480 }) -- compact with keys and a mouse
+	if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
 		task.defer(sheet.first.CaptureFocus, sheet.first)
 	end
 end

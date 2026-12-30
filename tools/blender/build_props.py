@@ -22,7 +22,9 @@ MESHES = os.path.join(mk.ROOT, "src", "shared", "meshes")
 OUT = os.path.join(mk.ROOT, "tools", "blender", "_out")
 
 TIERS = ["dump", "clean", "stylish", "luxury"]              # Config.SHOP_TIERS ids
-CHAIRS = [0, -20, 20]                                       # Config.CHAIRS x, in chair order
+CHAIRS = [0, -20, 20, 40]                                   # Config.CHAIRS x, in chair order
+WALLS = {-1: -34, 1: 54}                                    # Kit.ROOM side walls: the fourth bay went on the east side
+PARTS = [b + 10 for b in sorted(CHAIRS)[:-1]]                # Kit.PARTITIONS
 PIECES = {}                                                 # name -> dict, in build order
 
 GOLD, MARBLE, EMERALD, VELVET = rgb(212, 170, 80), rgb(236, 231, 223), rgb(28, 84, 64), rgb(170, 20, 35)
@@ -64,8 +66,16 @@ def front(x, y, out=0.0):
 
 def side(i, d, z, y, out=0.0):
     """Kit.sideCF: the surface chair i (0-based) sees toward +X (d = 1) or -X."""
-    face = {(0, 1): 9.5, (0, -1): -9.5, (1, 1): -10.5, (1, -1): -34, (2, 1): 34, (2, -1): 10.5}[i, d]
+    face = WALLS[d]
+    for px in PARTS:
+        if (px - CHAIRS[i]) * d > 0 and abs(px - CHAIRS[i]) < abs(face - CHAIRS[i]):
+            face = px - d * .5
     return [face - d * out, y, z, 90 * d]
+
+
+def partition_sides():
+    """ShopTiers' SIDES that face a partition, in its order (each tier alternates two features along them)."""
+    return [(i, d) for i in range(len(CHAIRS)) for d in (1, -1) if side(i, d, 0, 0)[0] not in WALLS.values()]
 
 
 def bench(i, view):
@@ -381,7 +391,7 @@ def bench_piece(g, v, S, view):
 
 def cooler(g, v, S):
     c = S["cooler"]
-    with g.at(-2.75, 0, -.3):
+    with g.at(-2.75, 0, -.65):
         g.box(1.34, 1.2, 1.24, 0, .6, 0, c, b=.14)
         g.box(.95, .5, .06, 0, .38, .62, darker(c, .35), b=.02)
         g.box(1.0, .12, .3, 0, .1, .7, STEEL if v != "luxury" else GOLD, "metal", .03)
@@ -398,7 +408,7 @@ def cooler(g, v, S):
 
 def register(g, v, S):
     c, m = S["register"], "metal" if v in ("stylish", "luxury") else "matte"
-    with g.at(2.5, 0, -.2):
+    with g.at(2.5, 0, -.57):
         g.box(1.8, .42, 1.4, 0, .21, 0, c, m, .06)
         g.box(1.3, .08, .05, 0, .2, .71, darker(c, .35), b=0)
         g.box(1.7, .5, .95, 0, .56, -.18, c, m, .1, (.0, 0, 0), top=(1, .72))
@@ -421,7 +431,7 @@ for v in TIERS:
     piece("WorkLight_" + v, [v], "Chair", [[x, 11, -1.6] for x in CHAIRS], "LampCord Socket Bulb LampShade LampRim LampRing Chain Crystal",
           ao=.35)(lambda g, v=v, S=S: work_light(g, v, S))
     for view in ("left", "right", "back"):
-        piece("Bench%s_%s" % (view.title(), v), [v], "Station", [bench(i, view) for i in range(3)],
+        piece("Bench%s_%s" % (view.title(), v), [v], "Station", [bench(i, view) for i in range(len(CHAIRS))],
               "BenchTop Bench Kick Drawer DrawerBox Knob Riser" + (" CoolerBase CoolerJug CoolerTapHot CoolerTapCold Register RegisterScreen MirrorFrame Mirror MirrorShine Poster" if view == "back" else ""),
               "Poster" if view == "back" else "", floor=True)(lambda g, v=v, S=S, view=view: bench_piece(g, v, S, view))
     piece("Stool_" + v, [v], "Dressing", [[x - 8.4, 0, 6.6] for x in CHAIRS], floor=True, new=True)(lambda g, v=v, S=S: stool(g, v, S))
@@ -498,7 +508,7 @@ def _(g):
 
 
 # --------------------------------------------------------------------------------------------- plants
-@piece("Plant_dump", ["dump"], "Dressing", [[-31.5, 0, 6.5, 0, 0, 0, 1.1], [33.7, 5.1, 3.8, 0, 0, 0, .45]],
+@piece("Plant_dump", ["dump"], "Dressing", [[-31.5, 0, 6.5, 0, 0, 0, 1.1], [WALLS[1] - .3, 5.1, 3.8, 0, 0, 0, .45]],
        "Pot PotRim Soil Stem DeadLeaf", floor=True)
 def _(g):
     pot(g, .74, 1.6, rgb(160, 95, 65), seg=10)
@@ -512,7 +522,7 @@ def _(g):
         g.leaf(p, d, .75, .42, .5 if p[1] > 1 else 0, c, k=3)
 
 
-@piece("Plant_clean", ["clean"], "Dressing", [[s * 33.65, 5.12, z - s * 1.8, 0, 0, 0, .4] for s in (-1, 1) for z in (-12, 2)] + [[-9.65 + 5, 2.06, -18, 0, 0, 0, .3]],
+@piece("Plant_clean", ["clean"], "Dressing", [[WALLS[s] - s * .35, 5.12, z - s * 1.8, 0, 0, 0, .4] for s in (-1, 1) for z in (-12, 2)] + [[-9.65 + 5, 2.06, -18, 0, 0, 0, .3]],
        "Pot PotRim Soil Leaves", floor=True)
 def _(g):
     pot(g, .75, 1.55, WHITE, MINT, seg=10)
@@ -565,7 +575,7 @@ def _(g):
                 g.leaf(p, (c * .5 - s * q, -.3, s * .5 + c * q), .42, .34, .3, mix(rgb(80, 150, 80), LEAF2, rng.uniform(0, .5)), k=2, up=(c, .6, s))
 
 
-@piece("TrailingPlant_stylish", ["stylish"], "Dressing", [[s * 33.65, 5.05, z + s * 1.6, 90 * s] for s in (-1, 1) for z in (-12, 2)], "Pot Leaf")
+@piece("TrailingPlant_stylish", ["stylish"], "Dressing", [[WALLS[s] - s * .35, 5.05, z + s * 1.6, 90 * s] for s in (-1, 1) for z in (-12, 2)], "Pot Leaf")
 def _(g):
     with g.at(0, 0, 0, s=.55):
         pot(g, .7, 1.1, TERRA, lighter(TERRA, .2), seg=10)
@@ -590,11 +600,11 @@ def tube_light(g, w, d, dead):
     g.cyl(.12, w - .4, 0, -.14, -.15, rgb(120, 120, 108) if dead else rgb(225, 255, 210), "matte" if dead else "glow", 8, (0, 0, PI / 2), .03)
 
 
-piece("TubeLight_dump", ["dump"], "Dressing", [mirror(x, 10.9, .3) for x in CHAIRS[:2]], "TubeHousing Tube", wall=.29, ao=.3)(lambda g: tube_light(g, 5, .45, False))
+piece("TubeLight_dump", ["dump"], "Dressing", [mirror(x, 10.9, .3) for x in CHAIRS if x != 20], "TubeHousing Tube", wall=.29, ao=.3)(lambda g: tube_light(g, 5, .45, False))
 piece("TubeLightDead_dump", ["dump"], "Dressing", [mirror(20, 10.9, .3)], "TubeHousing Tube", wall=.29)(lambda g: (tube_light(g, 5, .45, True), tape(g, 1.2, .1, -.19, .8, .3, (0, 0, .4))))
 
 
-@piece("CeilingTubes_dump", ["dump"], "Dressing", [[0, 14.75, -12], [-20, 14.75, -12], [20, 14.2, -12, 0, 0, 6.9]], "TubeHousing Tube Chain", ao=.3)
+@piece("CeilingTubes_dump", ["dump"], "Dressing", [[0, 14.75, -12], [-20, 14.75, -12], [20, 14.2, -12, 0, 0, 6.9], [40, 14.75, -12]], "TubeHousing Tube Chain", ao=.3)
 def _(g):
     house = rgb(205, 198, 170)
     g.box(5, .28, 1.3, 0, 0, 0, house, b=.07)
@@ -1108,7 +1118,7 @@ def _(g):
     g.ball(.14, .14, .1, 0, 0, -.15, RED, n=1)
 
 
-@piece("TowelHooks_clean", ["clean"], "Dressing", [side(0, -1, 2, 5.4, .15), side(2, -1, 2, 5.4, .15)], "HookRail Hook Towel", wall=.14)
+@piece("TowelHooks_clean", ["clean"], "Dressing", [side(i, d, 2, 5.4, .15) for i, d in partition_sides()[1::2]], "HookRail Hook Towel", wall=.14)
 def _(g):
     g.box(3.7, .34, .18, 0, 0, .04, OAK, b=.06)
     for n in range(4):
@@ -1121,7 +1131,7 @@ def _(g):
             g.box(.84, .14, .18, 0, -1.4, .02, lighter(darker(c, .1), .3), b=.04, top=1)
 
 
-@piece("RoundMirror_stylish", ["stylish"], "Dressing", [side(0, 1, 2, 5.2, .3), side(1, 1, 2, 5.2, .3)], "RoundMirrorFrame RoundMirror Shelf Candle Flame Pot PotRim Soil Leaves", wall=.29)
+@piece("RoundMirror_stylish", ["stylish"], "Dressing", [side(i, d, 2, 5.2, .3) for i, d in partition_sides()[::2]], "RoundMirrorFrame RoundMirror Shelf Candle Flame Pot PotRim Soil Leaves", wall=.29)
 def _(g):
     g.disc(1.3, .16, 0, 0, .14, darker(BRASS, .2), "metal", 22)
     g.disc(1.2, .1, 0, 0, .02, MIRROR, "mirror", 22, 0)
@@ -1172,7 +1182,7 @@ def _(g):
 
 # --------------------------------------------------------------------------------------------- buyable decor
 DUMP, MIDS, LUX = ["dump"], ["clean", "stylish"], ["luxury"]
-SPOTS = [[-10, 0, -10.9], [10, 0, -10.9], [-31, 0, -17.4], [31, 0, -17.4]]
+SPOTS = [[x, 0, -10.9] for x in PARTS] + [[-31, 0, -17.4], [WALLS[1] - 3, 0, -17.4]]   # Decor.luau BUILD.plant
 
 
 def monstera(g, v):
@@ -1237,9 +1247,9 @@ def lavalamp(g, i, lux):
         g.ball(.14, .14, .14, 0, 1.99, 0, lighter(GOLD), "metal", 1)
 
 
-for i in range(3):
+for i in range(3):                                           # the colours round again from the fourth chair
     for name, t in (("cheap", DUMP + ["clean"]), ("luxury", ["stylish"] + LUX)):
-        piece("DecorLavaLamp%d_%s" % (i + 1, name), t, "Decor", [on(bench(i, "left"), 3.42, 0, -.7)], "LampFoot LavaGlass LavaBlob LampCap", floor=True, decor="lavalamp",
+        piece("DecorLavaLamp%d_%s" % (i + 1, name), t, "Decor", [on(bench(j, "left"), 3.42, 0, -.7) for j in range(i, len(CHAIRS), 3)], "LampFoot LavaGlass LavaBlob LampCap", floor=True, decor="lavalamp",
               ao=.3)(lambda g, i=i, lux=name == "luxury": lavalamp(g, i, lux))
 
 
@@ -1282,7 +1292,7 @@ def luckycat(g, v):
 
 
 for v, t in (("dump", DUMP), ("clean", MIDS), ("luxury", LUX)):
-    piece("DecorLuckyCat_" + v, t, "Decor", [on(bench(i, "left"), 2.45, 0, -.62, math.degrees(.35)) for i in range(3)],
+    piece("DecorLuckyCat_" + v, t, "Decor", [on(bench(i, "left"), 2.45, 0, -.62, math.degrees(.35)) for i in range(len(CHAIRS))],
           "CatBody CatHead CatEar CatEye CatBlush CatNose CatCollar CatBell CatCoin CatArm CatPaw", floor=True, decor="luckycat")(lambda g, v=v: luckycat(g, v))
 
 PRINTS = [[rgb(250, 240, 222), rgb(230, 110, 90), rgb(60, 120, 150)], [rgb(28, 40, 60), rgb(255, 200, 80), rgb(240, 120, 150)],
@@ -1339,11 +1349,14 @@ def art(g, n, lux):
         g.ball(.16, .11, .08, 0, -.02, z - .08, INK, n=1)
 
 
-for n in range(6):
-    i, d = n // 2, 1 if n % 2 == 0 else -1
-    where = side(i, d, -5.2, 6.5 if (i, d) in ((1, -1), (2, 1)) else 4.6, .3)
+for n in range(6):                                           # Decor.luau BUILD.art: a print on every side, the six designs round again
+    where = []
+    for m in range(n, 2 * len(CHAIRS), 6):
+        i, d = m // 2, 1 if m % 2 == 0 else -1
+        s = side(i, d, -5.2, 0, .3)
+        where.append(side(i, d, -5.2, 6.5 if s[0] + d * .3 in WALLS.values() else 4.6, .3))
     for name, t in (("black", MIDS), ("gold", LUX)):
-        piece("DecorArt%d_%s" % (n + 1, name), t, "Decor", [where], "PrintFrame Mat Print PrintSun PrintHill PrintBlock PrintDot", wall=.29, decor="art",
+        piece("DecorArt%d_%s" % (n + 1, name), t, "Decor", where, "PrintFrame Mat Print PrintSun PrintHill PrintBlock PrintDot", wall=.29, decor="art",
               ao=.35)(lambda g, n=n, lux=name == "gold": art(g, n, lux))
 
 
@@ -1543,7 +1556,7 @@ def _(g):
         g.ball(.1, .06, .1, (k - 1) * .6, 1.86, 3, GOLD, "metal", 1)
 
 
-@piece("DecorStatue_luxury", LUX, "Decor", [[27, 0, -13]], "Plinth PlinthTop PlinthFoot Plaque Cuff Wrist Palm Finger Fingertip Thumb Thumbtip", "Plaque", floor=True, decor="statue")
+@piece("DecorStatue_luxury", LUX, "Decor", [[47, 0, -13]], "Plinth PlinthTop PlinthFoot Plaque Cuff Wrist Palm Finger Fingertip Thumb Thumbtip", "Plaque", floor=True, decor="statue")
 def _(g):
     """The golden glove: palm faces -X, into the room."""
     g.box(3.0, .32, 3.0, 0, .16, 0, GOLD, "metal", .1)

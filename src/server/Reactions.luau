@@ -120,7 +120,9 @@ local function step(chair: number, c, dt: number)
 		local id = fire(c, chair, "squirm", { lead = lead, dur = dur, amp = R.amp(lv) })
 		r.active = { k = "squirm", id = id, startAt = t + lead, endsAt = t + lead + dur, holders = {}, workers = {} }
 		r.nextSquirm = t + lead + dur + r.clock:NextNumber(R.SQUIRM.gap[1], R.SQUIRM.gap[2]) * r.gapMod
-	elseif n >= R.GATE.sneeze and r.tickle >= R.SNEEZE.tickle and rng:NextNumber() < dt * R.SNEEZE.perSec then
+	elseif n >= R.GATE.sneeze and r.tickle >= R.SNEEZE.tickle
+		and rng:NextNumber() < dt * R.SNEEZE.perSec * R.sneezeScale(c.salon.shared.furniture.places) -- owner's purifiers in a shared shop
+	then
 		r.tickle = 0
 		local lead = R.lead(R.SNEEZE.lead, lv)
 		local id = fire(c, chair, "sneeze", { lead = lead, amp = R.amp(lv) })

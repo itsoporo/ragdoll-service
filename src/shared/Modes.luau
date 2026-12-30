@@ -1,10 +1,10 @@
--- The three ways the people in one salon can work, chosen by the host. Pure: server/Shift.luau runs them, client/HudLobby.luau offers them.
+-- How the people in one salon work, chosen by the host. Pure: server/Shift.luau runs them, client/HudLobby.luau offers them.
+-- "shop" is a stylist alone in their own salon (server/Room: a guest turns it into Co-op, the last guest out turns it back).
 local Config = require(script.Parent.Config)
 
 local Modes = {}
 
-Modes.LIST = {
-	{ id = "shop", name = "Shared shop", max = 4, about = "A chair each, one shop. Help next door when it gets busy." },
+Modes.LIST = { -- what the host can pick
 	{ id = "coop", name = "Co-op", max = 4, about = "Everybody on the same customer. Four stylists, eight hands." },
 	{ id = "compete", name = "Compete", max = #Config.CHAIRS, about = "The same customer for each of you, a station each. Best cut wins." },
 }
@@ -12,11 +12,7 @@ Modes.BY_ID = {}
 for _, m in Modes.LIST do
 	Modes.BY_ID[m.id] = m
 end
-
--- Customers at a time, as the day's count and goal see it (Compete: the same customer in every chair is one).
-function Modes.lines(mode: string, people: number): number
-	return if mode == "shop" then math.clamp(people, 1, #Config.CHAIRS) else 1
-end
+Modes.BY_ID.shop = Modes.BY_ID.coop -- alone (also old saves and analytics): shown as what a guest would join
 
 -- The chair somebody is kept to (nil = any). seat = their number in the salon, 1 = who came first.
 function Modes.station(mode: string, seat: number): number?
@@ -43,9 +39,8 @@ function Modes.rank(rows)
 end
 
 function Modes.selfTest()
-	assert(Modes.lines("shop", 0) == 1 and Modes.lines("shop", 2) == 2 and Modes.lines("shop", 9) == #Config.CHAIRS, "a chair each, as far as they go")
-	assert(Modes.lines("coop", 4) == 1 and Modes.lines("compete", 3) == 1, "one customer")
-	assert(Modes.station("shop", 2) == nil and Modes.station("coop", 4) == 1 and Modes.station("compete", 2) == 2, "stations")
+	assert(Modes.station("shop", 1) == nil and Modes.station("coop", 4) == 1 and Modes.station("compete", 2) == 2, "stations")
+	assert(Modes.BY_ID.shop == Modes.BY_ID.coop and #Modes.LIST == 2, "alone shows as Co-op, and nobody picks it")
 	for _, m in Modes.LIST do
 		for seat = 1, m.max do
 			local at = Modes.station(m.id, seat)

@@ -82,6 +82,9 @@ end
 
 -- Returns true, or false and why not. Shift tells everybody.
 function Rewind.use(s, player: Player, chair, visit, profiles, head): (boolean, string?)
+	if s.mode == "compete" then -- whatever chair they name, and before Roblox is asked
+		return false, "No Time Stone in Compete!"
+	end
 	local stream = s.stream[player]
 	if not stream or not s.chairs[chair] or s.chairs[chair].visit ~= visit then
 		return false, "Nobody to rewind here."

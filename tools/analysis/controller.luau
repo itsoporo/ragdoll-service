@@ -114,6 +114,8 @@ local function setup()
 	function pg:GetGuiObjectsAtPosition() return if pg.cover then { pg.cover } else {} end
 	local function noop() end
 	local ui = setmetatable({ new = new, C = setmetatable({}, { __index = function() return { Lerp = function(c) return c end } end }), F = {}, money = tostring, scaleOf = function() return {} end }, { __index = function() return noop end })
+	function ui.translate(source) return source end
+	function ui.format(_, fallback, ...) return string.format(fallback, ...) end
 	function ui.frame(p) return new("Frame", p) end
 	function ui.glyph(parent) return ui.frame({ Parent = parent }) end
 	function ui.text(p) return new("TextLabel", p) end
@@ -128,7 +130,7 @@ local function setup()
 	ui.note, ui.dymo = ui.card, function(parent) return ui.frame({ Parent = parent }) end
 	function ui.key(p)
 		local b = new("TextButton", { Name = p.Name or p.text, Parent = p.Parent })
-		local k = { button = b, face = ui.frame({ Parent = b }), label = {}, set = function(v) b.Selectable = v ~= "off" end }
+		local k = { button = b, face = ui.frame({ Parent = b }), label = {}, shake = noop, set = function(v) b.Selectable = v ~= "off" end }
 		k.set(p.variant)
 		if p.onClick then b.Activated:Connect(p.onClick) end
 		return k
@@ -143,7 +145,7 @@ local function setup()
 	local view = "front"
 	local guests, owned = {}, {}
 	local modules = {
-		Net = net, DecorView = { show = noop, preview = noop, mark = noop, picture = function() return noop end, unpictured = noop, update = noop }, attributes = attributes,
+		Net = net, DecorView = { show = noop, preview = noop, mark = noop, picture = function() return noop end, unpictured = noop, update = noop, poke = noop }, attributes = attributes,
 		Phone = {}, HudCover = { photo = noop }, Music = { song = noop }, requests = requests, owned = owned,
 		PassKeys = { has = function(name) return owned[name] end, price = function() return "R$" end,
 			changed = function() return { Disconnect = noop } end, buy = function(name) table.insert(requests, { "buy", name }) end },
@@ -377,7 +379,7 @@ end)
 
 check("pad: first visit switches, House Rules toggles, sliders and long lists", function()
 	local m, action, _, gui, _, screen, _, step, press = setup()
-	local settings, done = { volume = 1, distance = 0.4 }, false
+	local settings, done = { volume = 1, voiceVolume = 1, musicVolume = 1, distance = 0.4 }, false
 	m.HudTitle.ask({ gui = screen, settings = settings, onDone = function() done = true end })
 	step()
 	local key = gui.SelectedObject
@@ -404,7 +406,7 @@ check("pad: first visit switches, House Rules toggles, sliders and long lists", 
 		press("ButtonR2")
 	end
 	assert(settings.volume == 0 and settings.distance == 0.5)
-	assert(visited.SAVES and visited.INVITE and visited[Config.MUSIC[#Config.MUSIC].id])
+	assert(visited.SAVES and not visited.INVITE and visited[Config.MUSIC[#Config.MUSIC].id])
 	press("ButtonB")
 	step()
 	assert(not rules.open and gui.SelectedObject == nil)
@@ -566,7 +568,7 @@ check("pad: buy a gift box, open it, place, turn, move, store and leave the buil
 	assert(profile.placed[first].turn == 0)
 	push("BuildPick") -- the crosshair is on it: up again
 	assert(ghost.hide == first)
-	m.look = { Origin = Vector3.new(20, 9, -12), Direction = Vector3.new(0, -1, 0) }
+	m.look = { Origin = Vector3.new(20, 9, -16), Direction = Vector3.new(0, -1, 0) } -- clear of the way to the fourth bay
 	wait(0.1)
 	local second = ghost.to
 	assert(second ~= first)
@@ -577,7 +579,7 @@ check("pad: buy a gift box, open it, place, turn, move, store and leave the buil
 	push("BuildGrid")
 	user.InputBegan.fire(left, false)
 	assert(ghost and ghost.hide == second)
-	m.look = { Origin = Vector3.new(20.6, 9, -14.4), Direction = Vector3.new(0, -1, 0) }
+	m.look = { Origin = Vector3.new(22.6, 9, -15.6), Direction = Vector3.new(0, -1, 0) }
 	wait(0.3)
 	local third = ghost.to
 	user.InputEnded.fire(left)
@@ -603,15 +605,13 @@ check("pad: Boombox opens safely from House Rules, then allows purchase, typing,
 	local m, _, _, gui, _, screen, _, step, press = setup()
 	m.HudLobby.init({ hold = function() end, toast = function() end })
 	local function open()
-		m.HudTitle.rules({ gui = screen, settings = { volume = 1, distance = 0.4 }, changed = function() end })
+		m.HudTitle.rules({ gui = screen, settings = { volume = 1, voiceVolume = 1, musicVolume = 1, distance = 0.4 }, changed = function() end })
 		step()
-		reach(gui, press, "Boombox").Activated.fire()
+		reach(gui, press, "AddSong").Activated.fire()
 		step()
 	end
 	open()
-	assert(gui.SelectedObject.Name == "Close" and #m.requests == 0, "no purchase selected on open")
-	reach(gui, press, "Buy").Activated.fire()
-	assert(m.requests[1][2] == "boombox")
+	assert(m.requests[1][2] == "boombox" and not m.HudLobby.up(), "without the pass ADD SONG only asks Roblox to sell it")
 	press("ButtonB")
 	step()
 	m.owned.boombox = true
@@ -649,13 +649,14 @@ check("pad: mode icons select the matching mode", function()
 	m.Lobby.ask = function(kind, arg) if kind == "mode" then selected = arg end end
 	m.HudLobby.together()
 	step()
-	for _, mode in { "coop", "compete" } do
-		local button = reach(gui, press, "Mode_" .. mode)
-		button.SelectionGained.fire()
-		assert(selected ~= mode, "focus changed the mode")
-		button.Activated.fire()
-		assert(selected == mode)
-	end
+	local button = reach(gui, press, "Mode_compete")
+	button.SelectionGained.fire()
+	assert(selected ~= "compete", "focus changed the mode")
+	button.Activated.fire()
+	assert(selected == "compete")
+	selected = nil
+	reach(gui, press, "Mode_coop").Activated.fire()
+	assert(selected == nil, "alone is Co-op already")
 end)
 
 check("pad: a failed save switch can be retried, and only success punches in", function()
@@ -711,7 +712,7 @@ end)
 
 check("pad: the song title mutes and restores that song only", function()
 	local m, _, _, gui, _, screen, _, step, press = setup()
-	local changes, settings = 0, { volume = 1, distance = 0.4, music_dump = true, music_clean = true }
+	local changes, settings = 0, { volume = 1, voiceVolume = 1, musicVolume = 1, distance = 0.4, music_dump = true, music_clean = true }
 	m.HudTitle.rules({ gui = screen, settings = settings, changed = function() changes += 1 end })
 	step()
 	local track = reach(gui, press, "music_dump")

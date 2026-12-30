@@ -10,6 +10,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local F = require(Shared:WaitForChild("Furnishings"))
 local Net = require(Shared:WaitForChild("Net"))
+local R = require(Shared:WaitForChild("ReactionRules"))
 local Art = require(script.Parent:WaitForChild("HudArt"))
 local Cam = require(script.Parent:WaitForChild("BuildCam"))
 local Gifts = require(script.Parent:WaitForChild("HudGifts"))
@@ -28,11 +29,11 @@ local LEFT = Enum.TextXAlignment.Left
 local MID = Vector2.new(0.5, 0.5)
 local KEY = 60 -- the smallest key: 44 px on the smallest phone (its scale is 0.74)
 local DRAWER, WIDE, CARD, HEAD = 272, 122, 112, 62
-local KINDS = { "lamps", "plants", "candles", "prints", "clocks", "fans", "purifiers", "screens", "tanks", "trophies" }
-local PICTURE = { lamps = "lamp", plants = "plant", candles = "candle", prints = "picture", clocks = "clock", fans = "deskfan", purifiers = "purifier", screens = "screen", tanks = "fishtank", trophies = "trophy" }
+local KINDS = { "seating", "tables", "shelves", "gaming", "trees", "plants", "lamps", "candles", "prints", "clocks", "fans", "purifiers", "screens", "tanks", "trophies" }
+local PICTURE = { seating = "couch", tables = "table", shelves = "bookshelf", gaming = "gamepad", trees = "palm", lamps = "lamp", plants = "plant", candles = "candle", prints = "picture", clocks = "clock", fans = "deskfan", purifiers = "purifier", screens = "screen", tanks = "fishtank", trophies = "trophy" }
 local STEPS = { F.CELL, 2 } -- the fine grid and the coarse one, studs
 local profile, menu
-local coarse, told = false, false -- the grid in use; the help has been up once
+local coarse = false -- the grid in use
 local draw, submit
 
 local function label(parent, text, x, y, w, h, size, face, color, align)
@@ -74,7 +75,7 @@ local function pad(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 end
 local function icon(parent, name, x, y, art, variant, title, body, fn, side)
-	return Art.on(key(parent, name, "", x, y, KEY, KEY, variant, fn), art, 42, title, body, side)
+	return Art.on(key(parent, name, "", x, y, KEY, KEY, variant, fn), art, 42, title, body, side, if name == "Move" then "Move" else nil)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -99,6 +100,17 @@ end
 local function fold()
 	menu.folded = not menu.folded
 	draw()
+end
+
+-- The how-to card. It comes up by itself the first time only, and leaves by its cross or after 3 s of walking about.
+local function shutHelp()
+	menu.help, menu.walked = false, nil
+	draw()
+	if not profile.builderSeen then
+		profile.builderSeen = true
+		local req = Net.get().Request
+		task.spawn(pcall, req.InvokeServer, req, "builderSeen", true)
+	end
 end
 
 local function back()
@@ -283,6 +295,7 @@ local function click()
 		lift(row.id, row.turn, k)
 	else
 		select(k)
+		View.poke(k)
 	end
 end
 
@@ -328,7 +341,8 @@ end
 
 local function about(id: string, more: string?): string
 	local item = F.byId[id]
-	return F.rarities[item.tier].name .. ".  +" .. item.mood .. "% patience" .. (if more then "\n" .. more else "")
+	local air = if R.airy(id) then "\n" .. Ui.translate("Fewer sneezes.") else ""
+	return Ui.format("Mood", "%s.  +%d%% patience", Ui.translate(F.rarities[item.tier].name), item.mood) .. air .. (if more then "\n" .. Ui.translate(more) else "")
 end
 
 local HELP = {
@@ -346,15 +360,27 @@ local function corner(root, m, H)
 	if m.mode ~= "tray" then
 		return
 	end
-	local help = key(root, "Help", "", 12 + KEY + 8, H - 12 - KEY, KEY, KEY, "paper", function() end)
+	local help = key(root, "Help", "", 12 + KEY + 8, H - 12 - KEY, KEY, KEY, "paper", function()
+		if m.help then
+			shutHelp()
+		else
+			m.help = true -- asked for: it stays until crossed out
+			draw()
+		end
+	end)
 	Art.put({ Parent = help.face, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = px(38, 38), ZIndex = 12 }, "info")
-	local pref = UserInputService.PreferredInput
-	local show = Ui.tip(help.button, "How to build", if pref == Enum.PreferredInput.Touch then HELP.touch elseif pad() then HELP.pad else HELP.mouse)
-	help.button.Activated:Connect(function() show(8) end)
-	if not told then
-		told = true
-		task.defer(show, 8)
+	if not m.help then
+		return
 	end
+	local pref = UserInputService.PreferredInput
+	local text = if pref == Enum.PreferredInput.Touch then HELP.touch elseif pad() then HELP.pad else HELP.mouse
+	local touch = pref == Enum.PreferredInput.Touch
+	local high = (if touch then 82 else 60) + 24 * #string.split(text, "\n")
+	local _, face = Ui.card({ Name = "HowTo", Parent = root, Position = px(12, H - 12 - KEY - 10 - high), Size = px(340, high), corner = 14, shadow = 5, ZIndex = 8 })
+	face.Active = true -- blank paper is not the room behind it
+	Ui.text({ Parent = face, Position = px(16, 10), Size = px(240, 28), Text = "How to build", FontFace = font.key, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9 })
+	Ui.text({ Parent = face, Position = px(16, if touch then 68 else 46), Size = px(308, high - (if touch then 76 else 54)), Text = text, TextSize = 17, TextColor3 = C.quote, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 9 })
+	cross(face, "HowToClose", 340 - KEY - 2, 2, shutHelp).ZIndex = 10
 end
 
 -- The drawer: till, stamps and Close on top, the pieces, the pages below; its kinds as tabs down the left edge.
@@ -544,7 +570,7 @@ draw = function(focus: string?)
 		if type(focus) ~= "string" then
 			focus = if selected and selected:IsDescendantOf(m.root) then selected.Name else nil
 		end
-		m.root:Destroy()
+		m.gui:ClearAllChildren() -- not just m.root: a second copy left behind sat on top of Fold away, its keys dead
 	end
 	local area = m.gui.AbsoluteSize
 	local scale = math.clamp(math.min(area.X / 1000, area.Y / 600), 0.74, 1.3)
@@ -598,6 +624,11 @@ draw = function(focus: string?)
 		m.line = Ui.plate({ Name = "Notice", Parent = root, Position = px(246, 14), Size = px(0, 36), Text = m.notice or "", Visible = m.notice ~= nil, FontFace = font.key, ZIndex = 12 })
 		m.line.TextSize = 17
 		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		if touch then
+			m.line.AutomaticSize = Enum.AutomaticSize.None
+			m.line.Position, m.line.Size = px(246, 6), px(math.min(450, m.free - 254), 50)
+			Ui.fitLabel(m.line)
+		end
 		if m.mode == "carry" then
 			local h = m.hand
 			if touch then
@@ -680,11 +711,17 @@ end
 
 function HudBuild.open(onClose): boolean
 	if menu or Lobby.watch or not profile or not Lobby.shared.furniture then return false end
+	local screens = player:WaitForChild("PlayerGui")
+	local stale = screens:FindFirstChild("SalonBuilder")
+	if stale then stale:Destroy() end
 	local gui = Ui.new("ScreenGui", {
 		Name = "SalonBuilder", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, ClipToDeviceSafeArea = false,
-		DisplayOrder = 20, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = player:WaitForChild("PlayerGui"),
+		DisplayOrder = 20, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = screens,
 	})
 	menu = { gui = gui, onClose = onClose, page = 1, mode = "tray", folded = false }
+	if not profile.builderSeen then
+		menu.help, menu.walked = true, 0 -- walked: seconds of moving about, while it showed itself
+	end
 	Input.setEnabled(false, "building")
 	local _, chair = Lobby.station()
 	Cam.open({
@@ -736,6 +773,16 @@ function HudBuild.update(dt)
 	-- a pad that walks the keys of the tray, and anybody at the gift counter, leaves the camera alone
 	Cam.listen(m.mode ~= "gifts" and not (m.mode == "tray" and not m.folded and pad()) and not GuiService.MenuIsOpen)
 	Cam.update(dt)
+	if m.walked then
+		local now, was = workspace.CurrentCamera.CFrame, m.cf
+		m.cf = now
+		if was and ((now.Position - was.Position).Magnitude > 0.02 or (now.LookVector - was.LookVector).Magnitude > 0.002) then
+			m.walked += dt
+			if m.walked >= 3 then
+				shutHelp()
+			end
+		end
+	end
 	if m.mode == "carry" and not m.pending then
 		follow(m)
 	elseif m.mode == "tray" or m.mode == "piece" then

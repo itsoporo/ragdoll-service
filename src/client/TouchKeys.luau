@@ -36,8 +36,9 @@ local function btn(props)
 	s.Color = INK
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	local p = Instance.new("UIPadding", b)
-	p.PaddingLeft, p.PaddingRight = UDim.new(0, 6), UDim.new(0, 6)
-	return b
+	local inset = if props.Name == "Rewind" then 1 else 6
+	p.PaddingLeft, p.PaddingRight = UDim.new(0, inset), UDim.new(0, inset)
+	return Ui.fitTranslation(b, { Size = b.Size })
 end
 
 local column = Instance.new("Frame")

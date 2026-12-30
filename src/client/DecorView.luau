@@ -6,6 +6,7 @@ local F = require(Shared:WaitForChild("Furnishings"))
 local MeshData = require(Shared:WaitForChild("MeshData"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
+local Life = require(script.Parent:WaitForChild("DecorLife"))
 
 local View = {}
 local meshes = Shared:WaitForChild("meshes")
@@ -48,10 +49,11 @@ local function build(id, pieces)
 	end
 	local raw = require(source)
 	local d = MeshData.decode(table.clone(raw), Quality.yieldSlice)
-	local motion = raw.motion
+	local motion = raw.motion or Life.sway(id)
 	local body, moving = {}, {}
 	for _, tri in d.tris do
-		table.insert(if motion and d.tags[tri[1]] == motion.piece then moving else body, tri)
+		local moves = motion and (if motion.cut then Life.sways(motion, d.positions, tri) else d.tags[tri[1]] == motion.piece)
+		table.insert(if moves then moving else body, tri)
 	end
 	for i, tris in { body, moving } do
 		if #tris == 0 then
@@ -102,6 +104,9 @@ local function install(row, pieces)
 	end
 	row.box:Destroy()
 	row.box = nil
+	if not row.ghost then
+		Life.add(row)
+	end
 end
 
 local function missing()
@@ -183,6 +188,7 @@ local function refresh()
 	for key, row in live do
 		local nextRow = want[key]
 		if not nextRow or row.id ~= nextRow.id or row.turn ~= nextRow.turn or row.to ~= nextRow.to then
+			Life.remove(row)
 			row.model:Destroy()
 			live[key] = nil
 		end
@@ -197,7 +203,7 @@ local function refresh()
 			model.Name = data.id
 			stand(model, site)
 			local placeholder = box(model, "Box", item.size, at * CFrame.new(F.offset(item)), Color3.fromRGB(75, 169, 162))
-			local row = { id = data.id, turn = data.turn, to = data.to, at = at, model = model, box = placeholder }
+			local row = { id = data.id, turn = data.turn, to = data.to, at = at, model = model, box = placeholder, ghost = key == GHOST }
 			live[key] = row
 			install(row, templates[data.id])
 			model.Parent = folder
@@ -280,22 +286,37 @@ function View.unpictured(but: string?)
 	refresh()
 end
 
+-- A tap: the piece answers, if it has anything to say.
+function View.poke(key)
+	if live[key] then
+		Life.poke(live[key])
+	end
+end
+
+-- The same for the first piece along a line of sight.
+function View.pokeAt(from: Vector3, dir: Vector3)
+	View.poke(F.pick({ places = places }, from, dir))
+end
+
 local elapsed = 0
 function View.update(dt)
 	elapsed += dt
 	if elapsed < (if Quality.tier == "low" then 1/12 else 1/24) then return end
+	local step, t = elapsed, os.clock()
 	elapsed = 0
-	local t = os.clock()
+	Life.update(step)
 	for _, row in live do
 		local part, piece = row.moving, row.piece
 		if not part then continue end
+		local rests, ahead, shake = Life.stir(row, step)
+		if rests then continue end
 		local motion = piece.motion
-		local phase = if GuiService.ReducedMotionEnabled then 0 else t * motion.speed
+		local phase = if GuiService.ReducedMotionEnabled then 0 else (t + ahead) * motion.speed
 		local wave = math.sin(phase) * (motion.amplitude or 0)
 		if motion.slide then
 			part.CFrame = row.at * CFrame.new(piece.axis * wave) * piece.center
 		else
-			local angle = if motion.kind == "spin" then phase else wave
+			local angle = if motion.kind == "spin" then phase else wave + shake
 			part.CFrame = row.at * piece.pivot * CFrame.fromAxisAngle(piece.axis, angle) * piece.tail
 		end
 		if motion.kind == "flicker" then

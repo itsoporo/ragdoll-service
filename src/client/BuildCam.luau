@@ -13,7 +13,7 @@ local K = Enum.KeyCode
 local FOV, NEAR, FAR = 60, 5, 36
 local LOW, HIGH = math.rad(-86), math.rad(35)
 local SLOP = 6 -- px a press may wander and still be a click
-local BOX_LO, BOX_HI = Vector3.new(-33, 1.5, -19), Vector3.new(33, 34, 9.4) -- where the camera may be
+local BOX_LO, BOX_HI = Vector3.new(F.LO.X + 0.5, 1.5, -19), Vector3.new(F.HI.X - 0.5, 34, 9.4) -- where the camera may be
 -- What it looks at for each kind of piece: height, tilt, distance
 local STAND = { floor = { 1.5, -60, 26 }, wall = { 8, -8, 22 }, ceiling = { 11, 26, 13 } }
 
@@ -79,25 +79,14 @@ local function spin(dx: number, dy: number)
 	toTilt = math.clamp(toTilt - dy * 0.005, LOW, HIGH)
 end
 local function room(p: Vector3): Vector3
-	return Vector3.new(math.clamp(p.X, -32, 32), p.Y, math.clamp(p.Z, -18.5, 8.8))
+	return Vector3.new(math.clamp(p.X, F.LO.X + 1.5, F.HI.X - 1.5), p.Y, math.clamp(p.Z, -18.5, 8.8))
 end
 local function slide(right: number, ahead: number)
 	local c, s = math.cos(toYaw), math.sin(toYaw)
 	toFocus = room(toFocus + Vector3.new(c * right - s * ahead, 0, -s * right - c * ahead))
 end
--- From the focus back to the camera, as far as the room goes.
-local function reach(from: Vector3, back: Vector3, want: number): number
-	for _, axis in { "X", "Y", "Z" } do
-		local d, p = (back :: any)[axis], (from :: any)[axis]
-		if math.abs(d) > 1e-4 then
-			want = math.min(want, math.max(0, ((if d > 0 then (BOX_HI :: any)[axis] else (BOX_LO :: any)[axis]) - p) / d))
-		end
-	end
-	return want
-end
 local function zoom(factor: number)
-	local back = (CFrame.Angles(0, toYaw, 0) * CFrame.Angles(toTilt, 0, 0)) * Vector3.zAxis
-	toDist = math.clamp(math.min(toDist, reach(toFocus, back, toDist)) * factor, NEAR, FAR)
+	toDist = math.clamp(toDist * factor, NEAR, FAR)
 end
 
 local function two()
@@ -429,7 +418,8 @@ function BuildCam.update(dt: number)
 	focus = focus:Lerp(toFocus, ease)
 	yaw, tilt, dist = yaw + (toYaw - yaw) * ease, tilt + (toTilt - tilt) * ease, dist + (toDist - dist) * ease
 	local turn = CFrame.Angles(0, yaw, 0) * CFrame.Angles(tilt, 0, 0)
-	local at = focus + turn * Vector3.zAxis * reach(focus, turn * Vector3.zAxis, dist)
+	-- at a wall the camera slides along it: pulling in toward the focus instead ate the zoom (and put the lens on the floor)
+	local at = (focus + turn * Vector3.zAxis * dist):Max(BOX_LO):Min(BOX_HI)
 	local camera = workspace.CurrentCamera
 	camera.CFrame, camera.FieldOfView = CFrame.new(at) * turn, FOV - kick
 	openRoof(at.Y > (if roofless then ROOF - 0.5 else ROOF + 0.5))

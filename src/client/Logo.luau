@@ -42,7 +42,7 @@ end
 
 function Logo.new(p)
 	local k = p.width / Data.w -- screen px per sprite px
-	local holder = Ui.frame({ Name = "Logo", Parent = p.Parent, Position = p.Position, Size = UDim2.fromOffset(p.width, Data.h * k), ZIndex = p.ZIndex })
+	local holder = Ui.frame({ Name = "Logo", AutoLocalize = false, Parent = p.Parent, Position = p.Position, Size = UDim2.fromOffset(p.width, Data.h * k), ZIndex = p.ZIndex })
 	local images, parts = {}, {}
 	local alive = true
 	local conn

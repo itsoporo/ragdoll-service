@@ -2433,7 +2433,10 @@ function Tools.contact(hand, view, chair, points, steady, active, strike)
 		return false
 	end
 	local c = view:headPosition()
-	if strike and active and not (hand.held or hand.grip or hand.brushing or hand.sign or pinch.soft) then
+	-- a sneeze throws the head about: a finger rushing to the nose is no slap (wind-up, kick and spring back)
+	local reaction = view.reaction
+	local sneezing = reaction and (reaction.sneeze or os.clock() < (reaction.settleUntil or 0))
+	if strike and active and not (sneezing or hand.held or hand.grip or hand.brushing or hand.sign or pinch.soft) then
 		local seat = seatFrame(view, chair)
 		local p, n = strike.hit.pos, strike.hit.normal
 		local speed = math.min(strike.v.Magnitude, 60)

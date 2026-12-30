@@ -1,7 +1,7 @@
 -- Executed after tools/art/preview.luau's GUI shim by phone.py. Check actual module-created widgets, not
 -- a second copy of their offsets. Static layout only: no font rasterization, hit testing or tween overshoot.
 local noop = function() end
-local guiObjects = { Frame = true, TextLabel = true, TextButton = true, ImageLabel = true, ScrollingFrame = true, TextBox = true }
+local guiObjects = { Frame = true, TextLabel = true, TextButton = true, ImageLabel = true, ImageButton = true, ScrollingFrame = true, TextBox = true }
 function Inst:IsA(class)
 	return self.ClassName == class or (class == "GuiObject" and guiObjects[self.ClassName] == true)
 end
@@ -13,13 +13,6 @@ function Inst:GetPropertyChangedSignal(key)
 	return signal()
 end
 function Inst:GetAttributeChangedSignal() return signal() end
-function Inst:IsDescendantOf(root)
-	local o = self
-	repeat o = o.Parent until not o or o == root
-	return o ~= nil
-end
-function Inst:GetAttribute(k) return self.props[k] end
-function Inst:SetAttribute(k, v) self.props[k] = v end
 function Inst:WaitForChild(k) return self:FindFirstChild(k) end
 function Inst:GetGuiObjectsAtPosition() return {} end
 function Inst:GetState() return nil end
@@ -67,7 +60,10 @@ end
 c3Mt.__index.ToHex = function() return "ffffff" end
 local player = new("Player")
 player.UserId = 1
-services.Players = { LocalPlayer = player }
+services.Players = { LocalPlayer = player, GetPlayers = function()
+	return {player, {UserId = 2, Name = "Somebody", DisplayName = "Jo"}, {UserId = 3, Name = "Another", DisplayName = "Alex"},
+		{UserId = 4, Name = "Someone", DisplayName = "Pip"}, {UserId = 5, Name = string.rep("W", 20), DisplayName = string.rep("W", 20)}}
+end }
 local function find(o, name)
 	if o.Name == name then return o end
 	for _, k in o.kids do
@@ -138,7 +134,7 @@ local function audit(d, desktop)
 		return o
 	end
 	local function load(name) return requireShim(node(name)) end
-	local away, many = false, false
+	local away, many, hosting = false, false, true
 	local crew = {{id = 1, name = "You"}, {id = 2, name = "Jo"}, {id = 3, name = "Alex"}, {id = 4, name = "Pip"}}
 	local remote = new("Folder")
 	local net = { Op = { Parent = remote }, Shop = { OnClientEvent = signal() } }
@@ -172,10 +168,13 @@ local function audit(d, desktop)
 			notAsked = function() return {"Wash", "Massage", "Face mask"} end,
 			score = function() return {steps = table.create(7, {score = 5})} end, DONE = 90, nextStep = function() return 1, "foam" end, alsoDoes = noop },
 		CatalogueArt = { show = noop, prepare = noop },
-		Lobby = { shared = {}, stream = function() return 1 end, guests = {}, atDoor = function() return loaded.Lobby.guests[1] end, slot = 1, watch = false, hosting = function() return true end, mode = function() return "shop" end, crew = function() return crew end,
+		Lobby = { shared = {}, stream = function() return 1 end, guests = {}, atDoor = function() return loaded.Lobby.guests[1] end, slot = 1, watch = false, hosting = function() return hosting end, mode = function() return "shop" end, crew = function() return crew end,
 			many = function() return many end, ask = function(kind)
-				if kind == "slots" then return {at = 1, list = table.create(8, false)} end
-				if kind == "salons" then return {{id = 1, tier = 1, mode = "shop", day = 4, host = "Jo", people = 2}} end
+				if kind == "slots" then return {at = 1, list = {
+					{tier = 1, day = 14, cash = 2000}, {tier = 4, day = 999, cash = 12345678}, false, false,
+				}} end
+				if kind == "salons" then return table.create(6, {id = 1, tier = 4, mode = "shop", day = 445, host = string.rep("W", 20), uid = -1, people = 4}) end
+				if kind == "code" then return {text = "X4WH7P"} end
 			end },
 	}
 	for name in loaded do SOURCES[name] = SOURCES[name] or "" end
@@ -190,6 +189,11 @@ local function audit(d, desktop)
 	for _, name in {"CardRequest", "CardEvent", "MetaRequest", "MetaEvent"} do
 		local o = new("RemoteEvent")
 		o.Name, o.Parent, o.OnClientEvent, o.InvokeServer = name, remote, signal(), noop
+	end
+	remote.CardRequest.InvokeServer = function(_, kind, uid)
+		if kind == "get" then
+			return { userId = uid, name = string.rep("W", 20), stats = load("Stylist").stats(profile) }
+		end
 	end
 	local Phone, HUD = load("Phone"), load("HUD")
 	local Touch, Book, Card, Lobby = load("TouchKeys"), load("MetaUI"), load("StylistCard"), load("HudLobby")
@@ -232,7 +236,7 @@ local function audit(d, desktop)
 		click(root, "Swap")
 		ctx.left = swapped
 		HUD.update(0.1, ctx)
-		assert(swapped and root.Swap.Face.Left.kids[1].BackgroundColor3 == loaded.Ui.C.star, "left hand should light up")
+		assert(swapped and root.Swap.Face.Left.ImageTransparency == 0, "left hand should light up")
 		click(find(root, "Now"), "foam")
 		assert(selected == "foam" and not away, "soap should leave the camera on the customer")
 		away = true
@@ -316,19 +320,33 @@ local function audit(d, desktop)
 			end
 			s *= k
 			local id = o.Name
+			if scene == "title" and id == "Today" then
+				-- The clock can reach into the free right side of the top bar.
+				assert(y + d[4] >= 0 and (y >= 0 or x >= 240) and x + dx <= w, "today card under system controls")
+			end
 			if scene == "bench" and id == "Slip" then assert(x + dx <= 0, "bench covered by ticket") return end
-			local button = o.ClassName == "TextButton" or o.ClassName == "TextBox"
-			if MEASURE and (id == "Label" or button or (o.ClassName == "TextLabel" and o.Parent.ClassName == "ImageLabel"))
-				and o.Text and #o.Text > 0 and not o.TextScaled and not o.TextTruncate and o.TextSize and dx > 0 and dy > 0 then
+			local button = o.ClassName == "TextButton" or o.ClassName == "TextBox" or o.ClassName == "ImageButton"
+			local keyLabel = id == "Label" or button or (o.ClassName == "TextLabel" and o.Parent.ClassName == "ImageLabel")
+			local fixed = o.ClassName == "TextLabel" and (scene:find("^shop page") or scene:find("keyboard")
+				or scene == "decor help" or scene == "slots" or scene == "rules" or scene == "ask"
+				or scene == "stylist" or scene == "WRIST" or scene == "TOOLS" or scene == "result" or scene == "closing"
+				or scene == "cash" or scene == "truck" or scene == "invite" or scene == "invite guest"
+				or scene == "door" or scene == "join" or scene == "watch" or scene == "scores" or scene == "reveal")
+			if MEASURE and (keyLabel or fixed) and o.Text and #o.Text > 0 and not o.TextScaled and o.TextSize and dx > 0 and dy > 0 then
 				local pad = o.UIPadding
 				local width = dx/s - (if pad then pad.PaddingLeft.Offset + pad.PaddingRight.Offset else 0)
-				print("label", scene, o.FontFace and o.FontFace.file or "", o.TextSize, width, dy/s, (o.Text:gsub("%s+", " ")))
+				print("label", scene, o.FontFace and o.FontFace.file or "", o.TextSize, width, dy/s,
+					if keyLabel then "key" else "copy", if o.TextWrapped then "wrap" else "single", (o.Text:gsub("\n", "\f"):gsub("\t", " ")))
 			end
-			local hit = button and id ~= "Shade" and id ~= "DayShade" and id ~= "CashShade" and id ~= "Backdrop" and id ~= "Sheet" and id ~= "Paper" and id ~= "Card"
+			local hit = button and id ~= "Shade" and id ~= "DayShade" and id ~= "CashShade" and id ~= "Backdrop" and id ~= "Away" and id ~= "Sheet" and id ~= "Paper" and id ~= "Card"
 			hit = hit and not (id == "BookKey" and find(pg.MetaUI, "SalonLife").Visible) -- behind the open book and its backdrop
-			if hit or id == "Status" or id == "Slip" or id == "Choices" then
+			if hit or id == "Status" or id == "Slip" or id == "Choices" or id == "Spectators" then
 				local detail = string.format("%dx%d %s %s (%.1f,%.1f %.1fx%.1f)", w, h, scene, id, x, y, dx, dy)
 				if hit then assert(math.min(dx, dy) >= 43.99, "small target " .. detail) end
+				if scene == "title" and (id == "Invite" or id == "Friends") then
+					local plea = find(modal, "Plea")
+					assert(y + dy + 2 < h + (plea.Position.Y.Offset - plea.Size.Y.Offset) * s, "title footer over " .. id)
+				end
 				local left, top, right, bottom = 0, 0, w, h
 				if scroll then
 					left, top, right, bottom = scroll[1], scroll[2], scroll[3], scroll[4]
@@ -387,7 +405,7 @@ local function audit(d, desktop)
 	local loose = { env.Vector3, env.CFrame }
 	env.Vector3, env.CFrame = REAL.Vector3, REAL.CFrame
 	local ghost, room = nil, {}
-	loaded.DecorView = { preview = function(piece) ghost = piece end, show = function(l) room.furniture = l end, mark = noop, picture = function() return noop end, unpictured = noop, update = noop }
+	loaded.DecorView = { preview = function(piece) ghost = piece end, show = function(l) room.furniture = l end, mark = noop, picture = function() return noop end, unpictured = noop, update = noop, poke = noop }
 	loaded.BuildCam = { open = noop, close = noop, update = noop, listen = noop, carry = noop, grid = noop, punch = noop, point = function() return V2.new(w * 0.4, h * 0.5) end, ray = function()
 		return { Origin = REAL.Vector3.new(-18, 9, -12.5), Direction = REAL.Vector3.new(0, -1, 0) }
 	end }
@@ -414,6 +432,9 @@ local function audit(d, desktop)
 	local builder = pg.SalonBuilder
 	assert(builder.ScreenInsets == Enum.ScreenInsets.CoreUISafeInsets)
 	see("decor drawer", {builder}, 14)
+	if not find(builder, "HowToClose") then click(builder, "Help") end
+	see("decor help", {builder}, 15)
+	click(builder, "HowToClose")
 	click(builder, "GiftBoxes")
 	see("gift boxes locked", {builder}, 5)
 	player:SetAttribute("GiftBoxes", true)
@@ -446,19 +467,30 @@ local function audit(d, desktop)
 	assert(not ghost and not pg.SalonBuilder)
 	env.Vector3, env.CFrame, player.props.GiftBoxes = loose[1], loose[2], nil
 	run(1)
+	assert(not find(ui, "DecorateKey"), "decor key over phone wallet")
+	HUD.setCustomer({order = {name = "Gertrude", patience = 100, services = {{kind = "wash", label = "Moisturizing Treatment"}}}, seed = 122, continued = true}, nil, 1)
+	assert(find(modal, "Waiting").Visible and find(modal, "PunchIn").Face.Label.Text == "CONTINUE")
+	HUD.toast("The salon is still loading")
+	HUD.toast("This is a long title notice that should stay clear of the clock and the Roblox menu.")
 	check("title", {modal, pg.StylistCard}, 4)
+	local notices = find(modal, "Toasts")
+	assert(notices.Visible and #notices.kids == 2 and notices.Position.Y.Offset >= 0, "stacked or obscured title notices")
+	assert(notices.Position.X.Offset + notices.Size.X.Offset < 486 - 1920 * (390 / 1080) / 2, "title notice over clock")
 	click(modal, "PunchIn")
 	check("punch in", {lobby}, 6)
 	assert(not find(modal, "Saves") and find(lobby, "Slot1"), "save selection belongs on Punch In")
 	click(lobby, "Slot1")
 	run(1.2)
 	assert(not find(modal, "Title") and not Lobby.up(), "resume should enter the salon")
+	HUD.setCustomer(nil, nil, 1) -- switch from the resume preview to a new salon
 	loaded.Orders.wantsTutorial = function(p) return p.served == 0 end
 	HUD.setProfile({served = 0, cash = 0, day = 1})
 	HUD.update(0.1, {})
 	assert(find(ui, "Skip").Visible and not find(ui, "ShopKey").Visible, "skip and shop share a key")
 	assert(find(ui, "Notice").Text:find("Boop") and not find(ui, "Wallet").Visible, "lesson over wallet")
-	check("lesson", {ui, pg.SalonTouch, pg.HandsTouch}, 7)
+	HUD.spectators(12) -- the eye stays clear of every key from here on
+	assert(find(ui, "Spectators").Visible and find(find(ui, "Spectators"), "Count").Text == "12", "spectator eye")
+	check("lesson", {ui, pg.SalonTouch, pg.HandsTouch}, 8)
 	HUD.endTutorial()
 	HUD.setProfile(profile)
 	Card.place("game")
@@ -480,10 +512,10 @@ local function audit(d, desktop)
 	HUD.update(0.5, ctx)
 	assert(strip.rinse and not strip.foam, "rinse becomes the current tool")
 	local gloves = find(pg.SalonTouch, "Swap").Face
-	assert(gloves.Right.kids[1].BackgroundColor3 == loaded.Ui.C.star and gloves.Left.kids[1].BackgroundColor3 == loaded.Ui.C.steel)
+	assert(gloves.Right.ImageTransparency == 0 and gloves.Left.ImageTransparency == 0.5, "the working glove is lit")
 	ctx.left = true
 	HUD.update(0.1, ctx)
-	assert(gloves.Left.kids[1].BackgroundColor3 == loaded.Ui.C.star and gloves.Right.kids[1].BackgroundColor3 == loaded.Ui.C.steel)
+	assert(gloves.Left.ImageTransparency == 0 and gloves.Right.ImageTransparency == 0.5, "and follows the swap")
 	local head = find(find(ui, "Height"), "Head")
 	loaded.CameraRig.height = function() return 0 end
 	run(0.1)
@@ -495,7 +527,22 @@ local function audit(d, desktop)
 		if two then
 			click(ui, "SettingsKey")
 			run(0.2)
-			check("pause", {lobby}, 5)
+			check("pause", {lobby}, 8)
+			local tile = find(lobby, "Invite")
+			tile.TouchLongPress.fire(nil, Enum.UserInputState.Begin)
+			assert(find(pg.Tips, "Tip") and pg.Tips.ScreenInsets == Enum.ScreenInsets.CoreUISafeInsets)
+			tile.TouchLongPress.fire(nil, Enum.UserInputState.End)
+			click(lobby, "Codes")
+			check("promo codes", {lobby}, 3)
+			local input = find(lobby, "Typed")
+			assert(input.AutoLocalize == false, "promo codes must stay literal")
+			input.Focused.fire()
+			input.Text = string.rep("W", 20)
+			assert(not Lobby.sheet.current().side.Visible and not find(lobby, "Clip").Visible and input.Position.Y.Offset <= 8)
+			check("promo keyboard", {lobby}, 3)
+			input.FocusLost.fire(false)
+			assert(find(lobby, "Clip").Visible and Lobby.sheet.current().side.Visible)
+			click(lobby, "Close")
 			assert(held and not find(lobby, "Developer"), "ordinary player has no dev key")
 			net.Shop.OnClientEvent.fire("profile", {meta = load("MetaConfig").new(), served = 12, cash = 1200})
 			click(lobby, "Hands")
@@ -520,6 +567,7 @@ local function audit(d, desktop)
 			mockOwner = { slot = 1, cash = 10000, day = 2, passes = { timeStone = true } }
 			click(ui, "SettingsKey")
 			run(0.2)
+			check("owner pause", {lobby}, 9)
 			click(lobby, "Developer")
 			check("test slot", {lobby}, 9)
 			for _, id in { "Day", "Orders", "Passes" } do
@@ -531,8 +579,12 @@ local function audit(d, desktop)
 			click(lobby, "Rules")
 			run(0.6)
 			assert(not held)
-			assert(find(modal, "Boombox").Visible)
+			assert(find(modal, "AddSong").Visible)
 			check("rules", {modal}, 13)
+			local tracks = find(modal, "Rules")
+			local last = load("Config").MUSIC[#load("Config").MUSIC]
+			local song = find(tracks, last.id)
+			assert(song.Position.Y.Offset + song.Size.Y.Offset <= tracks.CanvasSize.Y.Offset, "last song below the scroll limit")
 			click(modal, "twoThumb")
 			Touch.setTwoThumb(true)
 			find(modal, "HouseRules"):Destroy()
@@ -600,9 +652,11 @@ local function audit(d, desktop)
 	assert(find(ui, "Notice").Visible and find(ui, "Notice").Text:find("long message"), "notice expired during close-up")
 	for _ = 1, 4 do HUD.update(10, ctx) end
 	local looked = false
-	Phone.showCard("Jo", function() looked = true end)
+	Phone.showCard(string.rep("W", 20), function() looked = true end)
 	HUD.update(0.1, ctx)
 	assert(find(ui, "Look").Visible and not find(ui, "Wallet").Visible, "card over wallet")
+	assert(find(ui, "Look").Face.Label.TextScaled, "long name clipped on Look")
+	assert(find(ui, "Look").Face.Label.AutoLocalize == false, "stylist name sent to text capture")
 	click(ui, "Look")
 	assert(looked, "card action did not open")
 	ctx.order = {guide = "pimples", services = {{kind = "pimples", label = "Pimple Pop"}}}
@@ -642,7 +696,11 @@ local function audit(d, desktop)
 	find(pg.MetaUI, "SalonLife").Visible = false
 	click(pg.StylistCard, "CardKey")
 	run(0.6)
-	check("stylist", {pg.StylistCard}, 6)
+	check("stylist", {pg.StylistCard}, 16)
+	local badges = find(pg.StylistCard, "BadgeList")
+	assert(badges and badges.CanvasSize.X.Offset > badges.Parent.Size.X.Offset)
+	click(badges, "chain_reaction")
+	assert(find(badges.Parent, "Hint").Text:find("Chain Reaction"), "last badge unreachable")
 	Card.close()
 	away = true
 	Touch.set(false, false, false, true)
@@ -664,20 +722,55 @@ local function audit(d, desktop)
 	assert(Phone.clear(cam, view:headPosition(), 192 * Phone.scale(V2.new(w, h))), "normal notice over head")
 	assert(not Phone.clear(cam, {X = w * 0.64, Z = 2}, 192 * Phone.scale(V2.new(w, h))), "close-up notice over head")
 	local H = {gui = modal, pocket = true, settings = HUD.settings, profile = function() return profile end,
-		opensAt = noop, data = {n = 2, target = 50, cash = 42, visits = {4, 4}}, onClose = noop, onNext = noop}
+		opensAt = function() return clock + 36 end, data = {n = 2, target = 50, cash = 42, visits = {4, 4}, best = {name = "Backflip Barry", stars = 4, total = 89}}, onClose = noop, onNext = noop}
 	for _, scene in {"ask", "cash", "catalogue", "result", "closing"} do
 		modal:ClearAllChildren()
 		loaded.Ui.scaleOf(modal).Scale = Phone.paper(V2.new(w, h))
 		if scene == "ask" then load("HudTitle").ask(H)
 		elseif scene == "cash" then load("HudCash").new(H).show()
 		elseif scene == "catalogue" then load("HudShop").new(H).show()
-		elseif scene == "result" then load("HudCover").new(H).show({order = info.order, result = {total = 75, stars = 4, line = "Looks great!", cash = 29, steps = {{label = "Wash", score = 92}}}})
+		elseif scene == "result" then load("HudCover").new(H).show({order = info.order, cash = 12345678, result = {total = 100, stars = 5, line = "Looks great!", cash = 29, tip = 5, steps = table.create(8, {label = "Pimple Popping", score = 100}), lost = table.create(3, {label = "Not ordered", points = 5})}})
 		else load("HudDay").card(H) end
-		run(1.5)
+		run(if scene == "result" then 14 elseif scene == "closing" then 4 else 1.5)
 		check(scene, {modal}, if scene == "closing" or scene == "result" then 2 else 3)
-		if scene == "catalogue" then
+		if scene == "result" then
+			local receipt = find(modal, "Receipt")
+			local list = receipt.Face:FindFirstChildOfClass("Frame")
+			local height = list.UIPadding.PaddingTop.Offset + list.UIPadding.PaddingBottom.Offset
+			for _, child in list.kids do
+				if child:IsA("GuiObject") and child.Visible then
+					height += child.Size.Y.Offset + list.UIListLayout.Padding.Offset
+				end
+			end
+			assert(height > 300 and (receipt.Position.Y.Offset + height + 11) * modal.UIScale.Scale <= h, "receipt clips its tear")
+		elseif scene == "cash" then
+			click(modal, "Gift")
+			check("send gift", {lobby}, 16)
+			local input = find(lobby, "Typed")
+			input.Text = string.rep("W", 20)
+			input.Focused.fire()
+			assert(not Lobby.sheet.current().side.Visible and input.Position.Y.Offset + input.Size.Y.Offset <= 120)
+			check("gift keyboard", {lobby}, 16)
+			input.FocusLost.fire(false)
+			click(lobby, "Person3")
+			click(lobby, "Gift5")
+			check("gift selected", {lobby}, 13)
+			click(lobby, "Close")
+		elseif scene == "catalogue" then
 			local tab = find(modal, "Section_cuts")
-			assert(tab.ZIndex > find(modal, "Sheet").ZIndex and tab.Position.Y.Offset + tab.Size.Y.Offset > 0, "tabs must overlap the paper")
+			tab.MouseEnter.fire()
+			check("raised shop tab", {modal}, 3)
+			tab.MouseLeave.fire()
+			assert(tab.ZIndex >= 40 and tab.Position.Y.Offset + tab.Size.Y.Offset > 0, "tabs stand on the book's edge, in front of its boards (38, 39)")
+			-- Start at the first section and inspect every item's copy and buttons.
+			tab.Activated.fire()
+			run(1)
+			local count = tonumber(find(modal, "PageNumber").Text:match("/ (%d+)"))
+			for i = 1, count do
+				check("shop page " .. i, {modal}, 3)
+				assert(tonumber(find(modal, "PageNumber").Text:match("^%d+")) == i, "missed a catalogue page")
+				if i < count then click(modal, "NextPage") end
+			end
 			click(modal, "Section_hq")
 			run(1)
 			click(modal, "NextPage")
@@ -692,16 +785,22 @@ local function audit(d, desktop)
 		end
 	end
 	Lobby.slots()
-	check("slots", {lobby}, 6)
+	check("slots", {lobby}, 8)
+	click(lobby, "Delete2")
+	check("confirm delete", {lobby}, 3)
+	click(lobby, "Keep")
+	click(lobby, "Slot3")
+	check("confirm fresh", {lobby}, 3)
+	click(lobby, "Back")
 	click(lobby, "Next")
 	assert(find(lobby, "Slot8"))
 	check("extra slots", {lobby}, 6)
 	local box = load("HudBoombox")
-	box.open()
-	check("Boombox pass", {lobby}, 2)
 	loaded.PassKeys.has = function(pass) return pass == "boombox" end
 	box.open()
 	check("Boombox", {lobby}, 4)
+	box.song({id = 1, name = string.rep("A very long title ", 6), by = string.rep("W", 20)})
+	check("Boombox playing", {lobby}, 4)
 	local typed = find(lobby, "Typed")
 	typed.Focused.fire()
 	assert(typed.Parent.ZIndex > 6 and typed.Position.Y.Offset + typed.Size.Y.Offset <= 120, "Boombox obscured by keyboard")
@@ -710,22 +809,44 @@ local function audit(d, desktop)
 	assert(typed.Parent.ZIndex == 3 and typed.Position.Y.Offset >= 150)
 	Lobby.together()
 	check("invite", {lobby}, 7)
+	assert(find(lobby, "SalonCode").AutoLocalize == false, "invite code sent to text capture")
+	Lobby.sheet.current().switch = load("Modes").BY_ID.compete
+	Lobby.sheet.fill()
+	check("change mode", {lobby}, 3)
+	click(lobby, "Next")
+	hosting = false
+	Lobby.together()
+	check("invite guest", {lobby}, 6)
+	hosting = true
 	click(lobby, "Code")
 	check("join", {lobby}, 3)
 	local code = find(lobby, "Typed")
+	assert(code.AutoLocalize == false, "join codes must stay literal")
 	code.Focused.fire()
+	code.Text = "WWWWWWWWWWWW"
 	assert(code.Parent.ZIndex > 6 and code.Position.Y.Offset + code.Size.Y.Offset <= 120, "code obscured by heading or keyboard")
 	check("keyboard", {lobby}, 3)
 	code.FocusLost.fire(false)
 	assert(code.Parent.ZIndex == 3 and code.Position.Y.Offset >= 150, "code covers heading")
 	Lobby.salons()
 	check("salons", {lobby}, 2)
-	Lobby.duel({rows = {{id = 1, secs = 32, total = 50, steps = {}}}})
+	local marks = {}
+	for _, kind in {"haircut", "moisturize", "massage", "makeup", "teeth", "brows", "pores"} do
+		table.insert(marks, {kind = kind, score = 100})
+	end
+	Lobby.duel({winner = 2, rows = {{id = 1, secs = 32, total = 50, steps = marks},
+		{id = 2, name = string.rep("W", 20), secs = 124, total = 100, steps = marks},
+		{id = 3, name = "Alex", secs = 0, total = 0, steps = {}, out = "left"}}})
+	run(3)
 	check("reveal", {lobby}, 4)
 	click(lobby, "Scores")
 	check("scores", {lobby}, 3)
 	click(lobby, "Close")
-	Lobby.push("ask", {name = "Jo", id = 2, tag = "Jo"})
+	Lobby.push("knock", "Waiting for a reply")
+	HUD.update(0.5, ctx)
+	check("knock", {lobby, ui, pg.HandsTouch, pg.SalonTouch}, 10)
+	Lobby.push("answer", false)
+	Lobby.push("ask", {name = string.rep("W", 20), id = 2, tag = string.rep("W", 20)})
 	assert(lobby.DisplayOrder < modal.DisplayOrder, "door covers paperwork")
 	HUD.update(0.5, ctx)
 	assert(not find(ui, "Ticket").Visible, "door covers ticket")

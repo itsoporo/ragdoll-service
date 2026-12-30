@@ -1,0 +1,1487 @@
+Key,Context,Example,Source
+Salon.AllGold,,,All gold ({1})
+Salon.Balance,,,you have {1}
+Salon.Chair,,,Chair {1:int}: {2}
+Salon.Confirm,,,Confirm with Roblox to send it to {1}.
+Salon.Cooldown,,,The Time Stone needs {1:int} more seconds.
+Salon.Countdown,,,next day in {1:int}
+Salon.Create,,,NEW SALON IN SAVE 0{1:int}?
+Salon.Customer,,,{1} is waiting
+Salon.Day,,,DAY {1:int}
+Salon.DayProgress,,,Day {1:int}   {2:int}/{3:int}   ${4:int}/{5:int}
+Salon.DecorTip,,,+${1:int} TIP at 4+ stars
+Salon.Delete,,,DELETE SAVE 0{1:int}?
+Salon.Dots,,,{1:int} dots left
+Salon.Empty,,,Chair {1:int} (empty)
+Salon.Franchise,,,"+ {1:int}% PAY FOREVER, unlocks reset"
+Salon.Glow,,,"{1}'S
+GLOW-UP"
+Salon.GoalBonus,,,GOAL!  +{1}
+Salon.GoalShort,,,{1} short of the goal
+Salon.GrandOpening,,,Turn {1} into the {2}.
+Salon.Here,,,here: {1}
+Salon.Hidden,,,No. {1:int} is switched off in the House Rules
+Salon.Jobs,,,Just these {1:int} jobs.
+Salon.Look,,,LOOK  {1}
+Salon.Looking,,,Looking for {1}...
+Salon.Lookup,,,"Press Enter to look up ""{1}""."
+Salon.Mood,,,{1}.  +{2:int}% patience
+Salon.MoreNames,,,"{1}, {2} and {3:int} more"
+Salon.Next,,,"next up: {1}, {2}"
+Salon.NextRank,,,{1} more to {2}
+Salon.NotNeeded,,,No need for: {1}
+Salon.Number,,,No. {1:int}
+Salon.Orders,,,+ {1} orders
+Salon.Own,,,goes to your own salon: {1}
+Salon.Paint,,,{1} and war paint
+Salon.Pay,,,pay  {1}
+Salon.Playing,,,Now playing: {1} (put on by {2})
+Salon.Rank,,,RANK {1}
+Salon.Rarity,,,{1}: chance of each one below
+Salon.Reward,,,{1} {2}: ${3:int} + {4}
+Salon.Rewind,,,{1} turned back time!
+Salon.RewindTime,,,+ REWIND {1:int} SECONDS
+Salon.Roster,,,Stylists  ·  {1}
+Salon.Rule,,,Next: {1}
+Salon.Salon,,,{1}'s salon
+Salon.SalonInfo,,,Day {1:int} · {2} · {3} · {4}
+Salon.SaveSummary,,,"{1}, day {2:int}, {3}"
+Salon.Section,,,No. {1:int} · {2}
+Salon.Send,,,SEND TO {1}
+Salon.Shock,,,"{1}'S
+SHOCK
+{2}"
+Salon.Short,,,{1} short
+Salon.ShowCard,,,{1} shows you their stylist card!
+Salon.Slot,,,Day {1:int} · {2}
+Salon.StampProgress,,, ({1} of {2})
+Salon.Stamps,,,{1:int} of {2:int} stamps. Tap one to see how to earn it.
+Salon.Station,,,You're on chair {1:int} in this salon.
+Salon.Step,,,step {1:int} of {2:int}
+Salon.Stone,,,Rewind {1:int} seconds.
+Salon.Story,,,Story {1:int}/{2:int}
+Salon.Stylists,,,{1:int} stylists
+Salon.Supply,,,{1} PROFESSIONAL BEAUTY SUPPLY
+Salon.Swipe,,,{1:int} / {2:int} · swipe the page
+Salon.Till,,,in your till: {1}
+Salon.Tip,,,TIP  +{1}
+Salon.Tomorrow,,,First up tomorrow: {1}!
+Salon.Turn,,,p. {1:int} · turn the page
+Salon.Visits,,,Visits: {1:int}
+Salon.Waiting,,, · {1:int} more waiting
+Salon.Watching,,,You are watching {1}'s salon
+Salon.Winner,,,{1} WINS!
+,,,(you)
+,,,*sigh* Back to the drafts.
+,,,*snore*
+,,,*snore* ...
+,,,*whisper* He's onto us.
+,,,"*whisper* He's onto us. *whisper* No he's not, act natural!"
+,,,"*whisper* No he's not, act natural!"
+,,,*yawn*
+,,,*yawn* I dreamt about this haircut.
+,,,*yawn* Kevin.
+,,,*yawn* Kevin. I'm writing a novel. It's about... a barber. Mind if I take notes? Zzz.
+,,,"+${tip:int} TIP at 4+ stars, was ${previous:int}"
+,,,+{bonus:int}% PATIENCE for good
+,,,"+{bonus:int}% PATIENCE, was {previous:int}%"
+,,,+{bonus:int}% patience
+,,,+{rate:int}% CASH
+,,,1 dot left
+,,,1 stylist
+,,,2 on my slap-o-meter.
+,,,4 more for {price}
+,,,5 stars
+,,,"50% OFF
+all hair"
+,,,90+ score
+,,,???  Shows up after {count:int} customers
+,,,A Hundred Heads
+,,,A code is {count:int} letters and numbers.
+,,,A face mask would be divine.
+,,,A little {color:translate} blush.
+,,,A long one.
+,,,A new face walks in: {name}. Looks like the type to come back...
+,,,"A simple trim, please."
+,,,"A simple trim, please. Short, tidy, no surprises."
+,,,"A taper, like a pencil that went to finishing school."
+,,,ALL IN ONE STRIP!
+,,,Add {count:int} book stamps
+,,,After Hours
+,,,Ahh!
+,,,Ahh! Liquid happiness.
+,,,"Ahh, refreshing!"
+,,,All daily goals done! Streak {days:int}  +${reward:int}
+,,,All of it.
+,,,All ticked off? Tap DONE!
+,,,All warmed up: the skin work is easier now.
+,,,Already fixed
+,,,Already owned
+,,,Already yours
+,,,Also I'm extremely ticklish.
+,,,Also the bus.
+,,,Amour
+,,,And my protein shake.
+,,,And not tickle me.
+,,,And rude.
+,,,And the ears.
+,,,Anyway!
+,,,Apricot
+,,,BEAST MODE HAIR!
+,,,BLACKHEADS
+,,,BLUSH
+,,,BRICK IS BACK.
+,,,"BRICK IS BACK. Gently, please. Hee."
+,,,BRICK McFLEX.
+,,,BRICK McFLEX. I bench press sofas. Also I'm extremely ticklish. Hee. Don't.
+,,,BROW PENCIL
+,,,BROW TRIMMER
+,,,BRUSH
+,,,BURST FADE
+,,,BUY ${price:int}
+,,,"BUY 1 SIDE
+GET 1 SIDE FREE!"
+,,,BUZZ CUT
+,,,"Back again, sweetie."
+,,,"Back again, sweetie. My hair grows faster than my patience."
+,,,Back to the lab.
+,,,Back to your scissors before it dries.
+,,,Bad chair
+,,,Baguette Rail
+,,,Barber Chair
+,,,Barbershop Boogie
+,,,Bay Leaf
+,,,Because I told them.
+,,,Become best friends with a regular.
+,,,Best Buds
+,,,Best day of my life.
+,,,Best day of my life. Take my money!
+,,,Best friends
+,,,Best friends with
+,,,Blue Hour
+,,,Blue Soda
+,,,Blush
+,,,Blush: {color:translate}
+,,,Book page {page:translate} (gold) complete! +${amount:int} and {item:translate}
+,,,Book page {page:translate} complete! +${amount:int} and {item:translate}
+,,,Book stamp: {name:translate}
+,,,Boombox
+,,,Boombox off
+,,,Boombox songs
+,,,Boop their nose!
+,,,Both hands are full: put a tool down to hold their hair back.
+,,,Both members loved it.
+,,,Bought {item:translate}!
+,,,Boutique Groove
+,,,Brick felt it.
+,,,Brick is sensitive inside.
+,,,Brick is...
+,,,"Brick is... sad. Hee... no, just sad."
+,,,Brick needs a fix.
+,,,Bridal Strand
+,,,Bronze suits me.
+,,,Broom Pusher
+,,,Brow Pencil
+,,,Brow Slits
+,,,Brow Trimmer
+,,,"Brr, it went cold. Drop it and grab it again to reheat."
+,,,Brush
+,,,Brush my teeth?
+,,,Brush my teeth? My dentist is on vacation.
+,,,Bubblegum
+,,,Burst Fade
+,,,"Burst fade around the ears, like a sunrise over my head."
+,,,Burst fade!
+,,,"Burst fade! Keep the back long, I'm emotionally attached to it."
+,,,Burst fade.
+,,,Burst fade. Make my ears look like they're on stage.
+,,,But I will.
+,,,But the slap?
+,,,Buzz Cut
+,,,Buzz it all.
+,,,Buzz it all. Make me aerodynamic.
+,,,Bzzzz!
+,,,CHAIR {chair:int}
+,,,CLAY MASK
+,,,CODE
+,,,COMFY
+,,,CURTAINS
+,,,CUTS
+,,,Cactus
+,,,Can you fix it?
+,,,Can't buy that yet
+,,,Can't do that yet
+,,,Candy Stripes
+,,,Cash Envelope
+,,,"Cash for this save.
+Pass for all saves."
+,,,Cashmere Rib
+,,,Cathedral Web
+,,,Cha-Cha Clippers
+,,,Chain Reaction
+,,,Chair Captain
+,,,Chair {chair:int} / Left
+,,,Chair {chair:int} / Right
+,,,Change of plan!
+,,,"Change of plan! Just this, please: {order:translate}."
+,,,Chapter nine: the barber slaps a customer.
+,,,Chapter nine: the barber slaps a customer. Purely fictional. Right?
+,,,Chapter one: a barber with very floppy hands...
+,,,Chapter one: a barber with very floppy hands... *snore*
+,,,Chatty customer
+,,,Check the towel bin.
+,,,Checkerboard
+,,,Checking access…
+,,,Cherry
+,,,Chill customer
+,,,Chrome
+,,,Classic
+,,,Classic Lilac
+,,,Claw Machine
+,,,Clay Mask
+,,,Clean around the ears like a fresh lawn.
+,,,Clear test slot {slot:int} and start the lesson again?
+,,,"Click the {tool:translate} on the right, or press {key}."
+,,,"Clip UPWARD, against the grain: downward strokes skip hairs. Flick up fast to blend."
+,,,Close the shop on 7 days.
+,,,"Clown cheeks! Lighter, moving swirls."
+,,,Co-op
+,,,Co-op: everybody moves to chair {chair:int}.
+,,,Co-op: everybody works on this customer.
+,,,Codes work in your own saved salon.
+,,,Coffee.
+,,,Colour it in!
+,,,Common
+,,,Compete
+,,,Compete: you stay at your own chair.
+,,,Compete: your station is chair {chair:int}.
+,,,Complete the page
+,,,Confetti Line
+,,,Continuum
+,,,Coral
+,,,Corner Shop
+,,,Correct it.
+,,,Cotton Cape
+,,,Could I get a water?
+,,,Could I get a water? My throat is a desert.
+,,,Couldn't check what {player} has. Try again.
+,,,Couldn't delete it just now. Try again in a moment.
+,,,Couldn't find that player. Try again.
+,,,Couldn't get to their server. Try again in a moment.
+,,,Couldn't look that code up. Try again in a moment.
+,,,Couldn't open that salon. Try again in a moment.
+,,,Couldn't open the invite. Tell them your code instead.
+,,,Couldn't reach the register. Try again!
+,,,Couldn't reach the salon. Try again!
+,,,Couldn't reach your save. Try again.
+,,,Couldn't sync with the salon. Customers will appear when they arrive.
+,,,Court Band
+,,,Cover Graffiti
+,,,"Cover the dots, then let it dry pale."
+,,,"Cover the whole face, then let it dry pale."
+,,,"Cream the nose, and keep rubbing until the dots are gone."
+,,,Critics' Row
+,,,"Critics' Row: the press. 5 stars doubles the tip, anything less halves it."
+,,,Crown Solitaire
+,,,Currant
+,,,Curtains
+,,,"Curtains, like it's 1997 and I'm in a boy band."
+,,,"Curtains, please."
+,,,"Curtains, please. I practise hair flips in the mirror."
+,,,Customer Types
+,,,Customers wait this much longer. Different decorations add up to {bonus:int}%.
+,,,"Cut it all, it'll grow back by Tuesday."
+,,,DAY {day:int}  ·  {cash}
+,,,DECOR
+,,,Daily goal done: {goal:translate}  +${reward:int}
+,,,Daily goals  (new in {time})
+,,,Damp hair: scissors take off more for a while.
+,,,"Darling, the usual."
+,,,"Darling, the usual. Perfection, please."
+,,,Darling.
+,,,Data noted.
+,,,Decorating is unavailable right now.
+,,,Deep Clean
+,,,Deleting save 0{slot:int}...
+,,,Did you hear about {other}?
+,,,Did you hear about {other}? No? Well. I can't say. But I will. Next time.
+,,,Did you just SLAP me?!
+,,,Disco Balls
+,,,Do a fair share of the work on a customer to ring for them.
+,,,"Do a fair share of the work on {customer} first, then ring."
+,,,Do {count:int} great {service:translate}
+,,,"Don't fuss, I've been fired out of a cannon."
+,,,"Don't tell {other}, they think THEY are."
+,,,"Don't worry, you survive."
+,,,Don't.
+,,,Done!
+,,,Done! The scores come when the others are.
+,,,Double Trace
+,,,"Drag it, or press to pick it up"
+,,,Drop the brush. Pinch an edge and pull slowly.
+,,,Duet
+,,,Dusty Piano
+,,,ELECTRIC CLIPPERS
+,,,EVERYONE.
+,,,EYEBROW SLITS
+,,,EYESHADOW
+,,,"Earn $10,000 in total."
+,,,Earn ${amount:int}
+,,,Earn {count:int} stars
+,,,Eastlight
+,,,Electric Clippers
+,,,Empty hand: {control:translate} on their head holds it still.
+,,,Empty hands: grab an end and drag it slowly across the nose.
+,,,Empty hands: hold on a pimple and ease off to stay in the green.
+,,,Empty hands: slow circles on the hair.
+,,,Epic
+,,,Equipped {item:translate}
+,,,Everybody is waiting for you! The bell rings in {seconds:int} seconds.
+,,,"Everybody on the same customer. Four stylists, eight hands."
+,,,Everyone here is looking at your card!
+,,,Everyone knows you slapped me.
+,,,Everyone knows you slapped me. Because I told them. Twice.
+,,,Exactly as drawn.
+,,,Excellent.
+,,,Excellent. Very adult. High five! ...Three high fives.
+,,,Experiment forty-two: another haircut.
+,,,Extra saves aren't on sale yet.
+,,,Eyebrow Slits
+,,,Eyebrow slits!
+,,,Eyebrow slits! Exactly as drawn. I practised looking dangerous.
+,,,Eyeshadow
+,,,Eyeshadow: {color:translate}
+,,,FACE CREAM
+,,,FACE WASH
+,,,FACIAL SPA
+,,,"FIRST PLACE, nineties division!"
+,,,"FIRST PLACE, nineties division! This cover is going over my fireplace."
+,,,FIX-IT
+,,,FOAM
+,,,FULL TIP  {time}
+,,,Face Cream
+,,,Face Mask
+,,,Face Wash
+,,,Facial Spa
+,,,Fade Artist
+,,,Fade it high.
+,,,Fade it high. I want daylight above my ears.
+,,,Fancy Hand Signs
+,,,Fancy Hand Signs aren't on sale yet.
+,,,Fascinating!
+,,,Fascinating! Peer-reviewed perfection.
+,,,"Fast on top, fierce down front."
+,,,Fewer sneezes.
+,,,Figuratively.
+,,,Fill Potholes
+,,,Fill the striped area.
+,,,Fine.
+,,,Fine. We're three kids in a coat. We saved our allowance for this. Worth it.
+,,,Finish the book page to earn this
+,,,"Finish with a head rub, I've earned it."
+,,,Finish {count:int} customers without a slap
+,,,First Snip
+,,,First shift today: +${cash:int} into your own salon's till! The same again tomorrow.
+,,,First shift today: +${cash:int}! The same again tomorrow.
+,,,Five Alive
+,,,Fix it before {other} sees.
+,,,Fix it.
+,,,Fix the Pipes
+,,,Fix the Roof
+,,,Fix the Wiring
+,,,Flat Curb
+,,,Floppy Legend
+,,,Foam
+,,,Footnote seven.
+,,,For a week.
+,,,For science!
+,,,"For science! Cut it all, it'll grow back by Tuesday."
+,,,Forever.
+,,,Forge Band
+,,,Fourth.
+,,,"Fourth. The seagulls laughed at my hair. We race again, sweetie."
+,,,Framed Prints
+,,,Free membership for you.
+,,,Fresh Paint
+,,,Fresh enough for the cannon!
+,,,"Fresh from the steamer: wave it to cool, then press it still on the face."
+,,,Friend tip +${amount:int}
+,,,Fringe in the way? {key}: your other hand holds it back.
+,,,Full Till
+,,,Full blast!
+,,,"GERTRUDE
+LIMPS IN
+THIRD!"
+,,,"GERTRUDE
+WINS IRON
+GRANNY!"
+,,,GLAM
+,,,GOAL {amount}
+,,,GOLD RUSH
+,,,GUEST  {count:int}/{max:int}
+,,,GUMMIES
+,,,Galaxy
+,,,Gauntlet
+,,,"Gentle, please."
+,,,Gently!
+,,,"Gently, please."
+,,,Get a five-star review.
+,,,Get the {item:translate} first
+,,,Get those nose dots out.
+,,,Get those nose dots out. They've been there since summer camp.
+,,,Get {count:int} five-star reviews
+,,,Gift boxes aren't sold here.
+,,,Gifts are for somebody else.
+,,,Give me a low fade.
+,,,"Give me a low fade. Subtle, like a ninja."
+,,,Give them a moment before you ask again.
+,,,Glasses off! Now paint the striped lids.
+,,,Glasses off! Now slit the red part of the brow.
+,,,Glitter Mile
+,,,Glitter Mile: VIPs with dull teeth. Each tooth gem adds 10% to the tip.
+,,,Glug glug glug.
+,,,Glug glug glug. Perfect.
+,,,Glug glug!
+,,,Go back to your salon first.
+,,,"Go on, tap it. They tip for a good laugh."
+,,,Go!
+,,,Gold
+,,,Gold stamp: {name:translate}
+,,,Golden Cape
+,,,Golden Glove Statue
+,,,Good thing I wear a helmet.
+,,,Good vibes only today.
+,,,Gorgeous!
+,,,Gorgeous! I'm calling everyone I know.
+,,,Got it! Punch in and we'll knock for you.
+,,,Grab the scissors!
+,,,Grand Box
+,,,Grand Opening
+,,,Grand Piano
+,,,Greetings.
+,,,Greetings. I am one regular-sized adult man. Please do not look below my coat.
+,,,HAIRCUTS
+,,,HALF TIP  {time}
+,,,HAND FAN
+,,,HAND TRIMMER
+,,,HEAD MASSAGE
+,,,HEAT
+,,,HIGH FADE
+,,,HOST  {count:int}/{max:int}
+,,,HOT TOWEL
+,,,HQ
+,,,Haircut
+,,,Haircuts
+,,,Hand Fan
+,,,Hand Trimmer
+,,,Hand-Carved Wood
+,,,Happy? Tap DONE! to reveal.
+,,,Harbour Link
+,,,Hardly anything is done: finish now and you earn $0. Ring again to finish anyway.
+,,,Harp and Bubbles
+,,,Have a pony.
+,,,He has never said that about anything.
+,,,Head Massage
+,,,Head Stylist
+,,,Head rub!
+,,,"Hee hee, be gentle!"
+,,,"Hee hee, careful with the ears!"
+,,,"Hee hee, not the ears!"
+,,,Hee!
+,,,Hee.
+,,,Hee...
+,,,Hey hey.
+,,,Hey!
+,,,Hey! Stop wiggling! ...I said that to my knees. Normal adult knees.
+,,,"Hi! Just a simple trim, please!"
+,,,Hidden here by a partner's piece
+,,,High Fade
+,,,High fade!
+,,,"High fade! Skin on the sides, party on top."
+,,,"High fade, sharp enough to slice bread."
+,,,High five!
+,,,Hmm.
+,,,Hmm. Back to the lab.
+,,,Hmm. I'll say it's a bold new trend.
+,,,Hmm. My character would cry here.
+,,,Hmm. My mom will say it's nice.
+,,,Hmph.
+,,,Hmph. Good thing I wear a helmet.
+,,,Hmph. The pony stays with me.
+,,,Hold and move over the hair. Bigger bites than the old ones!
+,,,Hold and move: every squeeze cuts down to the guard. The ticket shows which: Tap a guard to change it.
+,,,Hold and rub over the hair on their clothes. Walk round them for the rest.
+,,,Hold and rub the whole face. Skip the eyes!
+,,,Hold and sweep over the hair. Tap a guard to change the guard.
+,,,Hold at the mouth to tip it. Slowly!
+,,,Hold it on their clothes. Mind the face. Or don't.
+,,,Hold the fan over the hair on their clothes.
+,,,"Hold them on the dots, all over the nose and beside it."
+,,,"Holding still! Work on with the other hand. {hold} lets go, {swap} goes to the holding hand to tilt the head."
+,,,Holds a grudge: you slapped them
+,,,Holo Pearl
+,,,Hot Rod Flames
+,,,Hot Towel
+,,,How will I look surprised now?!
+,,,Hydrate {count:int} thirsty customers
+,,,Hydrated and ready!
+,,,I WON THE FLEX-OFF.
+,,,I WON THE FLEX-OFF. I thanked you in my speech. And my protein shake.
+,,,I also missed my bus.
+,,,I always know.
+,,,I am doing adult things today.
+,,,I am doing adult things today. Taxes. Coffee. Taxes again.
+,,,I am one regular-sized adult man.
+,,,I am.
+,,,I bench press sofas.
+,,,I benched a sofa today.
+,,,I benched a sofa today. My aunt was still on it. She's fine. She loved it.
+,,,I bought a yacht.
+,,,I bought a yacht. Then another yacht to carry the first yacht.
+,,,I brought a book this time.
+,,,I brought a book this time. A long one.
+,,,I can't say.
+,,,I cited you in my paper.
+,,,I defended you.
+,,,I did not foresee the slap last time.
+,,,I did not foresee the slap last time. That is extremely rare. And rude.
+,,,I do.
+,,,I drink my own growth tonic.
+,,,I felt that in my soul.
+,,,I foresee a hat in my near future.
+,,,I foresee...
+,,,I foresee... a customer with a moustache. Or a very fuzzy upper lip.
+,,,I had spinach.
+,,,I have a gala in forty minutes.
+,,,I have forty minutes and infinite standards.
+,,,I knew you'd be free.
+,,,I knew you'd be free. I always know.
+,,,I know everything about everyone.
+,,,I look like a main character.
+,,,I look like a movie poster!
+,,,I look like a protein shake commercial!
+,,,I lost a whole chapter.
+,,,I love it!
+,,,I love it! I also missed my bus.
+,,,I made a graph.
+,,,I mean...
+,,,I needed that eyebrow!
+,,,I once tipped a barber with a pony.
+,,,I practise hair flips in the mirror.
+,,,I practised looking dangerous.
+,,,I said it was a high five.
+,,,I said that to my knees.
+,,,I said they're artistic.
+,,,I saw this haircut in a dream.
+,,,I see great fortune in your future.
+,,,I see great fortune in your future. Mostly tips. Some coins under the chair.
+,,,I shall wear a top hat.
+,,,I shall wear a top hat. Indoors. Forever.
+,,,I suggested the clippers.
+,,,I talked too much on the way here.
+,,,I tell everyone.
+,,,I tested the tonic on my cat.
+,,,I tested the tonic on my cat. Now he's a very fluffy cloud.
+,,,I thanked you in my speech.
+,,,I told the whole bingo hall about you.
+,,,I want daylight above my ears.
+,,,I want to feel the wind.
+,,,I want to flip my hair dramatically.
+,,,I won the Golden Comb Prize!
+,,,I won the Golden Comb Prize! I cited you in my paper. Footnote seven.
+,,,"I won the race, so."
+,,,I would like the usual.
+,,,I'd know.
+,,,I'll be back.
+,,,I'll be telling people about this.
+,,,I'll pay for the cut.
+,,,I'll pay for the cut. Not for the wait.
+,,,I'll remember that.
+,,,I'll say it's a bold new trend.
+,,,"I'll sit here till it's done, though."
+,,,I'll wear a hat for a bit.
+,,,I'm Dolores.
+,,,I'm VERY ticklish.
+,,,I'm VERY ticklish. Just so you know.
+,,,I'm calling everyone I know.
+,,,I'm entering the Iron Granny triathlon.
+,,,I'm entering the Iron Granny triathlon. You're my official stylist now.
+,,,I'm going to frame this haircut.
+,,,I'm in a flexing contest.
+,,,I'm in a flexing contest. Judges score the hair. And the ears. Hee!
+,,,I'm naming my new racehorse after you.
+,,,I'm naming my new racehorse after you. It's very fast and slightly floppy.
+,,,I'm opening a gym called Brick House.
+,,,I'm opening a gym called Brick House. Free membership for you. Lifetime.
+,,,I'm parched like a raisin.
+,,,I'm putting this in the book.
+,,,I'm telling everyone.
+,,,I'm telling everyone. EVERYONE.
+,,,I'm writing a novel.
+,,,I've a gala tonight.
+,,,I've a gala tonight. The Queen of Somewhere will be there. Or her cousin.
+,,,"I've been slapped by a bear, dear."
+,,,I've decided you're my best friend.
+,,,"I've decided you're my best friend. Don't tell {other}, they think THEY are."
+,,,I've got some bumps that need bopping.
+,,,I've grown a beard waiting.
+,,,"I've grown a beard waiting. No tip, but do finish."
+,,,I've had better cuts from a propeller.
+,,,I've had my portrait painted.
+,,,I've had my portrait painted. The artist painted you in the background.
+,,,I've told the Duke he can't have you.
+,,,IT'S A DRAW!
+,,,Impress me.
+,,,In silhouette.
+,,,In stock once you have served {count:int} customers
+,,,In this salon now. {count:int} fit.
+,,,Indoors.
+,,,Interesting choice.
+,,,Interesting choice. Interesting.
+,,,Interesting.
+,,,Iron Choir
+,,,Is there...
+,,,Is there... water? I'm parched like a raisin.
+,,,Is this a haircut or a hostage situation?
+,,,It doesn't fit in the room there
+,,,It goes across the nose.
+,,,"It is under the mask. Let that set, then peel it off."
+,,,It smells like soup.
+,,,It was unanimous.
+,,,It will not stick to that. Get the face clean first.
+,,,It's a bestseller in my mum's book club.
+,,,It's a bestseller in my mum's book club. Both members loved it.
+,,,It's about...
+,,,It's been through a lot.
+,,,It's called 'Fade Into You'.
+,,,It's very fast and slightly floppy.
+,,,It's...
+,,,It's... a haircut! Thanks.
+,,,JUMBOS
+,,,Jewelry Box
+,,,Judges score the hair.
+,,,Jukebox
+,,,Junior Snipper
+,,,Just a taper.
+,,,"Just a taper. Neat on the neck, I have a job interview... as a mime."
+,,,Just a trim.
+,,,Just a trim. My hair is touching my opinions.
+,,,Just as I foresaw.
+,,,Just as I foresaw. Mostly.
+,,,Just so you know.
+,,,Just this one job.
+,,,"Just this, please: {order:translate}."
+,,,KITCHEN SCISSORS
+,,,Keep that part of the salon free
+,,,"Keep the back long, I'm emotionally attached to it."
+,,,Kill the Mold
+,,,Kitchen Scissors
+,,,Knocking at {player}'s door...
+,,,LAYER {layer:int} OF {count:int}: {name:translate}
+,,,"LB / RB: chairs, B: back"
+,,,LB looks at the counter. Point at the {tool:translate} and pull RT.
+,,,LEAF BLOWER
+,,,LIPSTICK
+,,,LOW FADE
+,,,Lagoon
+,,,Lagoon Trio
+,,,Lancet
+,,,Last time I waited so long my coffee grew a beard.
+,,,Last time I waited so long my coffee grew a beard. Quicker today?
+,,,Last time my timer hit the red.
+,,,Lather up!
+,,,Lava Lamps
+,,,Leaf Blower
+,,,Leave the test salon first.
+,,,Left click
+,,,Left hand
+,,,Legendary
+,,,Lemon Ice
+,,,Lesson skipped. Real customers are on their way!
+,,,Lifetime.
+,,,Like a startled rooster.
+,,,Linen Dial
+,,,Lipstick
+,,,Lipstick: {color:translate}
+,,,Liquid happiness.
+,,,Literally everyone.
+,,,Little Box
+,,,Long Oval
+,,,Long and floppy up top.
+,,,Long and floppy up top. I want to flip my hair dramatically.
+,,,Looking sharp!
+,,,Looking sharp! Nice work.
+,,,Lovely work.
+,,,"Lovely work. Next year, maybe a bit faster?"
+,,,Lovestruck
+,,,Low Fade
+,,,"Low fade, please."
+,,,"Low fade, please. Clean around the ears like a fresh lawn."
+,,,Low fade.
+,,,Low fade. My grandma should still approve.
+,,,Lucky Cats
+,,,Lv {rank:int}
+,,,MAKEUP
+,,,MOHAWK
+,,,Madame Zoltara sees all.
+,,,Madame Zoltara sees all. I saw this haircut in a dream. You did it. Slightly better.
+,,,Magnificent!
+,,,Magnificent! Have a pony. Figuratively.
+,,,Majestic.
+,,,Make it pop!
+,,,"Make it quick, I've got a bungee jump at four."
+,,,Make me aerodynamic.
+,,,Make me look like a fuzzy tennis ball.
+,,,Make me look strong.
+,,,Make me look strong. And not tickle me.
+,,,Make my ears look like they're on stage.
+,,,Make them go away.
+,,,Makeup
+,,,Massage
+,,,Match the face in the bubble. Red hair is still too long.
+,,,Match the goal!
+,,,Me.
+,,,Meridian
+,,,Mesa
+,,,Midnight
+,,,Mind if I take notes?
+,,,Mint
+,,,Mmm...
+,,,Mmm... five more minutes...
+,,,Mmm... the usual. Wake me at the end.
+,,,Mmm... wake me when it's fresh.
+,,,Mohawk
+,,,"Mohawk, please."
+,,,"Mohawk, please. My pet iguana has one and I'm jealous."
+,,,Mohawk.
+,,,Mohawk. Tall. Majestic. Like a startled rooster.
+,,,"Moisturize me, I'm crunchy."
+,,,Moisturizer
+,,,Monstera Plants
+,,,More Save Slots
+,,,Mostly about lottery numbers.
+,,,Mostly on my eyebrows.
+,,,Mostly safe.
+,,,Mostly tips.
+,,,Mostly.
+,,,Mulberry
+,,,My Hand Slipped
+,,,"My agent booked me here, so impress me."
+,,,My aunt was still on it.
+,,,My band needs this.
+,,,My barber!
+,,,My bro!
+,,,My butler says you're 'rather good'.
+,,,My butler says you're 'rather good'. He has never said that about anything.
+,,,My character would cry here.
+,,,My coat is wobbling because I am cold.
+,,,My coat is wobbling because I am cold. Not because of reasons.
+,,,My cousin's dog's groomer says you're the best.
+,,,My dentist is on vacation.
+,,,My dog is going to bark at me.
+,,,My editor says the barber needs a villain.
+,,,My editor says the barber needs a villain. I suggested the clippers.
+,,,My face is a desert.
+,,,My favourite barber!
+,,,My favourite barber! I told the whole bingo hall about you.
+,,,My favourite lab partner.
+,,,My favourite lab partner. You may call me Noodle. Only you.
+,,,My favourite person in the whole salon industry.
+,,,My favourite person in the whole salon industry. I tell everyone. Literally everyone.
+,,,My friends are going to be so jealous.
+,,,My grandma should still approve.
+,,,My grandson says I'm too old for monster trucks.
+,,,"My grandson says I'm too old for monster trucks. I won the race, so."
+,,,My hair grows faster than my patience.
+,,,My hair is a muscle too.
+,,,"My hair is a muscle too. Train it. Hee hee, not the ears!"
+,,,My hair is growing back while I wait.
+,,,My hair is touching my opinions.
+,,,My hat stopped fitting.
+,,,My last {style:translate} looked like a lawnmower accident.
+,,,My last {style:translate} looked like a lawnmower accident. I'd know. Fix it.
+,,,My last {style:translate} was an outrage.
+,,,My last {style:translate} was an outrage. The gala photographers wept. Correct it.
+,,,My lawyers are...
+,,,My mom will say it's nice.
+,,,My muscles are embarrassed.
+,,,My nose has polka dots.
+,,,My nose has polka dots. Make them go away.
+,,,My parking meter just expired.
+,,,My parking meter just expired. So did your tip.
+,,,My personal barber.
+,,,My personal barber. I've told the Duke he can't have you.
+,,,My pet iguana has one and I'm jealous.
+,,,My research says your haircuts cause 40% more smiling.
+,,,My research says your haircuts cause 40% more smiling. I made a graph.
+,,,My spotter!
+,,,"My spotter! My barber! My bro! Hee hee, careful with the ears!"
+,,,My teeth could use a scrub.
+,,,My teeth could use a scrub. I had spinach. For a week.
+,,,My throat is a desert.
+,,,My tonic regrew your {style:translate}.
+,,,My tonic regrew your {style:translate}. All of it. The bad parts too. Please fix.
+,,,My tonic worked!
+,,,My tonic worked! Mostly on my eyebrows. They're very long now.
+,,,My {style:translate} lost me a flexing contest.
+,,,My {style:translate} lost me a flexing contest. Brick needs a fix.
+,,,My {style:translate} made my mum gasp in her sleep.
+,,,My {style:translate} made my mum gasp in her sleep. Can you fix it?
+,,,My {style:translate} was the talk of the town.
+,,,My {style:translate} was the talk of the town. Not in a good way. Fix it before {other} sees.
+,,,NEW!   +{bonus:int}% patience
+,,,"NO TIP, STILL PAYS  {time}"
+,,,NOSE STRIPS
+,,,Nail {count:int} {style:translate} cuts
+,,,Name's Gertrude.
+,,,"Name's Gertrude. Ninety-one, retired stuntwoman. Don't fuss, I've been fired out of a cannon."
+,,,Nap Quarter
+,,,Nap Quarter: sleepyheads. A full head massage adds 50% to any tip.
+,,,"Neat on the neck, I have a job interview..."
+,,,Need ${cash:int} more
+,,,Neon Scissors
+,,,New Floor
+,,,New Mirrors
+,,,New Windows
+,,,New formula!
+,,,New formula! It smells like soup. That's how you know it's science.
+,,,New franchise opened! +{bonus:int}% pay forever.
+,,,New regular: {customer}! They'll remember this visit.
+,,,"New: "
+,,,New: {tool:translate}!
+,,,Next time.
+,,,"Next visit is {customer}'s BIG DAY. Two jobs, one cover."
+,,,"Next year, maybe a bit faster?"
+,,,Nice work.
+,,,"Ninety-one, retired stuntwoman."
+,,,No Time Stone in Compete!
+,,,No customer here
+,,,No customer in this chair.
+,,,No free boxes left.
+,,,"No rush, friend."
+,,,No spare copies
+,,,"No tip, but do finish."
+,,,No?
+,,,Nobody by that name.
+,,,Nobody has that code. A code works for {minutes:int} minutes: ask your friend for a new one.
+,,,Nobody on Roblox is called {player}.
+,,,Nobody to rewind here.
+,,,Nocturne
+,,,Normal adult knees.
+,,,Nose Strips
+,,,Not bad at all.
+,,,Not bad.
+,,,Not bad. Not bad at all.
+,,,Not because of reasons.
+,,,Not done yet: {score:int}%. Cut the red patches!
+,,,Not enough cash for the {box:translate}.
+,,,Not for the wait.
+,,,Not in a good way.
+,,,Not in your first lesson.
+,,,"Not literally slap, please."
+,,,"Not worth a tip, though."
+,,,Nothing done: no pay
+,,,Nothing left to pull out there.
+,,,Now I'll know you.
+,,,Now he's a very fluffy cloud.
+,,,"Now let it set: wait until it goes pale and matte, then peel from an edge."
+,,,Now snip!
+,,,Number two all over.
+,,,Number two all over. I want to feel the wind.
+,,,OF {count:int} UNDER IT
+,,,OR {price}
+,,,OW!
+,,,OW! Hey!
+,,,"Oh my gosh, hi!"
+,,,"Oh my gosh, hi! My cousin's dog's groomer says you're the best."
+,,,"Oh, a new barber!"
+,,,"Oh, a new barber! I'm Dolores. I know everything about everyone. Now I'll know you."
+,,,"Oh, {other} is going to be SO jealous."
+,,,"Okay so, long story short:"
+,,,"Okay so, long story short: {request:translate}"
+,,,"Okay, but please don't tickle my ears."
+,,,Okay.
+,,,"Okay. {other} told me a secret, and the secret is about YOU."
+,,,Old Towel
+,,,One at a time! Peel that one off first.
+,,,One click blows it all away.
+,,,"One for every customer, every finished goal and every closing time. {count:int} open a free Ribbon Box."
+,,,One haircut for this single tall gentleman.
+,,,One mask did it: there is nothing left to pull.
+,,,One moment...
+,,,One press. Everything goes.
+,,,Only you.
+,,,Only {player} can change that.
+,,,Only {player} can invite here.
+,,,Only {player} spends the salon's money.
+,,,"Ooh, I like it a lot."
+,,,"Ooh, I look dangerous."
+,,,"Ooh, and a little head massage?"
+,,,"Oops, that was an eyebrow! Nobody ordered that."
+,,,"Oops, that was an eyebrow! The brow pencil draws it back in."
+,,,Open Orbit
+,,,Open test slot 1–4 first.
+,,,Open your first franchise.
+,,,Opening save 0{slot:int}...
+,,,Or a very fuzzy upper lip.
+,,,Or her cousin.
+,,,Our mum is going to ask questions.
+,,,Our mum saw my {style:translate}.
+,,,Our mum saw my {style:translate}. We were grounded. Please fix it.
+,,,Out of cream: dip your fingers in the jar.
+,,,Outside the lines!
+,,,"Ow, times three."
+,,,Own every unlock first
+,,,Oxide Stud
+,,,PEEL
+,,,PIMPLE POPPING
+,,,PORE CARE
+,,,PORES EMPTIED
+,,,PORES TO GO
+,,,POUR
+,,,PRESSURE BLOWER
+,,,Paint it on!
+,,,Paint the mask!
+,,,Patch Holes
+,,,Pearl Veil
+,,,Peel!
+,,,Peer-reviewed perfection.
+,,,Perfect.
+,,,Perfect. I'm putting this in the book.
+,,,"Perfection, please."
+,,,Pick a gift.
+,,,Pick somebody and a gift.
+,,,Pick who it is for.
+,,,Pimple Pop
+,,,Pimple Popping
+,,,Pinch the EDGE of the mask to start peeling.
+,,,Plain
+,,,Playing {song}
+,,,Please and thank you!
+,,,Please do not look below my coat.
+,,,Please fix it.
+,,,Please fix.
+,,,Pluck!
+,,,Plum
+,,,Point at them. Give {control:translate} to poke.
+,,,Polka Dots
+,,,Pop 100 pimples.
+,,,Pop Star
+,,,Pop it!
+,,,Pop my pimples.
+,,,Pop my pimples. Gently! They have names.
+,,,Pore Care
+,,,Pore Cleaning
+,,,"Press it across the nose, then wait until it is white and stiff."
+,,,Pressure Blower
+,,,Probably.
+,,,"Professor Noodleman, hair science."
+,,,"Professor Noodleman, hair science. I drink my own growth tonic. Mostly safe."
+,,,Prove it wrong.
+,,,Pssst... BANG!
+,,,Psst!
+,,,Pull straight across the brow where it is red.
+,,,"Punch in, then open the pause menu and choose Spectate Salons."
+,,,Purchases are off in test slots.
+,,,Purely fictional.
+,,,Put it down. Pinch an edge and pull slowly: the dots come along.
+,,,"Put some speed lines in my eyebrows, like the drawing."
+,,,Quicker today?
+,,,RACE DAY!
+,,,"RACE DAY! The cameras are outside. Fast on top, fierce down front. Go!"
+,,,RACE DAY! {name} needs one great cover.
+,,,RHYTHM x{combo:int}
+,,,RINSE
+,,,RINSE BOTTLE
+,,,Rainbow Fingers
+,,,Rare
+,,,Razor Alley
+,,,"Razor Alley: mohawks and no hurry, but nicks and drops cost double."
+,,,Redeemed! ${cash:int} is in your own salon's till.
+,,,Redeemed! ${cash:int} is in your till.
+,,,Reed
+,,,Regular: {name}  {hearts}
+,,,Regulars
+,,,Regulars' Gold
+,,,Rendezvous
+,,,Renovate to {tier:translate} first
+,,,Renovated! Welcome to {tier:translate}
+,,,"Restart now to switch to {mode:translate} (you're paid for the work so far), or switch on the next customer?"
+,,,Resume the salon first.
+,,,Ribbon Box
+,,,Right click
+,,,Right hand
+,,,Right?
+,,,Ring the bell!
+,,,Rinse Bottle
+,,,Rinse it off!
+,,,Rivet Row
+,,,Rivière
+,,,Roblox can't find sound {id}.
+,,,Roblox isn't answering. Try again in a moment.
+,,,Roblox username
+,,,Roblox won't let this account send invites. Tell them your code instead.
+,,,Round two.
+,,,Round two. Last time my timer hit the red.
+,,,Rub back and forth across the teeth.
+,,,Rub it in!
+,,,Rub the nozzle over the nose and cheeks. Clear a layer and the next one comes up!
+,,,Rub your finger over the glowing red hair!
+,,,Rude!
+,,,Rue Claire
+,,,Rumour is you slapped a duke.
+,,,Rumour is you slapped a duke. I defended you. I said it was a high five.
+,,,Rush Street
+,,,Rush Street: short fuses. Done while the timer is green: double tip.
+,,,SAFETY SCISSORS
+,,,SALE
+,,,"SALE
+this is why there is a line"
+,,,"SALE ENDS
+someday"
+,,,"SALE!
+everything must go (especially hair)"
+,,,SERVE {count:int} FIRST
+,,,SHLUUP! The tongue is stuck to the vacuum. Pull it free!
+,,,SIMPLE TRIM
+,,,SKIN
+,,,SKIN VACUUM
+,,,SLAP! The customer will remember that... (-{cost:int})
+,,,SPA
+,,,SPRAY BOTTLE
+,,,SQUEAKY CLEAN!
+,,,SQUEEZE
+,,,STYLIST TELLS ALL: {count:int} SLAP
+,,,STYLIST TELLS ALL: {count:int} SLAPS
+,,,Safety Scissors
+,,,Salon Boss
+,,,Salon Chair
+,,,Salon Safe
+,,,Salon Suite
+,,,Salon full. Store a piece first.
+,,,Salon unavailable. Try again.
+,,,Saving is unavailable right now. Progress this session may not be kept.
+,,,"Scrub my face, I fell asleep in a sandbox."
+,,,Scrub!
+,,,Seal Table
+,,,Seat a customer first.
+,,,"Sell the lot, open a fresh salon. Every unlock resets; the pay bonus stays forever."
+,,,Sent! {player} got {gift:translate}.
+,,,Serve 100 customers.
+,,,Serve your first customer.
+,,,Serve {count:int}
+,,,Serve {count:int} customers
+,,,Serve {count:int} regulars
+,,,Shampoo Rookie
+,,,She loved it.
+,,,She's fine.
+,,,Shop is closed right now. Try again!
+,,,"Short, tidy, no surprises."
+,,,Silk Cape
+,,,Simple Trim
+,,,Single Drop
+,,,Singular.
+,,,Sir Reginald Fluffington the Third.
+,,,Sir Reginald Fluffington the Third. I once tipped a barber with a pony. Impress me.
+,,,Skin Vacuum
+,,,"Skin on the sides, party on top."
+,,,Sky
+,,,"Slap 25 times. By accident, of course."
+,,,Slap on a mask.
+,,,"Slap on a mask. Not literally slap, please."
+,,,Sleepy customer
+,,,Slightly better.
+,,,Slipped! The brow pencil draws hair back in.
+,,,Slit it!
+,,,"Slit my eyebrow, just like in the picture."
+,,,Slow down
+,,,Slow down.
+,,,Slow down. This code is fine for now.
+,,,Slow down. Try again in a moment.
+,,,Slow down. Your salons need a moment to close and open.
+,,,"Slower... big, gentle circles."
+,,,Snip snip!
+,,,Snip!
+,,,Snow
+,,,So did your tip.
+,,,Solid Gold
+,,,Solid.
+,,,Solid. I'll be back. Probably.
+,,,Solstice
+,,,Some coins under the chair.
+,,,Some cream after?
+,,,Some cream after? My face is a desert.
+,,,Something is in the way
+,,,"Sorry, I napped in the lobby."
+,,,Sounding
+,,,Spa Rose
+,,,Sparkling! (Hold the brush still on a clean tooth for some bling...)
+,,,Spectator
+,,,"Spill the tea, I'll spill mine."
+,,,Spinach evicted!
+,,,Spirits should not laugh.
+,,,Splendid.
+,,,Splendid. You may bask in my approval.
+,,,Spray Bottle
+,,,Squeeze!
+,,,Starting save 0{slot:int}...
+,,,Stick it on!
+,,,Still damp! Wait until it is white and stiff.
+,,,Still here?
+,,,Still loading
+,,,Still paused. Open the pause menu to resume.
+,,,Still wet! Wait until the mask goes pale and matte.
+,,,Stop wiggling!
+,,,Streak: {days:int} day (best {best:int}). Finish all daily goals each day to keep it; +${reward:int} per streak day.
+,,,Streak: {days:int} days (best {best:int}). Finish all daily goals each day to keep it; +${reward:int} per streak day.
+,,,"Strip down the middle, bald on the sides."
+,,,"Strip down the middle, bald on the sides. My band needs this."
+,,,Striped Cape
+,,,Studio Figaro
+,,,Studio Salon
+,,,"Subtle, like a ninja."
+,,,Sunny
+,,,"Sup, barber."
+,,,Sweep the water over the foam.
+,,,Sweep!
+,,,TAPER
+,,,TEETH CLEANING
+,,,TEST SLOT {slot:int}: UNSAVED
+,,,TEST SLOT {slot:int}: nothing here saves.
+,,,THE SALON EVERYONE'S TALKING ABOUT · No. {issue:int}
+,,,TOOTHBRUSH
+,,,TWEEZERS
+,,,Take my money!
+,,,Tall.
+,,,Talon
+,,,"Tap Tools to look at the counter, then tap the "
+,,,"Tap Tools to look at the counter, then tap the scissors."
+,,,"Tap Tools to look at the counter, then tap the {tool:translate}."
+,,,Tap to spray their hair. Scissors take bigger bites out of damp hair!
+,,,Taper
+,,,"Taper the sides, keep it classy."
+,,,Taxes again.
+,,,Taxes.
+,,,Teeth Clean
+,,,Teeth Cleaning
+,,,Thank you! ${cash:int} is in your own salon's till.
+,,,Thank you! ${cash:int} is in your till.
+,,,Thanks!
+,,,Thanks.
+,,,That code doesn't work.
+,,,That didn't work.
+,,,That didn't work. Try again.
+,,,That is extremely rare.
+,,,That number is not a sound.
+,,,That one is {player}'s customer!
+,,,That one takes both hands: let go of the head first.
+,,,That piece moved
+,,,That salon has closed.
+,,,That salon is on a private server you can't enter.
+,,,That salon is open. Switch to another save first.
+,,,That spinach is stuck! Pinch it out with your bare fingers.
+,,,That spot doesn't fit
+,,,That spot is done! Keep snipping there and it gets too short.
+,,,"That was a SLAP! Customers hate it. Free this time, the next one costs you."
+,,,That went everywhere except my mouth! Grab another cup.
+,,,That's how you know it's science.
+,,,The Dump
+,,,The Golden Glove
+,,,The Queen of Somewhere will be there.
+,,,The artist painted you in the background.
+,,,The bad parts too.
+,,,The book is done!
+,,,The book is done! It's called 'Fade Into You'. You're on the cover. In silhouette.
+,,,The cameras are outside.
+,,,The cards say you will find a lost sock.
+,,,The cards say you will find a lost sock. Check the towel bin.
+,,,The crystal ball shows you...
+,,,The crystal ball shows you... slapping someone. Don't. Prove it wrong.
+,,,The data is...
+,,,The data is... disappointing.
+,,,The gala photographers wept.
+,,,The goose wants a rematch.
+,,,The hair came second on its own.
+,,,"The parachute was optional, apparently."
+,,,The pencil fills gaps: draw where hair is missing.
+,,,The pony stays with me.
+,,,The salon changed.
+,,,"The same customer for each of you, a station each. Best cut wins."
+,,,The seagulls laughed at my hair.
+,,,The spirits and I agree: you're the best barber in this dimension.
+,,,The spirits approve!
+,,,The spirits are rarely wrong.
+,,,The spirits are...
+,,,The spirits are... giggling.
+,,,The spirits laughed at my {style:translate}.
+,,,The spirits laughed at my {style:translate}. Spirits should not laugh. Fix it.
+,,,The spirits say we are friends now.
+,,,The spirits say we are friends now. The spirits are rarely wrong. Mostly about lottery numbers.
+,,,The stars sent me.
+,,,The stars sent me. Also the bus.
+,,,The stick goes round to the back. Slide the little head up for the crown or down for the chin.
+,,,The supply truck comes at closing time. Closed until then!
+,,,The {item:translate} is yours!
+,,,Their server is full. Try again when somebody leaves.
+,,,Then another yacht to carry the first yacht.
+,,,There goes your tip.
+,,,"There goes your tip. I'll sit here till it's done, though."
+,,,There is no hair in their face to hold back.
+,,,They
+,,,They are gone already.
+,,,They are still changing salons. Try again in a moment.
+,,,They have names.
+,,,They just saw it!
+,,,They just walked in!
+,,,They're very long now.
+,,,They've been there since summer camp.
+,,,Third!
+,,,Third! Bronze suits me. The hair came second on its own.
+,,,This cover is going over my fireplace.
+,,,This device can't show {customer}. Your partner still can.
+,,,"This device is out of memory for customers. Close other apps, then rejoin."
+,,,This haircut is statistically excellent.
+,,,Three high fives.
+,,,Three to nothing.
+,,,Ticklish customer
+,,,Tide Fold
+,,,Tier {number:int}
+,,,Till Tycoon
+,,,Time Stone
+,,,Time is still running backwards!
+,,,Tip Jar
+,,,Today: {order:translate}.
+,,,Tomato
+,,,Tone {index}
+,,,Too rushed: no pay
+,,,Took up skydiving.
+,,,"Took up skydiving. The parachute was optional, apparently."
+,,,Toothbrush
+,,,Top of the trade!
+,,,Torsade
+,,,Train it.
+,,,Tread carefully.
+,,,Treatments
+,,,Trim it all round.
+,,,Trim it all round. My hat stopped fitting.
+,,,Turn this service on in House Rules first.
+,,,Tweezers
+,,,Twice.
+,,,Two Strand
+,,,Type a code.
+,,,"Type the number of a sound, like 1837849285."
+,,,Type their Roblox username.
+,,,Uh...
+,,,Uh... any day now?
+,,,Ukulele Morning
+,,,Unavailable. Try again in a moment.
+,,,Uncommon
+,,,Unknown action
+,,,Unknown board
+,,,Unknown box
+,,,Unknown decoration
+,,,Unknown item
+,,,Unknown mode
+,,,Unknown request
+,,,Unlock {item:translate} first
+,,,Unlocked {item:translate}!
+,,,Unlocked!
+,,,VIP customer
+,,,Vault
+,,,Velvet Throne
+,,,Verdure
+,,,Very adult.
+,,,Vesper
+,,,WATER COOLER
+,,,WATER CUP
+,,,WHAT DID YOU DO TO MY HEAD?!
+,,,WOW!
+,,,WOW! Everyone at school is getting this cut.
+,,,WOW! I look like a movie poster!
+,,,Waft it off!
+,,,Wait a moment before trying again.
+,,,Waited too long last time
+,,,Wake me at the end.
+,,,Walk round them!
+,,,Wall Fountain
+,,,Wants their haircut fixed
+,,,War Paint: Cherry
+,,,Warm Towel
+,,,Warm them up!
+,,,Was that my EYEBROW?!
+,,,Wash my face?
+,,,Wash my face? It's been through a lot.
+,,,Water Cooler
+,,,Water Cup
+,,,"Water, please!"
+,,,"Water, please! I talked too much on the way here."
+,,,"Wave it until it is in the green, then hold it still on the face. Dots come out faster after."
+,,,We are...
+,,,We are... disappointed. I am. Singular.
+,,,We look so cool!
+,,,"We race again, sweetie."
+,,,We saved our allowance for this.
+,,,We voted.
+,,,We voted. You're our favourite grown-up. It was unanimous. Three to nothing.
+,,,We were grounded.
+,,,We're three kids in a coat.
+,,,We...
+,,,We... I would like the usual.
+,,,Wearing {item:translate}
+,,,Week One
+,,,Weekly goal done: {goal:translate}  +${reward:int}
+,,,Welcome back!
+,,,Welcome to {player}'s salon!
+,,,Well.
+,,,Wet Noodle Waddle
+,,,Whoa!
+,,,Whoa! We look so cool! I mean... I do.
+,,,Why is my forehead cold?
+,,,Willow Trio
+,,,Win {count:int} hearts from regulars
+,,,Wishbone
+,,,Wobbly Stool
+,,,Wooden Chair
+,,,Worth it.
+,,,Worth the wait.
+,,,"Worth the wait. Not worth a tip, though."
+,,,Wow...
+,,,Wow... I look like a main character.
+,,,Wrestled a goose at the park.
+,,,Wrestled a goose at the park. The goose wants a rematch.
+,,,YOU WIN!
+,,,You
+,,,You already have the {item:translate}
+,,,You are in that salon already.
+,,,You are visiting another salon. Go back to yours first.
+,,,You did it.
+,,,You don't have that slot.
+,,,You don't have the Boombox.
+,,,You don't have the Time Stone.
+,,,You don't own that yet
+,,,You may bask in my approval.
+,,,You may call me Noodle.
+,,,You slapped Brick.
+,,,You slapped Brick. Brick felt it. Brick is sensitive inside.
+,,,You slapped me awake last time.
+,,,"You slapped me awake last time. I lost a whole chapter. Gentle, please."
+,,,You slapped me last time.
+,,,"You slapped me last time. I've been slapped by a bear, dear. You're second worst."
+,,,You slapped me.
+,,,You slapped us.
+,,,"You slapped us. Me. You slapped me. Singular. Ow, times three."
+,,,You struck a Fluffington.
+,,,You struck a Fluffington. My lawyers are... deliberating. Tread carefully.
+,,,You turned back time!
+,,,You will NOT believe my week.
+,,,You will NOT believe my week. Anyway!
+,,,You won't BELIEVE what {other} did.
+,,,You won't BELIEVE what {other} did. Anyway!
+,,,You're a legend.
+,,,You're my official stylist now.
+,,,You're on the cover.
+,,,You're our favourite grown-up.
+,,,You're second worst.
+,,,You're the hero of my sequel.
+,,,"You're the hero of my sequel. Don't worry, you survive. Probably."
+,,,You've already used that code.
+,,,Your before and after is on the cover wall: open the BOOK!
+,,,Your collection changed. Try again.
+,,,Your franchise is maxed out
+,,,Your layout is full. Store a piece first.
+,,,Your left hand is full: put its tool down to hold the head.
+,,,Your salon changed. Try again.
+,,,Your salon is full.
+,,,Your slap last time registered 4.
+,,,Your slap last time registered 4.2 on my slap-o-meter. Data noted.
+,,,ZOOM goes in on the spot you touched and stays there (try under the chin). Tap it again to step back.
+,,,Zzz.
+,,,a barber.
+,,,a customer with a moustache.
+,,,a haircut!
+,,,a proper {style:translate}
+,,,after No. {number:int}
+,,,all of them: {amount}
+,,,any day now?
+,,,as a mime.
+,,,chair {chair:int}: open
+,,,comes back soon
+,,,comes tomorrow
+,,,deliberating.
+,,,disappointed.
+,,,disappointing.
+,,,every page is in your salon!
+,,,faces with a past
+,,,five more minutes...
+,,,for a shop that is falling apart
+,,,for bottoms and shoulders
+,,,for people who have it all
+,,,for the head that has everything
+,,,giggling.
+,,,haircut
+,,,huh?
+,,,is booked today
+,,,"is booked, {amount} bonus"
+,,,needs {tier:translate}
+,,,"no, just sad."
+,,,on day {day:int}
+,,,sad.
+,,,slapping someone.
+,,,sold at the end of day {day:int}
+,,,the sparkle counter
+,,,the squishy section
+,,,the usual.
+,,,tips that sit on shelves
+,,,"tonight, {amount}"
+,,,wake me when it's fresh.
+,,,water?
+,,,zzz...
+,,,zzz... huh? Still here?
+,,,{amount} bonus
+,,,{amount} tomorrow
+,,,{cash}  or  {robux}
+,,,{color:translate} eyeshadow.
+,,,"{color:translate} lipstick, please!"
+,,,{control:translate} zooms in on a spot and stays there (try under the chin). Press again to step back.
+,,,{count:int} IN A ROW
+,,,{count:int} SLAP. WE ASKED WHY.
+,,,{count:int} SLAPS. WE ASKED WHY.
+,,,{count:int} day
+,,,{count:int} days
+,,,{count:int} free to open
+,,,{count:int} slaps
+,,,{customer} booked again: back tomorrow!
+,,,{customer} couldn't make it in. Sending the next customer.
+,,,{customer} had to go. ${cash:int} for the work so far.
+,,,{done:int} of {count:int} done
+,,,{drag:translate} to tilt. Use {hold} to let go or {swap} to swap hands.
+,,,{item:translate} added! +${tip:int} tips
+,,,{item:translate} bought! Your partner's {other:translate} stays out while they are here.
+,,,{item:translate} can't come before the close of day {day:int}
+,,,{item:translate} is off
+,,,"{item:translate}! +${tip:int} TIP at 4+ stars, was ${previous:int}"
+,,,"{item:translate}! +{bonus:int}% PATIENCE, was {previous:int}%"
+,,,{mode:translate} has room for {count:int}.
+,,,{mode:translate} starts with the next customer.
+,,,{name} is back. They remember the slap.
+,,,{name} kept their appointment! +25% pay
+,,,{other} says your hands are 'suspiciously floppy'.
+,,,{other} says your hands are 'suspiciously floppy'. I said they're artistic.
+,,,"{other} told me a secret, and the secret is about YOU."
+,,,{player} already has {gift:translate}.
+,,,{player} can't take anybody right now.
+,,,{player} didn't come to the door.
+,,,{player} has left.
+,,,{player} is here!
+,,,{player} sent you a gift: {gift:translate}!
+,,,{player}'s salon is full.
+,,,{product:translate} (${cash:int})
+,,,{repair:translate}: done! +{bonus:int}% PATIENCE for good
+,,,"{stars:int} stars, {score:int}%"
+,,,{style:translate} customer
+,,,{title:translate}  {done:int}/{count:int}  (gold {gold:int})
+,,,{tool:translate} is locked. It comes with an upgrade.
+,,,{tool:translate} is locked. The supply truck sells {item:translate} at the end of day {day:int}.
+,,,{tool:translate} · locked
+,,,"{tool:translate} · supply truck, end of day {day:int}"
+,,,{tool:translate}: not needed on this order.

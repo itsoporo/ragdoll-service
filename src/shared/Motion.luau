@@ -23,6 +23,14 @@ local SIDES = { R = 1, L = -1 }
 
 -- Seconds. IN and QUEUE are what the server waits before the clock starts (Shift).
 Motion.IN, Motion.QUEUE, Motion.OUT = 6.6, 8.2, 5.6
+
+-- From setting off to sitting at chair i (queue = from a seat in the line): the far bay's longer aisle takes longer, at the
+-- pace of the others.
+function Motion.walkSecs(i: number, queue: any?): number
+	local way = Config.walkPath(i)
+	local extra = math.max(0, math.abs(way[#way - 2].X) - 13.5) / 8
+	return (if queue then Motion.QUEUE else Motion.IN) + extra
+end
 local RISE, SIT, SETTLE, SWIVEL = 0.85, 0.8, 0.95, 0.5
 
 local HIP = V(0, -1.02, 0.25) -- hip line in data space
@@ -138,12 +146,12 @@ local function footAt(w: any, side: string, s: number, g: number): (Vector3, num
 	local function print_(k: number): (Vector3, number)
 		local at = clamp((2 * k + o) * L, 0, len)
 		local p, yaw = along(w.tr, at), heading(w, at)
-		local x = if at <= 0 and w.from then w.from.x elseif at >= len and w.to then w.to.x else 0.36
+		local x = if at <= 0 and w.from then w.from.x elseif at >= len - 1e-6 and w.to then w.to.x else 0.36 -- (2k + o) L can land a hair short of len
 		return p + V(cos(yaw), 0, -sin(yaw)) * (x * SIDES[side]), yaw
 	end
 	local p, yaw = print_(a)
 	local pitch = (16 * smooth(-0.3, -STANCE, d) - 30 * smooth(0.2, STANCE, d)) * g
-	if d > STANCE and (2 * a + o) * L < len then
+	if d > STANCE and (2 * a + o) * L < len - 1e-6 then
 		local q, yaw2 = print_(a + 1)
 		local lo, hi = max((2 * a + o + STANCE) * L, 0), min((2 * a + o + 2 - STANCE) * L, len)
 		local k = clamp((s - lo) / (hi - lo), 0, 1)
@@ -286,8 +294,12 @@ end
 -- Down the aisle beside chair i and round behind it. lane: + = out of the way of whoever comes the other way.
 local function aisle(i: number, lane: number): { Vector3 }
 	local way = Config.walkPath(i)
-	local out = if way[2].X > Config.CHAIRS[i].X then 1 else -1
-	return { way[2] + V(lane * out, 0, 0), way[3] + V(lane * out, 0, 0) }
+	local out = if way[#way - 2].X > Config.CHAIRS[i].X then 1 else -1
+	local list = {}
+	for k = 2, #way - 2 do -- between the door and the turn behind the chair
+		list[k - 1] = way[k] + V(lane * out, 0, 0)
+	end
+	return list
 end
 
 local function styleFor(who: string?)
@@ -299,16 +311,20 @@ function Motion.arrive(i: number, chairId: string?, who: string?, queue: number?
 	local chair, S = Chairs.get(chairId), seatOf(i, PI)
 	local goal, to = stop(chair, S)
 	local way = aisle(i, -0.6)
-	local points = { Street.INSIDE, way[1], way[2], goal }
+	local points = { Street.INSIDE }
+	table.move(way, 1, #way, 2, points)
+	table.insert(points, goal)
 	local seat = queue and Street.SEATS[queue]
 	local from, bench
 	if seat then
 		bench = Chairs.get(seat.chair)
 		local p
 		p, from = stop(bench, seat.at)
-		points = { p, p + V(0, 0, -0.9), flat(Street.DOOR) + V(0, 0, -2.2), Street.INSIDE, way[1], way[2], goal }
+		points = { p, p + V(0, 0, -0.9), flat(Street.DOOR) + V(0, 0, -2.2), Street.INSIDE }
+		table.move(way, 1, #way, 5, points)
+		table.insert(points, goal)
 	end
-	local total, up = if seat then Motion.QUEUE else Motion.IN, if seat then RISE else 0
+	local total, up = Motion.walkSecs(i, seat), if seat then RISE else 0
 	local w = walk(points, total - up - SIT - SETTLE, styleFor(who), from, to)
 	local plan = { total = total, walk = w, chair = chairId, bench = seat and seat.chair, up = up } -- they stand on the bench's terms until `up`
 	function plan.sample(t: number, o)
@@ -343,8 +359,14 @@ function Motion.leave(i: number, chairId: string?, who: string?)
 			way[k] = V(-p.X, 0, p.Z)
 		end
 	end
-	local w = walk({ start, way[2], way[1], Street.INSIDE }, Motion.OUT - SWIVEL - RISE, styleFor(who), from, nil)
-	local plan = { total = Motion.OUT, walk = w, chair = chairId }
+	local out = Motion.OUT + Motion.walkSecs(i) - Motion.IN
+	local points = { start }
+	for k = #way, 1, -1 do
+		table.insert(points, way[k])
+	end
+	table.insert(points, Street.INSIDE)
+	local w = walk(points, out - SWIVEL - RISE, styleFor(who), from, nil)
+	local plan = { total = out, walk = w, chair = chairId }
 	function plan.sample(t: number, o)
 		clear(o)
 		o.spin = PI * smooth(0, SWIVEL * 0.7, t) -- (the chair's spring runs a little behind)
@@ -591,7 +613,7 @@ function Motion.selfTest()
 			local where = string.format("%s at %.2f s", what, t)
 			if o.root then
 				local p = o.root.Position
-				assert(p.X == p.X and abs(p.X) < 34 and p.Y > 1.5 and p.Y < 7, where .. ": the body left the shop")
+				assert(p.X == p.X and p.X > -34 and p.X < 54 and p.Y > 1.5 and p.Y < 7, where .. ": the body left the shop")
 				local b = Street.BOARD:PointToObjectSpace(p)
 				assert(abs(b.X) > 1.9 or abs(b.Z) > 1.4, string.format("%s: walks into the A-board (%.2f, %.2f)", where, b.X, b.Z))
 				if lastRoot then

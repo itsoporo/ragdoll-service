@@ -8,7 +8,14 @@ local MOUTH = require(Shared:WaitForChild("ReactionRules")).VOICE
 
 local Sfx = { voices = true } -- voices: Voice.setOn
 
-local master = 0.8
+local master = 0.8 -- the effects slider (music has its own: client/Music)
+local talk = 0.8 -- the voices' slider
+-- The room's own noise, switched off on its own (House Rules): the salon's hum, the buzzing tube, flies, a drip.
+local ROOM = { ambience = true, flies_loop = true, drip_loop = true, fluorescent_buzz_loop = true }
+local hum = true
+local function level(name: string): number
+	return if ROOM[name] and not hum then 0 else master
+end
 local folder = Instance.new("Folder")
 folder.Name = "SalonSfx"
 folder.Parent = SoundService
@@ -84,7 +91,7 @@ end
 -- Starts any audio source (AudioPlayer, AudioTextToSpeech) at a point. Destroy the returned attachment to unplug it.
 function Sfx.start(source, at: Vector3, volume: number, pitch: number): Attachment
 	local em, att = makeEmitter(at)
-	source.Volume = volume * master
+	source.Volume = volume * talk -- (only client/Voice starts its own sounds)
 	source.PlaybackSpeed = pitch
 	wire(source, em, att)
 	source:Play()
@@ -125,7 +132,7 @@ function Sfx.play(name: string, at: Vector3?, volume: number?, pitch: number?)
 		return
 	end
 	local p = t:Clone()
-	p.Volume = (volume or 1) * master
+	p.Volume = (volume or 1) * (if MOUTH[name] then talk else master)
 	p.PlaybackSpeed = pitch or 1
 	p.Looping = false
 	local holder: Instance = p
@@ -181,7 +188,7 @@ function Sfx.loop(name: string, on: boolean, at: Vector3?)
 	elseif not l.wire then
 		l.wire = wire(l.player, output, l.player)
 	end
-	l.player.Volume = l.volume * master
+	l.player.Volume = l.volume * level(name)
 	if not l.player.IsPlaying then
 		l.player:Play()
 	end
@@ -192,22 +199,19 @@ function Sfx.loopLevel(name: string, volume: number, pitch: number?)
 	local l = loops[name]
 	if l then
 		l.volume = volume
-		l.player.Volume = volume * master
+		l.player.Volume = volume * level(name)
 		if pitch then
 			l.player.PlaybackSpeed = pitch
 		end
 	end
 end
 
-function Sfx.setMaster(v: number)
-	master = math.clamp(v, 0, 1)
-	for _, l in loops do
-		l.player.Volume = l.volume * master
+-- room = false: the room's noise is switched off.
+function Sfx.setMaster(v: number, room: boolean?, voice: number?)
+	master, hum, talk = math.clamp(v, 0, 1), room ~= false, math.clamp(voice or v, 0, 1)
+	for name, l in loops do
+		l.player.Volume = l.volume * level(name)
 	end
-end
-
-function Sfx.getMaster()
-	return master
 end
 
 -- Preload everything so the first play is not late.

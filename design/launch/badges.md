@@ -1,7 +1,8 @@
 # Badges
 
 Ten badges, the same ten that are stamps on the stylist card. The game works without them: a badge whose id is empty in
-`Config.BADGES` is skipped and its stamp still shows on the card. **None exists on Roblox yet.**
+`Config.BADGES` is skipped and its stamp still shows on the card. All ten exist: batch 1 was made on 2026-12-29, batch 2 on
+2026-12-30 (ids in `Config.BADGES`).
 
 Five badges a day (GMT) are free per game; more cost Robux. So make batch 1 on one day and batch 2 on the next.
 

@@ -168,8 +168,8 @@ local function dressDump(d, ctx)
 	local S = ctx.style
 	local wall = S.upper[1]
 	-- rusty pipe along the mirror wall with couplings and rust streaks
-	rod(d, "Pipe", 0.38, Vector3.new(-ROOM.x, 13.7, ROOM.zMax - 0.4), Vector3.new(ROOM.x, 13.7, ROOM.zMax - 0.4), C(125, 100, 80), M.CorrodedMetal)
-	for x = -30, 30, 8.5 do
+	rod(d, "Pipe", 0.38, Vector3.new(ROOM.xMin, 13.7, ROOM.zMax - 0.4), Vector3.new(ROOM.xMax, 13.7, ROOM.zMax - 0.4), C(125, 100, 80), M.CorrodedMetal)
+	for x = ROOM.xMin + 4, ROOM.xMax - 4, 8.5 do
 		rod(d, "Coupling", 0.55, Vector3.new(x - 0.25, 13.7, ROOM.zMax - 0.4), Vector3.new(x + 0.25, 13.7, ROOM.zMax - 0.4), C(110, 85, 65), M.CorrodedMetal)
 		box(d, "PipeBracket", Vector3.new(0.15, 0.9, 0.5), CFrame.new(x + 1, 13.5, ROOM.zMax - 0.25), C(90, 80, 70), M.Metal)
 		box(d, "Rust", Vector3.new(0.3, 2.2, 0.02), CFrame.new(x, 12.4, ROOM.zMax - 0.02), C(140, 85, 45), nil, { Transparency = 0.5 })
@@ -226,7 +226,7 @@ local function dressDump(d, ctx)
 		if not s.wall then
 			k += 1
 			cardboard(d, "HoleCover", Kit.sideCF(s.i, s.dir, 3, 3.4, 0.05), 3, 2.2, if k % 2 == 0 then "HOLE\n(dont ask)" else nil, rng)
-			note(d, Kit.sideCF(s.i, s.dir, 0, 5.5, 0.04), 2.2, 1.5, notes[k], C(250, 246, 228), C(195, 40, 40), F.PermanentMarker, rng)
+			note(d, Kit.sideCF(s.i, s.dir, 0, 5.5, 0.04), 2.2, 1.5, notes[(k - 1) % #notes + 1], C(250, 246, 228), C(195, 40, 40), F.PermanentMarker, rng)
 		else
 			local w = Kit.sideCF(s.i, s.dir, 2, 7.5, 0.15)
 			if s.dir < 0 then -- boarded up
@@ -250,7 +250,7 @@ local function dressDump(d, ctx)
 	-- back view: hand-painted sign, OPEN-ish, saggy sofa, CRT, vending machine, overflowing trash
 	local rng = Random.new(300)
 	local sign = box(d, "HandSign", Vector3.new(10, 2.3, 0.2), Kit.frontCF(0, 12.5, 0.25) * CFrame.Angles(0, 0, 0.05), C(222, 205, 160), M.WoodPlanks)
-	Kit.text(sign, "FLOPPY SALON", { font = F.PermanentMarker, color = C(185, 40, 40), ppS = 30, pad = 0.12, rot = -1 })
+	Kit.text(sign, "FLOPPY SALON", { autoLocalize = false, font = F.PermanentMarker, color = C(185, 40, 40), ppS = 30, pad = 0.12, rot = -1 })
 	for _, x in { -4.2, 4.2 } do
 		local nail = Kit.frontCF(x * 0.6, 14.2, 0.2).Position
 		rod(d, "String", 0.05, nail, (sign.CFrame * CFrame.new(x, 1.1, 0)).Position, C(90, 80, 60))
@@ -264,12 +264,20 @@ local function dressDump(d, ctx)
 	-- the neon that came with the shop: two letters are dead and one cannot decide (all of them light up with new wiring)
 	local neon = box(d, "NeonBoard", Vector3.new(7.4, 1.9, 0.15), Kit.frontCF(9.2, 9.9, 0.2) * CFrame.Angles(0, 0, -0.04), C(38, 34, 44), M.Metal)
 	local function letters(only: number?) -- the whole word, or one letter by itself
+		local player = game:GetService("Players").LocalPlayer
+		if player and string.sub(player.LocaleId, 1, 2) ~= "en" then
+			-- Keep the complete word available to AutoLocalize. Pulse the whole
+			-- sign instead of assuming there is a seventh letter in this language.
+			local dim = not ctx.fixed.bulb and not only
+			return Kit.text(neon, "HAIRCUTS", { font = F.FredokaOne, light = 0, glow = 2, pad = 0.14,
+				color = if dim then C(151, 65, 90) else C(255, 107, 142) }).Parent
+		end
 		local text = ""
 		for n = 1, 8 do
 			local dead = not ctx.fixed.bulb and (n == 3 or n == 6 or (n == 7 and not only))
 			text ..= string.format('<font color="%s" transparency="%d">%s</font>', if dead then "#5A5560" else "#FF6B8E", if only and n ~= only then 1 else 0, string.sub("HAIRCUTS", n, n))
 		end
-		local label = Kit.text(neon, text, { font = F.FredokaOne, light = 0, glow = 2, pad = 0.14 })
+		local label = Kit.text(neon, text, { autoLocalize = false, font = F.FredokaOne, light = 0, glow = 2, pad = 0.14 })
 		label.RichText = true
 		return label.Parent
 	end
@@ -364,8 +372,8 @@ local function dressClean(d, ctx)
 	leak(d)
 	trash(d)
 	-- barber pinstripe round the room
-	for _, wl in { { Vector3.new(ROOM.x * 2, 0.25, 0.1), Vector3.new(0, 11.2, ROOM.zMax - 0.05) }, { Vector3.new(ROOM.x * 2, 0.25, 0.1), Vector3.new(0, 11.2, ROOM.zMin + 0.05) },
-		{ Vector3.new(0.1, 0.25, ROOM.zMax - ROOM.zMin), Vector3.new(-ROOM.x + 0.05, 11.2, -5) }, { Vector3.new(0.1, 0.25, ROOM.zMax - ROOM.zMin), Vector3.new(ROOM.x - 0.05, 11.2, -5) } } do
+	for _, wl in { { Vector3.new(ROOM.w, 0.25, 0.1), Vector3.new(ROOM.mid, 11.2, ROOM.zMax - 0.05) }, { Vector3.new(ROOM.w, 0.25, 0.1), Vector3.new(ROOM.mid, 11.2, ROOM.zMin + 0.05) },
+		{ Vector3.new(0.1, 0.25, ROOM.zMax - ROOM.zMin), Vector3.new(ROOM.xMin + 0.05, 11.2, -5) }, { Vector3.new(0.1, 0.25, ROOM.zMax - ROOM.zMin), Vector3.new(ROOM.xMax - 0.05, 11.2, -5) } } do
 		box(d, "Pinstripe", wl[1], CFrame.new(wl[2]), RED)
 	end
 	local extras = { "clock", "licence", "prices" }
@@ -436,7 +444,7 @@ local function dressClean(d, ctx)
 	end
 	for _, side in { -1, 1 } do
 		for _, z in { -12, 2 } do
-			local w = Kit.facing(Vector3.new(side * ROOM.x, 7.5, z), Vector3.new(-side, 0, 0))
+			local w = Kit.facing(Vector3.new(Kit.wallX(side), 7.5, z), Vector3.new(-side, 0, 0))
 			box(d, "BlindRail", Vector3.new(6.4, 0.25, 0.3), w * CFrame.new(0, 2.35, -0.25), WHITE)
 			for n = 0, 6 do
 				box(d, "BlindSlat", Vector3.new(6.2, 0.08, 0.32), w * CFrame.new(0, 2.05 - n * 0.2, -0.25) * CFrame.Angles(0.45, 0, 0), C(248, 248, 244))
@@ -448,7 +456,7 @@ local function dressClean(d, ctx)
 	-- back view: sign with goosenecks, barber pole, waiting bench and posters, reception, doormat
 	local sign = box(d, "Sign", Vector3.new(10, 2.3, 0.25), Kit.frontCF(0, 12.5, 0.2), MINT)
 	Kit.frame(d, "SignFrame", Kit.frontCF(0, 12.5, 0.25), 10, 2.3, 0.15, 0.1, WHITE)
-	Kit.text(sign, "Floppy Salon", { color = WHITE, ppS = 30, pad = 0.15, stroke = C(60, 120, 110) })
+	Kit.text(sign, "Floppy Salon", { autoLocalize = false, color = WHITE, ppS = 30, pad = 0.15, stroke = C(60, 120, 110) })
 	local sub = box(d, "SignSub", Vector3.new(4.4, 0.55, 0.1), Kit.frontCF(0, 11.05, 0.25), WHITE)
 	Kit.text(sub, "BARBER  ·  BEAUTY", { color = C(60, 120, 110), font = F.GothamBold, pad = 0.15 })
 	for _, x in { -3.5, 3.5 } do
@@ -518,7 +526,7 @@ local function dressStylish(d, ctx)
 	local BRASS, WALNUT, SLAT = C(196, 152, 86), C(70, 46, 32), C(120, 80, 52)
 	local ROSE, SAGE, CREAM, TERRA = C(214, 150, 150), C(126, 148, 120), C(240, 230, 210), C(196, 110, 84)
 	-- walnut slats on the mirror wall's lower band and on both faces of each partition
-	for x = -ROOM.x + 0.4, ROOM.x - 0.4, 0.8 do
+	for x = ROOM.xMin + 0.4, ROOM.xMax - 0.4, 0.8 do
 		box(d, "Slat", Vector3.new(0.35, S.dado - 0.75, 0.18), CFrame.new(x, 0.6 + (S.dado - 0.75) / 2, ROOM.zMax - 0.09), SLAT, M.Wood)
 	end
 	for _, px in Kit.PARTITIONS do
@@ -591,7 +599,7 @@ local function dressStylish(d, ctx)
 	end
 	for _, side in { -1, 1 } do
 		for _, z in { -12, 2 } do
-			local w = Kit.facing(Vector3.new(side * ROOM.x, 7.5, z), Vector3.new(-side, 0, 0))
+			local w = Kit.facing(Vector3.new(Kit.wallX(side), 7.5, z), Vector3.new(-side, 0, 0))
 			rod(d, "CurtainRod", 0.12, (w * CFrame.new(-4.2, 2.9, -0.5)).Position, (w * CFrame.new(4.2, 2.9, -0.5)).Position, BRASS, M.Metal)
 			for _, sx in { -1, 1 } do
 				for n = 0, 1 do
@@ -608,7 +616,7 @@ local function dressStylish(d, ctx)
 
 	-- back view: neon script sign, boucle sofa set with rug, arc lamp and art; product wall and fluted counter
 	local neon = box(d, "NeonSign", Vector3.new(8, 2.4, 0.05), Kit.frontCF(0, 12.7, 0.3), WHITE, nil, { Transparency = 1 })
-	Kit.text(neon, "floppy", { font = F.Kalam, color = C(255, 120, 175), light = 0, glow = 3, ppS = 30, pad = 0.05, stroke = C(255, 70, 140) })
+	Kit.text(neon, "floppy", { autoLocalize = false, font = F.Kalam, color = C(255, 120, 175), light = 0, glow = 3, ppS = 30, pad = 0.05, stroke = C(255, 70, 140) })
 	Kit.light(Kit.anchor(d, "NeonGlow", Kit.frontCF(0, 12.7, 1).Position), "PointLight", C(255, 110, 170), 10, 1.2)
 	local sub = box(d, "SignSub", Vector3.new(5, 0.55, 0.05), Kit.frontCF(0, 11.25, 0.3), WHITE, nil, { Transparency = 1 })
 	Kit.text(sub, "S T U D I O   S A L O N", { font = F.JosefinSans, color = C(150, 85, 60), light = 0.6, pad = 0.1 })
@@ -682,7 +690,7 @@ local function dressStylish(d, ctx)
 	local palette = { TERRA, SAGE, C(60, 56, 52), WHITE, ROSE }
 	for _ = 1, 150 do
 		local sz = chips:NextNumber(0.15, 0.35)
-		box(d, "Chip", Vector3.new(sz, 0.02, sz * chips:NextNumber(0.6, 1)), CFrame.new(chips:NextNumber(-33, 33), 0.01, chips:NextNumber(-19.5, 9.5)) * CFrame.Angles(0, chips:NextNumber(0, 3), 0), palette[chips:NextInteger(1, #palette)])
+		box(d, "Chip", Vector3.new(sz, 0.02, sz * chips:NextNumber(0.6, 1)), CFrame.new(chips:NextNumber(ROOM.xMin + 1, ROOM.xMax - 1), 0.01, chips:NextNumber(-19.5, 9.5)) * CFrame.Angles(0, chips:NextNumber(0, 3), 0), palette[chips:NextInteger(1, #palette)])
 	end
 end
 
@@ -792,13 +800,13 @@ local function dressLuxury(d, ctx)
 	end
 	panels(function(u)
 		return Kit.mirrorCF(u, 2.3, 0.03)
-	end, -31.5, 31.5)
+	end, ROOM.xMin + 2.5, ROOM.xMax - 2.5)
 	panels(function(u)
 		return if math.abs(u) > 4.6 then Kit.frontCF(u, 2.3, 0.03) else nil
-	end, -31.5, 31.5)
+	end, ROOM.xMin + 2.5, ROOM.xMax - 2.5)
 	for _, side in { -1, 1 } do
 		panels(function(u)
-			return Kit.facing(Vector3.new(side * (ROOM.x - 0.03), 2.3, u), Vector3.new(-side, 0, 0))
+			return Kit.facing(Vector3.new(Kit.wallX(side) - side * 0.03, 2.3, u), Vector3.new(-side, 0, 0))
 		end, -17.5, 7.5)
 	end
 
@@ -830,7 +838,7 @@ local function dressLuxury(d, ctx)
 	-- drapes on every window, warm sunbeams on the two the stations look at
 	for _, side in { -1, 1 } do
 		for _, z in { -12, 2 } do
-			local w = Kit.facing(Vector3.new(side * ROOM.x, 7.5, z), Vector3.new(-side, 0, 0))
+			local w = Kit.facing(Vector3.new(Kit.wallX(side), 7.5, z), Vector3.new(-side, 0, 0))
 			box(d, "Valance", Vector3.new(8.4, 1.1, 0.5), w * CFrame.new(0, 3.4, -0.45), EMERALD, M.Fabric)
 			box(d, "ValanceTrim", Vector3.new(8.5, 0.14, 0.55), w * CFrame.new(0, 2.85, -0.45), GOLD, M.Metal)
 			for _, sx in { -1, 1 } do
@@ -841,7 +849,7 @@ local function dressLuxury(d, ctx)
 				box(d, "Tieback", Vector3.new(1.6, 0.25, 0.5), w * CFrame.new(sx * 3.6, -3.4, -0.55), GOLD, M.Metal)
 			end
 			if z == 2 then
-				lightShaft(d, (w * CFrame.new(0, 0, -0.3)).Position, Vector3.new(side * (ROOM.x - 8), 0.3, 3), C(255, 225, 170), 0.94, false)
+				lightShaft(d, (w * CFrame.new(0, 0, -0.3)).Position, Vector3.new(Kit.wallX(side) - side * 8, 0.3, 3), C(255, 225, 170), 0.94, false)
 			end
 		end
 	end
@@ -849,7 +857,7 @@ local function dressLuxury(d, ctx)
 	-- back view: gold plaque, red carpet with stanchions, chesterfield lounge, reception with sunburst mirror
 	local plaque = box(d, "Plaque", Vector3.new(11, 2.4, 0.3), Kit.frontCF(0, 12.6, 0.2), C(25, 25, 28), M.Marble)
 	Kit.frame(d, "PlaqueFrame", Kit.frontCF(0, 12.6, 0.3), 11, 2.4, 0.2, 0.12, GOLD, M.Metal)
-	Kit.text(plaque, "FLOPPY GRAND SPA", { font = F.Bodoni, color = C(235, 196, 108), light = 0.2, glow = 1.3, ppS = 30, pad = 0.14 })
+	Kit.text(plaque, "FLOPPY GRAND SPA", { autoLocalize = false, font = F.Bodoni, color = C(235, 196, 108), light = 0.2, glow = 1.3, ppS = 30, pad = 0.14 })
 	for n = -1, 1 do
 		ball(d, "Crown", if n == 0 then 0.6 else 0.4, Kit.frontCF(n * 0.7, 14.15 + (if n == 0 then 0.2 else 0), 0.3).Position, GOLD, M.Metal)
 	end

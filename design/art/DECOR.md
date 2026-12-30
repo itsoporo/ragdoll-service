@@ -97,3 +97,23 @@ per-item textures, real lights, translucent water volumes or particles.
 Regenerate the design data and plates with `python design/art/gen_decor.py` on Windows
 (NumPy, Pillow, Numba, Segoe UI and Consolas). Pass a category ID to redraw just that plate.
 These are construction drawings. Budgets are targets for the later Blender models.
+
+## The second collection
+
+[decor_more.json](decor_more.json) lists 56 more pieces: trees, more plants, seating, tables, book shelves and
+gaming. Design sheets: [decor_more](../png/art/decor_more/), drawn by `python design/art/decor_more/sheet.py <category>`.
+
+- Models: `python tools/blender/decor_more/make.py <ids or category>` builds, runs the game's own decoder over the
+  result and renders six views to `tools/blender/_out/decor_more/`. Ceiling 1500 triangles a piece; smooth normals,
+  vertex colours and one moving group at most.
+- Sizes are measured on the mesh, `target` in the list is only what it was designed to.
+- `python design/art/export_decor_list.py` writes both collections and the water pieces (`decor_water.json`) to `src/shared/DecorList.luau`. A piece without a
+  mesh is left out and named. Mood is the tier, as in the first collection.
+- Floor pieces stay under 6.5 studs wide, so that two of them fit side by side on the fixed window spots.
+- Retired: `good_egg`, `best_upper_lip` and `tallest_hat` (`RETIRED` in the export script). No box holds them any more.
+  Whoever owns one keeps it and can still place it, so never delete their id or mesh.
+- A new category needs a place in `KINDS` and a picture in `PICTURE` (`src/client/HudBuild.luau`). The pictures are drawn
+  in `tools/hud/props.py` and packed with `python tools/hud/pack.py + <props dir>`.
+
+With both collections and the water pieces, the boxes hold 59 Common, 44 Uncommon, 33 Rare, 9 Epic and 11 Legendary designs. The table
+further up counts the first collection only; the game works out the chance of one design from the list (`F.share`).

@@ -14,6 +14,7 @@ local Repairs = require(Shared:WaitForChild("Repairs"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local Tiers = require(script.Parent:WaitForChild("ShopTiers"))
 local Decor = require(script.Parent:WaitForChild("Decor"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local World = {}
 
@@ -40,19 +41,20 @@ local desired = nil
 local busy = false
 local flickers = {} -- {part, light, on = Color3, off = Color3}
 local steady = false -- new light tubes (Repairs "bulb"): nothing flickers
+local cash = 0 -- this player's own, shown on the registers
 
 ----------------------------------------------------------------------------------------------------
 -- Shell
 
 local function buildFloor(m, S)
 	local f = S.floor
-	local w, d = ROOM.x * 2, ROOM.zMax - ROOM.zMin
+	local w, d = ROOM.w, ROOM.zMax - ROOM.zMin
 	local zMid = (ROOM.zMin + ROOM.zMax) / 2
 	if f.tile then
 		local rng = Random.new(7)
 		for ix = 0, math.ceil(w / f.tile) - 1 do
 			for iz = 0, math.ceil(d / f.tile) - 1 do
-				local x = -ROOM.x + f.tile * (ix + 0.5)
+				local x = ROOM.xMin + f.tile * (ix + 0.5)
 				local z = ROOM.zMin + f.tile * (iz + 0.5)
 				local color = if (ix + iz) % 2 == 0 then f.a else f.b
 				local y = -0.5
@@ -68,27 +70,27 @@ local function buildFloor(m, S)
 			end
 		end
 	else
-		box(m, "Floor", Vector3.new(w, 1, d), CFrame.new(0, -0.5, zMid), f.a, f.mat)
+		box(m, "Floor", Vector3.new(w, 1, d), CFrame.new(ROOM.mid, -0.5, zMid), f.a, f.mat)
 	end
 	if f.inlay then -- thin strips on the tile seams
 		for ix = 1, math.ceil(w / f.tile) - 1 do
-			box(m, "Inlay", Vector3.new(0.14, 0.04, d), CFrame.new(-ROOM.x + ix * f.tile, 0.01, zMid), f.inlay, M.Metal)
+			box(m, "Inlay", Vector3.new(0.14, 0.04, d), CFrame.new(ROOM.xMin + ix * f.tile, 0.01, zMid), f.inlay, M.Metal)
 		end
 		for iz = 1, math.ceil(d / f.tile) - 1 do
-			box(m, "Inlay", Vector3.new(w, 0.04, 0.14), CFrame.new(0, 0.01, ROOM.zMin + iz * f.tile), f.inlay, M.Metal)
+			box(m, "Inlay", Vector3.new(w, 0.04, 0.14), CFrame.new(ROOM.mid, 0.01, ROOM.zMin + iz * f.tile), f.inlay, M.Metal)
 		end
 	end
 end
 
 local function buildWalls(m, S)
-	local w, d = ROOM.x * 2, ROOM.zMax - ROOM.zMin
+	local w, d = ROOM.w, ROOM.zMax - ROOM.zMin
 	local zMid = (ROOM.zMin + ROOM.zMax) / 2
 	local dado, h = S.dado, ROOM.h
 	local walls = {
-		{ name = "mirror", len = w + 2, pos = Vector3.new(0, 0, ROOM.zMax + 0.5), alongX = true, inward = -Vector3.zAxis },
-		{ name = "front", len = w + 2, pos = Vector3.new(0, 0, ROOM.zMin - 0.5), alongX = true, inward = Vector3.zAxis },
-		{ name = "left", len = d, pos = Vector3.new(-ROOM.x - 0.5, 0, zMid), alongX = false, inward = Vector3.xAxis },
-		{ name = "right", len = d, pos = Vector3.new(ROOM.x + 0.5, 0, zMid), alongX = false, inward = -Vector3.xAxis },
+		{ name = "mirror", len = w + 2, pos = Vector3.new(ROOM.mid, 0, ROOM.zMax + 0.5), alongX = true, inward = -Vector3.zAxis },
+		{ name = "front", len = w + 2, pos = Vector3.new(ROOM.mid, 0, ROOM.zMin - 0.5), alongX = true, inward = Vector3.zAxis },
+		{ name = "left", len = d, pos = Vector3.new(ROOM.xMin - 0.5, 0, zMid), alongX = false, inward = Vector3.xAxis },
+		{ name = "right", len = d, pos = Vector3.new(ROOM.xMax + 0.5, 0, zMid), alongX = false, inward = -Vector3.xAxis },
 	}
 	for _, wl in walls do
 		local function slab(name, y0, y1, out, depth, spec)
@@ -101,7 +103,7 @@ local function buildWalls(m, S)
 		slab("ChairRail", dado - 0.15, dado + 0.15, 0.58, 0.2, S.rail)
 		slab("Crown", h - 0.5, h, 0.6, 0.25, S.crown)
 	end
-	box(m, "Ceiling", Vector3.new(w + 2, 1, d + 2), CFrame.new(0, h + 0.5, zMid), S.ceiling[1], S.ceiling[2])
+	box(m, "Ceiling", Vector3.new(w + 2, 1, d + 2), CFrame.new(ROOM.mid, h + 0.5, zMid), S.ceiling[1], S.ceiling[2])
 end
 
 local function buildDoorAndWindows(m, S)
@@ -121,7 +123,7 @@ local function buildDoorAndWindows(m, S)
 
 	for _, side in { -1, 1 } do
 		for _, z in { -12, 2 } do
-			local cf = Kit.facing(Vector3.new(side * ROOM.x, 7.5, z), Vector3.new(-side, 0, 0))
+			local cf = Kit.facing(Vector3.new(Kit.wallX(side), 7.5, z), Vector3.new(-side, 0, 0))
 			box(m, "WindowSky", Vector3.new(6, 4.5, 0.1), cf, S.sky, M.Neon, { CastShadow = false })
 			box(m, "WindowSill", Vector3.new(7.2, 0.3, 0.8), cf * CFrame.new(0, -2.5, -0.3), trim, tmat)
 			Kit.frame(m, "WindowFrame", cf * CFrame.new(0, 0, -0.1), 6, 4.5, 0.35, 0.3, trim, tmat)
@@ -290,14 +292,17 @@ local function buildStation(parent, S, i: number)
 		end
 		if view == "back" then
 			-- Water cooler (left end) and register (right end), mirror between them for the reveal.
-			local cooler = top * CFrame.new(-2.75, 0, -0.3)
+			local cooler = top * CFrame.new(-2.75, 0, -0.65)
 			box(m, "CoolerBase", Vector3.new(1.3, 1.2, 1.2), cooler * CFrame.new(0, 0.6, 0), B.cooler)
 			cyl(m, "CoolerJug", 1.1, 1.5, cooler * CFrame.new(0, 1.95, 0), C(120, 190, 255), M.Glass, { Transparency = 0.3 })
 			ball(m, "CoolerTapHot", 0.25, (cooler * CFrame.new(-0.25, 0.8, 0.62)).Position, C(240, 70, 70))
 			ball(m, "CoolerTapCold", 0.25, (cooler * CFrame.new(0.25, 0.8, 0.62)).Position, C(70, 140, 240))
-			local reg = top * CFrame.new(2.5, 0, -0.2)
+			local reg = top * CFrame.new(2.5, 0, -0.57)
 			box(m, "Register", Vector3.new(1.8, 0.8, 1.4), reg * CFrame.new(0, 0.4, 0), B.register, B.registerMat)
 			box(m, "RegisterScreen", Vector3.new(1.2, 0.8, 0.12), reg * CFrame.new(0, 1.2, -0.3) * CFrame.Angles(math.rad(-15), 0, 0), B.screen, M.Neon)
+			-- a part of its own: client/Scenery hides RegisterScreen and its gui; this one lies on the modelled screen
+			local display = box(m, "RegisterDisplay", Vector3.new(1.14, 0.64, 0.01), reg * CFrame.new(0, 1.18, -0.3) * CFrame.Angles(-0.26, 0, 0) * CFrame.new(0, 0, 0.09), WHITE, nil, { Transparency = 1, CanQuery = false, CastShadow = false })
+			Kit.text(display, Ui.money(cash), { face = Enum.NormalId.Back, ppS = 100, light = 0, color = C(20, 45, 30), pad = 0.16 })
 			local sign = box(m, "Poster", Vector3.new(2.2, 0.5, 0.1), top * CFrame.new(0.2, 3.3, -1.0) * CFrame.Angles(0, math.pi, 0), B.signBg)
 			Kit.text(sign, B.signText, { color = B.signFg, font = B.signFont })
 			local mcf = top * CFrame.new(0.2, 1.6, -1.0) * CFrame.Angles(0, math.pi, 0)
@@ -437,8 +442,8 @@ local function burst(pos: Vector3, size: Vector3, art: string, props, seconds: n
 	end)
 end
 
-local ROOM_MID = Vector3.new(0, ROOM.h / 2, (ROOM.zMin + ROOM.zMax) / 2)
-local ROOM_SIZE = Vector3.new(ROOM.x * 2, ROOM.h, ROOM.zMax - ROOM.zMin)
+local ROOM_MID = Vector3.new(ROOM.mid, ROOM.h / 2, (ROOM.zMin + ROOM.zMax) / 2)
+local ROOM_SIZE = Vector3.new(ROOM.w, ROOM.h, ROOM.zMax - ROOM.zMin)
 
 local function dust()
 	burst(ROOM_MID, ROOM_SIZE, "puff", {
@@ -548,6 +553,17 @@ local function apply(want)
 		end
 	end
 	current = want
+end
+
+function World.setCash(n: number)
+	cash = n
+	for i in Config.CHAIRS do
+		local station = root and root:FindFirstChild("Station" .. i)
+		local display = station and station:FindFirstChild("RegisterDisplay")
+		if display then
+			display.SurfaceGui.TextLabel.Text = Ui.money(n)
+		end
+	end
 end
 
 -- Show this tier, decor set ({[id] = true}), chair (Config.GEAR.chair id) and bought repairs ({[id] = true}, shared/Repairs).

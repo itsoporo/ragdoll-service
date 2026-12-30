@@ -1,4 +1,4 @@
-"""Run the Luau phone and laptop HUD checks. Add --fonts for approximate phone key labels."""
+"""Run the Luau phone and laptop HUD checks. Add --fonts for approximate phone text measurements."""
 from pathlib import Path
 import subprocess
 import sys
@@ -10,8 +10,8 @@ modules = {
     "shared": "Config Repairs Modes Codes MetaConfig JewelryList Patience Reading Stylist Gestures",
 }
 out = here / ".gen" / "phone.gen.luau"
-modules["client"] += " HudBuild HudGifts HudReel Station"
-modules["shared"] += " Furnishings DecorList"
+modules["client"] += " HudBuild HudGifts HudReel Station HudGift HudCodes"
+modules["shared"] += " Furnishings DecorList ReactionRules"
 out.parent.mkdir(exist_ok=True)
 measure = "--fonts" in sys.argv
 with out.open("w", encoding="utf-8") as run:
@@ -38,25 +38,37 @@ import preview
 if not preview.FONTS:
     raise SystemExit("--fonts needs the installed Roblox fonts")
 seen = set()
-for line in result.stdout.splitlines():
+for line in result.stdout.split("\n"):
+    if not line:
+        continue
     if not line.startswith("label\t"):
         print(line)
         continue
-    _, screen, face, px, width, height, label = line.split("\t")
+    _, screen, face, px, width, height, kind, wrapping, label = line.split("\t")
     w, h = float(width), float(height)
-    key = (face, label, px, round(w, 2), round(h, 2))
+    key = (face, label, px, round(w, 2), round(h, 2), kind, wrapping)
     if key in seen:
         continue
     seen.add(key)
     font = preview.font([face], round(4 * float(px)))
-    lines = [""]
-    for word in label.split():
-        candidate = (lines[-1] + " " + word).strip()
-        if lines[-1] and font.getlength(candidate) > 4 * w:
-            lines.append(word)
-        else:
-            lines[-1] = candidate
-    # Pillow's ascender and descender include a little leading. Allow half a point horizontally.
-    if max(map(font.getlength, lines)) / 4 > w + 0.5 or len(lines) * sum(font.getmetrics()) / 4 > h * 1.035:
+    lines = []
+    for paragraph in label.split("\f"):
+        if wrapping == "single":
+            lines.append(paragraph)
+            continue
+        lines.append("")
+        for word in paragraph.split():
+            candidate = (lines[-1] + " " + word).strip()
+            if lines[-1] and font.getlength(candidate) > 4 * w:
+                lines.append(word)
+            else:
+                lines[-1] = candidate
+    # Preserve the full line-box test for keys. For copy use visible ink plus line spacing.
+    line_height = sum(font.getmetrics()) / 4
+    required = len(lines) * line_height
+    if kind == "copy":
+        ink = [font.getbbox(s) for s in lines]
+        required = (max(b[3] for b in ink) - min(b[1] for b in ink)) / 4 + (len(lines) - 1) * float(px) * 1.15
+    if max(map(font.getlength, lines)) / 4 > w + 0.5 or required > h * 1.035:
         raise SystemExit(f"{screen} label {label!r} exceeds {w:.1f} x {h:.1f}")
-print(len(seen), "button label and size combinations")
+print(len(seen), "label and size combinations")

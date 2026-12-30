@@ -45,8 +45,8 @@ local PHONE = {
 	w = 696, h = 356, corner = 18, stroke = 3, rail = 96, gap = 12, key = 66, keyText = 13,
 	mirror = { 17, 44, 168, 184 }, ribbon = { 4, 212, 194, 47 }, title = 12, glove = { 142, 134, 62, 65 },
 	rank = { 12, 268, 178, 76 }, rankText = 20, nextText = 12, bar = 9,
-	name = { 208, 8, 474, 30 }, nameText = 24, sheet = { 208, 44, 474, 212 }, hero = { 66, 22, 12 }, rows = { 12, 14 }, pad = 10,
-	stamps = { 208, 264, 474, 84 }, stamp = 44, stampY = 6, hint = 13,
+	name = { 208, 8, 474, 30 }, nameText = 24, sheet = { 208, 44, 474, 186 }, hero = { 56, 22, 12 }, rows = { 12, 14 }, pad = 10,
+	stamps = { 208, 238, 474, 110 }, stamp = 66, stampY = 7, hint = 13,
 }
 
 local player = Players.LocalPlayer
@@ -190,19 +190,26 @@ local function drawFace(parent: Instance, card, L)
 
 	local plate = Ui.frame(box(L.rank, { Parent = face, BackgroundColor3 = C.ink, BackgroundTransparency = 0.08, ZIndex = 4 }), { Ui.corner(L.pad) })
 	local tall = L.rankText * 1.1
-	Ui.text({ Name = "Rank", Parent = plate, Position = UDim2.fromOffset(L.pad, 4), Size = UDim2.new(1, -2 * L.pad, 0, tall), Text = "RANK " .. short(rank.n), FontFace = F.rubber, TextSize = L.rankText, TextColor3 = C.star, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5 })
+	Ui.text({ Name = "Rank", Parent = plate, Position = UDim2.fromOffset(L.pad, 4), Size = UDim2.new(1, -2 * L.pad, 0, tall), AutoLocalize = false, Text = Ui.format("Rank", "RANK %s", short(rank.n)), FontFace = F.rubber, TextSize = L.rankText, TextColor3 = C.star, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5 })
 	Ui.text({
 		Name = "Next", Parent = plate, Position = UDim2.fromOffset(L.pad, 4 + tall), Size = UDim2.new(1, -2 * L.pad, 0, L.nextText * 1.2),
-		Text = if rank.next then string.format("%s more to %s", short(rank.next - rank.n), Stylist.RANKS[rank.index + 1].name) else "Top of the trade!",
+		AutoLocalize = not rank.next, Text = if rank.next then Ui.format("NextRank", "%s more to %s", short(rank.next - rank.n), Ui.translate(Stylist.RANKS[rank.index + 1].name)) else "Top of the trade!",
 		TextSize = L.nextText, TextColor3 = C.paper, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5,
 	})
 	local track = Ui.frame({ Parent = plate, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, L.pad, 1, -8), Size = UDim2.new(1, -2 * L.pad, 0, L.bar), BackgroundColor3 = C.quote, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)) })
 	Ui.frame({ Name = "Fill", Parent = track, Size = UDim2.fromScale(math.max(0.04, rank.frac), 1), BackgroundColor3 = C.star, ZIndex = 6 }, { Ui.corner(UDim.new(0.5, 0)) })
 
-	Ui.text(box(L.name, {
-		Name = "Name", Parent = face, Text = card.name, FontFace = F.rubber, TextSize = L.nameText, TextColor3 = C.white, TextXAlignment = Enum.TextXAlignment.Left,
+	local name = Ui.text(box(L.name, {
+		Name = "Name", Parent = face, AutoLocalize = false, Text = card.name, FontFace = F.rubber, TextSize = L.nameText, TextColor3 = C.white, TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4,
 	}), { Ui.outline(if L == PHONE then 2 else 4) })
+
+	if L == PHONE then
+		Ui.fitLabel(name)
+		Ui.fitLabel(plate.Rank)
+		Ui.fitLabel(plate.Next)
+		Ui.fitLabel(ribbon.Title)
+	end
 
 	-- the numbers, on paper
 	local sheet = Ui.frame(box(L.sheet, { Name = "Sheet", Parent = face, BackgroundColor3 = C.paper, ZIndex = 4 }), { Ui.corner(L.pad), Ui.stroke(3) })
@@ -210,7 +217,8 @@ local function drawFace(parent: Instance, card, L)
 	local hw = (L.sheet[3] - pad * 5) / 4
 	for i, h in HEROES do
 		local tile = Ui.frame({ Parent = sheet, Position = UDim2.fromOffset(pad + (i - 1) * (hw + pad), pad), Size = UDim2.fromOffset(hw, hh), BackgroundColor3 = C.note, ZIndex = 5 }, { Ui.corner(pad * 0.7), Ui.stroke(2) })
-		Ui.text({ Parent = tile, Position = UDim2.fromScale(0, 0.1), Size = UDim2.fromScale(1, 0.5), Text = h[2](s), FontFace = F.key, TextSize = L.hero[2], ZIndex = 6 })
+		local value = Ui.text({ Parent = tile, Position = UDim2.fromScale(0, 0.1), Size = UDim2.fromScale(1, 0.5), Text = h[2](s), FontFace = F.key, TextSize = L.hero[2], ZIndex = 6 })
+		if L == PHONE then Ui.fitLabel(value) end
 		Ui.text({ Parent = tile, Position = UDim2.fromScale(0, 0.6), Size = UDim2.fromScale(1, 0.3), Text = h[1], TextSize = L.hero[3], TextColor3 = C.muted, ZIndex = 6 })
 	end
 	local top = hh + pad * 1.6
@@ -218,8 +226,14 @@ local function drawFace(parent: Instance, card, L)
 	for i, r in ROWS do
 		local col, line = (i - 1) % 3, (i - 1) // 3
 		local cell = Ui.frame({ Parent = sheet, Position = UDim2.fromOffset(pad + col * (cw + pad), top + line * rh), Size = UDim2.fromOffset(cw, rh), ZIndex = 5 })
-		Ui.text({ Parent = cell, Size = UDim2.fromScale(1, 1), Text = r[1], TextSize = L.rows[1], TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 6 })
-		Ui.text({ Parent = cell, Size = UDim2.fromScale(1, 1), Text = r[2](s), FontFace = F.key, TextSize = L.rows[2], TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 })
+		local caption = Ui.text({ Parent = cell, Size = UDim2.fromScale(1, 1), Text = r[1], TextSize = L.rows[1], TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 6 })
+		local value = Ui.text({ Parent = cell, Size = UDim2.fromScale(1, 1), Text = r[2](s), FontFace = F.key, TextSize = L.rows[2], TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 6 })
+		if L == PHONE then
+			caption.Size = UDim2.new(1, -60, 1, 0)
+			value.Position, value.Size = UDim2.new(1, -56, 0, 0), UDim2.new(0, 56, 1, 0)
+			Ui.fitLabel(caption)
+			Ui.fitLabel(value)
+		end
 		if line < 3 then
 			Ui.frame({ Parent = cell, Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.paper2, ZIndex = 5 })
 		end
@@ -227,21 +241,32 @@ local function drawFace(parent: Instance, card, L)
 
 	-- the stamps; a locked one is the same picture in the dark
 	local strip = Ui.frame(box(L.stamps, { Name = "Stamps", Parent = face, BackgroundColor3 = C.wax, ZIndex = 4 }), { Ui.corner(L.pad), Ui.stroke(3) })
-	local hintY = L.stampY + L.stamp
+	local hintY = L.stampY + L.stamp + (if L == PHONE then 7 else 0)
 	local hint = Ui.text({
 		Name = "Hint", Parent = strip, Position = UDim2.fromOffset(pad, hintY), Size = UDim2.new(1, -2 * pad, 1, -hintY),
-		Text = string.format("%d of %d stamps. Tap one to see how to earn it.", stampCount(s), #Config.BADGES), TextSize = L.hint, ZIndex = 5,
+		AutoLocalize = false, Text = Ui.format("Stamps", "%d of %d stamps. Tap one to see how to earn it.", stampCount(s), #Config.BADGES), TextSize = L.hint, ZIndex = 5,
 	})
 	local step = (L.stamps[3] - pad) / #Config.BADGES
+	local stamps = strip
+	if L == PHONE then
+		-- Keep the description fixed while the full-size stamps slide past.
+		Ui.fitLabel(hint)
+		step = L.stamp + 10
+		stamps = Ui.new("ScrollingFrame", { Name = "BadgeList", Parent = strip, Position = UDim2.fromOffset(4, 0),
+			Size = UDim2.new(1, -8, 0, hintY), CanvasSize = UDim2.fromOffset(step * #Config.BADGES + pad, 0),
+			ScrollingDirection = Enum.ScrollingDirection.X, ScrollBarThickness = 3, ScrollBarImageColor3 = C.ink,
+			Active = true, BorderSizePixel = 0, BackgroundTransparency = 1, ZIndex = 6 })
+	end
 	for i, b in Config.BADGES do
 		local has = Stylist.has(s, b)
 		local stamp = picture(b.id, "ImageButton", {
-			Name = b.id, Parent = strip, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(pad / 2 + (i - 0.5) * step, L.stampY + L.stamp / 2), Size = UDim2.fromOffset(L.stamp, L.stamp),
+			Name = b.id, Parent = stamps, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(pad / 2 + (i - 0.5) * step, L.stampY + L.stamp / 2), Size = UDim2.fromOffset(L.stamp, L.stamp),
 			Rotation = if has then (i * 37) % 13 - 6 else 0, ImageColor3 = if has then C.white else Color3.fromRGB(74, 66, 104), ImageTransparency = if has then 0 else 0.35, AutoButtonColor = false, ZIndex = 6,
 		})
 		stamp.Activated:Connect(function()
 			local have = math.min(b.n, math.floor(s[b.stat]))
-			hint.Text = string.format("%s: %s%s", b.name, b.how, if has then " Done!" elseif b.n > 1 then string.format(" (%s of %s)", short(have), short(b.n)) else "")
+			local how = if b.id == "grand_opening" then Ui.format("GrandOpening", "Turn %s into the %s.", Ui.translate("The Dump"), "Floppy Grand Spa") else Ui.translate(b.how)
+			hint.Text = Ui.translate(b.name) .. ": " .. how .. (if has then " " .. Ui.translate("Done!") elseif b.n > 1 then Ui.format("StampProgress", " (%s of %s)", short(have), short(b.n)) else "")
 			Ui.sfx("pick", 0.4)
 			local k = Ui.scaleOf(stamp)
 			k.Scale = 0.85
@@ -314,12 +339,16 @@ local function draw(card, L)
 	end
 	for _, p in if others > 0 then list else {} do
 		local k = rail({
-			Name = "Tab", text = if p.id == player.UserId then "YOU" else p.name, variant = if p.id == shown.userId then "glove" else "paper",
+			Name = "Tab", autoLocalize = p.id == player.UserId, text = if p.id == player.UserId then "YOU" else p.name, variant = if p.id == shown.userId then "glove" else "paper",
 			onClick = function()
 				open(p.id)
 			end,
 		})
-		k.label.TextWrapped, k.label.TextTruncate = false, Enum.TextTruncate.AtEnd
+		if pocket then
+			Ui.fitLabel(k.label)
+		else
+			k.label.TextWrapped, k.label.TextTruncate = false, Enum.TextTruncate.AtEnd
+		end
 	end
 	if others > 0 and card and card.userId == player.UserId then
 		local k
@@ -456,8 +485,8 @@ local function onShown(card)
 	})
 	note = holder
 	local w = if pocket then 70 else 104
-	local words = card.name .. " shows you their stylist card!"
-	Ui.text({ Parent = face, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -w - 36, 1, 0), Text = words, TextSize = if pocket then 14 else 20, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11 })
+	local words = Ui.format("ShowCard", "%s shows you their stylist card!", card.name)
+	Ui.text({ Parent = face, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -w - 36, 1, 0), AutoLocalize = false, Text = words, TextSize = if pocket then 14 else 20, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11 })
 	local look = Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(w, if pocket then 44 else 56), text = "LOOK", textSize = if pocket then 13 else 18, ZIndex = 12, onClick = function()
 		open(card.userId, card)
 	end })

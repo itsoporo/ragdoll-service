@@ -71,17 +71,25 @@ local function setEquipAttribute(player: Player, meta)
 	player:SetAttribute("MetaEquip", MC.equipString(meta))
 end
 
+local function showProfile(player: Player, prof)
+	if ctx.show then
+		ctx.show(player) -- (a guest is shown the owner's money beside their own things: Room.profile)
+	else
+		remotes.Shop:FireClient(player, "profile", prof)
+	end
+end
+
 -- A save from before the Jewelry Box (both hands full) was refunded. While Roblox does not say, what was saved stays on.
 local function checkBox(player: Player, prof)
 	if Passes.owns(player, "jewelryBox") == false and ctx.profiles[player] == prof and MC.oneHand(ensure(prof).equip) then
 		setEquipAttribute(player, prof.meta)
-		remotes.Shop:FireClient(player, "profile", prof)
+		showProfile(player, prof)
 	end
 end
 
 local function unionServices(s) -- haircut styles and service kinds anyone in this salon has unlocked
 	local u = { starter = true }
-	for p in s.present do
+	for p in if s.mode ~= "compete" and s.host then { [s.host] = true } else s.present do -- (Room.owner's supplies)
 		local prof = ctx.profiles[p]
 		for id in (prof and prof.unlocked or {}) do
 			u[id] = true
@@ -492,7 +500,7 @@ local function onRequest(player: Player, kind, arg)
 				meta.equip[it.slot] = arg
 			end
 			setEquipAttribute(player, meta)
-			remotes.Shop:FireClient(player, "profile", prof)
+			showProfile(player, prof)
 			task.spawn(Save.save, player, prof)
 		end
 		return ok, message
@@ -506,7 +514,7 @@ local function onRequest(player: Player, kind, arg)
 		end
 		meta.equip[it.slot] = arg
 		setEquipAttribute(player, meta)
-		remotes.Shop:FireClient(player, "profile", prof)
+		showProfile(player, prof)
 		return true, "Equipped " .. it.name
 	elseif kind == "wear" then
 		local id = type(arg) == "table" and arg.id
@@ -524,7 +532,7 @@ local function onRequest(player: Player, kind, arg)
 			MC.wear(meta.equip, id, left, box)
 		end
 		setEquipAttribute(player, meta)
-		remotes.Shop:FireClient(player, "profile", prof)
+		showProfile(player, prof)
 		return true, if arg.off == true then it.name .. " is off" else "Wearing " .. it.name
 	elseif kind == "board" then
 		if arg ~= "global" and arg ~= "week" and arg ~= "friends" then

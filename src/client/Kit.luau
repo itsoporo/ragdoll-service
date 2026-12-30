@@ -9,7 +9,12 @@ local Kit = {}
 local C = Color3.fromRGB
 Kit.C = C
 Kit.M = Enum.Material
-Kit.ROOM = { x = 34, zMin = -20, zMax = 10, h = 15 }
+Kit.ROOM = { xMin = -34, xMax = 54, mid = 10, w = 88, zMin = -20, zMax = 10, h = 15 } -- four bays; the door stays at x = 0
+
+-- x of the side wall toward side (-1 = west, 1 = east).
+function Kit.wallX(side: number): number
+	return if side < 0 then Kit.ROOM.xMin else Kit.ROOM.xMax
+end
 Kit.PARTITION_H = 7
 Kit.PARTITION_T = 1
 Kit.SPARKLE = "rbxasset://textures/particles/sparkles_main.dds" -- stand-ins, see Kit.emitter
@@ -137,6 +142,7 @@ function Kit.text(p: BasePart, text: string, opts: { [string]: any }?)
 	label.Size = UDim2.fromScale(1 - (o.pad or 0.1), 1 - (o.pad or 0.1))
 	label.Rotation = o.rot or 0
 	label.BackgroundTransparency = 1
+	label.AutoLocalize = o.autoLocalize ~= false
 	label.Text = text
 	label.TextColor3 = o.color or C(40, 30, 30)
 	label.TextScaled = true
@@ -213,7 +219,7 @@ end
 -- Surface seen when chair i looks toward +X (dir = 1) or -X (dir = -1): {x = face x, wall = bool, normal = -dir}.
 function Kit.side(i: number, dir: number)
 	local cx = Config.CHAIRS[i].X
-	local best = dir * Kit.ROOM.x
+	local best = Kit.wallX(dir)
 	local wall = true
 	for _, px in Kit.PARTITIONS do
 		if (px - cx) * dir > 0 and math.abs(px - cx) < math.abs(best - cx) then

@@ -57,6 +57,15 @@ function Orbit.partnerEye(chair: CFrame, orbit: number, view: number, seat: numb
 	return Orbit.eye(chair, orbit + (SEAT_ANGLE[seat] or 0), Config.VIEW_YAW[Config.VIEWS[view]])
 end
 
+-- A partner's head stands round the far side, but their packets carry gloves aimed from the spot every camera starts at.
+-- Turn each glove toward where their head is, about the point it works with (tip, in the glove's frame: that stays put).
+-- Not all the way round: past this the wrist would be inside the customer.
+local TURN = math.rad(75)
+function Orbit.turned(cf: CFrame, tip: Vector3, seat: number): CFrame
+	local at = cf * tip
+	return CFrame.new(at) * CFrame.Angles(0, -math.clamp(SEAT_ANGLE[seat] or 0, -TURN, TURN), 0) * CFrame.new(-at) * cf
+end
+
 -- Studs the camera is behind the eye: none in a full close-up. Tilting never changes it (no zooming as the view goes up or
 -- down); only over the crown does the lamp stop it a little short (Orbit.safe).
 function Orbit.back(distance: number, yaw: number, zoom: number): number
@@ -84,7 +93,11 @@ function Orbit.safe(chair: CFrame, cf: CFrame): CFrame
 		side = if side.Magnitude > 1e-3 then side.Unit else -Vector3.zAxis
 		p = Vector3.new(HEAD.X, p.Y, HEAD.Z) + side * math.sqrt(CLEAR ^ 2 - off.Y ^ 2)
 	end
-	return CFrame.new(chair * p) * cf.Rotation
+	-- pushed up (the counter, the benches) it tips down to match: the customer stays where they were in the picture
+	local head, at = chair * HEAD, chair * p
+	local from = head - cf.Position
+	local tip = if from.Magnitude > 1e-3 then math.asin((head - at).Unit.Y) - math.asin(from.Unit.Y) else 0
+	return CFrame.new(at) * CFrame.fromAxisAngle(cf.RightVector, tip) * cf.Rotation
 end
 
 -- The victory lap round a finished customer: one level circle, high enough to pass over everything on the benches, so
@@ -114,6 +127,11 @@ function Orbit.selfTest()
 		end
 		assert(Orbit.eye(chair, orbit, 0, Orbit.TILT_LO).Position.Y < chair.Y + HEAD.Y - 1.5, "below the chin, and below the hair")
 	end
+	for step = 0, 17 do
+		local cam = Orbit.eye(chair, step * math.pi / 9, 0, Orbit.TILT_LO) * CFrame.new(0, 0, Orbit.back(1, 0, 0))
+		local before, after = cam:PointToObjectSpace(chair * HEAD), Orbit.safe(chair, cam):PointToObjectSpace(chair * HEAD)
+		assert(math.abs(math.atan2(after.Y, -after.Z) - math.atan2(before.Y, -before.Z)) < math.rad(3), "lifted over the counter, the customer stays put in the picture")
+	end
 	local eye0 = Orbit.eye(chair, 0, 0)
 	for seat = 1, 4 do
 		local other = Orbit.partnerEye(chair, 0, 1, seat)
@@ -121,6 +139,11 @@ function Orbit.selfTest()
 		for prev = 1, seat - 1 do
 			assert((other.Position - Orbit.partnerEye(chair, 0, 1, prev).Position).Magnitude > 2, "heads overlap")
 		end
+		local hand, tip = eye0 * CFrame.new(0, -1, -2), Vector3.new(0, 0, -0.8)
+		local turned = Orbit.turned(hand, tip, seat)
+		local side = (other.Position - hand * tip).Unit
+		assert((turned * tip - hand * tip).Magnitude < 1e-3, "the glove still touches the same spot")
+		assert((-turned.LookVector):Dot(side) > (-hand.LookVector):Dot(side) + 0.5, "and its arm leaves toward their head")
 	end
 	assert((Orbit.eye(chair, 0.4, 0).Position - eye0.Position):Dot(eye0.RightVector) < -1, "walking left goes left")
 	assert(math.abs(Orbit.eye(chair, 2, math.pi / 2).Position.X - chair.X) < 1e-3, "a bench is used from the stylist's spot")

@@ -90,6 +90,8 @@ local DEFAULT = {
 	BackgroundColor3 = C3.new(1, 1, 1), GroupTransparency = 0, ImageTransparency = 0, Name = "",
 }
 local Inst = {}
+function Inst:GetAttribute(key) return self.props[key] end
+function Inst:SetAttribute(key, value) self.props[key] = value end
 local instMt
 local function scaleOf(o)
 	local s = 1
@@ -184,8 +186,10 @@ end
 function Inst.GetPropertyChangedSignal()
 	return signal()
 end
-function Inst.IsDescendantOf()
-	return true
+function Inst:IsDescendantOf(root)
+	local o = self.Parent
+	while o and o ~= root do o = o.Parent end
+	return o ~= nil
 end
 function Inst.ClearAllChildren(o)
 	for _, c in Inst.GetChildren(o) do
@@ -254,7 +258,7 @@ local services = {
 			table.insert(tweens, { o = o, goal = goal, from = from, t0 = clock, time = math.max(info.args[1], 1e-3) })
 		end }
 	end },
-	Players = { LocalPlayer = { UserId = 1, WaitForChild = function() return playerGui end } },
+	Players = { LocalPlayer = { UserId = 1, GetAttribute = function() return nil end, WaitForChild = function() return playerGui end } },
 	RunService = { PreRender = preRender, Heartbeat = preRender },
 	UserInputService = setmetatable({ GetPropertyChangedSignal = signal, InputBegan = signal(), InputEnded = signal(), InputChanged = signal() }, { __index = function(_, k) return if k == "TouchEnabled" then touch else nil end }),
 	GuiService = setmetatable({ GetPropertyChangedSignal = signal }, { __index = function(_, k) return if k == "ReducedMotionEnabled" then reduced else nil end }),
@@ -330,7 +334,8 @@ local function str(v)
 	elseif kind == "Color3" then
 		return string.format("[%g,%g,%g]", v.R * 255, v.G * 255, v.B * 255)
 	elseif kind == "string" or kind == "EnumItem" then
-		return '"' .. string.gsub(string.gsub(tostring(v), "\\", "\\\\"), '"', '\\"') .. '"'
+		local clean = tostring(v):gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\n", "\\n"):gsub("\r", "\\r"):gsub("\t", "\\t")
+		return '"' .. clean .. '"'
 	elseif kind == "table" then
 		if v.file then
 			return string.format('["%s","%s"]', v.file, v.weight)
@@ -462,6 +467,7 @@ for _, shot in SHOTS do
 			card.MouseLeave.fire()
 		elseif shot.menu == "invite" then
 			HudLobby.together()
+			run(0.5) -- measure the board after the opening spring
 			local board = HudLobby.sheet.current().board
 			assert(touch or board.AbsoluteSize.X < shot.w * 0.7, "invite too wide on laptop")
 			assert(not touch or board.AbsoluteSize.Y >= shot.h * 0.9, "invite shrank on phone")
@@ -471,7 +477,7 @@ for _, shot in SHOTS do
 		if lobby then run(0.5) end
 	elseif shot.card then
 		local Title, Config = requireShim(node("HudTitle")), requireShim(node("Config"))
-		H.settings, H.touch, H.changed = { steady = true, volume = 0.8, distance = 0.5, pimples = true, pores = false }, shot.phone, function() end
+		H.settings, H.touch, H.changed = { steady = true, volume = 0.8, voiceVolume = 0.6, musicVolume = 0.7, distance = 0.5, pimples = true, pores = false }, shot.phone, function() end
 		for i, m in Config.MUSIC do
 			H.settings[m.id] = i % 3 ~= 0
 		end
@@ -497,7 +503,9 @@ for _, shot in SHOTS do
 		run(1.2)
 		if shot.menu == "catalogue" then
 			local tab = gui.Catalogue.Section_cuts
-			assert(tab.ZIndex > gui.Catalogue.Sheet.ZIndex and (touch or tab.Position.X.Offset < -18), "index behind the page")
+			-- Tabs sit between the cover (39) and page (41) and extend beyond the paper.
+			assert(tab.ZIndex > 39 and tab.ZIndex < gui.Catalogue.Sheet.ZIndex, "index outside the binding")
+			assert(if touch then tab.Position.Y.Offset < -44 else tab.Position.X.Offset + tab.Size.X.Offset >= 40, "index hidden by the page")
 			tab.Activated.fire()
 			run(1)
 			if touch then

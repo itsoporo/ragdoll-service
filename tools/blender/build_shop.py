@@ -13,7 +13,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import meshkit as mk
 from shop_geo import WHITE, finish, hx, mix, palette, rays, rotY
-from shop_tiers import BAYS, TIERS, kit
+from shop_tiers import BAYS, PARTS, TIERS, X0, X1, kit
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 ONLY = [int(a) for a in ARGS if a.isdigit()] or [1, 2, 3, 4]
@@ -79,8 +79,10 @@ def check(T, K):
             assert not hit.any(), "%s: %s stands in %s at %s" % (T.id, name, what, V[hit][0].round(2))
     for c in BAYS:
         clear("the station", (c - 2.4, .1, -5.5), (c + 2.4, 9, 2.6))
-        aisle = c + (-6.5 if c > 0 else 6.5)                            # Config.walkPath
-        path = [(0, -17), (aisle, -11), (aisle, 3.5), (c, 3.5)]
+        side = -1 if c > 0 else 1                                       # Config.walkPath
+        aisle = c + side * 6.5
+        lobby = [(-side * 15.5, -12), (aisle + side * 1.5, -12), (aisle, -10.5)] if abs(aisle) > 20 else [(aisle, -11)]
+        path = [(0, -17)] + lobby + [(aisle, 3.5), (c, 3.5)]
         for a, b in zip(path, path[1:]):
             for t in np.linspace(0, 1, 25):
                 x, z = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
@@ -178,7 +180,7 @@ def render(T, done):
     for c in BAYS:
         lamp((c, 11, -1.6), 900, .5); lamp((c, 13, -12), 1000, 1.2); lamp((c, 12.5, 6), 420, 1)
     if T.n == 4:
-        for x in (-10, 10):
+        for x in PARTS:
             lamp((x, 5, 2), 90, .3, (.4, .85, 1))
     w = sc.world = sc.world or bpy.data.worlds.new("w")
     w.use_nodes = True
@@ -221,7 +223,8 @@ def render(T, done):
     out.save()
     for o in roof:
         o.hide_render = True                                            # dollhouse: the near wall is culled, it faces away
-    shot((0, 47, -47), (0, 0, -3.5), 38, (1920, 1080), base + "_map.png")
+    mid = (X0 + X1) / 2
+    shot((mid, 61, -59), (mid, 0, -3.5), 38, (1920, 1080), base + "_map.png")
 
 
 # ------------------------------------------------------------------------------------------------ main

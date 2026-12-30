@@ -155,7 +155,7 @@ end
 local gui = Ui.new("ScreenGui", { Name = "HandSigns", ResetOnSpawn = false, DisplayOrder = 5, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false })
 local OPEN = 7 -- seconds the number keys belong to the wheel
 local MID = Vector2.new(0.5, 0.5)
-local wheel, mount, title, hint, current
+local wheel, mount, away, title, hint, current
 local buttons, locks = {}, {}
 
 -- Optical centres and vertical field of view for the posed gloves, including the cuff; a 4th number turns it side-on.
@@ -212,7 +212,7 @@ local function layout()
 	end
 	local vp = gui.AbsoluteSize
 	Phone.signs = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	local size = if Phone.signs then math.min(vp.Y - 18, vp.X * 0.44, 480) else math.min(vp.Y * 0.54, vp.X * 0.34, 560)
+	local size = if Phone.signs then math.min(vp.Y - 18, vp.X * 0.44, 480) else math.min(vp.Y * 0.42, vp.X * 0.3, 460)
 	Ui.scaleOf(mount).Scale = math.max(1, size) / 480
 	mount.Position = if Phone.signs then UDim2.new(0, 10 + size / 2, 0.5, 0) else UDim2.fromScale(0.5, 0.5)
 	highlight(current)
@@ -223,7 +223,8 @@ local function close()
 		gui.Enabled, Phone.signs = false, false
 		wheel.Parent = nil
 		mount:Destroy() -- PadFocus forgets this menu; the nine viewports stay together for next time
-		mount, current = nil, nil
+		away:Destroy()
+		mount, away, current = nil, nil, nil
 	end
 end
 
@@ -301,6 +302,9 @@ function Gesture.toggle()
 		-- Active even between signs, so Input.overButton parks the hand over the whole wheel.
 		mount = Ui.frame({ Name = "Signs", Parent = gui, Active = true, AnchorPoint = MID, Size = UDim2.fromOffset(480, 480) })
 		wheel.Parent = mount
+		-- a press anywhere else puts the wheel away, and goes no further (no snip by accident)
+		away = Ui.new("TextButton", { Name = "Away", Parent = gui, Size = UDim2.new(1, 400, 1, 400), Position = UDim2.fromOffset(-200, -200), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 0 })
+		away.Activated:Connect(close)
 		layout()
 		gui.Enabled = true
 		PadFocus.menu(mount, close, buttons[1])

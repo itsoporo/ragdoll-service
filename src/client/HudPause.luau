@@ -1,6 +1,7 @@
 -- The pause key opens this sheet even in company. Only the server can stop a clock.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local HudLobby = require(script.Parent:WaitForChild("HudLobby"))
@@ -119,14 +120,25 @@ local function page(parent, s)
 				Sheet.current().onClose = back
 			end)
 		end
+		tile("Invite", "friends", "Invite", "Ask friends in, or join theirs.", function()
+			Sheet.close() -- (its pages lead to other sheets: the pause does not wait underneath)
+			HudLobby.together()
+		end)
+		tile("Codes", "gift_ribbon", "Codes", "Redeem a promo code.", function()
+			external(require(script.Parent:WaitForChild("HudCodes")).open)
+		end)
 		if data then
 			tile("Developer", nil, if data.slot then "Test controls" else "Dev menu", nil, function()
 				draw(menu, if data.slot then "test" else "start")
 			end)
 		end
-		local w = (536 - 12 * (#tiles - 1)) / #tiles
+		-- Seven owner tiles must leave a gap even after Sheet.key enforces 44 pt.
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local width = if touch and #tiles == 7 then 568 else 536
+		local gap = if width > 536 then 8 else 12
+		local w = (width - gap * (#tiles - 1)) / #tiles
 		for i, t in tiles do
-			local k = Sheet.key(parent, t[1], if t[2] then "" else "DEV", 32 + (i - 1) * (w + 12), 206, w, 100, t[5], if t[2] then "paper" else "stamp")
+			local k = Sheet.key(parent, t[1], if t[2] then "" else "DEV", (WIDE - width) / 2 + (i - 1) * (w + gap), 206, w, 100, t[5], if t[2] then "paper" else "stamp")
 			if t[2] then
 				Art.on(k, t[2], 62, t[3], t[4])
 			else

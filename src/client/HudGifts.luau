@@ -63,19 +63,19 @@ local function details(face, H)
 	for tier, rarity in F.rarities do
 		local names = {}
 		for _, item in F.items do
-			if item.tier == tier then
-				table.insert(names, item.name)
+			if item.tier == tier and not item.retired then
+				table.insert(names, Ui.translate(item.name))
 			end
 		end
 		local line = {}
 		for _, box in F.boxes do
-			table.insert(line, box.name .. " " .. percent(F.share(box, tier)))
+			table.insert(line, Ui.translate(box.name) .. " " .. percent(F.share(box, tier)))
 		end
-		local head = Ui.text({ Parent = list, LayoutOrder = tier * 2, Size = px(690, 26), Text = string.format("%s: chance of each one below", rarity.name), FontFace = font.print, TextXAlignment = LEFT, ZIndex = 6 })
+		local head = Ui.text({ Parent = list, LayoutOrder = tier * 2, Size = px(324, 26), AutoLocalize = false, Text = Ui.format("Rarity", "%s: chance of each one below", Ui.translate(rarity.name)), FontFace = font.print, TextXAlignment = LEFT, ZIndex = 6 })
 		head.TextSize = 20
-		local odds = Ui.text({ Parent = head, Position = px(330, 0), Size = px(360, 26), Text = table.concat(line, "   "), FontFace = font.key, TextXAlignment = RIGHT, TextColor3 = C.tealLo, ZIndex = 6 })
+		local odds = Ui.text({ Parent = head, Position = px(330, 0), Size = px(360, 26), AutoLocalize = false, Text = table.concat(line, "   "), FontFace = font.key, TextXAlignment = RIGHT, TextColor3 = C.tealLo, ZIndex = 6 })
 		odds.TextSize = 15
-		local all = Ui.text({ Parent = list, LayoutOrder = tier * 2 + 1, Size = px(690, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = table.concat(names, ",  "), TextWrapped = true, TextXAlignment = LEFT, ZIndex = 6 })
+		local all = Ui.text({ Parent = list, LayoutOrder = tier * 2 + 1, Size = px(690, 0), AutomaticSize = Enum.AutomaticSize.Y, AutoLocalize = false, Text = table.concat(names, ",  "), TextWrapped = true, TextXAlignment = LEFT, ZIndex = 6 })
 		all.TextSize = 16
 	end
 	return H.key(face, "Back", "BACK", 582, 8, 74, 60, "paper", function() H.go("shop") end)

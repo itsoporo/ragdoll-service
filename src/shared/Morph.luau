@@ -52,7 +52,7 @@ function Morph.spot(at: Vector3, radius: number, eye: Vector3, clear: (Vector3, 
 			local across = if at.Y < 1 then 0.32 else 1
 			for _, rise in if at.Y < 1 then { 0.95 } else { 0.5, 0.15, -0.35 } do
 				local to = at + CFrame.Angles(0, math.rad(turn), 0) * (side * far * across) + Vector3.yAxis * (rise * far)
-				to = Vector3.new(math.clamp(to.X, -32, 32), math.clamp(to.Y, 1.5, 13), math.clamp(to.Z, -18.5, 8.5)) -- (Kit.ROOM)
+				to = Vector3.new(math.clamp(to.X, -32, 52), math.clamp(to.Y, 1.5, 13), math.clamp(to.Z, -18.5, 8.5)) -- (Kit.ROOM, x -34..54)
 				if (to - at).Magnitude > far * 0.7 and clear(at, to) then
 					return to
 				end

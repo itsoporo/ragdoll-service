@@ -2,6 +2,7 @@
 -- dizzy spin, chomp, swat, grudge). Shared by server/Reactions (timing, scoring) and client/Reactions
 -- (telegraphs, counters). Every reaction has a readable wind-up, a counter, a timeout, and starts gentle.
 local Gestures = require(script.Parent:WaitForChild("Gestures"))
+local Book = require(script.Parent:WaitForChild("DecorList"))
 
 local R = {}
 
@@ -23,6 +24,26 @@ end
 
 R.SQUIRM = { lead = 1.0, dur = 2.4, gap = { 16, 30 }, holdFrac = 0.4, steadyDamp = 0.15 }
 R.SNEEZE = { lead = 1.6, grace = 0.3, tickle = 160, perSec = 0.35, blockRadius = 0.45, dropLevel = 0.5 }
+-- Clean air: each placed purifier (layout.places of shared/Furnishings) cuts the sneeze chance by `per`, at most `cap`.
+-- No humidifier or heater pieces exist; fans don't count (they stir the clippings up).
+R.AIR = { per = 0.15, cap = 0.3 }
+local AIRY = {}
+for _, item in Book.items do
+	AIRY[item.id] = item.category == "purifiers" or nil
+end
+function R.airy(id: string): boolean
+	return AIRY[id] == true
+end
+-- Multiplier on R.SNEEZE.perSec for a salon's placed pieces (nil = none placed).
+function R.sneezeScale(places): number
+	local n = 0
+	for _, row in places or {} do
+		if AIRY[row.id] then
+			n += 1
+		end
+	end
+	return 1 - math.min(R.AIR.cap, n * R.AIR.per)
+end
 R.DIZZY = { on = 4 * math.pi, decay = 1.6, dur = 4, free = 1, penalty = 3 }
 R.GIGGLE = { rate = { ticklish = 1.4, chatty = 0.6, chill = 0.5, vip = 0.35, sleepy = 0.3 }, decay = 0.7, warn = 0.5, dur = 2.2, radius = 0.4, rest = 3 }
 R.BOOP = { radius = 0.24, maxSpeed = 7, free = 3, cooldown = 0.7 }
@@ -156,6 +177,14 @@ function R.selfTest()
 	assert(R.voiceWins("ouch", "line", 0) and not R.voiceWins("giggle", "line", 9), "only pain interrupts a sentence")
 	assert(not R.voiceWins("ouch", "scream", 0.1) and R.voiceWins("ouch", "scream", 1), "pain restarts, but not at once")
 	assert(R.voiceWins("hum", nil, 0) and not R.voiceWins("hum", "babble", 9), "idle noise never cuts in")
+	assert(R.airy("scrap_filter") and not R.airy("tin_whisk"), "purifiers clean the air, fans don't")
+	assert(R.sneezeScale(nil) == 1 and R.sneezeScale({ a = { id = "tin_whisk" } }) == 1, "no purifier, no change")
+	assert(math.abs(R.sneezeScale({ a = { id = "scrap_filter" } }) - 0.85) < 1e-9, "one purifier")
+	local many = {}
+	for i = 1, 12 do
+		many["k" .. i] = { id = "pipe_cleaner" }
+	end
+	assert(math.abs(R.sneezeScale(many) - (1 - R.AIR.cap)) < 1e-9 and R.sneezeScale(many) > 0, "purifiers stack up to a cap, never to zero")
 	local rec = {}
 	local total = 0
 	for _ = 1, 10 do

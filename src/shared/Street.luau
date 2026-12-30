@@ -199,8 +199,9 @@ function Street.flight(t: number, eye: CFrame, fov: number): (CFrame, number, nu
 	local k = math.clamp((t - 0.6) / (Street.FLY - 0.6), 0, 1)
 	k = k * k * (3 - 2 * k)
 	local e = eye.Position
-	local P = { Street.CAMERA.Position, V(0.5, 6.6, -28), V(0, 6.8, -17), V(e.X * 0.2, 10.5, -14), e }
-	for n = 4, 1, -1 do -- de Casteljau
+	-- (one point just inside the door keeps the far chairs' flights in the doorway)
+	local P = { Street.CAMERA.Position, V(0.5, 6.6, -28), V(0, 6.8, -17), V(0, 7.2, -15.5), V(math.clamp(e.X * 0.2, -4, 4), 10.5, -14), e }
+	for n = #P - 1, 1, -1 do -- de Casteljau
 		for i = 1, n do
 			P[i] = P[i]:Lerp(P[i + 1], k)
 		end

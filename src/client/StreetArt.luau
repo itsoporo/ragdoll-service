@@ -3,6 +3,7 @@
 -- part's front face. Posters are plain paper with the words typed on until their picture is in, and stay that way if it will not load.
 -- StreetArt.new(data) = the same for another set of pictures (Filth).
 local AssetService = game:GetService("AssetService")
+local Players = game:GetService("Players")
 
 local Logo = require(script.Parent:WaitForChild("Logo"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
@@ -30,7 +31,9 @@ local function new(Data)
 		p.Name, p.Size, p.Color, p.Material = "Art", Vector3.new(a.size.X, a.size.Y, DEEP), Color3.fromRGB(247, 240, 220), Enum.Material.SmoothPlastic
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 		p.Transparency = if a.text then 0 else 1
-		if pictures[a.art] then
+		-- Keep the existing live text on posters when the baked English art would replace it.
+		local translated = a.text and string.sub(Players.LocalPlayer.LocaleId, 1, 2) ~= "en"
+		if pictures[a.art] and not translated then
 			dress(p, pictures[a.art])
 		else
 			if a.text then
@@ -42,10 +45,12 @@ local function new(Data)
 				label.Parent = gui
 				gui.Parent = p
 			end
-			hung[p] = a.art
-			p.Destroying:Once(function()
-				hung[p] = nil
-			end)
+			if not translated then
+				hung[p] = a.art
+				p.Destroying:Once(function()
+					hung[p] = nil
+				end)
+			end
 		end
 		p.Parent = parent
 		return p

@@ -60,7 +60,8 @@ Every agent reads this first. The bar the user set: feels like a real game, read
   slot. A friend enters it with the host's code (MemoryStore code -> server + host; other server = TeleportAsync with
   `ServerInstanceId`), and the host accepts or declines. The host can make a new code; the old one stops working.
 - **Modes**, picked by the host: *Co-op* (up to 4 players = 8 hands on one customer), *Compete* (each player gets an identical
-  customer, same seed and order, scores compared), and the existing shared shop.
+  customer, same seed and order, scores compared). The shared shop is gone (2026-12-29): a guest makes a salon Co-op,
+  alone it is your own again.
 - **Spectate** another salon on the same server: nothing of it is sent or rendered until someone watches.
 - **Save slots:** 4 free, 8 with the pass. Slot 1 is today's data key. Settings, purchase receipts and pass-like things are
   per account, progress is per slot. Keep the current DataStore + session lock code (no new save library).

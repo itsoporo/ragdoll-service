@@ -40,7 +40,7 @@ local Tools = require(script.Parent:WaitForChild("Tools"))
 
 local C, F = Ui.C, Ui.F
 local HUD = {}
-HUD.settings = { steady = true, voices = true, zoomHold = false, volume = 0.8, twoThumb = false, distance = 0.5 } -- distance: init.client keeps it at the camera's; it, voices and zoomHold are saved
+HUD.settings = { steady = true, voices = true, zoomHold = false, volume = 0.8, voiceVolume = 0.8, musicVolume = 0.8, ambient = true, twoThumb = false, distance = 0.5, cheatClosed = false } -- distance: init.client keeps it at the camera's; all but steady and twoThumb are saved
 for kind in Config.SWITCHES do -- (these and the music tracks: Prefs reads and saves them)
 	HUD.settings[kind] = true
 end
@@ -73,6 +73,7 @@ local cur = { info = nil, view = nil, before = nil, slipInfo = nil, chair = 1 }
 local chairInfos, chairMoods = {}, {}
 local known = false -- the real profile has arrived
 local L: any = {} -- widgets of the current layout
+local spectating = 0 -- HUD.spectators
 local unlocked = { starter = true } -- what the room may use (co-op: the partners' unlocks too)
 local pocket, isTouch, uiScale = false, false, 1
 local day, dayOpensAt = nil, nil -- the running day (server "shift" / "today"); when the next one opens without us
@@ -89,7 +90,7 @@ local TOASTS, TOAST_LINES, TOAST_ROOM = 3, 6, 640
 local toastN = 0
 local RAIL_FULL = 1660 -- ticket 470 + the full rail with its key + the money 340
 local ERROR_WORDS = { "can't", "couldn't", "try again", "no customer", "closed", "need $", "first", "unknown", "slap" }
-function HUD.toast(text: string, kind: string?)
+function HUD.toast(text: string, kind: string?, translated: boolean?)
 	local list = L.toasts
 	if not list then
 		return
@@ -107,6 +108,7 @@ function HUD.toast(text: string, kind: string?)
 			kind = "join"
 		end
 	end
+	if not translated then text = Ui.translate(text) end
 	if pocket and (list.Parent == L.root or Lobby.watch) then
 		Phone.tell(text, if kind == "error" then Color3.fromRGB(255, 160, 160) else nil)
 		if kind == "error" or kind == "join" then
@@ -115,7 +117,7 @@ function HUD.toast(text: string, kind: string?)
 		return
 	end
 	for _, c in list:GetChildren() do
-		if c:GetAttribute("text") == text then
+		if (pocket and c:IsA("Frame")) or c:GetAttribute("text") == text then
 			c:Destroy() -- the same line twice (three slaps in a row) is one label, not a stack
 		end
 	end
@@ -125,12 +127,20 @@ function HUD.toast(text: string, kind: string?)
 	local slot = Ui.frame({ Parent = list, LayoutOrder = toastN, Size = if beside then UDim2.fromScale(1, 0) else UDim2.fromOffset(0, h), AutomaticSize = if beside then Enum.AutomaticSize.Y else Enum.AutomaticSize.XY })
 	slot:SetAttribute("text", text)
 	local strip, label, lines
-	if beside then
+	if pocket then
+		-- Paper screens have one clear strip above the card. Long notices fit
+		-- that strip instead of growing down over purchases and the day total.
+		slot.AutomaticSize, slot.Size = Enum.AutomaticSize.None, UDim2.new(1, 0, 0, 24)
+		strip = Ui.frame({ Parent = slot, Size = UDim2.fromScale(1, 1), BackgroundColor3 = if kind == "error" then C.stamp else C.ink }, { Ui.corner(4) })
+		label = Ui.fitLabel(Ui.text({ Parent = strip, Position = UDim2.fromOffset(6, 0), Size = UDim2.new(1, -12, 1, 0),
+			AutoLocalize = false, Text = text, FontFace = F.key, TextSize = 17, TextColor3 = C.paper }))
+		lines = 1
+	elseif beside then
 		local size = if pocket then 14 else 22
-		label = Ui.aside({ Parent = slot, Text = text, TextSize = size, TextColor3 = if kind == "error" then Color3.fromRGB(255, 160, 160) else nil })
-		strip, lines = label, math.ceil(#text * size * 0.55 / list.Size.X.Offset)
+		label = Ui.aside({ Parent = slot, AutoLocalize = false, Text = text, TextSize = size, TextColor3 = if kind == "error" then Color3.fromRGB(255, 160, 160) else nil })
+		strip, lines = label, math.ceil((utf8.len(text) or #text) * size * 0.55 / list.Size.X.Offset)
 	else
-		strip, label, lines = Ui.dymo(slot, text, h, if pocket then 13 else 20, if kind == "error" then C.stamp else C.ink, math.clamp(list.AbsoluteSize.X / modalScale.Scale, 160, TOAST_ROOM))
+		strip, label, lines = Ui.dymo(slot, text, h, if pocket then 13 else 20, if kind == "error" then C.stamp else C.ink, math.clamp(list.AbsoluteSize.X / modalScale.Scale, 160, TOAST_ROOM), true)
 	end
 	slot:SetAttribute("lines", lines)
 	local outline = label:FindFirstChildOfClass("UIStroke")
@@ -145,7 +155,7 @@ function HUD.toast(text: string, kind: string?)
 			Ui.tw(strip, t, { BackgroundTransparency = to }, Ui.QUAD, dir)
 		end
 	end
-	strip.Position = UDim2.fromOffset(if beside then 20 else -20, 0)
+	strip.Position = UDim2.fromOffset(if pocket then 0 elseif beside then 20 else -20, 0)
 	Ui.tw(strip, 0.18, { Position = UDim2.fromOffset(0, 0) })
 	fade(0.18, 1, 0, Ui.OUT)
 	if kind == "error" then
@@ -264,12 +274,17 @@ end
 -- What is still in the skin: rides above the hand while a hand tool that takes it out is held.
 local dotsLeft = Ui.text({ Name = "DotsLeft", Parent = overlay, AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(220, 34), FontFace = F.marker, TextSize = 26, TextColor3 = C.paper, Visible = false, ZIndex = 9 }, { Ui.outline(2) })
 local dotsScale = Ui.scaleOf(dotsLeft)
+local dotCount
 local function showDots(ctx)
 	local on = ctx.view and ctx.held and (ctx.held.id == "cream" or ctx.held.id == "extractor") and CameraRig.view() == "front"
 	local n = if on then State.plugsLeft(ctx.view.state) else 0
 	dotsLeft.Visible = n > 0 and not pocket
 	if n > 0 then
-		dotsLeft.Text = n .. (if n == 1 then " dot left" else " dots left")
+		if n ~= dotCount then
+			dotCount = n
+			dotsLeft.AutoLocalize = false
+			dotsLeft.Text = if n == 1 then Ui.translate("1 dot left") else Ui.format("Dots", "%d dots left", n)
+		end
 		if pocket then
 			return dotsLeft.Text
 		end
@@ -287,6 +302,18 @@ local function asideAt(): (number, number) -- from the right edge, from the top
 end
 local function placeToasts()
 	local beside = L.toasts.Parent == L.root
+	if pocket then
+		-- The title clock reaches into the upper right. Stay left of it and
+		-- below the Roblox buttons. In play, Phone.panel takes over.
+		L.toasts.Visible = not beside
+		if not beside then
+			L.toasts.AnchorPoint = Vector2.zero
+			L.toasts.Position = UDim2.fromOffset(10, 1)
+			L.toasts.Size = UDim2.new(0.5, 92, 0, 0)
+			L.toasts.ZIndex = 95
+			return
+		end
+	end
 	local right, top = asideAt()
 	L.toasts.AnchorPoint = Vector2.new(if beside then 1 else 0.5, 0)
 	local vp = workspace.CurrentCamera.ViewportSize / uiScale
@@ -379,7 +406,7 @@ end
 local swapTag: GuiObject? = nil
 function HUD.swapped(left: boolean, at: Vector2)
 	if pocket then
-		Phone.tell(if left then "Left hand" else "Right hand")
+		Phone.tell(Ui.translate(if left then "Left hand" else "Right hand"))
 		return
 	end
 	if swapTag then
@@ -403,7 +430,7 @@ local function noteFor(step)
 	if isTouch then
 		tutorial.target = nil
 		n.skip.Visible = s ~= nil and TUTORIAL == FIRST
-		Phone.teach(if s then s.title .. " " .. s.touch else nil)
+		Phone.teach(if s then Ui.translate(s.title) .. " " .. Ui.translate(s.touch) else nil)
 		return
 	end
 	local old = n.holder
@@ -438,7 +465,7 @@ local function noteFor(step)
 			BackgroundColor3 = if i < step then C.ink elseif i == step then C.cuff else C.note, ZIndex = 23,
 		}, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(2) })
 	end
-	Ui.text({ Parent = foot, Position = UDim2.fromOffset(#TUTORIAL * (d + 6) + 10, 0), Size = UDim2.fromOffset(120, if pocket then 20 else 30), Text = string.format("step %d of %d", step, #TUTORIAL), TextSize = if pocket then 13 else 18, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23 })
+	Ui.text({ Parent = foot, Position = UDim2.fromOffset(#TUTORIAL * (d + 6) + 10, 0), Size = UDim2.fromOffset(120, if pocket then 20 else 30), AutoLocalize = false, Text = Ui.format("Step", "step %d of %d", step, #TUTORIAL), TextSize = if pocket then 13 else 18, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 23 })
 	-- input picture: mouse with the LMB in glove, keycaps, or the glove part to press
 	if isTouch then
 		if s.glove then
@@ -477,7 +504,6 @@ local function noteFor(step)
 	end
 end
 
-local LEARNT = 2 -- customers after which nobody needs the key legend any more
 local SETTLED = 2 -- (day 1) customers before the shop, the cash form, the book, the card and the spare touch keys show up
 function HUD.settled(): boolean
 	return (profile.served or 0) >= SETTLED
@@ -498,8 +524,10 @@ local function applyDim()
 		end
 	end
 	local on = tutorial.active and TUTORIAL == FIRST and cur.info ~= nil and cur.info.order.tutorial == true
-	if L.legend then
-		L.legend.Visible = not on and not isTouch and (profile.served or 0) < LEARNT
+	if L.legend then -- there until it is crossed out; the "i" in its place brings it back
+		local show = not on and not isTouch
+		L.legend.Visible = show and not HUD.settings.cheatClosed
+		L.help.Visible = show and HUD.settings.cheatClosed
 	end
 	if L.paused then
 		L.paused.Visible = on
@@ -875,6 +903,7 @@ local function railChip(parent: Instance, i: number, small: boolean, pos: UDim2,
 		local open = info == nil
 		face.BackgroundTransparency = if open then 0.55 else 0
 		chairLbl.Visible = not open
+		name.AutoLocalize = open
 		name.Text = if open then (if small then "open" else "chair " .. i .. ": open") else Ui.short(info.order and info.order.name)
 		name.TextColor3 = if open then C.muted else C.ink
 		local frac = math.clamp(mood and mood.patience or 1, 0, 1)
@@ -903,7 +932,7 @@ local function railChip(parent: Instance, i: number, small: boolean, pos: UDim2,
 	return chip
 end
 
--- Key legend (desktop / gamepad), for a player's first customers: a sticky note with only the keys that do something now.
+-- Key legend (desktop / gamepad), until it is crossed out: a sticky note with only the keys that do something now.
 -- Third field: shown only while holding a tool ("held") or a tool with guards ("guard").
 local LEGEND = {
 	mouse = { { { "A", "D" }, "walk round" }, { { "W", "S" }, "high / low" }, { { "Q" }, "tools" }, { { "RMB" }, "zoom spot" }, { { "TAB" }, "swap hand" }, { { "H" }, "hold head" }, { { "ALT" }, "signs" }, { { "1-5" }, "guard", "guard" } },
@@ -1153,6 +1182,17 @@ local function build()
 	if not small then
 		L.rail[3] = Ui.plate({ Parent = root, Position = UDim2.new(0.5, railW / 2 + 52, 0, railY + 9), Text = if mouse then "next chair" else "pick a chair", ZIndex = 3 })
 	end
+	-- spectators: an eye and how many, only while there is somebody (HUD.spectators). A phone: after the other chairs' chips
+	-- (refreshRail lays them beside the slip). Else past the end of the rail, under its "next chair" hint.
+	local eyeH = if pocket then 24 else 32
+	L.eye = Ui.frame({
+		Name = "Spectators", Parent = root,
+		Position = if pocket then UDim2.fromOffset(46 + 82 * (n - 1), 10) else UDim2.new(0.5, railW / 2 + 52, 0, railY + 9 + (if L.rail[3] then 40 else 0)),
+		Size = UDim2.fromOffset(0, eyeH), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = C.ink, BackgroundTransparency = 0.15, ZIndex = 3,
+	}, { Ui.corner(8), Ui.pad(if pocket then 7 else 10, 0), Ui.list(if pocket then 4 else 6, true) })
+	Ui.glyph(L.eye, "eye", eyeH - 8, C.ink, nil, 4).LayoutOrder = 1
+	L.eyeCount = Ui.text({ Name = "Count", Parent = L.eye, LayoutOrder = 2, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.key, TextSize = if pocket then 15 else 19, TextColor3 = C.paper, ZIndex = 4 })
+	L.eye.Visible, L.eyeCount.Text = spectating >= 1 and not Lobby.watch, tostring(spectating)
 
 	-- toasts (placeToasts)
 	L.toasts = Ui.frame({ Name = "Toasts", Parent = root, AnchorPoint = Vector2.new(0.5, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 30 }, {
@@ -1166,6 +1206,8 @@ local function build()
 	}, { Ui.corner(UDim.new(0.5, 0)), Ui.list(if pocket then 6 else 10, true), Ui.pad(if pocket then 12 else 18, 0, if pocket then 4 else 5, 0) })
 	L.walletScale, L.walletPad = Ui.scaleOf(wallet), wallet:FindFirstChildOfClass("UIPadding")
 	L.cash = Ui.text({ Name = "Cash", Parent = wallet, LayoutOrder = 1, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "$0", FontFace = F.key, TextSize = if pocket then 17 else 26, TextColor3 = C.paper, ZIndex = 4 })
+	local till = Ui.new("TextButton", { Name = "Till", Parent = L.cash, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 5 })
+	till.Activated:Connect(HUD.cash)
 	local cashKey = Ui.key({
 		Name = "CashKey", Parent = wallet, Size = if pocket then UDim2.fromOffset(40, 38) else UDim2.fromOffset(84, 40),
 		text = if pocket then "+" else "+ CASH", textSize = if pocket then 20 else 15, variant = "paper", ZIndex = 5, onClick = function()
@@ -1225,6 +1267,20 @@ local function build()
 	-- desktop: legend, guard cards and make-up
 	if not pocket then
 		L.legend, L.showKeys = legend(root, UserInputService.PreferredInput == Enum.PreferredInput.Gamepad)
+		local function cheat(closed: boolean)
+			HUD.settings.cheatClosed = closed
+			applyDim()
+			if callbacks.settings then
+				callbacks.settings(HUD.settings)
+			end
+		end
+		local shut = Ui.key({ Name = "CheatClose", Parent = L.legend, Size = UDim2.fromOffset(44, 44), round = true, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -4, 0, 4), ZIndex = 8, onClick = function()
+			cheat(true)
+		end })
+		Ui.glyph(shut.face, "cross", 18, C.ink, nil, 12)
+		L.help = Art.button({ Name = "CheatKey", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 100, 1, -24), Size = UDim2.fromOffset(56, 56), art = "info", text = "", ZIndex = 4, onClick = function()
+			cheat(false)
+		end }).button
 		L.paused = Ui.plate({ Parent = root, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 100, 1, -40), Text = "no timer while you learn", Visible = false, ZIndex = 3 })
 
 		local tray = Ui.frame({ Name = "Tray", Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -20), Size = UDim2.fromOffset(5 * 78 + 4 * 24, 112), ZIndex = 3, Visible = false })
@@ -1277,6 +1333,8 @@ local function build()
 	})
 	L.cashShop = CashShop.new({ gui = modal, pocket = pocket, profile = function()
 		return profile
+	end, closed = function()
+		HUD.cashClosed()
 	end })
 	L.cover = Cover.new({
 		gui = modal, pocket = pocket,
@@ -1367,6 +1425,7 @@ local function showPaperwork()
 	touchGui.Enabled = isTouch and not on
 	overlay.Enabled = not on
 	Input.setEnabled(not on)
+	Input.watch(Lobby.watch)
 	if callbacks.modal then
 		callbacks.modal(on)
 	end
@@ -1376,6 +1435,20 @@ setModal = function(on: boolean)
 	modalOn = on
 	showPaperwork()
 end
+
+-- A press on a till's coins, wherever it shows: the cash order form, over the builder and the book too.
+function HUD.cash()
+	if not L.cashShop.open then
+		L.cashShop.show()
+	end
+	if L.cashShop.open then
+		modalGui.DisplayOrder, modalGui.Enabled = 25, true
+	end
+end
+function HUD.cashClosed()
+	modalGui.DisplayOrder, modalGui.Enabled = 6, not decorating
+end
+Art.cash = HUD.cash
 
 -- A result can arrive while a decorator is looking around. Closing the editor
 -- must then restore the result, not the live order and tutorial over it.
@@ -1536,7 +1609,7 @@ function HUD.init()
 			return not revealing and L.title == nil and not (L.cover and L.cover.open)
 		end,
 		turn = function(dir: number)
-			callbacks.chair((cur.chair - 1 + dir) % #Config.CHAIRS + 1)
+			callbacks.flip(dir)
 		end,
 	})
 	-- title / join screen until PUNCH IN (the salon ignores input meanwhile)
@@ -1546,6 +1619,15 @@ end
 
 -- Another salon on screen, or another save slot: what was being read or learnt belonged to the last one. Its people, day and profile follow.
 -- Somebody else's (Lobby.watch) is shown bare: no papers, no gloves, only HudLobby's bar and the toasts.
+-- How many watch this salon (server/Room "spectators"). Nothing at 0, nor for whoever is the one watching.
+function HUD.spectators(n: number)
+	spectating = n
+	if L.eye then
+		L.eye.Visible = n >= 1 and not Lobby.watch
+		L.eyeCount.Text = tostring(n)
+	end
+end
+
 function HUD.enter()
 	HUD.endTutorial()
 	tutorial.step, tutorial.pending, tutorial.later = 1, false, nil

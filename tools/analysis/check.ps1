@@ -108,7 +108,7 @@ Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
     [void]$sb.AppendLine("[`"$rel`"] = [$eq[$src]$eq],")
 }
 [void]$sb.AppendLine("}")
-foreach ($m in "server/Save", "server/Purchases", "server/Passes", "server/Gifts", "server/Meta", "server/Cards", "server/Reactions", "server/Room", "server/Continue", "server/OwnerTools", "server/Rewind", "server/Boombox", "server/Shift", "server/Lobby", "client/World", "client/Kit", "client/ShopTiers", "client/Decor", "client/Seat", "client/Jewelry", "client/Upgrade") {
+foreach ($m in "server/Save", "server/Purchases", "server/GiftShop", "server/PromoCodes", "server/Passes", "server/Gifts", "server/Meta", "server/Cards", "server/Reactions", "server/Room", "server/Continue", "server/OwnerTools", "server/Rewind", "server/Boombox", "server/Shift", "server/Lobby", "client/World", "client/Kit", "client/ShopTiers", "client/Decor", "client/Seat", "client/Jewelry", "client/Upgrade") {
     [void]$sb.AppendLine("local $((Split-Path $m -Leaf).ToUpper())_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/$m.luau") + "]==]")
 }
 [void]$sb.AppendLine("local ANALYTICS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/server/Analytics.luau") + "]==]")
@@ -116,6 +116,7 @@ foreach ($m in "server/Save", "server/Purchases", "server/Passes", "server/Gifts
 [void]$sb.AppendLine("local PASSKEYS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/PassKeys.luau") + "]==]")
 [void]$sb.AppendLine("local SCENERY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Scenery.luau") + "]==]")
 [void]$sb.AppendLine("local DECORVIEW_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/DecorView.luau") + "]==]")
+[void]$sb.AppendLine("local DECORLIFE_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/DecorLife.luau") + "]==]")
 [void]$sb.AppendLine("local MESHBUILDER_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/MeshBuilder.luau") + "]==]")
 [void]$sb.AppendLine("local GAIT_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Gait.luau") + "]==]")
 [void]$sb.AppendLine("local TOOLMODELS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/ToolModels.luau") + "]==]")

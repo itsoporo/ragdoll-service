@@ -1,5 +1,5 @@
 -- Music: the tracks of Config.MUSIC one after another, starting with the shop tier's own ("music_<SHOP_TIERS id>"). Skips what is
--- switched off in the House Rules and what has no asset id yet. Follows the settings volume through Sfx's master level.
+-- switched off in the House Rules and what has no asset id yet. Its volume is the House Rules' music slider.
 -- A boombox's song (server/Boombox) plays instead of all that, over and over, unless "Boombox songs" is off.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
@@ -31,6 +31,7 @@ local current, tierTrack = nil, nil -- ids in Config.MUSIC
 local endsAt = 0
 local off = {} -- [id] = true
 local started = false
+local volume = 0.8 -- the music slider
 local song, refused = nil, nil -- the boombox's: a sound id, and what to call when it does not load
 local booming, loadBy = nil, 0 -- the one on the player now
 -- Room tone (Sfx loops): flies, a drip and a buzzing tube, each until its repair is done (Salon's "Fixed" attribute).
@@ -103,8 +104,19 @@ function Music.setTier(index: number)
 	end
 end
 
--- The House Rules' switches ([track id] = false: off). One that is switched on is heard at once.
+-- The play key beside a track in the House Rules (the caller has switched it on). Over a boombox's song too, for this player,
+-- until the salon's song changes.
+function Music.pick(id: string)
+	if booming then
+		song, booming = nil, nil
+	end
+	current = nil -- (the one already on: from the start)
+	play(id)
+end
+
+-- The House Rules' switches ([track id] = false: off) and music volume. A track that is switched on is heard at once.
 function Music.set(settings)
+	volume = settings.musicVolume or volume
 	local on = nil
 	for _, m in Config.MUSIC do
 		local now = settings[m.id] == false
@@ -141,7 +153,7 @@ local function start()
 			if left <= 0 then
 				play(after)
 			end
-			player.Volume = LEVEL * Sfx.getMaster() * math.clamp(left / FADE, 0, 1)
+			player.Volume = LEVEL * volume * math.clamp(left / FADE, 0, 1)
 			task.wait(0.1)
 		end
 	end)

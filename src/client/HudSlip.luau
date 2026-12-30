@@ -74,7 +74,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		cloud.Size, cloud.ScaleType = UDim2.fromOffset(186, 111), Enum.ScaleType.Stretch
 		who.Position, who.Size = UDim2.fromOffset(86, 70), UDim2.fromOffset(154, D.coin + 4)
 	end
-	local nameLabel = Ui.text({ Parent = who, LayoutOrder = 1, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = if pocket then F.body else F.pen, TextSize = D.name, ZIndex = 6 })
+	local nameLabel = Ui.text({ AutoLocalize = false, Parent = who, LayoutOrder = 1, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = if pocket then F.body else F.pen, TextSize = D.name, ZIndex = 6 })
 	Art.put({ Parent = who, LayoutOrder = 2, Size = UDim2.fromOffset(D.coin, D.coin), ZIndex = 6 }, "coin")
 	local price = Ui.text({ Parent = who, LayoutOrder = 3, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = "", FontFace = F.key, TextSize = D.name - 2, TextColor3 = C.tealLo, ZIndex = 6 })
 
@@ -104,7 +104,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	})
 
 	local restBox = Ui.frame({ Name = "NotAsked", Parent = holder, LayoutOrder = 7, Size = UDim2.new(1, -20, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.ink, BackgroundTransparency = 0.35, ZIndex = 3 }, { Ui.corner(8), Ui.pad(if pocket then 8 else 14, if pocket then 2 else 5) })
-	local restText = Ui.text({ Parent = restBox, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "", TextSize = if pocket then 15 else 20, TextColor3 = C.paper, TextWrapped = true, TextXAlignment = LEFT, ZIndex = 4 })
+	local restText = Ui.text({ AutoLocalize = false, Parent = restBox, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "", TextSize = if pocket then 15 else 20, TextColor3 = C.paper, TextWrapped = true, TextXAlignment = LEFT, ZIndex = 4 })
 
 	----------------------------------------------------------------------------------------------------
 	local api = { holder = holder, guard = nil }
@@ -366,8 +366,10 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		-- Keep unrelated treatment names out of the wash instructions.
 		local washing = nowAt and string.sub(lines[nowAt].key, 1, 4) == "wash"
 		local rest = if washing then {} else Orders.notAsked(info.order, Orders.kit)
-		local none = if #rest == 0 then "" else "No need for: " .. table.concat(rest, ", ")
-		restText.Text = if pocket then none else (if #jobs == 1 then "Just this one job. " else "Just these " .. #jobs .. " jobs. ") .. none
+		local names = {}
+		for _, item in rest do table.insert(names, Ui.translate(item)) end
+		local none = if #names == 0 then "" else Ui.format("NotNeeded", "No need for: %s", table.concat(names, ", "))
+		restText.Text = if pocket then none else (if #jobs == 1 then Ui.translate("Just this one job.") else Ui.format("Jobs", "Just these %d jobs.", #jobs)) .. " " .. none
 		restBox.Visible = restText.Text ~= "" and not folded
 		if pocket then
 			restBox.Size = UDim2.new(1, -8, 0, 0)

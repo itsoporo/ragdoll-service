@@ -11,6 +11,50 @@ local Patience = require(game:GetService("ReplicatedStorage"):WaitForChild("Shar
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local Ui = {}
+
+-- AutoLocalize handles ordinary labels. Format only on the viewing client, before
+-- measuring/paging text or inserting identifiers. Never wait for the cloud on a UI path.
+local localization = game:GetService("LocalizationService")
+local translator
+task.spawn(function()
+	local ok, result = pcall(function()
+		return localization:GetTranslatorForPlayerAsync(Players.LocalPlayer)
+	end)
+	if ok then
+		translator = result
+	end
+end)
+
+function Ui.translate(source: string): string
+	if source == "" or source == "Floppy Grand Spa" then return source end
+	if translator then
+		local ok, text = pcall(translator.Translate, translator, game, source)
+		if ok then return text end
+	end
+	return source
+end
+
+-- English format strings keep the UI usable offline and before the keyed CSV is imported.
+function Ui.format(key: string, fallback: string, ...): string
+	if translator then
+		local ok, text = pcall(translator.FormatByKey, translator, "Salon." .. key, { ... })
+		if ok then return text end
+	end
+	return string.format(fallback, ...)
+end
+
+-- A generated greeting may join several independently chosen sentences.
+-- Prefer a translation of the complete line, then reuse the individual sources.
+function Ui.dialogue(source: string): string
+	local whole = Ui.translate(source)
+	if not translator or whole ~= source or string.sub(translator.LocaleId, 1, 2) == "en" then return whole end
+	local parts = {}
+	for sentence in string.gmatch(source, "%S[^.!?]*[.!?]*") do
+		table.insert(parts, Ui.translate(sentence))
+	end
+	return if #parts > 1 then table.concat(parts, " ") else whole
+end
+
 local rgb = Color3.fromRGB
 
 Ui.C = {
@@ -105,7 +149,27 @@ function Ui.text(props, children: { Instance }?)
 	props.TextColor3 = props.TextColor3 or C.ink
 	props.TextSize = math.max(props.TextSize or 18, Ui.floor)
 	props.BorderSizePixel = 0
-	return Ui.new("TextLabel", props, children)
+	local label = Ui.new("TextLabel", props, children)
+	return Ui.fitTranslation(label, props)
+end
+
+-- Leave auto-sized copy free to grow. Fixed plates can wrap and shrink when
+-- translated, preserving the original type size as the ceiling.
+function Ui.fitTranslation(label, props)
+	local locale = if translator then translator.LocaleId else Players.LocalPlayer.LocaleId or localization.RobloxLocaleId
+	if locale and string.sub(locale, 1, 2) ~= "en" and props.Size and not props.AutomaticSize and not props.TextScaled then
+		return Ui.fitLabel(label)
+	end
+	return label
+end
+
+-- Fit a variable name or amount into a fixed plate without enlarging short labels.
+function Ui.fitLabel(label: TextLabel)
+	label.TextTruncate = Enum.TextTruncate.None
+	label.TextScaled = true
+	local limit = label:FindFirstChildOfClass("UITextSizeConstraint") or Ui.new("UITextSizeConstraint", { Parent = label })
+	limit.MaxTextSize = math.ceil(label.TextSize)
+	return label
 end
 
 function Ui.frame(props, children: { Instance }?)
@@ -347,6 +411,13 @@ function Ui.glyph(parent: Instance, kind: string, size: number, color: Color3?, 
 				BackgroundColor3 = C.ink, ZIndex = (z or 5) + 1,
 			}, { Ui.corner(2) })
 		end
+	elseif kind == "eye" then -- paper almond, ink iris, a glint
+		Ui.frame({
+			Parent = g, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 0.62),
+			BackgroundColor3 = C.paper, ZIndex = z or 5,
+		}, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(math.max(1.5, size * 0.09), col) })
+		Ui.circle(g, math.floor(size * 0.44), col, UDim2.fromScale(0.5, 0.5), nil, (z or 5) + 1)
+		Ui.circle(g, math.max(2, math.floor(size * 0.13)), C.paper, UDim2.fromScale(0.57, 0.42), nil, (z or 5) + 2)
 	elseif kind == "sliders" then
 		for i, x in { 0.68, 0.32, 0.6 } do
 			local y = 0.2 + (i - 1) * 0.3
@@ -396,7 +467,7 @@ function Ui.key(p)
 		BackgroundTransparency = 0.15, ZIndex = z + 2,
 	}, { Ui.corner(UDim.new(0.5, 0)) })
 	local label = Ui.text({
-		Name = "Label", Parent = face, Size = UDim2.fromScale(1, 1), Text = p.text or "", TextSize = p.textSize or 20,
+		Name = "Label", Parent = face, Size = UDim2.fromScale(1, 1), AutoLocalize = p.autoLocalize, Text = p.text or "", TextSize = p.textSize or 20,
 		FontFace = p.font or Ui.F.rubber, ZIndex = z + 3, TextWrapped = true,
 	})
 	label.Rotation = -(p.Rotation or 0) -- a fanned-out finger still has a straight label
@@ -505,7 +576,9 @@ function Ui.tip(over: GuiObject, title: string, body: string?, side: string?, dr
 			tips = Ui.new("ScreenGui", { Name = "Tips", ResetOnSpawn = false, DisplayOrder = 60, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = Players.LocalPlayer:WaitForChild("PlayerGui") })
 		end
 		local room = tips.AbsoluteSize
-		local f = Ui.frame({ Name = "Tip", Parent = tips, AutomaticSize = Enum.AutomaticSize.XY, BackgroundColor3 = C.wax }, { Ui.corner(12), Ui.stroke(3), Ui.pad(14, 9), Ui.list(3) })
+		-- (hopped in by its holder: a UIScale tween re-wraps self-sizing words on every frame of it)
+		local hop = Ui.frame({ Name = "Hop", Parent = tips, Size = UDim2.fromScale(1, 1) })
+		local f = Ui.frame({ Name = "Tip", Parent = hop, AutomaticSize = Enum.AutomaticSize.XY, BackgroundColor3 = C.wax }, { Ui.corner(12), Ui.stroke(3), Ui.pad(14, 9), Ui.list(3) })
 		local wide = Vector2.new(300, math.huge)
 		Ui.text({ Parent = f, LayoutOrder = 1, AutomaticSize = Enum.AutomaticSize.XY, Text = title, FontFace = Ui.F.key, TextSize = 19, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left }, { Ui.new("UISizeConstraint", { MaxSize = wide }) })
 		if body and body ~= "" then
@@ -515,7 +588,7 @@ function Ui.tip(over: GuiObject, title: string, body: string?, side: string?, dr
 			draw(f)
 		end
 		Ui.scaleOf(f).Scale = math.clamp(math.min(room.X / 1000, room.Y / 600), 0.8, 1.3)
-		local mine = { over = over, frame = f }
+		local mine = { over = over, frame = hop }
 		tip = mine
 		local function place()
 			local at, size, own = over.AbsolutePosition - tips.AbsolutePosition, over.AbsoluteSize, f.AbsoluteSize
@@ -529,7 +602,10 @@ function Ui.tip(over: GuiObject, title: string, body: string?, side: string?, dr
 		end
 		place()
 		f:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
-		Ui.pop(f, 0.7)
+		if not GuiService.ReducedMotionEnabled then
+			hop.Position = UDim2.fromOffset(0, 10)
+			Ui.tw(hop, 0.22, { Position = UDim2.new() }, Ui.BACK)
+		end
 		if seconds then
 			task.delay(seconds, function()
 				if tip == mine then
@@ -584,7 +660,7 @@ function Ui.keycap(parent: Instance, key: string | Enum.KeyCode, pos: UDim2?, w:
 		Name = "Keycap", Parent = parent, Size = UDim2.fromOffset(w or math.max(34, 16 + #text * 11), 34), Position = pos,
 		AnchorPoint = anchor, corner = 6, stroke = 2, shadow = 3, ZIndex = z,
 	})
-	Ui.text({ Parent = face, Size = UDim2.fromScale(1, 1), Text = text, FontFace = Ui.F.key, TextSize = 17, ZIndex = 3 })
+	Ui.text({ Parent = face, Size = UDim2.fromScale(1, 1), AutoLocalize = false, Text = text, FontFace = Ui.F.key, TextSize = 17, ZIndex = 3 })
 	return holder
 end
 
@@ -787,12 +863,12 @@ end
 
 -- Dymo label strip (also the "SALON · SPA · SLAPSTICK" strip on the title).
 -- room: the width it may take; longer text wraps and the strip grows down. Also returns how many lines that made.
-function Ui.dymo(parent: Instance, text: string, h: number, textSize: number, color: Color3?, room: number?): (Frame, TextLabel, number)
+function Ui.dymo(parent: Instance, text: string, h: number, textSize: number, color: Color3?, room: number?, literal: boolean?): (Frame, TextLabel, number)
 	local strip = Ui.frame({
 		Name = "Dymo", Parent = parent, Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = color or C.ink,
 	}, { Ui.corner(3), Ui.pad(math.floor(h * 0.55), 0) })
 	local label = Ui.text({
-		Parent = strip, Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.X, Text = string.upper(text),
+		Parent = strip, Size = UDim2.fromOffset(0, h), AutomaticSize = Enum.AutomaticSize.X, AutoLocalize = not literal, Text = if literal then text else string.upper(text),
 		FontFace = Ui.F.key, TextSize = textSize, TextColor3 = C.paper, ZIndex = 2,
 	})
 	local lines = 1

@@ -1,0 +1,8 @@
+{
+"note": "Water pieces for the second collection, same fields as decor_more.json (append the items there: tools/blender/decor_more/make.py then builds them, tanks.py). target = the size in studs (W H D) to design to.",
+"items": [
+{"name": "Trickle Down", "category": "tanks", "rarity": "Rare", "placement": "counter", "target": [2.2, 2.3, 1.7], "detail": "A mini tabletop waterfall: three rock steps, moss, a bonsai pine and a rubber duck afloat in the pool."},
+{"name": "Slow Rinse", "category": "tanks", "rarity": "Epic", "placement": "floor", "target": [4.4, 6.8, 1.7], "detail": "A slate water wall under a brass shower rail, with river stones and reeds in its trough."},
+{"name": "Round Trip", "category": "tanks", "rarity": "Legendary", "placement": "floor", "target": [3.5, 6.2, 3.5], "detail": "A column aquarium. Five fish do laps round a coral reef and never arrive."}
+]
+}

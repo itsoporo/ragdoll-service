@@ -107,6 +107,20 @@ for _, k in Config.TOOL_KEYS do -- one key per slot (G is Drop above): init.clie
 end
 local moveAction = action("Move", Enum.InputActionType.Direction2D, { { Up = K.W, Down = K.S, Left = K.A, Right = K.D }, { KeyCode = K.Thumbstick2 } })
 
+local blockers = {} -- [who] = true: Input.setEnabled
+
+-- Watching somebody else's salon: the HUD switches everything above off, but you can still walk round them.
+local watchContext = Instance.new("InputContext")
+watchContext.Name, watchContext.Enabled, watchContext.Priority, watchContext.Sink = "WatchContext", false, 2000, true
+local watchMove = Instance.new("InputAction")
+watchMove.Name, watchMove.Type = "Walk", Enum.InputActionType.Direction2D
+binding(watchMove, { Up = K.W, Down = K.S, Left = K.A, Right = K.D })
+binding(watchMove, { KeyCode = K.Thumbstick2 })
+watchMove.Parent, watchContext.Parent = watchContext, folder
+function Input.watch(on: boolean)
+	watchContext.Enabled = on
+end
+
 function Input.on(name: string, fn: () -> ())
 	handlers[name] = handlers[name] or {}
 	table.insert(handlers[name], fn)
@@ -265,6 +279,13 @@ function Input.update(dt: number, canSwing: boolean?)
 	if not context.Enabled then
 		Input.using, Input.zooming, rawUse, blockUse = false, false, false, false
 		Input.left, Input.up, Input.away, Input.step, Input.edge, pushed = 0, 0, 0, 0, 0, 0
+		local only = next(blockers) -- a menu over the watched salon (lobby, pad, upgrade) stops the walk too
+		if watchContext.Enabled and only == "modal" and next(blockers, only) == nil then
+			local walk = watchMove:GetState()
+			if typeof(walk) == "Vector2" and walk.Magnitude > 0.15 then
+				Input.left, Input.up = -walk.X * WALK * dt, walk.Y * TILT * dt
+			end
+		end
 		return
 	end
 
@@ -383,7 +404,6 @@ function Input.cap(name: string, key: string): string | Enum.KeyCode
 end
 
 -- The hands and the camera stop listening while anybody (`who`) has the screen: a card of the HUD, a menu under the pad's focus.
-local blockers = {}
 function Input.setEnabled(on: boolean, who: string?)
 	blockers[who or "modal"] = if on then nil else true
 	context.Enabled = next(blockers) == nil
