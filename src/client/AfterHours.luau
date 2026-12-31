@@ -779,10 +779,15 @@ local function ask(r)
 	GAMES[r.game].reset(r.stage, r)
 end
 
--- START and PLAY AGAIN: with a play to spend (the server has the last word on that).
+-- START, and the result's key, which goes on to the next game's card: with a play to spend (the server has the last word on that).
 local function play()
 	local r = run
 	if r and r.shown and Rules.ready(hooks.profile()) then
+		if Rules.gameFor(hooks.profile()) ~= r.game then
+			AfterHours.stop()
+			AfterHours.open(r)
+			return
+		end
 		task.spawn(ask, r)
 	end
 end
@@ -838,7 +843,7 @@ local function filmOf(view, hit)
 	return film
 end
 
--- The card before the round. H: {day = the day that was closed, best = {fly, wig} so far, opensAt(), ready()} (the last two as in HudDay.card).
+-- The card before the round. H: {opensAt(), ready()} (as in HudDay.card).
 function AfterHours.open(H)
 	if run or Lobby.watch then
 		return
@@ -848,14 +853,14 @@ function AfterHours.open(H)
 		return -- (the card's key says when the next one comes)
 	end
 	local event = SalonEvents.byId(Lobby.shared.event or "")
-	local game = Rules.gameFor(H.day, event)
+	local game = Rules.gameFor(hooks.profile())
 	local r = {
-		game = game, phase = "intro", shown = true, best = H.best[game] or 0, aim = workspace.CurrentCamera.ViewportSize / 2,
+		game = game, phase = "intro", shown = true, best = (hooks.profile().life or {})[game] or 0, aim = workspace.CurrentCamera.ViewportSize / 2,
 		opensAt = H.opensAt, ready = H.ready,
 	}
 	run = r
 	r.ui = Hud.open({
-		game = game, best = r.best, leave = AfterHours.leave, play = play, golden = event ~= nil and event.goldenFly == true,
+		game = game, best = r.best, leave = AfterHours.leave, play = play, golden = game == "fly" and event ~= nil and event.goldenFly == true,
 		buy = function()
 			PassKeys.buy("afterPlay")
 		end,

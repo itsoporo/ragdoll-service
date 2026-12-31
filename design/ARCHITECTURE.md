@@ -128,7 +128,7 @@ or `nil`. `part` is Anchored, CanCollide false, not parented. `part.CFrame` plac
   styles. Cells with `hair0 == 0` are excluded from haircut scoring; unordered-cut damage is `hair0 - hair`.
 - `state.face = {vertexIndex}` (paintable skin); `state.wash/mask/cream = {[faceCell]=true}`.
 - `state.pimples = { {v, popped} }`, `state.blackheads = { {v, out} }`, `state.teeth = { [n]=stain 0..1 }`,
-  `state.food = toothN|nil` (spinach), `state.makeup = {lips={[cell]=colorIndex}, blush={}, shadow={}}`,
+  `state.food = toothN|nil` (spinach: drawn by CustomerView from meshes/Spinach, always hanging from the upper row; `view:foodPosition()` = its middle), `state.makeup = {lips={[cell]=colorIndex}, blush={}, shadow={}}`,
   `state.massage = 0..1`, `state.watered`, `state.slaps`, `state.redness`, `state.mistakes`, `state.spin` (radians).
 `State.apply(state, op) -> boolean changed`. `State.snapshot(state)`/`State.restore(head, snap)` for late joiners.
 Details fixed by the server agent (2026-12-23):
@@ -384,6 +384,7 @@ The years are `shared/Lapse`: a fixed camera and one list of exposures, 2.6 to 8
 date, the poses, the season (`LapseFx`), one more broken thing and a sound of its own change together; **between two clicks nobody stirs**.
 At YEAR 10 every sound is cut and it is silent for almost half a second. The regular (puppet 1) and the cat never leave their marks.
 `tools/analysis/phone.py` plays the film and checks all of that, and that a skip at any moment puts everything back.
+The dark card before it waits for the cast (`PATIENCE`, 1.2 s at most; `Quality.hurry` builds faster behind it), and a tap ends it at once.
 There is one night, so nothing flashes. No EditableMesh beyond the frozen heads of `Puppet.mould`.
 
 ## Voice (client)
@@ -549,8 +550,10 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Tutorial**: boop their nose, grab the scissors, cut, walk round, match, bell (`FIRST` in HUD). Every step has a ring and an arrow (`tutorialTarget`) but the ones in `NO_POINTER` (waiting, or only something to read); while a note is up nothing else asks for a click (`HUD.teaching`). Day 1 brings in the spray bottle after a quarter of the cut; from day 2 haircut lessons, and every hand-over to the haircut from another job, start with it (3 sprays: `WET` in Tools). A thirsty customer gets the cup first and the lesson then goes on where it was (`waterFirst`). Sweeping is taught by `GUIDES.brush`. The bell hint waits for the ticket's
   `Orders.nextStep` to return nil. The server still accepts an early finish at `Config.LESSON.cut` (60%) or `LESSON.secs` (100 s). No patience drain.
   Selftest checks a clean finish earns a tip and the first visit, join included, fits in three minutes.
+- **A lesson again**: under 55 (`Orders.RELEARN`, the 3-star line) at the same job twice in a row brings its lesson back once, with the next customer who wants it
+  (`relesson` in HUD). The server counts in `profile.poor` for everybody who worked on the customer (`Orders.learn`); never in Compete. Pay does not change.
 - **Makeup lesson and stripes**: the first lipstick, blush and eyeshadow each start their own note (`makeupSteps` in HUD; `profile.lipsSeen` / `blushSeen` / `shadowSeen`). The stripes are
-  `Orders.makeupLeft`: the cells still to paint in the ordered colour, none once that part scores 100, and only then the ticket ticks it off. `Skin:setGuide` gives every pixel to its nearest cell.
+  `Orders.makeupLeft`: the cells still to paint in the ordered colour, none once enough is covered (80% of the zone; blush 60% of each cheek, one cheek at a time), and only then the ticket ticks it off. Paint outside the zone takes at most a fifth off the score and never keeps the job open. `Skin:setGuide` gives every pixel to its nearest cell.
 - **Tutorial glow**: on `order.tutorial` the hair that `Orders.lengthOff` calls too long pulses red in the hair mesh's own vertex colours (no second
   mesh). `setHairGuide` shows it, so it needs a cutting tool in hand. Colour edits: up to 30 a second on high, 10 on mid; on low and with reduced
   motion it stands still. Colours that did not change are not written. `selftest.luau` checks what lights up.
@@ -913,7 +916,7 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
   oops, walkouts). `Save` cleans it on load; a save without it starts at zero, except `earned` = its cash and everything it bought. Only `Shift` changes it.
   Served, stars, day and franchise stay where they were; `Stylist.stats(profile)` puts all of it in one flat table, which is what other players are sent.
 - **Rank** = stars + 10 per day + 100 per franchise + 25 per stamp (not for Walk-In, which everybody has); nine titles in `Stylist.RANKS`, each with the colour of the card.
-- **Stamps = badges**: `Config.BADGES` (`stat >= n`; `place` is the best leaderboard place, set by `Meta` when a board is read and every 5 minutes; `best` = 100 is the S grade; `slaps` counts the free first slap of a session too, sent as a bump with `free`). `Cards` looks every 5 s and awards those with an id; without one nothing happens. Ids: design/launch/badges.md.
+- **Stamps = badges**: `Config.BADGES` (`stat >= n`; `place` is the best leaderboard place, set by `Meta` when a board is read and every 5 minutes; `best` = 100 is the S grade; `slaps` counts the free first slap of a session too, sent as a bump with `free`; `phone`, `gum` and `property` are 1 once that surprise was dealt with, read from `profile.surprises`). `Cards` looks every 5 s and awards those with an id; without one nothing happens. Ids: design/launch/badges.md.
 - **Remotes** (made by `Cards.start`): `CardRequest` RemoteFunction `("get", userId)` -> `{userId, name, stats}`, `("show")` -> ok, message (once per 15 s);
   `CardEvent` server->client `(card)` = somebody shows you theirs.
 - **Pinned stamp** lives in `profile.pin` per slot. Only an own-card read returns its pin and slot edition. The rate-limited
@@ -1194,7 +1197,7 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   add top-level `motion = {piece, kind, axis, pivot, speed, amplitude?, slide?}`. Vectors are three-number arrays in model space,
   speed is radians/second. Spin turns continuously. Swing, flicker and screen use a sine with amplitude in radians, or studs for
   `slide = true`. Flicker also modulates brightness. Face -Z, pivot the whole model at bottom centre (counter/floor), top centre
-  (ceiling) or back centre (wall). One worker bakes rigid parts serially, shares frozen copies, drops templates outside the displayed
+  (ceiling) or back centre (wall). Two workers bake rigid parts (one decodes at a time), `View.prepare(items)` builds ahead of the gift counter's odds pages, whose models stay until the builder closes. It shares frozen copies, drops templates outside the displayed
   salon and preview, and leaves a correctly sized box when a model or bake is unavailable. No editable is retained for decor.
 - **Pets** (`Shared.Pets`): the slot owns `pets[id] = true` and `pet` (the one that is out, or nil). `furnish` also takes
   `{action = "open", box = "pet"}` and `{action = "pet", id?}` (no id puts it away). The Pet Box costs `Pets.BOX.price` in till cash, never
@@ -1203,7 +1206,7 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   Room key `pet` = the host's. `client/Pet` walks it along the wall behind the customer the viewer works on (or beside the bay, if furniture is in the way), from the server's clock, so nothing else is sent.
 
 ## After Hours (2026-12-30, checked headlessly, not yet run in Studio)
-- Optional 20 second games from the PLAY A MINIGAME FOR MORE STAMPS! key on the closing card (`AfterHours` in `HudDay`; what it says follows `Shared.AfterHours.ready` and `Config.AFTER`): the game changes every `every` days (`gameFor`), so free plays alternate between Fly Swat and Wig Rescue. They pay no
+- Optional 20 second games from the PLAY A MINIGAME FOR MORE STAMPS! key on the closing card (`AfterHours` in `HudDay`; what it says follows `Shared.AfterHours.ready` and `Config.AFTER`): each play deals the player's next game in `ORDER` (`gameFor`; slot field `afterLast`), so Fly Swat and Wig Rescue alternate, also within an evening, on event days and in other salons. They pay no
   cash. Rules, plan and medals: `Shared.AfterHours`; server: `server/AfterHours`; play: `client/AfterHours`, drawn over by `HudAfter`.
 - **Side by side in every mode**: each stylist plays a round of their own on their own screen, so Compete is not touched. Scores of rounds being
   played go to the salon as `Shop("room", "after", {{id, score}} | nil)`.

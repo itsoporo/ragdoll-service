@@ -6,6 +6,7 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local Phone = {}
 local C = Ui.C
 local WIDTH = 184
+local LINE = 17 -- a row of the 14 px words
 local UNDER = 44 -- below the gauge, or two lines of a count
 Phone.width = WIDTH
 Phone.signs = false
@@ -38,8 +39,9 @@ function Phone.tray(parent, height: number)
 	})
 end
 
--- The wallet, one hint, one notice and the current tool reading share the space under the four menu keys. A notice beats the hint and
--- a tool's count; under a gauge or a count the hint goes on.
+-- The wallet, one hint, one notice and the current tool reading share the space under the four menu keys. A notice beats a tool's
+-- count; under a gauge or a count the hint goes on. The hint (what the lesson asks for now) always stays: a notice stands under it, or waits
+-- until there is room.
 -- Long notices turn a page at a word boundary. Never shrink the type or stack more lines over a button.
 local function pages(text: string, width: number)
 	local lines, line = {}, ""
@@ -167,19 +169,27 @@ function Phone.panel(root, wallet, cash, buy)
 		elseif lastDay then
 			goal.Text, lastDay = "", nil
 		end
+		local height = panel.AbsoluteSize.Y * WIDTH / math.max(panel.AbsoluteSize.X, 1)
+		local lesson = if hideLesson or watching then nil else hint
+		local told = notice
+		local left = height // LINE - (if lesson then #lesson.lines else 0) -- the rows a notice can have under the lesson
+		if lesson and (gauge.Visible or left < 1) then
+			told = nil
+		end
 		-- The wallet covers the far right stand. Keep messages (including locked tool hints) and the lesson.
-		local m = notice or (if hideLesson then nil else hint)
+		local m = lesson or told
 		panel.Visible = (not watching or notice ~= nil) and (not atBench or m ~= nil)
 			and (clear or reading ~= nil or gauge.Visible)
 		if not panel.Visible then
 			return
 		end
-		local showCard = card ~= nil and not reading and not notice and not gauge.Visible
+		local showCard = card ~= nil and not reading and not m and not gauge.Visible
 		look.button.Visible = showCard
 		wallet.Visible = not (reading or m or showCard or gauge.Visible)
 		label.Visible = not wallet.Visible and not showCard
-		local title = if gauge.Visible then gaugeLabel elseif notice then nil else reading
-		under.Visible = title ~= nil and m ~= nil
+		local title = if gauge.Visible then gaugeLabel elseif told then nil else reading
+		local both = lesson ~= nil and told ~= nil
+		under.Visible = title ~= nil and m ~= nil or both
 		label.TextYAlignment = if gauge.Visible or under.Visible then Enum.TextYAlignment.Top else Enum.TextYAlignment.Center
 		if title then
 			label.Text, label.TextColor3 = title, if gauge.Visible then C.white else C.star
@@ -190,10 +200,10 @@ function Phone.panel(root, wallet, cash, buy)
 			if card.time <= 0 then
 				card = nil
 			end
-		elseif m then
-			local body = if title then under else label
-			local height = panel.AbsoluteSize.Y * WIDTH / math.max(panel.AbsoluteSize.X, 1) - (if title then UNDER else 0)
-			local rows = math.clamp(height // 17, 2, 4)
+		end
+		local top = if both then LINE * #lesson.lines else UNDER
+		under.Position, under.Size = UDim2.fromOffset(0, top), UDim2.new(1, 0, 1, -top)
+		local function write(m, body, rows: number)
 			local duration = Reading.seconds(m.text)
 			local count = math.ceil(#m.lines / rows)
 			local page = math.floor(m.elapsed / math.max(2.5, duration / count)) + 1
@@ -206,6 +216,12 @@ function Phone.panel(root, wallet, cash, buy)
 			body.TextColor3 = m.color or C.white
 			body.Text = table.concat(m.lines, "\n", (page - 1) * rows + 1, math.min(page * rows, #m.lines))
 			m.elapsed += dt
+		end
+		if both then
+			write(lesson, label, #lesson.lines)
+			write(told, under, math.min(left, 4))
+		elseif m then
+			write(m, if title then under else label, math.clamp((height - (if title then UNDER else 0)) // LINE, 2, 4))
 		end
 	end, squeeze, panel
 end

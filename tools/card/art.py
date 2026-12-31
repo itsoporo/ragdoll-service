@@ -360,9 +360,68 @@ def big_wig():
     return coin("star", "green", g("translate(46 62) scale(0.82)", dummy("translate(256 226) scale(0.92)") + tower + rolls + crown) + sparks((104, 144, 24), (410, 148, 24), (118, 366, 18), (398, 366, 18)))
 
 
+# The haircut surprises, tips and water
+def wrong_number():
+    """The customer's flip phone, off the hook and still ringing."""
+    keys = "".join(ink(f(rect(-46 + c * 34, 42 + r * 30, 24, 20, 7), "cream"), o=4) for r in range(3) for c in range(3))
+    body = ink(f(rect(-66, 4, 132, 140, 26), "red"), o=11) + keys + gloss("M-52 26v66", 8, 0.45)
+    screen = ink(f(rect(-46, -128, 92, 84, 14), "sky"), o=6) + eyes(0, -96, 20, 16, (0.1, 0.15)) + line("M-14 -62q14 -12 28 0", 7) + gloss("M-36 -116h16", 6, 0.9)
+    lid = g("rotate(-9)", ink(f(rect(-66, -154, 132, 146, 26), "red"), o=11) + screen + dot(-10, -26, 5) + dot(10, -26, 5) + gloss("M-52 -132v40", 8, 0.55))
+    hinge = ink(f(rect(-72, -14, 144, 30, 15), "steel"), o=9) + gloss("M-54 -6h40", 6, 0.9)
+    aerial = ink(l("M44 -140V-196", 13, "steel"), f(ell(44, -200, 13), "star"), o=7)
+    rings = "".join(line(f"M{256 + m * x} {256 - h}q{m * 26} {h} 0 {2 * h}", 15, WHITE, 0.95) for m in (-1, 1) for x, h in ((116, 34), (148, 58)))
+    return coin("glove", "teal", rings + g("translate(252 270) rotate(13)", aerial, body, lid, hinge) + sparks((150, 128, 22), (386, 390, 20)))
+
+
+def sticky_situation():
+    """A wad of gum that has moved in, and a glove that wants it out."""
+    hair = ink(f("M20 520C30 390 96 338 150 344C186 316 226 326 256 338C296 316 336 326 366 346C424 342 484 396 494 520Z", "wood"), o=11) + line("M96 452q8 -48 44 -74M168 456q4 -50 30 -84M344 456q-4 -46 -26 -82M418 452q-8 -48 -42 -72", 8, TONES["wood"][2]) + gloss("M92 396q14 -20 34 -28", 11, 0.45)
+    gum = ink(f("M150 372C132 326 170 288 212 290C234 262 246 220 262 160L298 164C294 226 300 264 318 290C360 290 388 330 366 372C376 400 344 416 326 398C314 430 280 428 268 404C250 432 214 426 206 398C182 414 142 402 150 372Z", "pink"), o=11)
+    face = eyes(258, 332, 34, 25, (0.1, -0.4)) + line("M240 378q18 -14 38 0", 9) + gloss("M172 336q6 -20 26 -24", 12, 0.75) + gloss("M266 244q8 -30 10 -52", 8, 0.7)
+    behind = ink(l("M372 88L292 128", 56, "glove"), o=9)
+    grip = ink(l("M396 96L372 156", 104, "glove"), l("M368 172L286 172", 54, "glove"), o=9) + gloss("M300 158h40", 10, 0.55) + gloss("M322 98l34 -18", 10, 0.55)
+    cuff = g("translate(434 92) rotate(68)", ink(f(rect(-74, -27, 148, 54, 27), "cuff"), o=9) + gloss("M-44 -8h50", 10))
+    return coin("pink", "sky", hair + g("translate(8 58) scale(0.87)", behind, gum, face, grip, cuff) + sparks((136, 196, 26), (196, 128, 18)))
+
+
+def lost_and_found():
+    """So that is where the remote went. And the shoe. And lunch."""
+    remote = g("translate(150 178) rotate(-28)", ink(f(rect(-32, -88, 64, 170, 18), "ink"), o=10) + ink(f(ell(0, -60, 12), "red"), o=4) + "".join(dot(x, y, 7, c) for y, c in ((-28, PAPER), (-6, "#7CC4E8"), (16, PAPER)) for x in (-14, 14)) + gloss("M-22 -70v24", 5, 0.5))
+    bread = "M-78 34L0 -74Q8 -82 16 -74L88 34Q92 46 80 46H-70Q-82 46 -78 34Z"
+    lunch = g("translate(258 134) rotate(6)", ink(f(bread, "wood"), o=10), g("translate(4 4) scale(0.8)", f'<path d="{bread}" fill="url(#cream)"/>'), ink(l("M-66 52Q-44 66 -24 52T18 52T60 52T80 52", 15, "green"), o=6), ink(f(rect(-74, 60, 156, 20, 9), "red"), o=6), ink(f(rect(-80, 78, 168, 24, 11), "wood"), o=7))
+    shoe = g("translate(366 180) rotate(26)", ink(f("M-44 -64H16Q14 -26 50 -14Q76 -4 72 28H-48Q-54 -20 -44 -64Z", "cuff"), o=10) + ink(f(rect(-56, 22, 134, 24, 12), "cream"), o=8) + line("M2 -34l22 -10M12 -16l22 -12", 8, WHITE) + gloss("M-32 -48v34", 8, 0.55))
+    hair = ink(f("M88 372C52 340 62 284 104 276C98 224 158 196 196 218C222 186 292 186 316 218C356 196 414 226 408 276C450 286 460 340 424 372C420 404 384 414 360 400H152C128 414 92 404 88 372Z", "glove"), o=11)
+    curls = line("M126 330q-4 -28 24 -30M176 268q8 -24 32 -18M300 254q24 -6 32 18M360 300q28 2 24 30M232 296q22 -16 44 0", 9, TONES["glove"][2]) + gloss("M124 262q10 -22 34 -26", 11, 0.55)
+    head = ink(f("M150 366C150 336 362 336 362 366C366 520 146 520 150 366Z", "skin"), o=10) 
+    return coin("star", "green", g("translate(33 56) scale(0.87)", remote, lunch, shoe, head, hair, curls, eyes(256, 392, 40, 28, (0, -0.45))))
+
+
+def hydration():
+    """A tall cold one for a dry customer, and it is pleased to be of use."""
+    straw = ink(l("M286 220L312 116L350 104", 24, "red"), o=8) + line("M290 186l20 5M299 150l20 5", 9, WHITE, 0.85)
+    glass = ink(f("M150 158H362L336 400Q334 420 312 420H200Q178 420 176 400Z", "cream"), o=12)
+    water = f'<path d="M160 216Q208 196 256 216T352 216L332 396Q330 410 312 410H200Q182 410 180 396Z" fill="url(#sky)"/>' + line("M162 216Q208 196 256 216T350 216", 8, WHITE)
+    ice = g("translate(208 238) rotate(-14)", ink(f(rect(-26, -26, 52, 52, 11), "cream"), o=6) + gloss("M-14 -12h14", 6, 1)) + "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{WHITE}" opacity="0.75"/>' for x, y, r in ((312, 262, 9), (322, 288, 6), (200, 372, 7), (306, 374, 9)))
+    face = eyes(258, 304, 34, 25, (0.1, 0)) + ink(f("M228 342Q258 352 288 342Q284 378 258 378Q232 378 228 342Z", "red"), o=6)
+    drops = "".join(g(f"translate({x} {y}) scale({k})", ink(f("M0 -46C32 -4 32 36 0 38C-32 36 -32 -4 0 -46Z", "sky"), o=9) + gloss("M-12 10q2 10 8 12", 8, 0.9)) for x, y, k in ((106, 258, 0.95), (412, 232, 0.8), (404, 344, 0.62)))
+    return coin("sky", "cuff", drops + straw + glass + water + ice + face + gloss("M172 180l16 150", 11, 0.8))
+
+
+def keep_the_change():
+    """The tip jar, full, with one more on the way in."""
+    jar = f'<path d="M150 208Q126 226 126 258V376Q126 418 168 418H344Q386 418 386 376V258Q386 226 362 208Z" fill="url(#sky)" stroke="{INK}" stroke-width="22" stroke-linejoin="round" paint-order="stroke"/>'
+    spots = ((176, 380), (230, 382), (284, 382), (336, 380), (170, 334), (214, 340), (298, 340), (342, 334), (182, 294), (244, 300), (322, 294))
+    coins = "".join(ink(f(ell(x, y, 33, 27), "star"), o=7) + line(f"M{x - 15} {y - 5}q15 -11 30 0", 6, WHITE, 0.75) for x, y in reversed(spots))
+    glass = gloss("M150 260v84", 13, 0.8) + ink(f(rect(142, 186, 228, 32, 16), "steel"), o=9) + gloss("M164 197h70", 7, 0.9)
+    label = g("rotate(-5 256 340)", ink(f(rect(174, 298, 164, 86, 16), "cream"), o=9) + word(256, 365, "TIPS", 62, "url(#cuff)", 5))
+    drop = g("translate(262 116) rotate(12)", ink(f(ell(0, 0, 56), "star"), o=10) + f'<circle r="40" fill="none" stroke="{TONES["star"][2]}" stroke-width="7"/>' + word(0, 27, "$", 74, "url(#cream)", 6) + gloss("M-42 -14q8 -20 24 -26", 8, 0.85))
+    return coin("green", "glove", line("M176 104v46M348 104v46", 13, WHITE, 0.9) + jar + coins + glass + label + drop + sparks((122, 164, 22), (398, 168, 24)))
+
+
 BADGES = [("on_the_board", on_the_board), ("podium", podium), ("number_one", number_one), ("better_together", better_together), ("salon_pet", salon_pet), ("s_grade", s_grade), ("first_slap", first_slap), ("walk_in", walk_in), ("first_snip", first_snip), ("five_alive", five_alive), ("week_one", week_one), ("hand_slipped", hand_slipped), ("pop_star", pop_star),
           ("hundred_heads", hundred_heads), ("best_buds", best_buds), ("till_tycoon", till_tycoon), ("grand_opening", grand_opening), ("chain_reaction", chain_reaction),
-          ("buzz_kill", buzz_kill), ("slap_happy", slap_happy), ("no_flies", no_flies), ("hair_borne", hair_borne), ("wig_wrangler", wig_wrangler), ("big_wig", big_wig)]
+          ("buzz_kill", buzz_kill), ("slap_happy", slap_happy), ("no_flies", no_flies), ("hair_borne", hair_borne), ("wig_wrangler", wig_wrangler), ("big_wig", big_wig),
+          ("wrong_number", wrong_number), ("sticky_situation", sticky_situation), ("lost_and_found", lost_and_found), ("hydration", hydration), ("keep_the_change", keep_the_change)]
 
 
 # ---------------------------------------------------------------------------------------------- the card

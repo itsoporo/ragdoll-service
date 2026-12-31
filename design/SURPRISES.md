@@ -22,7 +22,12 @@ pause menu, TEST, CUSTOMERS, SURPRISES. The gum and the lost property are on sin
 
 ## When one comes
 
-The server rolls when somebody sits down: 1 haircut in 5 (`CHANCE`), from day 4, never twice in a row the same one. Never in Compete, in a
+**Salon day 2 has one for certain** (`SURE`; the owner, 2026-12-31): the lost property, once, with the first customer who may have one by the
+rules below. That day has two customers (for each stylist); if it is still owed when the last one comes, that one has a haircut, nothing on loan, and a purchase waits a day.
+(The first VIP comes on day 3.) A rejoin brings it back with the same customer until it is paid (`shift.had.surprise`), and a day 2 saved before this rule gets it too.
+Only miss: that last customer was already in the chair without a plain haircut, or is a newcomer's tutorial. Not in Compete.
+
+Otherwise the server rolls when somebody sits down: 1 haircut in 5 (`CHANCE`), from day 4, never twice in a row the same one. Never in Compete, in a
 lesson, with a purchase to try, with a tool on loan, or without a haircut on the order. One roll a customer, so at most one each.
 It starts once the haircut is somewhere between 15% and 55% done, within 1.5 s of a snip, and past 85% not at all. Everybody who works
 there must have said their hands are free: no lesson, menu, other bench or tool that does not cut, and no squirm or sneeze going on. The
@@ -30,7 +35,7 @@ props must be built by then too: a device without room for them never says it is
 
 While it runs the customer's timer stands still (at most `secs`), and there are no squirms or sneezes. The bell still works; it just ends it.
 It is over when `done` says so, or after `secs` ("late", no bonus). It is called off without a bonus on DONE, when they leave, on a rewind,
-and when the salon, the slot or the head goes. Not saved: a customer who is continued has none, but keeps a bonus already earned.
+and when the salon, the slot or the head goes. Not saved: a customer who is continued has none (but for day 2), and keeps a bonus already earned.
 
 **With `sits = true` (the lost property)** it is there from the start: in their hair as they walk in, for everybody who sees them, with no waiting for a snip or
 for free hands. The lesson comes once they sit and the player has nothing else open. The timer runs as always and stands still only while somebody is
@@ -39,7 +44,7 @@ at DONE, which pays for what was done by then. The Time Stone leaves it as it is
 
 ## Rules file (shared, runs on the server and on every client)
 
-- `ready`, `weight`, `every` (fewest seconds between two moves of one player), `secs` (60 at most).
+- `ready`, `weight`, `every` (fewest seconds between two moves of one player; only their own device keeps to it, the server goes by `act`), `secs` (60 at most).
 - `bonus = { outcome = share }`: of the order's price, 0.35 at most. An outcome that is not there pays nothing.
 - `cost = { outcome = points }`, optional: whole points off the score, 3 at most, taken once by the server when it ends that way. They show under
   "Slips" on the receipt; it is no slap and no mistake. `late` costs nothing.

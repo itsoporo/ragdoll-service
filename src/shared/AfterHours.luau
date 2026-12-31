@@ -1,5 +1,5 @@
 -- After Hours: a short game offered on the day's card once the salon is closed (server/AfterHours, client/AfterHours).
--- The two games take turns (gameFor). Everybody plays a round of their own, side by side, whatever the salon's mode.
+-- The games take turns (gameFor). Everybody plays a round of their own, side by side, whatever the salon's mode.
 -- A round is a list worked out from a seed, the same on the server and on the client. The client only says what it did: a slap at a
 -- point of the face, or where its two heads stood when a wig came down. `act` decides what that was, on both sides the same way: the
 -- client's answer is only drawn, the server's counts. A slap on bare skin costs a point, a wig on the floor FLOOR:
@@ -21,7 +21,7 @@ AfterHours.SPOTS = { { 0, 0.55 }, { -0.5, 0.42 }, { 0.5, 0.42 }, { 0, -0.12 }, {
 -- the wig stage goes from -1 to 1: how far each head is from the middle of the two, how far off a head a wig still finds it, and how
 -- fast the two may be carried
 AfterHours.GAP = 0.32
-AfterHours.CATCH = 0.22
+AfterHours.CATCH = 0.24
 AfterHours.FLOOR = 2
 AfterHours.SPEED = 6
 local NOSE = 4 -- of SPOTS
@@ -33,10 +33,10 @@ AfterHours.GAMES = {
 }
 AfterHours.STYLES = 4 -- looks a wig may come in (a phone draws fewer)
 
--- The same game for as many days as there are between two free plays: whoever only plays those gets both by turns.
--- event = the day's (Shared.SalonEvents): it may pick which one is played.
-function AfterHours.gameFor(day: number, event): string
-	return if event and event.afterGame then event.afterGame elseif (day - 1) // Config.AFTER.every % 2 == 0 then "fly" else "wig"
+-- The next game of a profile: all of them in turn, whatever the day, its event or the salon. afterLast = the one dealt last, saved with the slot.
+AfterHours.ORDER = { "fly", "wig" }
+function AfterHours.gameFor(prof): string
+	return AfterHours.ORDER[(table.find(AfterHours.ORDER, prof.afterLast) or 0) % #AfterHours.ORDER + 1]
 end
 
 -- What a profile may play: afterFree = free plays waiting, afterWait = days of theirs still to finish before the next one (new saves: 1, so the
@@ -50,7 +50,8 @@ end
 function AfterHours.ready(prof): boolean
 	return AfterHours.plays(prof) > 0
 end
-function AfterHours.spend(prof) -- a free one first
+function AfterHours.spend(prof) -- a free one first; the next game's turn comes with it
+	prof.afterLast = AfterHours.gameFor(prof)
 	if (prof.afterFree or 0) > 0 then
 		prof.afterFree -= 1
 	else
@@ -305,13 +306,25 @@ function AfterHours.selfTest()
 		end
 		assert(lucky <= blind * 0.01, `{lucky} of {blind} blind rounds got a stamp`)
 	end
-	assert(AfterHours.gameFor(1, { afterGame = "wig" }) == "wig" and AfterHours.gameFor(2, { afterGame = "fly" }) == "fly" and AfterHours.gameFor(1, {}) == AfterHours.gameFor(1), "an event picks the game")
-	local prof, played = {}, {}
+	local count = 0
+	for kind in AfterHours.GAMES do
+		count += 1
+		assert(table.find(AfterHours.ORDER, kind), kind .. " never has its turn")
+	end
+	assert(count == #AfterHours.ORDER and AfterHours.gameFor({ afterLast = "gone" }) == AfterHours.ORDER[1], "each once a cycle; an unknown one starts it over")
+	local prof, played = { plays = 3 * count }, {}
+	for i = 1, 3 * count do -- several in one evening
+		local game = AfterHours.gameFor(prof)
+		assert(game == AfterHours.ORDER[(i - 1) % count + 1] and game == AfterHours.gameFor(prof), "in turn; only a play moves it on")
+		AfterHours.spend(prof)
+		assert(prof.afterLast == game)
+	end
+	prof = {}
 	for day = 1, 1 + 3 * Config.AFTER.every do
 		AfterHours.dayDone(prof) -- closing time
 		if AfterHours.ready(prof) then
+			table.insert(played, AfterHours.gameFor(prof) .. day)
 			AfterHours.spend(prof)
-			table.insert(played, AfterHours.gameFor(day) .. day)
 			assert(not AfterHours.ready(prof), "one play, no retries")
 		end
 	end
@@ -339,6 +352,10 @@ function AfterHours.selfTest()
 	r = fresh("wig")
 	r.last, r.x = 1.9, -1.2
 	assert(select(2, AfterHours.act(r, 2, 0.18)) == -AfterHours.FLOOR, "nobody carries them that fast")
+	for _, side in { -1, 1 } do
+		assert(select(2, AfterHours.act(fresh("wig"), 2, 0.5 + side * (AfterHours.GAP + 0.23))) == 3, "just beside a head still counts")
+		assert(select(2, AfterHours.act(fresh("wig"), 2, 0.5 + side * (AfterHours.GAP + 0.25))) == -AfterHours.FLOOR, "further off does not")
+	end
 	assert(AfterHours.total(fresh("wig"), AfterHours.SECS) == 0 and AfterHours.total(r, AfterHours.SECS) == 0)
 	for _, junk in { 0 / 0, math.huge, -math.huge, 1e9, "1", {}, false } do
 		for _, kind in { "fly", "wig" } do

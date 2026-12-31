@@ -283,18 +283,21 @@ end
 -- The title's two keys, left of the clock. at(x, y, phoneX, phoneY) as in client/HudTitle; punch = the PUNCH IN button under them.
 function HudDaily.mount(canvas, pocket: boolean, at, punch: TextButton, conns)
 	local px = UDim2.fromOffset
-	local wide, high = if pocket then 164 else 290, if pocket then 68 else 150 -- (44 px on the smallest phone)
-	local card = Ui.key({ Name = "PunchCard", Parent = canvas, Position = at(884, 330, 306, 86), Size = px(wide, high), text = "PUNCH CARD", variant = "paper", font = F.comic, textSize = if pocket then 16 else 34, ZIndex = 88, onClick = function()
+	local wide, high = if pocket then 116 else 240, if pocket then 54 else 120
+	local card = Ui.key({ Name = "PunchCard", Parent = canvas, Position = at(911, 384, 300, 100), Size = px(wide, high), text = "PUNCH CARD", variant = "paper", font = F.comic, textSize = if pocket then 16 else 31, ZIndex = 88, onClick = function()
 		HudDaily.open()
 	end })
 	Ui.fitLabel(card.label)
-	card.label.Position, card.label.Size = UDim2.new(0, 6, 0.06, 0), UDim2.new(1, -12, 0.46, 0)
+	card.label.Position, card.label.Size = UDim2.new(0, 6, 0.2, 0), UDim2.new(1, -12, 0.42, 0)
+	-- the label rides the card's top edge, and moves with it
+	local tag = Ui.frame({ Name = "Daily", Parent = card.face, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, if pocket then 4 else 14), Size = if pocket then px(120, 23) else px(250, 46), BackgroundColor3 = C.cuff, ZIndex = 94 }, { Ui.corner(if pocket then 6 else 12), Ui.stroke(3) })
+	Ui.fitLabel(Ui.comic({ Parent = tag, Position = px(5, 0), Size = UDim2.new(1, -10, 1, 0), Text = "DAILY REWARDS", TextSize = if pocket then 16 else 32, ZIndex = 95 }, if pocket then 2 else 3))
 	local holes = {}
 	for i = 1, HOLES do
-		local size = if pocket then 8 else 26
-		holes[i] = Ui.circle(card.face, size, C.white, UDim2.fromScale((i - 0.5) / HOLES * 0.9 + 0.05, 0.74), 2, 92)
+		local size = if pocket then 7 else 20
+		holes[i] = Ui.circle(card.face, size, C.white, UDim2.fromScale((i - 0.5) / HOLES * 0.9 + 0.05, 0.79), 2, 92)
 	end
-	local gift = Ui.key({ Name = "Present", Parent = canvas, Position = at(964, 160, 402, 86), Size = if pocket then px(68, 68) else px(130, 140), variant = "paper", ZIndex = 88, onClick = function()
+	local gift = Ui.key({ Name = "Present", Parent = canvas, Position = at(966, 200, 420, 100), Size = if pocket then px(high, high) else px(130, 140), variant = "paper", ZIndex = 88, onClick = function()
 		HudDaily.open(true)
 	end })
 	local present = Art.put({ Parent = gift.face, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.84, 0.84), ZIndex = 90 }, "gift_little", function(o)
@@ -307,8 +310,10 @@ function HudDaily.mount(canvas, pocket: boolean, at, punch: TextButton, conns)
 	local function show()
 		local on = view ~= nil
 		card.button.Visible, gift.button.Visible = on, on and view.from ~= nil
-		if pocket then -- the present stands beside it
-			card.button.Size = px(if gift.button.Visible then 92 else wide, high)
+		if pocket then -- on the note's top edge (118), the present beside it, left of the clock (470). A small phone's are taller: 44 points to press
+			local tall = math.clamp(math.ceil(44 * canvas.Size.Y.Offset / canvas.AbsoluteSize.Y), high, 68)
+			card.button.Position, card.button.Size = px(466 - tall - wide, 118 - tall), px(wide, tall)
+			gift.button.Position, gift.button.Size = px(470 - tall, 118 - tall), px(tall, tall)
 		end
 		for i, hole in holes do
 			hole.BackgroundColor3 = if on and i <= view.punched then C.teal else C.white

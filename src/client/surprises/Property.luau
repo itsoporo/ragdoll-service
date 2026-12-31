@@ -335,6 +335,8 @@ function Property:onAct(a, mine: boolean)
 			o.p = state.p[o.i]
 			if o.p < 1 then
 				o.fly, o.gone = nil, false
+			else -- (an older refusal had put it back in there)
+				self:popped(o, false)
 			end
 		end
 		return

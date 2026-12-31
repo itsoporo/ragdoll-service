@@ -110,6 +110,23 @@ check("D2: returning customers remember a slap without wearing a helmet", functi
 	assert(view.reaction.trust == 0 and #s.parts == 0)
 end)
 
+check("D2: the squirm hint waits for a lesson to end, then comes once", function()
+	local s = salon()
+	local said, teaching = 0, true
+	s.modules.HUD = { toast = function() said += 1 end, teaching = function() return teaching end }
+	s.modules.Input = { names = function() return { hold = "HEAD" } end }
+	s.modules.Tools = { popText = noop }
+	local reactions = s.load("Reactions")
+	local view = { state = {}, order = { grudge = { owner = 1 } }, headPosition = function() return Vector3.zero end, vocal = noop }
+	reactions.init({ view })
+	reactions.frame(1 / 60, { chair = 1 })
+	reactions.onServer(1, { k = "squirm", id = 1 })
+	assert(said == 0, "it stands in the lesson's place")
+	teaching = false
+	for id = 2, 3 do reactions.onServer(1, { k = "squirm", id = id }) end
+	assert(said == 1, "said " .. said .. " times")
+end)
+
 check("D3: popping keeps the fingers visible even at maximum close-up", function()
 	local s = salon()
 	local view = setmetatable({ state = { pimples = { {} } }, t = 12, squeeze = {}, squeezeT = {} }, s.load("CustomerView"))
@@ -230,6 +247,48 @@ check("D7: the cup finds the mouth from anywhere on the face, follows the head, 
 	hold(1.5, true, true)
 	assert(#sent == 1 and sent[1] == "water", "the same cup is enough")
 	assert(events[1] == "water" and events[2] == "cupdone" and #events == 2, "and it goes back by itself, once")
+end)
+
+check("D10: spinach in the teeth is shown and big enough for a phone, unlike any hair, and a bare hand pulls it from where it is drawn", function()
+	local s = salon()
+	s.modules.MeshBuilder = { build = noop } -- (no memory for the mesh: the block)
+	s.task.spawn = function(f, ...) f(...) end
+	local CustomerView = s.load("CustomerView")
+	local tags, points = {}, {}
+	for n = 1, 12 do -- six upper, six lower (build_head.py)
+		tags[n], points[n] = string.format("tooth%02d", n), Vector3.new(((n - 1) % 6 - 2.5) * 0.128, if n <= 6 then 2.572 else 2.386, -0.89)
+	end
+	for food = 1, 12 do
+		local view = setmetatable({
+			state = { food = food, pimples = {}, blackheads = {}, face = {}, teeth = { [food] = 1 } }, order = { look = {}, services = {} }, model = {}, t = 1, visit = 1,
+			decoded = { positions = points, normals = {}, tags = tags }, boneIndex = {}, iHead = 1, iJaw = 1, _world = identity, express = noop, mouthPosition = function() return Vector3.new(0, 2.48, -0.98) end,
+			moveParts = {}, moveCFs = {}, squeeze = {}, squeezeT = {}, popAnim = {}, gemBits = {}, pores = { top = 0 }, reaction = {},
+			setHairGuide = noop, setHairPick = noop, setMakeupGuide = noop, setBrowGuide = noop, setDotGuide = noop,
+		}, CustomerView)
+		view:_initGeometry()
+		view:_initBits()
+		view:_bits(0.016)
+		local leaf, at = view.spinach, view:foodPosition()
+		assert(leaf.Transparency == 0 and leaf.Size.X > 0.35 and leaf.Size.Y > 0.35, "a leaf of a few points")
+		assert((leaf.CFrame.Position - at).Magnitude < 0.12 and at.Z < -1, "the ring is not on the leaf, or that is behind the lips")
+		for _, hair in loaded["shared/Orders"].HAIR do
+			assert(math.abs(leaf.Color.R - hair.R) + math.abs(leaf.Color.G - hair.G) + math.abs(leaf.Color.B - hair.B) > 0.6, "a leaf the colour of a beard")
+		end
+		assert(view:foodAt(at) and not view:foodAt(Vector3.new(0, 4, 0)), "a hand on the leaf takes hold of the head")
+
+		s.modules.Hands = { hitstop = noop }
+		local tools, sent = s.load("Tools"), {}
+		tools.popText = noop
+		tools.init({ sendOnly = noop, event = noop, toast = noop, send = function(_, op) table.insert(sent, op.t) end })
+		for i = 0, 8 do
+			tools.use({ hand = {}, view = view, chair = 1, tip = at - Vector3.zAxis * 0.08 * i, using = true, dt = 1 / 30 })
+			s.t += 1 / 30
+		end
+		assert(sent[1] == "pick" and #sent == 1, "pulled where it is drawn, it does not come out")
+		view.state.food = nil
+		view:_bits(0.016)
+		assert(leaf.Transparency == 1 and not view:foodPosition() and not view:foodAt(at), "a leaf that is out")
+	end
 end)
 
 check("D4: the popped spot gets two perpendicular white strips after the burst", function()

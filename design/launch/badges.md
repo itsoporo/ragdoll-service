@@ -1,8 +1,8 @@
 # Badges
 
-Twenty-four badges, the same twenty-four that are stamps on the stylist card. The game works without them: a badge whose id is empty in
-`Config.BADGES` is skipped and its stamp still shows on the card. The first ten exist: batch 1 was made on 2026-12-29, batch 2 on
-2026-12-30 (ids in `Config.BADGES`). Batches 3 to 5 are still to be made.
+Twenty-nine badges, the same twenty-nine that are stamps on the stylist card. The game works without them: a badge whose id is empty in
+`Config.BADGES` is skipped and its stamp still shows on the card. Fifteen exist: batch 1 was made on 2026-12-29, batch 2 on
+2026-12-30 and batch 6 on 2026-12-31 (ids in `Config.BADGES`). Batches 3 to 5 are still to be made.
 
 Five badges a day (GMT) are free per game; more cost Robux. So make one batch a day.
 
@@ -36,6 +36,14 @@ Players who earned the stamp before get the badge on their next visit.
 | 5 | Hairborne | `hair_borne.png` | Score 6 in one round of Wig Rescue, after hours. | `hair_borne` |
 | 5 | Wig Wrangler | `wig_wrangler.png` | Score 11 in one round of Wig Rescue. Stack them high. | `wig_wrangler` |
 | 5 | Big Wig | `big_wig.png` | Score 15 in one round of Wig Rescue. Bow down. | `big_wig` |
+| 6 | Wrong Number | `wrong_number.png` | Get through a customer's phone call. Smack it away or wait it out. | `wrong_number` |
+| 6 | Sticky Situation | `sticky_situation.png` | Get the gum out of a customer's hair. Soap, pull, rinse. No scissors! | `sticky_situation` |
+| 6 | Lost and Found | `lost_and_found.png` | Pull something lost out of a customer's hair. So that's where the remote went. | `lost_and_found` |
+| 6 | Hydration Station | `hydration.png` | Give 25 customers a drink of water. Most of it went in. | `hydration` |
+| 6 | Keep the Change | `keep_the_change.png` | Earn $500 of salon money in tips. They insisted. | `keep_the_change` |
+
+Batch 6 was made with Open Cloud: `POST /legacy-badges/v1/universes/10793284830/badges`, multipart, the picture as `files`, `paymentSourceType` 2 (group) and
+`expectedCost` 0, so that it fails instead of charging.
 
 The pictures are 512x512 and drawn by `tools/card/art.py` (`python tools/card/build_card.py` makes them again, together with the card's own art).
 No picture shows a slap: Roblox does not allow violent contact in icons.

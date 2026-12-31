@@ -58,9 +58,79 @@ local function act(room, p, a)
 	room.op(p, 1, { t = "surprise", k = "act", a = a })
 end
 
+-- Rules.SURE, with the real list and the real odds. ready = what changes before the day goes on. Returns how many had it.
+local function sureDay(n, ready)
+	local got, day = 0, nil
+	local room, who = salon(Rules.SURE.day, true, n)
+	local s = room.Room.of(who[1])
+	day = s.shift
+	if ready then
+		ready(room, s, who)
+	end
+	local visits = {}
+	for _ = 1, 400 do
+		for i, c in s.chairs do
+			if s.shift.n == Rules.SURE.day and not visits[c.visit] then
+				visits[c.visit] = true
+				got += if c.surprise then 1 else 0
+				if c.surprise then
+					local o = c.order
+					assert(c.surprise.def.id == "property" and not (o.guide or o.lent or o.tutorial), "the right one, and no lesson")
+				end
+			end
+			if not c.done and not c.waiting then
+				for cell = 1, 60 do
+					c.work[who[1]] = (c.work[who[1]] or 0) + 1
+				end
+				c.workAt = c.workAt or room.Room.now(s) - 99
+				room.request(who[1], "finish", i)
+			end
+			for _, p in who do
+				room.request(p, "seated", c.visit)
+				room.request(p, "nextCustomer", c.visit)
+			end
+		end
+		run(1)
+		local over = day.spawned >= day.size
+		for _, c in s.chairs do
+			over = over and c.done and visits[c.visit]
+		end
+		if over then
+			break
+		end
+	end
+	assert(day.spawned >= day.size, "the whole day went by")
+	return got, day
+end
+check("server/Surprises: day 2 brings the lost property once, whatever they bought, alone or together", function()
+	for try = 1, 12 do
+		for n = 1, 3 do
+			local got = sureDay(n)
+			assert(got == 1, n .. " here: " .. got)
+			got = sureDay(n, function(room, s, who) -- in the middle of the day at the update: nobody had it, only the last one is still to come, and they just went shopping
+				s.shift.had.surprise = nil
+				s.shift.spawned = s.shift.size - 1
+				for _, c in s.chairs do
+					c.surprise = nil
+				end
+				for _, p in who do
+					room.profiles[p].unlocked.pimples = true
+					room.profiles[p].fresh = { "pimples" }
+				end
+			end)
+			assert(got == 1, n .. " here, the last one: " .. got)
+			got = sureDay(n, function(room, s, who) -- the first is the one with a tool on loan
+				local c = s.chairs[1]
+				c.surprise, s.shift.had.surprise, c.order.lent = nil, nil, "maskbrush"
+			end)
+			assert(got == 1, n .. " here, after a loan: " .. got)
+		end
+	end
+end)
+
 check("server/Surprises: only from day 4, only with free hands, only while cutting", with(function()
-	local _, _, early = salon(3)
-	assert(not early.surprise, "day 3")
+	local _, _, early = salon(1)
+	assert(not early.surprise, "day 1")
 	local room, who, c = salon(4, false, 2)
 	assert(c.surprise and seated(who[1], 1).surprise == nil, "planned, and nobody is told yet")
 	run(5)
@@ -141,6 +211,14 @@ check("server/Surprises: the server checks, pays and remembers; the timer waits;
 	room.reactions.onFinish(1, c, result)
 	assert(result.tip == bonus and result.cash == 10 + bonus and result.reactionBonus == bonus, "in the tip")
 end))
+
+check("shared/Stylist: every real surprise that was dealt with counts for its stamp", function()
+	local Stylist = kit.loaded["shared/Stylist"]
+	assert(#Stylist.SURPRISES == #Rules.LIST, "one stat each")
+	for _, def in Rules.LIST do
+		assert(Stylist.stats({})[def.id] == 0 and Stylist.stats({ surprises = { [def.id] = true } })[def.id] == 1, def.id)
+	end
+end)
 
 check("server/Surprises: out of time, turned back, broken: over, nothing paid, the customer stays", with(function()
 	for _, how in { "late", "rewind", "broken" } do
@@ -622,7 +700,7 @@ check("Gum, server: soap, pull, rinse, each in its turn and in its own time; sci
 			act(room, p, { k = k, p = math.min(1, done + 0.2) })
 			act(room, p, { k = k, p = math.min(1, done + 0.02) })
 		end
-		assert(n > Gum.SECS[step] * 10 * 0.85 and n < 100, k .. ": the server's own seconds: " .. n / 10)
+		assert(n > Gum.SECS[step] * 10 * 0.8 and n < 100, k .. ": the server's own seconds: " .. n / 10)
 	end
 	run(0.5)
 	local over = said(p, "end")
@@ -1198,6 +1276,44 @@ check("Lost property, server: clicks and scissors get nothing out, three pulls d
 	end
 end)
 
+check("Gum and lost property, server: moves that a shaky connection bunches up all count", function()
+	for _, id in { "gum", "property" } do
+		table.clear(kit.sleepers)
+		local room = kit.newRoom(nil, nil, kit.store())
+		room.start()
+		local p = room.alone(7)
+		run(0.6)
+		assert(room.request(p, "dev", "start", room.Room.of(p).stream[p]))
+		run(3)
+		assert(room.request(p, "dev", "surprise:" .. id, room.Room.of(p).stream[p]))
+		run(3)
+		local c, def = room.Room.of(p).chairs[1], Rules.BY_ID[id]
+		if id == "gum" then
+			snip(room, p)
+			free(room, p, true)
+			snip(room, p)
+			run(1)
+		else
+			assert(room.request(p, "seated", c.visit))
+		end
+		assert(c.surprise.at, id)
+		run(5)
+		for i = 1, 3 do -- made 0.1 s apart, but every second one comes along with the one after it
+			local secs, moves = if id == "gum" then def.SECS[i] else def.SECS, 0
+			while moves * 0.1 < secs do
+				run(0.2)
+				for _ = 1, 2 do
+					moves += 1
+					act(room, p, { k = if id == "gum" then def.WORK[i] else "pull", i = i, p = math.min(1, moves * 0.1 / secs), at = Vector3.zero })
+				end
+			end
+		end
+		run(0.5)
+		assert(not said(p, "state"), id .. ": none refused")
+		assert(said(p, "end").outcome == (if id == "gum" then "clean" else "found"), id)
+	end
+end)
+
 check("Lost property, client: hold and drag, no click, no blade, a partner, 48 points for a finger, nothing left behind", function()
 	local Lost = Rules.BY_ID.property
 	local rng = { NextInteger = function(_, _, to) return to end } -- (as they lie in ITEMS)
@@ -1453,6 +1569,18 @@ check("Lost property, client: hold and drag, no click, no blade, a partner, 48 p
 		-- somebody who comes in the middle sees what is left
 		it, ctx = salon({ item = { 1, 2, 3 }, p = { 1, 0.4, 0 }, room = { 0, 0, 0 }, at = { 0, 0, 0 } })
 		assert(ctx.parts[1].Transparency == 1 and it.things[2].off.Magnitude > 0 and it:point() == it.things[2].at)
+		it:cancel()
+		-- a late refusal of an older move puts it back in there although the last one counted: the server's next word takes it out
+		it, ctx, view, step = salon()
+		ctx.state.p[1] = 0.9
+		it:onAct(nil, true)
+		step(false)
+		ctx.state.p[1] = 1
+		it:onAct(nil, true)
+		for _ = 1, 170 do
+			step(false)
+		end
+		assert(it.things[1].gone and ctx.parts[1].Transparency == 1 and it:point() == it.things[2].at, "out on the server, out here")
 		it:cancel()
 	end
 end)

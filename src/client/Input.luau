@@ -24,6 +24,7 @@ Input.jumped = false -- true for the frame the aim teleported (touch-down): Hand
 Input.twoThumb = false
 Input.pulling = false -- the hand has hold of something (init.client, every frame): a second finger or a palm on the scene does not take that press
 Input.popping = false -- empty hands and a pimple to get (init.client): a finger works up and to the left of itself, to see the spot
+Input.direct = false -- blush in hand (init.client): a broad brush paints right under a rubbing finger, not above it on the eye
 Input.left, Input.away, Input.up = 0, 0, 0 -- this frame's walk: radians round the customer to the left, share of the camera's range back, radians higher
 Input.stick = Vector2.zero -- the phone's look stick, held by its thumb: right and up are positive
 Input.step = 0 -- -1 or 1 on the frame a key or stick is pushed left or right: at the counter, the next bench that way
@@ -321,7 +322,7 @@ function Input.update(dt: number, canSwing: boolean?)
 		-- A fixed lift left the bottom strip unreachable. Fade it out near the bottom edge.
 		local lift = math.min(TOUCH_OFFSET, math.max(0, vp.Y - finger.pos.Y) * 0.6)
 		-- popping is all about the one spot: from the touch on, the hands are clear of the finger, not only once it moves
-		local p = finger.pos - (if Input.popping then Vector2.new(TOUCH_OFFSET, lift) else Vector2.new(0, lift * e))
+		local p = finger.pos - (if Input.popping then Vector2.new(TOUCH_OFFSET, lift) elseif Input.direct then Vector2.zero else Vector2.new(0, lift * e))
 		cursor = Vector2.new(math.clamp(p.X, 0, vp.X), math.clamp(p.Y, 0, vp.Y))
 	end
 	if tap and not pad then

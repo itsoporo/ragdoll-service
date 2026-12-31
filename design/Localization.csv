@@ -205,6 +205,7 @@ GET 1 SIDE FREE!"
 ,,,Blue Soda
 ,,,Blush
 ,,,Blush: {color:translate}
+,,,Blush goes on the cheeks!
 ,,,Book page {page:translate} (gold) complete! +${amount:int} and {item:translate}
 ,,,Book page {page:translate} complete! +${amount:int} and {item:translate}
 ,,,Book stamp: {name:translate}
@@ -285,7 +286,6 @@ Pass for all saves."
 ,,,Clear test slot {slot:int} and start the lesson again?
 ,,,"Click the {tool:translate} on the right, or press {key}."
 ,,,Close the shop on 7 days.
-,,,"Clown cheeks! Lighter, moving swirls."
 ,,,Co-op
 ,,,Co-op: everybody moves to chair {chair:int}.
 ,,,Co-op: everybody works on this customer.
@@ -1038,9 +1038,10 @@ GRANNY!"
 ,,,1 MORE SPRAY!
 ,,,{n:int} MORE SPRAYS!
 ,,,"Wave it to cool, then press it on!"
-,,,Pull the leaf out with an empty hand!
+,,,Pull the spinach out of their teeth with an empty hand!
 ,,,"Wait until it turns pale, then peel slowly."
 ,,,Now try on your own!
+,,,Let's try that again!
 ,,,Do it quickly and earn a big tip!
 ,,,{item:translate} comes on a later truck
 ,,,Sparkling!
@@ -1687,7 +1688,7 @@ everything must go (especially hair)"
 ,,,"With RT, hold a pimple with an empty hand!"
 ,,,Paint the whole face. Let it dry!
 ,,,Brush!
-,,,Rub the teeth. Pull leaves out by hand!
+,,,Rub the teeth. Pull spinach out by hand!
 ,,,Draw slow circles with an empty hand!
 ,,,Rub until the stripes are gone!
 ,,,Cut a line!
@@ -1760,7 +1761,7 @@ Sticks  move and look
 ,,,SOLO
 ,,,CO-OP
 ,,,TEST ONLY • UNSAVED
-,,,Pull the leaf out!
+,,,Pull spinach from teeth!
 ,,,KNOCK AGAIN
 ,,,Your next customer comes when the others finish.
 ,,,That salon has closed. You're back in yours.
@@ -1795,6 +1796,17 @@ Sticks  move and look
 ,,,Slap your first customer. Blame the fly.
 ,,,Walk-In
 ,,,Walk into the salon. No appointment needed.
+,,,Wrong Number
+,,,Wrong color! Match the ticket.
+,,,Get through a customer's phone call.
+,,,Sticky Situation
+,,,Get the gum out of a customer's hair.
+,,,Lost and Found
+,,,Pull something lost out of a customer's hair.
+,,,Hydration Station
+,,,Give 25 customers a drink of water.
+,,,Keep the Change
+,,,Earn $500 in tips.
 Salon.BuyFancyCard,,,GET FANCY CARD  ·  {1}
 Salon.BuyPack,,,GET IT  ·  {1}
 Salon.PairOffer,,,{1} shares matching gloves with you. Wear them?
@@ -1875,6 +1887,7 @@ Salon.PairRow,,,"{1}, from {2}"
 ,,,OPENING...
 ,,,PUNCHED
 ,,,PUNCH CARD
+,,,DAILY REWARDS
 ,,,Daily goals
 ,,,Gift box stamp
 ,,,Free gift box
@@ -1910,7 +1923,6 @@ Salon.PairRow,,,"{1}, from {2}"
 ,,,"This is my adult salary. I counted it twice, both of me."
 Salon.AfterBest,,,your best: {1:int}
 Salon.AfterBuy,,,PLAY  ·  {1}
-Salon.AfterRebuy,,,PLAY AGAIN  ·  {1}
 Salon.AfterMore,,,{1:int} more for {2}
 Salon.AfterNext,,,{1} at {2:int}
 ,,,PLAY MINIGAME

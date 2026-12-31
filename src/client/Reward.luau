@@ -127,7 +127,7 @@ local function wallet(kind: string, amount: number, room: Vector2)
 end
 
 -- They won something and it goes to their wallet. Never waits, never takes a press, and tidies up after itself.
--- kind = "coin", "stamp" or "gift" (or any picture of client/HudArt), from = what it comes out of (or a point on the screen), amount = how much.
+-- kind = "coin", "stamp" or "gift" (or any picture of client/HudArt), from = what it comes out of (or a camera point: ViewportSize, WorldToViewportPoint), amount = how much.
 -- o = {screen = once this is destroyed the show is over, draw(frame) = its own picture instead}
 function Reward.collect(kind: string, from: GuiObject | Vector2, amount: number?, o: { screen: Instance?, draw: ((Frame) -> ())? }?)
 	local opts, calm = o or {}, GuiService.ReducedMotionEnabled
@@ -140,7 +140,7 @@ function Reward.collect(kind: string, from: GuiObject | Vector2, amount: number?
 	local size = screen.AbsoluteSize
 	scale.Scale = math.clamp(math.min(size.X / 1440, size.Y / 810), 0.6, 1.2)
 	local room = size / scale.Scale
-	local middle = if typeof(from) == "Vector2" then from else from.AbsolutePosition + from.AbsoluteSize / 2
+	local middle = if typeof(from) == "Vector2" then from - GuiService:GetGuiInset() else from.AbsolutePosition + from.AbsoluteSize / 2
 	middle = (middle - screen.AbsolutePosition) / scale.Scale
 	local w = wallet(kind, much, room)
 	local layer = Ui.frame({ Name = "Flight", Parent = screen, Size = UDim2.fromOffset(room.X, room.Y), ZIndex = 8 })

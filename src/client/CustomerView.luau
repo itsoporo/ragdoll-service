@@ -1,6 +1,7 @@
 -- CustomerView: renders one seated customer and makes it react. Springy head and face (Bone.Transform in
 -- PreSimulation, fixed timestep), expressions from design/rig.json key poses, blinking, eye/head look-at,
 -- personality behaviours, hair cards, painted skin, pimples, blackheads, spinach. Contract: ARCHITECTURE.md.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -157,6 +158,40 @@ end
 local function basis(pos: Vector3, n: Vector3): CFrame -- +Y along n
 	local t = n:Cross(if abs(n.Y) > 0.9 then Vector3.xAxis else Vector3.yAxis).Unit
 	return CFrame.fromMatrix(pos, t, n)
+end
+
+-- The spinach in somebody's teeth (tools/blender/spinach.py): lime with an ink outline, big enough to see on a phone. One frozen mesh for all;
+-- until it is there (or with no memory for it) a plain lime block stands in. LEAF.mid = the middle of it, from the end that is stuck.
+local LEAF = { size = Vector3.new(0.42, 0.44, 0.03), center = Vector3.new(0, -0.24, -0.2), mid = Vector3.new(0, -0.22, -0.2), stub = true }
+local leafMesh, leafBusy = nil, false
+
+local function growLeaf(view) -- yields
+	while leafBusy do
+		task.wait()
+	end
+	if not leafMesh then
+		leafBusy = true
+		local ok, made = pcall(function()
+			return MeshBuilder.build(MeshData.decode(require(Shared:WaitForChild("meshes"):WaitForChild("Spinach"))), { name = "Spinach", rigid = true, static = true })
+		end)
+		leafBusy = false
+		if ok and made and made.mesh then -- not frozen: it would hold memory the customers need
+			made.part:Destroy()
+			made.mesh:Destroy()
+		elseif ok and made then
+			local p = made.part
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+			p.Material = Enum.Material.SmoothPlastic
+			leafMesh = { part = p, size = p.Size, center = made.center }
+		end
+	end
+	if leafMesh and not view.dead and view.leaf.stub then
+		local p = leafMesh.part:Clone()
+		p.Transparency = 1 -- (_bits shows it)
+		p.Parent = view.model
+		view.spinach:Destroy()
+		view.spinach, view.leaf = p, leafMesh
+	end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -461,6 +496,7 @@ function CustomerView:_initGeometry()
 	local mouthSum, mouthN = ZERO, 0
 	self.toothC, self.toothFront, self.toothBone = {}, {}, {}
 	local toothSum, toothN = {}, {}
+	local teethY, teethN = 0, 0
 	for v, tag in T do
 		local p = P[v]
 		if tag == "face" or tag == "scalp" or tag == "ear" or tag == "nose" then
@@ -480,7 +516,10 @@ function CustomerView:_initGeometry()
 	end
 	for n, s in toothSum do
 		self.toothC[n] = s / toothN[n]
+		teethY += self.toothC[n].Y
+		teethN += 1
 	end
+	self.biteY = teethY / math.max(teethN, 1) -- where the two rows meet
 	self.headC = if lo.X < math.huge then (lo + hi) * 0.5 else Vector3.new(0, 3, 0)
 	self.mouthC = if mouthN > 0 then mouthSum / mouthN else Vector3.new(0, 2.48, -0.98) -- rig MouthCenter
 	self.mouthBoneUsesJaw = self.iJaw ~= self.iHead
@@ -574,9 +613,16 @@ function CustomerView:_initBits()
 	end
 	self.blackBits = {}
 	for i in st.blackheads do
-		self.blackBits[i] = newBit(model, Enum.PartType.Cylinder, Vector3.new(0.09, 0.035, 0.035), C(48, 36, 30))
+		self.blackBits[i] = {
+			plug = newBit(model, Enum.PartType.Cylinder, Vector3.new(0.09, 0.045, 0.045), C(48, 36, 30)),
+			rim = newBit(model, Enum.PartType.Cylinder, Vector3.new(0.05, 0.085, 0.085), look.skin:Lerp(C(255, 225, 150), 0.45)), -- pale wax round it: a dark dot alone is lost on dark skin
+		}
 	end
-	self.spinach = newBit(model, Enum.PartType.Block, Vector3.new(0.085, 0.06, 0.015), C(60, 150, 50), Enum.Material.Plastic)
+	self.spinach = newBit(model, Enum.PartType.Block, LEAF.size, C(127, 230, 46))
+	self.leaf = LEAF
+	if st.food then
+		task.spawn(growLeaf, self)
+	end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -671,8 +717,9 @@ function CustomerView:_targets(dt: number)
 	if self.brows.slits then
 		cross *= 1 - (self.work or 0)
 	end
+	local grin = self.state.food and (self.expr == "idle" or self.expr == "talk") -- something in their teeth: they show it (closed lips hid the leaf)
 	for key, cur in w do
-		local target = if key == active or key == "neutral_idle" then 1
+		local target = if key == active or key == "neutral_idle" or (grin and key == "bite") then 1
 			elseif key == "relaxed_massage" then base * (1 - cross)
 			elseif key == "annoyed" then cross
 			elseif key == "melted" then self.melt
@@ -956,7 +1003,8 @@ function CustomerView:_bits(dt: number)
 	end
 
 	for i, b in st.blackheads do
-		local part = self.blackBits[i]
+		local bit = self.blackBits[i]
+		local part = bit.plug
 		local v = b.v
 		local slide, visible = 0, b.out == false
 		local sp = self.suckP[i] or 0
@@ -976,12 +1024,14 @@ function CustomerView:_bits(dt: number)
 		visible = visible and not (self.sheet and self.sheet.shown and self:maskOver(v)) -- (the sheet has it)
 		if visible and not (st.strip and State.alongStrip(st.head.positions[v])) then -- (it would poke through the paper)
 			local n = N[v] or Vector3.zAxis
-			local world = self:_world(self.dom[v]) * CFrame.fromMatrix(P[v] + (if self.soft then self.soft:offset(v) else ZERO) + n * (slide - 0.03), n, n:Cross(Vector3.yAxis).Unit)
-			part.Transparency = 0
+			local skin = self:_world(self.dom[v]) * CFrame.fromMatrix(P[v] + (if self.soft then self.soft:offset(v) else ZERO), n, n:Cross(Vector3.yAxis).Unit)
+			part.Transparency, bit.rim.Transparency = 0, if b.out then 1 else 0 -- (the rim stays on the skin and goes as the plug flies)
 			table.insert(parts, part)
-			table.insert(cfs, world)
+			table.insert(cfs, skin * CFrame.new(slide - 0.03, 0, 0))
+			table.insert(parts, bit.rim)
+			table.insert(cfs, skin * CFrame.new(-0.017, 0, 0))
 		elseif part.Transparency < 1 then
-			part.Transparency = 1
+			part.Transparency, bit.rim.Transparency = 1, 1
 		end
 	end
 
@@ -990,22 +1040,27 @@ function CustomerView:_bits(dt: number)
 	local c = spot and self.toothC[spot]
 	if c then
 		local k = if pick and not food then (t - pick.t) / 0.45 else 0
-		local pos = Vector3.new(c.X, c.Y, self.toothFront[spot] - 0.008)
-		local root = self:_world(self.toothBone[spot]) * CFrame.new(pos)
+		local root, leaf = self:_leafRoot(spot), self.leaf
 		if food and self.foodTug then
 			-- pinched and pulled: the leaf stretches like a noodle from the tooth to the fingertip
 			local a, b = root.Position, self.foodTug
-			local len = math.min((b - a).Magnitude, 0.8)
-			self.spinach.Size = Vector3.new(0.085 * (1 - len * 0.6), 0.06, math.max(0.015, len))
+			local out = b - a
+			local len = clamp(out.Magnitude, 0.3, 0.9)
+			local way = if out.Magnitude > 0.05 then out.Unit else root.LookVector
+			self.spinach.Size = Vector3.new(leaf.size.X * (1 - len * 0.5), len, leaf.size.Z * 0.5)
 			self.spinach.Transparency = 0
 			table.insert(parts, self.spinach)
-			table.insert(cfs, CFrame.lookAt(a, b) * CFrame.new(0, 0, -len * 0.5))
+			local side = way:Cross(root.LookVector)
+			side = if side.Magnitude > 0.05 then side.Unit else root.RightVector
+			table.insert(cfs, CFrame.fromMatrix(a + way * (len * 0.5), side, -way)) -- (the leaf grows down its own -Y)
 		elseif k < 1 then
-			self.spinach.Size = Vector3.new(0.085, 0.06, 0.015)
+			self.spinach.Size = leaf.size
 			local fly = CFrame.new(0, 0.9 * k - 1.4 * k * k, -1.2 * k) * CFrame.Angles(k * 9, k * 5, 0)
 			self.spinach.Transparency = k * k
+			-- "over here": it flaps in their breath now and then
+			local flap = if food and not GuiService.ReducedMotionEnabled then math.max(0, sin(t * 1.6)) * sin(t * 11) else 0
 			table.insert(parts, self.spinach)
-			table.insert(cfs, root * fly)
+			table.insert(cfs, root * fly * CFrame.Angles(-0.1 * abs(flap), 0, 0.16 * flap) * CFrame.new(leaf.center))
 		else
 			self.spinach.Transparency, self.pickAnim = 1, nil
 		end
@@ -1894,9 +1949,31 @@ function CustomerView:_toothSparkle(n: number, count: number)
 	end
 end
 
--- Is this point on the mouth of somebody with food stuck in there? The lips hide it: a bare hand there opens the mouth, it does not pinch.
+-- Is this point on the mouth of somebody with food stuck in there, or behind the leaf as the stylist sees it? A bare hand there goes for the
+-- leaf: it does not pinch, wipe or take hold of the head.
 function CustomerView:foodAt(worldPos: Vector3): boolean
-	return self.state.food ~= nil and (worldPos - self:mouthPosition()).Magnitude < 0.65
+	local at, cam = self:foodPosition(), Workspace.CurrentCamera
+	if not at then
+		return false
+	elseif (worldPos - self:mouthPosition()).Magnitude < 0.65 then
+		return true
+	end
+	local ray = if cam then worldPos - cam.CFrame.Position else ZERO
+	return ray.Magnitude > 0.1 and (at - cam.CFrame.Position):Cross(ray.Unit).Magnitude < 0.35 and (worldPos - at).Magnitude < 1.5
+end
+
+-- Where the leaf of tooth n is stuck: between the two rows, at the front. It hangs from the upper one (1 to 6), also for the tooth below: from the
+-- lower row it went through the lip and the beard, and dropped with the jaw.
+function CustomerView:_leafRoot(n: number): CFrame
+	n = if n > 6 and self.toothC[n - 6] then n - 6 else n
+	local c = self.toothC[n]
+	return self:_world(self.toothBone[n]) * CFrame.new(c.X, self.biteY, self.toothFront[n] - 0.01)
+end
+
+-- The middle of the leaf in their teeth; nil = none.
+function CustomerView:foodPosition(): Vector3?
+	local n = self.state.food
+	return if n and self.toothC[n] then self:_leafRoot(n) * LEAF.mid else nil
 end
 
 function CustomerView:toothPosition(n: number): Vector3?

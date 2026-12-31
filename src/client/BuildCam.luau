@@ -30,7 +30,7 @@ local fingers, paired = {}, false -- [InputObject] = {start, pos, moved, grabbed
 local touched = nil -- where a finger last pointed
 local roofless, roof = false, {}
 local kick = 0 -- degrees of a punch still in the lens
-local grid = nil -- {sheet, foot, step}
+local grid = nil -- {sheet, edge, cells, lines, step, wide}
 local lit = nil -- Folder: everywhere the piece in hand can go
 local held = false -- a press that began on the picked piece drags it (handlers.grab, handlers.drop)
 BuildCam.walk = Vector2.zero -- the touch stick: right and ahead
@@ -333,8 +333,9 @@ local function openRoof(on: boolean)
 	end
 end
 
--- The patch of grid round the piece in hand, fading out at its edge, and its footprint: purple where it may stand, red where not.
--- White lines on a dark mat, so they read on any floor or wall.
+-- The patch of grid round the piece in hand: a square of the cells it clicks to (its middle goes in the middle of one), light
+-- lines on a dark see-through mat, so they read on any floor or wall. The cells under it are filled:
+-- purple where it may stand, red where not.
 local REACH = 8 -- studs from the middle of the patch to its edge: a multiple of BOLD
 local BOLD = 2 -- studs between the thick lines
 local PX = 40 -- pixels a stud
@@ -352,34 +353,42 @@ local function patch(step: number)
 	sheet.Name, sheet.Size = "SalonGrid", Vector3.new(2 * REACH, 2 * REACH, 0.05)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face, gui.SizingMode, gui.PixelsPerStud, gui.LightInfluence, gui.Parent = Enum.NormalId.Front, Enum.SurfaceGuiSizingMode.PixelsPerStud, PX, 0, sheet
-	-- a strip right across at `off` studs from the middle, `wide` px: solid over the inner half, gone at the edge
-	local function strip(off: number, wide: number, down: boolean, color: Color3, strength: number, z: number)
-		local clear = 1 - strength * math.min(1, 2 - 2 * math.abs(off) / REACH)
-		local line = Instance.new("Frame")
-		line.AnchorPoint, line.BorderSizePixel, line.BackgroundColor3, line.ZIndex = Vector2.new(0.5, 0.5), 0, color, z
-		local at = 0.5 + off / (2 * REACH)
-		line.Position = if down then UDim2.fromScale(at, 0.5) else UDim2.fromScale(0.5, at)
-		line.Size = if down then UDim2.new(0, wide, 1, 0) else UDim2.new(1, 0, 0, wide)
-		local fade = Instance.new("UIGradient")
-		fade.Rotation = if down then 90 else 0
-		fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, clear), NumberSequenceKeypoint.new(0.75, clear), NumberSequenceKeypoint.new(1, 1) })
-		fade.Parent, line.Parent = line, gui
+	local function plate(name: string, color: Color3, clear: number, z: number)
+		local f = Instance.new("Frame")
+		f.Name, f.AnchorPoint, f.Position, f.BorderSizePixel, f.ZIndex = name, Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), 0, z
+		f.BackgroundColor3, f.BackgroundTransparency, f.Parent = color, clear, gui
+		return f
 	end
-	for off = 0.5 - REACH, REACH - 0.5 do
-		strip(off, PX, true, MAT, 0.6, 1)
-	end
-	for off = step - REACH, REACH - step, step do
+	plate("Mat", MAT, 0.45, 1).Size = UDim2.fromScale(1, 1)
+	local cells = plate("Cells", GOOD, 0.1, 2)
+	local lines = {}
+	for off = -REACH, REACH, step do
 		local bold = off % BOLD == 0
 		for _, down in { true, false } do
-			strip(off, if bold then 7 else 4, down, Color3.new(1, 1, 1), if bold then 0.95 else 0.5, 2)
+			local line = plate("Line", Color3.new(1, 1, 1), if bold then 0.2 else 0.65, 3)
+			local at = 0.5 + off / (2 * REACH)
+			line.Position = if down then UDim2.fromScale(at, 0.5) else UDim2.fromScale(0.5, at)
+			table.insert(lines, { frame = line, bold = bold, down = down })
 		end
 	end
-	local foot = Instance.new("Frame")
-	foot.Name, foot.AnchorPoint, foot.BackgroundTransparency, foot.BorderSizePixel, foot.ZIndex = "Foot", Vector2.new(0.5, 0.5), 0.1, 0, 3
 	local edge = Instance.new("UIStroke")
-	edge.Thickness, edge.Color, edge.Parent = 5, Color3.new(1, 1, 1), foot
-	foot.Parent, sheet.Parent = gui, workspace
-	return { sheet = sheet, foot = foot, step = step }
+	edge.Color, edge.Parent = Color3.new(1, 1, 1), cells
+	sheet.Parent = workspace
+	return { sheet = sheet, edge = edge, cells = cells, lines = lines, step = step, wide = 0 }
+end
+
+-- The lines are as thin on the screen from far as from near (a screen's own pixels: about 1 and 2 on a phone).
+local function thin()
+	local view = workspace.CurrentCamera.ViewportSize.Y / (2 * dist * math.tan(math.rad(FOV / 2))) -- its pixels a stud
+	local wide = math.clamp(math.round(PX / view), 1, 5)
+	if grid.wide == wide then
+		return
+	end
+	grid.wide, grid.edge.Thickness = wide, 2 * wide
+	for _, l in grid.lines do
+		local w = if l.bold then 2 * wide else wide
+		l.frame.Size = if l.down then UDim2.new(0, w, 1, 0) else UDim2.new(1, 0, 0, w)
+	end
 end
 
 -- Under a piece: to = its key (nil: no grid), ok = it may stand there, step = the grid it clicks to.
@@ -402,17 +411,25 @@ function BuildCam.grid(id: string?, turn: number?, to: string?, ok: boolean?, st
 		local base = Vector3.new(at.X, low or at.Y, at.Z)
 		return p - normal * (p - base):Dot(normal) + normal * off
 	end
-	local function round(n: number): number -- (by the thick lines: they stay where they are while the piece moves)
-		return math.round(n / BOLD) * BOLD
+	local half = grid.step / 2
+	local function round(n: number): number -- (by the thick lines: they stay where they are while the piece moves; lines run between the cells)
+		return math.round(n / BOLD) * BOLD + half
 	end
 	local up = if math.abs(normal.Y) > 0.5 then Vector3.zAxis else Vector3.yAxis
 	local middle = on(Vector3.new(round(at.X), round(at.Y), round(at.Z)), 0.1)
 	grid.sheet.CFrame = CFrame.lookAt(middle, middle + normal, up)
 	-- the face is seen from its front: right is -X there, down is -Y
 	local spot, wide = grid.sheet.CFrame:PointToObjectSpace(mid), grid.sheet.CFrame:VectorToObjectSpace(size)
-	grid.foot.Position = UDim2.fromScale(0.5 - spot.X / (2 * REACH), 0.5 - spot.Y / (2 * REACH))
-	grid.foot.Size = UDim2.fromOffset((math.abs(wide.X) + 0.7) * PX, (math.abs(wide.Y) + 0.7) * PX) -- (a rim shows round the piece)
-	grid.foot.BackgroundColor3 = if ok then GOOD else BAD
+	-- whole small cells, with about a quarter of a stud or more to see round the piece: first edge and length, from the sheet's corner
+	local function reach(at: number, long: number): (number, number)
+		local first = math.floor((at - long / 2 - 0.24) / F.CELL) * F.CELL
+		return first, math.ceil((at + long / 2 + 0.24) / F.CELL) * F.CELL - first
+	end
+	local x, w = reach(REACH - spot.X, math.abs(wide.X))
+	local y, h = reach(REACH - spot.Y, math.abs(wide.Y))
+	grid.cells.Position, grid.cells.Size = UDim2.fromOffset((x + w / 2) * PX, (y + h / 2) * PX), UDim2.fromOffset(w * PX, h * PX)
+	grid.cells.BackgroundColor3 = if ok then GOOD else BAD
+	thin()
 end
 
 -- Lights up where the piece in hand can stand (F.zones), glowing on and off; nothing = lights out. tag(gui) fills the label
@@ -526,6 +543,9 @@ function BuildCam.update(dt: number)
 	local at = (focus + turn * Vector3.zAxis * dist):Max(BOX_LO):Min(BOX_HI)
 	local camera = workspace.CurrentCamera
 	camera.CFrame, camera.FieldOfView = CFrame.new(at) * turn, FOV - kick
+	if grid then
+		thin()
+	end
 	openRoof(at.Y > (if roofless then ROOF - 0.5 else ROOF + 0.5))
 end
 

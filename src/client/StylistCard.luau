@@ -608,8 +608,8 @@ local function layout()
 	PadFocus.shortcut(key.button, mode == "title")
 	-- on a squarer window this layer is smaller than the HUD's: the key keeps the HUD's size and place, or it ran under the book
 	local k, pos = size / scale.Scale, at[2]
-	if pocket and mode == "title" then -- the mirror of INVITE on the title's 390-high picture (HudTitle)
-		pos = UDim2.new(0, (safe.X / size - 1920 * 390 / 1080) / 2 + 15, 1, -((safe.Y / size - 390) / 2 + 42))
+	if pocket and mode == "title" then -- in the row of INVITE on the title's 390-high picture, at the left edge (HudTitle)
+		pos = UDim2.new(0, 8, 1, -((safe.Y / size - 390) / 2 + 42))
 	end
 	key.button.Position = UDim2.new(pos.X.Scale, pos.X.Offset * k, pos.Y.Scale, pos.Y.Offset * k)
 	Ui.scaleOf(key.button).Scale = k

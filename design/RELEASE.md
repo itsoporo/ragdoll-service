@@ -110,15 +110,15 @@ On sale since 2026-12-29 (user's call): Time Stone, Boombox, More Save Slots, Je
 More Save Slots 74, Jewelry Box 74 (Fancy Hand Signs still 99). Pass gifts: same as the passes, Fancy Hand Signs gift 49.
 Cash packs and cash gifts: 175 (was 350), 75 (150), 30 (60), 12 (25).
 Game passes: Time Stone 2134932821 (399 R$), Boombox 2134633291 (199), More Save Slots 2134531492 (149),
-Jewelry Box 2134805089 (149), Fancy Hand Signs 2135204371 (99, made 2026-12-29). All are wired up (2026-12-29); not yet tried in a published game. Badges: not yet (waiting on the user sharing the repo folder for uploads).
+Jewelry Box 2134805089 (149), Fancy Hand Signs 2135204371 (99, made 2026-12-29). All are wired up (2026-12-29); not yet tried in a published game. Badges: 15 of 29 made, see design/launch/badges.md.
 
 ## Added by the user 2026-12-29
 - Fix clipping (cloth with hands/body; customer hands into knees when impatient).
 - A patience timer with green, yellow and red zones; customers never walk out without paying.
 
 ## Badges
-The user declined the Open Cloud permission that creating badges needs (it is named as a Robux-spending scope). Do not ask
-again. They can create them on the Creator Dashboard (design/launch/badges.md) and the ids go in `Config.BADGES`.
+The user has since allowed the Open Cloud scope for badges, and uploads from the repo work (2026-12-31). Always send `expectedCost` 0: five a day are
+free. What is made and what is left: design/launch/badges.md; the ids go in `Config.BADGES`.
 - Research (design/research/release_research.md): wave 2 also takes its items 1 (first customer done in under 3 minutes),
   5 (something new each of the first five days), 6 (reason to come back tomorrow) and 8 (compete ends on a side-by-side reveal).
   Rename of the "Time Stone" pass (Marvel likeness) is the user's call.

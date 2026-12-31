@@ -354,7 +354,7 @@ function HudAfter.open(H)
 				end
 			end)
 		end
-		local again = playKey(face, "Again", "PLAY AGAIN", "AfterRebuy", "PLAY AGAIN  ·  %s")
+		local again = playKey(face, "Again", "PLAY MINIGAME", "AfterBuy", "PLAY  ·  %s")
 		local done = Ui.key({ Name = "Done", Parent = face, Position = px(350, 178), Size = px(214, 64), text = "DONE", textSize = 24, font = F.key, variant = "paper", ZIndex = 4, onClick = H.leave })
 		Ui.pop(holder, 0.7)
 		focus(holder, again, done)

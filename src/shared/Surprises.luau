@@ -6,7 +6,8 @@ local defs = script.Parent:WaitForChild("surprises")
 local Surprises = {}
 
 Surprises.CHANCE = 0.2 -- of the haircuts that may have one
-Surprises.DAY = 4 -- never before this salon day
+Surprises.DAY = 4 -- never before this salon day...
+Surprises.SURE = { day = 2, id = "property" } -- ...but for this one: once that day, for certain; the VIP has day 3 (server/Surprises)
 Surprises.START = { 0.15, 0.55 } -- how much of the haircut is done by then: the server picks a spot in between...
 Surprises.LATE = 0.85 -- ...and past this much it stays away
 Surprises.CUTTING = 1.5 -- it starts within so many seconds of a snip, never out of nowhere
@@ -92,6 +93,7 @@ end
 
 function Surprises.selfTest()
 	local cut = { services = { { kind = "pimples" }, { kind = "haircut" } } }
+	assert(Surprises.BY_ID[Surprises.SURE.id].sits and Surprises.SURE.day < Surprises.DAY, "the sure one waits for nothing")
 	assert(Surprises.eligible(cut, 4) and not Surprises.eligible(cut, 3), "from day 4")
 	assert(not Surprises.eligible({ services = { { kind = "pimples" } } }, 9), "only on a haircut")
 	for _, k in { "tutorial", "guide", "lent" } do

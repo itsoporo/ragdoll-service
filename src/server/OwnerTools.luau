@@ -2,7 +2,6 @@
 local GroupService = game:GetService("GroupService")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
-local AfterRules = require(Shared.AfterHours)
 local Furnishings = require(Shared.Furnishings)
 local MetaConfig = require(Shared.MetaConfig)
 local Orders = require(Shared.Orders)
@@ -237,14 +236,12 @@ OwnerTools.actions = {
 		closing(p, s, prof, ctx)
 	end,
 	fly = function(p, s, prof, ctx)
-		while AfterRules.gameFor(prof.day) ~= "fly" do prof.day += 1 end
+		prof.afterLast = "wig" -- (so it is this one's turn)
 		closing(p, s, prof, ctx)
-		Room.set(s, "event", nil) -- (it could pick the other game)
 	end,
 	wig = function(p, s, prof, ctx)
-		while AfterRules.gameFor(prof.day) ~= "wig" do prof.day += 1 end
+		prof.afterLast = "fly"
 		closing(p, s, prof, ctx)
-		Room.set(s, "event", nil)
 	end,
 	top = function(_, _, prof) -- the Grand Spa with everything the shop sells, and one of every decoration to place
 		for _, item in Config.UNLOCKS do
@@ -311,9 +308,9 @@ function OwnerTools.request(p: Player, command, stream, ctx, slot)
 	local session = sessions[p]
 	if command == "check" then
 		return status(session, prof)
-	elseif command == "start" and not session and not prof.demo then
+	elseif (command == "start" or command == "film") and not session and not prof.demo then -- film: as new, so its PUNCH IN plays the opening
 		session = { realSlot = Save.slotOf(p), passes = {}, slots = {} }
-		local test = temporary(1, prof.off, false)
+		local test = temporary(1, prof.off, command == "film")
 		session.slots[1] = test
 		ctx.close(p) -- release the real profile with its current checkpoint, before enabling mock passes
 		sessions[p] = session

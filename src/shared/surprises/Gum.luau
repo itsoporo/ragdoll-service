@@ -29,7 +29,7 @@ local Gum = {
 		late = { "Fine. It's a hat now." },
 	},
 	FEET = 3, -- it lets go one at a time, each at its share of the way
-	ROOM = 0.08, -- how much of a step may be ahead of the server's clock (messages bunch up). Waiting never earns more than this
+	ROOM = 0.15, -- how much of a step may be ahead of the server's clock (messages bunch up). Waiting never earns more than this
 }
 
 -- How many feet are off, with this much of it out.
@@ -100,7 +100,7 @@ function Gum.selfTest()
 			end
 			assert(t < 90)
 		end
-		assert(t - from > Gum.SECS[step] * 0.9, k .. ": nobody is quicker than that: " .. t - from)
+		assert(t - from > Gum.SECS[step] * 0.8, k .. ": nobody is quicker than that: " .. t - from)
 		assert(line == (if step == 2 then "out" else nil))
 	end
 	assert(state.over == "clean" and Gum.done(state, 1) == "clean" and not Gum.act(state, { k = "rinse", p = 1 }, t + 9), "once is enough")

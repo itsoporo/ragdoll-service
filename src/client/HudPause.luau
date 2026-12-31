@@ -243,15 +243,13 @@ local function page(parent, s)
 		local reset = menu.page == "reset"
 		local text = if reset then "Clear test slot " .. data.slot .. " and start the lesson again?"
 			else "Your real salon will save and close. Test slots are private and disappear when you leave. Purchases are off."
-		Sheet.words(parent, text, 32, 110, 536, 200, 27, { TextXAlignment = Enum.TextXAlignment.Center })
+		Sheet.words(parent, text, 32, 110, 536, 140, 27, { TextXAlignment = Enum.TextXAlignment.Center })
 		s.first = button(1, 4, "Cancel", "CANCEL", back)
-		button(2, 4, "Confirm", if reset then "RESET TEST SLOT" else "OPEN TEST SLOT", function()
-			if not reset then
-				dev("start")
-			elseif not menu.busy then -- not dev(): the new salon arrives before the answer and shuts this sheet
+		local function anew(action)
+			if not menu.busy then -- not dev(): the new salon arrives before the answer and shuts this sheet
 				menu.busy = true
 				task.spawn(function()
-					local ok, message = request("dev", "reset", menu.token)
+					local ok, message = request("dev", action, menu.token)
 					menu.busy = false
 					if type(ok) == "table" then
 						Sheet.close()
@@ -260,6 +258,16 @@ local function page(parent, s)
 						Sheet.tell(message or "Unavailable. Try again in a moment.")
 					end
 				end)
+			end
+		end
+		if not reset then
+			button(1, 3, "Film", "OPENING FILM", function() anew("film") end) -- (a blank test slot: the real save is not touched)
+		end
+		button(2, 4, "Confirm", if reset then "RESET TEST SLOT" else "OPEN TEST SLOT", function()
+			if reset then
+				anew("reset")
+			else
+				dev("start")
 			end
 		end, "stamp")
 		return

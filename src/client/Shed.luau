@@ -87,6 +87,17 @@ function Shed.new(view)
 		wind = nil, -- { dir (world), power, at }: whoever sweeps here says which way it goes; for the others it just flies off
 		parts = {}, cfs = {}, color = if view.hair then view.hair.color else view.order.look.hair,
 	}, Shed)
+	self.pile = Instance.new("Model")
+	self.pile.Name = "Clippings"
+	if Quality.tier ~= "low" then -- a thin line round the heaps for whoever can sweep them: blond hair on a cream towel was lost
+		local c, glow = self.color, Instance.new("Highlight")
+		glow.OutlineColor = if 0.3 * c.R + 0.59 * c.G + 0.11 * c.B > 0.45 then Color3.fromRGB(70, 40, 60) else Color3.fromRGB(255, 245, 225)
+		glow.FillTransparency, glow.OutlineTransparency, glow.DepthMode = 1, 0.35, Enum.HighlightDepthMode.Occluded
+		glow.Enabled = false
+		glow.Parent = self.pile
+		self.glow = glow
+	end
+	self.pile.Parent = view.model
 	for _, s in view.state.spotOf do
 		self.room[s] += 1
 	end
@@ -157,6 +168,9 @@ function Shed:update(dt: number)
 	local view = self.view
 	local away = (view.motion ~= nil and view.motion.root ~= nil) or (view.body ~= nil and view.body.bare == true)
 	local aiming = view.t - (self.aimedAt or -1) < 0.5
+	if self.glow then
+		self.glow.Enabled = aiming and self.lying > 0 and not away and not view.order.noSweep
+	end
 	if view.body and (self.lying > 0 or aiming) and not away then
 		self:_snap()
 	end
@@ -202,7 +216,7 @@ function Shed:update(dt: number)
 		if not part and cf and template then
 			part = template:Clone()
 			part.Color = self.color:Lerp(if h.shade > 0 then Color3.new(1, 1, 1) else Color3.new(), math.abs(h.shade))
-			part.Parent = view.model
+			part.Parent = self.pile
 			h.part, h.base = part, template.Size * WIDTH
 		end
 		if part then

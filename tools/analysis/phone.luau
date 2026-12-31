@@ -64,10 +64,31 @@ local inputs = new("Folder")
 remoteRoot.FindFirstChild = function(_, name) return if name == "Inputs" then inputs else nil end
 remoteRoot.WaitForChild = function(_, name) return if name == "Inputs" then inputs else node(if name == "Shared" then "" else name) end
 services.ReplicatedStorage = remoteRoot
+-- What the device cuts off, and how far a ScreenGui reaches past the CoreUISafeInsets area (PlayerGui here), whose corner is AbsolutePosition 0, 0.
+-- As measured in Studio on an iPhone 16 Pro, either way up: a camera point is counted from the DeviceSafeInsets corner, `side` right of the None one.
+local cut = { side = 0, top = 0, bottom = 0 }
+function cut.none(o): (any, any)
+	local insets = rawget(o, "props").ScreenInsets
+	local all = insets == Enum.ScreenInsets.None
+	local top = if all or insets == Enum.ScreenInsets.DeviceSafeInsets then cut.top else 0
+	return V2.new(if all then cut.side else 0, top), if all then V2.new(cut.side, cut.bottom) else V2.zero
+end
+-- Where a mark placed by offset is, as a camera point.
+local function onCamera(mark)
+	local corner, at = mark.Parent.AbsolutePosition, mark.Position
+	return corner.X + at.X.Offset, corner.Y + at.Y.Offset + cut.top
+end
 -- A ScreenGui is a viewport. Its UIScale scales descendant offsets, not the safe viewport itself.
 local index = instMt.__index
 instMt.__index = function(o, key)
-	if key == "AbsoluteSize" and o.ClassName == "ScreenGui" then return o.Parent.AbsoluteSize end
+	if key == "AbsoluteSize" and o.ClassName == "ScreenGui" then
+		local core, from, to = o.Parent.AbsoluteSize, cut.none(o)
+		return V2.new(core.X + from.X + to.X, core.Y + from.Y + to.Y)
+	end
+	if key == "AbsolutePosition" and o.ClassName == "ScreenGui" then
+		local from = cut.none(o)
+		return V2.new(-from.X, -from.Y)
+	end
 	if key == "AbsolutePosition" then return if o.Name == "Kinds" then V2.new(o.Parent.Parent.AbsoluteSize.X * 0.6, 0) else V2.zero end -- (Kinds: the edge of the drawer)
 	if key == "TextBounds" then return o.AbsoluteSize end -- the longest text its label can hold
 	return index(o, key)
@@ -134,6 +155,7 @@ local devices = {
 }
 local function audit(d, desktop)
 	services.UserInputService.PreferredInput = if desktop then Enum.PreferredInput.KeyboardAndMouse else Enum.PreferredInput.Touch
+	cut.side, cut.top, cut.bottom = d[3] / 2, d[4], d[5]
 	local w, h = d[1] - d[3], d[2] - d[4] - d[5]
 	local pg = new("PlayerGui")
 	pg.Name, pg.Parent, pg.Size = "PlayerGui", player, UD2.fromOffset(w, h)
@@ -292,12 +314,13 @@ local function audit(d, desktop)
 		end
 		return daily
 	end }
-	local mockOwner, held, furnish = nil, false, nil
+	local mockOwner, held, furnish, devAsked = nil, false, nil, nil
 	net.Request = { InvokeServer = function(_, kind, arg)
 		if kind == "pause" then
 			held = arg
 			return true
 		elseif kind == "dev" then
+			devAsked = arg
 			return mockOwner
 		elseif kind == "furnish" then
 			return furnish(arg)
@@ -313,7 +336,7 @@ local function audit(d, desktop)
 		Net = { get = function() return net end }, PoreStream = {}, CustomerState = { plugsLeft = function() return 7, 0 end, mayRecoat = noop, CUT = { proscissors = true, safetyscissors = true } }, BrowCut = { slitsOf = noop },
 		Faces = {}, Looks = {}, HudData1 = {}, HudData2 = {}, HudData3 = {}, PlugsData = {},
 		Orders = { MAKEUP = table.create(7, {name = "Rose"}), STYLES = {}, KIND_LABEL = {}, KINDS = {}, kit = {starter = true}, wantsTutorial = noop,
-			guarded = function(id) return id == "proscissors" end, nextFresh = noop, jobs = function(o) return o.services end,
+			guarded = function(id) return id == "proscissors" end, nextFresh = noop, jobs = function(o) return o.services end, jobKey = function(s) return if s.kind == "makeup" then s.style else s.kind end, relearns = function(p, key) return p.poor ~= nil and (p.poor[key] or 0) >= 2 end,
 			guardSteps = function() return {{guard = 1, guards = {1}, score = 12, place = "Sides"}} end,
 			guardProgress = function(state) return state.bars or {} end,
 			toolsFor = function(state, job)
@@ -477,7 +500,7 @@ local function audit(d, desktop)
 	end
 	local function person()
 		return {state = {mask = {}}, headPosition = function() return spot3(w / 2, h / 2, 5.8) end, pimplePosition = function() return nil end,
-			mouthPosition = function() return spot3(w / 2, h / 2 + 20, 5) end, makeupPosition = function() return spot3(w / 2, h / 2, 5) end, maskSetFraction = function() return 0 end,
+			mouthPosition = function() return spot3(w / 2, h / 2 + 20, 5) end, foodPosition = noop, makeupPosition = function() return spot3(w / 2, h / 2, 5) end, maskSetFraction = function() return 0 end,
 			cf = {LookVector = setmetatable({}, {__mul = function(a) return a end})}}
 	end
 	-- every step of every lesson, however the player stands: a ring with an arrow to it, or a reason why not (HUD's NO_POINTER), and nothing
@@ -869,7 +892,7 @@ local function audit(d, desktop)
 	local loose = { env.Vector3, env.CFrame }
 	env.Vector3, env.CFrame = REAL.Vector3, REAL.CFrame
 	local ghost, room = nil, {}
-	loaded.DecorView = { preview = function(piece) ghost = piece end, show = function(l) room.furniture = l end, mark = noop, picture = function() return noop end, unpictured = noop, update = noop, poke = noop }
+	loaded.DecorView = { preview = function(piece) ghost = piece end, show = function(l) room.furniture = l end, mark = noop, picture = function() return noop end, unpictured = noop, prepare = noop, update = noop, poke = noop }
 	local hands, drag, spot = nil, nil, REAL.Vector3.new(-18, 9, -12.5)
 	loaded.BuildCam = { open = function(on) hands = on end, pull = function(_, take) drag = take end, close = noop, update = noop, listen = noop, carry = noop, grid = noop, punch = noop, point = function() return V2.new(w * 0.4, h * 0.5) end, ray = function()
 		return { Origin = spot, Direction = REAL.Vector3.new(0, -1, 0) }
@@ -1014,8 +1037,11 @@ local function audit(d, desktop)
 	click(builder, "Close")
 	click(builder, "GiftBoxes")
 	see("gift boxes again", {builder}, 5)
+	assert(not find(builder, "OpenAll"), "OPEN ALL without free boxes")
 	saved.stamps = 3 * 32
 	refresh()
+	assert(find(builder, "OpenAll"), "OPEN ALL at the counter while more than one box is free")
+	see("gift boxes, open all", {builder}, 6)
 	click(builder, "Box2")
 	click(builder, "Skip")
 	build.update(1)
@@ -1041,6 +1067,15 @@ local function audit(d, desktop)
 	end
 	assert(not find(builder, "Keep"), "the last prize closes")
 	click(builder, "GiftBoxes")
+	saved.stamps, cash = 2 * F.COST, saved.cash
+	refresh()
+	click(builder, "OpenAll")
+	click(builder, "Skip")
+	build.update(1)
+	run(1)
+	assert(saved.stamps == 0 and saved.cash == cash, "the counter's OPEN ALL takes only the free boxes")
+	click(builder, "More")
+	assert(not find(builder, "OpenAll"), "nothing free is left to open")
 	saved.furniture = { rabbit_block = 3, waiting_palm = 2, berry_jam = 1, last_appointment = 1 }
 	refresh()
 	click(builder, "Close")
@@ -1235,6 +1270,51 @@ local function audit(d, desktop)
 	scored, loaded.Phone.teach = nil, teach
 	assert(steps >= 7 and not find(ui, "Skip").Visible, "the lesson did not reach its end")
 	HUD.endTutorial()
+	do -- what the lesson asks for stays readable whatever else is said: a notice goes under it, or waits (a small phone, a gauge)
+		HUD.setProfile({served = 0, cash = 0, day = 1})
+		HUD.enter()
+		HUD.setProfile({served = 0, cash = 0, day = 1})
+		local status, notice, under = find(ui, "Status"), find(ui, "Notice"), find(ui, "Under")
+		local function lesson(o, why)
+			assert(status.Visible and o.Visible and o.Text:gsub("\n", " "):find("Boop the nose! Tap their nose!", 1, true), why .. ": " .. o.Text)
+		end
+		HUD.update(0.1, {})
+		lesson(notice, "no lesson")
+		HUD.toast("Both hands are full")
+		loaded.Phone.showCard("Jo", noop)
+		HUD.meter(0.5, 0.3, 0.6, "pop")
+		HUD.update(9, {})
+		lesson(under, "a notice over the lesson under a gauge")
+		HUD.meter(nil)
+		HUD.update(0.1, {})
+		lesson(notice, "a notice over the lesson")
+		assert(not find(ui, "Look").Visible, "a card over the lesson")
+		local rows = select(2, notice.Text:gsub("\n", "")) + 1
+		local room = status.AbsoluteSize.Y * loaded.Phone.width / status.AbsoluteSize.X
+		if under.Visible then
+			assert(under.Text:find("Both") and under.Position.Y.Offset >= 17 * rows and under.Position.Y.Offset + 17 <= room, "the notice on the lesson")
+		else
+			assert(room < 17 * (rows + 1), "the notice waits though there is room")
+			HUD.endTutorial()
+			HUD.update(0.1, {})
+			assert(notice.Text:find("Both"), "the notice that waited is lost")
+		end
+		HUD.endTutorial()
+		local looked = false
+		for _ = 1, 8 do
+			HUD.update(10, {})
+			looked = looked or find(ui, "Look").Visible
+		end
+		assert(looked, "the card that waited is lost")
+	end
+	do -- coins come out of the camera point they are given, below no top bar
+		local at = V2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.36)
+		load("Reward").collect("coin", at, 10)
+		local icon, k = find(pg.SalonReward, "Icon"), pg.SalonReward.UIScale.Scale
+		assert(math.abs(icon.Position.X.Offset * k - at.X) < 1 and math.abs(icon.Position.Y.Offset * k + cut.top - at.Y) < 1, "coins start at " .. icon.Position.Y.Offset * k + cut.top .. ", not " .. at.Y)
+		run(6)
+		pg.SalonReward:Destroy()
+	end
 	HUD.setProfile(profile)
 	Card.place("game")
 	local info = {seed = 10, order = {name = "Flossie Flo", patience = 100, services = table.create(7, {kind = "wash", label = "Wash"})}}
@@ -1363,6 +1443,49 @@ local function audit(d, desktop)
 			click(modal, "CloseRules")
 			run(0.6)
 			assert(not held, "and runs again once they are shut")
+			do -- a new save in the middle of the game: the title, and PUNCH IN there goes through "play" (the film) with the clock held until it says so
+				local log = {}
+				HUD.on("title", function(fresh) table.insert(log, if fresh then "fresh" else "visit") end)
+				HUD.on("back", function() table.insert(log, "back") end)
+				HUD.on("play", function(go, release)
+					table.insert(log, "play")
+					assert(held and release, "the new salon's clock runs during the film")
+					release()
+					go()
+				end)
+				local function punch(want, why)
+					run(0.6)
+					assert(HUD.titled() and held, "no title: " .. why)
+					click(modal, "PunchIn")
+					run(0.3)
+					click(lobby, "Slot1")
+					run(1.5)
+					assert(not HUD.titled() and not held and table.concat(log, " ") == want, why .. ": " .. table.concat(log, " "))
+					table.clear(log)
+				end
+				HUD.enter()
+				HUD.newSalon()
+				punch("fresh back play", "from the game")
+				click(ui, "SettingsKey")
+				run(0.2)
+				click(lobby, "MainMenu")
+				run(0.2)
+				loaded.HudPause.enter() -- (as init.client's enterSalon)
+				held = false
+				HUD.enter()
+				HUD.newSalon()
+				punch("visit back fresh back play", "from the title gone back to")
+				mockOwner = { day = 2, cash = 0, passes = {} } -- the owner's key: a blank test slot, then the same way
+				click(ui, "SettingsKey")
+				run(0.2)
+				click(lobby, "Developer")
+				check("owner start", {lobby}, 4)
+				click(lobby, "Film")
+				assert(devAsked == "film", "the key asks for something else")
+				punch("fresh back play", "from the owner's key")
+				for _, name in { "title", "back", "play" } do HUD.on(name, nil) end
+				mockOwner = nil
+			end
 		end
 		for _, id in {"proscissors", "blush", "foam"} do
 			ctx.held.id = id
@@ -1752,6 +1875,42 @@ local function audit(d, desktop)
 		cheeks, taught = { true }, nil
 		HUD.update(0.5, ctx)
 		assert(not taught, "blush is explained once")
+		-- bad at it twice in a row: that lesson comes again with the next customer who wants it, once, and never in Compete
+		local mode, sort = loaded.Lobby.mode, 990
+		local function sits(poor, extra)
+			sort -= 1
+			HUD.endTutorial()
+			profile.poor, taught, ctx.held = poor, nil, nil
+			local o = { name = "Lee", price = 10, services = { { kind = "wash", label = "" }, { kind = "makeup", style = "blush", color = 4, label = "" } } }
+			for k, v in extra or {} do o[k] = v end
+			HUD.setCustomer({ seed = sort, order = o }, view, 1)
+			ctx.order = HUD.order
+		end
+		sits({ blush = 1 })
+		assert(not HUD.teaching(), "one bad score is no pattern")
+		loaded.Lobby.mode = function() return "compete" end
+		sits({ blush = 2 })
+		assert(not HUD.teaching() and profile.poor.blush == 2, "not in Compete, and still owed")
+		loaded.Lobby.mode = mode
+		sits({ blush = 2 }, { guide = "wash" })
+		assert(profile.poor.blush == 2, "a purchase's lesson goes first")
+		sits({ blush = 2 })
+		says("Let's try that again!")
+		assert(HUD.lesson.steps()[1].key == "grab:blush" and not profile.poor.blush, "blush, and off the count")
+		sits(profile.poor)
+		assert(not HUD.teaching(), "only once")
+		for key, first in { haircut = "grab:spray", wash = "grab:foam" } do
+			sits({ [key] = 2 }, { services = { { kind = "haircut", style = "trim", label = "" }, { kind = "wash", label = "" } } })
+			assert(HUD.lesson.steps()[1].key == first, key .. ": " .. HUD.lesson.steps()[1].key)
+		end
+		sits({ thirst = 2 })
+		assert(not HUD.teaching(), "nobody is thirsty yet")
+		ctx.order.thirsty = true
+		HUD.update(0.5, ctx)
+		says("They are thirsty!")
+		assert(not profile.poor.thirst, "the water, off the count")
+		HUD.endTutorial()
+		profile.poor = nil
 		ctx.color, away, loaded.Orders.makeupLeft = nil, true, leftOf
 		ctx.held, loaded.Orders.score = tool, real
 		loaded.Config.toolCFrame = benchOf
@@ -1874,7 +2033,39 @@ local function audit(d, desktop)
 		assert(dry.Visible == (c[2] ~= nil) and (not c[2] or dry.Action.Text == c[2]), "drying gauge at " .. set)
 	end
 	local k = dry.UIScale.Scale
-	assert(dry.Position.X.Offset + 30 * k < w - Phone.width and dry.Position.Y.Offset - 164 * k >= 0 and dry.Position.Y.Offset + 110 * k <= h, "drying gauge off the screen")
+	assert(dry.Position.X.Offset + 30 * k < w - Phone.width and dry.Position.Y.Offset - 164 * k >= 0 and dry.Position.Y.Offset + 110 * k <= h + cut.top, "drying gauge off the screen")
+	view.headPosition = function() return spot3(w / 2, h / 2, 5.3) end -- (as far as they sit)
+	HUD.update(0.1, ctx)
+	local stud = cam.ViewportSize.Y / (2 * 5.3 * math.tan(math.rad(35)))
+	assert(w < 600 or onCamera(dry) - 41 * k > w / 2 + 0.85 * stud, string.format("%dx%d: the drying gauge over the face", d[1], d[2])) -- (its needle is 82 wide)
+	do -- under SKIP and the row of keys, over the level cards
+		local skip, tray, u = find(ui, "Skip"), find(pg.SalonTouch, "Choices"), ui.UIScale.Scale
+		local tool = ctx.held
+		for _, id in {"foam", "proscissors"} do
+			for _, taught in {false, true} do
+				HUD.endTutorial()
+				if taught then
+					local order = {name = "Lee", price = 10, guide = "pores", services = {{kind = "wash", label = "Wash"}}}
+					HUD.setCustomer({seed = 7000, order = order}, view, 1)
+					ctx.order = order
+				end
+				ctx.held = {id = id}
+				HUD.update(0.1, ctx)
+				HUD.update(0.1, ctx)
+				run(1)
+				HUD.update(0.1, ctx)
+				assert(dry.Visible and skip.Visible == taught and tray.Visible == (id == "proscissors"), "not the scene that was meant")
+				local g = dry.UIScale.Scale
+				local top, bottom = dry.Position.Y.Offset - 164 * g - cut.top, dry.Position.Y.Offset + 110 * g - cut.top
+				assert(g > 0.2 and top >= ((if taught then skip.Position.Y.Offset else 6) + 44) * u, string.format("%dx%d: the drying gauge on SKIP or the keys", d[1], d[2]))
+				assert(bottom <= h - (if tray.Visible then 78 * u else 0), string.format("%dx%d: the drying gauge on the level cards", d[1], d[2]))
+			end
+			HUD.setCustomer(info, view, 1)
+			ctx.order = info.order
+		end
+		ctx.held = tool
+		HUD.endTutorial()
+	end
 	view.sheet = {p = 0.1}
 	HUD.update(0.1, ctx)
 	assert(not dry.Visible, "the gauge stands in the way of the peel")
@@ -1897,6 +2088,17 @@ local function audit(d, desktop)
 	local toolCFrame = loaded.Config.toolCFrame
 	loaded.Config.toolCFrame = function() return { Position = { Z = 99 } } end -- (out of sight: no ring to place in this shim)
 	note("On loan: Toothbrush!")
+	loaded.Config.toolCFrame = function() return { Position = spot3(w * 0.4, h / 2, 5) } end
+	do -- turned to its bench
+		local rig = loaded.CameraRig
+		local view = rig.view
+		rig.view = function() return loaded.Config.TOOL_BY_ID.toothbrush.view end
+		HUD.update(0.1, ctx)
+		rig.view = view
+		local rx = onCamera(HUD.lesson.ring)
+		assert(HUD.lesson.ring.Visible and math.abs(rx - w * 0.4) < 0.01, string.format("%dx%d: the ring is %.0f px off the lent tool", d[1], d[2], rx - w * 0.4))
+	end
+	loaded.Config.toolCFrame = function() return { Position = { Z = 99 } } end
 	HUD.event("grab:toothbrush")
 	note("Try it!")
 	HUD.event("brush")
@@ -1929,6 +2131,11 @@ local function audit(d, desktop)
 	note("Gum in the hair!")
 	local word = find(pg.SalonOverlay, "RingWord")
 	assert(HUD.teaching() and word.Visible and word.Text == "PULL!", "the ring says " .. tostring(word.Text))
+	local function ringOn(x, y, what)
+		local rx, ry = onCamera(HUD.lesson.ring)
+		assert(math.abs(rx - x) < 0.01 and math.abs(ry - y) < 0.01, string.format("%dx%d: the ring is %.0f, %.0f px off %s", d[1], d[2], rx - x, ry - y, what))
+	end
+	ringOn(w / 2, h / 2, "what it is round")
 	ctx.held = {id = "foam"}
 	HUD.update(1, ctx)
 	assert(word.Text:find("DROP"), "a full hand is told to drop it, not " .. word.Text)
@@ -1943,6 +2150,16 @@ local function audit(d, desktop)
 	HUD.surprise(nil)
 	HUD.update(1, ctx)
 	assert(not HUD.teaching(), "the last customer's lesson came back")
+	-- spinach in the teeth, nothing in the hand: the ring is round the leaf, not the middle of the mouth
+	HUD.endTutorial()
+	away, ctx.order, ctx.held = false, {guide = "teeth", services = {{kind = "teeth", label = "Teeth Clean"}}}, nil
+	HUD.setCustomer({order = ctx.order, seed = 17, visit = 17}, view, 1)
+	HUD.event("grab:toothbrush")
+	view.state.food, view.foodPosition = 1, function() return spot3(w / 2 + 30, h / 2 + 35, 5) end
+	note("Brush!")
+	ringOn(w / 2 + 30, h / 2 + 35, "the spinach")
+	assert(word.Visible and word.Text == "PULL!", "the leaf's ring says " .. word.Text)
+	view.state.food, view.foodPosition = nil, noop
 	HUD.endTutorial()
 	loaded.Orders.toolsFor, away = toolsFor, false
 	ctx.order, ctx.held = info.order, {id = "foam"}
@@ -2667,14 +2884,15 @@ local function audit(d, desktop)
 	local V = env.Vector3.new
 	local function block(size)
 		local p = env.Instance.new("Part")
-		p.Size, p.PivotOffset = size, env.CFrame.new(0, -1, 0)
+		p.Size, p.PivotOffset, p.CFrame = size, env.CFrame.new(0, -1, 0), env.CFrame.new()
 		return p
 	end
 	loaded.MeshData = { decode = function() return { tris = {} } end }
 	loaded.MeshBuilder = { build = function() return { part = block(V(1.3, 1.8, 1.1)) } end }
 	loaded.PropDataLuckyCat, loaded.PropData = {}, { pieces = { DecorLuckyCat_clean = { groups = { { 1, 1 }, { 1, 2, 2 } } }, DecorLuckyCat_dump = { groups = { { 1, 1 }, { 1, 2, 2 } } } } }
 	loaded.ToolModels = { build = function() return block(V(1, 1, 1)) end }
-	loaded.Quality.yieldSlice = noop
+	local hurried = false
+	loaded.Quality.yieldSlice, loaded.Quality.hurry = noop, function(on) hurried = on end
 	if not REPAINTED then -- one head on another skin (client/Puppet): the skin turns into the new one, lips stay redder than it, eyes stay
 		REPAINTED = true
 		loaded.Body = {}
@@ -2747,9 +2965,39 @@ local function audit(d, desktop)
 	-- nothing of it is left in the game; cut = not a sound either
 	local function over(cut, where)
 		for _, k in env.workspace.kids do assert(k.Name ~= "Montage", "the film stays " .. where) end
-		assert(pretends == nil and not hushed and next(loops) == nil and not pg:FindFirstChild("SalonIntro"), "not everything is put back " .. where)
+		assert(pretends == nil and not hushed and next(loops) == nil and not pg:FindFirstChild("SalonIntro") and not pg:FindFirstChild("SalonIntroWords") and not hurried, "not everything is put back " .. where)
 		assert(not cut or next(sounding) == nil, "it goes on sounding " .. where)
 	end
+	-- the dark card before the film: words in the middle, clear of the top bar; it goes by itself soon after 1.2 s even if nobody is ready, and at a tap
+	local cast = loaded.CustomerView.new
+	loaded.CustomerView.new = function() coroutine.yield() end -- (never ready)
+	for _, tap in { false, true } do
+		film()
+		intro.update(0.016)
+		local words, curtain = find(pg.SalonIntroWords, "Words"), find(pg.SalonIntro, "Curtain")
+		assert(pg.SalonIntroWords.ScreenInsets == Enum.ScreenInsets.CoreUISafeInsets and words.Position.Y.Scale == 0.5 and curtain.BackgroundTransparency == 0 and hurried, "the card before the film")
+		if tap then
+			services.UserInputService.InputBegan.fire({ UserInputType = Enum.UserInputType.Touch, KeyCode = Enum.KeyCode.Unknown })
+			intro.update(0.016)
+		else
+			advance(1.1)
+			intro.update(0.016)
+			assert(curtain.BackgroundTransparency == 0, "the card is gone too early")
+			for _ = 1, 6 do
+				advance(0.1)
+				intro.update(0.1)
+			end
+		end
+		assert(curtain.BackgroundTransparency == 1 and words.Position.Y.Scale == 0 and words.Text ~= "" and not hurried and ran == nil, "the card stays, tap = " .. tostring(tap))
+		advance(5)
+		intro.update(0.016)
+		pg.SalonIntro.Skip.InputBegan.fire({ UserInputType = Enum.UserInputType.Touch, KeyCode = Enum.KeyCode.Unknown })
+		intro.update(1.6)
+		intro.update(0.016)
+		assert(ran == true, "the film goes on")
+		over(true, "after the card")
+	end
+	loaded.CustomerView.new = cast
 	-- the montage is hard to skip: no double tap, button hidden for 5 s, must be held for 1.5 s
 	film()
 	intro.update(0.016)
@@ -2821,7 +3069,7 @@ local function audit(d, desktop)
 			intro.update(dt)
 			local gui = pg:FindFirstChild("SalonIntro")
 			if not gui then break end
-			local words, page = find(gui, "Words"), find(gui, "Calendar")
+			local words, page = find(pg.SalonIntroWords, "Words"), find(gui, "Calendar")
 			if words.Text ~= texts[#texts] and words.Text ~= "" then table.insert(texts, words.Text) end
 			if not page.Visible then
 				table.clear(was)
@@ -3126,7 +3374,8 @@ do -- a ticket too long for its place has a scroll bar that follows it and can b
 	see(200)
 	assert(not bar.Visible, "a scroll bar on a ticket that fits")
 	see(400)
-	assert(bar.Visible and bar.Size.X.Offset >= 14 and bar.Thumb.Size.Y.Scale == 0.5, "no scroll bar on a long ticket")
+	assert(bar.Visible and bar.Track.Thumb.Size.Y.Scale == 0.5, "no scroll bar on a long ticket")
+	assert(bar.Track.Size.X.Offset == 7 and bar.Size.X.Offset >= 14 and bar.Active, "the bar is thin, the place to take it is not")
 	local tall = bar.AbsoluteSize.Y
 	grab(V2.new(0, tall * 0.1))
 	assert(math.abs(slip.CanvasPosition.Y) < 0.01, "the ticket jumps when the thumb is taken")
@@ -3135,7 +3384,7 @@ do -- a ticket too long for its place has a scroll bar that follows it and can b
 	grab(V2.new(0, tall * 3))
 	assert(math.abs(slip.CanvasPosition.Y - 200) < 0.01, "past the end")
 	see(400)
-	assert(bar.Thumb.Position.Y.Scale == 0.5, "the thumb is not at the foot")
+	assert(bar.Track.Thumb.Position.Y.Scale == 0.5, "the thumb is not at the foot")
 	print("ticket scroll bar ok")
 end
 

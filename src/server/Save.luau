@@ -5,6 +5,7 @@ local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local AfterHours = require(ReplicatedStorage.Shared.AfterHours)
 local Config = require(ReplicatedStorage.Shared.Config)
 local CoverWall = require(ReplicatedStorage.Shared.CoverWall)
 local Furnishings = require(ReplicatedStorage.Shared.Furnishings)
@@ -89,11 +90,12 @@ local function sanitize(data)
 	p.claimed = if type(data.claimed) == "number" then data.claimed else 0 -- bought cash this slot has had (Shared.Slots)
 	p.staffPaid = if data.staffPaid == true then true else nil
 	p.emptied = if data.emptied == true then true else nil
-	-- After Hours (Shared.AfterHours): free plays waiting, days to go until the next, bought plays left, and all of those this slot has had
+	-- After Hours (Shared.AfterHours): free plays waiting, days to go until the next, bought plays left, all of those this slot has had, and the game dealt last
 	p.afterFree = if type(data.afterFree) == "number" and data.afterFree >= 1 then math.min(math.floor(data.afterFree), Config.AFTER.keep) else nil
 	p.afterWait = if type(data.afterWait) == "number" and data.afterWait >= 1 then math.min(math.floor(data.afterWait), Config.AFTER.every) else nil
 	p.plays = if type(data.plays) == "number" and data.plays >= 1 then math.floor(data.plays) else nil
 	p.playsGot = if type(data.playsGot) == "number" and data.playsGot >= 1 then math.floor(data.playsGot) else nil
+	p.afterLast = if table.find(AfterHours.ORDER, data.afterLast) then data.afterLast else nil
 	p.perks = if type(data.perks) == "number" then data.perks else nil -- punch card Stamps this slot has had (Shared.Daily)
 	p.meta = if type(data.meta) == "table" then data.meta else nil -- regulars, book, goals, cosmetics; Meta.luau sanitizes it
 	p.covers = CoverWall.clean(data.covers) -- Wall of Fame / Wall of Shame magazine covers
@@ -134,6 +136,7 @@ local function sanitize(data)
 		p[lesson] = if data[lesson] == true then true else nil
 	end
 	p.surprises = Surprises.cleanSeen(data.surprises)
+	p.poor = Orders.cleanPoor(data.poor)
 	p.firstBox = if data.firstBox == true then true else nil
 	local truck = data.truck -- the closing card, never a payment instruction
 	if type(truck) == "table" and type(truck.n) == "number" and type(truck.target) == "number" and truck.target > 0

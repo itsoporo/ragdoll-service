@@ -4,7 +4,8 @@
 -- Blob layout (little endian, base64 in `data` chunks): positions u16x3 (quantised to lo..hi), normals
 -- octahedral u8x2, uvs u16x2 (0..1, v down), palette colour u8, tag u8, bone ids u8x4 (0-based), weights u8x4
 -- (sum 255), triangles u16x3 (0-based).
--- decode(data, pause?): pause() is called every few hundred items, so a big set can be spread over frames.
+-- decode(data, pause?, unpack?): pause() is called every few hundred items, so a big set can be spread over frames.
+-- unpack(text) -> buffer does the base64 instead (the engine's own is far faster, but this file runs without the engine).
 local MeshData = {}
 
 local cache = setmetatable({}, { __mode = "k" })
@@ -55,13 +56,14 @@ local function hexColor(h: string): Color3
 	return Color3.fromHex(h)
 end
 
-function MeshData.decode(data, pause: (() -> ())?)
+function MeshData.decode(data, pause: (() -> ())?, unpack: ((string) -> buffer)?)
 	local hit = cache[data]
 	if hit then
 		return hit
 	end
 	assert(data.format == 1, "MeshData: unknown format")
-	local blob = base64(table.concat(data.data), pause)
+	local text = table.concat(data.data)
+	local blob = if unpack then unpack(text) else base64(text, pause)
 	local n, t = data.n, data.t
 	local lo = Vector3.new(data.lo[1], data.lo[2], data.lo[3])
 	local span = Vector3.new(data.hi[1], data.hi[2], data.hi[3]) - lo

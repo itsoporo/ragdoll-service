@@ -1,5 +1,6 @@
--- The visible salon only. One build worker, frozen rigid MeshParts shared by all
+-- The visible salon only. Two build workers, frozen rigid MeshParts shared by all
 -- copies of a design. The builder (client/HudBuild) reuses them for the piece in hand and the pictures in its tray.
+local EncodingService = game:GetService("EncodingService")
 local GuiService = game:GetService("GuiService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local F = require(Shared:WaitForChild("Furnishings"))
@@ -14,8 +15,11 @@ local meshes = Shared:WaitForChild("meshes")
 local folder = Instance.new("Folder")
 folder.Name, folder.Parent = "SalonFurniture", workspace -- outside Salon: a new shop tier clears its children
 local places, live, templates = {}, {}, {}
-local preview, worker, marked, hovered = nil, false, nil, nil
+local preview, marked, hovered = nil, nil, nil
+local WORKERS = 2 -- most of a build is waiting for the engine: one waits while the other works. (More would hold more editable memory at once.)
+local workers, building, decoding = 0, {}, false -- how many run; [id] = one is on it; one decodes at a time, so they share a frame's slice
 local icons, kept = {}, {} -- pictures still without a model: {id, frame}; [id] = its template stays while the tray is open
+local soon = {} -- designs to build when nothing on screen waits (View.prepare)
 local tries = {} -- [id] = how often its model failed: often only for lack of memory while a customer was being built
 local GHOST = "ghost" -- its row in `live`; no site has that key
 local GOOD, BAD = Color3.fromRGB(150, 80, 255), Color3.fromRGB(236, 76, 84) -- (not teal: the salon is)
@@ -59,6 +63,19 @@ local function bake(d, name, tris)
 	return { part = part, center = CFrame.new(b.center) }
 end
 
+-- The mesh of a design, a slice a frame. Yields.
+local function decode(raw)
+	while decoding do
+		task.wait()
+	end
+	decoding = true
+	local ok, d = pcall(MeshData.decode, table.clone(raw), Quality.yieldSlice, function(text)
+		return EncodingService:Base64Decode(buffer.fromstring(text))
+	end)
+	decoding = false
+	return if ok then d else error(d, 0)
+end
+
 -- A salon pet: a piece for each of its joints, with where that joint is (design/art/pets/MESHES.md).
 local function buildPet(pet, pieces)
 	local folder = meshes:FindFirstChild("pets")
@@ -70,7 +87,7 @@ local function buildPet(pet, pieces)
 		return true
 	end
 	local raw = require(source)
-	local d = MeshData.decode(table.clone(raw), Quality.yieldSlice)
+	local d = decode(raw)
 	local groups = {}
 	for _, tri in d.tris do
 		local tag = d.tags[tri[1]]
@@ -98,7 +115,7 @@ local function build(id, pieces)
 		return false
 	end
 	local raw = require(source)
-	local d = MeshData.decode(table.clone(raw), Quality.yieldSlice)
+	local d = decode(raw)
 	local motion = raw.motion or Life.sway(id)
 	local body, moving = {}, {}
 	for _, tri in d.tris do
@@ -164,17 +181,17 @@ local function install(row, pieces)
 end
 
 local function missing()
-	if preview and templates[preview.id] == nil then
+	local function lacks(id)
+		return templates[id] == nil and not building[id]
+	end
+	if preview and lacks(preview.id) then
 		return preview.id
 	end
-	for _, row in live do
-		if templates[row.id] == nil then
-			return row.id
-		end
-	end
-	for _, icon in icons do
-		if templates[icon.id] == nil then
-			return icon.id
+	for _, list in { live, icons, soon } do
+		for _, row in list do
+			if lacks(row.id) then
+				return row.id
+			end
 		end
 	end
 	return nil
@@ -201,14 +218,16 @@ local function populate()
 	while true do
 		local id = missing()
 		if not id then
-			worker = false
+			workers -= 1
 			return
 		end
+		building[id] = true
 		local pieces = {}
 		local ok, built = pcall(build, id, pieces)
 		if not ok then
 			warn("[DecorView]", id, built)
 		end
+		building[id] = nil
 		-- The client could have changed salons (or cancelled its preview) during any bake.
 		local needed = false
 		for _, row in live do
@@ -237,7 +256,14 @@ local function populate()
 			end
 		end
 		picture()
-		task.wait()
+		Quality.yieldSlice()
+	end
+end
+
+local function start()
+	while workers < WORKERS and missing() do
+		workers += 1
+		task.defer(populate)
 	end
 end
 
@@ -292,10 +318,7 @@ function refresh()
 			templates[id], tries[id] = nil, nil
 		end
 	end
-	if not worker and missing() then
-		worker = true
-		task.defer(populate)
-	end
+	start()
 end
 
 function View.show(layout)
@@ -333,17 +356,24 @@ function View.picture(frame: ViewportFrame, id: string)
 	kept[id] = true
 	table.insert(icons, { id = id, frame = frame })
 	picture()
-	if not worker and missing() then
-		worker = true
-		task.defer(populate)
-	end
+	start()
 	return turn
+end
+
+-- Builds the models of `items` ({id}) ahead of their pictures, after everything that is on screen. Kept like those of pictures.
+function View.prepare(items)
+	soon = items
+	for _, item in items do
+		kept[item.id] = true
+	end
+	start()
 end
 
 -- Lets the models of all pictures go, but for one design's.
 function View.unpictured(but: string?)
 	table.clear(icons)
 	table.clear(kept)
+	soon = {}
 	if but then
 		kept[but] = true
 	end

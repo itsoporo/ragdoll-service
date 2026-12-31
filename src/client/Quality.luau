@@ -29,7 +29,8 @@ local ORDER = { "low", "mid", "high" }
 local RANK = { low = 1, mid = 2, high = 3 }
 local SMALL_LIGHT = 12 -- studs: decor glows below this range go dark on low (their Neon parts still read as lit)
 local SHADOW_RADIUS = 14 -- a work light this close to the focused seat keeps its shadows (chairs are 20 apart)
-local SLICE = 0.004 -- seconds of build work per frame before yieldSlice() waits a frame
+local SLICE, HURRY = 0.004, 0.03 -- seconds of build work per frame before yieldSlice() waits a frame; HURRY: nobody sees the frames
+local slice = SLICE
 
 Quality.tier = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then "mid" else "high"
 local changed = Instance.new("BindableEvent")
@@ -51,10 +52,15 @@ end
 -- same frame restarts the clock, so two builds can take 2x SLICE; fine for 3 chairs).
 local sliceStart = os.clock()
 function Quality.yieldSlice()
-	if os.clock() - sliceStart > SLICE then
+	if os.clock() - sliceStart > slice then
 		task.wait()
 		sliceStart = os.clock()
 	end
+end
+
+-- on = a still, opaque screen is up: builds may take most of every frame until it goes.
+function Quality.hurry(on: boolean)
+	slice = if on then HURRY else SLICE
 end
 
 ----------------------------------------------------------------------------------------------------

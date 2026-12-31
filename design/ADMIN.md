@@ -26,7 +26,9 @@ Type them in the game's normal chat. Other players do not see the line, and the 
 
 ## What a reset does
 
-It closes their salon, wipes all 12 slots (8 solo, 4 co-op) and opens slot 1 as a new salon.
+It closes their salon, wipes all 12 slots (8 solo, 4 co-op) and opens slot 1 as a new salon. They are back on the title, and PUNCH IN plays the opening film.
+
+To only watch the film (group owner): pause, DEV, OPENING FILM, PUNCH IN. It runs in a blank test slot; RETURN TO SAVE goes back to the real one.
 
 It keeps everything on the account: game passes, gifted passes, the Starter Pack, settings, used promo codes and the daily card. Cash booked on the account is paid again into the fresh slot it was booked for. That is mostly bought and gifted cash, but daily bonuses and promo codes are booked the same way, so a reset player can start with some money. Money from `/money` is gone.
 

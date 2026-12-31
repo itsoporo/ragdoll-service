@@ -51,15 +51,18 @@ HudGifts.box = wrapped
 
 -- A design's picture on its rarity's colour. dark = only its shape.
 function HudGifts.picture(parent, id: string, position: UDim2, size: UDim2, z: number, dark: boolean?)
-	local tile = Ui.frame({ Parent = parent, Position = position, Size = size, BackgroundColor3 = TINT[F.find(id).tier]:Lerp(C.white, 0.45), ZIndex = z }, { Ui.corner(10), Ui.stroke(2) })
+	local tier = F.find(id).tier
+	local back = if tier == 1 then C.steel:Lerp(C.ink, 0.2) else TINT[tier]:Lerp(C.white, 0.45) -- (steel made lighter is a white square)
+	local tile = Ui.frame({ Parent = parent, Position = position, Size = size, BackgroundColor3 = back, ZIndex = z }, { Ui.corner(10), Ui.stroke(2) })
 	View.picture(Ui.new("ViewportFrame", { Parent = tile, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ImageColor3 = if dark then C.ink else C.white, Ambient = Color3.fromRGB(180, 178, 190), LightColor = Color3.new(1, 1, 1), LightDirection = Vector3.new(-0.4, -1, 0.7), ZIndex = z + 1 }), id)
 	return tile
 end
 
 -- What is behind a box, design by design: its picture on its rarity's colour, the name on its tip. A page at a time: every picture is a model.
-local oddsAt, oddsKept = 1, false -- the page; whether its models may still be there
-local function details(face, H)
-	local ACROSS, DOWN, TILE = 9, 3, 62 -- (a tile is a target: over 44 px on the smallest phone)
+-- The models stay until the builder closes: a page seen before is there at once.
+local oddsAt = 1 -- the page
+local ACROSS, DOWN, TILE = 9, 3, 62 -- (a tile is a target: over 44 px on the smallest phone)
+local function oddsPages(owned)
 	local pages = {}
 	for tier, rarity in F.rarities do
 		local line, held = {}, {}
@@ -76,7 +79,7 @@ local function details(face, H)
 				items = table.move(held, from, math.min(#held, from + ACROSS * DOWN - 1), 1, {}) })
 		end
 	end
-	local chances, left = Pets.odds(H.profile.pets), {}
+	local chances, left = Pets.odds(owned), {}
 	for _, pet in Pets.items do
 		if chances[pet.id] then
 			table.insert(left, pet)
@@ -86,6 +89,11 @@ local function details(face, H)
 		table.insert(pages, { head = Ui.translate("Pet Box: one pet you don't have yet"), odds = "", items = left, chances = chances })
 	end
 	oddsAt = math.clamp(oddsAt, 1, #pages)
+	return pages
+end
+
+local function details(face, H)
+	local pages = oddsPages(H.profile.pets)
 	local grid = Ui.frame({ Name = "Details", Parent = face, Position = px(16, 74), Size = px(708, 254), ZIndex = 5 })
 	-- (a line each: side by side the last box's chance was cut off)
 	local head = H.label(grid, "", 0, -2, 708, 26, 20, font.print, C.ink, LEFT)
@@ -98,10 +106,6 @@ local function details(face, H)
 		if tiles then
 			tiles:Destroy()
 		end
-		if tiles or H.fresh then
-			View.unpictured() -- the page that was, or the drawer: its models can go
-		end
-		oddsKept = true
 		local page = pages[oddsAt]
 		head.Text, odds.Text, count.Text = page.head, page.odds, oddsAt .. "/" .. #pages
 		tiles = Ui.frame({ Parent = grid, Position = px(0, 50), Size = px(708, 204), ZIndex = 5 })
@@ -115,6 +119,7 @@ local function details(face, H)
 			local show = Ui.tip(touch, item.name, F.rarities[item.tier].name)
 			touch.Activated:Connect(function() show(4) end) -- (a finger has no hover)
 		end
+		View.prepare(pages[oddsAt % #pages + 1].items) -- the next page, while this one is looked at
 	end
 	local function turn(by: number)
 		oddsAt = (oddsAt - 1 + by) % #pages + 1
@@ -150,7 +155,6 @@ end
 -- Everybody they have or could have. A pet that is theirs goes out into the salon, or back; the others show how likely the next box has them.
 local function pets(face, H)
 	local profile, sold = H.profile, HudGifts.sold()
-	oddsKept = true -- the pets' models go when the page does
 	local owned, chances = profile.pets or {}, Pets.odds(profile.pets)
 	local all, short = next(chances) == nil, Pets.BOX.price - (profile.cash or 0)
 	HudGifts.purse(face, profile, 126, 8)
@@ -194,9 +198,19 @@ local function pets(face, H)
 	return first or back.button
 end
 
+-- Every free box at once: on the Ribbon Box's card, and under a prize.
+local function openAll(H, parent, free: number, x: number, y: number, w: number, h: number, size: number)
+	local made = H.key(parent, "OpenAll", "", x, y, w, h, "glove", H.openAll)
+	made.label.AutoLocalize, made.label.Text, made.label.TextSize = false, Ui.format("OpenAll", "OPEN ALL (%d)", math.min(free, F.ALL)), size
+	Ui.fitLabel(made.label)
+	Ui.tip(made.button, "Open all free boxes")
+	return made
+end
+
 local function shop(face, H)
 	local profile, sold = H.profile, HudGifts.sold()
 	local free = F.free(profile)
+	View.prepare(oddsPages(profile.pets)[oddsAt].items) -- ODDS is a tap away
 	HudGifts.purse(face, profile, 312, 8)
 	local all = H.key(face, "Details", "", 520, 8, 132, 60, "paper", function() H.go("details") end)
 	Art.put({ Parent = all.face, Position = px(10, 9), Size = px(36, 36), ZIndex = 12 }, "info")
@@ -207,8 +221,9 @@ local function shop(face, H)
 	for i, box in boxes do
 		local card = Ui.frame({ Name = "Card" .. i, Parent = face, Position = px(16 + (i - 1) * 179, 80), Size = px(171, 236), BackgroundColor3 = C.wax, ZIndex = 4 }, { Ui.corner(18), Ui.stroke(3) })
 		local pet = box == Pets.BOX
-		local present = wrapped(card, box.id, if pet then 86 else 64, if pet then 86 else 104, if pet then 150 else 124, 5)
 		local gives = box.id == "ribbon" and free > 0
+		local many = gives and free > 1 -- (OPEN ALL sits above FREE: the box makes room)
+		local present = wrapped(card, box.id, if pet then 86 elseif many then 54 else 64, if pet then 86 elseif many then 52 else 104, if pet then 150 elseif many then 88 else 124, 5)
 		if not pet then
 			local ask = H.key(card, "Info" .. i, "", 105, 6, 60, 60, "paper", function() end)
 			local show = Ui.tip(ask.button, box.name, "One decoration, any design:", nil, odds(box))
@@ -249,8 +264,8 @@ local function shop(face, H)
 				peek(on)
 			end)
 		end
-		if gives and free > 1 then
-			H.label(Ui.circle(k.button, 30, C.stamp, px(145, 6), 2, 14), tostring(free), 0, 0, 30, 30, 17, font.key, C.white).ZIndex = 15
+		if many then
+			openAll(H, card, free, 10, 102, 151, 60, 20)
 		end
 		if H.fresh then
 			Ui.pop(card, 0.7, i * 0.06)
@@ -289,7 +304,7 @@ local function opening(shade, width, height, H, gift)
 		return root, skip.button
 	end
 	local item, pet = F.find(gift.id), gift.box == Pets.BOX.id
-	local free = math.min(F.free(H.profile), F.ALL)
+	local free = F.free(H.profile)
 	local more = not gift.all and not pet and free > 0
 	local y = Reel.reveal(root, width, height, gift, TINT, if more then 70 else 0)
 	local function line(text, at, h, size, face, color)
@@ -339,11 +354,8 @@ local function opening(shade, width, height, H, gift)
 		first = first or made.button
 	end
 	if more then
-		local made = H.key(root, "OpenAll", "", width / 2 - 110, y + 168, 220, 62, "glove", H.openAll)
+		local made = openAll(H, root, free, width / 2 - 110, y + 168, 220, 62, 24)
 		made.button.ZIndex = 31
-		made.label.AutoLocalize, made.label.Text, made.label.TextSize = false, Ui.format("OpenAll", "OPEN ALL (%d)", free), 24
-		Ui.fitLabel(made.label)
-		Ui.tip(made.button, "Open all free boxes")
 		if H.fresh then
 			Ui.pop(made.button, 0.5, 0.78)
 		end
@@ -376,15 +388,7 @@ function HudGifts.draw(root: GuiObject, width: number, height: number, H)
 	if H.fresh then
 		Ui.pop(holder, 0.8)
 	end
-	if oddsKept and H.page ~= "details" and H.page ~= "pets" then
-		oddsKept = false
-		View.unpictured()
-	end
 	local close = H.key(face, "Close", "", 664, 8, 60, 60, "paper", function()
-		if H.page == "details" then
-			oddsKept = false
-			View.unpictured()
-		end
 		H.leave()
 	end)
 	Ui.glyph(close.face, "cross", 22, C.ink, nil, 12)

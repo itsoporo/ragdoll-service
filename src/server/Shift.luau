@@ -745,7 +745,7 @@ spawnCustomer = function(s, i: number, instant: boolean?)
 	local first = i == 1 and anyWantsTutorial(s) -- a brand-new player gets the scripted tutorial customer (chair 1, where everyone starts)
 	local off = offHere(s)
 	local fresh -- {uid = buyer, id = unlock}: stays in the buyer's queue until this visit is served (finish)
-	for p in if first or Vip.must(s) then {} else books(s) do
+	for p in if first or Vip.must(s) or Surprises.must(s) then {} else books(s) do
 		local want = quickDue(s) and Orders.nextFresh(profiles[p].fresh, off, true) or Orders.nextFresh(profiles[p].fresh, off)
 		local seated = false
 		for _, other in s.chairs do
@@ -757,11 +757,11 @@ spawnCustomer = function(s, i: number, instant: boolean?)
 			break
 		end
 	end
-	local isVip, u = Vip.due(s, first or fresh ~= nil), union(s)
+	local isVip, u, must = Vip.due(s, first or fresh ~= nil), union(s), Surprises.must(s)
 	-- the mask day where nobody can paint one yet: a clay mask on loan, once, for the first with a haircut
 	local event = SalonEvents.byId(s.shared.event or "")
-	local lend = event ~= nil and event.maskTaste == true and not (first or fresh or isVip or u.mask or u.clay or s.shift.had.maskbrush)
-	local order = Orders.generate(rng, u, first, s.level, off, Orders.cutShare(s.shift.n, isVip or lend), SalonEvents.wanted(s.shared.event, u, off))
+	local lend = event ~= nil and event.maskTaste == true and not (first or fresh or isVip or must or u.mask or u.clay or s.shift.had.maskbrush)
+	local order = Orders.generate(rng, u, first, s.level, off, Orders.cutShare(s.shift.n, isVip or lend or must), SalonEvents.wanted(s.shared.event, u, off))
 	if fresh then
 		Orders.withFresh(order, rng, union(s), fresh.id, s.shift.n)
 	end
@@ -771,7 +771,7 @@ spawnCustomer = function(s, i: number, instant: boolean?)
 	local seed = if order.tutorial then 328 else vip or rng:NextInteger(1, 2 ^ 30) -- 328: a plain, friendly Tilly every time
 	s.shift.spawned += 1
 	local o = Room.owner(s)
-	if o and not first and not vip then
+	if o and not first and not vip and not must then
 		order.lent = Taste.offer(profiles[o], s.shift.n, fresh ~= nil, s.shift.spawned >= s.shift.size, union(s), seed)
 		if lend and not order.lent and not order.guide and order.services[1].kind == "haircut" then
 			order.lent, s.shift.had.maskbrush = "maskbrush", true
@@ -921,6 +921,9 @@ local function conclude(s, chair: number, c, result, ringer: Player?)
 			end
 			prof.stars += if result.unpaid then 0 else result.stars -- lifetime stars are the leaderboard
 			prof.served += 1
+			if helped ~= "held" and not result.unpaid and not c.only and s.mode ~= "compete" then
+				Orders.learn(prof, result.steps)
+			end
 			tl.served += 1
 			tl.lent = if o and o ~= p then (tl.lent or 0) + 1 else tl.lent
 			Analytics.event(p, "Customer served")
@@ -1609,6 +1612,9 @@ local function enter(player: Player, s, playing: boolean?)
 		if c and record.chair.reaction then
 			Reactions.restore(c, player, record.chair.reaction)
 		end
+		if c then
+			Surprises.roll(s, 1, c)
+		end
 	elseif s.chairs[1] and s.chairs[1].waiting then
 		seated(s, s.chairs[1]) -- a partner joined: the cover no longer holds up the salon
 	end
@@ -1788,6 +1794,12 @@ local function onRequest(player: Player, kind, arg, visit)
 			return false
 		end
 		prof[kind] = arg
+		return true
+	elseif kind == "relearnt" then -- that lesson is on their screen again: the count starts over
+		if not prof or type(arg) ~= "string" or not Orders.relearns(prof, arg) then
+			return false
+		end
+		prof.poor[arg] = nil
 		return true
 	elseif kind == "off" or kind == "tracksOff" then -- House Rules: services and music switched off, {[id] = true}; saved with the account
 		if not prof or type(arg) ~= "table" or (s.shared.paused and kind == "off") then
@@ -2092,6 +2104,9 @@ function Shift.switch(player: Player, slot: number, wipe: boolean?, last: number
 	end
 	open(player, slot, playing)
 	opening[player] = nil
+	if Room.of(player) and profiles[player].served == 0 then
+		remotes.Shop:FireClient(player, "newSalon") -- START, DELETE on the open save, /reset: the title and its film again (HUD.newSalon)
+	end
 	return ok and Room.of(player) ~= nil
 end
 

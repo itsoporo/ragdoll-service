@@ -684,7 +684,7 @@ local cream = { rub = {}, glowed = false } -- rub: [face cell] = 0..1 of the way
 local brush = { dir = nil, still = 0, acc = {}, cleanSaid = nil }
 local coat = { again = false, foam = false } -- this customer got a second coat of mask, more foam after a rinse
 local pick = { active = false, start = nil }
-local mk = { still = 0, done = {}, view = nil, zoneSets = nil }
+local mk = { done = {}, view = nil, zoneSets = nil }
 local brow = { last = nil, best = 0, done = false } -- slits: where the blade was, best score so far
 local cup = { level = 1, tilt = 0, drunk = 0, spill = 0, said = false } -- drunk: 0..1 of the cup, never goes back; spill: since the last word about it
 local strip = { view = nil, side = 1, base = 0, x = 0, p = 0, sent = 0, sentAt = 0 } -- the pull on a nose strip that is under way (view = nil: none)
@@ -1462,7 +1462,6 @@ function Tools.use(ctx)
 		table.clear(brush.acc)
 		brush.still, brush.dir, massage.acc = 0, nil, 0
 		foam.dollops, rinse.done, cream.rub, cream.glowed, brush.cleanSaid, mk.done, mk.zoneSets = {}, {}, {}, false, nil, {}, nil
-		mk.still = 0
 		rinse.frac, rinse.dry = 0, 0 -- no stale meter or splash penalty after a rewind or chair change
 		coat.again, coat.foam = false, false
 		cup.level, cup.drunk, cup.spill, cup.said = 1, 0, 0, false
@@ -1983,7 +1982,7 @@ function Tools.use(ctx)
 						loop("brush_teeth", ctx.tip, math.clamp(speed / 6, 0, 0.9), 0.95 + 0.1 * math.clamp(speed / 6, 0, 1))
 						hand.jitter = 0.015
 						if state.food == tooth and every("spinachhint", 5) then
-							hooks.toast("Pull the leaf out with an empty hand!")
+							hooks.toast("Pull the spinach out of their teeth with an empty hand!")
 						end
 						-- bling: hold the brush still on a sparkling tooth
 						if (state.teeth[tooth] or 1) <= 0 and speed < 0.8 and not state.gems[tooth] and not lending then
@@ -2006,7 +2005,7 @@ function Tools.use(ctx)
 					end
 					if clean then
 						brush.cleanSaid = view
-						hooks.toast(if state.food then "Pull the leaf out with an empty hand!" elseif lending then "Sparkling!" else "Sparkling! (Hold the brush still on a clean tooth for some bling...)")
+						hooks.toast(if state.food then "Pull the spinach out of their teeth with an empty hand!" elseif lending then "Sparkling!" else "Sparkling! (Hold the brush still on a clean tooth for some bling...)")
 					end
 				end
 			end
@@ -2036,9 +2035,7 @@ function Tools.use(ctx)
 			if id ~= "shadow" and EYE_TAGS[hit.tag] then
 				eyePoke(view, chair, dt, "That's an eyeball, not a canvas!")
 			else
-				-- blush pressed in one spot spreads into clown cheeks: keep it moving in light swirls
-				mk.still = if speed < 1 then mk.still + dt else math.max(0, mk.still - dt * 2)
-				local radius = if id == "blush" then 0.2 + math.min(mk.still, 1.5) * 0.15 elseif id == "shadow" then (if hit.tag == "lid" or EYE_TAGS[hit.tag] then 0.42 else 0.2) else 0.13
+				local radius = if id == "blush" then 0.25 elseif id == "shadow" then (if hit.tag == "lid" or EYE_TAGS[hit.tag] then 0.42 else 0.2) else 0.13
 				if not mk.zoneSets then
 					mk.zoneSets = {}
 					for z, list in state.zones do
@@ -2058,9 +2055,13 @@ function Tools.use(ctx)
 				if #inside == 0 and kind == "lips" and hit.tag == "nose" then
 					under = {} -- a big nose hangs over the lips: brushing past its tip is not a smear
 				end
-				local cells = filterZone(state, kind, if #inside > 0 and (kind ~= "blush" or mk.still < 1) then inside else under, color)
+				local cells = filterZone(state, kind, if #inside > 0 then inside else under, color)
 				if cellsOp(view, chair, "makeup:" .. kind .. ":" .. color, { t = "makeup", kind = kind, color = color }, cells) then
 					hooks.event("makeup")
+					local asked = orderedColor(ctx, kind)
+					if asked and asked ~= color and every("shade", 4) then
+						hooks.toast("Wrong color! Match the ticket.")
+					end
 					local out = 0
 					for _, c in cells do
 						if not mk.zoneSets[kind][c] then
@@ -2068,7 +2069,7 @@ function Tools.use(ctx)
 						end
 					end
 					if out > 3 and every("spill" .. kind, 3) then
-						hooks.toast(if id == "blush" then "Clown cheeks! Lighter, moving swirls." else "Outside the lines!")
+						hooks.toast(if id == "blush" then "Blush goes on the cheeks!" else "Outside the lines!")
 						view:express("annoyed", 0.6)
 					end
 					if id ~= "lipstick" then
@@ -2231,12 +2232,13 @@ function Tools.use(ctx)
 	if view and state and not pinch.soft then
 		local mouth = view:mouthPosition()
 		local nearMouth = (ctx.tip - mouth).Magnitude < 0.8
+		local leaf = view:foodPosition()
 		if nearMouth and every("handopen", 0.5) and (state.food or pick.active) then
-			view:express("openwide", 0.8)
+			view:express("bite", 0.8) -- teeth bared and still: a jaw that dropped took the leaf from under the finger
 		end
 		local pimple = if hit and hit.tag ~= "scalp" then view:pimpleAt(hit.pos, 0.22) else nil
 
-		if state.food and (pick.active or (ctx.using and (ctx.tip - view:toothPosition(state.food)).Magnitude < 0.35)) then
+		if leaf and (pick.active or (ctx.using and (ctx.tip - leaf).Magnitude < 0.45)) then
 			-- pinch the spinach and pull: it stretches like a noodle, then lets go
 			pose = "pinch"
 			hand.squeeze = 0.8
@@ -2244,7 +2246,7 @@ function Tools.use(ctx)
 				if not pick.active then
 					pick.active, pick.start = true, ctx.tip
 				end
-				view:express("openwide", 0.4)
+				view:express("bite", 0.4)
 				view:tugFood(ctx.tip)
 				local pull = (ctx.tip - pick.start).Magnitude
 				if every("tugsnd", 0.2) then

@@ -13,7 +13,7 @@ Lumps.__index = Lumps
 local C = Color3.fromRGB
 local FOAM, MASK, MASK_SET, CREAM, STAIN = C(235, 244, 255), C(100, 205, 125), C(178, 222, 172), C(255, 250, 236), C(196, 160, 70)
 local TOO_LONG = C(235, 30, 25)
-local WANTED = C(30, 170, 255) -- "cream here": a blue no skin or cream has
+local WANTED = C(30, 170, 255) -- "cream here": a blue only the rare blue customer has; white on them
 local WATER, DRY_FROM, DRY_FOR = C(205, 236, 255), 2, 4 -- seconds a bead sits, then shrinks away
 
 local function anchor(model: Model)
@@ -29,7 +29,7 @@ end
 -- view = a CustomerView with its geometry ready; noSkin / noHair = stand in for those too
 function Lumps.new(view, noSkin: boolean, noHair: boolean)
 	local self = setmetatable({
-		view = view, noSkin = noSkin, noHair = noHair,
+		view = view, noSkin = noSkin, noHair = noHair, wanted = if Orders.rare(view.order) == "blue" then C(255, 255, 255) else WANTED,
 		head = anchor(view.model), jaw = anchor(view.model),
 		parts = {}, -- [key] = {part, weld, kind, size}
 		maskStep = 0,
@@ -282,7 +282,7 @@ function Lumps:update()
 		for _, cell in self.wantCells do
 			local key = "want" .. cell
 			local left = if held then self.left(cell) else 0
-			self:_put(key, view.state.face[cell], "disc", if left > 0 then 0.08 else nil, WANTED, 0.02)
+			self:_put(key, view.state.face[cell], "disc", if left > 0 then 0.08 else nil, self.wanted, 0.02)
 			local e = self.parts[key]
 			if e then
 				e.part.Material, e.part.Transparency = Enum.Material.Neon, 1 - fade * left

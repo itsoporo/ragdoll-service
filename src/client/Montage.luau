@@ -44,7 +44,7 @@ local smooth, part = LapseFx.smooth, LapseFx.part
 
 local CAST = { high = { heads = 5, crew = 12 }, mid = { heads = 3, crew = 9 }, low = { heads = 2, crew = 6 } }
 local SKINS = 3 -- other skins one head may wear
-local LINE, PATIENCE = 8, 8 -- the curtain stays down until so many people are ready, or for so many seconds
+local LINE, PATIENCE = 8, 1.2 -- the curtain stays down until so many people are ready, or for so many seconds, or until a tap
 local VICTIM, HAIRDRESSER = 2, 3 -- puppet 1 is the one who waits
 local SHIRTS = { C(232, 96, 96), C(92, 156, 230), C(250, 200, 70), C(120, 190, 120), C(180, 130, 220), C(240, 150, 80), C(70, 180, 170), C(240, 236, 226) }
 local WHO = { "chatty", "chill", "ticklish", "vip", "sleepy" }
@@ -607,9 +607,15 @@ local WORDS = Color3.fromRGB(255, 252, 240)
 function Show:say(text: string, color: Color3?)
 	local tall = upright()
 	self.words.Text, self.words.TextColor3 = text, color or WORDS
-	self.words.Size = UDim2.fromScale(if tall then 0.9 else 0.68, if tall then 0.17 else 0.22)
-	self.words.Position = UDim2.new(0.5, 0, 0, if tall then 64 else 10)
+	self.words.Size = UDim2.fromScale(if tall then 0.9 else 0.68, if tall then 0.17 else 0.2)
 	self.scrim.Visible = text ~= ""
+end
+
+-- The curtain goes up, and the caption with it: k = 0 it is down and the words are in the middle, 1 they are at the top.
+function Show:lift(k: number)
+	self.curtain.BackgroundTransparency = k
+	local up = if self.calm then 1 else k
+	self.words.AnchorPoint, self.words.Position = Vector2.new(0.5, 0.5 * (1 - up)), UDim2.new(0.5, 0, 0.5 * (1 - up), 4 * up)
 end
 
 -- One page goes, and is heard.
@@ -1090,7 +1096,7 @@ function Show:reopen()
 	self:say("") -- (nothing in front of the sign)
 end
 
--- on = { gui, begin = () -> () the first in line gets up, build = (fixed, nil = as it is) -> the street's folder, swing = (target, at once) -> () }
+-- on = { gui, caption = the ScreenGui of the words, clear of the top bar, begin = () -> () the first in line gets up, build = (fixed, nil = as it is) -> the street's folder, swing = (target, at once) -> () }
 function Montage.start(on): any
 	local color = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
 	local folder, attic, wreck = Instance.new("Folder"), Instance.new("Folder"), Instance.new("Folder")
@@ -1118,9 +1124,9 @@ function Montage.start(on): any
 	face(self.banner, "Front", "GRAND REOPENING", C(255, 236, 150), 0)
 	local gui = on.gui
 	self.curtain = Ui.frame({ Name = "Curtain", Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Ui.C.ink, ZIndex = 1 })
-	self.scrim = Ui.frame({ Name = "Scrim", Parent = gui, Size = UDim2.fromScale(1, 0.34), BackgroundColor3 = Ui.C.ink, Visible = false, ZIndex = 2 },
+	self.scrim = Ui.frame({ Name = "Scrim", Parent = gui, Size = UDim2.new(1, 0, 0.34, 48), BackgroundColor3 = Ui.C.ink, Visible = false, ZIndex = 2 },
 		{ Ui.new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(0.3, 1) }) })
-	self.words = Ui.text({ Name = "Words", Parent = gui, AnchorPoint = Vector2.new(0.5, 0), Text = "", TextScaled = true, TextWrapped = true, FontFace = Ui.F.comic, TextColor3 = WORDS, ZIndex = 4 },
+	self.words = Ui.text({ Name = "Words", Parent = on.caption, Text = "", TextScaled = true, TextWrapped = true, FontFace = Ui.F.comic, TextColor3 = WORDS, ZIndex = 4 },
 		{ Ui.outline(3), Ui.new("UITextSizeConstraint", { MinTextSize = 18, MaxTextSize = 68 }) })
 	self.page, self.leaves = sheet(gui, "Calendar", 6), {}
 	for i = 1, LEAVES do
@@ -1185,10 +1191,13 @@ end
 -- One frame, after the camera's own. False when it is over.
 function Show:frame(camera: Camera, dt: number): boolean
 	local shot = self.shot
-	if not shot and not ready and #crew < math.min(LINE, CAST[Quality.tier].crew) and os.clock() - self.start < PATIENCE then
+	if not shot and not ready and #crew < math.min(LINE, CAST[Quality.tier].crew) and os.clock() - self.start < PATIENCE and not self.tapped then
+		Quality.hurry(true)
 		self:say(SHOTS[1].text) -- the curtain is down and the caption on it: the film opens on a full line
+		self:lift(0)
 		return true
 	elseif not shot or os.clock() - self.from >= shot.long then
+		Quality.hurry(false)
 		if shot then
 			self:cue(math.huge)
 		end
@@ -1223,7 +1232,7 @@ function Show:frame(camera: Camera, dt: number): boolean
 	self:bed("night", 0.45 * (1 - self.bright) * math.sign(race))
 	self:bed("count", 0.4 * race, 0.7 + race)
 	self:turn(now)
-	self.curtain.BackgroundTransparency = if self.i > 1 then 1 else smooth(0.15, 0.4, u) -- (the crowd needs a few frames to load)
+	self:lift(if self.i > 1 or self.tapped then 1 else smooth(0.15, 0.4, u)) -- (the crowd needs a few frames to load)
 	-- the camera
 	local view = camera.ViewportSize
 	local wide = math.max(1, 1.2 * view.Y / view.X) -- an upright screen still sees both sides of the door
@@ -1243,6 +1252,7 @@ end
 -- Everything as it was, whenever it ends; cut = in the middle: nothing may go on sounding. (client/Intro puts the street and the screen back.)
 function Show:destroy(cut: boolean?)
 	live = nil
+	Quality.hurry(false)
 	for name in self.beds do
 		self:bed(name, 0)
 	end

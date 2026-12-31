@@ -1247,6 +1247,10 @@ local function onShop(kind, a, b, c, d)
 		onProfile(a)
 	elseif kind == "enter" then
 		enterSalon(a)
+	elseif kind == "newSalon" then
+		if HUD.titled() or not Intro.active() then -- (else the film or the flight is on)
+			HUD.newSalon()
+		end
 	elseif kind == "room" then
 		local before = Lobby.shared[a]
 		Lobby.set(a, b)
@@ -1590,9 +1594,11 @@ local function aimFrame(dt)
 		local t = depth / math.max(ray.Direction:Dot(camera.CFrame.LookVector), 0.2)
 		point, normal = origin + ray.Direction * t, Vector3.yAxis
 	end
-	if view and def and active.held and active.held.id == "toothbrush" then
+	local leaf = view and not active.held and not tug and view:foodPosition() -- (spinach in their teeth, for a bare hand in front of them)
+	leaf = if leaf and (origin - leaf):Dot(view:_world(view.iHead).LookVector) > 0 then leaf else nil
+	if leaf or view and def and active.held and active.held.id == "toothbrush" then
 		-- a big nose or lip hides the teeth from the stylist's eye: a ray passing the mouth reaches in (playtest r1)
-		local m = view:mouthPosition()
+		local m = leaf or view:mouthPosition()
 		local foot = origin + ray.Direction * (m - origin):Dot(ray.Direction)
 		if (foot - m).Magnitude < 0.4 then
 			point, skinPoint = foot, foot
@@ -2004,6 +2010,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	HUD.setDecorating(HudBuild.isOpen() or AfterHours.isOpen())
 	local toPop = if active.held or active.grip or CameraRig.view() ~= "front" then nil else seatedView(currentChair())
 	Input.popping = toPop ~= nil and toPop:hasPimple()
+	Input.direct = active.held ~= nil and active.held.id == "blush"
 	Input.update(dt, not (active.held or active.grip or active.sign or Station.away()))
 	if not CameraRig.revealing() and not Intro.active() then
 		if Station.away() then -- the same keys go along the benches there

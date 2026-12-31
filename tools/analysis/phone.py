@@ -9,6 +9,11 @@ modules = {
     "client": "Ui Phone PadLayout HUD HudIcons HudTools ToolIcon HudBoombox HudPause Input Intro Montage Puppet LapseFx HudArt HudBoards HudTitle HudTour HudDay HudCash HudShop HudCover PageTurn HudLobby HudPores HudSlip ViewPad TouchKeys MetaUI StylistCard Gesture",
     "shared": "Chairs Street Config Repairs Modes Codes MetaConfig JewelryList Patience Reading Stylist Gestures Lapse BodyPose Motion Orders",
 }
+# Camera points are counted from the device-safe corner: drawn on a ScreenInsets.None canvas they are off by the cutout of a notched phone.
+for path in (root / "src").rglob("*.luau"):
+    code = path.read_text(encoding="utf-8")
+    if "WorldToViewportPoint" in code and "ScreenInsets.None" in code:
+        raise SystemExit(f"{path.name}: a camera point next to a ScreenInsets.None canvas, use DeviceSafeInsets")
 out = here / ".gen" / "phone.gen.luau"
 modules["client"] += " HudBuild HudGifts HudReel Station HudGift HudCodes HudStaff CardTrim HudStarter"
 modules["client"] += " HudDaily HudAfter HudDry HudVip Reward NosePlugs HudPlugs HudStay DrinkGauge"

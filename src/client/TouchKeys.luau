@@ -15,7 +15,7 @@ local Art = require(script.Parent:WaitForChild("HudArt"))
 local gui = Instance.new("ScreenGui")
 gui.Name = "HandsTouch"
 gui.ResetOnSpawn = false
-gui.DisplayOrder = 5
+gui.DisplayOrder = 2 -- as HUD's SalonTouch, the other half of this grid: under the lesson's ring and its word
 gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 
 local function btn(props)

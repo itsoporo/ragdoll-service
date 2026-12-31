@@ -419,7 +419,7 @@ end
 
 local function newNose()
 	local gui = Instance.new("ScreenGui")
-	gui.Name, gui.ResetOnSpawn, gui.DisplayOrder, gui.ScreenInsets = "SneezeTap", false, 4, Enum.ScreenInsets.None
+	gui.Name, gui.ResetOnSpawn, gui.DisplayOrder, gui.ScreenInsets = "SneezeTap", false, 4, Enum.ScreenInsets.DeviceSafeInsets -- (as camera points are counted)
 	local function round(class: string): any
 		local o = Instance.new(class)
 		o.AnchorPoint, o.Size = Vector2.new(0.5, 0.5), UDim2.fromOffset(NOSE, NOSE)
@@ -518,7 +518,9 @@ function Reactions.onServer(chair: number, ev)
 		s.squirm = { id = ev.id, t0 = now, lead = ev.lead or 1, dur = ev.dur or 2, amp = ev.amp or s.amp, held = 0 }
 		view:vocal("hum", 0.6, 1.2)
 		Tools.popText(head + Vector3.new(0, 1.5, 0), "?!", C(255, 230, 120))
-		hint(s, "squirm", "Squirmy customer! " .. Input.names().hold .. " holds their head still.")
+		if not HUD.teaching() then -- (it would stand in the lesson's place on a phone; the next squirm says it)
+			hint(s, "squirm", "Squirmy customer! " .. Input.names().hold .. " holds their head still.")
+		end
 	elseif k == "sneeze" then
 		s.sneeze = { id = ev.id, t0 = now, lead = ev.lead or R.SNEEZE.lead }
 		view:vocal("gasp", 0.6, 1.2)

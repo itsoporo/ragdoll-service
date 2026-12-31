@@ -332,6 +332,13 @@ local function firmStep(state, dt: number)
 	end
 end
 
+-- A tap, click, key or button that is meant for the show.
+local function pressed(input: InputObject): boolean
+	local t = input.UserInputType
+	return not GuiService.MenuIsOpen and not UserInputService:GetFocusedTextBox() and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch
+		or t == Enum.UserInputType.Keyboard or string.find(tostring(t), "Gamepad") ~= nil)
+end
+
 -- A screen over everything that ends `state` early: a double tap (click, key or button) anywhere, and on a slow one the skip key too.
 -- firm = true: no double tap, delayed hold-to-skip button only.
 local function skippable(state, slow: boolean?, firm: boolean?)
@@ -353,9 +360,7 @@ local function skippable(state, slow: boolean?, firm: boolean?)
 	local twice = Ui.twice()
 	local conn
 	conn = UserInputService.InputBegan:Connect(function(input)
-		local t = input.UserInputType
-		if not state.over and not GuiService.MenuIsOpen and not UserInputService:GetFocusedTextBox() and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch
-			or t == Enum.UserInputType.Keyboard or string.find(t.Name, "Gamepad")) and twice() then
+		if not state.over and pressed(input) and twice() then
 			state.skip = true
 		end
 		if state.over or state.skip then
@@ -383,6 +388,9 @@ function Intro.unstage(state)
 		c:Disconnect()
 	end
 	state.gui:Destroy()
+	if state.caption then
+		state.caption:Destroy()
+	end
 	for _, g in state.hidden or {} do
 		g.Enabled = true
 	end
@@ -413,8 +421,9 @@ function Intro.montage(done: (boolean?, number?) -> (), begin: () -> ())
 	end
 	montage = { done = done, salon = salon, open = 0, start = os.clock(), hold = 0 }
 	Intro.stage(montage, true, true)
+	montage.caption = Ui.new("ScreenGui", { Name = "SalonIntroWords", ResetOnSpawn = false, DisplayOrder = 8, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, Parent = Players.LocalPlayer.PlayerGui })
 	local started, show = pcall(Montage.start, {
-		gui = montage.gui, begin = begin,
+		gui = montage.gui, caption = montage.caption, begin = begin,
 		build = function(fixed) -- nil = the front as it really is
 			montage.real = fixed == nil
 			if fixed then
@@ -450,6 +459,11 @@ function Intro.montage(done: (boolean?, number?) -> (), begin: () -> ())
 		return
 	end
 	montage.show = show
+	table.insert(montage.conns, UserInputService.InputBegan:Connect(function(input)
+		if pressed(input) then
+			show.tapped = true -- the dark card before the first shot goes at once; the film itself stays
+		end
+	end))
 	Montage.rehearse(present)
 end
 

@@ -137,8 +137,8 @@ local function onRequest(player: Player, kind, id)
 		local last = rounds[player]
 		nextId += 1
 		local event = SalonEvents.byId(s.shared.event or "")
-		local game = Rules.gameFor(s.shift.n, event)
-		local golden = if event and event.goldenFly then true else nil
+		local game = Rules.gameFor(prof)
+		local golden = if game == "fly" and event and event.goldenFly then true else nil
 		local seed = rng:NextInteger(1, 1e9)
 		rounds[player] = {
 			id = nextId, s = s, prof = prof, game = game, free = (prof.afterFree or 0) > 0, play = Rules.round(game, Rules.plan(game, seed, golden)), score = 0,

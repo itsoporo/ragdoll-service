@@ -48,10 +48,12 @@ function Title.new(H)
 		return math.max(min or 12, math.floor(n * k))
 	end
 
+	-- A phone's safe area is wider than the picture: the logo and MY CARD's row stand at its left edge (client/StylistCard places MY CARD), 8 from it.
+	local left = if pocket then Ui.frame({ Name = "Left", Parent = root, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, -7, 0.5, 0), Size = canvas.Size, ZIndex = 82 }) else canvas
 	-- logo top left, clear of the Roblox buttons (they reach further down the picture on a phone)
 	local ly = if pocket then 118 else 66
-	Logo.new({ Parent = canvas, Position = px(18, ly), width = 735 * k, ZIndex = 86 })
-	local strapHolder = Ui.frame({ Parent = canvas, AnchorPoint = Vector2.new(0.5, 0), Position = px(330, ly + 378), Size = px(10, 44), ZIndex = 87 }, { Ui.list(0, true, Enum.HorizontalAlignment.Center) })
+	Logo.new({ Parent = left, Position = px(18, ly), width = 735 * k, ZIndex = 86 })
+	local strapHolder = Ui.frame({ Parent = left, AnchorPoint = Vector2.new(0.5, 0), Position = px(330, ly + 378), Size = px(10, 44), ZIndex = 87 }, { Ui.list(0, true, Enum.HorizontalAlignment.Center) })
 	Ui.dymo(strapHolder, "SALON · SPA · SLAPSTICK", sz(44, 22), sz(22, 12))
 
 	-- Right side, laid out in 1920x1080 for a desktop. A phone draws it bigger than the rest of the picture (it is what you press) and tighter.
@@ -65,8 +67,11 @@ function Title.new(H)
 	end
 	local LEFT = Enum.TextXAlignment.Left
 
+	-- And this side stands at the right edge, with room for the pointing glove (43 past the picture).
+	local right = if pocket then Ui.frame({ Name = "Right", Parent = root, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -47, 0.5, 0), Size = canvas.Size, ZIndex = 82 }) else canvas
+
 	-- today's card, standing in the clock's slot: the day and what it should earn
-	local card, cardFace = Ui.card({ Name = "Today", Parent = canvas, Position = at(1240, 54, 486, 6), Size = box(360, 300), corner = 3, shadow = 6 * ck, ZIndex = 83 })
+	local card, cardFace = Ui.card({ Name = "Today", Parent = right, Position = at(1240, 54, 486, 6), Size = box(360, 300), corner = 3, shadow = 6 * ck, ZIndex = 83 })
 	local dayText = Ui.comic({ AutoLocalize = false, Parent = cardFace, Position = box(24, 18), Size = UDim2.new(1, -48 * ck, 0, if pocket then 27 else 58 * ck), Text = "", TextSize = 58 * ck, TextColor3 = C.cuff, TextXAlignment = LEFT, ZIndex = 84 }, if pocket then 2 else 4)
 	Ui.text({ Parent = cardFace, Position = box(24, 88), Size = box(80, 44), Text = "goal", TextSize = math.max(13, 28 * ck), TextColor3 = C.muted, TextXAlignment = LEFT, ZIndex = 84 })
 	Art.put({ Parent = cardFace, Position = box(if pocket then 104 else 92, 86), Size = box(48, 48), ZIndex = 84 }, "coin")
@@ -79,20 +84,20 @@ function Title.new(H)
 		Ui.fitLabel(goalText)
 		Ui.fitLabel(bookText)
 	end
-	local clock = Art.put({ Name = "Clock", Parent = canvas, Position = at(1196, 258, 474, 90), Size = box(560, 548), ZIndex = 85 }, "clock", function(label)
+	local clock = Art.put({ Name = "Clock", Parent = right, Position = at(1196, 258, 474, 90), Size = box(560, 548), ZIndex = 85 }, "clock", function(label)
 		Ui.frame({ Parent = label, Size = UDim2.fromScale(0.76, 1), BackgroundColor3 = C.teal, ZIndex = 85 }, { Ui.corner(24 * ck), Ui.stroke(4) })
 	end)
-	local punch = Ui.key({ Name = "PunchIn", Parent = canvas, Position = at(1176, 716, 446, 232), Size = if pocket then UDim2.fromOffset(222, 74) else UDim2.fromOffset(500, 140), text = "PUNCH IN", font = F.comic, textSize = if pocket then 34 else 74, labelStroke = if pocket then 3 else 5, ZIndex = 88 })
+	local punch = Ui.key({ Name = "PunchIn", Parent = right, Position = at(1176, 716, 446, 232), Size = if pocket then UDim2.fromOffset(222, 74) else UDim2.fromOffset(500, 140), text = "PUNCH IN", font = F.comic, textSize = if pocket then 34 else 74, labelStroke = if pocket then 3 else 5, ZIndex = 88 })
 	if not pocket then
-		Ui.keycap(canvas, Ui.forPad(Enum.KeyCode.ButtonA, "ENTER"), UDim2.fromOffset(1676, 862), 80, Vector2.new(1, 0), 92)
+		Ui.keycap(right, Ui.forPad(Enum.KeyCode.ButtonA, "ENTER"), UDim2.fromOffset(1676, 862), 80, Vector2.new(1, 0), 92)
 	end
 	-- the glove that pokes at the key
-	local pointer = Art.put({ Name = "Pointer", Parent = canvas, Position = at(1640, 700, 660, 226), Size = box(210, 152), ZIndex = 93 }, "pointer")
+	local pointer = Art.put({ Name = "Pointer", Parent = right, Position = at(1640, 700, 650, 226), Size = box(210, 152), ZIndex = 93 }, "pointer")
 	local poke = TweenService:Create(pointer, TweenInfo.new(0.5, Ui.SINE, Enum.EasingDirection.InOut, -1, true), { Position = pointer.Position - box(26, 0) })
 	poke:Play()
 
 	-- who is already in the chair, and the haircut they want
-	local note, noteFace = Ui.note({ Name = "Waiting", Parent = canvas, Position = at(900, 520, 306, 158), Size = if pocket then UDim2.fromOffset(120, 138) else UDim2.fromOffset(262, 312), Rotation = -2, ZIndex = 85, tape = 80 * ck })
+	local note, noteFace = Ui.note({ Name = "Waiting", Parent = right, Position = at(900, 520, 306, 158), Size = if pocket then UDim2.fromOffset(120, 138) else UDim2.fromOffset(262, 312), Rotation = -2, ZIndex = 85, tape = 80 * ck })
 	note.Visible = false
 	local shownOrder = nil
 	local function waiting()
@@ -132,7 +137,7 @@ function Title.new(H)
 	-- friends: Roblox's own invite, our page with the code and the modes, and who is already here
 	local wide, high = if pocket then 114 else 242, if pocket then 68 else 92
 	local function small(id: string, text: string, pos: UDim2, onClick)
-		return Ui.key({ Name = id, Parent = canvas, Position = pos, Size = UDim2.fromOffset(wide, high), text = text, font = F.comic, textSize = if pocket then 16 elseif #text > 8 then 28 else 34, labelStroke = if pocket then 2 else 3, ZIndex = 88, onClick = onClick })
+		return Ui.key({ Name = id, Parent = right, Position = pos, Size = UDim2.fromOffset(wide, high), text = text, font = F.comic, textSize = if pocket then 16 elseif #text > 8 then 28 else 34, labelStroke = if pocket then 2 else 3, ZIndex = 88, onClick = onClick })
 	end
 	local friends = small("Friends", "FRIENDS", at(1176, 924, 442, 316), HudLobby.friends) -- the pair stands square under PUNCH IN
 	friends.label.Position, friends.label.Size = UDim2.fromScale(0.32, 0), UDim2.fromScale(0.66, 1)
@@ -143,9 +148,9 @@ function Title.new(H)
 	end)
 	boards.label.TextSize = if pocket then 14 else 28
 	boards.button.NextSelectionRight, friends.button.NextSelectionLeft = friends.button, boards.button
-	require(script.Parent:WaitForChild("HudStaff")).mount(canvas, root, pocket, boards.button, conns)
-	HudDaily.mount(canvas, pocket, at, punch.button, conns)
-	local partners = Ui.plate({ Name = "Partners", AutoLocalize = false, Parent = canvas, AnchorPoint = Vector2.new(1, 0), Position = at(1156, 858, 436, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
+	require(script.Parent:WaitForChild("HudStaff")).mount(left, root, pocket, boards.button, conns)
+	HudDaily.mount(right, pocket, at, punch.button, conns)
+	local partners = Ui.plate({ Name = "Partners", AutoLocalize = false, Parent = right, AnchorPoint = Vector2.new(1, 0), Position = at(1156, 858, 436, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
 
 	-- bare words in the screen's bottom right corner, edged so the street behind does not swallow them
 	Ui.text({ Name = "Plea", Parent = root, AnchorPoint = Vector2.new(1, 1), Position = if pocket then UDim2.new(1, -8, 1, -2) else UDim2.new(1, -24, 1, -16), Size = UDim2.fromOffset(0, sz(44, 20)), AutomaticSize = Enum.AutomaticSize.X, Text = "KEEP COMING BACK? FAVORITE AND LIKE THE GAME!", FontFace = F.key, TextSize = sz(22, 11), TextColor3 = C.paper, TextStrokeColor3 = C.ink, TextStrokeTransparency = 0.15, ZIndex = 87 })

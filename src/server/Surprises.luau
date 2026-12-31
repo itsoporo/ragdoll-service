@@ -3,7 +3,7 @@
 -- Goes out as Shop("surprise", chair, {k, visit, ...}): "due" (get it ready, and say when your hands are free), "start", "act" (somebody
 -- else's move), "state" (yours did not count: this is how it is), "end" (outcome = nil: called off).
 -- One with `sits` (the lost property) is there from the start: it comes in with them, holds the timer only while somebody is at it, and stays until DONE.
--- c.surprise, from the roll until it is over = {def, seed, from, base, free, acted, due?, cutAt?, cell?, forced?, at?, state?, holds?, and with
+-- c.surprise, from the roll until it is over = {def, seed, from, base, free, due?, cutAt?, cell?, forced?, at?, state?, holds?, and with
 -- sits: pulledAt?, held = seconds it has held the timer, last?, spoke?}
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Net = require(Shared.Net)
@@ -28,23 +28,37 @@ local function cutScore(c): number
 end
 
 local function plan(c, def, from: number, forced: boolean?)
-	c.surprise = { def = def, seed = rng:NextInteger(1, 2 ^ 30), from = from, base = cutScore(c), forced = forced, free = {}, acted = {} }
+	c.surprise = { def = def, seed = rng:NextInteger(1, 2 ^ 30), from = from, base = cutScore(c), forced = forced, free = {} }
 	if def.sits then
 		local x = c.surprise
 		x.state, x.at, x.due, x.cell, x.held = def.new(Random.new(x.seed)), Room.now(c.salon), true, 1, 0
 	end
 end
 
--- Shift.spawnCustomer, once somebody has a chair.
+-- The day of the sure one (Rules.SURE), and nobody had it yet. shift.had.surprise = the seed of whoever has it (a rejoin brings it back), true = done.
+local function owed(s): boolean
+	return s.shift.n == Rules.SURE.day and s.mode ~= "compete" and Rules.BY_ID[Rules.SURE.id].ready
+end
+
+-- The last customer of that day, and still owed: this one comes for a haircut with nothing on loan, a purchase waits a day (as Vip.must).
+function Surprises.must(s): boolean
+	return owed(s) and not s.shift.had.surprise and s.shift.spawned + 1 >= s.shift.size
+end
+
+-- Shift.spawnCustomer, once somebody has a chair; and Shift.enter, for whoever still sat there when they left (only the sure one).
 function Surprises.roll(s, chair: number, c)
-	if s.mode == "compete" or c.fresh or not Rules.eligible(c.order, s.shift.n) or rng:NextNumber() >= Rules.CHANCE then
+	local had = s.shift.had
+	local sure = owed(s) and (not had.surprise or c.continued and had.surprise == c.seed)
+	if s.mode == "compete" or c.fresh or not Rules.eligible(c.order, if sure then Rules.DAY else s.shift.n)
+		or not sure and (c.continued or rng:NextNumber() >= Rules.CHANCE) then
 		return
 	end
-	local def = Rules.pick(rng:NextNumber(), s.lastSurprise)
+	local def = if sure then Rules.BY_ID[Rules.SURE.id] else Rules.pick(rng:NextNumber(), s.lastSurprise)
 	if def then
+		had.surprise = if sure then c.seed else had.surprise
 		s.lastSurprise = def.id
 		plan(c, def, rng:NextNumber(Rules.START[1], Rules.START[2]))
-		if def.sits then
+		if def.sits and not c.continued then -- (a continued one is sent whole in a moment)
 			Room.tell(s, "surprise", chair, Surprises.info(c))
 		end
 	end
@@ -112,11 +126,15 @@ local function finish(chair: number, c, outcome: string, part: number?)
 	for p in if outcome == "late" then {} else Room.here(c.salon) do -- (nobody did anything: the lesson comes again next time)
 		local prof = Room.profiles[p]
 		prof.surprises = prof.surprises or {}
-		prof.surprises[id] = true
+		prof.surprises[id] = true -- (no lesson next time, and its stamp: Shared.Stylist)
 	end
 	Room.tell(c.salon, "surprise", chair, { k = "end", visit = c.visit, outcome = outcome, bonus = bonus })
 	say(c, chair, outcome)
 	c.surprise = nil
+	local had = c.salon.shift.had
+	if had.surprise == c.seed then
+		had.surprise = true -- paid: not again after a rejoin
+	end
 end
 
 -- Time was turned back. What they came in with is still in there, and what came out of it stays out.
@@ -218,13 +236,10 @@ function Surprises.onOp(player: Player, chair: number, c, op)
 		if not a then
 			return
 		end
-		-- (a little slack: two moves can arrive closer together than they were made)
-		local ok, line = false, nil
-		if t - (x.acted[player] or -10) >= x.def.every * 0.6 then
-			ok, line = x.def.act(x.state, a, t - x.at)
-		end
+		-- (how close together two moves arrive says nothing: a shaky connection bunches them up, and a refused one jumps back on their screen)
+		local ok, line = x.def.act(x.state, a, t - x.at)
 		if ok then
-			x.acted[player], x.pulledAt = t, t
+			x.pulledAt = t
 		end
 		for _, p in if ok then Room.viewers(s) else { player } do
 			if not ok or p ~= player then

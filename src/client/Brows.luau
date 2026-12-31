@@ -25,6 +25,7 @@ local SKIRT, SHAVED, DRAWN = -0.025, -0.04, 0.02 -- height over the skin
 local FLOAT = 0.02 -- the centre line's usual height over it
 local REACH_IN, REACH_OUT = 0.14, 0.2 -- how far under / over the brow a tip still counts as on it
 local HAIRS, HAIR_LIFE = 48, 1.4
+local BRIGHT = Color3.fromRGB(255, 110, 90) -- the same on ginger and pink brows, where GUIDE hardly showed
 local GUIDE, PENCIL = Color3.fromRGB(255, 80, 80), Color3.fromRGB(80, 55, 45)
 
 -- Height of the forehead over a point of the centre line: a bushy or slanted brow leaves its curve, and a slit has to reach it.
@@ -131,6 +132,11 @@ function Brows.new(view, shapes, color: Color3?)
 		view = view, brow = view.state.brow, shapes = shapes or Brows.measure(view.decoded),
 		color = color or view.order.look.hair:Lerp(Color3.new(), 0.25), sides = {}, hairs = {}, nextHair = 1,
 	}, Brows)
+	local c = self.color
+	self.mark, self.markMix = GUIDE, 0.6
+	if c.R > 0.45 and c.R > 1.5 * c.G then
+		self.mark, self.markMix = BRIGHT, 0.9
+	end
 	local ordered = false
 	for _, s in view.order.services do
 		ordered = ordered or s.kind == "brows"
@@ -162,7 +168,7 @@ function Brows:_shape(side: number)
 				tint = tint:Lerp(PENCIL, 0.45)
 			end
 			if value ~= 0 and self.guide and self.guide[BrowCut.cell(side, math.clamp(c, 1, COLS), math.clamp(r, 1, ROWS))] then
-				tint = tint:Lerp(GUIDE, 0.6)
+				tint = tint:Lerp(self.mark, self.markMix)
 			end
 			col[v] = tint
 		end
@@ -305,7 +311,7 @@ function Brows:_refresh(side: number)
 			local c, out, up, d = section(self.shapes[side], (col - 0.5) / COLS)
 			local shape = self.shapes[side]
 			p.Transparency = if n == 0 then 1 else 0
-			p.Color = if cut then self.color:Lerp(GUIDE, 0.6) elseif drawn then self.color:Lerp(PENCIL, 0.45) else self.color
+			p.Color = if cut then self.color:Lerp(self.mark, self.markMix) elseif drawn then self.color:Lerp(PENCIL, 0.45) else self.color
 			p.Size = Vector3.new((shape.outer - shape.inner).Magnitude / COLS, math.max(0.02, up.Magnitude * 1.8 * n / ROWS), d * 1.5)
 			local at = c + up * (if n > 0 then (sum / n - (ROWS + 1) / 2) / (ROWS / 2) else 0)
 			s.offsets = s.offsets or {}

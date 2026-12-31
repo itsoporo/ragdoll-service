@@ -18,7 +18,7 @@
 
 ## Limits and checks
 
-- Keep player names, handles, codes, sound IDs, keycaps and brand marks literal. Text capture cannot read Ragdoll Service letter sprites, the sale banner, buy-one-side offer, half-price poster, sale end dates, sandwich board or window paint. The live poster versions omit small print. Card stamps and coin art bake in 7, 100 and $. Floppy Salon, S ACKS and CLAW! also appear as mesh lettering. Image translation is a separate beta. Platform chat, badges, pass metadata and recorded audio need separate review.
+- Keep player names, handles, codes, sound IDs, keycaps and brand marks literal. Text capture cannot read Ragdoll Service letter sprites, the sale banner, buy-one-side offer, half-price poster, sale end dates, sandwich board or window paint. The live poster versions omit small print. Card stamps and coin art bake in 7, 100, TIPS and $. Floppy Salon, S ACKS and CLAW! also appear as mesh lettering. Image translation is a separate beta. Platform chat, badges, pass metadata and recorded audio need separate review.
 - The CSV contains English sources only. Keep `Salon.*` rows aligned with `Ui.format` and add source templates for new variable messages. Raw inserts preserve names and codes. `:translate` looks up known item or service names. Missing or late translations fall back to English. Rare dialogue combinations may need additional source entries.
 - Run `python tools/analysis/phone.py --fonts` for baseline geometry and font checks. After enabling languages, preview each in Studio’s Localization Tools on a small landscape phone and desktop. Check joining, gifting, a long display name, a lesson, a customer bubble, a reveal and the book. Verify names and codes never appear in captured rows. Live capture may take days.
 

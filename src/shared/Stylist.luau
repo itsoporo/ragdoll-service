@@ -11,6 +11,8 @@ local Stylist = {}
 -- fly, wig = best round of the After Hours games (Shared.AfterHours). hairs = tufts cut. oops = nicks, drops, spills and the like. walkouts = served in the red (saved under the old name: they used to storm out).
 local COUNTERS = { "time", "earned", "tips", "best", "bestDay", "fives", "slaps", "hairs", "pops", "drinks", "oops", "walkouts", "team", "place", "fly", "wig" }
 
+Stylist.SURPRISES = { "property", "phone", "gum" } -- the ids of Shared.Surprises.LIST
+
 -- Titles by card rank; color = the card itself.
 Stylist.RANKS = {
 	{ at = 0, name = "Broom Pusher", color = Color3.fromRGB(201, 164, 116) },
@@ -124,6 +126,9 @@ function Stylist.stats(prof)
 	for _ in prof.pets or {} do
 		s.pets += 1
 	end
+	for _, id in Stylist.SURPRISES do -- saved with the slot once one of them was dealt with (server/Surprises)
+		s[id] = if (prof.surprises or {})[id] then 1 else 0
+	end
 	s.friends = 0
 	for id, level in (type(prof.meta) == "table" and prof.meta.book) or {} do -- a gold stamp in the book stays, hearts can go down again
 		s.friends += if level == 2 and string.sub(id, 1, 4) == "reg_" then 1 else 0
@@ -200,6 +205,8 @@ function Stylist.selfTest()
 	Stylist.onServed(p, { stars = 5, total = 100 }, true, 0, 0)
 	assert(Stylist.has(Stylist.stats(p), { stat = "best", n = 100 }), "an S")
 	assert(Stylist.stats({ pets = { biscuit = true, pip = true } }).pets == 2, "pets are counted")
+	local met = Stylist.stats({ surprises = { gum = true } })
+	assert(met.gum == 1 and met.phone == 0 and met.property == 0, "a surprise counts once it was dealt with")
 	-- stamps
 	local ids = {}
 	for _, b in Config.BADGES do

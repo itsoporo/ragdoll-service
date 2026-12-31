@@ -19,7 +19,7 @@ State.LAYERS = { wash = true, mask = true, cream = true }
 -- Honest client: bump every 0.15 s, slap at most every 0.6 s, spin per key press, mistakes rare.
 State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2, pop = 6, suck = 14, massage = 5, sweep = 30, strip = 2, tug = 12 }
 -- Cells per second one player may change (burst = 1 s worth): a hand sweeps, it cannot do a whole head in one packet.
-State.CELL_RATE = { cut = 550, paint = 1500, makeup = 700, brow = 400, vac = 700 }
+State.CELL_RATE = { cut = 550, paint = 1500, makeup = 1500, brow = 400, vac = 700 }
 -- The pore field: small plugs on the nose, the cheeks beside it, between the brows and on the chin, pulled by dragging the vacuum over them. Every pore holds
 -- `layers` plugs; a layer has to be clear before the next one comes up. `rate` = plugs a second on each layer (x `steamed` after a
 -- hot towel) from under a nozzle of `radius` studs, `reach` wider with every layer; the last `finale` of a layer all come at once, from wherever they are.

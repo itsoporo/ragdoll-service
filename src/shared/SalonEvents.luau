@@ -14,7 +14,6 @@ export type Event = {
 	color: { number }, -- RGB, 0..255
 	badge: string,
 	grudgeChance: number?,
-	afterGame: ("wig" | "fly")?,
 	sneezeBoost: number?,
 	vipDisguise: boolean?,
 	floppyBoost: number?,
@@ -35,7 +34,6 @@ local LIST: { Event } = {
 		id = "wigpocalypse", name = "Wigpocalypse", badge = "WIG RAIN", color = { 255, 133, 202 },
 		tagline = "Forecast calls for scattered bangs.",
 		hook = "Catch falling wigs in After Hours.",
-		afterGame = "wig",
 	},
 	{
 		id = "achoo", name = "The Great Achoo", badge = "ACHOO!", color = { 103, 222, 201 },
@@ -77,7 +75,7 @@ local LIST: { Event } = {
 		id = "flies", name = "Lord of the Flies", badge = "GOLD FLY", color = { 248, 227, 93 },
 		tagline = "Something expensive just landed on his nose.",
 		hook = "Swat the golden fly in After Hours.",
-		afterGame = "fly", goldenFly = true,
+		goldenFly = true,
 	},
 }
 SalonEvents.LIST = LIST

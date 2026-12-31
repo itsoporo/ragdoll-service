@@ -149,7 +149,7 @@ local function setup()
 	local view = "front"
 	local guests, owned = {}, {}
 	local modules = {
-		Net = net, DecorView = { show = noop, preview = noop, mark = noop, picture = function() return noop end, unpictured = noop, update = noop, poke = noop }, attributes = attributes,
+		Net = net, DecorView = { show = noop, prepare = noop, preview = noop, mark = noop, picture = function() return noop end, unpictured = noop, update = noop, poke = noop }, attributes = attributes,
 		Reward = { collect = noop }, Phone = {}, HudCover = { photo = noop }, Music = { song = noop }, requests = requests, owned = owned,
 		PassKeys = { has = function(name) return owned[name] end, price = function() return "R$" end, offered = function() end,
 			changed = function() return { Disconnect = noop } end, buy = function(name) table.insert(requests, { "buy", name }) end },
@@ -717,6 +717,40 @@ check("pad: buy a gift box, open it, place, turn, move, store and leave the buil
 	assert(closed and not build.isOpen() and gui.SelectedObject == nil and not action("BuildPick").Parent.Enabled)
 	m.Lobby.watch = true
 	assert(not build.open())
+end)
+
+check("builder: a piece stands in the middle of a grid cell, over filled cells that say whether it fits", function()
+	local m = setup()
+	local F, new, made = loaded["shared/Furnishings"], m.env.Instance.new, {}
+	m.env.Instance.new = function(...)
+		local o = new(...)
+		table.insert(made, o)
+		return o
+	end
+	local function named(name)
+		for i = #made, 1, -1 do
+			if made[i].Name == name then return made[i] end
+		end
+		error(name)
+	end
+	local id = "rabbit_block"
+	for _, step in { F.CELL, 2 } do
+		for _, k in { "c-48_16", "c-44_12" } do
+			m.BuildCam.grid(id, 0, k, true, step)
+			local sheet, cells, site = named("SalonGrid"), named("Cells"), F.site(k)
+			local off = sheet.CFrame:PointToObjectSpace(site.at.Position)
+			for _, n in { off.X, off.Y } do -- (lines run at whole steps from the middle of the sheet)
+				assert(math.abs((n / step) % 1 - 0.5) < 1e-3, k .. " is not in the middle of a cell of " .. step)
+			end
+			local lo, hi = F.box(F.byId[id], site, 0)
+			assert(cells.Size.X.Offset / 40 >= hi.X - lo.X + 0.4 and cells.Size.X.Offset / 40 <= hi.X - lo.X + 1.5, "the filled cells show round the piece")
+			assert(cells.Size.X.Offset % 20 == 0 and (cells.Position.X.Offset - cells.Size.X.Offset / 2) % 20 == 0, "whole cells")
+			local good = cells.BackgroundColor3
+			m.BuildCam.grid(id, 0, k, false, step)
+			assert(cells.BackgroundColor3 ~= good, "blocked looks the same")
+		end
+	end
+	m.BuildCam.grid()
 end)
 
 check("pad: the Pets page: see the odds, buy one, let it out and put it away", function()

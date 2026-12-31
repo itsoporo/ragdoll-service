@@ -664,6 +664,33 @@ function Orders.jobs(order)
 	return jobs
 end
 
+-- Bad at the same job twice in a row: its lesson comes again, once (client/HUD relesson). profile.poor = {[job] = bad scores in a row},
+-- saved with the slot. Bad = what would be under 3 stars as a whole visit; anything better starts the count again.
+Orders.RELEARN = { under = Orders.STARS[3], times = 2 }
+function Orders.jobKey(s): string
+	return if s.kind == "makeup" then s.style else s.kind
+end
+function Orders.learn(profile, steps)
+	local poor = profile.poor or {}
+	for _, s in steps do
+		local key = Orders.jobKey(s)
+		poor[key] = if s.score < Orders.RELEARN.under then math.min((poor[key] or 0) + 1, Orders.RELEARN.times) else nil
+	end
+	profile.poor = if next(poor) then poor else nil
+end
+function Orders.relearns(profile, key: string): boolean
+	return profile.poor ~= nil and (profile.poor[key] or 0) >= Orders.RELEARN.times
+end
+function Orders.cleanPoor(saved)
+	local out = {}
+	for key, n in if type(saved) == "table" then saved else {} do
+		if (table.find(Orders.KINDS, key) or key == "sweep" or key == "thirst" or MAKEUP_LABEL[key]) and type(n) == "number" and n >= 1 then
+			out[key] = math.min(math.floor(n), Orders.RELEARN.times)
+		end
+	end
+	return if next(out) then out else nil
+end
+
 -- What the salon could do but this customer did not ask for, by name, in ticket order: the ticket says so, or a player who just
 -- bought the face wash washes everybody.
 function Orders.notAsked(order, unlocked): { string }
@@ -694,36 +721,53 @@ function Orders.uses(state, order, id: string): boolean
 	return false
 end
 
+-- How much of a zone is enough. Each cheek counts by itself: a few dabs do it, and a sixth of those cells lie where no brush gets.
+local ENOUGH, CHEEK = 0.8, 0.6
+local MESS = 0.2 -- the most that paint outside the zone costs: it cannot be wiped off, so it must never keep the job from being done
+-- 0..1 of the zone, and the cells still to paint.
+local function makeupCover(state, kind: string, color: number): (number, { [number]: boolean })
+	local layer, need = state.makeup[kind], if kind == "blush" then CHEEK else ENOUGH
+	local sides, left = { { n = 0, good = 0, left = {} }, { n = 0, good = 0, left = {} } }, {}
+	for _, c in state.zones[kind] do
+		local side = sides[if kind == "blush" and state.head.positions[state.face[c]].X >= 0 then 2 else 1]
+		side.n += 1
+		if layer[c] == color then
+			side.good += 1
+		else
+			side.left[c] = true
+		end
+	end
+	local sum, n = 0, 0
+	for _, side in sides do
+		if side.n > 0 then
+			sum, n = sum + math.min(1, side.good / (side.n * need)), n + 1
+			for c in if side.good < side.n * need then side.left else {} do
+				left[c] = true
+			end
+		end
+	end
+	return if n > 0 then sum / n else 0, left
+end
 local function makeupScore(state, kind: string, color: number): number
 	local zone, layer = state.zones[kind], state.makeup[kind]
 	if #zone == 0 then
 		return if next(layer) then 1 else 0
 	end
-	local inZone = {}
-	local good = 0
+	local inZone, spill = {}, 0
 	for _, c in zone do
 		inZone[c] = true
-		if layer[c] == color then
-			good += 1
-		end
 	end
-	local spill = 0
 	for c in layer do
 		if not inZone[c] then
 			spill += 1
 		end
 	end
-	return math.clamp(good / #zone / 0.8 - 0.5 * spill / #zone, 0, 1)
+	return makeupCover(state, kind, color) * (1 - math.min(MESS, 0.5 * spill / #zone))
 end
--- The face cells still to paint, {[cell] = true}: empty once it scores 100. The stripes on the face are exactly these, and the ticket
--- ticks the job off when there are none.
+-- The face cells still to paint, {[cell] = true}: empty once enough of the zone is covered, whatever landed beside it. The stripes on the
+-- face are exactly these, and the ticket ticks the job off when there are none. Blush: a cheek with enough on it has none left.
 function Orders.makeupLeft(state, kind: string, color: number): { [number]: boolean }
-	local left = {}
-	if makeupScore(state, kind, color) < 0.995 then
-		for _, c in state.zones[kind] do
-			left[c] = if state.makeup[kind][c] ~= color then true else nil
-		end
-	end
+	local _, left = makeupCover(state, kind, color)
 	return left
 end
 
@@ -1799,6 +1843,19 @@ function Orders.selfTest()
 	assert(not Orders.mayFinish({}, "a", { a = true, b = true }) and Orders.mayFinish({}, "a", { a = true, b = true }, true), "an untouched tutorial customer can be sent off once overdue")
 	assert(table.concat(Orders.cleanFresh({ "wash", "junk", 5, "wash", "mask", "taper" }, { starter = true, wash = true, taper = true }), ",") == "wash,taper", "unserved purchases survive a rejoin")
 	assert(#Orders.cleanFresh(nil, {}) == 0 and #Orders.cleanFresh("x", {}) == 0, "old saves have no unserved purchases")
+	do -- bad twice in a row at one job: its lesson again
+		local p, blush, wash = {}, { kind = "makeup", style = "blush", score = 54 }, { kind = "wash", score = 55 }
+		Orders.learn(p, { blush, wash })
+		assert(p.poor.blush == 1 and not p.poor.wash and not Orders.relearns(p, "blush"), "once is no pattern, and 55 is not bad")
+		Orders.learn(p, { wash })
+		Orders.learn(p, { blush })
+		assert(Orders.relearns(p, "blush") and not Orders.relearns(p, "lips"), "a visit without it changes nothing; each kind of makeup is its own")
+		Orders.learn(p, { { kind = "makeup", style = "blush", score = 55 } })
+		assert(p.poor == nil, "a good one starts over")
+		assert(Orders.cleanPoor(nil) == nil and Orders.cleanPoor("x") == nil and Orders.cleanPoor({ junk = 2, wash = "2", mask = 0 }) == nil, "old and odd saves")
+		local kept = Orders.cleanPoor({ blush = 1, sweep = 9 })
+		assert(kept.blush == 1 and kept.sweep == 2, "saved with the slot")
+	end
 	assert(Orders.wantsTutorial({ served = 0 }) and not Orders.wantsTutorial({ served = 1 }) and not Orders.wantsTutorial({ served = 0, noTutorial = true }), "tutorial until served or skipped")
 	assert(not Orders.mayFinish({ a = 100 }, "b", { a = true, b = true }) and not Orders.mayFinish({ a = 100, b = 5 }, "b", { a = true, b = true }), "a drive-by never cashes in a partner's customer")
 	assert(Orders.mayFinish({ a = 100, b = 40 }, "b", { a = true, b = true }) and Orders.mayFinish({ a = 100, b = 5 }, "b", { b = true, c = true }), "real help may ring, and so may whoever stayed")

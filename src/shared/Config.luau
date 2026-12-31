@@ -810,6 +810,12 @@ Config.BADGES = {
 	{ id = "hair_borne", name = "Hairborne", how = "Score 6 in one round of Wig Rescue.", stat = "wig", n = 6, badge = "" },
 	{ id = "wig_wrangler", name = "Wig Wrangler", how = "Score 11 in one round of Wig Rescue.", stat = "wig", n = 11, badge = "" },
 	{ id = "big_wig", name = "Big Wig", how = "Score 15 in one round of Wig Rescue.", stat = "wig", n = 15, badge = "" },
+	-- phone, gum, property = that haircut surprise was dealt with (Shared.Surprises)
+	{ id = "wrong_number", name = "Wrong Number", how = "Get through a customer's phone call.", stat = "phone", n = 1, badge = "3824241719792074" },
+	{ id = "sticky_situation", name = "Sticky Situation", how = "Get the gum out of a customer's hair.", stat = "gum", n = 1, badge = "1625724837951918" },
+	{ id = "lost_and_found", name = "Lost and Found", how = "Pull something lost out of a customer's hair.", stat = "property", n = 1, badge = "1036873369967605" },
+	{ id = "hydration", name = "Hydration Station", how = "Give 25 customers a drink of water.", stat = "drinks", n = 25, badge = "2856190178820461" },
+	{ id = "keep_the_change", name = "Keep the Change", how = "Earn $500 in tips.", stat = "tips", n = 500, badge = "3645388409341009" },
 }
 
 return Config

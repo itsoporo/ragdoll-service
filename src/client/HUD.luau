@@ -58,17 +58,19 @@ function HUD.on(name, fn)
 	callbacks[name] = fn
 end
 
-local function screen(name: string, order: number, insets: boolean)
+-- DeviceSafeInsets: a camera point is counted from the corner of the device-safe area, so on a None canvas it is off by the cutout of a notched phone.
+local function screen(name: string, order: number)
 	local g = Ui.new("ScreenGui", {
 		Name = name, ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = order,
-		ScreenInsets = if insets then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.None,
+		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
 	})
 	return g, Ui.new("UIScale", { Parent = g })
 end
-local gui, scale = screen("SalonHUD", 1, true)
-local touchGui, touchScale = screen("SalonTouch", 2, true)
-local overlay = screen("SalonOverlay", 3, false) -- world-projected bits (squeeze meter, tutorial ring), viewport pixels
-local modalGui, modalScale = screen("SalonModal", 6, true)
+local gui, scale = screen("SalonHUD", 1)
+local touchGui, touchScale = screen("SalonTouch", 2)
+local overlay = screen("SalonOverlay", 3) -- world-projected bits (squeeze meter, tutorial ring), viewport pixels: applyLayout leaves its insets alone
+overlay.ClipToDeviceSafeArea = false -- a ring round a key at the edge is not cut off there
+local modalGui, modalScale = screen("SalonModal", 6)
 local paper, modal = PadLayout.canvas(gui), PadLayout.canvas(modalGui)
 
 local profile = { cash = 0, unlocked = {}, stars = 0, served = 0, decor = {} }
@@ -444,7 +446,7 @@ local GUIDES = {
 	pores = { pickStep("cream", "Face Cream"), useStep("vac", "Cream!", "Rub cream on the dots!", "pores"), bell },
 	pimples = { useStep("pop", "Pop it!", "Hold a pimple with an empty hand!", "pimples"), bell },
 	mask = { mud("mask", "Paint mud on the whole face!") },
-	teeth = { pickStep("toothbrush", "Toothbrush"), useStep("brush", "Brush!", "Rub the teeth. Pull leaves out by hand!", "teeth"), bell },
+	teeth = { pickStep("toothbrush", "Toothbrush"), useStep("brush", "Brush!", "Rub the teeth. Pull spinach out by hand!", "teeth"), bell },
 	massage = { useStep("massage", "Head rub!", "Draw slow circles with an empty hand!", "massage"), bell },
 	makeup = { makeupSteps("lipstick") },
 	brows = { pickStep("trimmer", "Brow Trimmer"), useStep("brow", "Cut a line!", "Pull across the red part!", "brows"), bell },
@@ -527,11 +529,50 @@ function HUD.swapped(left: boolean, at: Vector2)
 	task.delay(0.8, tag.Destroy, tag)
 end
 
+local function ask(what: string, value: any)
+	task.spawn(pcall, function()
+		require(Shared:WaitForChild("Net")).get().Request:InvokeServer(what, value)
+	end)
+end
 local function told(what: string) -- a lesson that is given once per save
 	profile[what] = true -- (the server's copy is the one that is kept)
-	task.spawn(pcall, function()
-		require(Shared:WaitForChild("Net")).get().Request:InvokeServer(what, true)
-	end)
+	ask(what, true)
+end
+-- Bad at this job twice in a row (Orders.learn): its lesson again, once.
+local function relearn(key: string): boolean
+	if Lobby.watch or Lobby.mode() == "compete" or not Orders.relearns(profile, key) then
+		return false
+	end
+	profile.poor[key] = nil
+	ask("relearnt", key)
+	return true
+end
+local LADDER = { haircut = "cut", sweep = "sweep", pores = "skin" } -- jobs with a lesson for each tool: the best one owned
+local function relesson(order): any
+	for _, job in if order.tutorial or order.guide or order.lent then {} else Orders.jobs(order) do -- one lesson a visit
+		local key, steps = Orders.jobKey(job), nil
+		if LADDER[key] then
+			local tool = Config.TOOL_BY_ID[Config.bestOf(LADDER[key], unlocked)]
+			steps = tool and GUIDES[if tool.unlock == "starter" then "mohawk" else tool.unlock]
+		elseif job.kind == "makeup" then
+			for id, style in MAKEUP_OF do
+				steps = if style == key then { makeupSteps(id) } else steps
+			end
+		else
+			steps = GUIDES[key]
+		end
+		if steps and relearn(key) then
+			steps = table.clone(steps)
+			local at = 1
+			while steps[at].wet do
+				at += 1
+			end
+			steps[at] = table.clone(steps[at])
+			steps[at].title = "Let's try that again!"
+			return steps
+		end
+	end
+	return nil
 end
 -- The colour this customer ordered for their "lips" / "blush" / "shadow".
 local function wantedColor(ctx, style: string): number?
@@ -979,6 +1020,9 @@ local function tutorialProgress(ctx)
 	if waterFirst(ctx) or not tutorial.parched and trimNext(ctx) then
 		return
 	end
+	if not tutorial.active and ctx.order and ctx.order.thirsty and ctx.view and not ctx.view.state.watered and relearn("thirst") then
+		startTutorial(THIRST)
+	end
 	local style = ctx.held and MAKEUP_OF[ctx.held.id]
 	if not tutorial.active and style and not Lobby.watch and not profile[style .. "Seen"] and wantedColor(ctx, style) then
 		startTutorial({ makeupSteps(ctx.held.id) }) -- the first time with each of the three
@@ -1306,8 +1350,8 @@ local function tutorialTarget(ctx): (Vector2?, number?, string?)
 		elseif where == "mouth" then view:mouthPosition()
 		elseif where == "makeup" then view:makeupPosition(s.style, want or ctx.color or 1) or view:mouthPosition()
 		else where == "pimple" and view:pimplePosition() or head + view.cf.LookVector + Vector3.new(0, if where == "brow" then 0.4 elseif where == "nose" then -0.15 else -0.2, 0)
-	local leaf = s.key == "brush" and not ctx.held -- (lessonTool: only with a leaf in the teeth)
-	local spot, radius, word = world(at, job[2], if leaf then "PULL" else job[3] or press, true)
+	local leaf = s.key == "brush" and not ctx.held and view:foodPosition() -- the spinach in their teeth
+	local spot, radius, word = world(leaf or at, job[2], if leaf then "PULL" else job[3] or press, true)
 	if spot and s.key == "pop" and isTouch and Input.popping then
 		spot = Input.under(spot) -- the ring is for the finger, the hand works beside it
 	end
@@ -2249,6 +2293,20 @@ mainMenu = function(fresh: boolean?)
 	end
 end
 
+-- The save on screen is a new one (START, DELETE, a reset): its PUNCH IN plays the film. The title of a fresh join does that by itself.
+function HUD.newSalon()
+	if not L.title then
+		mainMenu(true)
+	elseif L.held then -- gone back to from another save: that one's clock hold and quiet street are no good here
+		local visit = not L.fresh
+		L.held, L.fresh = require(script.Parent:WaitForChild("HudPause")).hold(), true
+		if visit and callbacks.back and callbacks.title then
+			callbacks.back()
+			callbacks.title(true)
+		end
+	end
+end
+
 applyLayout = function()
 	local vp = workspace.CurrentCamera.ViewportSize
 	isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -2429,7 +2487,7 @@ function HUD.setCustomer(info, view, chair: number?)
 			applyDim()
 		end
 	end
-	local guide = newVisit and GUIDES[info.order.guide]
+	local guide = newVisit and (GUIDES[info.order.guide] or relesson(info.order))
 	local loan = newVisit and info.order.lent and loanSteps(info.order.lent, info.order)
 	local first = newVisit and info.order.services and info.order.services[1]
 	if guide and guide.quarter and pastDayOne() then
@@ -2626,7 +2684,14 @@ function HUD.update(dt, ctx)
 		nh.Visible = not hideLesson and not (not pocket and away and CameraRig.view() == "right" and HUD.settled())
 	end
 	local dots, pores = showDots(ctx), showPores(ctx, dt)
-	dryGauge(ctx, if pocket then 0.6 * uiScale else uiScale, (if pocket then Phone.width + 14 else 170) * uiScale)
+	local above, below = 0, 0 -- a phone's gauge stands under the row of keys (and SKIP), over the level cards
+	if pocket then
+		local skip = L.note and L.note.skip
+		local tray = if isTouch then T.tray else L.tray
+		above = GuiService:GetGuiInset().Y + ((if skip and skip.Visible then skip.Position.Y.Offset else 6) + 48) * uiScale
+		below = if tray and tray.Visible then 82 * uiScale else 0
+	end
+	dryGauge(ctx, if pocket then 0.6 * uiScale else uiScale, (if pocket then Phone.width + 14 else 170) * uiScale, above, below)
 	if L.status and (not modalOn or Lobby.watch) then
 		local head = not away and ctx.view and ctx.view:headPosition() or nil
 		L.status(dt, day, Phone.clear(workspace.CurrentCamera, head, (Phone.width + 8) * uiScale), dots or pores, Lobby.watch, hideLesson, away)
@@ -2825,7 +2890,6 @@ function HUD.showSummary(summary)
 		onAfter = function()
 			if callbacks.after then
 				callbacks.after({
-					day = summary.n, best = profile.life or {},
 					opensAt = function() return dayOpensAt end, ready = function() return readyFor end,
 				})
 			end

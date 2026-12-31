@@ -87,6 +87,16 @@ function Gum.start(ctx)
 	self.wad = { piece("GumWad:gum"), piece("GumWad:hair") }
 	self.wad[2].part.Color = self.hair
 	self.smear = piece("GumWad:gum")
+	self.glows = {}
+	local h = self.hair
+	if Vector3.new(h.R - PINK.R, h.G - PINK.G, h.B - PINK.B).Magnitude < 0.35 then -- pink on pink: a thin white line round it
+		for _, on in { self.wad[1], self.smear } do
+			local glow = Instance.new("Highlight")
+			glow.OutlineColor, glow.FillTransparency, glow.OutlineTransparency = Color3.new(1, 1, 1), 1, 0.25
+			glow.DepthMode, glow.Parent = Enum.HighlightDepthMode.Occluded, on.part
+			table.insert(self.glows, glow)
+		end
+	end
 	for i = 1, #FEET + 1 do -- (the last one is for the scissors)
 		self.strands[i] = piece("GumStrand")
 	end
@@ -623,6 +633,9 @@ function Gum:draw()
 	end
 	local pink = if self.step == 3 then (1 - self.p) * gone else 0 -- what it leaves behind
 	put(self.smear, head * lay, Vector3.new(0.5 + 0.55 * pink, 0.1 + 0.16 * pink, 0.5 + 0.55 * pink), pink > 0.02)
+	for _, glow in self.glows do
+		glow.Enabled = glow.Parent.Transparency < 1
+	end
 
 	local lather = (if self.step == 1 then math.sqrt(self.p) elseif self.step == 2 then 1 - 0.6 * self.p else 0.4 * (1 - self.p)) * gone
 	for i, piece in self.lather do

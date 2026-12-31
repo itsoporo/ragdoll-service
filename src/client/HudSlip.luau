@@ -42,7 +42,7 @@ local function linesOf(state, order, steps, held: string)
 				done = next(Orders.makeupLeft(state, s.style, s.color)) == nil
 				score = if done then 100 else st.score
 			end
-			table.insert(lines, { key = s.kind .. i, step = i, tool = tool, nextTool = nextTool, color = color and color.color, text = if color then color.name elseif s.kind == "teeth" and state.food then "Pull the leaf out!" else s.label, score = score, done = done })
+			table.insert(lines, { key = s.kind .. i, step = i, tool = tool, nextTool = nextTool, color = color and color.color, say = if s.style == "blush" then "Paint the cheeks!" else nil, text = if color then color.name elseif s.kind == "teeth" and state.food then "Pull spinach from teeth!" else s.label, score = score, done = done })
 		end
 	end
 	return lines, progress
@@ -61,7 +61,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	local railHeight = 0
 	-- What does not fit scrolls. GAP: room round the pieces, or the scrolling frame cuts their outlines (and the desktop cloud) off.
 	local GAP = if pocket then { left = 3, top = 4, right = 3, bottom = 6 } else { left = 4, top = 4, right = 64, bottom = 6 }
-	local BAR = if pocket then 14 else 24 -- the scroll bar; GUTTER: what it pushes the ticket aside by, only while it shows
+	local BAR = if pocket then 14 else 24 -- where the scroll bar can be taken, twice as wide as what is drawn; GUTTER: what it pushes the ticket aside by, only while it shows
 	local GUTTER, gutter = BAR + 5, 0
 	local WIDE = D.w + GAP.left + GAP.right
 	local rows = Ui.list(if pocket then 5 else 8)
@@ -143,8 +143,9 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	local tab
 	local tucked = false
 	-- The scroll bar down the left side, there whenever some of the ticket is out of sight. (Roblox's own is thin and fades into the salon.)
-	local bar = Ui.frame({ Name = "SlipBar", Parent = parent, BackgroundColor3 = C.ink, Active = true, Visible = false, ZIndex = 20 }, { Ui.corner(BAR / 2), Ui.stroke(2, C.paper) })
-	local thumb = Ui.frame({ Name = "Thumb", Parent = bar, BackgroundColor3 = C.paper, ZIndex = 21 }, { Ui.corner(BAR / 2) })
+	local bar = Ui.frame({ Name = "SlipBar", Parent = parent, BackgroundTransparency = 1, Active = true, Visible = false, ZIndex = 20 })
+	local groove = Ui.frame({ Name = "Track", Parent = bar, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.new(0, BAR / 2, 1, 0), BackgroundColor3 = C.ink, ZIndex = 20 }, { Ui.corner(BAR / 4), Ui.stroke(1, C.paper) })
+	local thumb = Ui.frame({ Name = "Thumb", Parent = groove, BackgroundColor3 = C.paper, ZIndex = 21 }, { Ui.corner(BAR / 4) })
 	local function showBar()
 		local canvas, window = holder.AbsoluteCanvasSize, holder.AbsoluteWindowSize
 		if not canvas or not window then
@@ -161,8 +162,8 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			local share = math.max(window.Y / canvas.Y, 0.15)
 			bar.Position = holder.Position + UDim2.fromOffset(2, 2)
 			bar.Size = UDim2.new(0, BAR, holder.Size.Y.Scale, holder.Size.Y.Offset * fit.Scale - 4)
-			thumb.Size = UDim2.new(1, -4, share, -4)
-			thumb.Position = UDim2.new(0, 2, math.clamp(holder.CanvasPosition.Y / over, 0, 1) * (1 - share), 2)
+			thumb.Size = UDim2.new(1, -2, share, -2)
+			thumb.Position = UDim2.new(0, 1, math.clamp(holder.CanvasPosition.Y / over, 0, 1) * (1 - share), 1)
 		end
 	end
 	for _, property in { "CanvasPosition", "AbsoluteCanvasSize", "AbsoluteWindowSize", "Visible", "Position" } do
