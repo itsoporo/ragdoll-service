@@ -1,6 +1,8 @@
 -- Looks: every per-customer trait (face morphs, hairstyle, facial hair, accessories, shirt pattern) picked
 -- deterministically from the order seed. Pure; the server uses startHair (bald cells are authoritative state),
 -- the client draws the rest (Variety, Accessories, Hair). Sheet: design/png/05_variety.png.
+local Vip = require(script.Parent.Vip)
+
 local Looks = {}
 
 local C = Color3.fromRGB
@@ -74,6 +76,13 @@ function Looks.get(seed: number)
 	local dyeRoll, dye = r:NextNumber(), pick(r, DYES)
 	if (hair == "spiky" or hair == "rattail" or hair == "mullet" or hair == "quiff") and dyeRoll < 0.35 then
 		t.tips = dye
+	end
+	local vip = Vip.traits(seed)
+	if vip then -- the face stays the seed's; hair, beard and dress are theirs
+		t.tips, t.glasses, t.beard, t.earrings = nil, nil, nil, nil
+		for k, v in vip do
+			t[k] = v
+		end
 	end
 	cache[seed] = t
 	return t

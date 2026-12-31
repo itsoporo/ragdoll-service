@@ -15,6 +15,7 @@ local Patience = require(Shared:WaitForChild("Patience"))
 local Reading = require(Shared:WaitForChild("Reading"))
 local Street = require(Shared:WaitForChild("Street"))
 local State = require(Shared:WaitForChild("CustomerState"))
+local Vip = require(Shared:WaitForChild("Vip"))
 
 local Sfx = require(script:WaitForChild("Sfx"))
 local Voice = require(script:WaitForChild("Voice"))
@@ -24,6 +25,8 @@ local Fx = require(script:WaitForChild("Fx"))
 local Hands = require(script:WaitForChild("Hands"))
 local Tools = require(script:WaitForChild("Tools"))
 local Counter = require(script:WaitForChild("Counter"))
+local HudVip = require(script:WaitForChild("HudVip"))
+local VipEntrance = require(script:WaitForChild("VipEntrance"))
 local Upgrade = require(script:WaitForChild("Upgrade"))
 local Ui = require(script:WaitForChild("Ui"))
 local HUD = require(script:WaitForChild("HUD"))
@@ -33,6 +36,7 @@ local Prefs = require(script:WaitForChild("Prefs"))
 local FxRewind = require(script:WaitForChild("FxRewind"))
 local RewindView = require(script:WaitForChild("RewindView"))
 local Reactions = require(script:WaitForChild("Reactions"))
+local Surprises = require(script:WaitForChild("Surprises"))
 local Grip = require(script:WaitForChild("Grip"))
 local HandInput = require(script:WaitForChild("HandInput"))
 local Gesture = require(script:WaitForChild("Gesture"))
@@ -46,7 +50,10 @@ local Intro = require(script:WaitForChild("Intro"))
 local Quality = require(script:WaitForChild("Quality"))
 local Lobby = require(script:WaitForChild("Lobby"))
 local HudBuild = require(script:WaitForChild("HudBuild"))
+local AfterHours = require(script:WaitForChild("AfterHours"))
 local DecorView = require(script:WaitForChild("DecorView"))
+local Pet = require(script:WaitForChild("Pet"))
+local CoverWall = require(script:WaitForChild("CoverWall"))
 local HudBoombox = require(script:WaitForChild("HudBoombox"))
 local HudLobby = require(script:WaitForChild("HudLobby"))
 local HudPause = require(script:WaitForChild("HudPause"))
@@ -87,6 +94,9 @@ local leavers = {} -- [chair] = the view of whoever is on the way out
 -- When a customer set off and when they sit, on this client's clock (nil and never while they wait in line).
 local function clocks(chair: number, info)
 	info.setOff = if not info.walk or info.walk >= 0 then os.clock() - (info.walk or 1e3) else walked[chair]
+	if info.entrance and info.waiting == "cover" then
+		info.setOff = os.clock() -- not in the chair yet: they walk in (client/VipEntrance)
+	end
 	info.seatedAt = if info.setOff then info.setOff + Motion.walkSecs(chair, info.queue) else math.huge
 end
 
@@ -142,9 +152,9 @@ local function send(chair: number, op)
 		Hands.hitstop(90)
 		Input.haptic("slap")
 		if freeSlap then
-			-- the first slap of a session is a warning and costs nothing (sent as a bump: same wobble, no penalty)
+			-- the first slap of a session is a warning and costs nothing (sent as a bump: same wobble, no penalty; `free` = it still counts on the card)
 			freeSlap, freeSlapAt = false, os.clock()
-			op = { t = "bump", at = op.at, v = op.v }
+			op = { t = "bump", at = op.at, v = op.v, free = true }
 			if views[chair] then
 				views[chair]:handprint(op.at) -- the mark is still funny when the slap is free
 			end
@@ -159,20 +169,24 @@ local function send(chair: number, op)
 		view:apply(op)
 	end
 	sendOnly(chair, op)
+	Surprises.stroke(chair, op)
 end
+Surprises.init({ infos = infos, view = seatedView, send = send, sendOnly = sendOnly })
 
 local function currentChair()
 	return CameraRig.chair()
 end
 
+local lend -- (below) the tool lent for the customer in view
 local function refreshTicket()
 	local chair = currentChair()
+	lend()
 	HUD.setCustomer(seated(chair), seatedView(chair), chair)
 end
 
 -- A device whose memory for runtime meshes does not fit every customer draws only the one it looks at (`solo`, for the rest
--- of the session) and, if even that fails, a simpler one (`spare`: no jelly, parts for hair or paint). Fails again: "stuck".
-local solo, spare = false, false
+-- of the session; phones and tablets from the start, they ran out finding out) and, if even that fails, a simpler one (`spare`: no jelly, parts for hair or paint). Fails again: "stuck".
+local solo, spare = Input.preferred() == Enum.PreferredInput.Touch, false
 local building = {} -- [chair] = the info being built
 local meshOff = false -- the experience forbids runtime meshes: the server's "out of memory" would be the wrong advice
 
@@ -213,6 +227,7 @@ local function buildView(chair: number)
 			end
 		end
 		local wasSolo = solo
+		info.hat = not (info.continued or info.doffed or seated(chair) and info.waiting ~= "cover") -- the Daily VIP comes in with it on (client/VipWear)
 		local ok, view = pcall(CustomerView.new, chair, info, spare) -- yields (CreateMeshPartAsync)
 		if infos[chair] ~= info then
 			-- replaced while building (sync and a "customer" message raced): drop this one
@@ -241,17 +256,18 @@ local function buildView(chair: number)
 		end
 		-- out of editable memory, usually
 		warn("[Client] CustomerView.new failed:", view)
-		if Intro.free() then -- the people who are only there to be seen were in the way: that says nothing about the device
+		if freeSpare() then -- the people who are only there to be seen were in the way: that says nothing about the device
 			task.wait()
+			continue
+		end
+		attempt += 1
+		if attempt == 1 then -- nor does one failure: props or pictures may have been building at that moment
+			task.wait(1)
 			continue
 		end
 		if ok or wasSolo then
 			Quality.editableFailed("customer")
 		end
-		if freeSpare() then
-			continue
-		end
-		attempt += 1
 		if solo and chair ~= currentChair() then
 			break
 		elseif not solo then
@@ -263,7 +279,7 @@ local function buildView(chair: number)
 			end
 		elseif wasSolo and not spare then
 			spare = true
-		elseif attempt >= 4 then -- let the server send somebody else, or nobody if that keeps happening
+		elseif attempt >= 5 then -- let the server send somebody else, or nobody if that keeps happening
 			local off = string.find(tostring(view), "not accessible", 1, true) ~= nil -- not the device: the experience's own setting
 			meshOff = off
 			task.spawn(function()
@@ -329,7 +345,7 @@ local function setCustomer(chair: number, info)
 	end
 	if info then
 		moods[chair] = { patience = info.patience or 1, thirsty = info.thirsty }
-		if not info.queue and os.clock() - info.setOff < 2 then
+		if not info.queue and info.waiting ~= "cover" and os.clock() - info.setOff < 2 then
 			Sfx.play("bell", Street.INSIDE + Vector3.new(0, 8, 0), 0.8)
 		end
 		buildView(chair)
@@ -411,11 +427,11 @@ local hands = { right = Hands.new(false), left = Hands.new(true) }
 local active = hands.right
 local holdSpot = nil -- where the empty active hand would take hold of the head with H (a raycast hit)
 local workHigh = false -- the cursor was last on the upper half of the head: the other hand holds the chin, out of its way
-local guard = 3
 local colorIndex = 1
+local guard = 3 -- the level on the scissors (Orders.LEVELLED): index into Config.GUARDS
 local lastUse = false
 local lastPressAt = -10
-local lastFinishAt, lastWarnAt = 0, -10
+local lastFinishAt, sureAbout, sureAt = 0, setmetatable({}, { __mode = "v" }), -10 -- (weak: it must not keep a customer who has left)
 local profile = { cash = 0, unlocked = { starter = true }, stars = 0, served = 0 }
 local kit = { starter = true } -- what may be used here: your own unlocks and your partners'
 
@@ -433,21 +449,25 @@ local function makeupDefault()
 	end
 end
 
--- Trimmers start on the guard the ticket asks for now (or the one clicked on it); 1-5 changes it.
-local rowGuard: number? = nil -- clicked while the trimmer was still on the bench
+-- Scissors with levels start on the one the ticket asks for now (or the one clicked on it); 1-5 changes it.
+local rowGuard: number? = nil -- clicked while they were still on the bench
 local function guardDefault()
 	local info = infos[currentChair()]
 	local held = active.held
 	if not (info and held and Orders.guarded(held.id)) then
 		return
 	end
-	if rowGuard then
-		guard, rowGuard = rowGuard, nil
-		return
-	end
-	for _, s in info.order.services do
-		if s.kind == "haircut" and s.style then
-			guard = Orders.guardFor(views[currentChair()] and views[currentChair()].state, s.style)
+	local clicked = rowGuard
+	rowGuard = nil
+	if HUD.picking() then
+		guard = #Config.GUARDS -- never the one asked for: the lesson wants it picked
+	elseif clicked then
+		guard = clicked
+	else
+		for _, s in info.order.services do
+			if s.kind == "haircut" and s.style then
+				guard = Orders.guardFor(views[currentChair()] and views[currentChair()].state, s.style)
+			end
 		end
 	end
 end
@@ -455,12 +475,12 @@ end
 Tools.init({
 	send = send,
 	sendOnly = sendOnly,
-	toast = function(text)
+	toast = function(text, kind)
 		-- the free first slap already explained itself; drop Tools' "(-6)" line for it
 		if os.clock() - freeSlapAt < 0.2 and string.find(text, "SLAP", 1, true) then
 			return
 		end
-		HUD.toast(text)
+		HUD.toast(text, kind)
 	end,
 	meter = HUD.meter,
 	event = function(name)
@@ -469,25 +489,35 @@ Tools.init({
 			makeupDefault()
 			guardDefault()
 			Input.haptic("grab")
+		elseif name == "cupdone" then
+			local hand, cup = active, active.held
+			task.delay(0.6, function() -- a moment to see it empty
+				if cup and hand.held == cup then
+					Tools.drop(hand)
+					Tools.silence()
+					if hand == active then
+						Input.consumeUse() -- (still pressed: no slap)
+					end
+				end
+			end)
 		end
 	end,
 })
 
 Antics.init({ popText = Tools.popText })
 
-local manualGuard = nil -- the customer this player picked a guard for
+local function isMakeup(): boolean
+	return active.held ~= nil and (active.held.id == "lipstick" or active.held.id == "blush" or active.held.id == "shadow")
+end
+-- 1-7, a click on a card or a swatch: the level of the scissors, or the colour of the make-up
 local function setGuard(i)
-	if active.held and (active.held.id == "lipstick" or active.held.id == "blush" or active.held.id == "shadow") then
+	if isMakeup() then
 		colorIndex = math.clamp(i, 1, 7)
 		Sfx.play("ding", nil, 0.3, 1 + i * 0.05)
-		return
+	elseif active.held and Orders.guarded(active.held.id) and Config.GUARDS[i] then
+		guard = i
+		Sfx.play("ding", nil, 0.3, 0.8 + i * 0.08)
 	end
-	if i > #Config.GUARDS then
-		return -- 6 / 7 are makeup swatches
-	end
-	guard = math.clamp(i, 1, #Config.GUARDS)
-	manualGuard = seatedView(currentChair())
-	Sfx.play("ding", nil, 0.3, 0.8 + guard * 0.08)
 end
 
 local hinted = {}
@@ -515,9 +545,10 @@ local function swapHands()
 	Sfx.play("whoosh", nil, 0.25, 1.4)
 	HUD.swapped(active.left, Input.aim)
 	Hands.flash(active)
-	if not active.held and not active.grip and not otherHand().grip and seatedView(currentChair()) then
+	if active.left and not active.held and not active.grip and not otherHand().grip and seatedView(currentChair()) then
 		hintOnce("empty", "Empty hand: " .. Input.names().click .. " on their head holds it still.")
 	end
+	makeupDefault() -- both hands share one colour
 end
 Input.on("Swap", function()
 	swapHands()
@@ -528,15 +559,20 @@ local function holdHead(hand, view, at)
 	Grip.release(hands.left)
 	Grip.release(hands.right)
 	if Grip.take(hand, view, at) then
+		HUD.event("hold")
 		local k = Input.names()
+		local info = infos[currentChair()]
+		if info and info.order.tutorial then
+			return -- on a phone these words would cover the lesson's next note for a quarter of a minute
+		end
 		if hand ~= active then
-			hintOnce("holdOff", "Holding still! Work on with the other hand. " .. k.hold .. " lets go, " .. k.swap .. " goes to the holding hand to tilt the head.")
+			hintOnce("holdOff", "Holding still! " .. k.hold .. " lets go, " .. k.swap .. " swaps hands.")
 		else
-			hintOnce("hold", k.drag .. " to tilt. Use " .. k.hold .. " to let go or " .. k.swap .. " to swap hands.")
+			hintOnce("hold", k.drag .. " to tilt. " .. k.hold .. " lets go.")
 		end
 	end
 end
--- H / "Hold head": the left hand takes hold (the right never does), where it points if it is the one working, else out of the way; again lets go.
+-- H / HEAD: the left hand takes hold (the right never does), where it points if it is the one working, else out of the way; again lets go.
 Input.on("Steady", function()
 	local other, view = otherHand(), seatedView(currentChair())
 	if other.grip and other.grip.fringe then
@@ -554,8 +590,11 @@ Input.on("Steady", function()
 		end
 	end
 end)
--- Shift / "Hold hair": the spare hand gathers the fringe and keeps it out of the face; again lets it flop back.
+-- Shift / HAIR: the spare hand gathers the fringe and keeps it out of the face; again lets it flop back.
 Input.on("Fringe", function()
+	if Input.preferred() == Enum.PreferredInput.Gamepad and Reactions.noseUp() then
+		return
+	end
 	local other, view = otherHand(), seatedView(currentChair())
 	if other.grip and other.grip.fringe then
 		Grip.release(other)
@@ -593,7 +632,7 @@ local function dropTool()
 		Grip.release(otherHand())
 	end
 end
--- A tool asked for by name goes straight into the selected hand. "hands" releases it.
+-- A tool asked for by name goes straight into the selected hand; the one that is in it already goes back. "hands" releases it.
 local function takeTool(id: string?)
 	if not id or id == "hands" then
 		if active.held or active.grip then
@@ -607,19 +646,20 @@ local function takeTool(id: string?)
 	if not entry or CameraRig.revealing() or Intro.active() then
 		return
 	elseif active.held == entry then
-		Station.close()
+		dropTool()
 	elseif entry.locked then
 		Tools.grab(active, entry) -- (only says where to buy it)
 	else
 		Station.fetch(id)
 	end
 end
-local function marker(key, chair, visit)
-	if not Lobby.watch then
-		pcall(net.Shop.FireServer, net.Shop, key, Lobby.stream(player.UserId), chair, visit)
+local marker = Lobby.hint
+HUD.on("marker", function(key, ...)
+	marker(key, ...)
+	if key == "truck" then
+		require(script:WaitForChild("HudStarter")).afterDay(function() return profile end)
 	end
-end
-HUD.on("marker", marker)
+end)
 
 -- A tool changes hands, never the cursor. An explicit choice replaces what this hand held.
 local function pickUp(entry)
@@ -682,12 +722,15 @@ Gesture.init({
 		return true
 	end,
 })
--- a click on the tool panel or on a job of the ticket (which may name a guard)
+-- a click on the tool panel or on a job of the ticket (which may name a level)
 HUD.on("tool", function(id: string, clicked: number?)
-	takeTool(id)
-	if clicked then
-		guard, manualGuard = clicked, seatedView(currentChair())
-		rowGuard = if active.held and Orders.guarded(active.held.id) then nil else clicked
+	local had = active.held ~= nil and Orders.guarded(active.held.id)
+	rowGuard = if had then nil else clicked -- (guardDefault, once they are in the hand)
+	if not (had and clicked and clicked ~= guard and active.held.id == Config.rung(id, kit)) then -- (another level of the scissors in the hand: they stay)
+		takeTool(id)
+	end
+	if had and clicked then
+		setGuard(clicked)
 	end
 end)
 for id in Config.TOOL_BY_ID do
@@ -701,15 +744,17 @@ end
 Input.on("Drop", dropTool)
 Input.on("FoldTicket", HUD.foldTicket)
 for i = 1, 7 do
-	Input.on("Guard" .. i, function()
+	Input.on("Guard" .. i, function() -- a click on a level card or a swatch
+		setGuard(i)
+	end)
+	Input.on("Key" .. i, function() -- a sign while the wheel is up, else the level or the makeup swatch
 		if not Gesture.key(i) then
 			setGuard(i)
 		end
 	end)
 end
 Input.on("GuardCycle", function()
-	local isMakeup = active.held and (active.held.id == "lipstick" or active.held.id == "blush" or active.held.id == "shadow")
-	setGuard(if isMakeup then colorIndex % 7 + 1 else guard % #Config.GUARDS + 1)
+	setGuard(if isMakeup() then colorIndex % 7 + 1 else guard % #Config.GUARDS + 1)
 end)
 local function emptyHands()
 	Gesture.cancel()
@@ -733,6 +778,9 @@ local function goChair(nextChair: number)
 	end
 	emptyHands()
 	local last = currentChair()
+	if views[last] then
+		views[last]:clearGuides() -- no tool will say so any more
+	end
 	CameraRig.setChair(nextChair)
 	if solo then
 		shelve(last)
@@ -740,11 +788,11 @@ local function goChair(nextChair: number)
 	end
 	hands.left.initialized, hands.right.initialized = false, false
 	refreshTicket()
+	if not Lobby.watch then -- (sent to their own chair: only Compete and co-op have something to say about it)
+		return
+	end
 	HUD.toast(if infos[nextChair] then Ui.format("Chair", "Chair %d: %s", nextChair, infos[nextChair].order.name) else Ui.format("Empty", "Chair %d (empty)", nextChair), nil, true)
 end
-Input.on("Chair", function()
-	goChair(currentChair() % #Config.CHAIRS + 1)
-end)
 HUD.on("chair", goChair) -- ticket rail chips jump straight to a chair
 local flipDir = 1 -- which way round the salons the arrows are going
 HUD.on("flip", function(dir: number) -- the watch bar's arrows: the chairs with somebody in them, then on to the next salon
@@ -769,12 +817,24 @@ local function finish()
 		return
 	end
 	Tools.flush()
-	-- an untouched customer pays nothing: say so before the bell counts
+	-- one slip of the F key must not send them away: with a job still open it takes a second ring
 	local view = views[chair]
-	if view and not infos[chair].order.tutorial and os.clock() - lastWarnAt > 5 and Orders.score(view.state, infos[chair].order, 0).accuracy < 15 then
-		lastWarnAt = os.clock()
-		HUD.toast("Hardly anything is done: finish now and you earn $0. Ring again to finish anyway.")
-		return
+	local order = infos[chair].order
+	local enough = view and order.tutorial and Orders.score(view.state, order, 0).steps[1].score >= Config.LESSON.cut -- (the server's gate: no second ring)
+	if view and not enough and not (sureAbout[1] == view and os.clock() - sureAt < 6) then
+		local job, started = Orders.unfinished(view.state, infos[chair].order)
+		if job then
+			sureAbout[1], sureAt = view, os.clock()
+			for _, s in infos[chair].order.services do
+				if started and s.kind == "haircut" and s.label == job then
+					HUD.toast("Some hair is still red. Look behind them too! Ring again to send them away.", "error")
+					return
+				end
+			end
+			HUD.toast(Ui.format(if started then "BellUnfinished" else "BellUnstarted",
+				"Are you sure? You haven't " .. (if started then "finished" else "started on") .. " %s. Ring again to send them away.", Ui.translate(job)), "error", true)
+			return
+		end
 	end
 	local visit = infos[chair].visit
 	task.spawn(function()
@@ -791,7 +851,12 @@ local function finish()
 end
 Input.on("Finish", finish)
 HUD.on("finish", finish)
+local buying = false -- one at a time: a second press landed before the camera had moved
 HUD.on("buy", function(id)
+	if buying then
+		return
+	end
+	buying = true
 	task.spawn(function()
 		Upgrade.ask(id)
 		local tier = workspace.Salon:GetAttribute("Tier")
@@ -800,6 +865,9 @@ HUD.on("buy", function(id)
 			Sfx.play("register", nil, 0.9)
 		end
 		local shown = Upgrade.done(id) -- (nobody could read a word before)
+		task.delay(0.4, function() -- (the rest of a double tap)
+			buying = false
+		end)
 		if ok then
 			HUD.toast(tostring(message or (if success then "Unlocked!" else "Can't buy that yet")))
 			local here = workspace.Salon:GetAttribute("Tier")
@@ -842,14 +910,28 @@ HUD.on("settings", function(s)
 	Prefs.changed(s)
 	applyPrefs()
 end)
+local modalUp = false
+AfterHours.init({
+	free = freeSpare,
+	profile = function()
+		return profile
+	end,
+	toast = HUD.toast,
+	hands = function(playing)
+		emptyHands()
+		for _, h in hands do
+			Hands.show(h, playing or not modalUp)
+		end
+	end,
+})
+HUD.on("after", AfterHours.open)
 local metaUI = nil
 local StylistCard = require(script:WaitForChild("StylistCard"))
-local modalUp = false
 HUD.on("modal", function(on)
 	modalUp = on
 	-- your own gloves stay out of the title, the cover and the time card
 	for _, h in hands do
-		Hands.show(h, not on)
+		Hands.show(h, not on or AfterHours.isOpen())
 	end
 	TouchKeys.setHidden(on)
 	Gesture.cancel()
@@ -946,12 +1028,21 @@ local function applyUnlocks()
 			u[item.id] = nil
 		end
 	end
+	local info = seated(currentChair())
+	local lent = info and info.order.lent
+	u.lent = if lent and not Config.owns(Config.TOOL_BY_ID[lent], u) then lent else nil -- (Shared.Taste)
 	kit = u
 	Orders.kit = u -- which rung of a ladder the slip and the hints point at
-	Tools.setUnlocked(u, profile.off)
+	Tools.setUnlocked(u, profile)
 	HUD.setUnlocked(u)
 end
 net.Op.Parent:GetAttributeChangedSignal("Unlocks"):Connect(applyUnlocks)
+lend = function()
+	local info = seated(currentChair())
+	if (info and info.order.lent) ~= kit.lent then
+		applyUnlocks()
+	end
+end
 
 -- How far back the camera stands is kept in the profile: read once, sent when it has been left alone for a moment.
 local savedDistance, lastDistance, distanceAt = nil, nil, 0
@@ -1010,6 +1101,9 @@ local function onProfile(p)
 end
 
 local function onResult(chair, result)
+	if infos[chair] then
+		infos[chair].served = true -- (a VIP who is done is no news: client/HudVip)
+	end
 	local view = views[chair]
 	if view then
 		view.angry = (result.stars or 1) <= 2 -- how they walk out
@@ -1021,6 +1115,16 @@ local function onResult(chair, result)
 		if view then
 			view:express(if (result.stars or 1) >= 3 then "happy" else "annoyed", 3)
 			view:vocal(if (result.stars or 1) >= 3 then "happy" else "grumble", 0.8)
+		end
+		return
+	end
+	if HUD.titled() or Intro.active() then -- on the title or in the film: a partner's bell puts no cover over it
+		if chair == currentChair() then -- (but nothing of that customer stays in the hands)
+			emptyHands()
+			if view then
+				view:clearGuides()
+			end
+			HUD.endTutorial()
 		end
 		return
 	end
@@ -1036,9 +1140,7 @@ local function onResult(chair, result)
 			end
 		end
 		Tools.silence()
-		view:setHairGuide(false)
-		view:setMakeupGuide(nil)
-		view:setBrowGuide(false)
+		view:clearGuides()
 		view:apply({ t = "spin", angle = 0 }) -- face the camera for the reveal and the cover photo
 		view:express(if (result.stars or 1) >= 3 then "happy" else "annoyed", 3)
 		Sfx.play("whoosh", view:headPosition(), 0.8, 0.7)
@@ -1078,6 +1180,7 @@ end
 -- Another salon on screen: our own, a friend's, one we watch, or the one of another save slot. Everything of the last one goes at once.
 local function enterSalon(e)
 	HudBuild.close()
+	AfterHours.stop()
 	Upgrade.stop()
 	HudPause.enter()
 	Lobby.enter(e)
@@ -1103,10 +1206,15 @@ local function enterSalon(e)
 		onProfile(e.profile)
 		HUD.setDay(e.shift)
 	end
+	HUD.crew(e.shared.goal)
+	Hands.event(e.shared.event)
 	look(e.shared.look, true)
 	HudBuild.layout(e.shared.furniture)
+	Pet.layout(e.shared.furniture)
+	task.spawn(Pet.show, e.shared.pet)
+	CoverWall.show(e.shared.covers)
 	HudBoombox.song(e.shared.song)
-	local start = select(2, Lobby.station(Orders.wantsTutorial(profile)))
+	local start = select(2, Lobby.station())
 	if e.watch then
 		local from, to = #Config.CHAIRS, 1 -- the first one with somebody in it, coming from the left: the last, going back
 		if flipDir < 0 then
@@ -1141,15 +1249,26 @@ local function onShop(kind, a, b, c, d)
 	elseif kind == "room" then
 		local before = Lobby.shared[a]
 		Lobby.set(a, b)
-		if a == "crew" or a == "paused" then
+		if a == "crew" or a == "paused" or a == "plugs" then
 			HudPause.refresh()
 		end
 		if a == "look" then
 			Upgrade.look(b, before)
 		elseif a == "furniture" then
 			HudBuild.layout(b)
+			Pet.layout(b)
+		elseif a == "pet" then
+			task.spawn(Pet.show, b)
+		elseif a == "covers" then
+			CoverWall.show(b)
 		elseif a == "song" then
 			HudBoombox.song(b)
+		elseif a == "goal" then
+			HUD.crew(b)
+		elseif a == "event" then -- (the day's banner tells: HudDay)
+			Hands.event(b)
+		elseif a == "plugs" then -- (client/NosePlugs reads it)
+		elseif a == "after" then -- (client/AfterHours reads the scores as it draws them)
 		elseif a == "spectators" then -- who watches us work: their heads go when they do (Hands.spectator)
 			Hands.spectators(b)
 			HUD.spectators(#b)
@@ -1157,7 +1276,9 @@ local function onShop(kind, a, b, c, d)
 			local kept = Lobby.station()
 			if kept and not Lobby.watch and kept ~= currentChair() then
 				goChair(kept)
-				HUD.toast(if Lobby.mode() == "coop" then "Co-op: everybody moves to chair " .. kept .. "." else "Compete: your station is chair " .. kept .. ".") -- (so being moved is no mystery)
+				if Lobby.mode() ~= "shop" then -- (alone again after a duel: back to the first chair, without a word)
+					HUD.toast(if Lobby.mode() == "coop" then "Co-op: everybody moves to chair " .. kept .. "." else "Compete: your station is chair " .. kept .. ".") -- (so being moved is no mystery)
+				end
 			end
 			Hands.pruneRemotes(Lobby.stream)
 			Reactions.prune(Lobby.stream)
@@ -1165,16 +1286,24 @@ local function onShop(kind, a, b, c, d)
 			HudLobby.refresh()
 		end
 	elseif kind == "lobby" then
-		HudLobby.push(a, b, c)
+		HudLobby.push(a, b, c, d)
 	elseif kind == "duel" then
 		HudLobby.duel(a)
 	elseif kind == "customer" and type(a) == "number" then
+		if b and Lobby.mode() == "compete" and a == Lobby.station() then
+			HudLobby.dropDuel() -- the clock runs: no old scores over the new customer
+		end
+		if b then
+			HudVip.heard(b, sent[a])
+			b.entrance = Vip.entrance(b, sent[a], Lobby.watch)
+		end
 		setCustomer(a, b)
 	elseif kind == "walk" and type(a) == "number" then -- out of the line
 		walked[a] = os.clock()
 		local info = infos[a]
 		if info then
 			if not info.setOff then
+				info.news = true
 				clocks(a, info)
 				startMoving(a)
 			end
@@ -1184,6 +1313,17 @@ local function onShop(kind, a, b, c, d)
 		onResult(a, b)
 	elseif kind == "toast" and type(a) == "string" and not (meshOff and string.find(tostring(a), "out of memory", 1, true)) then
 		HUD.toast(a)
+	elseif kind == "admin" and type(a) == "string" then -- the answer to a moderator's chat command (server/Admin)
+		local channels = game:GetService("TextChatService"):FindFirstChild("TextChannels")
+		local general = channels and channels:FindFirstChild("RBXGeneral")
+		if general then
+			general:DisplaySystemMessage(a)
+		end
+	elseif kind == "daily" then
+		local text = require(script:WaitForChild("HudDaily")).got(a, b, c)
+		if text then
+			HUD.toast(text, nil, true)
+		end
 	elseif kind == "summary" and type(a) == "table" then
 		HUD.showSummary(a)
 	elseif kind == "renovate" and type(b) == "string" then -- World swaps the room at peak dust (~0.9 s)
@@ -1198,6 +1338,7 @@ local function onShop(kind, a, b, c, d)
 		Sfx.play("ding", b, 0.9, 1.2)
 		Fx.burst("upgrade", b)
 	elseif kind == "shift" then
+		AfterHours.stop()
 		Upgrade.stop()
 		Sfx.play("jingle_shift_start", nil, 0.8, 1)
 		HUD.setDay(a, true)
@@ -1205,8 +1346,14 @@ local function onShop(kind, a, b, c, d)
 		HUD.setDay(a)
 	elseif kind == "opening" and type(a) == "number" then
 		HUD.dayOpening(a)
+	elseif kind == "ready" and type(a) == "number" and type(b) == "number" then
+		HUD.ready(a, b)
+	elseif kind == "bought" and type(a) == "string" then
+		Upgrade.partner(a)
 	elseif kind == "react" and type(a) == "number" and type(b) == "table" then
 		Reactions.onServer(a, b)
+	elseif kind == "surprise" and type(a) == "number" and type(b) == "table" then
+		Surprises.onServer(a, b)
 	elseif kind == "rewind" then
 		rewound(a, b, c, d)
 	elseif kind == "stoneRest" then
@@ -1335,6 +1482,8 @@ local function aimFrame(dt)
 		hit = nil
 	elseif active.held and State.CUT[active.held.id] then
 		hit = view:hairHit(origin, dir, hit) or hit -- the blades close on the strand under the cursor, wherever it hangs
+	elseif active.held and active.held.id == "spray" then
+		hit = if hit and hit.tag == "scalp" then hit else view:hairHit(origin, dir, hit) or hit -- the fringe, not the face behind it
 	elseif State.SWEEP[if active.held then active.held.id else "hands"] and (active.held or view.shed.lying > 0) then
 		local cloth = view.shed:hit(origin, dir)
 		-- (with a brush or a blower, hair hanging down over the shoulders does not hide what lies under it)
@@ -1373,7 +1522,8 @@ local function aimFrame(dt)
 	end
 	holdSpot = if view and not active.held and Grip.canHold(hit) then hit else nil
 	-- an empty hand on a nose strip has hold of that, not of the face behind it
-	local tug = Tools.tugStrip(view, chair, if using and not away and not active.held and not active.grip then ray else nil, pressed, dt)
+	local free = if using and not away and not active.held and not active.grip then ray else nil
+	local tug = Tools.tugStrip(view, chair, free, pressed, dt) or Tools.tugMask(view, chair, free, dt) or Surprises.hand(chair, free, pressed, dt, active)
 	local fresh = os.clock() - lastAimAt > 0.3 -- first frame at the chair: the cursor did not travel here, it was somewhere else
 	lastAimAt = os.clock()
 	local jumped = Input.jumped or fresh
@@ -1384,6 +1534,9 @@ local function aimFrame(dt)
 	local strike
 	hit, using, pressed, strike = HandInput.step(active, otherHand(), view, ray, hit, pressed,
 		away or tug ~= nil or CameraRig.turning(), jumped, dt, holdHead)
+	if Surprises.smack(chair, strike, active, away or tug ~= nil or jumped or CameraRig.turning(), dt) then
+		strike = nil
+	end
 	if tug then
 		hit, entry, using, pressed = nil, nil, false, false
 	end
@@ -1402,9 +1555,9 @@ local function aimFrame(dt)
 	local swinging = os.clock() < (active.swingUntil or 0)
 	active.keep = if using or swinging or active.grip or tug then 0 else 1.35 -- a hand that does nothing is not pressed into the face
 
-	local def = active.held and Tools.def(active.held.id)
+	local def = if tug and active.lent then Tools.def(active.lent) else active.held and Tools.def(active.held.id) -- (lent: a surprise put its bottle in the glove)
 	local point, normal
-	local skinPoint, hairGap = nil, 0
+	local skinPoint, hairGap, rise = nil, 0, 0
 	if tug then
 		point, normal = tug, -camera.CFrame.LookVector
 	elseif hit then
@@ -1416,7 +1569,8 @@ local function aimFrame(dt)
 		end
 		skinPoint = hit.pos + out * gap
 		hairGap = if hit.tag == "scalp" then view:hairDepth(hit.vertex) else 0 -- ride on top of the hair, not inside it
-		point, normal = skinPoint + out * hairGap, out
+		rise = math.max(hairGap, if using and def and def.lift then def.lift() else 0)
+		point, normal = skinPoint + out * rise, out
 	elseif entry then
 		point, normal = entry.restCF.Position + Vector3.new(0, 0.35, 0), Vector3.yAxis
 	else
@@ -1426,7 +1580,7 @@ local function aimFrame(dt)
 		local t = depth / math.max(ray.Direction:Dot(camera.CFrame.LookVector), 0.2)
 		point, normal = origin + ray.Direction * t, Vector3.yAxis
 	end
-	if view and def and active.held.id == "toothbrush" then
+	if view and def and active.held and active.held.id == "toothbrush" then
 		-- a big nose or lip hides the teeth from the stylist's eye: a ray passing the mouth reaches in (playtest r1)
 		local m = view:mouthPosition()
 		local foot = origin + ray.Direction * (m - origin):Dot(ray.Direction)
@@ -1464,9 +1618,11 @@ local function aimFrame(dt)
 	if fwd.Magnitude < 1e-3 then
 		fwd = camera.CFrame.LookVector
 	end
-	-- (what is held like a pistol points where the arm does: along the skin, its handle would be in the customer)
-	local rot = if def and def.points then CFrame.lookAlong(Vector3.zero, reach.Unit, Vector3.yAxis) else CFrame.lookAlong(Vector3.zero, fwd.Unit, n)
-	if view and def and def.aside then
+	-- (along the skin, the handle of what is held like a pistol would be in the customer)
+	local rot = if def and def.points then Hands.level(reach, if def.bottle and hit then normal else nil) else CFrame.lookAlong(Vector3.zero, fwd.Unit, n)
+	if def and def.dip then
+		rot = Hands.along(active, fwd, n, def.dip)
+	elseif view and def and def.aside then
 		rot = Hands.pointing(active, def.tip, def.aside(camera.CFrame, active.left, fromHead, if hit then normal else -camera.CFrame.LookVector), camera.CFrame.UpVector)
 	end
 	-- and turns into place instead of flicking there (cutting down the middle swung it from side to side)
@@ -1475,12 +1631,12 @@ local function aimFrame(dt)
 
 	-- aim the working point (tool tip or fingertip), not the wrist
 	-- (from the goal pose, so the floppy wrist never feeds back into its own target)
-	local work = if active.held and def
+	local work = if def
 		then Hands.workOffset(active, nil, def.tip)
 		else Hands.workOffset(active, if active.pose == "massage_knead" or active.pose == "massage_flat" then "PalmContact" else "IndexTip")
 	-- the floppy wrist and a tilting tool leave the tip beside the cursor: while working, lean the hand until the tip
 	-- sits on the spot (the glove still flops around it)
-	local lastTip = if active.held and def then (Hands.toolCFrame(active) * CFrame.new(def.tip)).Position else nil
+	local lastTip = if def then (Hands.toolCFrame(active) * CFrame.new(def.tip)).Position else nil
 	local lean = active.lean or Vector3.zero
 	if lastTip and using and hit and (lastTip - point).Magnitude < 1 then
 		lean += (point - lastTip) * math.min(1, dt * 7)
@@ -1499,10 +1655,10 @@ local function aimFrame(dt)
 		Hands.setTarget(active, CFrame.new(wristTarget) * rot, shoulder)
 	end
 
-	local tip = if active.held and def then (Hands.toolCFrame(active) * CFrame.new(def.tip)).Position else Hands.attachment(active, "IndexTip")
+	local tip = if def then (Hands.toolCFrame(active) * CFrame.new(def.tip)).Position else Hands.attachment(active, "IndexTip")
 
 	-- close-up: rest the aim on face detail (or hold RMB); CameraRig debounces and frames the whole face
-	-- only for the fine tools: zooming under a broad stroke (foam, towel, clippers) moved the face under the cursor,
+	-- only for the fine tools: zooming under a broad stroke (foam, towel, scissors) moved the face under the cursor,
 	-- and an empty hand opened every customer on a screen-filling eyeball. RMB still zooms anything.
 	local fine = active.held and FINE_TOOLS[active.held.id]
 	local detail = hit and fine and hit.tag ~= "scalp" and hit.tag ~= "neck" and hit.tag ~= "torso"
@@ -1554,7 +1710,7 @@ local function aimFrame(dt)
 		local off, slop = tip - point, if HUD.settings.steady then 0.03 else 0.06
 		workTip = (skinPoint or point) + (if off.Magnitude > slop then off.Unit * slop else off)
 	end
-	Reticle.update(hit and hit.pos + hit.normal * hairGap, hit and hit.normal, tip, using and hit ~= nil and (tip - hit.pos).Magnitude < 0.25 + hairGap, ready)
+	Reticle.update(hit and hit.pos + hit.normal * hairGap, hit and hit.normal, tip, using and hit ~= nil and (tip - hit.pos).Magnitude < 0.25 + rise, ready)
 	Antics.step({
 		active = active,
 		parked = if active == hands.right then hands.left else hands.right,
@@ -1569,10 +1725,6 @@ local function aimFrame(dt)
 		view:lookAt(tip)
 	end
 
-	-- the first customers get the right guard by itself; after that it is theirs to pick (1-5)
-	if (profile.served or 0) < 3 and Tools.guardHint and view and manualGuard ~= view then
-		guard = Tools.guardHint
-	end
 	Tools.use({
 		hand = active,
 		view = view,
@@ -1584,6 +1736,7 @@ local function aimFrame(dt)
 		using = using,
 		pressed = pressed,
 		tugging = tug ~= nil,
+		resting = mouseSpeed < 0.05,
 		guard = guard,
 		color = colorIndex,
 		dt = dt,
@@ -1711,17 +1864,18 @@ HUD.init()
 HUD.bindChairs(infos, moods) -- ticket rail reads every chair
 Input.bindButtons(HUD.touchButtons())
 Tools.buildStations()
-Tools.setUnlocked(profile.unlocked)
+Tools.setUnlocked(profile.unlocked, profile)
 metaUI = require(script:WaitForChild("MetaUI"))
-metaUI.init({ hands = hands }) -- Salon Life book, visit notes, cosmetics
+metaUI.init({ hands = hands, customers = infos }) -- Salon Life book, visit notes, cosmetics
 metaUI.setHidden(true) -- the title is up
 StylistCard.init()
+metaUI.cardNote = StylistCard.note
 StylistCard.place("title")
 
 Upgrade.init({
 	chair = currentChair,
 	free = function()
-		return next(infos) == nil and not Intro.active()
+		return next(infos) == nil and not Intro.active() and not AfterHours.isOpen()
 	end,
 	apply = function(l, instant)
 		look(l, instant)
@@ -1737,36 +1891,108 @@ Upgrade.init({
 		end
 	end,
 })
-Intro.start(function()
-	if not synced or next(infos) == nil or next(building) ~= nil then
-		return nil
+local function raiseTitle()
+	Intro.start(function()
+		if not synced or next(infos) == nil or next(building) ~= nil then
+			return nil
+		end
+		local n = 0
+		for _ in views do
+			n += 1
+		end
+		return n
+	end, function()
+		return (profile.served or 0) == 0
+	end)
+end
+raiseTitle()
+require(script:WaitForChild("Boot")).run(player, { -- (the loading screen goes once all of this is true)
+	synced = function()
+		return synced
+	end,
+	line = function()
+		return next(infos) ~= nil and next(building) == nil
+	end,
+})
+HUD.on("title", function(fresh) -- gone back to from House Rules or the closing card
+	StylistCard.place("title")
+	if fresh then
+		raiseTitle() -- the whole opening again (a reset test slot)
+	else
+		Intro.visit(true)
 	end
-	local n = 0
-	for _ in views do
-		n += 1
-	end
-	return n
+end)
+HUD.on("back", function() -- and left again
+	StylistCard.place(nil)
+	Intro.visit(false)
 end)
 HUD.on("ask", function() -- the title's card key would stand over the first-visit question
 	StylistCard.place(nil)
 end)
-HUD.on("play", function(go)
+HUD.on("play", function(go, held) -- held: lets a held clock run (a reset test slot)
 	StylistCard.place(nil)
-	task.spawn(function()
-		while true do -- refused while the server still loads us; until it gets through, everybody stays in line
-			local ok, on = pcall(net.Request.InvokeServer, net.Request, "play")
-			if ok and on then
-				break
-			end
-			task.wait(1)
+	local called = false
+	local function begin() -- the first in line gets up
+		if called then
+			return
 		end
-	end)
-	Intro.play(go)
+		called = true
+		if held then
+			held()
+		end
+		task.spawn(function()
+			while true do -- refused while the server still loads us; until it gets through, everybody stays in line
+				local ok, on = pcall(net.Request.InvokeServer, net.Request, "play")
+				if ok and on then
+					break
+				end
+				task.wait(1)
+			end
+		end)
+	end
+	local function open(skipped: boolean?, flown: number?)
+		begin()
+		Intro.play(go, skipped, flown)
+	end
+	if (profile.served or 0) > 0 then
+		open()
+		return
+	end
+	for _, h in hands do -- a new salon: first a look at what is falling apart
+		Hands.show(h, false)
+	end
+	local began, over = false, false -- (there may be nothing to show)
+	Intro.montage(function(skipped, flown)
+		over = true
+		if began then
+			marker("reel", if skipped then "skipped" else nil)
+		end
+		for _, h in hands do
+			Hands.show(h, not modalUp)
+		end
+		open(skipped, flown)
+	end, begin)
+	if not over then
+		began = true
+		marker("montage")
+	end
 end)
+
+-- for client/VipEntrance
+local function screenFree(): boolean
+	return not (modalUp or Lobby.shared.paused or Intro.active() or Upgrade.showing() or HudBuild.isOpen() or AfterHours.isOpen())
+end
+local function showHands(on: boolean)
+	for _, h in hands do
+		Hands.show(h, on and not modalUp)
+	end
+end
 
 RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	dt = math.min(dt, 0.1)
-	HUD.setDecorating(HudBuild.isOpen())
+	HUD.setDecorating(HudBuild.isOpen() or AfterHours.isOpen())
+	local toPop = if active.held or active.grip or CameraRig.view() ~= "front" then nil else seatedView(currentChair())
+	Input.popping = toPop ~= nil and toPop:hasPimple()
 	Input.update(dt, not (active.held or active.grip or active.sign or Station.away()))
 	if not CameraRig.revealing() and not Intro.active() then
 		if Station.away() then -- the same keys go along the benches there
@@ -1774,7 +2000,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 			Station.step(Input.step)
 		else
 			CameraRig.move(Input.left, Input.away, Input.up)
-			if math.abs(CameraRig.orbit()) > 1 then
+			if math.abs(CameraRig.orbit()) > 0.5 then -- a deliberate turn; a whole radian lost people
 				HUD.event("walk")
 			end
 		end
@@ -1793,7 +2019,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	Upgrade.update()
 
 	local parked, view, chair, strike, workPoint
-	if Intro.active() or Upgrade.showing() or (modalUp and infos[here] and infos[here].waiting == "cover") then
+	if Intro.active() or Upgrade.showing() or AfterHours.isOpen() or CameraRig.following() or (modalUp and infos[here] and infos[here].waiting == "cover") then
 		chair = currentChair()
 		Reticle.update(nil)
 	elseif CameraRig.revealing() then
@@ -1815,13 +2041,13 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	Grip.frame(dt, hands, views, seatedView)
 	Gesture.frame(dt)
 	local hair = parked.grip ~= nil and parked.grip.fringe == true
-	local brows = not active.held or active.held.id == "trimmer" or active.held.id == "browpencil" -- (with clippers or make-up the cards stand where that key is)
+	local brows = not active.held or active.held.id == "trimmer" or active.held.id == "browpencil" -- (with scissors or make-up the cards stand where that key is)
 	TouchKeys.set(active.grip ~= nil or (parked.grip ~= nil and not hair), hair, brows and kit.brows == true and view ~= nil and view.hair ~= nil and view.hair:fringe() ~= nil, Station.away(), stone())
 	if view and CameraRig.view() == "front" and not modalUp and not CameraRig.revealing() and not Intro.active() and (profile.served or 0) < 6
 		and not (infos[chair] and infos[chair].order.tutorial) then -- (Tilly's lesson has enough to say)
 		local pref = Input.preferred()
 		hintOnce("zoom", if pref == Enum.PreferredInput.Touch then "ZOOM goes in on the spot you touched and stays there (try under the chin). Tap it again to step back."
-			else (if pref == Enum.PreferredInput.Gamepad then "LT" else "Right click") .. " zooms in on a spot and stays there (try under the chin). Press again to step back.")
+			else (if pref == Enum.PreferredInput.Gamepad then Input.label(Enum.KeyCode.ButtonL2) else "Right click") .. " zooms in on a spot and stays there (try under the chin). Press again to step back.")
 	end
 	if view and view.brows.slits and view.hair and view.hair:fringe() and not hinted.fringe and not hair and not CameraRig.revealing() then
 		hintOnce("fringe", "Fringe in the way? " .. Input.names().fringe .. ": your other hand holds it back.")
@@ -1831,10 +2057,11 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		view:setWorking(os.clock() < workingUntil)
 	end
 	-- customers fight back (squirm, sneeze, chomp, swat...); may pull the active hand's target, so before Hands.step
-	Reactions.frame(dt, { chair = chair, active = if CameraRig.revealing() or not view then nil else active, parked = parked, steadied = steadied })
+	Reactions.frame(dt, { chair = chair, active = if CameraRig.revealing() or not view or Surprises.holding(chair) then nil else active, parked = parked, steadied = steadied })
 
 	local steady = HUD.settings.steady
 	Hands.setObstacle(view and view:headPosition(), 0.72, seatedView)
+	strike = AfterHours.frame(dt, active, parked) or strike
 	-- a slow mouse (popping, fine work) gets a hand that does not flop; a slapped one still goes limp
 	Hands.step(active, dt, steady or (view ~= nil and mouseSpeed < 0.4 and active.t >= active.flopUntil), strike)
 	Hands.step(parked, dt, steady)
@@ -1850,15 +2077,21 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		local points = if def
 			then { (Hands.toolCFrame(active) * CFrame.new(def.tip)).Position }
 			else { Hands.attachment(active, "IndexTip"), Hands.attachment(active, "MiddleTip"), Hands.palmPosition(active) }
-		Tools.contact(active, view, chair, points, steady, true, strike)
+		-- under a resting cursor the hand only follows the face: shoving it back set the two of them shaking
+		Tools.contact(active, view, chair, points, steady, true, strike, mouseSpeed < 0.05)
 	end
 	Tools.step(dt)
 
 	for _, v in views do
 		v:update(dt)
 	end
+	Surprises.frame(dt, here, screenFree() and CameraRig.view() == "front" and not CameraRig.revealing() and not HUD.teaching()
+		and (not Input.using or active.held ~= nil and State.CUT[active.held.id] ~= nil))
 
 	for c, info in infos do
+		if info.entrance then
+			VipEntrance.frame(c, info, views[c], c == here, screenFree, showHands)
+		end
 		if info.waiting and not modalUp and not Lobby.watch and seatedView(c) then
 			local waiting = info.waiting
 			info.waiting = nil
@@ -1870,15 +2103,29 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 				end
 			end)
 		end
+		if info.order.vip and not info.order.disguise and not info.doffed and not modalUp and seatedView(c) then -- (not behind the cover: it is worth seeing)
+			info.doffed = true
+			if views[c].extras then
+				views[c].extras:hat(false)
+			end
+		end
 		if not info.told and seated(c) then -- they sit: now they order
 			info.told = true
 			marker("seat", c, info.visit)
+			local rare = Orders.rare(info.order)
+			if rare then
+				HUD.toast(Orders.RARE[rare].notice)
+			end
 			if c == currentChair() then
 				refreshTicket()
-				guardDefault() -- the clippers may still be in hand from the customer before
+				makeupDefault()
+				guardDefault() -- the scissors may still be in hand from the customer before
 			end
 		end
 	end
+
+	local covered = modalUp or Lobby.watch or Intro.active() or (CameraRig.revealing() and not CameraRig.following()) or HudBuild.isOpen() or AfterHours.isOpen()
+	HudVip.update(dt, if covered then nil else infos)
 
 	-- speech bubbles follow heads
 	for _, b in bubbles do
@@ -1901,9 +2148,11 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		order = order,
 		waited = waited,
 		patience = mood and mood.patience,
+		thirsty = mood and mood.thirsty,
 		held = active.held,
 		gripping = active.grip ~= nil,
 		holding = active.grip ~= nil or parked.grip ~= nil,
+		headHeld = (active.grip and not active.grip.fringe or parked.grip and not parked.grip.fringe) == true,
 		guard = guard,
 		guardHint = Tools.guardHint,
 		color = colorIndex,
@@ -1913,9 +2162,10 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	})
 
 	HudBuild.update(dt)
+	Pet.update(dt, HudBuild.isOpen() or Intro.active())
 	-- 20 Hz hands
 	sendAcc += dt
-	if sendAcc >= 0.05 and not Lobby.watch then
+	if sendAcc >= 0.05 and not Lobby.watch and not AfterHours.isOpen() then -- (partners see an empty chair, not somebody slapping it)
 		sendAcc = 0
 		local buf = encodeHands(currentChair())
 		local s = buffer.tostring(buf)
@@ -1941,12 +2191,16 @@ end)
 
 -- Join: we are listening. The salon comes as Shop "enter" (enterSalon), now and whenever we change to another.
 task.spawn(function()
-	for attempt = 1, 5 do
-		local ok, on = pcall(net.Request.InvokeServer, net.Request, "sync")
+	local attempt = 0
+	while true do
+		local ok, on = pcall(net.Request.InvokeServer, net.Request, "sync") -- (the server itself waits up to 15 s for the save)
 		if ok and on then
 			return
 		end
-		task.wait(attempt)
+		attempt += 1
+		if attempt > 1 then
+			HUD.toast("Still loading your salon...")
+		end
+		task.wait(math.min(attempt, 5))
 	end
-	HUD.toast("Couldn't sync with the salon. Customers will appear when they arrive.")
 end)

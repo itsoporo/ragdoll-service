@@ -17,126 +17,61 @@ local C, F = Ui.C, Ui.F
 local Shop = {}
 
 local SECTIONS = {
-	{ id = "cuts", name = "CUTS", line = "for the head that has everything", color = C.cuff },
-	{ id = "spa", name = "SPA", line = "the squishy section", color = C.glass },
-	{ id = "skin", name = "SKIN", line = "faces with a past", color = C.note },
-	{ id = "glam", name = "GLAM", line = "the sparkle counter", color = C.pink },
-	{ id = "repairs", name = "FIX-IT", line = "for a shop that is falling apart", color = C.gloveHi },
-	{ id = "decor", name = "DECOR", line = "tips that sit on shelves", color = C.star },
-	{ id = "comfy", name = "COMFY", line = "for bottoms and shoulders", color = C.pink },
-	{ id = "hq", name = "HQ", line = "for people who have it all", color = C.teal },
+	{ id = "cuts", name = "CUTS", color = C.cuff },
+	{ id = "spa", name = "SPA", color = C.glass },
+	{ id = "skin", name = "SKIN", color = C.note },
+	{ id = "glam", name = "GLAM", color = C.pink },
+	{ id = "repairs", name = "FIX-IT", color = C.gloveHi },
+	{ id = "decor", name = "DECOR", color = C.star },
+	{ id = "comfy", name = "COMFY", color = C.pink },
+	{ id = "hq", name = "HQ", color = C.teal },
 }
 local SECTION_OF = {
 	starter = "cuts", taper = "cuts", highfade = "cuts", mohawk = "cuts", burstfade = "cuts", curtains = "cuts",
-	kitchen = "cuts", spray = "cuts", handtrim = "cuts", clippers = "cuts", brush = "spa", hottowel = "spa", fan = "spa", leafblower = "spa", airblower = "spa", clay = "skin", tweezers = "skin", skinvac = "skin",
+	kitchen = "cuts", handtrim = "cuts", clippers = "cuts", brush = "spa", hottowel = "spa", fan = "spa", leafblower = "spa", airblower = "spa", clay = "skin", tweezers = "skin", skinvac = "skin",
 	wash = "spa", cooler = "spa", massage = "spa", pores = "skin", pimples = "skin", mask = "skin", strips = "skin", teeth = "skin", makeup = "glam", brows = "glam",
 }
--- Blurbs drawn from the order lines.
+-- The two big orders say what they take; a picture and a name are enough for the rest.
 local BLURB = {
-	starter = "Round tips, bright handles. Barely legal as a tool.",
-	brush = "Sweeps the hair off their lap. A tidy cut pays $2 more.",
-	spray = "Spray the hair. Scissors cut more per snip for 25 seconds.",
-	hottowel = "Hot, folded, steaming. Pores surrender.",
-	kitchen = "Bigger bites, straight from the drawer. Smells of parsley.",
-	handtrim = "Squeeze, squeeze: buzz cuts and low fades. Free forearm workout.",
-	clippers = "Bzzzz. Whole lawns in one pass.",
-	fan = "Waft the clippings off. Very regal.",
-	leafblower = "Clears a cape in seconds. Cheeks may flap.",
-	airblower = "One blast. Never find the hair again.",
-	clay = "Paint it on, let it set, peel it all out at once.",
-	strips = "Stick it on, let it set, peel it off. Then look underneath.",
-	tweezers = "Pluck, pluck, pluck. Dots gone, one pinch at a time.",
-	skinvac = "Three thousand thwops of suction. Does everything.",
-	wash = "Foam, then rinse. For faces that fell asleep in a sandbox.",
-	taper = "A pencil that went to finishing school.",
-	pores = "A cream that rubs the polka dots off a nose.",
-	cooler = "Thirsty customers stop grumbling. Glug glug.",
-	highfade = "Daylight above the ears. Sharp enough to slice bread.",
-	pimples = "Gently. They have names.",
-	mohawk = "Tall. Majestic. Like a startled rooster. Bands love it.",
-	brows = "Speed lines for the face. Steady hands sold separately.",
-	mask = "Slap on a mask. Not literally slap, please.",
-	teeth = "For people who had spinach. For a week.",
-	burstfade = "A sunrise over the ears.",
-	massage = "Finish with a head rub. They've earned it.",
-	makeup = "Cherry, Bubblegum, Plum, Gold. Make it pop!",
-	curtains = "It's 1997 and you're in a boy band.",
-	plant = "Leafy, judgemental, very good for business.",
-	lavalamp = "Goo goes up. Goo comes down. Customers relax.",
-	luckycat = "Waves at everyone. Brings luck, allegedly.",
-	art = "Tasteful prints of tasteful haircuts.",
-	neon = "Glowing scissors above every mirror. Very rock.",
-	claw = "Nobody has ever won. Nobody will stop trying.",
-	jukebox = "Plays three songs. All bangers.",
-	disco = "For when the fade is that good.",
-	fountain = "Trickle trickle. Instant spa.",
-	piano = "Grand. Mostly played by elbows.",
-	statue = "A golden glove. Bow before it.",
-	wood = "Four legs. All the same length. Luxury!",
-	salon = "Padded. Nobody has asked for a cushion since.",
-	barber = "Red leather, chrome, a lever that goes pssht.",
-	throne = "Everyone who sits here starts saying 'we'.",
-	cotton = "Finally, a cape. No more bath towel.",
-	striped = "Slimming. Also hides the clippings.",
-	silk = "Hair slides right off. So do phones.",
-	gold = "Weighs nine pounds. They tip like royalty.",
-	sweep = "Hair, cans, a banana peel. The roach says goodbye.",
-	bulb = "Lights, sign and barber pole that stay on. No more buzzing.",
-	graffiti = "Paints over FLOP. The one with the tongue will be missed.",
-	potholes = "Customers stop losing shoes out front.",
-	holes = "Real wall where the cardboard was.",
-	drain = "Pipes that hold water without tape. Mostly.",
-	mirror = "See the whole face. In one piece!",
-	paint = "Sunny yellow over whatever that was.",
-	leak = "Retire the bucket. It has seen enough.",
-	floor = "Tiles. All of them. Even the corner ones.",
-	windows = "Glass, instead of tape and hope.",
-	mold = "It was starting to say hello.",
 	timestone = "Cash for this save.\nPass for all saves.",
 	franchise = "Sell the lot, open a fresh salon. Every unlock resets; the pay bonus stays forever.",
 }
 
--- Items in catalogue order: by section, then unlock order. Each gets a catalogue number (section x 100 + n).
+-- Items in catalogue order: by section, then unlock order.
 local ITEMS = {}
 do
 	for si, sec in SECTIONS do
-		local n = 0
 		for _, u in Config.UNLOCKS do
 			if SECTION_OF[u.id] == sec.id then
-				n += 1
-				table.insert(ITEMS, { u = u, section = si, no = si * 100 + n })
+				table.insert(ITEMS, { u = u, section = si })
 			end
 		end
 	end
 	for _, u in Config.UNLOCKS do
 		if not SECTION_OF[u.id] then
-			table.insert(ITEMS, { u = u, section = 1, no = 190 + u.index })
+			table.insert(ITEMS, { u = u, section = 1 })
 		end
 	end
 	-- repairs (Shared.Repairs): the supply truck brings the cheapest; same "buy" request
-	for n, r in Repairs.LIST do
-		table.insert(ITEMS, { u = { id = r.id, name = r.name, price = r.price, tools = {}, services = {}, repair = r }, section = #SECTIONS - 3, no = (#SECTIONS - 3) * 100 + n })
+	for _, r in Repairs.LIST do
+		table.insert(ITEMS, { u = { id = r.id, name = r.name, price = r.price, tools = {}, services = {}, repair = r }, section = #SECTIONS - 3 })
 	end
 	-- buyable decorations (design/SHOP.md): any order once the shop tier allows; same "buy" request
-	for n, d in Config.DECOR do
-		table.insert(ITEMS, { u = { id = d.id, name = d.name, price = d.price, tools = {}, services = {}, decor = d }, section = #SECTIONS - 2, no = (#SECTIONS - 2) * 100 + n })
+	for _, d in Config.DECOR do
+		table.insert(ITEMS, { u = { id = d.id, name = d.name, price = d.price, tools = {}, services = {}, decor = d }, section = #SECTIONS - 2 })
 	end
 	-- chairs, then capes (one page each): in order, the starting ones are not for sale; same "buy" request
-	for k, kind in { "chair", "cape" } do
+	for _, kind in { "chair", "cape" } do
 		for i = 2, #Config.GEAR[kind] do
 			local g = Config.GEAR[kind][i]
-			table.insert(ITEMS, { u = { id = g.id, name = g.name, price = g.price, tools = {}, services = {}, gear = g }, section = #SECTIONS - 1, no = (#SECTIONS - 1) * 100 + k * 10 + i - 1 })
+			table.insert(ITEMS, { u = { id = g.id, name = g.name, price = g.price, tools = {}, services = {}, gear = g }, section = #SECTIONS - 1 })
 		end
 	end
 	-- late-game franchise (Request "franchise"): price is set per profile in itemState
-	table.insert(ITEMS, { u = { id = "franchise", name = "Franchise Licence", price = Config.FRANCHISE.fee, tools = {}, services = {}, franchise = true }, section = #SECTIONS, no = #SECTIONS * 100 + 1 })
+	table.insert(ITEMS, { u = { id = "franchise", name = "Franchise Licence", price = Config.FRANCHISE.fee, tools = {}, services = {}, franchise = true }, section = #SECTIONS })
 	-- the Time Stone: also ordered here, any time; "buy" request, or the game pass
 	local stone = Config.TIME_STONE
-	table.insert(ITEMS, { u = { id = stone.id, name = stone.name, price = stone.price, tools = {}, services = {}, stone = true }, section = #SECTIONS, no = #SECTIONS * 100 + 2 })
-end
-local NO_OF = {}
-for _, it in ITEMS do
-	NO_OF[it.u.id] = it.no
+	table.insert(ITEMS, { u = { id = stone.id, name = stone.name, price = stone.price, tools = {}, services = {}, stone = true }, section = #SECTIONS })
 end
 
 -- Item illustration (white box): the drawn picture (CatalogueArt), or if that cannot be made a simple one built from frames.
@@ -274,6 +209,9 @@ function Shop.icon(parent: Instance, step, px: number, pos: UDim2, z: number)
 	return f
 end
 
+local function betterScissors(item): boolean
+	return item.tools ~= nil and table.find(Config.LADDERS.cut, item.tools[1]) ~= nil
+end
 local function addsLine(u)
 	if u.franchise then
 		return Ui.format("Franchise", "+ %d%% PAY FOREVER, unlocks reset", math.round(Config.FRANCHISE.bonus * 100))
@@ -281,28 +219,27 @@ local function addsLine(u)
 	if u.stone then
 		return Ui.format("RewindTime", "+ REWIND %d SECONDS", Config.TIME_STONE.back)
 	end
-	if u.decor then
-		return Ui.format("DecorTip", "+$%d TIP at 4+ stars", u.decor.tip)
+	local patience = if u.repair then Repairs.PATIENCE elseif u.gear and u.gear.patience then u.gear.patience - 1 else nil
+	if patience then
+		return Ui.format("Patience", "+%d%% patience", math.round(patience * 100))
 	end
-	if u.gear then
-		return Ui.translate(Config.gearLine(u.gear))
+	if u.decor or u.gear then
+		return Ui.format("Tips", "+$%d tips", (u.decor or u.gear).tip)
 	end
-	if u.repair then
-		return Ui.translate(Repairs.LINE)
+	if u.price == 0 then
+		return ""
 	end
-	local what = {}
-	for _, t in u.tools do
-		local tool = Config.TOOL_BY_ID[t]
-		if tool and tool.unlock == u.id then -- (the Facial Spa only brings what most already have)
-			table.insert(what, Ui.translate(string.upper(tool.name)))
-		end
-	end
-	local svc = u.services[1]
-	if #what == 0 and svc then
-		return Ui.format("Orders", "+ %s orders", Ui.translate(string.upper(u.name)))
-	end
-	return "+ " .. table.concat(what, ", ")
+	return Ui.translate(if u.extra then "New job!" elseif betterScissors(u) then "Faster cuts" elseif u.job then "" else "New haircut")
 end
+-- Red sticker on what brings more work, so nobody buys it by surprise, and on better scissors.
+function Shop.newTag(parent: Instance, item, pos: UDim2, px: number, z: number)
+	local upgrade = betterScissors(item)
+	if item.extra or upgrade then
+		Ui.text({ Name = "NewService", Parent = parent, Position = pos, Size = UDim2.fromOffset(px * (if upgrade then 6 else 4), px + 8), Rotation = -5, BackgroundColor3 = C.stamp, BackgroundTransparency = 0,
+			Text = if upgrade then "BETTER!" else "NEW!", FontFace = F.marker, TextSize = px, TextColor3 = C.paper, ZIndex = z }, { Ui.corner(4) })
+	end
+end
+
 function Shop.adds(item): string -- the same line for a Config entry (unlock, gear or decoration)
 	return addsLine(if item.kind then { gear = item } elseif item.covered then { repair = item } elseif item.tip then { decor = item } else item)
 end
@@ -316,16 +253,6 @@ function Shop.new(H)
 	local pageIndex = 1
 	local lastOwned = {}
 	local conns = {}
-
-	local function nextIndex()
-		local p = H.profile()
-		for i, u in Config.UNLOCKS do
-			if not (p.unlocked and p.unlocked[u.id]) and u.price > 0 and not Config.hides(u, p.off) then
-				return i
-			end
-		end
-		return nil
-	end
 
 	-- one item row (desktop) or the whole page body (phone)
 	local function allUnlocked(p)
@@ -360,7 +287,7 @@ function Shop.new(H)
 		return Config.hides(it.u, H.profile().off)
 	end
 
-	-- owned | next (on the supply truck at closing time, the one place to buy things) | open (licence, Time Stone: order it now) | later
+	-- owned | next (on the supply truck at closing time, the one place to buy things; of the services and tools the two to choose from) | open (licence, Time Stone: order it now) | later
 	local function itemState(it)
 		local p = H.profile()
 		local kind
@@ -375,7 +302,7 @@ function Shop.new(H)
 		else
 			kind = "later"
 			for _, s in Config.supplies(p) do
-				if s.item.id == it.u.id and (s.stock or nextIndex() == it.u.index) then
+				if s.item.id == it.u.id then
 					kind = "next"
 				end
 			end
@@ -387,42 +314,25 @@ function Shop.new(H)
 	local function blurb(it): string
 		local level = H.profile().franchise or 0
 		if it.u.franchise and level < Config.FRANCHISE.max then
-			return Ui.format("Rule", "Next: %s", Ui.translate(Config.hoodLine(level + 1) :: string))
-		elseif it.u.stone and pocket then
+			return Ui.translate(BLURB.franchise) .. "\n" .. Ui.format("Rule", "Next: %s", Ui.translate(Config.hoodLine(level + 1) :: string))
+		elseif it.u.stone then
 			return Ui.format("Stone", "Rewind %d seconds.", Config.TIME_STONE.back) .. "\n" .. Ui.translate(BLURB.timestone)
 		end
-		local text = BLURB[it.u.id] or ""
-		return if it.u.franchise then Ui.translate(text) else text
+		return Ui.translate(BLURB.franchise)
 	end
 
-	local function laterText(it, kind)
-		local off = H.profile().off
-		if kind == "next" and not (it.u.index and not Config.inStock(it.u, H.profile().day, off)) then
-			return "sold at closing time"
-		end
+	local function laterText(it, kind) -- (the padlock says the rest)
 		if it.u.franchise then
-			local p = H.profile()
-			return if (p.franchise or 0) >= Config.FRANCHISE.max then "franchise maxed out" else "own every page first"
+			return if (H.profile().franchise or 0) >= Config.FRANCHISE.max then "franchise maxed out" else "own every page first"
 		end
-		if it.u.decor then
-			return if Config.tierFor(H.profile().unlocked) < it.u.decor.tier then "needs " .. Config.SHOP_TIERS[it.u.decor.tier].name else "later on the truck"
-		end
-		if it.u.gear then
-			return "after No. " .. it.no - 1
-		end
-		if it.u.repair then
-			return "after the cheaper ones"
-		end
-		local prev = Config.missingBefore(it.u, H.profile().unlocked or {}, off)
-		return if prev then "after No. " .. (NO_OF[prev.id] or 0)
-			else "sold at the end of day " .. Config.truckDay(it.u, off)
+		return if kind == "next" then "on the truck" else ""
 	end
 
 	local function stampMark(parent, pos, size, z, animate)
 		local box = Ui.frame({ Parent = parent, AnchorPoint = Vector2.new(0.5, 0.5), Position = pos, Size = UDim2.fromOffset(0, size + 10), AutomaticSize = Enum.AutomaticSize.X, ZIndex = z }, {
 			Ui.corner(4), Ui.stroke(3, C.tealLo), Ui.pad(10, 0),
 		})
-		Ui.text({ Parent = box, Size = UDim2.fromOffset(0, size + 10), AutomaticSize = Enum.AutomaticSize.X, Text = "IN YOUR SALON", FontFace = F.print, TextSize = size, TextColor3 = C.tealLo, ZIndex = z })
+		Ui.text({ Parent = box, Size = UDim2.fromOffset(0, size + 10), AutomaticSize = Enum.AutomaticSize.X, Text = "OWNED", FontFace = F.print, TextSize = size, TextColor3 = C.tealLo, ZIndex = z })
 		if animate then
 			local s = Ui.scaleOf(box)
 			s.Scale = 2.2
@@ -440,19 +350,32 @@ function Shop.new(H)
 		return b
 	end
 
+	local orderOf = setmetatable({}, { __mode = "k" }) -- [ORDER button] = item id
 	local function orderKey(parent, it, cash, size, pos, anchor, z)
 		local short = it.u.price - cash
-		local k = Ui.key({
+		local sure = nil -- when the licence was first pressed: it takes every unlock, so it asks once
+		local k
+		k = Ui.key({
 			Parent = parent, Size = size, Position = pos, AnchorPoint = anchor, text = "ORDER", textSize = if pocket then 24 else 22,
 			variant = if short > 0 then "off" else "stamp", ZIndex = z,
 			onClick = function()
-				if it.u.franchise then
-					H.franchise()
-				else
+				if not it.u.franchise then
 					H.buy(it.u.id)
+				elseif not sure then
+					local at = os.clock()
+					sure, k.label.Text = at, "SURE?"
+					task.delay(4, function()
+						if sure == at then
+							sure, k.label.Text = nil, "ORDER"
+						end
+					end)
+				elseif os.clock() - sure > 0.7 then -- (not the second half of a double tap)
+					sure, k.label.Text = nil, "ORDER"
+					H.franchise()
 				end
 			end,
 		})
+		orderOf[k.button] = it.u.id
 		return k, short
 	end
 
@@ -466,11 +389,13 @@ function Shop.new(H)
 		end
 	end
 
+	local LICENCE = 60 -- its row is this much higher: a warning and the next house rule to read
 	local function row(parent, it, y, w, z)
 		local kind, cash = itemState(it)
-		local r = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(w, 152), ZIndex = z })
+		local more = if it.u.franchise then LICENCE else 0
+		local r = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(w, 152 + more), ZIndex = z })
 		if hidden(it) then
-			Ui.text({ Parent = r, Size = UDim2.new(1, 0, 1, -6), AutoLocalize = false, Text = Ui.format("Hidden", "No. %d is switched off in the House Rules", it.no), TextSize = 18, TextColor3 = C.muted, ZIndex = z + 1 })
+			Ui.text({ Parent = r, Size = UDim2.new(1, 0, 1, -6), Text = "Off in House Rules", TextSize = 18, TextColor3 = C.muted, ZIndex = z + 1 })
 			return
 		end
 		if kind == "next" then
@@ -478,11 +403,17 @@ function Shop.new(H)
 		end
 		local art = Ui.frame({ Parent = r, Position = UDim2.fromOffset(4, 12), Size = UDim2.fromOffset(124, 112), ZIndex = z + 1 })
 		illustrate(art, it.u.id, z + 1, kind == "later")
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 8), Size = UDim2.fromOffset(200, 18), AutoLocalize = false, Text = Ui.format("Number", "No. %d", it.no), FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 1 })
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 26), Size = UDim2.fromOffset(w - 330, 40), Text = it.u.name, FontFace = F.print, TextSize = 31, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
+		if kind ~= "owned" then
+			Shop.newTag(r, it.u, UDim2.fromOffset(2, 6), 17, z + 4)
+		end
+		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 30), Size = UDim2.fromOffset(w - 330, 40), Text = it.u.name, FontFace = F.print, TextSize = 31, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
 		local pass = kind == "open" and passKey(r, it, UDim2.new(1, -350, 0, 80), z + 4)
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - (if pass then 500 else 330), 48), AutoLocalize = not it.u.franchise and not (it.u.stone and pocket), Text = blurb(it), FontFace = F.body, TextSize = 18, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 })
-		Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 120), Size = UDim2.fromOffset(w - 330, 18), Visible = not pass, AutoLocalize = false, Text = addsLine(it.u), FontFace = F.key, TextSize = 17, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
+		local big = it.u.franchise or it.u.stone
+		if big then
+			Ui.fitLabel(Ui.text({ Parent = r, Position = UDim2.fromOffset(144, 68), Size = UDim2.fromOffset(w - (if pass then 500 else 330), 48 + more), AutoLocalize = false, Text = blurb(it), FontFace = F.body, TextSize = 18, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z + 1 }))
+		end
+		local adds = Ui.text({ Parent = r, Position = UDim2.fromOffset(144, if big then 120 + more else 74), Size = UDim2.fromOffset(w - 330, if big then 18 else 28), Visible = not pass, AutoLocalize = false, Text = addsLine(it.u), FontFace = F.key, TextSize = if big then 17 else 22, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z + 1 })
+		Ui.fitLabel(adds)
 		Ui.frame({ Parent = r, Position = UDim2.new(0, 0, 1, -4), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = C.ink, BackgroundTransparency = 0.75, ZIndex = z })
 		if kind == "owned" then
 			stampMark(r, UDim2.new(1, -90, 0, 62), 22, z + 4, lastOwned[it.u.id] == false)
@@ -518,10 +449,9 @@ function Shop.new(H)
 		local p = H.profile()
 		local box = Ui.frame({ Parent = parent, Position = pos, Size = UDim2.fromOffset(690, 112), ZIndex = z })
 		Ui.dashed(box, 690, 112).ZIndex = z
-		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 10), Size = UDim2.fromOffset(300, 20), Text = "ORDER FORM · account", FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
-		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 42), Size = UDim2.fromOffset(230, 56), Text = Ui.money(p.cash or 0), FontFace = F.till, TextSize = 48, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
-		local ni = nextIndex()
-		local nu: any = ni and Config.UNLOCKS[ni]
+		Ui.text({ Parent = box, Position = UDim2.fromOffset(24, 28), Size = UDim2.fromOffset(230, 56), Text = Ui.money(p.cash or 0), FontFace = F.till, TextSize = 48, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+		local pair = Config.offers(p)
+		local nu: any = pair[1]
 		if not nu then -- every service is yours: then the cheapest chair, cape or decoration still for sale
 			for _, it in ITEMS do
 				if itemState(it) == "next" and (not nu or it.u.price < nu.price) then
@@ -529,23 +459,21 @@ function Shop.new(H)
 				end
 			end
 		end
-		Ui.text({ Parent = box, Position = UDim2.fromOffset(260, 34), Size = UDim2.fromOffset(410, 64), AutoLocalize = not nu, Text = if nu then Ui.format("Next", "next up: %s, %s", Ui.translate(nu.name), Ui.money(nu.price)) else "every page is in your salon!", TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+		Ui.text({ Parent = box, Position = UDim2.fromOffset(260, 24), Size = UDim2.fromOffset(410, 64), AutoLocalize = not nu, Text = if pair[2] then Ui.format("NextTwo", "next up: %s or %s", Ui.translate(nu.name), Ui.translate(pair[2].name)) elseif nu then Ui.format("Next", "next up: %s, %s", Ui.translate(nu.name), Ui.money(nu.price)) else "every page is in your salon!", TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 	end
 
 	local function drawPage(parent, index, isLeft, w, z)
 		local pg = PAGES[index] or { section = 0, items = {} }
 		local y = 30
 		if isLeft and pg.first == 1 then
-			Ui.text({ Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(600, 20), AutoLocalize = false, Text = Ui.format("Supply", "%s PROFESSIONAL BEAUTY SUPPLY", "FLOPPY & CO."), FontFace = F.till, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 			Ui.text({ Parent = parent, Position = UDim2.fromOffset(36, y + 20), Size = UDim2.fromOffset(640, 96), Text = "The Catalogue", FontFace = F.mast, TextSize = 84, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
-			Ui.text({ Parent = parent, Position = UDim2.fromOffset(40, y + 116), Size = UDim2.fromOffset(640, 24), Text = "Winter issue · Prices good while your hands are floppy", FontFace = F.gloss, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
 			Ui.frame({ Parent = parent, Position = UDim2.fromOffset(40, y + 146), Size = UDim2.fromOffset(w - 80, 3), BackgroundColor3 = C.ink, ZIndex = z })
 			y += 160
 		end
 		local sec = SECTIONS[pg.section]
 		if sec then
 			Ui.text({
-				Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(w - 80, 32), AutoLocalize = false, Text = Ui.translate(sec.name) .. " — " .. Ui.translate(sec.line), FontFace = F.print, TextSize = 24,
+				Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(w - 80, 32), AutoLocalize = false, Text = Ui.translate(sec.name), FontFace = F.print, TextSize = 24,
 				TextColor3 = if pg.section == 1 then C.cuffLo else C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z,
 			})
 			if not (isLeft and pg.first == 1) then
@@ -555,11 +483,11 @@ function Shop.new(H)
 		end
 		local list = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(40, y), Size = UDim2.fromOffset(w - 80, 640), ZIndex = z })
 		for i, it in pg.items do
-			row(list, it, (i - 1) * 156, w - 80, z + 1)
+			row(list, it, (i - 1) * 156 + (if i > 1 and pg.items[1].u.franchise then LICENCE else 0), w - 80, z + 1)
 		end
 		if not isLeft then
 			coupon(parent, UDim2.fromOffset(36, 742), z + 1)
-			Ui.text({ Parent = parent, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -10), Size = UDim2.fromOffset(300, 20), AutoLocalize = false, Text = Ui.format("Turn", "p. %d · turn the page", math.ceil(index / 2)), FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z })
+			Ui.text({ Parent = parent, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -10), Size = UDim2.fromOffset(300, 20), AutoLocalize = false, Text = tostring(math.ceil(index / 2)), FontFace = F.till, TextSize = 17, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = z })
 		end
 	end
 
@@ -569,17 +497,23 @@ function Shop.new(H)
 		local kind, cash = itemState(it)
 		local sec = SECTIONS[it.section]
 		Ui.text({ Parent = parent, Position = UDim2.fromOffset(18, 6), Size = UDim2.fromOffset(300, 40), Text = "The Catalogue", FontFace = F.mast, TextSize = 32, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
-		Ui.text({ Parent = parent, Position = UDim2.fromOffset(18, 44), Size = UDim2.fromOffset(300, 16), AutoLocalize = false, Text = Ui.format("Section", "No. %d · %s", it.no, Ui.translate(sec.name)), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
-		Ui.text({ Name = "PageNumber", Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(300, 18), AutoLocalize = false, Text = Ui.format("Swipe", "%d / %d · swipe the page", index, #ITEMS), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, ZIndex = z })
+		Ui.text({ Parent = parent, Position = UDim2.fromOffset(18, 44), Size = UDim2.fromOffset(300, 16), AutoLocalize = false, Text = Ui.translate(sec.name), FontFace = F.till, TextSize = 13, TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z })
+		Ui.text({ Name = "PageNumber", Parent = parent, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(300, 18), AutoLocalize = false, Text = index .. " / " .. #ITEMS, FontFace = F.till, TextSize = 13, TextColor3 = C.muted, ZIndex = z })
 		if hidden(it) then
-			Ui.text({ Parent = parent, Size = UDim2.fromScale(1, 1), AutoLocalize = false, Text = Ui.format("Hidden", "No. %d is switched off in the House Rules", it.no), TextSize = 17, TextColor3 = C.muted, ZIndex = z })
+			Ui.text({ Parent = parent, Size = UDim2.fromScale(1, 1), Text = "Off in House Rules", TextSize = 17, TextColor3 = C.muted, ZIndex = z })
 			return
 		end
 		local art = Ui.frame({ Parent = parent, Position = UDim2.fromOffset(18, 70), Size = UDim2.fromOffset(150, 136), ZIndex = z + 1 })
 		illustrate(art, it.u.id, z + 1, kind == "later")
+		if kind ~= "owned" then
+			Shop.newTag(parent, it.u, UDim2.fromOffset(20, 66), 16, z + 4)
+		end
 		local itemName = Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 74), Size = UDim2.fromOffset(330, 44), Text = it.u.name, FontFace = F.print, TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
-		Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 118), Size = UDim2.fromOffset(338, 60), AutoLocalize = not it.u.franchise and not (it.u.stone and pocket), Text = blurb(it), FontFace = F.body, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z })
-		local benefit = Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 184), Size = UDim2.fromOffset(330, 36), Visible = not it.u.stone or kind ~= "open", AutoLocalize = false, Text = addsLine(it.u), FontFace = F.key, TextSize = 13, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
+		if it.u.franchise or it.u.stone then
+			local about = Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, 118), Size = UDim2.fromOffset(338, if it.u.franchise then 80 else 60), AutoLocalize = false, Text = blurb(it), FontFace = F.body, TextSize = 15, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = z })
+			if it.u.franchise then Ui.fitLabel(about) end
+		end
+		local benefit = Ui.text({ Parent = parent, Position = UDim2.fromOffset(184, if it.u.franchise then 200 elseif it.u.stone then 184 else 122), Size = UDim2.fromOffset(330, 36), Visible = not it.u.stone or kind ~= "open", AutoLocalize = false, Text = addsLine(it.u), FontFace = F.key, TextSize = 20, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = z })
 		Ui.fitLabel(itemName)
 		Ui.fitLabel(benefit)
 		if kind == "owned" then
@@ -624,6 +558,23 @@ function Shop.new(H)
 		end
 	end
 
+	local shelf = nil
+	local function looked() -- the shelf now open and the Robux price on it, for the funnels
+		for i = pageIndex, pageIndex + (if pocket then 0 else 1) do
+			local at = (if pocket then ITEMS else PAGES)[i]
+			for _, it in if not at then {} elseif pocket then { at } else at.items do
+				if it.u.stone then
+					PassKeys.offered("timeStone")
+				end
+			end
+			local sec = at and SECTIONS[at.section] -- (a blank page has none)
+			if sec and sec.id ~= shelf and H.marker then
+				shelf = sec.id
+				H.marker("shelf", shelf)
+			end
+		end
+	end
+
 	local function turnTo(i)
 		local count = if pocket then #ITEMS else #PAGES
 		i = math.clamp(i, 1, count - (if pocket then 0 else 1))
@@ -637,6 +588,7 @@ function Shop.new(H)
 		Ui.sfx("towel", 0.4, 1.6)
 		book.turn(i)
 		noteOwned()
+		looked()
 	end
 
 	local function sectionPage(si)
@@ -683,8 +635,8 @@ function Shop.new(H)
 		end
 		api.open = true
 		if H.marker then H.marker("catalogue") end
-		local ni = nextIndex()
-		local target = itemId or (ni and Config.UNLOCKS[ni].id)
+		local nu = Config.offers(H.profile())[1]
+		local target = itemId or (nu and nu.id)
 		pageIndex = 1
 		if target then
 			for i, pg in PAGES do
@@ -803,7 +755,10 @@ function Shop.new(H)
 
 		table.insert(conns, PassKeys.changed("timeStone", api.refresh))
 		PadFocus.menu(root, close, closeKey.button)
+		api.closeButton = closeKey.button
 		noteOwned()
+		shelf = nil
+		looked()
 		lookAhead()
 		-- rises from below, swinging straight (only the cover under the pages stays crooked)
 		local rest = root.Position
@@ -814,8 +769,18 @@ function Shop.new(H)
 	end
 
 	function api.refresh()
-		if api.open then
-			redraw()
+		if not api.open then
+			return
+		end
+		local ordered = orderOf[GuiService.SelectedObject]
+		redraw()
+		if ordered then
+			for _, o in root:GetDescendants() do
+				if orderOf[o] == ordered then
+					return
+				end
+			end
+			GuiService.SelectedObject = api.closeButton -- bought: a second A must not order the neighbour
 		end
 	end
 

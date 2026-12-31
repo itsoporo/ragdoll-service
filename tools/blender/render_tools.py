@@ -7,6 +7,8 @@
     python tools/blender/render_tools.py motion     design/png/31-34: the tools ToolDefs.luau builds from Parts, exploded with their joints, then key
                                                     frames of every tool in use, posed by ToolDefs' own driver.
     python tools/blender/render_tools.py fallback   tools/blender/_out/tools_fallback.png: the parts-only stand-ins, icon view
+    python tools/blender/render_tools.py design bench    the same design (or mesh) sheets for the bench tools and the Time Stone
+                                                    (tool_design.BENCH), into design/art/bench_tools
 
 Runs itself in Blender (BLENDER = path to blender.exe) for the shots, then lays them out with Pillow.
 """
@@ -111,8 +113,8 @@ def in_blender(job):
         for o in s["objs"]:
             if "tool" in o:                                     # a blockout, one object per primitive so each gets its ink line
                 t = td.TOOLS[o["tool"]]
-                for p in t["prims"]:
-                    m = prim(p)
+                for p in [dict(piece=k, npz=v) for k, v in o["pieces"].items()] or t["prims"]:
+                    m = dict(np.load(p["npz"])) if "npz" in p else prim(p)
                     k = td.part_of(t, p["piece"])
                     if k != "body":
                         m["P"] = moved(m["P"], t["parts"][k], o["state"].get(k, o.get("rest", 0)))
@@ -150,9 +152,23 @@ def corners(p):
     return np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]) * S @ R.T + p["at"]
 
 
+def pieces(t):
+    """{piece: file} of a bench tool's sculpted design (build_tools.py -- pieces); the ladders were drawn from their blockouts."""
+    return {p: os.path.join(OUT, "piece_%s_%s.npz" % (t["id"], p)) for p in t["labels"]} if t["ladder"] == "bench" else {}
+
+
+def cloud(t, piece, explode=0):
+    file = pieces(t).get(piece)
+    P = np.load(file)["P"] if file else np.concatenate([corners(p) for p in t["prims"] if p["piece"] == piece])
+    return P + np.array(t["explode"][piece], float) * explode
+
+
 def bounds(t, explode=0):
-    P = np.concatenate([corners(p) + np.array(t["explode"][p["piece"]]) * explode for p in t["prims"]])
-    return P.min(0), P.max(0)
+    P = np.concatenate([cloud(t, p, explode) for p in t["labels"]])
+    lo = P.min(0)
+    if t["id"] == "timestone" and not explode:                  # its post is 2.5 long; look at the stone
+        lo[1] = -.6
+    return lo, P.max(0)
 
 
 def run(shots):
@@ -218,7 +234,7 @@ def in_glove(id, px, ink, scale=2.7, mesh=None):
     M, m = R @ G, R @ g + o
     lo, hi = bounds(t)
     P = np.concatenate([np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]) @ M.T + m, [[-.35, -.3, -.9], [.35, .2, .3]]])
-    mine = dict(npz=mesh(id, rest(id), M, m)) if mesh else dict(tool=id, state=rest(id), R=M, t=m)
+    mine = dict(npz=mesh(id, rest(id), M, m)) if mesh else dict(tool=id, pieces=pieces(t), state=rest(id), R=M, t=m)
     return [dict(objs=[mine, dict(npz=path)], eye=v, look=(P.min(0) + P.max(0)) / 2, scale=scale, px=px, ink=ink) for _, v in HOLD]
 
 
@@ -257,7 +273,7 @@ def paste(im, s, x, y):
 
 
 def shot(tool, view, scale, px, look, ink=True, **kw):
-    return dict(objs=[dict(tool=tool, state=kw.pop("state", {}), R=I3, t=[0, 0, 0], **kw)], eye=VIEWS.get(view, view), look=[float(v) for v in look], scale=scale, px=px, ink=ink)
+    return dict(objs=[dict(tool=tool, pieces=pieces(td.TOOLS[tool]), state=kw.pop("state", {}), R=I3, t=[0, 0, 0], **kw)], eye=VIEWS.get(view, view), look=[float(v) for v in look], scale=scale, px=px, ink=ink)
 
 
 def save(im, name):
@@ -269,8 +285,12 @@ def save(im, name):
 # -------------------------------------------------------------------------------------------------- design sheets
 ACT = {"hairbrush": ("mid stroke", dict(bristles=1)), "fan": ("spinning", dict(rotor=.12)), "leafblower": ("button in", dict(button=1, impeller=.1)),
        "airblower": ("blast: kick, needle falls", dict(nozzle=1, needle=1, button=1)), "safetyscissors": ("shut", dict(bladeA=1, bladeB=1)), "kitchenscissors": ("shut", dict(bladeA=1, bladeB=1)),
-       "handtrimmer": ("squeezed", dict(lever=1, cutter=1, spring=1)), "creamjar": None, "creamdollop": None, "maskspreader": None, "masktub": None, "tweezers": ("pinched", dict(prongA=1, prongB=1)),
-       "skinvac": ("turret at the clay pad", dict(turret=1 / 3)), "vacwand": ("spinning", dict(rotor=.2,button=1))}
+       "barberscissors": ("shut", dict(bladeA=1, bladeB=1)), "proscissors": ("shut", dict(bladeA=1, bladeB=1)), "creamjar": None, "creamdollop": None, "maskspreader": None, "masktub": None, "tweezers": ("pinched", dict(prongA=1, prongB=1)),
+       "skinvac": ("turret at the clay pad", dict(turret=1 / 3)), "vacwand": ("spinning", dict(rotor=.2,button=1)),
+       "dish": None, "spray": ("trigger pulled", dict(trigger=1)), "foam": ("pumped", dict(pump=1, bubble=1)), "rinse": ("lever squeezed", dict(lever=1)),
+       "stripbox": None, "nosestrip": None, "toothbrush": ("scrubbing", dict(bristles=1)), "lipstick": ("twisted down", dict(bullet=0)),
+       "blush": ("swept", dict(head=1)), "shadow": ("swept", dict(head=0)), "trimmer": ("blade up", dict(blade=1)), "browpencil": None,
+       "cup": ("nearly empty", dict(water=.1)), "timestone": ("turned", dict(gem=.125))}
 
 
 def rest(id, **over):
@@ -310,6 +330,8 @@ def design():
         for i in ids:
             t = td.TOOLS[i]
             lo, hi = bounds(t)
+            if t["ladder"] == "bench":
+                scale = max(1.12 * float(np.max(hi - lo)), .98 * float(np.linalg.norm(hi - lo)))
             row = [shot(i, v, scale, CELL, (lo + hi) / 2, state=rest(i)) for _, v in COLS]
             if ACT[i]:
                 row.append(shot(i, "top" if k == "cut" or i == "tweezers" else "three", scale, CELL, (lo + hi) / 2, state=rest(i, **ACT[i][1])))
@@ -317,7 +339,7 @@ def design():
             shots += row
             lo, hi = bounds(t, 1)
             r, u, f = basis(VIEWS["three"])
-            P = np.concatenate([corners(p) + np.array(t["explode"][p["piece"]]) for p in t["prims"]])
+            P = np.concatenate([cloud(t, p, 1) for p in t["labels"]])
             mid = f * 0 + r * (np.ptp(P @ r) / 2 + (P @ r).min()) + u * (np.ptp(P @ u) / 2 + (P @ u).min()) + f * (P @ f).mean()
             es = max(np.ptp(P @ r), np.ptp(P @ u)) * 1.06
             exploded[i] = (es, mid, shot(i, "three", es, EX, mid, state=rest(i), explode=1), shot(i, "three", scale, 170, np.add(*bounds(t)) / 2, state=rest(i)))
@@ -331,8 +353,11 @@ def design():
 
     # 20: palette, and the ladders side by side at icon size, in colour and in grey
     W = 1400
-    im, d = page(W, 1130, "20 · Tool ladders: palette and steps", ["Colour ids are the ones in tools/blender/tool_design.py. The grey bar is the value check.",
-                                                                "Each step up is bigger, has more parts and a stronger colour: household thing, gadget, machine, showpiece."])
+    top = 112 + math.ceil(len(td.PALETTE) / 6) * 66 + 12
+    im, d = page(W, top + 238 * len(td.LADDERS) + 20, "20 · Bench tools: palette and icons" if td.LADDERS.keys() == td.BENCH.keys() else "20 · Tool ladders: palette and steps", [
+        "Colour ids are the ones in tools/blender/tool_design.py. The grey bar is the value check.",
+        "Make-up heads are white here and take the chosen shade in play; the dish takes the shop's." if td.LADDERS.keys() == td.BENCH.keys() else
+        "Each step up is bigger, has more parts and a stronger colour: household thing, gadget, machine, showpiece."])
     for n, (id, (hx, mat, where)) in enumerate(td.PALETTE.items()):
         x, y = 28 + (n % 6) * 226, 112 + (n // 6) * 66
         d.rounded_rectangle((x, y, x + 46, y + 46), 9, hx, INK, 2)
@@ -342,7 +367,7 @@ def design():
         d.text((x + 68, y - 3), id, INK, font(14, True))
         d.text((x + 68, y + 14), "%s %s" % (hx, mat), GREY, font(12))
         d.text((x + 68, y + 29), where, GREY, font(11))
-    y = 390
+    y = top
     for k, (title, ids) in td.LADDERS.items():
         d.text((28, y), title, INK, font(18, True))
         for n, i in enumerate(ids):
@@ -359,15 +384,16 @@ def design():
         y += 238
     save(im, "20_tools_palette.png")
 
-    hold_sheet(holds, "27_tools_grip_test.png", "27 · Grip test: the blockouts in the glove", ["The game's hand mesh in its own poses, tool pinned at the grip in tool_design.py. Checked before modelling, because the grip decides the handle."])
+    hold_sheet(holds, "27_tools_grip_test.png", "27 · Grip test: the designs in the glove", ["The game's hand mesh in its own poses, tool pinned at the grip in tool_design.py. Checked before modelling, because the grip decides the handle."])
     num = 21
     for k, (title, _) in td.LADDERS.items():
         ids = ladder_ids(k)
         im, d = page(40 + 8 * (CELL + 8), 110 + len(ids) * (CELL + 44), "%d · %s: all sides" % (num, title), [
+            "The curves the mesh is lathed and lofted from, drawn before it. Each tool fills its cell; length in studs. The cross is the grip (origin), the ring is the tip point." if k in td.BENCH else
             "Blockout at final size, before any mesh. One scale on the whole sheet: 1 stud = %d px. The cross is the grip (origin), the ring is the tip point." % (CELL / sides[ids[0]][0])])
         for n, i in enumerate(ids):
             t, y = td.TOOLS[i], 96 + n * (CELL + 44)
-            d.text((28, y), "%s%s" % ("%d · " % t["tier"], t["name"]), INK, font(16, True))
+            d.text((28, y), "%s%s" % ("%d · " % t["tier"], t["name"]) if k not in td.BENCH else "%s · %.2f x %.2f x %.2f" % (t["name"], *np.subtract(*bounds(t)[::-1])), INK, font(16, True))
             for c, s in enumerate(sides[i][1]):
                 x = 24 + c * (CELL + 8)
                 panel(d, x, y + 26, CELL, CELL)
@@ -401,7 +427,7 @@ def design():
             d.text((x0 + 16, y0 + 10), "%d · %s" % (t["tier"], t["name"]), INK, font(18, True))
             centre = {}
             for p in t["labels"]:
-                c = np.concatenate([corners(q) for q in t["prims"] if q["piece"] == p])
+                c = cloud(t, p)
                 centre[p] = (c.min(0) + c.max(0)) / 2
                 a, b = at(centre[p]), at(centre[p] + np.array(t["explode"][p]))      # the way back to its seat
                 L = np.linalg.norm(b - a)
@@ -410,7 +436,8 @@ def design():
             paste(im, big, ox, oy)
             for name, m in t["parts"].items():
                 ax, pv = np.array(m["axis"], float), np.array(m["at"]) + np.array(t["explode"][m["pieces"][0]])
-                a, b = at(pv - ax * .42), at(pv + ax * .42)
+                reach = min(.42, .17 * es)
+                a, b = at(pv - ax * reach), at(pv + ax * reach)
                 L = np.linalg.norm(b - a)
                 for q in np.arange(0, L, 14):
                     d.line((*(a + (b - a) * q / L), *(a + (b - a) * min(q + 9, L) / L)), LILAC, 2)
@@ -472,7 +499,7 @@ for _, t in tools do
 	end
 end
 emit(tools)
-emit(sets)""", {"ToolData", "ToolDataDock", "ToolDataSweep", "ToolDataCut", "ToolDataSkin"})
+emit(sets)""", {"ToolData", "ToolDataDock", "ToolDataSweep", "ToolDataCut", "ToolDataSkin", "ToolDataBench"})
         SHIPPED["docks"] = {k: SHIPPED["tools"].pop(k) for k in list(SHIPPED["tools"]) if k.startswith("dock_")}
         SHIPPED["sets"] = {k: {a: np.array(v) for a, v in s.items()} for k, s in SHIPPED["sets"].items()}
     return SHIPPED["tools"], SHIPPED["sets"]
@@ -500,31 +527,6 @@ def posed(id, state, R=np.eye(3), o=np.zeros(3)):
     return path
 
 
-def clippers(joints, amounts, guard="guard2"):
-    """The same for the clippers, which have a module of their own (ClipperData) with a colour per piece."""
-    if "clippers" not in SHIPPED:
-        import luau_body
-        SHIPPED["clippers"] = luau_body.dump("""
-local data = load("shared/meshes/ClipperData")
-local d = load("shared/MeshData").decode(data)
-emit({ P = d.positions, N = d.normals, C = d.colors, T = d.tris, tags = d.tags, pieces = data.pieces })""", {"ClipperData"})[0]
-    d, out, n = SHIPPED["clippers"], {k: [] for k in "PNCMT"}, 0
-    P0, N0, C0, T0, tags = (np.array(d[k]) for k in ("P", "N", "C", "T", "tags"))
-    for name, piece in d["pieces"].items():
-        if name.startswith("guard") and name != guard:
-            continue
-        use, T = np.unique(T0[tags[T0[:, 0] - 1] == name] - 1, return_inverse=True)
-        P, N, tint = P0[use], N0[use], [int(piece["color"][i:i + 2], 16) / 255 for i in (1, 3, 5)]
-        if name in joints:
-            P = moved(P, joints[name], amounts[name])
-        for k, v in zip("PNCMT", (P, N, C0[use] * tint, np.full(len(use), MATS.index(ROBLOX[piece["material"]])), T.reshape(-1, 3) + n)):
-            out[k].append(v)
-        n += len(use)
-    path = os.path.join(OUT, "mesh_%03d.npz" % len([f for f in os.listdir(OUT) if f.startswith("mesh_")]))
-    np.savez(path, **{k: np.concatenate(v) for k, v in out.items()})
-    return path
-
-
 def meshes():
     from PIL import Image, ImageDraw
     os.makedirs(OUT, exist_ok=True)
@@ -538,12 +540,14 @@ def meshes():
             t = tools[i]
             m = dict(npz=posed(i, rest(i)))
             scale, look = 1.22 * max(t["size"]), t["center"]
+            if i == "timestone":                                # not its post
+                scale, look = 1.3, [0, .15, 0]
             view = lambda v, obj=m, sc=scale, px=CELL: dict(objs=[obj], eye=VIEWS[v] if isinstance(v, str) else v, look=look, scale=sc, px=px, ink=False)
             sides[i] = [view(v) for v in ("left", "front", "back", "top", "bottom", "three")]
             if ACT[i]:
                 sides[i].append(view("top" if k == "cut" or i == "tweezers" else "three", dict(npz=posed(i, rest(i, **ACT[i][1])))))
             r, u, _ = basis(t["icon"])
-            icons[i] = view(t["icon"], sc=1.1 * max(float(np.abs(v * t["size"]).sum()) for v in (r, u)), px=190)
+            icons[i] = view(t["icon"], sc=scale if i == "timestone" else 1.1 * max(float(np.abs(v * t["size"]).sum()) for v in (r, u)), px=190)
             holds[i] = in_glove(i, 330, False, mesh=posed) if t.get("grip") else []
             shots += sides[i] + [icons[i]] + holds[i]
     run(shots)
@@ -557,12 +561,12 @@ def meshes():
         d.text((420, y + 3), "%d triangles, %d MeshParts, %.2f x %.2f x %.2f" % (tris, sum(len(p["groups"]) for p in t["parts"].values()), *t["size"]), GREY, font(13))
         for c, s in enumerate(sides[i]):
             x = 20 + c * (CELL + 8)
-            panel(d, x, y + 26, CELL, CELL)
+            panel(d, x, y + 26, CELL, CELL, "#D6CCEE" if k in td.BENCH else "#FFFFFF")      # white tools vanish on white
             paste(im, s, x, y + 26)
             d.text((x + 10, y + CELL + 4), COLS[c][0] if c < 6 else "Moving: " + ACT[i][0], INK if c < 6 else "#C22F62", font(12, True))
     save(im, "28_tools_mesh_sides.png")
 
-    im, d = page(1000, 100 + 3 * 304, "29 · The meshes as icons", ["ToolIcon's tile. Small ones: 64 and 40 px, the size on a phone."])
+    im, d = page(1000, 100 + len(td.LADDERS) * 304, "29 · The meshes as icons", ["ToolIcon's tile. Small ones: 64 and 40 px, the size on a phone."])
     y = 90
     for k, (title, row) in td.LADDERS.items():
         d.text((28, y), title, INK, font(18, True))
@@ -599,15 +603,15 @@ def fallback():
 # -------------------------------------------------------------------------------------------------- exploded Parts and key frames, from ToolDefs.luau
 # How long each tool is used, when to look, and how close (studs across; 0 = the whole tool), by hand: what tells the motion apart.
 KEYS = {
-    "clippers": (1, (0, .06, .1, .14, .18), .7), "trimmer": (1, (0, .06, .1, .14, .18), .5), "toothbrush": (1, (0, .06, .1, .14, .2), .6),
+    "trimmer": (1, (0, .06, .1, .14, .18), .5), "toothbrush": (1, (0, .06, .1, .14, .2), .6),
     "spray": (.25, (0, .03, .08, .3, .4), 0), "towel": (1, (0, .15, .3, .5, .7), 0), "foam": (.6, (0, .1, .16, .2, .3), 0), "rinse": (.4, (0, .04, .15, .45, .6), 0),
     "lipstick": (1, (0, .1, .2, .3, .5), 0), "blush": (1, (0, .1, .2, .32, .44), 0), "shadow": (1, (0, .1, .18, .26, .36), 0), "cup": (3, (0, .6, 1.2, 1.8, 2.8), 0),
-    "safetyscissors": (.2, (0, .044, .08, .12, .25), 0), "scissors": (.2, (0, .037, .07, .1, .2), 0), "handtrimmer": (.2, (0, .05, .075, .12, .17), 0),
+    "safetyscissors": (.2, (0, .044, .08, .12, .25), 0), "scissors": (.2, (0, .037, .07, .1, .2), 0), "barberscissors": (.2, (0, .031, .058, .083, .167), 0), "proscissors": (.2, (0, .026, .049, .07, .141), 0),
     "hairbrush": (1, (0, .08, .16, .25, .33), 0), "fan": (1, (0, .2, .4, .8, 2), 0), "leafblower": (1, (0, .2, .4, .8, 2), 0), "airblower": (.8, (0, .012, .04, .1, .2), 0),
     "maskbrush": (1, (0, .14, .3, .43, .6), .7), "extractor": (.2, (0, .037, .07, .1, .2), 0), "suction": (.8, (0, .1, .3, .6, 1.1), 0), "skinvac": (.8, (0, .06, .14, .5, 1.1), 0),
 }
-SHEETS = [("32_tools_motion_parts.png", "32 · Key frames: the tools built from Parts", ["clippers", "trimmer", "toothbrush", "spray", "foam", "rinse", "towel", "lipstick", "blush", "shadow", "cup"]),
-          ("33_tools_motion_cut_skin.png", "33 · Key frames: cutting and skin ladders", ["safetyscissors", "scissors", "handtrimmer", "maskbrush", "extractor", "suction", "skinvac"]),
+SHEETS = [("32_tools_motion_parts.png", "32 · Key frames: the tools built from Parts", ["trimmer", "toothbrush", "spray", "foam", "rinse", "towel", "lipstick", "blush", "shadow", "cup"]),
+          ("33_tools_motion_cut_skin.png", "33 · Key frames: cutting and skin ladders", ["safetyscissors", "scissors", "barberscissors", "proscissors", "maskbrush", "extractor", "suction", "skinvac"]),
           ("34_tools_motion_sweep.png", "34 · Key frames: sweeping ladder", ["hairbrush", "fan", "leafblower", "airblower"])]
 
 
@@ -619,7 +623,7 @@ def played():
     tools = luau_body.dump("local KEYS = {%s}\nlocal SRC = { PoreStream = [==[%s]==], ToolModels = [==[%s]==], ToolDefs = [==[%s]==] }\n" % (keys, *src.values()) + """
 local function kids(t) t.WaitForChild = function(s, k) return s[k] end return t end
 local shared = kids({ MeshData = load("shared/MeshData"), Towels = load("shared/Towels"), CustomerState = load("shared/CustomerState"), meshes = kids({ ToolData = load("shared/meshes/ToolData") }) })
-local siblings = kids({ MeshBuilder = {}, Quality = {}, ClipperModel = { modelled = function() return false end } })
+local siblings = kids({ MeshBuilder = {}, Quality = {} })
 local PART = {}
 PART.__index = { SetAttribute = function(s, k, v) s.a[k] = v end, GetAttribute = function(s, k) return s.a[k] end, GetChildren = function(s) return s.kids end }
 PART.__newindex = function(s, k, v) rawset(s, k, v) if k == "Parent" then table.insert(v.kids, s) end end
@@ -701,7 +705,7 @@ def motion():
             os.remove(os.path.join(OUT, f))
     tools, catalogue = played(), shipped()[0]
     EX, CELL, shots, big, rows = 420, 236, [], {}, {}
-    built = [i for i in SHEETS[0][2] + ["browpencil"]]
+    built = [i for i in SHEETS[0][2] if tools[i]["parts"]]
     for i in built:
         t = tools[i]
         off = spread(t["parts"])
@@ -722,12 +726,9 @@ def motion():
                 look, scale = np.array(catalogue[t["model"]]["center"]), 1.2 * max(catalogue[t["model"]]["size"])
             if key[2]:
                 look, scale = np.array(t["joints"].get("cutter", next(iter(t["joints"].values())))["at"], float), key[2]
-            view = VIEWS["top"] if i in ("safetyscissors", "scissors", "handtrimmer", "extractor") else (-.3, 1.6, -.75) if i == "clippers" else VIEWS["three"]
+            view = VIEWS["top"] if i in ("safetyscissors", "scissors", "barberscissors", "proscissors", "extractor") else VIEWS["three"]
             for f in t["frames"]:
-                if i == "clippers":
-                    obj = dict(npz=clippers(t["joints"], f["amounts"]))
-                else:
-                    obj = dict(parts=placed(t["parts"], t["joints"], f["amounts"])) if t["parts"] else dict(npz=posed(t["model"], f["amounts"]))
+                obj = dict(parts=placed(t["parts"], t["joints"], f["amounts"])) if t["parts"] else dict(npz=posed(t["model"], f["amounts"]))
                 rows[i].append(dict(objs=[obj], eye=view, look=look, scale=scale, px=CELL, ink=False))
             shots += rows[i]
     run(shots)
@@ -783,8 +784,24 @@ def motion():
         save(im, name)
 
 
+def bench():
+    """Point the sheets at the bench tools: their own folder, groups and colours."""
+    global PNG
+    PNG = os.path.join(ROOT, "design", "art", "bench_tools")
+    os.makedirs(PNG, exist_ok=True)
+    if sys.argv[1] == "design":
+        subprocess.run([BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "-P", os.path.join(HERE, "build_tools.py"), "--", "pieces"], check=True, stdout=subprocess.DEVNULL)
+    used = {p["col"] for _, ids in td.BENCH.values() for i in ids for p in td.TOOLS[i]["prims"]}
+    for k in set(td.PALETTE) - used:
+        del td.PALETTE[k]
+    td.LADDERS.clear()
+    td.LADDERS.update(td.BENCH)
+
+
 if __name__ == "__main__":
     if "--" in sys.argv:
         in_blender(sys.argv[-1])
     else:
+        if sys.argv[2:] == ["bench"]:
+            bench()
         {"design": design, "mesh": meshes, "motion": motion, "fallback": fallback}[sys.argv[1]]()

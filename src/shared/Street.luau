@@ -192,8 +192,7 @@ Street.FOV = 46
 Street.CAMERA = CFrame.lookAt(V(-1, 7.4, -45), V(2.2, 6.9, -21.6))
 
 -- Play: the camera waits for the first in line to get up, follows them in by the door and over the bench to the stylist's eye.
--- t = seconds since; `light` = how much of the screen the light in the doorway fills (it hides the walker passing
--- through the lit panel, and the two walls going by).
+-- t = seconds since; `light` = how much of the screen the light in the doorway fills (it hides the lit panel and the two walls going by).
 Street.FLY = 5.2
 function Street.flight(t: number, eye: CFrame, fov: number): (CFrame, number, number)
 	local k = math.clamp((t - 0.6) / (Street.FLY - 0.6), 0, 1)
@@ -208,7 +207,7 @@ function Street.flight(t: number, eye: CFrame, fov: number): (CFrame, number, nu
 	end
 	local at = P[1]
 	local look = Street.CAMERA.LookVector:Lerp(eye.LookVector, k)
-	return CFrame.lookAt(at, at + look), Street.FOV + (fov - Street.FOV) * k, math.min(math.clamp((at.Z + 30.5) / 3.5, 0, 1), math.clamp((-16 - at.Z) / 3, 0, 1))
+	return CFrame.lookAt(at, at + look), Street.FOV + (fov - Street.FOV) * k, math.min(math.clamp((at.Z + 25.2) / 3, 0, 1), math.clamp((-16.8 - at.Z) / 2.6, 0, 1))
 end
 
 function Street.selfTest(eyes: { CFrame }?)

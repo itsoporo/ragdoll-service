@@ -11,6 +11,7 @@ local ArmPath = require(Shared:WaitForChild("ArmPath"))
 local Config = require(Shared:WaitForChild("Config"))
 local Gestures = require(Shared:WaitForChild("Gestures"))
 local Orbit = require(Shared:WaitForChild("Orbit"))
+local SalonEvents = require(Shared:WaitForChild("SalonEvents"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 local ToolDefs = require(script.Parent:WaitForChild("ToolDefs"))
@@ -28,7 +29,8 @@ Hands.POSES = {
 	pinch = { Wrist = V(-10, 0, 0), Index1 = V(-38, 0, 0), Index2 = V(-38, 0, 0), Index3 = V(-18, 0, 0), Middle1 = V(-60, 0, 0), Middle2 = V(-70, 0, 0), Middle3 = V(-40, 0, 0), Ring1 = V(-70, 0, 0), Ring2 = V(-80, 0, 0), Ring3 = V(-50, 0, 0), Thumb1 = V(0, -14, 19), Thumb2 = V(0, -10, 21), Thumb3 = V(0, -4, 5) },
 	grip_clippers = { Index1 = V(-72, 0, 0), Index2 = V(-80, 0, 0), Index3 = V(-45, 0, 0), Middle1 = V(-76, 0, 0), Middle2 = V(-84, 0, 0), Middle3 = V(-48, 0, 0), Ring1 = V(-80, 0, 0), Ring2 = V(-88, 0, 0), Ring3 = V(-50, 0, 0), Thumb1 = V(0, -30, 40), Thumb2 = V(0, -18, 30), Thumb3 = V(0, -8, 20) },
 	grip_brush = { Index1 = V(-60, 0, 0), Index2 = V(-39, 0, 0), Index3 = V(-43, 0, 0), Middle1 = V(-69, 0, 0), Middle2 = V(-32, 0, 0), Middle3 = V(-44, 0, 0), Ring1 = V(-63, 0, 0), Ring2 = V(-35, 0, 0), Ring3 = V(-43, 0, 0), Thumb1 = V(-42, -17, 48), Thumb2 = V(-15, -29, 41), Thumb3 = V(-2, -17, 23) },
-	grip_motor = { Index1 = V(-39, 0, 0), Index2 = V(-49, 0, 0), Index3 = V(-32, 0, 0), Middle1 = V(-43, 0, 0), Middle2 = V(-48, 0, 0), Middle3 = V(-34, 0, 0), Ring1 = V(-45, 0, 0), Ring2 = V(-50, 0, 0), Ring3 = V(-36, 0, 0), Thumb1 = V(-54, -15, 51), Thumb2 = V(-14, -29, 41), Thumb3 = V(0, -18, 22) },
+	grip_motor = { Wrist = V(0, 0, -80), Index1 = V(-11, 8, 0), Index2 = V(-16, 0, 0), Index3 = V(-16, 0, 0), Middle1 = V(-30, 1, 0), Middle2 = V(-41, 0, 0), Middle3 = V(-23, 0, 0), Ring1 = V(-51, -4, 0), Ring2 = V(-47, 0, 0), Ring3 = V(-31, 0, 0), Thumb1 = V(-28, -8, 27), Thumb2 = V(-19, -14, 8), Thumb3 = V(-9, 4, 7) },
+	grip_bottle = { Wrist = V(0, 0, -80), Index1 = V(-30, 4, 0), Index2 = V(-32, 0, 0), Index3 = V(-20, 0, 0), Middle1 = V(-33, 5, 0), Middle2 = V(-41, 0, 0), Middle3 = V(-27, 0, 0), Ring1 = V(-31, -5, 0), Ring2 = V(-36, 0, 0), Ring3 = V(-26, 0, 0), Thumb1 = V(-53, -8, 27), Thumb2 = V(-24, -12, 0), Thumb3 = V(-12, 2, 2) },
 	grip_scissors = { Wrist = V(0, 0, -15), Index1 = V(-12, 6, 0), Index2 = V(-10, 0, 0), Index3 = V(-6, 0, 0), Middle1 = V(-55, 0, 0), Middle2 = V(-70, 0, 0), Middle3 = V(-45, 0, 0), Ring1 = V(-62, 0, 0), Ring2 = V(-78, 0, 0), Ring3 = V(-50, 0, 0), Thumb1 = V(0, -20, 35), Thumb2 = V(0, -10, 25), Thumb3 = V(0, 0, 15) },
 	grip_suction_wand = { Wrist = V(-14, 0, 0), Index1 = V(-35, 0, 0), Index2 = V(-28, 0, 0), Index3 = V(-15, 0, 0), Middle1 = V(-45, 0, 0), Middle2 = V(-40, 0, 0), Middle3 = V(-22, 0, 0), Ring1 = V(-70, 0, 0), Ring2 = V(-80, 0, 0), Ring3 = V(-50, 0, 0), Thumb1 = V(0, -21, 16), Thumb2 = V(0, -15, 8), Thumb3 = V(0, -6, 4) },
 	grip_post = { Wrist = V(0, 0, -80), Index1 = V(-48, 0, 0), Index2 = V(-50, 0, 0), Index3 = V(-28, 0, 0), Middle1 = V(-50, 0, 0), Middle2 = V(-52, 0, 0), Middle3 = V(-30, 0, 0), Ring1 = V(-54, 0, 0), Ring2 = V(-56, 0, 0), Ring3 = V(-32, 0, 0), Thumb1 = V(-50, -15, 51), Thumb2 = V(-14, -29, 41), Thumb3 = V(0, -18, 22) },
@@ -53,6 +55,7 @@ end
 table.insert(Hands.POSE_NAMES, "grip_brush")
 table.insert(Hands.POSE_NAMES, "grip_motor")
 table.insert(Hands.POSE_NAMES, "grip_post")
+table.insert(Hands.POSE_NAMES, "grip_bottle")
 local POSE_INDEX = {}
 for i, n in Hands.POSE_NAMES do
 	POSE_INDEX[n] = i
@@ -586,6 +589,26 @@ function Hands.pointing(h, toolTip: Vector3, dir: Vector3, up: Vector3): CFrame
 	return CFrame.lookAlong(Vector3.zero, dir, up) * CFrame.lookAlong(Vector3.zero, axis.Unit, Vector3.yAxis):Inverse()
 end
 
+-- The goal rotation that lays the held tool along the skin, its nose `dip` radians into it and its top away from it, whatever way
+-- it sits in the fist. fwd = the way it cuts, n = out of the skin.
+function Hands.along(h, fwd: Vector3, n: Vector3, dip: number): CFrame
+	local root = Hands.workOffset(h, nil, Vector3.zero)
+	local held = CFrame.lookAlong(Vector3.zero, Hands.workOffset(h, nil, -Vector3.zAxis) - root, Hands.workOffset(h, nil, Vector3.yAxis) - root)
+	return CFrame.lookAlong(Vector3.zero, fwd.Unit * math.cos(dip) - n * math.sin(dip), n) * held:Inverse()
+end
+
+-- What is held like a pistol points where the arm does and stays upright. n = out of the skin, for a bottle: where the
+-- arm only grazes that skin the nozzle turns to face it (down, on top of a head), or its bottom and the fist would be in there.
+function Hands.level(reach: Vector3, n: Vector3?): CFrame
+	local dir = reach.Unit
+	if n then
+		n = Vector3.new(n.X, math.max(n.Y, 0), n.Z) -- (never up under a chin: the bottle would lie back into the neck)
+		local turn = math.clamp((0.95 * n.Magnitude + dir:Dot(n)) * 2, 0, 0.9)
+		dir = dir * (1 - turn) - n * turn
+	end
+	return CFrame.lookAlong(Vector3.zero, dir, Vector3.yAxis)
+end
+
 -- One fixed step. Returns the velocity going into an obstacle if the hand hit one.
 local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 	h.out = math.min(h.keep, h.out + KEEP_IN * STEP)
@@ -656,8 +679,8 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 	local pose = (h.grip and h.grip.fingers) or Hands.POSES[h.pose] or Hands.POSES.rest_open
 	local lv = q:VectorToObjectSpace(v)
 	local la = q:VectorToObjectSpace(h.accS)
-	local sec = if steady then 0.4 else 1
-	local limp = not steady and h.t < h.flopUntil
+	local sec = (if steady then 0.4 else 1) * Hands.floppy
+	local limp = (not steady or Hands.floppy > 1) and h.t < h.flopUntil -- (steady is how most people play: it must show there too)
 	local left = h.left
 	local lag = Vector3.new(
 		math.clamp(-la.Y * LAG, -LAG_MAX, LAG_MAX),
@@ -688,7 +711,7 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 		end
 		local a, av = h.ang[name], h.angVel[name]
 		h.angPrev[name] = a
-		if not limp then
+		if not limp or steady then
 			c = math.min(c * (1 + h.settle), 90) -- 90 * STEP = 0.75, the stability margin above
 		end
 		av += ((goal - a) * k - av * c + force) * STEP
@@ -696,10 +719,10 @@ local function simulate(h, steady: boolean?, calm: boolean, obsC: Vector3?)
 	end
 
 	-- the sleeve trails the hand on a loose spring: 2.2 Hz, zeta 0.28
-	h.swayVel += ((v * -0.06 - h.sway) * 191 - h.swayVel * 7.7) * STEP
+	h.swayVel += ((v * -0.06 * Hands.floppy - h.sway) * 191 - h.swayVel * 7.7) * STEP
 	h.sway += h.swayVel * STEP
-	if h.sway.Magnitude > 0.8 then
-		h.sway = h.sway.Unit * 0.8
+	if h.sway.Magnitude > 0.8 * Hands.floppy then
+		h.sway = h.sway.Unit * 0.8 * Hands.floppy
 	end
 
 	-- held tool lags and tilts against the hand's motion
@@ -713,7 +736,6 @@ end
 
 local ARM_SEG = 2.5 -- a partner's upper arm = forearm; beyond 2 * ARM_SEG the rubber just stretches
 local PITCH, LINKS = 0.42, 24 -- studs a stripe, and how many an arm has at most
-local FADE = { 0.9, 0.72, 0.5, 0.25 } -- a partner's arm dissolves toward the shoulder: there is no body for it to hang on
 local HIPS = 2.6 -- studs from the middle of a customer's head down to the seat
 local cfs = {}
 
@@ -748,7 +770,7 @@ local function drawArm(h, C: CFrame)
 			p.Parent = h.model
 			h.links[i] = p
 		end
-		local see = if i > n then 1 elseif h.remote then FADE[n - i + 1] or 0 else 0
+		local see = if i > n then 1 else 0
 		if view and i > 1 and i <= n then
 			see = math.max(see, ArmPath.overThem(view:PointToObjectSpace(cfs[i].Position), head, low))
 		end
@@ -888,6 +910,13 @@ local function land(h, strike)
 	end
 end
 
+-- How floppy arms and wrists are on the salon's event of the day (Shared.SalonEvents, id or nil); what is aimed with stays put.
+Hands.floppy = 1
+function Hands.event(id: string?)
+	local event = SalonEvents.byId(id or "")
+	Hands.floppy = event and event.floppyBoost or 1
+end
+
 -- steady = accessibility mode: stiffer, better damped, less flop
 function Hands.step(h, dt: number, steady: boolean?, strike)
 	local C = carrier(h)
@@ -1011,6 +1040,7 @@ function Hands.decode(b: buffer)
 			tool = buffer.readu8(b, o + 19),
 			left = bit32.band(flags, 1) ~= 0,
 			using = bit32.band(flags, 2) ~= 0,
+			active = bit32.band(flags, 4) ~= 0,
 			pinch = bit32.band(flags, 8) ~= 0,
 			hold = if hold and bit32.band(flags, 16) ~= 0 then { tilt = hold.tilt, point = hold.point, fringe = bit32.band(flags, 32) ~= 0 } else nil,
 		})
@@ -1037,7 +1067,7 @@ local PLAYER_SLEEVES = {
 }
 
 -- Characters never spawn in the salon. Start with a classic smile (also for Studio's
--- negative test IDs), then take just the visual head from Roblox's R6 or R15 rig.
+-- negative test IDs), then take just the visual head from Roblox's R6 or R15 rig, with what is worn on it.
 local function partnerHead(r, userId: number)
 	local head = part({ Name = "PartnerHead", Size = V(2, 1, 1), Color = Color3.fromRGB(255, 212, 111),
 		CFrame = r.eye, CastShadow = false, Parent = folder })
@@ -1056,7 +1086,18 @@ local function partnerHead(r, userId: number)
 		end
 		local real = avatar:FindFirstChild("Head")
 		if (remotes[userId] == r or watchers[userId] == r) and real and real:IsA("BasePart") and real.Transparency < 1 and real.Size.Y > 0.2 then
-			local decals = {}
+			local worn = {} -- hair, hats, glasses: whatever hangs on an attachment the head has (read before those go)
+			for _, accessory in avatar:GetChildren() do
+				local handle = accessory:IsA("Accessory") and accessory:FindFirstChild("Handle")
+				for _, own in if handle then handle:GetChildren() else {} do
+					local at = own:IsA("Attachment") and real:FindFirstChild(own.Name)
+					if at and at:IsA("Attachment") then
+						table.insert(worn, { handle, at.CFrame * own.CFrame:Inverse() })
+						break
+					end
+				end
+			end
+			local decals = {} -- (all that fades along with the head)
 			for _, child in real:GetChildren() do
 				if child:IsA("Decal") then
 					child.LocalTransparencyModifier = r.fade
@@ -1068,6 +1109,20 @@ local function partnerHead(r, userId: number)
 			end
 			real.Anchored, real.CanCollide, real.CanTouch, real.CanQuery, real.CastShadow = true, false, false, false, false
 			real.Name, real.CFrame, real.LocalTransparencyModifier = head.Name, head.CFrame, r.fade
+			for _, w in worn do
+				local handle = w[1]
+				for _, child in handle:GetChildren() do
+					if child:IsA("JointInstance") or child:IsA("WeldConstraint") then
+						child:Destroy()
+					end
+				end
+				handle.Anchored, handle.CanCollide, handle.CanTouch, handle.CanQuery, handle.CastShadow = false, false, false, false, false
+				handle.Massless, handle.CFrame, handle.LocalTransparencyModifier = true, real.CFrame * w[2], r.fade
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0, weld.Part1, weld.Parent = real, handle, handle
+				handle.Parent = real
+				table.insert(decals, handle)
+			end
 			real.Parent = folder
 			r.head, r.decals = real, decals
 			head:Destroy()
@@ -1141,13 +1196,16 @@ function Hands.receive(userId: number, b: buffer, toolFactory, seat: number?, wa
 			Hands.attachTool(h, model, grip, true)
 		end
 		local cf = e.cf
-		if string.sub(e.pose, 1, 5) ~= "sign_" then -- (a sign is for you to read: it stays facing you)
+		if string.sub(e.pose, 1, 5) == "sign_" then -- (a sign is for you to read: it stays facing you)
+		elseif not (e.active or e.hold) then -- resting at their side: not in our lap with the arm stretched across the salon
+			cf = Orbit.aside(Config.CHAIRS[data.chair], cf, data.view, data.seat)
+		else
 			local def = h.tool and ToolDefs.DEFS[Config.TOOLS[e.tool].id]
 			local attach = if string.sub(e.pose, 1, 8) == "massage_" then "PalmContact" else "IndexTip"
 			cf = Orbit.turned(cf, Hands.workOffset(h, attach, def and def.tip), data.seat) -- the arm comes from their side
 		end
 		h.hold, h.wire, h.heardAt = e.hold, cf, r.last -- Grip puts a holding hand on the head
-		Hands.setTarget(h, cf, Hands.shoulderFor(eye, e.left))
+		Hands.setTarget(h, cf, (r.eye * CFrame.new(if e.left then -0.5 else 0.5, -0.45, 0.1)).Position) -- out of their head
 	end
 end
 

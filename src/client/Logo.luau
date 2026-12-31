@@ -99,6 +99,9 @@ function Logo.new(p)
 			holder:ClearAllChildren()
 			plainText(holder, p.width / 780)
 		end
+		if alive then
+			holder:SetAttribute("Drawn", true) -- (client/Boot)
+		end
 	end)
 
 	if not GuiService.ReducedMotionEnabled then

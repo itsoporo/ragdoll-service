@@ -4,6 +4,7 @@
 -- text-to-speech speaks the words instead (needs no upload, but is rate limited: see TTS_PER_MIN).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
 local Looks = require(Shared:WaitForChild("Looks"))
 local Rules = require(Shared:WaitForChild("ReactionRules"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
@@ -24,8 +25,14 @@ local MAX_LEN = 12 -- seconds; nobody holds a note longer, so a lost Ended event
 local states = setmetatable({}, { __mode = "k" }) -- [view] = { voice, pitch, now, again, lineId, dueBy }
 local spoken = {} -- ["voice kind"] = loaded AudioTextToSpeech, replayed for free; false while loading
 local asked = {} -- times of the last minute's text-to-speech requests
+local lastClip = {} -- [clip name] = the variation (<name>_2 ...) heard last, whoever it was
+local lastId -- its asset: two voices may share a clip
 local offUntil = 0 -- text-to-speech failed: leave it alone until then
 
+local stale = game:GetService("SoundService"):FindFirstChild("CustomerSpeech") -- (a preview in Edit mode can leave one saved in the place)
+if stale then
+	stale:Destroy()
+end
 local ttsFolder = Instance.new("Folder")
 ttsFolder.Name = "CustomerSpeech"
 ttsFolder.Parent = game:GetService("SoundService")
@@ -103,6 +110,22 @@ local function clipName(s, kind: string): string?
 	return if Sfx.has(own) then own elseif Sfx.has(kind) then kind else nil
 end
 
+-- One of the clips <name>, <name>_2 to _5 that have an id; never the one of last time.
+local function vary(name: string): string
+	local all = { name }
+	for i = 2, 5 do
+		if Sfx.has(name .. "_" .. i) then
+			table.insert(all, name .. "_" .. i)
+		end
+	end
+	local k = Rules.nextClip(#all, lastClip[name])
+	if Config.SFX[all[k]] == lastId then -- another voice just played it
+		k = Rules.nextClip(#all, k)
+	end
+	lastClip[name], lastId = k, Config.SFX[all[k]]
+	return all[k]
+end
+
 -- Yields while Roblox makes the speech. nil = over budget, or it failed.
 local function generate(voice: string, text: string, reserve: number, localize: boolean): AudioTextToSpeech?
 	local now = os.clock()
@@ -144,6 +167,9 @@ function Voice.react(view, kind: string, volume: number?, pitch: number?)
 	if view.dead or not Sfx.voices then
 		return
 	end
+	if kind == "scream" then
+		kind = "ouch" -- nobody screams: it was disturbing
+	end
 	local s, t = get(view), os.clock()
 	local function free(): boolean
 		local now = current(s)
@@ -154,9 +180,13 @@ function Voice.react(view, kind: string, volume: number?, pitch: number?)
 	end
 	s.again[kind] = t + (if Rules.VOICE[kind].rank >= 4 then 0.3 else 1.2)
 	local vol, speed = volume or 0.8, s.pitch * (pitch or 1)
+	if kind == "ouch" then
+		local p = Rules.PAIN_PITCH
+		speed = math.min(1, speed) * (p[1] + math.random() * (p[2] - p[1]))
+	end
 	local name = clipName(s, kind)
 	if name then
-		begin(view, s, kind, Sfx.player(name), vol, speed, false)
+		begin(view, s, kind, Sfx.player(vary(name)), vol, speed, false)
 		return
 	end
 	task.spawn(function()
@@ -268,7 +298,7 @@ local OUCH = { hot = true, pinch = true, nick = true, eye = true }
 function Voice.onOp(view, op)
 	local t, st = op.t, view.state
 	if t == "slap" then
-		Voice.react(view, if (st.slaps or 0) % 3 == 0 then "scream" else "ouch", 1)
+		Voice.react(view, if (st.slaps or 0) % 2 == 0 then "scream" else "ouch", 1)
 	elseif t == "bump" and typeof(op.v) == "Vector3" and op.v.Magnitude > 12 then
 		Voice.react(view, if op.v.Magnitude > 18 then "scream" else "gasp", 0.8)
 	elseif t == "pop" then

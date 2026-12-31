@@ -1,0 +1,296 @@
+{
+  "lapse_day": {
+    "file": "design/audio/lapse_day.ogg",
+    "seconds": 3.12,
+    "loop": true,
+    "prompt": "Many small songbirds chirping and twittering busily at the same time, bright, close, outdoors (sped up 1.5x)",
+    "id": "129506904600902"
+  },
+  "lapse_night": {
+    "file": "design/audio/lapse_night.ogg",
+    "seconds": 2.68,
+    "loop": true,
+    "prompt": "Night crickets trilling, played back in fast-forward, quick soft pulsing chirps, no voices, no music (sped up 1.6x)",
+    "id": "134116192141220"
+  },
+  "lapse_count": {
+    "file": "design/audio/lapse_count.ogg",
+    "seconds": 1.03,
+    "loop": true,
+    "prompt": "Thick stack of paper calendar pages riffled quickly with a thumb, crisp fluttering paper, close-mic, dry",
+    "id": "114393447271844"
+  },
+  "lapse_go": {
+    "file": "design/audio/lapse_go.mp3",
+    "seconds": 1.3,
+    "loop": false,
+    "prompt": "Small mantel clock ticking very fast and even, crisp wooden tick-tock, close-mic, dry (single ticks, closer and closer together); under it, backwards: Clockwork spring let loose: a ratchet starts slowly and speeds up into a high fluttering whir, mechanical, playful",
+    "id": "128043060275908"
+  },
+  "lapse_stop": {
+    "file": "design/audio/lapse_stop.mp3",
+    "seconds": 2.3,
+    "loop": false,
+    "prompt": "Small mantel clock ticking very fast and even, crisp wooden tick-tock, close-mic, dry (single ticks, further and further apart, the last one low and echoing)",
+    "id": "78050064382644"
+  },
+  "lapse_snap": {
+    "file": "design/audio/lapse_snap.mp3",
+    "seconds": 0.11,
+    "loop": false,
+    "prompt": "Single film camera shutter click, crisp mechanical k-chak, close-mic, dry",
+    "id": "122471425133234"
+  },
+  "lapse_gone": {
+    "file": "design/audio/lapse_gone.mp3",
+    "seconds": 0.31,
+    "loop": false,
+    "prompt": "Tiny bright cartoon vanish: quick airy swish ending in a small bubble pop, high-pitched, very short, dry",
+    "id": "130005545928402"
+  },
+  "lapse_car": {
+    "file": "design/audio/lapse_car.mp3",
+    "seconds": 0.29,
+    "loop": false,
+    "prompt": "Small car zipping past very fast, one short light doppler swish, close, dry",
+    "id": "82981052937842"
+  },
+  "lapse_honk": {
+    "file": "design/audio/lapse_honk.mp3",
+    "seconds": 0.4,
+    "loop": false,
+    "prompt": "Small car zipping past very fast with two tiny squeaky horn toots, short doppler, playful, dry",
+    "id": "84110312256390"
+  },
+  "lapse_crumble": {
+    "file": "design/audio/lapse_crumble.mp3",
+    "seconds": 0.85,
+    "loop": false,
+    "prompt": "A handful of dry stones, brick crumbs and dirt falling on wooden floorboards, dull earthy thuds and patter, close-mic, dry",
+    "id": "122434185329344"
+  },
+  "lapse_glass": {
+    "file": "design/audio/lapse_glass.mp3",
+    "seconds": 0.95,
+    "loop": false,
+    "prompt": "Glass window pane shattering, bright shards tinkling on a hard floor, loud, close-mic",
+    "id": "136073206739703"
+  },
+  "lapse_alone": {
+    "file": "design/audio/lapse_alone.mp3",
+    "seconds": 2.6,
+    "loop": false,
+    "prompt": "Strong cold wind howling and moaning around an old house, deep and airy, close, loud, no voices, no music; with one drip out of: Soft lonely wind through a cracked window in an empty room, one slow water drip, quiet, no voices, no music",
+    "id": "85132247446297"
+  },
+  "lapse_morning": {
+    "file": "design/audio/lapse_morning.mp3",
+    "seconds": 1.88,
+    "loop": false,
+    "prompt": "Distant rooster crow at dawn over calm birdsong, bright and hopeful, outdoors, natural, no voices, no music; with a burst of the songbirds of lapse_day",
+    "id": "133511798577374"
+  },
+  "lapse_bustle": {
+    "file": "design/audio/lapse_bustle.ogg",
+    "seconds": 3.65,
+    "loop": true,
+    "prompt": "Busy hair salon at work: two hair dryers humming, quick scissors snipping, spray bottles, combs clinking, cheerful clatter, close, lively, no voices, no music",
+    "id": ""
+  },
+  "lapse_snip": {
+    "file": "design/audio/lapse_snip.mp3",
+    "seconds": 0.3,
+    "loop": false,
+    "prompt": "One giant pair of cartoon scissors closing once with a huge sharp metallic SNIP, loud, exaggerated, close-mic, dry",
+    "id": ""
+  },
+  "lapse_scratch": {
+    "file": "design/audio/lapse_scratch.mp3",
+    "seconds": 0.76,
+    "loop": false,
+    "prompt": "Vinyl record scratch, the needle is dragged across the record and it stops dead, loud, comedic, dry",
+    "id": ""
+  },
+  "lapse_stampede": {
+    "file": "design/audio/lapse_stampede.mp3",
+    "seconds": 2.0,
+    "loop": false,
+    "prompt": "Crowd of people panicking and running away, many fast shoes slapping on a wooden floor, chairs knocked over, loud, close-mic, no screaming (layered with: A crowd running away in panic over a wooden floor, many fast heavy footsteps stampeding, a chair knocked over, close, no voices, no music)",
+    "id": ""
+  },
+  "lapse_slam": {
+    "file": "design/audio/lapse_slam.mp3",
+    "seconds": 0.61,
+    "loop": false,
+    "prompt": "Old wooden shop door slammed shut hard once, the window pane rattles and the little shop bell jangles, close-mic",
+    "id": ""
+  },
+  "lapse_closed": {
+    "file": "design/audio/lapse_closed.mp3",
+    "seconds": 0.6,
+    "loop": false,
+    "prompt": "Wooden CLOSED sign flipped over on a shop door, two hard hollow knocks as it swings and settles, close-mic, dry",
+    "id": ""
+  },
+  "lapse_tick": {
+    "file": "design/audio/lapse_tick.mp3",
+    "seconds": 0.16,
+    "loop": false,
+    "prompt": "Loud wooden grandfather clock ticking, tick tock tick tock, each tick a sharp woody knock, very close-mic, dry, loud (one tick of it)",
+    "id": ""
+  },
+  "lapse_page": {
+    "file": "design/audio/lapse_page.mp3",
+    "seconds": 0.32,
+    "loop": false,
+    "prompt": "One big thick calendar page torn off in a single quick rip and flung away, close-mic, dry",
+    "id": ""
+  },
+  "lapse_rise": {
+    "file": "design/audio/lapse_rise.mp3",
+    "seconds": 6.9,
+    "loop": false,
+    "prompt": "Tape machine motor winding up faster and faster, whirring pitch rises steadily the whole time while paper pages flutter quicker and quicker, tension builds without a final hit, no music (sped up along the way; layered with lapse_count, faster and faster)",
+    "id": ""
+  },
+  "lapse_halt": {
+    "file": "design/audio/lapse_halt.mp3",
+    "seconds": 0.36,
+    "loop": false,
+    "prompt": "Huge old clock mechanism jams and stops dead: one loud heavy metal clunk with a deep thud, then nothing, close-mic, loud (two takes layered)",
+    "id": ""
+  },
+  "lapse_poster": {
+    "file": "design/audio/lapse_poster.mp3",
+    "seconds": 0.6,
+    "loop": false,
+    "prompt": "Wet paper poster slapped flat on a window and smoothed with one hand, loud smack then paper rub, close-mic (layered with: Paper poster slapped on a wall and stapled with one loud ka-chunk of a staple gun, close-mic, dry)",
+    "id": ""
+  },
+  "lapse_spray": {
+    "file": "design/audio/lapse_spray.mp3",
+    "seconds": 0.57,
+    "loop": false,
+    "prompt": "Spray paint can: two quick rattling shakes, then a fast hissing spray stroke on a wall, close-mic, dry (the hiss from a take of lapse_broom)",
+    "id": ""
+  },
+  "lapse_autumn": {
+    "file": "design/audio/lapse_autumn.mp3",
+    "seconds": 0.95,
+    "loop": false,
+    "prompt": "A gust of wind sweeps a pile of dry crunchy autumn leaves over the pavement, short, close-mic (two takes layered)",
+    "id": ""
+  },
+  "lapse_winter": {
+    "file": "design/audio/lapse_winter.mp3",
+    "seconds": 1.2,
+    "loop": false,
+    "prompt": "Everything freezes over at once: crackling ice crystals with a glassy shimmer and a short whistling cold gust of wind, no music",
+    "id": ""
+  },
+  "lapse_spring": {
+    "file": "design/audio/lapse_spring.mp3",
+    "seconds": 0.68,
+    "loop": false,
+    "prompt": "Cartoon plant sprouting: a quick rubbery stretching creak that rises in pitch and ends in a small leafy pop, dry",
+    "id": ""
+  },
+  "lapse_crack": {
+    "file": "design/audio/lapse_crack.mp3",
+    "seconds": 0.32,
+    "loop": false,
+    "prompt": "Concrete pavement cracks open: one sharp stone crack that spreads with a gritty crunch, close-mic, dry",
+    "id": ""
+  },
+  "lapse_hammer": {
+    "file": "design/audio/lapse_hammer.mp3",
+    "seconds": 0.57,
+    "loop": false,
+    "prompt": "Three quick hammer hits on a nail in a wooden board, close-mic, dry (one hit each of three takes)",
+    "id": "81806115346297"
+  },
+  "lapse_smash": {
+    "file": "design/audio/lapse_smash.mp3",
+    "seconds": 0.8,
+    "loop": false,
+    "prompt": "Heavy claw hammer smashing hard through a wooden plank nailed across a doorway, loud punchy impact, sharp wood crack and splintering snap, close-mic, dry, no music, no voices",
+    "id": "81648000064427"
+  },
+  "lapse_build": {
+    "file": "design/audio/lapse_build.mp3",
+    "seconds": 0.84,
+    "loop": false,
+    "prompt": "Steel girder dropped into place on a building site, one big ringing metal clang, short, dry (layered with itself, lower)",
+    "id": ""
+  },
+  "lapse_crunch": {
+    "file": "design/audio/lapse_crunch.mp3",
+    "seconds": 0.97,
+    "loop": false,
+    "prompt": "Three footsteps crunching away in deep fresh snow, close-mic, dry, no wind",
+    "id": ""
+  },
+  "lapse_jingle": {
+    "file": "design/audio/lapse_jingle.mp3",
+    "seconds": 0.59,
+    "loop": false,
+    "prompt": "Tiny round bell on a cat collar, one soft bright jingle, close-mic, dry",
+    "id": ""
+  },
+  "lapse_meow": {
+    "file": "design/audio/lapse_meow.mp3",
+    "seconds": 0.8,
+    "loop": false,
+    "prompt": "One small lonely kitten meow, soft and questioning, close-mic, quiet room",
+    "id": ""
+  },
+  "lapse_sold": {
+    "file": "design/audio/lapse_sold.mp3",
+    "seconds": 0.22,
+    "loop": false,
+    "prompt": "Big wooden rubber stamp slammed down on paper on a desk, one heavy punchy thud, close-mic, dry",
+    "id": ""
+  },
+  "lapse_switch": {
+    "file": "design/audio/lapse_switch.mp3",
+    "seconds": 1.26,
+    "loop": false,
+    "prompt": "Loud clunk of a big electrical breaker switch, then fluorescent tubes buzz, plink and flicker on, close-mic, loud (cut to the flicker of the picture)",
+    "id": ""
+  },
+  "lapse_broom": {
+    "file": "design/audio/lapse_broom.mp3",
+    "seconds": 0.9,
+    "loop": false,
+    "prompt": "Two brisk strokes of a stiff straw broom sweeping dust and small rubble across a wooden floor, crisp dry swish and scrape, close-mic, no music, no voices",
+    "id": "128648944375454"
+  },
+  "lapse_flip": {
+    "file": "design/audio/lapse_flip.mp3",
+    "seconds": 0.74,
+    "loop": false,
+    "prompt": "Wooden shop sign on a little chain is spun round once: a quick rattle of the chain, a whirl, then a bright wooden clack as it lands, close-mic, dry (the clack from lapse_closed, higher)",
+    "id": ""
+  },
+  "lapse_banner": {
+    "file": "design/audio/lapse_banner.mp3",
+    "seconds": 0.8,
+    "loop": false,
+    "prompt": "Big heavy cloth banner drops, unrolls and snaps taut with a loud whump of fabric, close-mic, dry",
+    "id": ""
+  },
+  "lapse_party": {
+    "file": "design/audio/lapse_party.mp3",
+    "seconds": 1.2,
+    "loop": false,
+    "prompt": "Party popper bangs loudly with confetti shower, twice in a row, close-mic, loud, no voices, no music (two takes, over the leaves of lapse_autumn as confetti)",
+    "id": ""
+  },
+  "lapse_tada": {
+    "file": "design/audio/lapse_tada.mp3",
+    "seconds": 2.0,
+    "loop": false,
+    "prompt": "Happy little small-town brass band plays a short ta-daaa fanfare with one cymbal crash, bright, playful, grand opening, no voices",
+    "id": ""
+  }
+}

@@ -10,10 +10,11 @@ Pieces are modelled in the frame of the Parts they replace (src/client/World.lua
 pieces face -Z with the wall behind them at +Z, floor pieces stand on y = 0. Bench top (y = 0) and riser top (0.7)
 carry the tools, so they are exact. The customer's chair is not here: it belongs to the body model.
 """
-import json, math, os, sys
+import json, math, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import meshkit as mk
+import lucky_cat
 from propkit import Geo, MATS, PI, WHITE, BLACK, rgb, mix, lighter, darker, arc, unit, rot
 
 ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -90,12 +91,13 @@ def on(base, x, y, z, yaw=0):
             (base[3] if len(base) > 3 else 0) + yaw]
 
 
-def piece(name, tiers, into, at, hides="", text="", floor=False, wall=None, decor=None, new=False, ao=0.5):
+def piece(name, tiers, into, at, hides="", text="", floor=False, wall=None, decor=None, new=False, ao=0.5, fine=False):
     """Register a piece. name = <Id>_<variant>. tiers: ids it is shown at. into: child of workspace.Salon that holds the
-    Parts it replaces (Chair / Station = that model of bay k for the k-th placement)."""
+    Parts it replaces (Chair / Station = that model of bay k for the k-th placement). fine: a smooth skin, so no face is
+    dropped and its shade is not stepped."""
     def deco(f):
         g = Geo()
-        PIECES[name] = dict(build=lambda: (f(g), g.finish(floor, wall, ao))[1], tiers=[TIERS.index(t) + 1 for t in tiers],
+        PIECES[name] = dict(build=lambda: (f(g), g.finish(floor, wall, ao, *((None, 60) if fine else ())))[1], tiers=[TIERS.index(t) + 1 for t in tiers],
                             into=into, at=at, hides=hides.split(), text=text.split(), decor=decor, new=new)
         return f
     return deco
@@ -750,7 +752,7 @@ def _(g):
 def _(g):
     c = rgb(250, 205, 40)
     for s in (-1, 1):                                        # panels just inside the text planes
-        with g.at(0, 1, s * .25, (s * .24, 0, 0)):
+        with g.at(0, 1, s * .25, (-s * .24, 0, 0)):      # an A: tops meet, feet apart
             g.box(1.14, 2.1, .06, 0, 0, -s * .02, c, b=.02, top=(.8, 1))
             g.box(.9, .06, .04, 0, -.86, s * .005, darker(c, .5), b=0)
     g.box(.5, .16, .24, 0, 2.03, 0, darker(c, .15), b=.05)
@@ -1253,47 +1255,9 @@ for i in range(3):                                           # the colours round
               ao=.3)(lambda g, i=i, lux=name == "luxury": lavalamp(g, i, lux))
 
 
-def luckycat(g, v):
-    """Faces +Z, toward the stylist."""
-    fur = {"dump": rgb(226, 220, 200), "clean": rgb(252, 250, 245), "luxury": GOLD}[v]
-    fm = "metal" if v == "luxury" else "matte"
-    pink, ears = rgb(255, 170, 180), RED if v != "luxury" else EMERALD
-    g.pil(.95, .98, .85, 0, .47, 0, fur, fm, 4, 2.4)
-    g.pil(.92, .8, .8, 0, 1.18, .05, fur, fm, 4, 2.4)
-    for s in (-1, 1):
-        if v == "dump" and s == 1:                           # chipped ear
-            g.ext([(-.16, -.05), (.16, -.05), (.1, .1), (-.02, .14)], .14, s * .26, 1.5, .03, fur, b=.03)
-        else:
-            g.ext([(-.18, -.06), (.18, -.06), (.05 * s, .3)], .15, s * .26, 1.52, .03, fur, fm, .04)
-            g.ext([(-.09, -.02), (.09, -.02), (.03 * s, .17)], .03, s * .26, 1.52, .115, ears, b=.01)
-        g.ring(.1, .028, s * .18, 1.18, .425, INK, "matte", 6, 4, a0=.15, a1=PI - .15)       # happy closed eyes
-        g.ball(.15, .09, .05, s * .29, 1.04, .39, pink, n=1)
-        for k in (-1, 1):
-            g.box(.2, .02, .02, s * .42, 1.08 + k * .04, .36, INK, b=0, r=(0, s * .7, s * k * .15))
-        g.pil(.3, .2, .42, s * .24, .1, .34, fur, fm, 2, 2.5)
-    g.ball(.09, .07, .07, 0, 1.12, .455, rgb(235, 110, 120), n=1)
-    g.ring(.4, .05, y=.86, z=.02, col=ears if v != "luxury" else RED, seg=14, side=5, r=(PI / 2, 0, 0))
-    g.ball(.18, .18, .18, 0, .79, .42, lighter(GOLD, .25) if v != "dump" else rgb(170, 140, 90), "metal", 2)
-    if v == "luxury":
-        g.box(.44, .4, .06, .16, .44, .42, RED, b=.03, r=(-.15, 0, 0))
-        g.ball(.2, .2, .12, .16, .44, .46, rgb(120, 235, 190), n=1)
-        g.cyl(.62, .1, y=.05, col=RED, seg=14, b=.03)
-        g.ring(.62, .04, y=.05, col=lighter(GOLD), mat="metal", seg=14, side=4, r=(PI / 2, 0, 0))
-    else:
-        g.disc(.24, .07, .18, .44, .44, GOLD if v == "clean" else rgb(170, 140, 90), "metal", 12)
-        g.box(.06, .2, .03, .18, .44, .48, darker(GOLD, .4), b=0)
-    g.tube([(-.33, .66, .12), (-.5, .95, .2), (-.46, 1.36, .24)], .12, fur, fm, 7, sub=2)
-    g.pil(.3, .34, .28, -.45, 1.46, .26, fur, fm, 2, 2.4)
-    if v == "dump":
-        g.box(.32, .14, .32, -.49, 1.12, .22, TAPE, b=.03, r=(0, 0, .1))
-        crack(g, .1, 1.42, .4, -.8, 3, .1, np.random.default_rng(2), w=.02)
-        g.box(.4, .14, .03, -.2, .5, .43, TAPE, b=0, r=(-.1, -.4, .5))
-    g.ball(.24, .3, .24, .3, .3, -.42, fur, fm, 1)
-
-
 for v, t in (("dump", DUMP), ("clean", MIDS), ("luxury", LUX)):
     piece("DecorLuckyCat_" + v, t, "Decor", [on(bench(i, "left"), 2.45, 0, -.62, math.degrees(.35)) for i in range(len(CHAIRS))],
-          "CatBody CatHead CatEar CatEye CatBlush CatNose CatCollar CatBell CatCoin CatArm CatPaw", floor=True, decor="luckycat")(lambda g, v=v: luckycat(g, v))
+          "CatBody CatHead CatEar CatEye CatBlush CatNose CatCollar CatBell CatCoin CatArm CatPaw", floor=True, decor="luckycat", fine=True)(lambda g, v=v: lucky_cat.build(g, v))
 
 PRINTS = [[rgb(250, 240, 222), rgb(230, 110, 90), rgb(60, 120, 150)], [rgb(28, 40, 60), rgb(255, 200, 80), rgb(240, 120, 150)],
           [rgb(235, 228, 210), rgb(110, 150, 110), rgb(225, 160, 60)], [rgb(255, 225, 220), rgb(120, 90, 200), rgb(40, 180, 170)],
@@ -1590,7 +1554,7 @@ def _(g):
 # ------------------------------------------------------------------------------------------------- export
 SETS = {"Dump": lambda p: not p["decor"] and p["tiers"] == [1], "Clean": lambda p: not p["decor"] and p["tiers"] == [2],
         "Stylish": lambda p: not p["decor"] and p["tiers"] == [3], "Luxury": lambda p: not p["decor"] and p["tiers"] == [4],
-        "Decor": lambda p: p["decor"]}
+        "Decor": lambda p: p["decor"] and p["decor"] != "luckycat", "LuckyCat": lambda p: p["decor"] == "luckycat"}
 HEADER = """-- GENERATED by tools/blender/build_props.py. Do not edit. Catalogue of the salon props (the Blender models that replace
 -- the Part-built furniture and decor of World, ShopTiers and Decor). Data only; geometry is in the PropData<Set> modules.
 --
@@ -1619,10 +1583,19 @@ HEADER = """-- GENERATED by tools/blender/build_props.py. Do not edit. Catalogue
 """
 
 
-def quantise(C):
-    """At most 256 colours: median cut. Returns palette, index per vertex, worst channel error."""
+def quantise(C, sname):
+    """At most 256 colours: median cut. Returns palette, index per vertex, worst channel error.
+    The palette in the file stays while it is as good (9/255), so a changed piece leaves the colours of its set alone."""
     full, inv = np.unique(np.clip(np.round(C * 255), 0, 255).astype(int), axis=0, return_inverse=True)
     F, boxes = full.astype(float), [np.arange(len(full))]
+    path = os.path.join(MESHES, "PropData" + sname + ".luau")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            old = np.array([mk.hex_rgb(h) for h in re.findall("#[0-9A-F]{6}", fh.read())])
+        near = ((F[:, None] - old[None]) ** 2).sum(2).argmin(1)
+        err = int(np.abs(full - old[near]).max())
+        if err <= 9:
+            return ["#%02X%02X%02X" % tuple(c) for c in old], near[inv.ravel()], err
     while len(boxes) < 256 and np.ptp(F[boxes[0]], axis=0).max() > 0:
         b = boxes.pop(0)                                     # the widest box: halve its longest side
         v = F[b][:, np.ptp(F[b], axis=0).argmax()]
@@ -1666,7 +1639,7 @@ def export():
             P.append(m["P"]); N.append(m["N"]); C.append(m["C"]); M.append(m["M"]); T.append(m["T"] + nv)
             nv, nt = nv + len(m["P"]), nt + len(m["T"])
         P, N, C, M, T = map(np.concatenate, (P, N, C, M, T))
-        pal, idx, err = quantise(C)
+        pal, idx, err = quantise(C, sname)
         assert nv < 65536, sname
         size, chunks = mk.write_luau(MESHES, "PropData" + sname, dict(
             positions=P, normals=N, uvs=np.zeros((nv, 2)), color=idx, tag=M, skin_ids=np.zeros((nv, 4), int), skin_w=np.tile([1.0, 0, 0, 0], (nv, 1)),

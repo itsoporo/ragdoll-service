@@ -1,11 +1,14 @@
 -- HudTitle: the title / join screen (UI_SPEC 6.17: the live salon, RAGDOLL SERVICE logo, a punch clock with today's card in its slot,
 -- PUNCH IN, who is waiting and what for, FRIENDS and INVITE) and the House Rules settings card (6.18).
 local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Art = require(script.Parent:WaitForChild("HudArt"))
+local HudBoards = require(script.Parent:WaitForChild("HudBoards"))
 local HudBoombox = require(script.Parent:WaitForChild("HudBoombox"))
+local HudDaily = require(script.Parent:WaitForChild("HudDaily"))
 local HudLobby = require(script.Parent:WaitForChild("HudLobby"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Logo = require(script.Parent:WaitForChild("Logo"))
@@ -27,13 +30,14 @@ function Title.new(H)
 	local k = if pocket then 390 / 1080 else 1
 	local api = { open = true }
 	local conns = {}
-	local root = Ui.frame({ Name = "Title", Parent = H.gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.88, Active = true, ZIndex = 80 }) -- the live salon shows through: today's first customer is already in the chair
+	local root = Ui.frame({ Name = "Title", Parent = H.gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = if pocket then 1 else 0.88, Active = true, ZIndex = 80 }) -- the live salon shows through: today's first customer is already in the chair
 	-- design canvas: 1920x1080 desktop, the same picture at 0.36 on a phone (sizes kept readable by mins)
 	local canvas = Ui.frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(1920 * k, 1080 * k), ZIndex = 81 })
 	local hudFloor = Ui.floor
-	if not pocket then -- squarer than 16:9: shrink the picture so the clock stays on screen, but not the small print with it
+	if not pocket then -- squarer than 16:9, or a short window: shrink the picture so all of it stays on screen, but not the small print with it
 		local scale = H.scale or H.gui:FindFirstChildOfClass("UIScale")
-		local fit = math.min(1, workspace.CurrentCamera.ViewportSize.X / (if scale then scale.Scale else 1) / 1920)
+		local size = workspace.CurrentCamera.ViewportSize / (if scale then scale.Scale else 1)
+		local fit = math.min(1, size.X / 1920, size.Y / 1080)
 		Ui.scaleOf(canvas).Scale = fit
 		Ui.floor = math.ceil(15 / fit / (if scale then scale.Scale else 1))
 	end
@@ -45,7 +49,7 @@ function Title.new(H)
 	end
 
 	-- logo top left, clear of the Roblox buttons (they reach further down the picture on a phone)
-	local ly = if pocket then 142 else 66
+	local ly = if pocket then 118 else 66
 	Logo.new({ Parent = canvas, Position = px(18, ly), width = 735 * k, ZIndex = 86 })
 	local strapHolder = Ui.frame({ Parent = canvas, AnchorPoint = Vector2.new(0.5, 0), Position = px(330, ly + 378), Size = px(10, 44), ZIndex = 87 }, { Ui.list(0, true, Enum.HorizontalAlignment.Center) })
 	Ui.dymo(strapHolder, "SALON · SPA · SLAPSTICK", sz(44, 22), sz(22, 12))
@@ -115,16 +119,11 @@ function Title.new(H)
 		local customer = Ui.text({ Parent = who, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, if pocket then -26 else -54), Size = UDim2.new(1, 0, 0, if pocket then 18 else 40), AutoLocalize = false, Text = if pocket then name else Ui.format("Customer", "%s is waiting", name), FontFace = if pocket then F.body else F.pen, TextSize = if pocket then 14 else 30, ZIndex = 88 })
 		if pocket then Ui.fitLabel(customer) end
 		local row = Ui.frame({ Parent = who, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, if pocket then -4 else -10), Size = UDim2.new(1, 0, 0, if pocket then 22 else 42), ZIndex = 88 }, { Ui.list(8 * ck, true, Enum.HorizontalAlignment.Center) })
-		local showGuard = style and Orders.guarded(Config.bestOf("cut", Orders.kit))
-		if showGuard then
-			local start = Orders.GUARD_STEPS[style][1].guards[1]
-			Ui.guard(row, start, if pocket then 18 else 32, if pocket then 22 else 40, nil, 88).LayoutOrder = 2
-		end
 		if first then
 			local request = Ui.text({ Parent = row, LayoutOrder = 1, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = if style then Orders.STYLES[style] else first.label, FontFace = F.key, TextSize = if pocket then 13 else 24, TextColor3 = C.quote, ZIndex = 88 })
 			if pocket then
 				request.AutomaticSize = Enum.AutomaticSize.None
-				request.Size = UDim2.new(1, if showGuard then -30 else -8, 1, 0)
+				request.Size = UDim2.new(1, -8, 1, 0)
 				Ui.fitLabel(request)
 			end
 		end
@@ -139,7 +138,14 @@ function Title.new(H)
 	friends.label.Position, friends.label.Size = UDim2.fromScale(0.32, 0), UDim2.fromScale(0.66, 1)
 	Art.put({ Parent = friends.face, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0.03, 0.42), Size = UDim2.fromScale(0.33, 1.1), ZIndex = 92 }, "friends")
 	small("Invite", "INVITE", at(1434, 924, 564, 316), HudLobby.together)
-	local partners = Ui.plate({ Name = "Partners", AutoLocalize = false, Parent = canvas, AnchorPoint = Vector2.new(1, 0), Position = at(1156, 950, 436, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
+	local boards = small("Leaderboards", "LEADERBOARDS", at(918, 924, 320, 316), function() -- the third of the row, left of FRIENDS
+		HudBoards.open(root, pocket)
+	end)
+	boards.label.TextSize = if pocket then 14 else 28
+	boards.button.NextSelectionRight, friends.button.NextSelectionLeft = friends.button, boards.button
+	require(script.Parent:WaitForChild("HudStaff")).mount(canvas, root, pocket, boards.button, conns)
+	HudDaily.mount(canvas, pocket, at, punch.button, conns)
+	local partners = Ui.plate({ Name = "Partners", AutoLocalize = false, Parent = canvas, AnchorPoint = Vector2.new(1, 0), Position = at(1156, 858, 436, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
 
 	-- bare words in the screen's bottom right corner, edged so the street behind does not swallow them
 	Ui.text({ Name = "Plea", Parent = root, AnchorPoint = Vector2.new(1, 1), Position = if pocket then UDim2.new(1, -8, 1, -2) else UDim2.new(1, -24, 1, -16), Size = UDim2.fromOffset(0, sz(44, 20)), AutomaticSize = Enum.AutomaticSize.X, Text = "KEEP COMING BACK? FAVORITE AND LIKE THE GAME!", FontFace = F.key, TextSize = sz(22, 11), TextColor3 = C.paper, TextStrokeColor3 = C.ink, TextStrokeTransparency = 0.15, ZIndex = 87 })
@@ -188,6 +194,7 @@ function Title.new(H)
 		poke:Cancel()
 		Ui.tw(card, 0.25, { Position = card.Position + box(0, 190) }, Ui.QUAD, Ui.IN)
 		Ui.sfx("chomp", 0.7)
+		HudDaily.punch()
 		task.delay(0.25, function()
 			local rest = clock.Position
 			clock.Position = rest + box(0, 14)
@@ -195,6 +202,13 @@ function Title.new(H)
 			Ui.sfx("ding", 0.6)
 			task.wait(0.15)
 			Ui.tw(root, 0.35, { Position = UDim2.fromScale(0, -1.1) }, Ui.QUAD, Ui.IN)
+			local lp = Players and Players.LocalPlayer
+			local pg = lp and lp:FindFirstChildOfClass("PlayerGui")
+			local cardGui = pg and pg:FindFirstChild("StylistCard")
+			local myCard = cardGui and cardGui:FindFirstChild("CardKey", true)
+			if myCard then
+				Ui.tw(myCard, 0.35, { Position = myCard.Position - UDim2.fromScale(0, 1.1) }, Ui.QUAD, Ui.IN)
+			end
 			task.wait(0.35)
 			root:Destroy()
 			Art.forget({ "clock", "pointer", "friends" })
@@ -203,10 +217,10 @@ function Title.new(H)
 	end
 	api.punch = punchIn
 	punch.button.Activated:Connect(H.choose)
-	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
+	table.insert(conns, UserInputService.InputBegan:Connect(function(input, processed)
 		local kc = input.KeyCode
-		if HudLobby.up() then
-			return -- typing a code, or picking a save
+		if processed or HudLobby.up() or HudBoards.up() then
+			return -- typing a code, picking a save or reading the boards
 		elseif kc == Enum.KeyCode.Return or kc == Enum.KeyCode.KeypadEnter or (kc == Enum.KeyCode.ButtonA and not GuiService.SelectedObject) then
 			H.choose()
 		end
@@ -255,30 +269,28 @@ local SKIN = {
 
 -- Before the first salon: the two services some people would rather not see. H: {gui, pocket, settings, onDone()}
 function Title.ask(H)
-	local shade = Ui.frame({ Name = "Ask", Parent = H.gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.35, Active = true, ZIndex = 80 })
+	local shade = Ui.frame({ Name = "Ask", Parent = H.gui, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 400, 1, 400), BackgroundColor3 = C.ink, BackgroundTransparency = 0.35, Active = true, ZIndex = 80 })
 	local holder, face = Ui.card({ Name = "AskCard", Parent = shade, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(500, if H.pocket then 368 else 440), corner = 6, shadow = 6, ZIndex = 81 })
-	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 18), Size = UDim2.fromOffset(440, 44), Text = "BEFORE YOU OPEN", FontFace = F.print, TextSize = 34, TextXAlignment = LEFT, ZIndex = 72 })
+	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, 18), Size = UDim2.fromOffset(440, 44), Text = "GROSS BITS", FontFace = F.print, TextSize = 34, TextXAlignment = LEFT, ZIndex = 72 })
 	Ui.frame({ Parent = face, Position = UDim2.fromOffset(28, 64), Size = UDim2.new(1, -56, 0, 3), BackgroundColor3 = C.ink, ZIndex = 72 })
 	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, if H.pocket then 68 else 84), Size = UDim2.new(1, -56, 0, 56), Text = "Skin care gets close-up. Switch off anything you would rather not see.", TextSize = 20, TextWrapped = true, TextXAlignment = LEFT, ZIndex = 72 })
-	local first
 	for i, w in SKIN do
-		local track = switch(face, H.settings, w[1], w[2], w[3], 28, if H.pocket then 58 + i * 70 else 82 + i * 78, function() end)
-		first = first or track
+		switch(face, H.settings, w[1], w[2], w[3], 28, if H.pocket then 58 + i * 70 else 82 + i * 78, function() end)
 	end
 	Ui.text({ Parent = face, Position = UDim2.fromOffset(28, if H.pocket then 260 else 312), Size = UDim2.new(1, -56, 0, 26), Text = "You can change this any time in the House Rules.", TextSize = 18, TextColor3 = C.muted, TextXAlignment = LEFT, ZIndex = 72 })
 	local done = false
-	Ui.key({ Parent = face, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if H.pocket then -10 else -20), Size = UDim2.fromOffset(300, 68), text = "OPEN THE SALON", textSize = 24, ZIndex = 76, onClick = function()
+	local open = Ui.key({ Parent = face, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if H.pocket then -10 else -20), Size = UDim2.fromOffset(300, 68), text = "OPEN", textSize = 24, ZIndex = 76, onClick = function()
 		if not done then
 			done = true
 			shade:Destroy()
 			H.onDone()
 		end
 	end })
-	PadFocus.menu(shade, nil, first)
+	PadFocus.menu(shade, nil, open.button)
 end
 
 -- House rules card: toggles (steady hands, zoom, the skin services, two thumbs on touch) and the camera distance slider, then SOUND EFFECTS
--- (volume, customer voices, the room's hum) and MUSIC (volume, a playlist). On a phone it is two columns. H: {gui, pocket, touch, settings, changed()}
+-- (volume, customer voices, the room's hum) and MUSIC (volume, a playlist). On a phone it is two columns. H: {gui, pocket, touch, settings, changed(), menu()}
 function Title.rules(H)
 	local s = H.settings
 	local api = { open = true }
@@ -328,7 +340,7 @@ function Title.rules(H)
 			vlabel.Text = math.round(s[key] * 100) .. "%"
 		end
 		draw()
-		local dragging = nil
+		local dragging, from = nil, nil -- from = where a finger landed, until it goes sideways (drag) or up and down (the page scrolls)
 		local function put(share: number)
 			local v = math.round(share * 10) / 10 -- steps of 0.1
 			if v ~= s[key] then
@@ -347,25 +359,46 @@ function Title.rules(H)
 		end)
 		hit.InputBegan:Connect(function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-				dragging, body.ScrollingEnabled = input, false
-				setFrom(input.Position.X)
+				dragging = input
+				from = if input.UserInputType == Enum.UserInputType.Touch then input.Position else nil
+				if not from then
+					body.ScrollingEnabled = false
+					setFrom(input.Position.X)
+				end
 			end
 		end)
 		table.insert(conns, UserInputService.InputChanged:Connect(function(input)
+			if from and input == dragging then
+				local dx, dy = math.abs(input.Position.X - from.X), math.abs(input.Position.Y - from.Y)
+				if math.max(dx, dy) < 8 then
+					return
+				elseif dy >= dx then
+					dragging, from = nil, nil
+					return
+				end
+				from, body.ScrollingEnabled = nil, false
+			end
 			if dragging and (input == dragging or (dragging.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
 				setFrom(input.Position.X)
 			end
 		end))
 		table.insert(conns, UserInputService.InputEnded:Connect(function(input)
 			if input == dragging then
-				dragging, body.ScrollingEnabled = nil, true
+				if from then -- a tap
+					setFrom(input.Position.X)
+				end
+				dragging, from, body.ScrollingEnabled = nil, nil, true
 			end
 		end))
 	end
 	slider(x, vy, "distance", "Camera distance")
-	Ui.key({ Name = "SAVES", Parent = body, Position = UDim2.fromOffset(x, vy + 116), Size = UDim2.fromOffset(424, if H.pocket then 82 else 60), text = "SAVES", textSize = 20, ZIndex = 76, onClick = function()
+	Ui.key({ Name = "SAVES", Parent = body, Position = UDim2.fromOffset(x, vy + 116), Size = UDim2.fromOffset(206, if H.pocket then 82 else 60), text = "SAVES", textSize = 20, ZIndex = 76, onClick = function()
 		api.close()
 		HudLobby.slots()
+	end })
+	Ui.key({ Name = "MainMenu", Parent = body, Position = UDim2.fromOffset(x + 218, vy + 116), Size = UDim2.fromOffset(206, if H.pocket then 82 else 60), text = "MAIN MENU", textSize = 20, ZIndex = 76, onClick = function()
+		api.close()
+		H.menu()
 	end })
 
 	local function section(title: string)
@@ -400,6 +433,7 @@ function Title.rules(H)
 		boom.button.Visible = PassKeys.has("boombox") or PassKeys.price("boombox", offered) ~= nil
 	end
 	offered()
+	PassKeys.offered("boombox")
 	section("MUSIC")
 	slider(28, y, "musicVolume", "Music volume")
 	y += 112
@@ -458,8 +492,11 @@ function Title.rules(H)
 		task.delay(0.2, function()
 			holder:Destroy()
 		end)
+		if H.closed then
+			H.closed()
+		end
 	end
-	Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, if H.pocket then 0 else 1), Position = if H.pocket then UDim2.new(1, -28, 0, 6) else UDim2.new(1, -28, 1, -18), Size = UDim2.fromOffset(154, if H.pocket then 82 else 54), text = "CLOSE", textSize = 20, ZIndex = 76, onClick = api.close })
+	Ui.key({ Parent = face, AnchorPoint = Vector2.new(1, if H.pocket then 0 else 1), Position = if H.pocket then UDim2.new(1, -28, 0, 6) else UDim2.new(1, -28, 1, -18), Size = UDim2.fromOffset(154, if H.pocket then 82 else 54), Name = "CloseRules", text = "CLOSE", textSize = 20, ZIndex = 76, onClick = api.close })
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.X then
 			api.close()

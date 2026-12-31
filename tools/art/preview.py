@@ -18,8 +18,8 @@ FILES = {"Oswald": "Oswald-Bold.ttf", "BuilderSansExtraBold": "BuilderSans-Extra
          "PermanentMarker": "PermanentMarker-Regular.ttf", "SpecialElite": "SpecialElite-Regular.ttf", "BuilderExtended": "BuilderExtended-Bold.otf", "LuckiestGuy": "LuckiestGuy-Regular.ttf",
          "AccanthisADFStd": "AccanthisADFStd-Regular.otf", "Merriweather": "Merriweather-Italic.ttf"}
 
-START = dict(cash=35, day=2, unlocked=dict(starter=True), decor={}, chair="stool", cape="towel")
-WEEK = dict(cash=95, day=6, unlocked={k: True for k in "starter pimples mohawk brush pores".split()}, fresh=["pores"], decor={}, chair="stool", cape="towel",
+START = dict(closingSeen=True, cash=35, day=2, unlocked=dict(starter=True), decor={}, chair="stool", cape="towel")
+WEEK = dict(closingSeen=True, cash=95, day=6, unlocked={k: True for k in "starter pimples mohawk brush pores".split()}, fresh=["pores"], decor={}, chair="stool", cape="towel",
             meta=dict(regs=dict(gertrude=dict(appt=int(time.time()) // 86400 + 1)), daily=dict(goals=[dict(done=True), dict(done=False), dict(done=True)]), streak=dict(n=2, last=int(time.time()) // 86400 - 1)))
 DAY = dict(n=5, cash=71, bonus=0, target=60, hit=True, visits=[5, 4, 2, 5], best=dict(name="Backflip Barry", total=93.4, stars=5))
 RICH = dict(cash=2400, day=9, unlocked={k: True for k in "starter brush kitchen spray hottowel wash fan pores taper handtrim cooler clay highfade pimples".split()}, decor=dict(plant=True), chair="salon", cape="cotton")
@@ -54,7 +54,14 @@ SHOTS = [
       for suffix, phone, w, h in (("_laptop", False, 1366, 768), ("_pocket", True, 685, 280))],
     dict(name="hq", w=1740, h=1000, profile=RICH, acts=["PageDown", 1] * 9 + ["frame"]),
     dict(name="hq_phone", phone=True, w=812, h=440, profile=RICH, acts=["PageDown", 1] * 60 + ["frame"]),
-    dict(name="portraits", portraits=PEOPLE, cols=4, w=1820, h=1716, face=(9, 6, 246), map=(222, 46, 186)),       # face, map = HudSlip's boxes
+    *[dict(name=f"after_{game}{n}", after=game, w=w, h=h, phone=bool(n), result=r) for game, r in (("fly", dict(score=28, best=28, was=9)), ("wig", dict(score=11, best=15, was=15)))
+      for n, w, h in (("", 1100, 750), ("_phone", 568, 262))],
+    *[dict(name=f"after_intro_{game}{n}", after=game, intro=how, w=w, h=h, phone=bool(n), result=dict(score=0, best=9, was=9)) for game, how in (("fly", "play"), ("wig", "buy"))
+      for n, w, h in (("", 1100, 750), ("_phone", 568, 262))],
+    dict(name="after_flight", after="fly", at=2.95, w=1100, h=750, result=dict(score=28, best=28, was=0)),
+    dict(name="after_ring_phone", after="fly", at=3.65, w=568, h=262, phone=True, result=dict(score=28, best=28, was=0)),
+    dict(name="portraits", portraits=PEOPLE, cols=4, w=1820, h=1716, face=(9, 6, 246)),       # face = HudSlip's box
+    dict(name="portraits_phone", portraits=PEOPLE, cols=4, w=1820, h=1716, face=(60, 60, 74)),
     dict(name="truck", truck=True, w=1360, h=800, profile=START),
     dict(name="truck_phone", truck=True, phone=True, w=812, h=375, profile=START),
     dict(name="truck_small", truck=True, phone=True, safe=True, w=568, h=262, profile=START),
@@ -63,9 +70,11 @@ SHOTS = [
     dict(name="rules_small", card="rules", phone=True, safe=True, scroll=0, w=568, h=262),
     dict(name="closing", closing=True, truck=True, w=1360, h=800, profile=WEEK, data={**DAY, "bonus": 18}),
     dict(name="closing_phone", closing=True, truck=True, phone=True, w=812, h=375, profile=WEEK, data={**DAY, "cash": 41, "hit": False}, says="$19 short of the goal"),
+    *[dict(name=f"tour{n}{step}", closing=True, truck=True, w=w, h=h, phone=bool(n), safe=bool(n), profile={**WEEK, "closingSeen": False}, data={**DAY, "bonus": 18}, tour=step)
+      for n, w, h in (("", 1360, 800), ("_phone", 568, 262)) for step in (0, 4, 8, 9)],
     dict(name="closing_free", closing=True, truck=True, w=1360, h=800, profile={**WEEK, "meta": {**WEEK["meta"], "regs": {}}}, data=DAY),
     *[dict(name="duel" + n, duel=True, acts=acts, w=812 if n else 1360, h=375 if n else 800, phone=bool(n), says="CASEY WINS!") for n, acts in (("", [1, "frame", 2, "frame"]), ("_phone", [3, "frame"]))],
-    dict(name="truck_fresh", truck=True, w=1360, h=800, profile=WEEK, says="First up tomorrow: Pore Care!"),
+    dict(name="truck_fresh", truck=True, w=1360, h=800, profile=WEEK, says="First up next salon day: Pore Care!"),
     dict(name="spread", w=1740, h=1000, profile=RICH),
     dict(name="repairs", w=1740, h=1000, profile={**START, "repairs": dict(sweep=True)}, acts=["PageDown", 1, "PageDown", 1, "PageDown", 1.5, "frame"]),
     dict(name="turn", w=1740, h=1000, profile=RICH, acts=["frame", "PageDown", *STEPS, "settled", "PageUp", 1, "settled", "home"]),
@@ -95,17 +104,19 @@ def lua(v):
 
 
 def run():
-    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudDay", "HudTitle", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3")}
+    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudTour", "HudDay", "HudAfter", "Reward", "HudTitle", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3")}
     src["Phone"] = read("src", "client", "Phone.luau")
     src["HudCash"] = read("src", "client", "HudCash.luau")
-    for n in ("Config", "Repairs", "MetaConfig", "JewelryList", "Faces", "Looks", "Patience", "Reading", "Codes", "Modes"):
+    for n in ("Config", "Repairs", "MetaConfig", "JewelryList", "Faces", "Vip", "Looks", "Patience", "Reading", "Codes", "Modes", "AfterHours", "Stylist", "SalonEvents"):
         src[n] = read("src", "shared", n + ".luau")
     src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {}, nextFresh = function(list) return (list or {})[1] end }"                      # MetaConfig loads it, the day card uses nothing of it
+    src["Furnishings"] = "return { free = function() return 0 end }"
     src["ToolIcon"] = "return { photo = function() end }"
     src["Logo"] = "return {}"
-    src["Lobby"] = "return { slot = 1, guests = {}, atDoor = function() end, many = function() return false end, mode = function() return 'compete' end, crew = function() return {} end }"
+    src["Lobby"] = "return { hint = function() end, slot = 1, guests = {}, atDoor = function() end, many = function() return false end, mode = function() return 'compete' end, hosting = function() return true end, crew = function() return {} end }"
     src["HudLobby"] = "return { names = function() return '' end, up = function() return false end }"
     src["HudBoombox"] = "return {}"
+    src["HudStarter"] = "return { offered = function() return false end }"
     src["Music"] = "return { pick = function() end }"
     src["PassKeys"] = "return { has = function() return false end, price = function() return 'R$ 99' end, changed = function() return { Disconnect = function() end } end }"
     src["HudLobbyReal"], src["HudCover"] = read("src", "client", "HudLobby.luau"), read("src", "client", "HudCover.luau")
@@ -199,24 +210,38 @@ class Screen:
             fill = o.get("BackgroundColor3", [255] * 3)
             if alpha > 0.004 and grad and "Transparency" in grad[0]:
                 keys = np.array(grad[0]["Transparency"])
-                t = (np.arange(max(1, round(w))) + 0.5) / max(1, round(w))
-                band = np.tile(255 * alpha * (1 - np.interp(t, keys[:, 0], keys[:, 1])), (max(1, round(h)), 1)).astype(np.uint8)
+                size = max(1, round(w)), max(1, round(h))
+                down = grad[0].get("Rotation") == 90
+                t = (np.arange(size[down]) + 0.5) / size[down]
+                band = np.tile(255 * alpha * (1 - np.interp(t, keys[:, 0], keys[:, 1])), (size[not down], 1)).astype(np.uint8)
+                band = np.ascontiguousarray(band.T) if down else band
                 a = Image.new("L", im.size)
                 a.paste(Image.fromarray(band), (round(x), round(y)))
                 layer = Image.new("RGBA", im.size, rgb(fill))
                 layer.putalpha(a)
                 im = Image.alpha_composite(im, layer)
+            elif alpha > 0.004 and grad and "Color" in grad[0]:                      # across only
+                im = im.copy()
+                d = ImageDraw.Draw(im)
+                for (t0, c0), (t1, _) in zip(grad[0]["Color"], grad[0]["Color"][1:]):
+                    if t1 - t0 > 0.002:
+                        d.rectangle((round(x + t0 * w), round(y), round(x + t1 * w) - 1, round(y + h) - 1), fill=rgb(c0))
             elif alpha > 0.004:
                 im = self.solid(im, lambda d: d.rounded_rectangle(shape, r, fill=rgb(fill, alpha)), alpha)
             if o.get("ImageContent"):
-                pic = self.images[o["ImageContent"]].resize((max(1, round(w)), max(1, round(h))), Image.BILINEAR if w >= self.images[o["ImageContent"]].width / 2 else Image.NEAREST)
+                pic = self.images[o["ImageContent"]]
+                bx, by, bw, bh = x, y, w, h
+                if "Fit" in str(o.get("ScaleType", "")):
+                    k = min(w / pic.width, h / pic.height)
+                    bx, by, bw, bh = x + (w - pic.width * k) / 2, y + (h - pic.height * k) / 2, pic.width * k, pic.height * k
+                pic = pic.resize((max(1, round(bw)), max(1, round(bh))), Image.BILINEAR if bw >= pic.width / 2 else Image.NEAREST)
                 mask = Image.new("L", pic.size)
                 ImageDraw.Draw(mask).rounded_rectangle((0, 0, pic.width - 1, pic.height - 1), r, fill=int(255 * (1 - o.get("ImageTransparency", 0))))
                 if o.get("ImageColor3"):
                     pic = ImageChops.multiply(pic, Image.new("RGBA", pic.size, rgb(o["ImageColor3"])))
                 im = im.copy()
                 layer = Image.new("RGBA", im.size)
-                layer.paste(pic, (round(x), round(y)), mask if "ImageTransparency" in o or r else None)
+                layer.paste(pic, (round(bx), round(by)), mask if "ImageTransparency" in o or r else None)
                 im = Image.alpha_composite(im, layer)
             for st in self.kids(o, "UIStroke"):
                 if "Border" in str(st.get("ApplyStrokeMode", "")):

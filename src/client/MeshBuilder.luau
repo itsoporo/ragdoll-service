@@ -20,14 +20,11 @@ end
 
 -- An editable you can add to reserves a lot of memory: seven filled a phone's budget and the third customer never
 -- appeared. A fixed-size copy keeps every id (vertices, normals, colours, UVs, bones), can still be edited in place and
--- costs a fraction. Frees the original; returns it unchanged if the copy fails.
-function MeshBuilder.compact(em: EditableMesh): EditableMesh
+-- costs a fraction. Always frees the original: kept, the growing one would block every mesh after it. nil = no memory for the copy.
+function MeshBuilder.compact(em: EditableMesh): EditableMesh?
 	local ok, fixed = pcall(AssetService.CreateEditableMeshAsync, AssetService, Content.fromObject(em))
-	if ok and fixed then
-		em:Destroy()
-		return fixed
-	end
-	return em
+	em:Destroy()
+	return if ok then fixed else nil
 end
 
 -- A mesh or image that will never change again, as immutable content: costs no editable budget at all. nil on failure.
@@ -53,7 +50,8 @@ function MeshBuilder.query(decoded): (EditableMesh?, { [number]: number })
 	for i, id in ids do
 		index[id] = i
 	end
-	return MeshBuilder.compact(em), index
+	local fixed = MeshBuilder.compact(em)
+	return fixed, index
 end
 
 local ROUND = { scalp = true, neck = true }
@@ -274,19 +272,24 @@ function MeshBuilder.build(decoded, opts)
 	if opts.static then
 		content = MeshBuilder.freeze(Content.fromObject(em))
 	end
-	if not content then
+	if content then
+		em:Destroy() -- before the yield below: a growing mesh is not held a moment longer than it must be
+	else
 		em = MeshBuilder.compact(em)
+		if not em then
+			warn("[MeshBuilder] no memory for", opts.name or "Mesh")
+			return nil
+		end
 	end
 	local okPart, part = pcall(AssetService.CreateMeshPartAsync, AssetService, content or Content.fromObject(em), {
 		CollisionFidelity = Enum.CollisionFidelity.Box,
 	})
 	if not okPart or not part then
 		warn("[MeshBuilder] CreateMeshPartAsync failed:", part)
-		em:Destroy()
+		if not content then
+			em:Destroy()
+		end
 		return nil
-	end
-	if content then
-		em:Destroy()
 	end
 	part.Name = opts.name or "Mesh"
 	part.Anchored = true

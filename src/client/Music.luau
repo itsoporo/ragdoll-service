@@ -32,6 +32,7 @@ local endsAt = 0
 local off = {} -- [id] = true
 local started = false
 local volume = 0.8 -- the music slider
+local gain = 1 -- Music.rush
 local song, refused = nil, nil -- the boombox's: a sound id, and what to call when it does not load
 local booming, loadBy = nil, 0 -- the one on the player now
 -- Room tone (Sfx loops): flies, a drip and a buzzing tube, each until its repair is done (Salon's "Fixed" attribute).
@@ -153,10 +154,15 @@ local function start()
 			if left <= 0 then
 				play(after)
 			end
-			player.Volume = LEVEL * volume * math.clamp(left / FADE, 0, 1)
+			player.Volume = LEVEL * volume * gain * math.clamp(left / FADE, 0, 1)
 			task.wait(0.1)
 		end
 	end)
+end
+
+-- A film plays over it (client/Montage): so much faster and quieter, until it is called without anything.
+function Music.rush(speed: number?, level: number?)
+	player.PlaybackSpeed, gain = speed or 1, level or 1
 end
 
 -- Called with every profile (join sync and updates); the first call starts the player.

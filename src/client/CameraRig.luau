@@ -27,6 +27,7 @@ local zoomWant, zoomSince = 0, 0 -- requested amount and since when (dwell befor
 local zoomPinned = false -- the last request was the player's own zoom
 local lastTurnAt = -10
 local reveal = nil -- {center, start, duration, done}
+local follow = nil -- {at, start, secs, who, done}
 local chairBlend = 1
 local fromCF: CFrame? = nil
 
@@ -208,10 +209,24 @@ end
 
 function CameraRig.endReveal() -- without its `done`: whoever it was about is gone
 	reveal = nil
+	local f = follow
+	follow = nil
+	if f then
+		f.done() -- (this one always hears of its end)
+	end
 end
 
 function CameraRig.revealing()
-	return reveal ~= nil
+	return reveal ~= nil or follow ~= nil
+end
+
+-- A cut to `at`, looking at who() for `secs`, the last of them on the way back to the chair. who() = nil: over at once. Counts as revealing.
+function CameraRig.follow(at: Vector3, secs: number, who: () -> Vector3?, done: () -> ())
+	follow = { at = at, start = os.clock(), secs = secs, who = who, done = done }
+end
+
+function CameraRig.following(): boolean
+	return follow ~= nil
 end
 
 function CameraRig.init()
@@ -292,6 +307,18 @@ function CameraRig.update(dt: number)
 		chairBlend = math.min(1, chairBlend + dt * 2.2)
 		local e = chairBlend * chairBlend * (3 - 2 * chairBlend)
 		cf = fromCF:Lerp(cf, e) + Vector3.new(0, math.sin(e * math.pi) * 2.5, 0) -- over the partition, not through it
+	end
+
+	if follow then
+		local left, point = follow.secs - (os.clock() - follow.start), follow.who()
+		if left <= 0 or not point then
+			CameraRig.endReveal()
+		else
+			local e = math.clamp(left / 0.9, 0, 1)
+			e = e * e * (3 - 2 * e)
+			cf = cf:Lerp(CFrame.lookAt(follow.at, point), e) + Vector3.new(0, math.sin(e * math.pi) * 1.5, 0) -- over the bench behind the stylist
+			camera.FieldOfView += (60 - camera.FieldOfView) * e
+		end
 	end
 
 	camera.CFrame = cf

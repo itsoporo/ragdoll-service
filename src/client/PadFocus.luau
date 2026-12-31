@@ -15,11 +15,12 @@ local PadFocus = {}
 
 local K = Enum.KeyCode
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-local menus = {} -- {root, close, first}, newest last
+local menus = {} -- {root, close, first, last = the key it was on, at = the middle of that key}, newest last
 local top: any = nil -- the one that has the pad
 local hud: ScreenGui? = nil
 local onHud = false -- R3: walking the keys of the HUD
 local blocked = false
+local lost = false -- the key under the pad went a frame ago
 local shortcuts = {} -- buttons in another ScreenGui (the card and the book)
 local titleKey: GuiObject? = nil
 local scroll = Instance.new("InputAction")
@@ -78,10 +79,31 @@ local function belongs(m, o: GuiObject?): boolean
 	return hud ~= nil and (o:IsDescendantOf(hud) or table.find(shortcuts, o) ~= nil)
 end
 
+local function centre(o: GuiObject): Vector2
+	return o.AbsolutePosition + o.AbsoluteSize / 2
+end
+
+-- A page that was drawn again under the pad: the key where the lost one was, not the tab or the cross.
+local function nearest(m): GuiObject?
+	local best, gap = nil, math.huge
+	for _, o in if m.at then m.root:GetDescendants() else {} do
+		if (o:IsA("GuiButton") or o:IsA("TextBox")) and available(o) then
+			local d = (centre(o) - m.at).Magnitude
+			if d < gap then
+				best, gap = o, d
+			end
+		end
+	end
+	return best
+end
+
 local function select(m)
+	local near = m and not belongs(m, m.last) and nearest(m)
 	-- Remember the opener under another sheet, but never a hidden or replaced key.
 	if m and belongs(m, m.last) then
 		GuiService.SelectedObject = m.last
+	elseif near then
+		GuiService.SelectedObject = near
 	elseif m and belongs(m, m.first) then
 		GuiService.SelectedObject = m.first
 	else
@@ -173,13 +195,17 @@ local function step(dt)
 			GuiService.SelectedObject = nil
 		end
 	elseif (now or onHud) and not belongs(now, at) then
-		select(now)
+		lost = now ~= nil and now.at ~= nil and not lost -- new keys have their places a frame later
+		if not lost then
+			select(now)
+		end
 	elseif now then
-		now.last = at
+		now.last, now.at, lost = at, centre(at), false
 	end
 	-- Read-only pages (goals, regulars, boards) can be longer than a screen without
 	-- a single button to pull them into view. Keep the d-pad free for actual keys.
-	local list = now and now.list
+	-- Among the keys of the HUD it scrolls a long ticket (HudSlip).
+	local list = if now then now.list elseif onHud and hud then hud:FindFirstChild("Slip", true) else nil
 	navigation.Enabled = list ~= nil and onScreen(list)
 	if navigation.Enabled then
 		local y = scroll:GetState().Y

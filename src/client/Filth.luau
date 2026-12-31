@@ -19,7 +19,7 @@ local function show(tier: number, fixed: { [string]: boolean })
 		folder = nil
 	end
 	if #list == 0 then
-		if art then
+		if art and not Workspace.Salon:GetAttribute("Pretend") then -- (client/Montage wants them back in a second)
 			art.drop()
 			art = nil
 		end
@@ -40,6 +40,11 @@ local function show(tier: number, fixed: { [string]: boolean })
 end
 
 function Filth.init()
+	for _, c in Workspace:GetChildren() do -- a copy saved into the place (a preview's leftover) would never be cleaned
+		if c.Name == "SalonFilth" then
+			c:Destroy()
+		end
+	end
 	task.spawn(function()
 		local salon = Workspace:WaitForChild("Salon")
 		local due = false

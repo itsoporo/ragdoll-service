@@ -25,6 +25,8 @@ The design target is 2,500 triangles or fewer per pet, with seven rigid parts fo
 
 ## Earning and opening a pet gift
 
+> Changed 2026-12-30: pets come only from the Pet Box, sold for salon cash (`Pets.BOX.price`), never for Stamps, and never twice. The rest of this section is the earlier plan.
+
 **Free after every 3 Stamps earned through play.** Count awards separately so players keep their decor Stamps. Show progress in Gifts → Pets. In co-op the host earns and opens the salon’s gifts, matching the shared till. Guests keep their own collections. No trading, cash value or gameplay bonus.
 
 Show **Odds** before **Open**. Reuse the Ribbon Box distribution in `shared/Furnishings`, with a separate pet list and equal chances within each pair. Give `HudGifts` and `HudReel` that list and pet portraits in place of decor lookups. Save the gift ID and result together on the server before the reveal. Reopening a pending gift shows the saved pet. Keep Skip and reduced motion, then offer **Equip** or **Keep**.

@@ -61,6 +61,7 @@ function Rewind.left(c, player: Player, prof)
 	if p then
 		p.tally[prof] = nil
 		for _, mark in p.marks do
+			mark.work.gone = (mark.work.gone or 0) + (mark.work[player] or 0)
 			mark.work[player], mark.tally[prof] = nil, nil
 		end
 	end

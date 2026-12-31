@@ -17,7 +17,6 @@ local Fx = require(script.Parent.Fx)
 local Input = require(script.Parent.Input)
 local ToolDefs = require(script.Parent.ToolDefs)
 local ToolModels = require(script.Parent.ToolModels)
-local ClipperModel = require(script.Parent.ClipperModel)
 
 local Tools = {}
 
@@ -81,7 +80,7 @@ folder.Parent = workspace
 -- only the best one owned is there (Config.rung).
 local stations = {}
 local places = {} -- [chair] = the Model its tools are in
-local unlocked, off = {}, {} -- off: services this player switched off; their tools are not on any bench
+local unlocked, mine = {}, {} -- mine: this player's profile. The tools of services they switched off (`off`) are not on any bench
 
 -- Not bought yet: a solid dark stand-in. The small lock lives on the tier plate (Counter).
 local function eachLook(entry, f) -- its parts and those of its jar
@@ -114,7 +113,7 @@ local function setLocked(entry, locked)
 		tag.Name = "LockTag"
 		tag.Size = UDim2.fromOffset(400, 28)
 		tag.StudsOffset = Vector3.new(0, 0.6, 0)
-		tag.AlwaysOnTop = false
+		tag.AlwaysOnTop = true -- the bottle next door stood in front of the words
 		tag.Enabled = false -- shown while you point at the tool (one over every bench was noise)
 		tag.Adornee = entry.model.PrimaryPart
 		local l = Instance.new("TextLabel")
@@ -135,7 +134,7 @@ local function setLocked(entry, locked)
 	end
 	if locked then
 		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
-		tag.TextLabel.Text = entry.tool.name .. (if u then " · supply truck, end of day " .. Config.truckDay(u, off) else " · locked")
+		tag.TextLabel.Text = entry.tool.name .. (if u then " · supply truck, end of day " .. Config.sellDay(u, mine) else " · locked")
 	end
 end
 
@@ -185,17 +184,21 @@ function Tools.buildStations()
 		station.Parent = folder
 		places[chair] = station
 	end
-	Tools.setUnlocked(unlocked, off)
+	Tools.setUnlocked(unlocked, mine)
 end
 
-function Tools.setUnlocked(map, switchedOff)
-	unlocked, off = map or {}, switchedOff or {}
+function Tools.setUnlocked(map, profile)
+	unlocked, mine = map or {}, profile or {}
 	for chair, list in stations do
 		for _, t in Config.TOOLS do
 			local entry = list[t.id]
-			if Config.rung(t.id, unlocked) == t.id and not Config.hidesTool(t, off) then
+			if Config.rung(t.id, unlocked) == t.id and not Config.hidesTool(t, mine.off) then
 				entry = entry or place(chair, t)
-				setLocked(entry, not Config.owns(t, unlocked))
+				local locked = not Config.owns(t, unlocked)
+				if locked and entry.heldBy then -- lent for the customer who just left (Shared.Taste)
+					Tools.drop(entry.heldBy)
+				end
+				setLocked(entry, locked)
 			elseif entry then -- something better took its place, or it was switched off
 				if entry.heldBy then
 					Tools.drop(entry.heldBy)
@@ -296,7 +299,7 @@ local hoseTo
 function Tools.grab(hand, entry)
 	if entry.locked then
 		local u = Config.UNLOCK_BY_ID[entry.tool.unlock]
-		hooks.toast(entry.tool.name .. " is locked. " .. (if u then "The supply truck sells " .. u.name .. " at the end of day " .. Config.truckDay(u, off) else "It comes with an upgrade") .. ".")
+		hooks.toast(entry.tool.name .. " is locked. " .. (if u then "The supply truck sells " .. u.name .. " at the end of day " .. Config.sellDay(u, mine) else "It comes with an upgrade") .. ".")
 		Sfx.play("grumble", nil, 0.5)
 		return false
 	end
@@ -462,13 +465,13 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Behaviours. Every service has its own hands-on skill (design/research/gamefeel.md juice sheet):
--- clippers = guard + grain + flick-blend, scissors and hand trimmer = one bite per snap of the jaws, foam = pump then lather,
+-- scissors = one bite per snap of the jaws, foam = pump then lather,
 -- rinse = sweep, towel = cool to the green then press still, cream / tweezers / vacuum = work a spot until it lets go,
 -- brush (or bare hands) = strokes, fan and leaf blower = wind on the clothes (and in the face), pressure blower = hold, let go, FWOOMP,
--- pimple = feather the pressure in the band, mask = brush, wait for it to set, peel slowly from an edge,
--- cream = streak then rub in, massage = steady circles, teeth = scrub back and forth + pinch spinach + gems,
--- makeup = steady strokes in the zone, cup = tip gently so they can gulp,
--- brow trimmer = one straight pull per slit (the pencil draws a slip back in); clippers and scissors take brows too, but wide.
+-- pimple = hold until it pops, mask = brush, wait for it to set, peel slowly,
+-- cream = rub in, massage = steady circles, teeth = scrub back and forth + pinch spinach + gems,
+-- makeup = steady strokes in the zone, cup = hold it at their mouth,
+-- brow trimmer = one straight pull per slit (the pencil draws a slip back in); scissors take brows too, but wide.
 local throttle = {}
 local function every(name: string, seconds: number)
 	local now = os.clock()
@@ -547,8 +550,9 @@ local function haptic(name: string)
 	end
 end
 
+local lending = false -- the tool in the hand is only lent for this customer (Shared.Taste): it can do no wrong
 local function mistake(_view, chair, kind, text)
-	if every("mistake:" .. kind, 2.5) then
+	if not lending and every("mistake:" .. kind, 2.5) then
 		hooks.send(chair, { t = "mistake", kind = kind }) -- the view frowns and grumbles
 		hooks.toast(text)
 	end
@@ -611,18 +615,6 @@ local function eyePoke(view, chair, dt, text, kind)
 	end
 end
 
--- Only cells that would change: keeps batches small.
-local function filterHair(state, cells, len)
-	local out = {}
-	for _, c in cells do
-		local h = state.hair[c]
-		if h and h > len then
-			table.insert(out, c)
-		end
-	end
-	return out
-end
-
 local function filterSet(set, cells)
 	local out = {}
 	for _, c in cells do
@@ -657,18 +649,26 @@ local function hairColor(ctx)
 	return order and order.look and order.look.hair or C(90, 60, 40)
 end
 
-local function orderedColor(order, kind: string): number?
+local function ordered(order, kind: string): boolean
 	for _, s in order and order.services or {} do
+		if s.kind == kind then
+			return true
+		end
+	end
+	return false
+end
+
+local function orderedColor(ctx, kind: string): number?
+	for _, s in ctx.order and ctx.order.services or {} do
 		if s.kind == "makeup" and s.style == kind then
 			return s.color
 		end
 	end
-	return nil
+	return if lending and kind == "lips" then ctx.color or 1 else nil -- (a lent lipstick: whatever they picked)
 end
 
 -- Per-tool working state. `perView` parts reset whenever the customer changes.
 local tip = { last = nil, vel = Vector3.zero, speed = 0 }
-local clip = { load = 0 }
 local scis = { t = 0, combo = 0, over = { n = 0, at = 0 } } -- over: State.overBite
 local towel = { temp = 1, press = 0 }
 local foam = { view = nil, dollops = {} }
@@ -676,13 +676,13 @@ local rinse = { view = nil, done = {}, dry = 0, frac = 0 }
 -- skin: the spot being worked on ("blackheads" / "pimples" + index) and for how long; small pores due; time since the last pinch
 local spot = { key = nil, t = 0, budget = 0, count = 0, flow = 0, saved = 0, linger = 0, mask = 0 }
 local tongue = { stuck = nil }
-local squeeze = { i = nil, p = 0, core = 0, strain = 0, center = 0.6, width = 0.08, lastHold = 0, pos = nil }
+local squeeze = { i = nil, p = 0, core = 0, center = 0.6, width = 0.08, lastHold = 0, pos = nil }
 local massage = { last = nil, acc = 0, t0 = 0, center = nil }
-local peel = { view = nil, active = false, progress = 0, tears = 0, last = nil }
-local CREAM_DOLLOP = 2200 -- cells per dip: one good dip covers a face (300 needed seven)
-local cream = { view = nil, budget = 0, rub = {}, glowed = false }
+local PEEL_SECS = 1.2 -- a set mask takes at least this long to come off, by hand or with the vacuum
+local peel = { view = nil, active = false, progress = 0, tears = 0, last = nil, speed = 0, sheet = nil }
+local cream = { rub = {}, glowed = false } -- rub: [face cell] = 0..1 of the way rubbed in
 local brush = { dir = nil, still = 0, acc = {}, cleanSaid = nil }
-local coat = { again = false } -- mask: this customer got a second coat
+local coat = { again = false, foam = false } -- this customer got a second coat of mask, more foam after a rinse
 local pick = { active = false, start = nil }
 local mk = { still = 0, done = {}, view = nil, zoneSets = nil }
 local brow = { last = nil, best = 0, done = false } -- slits: where the blade was, best score so far
@@ -693,17 +693,14 @@ local pinch = { soft = nil, view = nil } -- bare-hand pinch-and-stretch of the j
 function Tools.pinching()
 	return pinch.soft
 end
-Tools.guardHint = nil -- guard index matching the scalp under the cursor (the HUD marks its card)
 
 function Tools.onGrab(entry)
 	local id = entry.id
 	if id == "towel" then
 		towel.temp, towel.press = 1, 0
-		hooks.toast("Fresh from the steamer: wave it to cool, then press it still on the face.")
+		hooks.toast("Wave it to cool, then press it on!", "wait")
 	elseif id == "cup" then
 		cup.level, cup.tilt, cup.drunk, cup.spill, cup.splashed, cup.said = 1, 0, 0, 0, false, false
-	elseif id == "cream" then
-		cream.budget = CREAM_DOLLOP
 	elseif id == "airblower" then
 		hooks.toast("One press. Everything goes.")
 	elseif id == "lipstick" then
@@ -809,6 +806,7 @@ local function updatePellets()
 	end
 end
 
+local BLACKHEAD_GRACE = 0.14 -- studs past the tool's own reach: those in the folds beside the nostrils were very hard to hit
 -- The skin ladder. What sticks in the skin under the tool comes out for as long as it works there: small pores in a stream, a
 -- blackhead or a pimple after a moment each (State.SKIN). Returns whether it is busy with a spot, and whether pores came.
 local function clearSkin(ctx, dt: number): (boolean, boolean)
@@ -822,7 +820,7 @@ local function clearSkin(ctx, dt: number): (boolean, boolean)
 		return false, false
 	end
 	-- one spot at a time, the nearest
-	local list, i, need = "blackheads", view:blackheadAt(ctx.tip, T.radius + 0.06), T.out
+	local list, i, need = "blackheads", view:blackheadAt(ctx.tip, T.radius + BLACKHEAD_GRACE), T.out
 	if not i then
 		list, i, need = "pimples", view:pimpleAt(ctx.hit.pos, T.radius + 0.06), T.pop
 	end
@@ -964,7 +962,7 @@ local function browStroke(ctx, to: number, pitch: number?): (number, boolean)
 		end
 	elseif slits then
 		local score = BrowCut.score(view.state.brow, slits)
-		if to == 0 and score < brow.best - 0.08 then
+		if to == 0 and (score < brow.best - 0.08 or BrowCut.slipped(view.state.brow, slits)) then
 			brow.best = score
 			if every("browslip", 8) then
 				view:vocal("gasp", 0.6)
@@ -975,6 +973,76 @@ local function browStroke(ctx, to: number, pitch: number?): (number, boolean)
 	end
 	hooks.event("brow")
 	return #cells, near
+end
+
+local function tooShort(ctx)
+	if every("tooshort", 1) then
+		Tools.popText(ctx.tip + Vector3.new(0, 0.5, 0), "TOO SHORT!", C(255, 90, 80))
+		ctx.view:vocal("gasp", 0.7)
+		ctx.view:express("wince", 0.8)
+	end
+end
+
+Tools.guardHint = nil -- the level that fits the hair under the cursor (the HUD marks its card)
+
+-- Levelled scissors go down to the level that was picked, right or wrong. Hair it takes too short is spared while other hair is under the
+-- blades; right on top of it there is a warning first and then it goes, as with the others (State.overBite).
+-- groups = CustomerView:hairSnip's; returns what is cut of them.
+local function levelBite(ctx, groups, trim: number, level: number)
+	local view = ctx.view
+	local goals, low, high = view:_goals()
+	if not goals then
+		return groups
+	end
+	local fits, short, waits = {}, false, false
+	for len, cells in groups do
+		for _, c in cells do
+			if Orders.lengthOff(len, low[c]) == -1 then
+				short = true
+				waits = waits or Orders.lengthOff(view.state.hair[c], low[c], high[c]) == 1 -- (nobody has cut it yet)
+			else
+				fits[len] = fits[len] or {}
+				table.insert(fits[len], c)
+			end
+		end
+	end
+	if next(fits) then
+		State.overBite(scis.over, os.clock(), true)
+		return fits
+	end
+	local _, here = nil, nil -- the shortest that will do under the blades
+	if ctx.hit.vertex then
+		_, here = view:hairTargetAt(ctx.hit.vertex)
+	end
+	if not short or not here or Orders.lengthOff(level, here) ~= -1 then
+		return fits
+	end
+	local what = State.overBite(scis.over, os.clock(), false)
+	if what == "warn" and every("shortenough", 1) then
+		play("ding", ctx.tip, 0.6, 0.6)
+		Tools.popText(ctx.tip + Vector3.new(0, 0.5, 0), "TOO SHORT HERE!", C(255, 220, 120))
+		view:express("surprised", 0.8)
+		if every("guardhint", 20) then
+			hooks.toast("Too short here! Use the blinking number.")
+		end
+	elseif what == "cut" and ctx.order and ctx.order.overcut and not (waits and Orders.asksGuard(ctx.order, ctx.guard)) then -- the short lengths come first: hair that waits for a longer one is spared
+		tooShort(ctx)
+		return view:hairSnip(ctx.tip, State.OVERCUT.radius, trim, level, nil, true)
+	end
+	return fits
+end
+
+-- A cut on somebody who wants none is said while it happens, not only on the receipt.
+local function unasked(view): boolean
+	if view:_goals() then
+		return false
+	end
+	if every("unasked", 8) then
+		hooks.toast("Oops! They did not ask for a haircut.")
+		view:vocal("gasp", 0.6)
+		view:express("wince", 0.8)
+	end
+	return true
 end
 
 -- The blade is off the brow: all slits in place earns a little reward (a happy face lifts the brows, so never mid-cut).
@@ -1074,8 +1142,7 @@ local function sweepWith(ctx, speed: number)
 	if id == "airblower" then
 		if s.blasts ~= (s.heard or 0) then -- FWOOMP: one press takes everything off the clothes
 			s.heard = s.blasts
-			play("spray", from, 1, 0.45)
-			play("slap", from, 0.7, 0.6)
+			play("air_blast", from, 1)
 			Fx.burst("wind", from, 20, dir)
 			Fx.burst("steam", from, 14, dir)
 			Tools.popText(from + dir * 1.2 + Vector3.new(0, 0.5, 0), "FWOOOMP!", C(170, 235, 255))
@@ -1098,7 +1165,7 @@ local function sweepWith(ctx, speed: number)
 		end
 	elseif s.on > 0.05 then
 		local big = id == "leafblower"
-		loop(if big then "clipper_loop" else "suction_loop", from, s.on * (if big then 0.8 else 0.35), if big then 0.5 + 0.35 * s.on else 1.1 + 0.5 * s.on)
+		loop("blower_loop", from, s.on * (if big then 0.7 else 0.25), if big then 0.6 + 0.4 * s.on else 1 + 0.6 * s.on)
 		if big then
 			hand.jitter = 0.03 * s.on
 		end
@@ -1183,10 +1250,11 @@ function Tools.tugStrip(view, chair: number, ray: Ray?, pressed: boolean, dt: nu
 		strip.side = if s.side ~= 0 then s.side elseif at.X >= 0 then 1 else -1
 		play("grab", drawn and drawn:edge(strip.side), 0.4, 1.6)
 	end
+	view:brace()
 	local hold = if drawn then drawn:edge(strip.side) else glass * at
 	if drawn and drawn:setness() < 1 then
 		if every("damp", 2) then
-			hooks.toast("Still damp! Wait until it is white and stiff.")
+			hooks.toast("Still damp! Wait until it is white and stiff.", "wait")
 			play("squeeze", hold, 0.3, 1.5)
 		end
 		strip.x = at.X
@@ -1223,28 +1291,127 @@ function Tools.tugStrip(view, chair: number, ray: Ray?, pressed: boolean, dt: nu
 	return hold
 end
 
+-- The clay mask, the same way: from anywhere on it, along the pull, and it stays where it is when you let go. A yank tears it.
+function Tools.tugMask(view, chair: number, ray: Ray?, dt: number): Vector3?
+	if not view or peel.view ~= view then
+		return nil
+	end
+	local state = view.state
+	local glass = view:_world(view.iHead)
+	local at
+	if ray then
+		local from, dir = glass:PointToObjectSpace(ray.Origin), glass:VectorToObjectSpace(ray.Direction)
+		at = from + dir * ((-1.2 - from.Z) / (if math.abs(dir.Z) < 0.05 then 0.05 else dir.Z))
+	end
+	if peel.sheet then -- off, and dangling from the fingers
+		local sheet = peel.sheet
+		sheet:carry(at and glass * at)
+		if at and not sheet.gone and not sheet.thrownAt then
+			return sheet:edge()
+		end
+		peel.sheet = nil
+		return nil
+	end
+	local set = view:maskSetFraction()
+	if not at or not next(state.mask) or state.peeled or (peel.active and set < 1) then -- (a partner's fresh stroke is wet: let go until it dries)
+		if peel.active then
+			peel.active = false -- the flap stays lifted, take hold again to carry on
+			if view.sheet then
+				view.sheet:pull(nil)
+			end
+		end
+		return nil
+	end
+	if not peel.active then
+		if set < 1 or pinch.soft or squeeze.i or pick.active then
+			return nil
+		end
+		local hit = view:raycast(ray.Origin, ray.Direction * 30)
+		local flap = view.sheet and view.sheet.shown and glass:PointToObjectSpace(view.sheet:edge())
+		local on = false
+		for _, c in if hit and FACE_TAGS[hit.tag] and not view:foodAt(hit.pos) then view:faceCells(hit.pos, 0.25) else {} do
+			on = on or state.mask[c] == true
+		end
+		if not (on or flap and Vector2.new(at.X - flap.X, at.Y - flap.Y).Magnitude < 0.35) then
+			return nil
+		end
+		peel.active, peel.last, peel.speed, peel.from, peel.base = true, at, 0, at, peel.progress
+		play("mask_peel", glass * at, 0.4, 1.2)
+	end
+	view:holdStill()
+	local step = (at - peel.last).Magnitude
+	peel.last = at
+	peel.speed += (step / math.max(dt, 1e-3) - peel.speed) * math.min(1, dt * 14)
+	local speed = peel.speed
+	view:peelTo(peel.progress, glass * at)
+	local hold = if view.sheet then view.sheet:edge() else glass * at
+	if speed > 9 then
+		if every("tear", 0.5) then
+			peel.tears += 1
+			Tools.popText(hold, "RIIIP!", C(255, 110, 110))
+			Fx.burst("goo", hold, 4, nil, C(185, 225, 180))
+			play("mask_peel", hold, 0.7, 1.6)
+			view:express("wince", 0.4)
+		end
+	else
+		local before = peel.progress
+		-- how far it is dragged, so a jiggle does not add up; the mask follows a quick hand at its own pace
+		peel.progress = math.max(peel.progress, math.min(1, peel.base + (at - peel.from).Magnitude / 2.6, peel.progress + math.min(dt, 0.1) / PEEL_SECS))
+		if math.floor(peel.progress * 24) > math.floor(before * 24) then
+			haptic("tick")
+			CameraRig.bob(0.003)
+		end
+	end
+	loop("mask_spread", hold, math.clamp(speed / 6, 0.1, 0.8), 0.7 + speed * 0.04) -- sticky crackle
+	if peel.progress >= 1 then
+		local q, sheet = math.clamp(1 - 0.25 * peel.tears, 0.1, 1), view.sheet
+		hooks.send(chair, { t = "peel", q = q })
+		if q >= 0.95 then
+			Tools.popText(hold, "ONE-PIECE PEEL!", C(255, 230, 90))
+			Fx.burst("stars", hold, 26)
+			CameraRig.shake(0.3)
+		else
+			Tools.popText(hold, if peel.tears > 0 then "torn..." else "peeled", C(185, 225, 180))
+			play("mask_peel", hold, 0.9)
+		end
+		if not sheet then
+			play("peel_long", hold, 0.9, 1)
+			flySheet(view:headPosition() - view.cf.LookVector * 0.6, -view.cf.LookVector)
+		end
+		Hands.hitstop(30)
+		haptic(if q >= 0.95 then "popPerfect" else "pop")
+		peel.active, peel.progress, peel.tears, peel.sheet = false, 0, 0, sheet
+		hooks.event("peel")
+	end
+	return hold
+end
+
+local WET = { secs = 25, radius = 1.25, trim = 1.4, sprays = 3 } -- sprays to fully damp; how long, wider and stronger scissors become
+-- The gauge beside the hand while the hair is damp: what is left of it, draining (or filling up, spray by spray).
+local function dampMeter(view)
+	local left = ((view and view.hairWetUntil) or 0) - os.clock()
+	if left > 0 then
+		return { left / WET.secs, 0, 1, "damp" }
+	elseif view and (view.hairSprays or 0) > 0 then
+		return { view.hairSprays / WET.sprays, 0, 1, "damp" }
+	end
+	return nil
+end
+
 ----------------------------------------------------------------------------------------------------
 -- ctx = {hand, view, chair, order, hit, tip, using, pressed, guard, color, dt}
 function Tools.use(ctx)
 	local hand, view, chair, dt = ctx.hand, ctx.view, ctx.chair, ctx.dt
 	local entry = hand.held
 	local id = entry and entry.id
+	lending = id ~= nil and unlocked.lent == id
 	local hit = ctx.hit
 	local touching = view ~= nil and hit ~= nil and ctx.using and (ctx.tip - hit.pos).Magnitude < 0.45
-	-- The head sweeps under a stationary cursor during the wind-up and recoil. A blade already
-	-- down can finish one small spot at its guard. Never trace the head's motion as a stroke.
+	-- A sneeze winding up or kicking back moves the head under the blade. Never trace that as a stroke: while the wind-up lasts it
+	-- cuts only where the player moves it (not resting).
 	local reaction = view and view.reaction
 	local sneeze = reaction and reaction.sneeze
-	if sneeze and sneeze.first then
-		sneeze.first = false
-		if touching and hand.wasTouching and reaction.lastActive == hand and Orders.guarded(id)
-			and os.clock() - sneeze.t0 < 0.1 and (hit.tag == "scalp" or hit.tag == "hair") then
-			local len = Config.GUARDS[ctx.guard] or 0.4
-			local cells = filterHair(view.state, view:hairCells(ctx.tip, 0.14), len)
-			cellsOp(view, chair, "cut:" .. len, { t = "cut", len = len }, cells)
-		end
-	end
-	if reaction and (sneeze or os.clock() < (reaction.settleUntil or 0)) and (State.CUT[id] or id == "clippers" or id == "trimmer") then
+	if reaction and ((sneeze and ctx.resting) or os.clock() < (reaction.settleUntil or 0)) and (State.CUT[id] or id == "trimmer") then
 		touching = false
 	end
 	-- a press made while the hand was still on its way counts when the tip arrives (quick click-and-drag)
@@ -1257,7 +1424,7 @@ function Tools.use(ctx)
 	local meter = nil -- {p, lo, hi, action} shown this frame
 	hand.jitter = 0
 	hand.brushing = false
-	hand.using = ctx.using -- ToolDefs.step moves the tool's parts by it
+	hand.using = ctx.using or hand.lent ~= nil -- ToolDefs.step moves the tool's parts by it
 	local cutter = State.CUT[id]
 
 	-- tip velocity (smoothed) drives strokes, scrubs, flicks and tears
@@ -1273,13 +1440,14 @@ function Tools.use(ctx)
 		if peel.view then
 			peel.view:peelTo(nil)
 		end
-		peel.view, peel.active, peel.progress, peel.tears = view, false, 0, 0
+		peel.view, peel.active, peel.progress, peel.tears, peel.sheet = view, false, 0, 0, nil
 		brow.last, brow.best, brow.done = nil, 0, false
 		table.clear(brush.acc)
 		brush.still, brush.dir, massage.acc = 0, nil, 0
 		foam.dollops, rinse.done, cream.rub, cream.glowed, brush.cleanSaid, mk.done, mk.zoneSets = {}, {}, {}, false, nil, {}, nil
+		mk.still = 0
 		rinse.frac, rinse.dry = 0, 0 -- no stale meter or splash penalty after a rewind or chair change
-		coat.again = false
+		coat.again, coat.foam = false, false
 	end
 	if brow.last and not (touching and (FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag])) then
 		browLifted(view)
@@ -1289,92 +1457,28 @@ function Tools.use(ctx)
 		tongue.stuck = nil
 	end
 	if view then
-		view:setHairGuide(id == "clippers" or cutter ~= nil)
+		view:setHairGuide(cutter ~= nil)
+		view:setHairPick(if Orders.guarded(id) then ctx.guard else nil)
 		local part = if id == "lipstick" then "lips" elseif id == "blush" or id == "shadow" then id else nil
-		local want = part and not mk.done[part] and orderedColor(ctx.order, part) or nil
+		local want = part and orderedColor(ctx, part) or nil
 		view:setMakeupGuide(if want then part else nil, want)
 		view:setBrowGuide(id == "trimmer")
+		view:setDotGuide(id == "cream" or id == "extractor" or id == "maskbrush")
 		if ((want and part == "shadow") or (id == "trimmer" and BrowCut.slitsOf(view.order))) and view:takeOffGlasses() then
 			Tools.popText(view:headPosition() + Vector3.new(0, 0.9, 0), "GLASSES OFF!", C(255, 230, 90))
 			hooks.toast(if id == "trimmer" then "Glasses off! Now slit the red part of the brow." else "Glasses off! Now paint the striped lids.")
 		end
 	end
 	Tools.guardHint = nil
-	if view and hit and hit.tag == "scalp" and Orders.guarded(id) then
-		local target = view:hairTargetAt(hit.vertex)
-		if target then
-			Tools.guardHint = Orders.nearestGuard(target)
+	if view and hit and (hit.tag == "scalp" or hit.tag == "hair") and Orders.guarded(id) then
+		local target, low, high = view:hairTargetAt(hit.vertex)
+		if target and target < 1 then -- (1: left as it came)
+			local fits = Orders.lengthOff(Config.GUARDS[ctx.guard] or 0, low, high) == 0 -- in a blend the one in hand often does too
+			Tools.guardHint = if fits then ctx.guard else Orders.nearestGuard(target)
 		end
 	end
 
-	if id == "clippers" then
-		local guardLen = Config.GUARDS[ctx.guard] or 0.4
-		local parts = entry.parts
-		if parts.guard and parts.guardIndex ~= ctx.guard then -- snap on the chosen guard: taller comb = longer hair left
-			if parts.meshed then
-				ClipperModel.setGuard(entry.model, parts, ctx.guard, entry.model:GetPivot())
-			else
-				parts.guardIndex = ctx.guard
-				local h = 0.03 + guardLen * 0.3
-				parts.guard.Size = Vector3.new(0.42, h, 0.3)
-				parts.guard.CFrame = entry.model:GetPivot() * CFrame.new(0, -0.08 - h / 2, -0.6)
-			end
-		end
-		local load = 0
-		if touching and state then
-			if hit.tag == "scalp" or hit.tag == "neck" then
-				local up = view.cf.UpVector
-				local vUp = tip.vel:Dot(up)
-				-- a quick upward flick skims and leaves the hair a little longer: blends between guards
-				local flick = if vUp > 3 then math.clamp((vUp - 3) / 9, 0, 1) else 0
-				local len = math.min(1, guardLen + math.floor(flick * 4 + 0.5) * 0.05)
-				-- downward strokes go with the grain and skip hairs
-				local grain = if vUp > 0.6 then 1 elseif vUp < -0.6 then 0.35 else 0.75
-				local cells = filterHair(state, view:hairCells(ctx.tip, 0.24), len)
-				if grain < 1 then
-					local kept = {}
-					for _, c in cells do
-						if math.random() < grain then
-							table.insert(kept, c)
-						end
-					end
-					cells = kept
-				end
-				if cellsOp(view, chair, "cut:" .. len, { t = "cut", len = len }, cells) then
-					load = #cells
-					Fx.burst("hair", ctx.tip, math.min(3, #cells), nil, hairColor(ctx))
-					if every("clipcut", 0.11) then
-						play("clipper_cut", ctx.tip, 0.35 + math.min(load, 12) * 0.03, 1)
-						clip.cuts = (clip.cuts or 0) + 1
-						if clip.cuts % 2 == 0 then
-							haptic("tick")
-						end
-					end
-					if flick > 0.3 and load > 2 and every("blendtxt", 1.5) then
-						Tools.popText(ctx.tip + up * 0.4, "BLEND", C(255, 220, 120))
-					end
-					if grain < 0.5 and every("grainhint", 15) then
-						hooks.toast("Clip UPWARD, against the grain: downward strokes skip hairs. Flick up fast to blend.")
-					end
-					CameraRig.bob(0.004 + math.min(load, 10) * 0.0005)
-					hooks.event("cut")
-				end
-			elseif FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag] then -- (not ears: a buzz cut goes round them all the time)
-				local near
-				load, near = browStroke(ctx, 0, 1.15) -- a brow is hair too: they shave what they pass, just far too wide for a slit
-				if not near then
-					eyePoke(view, chair, dt, "Ouch! Clippers belong on hair!", "nick")
-				end
-			end
-		end
-		clip.load += (math.min(load / 10, 1) - clip.load) * math.min(1, dt * 10)
-		-- the motor whines higher on short guards and bogs down under load
-		loop("clipper_loop", ctx.tip, 0.35 + 0.55 * clip.load + (if touching then 0.08 else 0), 1.04 + (5 - ctx.guard) * 0.025 - clip.load * 0.14)
-		hand.jitter = 0.012 + clip.load * 0.03
-		if entry.parts.light then
-			entry.parts.light.Color = if load > 0 then C(255, 200, 60) else C(90, 255, 120)
-		end
-	elseif id == "trimmer" then
+	if id == "trimmer" then
 		local n = 0
 		if touching and state then
 			n = browStroke(ctx, 0, 1.35)
@@ -1397,26 +1501,28 @@ function Tools.use(ctx)
 		local jaws = ToolDefs.state(entry.model)
 		if jaws.bites ~= (jaws.heard or 0) then
 			jaws.heard = jaws.bites
-			local trims = cutter.trim == nil
 			local now, wet = os.clock(), view ~= nil and (view.hairWetUntil or 0) > os.clock()
 			local n = 0
 			if touching and state and (hit.tag == "scalp" or hit.tag == "neck" or hit.tag == "hair") then
-				local trim = if trims then nil else cutter.trim * (if wet then 1.4 else 1)
-				for len, list in view:hairSnip(ctx.tip, cutter.radius, trim, if trims then Config.GUARDS[ctx.guard] or 0.4 else 0.25) do
-					if cellsOp(view, chair, "cut:" .. len, { t = "cut", len = len }, list) then
-						n += #list
+				local trim = cutter.trim * (if wet then WET.trim else 1)
+				local radius = cutter.radius * (if wet then WET.radius else 1)
+				local level = if Orders.guarded(id) then Config.GUARDS[ctx.guard] or 0.4 else nil
+				local groups = view:hairSnip(ctx.tip, radius, trim, level or 0.25, nil, level ~= nil)
+				for len, cells in if level then levelBite(ctx, groups, trim, level) else groups do
+					if cellsOp(view, chair, "cut:" .. len, { t = "cut", len = len }, cells) then
+						n += #cells
 					end
 				end
 				local O = State.OVERCUT
-				local more = if n == 0 and not trims and ctx.order and ctx.order.overcut then view:hairSnip(ctx.tip, cutter.radius, O.step, 0, O.depth) else {}
-				if n > 0 or next(more) then
+				local more = if n == 0 and not level and ctx.order and ctx.order.overcut then view:hairSnip(ctx.tip, O.radius, O.step, 0, O.depth) else {}
+				if not level and (n > 0 or next(more)) then
 					local what = State.overBite(scis.over, now, n > 0)
 					if what == "warn" and every("shortenough", 1) then -- all of it is short enough: said while there is still time to move on
 						play("ding", ctx.tip, 0.6, 0.6)
 						Tools.popText(ctx.tip + Vector3.new(0, 0.5, 0), "SHORT ENOUGH!", C(255, 220, 120))
 						view:express("surprised", 0.8)
 						if every("overcuthint", 45) then
-							hooks.toast("That spot is done! Keep snipping there and it gets too short.")
+							hooks.toast("That spot is done! Move on.")
 						end
 					elseif what == "cut" then
 						for len, list in more do
@@ -1424,15 +1530,14 @@ function Tools.use(ctx)
 								n += #list
 							end
 						end
-						if every("tooshort", 1) then
-							Tools.popText(ctx.tip + Vector3.new(0, 0.5, 0), "TOO SHORT!", C(255, 90, 80))
-							view:vocal("gasp", 0.7)
-							view:express("wince", 0.8)
-						end
+						tooShort(ctx)
 					end
 				end
 				if n > 0 then
 					Fx.burst("hair", ctx.tip, math.min(5, n), nil, hairColor(ctx))
+					if wet then
+						Fx.burst("water", ctx.tip, 4) -- every bite of damp hair splashes
+					end
 					hooks.event("cut")
 					if id == "safetyscissors" then
 						view:push(hit.pos, hit.normal * 1.6) -- blunt: they pull before they cut
@@ -1442,7 +1547,7 @@ function Tools.use(ctx)
 				local near
 				n, near = browStroke(ctx, 0)
 				if n == 0 and not near then
-					mistake(view, chair, "nick", if trims then "Ouch! That was skin!" else "Snip snip... that was skin!")
+					mistake(view, chair, "nick", "Snip snip... that was skin!")
 				end
 			end
 			if n > 0 then
@@ -1451,12 +1556,12 @@ function Tools.use(ctx)
 				haptic("tick")
 				Hands.hitstop(16)
 				CameraRig.bob(0.006)
-				if scis.combo % 10 == 0 then
+				if (hit.tag == "ear" or FACE_TAGS[hit.tag] or not unasked(view)) and scis.combo % 10 == 0 then
 					Tools.popText(ctx.tip + Vector3.new(0, 0.4, 0), "RHYTHM x" .. scis.combo, C(255, 220, 120))
 				end
 			end
-			play(if trims then "clipper_cut" else "scissors", ctx.tip, if n > 0 then 0.75 else 0.4,
-				(if id == "safetyscissors" then 1.25 elseif trims then 0.8 else 1) * SEMI ^ (math.min(scis.combo, 16) // 2))
+			play("scissors", ctx.tip, if n > 0 then 0.75 else 0.4,
+				(if id == "safetyscissors" then 1.25 else 1) * SEMI ^ (math.min(scis.combo, 16) // 2))
 		end
 	elseif State.SWEEP[id] then
 		sweepWith(ctx, speed)
@@ -1470,12 +1575,28 @@ function Tools.use(ctx)
 			CameraRig.bob(0.01)
 			if view and hit and EYE_TAGS[hit.tag] then
 				mistake(view, chair, "splash", "Right in the eyes!")
-			elseif view and hit and (hit.tag == "scalp" or hit.tag == "neck") then
-				if (view.hairWetUntil or 0) < os.clock() and every("wethint", 30) then
-					hooks.toast("Damp hair: scissors take off more for a while.")
+			elseif view and hit and (hit.tag == "scalp" or hit.tag == "neck" or hit.tag == "hair") then
+				local now = os.clock()
+				local alreadyWet = (view.hairWetUntil or 0) > now
+				local sprays = if alreadyWet then WET.sprays else (view.hairSprays or 0) + 1
+				if sprays < WET.sprays then
+					view.hairSprays = sprays
+					local more = WET.sprays - sprays
+					Tools.popText(ctx.tip + Vector3.new(0, 0.7, 0), if more == 1 then "1 MORE SPRAY!" else more .. " MORE SPRAYS!", C(150, 220, 255))
+					if every("wethint", 30) then
+						hooks.toast(if more == 1 then "Spray once more!" else "Spray " .. more .. " more times!")
+					end
+				else
+					view.hairSprays = 0
+					if not alreadyWet and every("wethint", 30) then
+						hooks.toast("Damp hair: scissors take off more for a while.")
+					end
+					if every("wetpop", 1.5) then
+						Tools.popText(ctx.tip + Vector3.new(0, 0.7, 0), "DAMP! SCISSORS +40%", C(110, 200, 255))
+					end
+					view.hairWetUntil = now + WET.secs
+					hooks.event("spray")
 				end
-				view.hairWetUntil = os.clock() + 25
-				hooks.event("spray")
 			elseif view and hit and FACE_TAGS[hit.tag] then
 				view:wetAt(hit.pos, 1.3, 0.6)
 				view:express("surprised", 0.6)
@@ -1484,9 +1605,10 @@ function Tools.use(ctx)
 		else
 			hand.squeeze = math.max(0, (hand.squeeze or 0) - dt * 8)
 		end
+		meter = dampMeter(view)
 	elseif id == "towel" then
 		-- hot towel: waving it about cools it; press it still on the face inside the green band
-		towel.temp = math.max(0, towel.temp - dt * (0.03 + math.min(speed, 20) * 0.006))
+		towel.temp = math.max(0, towel.temp - dt * (0.03 + math.min(speed, 20) * 0.018))
 		meter = { towel.temp, 0.45, 0.7, "towel" }
 		if towel.temp > 0.3 and every("steam", 0.15) then
 			Fx.burst("steam", ctx.tip + Vector3.new(0, 0.15, 0), math.ceil(towel.temp * 3))
@@ -1505,7 +1627,7 @@ function Tools.use(ctx)
 			elseif towel.temp >= 0.45 then
 				towel.press = if speed < 3 then towel.press + dt else math.max(0, towel.press - dt)
 				view:express("relaxed", 0.5)
-				if towel.press > 2 and not state.steamed then
+				if towel.press > 1 and not state.steamed then
 					hooks.send(chair, { t = "towel" })
 					Fx.burst("steam", hit.pos, 20)
 					Tools.popText(hit.pos + hit.normal * 0.4, "STEAMY!", C(255, 255, 255))
@@ -1528,9 +1650,11 @@ function Tools.use(ctx)
 				end
 			end
 			-- a held can keeps puffing once it reaches bare skin (one click per dollop left most faces half washed)
+			coat.foam = coat.foam or state.rinsed -- (as coat.again below)
+			local lather = { t = "paint", layer = "wash", again = coat.foam or nil }
 			if ctx.pressed or landed or (not near and every("autopump", 0.4)) then
 				local cells = filterSet(state.wash, view:faceCells(ctx.tip, 0.12))
-				cellsOp(view, chair, "paint:wash", { t = "paint", layer = "wash" }, cells)
+				cellsOp(view, chair, "paint:wash", lather, cells)
 				table.insert(foam.dollops, { p = here, budget = 700 })
 				if #foam.dollops > 6 then
 					table.remove(foam.dollops, 1)
@@ -1546,7 +1670,7 @@ function Tools.use(ctx)
 					while #cells > d.budget do
 						table.remove(cells)
 					end
-					if cellsOp(view, chair, "paint:wash", { t = "paint", layer = "wash" }, cells) then
+					if cellsOp(view, chair, "paint:wash", lather, cells) then
 						d.budget -= #cells
 						hooks.event("wash")
 						if every("foamtick", 0.33) then
@@ -1608,7 +1732,7 @@ function Tools.use(ctx)
 					rinse.dry += dt
 					if rinse.dry > 2.5 then
 						rinse.dry = 0
-						mistake(view, chair, "splash", "Glub glub! There's nothing left to rinse.")
+						hooks.toast(if count(state.wash) < #state.face * 0.6 then "Put on more soap first!" else "All clean!")
 					end
 				end
 				if every("rinsewet", 0.2) then
@@ -1662,21 +1786,24 @@ function Tools.use(ctx)
 					if view:maskOver(hit.vertex) and not state.peeled then
 						-- a mask that has set comes off in one slurp, with everything under it
 						if view:maskSetFraction() >= 1 then
-							spot.mask += dt
+							spot.mask += math.min(dt, 0.1) / PEEL_SECS -- how far, 0..1
 							hand.jitter = 0.02 + 0.05 * spot.mask
-							view:peelTo(math.min(0.6, spot.mask))
-							if spot.mask > 0.6 then
+							view:peelTo(0.6 * math.min(1, spot.mask), ctx.tip)
+							if spot.mask >= 1 then
 								spot.mask = 0
+								local sheet = view.sheet
 								hooks.send(chair, { t = "peel", q = 1 })
 								Tools.popText(ctx.tip + hit.normal * 0.5, "SHLOOORP!", C(185, 225, 180))
-								play("peel_long", ctx.tip, 0.9, 1.4)
-								flySheet(view:headPosition() - view.cf.LookVector * 0.6, -view.cf.LookVector)
+								if not sheet then
+									play("peel_long", ctx.tip, 0.9, 1.4)
+									flySheet(view:headPosition() - view.cf.LookVector * 0.6, -view.cf.LookVector)
+								end
 								CameraRig.shake(0.3)
 								haptic("pop")
 								hooks.event("peel")
 							end
 						elseif every("wetmask", 3) then
-							hooks.toast("Still wet! Wait until the mask goes pale and matte.")
+							hooks.toast("Still wet! Wait until the mask goes pale and matte.", "wait")
 						end
 						busy = true
 					else
@@ -1689,7 +1816,7 @@ function Tools.use(ctx)
 						mistake(view, chair, "pinch", "Suction hickey! Keep the vacuum moving.")
 					end
 					if every("suctug", 0.08) then -- the wand tugs the skin toward it
-						view:push(hit.pos, hit.normal * 1.5)
+						view:push(hit.pos, hit.normal * (if ctx.resting then 0.3 else 1.5))
 					end
 				end
 			end
@@ -1716,7 +1843,7 @@ function Tools.use(ctx)
 				local busy, pouring = clearSkin(ctx, spot.saved)
 				spot.saved = 0
 				play("pick", ctx.tip, if busy or pouring then 0.5 else 0.2, 1.3)
-				if busy or pouring then
+				if (busy or pouring) and not ctx.resting then
 					view:push(hit.pos, hit.normal * 0.8)
 				end
 			end
@@ -1747,57 +1874,26 @@ function Tools.use(ctx)
 			end
 			loop("mask_spread", ctx.tip, math.clamp(speed / 6, 0, 0.8), 0.85 + 0.1 * math.clamp(speed / 6, 0, 1))
 			if not state.peeled and count(state.mask) >= #state.face * 0.75 and every("maskset", 20) then
-				hooks.toast("Now let it set: wait until it goes pale and matte, then peel from an edge.")
+				hooks.toast("Wait until it turns pale, then peel slowly.", "wait")
 			end
 		elseif touching and EYE_TAGS[hit.tag] then
 			eyePoke(view, chair, dt, "Eyes closed, please!")
 		end
 	elseif id == "cream" then
-		-- dip in the jar for a dollop, streak it on, then rub until it melts in and glows
-		if ctx.pressed and (ctx.tip - entry.restCF.Position).Magnitude < 0.9 then
-			cream.budget = CREAM_DOLLOP
-			play("cream_rub", ctx.tip, 0.5, 1.4)
-			haptic("soft")
-		end
-		-- the dollop on the fingers gets smaller as it is used up
-		local k = 0.4 + 0.6 * math.clamp(cream.budget / CREAM_DOLLOP, 0, 1)
-		for _, p in if hand.heldModel then hand.heldModel:GetChildren() else {} do
-			if p:IsA("BasePart") and p.Name ~= "Pivot" then
-				local full = p:GetAttribute("Full")
-				if not full then
-					full = p.Size
-					p:SetAttribute("Full", full)
-				end
-				p.Transparency = if cream.budget <= 0 then 1 else 0
-				p.Size = full * k
-			end
+		-- rub it in until it melts and glows; the dollop on the fingers fades with it, and there is a new one for the next bare spot
+		local left = 1 -- of the cream on the skin under the fingers: 0 once every cell there counts
+		if view and state and ordered(ctx.order, "moisturize") then
+			view:wantCream(function(c) -- 1 = bare, 0 = rubbed in
+				return if state.cream[c] then 0 else 1 - (cream.rub[c] or 0)
+			end)
 		end
 		if touching and state and FACE_TAGS[hit.tag] then
 			local cells = view:faceCells(ctx.tip, 0.34)
-			local fresh = {}
-			for _, c in cells do
-				if not state.cream[c] and not cream.rub[c] then
-					table.insert(fresh, c)
-				end
-			end
-			if #fresh > 0 and cream.budget > 0 then
-				while #fresh > cream.budget do
-					table.remove(fresh)
-				end
-				view:smear(fresh)
-				for _, c in fresh do
-					cream.rub[c] = 0.01
-				end
-				cream.budget -= #fresh
-			elseif #fresh > 0 and every("creamout", 3) then
-				hooks.toast("Out of cream: dip your fingers in the jar.")
-			end
 			if speed > 0.4 then
 				local done = {}
 				for _, c in cells do
-					local r = cream.rub[c]
-					if r then
-						r += dt * (1.2 + math.min(speed, 10) * 0.5) -- an unhurried stroke moves ~1.4 studs/s
+					if not state.cream[c] then
+						local r = (cream.rub[c] or 0) + dt * (2.4 + math.min(speed, 10)) -- an unhurried stroke moves ~1.4 studs/s
 						if r >= 1 then
 							table.insert(done, c)
 							cream.rub[c] = nil
@@ -1808,7 +1904,6 @@ function Tools.use(ctx)
 				end
 				if #done > 0 then
 					cellsOp(view, chair, "paint:cream", { t = "paint", layer = "cream" }, done)
-					view:wipe("smear", done, 1.4)
 					hooks.event("cream")
 					if every("creamglint", 0.2) then
 						Fx.burst("sparkle", ctx.tip, 1)
@@ -1816,12 +1911,14 @@ function Tools.use(ctx)
 					end
 				end
 			end
-			-- rubbed in, it lifts what sticks in the skin
-			local creamed = false
-			for _, c in cells do
-				creamed = creamed or state.cream[c] ~= nil or cream.rub[c] ~= nil
+			if #cells > 0 then
+				left = 0
+				for _, c in cells do
+					left += if state.cream[c] then 0 else (1 - (cream.rub[c] or 0)) / #cells
+				end
 			end
-			if creamed and speed > 0.4 then
+			-- rubbed in, it lifts what sticks in the skin
+			if #cells > 0 and speed > 0.4 and not lending then
 				clearSkin(ctx, dt)
 			end
 			loop("cream_rub", ctx.tip, math.clamp(speed / 6, 0, 0.7), 0.8 + 0.1 * math.clamp(speed / 6, 0, 1))
@@ -1834,6 +1931,12 @@ function Tools.use(ctx)
 			end
 		elseif touching and EYE_TAGS[hit.tag] then
 			eyePoke(view, chair, dt, "Eyes closed, please!")
+		end
+		cream.shown = math.min(left, (cream.shown or 1) + dt * 4) -- goes with the rubbing, comes back softly
+		for _, p in hand.heldModel:GetChildren() do
+			if p.Name == "body" then
+				p.Transparency = 1 - (1 - ToolDefs.CREAM_CLEAR) * cream.shown
+			end
 		end
 	elseif id == "toothbrush" then
 		if view and state then
@@ -1851,7 +1954,7 @@ function Tools.use(ctx)
 							local dir = tip.vel.Unit
 							local scrub = brush.dir ~= nil and dir:Dot(brush.dir) < -0.3
 							for _, n in under do
-								brush.acc[n] = (brush.acc[n] or 0) + dt * (0.12 + math.min(speed, 6) * 0.05) + (if scrub then 0.05 else 0)
+								brush.acc[n] = (brush.acc[n] or 0) + dt * (0.25 + math.min(speed, 6) * 0.1) + (if scrub then 0.05 else 0)
 							end
 							if scrub and every("brushfoam", 0.15) then
 								Fx.burst("foam", ctx.tip, 3)
@@ -1862,12 +1965,12 @@ function Tools.use(ctx)
 						loop("brush_teeth", ctx.tip, math.clamp(speed / 6, 0, 0.9), 0.95 + 0.1 * math.clamp(speed / 6, 0, 1))
 						hand.jitter = 0.015
 						if state.food == tooth and every("spinachhint", 5) then
-							hooks.toast("That spinach is stuck! Pinch it out with your bare fingers.")
+							hooks.toast("Pull the leaf out with an empty hand!")
 						end
 						-- bling: hold the brush still on a sparkling tooth
-						if (state.teeth[tooth] or 1) <= 0 and speed < 0.8 and not state.gems[tooth] then
+						if (state.teeth[tooth] or 1) <= 0 and speed < 0.8 and not state.gems[tooth] and not lending then
 							brush.still += dt
-							if brush.still > 1.2 then
+							if brush.still > 0.8 then
 								brush.still = 0
 								hooks.send(chair, { t = "gem", tooth = tooth })
 								Tools.popText(ctx.tip + Vector3.new(0, 0.35, 0), "BLING!", C(140, 240, 255))
@@ -1885,7 +1988,7 @@ function Tools.use(ctx)
 					end
 					if clean then
 						brush.cleanSaid = view
-						hooks.toast("Sparkling! (Hold the brush still on a clean tooth for some bling...)")
+						hooks.toast(if state.food then "Pull the leaf out with an empty hand!" elseif lending then "Sparkling!" else "Sparkling! (Hold the brush still on a clean tooth for some bling...)")
 					end
 				end
 			end
@@ -1937,7 +2040,7 @@ function Tools.use(ctx)
 				if #inside == 0 and kind == "lips" and hit.tag == "nose" then
 					under = {} -- a big nose hangs over the lips: brushing past its tip is not a smear
 				end
-				local cells = filterZone(state, kind, if #inside > 0 and mk.still < 1 then inside else under, color)
+				local cells = filterZone(state, kind, if #inside > 0 and (kind ~= "blush" or mk.still < 1) then inside else under, color)
 				if cellsOp(view, chair, "makeup:" .. kind .. ":" .. color, { t = "makeup", kind = kind, color = color }, cells) then
 					hooks.event("makeup")
 					local out = 0
@@ -1965,15 +2068,9 @@ function Tools.use(ctx)
 			end
 		end
 		-- zone complete in the ordered colour: a little reward, once per zone
-		local want = orderedColor(ctx.order, kind)
+		local want = orderedColor(ctx, kind)
 		if view and state and want and not mk.done[kind] and every("mkdone", 0.5) then
-			local zone, good = state.zones[kind], 0
-			for _, c in zone do
-				if state.makeup[kind][c] == want then
-					good += 1
-				end
-			end
-			if #zone > 0 and good / #zone >= 0.8 then
+			if next(state.makeup[kind]) and not next(Orders.makeupLeft(state, kind, want)) then
 				mk.done[kind] = true
 				local at = if kind == "lips" then view:mouthPosition() else view:headPosition()
 				Sfx.play("ding", at, 0.6, combo("zone"))
@@ -1988,46 +2085,32 @@ function Tools.use(ctx)
 			end
 		end
 	elseif id == "cup" then
-		-- hold to tip the cup; they can only gulp so fast, so tip too far and it spills down their face
+		-- just hold: the cup tips as far as they can gulp and no further, so it only spills away from the mouth
 		local water = entry.parts.water
 		ToolDefs.state(entry.model).level = cup.level
-		cup.tilt = math.clamp(cup.tilt + (if ctx.using then dt * 0.6 else -dt * 1.4), 0, 1)
+		local threshold = 0.18 + (1 - cup.level) * 0.55 -- where the water reaches the rim
+		local SIP = 0.36 -- a second
+		cup.tilt = math.clamp(cup.tilt + (if ctx.using then dt * 0.6 else -dt * 1.4), 0, threshold + SIP / 2.4)
 		hand.toolGrip = DEFS.cup.grip * CFrame.Angles(-cup.tilt * 1.7, 0, 0)
 		if water then
 			water.Transparency = if cup.level > 0.02 then 0.2 else 1
 		end
-		local GULP = 0.4
 		if cup.level > 0.01 then
-			local threshold = 0.18 + (1 - cup.level) * 0.55
 			local flow = math.max(0, cup.tilt - threshold) * 2.4
-			meter = { math.clamp(flow / (GULP * 2), 0, 1), 0.35, 0.55, "pour" }
 			if flow > 0 then
-				cup.level = math.max(0, cup.level - flow * dt)
+				local poured = 2 * flow * dt -- a cup is gone in a second and a half
+				cup.level = math.max(0, cup.level - poured)
 				local mouth = view and view:mouthPosition()
-				if view and mouth and (ctx.tip - mouth).Magnitude < 0.75 then
-					cup.drunk += math.min(flow, GULP) * dt
+				if view and mouth and (ctx.tip - mouth).Magnitude < 0.9 then
+					cup.drunk += poured
 					view:express("drink", 0.4)
 					view.cupAt = entry.model:GetPivot().Position -- their hand comes up to help
-					if every("gulp", 0.55) then
-						play("gulp", mouth, 0.8)
+					if every("gulp", 0.9) then
+						play("gulp", mouth, 0.45)
 						haptic("soft")
 					end
-					local over = flow - GULP
-					if over > 0 then
-						cup.spill += over * dt
-						local chin = mouth - view.cf.UpVector * 0.3
-						Fx.burst("water", chin, 2, -Vector3.yAxis)
-						if every("spillwet", 0.2) then
-							view:wetAt(chin, 2, math.min(1, over * 3))
-						end
-						if every("sputter", 1) then
-							play("spill_splash", chin, 0.6)
-							view:vocal("gasp", 0.6)
-							view:express("surprised", 0.4)
-						end
-					end
 				else
-					cup.spill += flow * dt
+					cup.spill += poured
 					Fx.burst("water", ctx.tip, 3, Hands.toolCFrame(hand).LookVector)
 					if view and hit and FACE_TAGS[hit.tag] and every("pourwet", 0.2) then
 						view:wetAt(hit.pos, 1.8, 0.8)
@@ -2037,16 +2120,19 @@ function Tools.use(ctx)
 			end
 			if cup.spill > 0.3 and not cup.splashed and view then
 				cup.splashed = true
-				mistake(view, chair, "splash", "Splash! Tip it slowly: keep the needle in the green.")
+				mistake(view, chair, "splash", "Splash! Hold the cup at their mouth.")
 			end
 			if cup.level <= 0.01 and not cup.said then
 				cup.said = true
-				if cup.drunk >= 0.55 and state and not state.watered then
-					hooks.send(chair, { t = "water" })
-					hooks.event("water")
-					hooks.toast("Ahh, refreshing!")
-					haptic("thud")
-				elseif cup.drunk < 0.55 then
+				if cup.drunk >= 0.55 then
+					if state and not state.watered then
+						hooks.send(chair, { t = "water" })
+						hooks.event("water")
+						hooks.toast("Ahh, refreshing!")
+						haptic("thud")
+					end
+					hooks.event("cupdone") -- the cup goes back by itself
+				else
 					hooks.toast("That went everywhere except my mouth! Grab another cup.")
 				end
 			end
@@ -2072,7 +2158,7 @@ function Tools.use(ctx)
 			pinch.soft, pinch.view = nil, nil
 		end
 	elseif not id and ctx.pressed and view and view.soft and hit and state and view.soft:canGrab(hit.vertex)
-		and not view:pimpleAt(hit.pos, 0.22) and not (next(state.mask) and not state.peeled)
+		and not view:pimpleAt(hit.pos, 0.22) and not (next(state.mask) and not state.peeled) and not view:foodAt(hit.pos)
 		and view.soft:grab(hit.pos, 0.3)
 	then
 		pinch.soft, pinch.view = view.soft, view
@@ -2111,7 +2197,7 @@ function Tools.use(ctx)
 		end
 		local pimple = if hit and hit.tag ~= "scalp" then view:pimpleAt(hit.pos, 0.22) else nil
 
-		if state.food and (pick.active or (ctx.using and view:toothAt(ctx.tip, 0.22) == state.food)) then
+		if state.food and (pick.active or (ctx.using and (ctx.tip - view:toothPosition(state.food)).Magnitude < 0.35)) then
 			-- pinch the spinach and pull: it stretches like a noodle, then lets go
 			pose = "pinch"
 			hand.squeeze = 0.8
@@ -2142,139 +2228,63 @@ function Tools.use(ctx)
 				view:tugFood(nil)
 			end
 		elseif squeeze.i or (ctx.using and pimple) then
-			-- two-finger squeeze: hold to build pressure, ease off to keep the needle in the band;
-			-- time inside the band ripens the head, pressure above it strains the skin
+			-- two-finger squeeze: just hold. The needle stops in the green, and time there ripens the head (less once steamed).
 			local i = squeeze.i or pimple
 			if squeeze.i ~= i then
-				squeeze.i, squeeze.p, squeeze.core, squeeze.strain = i, 0, 0, 0
+				squeeze.i, squeeze.p, squeeze.core = i, 0, 0
 				squeeze.center = 0.5 + ((i * 37) % 10) / 40 -- each pimple wants its own pressure
 				squeeze.width = if state.steamed then 0.19 else 0.14
 			end
-			if hit then
+			local on = hit and view:pimpleAt(hit.pos, 0.5) == i -- the hand is still on it: taken away, the bar falls
+			if on then
 				squeeze.pos, squeeze.n = hit.pos, hit.normal
 			end
 			pose = "pinch"
 			local lo, hi = squeeze.center - squeeze.width, squeeze.center + squeeze.width
 			local ripe = squeeze.p >= lo and squeeze.p <= hi -- in the green everything slows down, so a person can ride it
-			if ctx.using then
-				squeeze.p = math.min(1, squeeze.p + dt * (if ripe then 0.3 else 0.7) * (1 + 0.2 * math.sin(os.clock() * 9)))
+			if ctx.using and on then
+				squeeze.p = math.min(squeeze.center, squeeze.p + dt * (if ripe then 0.3 else 0.7) * (1 + 0.2 * math.sin(os.clock() * 9)))
 				squeeze.lastHold = os.clock()
 			else
-				squeeze.p = math.max(0, squeeze.p - dt * (if ripe then 0.45 else 1.5))
+				squeeze.p = math.max(0, squeeze.p - dt * (if ripe and on then 0.45 else 1.5))
 			end
-			if squeeze.p >= lo and squeeze.p <= hi then
+			if on and squeeze.p >= lo and squeeze.p <= hi then
 				squeeze.core += dt
 				if every("ripen", 0.3) then
 					play("squeeze", squeeze.pos, 0.35, 0.6 + squeeze.core * 0.5)
 				end
-			elseif squeeze.p > hi then
-				squeeze.strain += dt * (squeeze.p - hi) * 4
-				if every("strain", 0.6) then
-					view:express("wince", 0.4)
-				end
 			end
 			meter = { squeeze.p, lo, hi, "pop" }
-			view:setSqueeze(i, 0.4 * squeeze.p + 0.6 * squeeze.core)
+			view:setSqueeze(i, 0.4 * squeeze.p + squeeze.core)
 			hand.squeeze = squeeze.p
 			hand.jitter = squeeze.p * 0.02
-			if ctx.using and every("squeeze", 0.16) then
+			if ctx.using and on and every("squeeze", 0.16) then
 				play("squeeze", squeeze.pos, 0.2 + 0.4 * squeeze.p, 0.8 + squeeze.p * 0.6)
 				haptic("tick")
 			end
 			local pos, n = squeeze.pos or ctx.tip, squeeze.n or Vector3.yAxis
-			if squeeze.core >= 1 then
-				local perfect = squeeze.strain < 0.2
-				local q = if perfect then 1 else math.clamp(1.1 - squeeze.strain, 0.15, 1) -- a clean squeeze is full marks
+			if squeeze.core >= (if state.steamed then 0.4 else 0.6) then
 				squeeze.i = nil
 				view:setSqueeze(i, 0)
-				hooks.send(chair, { t = "pop", i = i, q = q })
-				play("pop", pos, 1, (0.8 + q * 0.4) * combo("pop"))
+				hooks.send(chair, { t = "pop", i = i, q = 1 })
+				play("pop", pos, 1, 1.8 * combo("pop"))
 				play("squeeze", pos, 0.35, 0.6)
 				Fx.burst("sparkle", pos, 5)
-				Tools.popText(pos + n * 0.4 + Vector3.new(0, 1, 0), if perfect then "PERFECT POP!" else "pop.", C(255, 250, 180))
-				CameraRig.shake(if perfect then 0.45 else 0.2)
-				if perfect then
-					CameraRig.punch(9)
-					lensSplat()
-					Fx.burst("stars", view:headPosition() + Vector3.new(0, 1.3, 0), 10) -- over the head: glare on the face hid the pop
-					task.delay(0.18, Sfx.play, "ding", pos, 0.5, combo("zone"))
-				end
+				Tools.popText(pos + n * 0.4 + Vector3.new(0, 1, 0), "PERFECT POP!", C(255, 250, 180))
+				CameraRig.shake(0.45)
+				CameraRig.punch(9)
+				lensSplat()
+				Fx.burst("stars", view:headPosition() + Vector3.new(0, 1.3, 0), 10) -- over the head: glare on the face hid the pop
+				task.delay(0.18, Sfx.play, "ding", pos, 0.5, combo("zone"))
 				hooks.event("pop")
-			elseif squeeze.strain > 1 then
-				squeeze.i = nil
-				view:setSqueeze(i, 0)
-				hooks.send(chair, { t = "pop", i = i, q = 0.15 })
-				mistake(view, chair, "pinch", "Too hard! Ease off to stay in the green.")
-				play("pop", pos, 1, 0.7)
 			elseif os.clock() - squeeze.lastHold > 0.8 then
 				squeeze.i = nil -- wandered off: start again later
 				view:setSqueeze(i, 0)
 			end
-		elseif hit and ctx.using and next(state.mask) and not state.peeled and (FACE_TAGS[hit.tag] or peel.active) then
-			-- peel: needs a set mask, starts at an edge, and tears if you yank it
-			pose = "pinch"
-			local set = view:maskSetFraction()
-			if not peel.active then
-				if set < 0.6 then
-					if every("wetmask", 2) then
-						hooks.toast("Still wet! Wait until the mask goes pale and matte.")
-					end
-				else
-					local m, bare = 0, 0
-					for _, c in view:faceCells(ctx.tip, 0.25) do
-						if state.mask[c] then
-							m += 1
-						else
-							bare += 1
-						end
-					end
-					if m > 0 and (bare > 0 or peel.progress > 0) then
-						peel.active, peel.last = true, ctx.tip
-						play("mask_peel", ctx.tip, 0.4, 1.2)
-					elseif every("edgehint", 3) then
-						hooks.toast("Pinch the EDGE of the mask to start peeling.")
-					end
-				end
-			end
-			if peel.active then
-				local step = (ctx.tip - peel.last).Magnitude
-				peel.last = ctx.tip
-				if speed > 9 then
-					if every("tear", 0.5) then
-						peel.tears += 1
-						Tools.popText(ctx.tip, "RIIIP!", C(255, 110, 110))
-						Fx.burst("goo", ctx.tip, 4, nil, C(185, 225, 180))
-						play("mask_peel", ctx.tip, 0.7, 1.6)
-						view:express("wince", 0.4)
-					end
-				else
-					local before = peel.progress
-					peel.progress = math.min(1, peel.progress + step / 1.8)
-					if math.floor(peel.progress * 18) > math.floor(before * 18) then
-						haptic("tick")
-					end
-				end
-				view:peelTo(peel.progress)
-				loop("mask_spread", ctx.tip, math.clamp(speed / 6, 0.1, 0.8), 0.7 + speed * 0.04) -- sticky crackle
-				meter = { math.min(speed / 12, 1), 0, 0.75, "peel" }
-				if peel.progress >= 1 then
-					local q = math.clamp((if set >= 1 then 1 else 0.5) - 0.25 * peel.tears, 0.1, 1)
-					hooks.send(chair, { t = "peel", q = q })
-					if q >= 0.95 then
-						Tools.popText(ctx.tip + hit.normal * 0.5, "ONE-PIECE PEEL!", C(255, 230, 90))
-						Fx.burst("stars", ctx.tip, 26)
-						CameraRig.shake(0.3)
-						Sfx.play("peel_long", ctx.tip, 0.9, 1)
-						flySheet(view:headPosition() - view.cf.LookVector * 0.6, -view.cf.LookVector)
-					else
-						Tools.popText(ctx.tip + hit.normal * 0.4, if peel.tears > 0 then "torn..." else "peeled", C(185, 225, 180))
-						play("mask_peel", ctx.tip, 0.9)
-					end
-					Hands.hitstop(30)
-					haptic("pop")
-					peel.active, peel.progress, peel.tears = false, 0, 0
-					hooks.event("peel")
-				end
+		elseif hit and ctx.using and next(state.mask) and not state.peeled and FACE_TAGS[hit.tag] then
+			pose = "pinch" -- (once it has set, Tools.tugMask has the hand)
+			if view:maskSetFraction() < 1 and every("wetmask", 2) then
+				hooks.toast("Still wet! Wait until the mask goes pale and matte.", "wait")
 			end
 		elseif hit and ctx.using and (hit.tag == "scalp" or FACE_TAGS[hit.tag]) then
 			-- massage: slow steady circles melt them; frantic rubbing just tickles
@@ -2315,7 +2325,7 @@ function Tools.use(ctx)
 				else
 					local before = state.massage
 					if before < 1 then
-						hooks.send(chair, { t = "massage", amt = math.min(massage.acc / (2 * math.pi) * 0.2, 0.05) }) -- server caps at 0.05
+						hooks.send(chair, { t = "massage", amt = math.min(massage.acc / (2 * math.pi) * 0.4, 0.1) }) -- server caps at 0.1
 					end
 					if before < 1 and state.massage >= 1 then
 						meltdown(view)
@@ -2338,9 +2348,6 @@ function Tools.use(ctx)
 		else
 			pick.active = false
 			massage.last, massage.center, massage.tip, massage.acc = nil, nil, nil, 0
-			if peel.active then
-				peel.active = false -- let go mid-peel: the flap stays lifted, pinch again to carry on
-			end
 			pose = if hand.brushing then "massage_flat" elseif hit and (ctx.tip - hit.pos).Magnitude < 1.2 then "hover" else "rest_open"
 		end
 	elseif squeeze.i and view then
@@ -2352,7 +2359,8 @@ function Tools.use(ctx)
 	end
 	if ctx.tugging then
 		hand.brushing = true -- (a quick pull across the face is no slap)
-		pose = "pinch"
+		pose = hand.wish or "pinch"
+		meter = if peel.active then { math.min(peel.speed / 12, 1), 0, 0.75, "peel" } else nil
 	end
 	if os.clock() < (hand.swingUntil or 0) and not hand.brushing then
 		pose = "swat"
@@ -2378,7 +2386,7 @@ function Tools.ready(hand, view, hit): boolean
 	if not T then
 		return false
 	end
-	return view:blackheadAt(hit.pos, T.radius + 0.06) ~= nil
+	return view:blackheadAt(hit.pos, T.radius + BLACKHEAD_GRACE) ~= nil
 		or (unlocked.pimples and view:pimpleAt(hit.pos, T.radius + 0.06) ~= nil)
 		or (view.pores ~= nil and view.pores.top > 0 and #view.pores:near(hit.pos, T.radius, true) > 0)
 end
@@ -2411,7 +2419,7 @@ function Tools.silence()
 		Sfx.loop(name, false)
 	end
 	table.clear(loopLvl)
-	for _, n in { "clipper_loop", "suction_loop", "rinse_loop", "foam_loop" } do
+	for _, n in { "clipper_loop", "suction_loop", "blower_loop", "rinse_loop", "foam_loop" } do
 		Sfx.loop(n, false)
 	end
 	Tools.meter(nil)
@@ -2428,7 +2436,7 @@ local function seatFrame(view, chair)
 end
 
 -- points = {Vector3}; returns true if touching the head
-function Tools.contact(hand, view, chair, points, steady, active, strike)
+function Tools.contact(hand, view, chair, points, steady, active, strike, resting)
 	if not view then
 		return false
 	end
@@ -2450,7 +2458,8 @@ function Tools.contact(hand, view, chair, points, steady, active, strike)
 		CameraRig.shake(0.6)
 		CameraRig.punch(10)
 		Hands.impulse(hand, n * speed * 0.6)
-		hooks.toast(string.format("SLAP! The customer will remember that... (-%d)", Orders.slapCost(math.max(1, view.state.slaps), view.order.tutorial)))
+		local cost = Orders.slapCost(math.max(1, view.state.slaps), view.order.tutorial)
+		hooks.toast("SLAP! The customer will remember that..." .. (if cost > 0 then string.format(" (-%d%%)", cost) else "")) -- (of the score, not of the pay)
 		hooks.event("slap")
 		return true
 	end
@@ -2468,9 +2477,9 @@ function Tools.contact(hand, view, chair, points, steady, active, strike)
 			-- dent the jelly face (fingertips, palm = 3rd point, tool tip); a pinching hand only pulls
 			if view.soft and pinch.soft ~= view.soft then
 				local r = if hand.held then 0.07 elseif i == 3 then 0.16 else 0.1
-				view.soft:touch(p, r, hand.vel, if hand.pose == "massage_knead" then 1 else 0.2)
+				view.soft:touch(p, r, if resting then Vector3.zero else hand.vel, if hand.pose == "massage_knead" then 1 else 0.2)
 			end
-			if vIn > 2 then
+			if vIn > 2 and not resting then
 				-- a tool rests on the skin, however quick the stroke, and fingers rub it: neither shoves the head about
 				local k = if hand.held then 0.05 elseif steady then 0.15 else 0.3
 				local push = hand.vel * 0.25 * k - n * (HEAD_R - dist) * 6 * k

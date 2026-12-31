@@ -3,7 +3,8 @@
 -- teeth, hair. Also always the water: clear beads where it lands, which run a little and dry. Parts cost no editable budget,
 -- so work stays visible. Private to CustomerView.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local MAKEUP = require(Shared:WaitForChild("Orders")).MAKEUP
+local Orders = require(Shared:WaitForChild("Orders"))
+local MAKEUP = Orders.MAKEUP
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local Lumps = {}
@@ -11,6 +12,8 @@ Lumps.__index = Lumps
 
 local C = Color3.fromRGB
 local FOAM, MASK, MASK_SET, CREAM, STAIN = C(235, 244, 255), C(100, 205, 125), C(178, 222, 172), C(255, 250, 236), C(196, 160, 70)
+local TOO_LONG = C(235, 30, 25)
+local WANTED = C(30, 170, 255) -- "cream here": a blue no skin or cream has
 local WATER, DRY_FROM, DRY_FOR = C(205, 236, 255), 2, 4 -- seconds a bead sits, then shrinks away
 
 local function anchor(model: Model)
@@ -32,7 +35,6 @@ function Lumps.new(view, noSkin: boolean, noHair: boolean)
 		maskStep = 0,
 		wiped = {}, -- [face cell] = 0..1 of its foam rinsed off (seen before the rinse op lands)
 		beads = {}, -- [face cell] = {born, size, run}: water on the skin
-		foamCells = {},
 	}, Lumps)
 	self.foam = Instance.new("Model")
 	self.foam.Name = "Foam"
@@ -46,20 +48,26 @@ function Lumps.new(view, noSkin: boolean, noHair: boolean)
 	end
 	self.foam.Parent = view.model
 	-- lather sits on a spread of cells: the nose and lips are ten times denser than the forehead
-	local P, gap, kept = view.decoded.positions, if Quality.tier == "low" then 0.15 else 0.1, {}
-	for cell, v in view.state.face do
-		local free = true
-		for _, q in kept do
-			if (P[v] - q).Magnitude < gap then
-				free = false
-				break
+	local P = view.decoded.positions
+	local function spread(gap: number): { number }
+		local cells, kept = {}, {}
+		for cell, v in view.state.face do
+			local free = true
+			for _, q in kept do
+				if (P[v] - q).Magnitude < gap then
+					free = false
+					break
+				end
+			end
+			if free then
+				table.insert(kept, P[v])
+				table.insert(cells, cell)
 			end
 		end
-		if free then
-			table.insert(kept, P[v])
-			table.insert(self.foamCells, cell)
-		end
+		return cells
 	end
+	self.foamCells = spread(if Quality.tier == "low" then 0.15 else 0.1)
+	self.wantCells = spread(if Quality.tier == "low" then 0.4 else 0.32) -- a few dots say where; more covers the face
 	self:update()
 	self:sync()
 	return self
@@ -135,6 +143,9 @@ function Lumps:wipe(cells: { number }, radiusScale: number?)
 	local P, st = self.view.decoded.positions, self.view.state
 	local reach = 0.1 * (radiusScale or 1)
 	for _, cell in self.foamCells do
+		if self.wiped[cell] == 1 then
+			continue
+		end
 		local p = P[st.face[cell]]
 		for _, c in cells do
 			if (P[st.face[c]] - p).Magnitude < reach then
@@ -169,6 +180,24 @@ function Lumps:splash(at: Vector3, reach: number)
 	end
 end
 
+-- What Hair and Skin say with red tips and stripes. goals = the ordered length of every scalp cell; cells = a makeup zone still to paint.
+function Lumps:setGoals(goals: { number }?)
+	if goals ~= self.goals then
+		self.goals = goals
+		self:sync()
+	end
+end
+
+function Lumps:setGuide(left: { [number]: boolean }?)
+	self.zone = left
+	self:sync()
+end
+
+-- Dots on the face cells that are still bare, for a head without a skin image. Called every frame the jar is held: they go by themselves after.
+function Lumps:want(left: (number) -> number)
+	self.left, self.wantAt = left, self.view.t
+end
+
 -- Draw the state as it is now.
 function Lumps:sync()
 	local view = self.view
@@ -189,6 +218,8 @@ function Lumps:sync()
 			local shade = st.makeup.lips[cell] or st.makeup.shadow[cell] or st.makeup.blush[cell]
 			if st.mask[cell] and not st.peeled then
 				size, color = 0.2, maskColor
+			elseif self.zone and self.zone[cell] then -- (also over the wrong colour) blue and white, as the stripes
+				size, color = 0.08, if cell % 2 == 0 then C(120, 200, 255) else Color3.new(1, 1, 1)
 			elseif shade then
 				size, color = 0.13, (MAKEUP[tonumber(shade) or 1] or MAKEUP[1]).color
 			elseif st.cream[cell] then
@@ -208,7 +239,8 @@ function Lumps:sync()
 		local color = view.order.look.hair
 		for cell, v in st.scalp do
 			local len = st.hair[cell] or 0
-			self:_put("hair" .. cell, v, "ball", if len >= 0.03 then 0.12 + 0.4 * len else nil, color)
+			local long = self.goals and Orders.lengthOff(len, self.goals[cell]) > 0
+			self:_put("hair" .. cell, v, "ball", if len >= 0.03 then 0.12 + 0.4 * len else nil, if long then color:Lerp(TOO_LONG, 0.6) else color)
 		end
 	end
 end
@@ -242,6 +274,22 @@ function Lumps:update()
 			self.beads[cell] = nil
 		elseif bead.run > 0 then
 			e.weld.C0 = e.c0 * CFrame.new(0, -math.clamp((age - 0.4) * 0.05, 0, 0.09), 0)
+		end
+	end
+	if self.left then
+		local held = view.t - self.wantAt < 0.2
+		local fade = 0.35 + 0.12 * math.sin(view.t * 2.4)
+		for _, cell in self.wantCells do
+			local key = "want" .. cell
+			local left = if held then self.left(cell) else 0
+			self:_put(key, view.state.face[cell], "disc", if left > 0 then 0.08 else nil, WANTED, 0.02)
+			local e = self.parts[key]
+			if e then
+				e.part.Material, e.part.Transparency = Enum.Material.Neon, 1 - fade * left
+			end
+		end
+		if not held then
+			self.left = nil
 		end
 	end
 	local set = if self.noSkin and next(view.state.mask) then math.floor(view:maskSetFraction() * 4) else 0

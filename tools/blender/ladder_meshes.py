@@ -10,9 +10,16 @@ SIDE = (0, PI / 2, 0)
 X = (0, 0, -PI / 2)
 
 
-def cut(t, low, kitchen):
+# The three grown-up scissors are one model: rails, ring lining, blade inlay, pin, and how much longer the blade is (they get slimmer with it).
+LOOK = {"kitchen": ("red", "navy", "red", "gold", 1), "barber": ("cobalt", "navy", "cobalt", "steel", 1.04), "pro": ("ink", "gold", "gold", "gold", 1.09)}
+
+
+def cut(t, low, look=None):
+    kitchen = look is not None
+    rail, lining, inlay, pin, reach = LOOK[look or "kitchen"]
+    far = lambda pts: [(x * (2 - reach) ** 2, z * reach) if z < -.3 else (x, z) for x, z in pts]
     # The rails cross at the pin. Each ring stays on its blade, even when the driver closes the scissors.
-    pivot, col = (-.2, "red") if kitchen else (-.16, "mint")
+    pivot, col = (-.2, rail) if kitchen else (-.16, "mint")
     for side, name in ((1, "bladeA"), (-1, "bladeB")):
         t.on(name)
         with t.at(s=(side, 1, 1)):
@@ -24,53 +31,26 @@ def cut(t, low, kitchen):
             t.ext([(-.055,pivot),(.047,pivot-.05),(.246,z-long+.02),(.126,z-long+.085)],
                   .058, y=y, r=FLAT, b=0 if low else .009, col=col)
             if kitchen:
-                t.ring(.118,.029,.235,0,z,ry=long-.042,flat=2.25,r=FLAT,seg=9 if low else 10,side=4,col="navy")
+                t.ring(.118,.029,.235,0,z,ry=long-.042,flat=2.25,r=FLAT,seg=9 if low else 10,side=4,col=lining)
                 if side > 0:
                     t.tube([(.37,0,.46),(.405,0,.515),(.408,0,.573),(.388,0,.61),(.337,0,.624)],
                            .039,r2=.02,seg=4 if low else 6,col=col)
                 # Double bevel towards the point. Raised red inlays on both exposed faces.
                 blade = [(-.021,-1.02),(.056,-.69),(.083,-.34),(.084,-.18),(.025,-.119),(-.078,-.158),(-.103,-.41)]
-                t.ext(blade,.04,y=y,r=FLAT,b=0 if low else .009,col="steel")
+                t.ext(far(blade),.04,y=y,r=FLAT,b=0 if low else .009,col="steel")
                 for face in (-1,1):
                     if not low or face == 1:
-                        t.ext([(-.02,-.974),(.057,-.56),(.063,-.289),(.008,-.337)],
-                              .005,y=y+face*.021,r=FLAT,b=0,col="red")
+                        t.ext(far([(-.02,-.974),(.057,-.56),(.063,-.289),(.008,-.337)]),
+                              .005,y=y+face*.021,r=FLAT,b=0,col=inlay)
                     if not low:
-                        t.ext([(-.021,-.992),(-.101,-.415),(-.072,-.313),(-.057,-.48)],
+                        t.ext(far([(-.021,-.992),(-.101,-.415),(-.072,-.313),(-.057,-.48)]),
                               .004,y=y+face*.021,r=FLAT,b=0,col="edge")
             else:
                 blade = [(-.062,-.094),(-.094,-.622)] + arc(0,-.626,.094,PI,2*PI,6) + [(.081,-.15),(.041,-.091)]
                 t.ext(blade,.042,y=y,r=FLAT,b=0 if low else .012,col="steel")
     t.on("body").cyl(.078 if kitchen else .056, .14, 0,0,pivot,seg=8 if low else 9,
-                     b=0 if low else .013,col="gold" if kitchen else "steel")
+                     b=0 if low else .013,col=pin if kitchen else "steel")
     t.box(.106 if kitchen else .072,.005,.016,0,.071,pivot,r=(0,.64,0),b=0,col="navy")
-
-
-def trimmer(t, low):
-    t.box(.54,.055,.205,0,-.045,-.681,b=0 if low else .012,col="steel")
-    t.box(.242,.06,.235,0,-.039,-.524,b=0,col="steel",tone=-.18)
-    for k in range(7):
-        t.box(.049,.047,.158,(k-3)*.077,-.045,-.841,b=0,top=.84,col="steel")
-    t.on("cutter").box(.446,.044,.156,0,.006,-.697,b=0,col="steel",tone=-.23)
-    for k in range(6):
-        t.box(.043,.033,.1,(k-2.5)*.077,.001,-.809,b=0,top=.7,col="edge")
-    t.on("body").cyl(.075,.093,0,.042,-.46,b=0,seg=6 if low else 10,col="gold")
-    with t.at(0,0,-.46,r=(0,.62,0)):
-        for side in (-1,1):
-            t.box(.096,.065,.052,side*.071,.101,0,r=(0,0,side*.5),b=0 if low else .012,col="gold")
-    for side in (-1,1):
-        t.on("body" if side == -1 else "lever")
-        with t.at(s=(side,1,1)):
-            t.ext([(-.018,-.48),(.088,-.478),(.169,-.403),(.21,-.287),(.225,-.12),
-                   (.146,-.122),(.124,-.293),(.08,-.365),(.004,-.4)],.086,r=FLAT,b=0 if low else .014,col="steel")
-            t.box(.144,.18,.787,.221,0,.198,r=(0,.079,0),b=0 if low else .033,col="cobalt")
-            if side == -1:
-                t.tube([(.246,0,.291),(.32,0,.318),(.359,0,.36),(.364,0,.415),(.342,0,.451)],
-                       .042,r2=.013,seg=4 if low else 6,col="steel")
-    # The end of the spring disappears inside the moving rubber sleeve under compression.
-    a = np.linspace(0,11*PI,12 if low else 29)
-    t.on("spring").tube(np.stack([np.linspace(-.16,.16,len(a)),.018+.062*np.cos(a),.02+.062*np.sin(a)],1),
-                        .025,seg=3 if low else 4,col="gold",caps=False)
 
 
 def brush(t, low):
@@ -229,7 +209,7 @@ def cream(t, low):
     with t.at(0,.155,-.126,r=(0,.78,0)):
         t.ext(heart,.024,z=.355,b=0,col="cream")
     t.lathe([(.274,.324),(.257,.382),(.157,.406),(.13,.46),(.06,.48),(0,.545)],0,0,-.126,b=0,seg=9,col="cream")
-    t.cyl(.299,.094,0,.286,.385,r=(1.11,0,0),b=0,seg=12,col="ice")
+    t.cyl(.299,.094,0,.211,.385,r=(1.11,0,0),b=0,seg=12,col="ice")
 
 
 def dab(t, low):
@@ -342,27 +322,12 @@ def wand(t, low):
     t.on("button").box(.079,.043,.108,0,.115,.06,b=.012,col="mint")
 
 
-def clipper_dock(t, low):
-    t.box(.388,.267,1.185,0,0,.014,b=.061,col="jade")
-    t.box(.085,.013,1.038,0,.135,.025,b=0,col="lemon")
-    t.box(.354,.156,.917,0,-.078,.029,b=0,col="navy")
-    t.box(.413,.072,.195,0,-.055,-.654,b=0,col="steel")
-    t.box(.464,.118,.11,0,-.139,-.563,b=0,col="navy")
-    for i in range(6):
-        t.box(.043,.089,.3,(i-2.5)*.078,-.114,-.716,b=0,col="navy")
-    for s in (-1,1):
-        for z in (-.483,-.332,-.181):
-            with t.at(.123*s,.123,z,r=(0,0,-s*.19)):
-                t.lathe([(.044,0),(.066,.164),(.042,.164)],seg=6,b=0,col="lemon")
-                t.cyl(.042,.008,0,.158,0,b=0,seg=5,col="ink")
-    t.box(.102,.03,.166,0,.16,-.3,b=0,col="white")
-
-
 # Maximum triangles, size in studs, builder. Scissor widths are measured shut, not at their partly open rest.
 MODELS = {
-    "safetyscissors": (640,(.94,.16,1.30),lambda t,l: cut(t,l,False)),
-    "kitchenscissors": (780,(.94,.14,1.66),lambda t,l: cut(t,l,True)),
-    "handtrimmer": (800,(.66,.24,1.52),trimmer),
+    "safetyscissors": (640,(.94,.16,1.30),lambda t,l: cut(t,l)),
+    "kitchenscissors": (780,(.94,.14,1.66),lambda t,l: cut(t,l,"kitchen")),
+    "barberscissors": (780,(.94,.14,1.70),lambda t,l: cut(t,l,"barber")),
+    "proscissors": (780,(.94,.14,1.75),lambda t,l: cut(t,l,"pro")),
     "hairbrush": (720,(.60,.45,1.87),brush),
     "fan": (1080,(.94,1.82,.47),fan),
     "leafblower": (1540,(.64,1.75,1.76),leaf),
@@ -376,7 +341,6 @@ MODELS = {
     "vacwand": (1300-8*24,(.30,.30,1.36),wand),
 }
 DOCKS = {k: v[2] for k,v in MODELS.items() if k not in ("creamjar","masktub","creamdollop","skinvac")}
-DOCKS["clippers"] = clipper_dock
 
 
 def hose(t, low):

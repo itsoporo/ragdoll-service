@@ -52,6 +52,7 @@ class Piece(propkit.Geo):
         super().__init__()
         self.id = name
         self.ao = .55               # strength of the baked shadows; less for big flat boards, whose corners darken the whole face
+        self.step = .12             # spacing of the hidden-face samples; smaller keeps faces that only peep out between two solids
         self.motion = None          # dict(kind="spin"|"swing"|"slide", axis=(x,y,z), pivot=(x,y,z), seconds=, amplitude=radians or studs)
         self.rng = np.random.default_rng(zlib.crc32(name.encode()))
 
@@ -136,9 +137,10 @@ class Piece(propkit.Geo):
             for s in (-1, 1):
                 self.leaf(at(t) + side * s * r * .4, unit(side * s * (1 - k) + tan * (k + .25) + np.array([0, .18, 0])), size, width, hang, lo, hi, None, "leaflet", fold=-.35, thin=True, mat=mat)
 
-    def limb(self, pts, radii, col="bark", hi=None, seg=8, sub=4, lump=.06, flare=0.0, step=0.0, mat="matte"):
+    def limb(self, pts, radii, col="bark", hi=None, seg=8, sub=4, lump=.06, flare=0.0, step=0.0, start=False, mat="matte"):
         """A trunk or branch along smoothed points, with radii spread evenly over them; slightly lumpy, its ridges lighter than its furrows.
-        flare > 0 spreads the roots at the first point; step > 0 makes every other ring a pale swollen scar (palm, bamboo). Returns its points."""
+        flare > 0 spreads the roots at the first point; step > 0 makes every other ring a pale swollen scar (palm, bamboo). Only its far end is closed;
+        start = True closes the first one too, where nothing covers it. Returns its points."""
         P = smooth_path(pts, sub)
         R = np.interp(np.linspace(0, 1, len(P)), np.linspace(0, 1, len(radii)), radii)
         T = np.gradient(P, axis=0)
@@ -162,11 +164,12 @@ class Piece(propkit.Geo):
                 for j in range(seg):
                     k = (j + 1) % seg
                     tris += [(o - seg + j, o - seg + k, o + k), (o - seg + j, o + k, o + j)]
-        o = len(V)
-        V.append(P[-1] + unit(T[-1]) * R[-1] * .4)
-        N.append(unit(T[-1]))
-        C.append(up)
-        tris += [(o, o - seg + j, o - seg + (j + 1) % seg) for j in range(seg)]
+        for i, out in ((len(P) - 1, 1), (0, -1))[:1 + start]:
+            o, n = len(V), unit(T[i]) * out
+            V.append(P[i] + n * R[i] * .4)
+            N.append(n)
+            C.append(up)
+            tris += [(o, i * seg + j, i * seg + (j + 1) % seg) for j in range(seg)]
         self.add(V, N, tris, np.array(C), mat)
         return P
 
@@ -254,7 +257,7 @@ def export(g, item):
     """Finish, put on its mount, turn to Roblox's axes (front = -Z), check and write src/shared/meshes/decor/<id>.luau."""
     raw, m, place = g.count, g.motion, item["placement"]
     mount = 2 if place == "wall" else 1
-    f = g.finish(ao=g.ao, floor=place in ("floor", "counter"))
+    f = g.finish(ao=g.ao, floor=place in ("floor", "counter"), step=g.step)
     P, N, C, M, T = (f[k] for k in "PNCMT")
     if place == "wall":                             # nobody sees what lies on the wall
         T = T[P[T][:, :, 2].max(1) > P[:, 2].min() + .03]

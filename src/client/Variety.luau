@@ -166,10 +166,12 @@ function Variety.morph(decoded, seed: number, look, name: string?)
 		eyeAt[i] = warp(c)
 		eyeTo[i] = fit(eyeAt[i])
 	end
+	-- eyeballs and lids turn rigidly on their bones, so they stay spheres on a stretched head: turned ellipsoids cut each other
+	local round = t.eyes.size * (scale.X * scale.Y * scale.Z) ^ (1 / 3)
 	local function map(p: Vector3, tag: string?): Vector3
 		if tag == "lid" or tag == "eye" or tag == "eyewhite" or tag == "pupil" then -- stay round: bent by the nose, shut lids left a gap
 			local i = if p.X < 0 then 1 else 2
-			return eyeTo[i] + (warp(p, tag) - eyeAt[i]) * t.eyes.size * scale
+			return eyeTo[i] + (warp(p, tag) - eyeAt[i]) * round
 		end
 		return fit(warp(p, tag), tag)
 	end

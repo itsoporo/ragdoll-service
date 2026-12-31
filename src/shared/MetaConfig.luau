@@ -96,7 +96,7 @@ M.REGULARS = {
 			"I've had my portrait painted. The artist painted you in the background.",
 			"I'm naming my new racehorse after you. It's very fast and slightly floppy.",
 		},
-		back = { "Darling, the usual. Perfection, please.", "I have forty minutes and infinite standards." },
+		back = { "The usual. Perfection, please.", "I have forty minutes and infinite standards." },
 		fond = "My personal barber. I've told the Duke he can't have you.",
 		slapped = "You struck a Fluffington. My lawyers are... deliberating. Tread carefully.",
 		botched = "My last {style} was an outrage. The gala photographers wept. Correct it.",
@@ -541,6 +541,22 @@ function M.weekOf(day: number): number
 	return (day + 3) // 7 -- weeks start on Monday (day 0 was a Thursday)
 end
 
+-- The title screen's all-time boards, from shared/Stylist.stats: each is one whole number, bigger is better.
+M.RATING_MIN = 50 -- customers before a rating counts, or one lucky 5 stars would lead for ever
+function M.boardScores(stats)
+	local served = math.floor(stats.served)
+	return {
+		time = math.floor(stats.time),
+		earned = math.floor(stats.earned),
+		served = served,
+		-- the average to two places; equal averages go to whoever served more
+		rating = if served >= M.RATING_MIN then math.floor(stats.stars / served * 100 + 0.5) * 1000000 + math.min(served, 999999) else nil,
+	}
+end
+function M.boardRating(score: number): (number, number) -- average stars, customers
+	return score // 1000000 / 100, score % 1000000
+end
+
 local function goalStat(g): string
 	return if g.k == "style" or g.k == "kind" then g.k .. ":" .. g.p else g.k
 end
@@ -678,6 +694,8 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Cosmetics, bought with salon cash, each at its own price (nothing random: cash can be bought for Robux). price 0 = owned by default; book = only from that book page.
+-- pass = comes with that pass or pack (Config.PASSES, Config.STARTER), whatever slot is open, and is not for sale here: who owns it is asked of
+-- server/Passes, never kept in the save. Such a glove has a pattern of its own (kind, accent) instead of the one worn.
 -- glove: base colour, or a bare hand (skin = true: no pattern on it). pattern: accent drawn over the glove (base overrides the glove
 -- colour). tool: tool skin (a, b = dark/light ramp). Jewellery (JewelryList) takes places on a hand instead of a slot: equip.wristR,
 -- fingerR, wristL and fingerL hold ids or nothing, a piece that takes two places stands in both. One piece a place, on either hand;
@@ -702,6 +720,12 @@ M.ITEMS = {
 	{ id = "glove_gold", slot = "glove", name = "Regulars' Gold", book = "regulars", rgb = { 235, 185, 45 } },
 	{ id = "glove_holo", slot = "glove", name = "Holo Pearl", book = "customers", rgb = { 210, 235, 255 } },
 	{ id = "glove_rose", slot = "glove", name = "Spa Rose", book = "treatments", rgb = { 255, 170, 190 } },
+	{ id = "glove_staff", slot = "glove", name = "Staff Stripes", staff = true, rgb = { 16, 92, 104 }, kind = "barber", accent = { 255, 198, 65 }, accent2 = { 125, 239, 213 } },
+
+	{ id = "glove_barber", slot = "glove", name = "Barber Pole", pass = "starterPack", rgb = { 250, 248, 244 }, kind = "barber", accent = { 214, 48, 58 }, accent2 = { 44, 84, 176 } },
+	{ id = "pair_polka", slot = "glove", name = "Polka Pals", pass = "matchingGloves", rgb = { 255, 112, 98 }, kind = "polka", accent = { 255, 244, 214 } },
+	{ id = "pair_twinkle", slot = "glove", name = "Twinkle Twins", pass = "matchingGloves", rgb = { 38, 52, 112 }, kind = "sparkle", accent = { 255, 214, 92 } },
+	{ id = "pair_checker", slot = "glove", name = "Two of a Kind", pass = "matchingGloves", rgb = { 126, 226, 192 }, kind = "checker", accent = { 32, 92, 104 } },
 
 	{ id = "pattern_none", slot = "pattern", name = "Plain", price = 0 },
 	{ id = "pattern_stripes", slot = "pattern", name = "Candy Stripes", price = 150, kind = "stripes", accent = { 255, 255, 255 } },
@@ -736,9 +760,13 @@ for _, it in JewelryList do
 	table.insert(M.ITEMS, it)
 end
 M.ITEM_BY_ID = {}
+M.PAIRS = {} -- the designs of the matching gloves
 M.DEFAULT_EQUIP = {} -- the first free thing of each slot; no jewellery
 for _, it in M.ITEMS do
 	M.ITEM_BY_ID[it.id] = it
+	if it.pass == "matchingGloves" then
+		table.insert(M.PAIRS, it.id)
+	end
 	if it.price == 0 and not it.occupies then
 		M.DEFAULT_EQUIP[it.slot] = M.DEFAULT_EQUIP[it.slot] or it.id
 	end
@@ -746,7 +774,7 @@ end
 
 function M.owns(meta, id: string): boolean
 	local it = M.ITEM_BY_ID[id]
-	return it ~= nil and (it.price == 0 or meta.owned[id] == true)
+	return it ~= nil and not it.staff and (it.price == 0 or meta.owned[id] == true)
 end
 
 -- served = customers so far: jewellery comes in as the salon gets known. -> ok, message, price
@@ -757,6 +785,9 @@ function M.canBuy(meta, cash: number, id, served: number?): (boolean, string, nu
 	end
 	if M.owns(meta, id) then
 		return false, "Already yours", 0
+	end
+	if it.pass or it.staff then
+		return false, "Not for salon cash", 0
 	end
 	if it.book then
 		return false, "Finish the book page to earn this", 0
@@ -815,6 +846,25 @@ function M.equipString(meta): string
 		table.insert(t, "picked")
 	end
 	return table.concat(t, ",")
+end
+
+-- What they wear with a borrowed glove on (server/PairGloves); nil = nothing borrowed. The outfit itself stays as it is.
+function M.lent(meta, id: string?)
+	local it = id and M.ITEM_BY_ID[id]
+	if not it or it.slot ~= "glove" then
+		return meta
+	end
+	local equip = table.clone(meta.equip)
+	equip.glove = id
+	return { equip = equip }
+end
+
+-- Saved preferences don't confer membership. A borrowed pair still covers the stylist's own choice.
+function M.dressed(meta, borrowed, staff)
+	if not borrowed and meta.equip.glove == "glove_staff" and staff ~= true then
+		return M.lent(meta, M.DEFAULT_EQUIP.glove)
+	end
+	return M.lent(meta, borrowed)
 end
 
 -- ids[slot] -> a clean equip table. may(id) = is this one allowed (nil: all are).
@@ -938,7 +988,7 @@ function M.sanitize(m)
 		local ids = table.clone(m.equip)
 		ids.fingerR = ids.fingerR or OLD_RINGS[ids.ring]
 		out.equip = cleanEquip(ids, function(id)
-			return M.owns(out, id)
+			return M.owns(out, id) or M.ITEM_BY_ID[id].pass ~= nil or M.ITEM_BY_ID[id].staff == true
 		end)
 		out.pickedLilac = if m.pickedLilac == true and ids.glove == M.DEFAULT_EQUIP.glove then true else nil
 	end
@@ -967,6 +1017,14 @@ end
 
 ----------------------------------------------------------------------------------------------------
 function M.selfTest()
+	do -- the boards: a rating waits for enough customers, then averages first and customers second
+		local few = M.boardScores({ served = 49, stars = 245, time = 61.9, earned = 10.5 })
+		assert(few.rating == nil and few.time == 61 and few.earned == 10 and few.served == 49, "board scores")
+		local five = M.boardScores({ served = 50, stars = 250, time = 0, earned = 0 }).rating
+		local more = M.boardScores({ served = 1000, stars = 4990, time = 0, earned = 0 }).rating
+		local rating, served = M.boardRating(more)
+		assert(five > more and rating == 4.99 and served == 1000, "board rating")
+	end
 	-- each regular keeps one look seed, and no two share one
 	local seeds = {}
 	for _, r in M.REGULARS do
@@ -1123,6 +1181,10 @@ function M.selfTest()
 	local ok, _, price = M.canBuy(cm, 1000, "ring_amour", 9)
 	assert(ok and price == 330, "buy ok")
 	assert(M.equipString(cm) == "glove_lilac,pattern_none,tool_classic,,,,", M.equipString(cm))
+	assert(not M.canBuy(cm, 1e6, "glove_barber") and not M.owns(cm, "pair_polka") and #M.PAIRS == 3, "a pass item is not for salon cash")
+	local passed = M.sanitize({ equip = { glove = "glove_barber" }, owned = {} })
+	assert(passed.equip.glove == "glove_barber" and M.parseEquip(M.equipString(passed)).glove == "glove_barber", "worn after a save, seen by partners")
+	assert(M.equipString(M.lent(passed, "pair_polka")) == "pair_polka,pattern_none,tool_classic,,,," and passed.equip.glove == "glove_barber" and M.lent(passed, nil) == passed, "a loan leaves the outfit alone")
 	local pieces, free = 0, {}
 	for _, it in M.ITEMS do
 		if it.occupies then

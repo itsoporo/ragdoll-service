@@ -8,10 +8,12 @@
 --   Reactions.onServer(chair, ev)  Reactions.onOp(chair, op, userId)  Reactions.remoteHands(userId, buf)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Gestures = require(Shared:WaitForChild("Gestures"))
 local R = require(Shared:WaitForChild("ReactionRules"))
+local Orders = require(Shared:WaitForChild("Orders"))
 local G = require(Shared:WaitForChild("HeadGrip"))
 local Hands = require(script.Parent:WaitForChild("Hands"))
 local Grip = require(script.Parent:WaitForChild("Grip"))
@@ -379,17 +381,108 @@ local function poke(s, zone: string, spot: Vector3?, mine: boolean)
 	end
 end
 
+----------------------------------------------------------------------------------------------------
+-- The nose tap: a circle on the nose and a ring closing on it. Hit the circle when they meet and the sneeze is plugged.
+local NOSE = 96 -- pixels across
+local tappedAt = -math.huge
+local nose = nil -- { gui, key, ring, stroke, s, sn, chair } once the first sneeze needs it
+
+local function hideNose()
+	if nose then
+		nose.gui.Enabled, nose.sn = false, nil
+	end
+end
+
+local function tapNose()
+	local sn = nose and nose.sn
+	if not sn or sn.sent then
+		return
+	end
+	sn.sent = true -- one try: tapping early and often is no way to time it
+	tappedAt = os.clock()
+	local verdict = R.sneezeTap(os.clock() - sn.t0, sn.lead)
+	local view = nose.s.view
+	local over = at(view, "Nose", view.decoded.points.noseTip) + Vector3.new(0, 0.6, 0)
+	if verdict == "good" then
+		send(nose.chair, "bless", sn.id)
+		Tools.popText(over, "nose plugged!", C(120, 220, 140))
+	else
+		Tools.popText(over, if verdict == "early" then "too soon!" else "too late!", C(255, 150, 90))
+	end
+	hideNose()
+end
+
+-- A pad's A is for the nose now, not for the hair. (A moment longer: the tap may hide the prompt before Input hears the same press.)
+function Reactions.noseUp(): boolean
+	return (nose ~= nil and nose.sn ~= nil) or os.clock() - tappedAt < 0.2
+end
+
+local function newNose()
+	local gui = Instance.new("ScreenGui")
+	gui.Name, gui.ResetOnSpawn, gui.DisplayOrder, gui.ScreenInsets = "SneezeTap", false, 4, Enum.ScreenInsets.None
+	local function round(class: string): any
+		local o = Instance.new(class)
+		o.AnchorPoint, o.Size = Vector2.new(0.5, 0.5), UDim2.fromOffset(NOSE, NOSE)
+		local c = Instance.new("UICorner")
+		c.CornerRadius, c.Parent = UDim.new(0.5, 0), o
+		o.Parent = gui
+		return o
+	end
+	local key = round("TextButton")
+	key.BackgroundTransparency, key.Text, key.TextSize, key.Font = 0.2, "", 22, Enum.Font.LuckiestGuy
+	key.TextColor3, key.TextStrokeTransparency, key.TextWrapped = C(255, 255, 255), 0, true
+	local ring = round("Frame")
+	ring.BackgroundTransparency = 1
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness, stroke.Parent = 6, ring
+	key.InputBegan:Connect(function(input)
+		local t = input.UserInputType
+		if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
+			tapNose()
+		end
+	end)
+	UserInputService.InputBegan:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.ButtonA then -- (not RT: that is the work button, and wasted the one try)
+			tapNose()
+		end
+	end)
+	gui.Parent = Players.LocalPlayer.PlayerGui
+	return { gui = gui, key = key, ring = ring, stroke = stroke }
+end
+
+local function drawNose(s, sn, chair: number)
+	local v, on = workspace.CurrentCamera:WorldToViewportPoint(at(s.view, "Nose", s.view.decoded.points.noseTip))
+	local verdict = R.sneezeTap(os.clock() - sn.t0, sn.lead)
+	if not on or verdict == "late" then -- (the chance is gone: "WAIT..." again was a lie)
+		hideNose()
+		return
+	end
+	nose = nose or newNose()
+	nose.gui.Enabled, nose.s, nose.sn, nose.chair = true, s, sn, chair
+	local t, peak = os.clock() - sn.t0, sn.lead * R.SNEEZE.hitAt
+	local good = verdict == "good"
+	local size = NOSE * (1 + 2 * math.max(-0.2, (peak - t) / peak))
+	local pref = UserInputService.PreferredInput
+	nose.key.Position, nose.ring.Position = UDim2.fromOffset(v.X, v.Y), UDim2.fromOffset(v.X, v.Y)
+	nose.ring.Size = UDim2.fromOffset(size, size)
+	nose.key.BackgroundColor3 = if good then C(70, 200, 95) else C(255, 122, 89)
+	nose.stroke.Color = if good then C(120, 240, 140) else C(255, 255, 255)
+	nose.key.Text = if not good then "WAIT..." elseif pref == Enum.PreferredInput.Touch then "TAP!" elseif pref == Enum.PreferredInput.Gamepad then "PRESS " .. string.upper(Input.label(Enum.KeyCode.ButtonA)) .. "!" else "CLICK!"
+end
+
 local function achoo(s)
 	local view = s.view
 	s.sneeze = nil
+	hideNose()
+	local huge = Orders.rare(view.order) == "green"
 	local nose = at(view, "Nose", view.decoded.points.noseTip)
 	local fwd = view.cf.LookVector -- customer faces the stylist
-	kick(view, nose, (Vector3.new(0, -14, 0) + fwd * 10) * s.amp, 1.2)
+	kick(view, nose, (Vector3.new(0, -14, 0) + fwd * 10) * s.amp * (if huge then 2.5 else 1), 1.2)
 	view:express("knocked", 0.4, "surprised", 0.6)
-	view:_burst("spray", view.decoded.points.noseTip, Vector3.new(0, -0.2, -1).Unit, view.boneIndex.Nose or view.iHead, 24)
+	view:_burst("spray", view.decoded.points.noseTip, Vector3.new(0, -0.2, -1).Unit, view.boneIndex.Nose or view.iHead, if huge then 80 else 24)
 	view:vocal("sneeze", 1)
 	Sfx.play("whoosh", nose, 0.9, 0.6)
-	Tools.popText(nose + Vector3.new(0, 0.6, 0), "ACHOO!", C(140, 200, 255))
+	Tools.popText(nose + Vector3.new(0, 0.6, 0), if huge then "AH-CHOOOOO!!!" else "ACHOO!", if huge then C(150, 230, 110) else C(140, 200, 255))
 	return nose
 end
 
@@ -427,24 +520,29 @@ function Reactions.onServer(chair: number, ev)
 		Tools.popText(head + Vector3.new(0, 1.5, 0), "?!", C(255, 230, 120))
 		hint(s, "squirm", "Squirmy customer! " .. Input.names().hold .. " holds their head still.")
 	elseif k == "sneeze" then
-		s.sneeze = { id = ev.id, t0 = now, lead = ev.lead or R.SNEEZE.lead, first = true }
+		s.sneeze = { id = ev.id, t0 = now, lead = ev.lead or R.SNEEZE.lead }
 		view:vocal("gasp", 0.6, 1.2)
 		Tools.popText(at(view, "Nose", view.decoded.points.noseTip) + Vector3.new(0, 0.5, 0), "ah... ahh...", C(140, 200, 255))
-		hint(s, "sneeze", "A sneeze is coming! Put a finger under their nose!")
+		if not HUD.teaching() then
+			hint(s, "sneeze", "A sneeze is coming! Hit the nose when the circles meet!")
+		end
 	elseif k == "achoo" then
 		s.settleUntil = now + 0.8 -- keep blades off through the kick and the spring back
 		local nose = achoo(s)
 		if s.current then
-			CameraRig.shake(0.5)
+			local huge = Orders.rare(view.order) == "green" -- tears a tool away even from a newcomer, from farther off
+			CameraRig.shake(if huge then 1.2 else 0.5)
 			local hand = s.lastActive
-			if hand and hand.held and s.level >= R.SNEEZE.dropLevel and (tipOf(hand) - nose).Magnitude < 3 then
+			-- only a tool that is working: one just held stays in the hand
+			if hand and hand.held and hand.using and (huge or s.level >= R.SNEEZE.dropLevel) and (tipOf(hand) - nose).Magnitude < (if huge then 5 else 3) then
 				Tools.drop(hand) -- blown out of your hand (it hops back to the bench)
-				Hands.impulse(hand, Vector3.new(0, 10, 0) + view.cf.LookVector * 12) -- flung back toward you
+				Hands.impulse(hand, (Vector3.new(0, 10, 0) + view.cf.LookVector * 12) * (if huge then 2 else 1)) -- flung back toward you
 			end
-			hint(s, "achoo", "Next time block it with a finger under the nose for a tip.")
+			hint(s, "achoo", "Next time hit the nose when the circles meet, for a tip.")
 		end
 	elseif k == "blessed" then
 		s.sneeze, s.settleUntil = nil, now + 0.3
+		hideNose()
 		view:express("happy", 1.4)
 		local e = bone(view, "Nose")
 		if e then
@@ -557,7 +655,7 @@ local function local_(s, dt: number, ctx)
 	if sq and not sq.sent and now - sq.t0 >= sq.lead then
 		local mine = ctx.steadied or (bare(active) and (Hands.palmPosition(active) - head).Magnitude < 1.35)
 		if view.steady then
-			sq.held += dt
+			sq.held += math.min(dt, now - sq.t0 - sq.lead) -- (never ahead of the server's clock: it takes no early claim)
 		end
 		if mine and sq.held >= sq.dur * R.SQUIRM.holdFrac then
 			sq.sent = true
@@ -565,19 +663,12 @@ local function local_(s, dt: number, ctx)
 		end
 	end
 
-	-- Sneeze counter: any of your fingertips under the nose during the wind-up
+	-- Sneeze counter: time a tap on the ring that closes on their nose
 	local sn = s.sneeze
-	if sn and not sn.sent then
-		local spot = at(view, "Nose", view.decoded.points.underNose)
-		local r = R.SNEEZE.blockRadius * (1.3 - 0.3 * s.level)
-		for _, h in { active, parked } do
-			if (Hands.attachment(h, "IndexTip") - spot).Magnitude < r or (tipOf(h) - spot).Magnitude < r then
-				sn.sent = true
-				send(chair, "bless", sn.id)
-				Tools.popText(spot + Vector3.new(0, 0.3, 0), "blocked!", C(120, 220, 140))
-				break
-			end
-		end
+	if HUD.teaching() then
+		hideNose() -- (one thing to click at a time: this sneeze just goes off)
+	elseif sn and not sn.sent and s.current then
+		drawNose(s, sn, chair)
 	end
 
 	-- Boop: a slow bare fingertip arriving on the nose tip
@@ -652,10 +743,10 @@ local function local_(s, dt: number, ctx)
 		end
 	end
 
-	-- Chomp: toothbrush or finger lingering behind the teeth
+	-- Chomp: bare fingers lingering behind the teeth. Never a hand doing its job there (the toothbrush, or pulling the spinach out).
 	local ch = s.chomp
 	local tip = tipOf(active)
-	local okTool = not active.held or active.held.id == "toothbrush"
+	local okTool = not active.held and not view.state.food
 	local p = view:_invOf(view.iHead) * tip
 	local front = math.huge
 	for _, z in view.toothFront do
@@ -734,6 +825,10 @@ local function local_(s, dt: number, ctx)
 end
 
 function Reactions.frame(dt: number, ctx)
+	-- the ring goes when its sneeze does, however it went: answered, walked away from, or the customer replaced
+	if nose and nose.sn and not (nose.s.current and nose.s.sneeze == nose.sn and not nose.s.view.dead) then
+		hideNose()
+	end
 	for chair, view in views do
 		local s = get(view)
 		s.current = chair == ctx.chair

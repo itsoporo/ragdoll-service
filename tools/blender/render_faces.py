@@ -1,12 +1,12 @@
 """Contact sheet of customer faces, drawn from what the game's own Luau builds (morphs, 512x512 skin, hair, extras).
 
-    python tools/blender/render_faces.py [--bald | --pose | --noses | --seen] [--out design/png/12_faces.png] [--blender path/to/blender.exe]
+    python tools/blender/render_faces.py [--bald | --pose | --noses | --plugs | --seen] [--out design/png/12_faces.png] [--blender path/to/blender.exe]
 
 Needs tools/analysis/bin/luau.exe (check.ps1 downloads it) and Blender 4+. The faces are the ones these names and colours get
 in the game; hairstyle, beard and glasses come from Shared.Looks through a stand-in for Roblox's Random, so those differ.
 --bald: everyone in one skin tone, no hair or extras: only the shapes and marks tell them apart. --pose: the same with eyes shut and mouth wide open.
 --seen: every haircut uncut, a row each, from the camera a player starts with, as design/png/38_brows.jpg: no fringe over the brows.
---noses: one head with each nose of Faces.NOSES, front and side, as design/png/14_noses.png.
+--noses: one head with each nose of Faces.NOSES, front and side, as design/png/14_noses.png. --plugs: the same with the golden nose plugs in, from a little below.
 """
 import glob, os, re, subprocess, sys
 
@@ -59,7 +59,7 @@ def dump(who, more=(), script="", name="faces"):    # more = other client module
     src = ["local SOURCES = {"]
     paths = glob.glob(os.path.join(ROOT, "src", "shared", "**", "*.luau"), recursive=True)
     paths += [os.path.join(ROOT, "src", "client", n + ".luau") for n in
-              ("Variety", "Skin", "Hair", "Accessories", "MeshBuilder", "Quality", "Sfx", *more)]
+              ("Variety", "Skin", "Hair", "Accessories", "VipWear", "MeshBuilder", "Quality", "Sfx", "NosePlugs", "PlugsWear", *more)]
     for p in paths:
         rel = os.path.relpath(p, os.path.join(ROOT, "src")).replace("\\", "/")[:-5]
         src.append('["%s"] = [====[%s]====],' % (rel, read(p)))
@@ -127,7 +127,7 @@ def render(path, out, close=""):    # inside Blender; close = heads only, no nec
         sc.collection.objects.link(ob)
 
     lines = iter(open(path).read().split("\n"))
-    seen = close == "seen"
+    seen, tip = close == "seen", 0.3 if close == "plugs" else 0    # tip = the head leans back: the nostrils show
     close = close and not seen
     n, W, H, COLS = (0, 40, 40, 7) if seen else (0, 2.5, 2.6, 7) if close else (0, 3.2, 4.15, 5)
     for line in lines:
@@ -142,7 +142,7 @@ def render(path, out, close=""):    # inside Blender; close = heads only, no nec
         col, row = n % COLS, n // COLS
         holder = bpy.data.objects.new(name, None)
         x, z = (col - (COLS - 1) / 2) * W, -row * H
-        holder.location, holder.rotation_euler = (x - 0.25 * (yaw == "90"), 0, z), Euler((0, 0, np.radians(float(yaw) if close else 0 if seen else 14 if col % 2 else -14)))
+        holder.location, holder.rotation_euler = (x - 0.25 * (yaw == "90"), 0, z), Euler((-tip, 0, np.radians(float(yaw) if close else 0 if seen else 14 if col % 2 else -14)))
         sc.collection.objects.link(holder)
         T = T[~(tags[T] == "torso").any(1)]
         if close:
@@ -209,12 +209,13 @@ if __name__ == "__main__":
         render(*sys.argv[sys.argv.index("--") + 1:])
     else:
         opt = lambda k, d: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
-        close, looks = "--noses" in sys.argv, "--seen" in sys.argv
-        out = os.path.abspath(opt("--out", os.path.join(ROOT, "design", "png", "14_noses.png" if close else "38_brows.jpg" if looks else "12_faces.png")))
+        plugs, looks = "--plugs" in sys.argv, "--seen" in sys.argv
+        close = plugs or "--noses" in sys.argv
+        out = os.path.abspath(opt("--out", os.path.join(ROOT, "design", "png", "44_nose_plugs.png" if plugs else "14_noses.png" if close else "38_brows.jpg" if looks else "12_faces.png")))
         exes = sorted(glob.glob(r"C:\Program Files\Blender Foundation\Blender [4-9].*\blender.exe"))
-        path = dump(noses() if close else seen() if looks else people("--bald" in sys.argv, "--pose" in sys.argv))
+        path = dump([dict(w, plugs=True) for w in noses()] if plugs else noses() if close else seen() if looks else people("--bald" in sys.argv, "--pose" in sys.argv))
         subprocess.run([opt("--blender", exes[-1] if exes else "blender"), "--background", "--factory-startup", "--python", __file__,
-                        "--", path, path if looks else out, *["close"] * close, *["seen"] * looks], check=True)
+                        "--", path, path if looks else out, *["plugs" if plugs else "close"] * close, *["seen"] * looks], check=True)
         if looks:    # one picture each, put together: a row for a haircut
             from PIL import Image
             shots = sorted(glob.glob(path + "_*.png"))

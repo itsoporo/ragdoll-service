@@ -3,6 +3,7 @@
 local Patience = {}
 
 Patience.CLOCK = 1.5 -- the whole timer, in order.patience
+Patience.THIRSTY = 2.5 -- how much faster it runs while they are thirsty
 Patience.GREEN, Patience.YELLOW = 0.5, 0.2 -- each zone ends here, and the next one starts
 Patience.TIP = { green = 1, yellow = 0.5, red = 0 } -- share of the tip
 Patience.LABEL = { green = "FULL TIP", yellow = "HALF TIP", red = "NO TIP, STILL PAYS" }
@@ -20,10 +21,10 @@ function Patience.zone(left: number): string
 	return if left >= Patience.GREEN then "green" elseif left >= Patience.YELLOW then "yellow" else "red"
 end
 
--- Seconds until the next zone; nil in the red, where there is nothing more to lose but the speed score.
-function Patience.untilNext(left: number, patience: number): number?
+-- Real seconds until the next zone; nil in the red, where there is nothing more to lose but the speed score.
+function Patience.untilNext(left: number, patience: number, thirsty: boolean?): number?
 	local zone = Patience.zone(left)
-	return if zone == "red" then nil else (left - (if zone == "green" then Patience.GREEN else Patience.YELLOW)) * Patience.CLOCK * patience
+	return if zone == "red" then nil else (left - (if zone == "green" then Patience.GREEN else Patience.YELLOW)) * Patience.CLOCK * patience / (if thirsty then Patience.THIRSTY else 1)
 end
 
 -- The speed score, 0..100: full marks all through the green, then down to nothing at an empty timer.
@@ -36,6 +37,7 @@ function Patience.selfTest()
 	assert(math.abs(Patience.waited(Patience.left(60, 80), 80) - 60) < 1e-9, "there and back")
 	assert(Patience.zone(1) == "green" and Patience.zone(0.5) == "green" and Patience.zone(0.49) == "yellow" and Patience.zone(0.19) == "red" and Patience.zone(0) == "red")
 	assert(math.abs(Patience.untilNext(1, 100) - 75) < 1e-9 and math.abs(Patience.untilNext(0.4, 100) - 30) < 1e-9 and Patience.untilNext(0.1, 100) == nil, "the countdown on the ticket")
+	assert(math.abs(Patience.untilNext(1, 100, true) - 30) < 1e-9, "thirsty: the seconds really left")
 	assert(Patience.score(0.5) == 100 and Patience.score(0.25) == 50 and Patience.score(0) == 0, "the green zone costs nothing at all")
 end
 

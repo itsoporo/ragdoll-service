@@ -1,15 +1,20 @@
 -- Stylist cards, server side: anybody on this server may look at anybody's, "show everyone" pushes yours to your salon, and the stamps on it are handed
 -- out as Roblox badges. The numbers are Shared.Stylist's, counted by Shift.
+-- The bought border and seal (Config.PASSES.fancyCard, Shared.CardStyle) go with the card for as long as they own the pass.
 -- Remotes (in ReplicatedStorage.Remotes, created here):
 --   CardRequest RemoteFunction: ("get", userId) -> {userId, name, stats} | nil; ("show") -> ok, message
+--   Own get also returns edition and pin. ("pin", {edition, id, on}) -> ok, pinned id or nil
+--   ("style", "border,seal" | "") -> ok, message: how their card looks to everybody
 --   CardEvent RemoteEvent server->client: (card) = somebody shows you theirs
 local BadgeService = game:GetService("BadgeService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local CardStyle = require(Shared.CardStyle)
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
 local Stylist = require(Shared.Stylist)
+local Passes = require(script.Parent.Passes)
 local Room = require(script.Parent.Room)
 
 local Cards = {}
@@ -24,9 +29,34 @@ local event
 local shownAt = setmetatable({}, { __mode = "k" })
 local buckets = setmetatable({}, { __mode = "k" })
 local tried = setmetatable({}, { __mode = "k" }) -- [Player][badge id] = failed tries, or true = has it
+local editions = setmetatable({}, { __mode = "k" }) -- by profile: a tap in flight cannot follow a slot change
+local nextEdition = 0
+local notices = setmetatable({}, { __mode = "k" }) -- by profile: {summary, pin} = the closing card that said a pinned stamp was earned
+
+-- Only on delivery to the worker: the shared till and the saved truck never carry a pin notice. An earned stamp comes off the card, and
+-- the same closing card says so every time it is shown (back from the title, after a minigame).
+function Cards.summary(prof, summary)
+	if not summary then return nil end
+	local out, b, told = table.clone(summary), Stylist.badge(prof.pin), notices[prof]
+	if b then
+		local stats = Stylist.stats(prof)
+		local earned = Stylist.has(stats, b)
+		out.pin = { id = b.id, have = Stylist.progress(stats, b), earned = earned }
+		if earned then
+			notices[prof], prof.pin = { summary = summary, pin = out.pin }, nil
+		end
+	elseif told and told.summary == summary then
+		out.pin = told.pin
+	end
+	return out
+end
 
 local function card(player: Player)
-	return { userId = player.UserId, name = player.DisplayName, stats = Stylist.stats(ctx.profiles[player]) }
+	local prof = ctx.profiles[player]
+	return { userId = player.UserId, name = player.DisplayName, stats = Stylist.stats(prof),
+		staff = player:GetAttribute("Staff") == true,
+		plus = player.HasRobloxSubscription == true, -- a Roblox Plus card is gold (client/StylistCard)
+		style = if Passes.known(player, "fancyCard") then CardStyle.clean(prof.card) else nil }
 end
 
 local function onRequest(player: Player, kind, arg)
@@ -41,10 +71,46 @@ local function onRequest(player: Player, kind, arg)
 	if kind == "get" then
 		for p in ctx.profiles do
 			if p.UserId == arg and (p == player or not ctx.profiles[p].testSlot) then
-				return card(p)
+				local out = card(p)
+				if p == player then
+					local prof = ctx.profiles[p]
+					if not editions[prof] then
+						nextEdition += 1
+						editions[prof] = nextEdition
+					end
+					local pin = Stylist.badge(prof.pin)
+					out.edition = editions[prof]
+					out.pin = if pin and not Stylist.has(out.stats, pin) then pin.id else nil
+				end
+				return out
 			end
 		end
 		return nil, "Still loading"
+	elseif kind == "pin" then
+		local prof = ctx.profiles[player]
+		local stamp = type(arg) == "table" and Stylist.badge(arg.id)
+		if not stamp or not prof or not arg.edition or arg.edition ~= editions[prof] or Stylist.has(Stylist.stats(prof), stamp) then
+			return false
+		end
+		-- Saved with the slot on autosave, closing and exit. Browsing stamps never queues store writes.
+		if arg.on == true then
+			prof.pin = stamp.id
+		elseif prof.pin == stamp.id then
+			prof.pin = nil
+		end
+		return true, prof.pin
+	elseif kind == "style" then
+		local style = CardStyle.clean(arg)
+		local owns = style and Passes.owns(player, "fancyCard") -- (may yield)
+		if style and not owns then
+			return false, if owns == nil then "Roblox isn't answering. Try again soon." else "You don't own that yet"
+		end
+		local prof = ctx.profiles[player]
+		if not prof then
+			return nil, "Still loading"
+		end
+		prof.card = style -- saved with the account, like the other settings
+		return true
 	elseif kind == "show" then
 		local s = Room.of(player)
 		if not s then

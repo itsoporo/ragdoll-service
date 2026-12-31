@@ -6,6 +6,7 @@
 local GuiService = game:GetService("GuiService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local F = require(Shared:WaitForChild("Furnishings"))
+local Pets = require(Shared:WaitForChild("Pets"))
 local Cam = require(script.Parent:WaitForChild("BuildCam"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
@@ -74,8 +75,9 @@ local function cards(gift)
 	end)
 	art.flapper, art.angle, art.vel, art.last = flapper, 0, 0, nil
 	art.band, art.pointer, art.row = band, pointer, {}
-	for i, id in F.strip(F.boxById[gift.box], gift.id, rng, STOP + 1 + AFTER, STOP + 1) do
-		local color = art.tint[F.byId[id].tier]
+	local n = STOP + 1 + AFTER
+	for i, id in if gift.box == Pets.BOX.id then Pets.strip(gift.pets, gift.id, rng, n, STOP + 1) else F.strip(F.boxById[gift.box], gift.id, rng, n, STOP + 1) do
+		local color = art.tint[F.find(id).tier]
 		local card = Ui.frame({ Parent = band, AnchorPoint = MID, Position = px(0, 88), Size = px(CARD, 148), BackgroundColor3 = color:Lerp(C.ink, 0.35), Visible = false, ZIndex = 24 }, { Ui.corner(14), Ui.stroke(3) })
 		Ui.frame({ Parent = card, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), Size = px(CARD - 28, 10), BackgroundColor3 = color, ZIndex = 26 }, { Ui.corner(5) })
 		local what = Ui.text({ Parent = card, Size = UDim2.new(1, 0, 1, -16), Text = "?", FontFace = font.comic, TextColor3 = C.ink, ZIndex = 25 })
@@ -100,7 +102,8 @@ end
 -- Every frame until it is time for Reel.reveal: then true, once.
 function Reel.update(gift): boolean
 	local art, now = gift.art, os.clock()
-	if gift.id and (gift.skip or GuiService.ReducedMotionEnabled) then
+	-- (OPEN ALL: the box shakes, then everything at once: no reel)
+	if gift.id and (gift.skip or GuiService.ReducedMotionEnabled or (gift.all and now - gift.since >= SHAKE)) then
 		return true
 	end
 	local t = now - gift.since
@@ -179,8 +182,8 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- The prize. Bigger rarities get more of everything: beams, paper, kick and noise.
-function Reel.reveal(root, W: number, H: number, gift, tint)
-	local item = F.byId[gift.id]
+function Reel.reveal(root, W: number, H: number, gift, tint, under: number?) -- under: room kept below the keys
+	local item = F.find(gift.id)
 	local tier, color = item.tier, tint[item.tier]
 	local calm = GuiService.ReducedMotionEnabled
 	if not gift.shownAt then
@@ -193,8 +196,8 @@ function Reel.reveal(root, W: number, H: number, gift, tint)
 			Cam.punch(3 + 3 * tier)
 		end
 	end
-	local size = math.min(H - 170, 360)
-	local top = (H - size - 164) / 2
+	local size = math.min(H - 170 - (under or 0), 360)
+	local top = (H - size - 164 - (under or 0)) / 2
 	local stage = Ui.frame({ Name = "Prize", Parent = root, Size = px(W, H), ZIndex = 22 })
 	local spot = Ui.frame({ Parent = stage, AnchorPoint = MID, Position = px(W / 2, top + size / 2), Size = px(size, size), ZIndex = 23 })
 	local art = { stage = stage, spot = spot, W = W, H = H, tier = tier, bits = {}, y = top + size / 2 }

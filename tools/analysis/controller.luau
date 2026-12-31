@@ -69,6 +69,7 @@ local function setup()
 	end
 	base.FindFirstChildOfClass = base.FindFirstChildWhichIsA
 	base.GetPropertyChangedSignal = signal
+	function base:SetAttribute() end
 	function base:Destroy()
 		self.Destroying.fire()
 		self.Parent = nil
@@ -92,11 +93,11 @@ local function setup()
 	local shared = { WaitForChild = function(_, name) return if name == "Net" then net else assert(loaded["shared/" .. name], name) end }
 	storage.Shared = shared
 	function storage:WaitForChild(n) return if n == "Shared" then shared else self:FindFirstChild(n) end
-	local beat, attributes = signal(), {}
+	local beat, attributes = signal(), { Staff = false, StaffGift = "none" }
 	local services = {
-		Players = { LocalPlayer = { WaitForChild = function() return pg end, UserId = 1, GetAttribute = function(_, k) return attributes[k] end } },
-		GuiService = gui, UserInputService = user, ReplicatedStorage = storage, RunService = { Heartbeat = beat },
-		TweenService = { Create = function() return { Play = function() end } end },
+		Players = { LocalPlayer = { WaitForChild = function() return pg end, UserId = 1, GetAttribute = function(_, k) return attributes[k] end, GetAttributeChangedSignal = signal } },
+		GuiService = gui, UserInputService = user, TextService = { GetTextSize = function(_, text, px) return Vector2.new(#text * px / 2, px) end }, ReplicatedStorage = storage, RunService = { Heartbeat = beat },
+		TweenService = { Create = function() return { Play = function() end, Cancel = function() end } end },
 	}
 	function data:GetService(n) return services[n] end
 	function gui:GetGuiInset() return Vector2.zero end
@@ -109,11 +110,12 @@ local function setup()
 	end
 	user.PreferredInput = "Gamepad"
 	function user:GetMouseLocation() return Vector2.new(170, 200) end
+	function user:GetStringForKeyCode(key) return if user.sony and key == "ButtonA" then "ButtonCross" else key end
 	function user:GetFocusedTextBox() return user.typing end
 	function user:IsGamepadButtonDown(_, key) return down[key] end
 	function pg:GetGuiObjectsAtPosition() return if pg.cover then { pg.cover } else {} end
 	local function noop() end
-	local ui = setmetatable({ new = new, C = setmetatable({}, { __index = function() return { Lerp = function(c) return c end } end }), F = {}, money = tostring, scaleOf = function() return {} end }, { __index = function() return noop end })
+	local ui = setmetatable({ new = new, playFloor = 0, C = setmetatable({}, { __index = function() return { Lerp = function(c) return c end } end }), F = {}, money = tostring, floor = 0, short = function(name) return name end, scaleOf = function() return {} end }, { __index = function() return noop end })
 	function ui.translate(source) return source end
 	function ui.format(_, fallback, ...) return string.format(fallback, ...) end
 	function ui.frame(p) return new("Frame", p) end
@@ -136,6 +138,8 @@ local function setup()
 		return k
 	end
 	function ui.tip() return noop end
+	function ui.stroke() return new("UIStroke", {}) end
+	function ui.bar(parent) return { frame = ui.frame({ Parent = parent }), set = noop } end
 	function ui.outline() return {} end
 	function ui.keycap(parent)
 		local cap = ui.frame({ Parent = parent })
@@ -146,8 +150,8 @@ local function setup()
 	local guests, owned = {}, {}
 	local modules = {
 		Net = net, DecorView = { show = noop, preview = noop, mark = noop, picture = function() return noop end, unpictured = noop, update = noop, poke = noop }, attributes = attributes,
-		Phone = {}, HudCover = { photo = noop }, Music = { song = noop }, requests = requests, owned = owned,
-		PassKeys = { has = function(name) return owned[name] end, price = function() return "R$" end,
+		Reward = { collect = noop }, Phone = {}, HudCover = { photo = noop }, Music = { song = noop }, requests = requests, owned = owned,
+		PassKeys = { has = function(name) return owned[name] end, price = function() return "R$" end, offered = function() end,
 			changed = function() return { Disconnect = noop } end, buy = function(name) table.insert(requests, { "buy", name }) end },
 		Ui = ui, HudArt = { put = ui.frame, on = function(k) return k end, count = ui.frame }, Quality = { tier = "high" }, CatalogueArt = { show = noop, prepare = noop }, Logo = { new = noop }, Sfx = { play = noop },
 		CameraRig = { view = function() return view end, arrived = function() return true end, faceView = function(id) view = id end },
@@ -155,7 +159,7 @@ local function setup()
 			assert(not keyboard, "keyboard key on a controller")
 			return { button = new("TextButton", { Parent = parent, Name = id }), set = noop }
 		end },
-		Lobby = { slot = 1, guests = guests, atDoor = function() return guests[1] end, stream = function() return 11 end, hosting = function() return true end, many = function() return false end, station = function() return 1, 1 end, crew = function() return {} end,
+		Lobby = { slot = 1, shared = {}, hint = function() end, guests = guests, atDoor = function() return guests[1] end, stream = function() return 11 end, hosting = function() return true end, many = function() return false end, station = function() return 1, 1 end, crew = function() return {} end,
 			mode = function() return "shop" end, ask = noop },
 	}
 	-- Skip only the paper animation. HudShop draws and replaces the real controls for each spread.
@@ -172,18 +176,18 @@ local function setup()
 	end }
 	local enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, k) return k end }) end })
 	local dims = { __sub = function(a) return a end, __add = function(a) return a end }
-	local function xy(x, y) return setmetatable({ X = { Offset = x }, Y = { Offset = y } }, dims) end
+	local function xy(x, y) return setmetatable({ X = { Offset = x, Scale = 0 }, Y = { Offset = y, Scale = 0 } }, dims) end
 	local env = setmetatable({
 		game = data, Instance = { new = new }, Enum = enum, UDim2 = { fromScale = xy, fromOffset = xy, new = xy },
 		UDim = { new = noop }, NumberSequence = { new = noop }, NumberSequenceKeypoint = { new = noop }, TweenInfo = { new = noop }, workspace = { GetServerTimeNow = function() return 100000 end, FindFirstChild = noop, CurrentCamera = { ViewportSize = hud.AbsoluteSize,
 			WorldToViewportPoint = function() return Vector3.new(960, 540, 10) end,
 			ViewportPointToRay = function() return modules.look or { Origin = Vector3.new(-18, 9, -12.5), Direction = Vector3.new(0, -1, 0) } end } }, ColorSequence = { new = noop },
-		task = { delay = function(_, f, ...) f(...) end, defer = function(f, ...) f(...) end,
+		task = { cancel = noop, delay = function(_, f, ...) f(...) end, defer = function(f, ...) f(...) end,
 			spawn = function(f, ...) assert(coroutine.resume(coroutine.create(f), ...)) end, wait = coroutine.yield },
 		script = { Parent = setmetatable({ WaitForChild = function(_, n) return assert(modules[n], n) end }, { __index = modules }) }, require = function(m) return m end,
 		RaycastParams = { new = function() return {} end },
 	}, { __index = getfenv() })
-	for _, name in { "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobby", "HudBoombox", "HudTitle", "HudShop", "HudDay" } do
+	for _, name in { "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobby", "HudBoombox", "HudBoards", "HudDaily", "HudStaff", "HudTitle", "HudShop", "HudTour", "HudDay" } do
 		modules[name] = setfenv(assert(loadstring(src[name], "=" .. name)), env)()
 	end
 	modules.env = env
@@ -349,6 +353,8 @@ check("pad: title, separate card key, nested sheets, keyboard and Back", functio
 	step()
 	local punch = gui.SelectedObject
 	assert(punch.Name == "PunchIn" and punch.NextSelectionDown.Name == "Friends")
+	local boards = punch.NextSelectionDown.NextSelectionLeft
+	assert(boards.NextSelectionLeft.Name == "StaffIcon" and boards.NextSelectionLeft.NextSelectionRight == boards)
 	assert(not screen:FindFirstChild("Saves", true) and punch.NextSelectionLeft == card and card.NextSelectionRight == punch)
 	punch.Activated.fire()
 	step()
@@ -377,15 +383,46 @@ check("pad: title, separate card key, nested sheets, keyboard and Back", functio
 	assert(not m.HudLobby.up() and gui.SelectedObject == invite)
 end)
 
+check("pad: the punch card is above PUNCH IN, A on the present opens it, B goes back to the title", function()
+	local m, _, _, gui, _, screen, _, step, press = setup()
+	m.HudLobby.init({ hold = function() end, toast = function() end })
+	local asked = {}
+	local view = { day = 1, punched = 1, done = false, first = 20, firstDone = false, streak = 0, from = "kevin", goals = {}, holes = table.create(7, { kind = "cash", cash = 20 }) }
+	local real = m.Net.get
+	m.Net.get = function()
+		return { Daily = { InvokeServer = function(_, action)
+			table.insert(asked, action)
+			return view
+		end } }
+	end
+	m.HudTitle.new({ gui = screen, profile = function() return {} end, day = function() end, order = function() end, choose = function() end })
+	step()
+	local punch = gui.SelectedObject
+	local card, present = screen:FindFirstChild("PunchCard", true), screen:FindFirstChild("Present", true)
+	assert(punch.Name == "PunchIn" and punch.NextSelectionUp == card and card.NextSelectionDown == punch and card.Visible and present.Visible)
+	assert(card.NextSelectionUp == present and present.NextSelectionDown == card)
+	view = false -- (an answer in the very same frame does not happen)
+	gui.SelectedObject = card
+	step()
+	card.Activated.fire()
+	step()
+	assert(m.HudLobby.up() and gui.SelectedObject.Name == "OpenPresent", "the present is the first key")
+	press("ButtonB")
+	step()
+	assert(not m.HudLobby.up() and gui.SelectedObject == card and not table.find(asked, "open"), "back where they were, nothing opened")
+	m.Net.get = real
+end)
+
 check("pad: first visit switches, House Rules toggles, sliders and long lists", function()
 	local m, action, _, gui, _, screen, _, step, press = setup()
 	local settings, done = { volume = 1, voiceVolume = 1, musicVolume = 1, distance = 0.4 }, false
 	m.HudTitle.ask({ gui = screen, settings = settings, onDone = function() done = true end })
 	step()
+	assert(gui.SelectedObject.Name == "OPEN", "A opens, it does not switch a service off")
+	press("ButtonL2")
 	local key = gui.SelectedObject
 	key.Activated.fire()
 	assert(settings[key.Name])
-	press("ButtonR2")
 	press("ButtonR2")
 	gui.SelectedObject.Activated.fire()
 	assert(done)
@@ -473,18 +510,63 @@ end)
 check("pad: shift end advances through Supplies and Next Day without buying", function()
 	local m, _, _, gui, _, screen, _, step = setup()
 	local opened, bought = 0, 0
-	local profile = { unlocked = { starter = true }, day = 1, cash = 10000 }
+	local profile = { unlocked = { starter = true }, day = 1, cash = 10000, closingSeen = true }
+	local now = 0
+	m.env.os = { clock = function() return now end }
 	local day = m.HudDay.card({ gui = screen, data = { n = 1, visits = {} }, profile = function() return profile end,
 		buy = function() bought += 1 end, onNext = function() opened += 1 end, opensAt = function() end, onClose = function() end })
 	step()
-	assert(gui.SelectedObject.Name == "SUPPLIES")
+	assert(gui.SelectedObject.Name == "NEXT")
 	gui.SelectedObject.Activated.fire()
 	step()
 	assert(gui.SelectedObject.Name == "NEXT DAY" and gui.SelectedObject.NextSelectionUp)
 	day.refresh()
 	step()
 	gui.SelectedObject.Activated.fire()
+	assert(opened == 0, "a double press skipped the truck")
+	now = 1
+	gui.SelectedObject.Activated.fire()
 	assert(opened == 1 and bought == 0)
+end)
+
+check("pad: the closing card's first tour has the pad, and hands it to the card when it is over", function()
+	for _, way in { "read", "skip" } do
+		local m, _, _, gui, _, screen, new, step, press = setup()
+		local blank = { X = { Offset = 0, Scale = 0 }, Y = { Offset = 0, Scale = 0 } }
+		local plain = m.env.Instance.new -- (the tour works out where the parts stand)
+		m.Ui.new = function(...)
+			local o = plain(...)
+			o.Position, o.Size, o.AnchorPoint = o.Position or blank, o.Size or blank, o.AnchorPoint or Vector2.zero
+			return o
+		end
+		m.Ui.key = function(p)
+			local b = m.Ui.new("TextButton", { Name = p.Name or p.text, Parent = p.Parent, Position = p.Position, Size = p.Size, AnchorPoint = p.AnchorPoint })
+			local face = m.Ui.new("Frame", { Parent = b })
+			b.Selectable = p.variant ~= "off"
+			b.Activated:Connect(function() if p.onClick then p.onClick() end end)
+			return { button = b, face = face, label = {}, set = function(v) b.Selectable = v ~= "off" end }
+		end
+		m.Ui.frame = function(p) return m.Ui.new("Frame", p) end
+		m.Ui.text = function(p) return m.Ui.new("TextLabel", p) end
+		local read, opened = 0, 0
+		m.HudDay.card({ gui = screen, data = { n = 1, visits = { 4 } }, profile = function() return { unlocked = { starter = true }, day = 1, cash = 10000, afterFree = 1 } end,
+			buy = function() error("bought") end, onNext = function() opened += 1 end, opensAt = function() end, onClose = function() end, onToured = function() read += 1 end })
+		step()
+		assert(gui.SelectedObject.Name == "TourNext", "the pad is on NEXT")
+		assert(not screen:FindFirstChild("AfterHours", true).Visible, "the minigame waits for the tour")
+		if way == "skip" then
+			press("ButtonB")
+		else
+			for _ = 1, 10 do
+				assert(read == 0 and gui.SelectedObject.Name == "TourNext")
+				gui.SelectedObject.Activated.fire()
+				step()
+			end
+		end
+		step()
+		assert(read == 1 and opened == 0 and not screen:FindFirstChild("Tour", true), way)
+		assert(gui.SelectedObject.Name == "NEXT" and screen:FindFirstChild("AfterHours", true).Visible, "back on the card")
+	end
 end)
 
 -- Use the same trigger route as a player, including after replacing a sheet's buttons.
@@ -500,7 +582,20 @@ end
 check("pad: buy a gift box, open it, place, turn, move, store and leave the builder", function()
 	local m, action, user, gui, _, _, _, step, press = setup()
 	local F, build = loaded["shared/Furnishings"], m.HudBuild
+	local blank = { X = { Offset = 0, Scale = 0 }, Y = { Offset = 0, Scale = 0 } }
+	local function laid(o) -- (the tour works out where the parts stand)
+		o.Position, o.Size, o.AnchorPoint = o.Position or blank, o.Size or blank, o.AnchorPoint or Vector2.zero
+		return o
+	end
+	local frame, key = m.Ui.frame, m.Ui.key
+	m.Ui.frame = function(p) return laid(frame(p)) end
+	m.Ui.key = function(p)
+		local k = key(p)
+		laid(k.button)
+		return k
+	end
 	local profile, me = { cash = 100, stamps = 0, furniture = {}, placed = {} }, { UserId = 1 }
+	local told = 0
 	local room = { furniture = F.layout({}, {}) }
 	m.Lobby.shared, m.Lobby.id = room, 8
 	local now, ghost, marked, closed = 100, nil, nil, false
@@ -509,6 +604,10 @@ check("pad: buy a gift box, open it, place, turn, move, store and leave the buil
 	m.DecorView.mark = function(k) marked = k end
 	m.Net.get = function()
 		return { Request = { InvokeServer = function(_, name, arg, id)
+			if name == "builderSeen" then
+				told += 1
+				return true
+			end
 			assert(name == "furnish" and id == 8)
 			local ok, reply = F.request(profile, room.furniture, 1, arg, { NextInteger = function() return 1 end }, m.attributes.GiftBoxes)
 			room.furniture = F.layout({ me }, { [me] = profile })
@@ -532,9 +631,26 @@ check("pad: buy a gift box, open it, place, turn, move, store and leave the buil
 		wait(0.5)
 	end
 	build.profile(profile)
-	assert(build.open(function() closed = true end) and not build.open())
-	step()
-	activate("GiftBoxes")
+	for _, way in { "skip", "read" } do -- the first visit: the tour has the pad, and B only skips it
+		profile.builderSeen = nil
+		assert(build.open(function() closed = true end) and not build.open())
+		wait(0.5)
+		if way == "skip" then
+			assert(gui.SelectedObject.Name == "TourNext" and not action("BuildPick").Parent.Enabled)
+			press("ButtonB")
+			step()
+			assert(profile.builderSeen and told == 1 and build.isOpen() and gui.SelectedObject.Name ~= "TourNext")
+			build.close()
+			closed = false
+		else
+			for _ = 1, 5 do
+				assert(told == 1 and gui.SelectedObject.Name == "TourNext")
+				activate("TourNext")
+			end
+			assert(told == 2 and build.isOpen())
+		end
+	end
+	activate("OpenGift") -- nothing to place yet: the drawer's own words lead to the gift counter
 	for _ = 1, 48 do -- nobody has been told that boxes may be sold here
 		press("ButtonR2")
 		assert(not gui.SelectedObject.Name:find("^Box"), "sold before Roblox allowed it")
@@ -592,13 +708,65 @@ check("pad: buy a gift box, open it, place, turn, move, store and leave the buil
 	activate("Item1")
 	push("BuildCancel")
 	assert(not ghost and build.isOpen())
-	activate("Fold")
-	push("BuildTray") -- folded, the pad flies; the same key brings the drawer back
+	push("BuildTray") -- the same key folds the drawer and brings it back
+	assert(action("BuildPick").Parent.Enabled, "folded, the pad flies")
+	push("BuildTray")
+	assert(not action("BuildPick").Parent.Enabled)
 	press("ButtonB")
 	step()
 	assert(closed and not build.isOpen() and gui.SelectedObject == nil and not action("BuildPick").Parent.Enabled)
 	m.Lobby.watch = true
 	assert(not build.open())
+end)
+
+check("pad: the Pets page: see the odds, buy one, let it out and put it away", function()
+	local m, _, _, gui, _, _, _, step, press = setup()
+	local F, Pets, build = loaded["shared/Furnishings"], loaded["shared/Pets"], m.HudBuild
+	local profile = { builderSeen = true, cash = Pets.BOX.price + 5, stamps = 0, furniture = {}, placed = {}, pets = {} }
+	m.Lobby.shared, m.Lobby.id, m.attributes.GiftBoxes = { furniture = F.layout({}, {}) }, 8, true
+	local now = 100
+	m.env.os = setmetatable({ clock = function() return now end }, { __index = os })
+	m.Net.get = function()
+		return { Request = { InvokeServer = function(_, _, arg)
+			local ok, reply = F.request(profile, nil, 1, arg, { NextInteger = function() return 1 end }, m.attributes.GiftBoxes)
+			build.profile(profile)
+			return ok, reply
+		end } }
+	end
+	local function activate(name)
+		reach(gui, press, name).Activated.fire()
+		now += 0.5
+		build.update(1 / 60)
+		step()
+	end
+	build.profile(profile)
+	assert(build.open())
+	step()
+	activate("GiftBoxes")
+	activate("Pets")
+	press("ButtonB") -- back is one page, not out of the builder
+	step()
+	assert(build.isOpen())
+	activate("Pets")
+	activate("Pet_gala") -- not theirs: nothing happens
+	assert(not profile.pet)
+	activate("PetBox")
+	assert(profile.cash == 5 and profile.pets.biscuit and not profile.pet, "saved before the show")
+	now += 1
+	build.update(1 / 60)
+	step()
+	press("ButtonB")
+	now += 0.1
+	build.update(1 / 60)
+	step()
+	activate("LetOut")
+	assert(profile.pet == "biscuit")
+	if not gui.SelectedObject or gui.SelectedObject.Name ~= "Pet_biscuit" then
+		reach(gui, press, "Pet_biscuit")
+	end
+	activate("Pet_biscuit")
+	assert(profile.pet == nil, "put away")
+	build.close()
 end)
 
 check("pad: Boombox opens safely from House Rules, then allows purchase, typing, Play and Stop", function()
@@ -774,7 +942,7 @@ end)
 check("pad: an affordable supply upgrade can be ordered and focus returns after the show", function()
 	local m, _, _, gui, _, screen, _, step = setup()
 	local bought
-	local profile = { unlocked = { starter = true }, day = 2, cash = 10000 }
+	local profile = { unlocked = { starter = true }, day = 2, cash = 10000, closingSeen = true }
 	local day = m.HudDay.card({ gui = screen, data = { n = 1, visits = {}, served = 1 }, profile = function() return profile end,
 		buy = function(id) bought = id end, onNext = function() end, opensAt = function() end, onClose = function() end })
 	step()
@@ -790,7 +958,40 @@ check("pad: an affordable supply upgrade can be ordered and focus returns after 
 	day.refresh()
 	screen.Enabled = true
 	step()
-	assert(gui.SelectedObject.Name == "NEXT DAY")
+	assert(gui.SelectedObject and gui.SelectedObject.Name ~= "NEXT DAY")
+	local crate = screen:FindFirstChild(bought, true)
+	gui.SelectedObject = crate
+	step()
+	profile.unlocked[bought] = true
+	day.refresh()
+	step()
+	assert(Config.UNLOCK_BY_ID[gui.SelectedObject.Name], "still among the crates after buying one")
+end)
+
+check("pad: a page drawn again keeps the pad where it was, and buttons go by the pad's own names", function()
+	local m, _, user, gui, _, screen, new, step = setup()
+	local root = new("Frame", { Parent = screen })
+	local function key(name, y)
+		local k = new("TextButton", { Parent = root, Name = name })
+		k.AbsolutePosition = Vector2.new(0, y)
+		return k
+	end
+	local tab, far, old = key("Tab", 0), key("Far", 100), key("Row", 300)
+	m.PadFocus.menu(root, nil, tab)
+	step()
+	assert(gui.SelectedObject == tab and far)
+	gui.SelectedObject = old
+	step()
+	old:Destroy()
+	gui.SelectedObject = nil
+	local again = key("Row", 0) -- (laid out only by the next frame)
+	step()
+	again.AbsolutePosition = Vector2.new(0, 290)
+	step()
+	assert(gui.SelectedObject == again)
+	assert(m.Input.label("ButtonR2") == "RT" and m.Input.label("ButtonSelect") == "View" and m.Input.names().fringe == "A")
+	user.sony = true
+	assert(m.Input.label("ButtonR2") == "R2" and m.Input.names().fringe == "Cross")
 end)
 
 check("pad: the catalogue starts on Close and HQ offers both ways to get a Time Stone", function()

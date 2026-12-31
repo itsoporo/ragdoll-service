@@ -12,9 +12,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 import render_tools as rt
 
-IDS = ["safetyscissors","scissors","handtrimmer","clippers",
+IDS = ["safetyscissors","scissors","barberscissors","proscissors",
        "hairbrush","fan","leafblower","airblower","cream","maskbrush","extractor","suction"]
-NAMES = ["Safety scissors","Kitchen scissors","Hand trimmer","Electric clippers",
+NAMES = ["Safety scissors","Kitchen scissors","Barber scissors","Pro scissors",
          "Paddle brush","Hand fan","Leaf blower","Pressure blower","Face cream","Clay mask","Tweezers","Skin vacuum"]
 
 
@@ -42,8 +42,6 @@ def row(id, tool, px):
     model = tool["model"] or id
     def pose(action):
         amounts = tool["frames"][action]["amounts"] if tool["frames"] else {}
-        if id == "clippers":
-            return rt.clippers(tool["joints"],amounts,"guard5")
         return rt.posed(model, amounts or {})
     view = (.64,1.52,.54)
     if id in ("leafblower","airblower","fan"):
@@ -54,7 +52,7 @@ def row(id, tool, px):
         view = (1,.57,.29)
     start = pose(0)
     tools = [start]
-    group = [shot(tools,view,px,"Guard 5" if id == "clippers" else "Working end")]
+    group = [shot(tools,view,px,"Working end")]
     grip, *axes = tool["grip"]
     G, g = np.array(axes).T,np.array(grip)
     glove = os.path.join(rt.OUT, id+"_glove.npz")

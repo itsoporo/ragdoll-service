@@ -72,6 +72,10 @@ local function template(id: string, left: boolean)
 		local b = MeshBuilder.build(d, { name = "Jewel", static = true, tris = list })
 		if not b then
 			return nil
+		elseif b.mesh then -- not frozen: kept, it would hold memory the customers need all session
+			b.part:Destroy()
+			b.mesh:Destroy()
+			return nil
 		end
 		local part = b.part
 		part.CanQuery, part.CanTouch, part.CastShadow, part.DoubleSided = false, false, false, true
@@ -87,7 +91,7 @@ local function template(id: string, left: boolean)
 				end
 			end
 		end
-		table.insert(out.parts, { part = part, center = b.center, keep = b.mesh }) -- keep: only if it could not be frozen
+		table.insert(out.parts, { part = part, center = b.center })
 	end
 	templates[key] = templates[key] or out
 	return templates[key]
@@ -121,9 +125,13 @@ local function hem()
 		local b = MeshBuilder.build(d, { name = "Hem", rigid = true, static = true })
 		if not b then
 			return nil
+		elseif b.mesh then
+			b.part:Destroy()
+			b.mesh:Destroy()
+			return nil
 		end
 		b.part.CanQuery, b.part.CanTouch, b.part.CastShadow = false, false, false
-		templates.hem = templates.hem or { parts = { { part = b.part, center = b.center, keep = b.mesh } } }
+		templates.hem = templates.hem or { parts = { { part = b.part, center = b.center } } }
 	end
 	return templates.hem
 end

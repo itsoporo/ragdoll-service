@@ -9,6 +9,15 @@
       }
     },
 
+    "ReplicatedFirst": {
+      "Loading": {
+        "$path": "src/first/Loading.client.luau",
+        "LoadingArt": {
+          "$path": "src/first/LoadingArt.luau"
+        }
+      }
+    },
+
     "ServerScriptService": {
       "Server": {
         "$path": "src/server"

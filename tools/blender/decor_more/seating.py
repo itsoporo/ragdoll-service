@@ -222,6 +222,7 @@ def bean_there(g):
 
 
 def puff_piece(g):
+    g.step = .01                                                  # small shells that cross: at .12 slivers of them went missing
     ribs, per = 14, 3
     rows = [(.62, 0), (1.1, .12), (1.24, .5), (1.1, .84), (.62, 1.02), (.1, .98)]
     P, D = [], []
@@ -234,20 +235,21 @@ def puff_piece(g):
     # the cat, asleep in a ring
     fur, dark = "amber", "clay"
     ring = [(.5 * np.cos(t), 1.2 + .05 * np.sin(t * 2), .42 * np.sin(t)) for t in np.linspace(.75, 5.4, 7)]
-    g.limb(ring, [.2, .3, .36, .36, .3, .22, .12], fur, "lemon", seg=8, sub=3, lump=.02)
+    ring[0] = (.45, 1.27, .37)                                    # the neck goes into the head
+    g.limb(ring, [.2, .3, .36, .36, .3, .22, .12], fur, "lemon", seg=14, sub=3, lump=.02, start=True)
     C, P2 = g.C[-1], g.P[-1]
     band = np.sin(np.arctan2(P2[:, 2], P2[:, 0]) * 13) > .55
     C[band & (P2[:, 1] > 1.18)] = paint(dark)                     # tabby stripes on its back
-    g.ball(.56, .44, .5, .5, 1.34, .42, fur, n=3, r=(0, -.6, 0))
+    g.ball(.56, .44, .5, .5, 1.34, .42, fur, n=4, r=(0, -.6, 0))
     for a in (-1, 1):
         x, z = .52 + a * .15, .4 + a * .1
-        g.lathe([(.1, 0), (.07, .1), (0, .21)], x, 1.5, z, dark, seg=5, r=(0, 0, -a * .2))
+        g.lathe([(0, -.08), (.11, -.05), (.07, .1), (0, .21)], x, 1.5, z, dark, seg=8, r=(0, 0, -a * .2))
     for a in (-1, 1):
         c = np.array([.655 + a * .1, 1.345, .6 - a * .1])
         s = unit([.62, 0, -.62]) * a
         g.tube([c - s * .055 + [0, .02, 0], c + [.012, -.018, .012], c + s * .055 + [0, .02, 0]], .014, "walnut_lo", seg=4)
     g.ball(.07, .05, .07, .7, 1.29, .62, "rose", n=1)
-    g.tube([(-.05, 1.16, -.45), (-.6, 1.14, .0), (-.45, 1.12, .55), (.05, 1.12, .78), (.45, 1.14, .74)], .11, fur, seg=6, sub=3, r2=.07)
+    g.tube([(-.05, 1.16, -.45), (-.6, 1.14, .0), (-.45, 1.12, .55), (.05, 1.12, .78), (.45, 1.14, .74)], .11, fur, seg=8, sub=4, r2=.07)
     g.C[-1][g.P[-1][:, 0] > .25] = paint("cream")
 
 

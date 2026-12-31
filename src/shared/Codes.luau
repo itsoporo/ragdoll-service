@@ -30,6 +30,12 @@ function Codes.show(code: string): string
 	return string.sub(code, 1, 3) .. " " .. string.sub(code, 4)
 end
 
+-- The entry box as it is typed: capitals only, the gap put in by itself. `before` is what it held, so a rubbed-out gap stays out.
+function Codes.typed(text: string, before: string): string
+	local raw = string.sub((string.gsub(string.upper(text), "[^%u%d]", "")), 1, Codes.LENGTH)
+	return if #raw > 3 or (#raw == 3 and #text > #before) then Codes.show(raw) else raw
+end
+
 function Codes.selfTest()
 	local rng, seen = Random.new(5), {}
 	for _ = 1, 200 do
@@ -43,6 +49,7 @@ function Codes.selfTest()
 		assert(Codes.clean(bad) == nil, "not a code: " .. tostring(bad))
 	end
 	assert(Codes.clean(nil) == nil, "nothing typed")
+	assert(Codes.typed("cdf", "CD") == "CDF " and Codes.typed("CDF", "CDF ") == "CDF" and Codes.typed("cdf-34 6x", "") == "CDF 346", "capitals and the gap, by themselves")
 end
 
 return Codes

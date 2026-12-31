@@ -4,6 +4,7 @@ local GuiService = game:GetService("GuiService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local F = require(Shared:WaitForChild("Furnishings"))
 local MeshData = require(Shared:WaitForChild("MeshData"))
+local Pets = require(Shared:WaitForChild("Pets"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 local Life = require(script.Parent:WaitForChild("DecorLife"))
@@ -15,8 +16,9 @@ folder.Name, folder.Parent = "SalonFurniture", workspace -- outside Salon: a new
 local places, live, templates = {}, {}, {}
 local preview, worker, marked, hovered = nil, false, nil, nil
 local icons, kept = {}, {} -- pictures still without a model: {id, frame}; [id] = its template stays while the tray is open
+local tries = {} -- [id] = how often its model failed: often only for lack of memory while a customer was being built
 local GHOST = "ghost" -- its row in `live`; no site has that key
-local GOOD, BAD = Color3.fromRGB(35, 181, 166), Color3.fromRGB(236, 76, 84)
+local GOOD, BAD = Color3.fromRGB(150, 80, 255), Color3.fromRGB(236, 76, 84) -- (not teal: the salon is)
 
 local function box(model, name, size, cf, color)
 	local p = Instance.new("Part")
@@ -41,7 +43,55 @@ local function stand(model, site)
 	end
 end
 
+-- One rigid, frozen part of a design. nil = no memory for it.
+local function bake(d, name, tris)
+	Quality.yieldSlice()
+	local b = MeshBuilder.build(d, { name = name, rigid = true, static = true, tris = tris })
+	if not b then
+		return nil
+	elseif b.mesh then -- baking failed. Never retain editables that a customer might need.
+		b.part:Destroy()
+		b.mesh:Destroy()
+		return nil
+	end
+	local part = b.part
+	part.CanQuery, part.CanTouch, part.CastShadow, part.DoubleSided = false, false, false, true
+	return { part = part, center = CFrame.new(b.center) }
+end
+
+-- A salon pet: a piece for each of its joints, with where that joint is (design/art/pets/MESHES.md).
+local function buildPet(pet, pieces)
+	local folder = meshes:FindFirstChild("pets")
+	local source = folder and folder:FindFirstChild(pet.id)
+	if not source then -- not modelled yet: a block of its size
+		local size = pet.size
+		local part = box(nil, "body", size, CFrame.new(), Color3.fromRGB(217, 152, 78))
+		table.insert(pieces, { part = part, center = CFrame.new(0, size.Y / 2, 0), pivot = Vector3.new(0, size.Y / 2, 0) })
+		return true
+	end
+	local raw = require(source)
+	local d = MeshData.decode(table.clone(raw), Quality.yieldSlice)
+	local groups = {}
+	for _, tri in d.tris do
+		local tag = d.tags[tri[1]]
+		groups[tag] = groups[tag] or {}
+		table.insert(groups[tag], tri)
+	end
+	for tag, tris in groups do
+		local piece = bake(d, tag, tris)
+		if not piece then
+			return false
+		end
+		piece.pivot = Vector3.new(table.unpack(raw.pivots[tag]))
+		table.insert(pieces, piece)
+	end
+	return true
+end
+
 local function build(id, pieces)
+	if Pets.byId[id] then
+		return buildPet(Pets.byId[id], pieces)
+	end
 	local decor = meshes:FindFirstChild("decor")
 	local source = decor and decor:FindFirstChild(id)
 	if not source then
@@ -59,18 +109,11 @@ local function build(id, pieces)
 		if #tris == 0 then
 			continue
 		end
-		Quality.yieldSlice()
-		local b = MeshBuilder.build(d, { name = if i == 1 then "body" else motion.piece, rigid = true, static = true, tris = tris })
-		if not b then
-			return false
-		elseif b.mesh then -- baking failed. Never retain editables that a customer might need.
-			b.part:Destroy()
-			b.mesh:Destroy()
+		local piece = bake(d, if i == 1 then "body" else motion.piece, tris)
+		if not piece then
 			return false
 		end
-		local part = b.part
-		part.CanQuery, part.CanTouch, part.CastShadow, part.DoubleSided = false, false, false, true
-		local piece = { part = part, center = CFrame.new(b.center) }
+		local part = piece.part
 		table.insert(pieces, piece)
 		if i == 2 then
 			piece.motion = motion
@@ -89,6 +132,17 @@ local function discard(pieces)
 	for _, piece in pieces do
 		piece.part:Destroy()
 	end
+end
+
+-- The parts of one design for somebody else to place and destroy (client/Montage, client/Pet): rows as in `build`. nil if it fails. Yields.
+function View.pieces(id: string)
+	local pieces = {}
+	local ok, built = pcall(build, id, pieces)
+	if ok and built then
+		return pieces
+	end
+	discard(pieces)
+	return nil
 end
 
 local function install(row, pieces)
@@ -132,9 +186,9 @@ local function picture()
 		local icon, pieces = icons[i], templates[icons[i].id]
 		if not icon.frame.Parent then
 			table.remove(icons, i) -- its page was turned
-		elseif pieces ~= nil then
+		elseif pieces then
 			table.remove(icons, i)
-			for _, piece in pieces or {} do
+			for _, piece in pieces do
 				local part = piece.part:Clone()
 				part.CFrame, part.Parent = piece.center, icon.frame
 			end
@@ -142,6 +196,7 @@ local function picture()
 	end
 end
 
+local refresh
 local function populate()
 	while true do
 		local id = missing()
@@ -170,6 +225,15 @@ local function populate()
 			discard(pieces)
 			if needed or kept[id] then
 				templates[id] = false -- missing or out of memory, keep the sized box
+				tries[id] = (tries[id] or 0) + 1
+				if tries[id] < 5 then
+					task.delay(3, function()
+						if templates[id] == false then
+							templates[id] = nil
+							refresh()
+						end
+					end)
+				end
 			end
 		end
 		picture()
@@ -177,7 +241,7 @@ local function populate()
 	end
 end
 
-local function refresh()
+function refresh()
 	local want = table.clone(places)
 	if preview then
 		if preview.hide then
@@ -225,7 +289,7 @@ local function refresh()
 	for id, pieces in templates do
 		if not used[id] then
 			if pieces then discard(pieces) end
-			templates[id] = nil
+			templates[id], tries[id] = nil, nil
 		end
 	end
 	if not worker and missing() then
@@ -256,9 +320,9 @@ end
 -- A picture of a design in `frame` (a ViewportFrame), as soon as its model is built. Their models are kept until View.unpictured().
 -- Returns turn(angle), which goes round it.
 function View.picture(frame: ViewportFrame, id: string)
-	local item = F.byId[id]
+	local item = F.find(id)
 	local camera = Instance.new("Camera")
-	local middle, far = F.offset(item), item.size.Magnitude / 2 / math.sin(math.rad(15))
+	local middle, far = F.offset(item), item.size.Magnitude / 2 / math.sin(math.rad(15)) * (if Pets.byId[id] then 0.8 else 1) -- (pets are thin)
 	local eye = Vector3.new(0.45, if item.mount == "ceiling" then -0.2 else 0.35, -1).Unit * far
 	local function turn(angle: number)
 		camera.CFrame = CFrame.lookAt(middle + CFrame.Angles(0, angle, 0) * eye, middle)

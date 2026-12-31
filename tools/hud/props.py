@@ -158,10 +158,12 @@ def plate(points, at, depth, color, r=0.03, rot=(0, 0, 0), **k):
     return put(ob, color, **k)
 
 
-def word(s, size, at, color, extrude=0.03, rot=0.0, gap=1.05, **k):
+def word(s, size, at, color, extrude=0.03, rot=0.0, gap=1.05, bold=False, **k):
     cu = bpy.data.curves.new(s, "FONT")
     cu.body, cu.font, cu.size, cu.space_character = s, bpy.data.fonts.load(FONT, check_existing=True), size, gap
-    cu.align_x, cu.align_y, cu.extrude, cu.bevel_depth = "CENTER", "CENTER", extrude, 0.012
+    if bold:                                                # LuckiestGuy's $ closes up when it is small
+        cu.font = bpy.data.fonts.load(os.path.join(os.path.dirname(FONT), "BuilderSans-ExtraBold.otf"), check_existing=True)
+    cu.align_x, cu.align_y, cu.extrude, cu.bevel_depth = "CENTER", "CENTER", extrude, min(0.012, size * 0.02)
     ob = bpy.data.objects.new(s, cu)
     ob.matrix_world = Matrix.Translation(at) @ Matrix.Rotation(math.radians(rot), 4, "Y") @ Matrix.Rotation(math.pi / 2, 4, "X")
     ob["same"] = True
@@ -338,6 +340,22 @@ def thumb():
     tube([[(-0.4, 0.05, -0.35, 0.33), (-0.75, 0.05, -0.5, 0.27)]], GLOVE)
     ring((-0.86, 0.05, -0.55), 0.27, 0.13, CUFF, rot=(0, 65, 0))
     turn(0, 0, 0, 0.95, (0.12, 0, -0.05))
+
+
+def trowel():
+    """Decorate: the glove with a plasterer's trowel and a dollop of plaster on it."""
+    plate([(-0.58, 0.5), (0.58, 0.5), (0.66, 0.66), (0.14, 1.74), (-0.14, 1.74), (-0.66, 0.66)], (0, -0.12, 0), 0.06, "#8F9DB5", 0.05, metal=0.2)
+    tube([[(0, -0.2, 0.2, 0.08), (0, -0.2, 0.62, 0.08)]], STEEL, metal=0.3)
+    tube([[(0, -0.2, 0.2, 0.17), (0, -0.2, -0.95, 0.19)]], WOOD)
+    tube([[(-0.27, -0.28, 0.8, 0.27), (-0.03, -0.3, 1.0, 0.36), (0.2, -0.28, 1.18, 0.24)], [(-0.08, -0.32, 1.06, 0.32), (-0.34, -0.34, 1.34, 0.19), (-0.42, -0.34, 1.56, 0.1), (-0.3, -0.34, 1.7, 0.05)],
+          [(0.2, -0.28, 1.1, 0.2), (0.5, -0.28, 0.76, 0.13), (0.72, -0.28, 0.53, 0.14)], [(-0.15, -0.28, 0.8, 0.2), (0.16, -0.28, 0.6, 0.12)]], PAPER)
+    tube([[(0.1, 0.1, -0.05, 0.36), (0.1, 0.1, -0.5, 0.36)], [(0.35, 0.05, -0.25, 0.36), (0.6, 0.05, -0.35, 0.3)]], GLOVE)
+    for z in (0.03, -0.22, -0.47, -0.7):
+        tube([[(-0.33, -0.05, z, 0.15), (-0.3, -0.42, z, 0.155), (0.12, -0.5, z - 0.02, 0.15)]], GLOVE)
+    tube([[(0.42, -0.2, -0.2, 0.2), (0.3, -0.42, 0.08, 0.17), (0.02, -0.5, 0.24, 0.155)]], GLOVE)
+    ring((0.8, 0.05, -0.44), 0.28, 0.15, CUFF, rot=(0, 113, 0))
+    cyl((1.02, 0.05, -0.53), 0.32, 0.4, TEAL, r=0.05, rot=(0, 113, 0))
+    turn(0, 0, 44, 0.8, (-0.24, 0, -0.1))
 
 
 def clapper():
@@ -695,12 +713,27 @@ def bow(at, color, k=1.0):
     ball((x, y - 0.06, z + 0.06 * k), 0.17 * k, color)
 
 
-GIFTS = dict(little=(TEAL, PAPER), ribbon=(PINK, "#D9576B"), grand=(GLOVE, STAR))
+GIFTS = dict(little=(TEAL, PAPER), ribbon=(PINK, "#D9576B"), grand=(GLOVE, STAR), pet=(CREAM, TEAL), gold=(STAR, "#D9576B"))
+def pads(at, k, color):
+    """A paw print, k = half its height."""
+    x, y, z = at
+    ball((x, y, z - 0.3 * k), 0.56 * k, color, (1.1, 0.35, 0.85))
+    for dx, dz, r in ((-0.72, 0.22, 0.24), (-0.27, 0.62, 0.27), (0.27, 0.62, 0.27), (0.72, 0.22, 0.24)):
+        ball((x + dx * k, y, z + dz * k), r * k, color, (0.9, 0.5, 1.2))
+
+
+def paw():
+    pads((0, 0, 0), 1.05, GLOVE)
+
+
 def gift(paper, ribbon, lid):
     """Both pictures of one box share a frame, so the lid sits where it belongs."""
     if not lid:
         box((0, 0, -0.44), (1.56, 1.2, 1.1), paper, 0.06)
         box((0, 0, -0.44), (0.34, 1.24, 1.12), ribbon, 0.03)
+        if paper == CREAM:
+            for x in (-0.47, 0.47):
+                pads((x, -0.6, -0.5), 0.3, CUFF)
     else:
         box((0, 0, 0.26), (1.8, 1.4, 0.38), paper, 0.08)
         box((0, 0, 0.26), (0.38, 1.44, 0.4), ribbon, 0.03)
@@ -709,6 +742,128 @@ def gift(paper, ribbon, lid):
             for x in (-0.66, 0.66):
                 plate(star_pts(0.15, 0.07), (x, -0.74, 0.25), 0.03, STAR, 0.02)
     turn(0, 12, 0, 0.95, (0, 0, 0.0))
+
+
+# Cash by Post (client/HudCash): one thing per pack, each holding more than the one before
+def bill(at, yaw=0, pitch=0, roll=0, k=1.0):
+    n = len(OBS)
+    box((0, 0, 0), (1.1, 0.05, 0.56), TEAL, 0.02)
+    box((0, -0.025, 0), (0.94, 0.03, 0.4), TEAL2, 0.02)
+    cyl((0, -0.045, 0), 0.17, 0.03, PAPER, "y", 0.01)
+    word("$", 0.36, (0, -0.065, -0.015), INK, 0.003, -90 if abs(roll) > 45 else 0, bold=True)     # upright on a note that stands
+    turn(yaw, pitch, roll, k, at, OBS[n:])
+
+
+def brick(at, yaw=0, k=1.0, band=PAPER):
+    """A banded bundle lying flat."""
+    n = len(OBS)
+    box((0, 0, 0), (1.0, 0.54, 0.2), "#BDEBDD", 0.03)
+    box((0, 0, 0.1), (1.0, 0.54, 0.04), TEAL, 0.02)
+    box((0, 0, 0.0), (0.26, 0.57, 0.26), band, 0.03)
+    turn(yaw, 0, 0, k, at, OBS[n:])
+
+
+def gold(at, yaw=0, pitch=0, roll=0, k=1.0):
+    n = len(OBS)
+    cyl((0, 0, 0), 0.3, 0.09, STAR, "y", 0.03, metal=0.35, rough=0.2)
+    ring((0, -0.045, 0), 0.22, 0.02, "#E09A00")
+    word("$", 0.4, (0, -0.05, -0.015), "#A56400", 0.004, bold=True)
+    turn(yaw, pitch, roll, k, at, OBS[n:])
+
+
+def cashjar():
+    bill((-0.2, 0.1, 0.62), 10, 0, -72, 0.86)
+    bill((0.24, 0.0, 0.66), -14, 0, -108, 0.86)
+    bill((0.02, -0.12, 0.5), 0, 0, -88, 0.8)
+    for i in range(46):
+        a, z = i * 2.4, -0.88 + 0.019 * i
+        gold((0.47 * math.cos(a), 0.42 * math.sin(a), z), i * 47 % 60 - 30, 20 + i * 31 % 50, i * 70, 0.84)
+    glass = lathe((0, 0, 0), [(0, -1.12), (0.66, -1.12), (0.76, -1.0), (0.78, -0.2), (0.76, 0.16), (0.6, 0.36), (0.6, 0.5)], "#F4FBFF")
+    glass["glass"] = True
+    ring((0, 0, 0.5), 0.61, 0.06, "#D9F3FF", "z")
+    ring((0, 0, 0.36), 0.6, 0.045, STAR, "z", metal=0.3)
+    plate(rpts(0.98, 0.46, 0.08), (0, -0.82, -0.34), 0.03, PAPER, 0.02, (0, -4, 0))
+    word("TIPS", 0.36, (0, -0.87, -0.35), CUFF, 0.01, -4)
+    gold((0.86, -0.7, -0.86), -14, 0, 12, 0.95)
+    gold((-0.78, -0.75, -0.98), 10, 72, 0, 0.9)
+    turn(0, 13, 0, 0.98, (0, 0, 0.1))
+
+
+def cashenvelope():
+    plate([(-1.02, 0), (1.02, 0), (0.14, 0.78), (-0.14, 0.78)], (0, 0.22, 0.1), 0.03, "#E8DAB4", 0.03)
+    bill((-0.42, 0.1, 0.34), 0, 0, -104, 1.05)
+    bill((0.44, 0.1, 0.34), 0, 0, -76, 1.05)
+    bill((0.0, 0.03, 0.42), 0, 0, -90, 1.05)
+    plate(rpts(2.1, 1.3, 0.1), (0, -0.1, -0.46), 0.1, CREAM, 0.03)
+    for i in range(9):                                      # airmail edges
+        x, c = -0.88 + i * 0.22, (RED, "#3E6FD8")[i % 2]
+        for z in (0.1, -1.02):
+            plate([(x - 0.1, -0.055), (x + 0.02, -0.055), (x + 0.1, 0.055), (x - 0.02, 0.055)], (0, -0.19, z), 0.01, c, 0.006)
+    for s in (-1, 1):
+        plate([(s * 0.98, 0.0), (s * 0.98, -0.035), (0, -0.62), (0, -0.58)], (0, -0.18, 0.02), 0.012, "#D8C48E", 0.006)
+    cyl((0, -0.2, -0.56), 0.27, 0.1, RED, "y", 0.04)
+    plate(star_pts(0.17, 0.08), (0, -0.27, -0.56), 0.02, "#FF9A9E", 0.015)
+    turn(0, 4, 7, 0.98, (0, 0, 0.08))
+
+
+def cashtill():
+    box((0, 0.35, -0.5), (2.1, 1.3, 0.56), CUFF, 0.1)
+    box((0, 0.5, 0.0), (1.86, 0.95, 0.62), CUFF, 0.16, (-24, 0, 0))
+    for r in range(2):
+        for i in range(5):
+            cyl((-0.64 + i * 0.32, 0.0 + r * 0.11, 0.06 + r * 0.25), 0.105, 0.16, [PAPER, STAR, PAPER, TEAL, PAPER][(i + r * 2) % 5], rot=(66, 0, 0))
+    box((0, 0.7, 0.42), (0.5, 0.3, 0.3), "#C94A28", 0.05)
+    box((0, 0.6, 0.68), (1.56, 0.4, 0.5), TEAL, 0.14)
+    box((0, 0.38, 0.69), (1.3, 0.06, 0.32), INK, 0.05)
+    word("$$$", 0.34, (0, 0.33, 0.68), "#7CFFB0", 0.004, gap=1.3, emit=0.7, bold=True)
+    # the drawer, wide open
+    box((0, -0.72, -0.68), (1.86, 1.0, 0.1), "#C94A28", 0.03)
+    for x in (-0.9, 0.9):
+        box((x, -0.72, -0.56), (0.08, 1.0, 0.3), "#D9512B", 0.03)
+    for x in (-0.52, 0.12):
+        brick((x, -0.62, -0.5), 90, 0.82)
+        brick((x, -0.62, -0.32), 88, 0.82, (PINK, STAR)[x > 0])
+    for y, n in ((-0.42, 7), (-0.88, 5)):
+        for i in range(n):
+            gold((0.66 + 0.02 * math.sin(i * 5), y, -0.58 + 0.085 * i), 0, 90, 0, 0.8)
+    box((0, -1.24, -0.6), (2.0, 0.12, 0.44), CUFF, 0.06)
+    ball((0, -1.34, -0.58), 0.1, STAR, metal=0.3)
+    bill((-0.62, -1.0, 0.02), 14, -18, -14, 0.62)
+    turn(0, 24, 0, 0.93, (0, 0, 0.12))
+
+
+def cashsafe():
+    body, trim = "#7A58E8", "#5A3EC0"
+    for at, size in (((0, 0.75, 0), (2.0, 0.12, 1.9)), ((0, 0.05, 0.88), (2.0, 1.5, 0.2)), ((0, 0.05, -0.88), (2.0, 1.5, 0.2)),
+                     ((-0.92, 0.05, 0), (0.2, 1.5, 1.9)), ((0.92, 0.05, 0), (0.2, 1.5, 1.9))):
+        box(at, size, body, 0.06)
+    box((0, 0.66, 0), (1.66, 0.06, 1.6), INK, 0.02)
+    for x in (-0.92, 0.92):
+        for z in (-0.88, 0.88):
+            box((x, -0.68, z), (0.32, 0.16, 0.32), STAR, 0.05, metal=0.35, rough=0.2)
+    for x in (-0.7, 0.7):
+        cyl((x, 0.0, -1.04), 0.14, 0.16, INK)
+    for r in range(3):
+        for i, x in enumerate((-0.36, 0.36)):
+            brick((x, -0.2 + 0.1 * r, -0.66 + r * 0.235), (4, -5, 3)[(r + i) % 3], 0.7, (STAR, PINK, PAPER)[(r + i) % 3])
+    brick((0.0, 0.0, 0.05), 6, 0.7, PINK)
+    for i, x in enumerate((-0.34, 0.1, 0.44)):
+        gold((x, -0.1, 0.33), 10 * i - 10, 10, 0, 0.8)
+    n = len(OBS)                                            # the door, on its left hinge
+    box((0.95, 0, 0), (1.86, 0.22, 1.86), body, 0.08)
+    box((0.95, -0.1, 0), (1.5, 0.08, 1.5), trim, 0.06)
+    ring((0.95, -0.24, 0), 0.4, 0.07, STAR, metal=0.4, rough=0.2)
+    for a in (0, 60, 120):
+        box((0.95, -0.24, 0), (0.8, 0.07, 0.09), STAR, 0.03, (0, a, 0), metal=0.4, rough=0.2)
+    ball((0.95, -0.3, 0), 0.14, CUFF)
+    box((0.95, 0.11, 0), (1.5, 0.08, 1.5), trim, 0.06)
+    for z in (-0.55, 0, 0.55):
+        cyl((1.92, 0, z), 0.1, 0.22, STAR, "x", 0.03, metal=0.35, rough=0.2)
+    turn(-118, 0, 0, 1, (-1.0, -0.72, 0), OBS[n:])
+    gold((0.16, -1.2, -0.98), -10, 0, 8, 1.0)
+    gold((0.5, -1.35, -1.12), 0, 72, 0, 1.0)
+    gold((-0.2, -1.3, -1.1), 0, 76, 0, 1.0)
+    turn(17, 13, 0, 0.86, (0.06, 0, 0.06))
 
 
 # The rest of the tool panel, in the colours of the models in Tools.luau
@@ -823,11 +978,11 @@ def tool(name):
 
 
 PROPS = {k: v for k, v in list(globals().items()) if callable(v) and getattr(v, "__module__", "") == "__main__"
-         and k not in "srgb mat put box cyl ball ring lathe curve tube plate word star_pts rpts turn hand_mesh tool Matrix Vector light swirl grid bow gift".split()}
+         and k not in "srgb mat put box cyl ball ring lathe curve tube plate word star_pts rpts turn hand_mesh tool Matrix Vector light swirl grid bow gift pads bill brick gold".split()}
 for _id, _two in GIFTS.items():
     PROPS["gift_" + _id] = lambda two=_two: gift(*two, False)
     PROPS["gift_" + _id + "_lid"] = lambda two=_two: gift(*two, True)
-for _id, _model in dict(safetyscissors="safetyscissors", scissors="kitchenscissors", handtrimmer="handtrimmer", clippers="clippers", hairbrush="hairbrush", fan="fan",
+for _id, _model in dict(safetyscissors="safetyscissors", scissors="kitchenscissors", barberscissors="barberscissors", proscissors="proscissors", hairbrush="hairbrush", fan="fan",
                         leafblower="leafblower", airblower="airblower", cream="creamjar", maskbrush="maskspreader", extractor="tweezers", suction="skinvac").items():
     PROPS[_id] = tool(_model)
 
@@ -865,6 +1020,11 @@ for name in ONLY or PROPS:
     PROPS[name]()
     scene.render.engine = "CYCLES"
     scene.cycles.samples, scene.cycles.use_denoising = 48, True
+    for ob in OBS:
+        if "glass" in ob:                                   # clear: what is in it shows, and has the ink lines
+            m = ob.data.materials[0] = ob.data.materials[0].copy()
+            for k, v in {"Transmission Weight": 1.0, "IOR": 1.08, "Roughness": 0.03}.items():
+                m.node_tree.nodes["Principled BSDF"].inputs[k].default_value = v
     scene.render.filepath = os.path.join(os.path.abspath(OUT), name + ".png")
     bpy.ops.render.render(write_still=True)
     # flat piece colours: letters share one, or their outlines would clog
@@ -873,6 +1033,7 @@ for name in ONLY or PROPS:
     sh.light, sh.color_type, sh.show_cavity, sh.show_shadows = "FLAT", "OBJECT", False, False
     scene.display.render_aa = "OFF"
     for i, ob in enumerate(OBS):
+        ob.hide_render = "glass" in ob
         ob.color = ((i * 67 % 13 + 1) / 14, (i * 41 % 11 + 1) / 12, (i * 29 % 7 + 1) / 8, 1)
     scene.render.filepath = os.path.join(os.path.abspath(OUT), name + "_id.png")
     bpy.ops.render.render(write_still=True)

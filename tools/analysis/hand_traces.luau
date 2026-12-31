@@ -30,7 +30,7 @@ local function trace(device, w, h)
 	local view = { state = { slaps = 0, mask = {} }, order = {}, cf = CFrame.identity,
 		iHead = 1, iNeck = 2, iJaw = 3, bones = { bone(), bone(), bone() }, dom = {}, headC = head,
 		_world = function() return CFrame.identity end, headPosition = function() return head end,
-		blackheadAt = noop, pimpleAt = noop, push = noop, express = noop }
+		blackheadAt = noop, pimpleAt = noop, foodAt = noop, push = noop, express = noop }
 	function view:raycast(origin, dir)
 		local d, delta = dir.Unit, head - origin
 		local along = d:Dot(delta)
@@ -118,7 +118,7 @@ check("hand: down on either screen grabs now, first up latches, next click relea
 	end
 end)
 
-check("hand: the right never takes hold, the left does it for the same press and the right goes on working", function()
+check("hand: a press with the right hand takes hold with neither hand", function()
 	for _, device in { "KeyboardAndMouse", "Touch" } do
 		local t = trace(device, 1366, 768)
 		t.hand.left = false
@@ -126,16 +126,9 @@ check("hand: the right never takes hold, the left does it for the same press and
 		local function frame(x, down) return t:frame(1/60, x, 385, down) end
 		frame(64)
 		local use, began = frame(651, true)
-		assert(t.other.grip and not t.hand.grip and not use and not began, "the left grabs on the down edge")
-		use = frame(697, true)
-		assert(t.other.grip and not t.hand.grip and not use, "dragging turns it with the left")
-		frame(697)
-		use, began = frame(650, true)
-		assert(use and began and t.other.grip and not t.hand.grip, "the next right press works the held head")
-		frame(650)
-		t.other.grip, t.other.held = nil, {}
-		use, began = frame(651, true)
-		assert(use and began and not t.hand.grip and not t.other.grip, "a full left hand: nobody grabs")
+		assert(use and began and not t.hand.grip and not t.other.grip, "an ordinary press")
+		frame(697, true)
+		assert(not t.hand.grip and not t.other.grip, "nor on the drag")
 	end
 end)
 
@@ -266,6 +259,32 @@ check("hand: washing, UI, lag, missed swings, casual reaches, circles, pinches a
 			assert(#t.hits == 0, device .. " " .. kind)
 		end
 	end
+end)
+
+check("input: a phone watching another salon drags and pinches to look round it", function()
+	local t = trace("Touch", 780, 360)
+	local input = t.m.Input
+	input.setEnabled(false)
+	input.watch(true)
+	local a, b = { Position = Vector2.new(390, 180) }, { Position = Vector2.new(500, 144) }
+	t.user.TouchStarted.fire(a, false)
+	a.Position = Vector2.new(426, 144)
+	t.user.TouchMoved.fire(a)
+	input.update(1/60)
+	assert(input.left > 0 and input.up < 0 and input.away == 0, "a drag looks round")
+	t.user.TouchStarted.fire(b, false)
+	b.Position = Vector2.new(590, 144)
+	t.user.TouchMoved.fire(b)
+	input.update(1/60)
+	assert(input.away < 0, "a pinch outwards comes nearer")
+	t.user.TouchEnded.fire(a)
+	t.user.TouchEnded.fire(b)
+	input.setEnabled(false, "menu")
+	t.user.TouchStarted.fire(a, false)
+	a.Position = Vector2.new(300, 144)
+	t.user.TouchMoved.fire(a)
+	input.update(1/60)
+	assert(input.left == 0 and input.up == 0, "not under a menu")
 end)
 
 check("input: pinch cancels a first-finger grab, wheel notches add once, HUD scroll and menus stay local", function()

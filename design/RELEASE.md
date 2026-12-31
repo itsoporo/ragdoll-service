@@ -98,8 +98,17 @@ Every agent reads this first. The bar the user set: feels like a real game, read
 ## Cut off in the first message
 "also when your hands collide with each other I don't..." was completed by the second message.
 
+## Publishing (the user does this; steps in design/launch/launch.md)
+- **Restart all servers right after publishing** (Creator Dashboard). Older servers rebuild save records from a fixed field
+  list, so any save they write erases the new fields: co-op slot Robux cash, pets, daily claims, the staff gift and the playtime gift
+  (`stay`, `stayDay`: without the restart an old server wipes the mark, and somebody can open the same day's gift twice).
+- **Do not roll back.** An older version causes the same loss. Fix forward: publish a fixed build and restart again.
+
 ## Created on Roblox (2026-12-28)
 On sale since 2026-12-29 (user's call): Time Stone, Boombox, More Save Slots, Jewelry Box. Fancy Hand Signs stays off sale until a publish carries its code.
+50% off since 2026-12-30 (user's call), live Robux prices; the list below is the full price. Passes: Time Stone 199, Boombox 99,
+More Save Slots 74, Jewelry Box 74 (Fancy Hand Signs still 99). Pass gifts: same as the passes, Fancy Hand Signs gift 49.
+Cash packs and cash gifts: 175 (was 350), 75 (150), 30 (60), 12 (25).
 Game passes: Time Stone 2134932821 (399 R$), Boombox 2134633291 (199), More Save Slots 2134531492 (149),
 Jewelry Box 2134805089 (149), Fancy Hand Signs 2135204371 (99, made 2026-12-29). All are wired up (2026-12-29); not yet tried in a published game. Badges: not yet (waiting on the user sharing the repo folder for uploads).
 

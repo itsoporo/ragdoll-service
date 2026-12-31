@@ -51,6 +51,9 @@ function Gait.leave(view, angry: boolean?, done: () -> ())
 		return
 	end
 	play(view, Motion.leave(view.chair, room:GetAttribute("Chair"), if angry then "angry" else view.personality), 0, "leave", done)
+	if view.extras then
+		view.extras:hat(true)
+	end
 end
 
 -- From CustomerView:_frame, after the bone targets.
@@ -126,6 +129,16 @@ function Gait:step(view)
 		end
 	elseif o.done then
 		self:stop(view)
+	end
+end
+
+-- Whoever is on the way in sits there now.
+function Gait.finish(view)
+	local m = view.motion
+	if m and m.kind == "arrive" then
+		m.start = os.clock() - m.plan.total - 0.01
+		view.spin, view.spinV = 0, 0
+		view:_frame(0, 1, false)
 	end
 end
 

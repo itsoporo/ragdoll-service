@@ -1,6 +1,7 @@
 -- Salon decorations: the gift boxes they come out of, and the grid they stand on. The server owns the book, the till and the dice.
 -- Clients use the same prices, odds and placement rules for previews. No world positions or prices cross the wire.
 local Book = require(script.Parent.DecorList)
+local Pets = require(script.Parent.Pets)
 local F = { COST = 3, SERVE = 1, GOAL = 1, CLOSE = 1, LIMIT = 12, MOOD = Book.cap, items = Book.items, rarities = Book.rarities }
 F.byId = {}
 local buckets = {}
@@ -31,10 +32,16 @@ function F.share(box, tier: number): number
 	return box.odds[tier] / #buckets[tier]
 end
 
+-- A design by id, or a pet: whatever a box may hold.
+function F.find(id: string)
+	return F.byId[id] or Pets.byId[id]
+end
+
 -- Free boxes waiting.
 function F.free(p): number
 	return (p.stamps or 0) // F.COST
 end
+F.ALL = 100 -- free boxes one OPEN ALL takes at most: it is a single step of the server
 
 ----------------------------------------------------------------------------------------------------
 -- Where things stand. A site's key is save data: the 18 fixed spots of the first builder keep theirs, everything else is
@@ -187,7 +194,8 @@ do
 	no("floor", 23.3, 26.7, -20, -17.7) -- jukebox
 	no("floor", -32.8, -29.7, 5, 7.5)
 	no("wall", -34, 54, -20, -16.6, 0, 7.4) -- shop front
-	no("wall", -15, 19, -20, -16.6)
+	no("wall", -15, 19, -20, -16.6, 0, 10.8) -- the door and what is fixed beside it; over the door is theirs (it may cover the sign)
+	no("wall", 11.4, 18.6, -20, -16.6, 10.8, 14.5) -- Wall of Fame / Shame above reception (client/CoverWall)
 	no("ceiling", -6.5, 6.5, -20, -18.3)
 end
 
@@ -273,6 +281,36 @@ function F.aim(id: string, turn: number, from: Vector3, dir: Vector3, step: numb
 	return key(best, if best == "n" then x else z, snap(at.Y, LO.Y, HI.Y, lo.Y, hi.Y))
 end
 
+--- The cell nearest `k` that `fits`, up to `reach` studs away: a finger need not hit the very cell. nil when none does.
+function F.near(k: string, fits: (string) -> boolean, step: number, reach: number): string?
+	if fits(k) then
+		return k
+	end
+	local surface, a, b = string.match(k, "^([fcunwe])(%-?%d+)_(%-?%d+)$")
+	if not surface then
+		return nil
+	end
+	local n = cell(step)
+	for ring = 1, reach // step do
+		local best, bestD = nil, math.huge
+		for i = -ring, ring do
+			for j = -ring, ring do
+				local d = i * i + j * j
+				if (math.abs(i) == ring or math.abs(j) == ring) and d < bestD then
+					local other = string.format("%s%d_%d", surface, tonumber(a) + i * n, tonumber(b) + j * n)
+					if fits(other) then
+						best, bestD = other, d
+					end
+				end
+			end
+		end
+		if best then
+			return best
+		end
+	end
+	return nil
+end
+
 -- The key of the piece a ray hits first. mine = only this player's.
 function F.pick(layout, from: Vector3, dir: Vector3, mine: number?): string?
 	local best, bestT = nil, math.huge
@@ -341,6 +379,7 @@ function F.available(p, id)
 end
 
 function F.load(p, data)
+	Pets.load(p, data)
 	p.stamps = if whole(data.stamps) then data.stamps else 0
 	p.furniture, p.placed = {}, {}
 	if type(data.furniture) == "table" then
@@ -570,7 +609,13 @@ function F.request(p, layout, uid, arg, rng, buys: boolean?)
 		return false, "Your collection changed. Try again."
 	end
 	local reply
-	if arg.action == "open" then
+	if arg.action == "pet" or (arg.action == "open" and arg.box == Pets.BOX.id and arg.free ~= true) then
+		local ok, answer = Pets.request(p, arg, rng, buys)
+		if not ok then
+			return false, answer
+		end
+		reply = answer
+	elseif arg.action == "open" then
 		local box = F.boxById[if arg.free == true then "ribbon" else arg.box]
 		if not box then
 			return false, "Unknown box"
@@ -583,15 +628,20 @@ function F.request(p, layout, uid, arg, rng, buys: boolean?)
 		elseif (p.cash or 0) < box.price then
 			return false, "Not enough cash for the " .. box.name .. "."
 		end
-		reply = draw(rng, box.odds)
-		if arg.free == true then
-			p.stamps -= F.COST
-		else
-			p.cash -= box.price
+		-- all = every free box there is, never a paid one: then the reply is the list of what was in them
+		local all = arg.free == true and arg.all == true
+		local won, owned = {}, table.clone(p.furniture or {})
+		for i = 1, if all then math.min(F.free(p), F.ALL) else 1 do
+			local id = draw(rng, box.odds)
+			if arg.free == true then
+				p.stamps -= F.COST
+			else
+				p.cash -= box.price
+			end
+			won[i], owned[id] = id, (owned[id] or 0) + 1
 		end
-		local owned = table.clone(p.furniture or {})
-		owned[reply] = (owned[reply] or 0) + 1
 		p.furniture = owned
+		reply = if all then won else won[1]
 	elseif arg.action == "place" or arg.action == "store" then
 		local placed = table.clone(p.placed or {})
 		if arg.action == "store" then
@@ -627,6 +677,16 @@ function F.selfTest()
 			assert(#buckets[tier] > 0 or chance == 0, box.id)
 		end
 		assert(sum == 100 and #box.odds == #F.rarities and box.price > 0, box.id .. " odds")
+	end
+	for id in Pets.byId do
+		assert(not F.byId[id] and not F.boxById[Pets.BOX.id], id .. " is a decoration too")
+	end
+	for chair = 1, 4 do
+		local route = Pets.route(F, nil, chair)
+		assert(route and route.lap > 8 and route.z0 > 7, "a pet has a walk in sight behind chair " .. chair)
+	end
+	for _, b in F.blocked.wall do
+		assert(not (b.lo.X <= 0 and b.hi.X >= 0 and b.lo.Z <= LO.Z and b.hi.Y > 11), "room to hang something over the door")
 	end
 	assert(F.site("f-0_0") == nil and F.site("f01_0") == nil and F.site("f0_0 ") == nil and F.site("q1_1") == nil and F.site(5) == nil)
 	assert(F.site("w3_20").at.Position == Vector3.new(LO.X, 10, 1.5))

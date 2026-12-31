@@ -1,9 +1,11 @@
 -- The builder's camera, pointer and grid (client/HudBuild draws and decides).
--- Mouse: drag looks round, the wheel zooms, a click without a drag is a click. WASD moves over the floor. Never arrow keys.
--- Touch: one finger looks round, or carries the piece in hand; two fingers move, pinch and twist.
+-- Mouse: drag looks round, or takes an own piece along; the wheel zooms, a click without a drag is a click. WASD moves over the floor. Never arrow keys.
+-- Touch: one finger looks round, or drags a piece by the piece itself; a tap sends it there; the stick (HudBuild) walks; two
+-- fingers move, pinch and twist.
 -- Pad: left stick moves, right stick looks, LT / RT zoom; the middle of the screen points.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local F = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Furnishings"))
 local Input = require(script.Parent:WaitForChild("Input"))
@@ -17,24 +19,29 @@ local BOX_LO, BOX_HI = Vector3.new(F.LO.X + 0.5, 1.5, -19), Vector3.new(F.HI.X -
 -- What it looks at for each kind of piece: height, tilt, distance
 local STAND = { floor = { 1.5, -60, 26 }, wall = { 8, -8, 22 }, ceiling = { 11, 26, 13 } }
 
-local handlers = nil -- while open: {click(), turn(dir), cancel(), store(), tray(), step(), grab() -> took it, drop()}
+local handlers = nil -- while open: {click(), turn(dir), cancel(), store(), tray(), step(), grab() -> took it, hold() -> take(at) or nil, drop(at)}
 local conns = {}
 local carrying, kind = false, "floor"
 local focus, yaw, tilt, dist = Vector3.zero, 0, 0, 0 -- eased towards the ones below
 local toFocus, toYaw, toTilt, toDist = Vector3.zero, 0, 0, 0
-local press = nil -- the mouse button that is down: {io, at, moved}
-local fingers, paired = {}, false -- [InputObject] = {start, pos, moved}; paired: until the last of two fingers lifts
+-- take(at): the press is on a piece, and a drag tries to lift it (true = in hand now); tray: that piece is a key of the drawer
+local press = nil -- the mouse button that is down: {io, at, moved, take, tray}
+local fingers, paired = {}, false -- [InputObject] = {start, pos, moved, grabbed, take, tray}; paired: until the last of two fingers lifts
 local touched = nil -- where a finger last pointed
 local roofless, roof = false, {}
 local kick = 0 -- degrees of a punch still in the lens
-local grid = nil -- {folder, sheet, foot, step}
+local grid = nil -- {sheet, foot, step}
 local lit = nil -- Folder: everywhere the piece in hand can go
 local held = false -- a press that began on the picked piece drags it (handlers.grab, handlers.drop)
+BuildCam.walk = Vector2.zero -- the touch stick: right and ahead
 
 ----------------------------------------------------------------------------------------------------
 local context = Instance.new("InputContext")
 context.Name, context.Enabled, context.Priority, context.Sink = "BuildContext", false, 2050, true
-local function action(name: string, class, bindings, fn)
+-- The drawer folds and unfolds while the pad walks its keys too, when listen() has the rest off.
+local trayContext = Instance.new("InputContext")
+trayContext.Name, trayContext.Enabled, trayContext.Priority, trayContext.Sink = "BuildTrayContext", false, 2060, true
+local function action(name: string, class, bindings, fn, where)
 	local a = Instance.new("InputAction")
 	a.Name, a.Type = name, class
 	for _, props in bindings do
@@ -44,7 +51,7 @@ local function action(name: string, class, bindings, fn)
 		end
 		b.Parent = a
 	end
-	a.Parent = context
+	a.Parent = where or context
 	if fn then
 		a.Pressed:Connect(function()
 			if handlers then
@@ -64,9 +71,14 @@ action("BuildTurnBack", Bool, { { KeyCode = K.Q }, { KeyCode = K.ButtonL1 } }, f
 action("BuildPick", Bool, { { KeyCode = K.ButtonA } }, function() handlers.click() end)
 action("BuildCancel", Bool, { { KeyCode = K.ButtonB } }, function() handlers.cancel() end)
 action("BuildStore", Bool, { { KeyCode = K.X }, { KeyCode = K.ButtonX } }, function() handlers.store() end)
-action("BuildTray", Bool, { { KeyCode = K.Tab }, { KeyCode = K.ButtonY } }, function() handlers.tray() end)
+action("BuildTray", Bool, { { KeyCode = K.Tab }, { KeyCode = K.ButtonY } }, function()
+	if not GuiService.MenuIsOpen then
+		handlers.tray()
+	end
+end, trayContext)
 action("BuildGrid", Bool, { { KeyCode = K.G }, { KeyCode = K.ButtonL3 } }, function() handlers.step() end)
 context.Parent = ReplicatedStorage:WaitForChild("Inputs")
+trayContext.Parent = context.Parent
 
 -- The pad is walking the keys of a menu, or a box is being opened: the camera waits.
 function BuildCam.listen(on: boolean)
@@ -103,7 +115,7 @@ local function began(io, processed)
 	if not processed and not press and t == Enum.UserInputType.MouseButton1 and handlers.grab() then
 		held = true
 	elseif not processed and not press and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.MouseButton2) then
-		press = { io = t, at = UserInputService:GetMouseLocation(), moved = false }
+		press = { io = t, at = UserInputService:GetMouseLocation(), moved = false, take = if t == Enum.UserInputType.MouseButton1 then handlers.hold() else nil }
 	end
 end
 local function changed(io, processed)
@@ -112,7 +124,11 @@ local function changed(io, processed)
 		local step = at - (press.last or press.at)
 		press.moved = press.moved or (at - press.at).Magnitude > SLOP
 		press.last = at
-		if press.moved then
+		if press.take then
+			if press.moved and press.take(at - GuiService:GetGuiInset()) then
+				press, held = nil, true
+			end
+		elseif press.moved then
 			spin(step.X, step.Y)
 		end
 	elseif io.UserInputType == Enum.UserInputType.MouseWheel and not processed then
@@ -122,11 +138,11 @@ end
 local function ended(io)
 	if held and io.UserInputType == Enum.UserInputType.MouseButton1 then
 		held = false
-		handlers.drop()
+		handlers.drop(UserInputService:GetMouseLocation() - GuiService:GetGuiInset())
 	elseif press and io.UserInputType == press.io then
 		local was = press
 		press = nil
-		if not was.moved then
+		if not was.moved and not was.tray then -- (a key of the drawer answers its own click)
 			if was.io == Enum.UserInputType.MouseButton1 then
 				handlers.click()
 			else
@@ -144,10 +160,15 @@ local function touchBegan(io, processed)
 	local alone = next(fingers) == nil
 	fingers[io] = { start = at, pos = at, moved = false }
 	paired = not alone
-	if alone and not carrying then
+	if alone then
+		local was = touched
 		touched = at + GuiService:GetGuiInset()
-		if handlers.grab() then -- (carrying now: the same finger takes it along)
-			touched, fingers[io].grabbed = at + GuiService:GetGuiInset(), true
+		if handlers.grab(touched) then -- (carrying now: the same finger takes it along, once it moves)
+			fingers[io].grabbed, touched = true, nil
+		elseif carrying then
+			touched = was -- not on the piece: this finger looks round, and the piece stays put
+		else
+			fingers[io].take = handlers.hold()
 		end
 	end
 end
@@ -175,9 +196,12 @@ local function touchMoved(io)
 	end
 	f.pos = at
 	f.moved = f.moved or (at - f.start).Magnitude > SLOP + 4
-	if carrying then
+	if f.moved and f.take and f.take(at) then
+		f.take, f.grabbed = nil, true
+	end
+	if carrying and f.grabbed then
 		touched = at + GuiService:GetGuiInset()
-	elseif f.moved then
+	elseif f.moved and not f.take then
 		spin(step.X, step.Y)
 	end
 end
@@ -190,21 +214,63 @@ local function touchEnded(io)
 	if paired then
 		paired = next(fingers) ~= nil
 	elseif f.grabbed then
-		handlers.drop()
-	elseif not f.moved then
+		handlers.drop(f.pos)
+	elseif not f.moved and not f.tray then
 		touched = f.pos + GuiService:GetGuiInset()
 		handlers.click()
 	end
 end
 
--- The ray under the pointer; nil while a mouse is over the builder's own keys. middle = under the middle of the screen.
+-- A press on a piece in the drawer: from here on it is followed like one on a piece in the room.
+function BuildCam.pull(io, take)
+	if io.UserInputType == Enum.UserInputType.MouseButton1 then
+		if not press and not held then
+			press = { io = io.UserInputType, at = UserInputService:GetMouseLocation(), moved = false, take = take, tray = true }
+		end
+	elseif io.UserInputType == Enum.UserInputType.Touch and io.UserInputState == Enum.UserInputState.Begin and next(fingers) == nil then -- (not one that slid here)
+		local at = Vector2.new(io.Position.X, io.Position.Y)
+		fingers[io] = { start = at, pos = at, moved = false, take = take, tray = true }
+	end
+end
+
+-- Is this point of the screen on the box lo..hi? A small piece still takes a finger's width.
+function BuildCam.over(lo: Vector3, hi: Vector3, at: Vector2): boolean
+	local camera = workspace.CurrentCamera
+	local low, high = Vector2.one * math.huge, -Vector2.one * math.huge
+	for i = 0, 7 do
+		local p = camera:WorldToViewportPoint(Vector3.new(if i % 2 == 0 then lo.X else hi.X, if i // 2 % 2 == 0 then lo.Y else hi.Y, if i // 4 == 0 then lo.Z else hi.Z))
+		if p.Z <= 0 then
+			return false
+		end
+		low, high = low:Min(Vector2.new(p.X, p.Y)), high:Max(Vector2.new(p.X, p.Y))
+	end
+	local mid, half = (low + high) / 2, ((high - low) / 2):Max(Vector2.one * 40)
+	return math.abs(at.X - mid.X) <= half.X and math.abs(at.Y - mid.Y) <= half.Y
+end
+
+-- The ray under the pointer; nil while a mouse is over the builder's own keys, or while no finger is moving the piece in hand.
+-- middle = under the middle of the screen.
 function BuildCam.ray(middle: boolean?): Ray?
 	local camera = workspace.CurrentCamera
 	local at = camera.ViewportSize / 2
 	local pref = UserInputService.PreferredInput
 	if not middle then
 		if pref == Enum.PreferredInput.Touch then
-			at = touched or at
+			if carrying then -- the piece goes where a finger sends it, not where the view turns
+				if not touched then
+					return nil
+				end
+				at = touched
+				local holding = false
+				for _, f in fingers do
+					holding = holding or f.grabbed
+				end
+				if not holding then
+					touched = nil -- a tap: once
+				end
+			else
+				at = touched or at
+			end
 		elseif pref ~= Enum.PreferredInput.Gamepad then
 			at = UserInputService:GetMouseLocation()
 			if Input.overButton(at - GuiService:GetGuiInset()) then
@@ -216,13 +282,13 @@ function BuildCam.ray(middle: boolean?): Ray?
 end
 
 -- A piece is in hand (its mount), or none: fingers carry it, the camera turns to that surface.
-function BuildCam.carry(mount: string?, boxes)
+function BuildCam.carry(mount: string?, boxes, tag)
 	local now = if mount == "wall" or mount == "ceiling" then mount else "floor"
 	if not mount or not carrying or now ~= kind then
 		touched = nil
 	end
 	carrying = mount ~= nil
-	BuildCam.zones(boxes)
+	BuildCam.zones(boxes, tag)
 	if not mount then
 		BuildCam.grid()
 	end
@@ -267,10 +333,14 @@ local function openRoof(on: boolean)
 	end
 end
 
--- The patch of grid round the piece in hand, fading out from it, and its footprint: teal where it may stand, red where not.
-local REACH = 7 -- studs from the middle of the patch to its edge
+-- The patch of grid round the piece in hand, fading out at its edge, and its footprint: purple where it may stand, red where not.
+-- White lines on a dark mat, so they read on any floor or wall.
+local REACH = 8 -- studs from the middle of the patch to its edge: a multiple of BOLD
+local BOLD = 2 -- studs between the thick lines
+local PX = 40 -- pixels a stud
+local MAT = Color3.fromRGB(38, 20, 58)
 local NORMAL = { f = Vector3.yAxis, c = Vector3.yAxis, u = -Vector3.yAxis, n = Vector3.zAxis, w = Vector3.xAxis, e = -Vector3.xAxis }
-local GOOD, BAD = Color3.fromRGB(35, 181, 166), Color3.fromRGB(236, 76, 84)
+local GOOD, BAD = Color3.fromRGB(150, 80, 255), Color3.fromRGB(236, 76, 84) -- (not teal: the salon is)
 local function flat(color: Color3, clear: number)
 	local p = Instance.new("Part")
 	p.Color, p.Transparency, p.Material = color, clear, Enum.Material.SmoothPlastic
@@ -278,35 +348,44 @@ local function flat(color: Color3, clear: number)
 	return p
 end
 local function patch(step: number)
-	local folder = Instance.new("Folder")
-	folder.Name = "SalonGrid"
-	local sheet, foot = flat(GOOD, 1), flat(GOOD, 0.35)
-	sheet.Name, sheet.Size, foot.Name = "Lines", Vector3.new(2 * REACH, 2 * REACH, 0.05), "Foot"
+	local sheet = flat(GOOD, 1)
+	sheet.Name, sheet.Size = "SalonGrid", Vector3.new(2 * REACH, 2 * REACH, 0.05)
 	local gui = Instance.new("SurfaceGui")
-	gui.Face, gui.SizingMode, gui.PixelsPerStud, gui.LightInfluence, gui.Parent = Enum.NormalId.Front, Enum.SurfaceGuiSizingMode.PixelsPerStud, 40, 0, sheet
-	for i = -REACH // step, REACH // step do
-		local off = i * step
-		local clear = 0.15 + 0.85 * math.abs(off) / REACH
+	gui.Face, gui.SizingMode, gui.PixelsPerStud, gui.LightInfluence, gui.Parent = Enum.NormalId.Front, Enum.SurfaceGuiSizingMode.PixelsPerStud, PX, 0, sheet
+	-- a strip right across at `off` studs from the middle, `wide` px: solid over the inner half, gone at the edge
+	local function strip(off: number, wide: number, down: boolean, color: Color3, strength: number, z: number)
+		local clear = 1 - strength * math.min(1, 2 - 2 * math.abs(off) / REACH)
+		local line = Instance.new("Frame")
+		line.AnchorPoint, line.BorderSizePixel, line.BackgroundColor3, line.ZIndex = Vector2.new(0.5, 0.5), 0, color, z
+		local at = 0.5 + off / (2 * REACH)
+		line.Position = if down then UDim2.fromScale(at, 0.5) else UDim2.fromScale(0.5, at)
+		line.Size = if down then UDim2.new(0, wide, 1, 0) else UDim2.new(1, 0, 0, wide)
+		local fade = Instance.new("UIGradient")
+		fade.Rotation = if down then 90 else 0
+		fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, clear), NumberSequenceKeypoint.new(0.75, clear), NumberSequenceKeypoint.new(1, 1) })
+		fade.Parent, line.Parent = line, gui
+	end
+	for off = 0.5 - REACH, REACH - 0.5 do
+		strip(off, PX, true, MAT, 0.6, 1)
+	end
+	for off = step - REACH, REACH - step, step do
+		local bold = off % BOLD == 0
 		for _, down in { true, false } do
-			local line = Instance.new("Frame")
-			line.AnchorPoint, line.BorderSizePixel, line.BackgroundColor3 = Vector2.new(0.5, 0.5), 0, Color3.new(1, 1, 1)
-			local at = 0.5 + off / (2 * REACH)
-			line.Position = if down then UDim2.fromScale(at, 0.5) else UDim2.fromScale(0.5, at)
-			line.Size = if down then UDim2.new(0, 3, 1, 0) else UDim2.new(1, 0, 0, 3)
-			local fade = Instance.new("UIGradient")
-			fade.Rotation = if down then 90 else 0
-			fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, clear), NumberSequenceKeypoint.new(1, 1) })
-			fade.Parent, line.Parent = line, gui
+			strip(off, if bold then 7 else 4, down, Color3.new(1, 1, 1), if bold then 0.95 else 0.5, 2)
 		end
 	end
-	sheet.Parent, foot.Parent, folder.Parent = folder, folder, workspace
-	return { folder = folder, sheet = sheet, foot = foot, step = step }
+	local foot = Instance.new("Frame")
+	foot.Name, foot.AnchorPoint, foot.BackgroundTransparency, foot.BorderSizePixel, foot.ZIndex = "Foot", Vector2.new(0.5, 0.5), 0.1, 0, 3
+	local edge = Instance.new("UIStroke")
+	edge.Thickness, edge.Color, edge.Parent = 5, Color3.new(1, 1, 1), foot
+	foot.Parent, sheet.Parent = gui, workspace
+	return { sheet = sheet, foot = foot, step = step }
 end
 
 -- Under a piece: to = its key (nil: no grid), ok = it may stand there, step = the grid it clicks to.
 function BuildCam.grid(id: string?, turn: number?, to: string?, ok: boolean?, step: number?)
 	if grid and (not to or grid.step ~= step) then
-		grid.folder:Destroy()
+		grid.sheet:Destroy()
 		grid = nil
 	end
 	local site = to and F.site(to)
@@ -323,19 +402,22 @@ function BuildCam.grid(id: string?, turn: number?, to: string?, ok: boolean?, st
 		local base = Vector3.new(at.X, low or at.Y, at.Z)
 		return p - normal * (p - base):Dot(normal) + normal * off
 	end
-	local function round(n: number): number
-		return math.round(n / grid.step) * grid.step
+	local function round(n: number): number -- (by the thick lines: they stay where they are while the piece moves)
+		return math.round(n / BOLD) * BOLD
 	end
 	local up = if math.abs(normal.Y) > 0.5 then Vector3.zAxis else Vector3.yAxis
-	local across = Vector3.new(math.abs(normal.X), math.abs(normal.Y), math.abs(normal.Z))
 	local middle = on(Vector3.new(round(at.X), round(at.Y), round(at.Z)), 0.1)
 	grid.sheet.CFrame = CFrame.lookAt(middle, middle + normal, up)
-	grid.foot.Size = size * (Vector3.one - across) + across * 0.04
-	grid.foot.Position, grid.foot.Color = on(mid, 0.07), if ok then GOOD else BAD
+	-- the face is seen from its front: right is -X there, down is -Y
+	local spot, wide = grid.sheet.CFrame:PointToObjectSpace(mid), grid.sheet.CFrame:VectorToObjectSpace(size)
+	grid.foot.Position = UDim2.fromScale(0.5 - spot.X / (2 * REACH), 0.5 - spot.Y / (2 * REACH))
+	grid.foot.Size = UDim2.fromOffset((math.abs(wide.X) + 0.7) * PX, (math.abs(wide.Y) + 0.7) * PX) -- (a rim shows round the piece)
+	grid.foot.BackgroundColor3 = if ok then GOOD else BAD
 end
 
--- Lights up where the piece in hand can stand (F.zones); nothing = lights out.
-function BuildCam.zones(boxes)
+-- Lights up where the piece in hand can stand (F.zones), glowing on and off; nothing = lights out. tag(gui) fills the label
+-- that floats over the biggest patch of each surface.
+function BuildCam.zones(boxes, tag)
 	if lit then
 		lit:Destroy()
 		lit = nil
@@ -345,12 +427,30 @@ function BuildCam.zones(boxes)
 	end
 	lit = Instance.new("Folder")
 	lit.Name = "SalonZones"
+	local breathe = TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+	local biggest = {} -- [surface] = {part, area}
 	for _, box in boxes do
-		local p = flat(GOOD, 0.6)
+		local p = flat(GOOD, 0.3)
 		p.Material = Enum.Material.Neon
 		p.Size = (box.hi - box.lo):Max(Vector3.one * 0.04)
 		p.Position = (box.lo + box.hi) / 2 + (NORMAL[box.surface] or Vector3.yAxis) * 0.04
 		p.Parent = lit
+		if not GuiService.ReducedMotionEnabled then
+			TweenService:Create(p, breathe, { Transparency = 0.75 }):Play()
+		end
+		local s = p.Size
+		local area = s.X * s.Y * s.Z / math.min(s.X, s.Y, s.Z)
+		local surface = box.surface or "f"
+		if not biggest[surface] or area > biggest[surface][2] then
+			biggest[surface] = { p, area }
+		end
+	end
+	for surface, best in if tag then biggest else {} do
+		local gui = Instance.new("BillboardGui")
+		gui.Size, gui.AlwaysOnTop, gui.LightInfluence = UDim2.fromOffset(172, 48), true, 0
+		gui.ZIndexBehavior, gui.StudsOffsetWorldSpace = Enum.ZIndexBehavior.Sibling, (NORMAL[surface] or Vector3.yAxis) * 1.2
+		gui.Adornee, gui.Parent = best[1], best[1]
+		tag(gui)
 	end
 	lit.Parent = workspace
 end
@@ -375,15 +475,16 @@ function BuildCam.open(on, at: Vector3?)
 		UserInputService.TouchStarted:Connect(touchBegan), UserInputService.TouchMoved:Connect(touchMoved), UserInputService.TouchEnded:Connect(touchEnded),
 	}
 	BuildCam.listen(true)
+	trayContext.Enabled = true
 end
 
 function BuildCam.close()
-	handlers = nil
+	handlers, BuildCam.walk = nil, Vector2.zero
 	for _, c in conns do
 		c:Disconnect()
 	end
 	table.clear(conns)
-	context.Enabled = false
+	context.Enabled, trayContext.Enabled = false, false
 	BuildCam.grid()
 	BuildCam.zones()
 	openRoof(false)
@@ -402,6 +503,9 @@ end
 function BuildCam.update(dt: number)
 	kick *= math.exp(-dt * 7)
 	local move, look = stick(moveAction, 0.15), stick(lookAction, 0.15)
+	if move == Vector2.zero and context.Enabled then
+		move = BuildCam.walk
+	end
 	if move ~= Vector2.zero then
 		local speed = (8 + dist * 0.9) * dt
 		slide(move.X * speed, move.Y * speed)

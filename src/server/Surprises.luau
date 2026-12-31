@@ -1,0 +1,198 @@
+-- Surprises, server side (the rules: Shared.Surprises; the contract: design/SURPRISES.md). Decides who gets one and when, keeps the one
+-- true state, checks every move against the surprise's own rules, holds the customer's timer meanwhile and pays. Called from Shift.
+-- Goes out as Shop("surprise", chair, {k, visit, ...}): "due" (get it ready, and say when your hands are free), "start", "act" (somebody
+-- else's move), "state" (yours did not count: this is how it is), "end" (outcome = nil: called off).
+-- c.surprise, from the roll until it is over = {def, seed, from, base, free, acted, due?, cutAt?, cell?, forced?, at?, state?}
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Net = require(Shared.Net)
+local Orders = require(Shared.Orders)
+local Rules = require(Shared.Surprises)
+local Reactions = require(script.Parent.Reactions)
+local Room = require(script.Parent.Room)
+
+local Surprises = {}
+
+local rng = Random.new()
+
+local function cutScore(c): number
+	for _, s in Orders.score(c.state, c.order, 0).steps do
+		if s.kind == "haircut" then
+			return s.score
+		end
+	end
+	return 100
+end
+
+local function plan(c, def, from: number, forced: boolean?)
+	c.surprise = { def = def, seed = rng:NextInteger(1, 2 ^ 30), from = from, base = cutScore(c), forced = forced, free = {}, acted = {} }
+end
+
+-- Shift.spawnCustomer, once somebody has a chair.
+function Surprises.roll(s, c)
+	if s.mode == "compete" or c.fresh or not Rules.eligible(c.order, s.shift.n) or rng:NextNumber() >= Rules.CHANCE then
+		return
+	end
+	local def = Rules.pick(rng:NextNumber(), s.lastSurprise)
+	if def then
+		s.lastSurprise = def.id
+		plan(c, def, rng:NextNumber(Rules.START[1], Rules.START[2]))
+	end
+end
+
+-- The owner's test salon (OwnerTools): this one, at the next snip, whatever the day and whether it is ready or not.
+function Surprises.force(c, id: string)
+	plan(c, Rules.BY_ID[id], 0, true)
+end
+
+-- What a client needs to know of it, also one that comes in the middle (Shift info).
+function Surprises.info(c)
+	local x = c.surprise
+	if not x or c.done or not x.due then
+		return nil
+	elseif not x.at then
+		return { k = "due", visit = c.visit, id = x.def.id }
+	end
+	local teach = {} -- user ids: who has not met this one yet
+	for p in c.salon.present do
+		local prof = Room.profiles[p]
+		if prof and not (prof.surprises and prof.surprises[x.def.id]) then
+			table.insert(teach, p.UserId)
+		end
+	end
+	return { k = "start", visit = c.visit, id = x.def.id, seed = x.seed, cell = x.cell, t = Room.now(c.salon) - x.at, state = x.state, teach = teach }
+end
+
+-- Shift.onOp, after somebody cut some hair.
+function Surprises.onCut(chair: number, c, cells: { number })
+	local x = c.surprise
+	if not x or x.at then
+		return
+	end
+	x.cutAt, x.cell = Room.now(c.salon), cells[#cells // 2 + 1] or x.cell or 1
+	if not x.due then
+		x.due = true
+		Room.tell(c.salon, "surprise", chair, Surprises.info(c))
+	end
+end
+
+local function say(c, chair: number, key: string)
+	local lines = c.surprise.def.says[key]
+	if lines then
+		Room.tell(c.salon, "say", chair, lines[rng:NextInteger(1, #lines)])
+	end
+end
+
+-- Called off, nothing earned: time was turned back, or its own code broke.
+function Surprises.cancel(chair: number, c)
+	local x = c.surprise
+	c.surprise = nil
+	if x and x.at then
+		Room.tell(c.salon, "surprise", chair, { k = "end", visit = c.visit })
+	end
+end
+
+local function finish(chair: number, c, outcome: string, part: number?)
+	local x = c.surprise
+	local id, bonus = x.def.id, Rules.pay(x.def, outcome, part, c.order.price)
+	if bonus > 0 then
+		Reactions.tip(c, bonus)
+	end
+	c.state.penalty += Rules.cost(x.def, outcome) -- points, under "Slips" on the receipt; no slap, no mistake
+	for p in if outcome == "late" then {} else Room.here(c.salon) do -- (nobody did anything: the lesson comes again next time)
+		local prof = Room.profiles[p]
+		prof.surprises = prof.surprises or {}
+		prof.surprises[id] = true
+	end
+	Room.tell(c.salon, "surprise", chair, { k = "end", visit = c.visit, outcome = outcome, bonus = bonus })
+	say(c, chair, outcome)
+	c.surprise = nil
+end
+
+-- Nobody who works here is in a lesson, a menu or a minigame: they said so themselves (client/Surprises), and silence is a no.
+local function everybodyFree(s, x): boolean
+	local any = false
+	for p in Room.here(s) do
+		if s.playing[p] then
+			if not x.free[p] then
+				return false
+			end
+			any = true
+		end
+	end
+	return any
+end
+
+local function step(s, chair: number, c, t: number)
+	local x = c.surprise
+	if x.at then
+		local outcome, part = x.def.done(x.state, t - x.at)
+		if outcome or t - x.at >= x.def.secs then
+			finish(chair, c, outcome or "late", part)
+		end
+		return
+	elseif not x.cutAt or t - x.cutAt > Rules.CUTTING or (c.react and c.react.active) or not everybodyFree(s, x) then
+		return
+	end
+	if not x.forced then
+		if t < (x.lookAt or 0) then
+			return
+		end
+		x.lookAt = t + 0.5
+		local done = (cutScore(c) - x.base) / math.max(100 - x.base, 1)
+		if done >= Rules.LATE then
+			c.surprise = nil
+			return
+		elseif done < x.from then
+			return
+		end
+	end
+	x.state, x.at = x.def.new(Random.new(x.seed)), t
+	Room.tell(s, "surprise", chair, Surprises.info(c))
+	say(c, chair, "start")
+end
+
+-- Shift.tick, for whoever sits in that chair. True while their timer stands still.
+function Surprises.tick(s, chair: number, c, t: number): boolean
+	if not c.surprise then
+		return false
+	end
+	local ok, err = pcall(step, s, chair, c, t)
+	if not ok then -- one broken surprise must not stop the salon
+		warn("[Surprises]", err)
+		Surprises.cancel(chair, c)
+	end
+	return c.surprise ~= nil and c.surprise.at ~= nil
+end
+
+-- {t = "surprise"} from Shift.onOp: the salon, the chair and the customer have been checked.
+function Surprises.onOp(player: Player, chair: number, c, op)
+	local s, x = c.salon, c.surprise
+	if not x then
+		return
+	elseif op.k == "free" then
+		x.free[player] = op.on == true or nil
+	elseif op.k == "act" and x.at then
+		local a, t = Rules.clean(op.a), Room.now(s)
+		if not a then
+			return
+		end
+		-- (a little slack: two moves can arrive closer together than they were made)
+		local ok, line = false, nil
+		if t - (x.acted[player] or -10) >= x.def.every * 0.6 then
+			ok, line = x.def.act(x.state, a, t - x.at)
+		end
+		if ok then
+			x.acted[player] = t
+		end
+		for _, p in if ok then Room.viewers(s) else { player } do
+			if not ok or p ~= player then
+				Net.get().Shop:FireClient(p, "surprise", chair, { k = if ok then "act" else "state", visit = c.visit, a = if ok then a else nil, state = x.state })
+			end
+		end
+		if ok and line then -- (the lost property: a word for each thing that comes out)
+			say(c, chair, line)
+		end
+	end
+end
+
+return Surprises

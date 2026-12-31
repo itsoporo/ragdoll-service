@@ -66,7 +66,7 @@ Ui.C = {
 	starInk = rgb(201, 138, 0), dim = rgb(140, 134, 166), quote = rgb(74, 64, 96), pink = rgb(242, 159, 192),
 }
 local C = Ui.C
--- One colour per clipper guard: those of the snap-on guards on the clippers (design/gen_clippers.py), which the map of the haircut wears too (tools/hud/heads.py).
+-- One colour per cutting level (Config.GUARDS): its card, and the hair that glows while it is picked.
 Ui.GUARD = { rgb(247, 244, 236), rgb(155, 224, 74), rgb(255, 122, 89), rgb(240, 85, 155), rgb(76, 125, 240) }
 
 -- The customer's timer (Shared.Patience), wherever it is drawn.
@@ -141,6 +141,7 @@ end
 
 -- Smallest text size in design px: the HUD sets it so that no label lands under about 14 real pixels.
 Ui.floor = 14
+Ui.playFloor = 14 -- opt in for instructions on the separately scaled in-play HUD
 
 -- TextLabel with the kit's defaults (transparent, ink, BODY; PEN is asked for by name).
 function Ui.text(props, children: { Instance }?)
@@ -230,11 +231,23 @@ function Ui.pop(obj: Instance, from: number?, wait: number?)
 	TweenService:Create(scale, TweenInfo.new(0.34, Ui.BACK, Ui.OUT, 0, false, wait or 0), { Scale = to }):Play()
 end
 
--- One after the other, everything in a list or a row (the first dozen; the rest is below the fold).
-function Ui.cascade(parent: Instance, from: number?)
+-- The key to press next breathes for as long as it is there. (Its face: the key's own scale belongs to Ui.pop.)
+function Ui.beckon(k)
+	if GuiService.ReducedMotionEnabled or not k.enabled then
+		return
+	end
+	local breath = TweenService:Create(Ui.scaleOf(k.face), TweenInfo.new(0.9, Ui.SINE, Enum.EasingDirection.InOut, -1, true, 0.5), { Scale = 1.03 })
+	breath:Play()
+	k.face.Destroying:Connect(function()
+		breath:Cancel()
+	end)
+end
+
+-- One after the other, everything in a list or a row (the first dozen; the rest is below the fold). class = only those.
+function Ui.cascade(parent: Instance, from: number?, class: string?)
 	local i = 0
 	for _, o in parent:GetChildren() do
-		if o:IsA("GuiObject") and i < 12 then
+		if o:IsA(class or "GuiObject") and i < 12 then
 			Ui.pop(o, from or 0.85, i * 0.025)
 			i += 1
 		end
@@ -280,6 +293,17 @@ function Ui.sfx(name: string, volume: number?, pitch: number?)
 	end
 	table.insert(recent, now)
 	Sfx.play(name, nil, volume, pitch)
+end
+
+-- A skip takes two presses close together, so that a stray one never eats a show. Ask it once per press.
+function Ui.twice(): () -> boolean
+	local last = -math.huge
+	return function()
+		local now = os.clock()
+		local yes = now - last <= 0.4
+		last = now
+		return yes
+	end
 end
 
 function Ui.band(score: number): Color3
@@ -688,27 +712,41 @@ function Ui.comic(props, outline: number?)
 	return Ui.text(props, { Ui.outline(outline or 3) })
 end
 
--- One clipper guard: its colour, a comb with teeth of its length, its number.
+-- One cutting level: its colour, a comb with teeth of its length, its number.
 function Ui.guard(parent: Instance, i: number, w: number, h: number, pos: UDim2?, z: number?)
 	z = z or 5
 	local f = Ui.frame({ Name = "Guard" .. i, Parent = parent, Size = UDim2.fromOffset(w, h), Position = pos or UDim2.new(), BackgroundColor3 = Ui.GUARD[i], ZIndex = z }, { Ui.corner(math.floor(w * 0.18)), Ui.stroke(if w > 44 then 3 else 2) })
 	Ui.new("UIGradient", { Parent = f, Rotation = 90, Color = ColorSequence.new(C.white, rgb(214, 208, 226)) })
-	local spine = Ui.frame({ Parent = f, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.1), Size = UDim2.fromScale(0.68, 0.09), BackgroundColor3 = C.ink, ZIndex = z + 1 }, { Ui.corner(2) })
-	for t = 0, 5 do
-		Ui.frame({ Parent = spine, Position = UDim2.fromScale(0.03 + t * 0.176, 0.9), Size = UDim2.new(0.08, 0, 0, h * (0.05 + 0.06 * i)), BackgroundColor3 = C.ink, ZIndex = z + 1 })
+	-- Scissors icon (left) + scalp line with increasing hair-distance strands (right)
+	local s = math.max(1, math.min(w, h))
+	local thick = math.max(2, math.floor(s * 0.055))
+	local loop = math.max(5, math.floor(s * 0.15))
+	-- Two crossed blades meeting at a pivot dot
+	for _, ang in { -28, 28 } do
+		Ui.frame({ Parent = f, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.30, 0.27), Size = UDim2.fromOffset(math.max(8, s * 0.34), thick), Rotation = ang, BackgroundColor3 = C.ink, ZIndex = z + 1 }, { Ui.corner(2) })
+	end
+	for _, dy in { -0.10, 0.10 } do
+		Ui.frame({ Parent = f, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.16, 0.27 + dy), Size = UDim2.fromOffset(loop, loop), BackgroundTransparency = 1, ZIndex = z + 1 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(math.max(1.5, thick * 0.75)) })
+	end
+	-- Scalp baseline + 3 hair strands growing taller from level 1 (short) to 5 (long)
+	local baseY = 0.45
+	Ui.frame({ Parent = f, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0.52, baseY), Size = UDim2.new(0.38, 0, 0, math.max(2, math.floor(s * 0.05))), BackgroundColor3 = C.ink, ZIndex = z + 1 }, { Ui.corner(2) })
+	local strandH = math.max(3, math.floor(h * (0.045 + 0.058 * i)))
+	for t = 0, 2 do
+		Ui.frame({ Parent = f, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.58 + t * 0.13, baseY - 0.02), Size = UDim2.new(0, math.max(2, math.floor(s * 0.055)), 0, strandH), BackgroundColor3 = C.ink, ZIndex = z + 1 }, { Ui.corner(2) })
 	end
 	Ui.comic({ Parent = f, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(1, 0.5), Text = tostring(i), TextSize = math.floor(h * 0.42), ZIndex = z + 2 }, if h > 50 then 3 else 2)
 	return f
 end
 
--- A progress bar: api.set(0..1, animate)
+-- A progress bar: api.set(0..1, animate, done = already teal: good enough)
 function Ui.bar(parent: Instance, size: UDim2, pos: UDim2, z: number)
 	local round = UDim.new(0.5, 0)
 	local track = Ui.frame({ Name = "Bar", Parent = parent, Position = pos, Size = size, BackgroundColor3 = C.white, ZIndex = z }, { Ui.corner(round), Ui.stroke(2) })
 	local fill = Ui.frame({ Parent = track, Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.star, ZIndex = z + 1 }, { Ui.corner(round) })
-	return { frame = track, set = function(frac: number, animate: boolean?)
+	return { frame = track, set = function(frac: number, animate: boolean?, done: boolean?)
 		frac = math.clamp(frac, 0, 1)
-		fill.BackgroundColor3 = if frac >= 1 then C.teal else C.star
+		fill.BackgroundColor3 = if done or frac >= 1 then C.teal else C.star
 		local goal = { Size = UDim2.fromScale(frac, 1) }
 		if animate then
 			Ui.tw(fill, 0.3, goal)
@@ -849,6 +887,16 @@ function Ui.burst(parent: Instance, size: number, color: Color3, pos: UDim2?, an
 		end
 	end
 	return api
+end
+
+-- Light rays out of the middle, d across. They stay inside that circle however they turn.
+function Ui.rays(parent: Instance, d: number, pos: UDim2, z: number)
+	local f = Ui.frame({ Name = "Rays", Parent = parent, AnchorPoint = Vector2.new(0.5, 0.5), Position = pos, Size = UDim2.fromOffset(d, d), ZIndex = z })
+	for i = 0, 5 do
+		local bar = Ui.frame({ Parent = f, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.15, 1), Rotation = i * 30, BackgroundColor3 = C.white, ZIndex = z })
+		Ui.new("UIGradient", { Parent = bar, Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.75), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 0.75) }) })
+	end
+	return f
 end
 
 -- Sticky note: note/glass fill, stroke 2.5, shadow 6, tape strip.

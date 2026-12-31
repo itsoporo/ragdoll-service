@@ -134,7 +134,7 @@ local fakes = {
 		CreateMeshPartAsync = function() return { Destroy = nop } end,
 		CreateEditableImage = function() return { WritePixelsBuffer = nop, Destroy = nop } end,
 	},
-	Quality = { get = function() return grid end, yieldSlice = nop },
+	Quality = { tier = "high", get = function() return grid end, yieldSlice = nop },
 	MeshBuilder = {
 		compact = function(em) return em end, freeze = function(content) return content end,
 		build = function(d, opts)
@@ -199,7 +199,19 @@ for i, g in grids do
 	batches, entries = 0, 0
 	local redraw = sample(51, function() hair:refresh(cells) end)
 	log("Hair %s %d vertices %d tris %d strands %d samples, build %.3f idle %.4f hit %.3f refresh8 %.3f ms, %d batches %d entries",
-		({ "high", "mid", "low" })[i], hair.mesh.num, hair.mesh.tris, #hair.strands, samples, build, idle, hit, redraw, batches / 51, entries / 51)
+		({ "high", "mid", "low", "high, other chairs" })[i], hair.mesh.num, hair.mesh.tris, #hair.strands, samples, build, idle, hit, redraw, batches / 51, entries / 51)
+	-- 3 s with the clippers out and nothing cut: what the glow writes
+	fakes.Quality.tier = ({ "high", "mid", "low", "high" })[i]
+	hair:setGuide(table.create(hair.n, 0.2))
+	batches, entries = 0, 0
+	local begun, last = os.clock(), 0
+	while os.clock() - begun < 3 do
+		if os.clock() - last >= 1 / 60 then
+			last = os.clock()
+			hair:update(1 / 60, CF.identity)
+		end
+	end
+	log("  glow: %.1f writes a second, %d colours a second", batches / 3, entries / 3)
 end
 
 local SoftBody = module("SoftBody")

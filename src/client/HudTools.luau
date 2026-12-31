@@ -16,9 +16,10 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 	local holder = Ui.frame({ Name = "ToolPanel", Parent = parent, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, topY), Size = UDim2.new(), ZIndex = 3, Visible = false })
 	-- Active: a click between two tools is not a stroke on the customer behind
 	local box = Ui.frame({ Name = "Tools", Parent = holder, Size = UDim2.fromScale(1, 1), Active = true, ZIndex = 3 })
-	local name = Ui.plate({ Parent = holder, AnchorPoint = Vector2.new(1, 0.5), Visible = false, ZIndex = 9 })
+	local name = Ui.plate({ Parent = holder, AnchorPoint = Vector2.new(1, 0.5), TextSize = math.max(18, Ui.playFloor), Visible = false, ZIndex = 9 })
 	local panel = { tiles = {} }
 	local owned, need, held = {}, {}, "hands"
+	local lent -- the tool that is only on loan (Shared.Taste)
 	local shown = ""
 	local tab, allKey
 	-- R3 opens the full grid for one choice. Never inherit the mouse player's folds or filter.
@@ -73,14 +74,14 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 			local tile = ToolIcon.tile(box, id, pitch - 14, UDim2.fromOffset(x, y), 4, not pad, true)
 			panel.tiles[id] = tile
 			if id == "hands" and not pad then
-				panel.release = Ui.plate({ Parent = tile.button, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(0, 26), Text = "DROP", TextSize = 17, ZIndex = 9, Visible = false })
+				panel.release = Ui.fitLabel(Ui.text({ Parent = tile.button, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(pitch - 4, 30), Text = "DROP", TextSize = math.max(17, Ui.playFloor), TextColor3 = Ui.C.paper, ZIndex = 9, Visible = false }, { Ui.outline(2) }))
 			end
 			tile.button.Activated:Connect(function()
 				pick(id)
 			end)
 			local function showName()
 				local t = Config.TOOL_BY_ID[id]
-				name.Text, name.Position, name.Visible = if t then t.name else "Empty hands", UDim2.fromOffset(-52, y), true
+				name.Text, name.Position, name.Visible = if not t then "Empty hands" elseif id == lent then t.name .. " · on loan" else t.name, UDim2.fromOffset(-52, y), true
 			end
 			local function hideName()
 				if name.Position.Y.Offset == y then
@@ -91,7 +92,7 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 			tile.button[if pad then "SelectionLost" else "MouseLeave"]:Connect(hideName)
 		end
 	end
-	allKey = Ui.key({ Name = "AllTools", Parent = box, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -7, 1, 8), Size = UDim2.fromOffset(170, 50), text = "ALL TOOLS", textSize = 22, ZIndex = 4, onClick = function()
+	allKey = Ui.key({ Name = "AllTools", Parent = box, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -7, 1, 8), Size = UDim2.fromOffset(170, 50), text = "ALL TOOLS", textSize = math.max(22, Ui.playFloor), ZIndex = 4, onClick = function()
 		everything = not everything
 		layout()
 	end })
@@ -104,7 +105,7 @@ function Panel.new(parent: Instance, topY: number, room: number, pick: (string) 
 	end
 
 	function panel.setUnlocked(unlocked)
-		owned = {}
+		owned, lent = {}, unlocked.lent
 		for _, k in Config.TOOL_KEYS do
 			local t = Config.TOOL_BY_ID[k[1]]
 			if not t or Config.usable(t, unlocked) then

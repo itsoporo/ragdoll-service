@@ -97,8 +97,8 @@ unlock at 285 instead of 288; the repairs push the first wooden chair from minut
 | statue | Golden Glove Statue | 4 | 1200 | +5 | corner x = 27 |
 
 ## Supply truck (Config.UNLOCKS, `day`)
-New tools and services are only sold between days: the truck carries an unlock from the close of its `day` on, one after the other
-(`Config.inStock`, `Config.supplies`). Decor, chairs and capes are also in the catalogue at any time. Bought on = median evening in the
+New tools and services are only sold between days: the truck offers the next two (`Config.offers`), and one of them can be bought from the
+close of each `day` on, whichever it is (`Config.saleDay`, `Config.supplies`). Decor, chairs and capes are also in the catalogue at any time. Bought on = median evening in the
 pacing sim (selftest.luau), without chairs and capes.
 
 | Unlock | On the truck after day | Price | Bought on, great / average / clumsy |
@@ -108,12 +108,11 @@ pacing sim (selftest.luau), without chairs and capes.
 | Brush | 3 | 65 | 3 / 3 / 3 |
 | Pore Care (Corner Shop) | 4 | 95 | 4 / 4 / 4 |
 | Kitchen Scissors | 5 | 130 | 5 / 5 / 5 |
-| Spray Bottle | 6 | 160 | 6 / 6 / 7 |
 | Face Wash | 7 | 195 | 7 / 7 / 7 |
 | Taper | 8 | 230 | 8 / 8 / 9 |
-| Hand Trimmer | 9 | 265 | 9 / 9 / 10 |
+| Barber Scissors | 9 | 265 | 9 / 9 / 10 |
 | Hand Fan | 10 | 300 | 10 / 10 / 11 |
-| Electric Clippers | 11 | 335 | 11 / 11 / 14 |
+| Pro Scissors | 11 | 335 | 11 / 11 / 14 |
 | Clay Mask | 12 | 370 | 12 / 12 / 16 |
 | Water Cooler | 13 | 400 | 13 / 13 / 18 |
 | Facial Spa (Studio Salon) | 14 | 430 | 14 / 14 / 21 |

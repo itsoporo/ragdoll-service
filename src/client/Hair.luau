@@ -36,12 +36,11 @@ local FALL = 6 -- steps of a strand past the hairline
 local RINGS = 1.35 -- how much closer together a strand's rings are at its tip (1 = evenly spread)
 local DEBRIS = 36
 local LONG_TINT, SHORT_TINT, LONG_ON_RED = Color3.new(1, 0.25, 0.22), Color3.new(0.3, 0.55, 1), Color3.new(1, 0.85, 0.1)
--- the lesson's glow swings in brightness, not only in redness, so it also reads without red vision
-local GLOW_DIM, GLOW_LIT = Color3.fromRGB(225, 30, 25), Color3.fromRGB(255, 135, 110)
-local GLOW_LIFT = 0.015 -- studs it lies over the hair
-local GLOW_SINK = 0.03 -- studs it dips under hair that is right: only just, or the triangles on the border stand up as spikes
+-- The glow: what is too long swings from deep red to coral and back (on any hair colour), in brightness too, so it reads without red vision.
+local GLOW_DIM, GLOW_LIT = Color3.fromRGB(215, 10, 10), Color3.fromRGB(255, 150, 125) -- stays red at both ends: the lesson says "the red hair"
+local GLOW_MIX = 0.8 -- a little of its own shading stays
 local GLOW_BEAT = 1.5 -- seconds a pulse
-local GLOW_WAIT = 0.1 -- seconds between mesh edits while cutting (a phone redraws the whole mesh for each)
+local GLOW_WAIT = { high = 1 / 30, mid = 1 / 10 } -- seconds between colour edits: each one redraws the whole mesh. Low stands still, as with reduced motion (no memory of its own: a phone had none left for a second mesh)
 
 local clamp, min, max, abs, floor, sqrt, sin, cos, pi = math.clamp, math.min, math.max, math.abs, math.floor, math.sqrt, math.sin, math.cos, math.pi
 
@@ -207,7 +206,7 @@ local function gridOf(head, scalp: { number }, A: number, R: number)
 		end
 		even[j] = min(sum / (2 * span + 1), reach[j] + 0.04)
 	end
-	local g = { A = A, R = R, reach = even, cells = {}, w = {}, e = {}, a = {}, vertsOf = {}, rep = {} }
+	local g = { A = A, R = R, reach = even, cells = {}, w = {}, e = {}, a = {}, vertsOf = {}, rep = {}, beside = {} }
 	local best = {}
 	for i = 0, R do
 		for j = 1, A do
@@ -238,6 +237,20 @@ local function gridOf(head, scalp: { number }, A: number, R: number)
 			end
 		end
 		Quality.yieldSlice()
+	end
+	for cell, v in scalp do -- cells between the points of a coarse grid: the nearest point glows for them too (_wants)
+		if not g.vertsOf[cell] then
+			local e, near, most = (P[v] - c).Unit, 1, -2
+			for u, at in g.e do
+				local d = at:Dot(e)
+				if d > most then
+					near, most = u, d
+				end
+			end
+			g.vertsOf[cell] = { near }
+			g.beside[near] = g.beside[near] or {}
+			table.insert(g.beside[near], cell)
+		end
 	end
 	grids[key] = g
 	return g
@@ -335,13 +348,14 @@ function Hair.longTint(hair: Color3): Color3
 	return if far(LONG_TINT) < 0.6 and far(LONG_ON_RED) > far(LONG_TINT) then LONG_ON_RED else LONG_TINT
 end
 
-function Hair.new(decoded, state, look, rng: Random)
+-- near = it is on the chair the player is at: as many strands as one mesh holds.
+function Hair.new(decoded, state, look, rng: Random, near: boolean?)
 	local P, N, scalp = decoded.positions, decoded.normals, state.scalp
 	local n = #scalp
 	if n == 0 then
 		return nil
 	end
-	local size = Quality.get("hairGrid")
+	local size = not near and Quality.get("hairFar") or Quality.get("hairGrid")
 	local A, R, H, S, M, dense = size[1], size[2], size[3], size[4], size[5], size[6]
 	local g = gridOf(decoded.base or decoded, scalp, A, R)
 	if not g then
@@ -358,7 +372,7 @@ function Hair.new(decoded, state, look, rng: Random)
 		hem = {}, -- where the free ends hang to, per column
 		strands = {}, touches = {}, -- touches[cell] = the strands it can change
 		swing = { hz = 2.9, w = 0, v = 0 }, front = {}, fringed = {}, held = false, holdAt = 0, -- held back by a hand (hold): springs 0..1, the undercoat's and one a strand
-		debris = {}, debrisNext = 1, headCF = CFrame.identity,
+		debris = {}, debrisNext = 1, headCF = CFrame.identity, over = {}, needs = {}, lit = {}, beatAt = 0, glow = { ids = {}, own = {}, now = {}, stale = true }, -- by colour id, what is too long: its own colour, the guards it needs (_wants), and (those that glow) its colour again
 	}, Hair)
 
 	for k = 0, S do
@@ -513,7 +527,7 @@ function Hair.new(decoded, state, look, rng: Random)
 		local st = {
 			tier = tier, j = j, cells = {}, root = g.e[min(R, row0 + 1) * A + j], tail = tail ~= nil,
 			tone = rng:NextNumber(0.88, 1.1), raise = rng:NextNumber(-0.015, 0.015), wide = (if tail then 0.17 else style.wide / dense ^ 0.6) * rng:NextNumber(0.88, 1.14), phase = rng:NextNumber(),
-			full = {}, knee = {}, out = {}, arc = {}, over = {}, line = {}, len = 0, run = 0, off = 0,
+			full = {}, knee = {}, out = {}, arc = {}, over = {}, line = {}, len = 0, run = 0, wants = 0,
 			samples = table.create(2 * S),
 		}
 		local arc = 0
@@ -547,7 +561,8 @@ function Hair.new(decoded, state, look, rng: Random)
 		local count = floor(dense * (if share < 0.2 then 7 else max(5, style.n * sin(share * 1.5) ^ 0.8 * (if t == 1 then 1.35 else 1))) + 0.5)
 		for i = 1, count do
 			local th = (i + (t % 2) * 0.5 + rng:NextNumber(-0.2, 0.2)) / count
-			strand(floor(th * A) % A + 1, max(0, floor((share - 0.07) * R + 0.5)), t - 1) -- (the last tier starts on the whorl itself)
+			local up = if dense > 2 and i % 2 == 0 then 0.13 else 0 -- so many: every other one roots between two tiers, or cropped hair is combed in rows
+			strand(floor(th * A) % A + 1, max(0, floor((share - 0.07 - up) * R + 0.5)), t - 1) -- (the last tier starts on the whorl itself)
 		end
 	end
 	if style.tail then
@@ -631,11 +646,14 @@ function Hair.new(decoded, state, look, rng: Random)
 		em:BatchSetFaceAttributes(fid, mapFaces(faces, self.cid))
 		em = MeshBuilder.compact(em)
 		self.mesh = em
+		assert(em, "no memory for the fixed-size copy")
 		self.part = AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
 	end)
 	if not ok then
 		warn("[Hair] build failed:", err)
-		em:Destroy()
+		if em then
+			em:Destroy()
+		end
 		return nil
 	end
 	local part = self.part
@@ -647,63 +665,51 @@ function Hair.new(decoded, state, look, rng: Random)
 	return self
 end
 
--- For a lesson: a coat of light over the hair that is still longer than the guide (setGuide shows it). It pulses through two
--- part properties, so only a cut edits its mesh. Call it straight after new; yields. No memory for it = the red tint alone.
-function Hair:addGlow()
-	local okMesh, em = pcall(AssetService.CreateEditableMesh, AssetService)
-	if not okMesh or not em then
-		return
+-- The levels these cells still have to be cut to, one bit each. Cell by cell, as Orders.guardProgress counts them: blended with the
+-- hair beside it, a narrow patch glowed nowhere while the ticket still waited for it. w = weights (a corner that hardly counts is left out).
+function Hair:_wants(cells: { number }, w: { number }?): number
+	local bits, guide = 0, self.guide
+	for i, cell in if guide then cells else {} do
+		if (not w or w[i] > 0.01) and Orders.lengthOff(self.state.hair[cell] or 0, self.low[cell] or 1, self.high[cell] or 1) == 1 then
+			bits = bit32.bor(bits, bit32.lshift(1, Orders.nearestGuard(guide[cell])))
+		end
 	end
-	local ok, err = pcall(function()
-		local count = #self.pos
-		local at, normals = table.create(count), table.create(count)
-		for v, p in self.pos do -- the bounds of the hair itself, so both parts share one centre
-			at[v], normals[v] = p - self.center, (p - self.middle).Unit
-		end
-		local faces = facesOf(self)
-		Quality.yieldSlice()
-		-- unlit, one red over everything would be a flat cut-out: every lock keeps a bright crest and darker edges
-		local shades = table.create(count)
-		for v = 1, self.A * self.rows do
-			shades[v] = scaled(WHITE, 0.6 * self.tone[v])
-		end
-		for _, st in self.strands do
-			for k = 0, self.S do
-				for m = 1, self.M do
-					shades[st.at + k * self.M + m] = scaled(WHITE, st.tone / 1.1 * (0.45 + 0.55 * self.arch[m][2]) * (0.7 + 0.3 * smooth(0, 0.5, self.ring[k])))
-				end
-			end
-		end
-		local vid = em:BatchAdd(Enum.MeshAttribute.Vertex, at)
-		local nid = em:BatchAdd(Enum.MeshAttribute.Normal, normals) -- unlit, but left out the engine works them out at every edit
-		local cid = em:BatchAdd(Enum.MeshAttribute.Color, shades, table.create(count, 1))
-		local fid = em:BatchAdd(Enum.MeshAttribute.Face, mapFaces(faces, vid))
-		em:BatchSetFaceAttributes(fid, mapFaces(faces, nid))
-		em:BatchSetFaceAttributes(fid, mapFaces(faces, cid))
-		em = MeshBuilder.compact(em)
-		local part = AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
-		part.Name = "HairGlow"
-		dress(part)
-		part.Material = Enum.Material.Neon
-		self.glow = { part = part, mesh = em, vid = vid, moved = {}, nextAt = 0 } -- moved[v] = where it goes at the next edit
-	end)
-	if not ok then
-		warn("[Hair] no glow:", err)
-		em:Destroy()
-	end
+	return bits
 end
 
-function Hair:_flushGlow()
-	local glow = self.glow
-	local ids, at = {}, {}
-	for v, p in glow.moved do
-		table.insert(ids, glow.vid[v])
-		table.insert(at, p - self.center)
+function Hair:_wantsAt(v: number): number -- of an undercoat point
+	local g = self.grid
+	local bits, more = self:_wants(g.cells[v], g.w[v]), g.beside[v]
+	return if more then bit32.bor(bits, self:_wants(more)) else bits
+end
+
+-- Keeps the colour `c` of a point that needs these levels (_wants), if it is one to light. Returns what to draw it in now.
+function Hair:_mark(id, c: Color3, needs: number): Color3
+	local long = needs ~= 0
+	local lit = long and (not self.pick or bit32.btest(needs, bit32.lshift(1, self.pick)))
+	self.over[id], self.needs[id], self.lit[id] = if long then c else nil, if long then needs else nil, if lit then c else nil
+	self.glow.stale = true
+	return if lit and self.glowTo then c:Lerp(self.glowTo, GLOW_MIX) else c -- (in the plain one it flashed until the next beat)
+end
+
+-- The level on the scissors (nil = none): only its patches glow, in its colour.
+function Hair:setPick(guard: number?, color: Color3?)
+	if guard == self.pick then
+		return
 	end
-	table.clear(glow.moved)
-	glow.nextAt = os.clock() + GLOW_WAIT
+	self.pick, self.pickColor, self.beatAt = guard, color, 0
+	self.glowTo, self.glow.stale = nil, true -- (all of it is written again)
+	local ids, colors = {}, {}
+	for id, c in self.over do -- (lengths and goals stay: only which of them glow)
+		local lit = not guard or bit32.btest(self.needs[id], bit32.lshift(1, guard))
+		if self.lit[id] and not lit then
+			table.insert(ids, id)
+			table.insert(colors, c)
+		end
+		self.lit[id] = if lit then c else nil
+	end
 	if #ids > 0 then
-		glow.mesh:BatchSetValues(ids, at)
+		self.mesh:BatchSetValues(ids, colors)
 	end
 end
 
@@ -713,12 +719,21 @@ function Hair:_length(v: number, of: { number }?): number
 	return (hair[cs[1]] or 0) * w[1] + (hair[cs[2]] or 0) * w[2] + (hair[cs[3]] or 0) * w[3]
 end
 
--- Against the guide: 1 = still too long, 0 = right, -1 = too short.
-function Hair:_off(v: number): number
-	return Orders.lengthOff(self:_length(v), self:_length(v, self.guide))
+-- Shorter than the guide allows here?
+function Hair:_short(v: number): boolean
+	return Orders.lengthOff(self:_length(v), self:_length(v, self.low)) < 0
 end
 
 -- A hand holds the head there (data space, nil = gone): the hair under it is squashed flat and stands up round the edge.
+-- Sprayed hair goes slightly darker with a soft sheen until it dries (client/Tools: scissors take more off meanwhile).
+function Hair:damp(on: boolean)
+	if on ~= (self.wet or false) then
+		self.wet = on
+		self.part.Color = if on then Color3.new(0.76, 0.78, 0.84) else Color3.new(1, 1, 1)
+		self.part.Reflectance = if on then 0.04 else 0
+	end
+end
+
 function Hair:press(p: Vector3?)
 	local was = self.pressed
 	if p == was then
@@ -732,8 +747,23 @@ function Hair:press(p: Vector3?)
 	self:refresh(cells)
 end
 
+-- A hat goes on at this height, or comes off (nil): all the hair above its brim lies flat (client/VipWear).
+function Hair:tuck(y: number?)
+	if y ~= self.under then
+		self.under = y
+		local all = table.create(#self.state.scalp)
+		for cell in self.state.scalp do
+			all[cell] = cell
+		end
+		self:refresh(all)
+	end
+end
+
 -- How flat the hair is squashed at a point, 0..1.
 function Hair:_flat(p: Vector3): number
+	if self.under and p.Y > self.under - 0.3 then
+		return 0.97 * smooth(self.under - 0.3, self.under - 0.05, p.Y)
+	end
 	return if self.pressed then 0.85 * smooth(PRESS, PRESS * 0.45, (p - self.pressed).Magnitude) else 0
 end
 
@@ -769,8 +799,7 @@ function Hair:_color(v: number): Color3
 	local c = scaled(self.skin:Lerp(self.color, 0.55 + 0.45 * clamp(len / 0.35, 0, 1)), self.tone[v]) -- short hair lets the skin through: fades read
 	c = c:Lerp(scaled(self.color, if v > self.A * (self.rows - 1) then 0.45 else 0.76), smooth(KNEE - 0.15, KNEE + 0.1, len)) -- shade under the strands
 	if self.guide then
-		local off = self:_off(v)
-		c = if off > 0 then c:Lerp(self.long, 0.6) elseif off < 0 then c:Lerp(SHORT_TINT, 0.6) else c
+		c = if self:_wantsAt(v) ~= 0 then c:Lerp(self.long, 0.6) elseif self:_short(v) then c:Lerp(SHORT_TINT, 0.6) else c
 	end
 	if len < KNEE - 0.15 then
 		-- cropped right beside long hair: the coat climbs a wall there, and blending both colours up it was a smear.
@@ -835,7 +864,7 @@ function Hair:_run(st): (number, number)
 		return 0, len
 	end
 	local run = if len <= KNEE then st.tuft * len / KNEE else st.tuft + (st.L - st.tuft) * (len - KNEE) / (1 - KNEE)
-	for i, v in st.over do -- clippers under a hanging strand take it off there
+	for i, v in st.over do -- scissors under a hanging strand take it off there
 		if st.arc[i] >= run then
 			break
 		elseif v > 0 and st.arc[i] > 0.12 and self:_length(v) < 0.5 then
@@ -882,14 +911,13 @@ function Hair:_draw(st, P: { Vector3 }, N: { Vector3 }, C: { Color3 })
 	local stand = 0.03 + 0.022 * st.tier * lie + st.raise * lie
 	local coil = if len > KNEE then style.coil else nil
 	local tint
-	st.off = 0
+	st.wants = self:_wants(st.cells)
 	if self.guide then
 		local want = 0
 		for _, cell in st.cells do
-			want += self.guide[cell] or 0
+			want += self.low[cell] or 0
 		end
-		st.off = Orders.lengthOff(len, want / #st.cells)
-		tint = if st.off > 0 then self.long elseif st.off < 0 then SHORT_TINT else nil
+		tint = if st.wants ~= 0 then self.long elseif Orders.lengthOff(len, want / #st.cells) < 0 then SHORT_TINT else nil
 	end
 	local mids, outs, from = {}, {}, 1
 	local sink = if st.tier == #TIERS - 1 then 0 else -0.06 -- roots tuck under the lock above; at the whorl there is none
@@ -900,7 +928,7 @@ function Hair:_draw(st, P: { Vector3 }, N: { Vector3 }, C: { Color3 })
 		local f = run * t / st.L
 		local p = kn:Lerp(fu, lie) + o * (sink + (stand - sink) * smooth(0, 0.3, t) - 0.09 * (1 - lie) * smooth(0.45, 1, t) + -- short tips melt into the coat
 			style.lift * f * f * lie)
-		if self.pressed and run > 0 then
+		if (self.pressed or self.under) and run > 0 then
 			p = p:Lerp(kn - o * 0.12, self:_flat(p)) -- (kn stands a crop's length off the scalp)
 		end
 		if st.fold and st.w ~= 0 and run * t > st.fold then
@@ -925,6 +953,9 @@ function Hair:_draw(st, P: { Vector3 }, N: { Vector3 }, C: { Color3 })
 			w *= 0.85 + 0.15 * cos(turn)
 		elseif st.tail then -- a braid
 			w *= 0.75 + 0.45 * abs(cos(f * 3 * pi))
+		end
+		if self.under and p.Y > self.under - 0.16 then
+			p = Vector3.new(p.X, self.under - 0.16, p.Z) -- under a hat: nothing climbs over the brim
 		end
 		if grow <= 0 then
 			p = st.knee[1] - st.out[1] * 0.35 -- gone: folded up inside the head
@@ -953,6 +984,10 @@ function Hair:_draw(st, P: { Vector3 }, N: { Vector3 }, C: { Color3 })
 			C[v] = if tint then col:Lerp(tint, 0.6) else col
 		end
 	end
+	st.mid, st.far = st.line[S // 2], 0 -- a ball round it: most rays miss it (hit)
+	for _, q in st.line do
+		st.far = max(st.far, (q - st.mid).Magnitude + st.wide)
+	end
 end
 
 -- Cells whose hair (scalp to surface, and on the hairline down to the hanging tip) passes within radius of a data-space point.
@@ -975,7 +1010,7 @@ end
 function Hair:hit(origin: Vector3, dir: Vector3): (Vector3?, Vector3?, number?)
 	local best, at, out, cell = math.huge, nil, nil, nil
 	for _, st in self.strands do
-		if st.len > KNEE + 0.02 then
+		if st.len > KNEE + 0.02 and (origin + dir * (st.mid - origin):Dot(dir) - st.mid).Magnitude < st.far then
 			for k, q in st.samples do
 				local t = (q - origin):Dot(dir)
 				if t > 0 and t < best and (origin + dir * t - q).Magnitude < st.wide * 0.7 then
@@ -1064,14 +1099,10 @@ end
 function Hair:_redraw(dirty, strands, falling: boolean, spawned: number)
 	local pos, A, count, near = self.pos, self.A, self.rows * self.A, {}
 	local vi, vp, ci, cc, ni, nn = {}, {}, {}, {}, {}, {}
-	local glowing = if self.glow and self.guide then self.glow.moved else nil -- what is not too long hides under the hair
 	for v in dirty do
 		pos[v] = self:_point(v)
 		table.insert(vi, self.vid[v])
 		table.insert(vp, pos[v] - self.center)
-		if glowing then
-			glowing[v] = pos[v] + self.out[v] * (if self:_off(v) > 0 then GLOW_LIFT else -GLOW_SINK)
-		end
 		local j = (v - 1) % A
 		near[v], near[v - j + (j + 1) % A], near[v - j + (j - 1) % A] = true, true, true
 		near[v - A], near[v + A] = true, true
@@ -1081,7 +1112,7 @@ function Hair:_redraw(dirty, strands, falling: boolean, spawned: number)
 			table.insert(ni, self.nid[v])
 			table.insert(nn, self:_normal(v))
 			table.insert(ci, self.cid[v])
-			table.insert(cc, self:_color(v)) -- (depends on the neighbours too)
+			table.insert(cc, self:_mark(self.cid[v], self:_color(v), self:_wantsAt(v))) -- (depends on the neighbours too)
 		end
 	end
 	local N, C = {}, {}
@@ -1098,12 +1129,9 @@ function Hair:_redraw(dirty, strands, falling: boolean, spawned: number)
 			table.insert(vi, self.vid[v])
 			table.insert(vp, pos[v] - self.center)
 			table.insert(ci, self.cid[v])
-			table.insert(cc, C[v])
+			table.insert(cc, self:_mark(self.cid[v], C[v], st.wants))
 			table.insert(ni, self.nid[v])
 			table.insert(nn, N[v])
-			if glowing then
-				glowing[v] = if st.off > 0 then pos[v] + N[v] * GLOW_LIFT else st.knee[1] - st.out[1] * 0.35
-			end
 		end
 	end
 	if #vi > 0 then
@@ -1163,24 +1191,17 @@ function Hair:_swing(dt: number)
 end
 
 -- targets = {[cell] = target length 0..1} tints hair longer than its target red (yellow on red hair) and shorter blue; nil = natural.
-function Hair:setGuide(targets: { number }?)
+-- low, high = the lengths that will do for each (Orders.hairPlan); without them only the target does.
+function Hair:setGuide(targets: { number }?, low: { number }?, high: { number }?)
 	if targets == self.guide then
 		return
 	end
-	self.guide = targets
+	self.guide, self.low, self.high = targets, low or targets, high or targets
 	local all = table.create(self.n)
 	for cell = 1, self.n do
 		all[cell] = cell
 	end
 	self:refresh(all)
-	local glow = self.glow
-	if glow then
-		if targets then
-			self:_flushGlow()
-			glow.part.CFrame, glow.part.Transparency = self.part.CFrame, 1 -- until update() pulses it
-		end
-		glow.part.Parent = if targets then self.part.Parent else nil -- (off it stays out of the photos)
-	end
 end
 
 -- A lock of hair comes off: pos, the way it points and the way out of the head in data space; length and half width in studs.
@@ -1217,6 +1238,28 @@ function Hair:_drop(pos: Vector3, dir: Vector3, out: Vector3, length: number, wi
 	d.part.CFrame = CFrame.new(d.pos) * d.rot
 end
 
+-- The middle of the mesh goes back to the middle of what is left of the hair; nothing on show moves. Before a photo: a frozen copy
+-- (HudCover.snapshot) is centred on its own box, and where a tail or a mullet came off that lies half a stud higher up. The
+-- strip of a mohawk was drawn that far down, inside the head.
+function Hair:recentre()
+	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+	for _, p in self.pos do
+		lo, hi = lo:Min(p), hi:Max(p)
+	end
+	local center = (lo + hi) * 0.5
+	local moved = center - self.center
+	if moved.Magnitude < 1e-3 then
+		return
+	end
+	self.center = center
+	local at = table.create(#self.pos)
+	for v, p in self.pos do
+		at[v] = p - center
+	end
+	self.mesh:BatchSetValues(self.vid, at)
+	self.part.CFrame *= CFrame.new(moved)
+end
+
 -- Air catches it: the whole head of hair lifts and flutters for a moment. dir = world, power 0..1.
 function Hair:blow(dir: Vector3, power: number)
 	self.gust, self.gustDir = max(self.gust or 0, power), dir
@@ -1236,16 +1279,31 @@ function Hair:update(dt: number, headCF: CFrame)
 		self:_swing(dt)
 	end
 	self.part.CFrame = headCF * lift * CFrame.new(self.center)
-	local glow = self.glow
-	if glow and self.guide then
-		local now = os.clock()
-		if next(glow.moved) and now >= glow.nextAt then
-			self:_flushGlow()
+	local now = os.clock()
+	if self.guide and now >= self.beatAt and next(self.lit) then -- the glow: what is to be cut swings bright and back
+		local still = GuiService.ReducedMotionEnabled or Quality.tier == "low"
+		self.beatAt = now + (if still then 0.25 else GLOW_WAIT[Quality.tier] or GLOW_WAIT.mid)
+		local beat = if still then 0.6 else 0.5 - 0.5 * cos(now * 2 * pi / GLOW_BEAT)
+		local pick = self.pickColor -- (from dark to pale: level 1 is white, and from white to white nothing pulsed)
+		local to = if pick then scaled(pick, 0.55):Lerp(pick:Lerp(WHITE, 0.6), beat) else GLOW_DIM:Lerp(GLOW_LIT, beat)
+		if to ~= self.glowTo then -- (what is redrawn between two beats is already in this colour: _mark)
+			self.glowTo = to
+			local glow = self.glow
+			if glow.stale then
+				glow.stale = false
+				table.clear(glow.ids)
+				table.clear(glow.own)
+				table.clear(glow.now)
+				for id, c in self.lit do
+					table.insert(glow.ids, id)
+					table.insert(glow.own, c)
+				end
+			end
+			for i, c in glow.own do
+				glow.now[i] = c:Lerp(to, GLOW_MIX)
+			end
+			self.mesh:BatchSetValues(glow.ids, glow.now)
 		end
-		local beat = if GuiService.ReducedMotionEnabled then 0.7 else 0.5 - 0.5 * cos(now * 2 * pi / GLOW_BEAT)
-		glow.part.CFrame = self.part.CFrame
-		glow.part.Transparency = 0.88 - 0.42 * beat
-		glow.part.Color = GLOW_DIM:Lerp(GLOW_LIT, beat)
 	end
 	for _, d in self.debris do
 		if d.life and d.life > 0 then
@@ -1272,12 +1330,9 @@ function Hair:destroy()
 	for _, d in self.debris do
 		d.part:Destroy()
 	end
+	self.dead = true
 	self.part:Destroy()
 	self.mesh:Destroy()
-	if self.glow then
-		self.glow.part:Destroy()
-		self.glow.mesh:Destroy()
-	end
 end
 
 return Hair

@@ -367,9 +367,9 @@ class Geo:
         return w
 
     # ------------------------------------------------------------------------------------------- finish
-    def finish(self, floor=False, wall=None, ao=0.5, step=0.12):
+    def finish(self, floor=False, wall=None, ao=0.5, step=0.12, levels=12):
         """Drop faces nobody can see, bake ambient occlusion into the colours, weld, sort triangles by material.
-        floor: the piece stands on its lowest y; wall: its back lies on z = wall; step: spacing of the hidden-face samples. Returns dict P N C M T."""
+        floor: the piece stands on its lowest y; wall: its back lies on z = wall; step: spacing of the hidden-face samples, None keeps them all; levels: steps of shade. Returns dict P N C M T."""
         P, N, C = np.concatenate(self.P), np.concatenate(self.N), np.concatenate(self.C)
         M, T = np.concatenate(self.M), np.concatenate(self.T)
         fn = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
@@ -390,7 +390,7 @@ class Geo:
         z = 1 - 2 * g / 64
         a = g * PI * (1 + 5 ** 0.5)
         sph = np.stack([np.sqrt(1 - z * z) * np.cos(a), np.sqrt(1 - z * z) * np.sin(a), z], 1)
-        for f in np.where(keep & solid)[0]:              # hidden = no ray from any sample leaves the piece
+        for f in np.where(keep & solid)[0] if step else []:              # hidden = no ray from any sample leaves the piece
             tri, n = P[T[f]], fn[f]
             dirs = sph[sph @ n > 0.05]
             k = int(min(8, max(2, math.ceil(math.sqrt(area[f]) / step))))
@@ -429,7 +429,7 @@ class Geo:
                 if dist is not None:
                     occ += w * (1 - max(dist, 0) / reach) ** 0.7
             shade[i] = 1 - ao * occ / tot
-        C = C * (np.round(shade * 12) / 12)[:, None]
+        C = C * (np.round(shade * levels) / levels)[:, None]
         key = np.round(np.c_[P * 2000, N * 60, C * 255, M]).astype(np.int64)
         _, first, inv = np.unique(key[used], axis=0, return_index=True, return_inverse=True)
         remap = np.zeros(len(P), int)

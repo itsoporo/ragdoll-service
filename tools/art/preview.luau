@@ -15,7 +15,7 @@ local UD, UD2, V2, C3
 local udMt, ud2Mt, v2Mt, c3Mt
 udMt = class("UDim")
 UD = { new = function(s, o) return setmetatable({ Scale = s or 0, Offset = o or 0 }, udMt) end }
-ud2Mt = class("UDim2", nil, {
+ud2Mt = class("UDim2", { Lerp = function(a, b, t) return UD2.new(a.X.Scale + (b.X.Scale - a.X.Scale) * t, a.X.Offset + (b.X.Offset - a.X.Offset) * t, a.Y.Scale + (b.Y.Scale - a.Y.Scale) * t, a.Y.Offset + (b.Y.Offset - a.Y.Offset) * t) end }, {
 	__add = function(a, b) return UD2.new(a.X.Scale + b.X.Scale, a.X.Offset + b.X.Offset, a.Y.Scale + b.Y.Scale, a.Y.Offset + b.Y.Offset) end,
 	__sub = function(a, b) return UD2.new(a.X.Scale - b.X.Scale, a.X.Offset - b.X.Offset, a.Y.Scale - b.Y.Scale, a.Y.Offset - b.Y.Offset) end,
 })
@@ -183,6 +183,18 @@ function Inst.Destroy(o)
 	o.Parent = nil
 	rawset(o, "dead", true)
 end
+function Inst.Clone(o)
+	local c = new(o.ClassName)
+	for k, v in rawget(o, "props") do
+		if k ~= "Parent" then
+			c[k] = v
+		end
+	end
+	for _, kid in rawget(o, "kids") do
+		kid:Clone().Parent = c
+	end
+	return c
+end
 function Inst.GetPropertyChangedSignal()
 	return signal()
 end
@@ -203,7 +215,12 @@ local function delay(t, f, ...)
 end
 local task = {
 	spawn = function(f, ...) resume(coroutine.create(f), ...) end,
-	delay = function(t, f, ...) delay(t, f, ...) end,
+	delay = function(t, f, ...)
+		local job, args = {}, table.pack(...)
+		delay(t, function() if not job.off then f(table.unpack(args, 1, args.n)) end end)
+		return job
+	end,
+	cancel = function(job) job.off = true end,
 	wait = function(t)
 		local co = coroutine.running()
 		delay(math.max(t or 0, 1 / 60), function() resume(co) end)
@@ -225,10 +242,14 @@ local function advance(dt)
 	for i = #tweens, 1, -1 do
 		local w = tweens[i]
 		local a = math.min(1, (clock - w.t0) / w.time)
+		if w.again then -- for ever: a wait, there, and back if it reverses
+			local turn = (clock - w.t0) % (w.wait + w.time * (if w.back then 2 else 1)) - w.wait
+			a = math.max(0, if turn > w.time then 2 - turn / w.time else turn / w.time)
+		end
 		for k, v in w.goal do
 			w.o[k] = lerp(w.from[k], v, a)
 		end
-		if a >= 1 then
+		if a >= 1 and not w.again then
 			table.remove(tweens, i)
 		end
 	end
@@ -250,15 +271,24 @@ local reduced, touch, playerGui = false, false, nil
 local images, made = {}, {}
 local services = {
 	TweenService = { GetValue = function(_, a) return a end, Create = function(_, o, info, goal)
-		return { Play = function()
+		return { Cancel = function(self)
+			for i = #tweens, 1, -1 do
+				if tweens[i].of == self then table.remove(tweens, i) end
+			end
+		end, Play = function(self)
 			local from = {}
 			for k in goal do
 				from[k] = o[k]
 			end
-			table.insert(tweens, { o = o, goal = goal, from = from, t0 = clock, time = math.max(info.args[1], 1e-3) })
+			table.insert(tweens, { o = o, goal = goal, from = from, t0 = clock, time = math.max(info.args[1], 1e-3), of = self, again = info.args[4] == -1, back = info.args[5], wait = info.args[6] or 0 })
 		end }
 	end },
 	Players = { LocalPlayer = { UserId = 1, GetAttribute = function() return nil end, WaitForChild = function() return playerGui end } },
+	TextService = { GetTextSize = function(_, t, px, _, room) -- (about as wide as Builder Sans, wrapped)
+		local w = #t * px * 0.47
+		return V2.new(math.min(w, room.X), px * 1.2 * math.ceil(w / room.X))
+	end },
+	MarketplaceService = { PromptProductPurchaseFinished = signal() },
 	RunService = { PreRender = preRender, Heartbeat = preRender },
 	UserInputService = setmetatable({ GetPropertyChangedSignal = signal, InputBegan = signal(), InputEnded = signal(), InputChanged = signal() }, { __index = function(_, k) return if k == "TouchEnabled" then touch else nil end }),
 	GuiService = setmetatable({ GetPropertyChangedSignal = signal }, { __index = function(_, k) return if k == "ReducedMotionEnabled" then reduced else nil end }),
@@ -304,6 +334,7 @@ env = setmetatable({
 	Instance = { new = new }, UDim = UD, UDim2 = UD2, Vector2 = V2, Vector3 = v3, CFrame = cf, Color3 = C3, Enum = Enum, Font = {
 		new = function(f, w, s) return { file = f, weight = tostring(w) } end, fromEnum = function(e) return { file = tostring(e), weight = "" } end,
 	},
+	ColorSequence = { new = function(k) return k end }, ColorSequenceKeypoint = { new = function(t, c) return { t, c } end },
 	NumberSequence = { new = function(k) return k end }, NumberSequenceKeypoint = { new = function(t, v) return { t, v } end }, TweenInfo = plain("TweenInfo"),
 	Content = { fromObject = function(img)
 		local id = #images + 1
@@ -342,7 +373,7 @@ local function str(v)
 		end
 		local out = {}
 		for _, k in v do
-			table.insert(out, string.format("[%g,%g]", k[1], k[2]))
+			table.insert(out, string.format("[%g,%s]", k[1], str(k[2])))
 		end
 		return "[" .. table.concat(out, ",") .. "]"
 	end
@@ -393,9 +424,6 @@ local function portraits(gui, shot)
 		end
 		local order = { name = who.name, look = { skin = rgb(who.skin), hair = rgb(who.hair), eyes = rgb(who.eyes) } }
 		Art.face(box(table.unpack(shot.face)), order, i, who.cut, paint, 4, function() error("no picture") end)
-		if who.cut then
-			Art.map(box(table.unpack(shot.map)), order.look, who.cut, 34, 4)(nil)
-		end
 		local label = new("TextLabel")
 		label.Parent, label.Position, label.Size, label.BackgroundTransparency, label.TextSize, label.ZIndex = bubble, UD2.fromOffset(60, 250), UD2.fromOffset(340, 34), 1, 26, 6
 		label.Text = who.name .. ": " .. (who.cut or "own " .. t.hair)
@@ -430,16 +458,41 @@ for _, shot in SHOTS do
 	local bought = {}
 	local H = { gui = gui, pocket = shot.phone, profile = function() return shot.profile end, buy = function(id) table.insert(bought, id) end, onClose = function() end, franchise = function() end, opensAt = function() return nil end, onNext = function() end }
 	local open
-	if shot.portraits then
+	if shot.after then
+		playerGui = gui
+		local plainNew = env.Instance
+		env.Instance = { new = function(kind)
+			local o = new(kind)
+			if kind == "ScreenGui" then
+				o.Size, o.BackgroundTransparency = UD2.fromScale(1, 1), 1
+			end
+			return o
+		end }
+		local over = requireShim(node("HudAfter")).open({ game = shot.after, best = shot.result.was, leave = function() end, play = function() end, buy = function() end, press = function() end,
+			state = function() return { ready = not shot.intro or shot.intro ~= "buy", count = 2, buy = "R$ 15", wait = 2 } end })
+		over.set(shot.result.score, shot.result.best, 0)
+		over.others({ { name = "Casey", score = 12 }, { name = "Alexandria", score = 21 }, { name = "Pip", score = 3 } })
+		if shot.intro then
+			over.intro()
+			over.wait("")
+			run(1)
+		else
+			over.result(shot.result)
+			over.wait("waiting for 1/4")
+			run(shot.at or 2)
+		end
+		env.Instance = plainNew
+	elseif shot.portraits then
 		portraits(gui, shot)
 	elseif shot.menu == "cash" then
 		local prices = {25, 60, 150, 350}
-		services.MarketplaceService = { GetProductInfoAsync = function(_, product)
+		services.MarketplaceService.GetProductInfoAsync = function(_, product)
 			for i, pack in requireShim(node("Config")).CASH_PACKS do
 				if pack.product == product then return { PriceInRobux = prices[i] } end
 			end
-		end }
+		end
 		requireShim(node("HudCash")).new(H).show()
+		run(2.75) -- settled, and some of the light on
 	elseif shot.duel or lobby then
 		H.hold, H.free = function() end, function() return true end
 		playerGui = gui
@@ -491,6 +544,17 @@ for _, shot in SHOTS do
 		H.data = shot.data or { n = 1, cash = 35, bonus = 0, target = 60, hit = false, visits = {} }
 		open = requireShim(node("HudDay")).card(H)
 		run(if shot.closing then 4 else 1)
+		for _ = 1, shot.tour or 0 do -- NEXT, so many times
+			local function find(o)
+				if o.Name == "TourNext" then return o end
+				for _, c in rawget(o, "kids") do
+					local hit = find(c)
+					if hit then return hit end
+				end
+			end
+			find(gui).Activated.fire()
+			run(1)
+		end
 		if not shot.closing then
 			for _, f in services.UserInputService.InputBegan.list do
 				f({ KeyCode = Enum.KeyCode.Return })

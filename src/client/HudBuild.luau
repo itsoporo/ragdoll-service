@@ -1,5 +1,5 @@
 -- The builder: HudBuild.open(onClose). A free camera over the salon (client/BuildCam) with a drawer of decorations at the right, its
--- kinds as tabs down its edge, and gift boxes (client/HudGifts). A picked piece hangs on the pointer over a patch of grid, teal where
+-- kinds as tabs down its edge, and gift boxes (client/HudGifts). A picked piece hangs on the pointer over a patch of grid, purple where
 -- it may stand, red where it may not. A piece in the room that is picked out wears its keys: turn, drag, store.
 -- Everything here is a preview by Shared.Furnishings' rules; the server decides again ("furnish").
 -- Modes: tray, carry (a piece in hand), piece (one picked out), gifts.
@@ -18,6 +18,7 @@ local Input = require(script.Parent:WaitForChild("Input"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Reel = require(script.Parent:WaitForChild("HudReel"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
+local Tour = require(script.Parent:WaitForChild("HudTour"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local View = require(script.Parent:WaitForChild("DecorView"))
 
@@ -29,6 +30,7 @@ local LEFT = Enum.TextXAlignment.Left
 local MID = Vector2.new(0.5, 0.5)
 local KEY = 60 -- the smallest key: 44 px on the smallest phone (its scale is 0.74)
 local DRAWER, WIDE, CARD, HEAD = 272, 122, 112, 62
+local STICK, REACH = 120, 4 -- the touch stick across; studs a finger may miss a free cell by
 local KINDS = { "seating", "tables", "shelves", "gaming", "trees", "plants", "lamps", "candles", "prints", "clocks", "fans", "purifiers", "screens", "tanks", "trophies" }
 local PICTURE = { seating = "couch", tables = "table", shelves = "bookshelf", gaming = "gamepad", trees = "palm", lamps = "lamp", plants = "plant", candles = "candle", prints = "picture", clocks = "clock", fans = "deskfan", purifiers = "purifier", screens = "screen", tanks = "fishtank", trophies = "trophy" }
 local STEPS = { F.CELL, 2 } -- the fine grid and the coarse one, studs
@@ -86,6 +88,9 @@ local function close()
 	View.preview(nil)
 	View.mark(nil)
 	View.unpictured()
+	for _, c in m.conns do
+		c:Disconnect()
+	end
 	Cam.close()
 	m.gui:Destroy()
 	Input.setEnabled(true, "building")
@@ -102,24 +107,13 @@ local function fold()
 	draw()
 end
 
--- The how-to card. It comes up by itself the first time only, and leaves by its cross or after 3 s of walking about.
-local function shutHelp()
-	menu.help, menu.walked = false, nil
-	draw()
-	if not profile.builderSeen then
-		profile.builderSeen = true
-		local req = Net.get().Request
-		task.spawn(pcall, req.InvokeServer, req, "builderSeen", true)
-	end
-end
-
 local function back()
 	local m = menu
 	if m.gift and not m.gift.shown then
 		Reel.skip(m.gift)
 	elseif m.pending then
 		return
-	elseif m.mode == "gifts" and m.counter == "details" then
+	elseif m.mode == "gifts" and m.counter ~= "shop" then
 		m.counter = "shop"
 		draw()
 	elseif m.mode == "carry" and m.hand.from then
@@ -144,6 +138,10 @@ local function lift(id: string, turn: number, from: string?)
 	local m = menu
 	m.mode, m.piece, m.notice = "carry", nil, nil
 	m.hand = { id = id, turn = turn, from = from, to = from, since = os.clock() }
+	if not from and not m.lifted then
+		m.lifted = true
+		Lobby.hint("piece")
+	end
 	draw()
 end
 
@@ -169,7 +167,11 @@ local function carry(m, layout, wide)
 		return
 	end
 	m.lit = { id = h.id, from = h.from, turn = h.turn, step = wide, count = layout.count, owned = owned, places = layout.places, placed = profile.placed }
-	Cam.carry(F.byId[h.id].mount, F.zones(profile, layout, player.UserId, h.id, h.from, h.turn, wide))
+	Cam.carry(F.byId[h.id].mount, F.zones(profile, layout, player.UserId, h.id, h.from, h.turn, wide), function(gui)
+		local pill = Ui.frame({ Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.paper }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(3, C.teal) })
+		Gifts.picture(pill, h.id, px(8, 5), px(38, 38), 2)
+		label(pill, "Put it here", 50, 0, 114, 48, 19, font.key).ZIndex = 3
+	end)
 end
 
 -- Where the pointer wants it, and whether it may stand there. Only draws when something changed.
@@ -179,8 +181,19 @@ local function follow(m)
 	if h.stale or h.turn ~= h.shown then
 		carry(m, layout, wide)
 	end
-	h.ray = Cam.ray() or h.ray or Cam.ray(true)
-	local to = (h.ray and F.aim(h.id, h.turn, h.ray.Origin, h.ray.Direction, wide)) or h.to
+	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	-- (under a finger a piece that stands stays put until dragged; a new one starts mid-screen)
+	h.ray = Cam.ray() or h.ray or (if touch and h.from then nil else Cam.ray(true))
+	local to = h.ray and F.aim(h.id, h.turn, h.ray.Origin, h.ray.Direction, wide)
+	if to and touch then -- a finger is blunt: the nearest cell that will have it
+		if to ~= h.aimed or h.turn ~= h.shown or h.stale then
+			h.aimed, h.snapped = to, F.near(to, function(k)
+				return not F.check(profile, layout, player.UserId, h.id, h.from, k, h.turn)
+			end, wide, REACH) or to
+		end
+		to = h.snapped
+	end
+	to = to or h.to
 	if to == h.to and h.turn == h.shown and not h.stale then
 		return
 	end
@@ -244,9 +257,47 @@ local function step()
 	draw()
 end
 
--- A press on the piece that is picked out takes it along until it is let go.
-local function grab(): boolean
+-- Is this point (as AbsolutePosition counts) on the drawer or its tabs?
+local function stowed(at: Vector2): boolean
+	local tabs = menu.root:FindFirstChild("Kinds")
+	return tabs ~= nil and at.X >= tabs.AbsolutePosition.X
+end
+
+-- What a drag does to the piece under the press: it comes along as soon as the pointer is over the room.
+local function pull(id: string, from: string?)
 	local m = menu
+	return function(at: Vector2): boolean
+		if menu ~= m or m.pending or (m.mode ~= "tray" and m.mode ~= "piece") or stowed(at) then
+			return false
+		end
+		local row = from and (profile.placed or {})[from]
+		if from and (not row or row.id ~= id) then -- it went meanwhile
+			return false
+		end
+		lift(id, if row then row.turn else 0, from)
+		m.hand.dragged, m.dragging = true, false
+		return true
+	end
+end
+local function hold()
+	local m = menu
+	local ray = (m.mode == "tray" or m.mode == "piece") and not m.pending and Cam.ray()
+	local layout = Lobby.shared.furniture
+	local k = ray and F.pick(layout, ray.Origin, ray.Direction)
+	local row = k and layout.places[k]
+	return if row and row.uid == player.UserId then pull(row.id, k) else nil
+end
+
+-- A press on the piece that is picked out takes it along until it is let go. Under a finger (`at`) the piece in hand is
+-- dragged by itself too, and stays in hand when let go.
+local function grab(at: Vector2?): boolean
+	local m = menu
+	m.dragging = false -- (a second finger may have ended the last drag without a drop)
+	if at and m.mode == "carry" and not m.pending and m.hand.to then
+		local lo, hi = F.box(F.byId[m.hand.id], F.site(m.hand.to), m.hand.turn)
+		m.dragging = Cam.over(lo, hi, at)
+		return m.dragging
+	end
 	if m.mode ~= "piece" or m.pending then
 		return false
 	end
@@ -258,11 +309,19 @@ local function grab(): boolean
 	lift(row.id, row.turn, m.piece)
 	return true
 end
-local function drop()
+local function drop(at: Vector2)
 	local m = menu
 	if m.mode == "carry" and not m.pending then
+		if not m.dragging and stowed(at) then
+			back() -- let go over the drawer: back where it came from
+			return
+		end
 		follow(m)
-		if m.hand.to ~= m.hand.from then -- (let go where it was: it stays in hand, and the next click puts it down)
+		if m.dragging then
+			m.dragging = false
+		elseif m.hand.dragged and m.hand.to == m.hand.from then
+			back() -- it went nowhere: picked out, as by a click
+		elseif m.hand.to ~= m.hand.from then -- (let go where it was: it stays in hand, and the next click puts it down)
 			put()
 		end
 	end
@@ -347,8 +406,8 @@ end
 
 local HELP = {
 	mouse = "WASD  move\nDrag  look round\nWheel  zoom\nClick a piece  turn, move or store it\nTab  fold the drawer",
-	touch = "Drag  look round\nTwo fingers  move, zoom and twist\nTap a piece  turn, move or store it",
-	pad = "Sticks  move and look\nLT / RT  zoom\nY  fold the drawer\nA  pick a piece",
+	touch = "Stick  move\nDrag  look round\nPinch  zoom and twist\nTap a piece  turn, move or store it\nDrag the piece in hand  move it",
+	pad = "%s  put the drawer away first\nSticks  move and look\n%s / %s  zoom\n%s  pick a piece",
 }
 
 -- What stands in the salon, and the round keys at the left.
@@ -356,31 +415,32 @@ local function corner(root, m, H)
 	local layout = Lobby.shared.furniture
 	Art.count({ Name = "Placed", Parent = root, Position = px(12, 4), Size = px(112, KEY), art = "everything", text = layout.count .. "/" .. F.LIMIT, title = "Decorations", body = "In this salon now. " .. F.LIMIT .. " fit." })
 	Art.count({ Name = "Mood", Parent = root, Position = px(130, 4), Size = px(104, KEY), art = "clock", text = "+" .. layout.mood .. "%", title = "Patience", body = "Customers wait this much longer. Different decorations add up to " .. F.MOOD .. "%." })
-	icon(root, "Grid", 12, H - 12 - KEY, if coarse then "gridwide" else "gridfine", "paper", if coarse then "Big steps" else "Small steps", "How far a piece jumps on the grid", step)
+	local walker = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local left = if walker then 12 + STICK + 8 else 12 -- (the stick has the corner)
+	icon(root, "Grid", left, H - 12 - KEY, if coarse then "gridwide" else "gridfine", "paper", if coarse then "Big steps" else "Small steps", "How far a piece jumps on the grid", step)
 	if m.mode ~= "tray" then
 		return
 	end
-	local help = key(root, "Help", "", 12 + KEY + 8, H - 12 - KEY, KEY, KEY, "paper", function()
-		if m.help then
-			shutHelp()
-		else
-			m.help = true -- asked for: it stays until crossed out
-			draw()
-		end
+	local help = key(root, "Help", "", left + KEY + 8, H - 12 - KEY, KEY, KEY, "paper", function()
+		m.help = not m.help -- it stays until crossed out
+		draw()
 	end)
 	Art.put({ Parent = help.face, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = px(38, 38), ZIndex = 12 }, "info")
 	if not m.help then
 		return
 	end
 	local pref = UserInputService.PreferredInput
-	local text = if pref == Enum.PreferredInput.Touch then HELP.touch elseif pad() then HELP.pad else HELP.mouse
+	local text = if pref == Enum.PreferredInput.Touch then HELP.touch elseif pad() then string.format(HELP.pad, Input.label(Enum.KeyCode.ButtonY), Input.label(Enum.KeyCode.ButtonL2), Input.label(Enum.KeyCode.ButtonR2), Input.label(Enum.KeyCode.ButtonA)) else HELP.mouse
 	local touch = pref == Enum.PreferredInput.Touch
 	local high = (if touch then 82 else 60) + 24 * #string.split(text, "\n")
-	local _, face = Ui.card({ Name = "HowTo", Parent = root, Position = px(12, H - 12 - KEY - 10 - high), Size = px(340, high), corner = 14, shadow = 5, ZIndex = 8 })
+	local _, face = Ui.card({ Name = "HowTo", Parent = root, Position = px(12, H - 12 - (if walker then STICK else KEY) - 10 - high), Size = px(340, high), corner = 14, shadow = 5, ZIndex = 8 })
 	face.Active = true -- blank paper is not the room behind it
 	Ui.text({ Parent = face, Position = px(16, 10), Size = px(240, 28), Text = "How to build", FontFace = font.key, TextSize = 22, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9 })
 	Ui.text({ Parent = face, Position = px(16, if touch then 68 else 46), Size = px(308, high - (if touch then 76 else 54)), Text = text, TextSize = 17, TextColor3 = C.quote, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 9 })
-	cross(face, "HowToClose", 340 - KEY - 2, 2, shutHelp).ZIndex = 10
+	cross(face, "HowToClose", 340 - KEY - 2, 2, function()
+		m.help = false
+		draw()
+	end).ZIndex = 10
 end
 
 -- The drawer: till, stamps and Close on top, the pieces, the pages below; its kinds as tabs down the left edge.
@@ -390,10 +450,11 @@ local function drawer(root, m, W, H, fresh)
 	local free = F.free(profile)
 	-- the two keys that are always there
 	local side = x - KEY - 8
-	local gifts = key(root, "GiftBoxes", "", side, H - 12 - 2 * KEY - 6, KEY, KEY, "glove", function()
+	local function openGifts()
 		m.mode, m.counter, m.notice, m.gift = "gifts", "shop", nil, nil
 		draw()
-	end)
+	end
+	local gifts = key(root, "GiftBoxes", "", side, H - 12 - 2 * KEY - 6, KEY, KEY, "glove", openGifts)
 	Gifts.box(gifts.face, "ribbon", KEY / 2, 25, 54, 9)
 	Ui.tip(gifts.button, "Gift boxes", if free > 0 then free .. " free to open" else "New decorations", "left")
 	if free > 0 then
@@ -417,7 +478,7 @@ local function drawer(root, m, W, H, fresh)
 		Ui.tw(holder, if GuiService.ReducedMotionEnabled then 0 else 0.4, { Position = px(x, 10) }, Ui.BACK)
 	end
 	Gifts.purse(face, profile, 8, 6, "left")
-	cross(face, "Close", DRAWER - KEY - 6, 6, close)
+	m.shut = cross(face, "Close", DRAWER - KEY - 6, 6, close).button
 
 	local tabs = Ui.new("ScrollingFrame", {
 		Name = "Kinds", Parent = root, Position = px(side - 6, 6), Size = px(KEY + 12, H - 12 - 2 * KEY - 6 - 12), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
@@ -436,13 +497,26 @@ local function drawer(root, m, W, H, fresh)
 			tab(i, name, PICTURE[name], name)
 		end
 	end
+	if fresh then
+		Ui.pop(gifts.button, 0.6)
+		Ui.pop(flap.button, 0.6, 0.05)
+		Ui.cascade(tabs, 0.6)
+	end
+	if free > 0 then
+		Ui.beckon(gifts)
+	end
 
 	local inner = H - 22
 	local foot = inner - KEY - 8
 	local first
-	if #rows == 0 then
+	if #rows == 0 and all == 0 then -- the words are a key: it goes where the gift key at the bottom right goes
+		local k = key(face, "OpenGift", "", 10, HEAD + 6, DRAWER - 20, 150, "paper", openGifts)
+		Gifts.box(k.face, "ribbon", (DRAWER - 20) / 2, 60, 100, 9)
+		label(k.face, "Open a gift box!", 0, 112, DRAWER - 20, 30, 21, font.key).ZIndex = 9
+		first = k.button
+	elseif #rows == 0 then
 		Gifts.box(face, "ribbon", DRAWER / 2, HEAD + 70, 110, 5)
-		label(face, if all == 0 then "Open a gift box!" else "None of those", 8, HEAD + 126, DRAWER - 16, 30, 21, font.key)
+		label(face, "None of those", 8, HEAD + 126, DRAWER - 16, 30, 21, font.key)
 	end
 	local deep = math.max(1, math.round((foot - HEAD - 4) / 104))
 	local pitch = math.min(CARD, (foot - HEAD - 4) // deep)
@@ -458,6 +532,9 @@ local function drawer(root, m, W, H, fresh)
 			else
 				lift(row.id, 0)
 			end
+		end)
+		k.button.InputBegan:Connect(function(io)
+			Cam.pull(io, pull(row.id, row.key))
 		end)
 		first = first or k.button
 		Gifts.picture(k.face, row.id, px(6, 6), px(WIDE - 12, high - 18), 7)
@@ -514,20 +591,27 @@ local function ring(root, m, keys)
 end
 
 -- With a mouse or a pad: what the keys do, beside the piece.
+-- The keys, in a row along the bottom: out of the way of the room and of the piece in hand.
 local function hints(root, m, list)
-	local f = Ui.frame({ Name = "Hints", Parent = root, AnchorPoint = Vector2.new(0, 0.5), Size = px(120, #list * 40), ZIndex = 6 })
-	for i, h in list do
+	local f = Ui.frame({ Name = "Hints", Parent = root, AnchorPoint = Vector2.new(0.5, 1), ZIndex = 6 })
+	local x = 0
+	for _, h in list do
 		local mouse, button, art = h[1], h[2], h[3]
-		local cap = Ui.keycap(f, if pad() then button else mouse, px(0, (i - 1) * 40), nil, nil, 6)
-		local x, y = cap.Size.X.Offset + 24, (i - 1) * 40 + 17
+		local cap = Ui.keycap(f, if pad() then button else mouse, px(x, 0), nil, nil, 6)
+		x += cap.Size.X.Offset + 22
 		if art then
-			Art.put({ Parent = f, AnchorPoint = MID, Position = px(x, y), Size = px(32, 32), ZIndex = 6 }, art)
+			Art.put({ Parent = f, AnchorPoint = MID, Position = px(x, 17), Size = px(32, 32), ZIndex = 6 }, art)
 		else -- never mind
-			Ui.glyph(f, "cross", 28, C.ink, px(x, y), 6)
-			Ui.glyph(f, "cross", 18, C.stamp, px(x, y), 7)
+			Ui.glyph(f, "cross", 28, C.ink, px(x, 17), 6)
+			Ui.glyph(f, "cross", 18, C.stamp, px(x, 17), 7)
 		end
+		x += 40
 	end
-	m.ring = { frame = f, half = Vector2.new(0, #list * 20), right = 110, off = 80 }
+	-- in the middle, but clear of the Grid key and the drawer: a narrow window makes it smaller
+	x -= 24
+	local k = math.min(1, (m.free - 88) / x)
+	Ui.scaleOf(f).Scale = k
+	f.Size, f.Position = px(x, 38), px(math.max(m.free / 2, 80 + x * k / 2), m.high - 14)
 end
 
 -- Keeps them where the piece is on the screen, inside what is free of the drawer.
@@ -557,6 +641,66 @@ local function beside(m, dt: number)
 	end
 end
 
+-- The first visit of an account: the drawer explains itself, a step at a time (m.tour = the step). Closed in the middle, it comes again.
+local function guide(root, m, W, H)
+	if m.tourGui and m.tourGui.Parent then
+		m.tourGui:Destroy()
+	end
+	for _, old in root:GetChildren() do
+		if old.Name == "Tour" or old.Name == "TourRoom" then
+			old:Destroy()
+		end
+	end
+	local high = 196
+	-- the open floor, with room for the note under it
+	local room = Ui.frame({ Name = "TourRoom", Parent = root, Position = px(12, 72), Size = px(m.free - 12, H - 72 - high - 25) })
+	local spots = { root:FindFirstChild("GiftBoxes"), root:FindFirstChild("Drawer"), room, room, m.shut }
+	local function words(at: number): string
+		if at == 1 then
+			return "3 stamps open a free gift box!"
+		elseif at == 2 then
+			return "Your decor is here. Pick a piece!"
+		elseif at == 5 then
+			return "Close the builder when done."
+		elseif pad() then
+			local K = Enum.KeyCode
+			return if at == 3 then Ui.format("BuildPlacePad", "%s puts it down. %s and %s turn it.", Input.label(K.ButtonA), Input.label(K.ButtonL1), Input.label(K.ButtonR1))
+				else Ui.format("BuildMovePad", "%s folds the drawer. %s picks, %s stores.", Input.label(K.ButtonY), Input.label(K.ButtonA), Input.label(K.ButtonX))
+		elseif UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+			return if at == 3 then "Drag it into place, then tap the tick." else "Tap a piece to move or store it."
+		end
+		return if at == 3 then "Click to place it. Q and R turn it." else "Click a piece to move or store it."
+	end
+	local tour
+	local function show()
+		if m.tour == #spots then
+			tour.skip.button.Visible, tour.next.label.Text = false, "GOT IT!"
+		end
+		tour.show(words(m.tour), { spots[m.tour] })
+	end
+	local function done()
+		m.tour, profile.builderSeen = nil, true
+		if m.tourGui and m.tourGui.Parent then
+			m.tourGui:Destroy()
+		end
+		m.tourGui = nil
+		local req = Net.get().Request
+		task.spawn(pcall, req.InvokeServer, req, "builderSeen", true)
+		draw()
+	end
+	tour = Tour.new({ parent = root, w = W, h = H, pocket = true, tall = true, bw = math.min(460, W - 378), bh = high, onSkip = done, onNext = function()
+		if m.tour == #spots then
+			done()
+		else
+			m.tour += 1
+			show()
+		end
+	end })
+	m.tourGui = tour.root
+	show()
+	PadFocus.menu(tour.root, done, tour.next.button)
+end
+
 draw = function(focus: string?)
 	local m = menu
 	if not m or m.pending or (m.gift and m.gift.art and not m.gift.shown) then return end -- (nothing breaks into a box being opened)
@@ -566,21 +710,35 @@ draw = function(focus: string?)
 		m.mode, m.hand = "tray", nil
 	end
 	local selected = GuiService.SelectedObject
-	if m.root then
-		if type(focus) ~= "string" then
-			focus = if selected and selected:IsDescendantOf(m.root) then selected.Name else nil
-		end
-		m.gui:ClearAllChildren() -- not just m.root: a second copy left behind sat on top of Fold away, its keys dead
+	if m.root and type(focus) ~= "string" then
+		focus = if selected and selected:IsDescendantOf(m.root) then selected.Name else nil
 	end
+	for _, child in m.gui:GetChildren() do -- not just m.root: a second copy left behind sat on top of Fold away, its keys dead
+		if child ~= m.stick then -- (a thumb may be on it)
+			child:Destroy()
+		end
+	end
+	m.tourGui = nil
 	local area = m.gui.AbsoluteSize
 	local scale = math.clamp(math.min(area.X / 1000, area.Y / 600), 0.74, 1.3)
 	local W, H = area.X / scale, area.Y / scale
 	local root = Ui.frame({ Name = "Builder", Parent = m.gui, Size = px(W, H) })
 	Ui.scaleOf(root).Scale = scale
 	m.root = root
+	local walking = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	if walking and not m.stick then
+		m.stick = Ui.frame({ Name = "Walk", Parent = m.gui, AnchorPoint = Vector2.new(0, 1), Size = px(STICK, STICK), ZIndex = 4 })
+		require(script.Parent:WaitForChild("ViewPad")).stick(m.stick, STICK, m.conns, function(v)
+			Cam.walk = v
+		end)
+	end
+	if m.stick then
+		m.stick.Position, m.stick.Visible = UDim2.new(0, 12 * scale, 1, -12 * scale), walking and m.mode ~= "gifts" and not m.tour
+		Ui.scaleOf(m.stick).Scale = scale
+	end
 
 	local page = m.mode .. tostring(m.counter) .. tostring(m.folded) .. tostring(m.gift and m.gift.shown)
-	local fresh = m.drawn ~= page -- (a profile that comes in does not make everything jump again)
+	local fresh = m.drawn ~= page and not m.tour -- (a profile that comes in does not make everything jump again; the tour points at things that stand still)
 	m.drawn, m.ring, m.place, m.scale, m.high = page, nil, nil, scale, H
 	local menuRoot, first = nil, nil
 	if m.mode ~= "carry" then
@@ -597,15 +755,31 @@ draw = function(focus: string?)
 				draw()
 			end,
 			place = function(id) lift(id, 0) end,
+			pet = function(id)
+				submit({ action = "pet", id = id }, nil, function()
+					m.counter, m.gift = "pets", nil
+					draw()
+				end)
+			end,
 			open = function(box, free)
-				local gift = { box = box, since = os.clock() }
+				local gift = { box = box, since = os.clock(), pets = profile.pets }
 				m.gift, m.notice = gift, nil
 				draw()
 				Ui.sfx("whoosh", 0.45)
 				submit({ action = "open", box = box, free = free or nil }, nil, function(id)
 					gift.id = id
+					end)
+			end,
+			openAll = function()
+				local gift: any = { box = "ribbon", since = os.clock(), had = table.clone(profile.furniture or {}) }
+				m.gift, m.notice = gift, nil
+				draw()
+				Ui.sfx("whoosh", 0.45)
+				submit({ action = "open", free = true, all = true }, nil, function(won)
+					gift.all, gift.index, gift.id = won, 1, won[1]
 				end)
 			end,
+			redraw = function() draw() end,
 		})
 	else
 		-- A piece in hand gets the whole screen on a phone and on a pad.
@@ -677,6 +851,9 @@ draw = function(focus: string?)
 		local keep = focus and menuRoot:FindFirstChild(focus, true)
 		PadFocus.menu(menuRoot, back, if keep and keep.Selectable then keep else first)
 	end
+	if m.tour then
+		guide(root, m, W, H)
+	end
 end
 
 -- Asks the server; `which` key says "..." meanwhile. done(reply) when it agreed, otherwise its reason is shown.
@@ -712,15 +889,19 @@ end
 function HudBuild.open(onClose): boolean
 	if menu or Lobby.watch or not profile or not Lobby.shared.furniture then return false end
 	local screens = player:WaitForChild("PlayerGui")
-	local stale = screens:FindFirstChild("SalonBuilder")
-	if stale then stale:Destroy() end
+	for _, stale in screens:GetChildren() do
+		if stale.Name == "SalonBuilder" then
+			stale:Destroy()
+		end
+	end
 	local gui = Ui.new("ScreenGui", {
 		Name = "SalonBuilder", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, ClipToDeviceSafeArea = false,
 		DisplayOrder = 20, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = screens,
 	})
-	menu = { gui = gui, onClose = onClose, page = 1, mode = "tray", folded = false }
+	menu = { gui = gui, onClose = onClose, page = 1, mode = "tray", folded = false, conns = {} }
+	local this = menu
 	if not profile.builderSeen then
-		menu.help, menu.walked = true, 0 -- walked: seconds of moving about, while it showed itself
+		menu.tour = 1
 	end
 	Input.setEnabled(false, "building")
 	local _, chair = Lobby.station()
@@ -729,13 +910,15 @@ function HudBuild.open(onClose): boolean
 			if menu.mode ~= "tray" or menu.folded then
 				back()
 			end
-		end, store = store, step = step, grab = grab, drop = drop, tray = function()
-			if menu.mode == "tray" then
+		end, store = store, step = step, grab = grab, hold = hold, drop = drop, tray = function()
+			if menu.mode == "tray" and not menu.tour then
 				fold()
 			end
 		end,
 	}, Config.CHAIRS[chair or 1].Position)
+	Lobby.hint("decorate")
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		if menu ~= this then return end
 		if menu.gift then
 			Reel.skip(menu.gift) -- laid out for the old size
 		end
@@ -771,18 +954,8 @@ function HudBuild.update(dt)
 		draw()
 	end
 	-- a pad that walks the keys of the tray, and anybody at the gift counter, leaves the camera alone
-	Cam.listen(m.mode ~= "gifts" and not (m.mode == "tray" and not m.folded and pad()) and not GuiService.MenuIsOpen)
+	Cam.listen(m.mode ~= "gifts" and not m.tour and not (m.mode == "tray" and not m.folded and pad()) and not GuiService.MenuIsOpen)
 	Cam.update(dt)
-	if m.walked then
-		local now, was = workspace.CurrentCamera.CFrame, m.cf
-		m.cf = now
-		if was and ((now.Position - was.Position).Magnitude > 0.02 or (now.LookVector - was.LookVector).Magnitude > 0.002) then
-			m.walked += dt
-			if m.walked >= 3 then
-				shutHelp()
-			end
-		end
-	end
 	if m.mode == "carry" and not m.pending then
 		follow(m)
 	elseif m.mode == "tray" or m.mode == "piece" then

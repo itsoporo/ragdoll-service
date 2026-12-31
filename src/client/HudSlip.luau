@@ -1,7 +1,7 @@
 -- HudSlip: the order, as a thought bubble over the customer's name: their face with the goal on it, and beside it the same head as a
--- map that says which clipper guard goes where (before there is a trimmer: the tools for the job). Under it the NOW strip (tool, guard, place, how far) and the other steps, in order,
--- and last in plain words how many jobs that is and what this customer did not ask for.
--- Folded away, only the customer's timer (Shared.Patience: a face, three zones, what the tip is worth and for how long) and the NOW strip stay. The guard on the strip follows the hair under the clippers (api.point).
+-- tools for the job. Under it the NOW strip (tool, place, how far) and the other steps, in order.
+-- What does not fit scrolls, with a bar down the left side.
+-- Folded away, only the customer's timer (Shared.Patience: a face, three zones, what the tip is worth and for how long) and the NOW strip stay.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -12,55 +12,67 @@ local Patience = require(Shared:WaitForChild("Patience"))
 local Art = require(script.Parent:WaitForChild("HudArt"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local ToolIcon = require(script.Parent:WaitForChild("ToolIcon"))
+local Input = require(script.Parent:WaitForChild("Input"))
+local ViewPad = require(script.Parent:WaitForChild("ViewPad"))
 
 local C, F = Ui.C, Ui.F
 local Slip = {}
 
--- The ticket's lines: a haircut is one per guard step, every other service one. Pure.
--- Scissors stop at the ordered length by themselves: with them in hand, or nothing better owned, a cut has no guards.
+-- The ticket's lines: a haircut is one per step of it, every other service one. Pure.
+-- Scissors without levels (Orders.LEVELLED) stop at the ordered length by themselves: their lines name none.
 -- {key, step = index into Orders.jobs, tool, guards, guard, color, text, score = 0..100, done}
+-- Second: Orders.guardProgress of the haircut, for the bars under the level cards ({} = no haircut on this ticket).
 local function linesOf(state, order, steps, held: string)
-	local lines = {}
+	local lines, progress = {}, {}
 	for i, s in Orders.jobs(order) do
 		local st = steps[i]
 		local tools, at = Orders.toolsFor(state, s)
 		local tool = if at == 1 and Orders.alsoDoes(held, s.kind) then held else tools[at]
 		if s.kind == "haircut" then
-			for n, g in Orders.guardSteps(state, s.style) do
+			progress = Orders.guardProgress(state, s.style)
+			for n, g in Orders.guardSteps(state, s.style, progress) do
 				local guarded = Orders.guarded(tool)
-				table.insert(lines, { key = "cut" .. n, step = i, tool = tool, guards = guarded and g.guards or nil, guard = guarded and g.guard or nil, text = g.place, score = g.score, done = g.done })
+				table.insert(lines, { key = "cut" .. n, step = i, tool = tool, guards = guarded and g.guards or nil, guard = guarded and g.guard or nil, text = g.place, say = if guarded then nil else "Cut the red hair", score = g.score, done = g.done })
 			end
 		else
 			local color = s.color and Orders.MAKEUP[s.color]
 			local nextTool = if s.kind == "wash" then tools[at + 1] else nil
-			table.insert(lines, { key = s.kind .. i, step = i, tool = tool, nextTool = nextTool, color = color and color.color, text = if color then color.name else s.label, score = math.min(100, st.score / Orders.DONE * 100), done = st.score >= Orders.DONE })
+			local done, score = st.score >= Orders.DONE, math.min(100, st.score / Orders.DONE * 100)
+			if color then -- (with the last stripe)
+				done = next(Orders.makeupLeft(state, s.style, s.color)) == nil
+				score = if done then 100 else st.score
+			end
+			table.insert(lines, { key = s.kind .. i, step = i, tool = tool, nextTool = nextTool, color = color and color.color, text = if color then color.name elseif s.kind == "teeth" and state.food then "Pull the leaf out!" else s.label, score = score, done = done })
 		end
 	end
-	return lines
+	return lines, progress
 end
 
 -- pocket: phone layout. below: what has to stay free under the ticket. keys: show each tool's keyboard key.
--- pick(id, guard) takes a tool, on that guard if the job names one. folded / onFold(folded): folded away before, and told when that changes.
+-- pick(id, guard) takes a tool, on that level if the job names one. folded / onFold(folded): folded away before, and told when that changes.
 function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number, keys: boolean, pick: (string, number?) -> (), folded: boolean, onFold: (boolean) -> ())
 	local D = if pocket
-		then { w = 188, k = 0.30, name = 14, coin = 14, pin = 17, stripH = 48, icon = 44, guard = Vector2.new(24, 34), text = 15, bar = 11, mark = 12, timer = 24, tip = 14 }
-		else { w = 440, k = 1, name = 32, coin = 34, pin = 34, stripH = 92, icon = 78, guard = Vector2.new(60, 74), text = 30, bar = 18, mark = 18, timer = 38, tip = 24 }
-	local REST = UDim2.fromOffset(if pocket then 6 else 24, topY)
+		then { w = 188, k = 0.30, name = 14, coin = 14, stripH = 48, icon = 44, guard = Vector2.new(24, 34), text = 15, bar = 11, mark = 12, timer = 24, tip = 14 }
+		else { w = 440, k = 1, name = 32, coin = 34, stripH = 92, icon = 78, guard = Vector2.new(60, 74), text = 30, bar = 18, mark = 18, timer = 38, tip = 24 }
+	local REST = UDim2.fromOffset(if pocket then 6 else 20, topY - (if pocket then 0 else 4))
 	local MID = Vector2.new(0.5, 0.5)
 	local LEFT = Enum.TextXAlignment.Left
 
-	local holder
 	local railHeight = 0
-	if pocket then
-		-- Natural-sized rows. Shrinking a seven-job ticket made its tab and tools impossible to tap.
-		holder = Ui.new("ScrollingFrame", {
-			Name = "Slip", Parent = parent, Position = REST, BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = 2,
-			Size = UDim2.new(0, D.w + 6, 1, -topY - below), AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(),
-			ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 3, ScrollBarImageColor3 = C.paper, Active = true,
-		}, { Ui.list(5), Ui.pad(3, 4, 3, 6) })
-	else
-		holder = Ui.frame({ Name = "Slip", Parent = parent, Position = REST, Size = UDim2.fromOffset(D.w, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, ZIndex = 2 }, { Ui.list(8) })
-	end
+	-- What does not fit scrolls. GAP: room round the pieces, or the scrolling frame cuts their outlines (and the desktop cloud) off.
+	local GAP = if pocket then { left = 3, top = 4, right = 3, bottom = 6 } else { left = 4, top = 4, right = 64, bottom = 6 }
+	local BAR = if pocket then 14 else 24 -- the scroll bar; GUTTER: what it pushes the ticket aside by, only while it shows
+	local GUTTER, gutter = BAR + 5, 0
+	local WIDE = D.w + GAP.left + GAP.right
+	local rows = Ui.list(if pocket then 5 else 8)
+	local edge = Ui.pad(GAP.left, GAP.top, GAP.right, GAP.bottom)
+	-- Natural-sized rows on a phone. Shrinking a seven-job ticket made its tab and tools impossible to tap.
+	local holder = Ui.new("ScrollingFrame", {
+		Name = "Slip", Parent = parent, Position = REST, BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = 2,
+		Size = if pocket then UDim2.new(0, WIDE, 1, -topY - below) else UDim2.fromOffset(WIDE, 600), AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(),
+		ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 0, Active = pocket, Selectable = false,
+	}, { rows, edge })
+	local fit = Ui.scaleOf(holder)
 	local bubble = Ui.frame({ Name = "Bubble", Parent = holder, LayoutOrder = 1, Size = UDim2.fromOffset(D.w, 326 * D.k), Active = not pocket, ZIndex = 3 }) -- Active: a click on it is not a stroke on the customer behind
 	local cloud = Art.put({ Parent = bubble, Name = "Cloud", Size = UDim2.fromOffset(500 * D.k, 400 * D.k), ZIndex = 3 }, "cloud", function(label)
 		Ui.frame({ Parent = label, Size = UDim2.fromScale(0.88, 0.78), BackgroundColor3 = C.white, ZIndex = 3 }, { Ui.corner(40 * D.k), Ui.stroke(3) })
@@ -99,33 +111,82 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	local worth = Ui.comic({ Parent = track, Size = UDim2.fromScale(1, 1), Text = "", TextSize = D.tip, ZIndex = 7 }, if pocket then 2 else 3)
 	local strip = Ui.frame({ Name = "Now", Parent = holder, LayoutOrder = if pocket then -1 else 5, Size = UDim2.new(1, if pocket then -52 else -44, 0, D.stripH), BackgroundColor3 = C.ink, BackgroundTransparency = 0.1, Active = not pocket, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)) })
 	local stripScale = Ui.scaleOf(strip)
-	local list = Ui.frame({ Name = "Steps", Parent = holder, LayoutOrder = 6, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, {
+	-- under the big line while its tool is not in hand: that it can be clicked
+	local grabBox = Ui.new("TextButton", { Name = "Grab", Parent = holder, LayoutOrder = if pocket then 0 else 6, Size = UDim2.new(1, if pocket then -6 else -44, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.star, BorderSizePixel = 0, Text = "", AutoButtonColor = false, Selectable = false, Visible = false, ZIndex = 5 }, { Ui.corner(8), Ui.pad(if pocket then 6 else 12, if pocket then 2 else 4) })
+	local grabText = Ui.text({ Parent = grabBox, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "", TextSize = if pocket then 14 else math.max(19, Ui.playFloor), TextWrapped = true, ZIndex = 6 })
+	local grabWanted = false
+	local grabTool, grabGuard = "bell", nil
+	grabBox.Activated:Connect(function()
+		pick(grabTool, grabGuard)
+	end)
+	local list = Ui.frame({ Name = "Steps", Parent = holder, LayoutOrder = 7, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 3 }, {
 		Ui.new("UIListLayout", { Padding = UDim.new(0, if pocket then 4 else 5), SortOrder = Enum.SortOrder.LayoutOrder, Wraps = pocket, FillDirection = if pocket then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical }),
 	})
 
-	local restBox = Ui.frame({ Name = "NotAsked", Parent = holder, LayoutOrder = 7, Size = UDim2.new(1, -20, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.ink, BackgroundTransparency = 0.35, ZIndex = 3 }, { Ui.corner(8), Ui.pad(if pocket then 8 else 14, if pocket then 2 else 5) })
-	local restText = Ui.text({ AutoLocalize = false, Parent = restBox, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "", TextSize = if pocket then 15 else 20, TextColor3 = C.paper, TextWrapped = true, TextXAlignment = LEFT, ZIndex = 4 })
 
 	----------------------------------------------------------------------------------------------------
-	local api = { holder = holder, guard = nil }
+	local api = { holder = holder, guard = nil, due = nil, progress = nil }
 	local info, state = nil, nil
 	local drawn = nil -- the state the pictures show
-	local mapPoint: ((number?) -> ())? = nil
 	local browNow, browNear, browSeen = nil, nil, nil -- the NOW brows' panel, where cuts are wanted, what it shows
 	local hasBrows = false
 	local lines, nowAt, heldTool = {}, nil, "hands"
-	local hint: number? = nil -- the guard for the hair under the clippers
+	local hint: number? = nil -- the level for the hair under the scissors
+	local newHint: number?, hintAt = nil, 0 -- what is under them this moment, and since when
 	local stripSig, listSig = "", ""
-	local stripBar, stripTile, nextTile
+	local stripBar, stripTile, nextTile, stripId
+	local hushed, hushTool = false, nil -- api.quiet
 	local ticked = {} -- keys of the lines already done
 	local lastScored = nil
 	local zoneNow: string? = nil -- the zone the timer shows; nil = a customer it has not shown yet
 
 	local tab
 	local tucked = false
+	-- The scroll bar down the left side, there whenever some of the ticket is out of sight. (Roblox's own is thin and fades into the salon.)
+	local bar = Ui.frame({ Name = "SlipBar", Parent = parent, BackgroundColor3 = C.ink, Active = true, Visible = false, ZIndex = 20 }, { Ui.corner(BAR / 2), Ui.stroke(2, C.paper) })
+	local thumb = Ui.frame({ Name = "Thumb", Parent = bar, BackgroundColor3 = C.paper, ZIndex = 21 }, { Ui.corner(BAR / 2) })
+	local function showBar()
+		local canvas, window = holder.AbsoluteCanvasSize, holder.AbsoluteWindowSize
+		if not canvas or not window then
+			return
+		end
+		local over = canvas.Y - window.Y
+		local long = over > 6 and not folded
+		gutter = if long then GUTTER else 0
+		edge.PaddingLeft = UDim.new(0, GAP.left + gutter / fit.Scale)
+		holder.Size = UDim2.new(0, WIDE + gutter / fit.Scale, holder.Size.Y.Scale, holder.Size.Y.Offset)
+		holder.Active = pocket or long -- a short desktop ticket leaves the salon between its pieces free
+		bar.Visible = long and holder.Visible and not tucked
+		if long then
+			local share = math.max(window.Y / canvas.Y, 0.15)
+			bar.Position = holder.Position + UDim2.fromOffset(2, 2)
+			bar.Size = UDim2.new(0, BAR, holder.Size.Y.Scale, holder.Size.Y.Offset * fit.Scale - 4)
+			thumb.Size = UDim2.new(1, -4, share, -4)
+			thumb.Position = UDim2.new(0, 2, math.clamp(holder.CanvasPosition.Y / over, 0, 1) * (1 - share), 2)
+		end
+	end
+	for _, property in { "CanvasPosition", "AbsoluteCanvasSize", "AbsoluteWindowSize", "Visible", "Position" } do
+		holder:GetPropertyChangedSignal(property):Connect(showBar)
+	end
+	local conns, grip = {}, nil -- grip: where on the thumb it is held, 0..1 of the bar
+	ViewPad.drag(bar, conns, function(p: Vector2?)
+		if not p then
+			grip = nil
+			return
+		end
+		local at = (p.Y - bar.AbsolutePosition.Y) / bar.AbsoluteSize.Y
+		local share, top = thumb.Size.Y.Scale, thumb.Position.Y.Scale
+		grip = grip or if at >= top and at <= top + share then at - top else share / 2 -- beside the thumb: it jumps there
+		holder.CanvasPosition = Vector2.new(0, math.clamp((at - grip) / (1 - share), 0, 1) * (holder.AbsoluteCanvasSize.Y - holder.AbsoluteWindowSize.Y))
+	end)
+	bar.Destroying:Connect(function()
+		for _, c in conns do
+			c:Disconnect()
+		end
+	end)
 	local function fitPhone()
-		holder.Size = if folded then UDim2.fromOffset(D.w + 6, if timer.Visible then 87 else 58)
-			else UDim2.new(0, D.w + 6, 1, -topY - below - railHeight)
+		holder.Size = if folded then UDim2.fromOffset(WIDE, if timer.Visible then 87 else 58)
+			else UDim2.new(0, WIDE + gutter, 1, -topY - below - railHeight)
 	end
 	function api.rail(many)
 		local y = if many then 56 else 0
@@ -137,14 +198,16 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		end
 	end
 	local function fold()
+		holder.CanvasPosition = Vector2.zero
 		if pocket then
-			holder.CanvasPosition = Vector2.zero
 			fitPhone()
 		end
-		bubble.Visible, list.Visible, restBox.Visible = not folded, not folded, not folded and restText.Text ~= ""
+		bubble.Visible, list.Visible = not folded, not folded
+		grabBox.Visible = grabWanted and not folded
 		browChart.Visible = hasBrows and not folded
 		hoodRow.Visible = hoodRow.Text ~= "" and not folded
 		tab.set(folded)
+		showBar()
 	end
 	function api.fold()
 		folded = not folded
@@ -244,7 +307,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 
 	local function buildPictures(o, seed: number)
 		pictures:ClearAllChildren()
-		mapPoint, drawn = nil, state
+		drawn = state
 		buildBrows(o)
 		refreshBrows(o)
 		local style, paint = nil, {}
@@ -264,11 +327,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			Ui.text({ Parent = face, Size = UDim2.fromScale(1, 1), Text = if style then Orders.STYLES[style] else "", FontFace = F.print, TextSize = D.name, TextWrapped = true, ZIndex = 6 })
 		end)
 		local side = if pocket then box(307, 27, px) else box(222, 46, px)
-		if style and Orders.guarded(Config.bestOf("cut", Orders.kit)) then
-			mapPoint = Art.map(side, o.look, style, D.pin, 4)
-			return
-		end
-		local shown = math.min(#o.services, 4) -- nothing to cut, or no guard to cut it with: the tools for what they came for
+		local shown = math.min(#o.services, 4) -- the tools for what they came for
 		local size = px / (if shown > 1 then 2 else 1.4)
 		for i = 1, shown do
 			local tools = if state then Orders.toolsFor(state, o.services[i]) else { "hands" }
@@ -279,18 +338,16 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	-- The big line: what to do now. nil = everything is ticked off, ring the bell.
 	local function drawStrip(animate: boolean)
 		local line = lines[nowAt]
-		if line and line.guards and hint then -- the hair under the clippers says which guard
+		if line and line.guards and hint then -- the hair under the scissors says which level
 			for _, l in lines do
 				if l.guards and table.find(l.guards, hint) then
 					line = l
 				end
 			end
 		end
+		api.due = lines[nowAt] and lines[nowAt].guard -- the ticket's own step, whatever is under the scissors
 		local guard = line and line.guards and (if hint and table.find(line.guards, hint) then hint else line.guard)
 		api.guard = guard
-		if mapPoint then
-			mapPoint(guard)
-		end
 		strip.Visible = true
 		local sig = if line then line.key .. line.tool .. (guard or "") .. line.text else "bell"
 		if sig ~= stripSig then
@@ -305,14 +362,18 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			if not line then
 				Art.put({ Parent = strip, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, x, 0.5, 0), Size = UDim2.fromOffset(D.icon, D.icon), ZIndex = 6 }, "bell")
 				Ui.comic({ Parent = strip, Position = UDim2.fromOffset(x + D.icon + 10, 0), Size = UDim2.new(1, -x - D.icon - 20, 1, 0), Text = if pocket then "Done!" else "Ring the bell!", TextSize = D.text, TextXAlignment = LEFT, ZIndex = 6 }, if pocket then 2 else 3)
+				Ui.new("TextButton", { Name = "Ring", Parent = strip, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", Selectable = false, ZIndex = 7 }).Activated:Connect(function()
+					pick("bell")
+				end)
 			else
+				stripId = line.tool
 				stripTile = ToolIcon.tile(strip, line.tool, D.icon, UDim2.new(0, x + D.icon / 2, 0.5, 0), 6, keys, true)
 				stripTile.button.Selectable = not tucked
 				local function take()
 					pick(line.tool, guard)
 				end
 				stripTile.button.Activated:Connect(take)
-				-- the rest of the strip (guard, words) takes it too; under them, so nothing above it sinks the click
+				-- the rest of the strip (words) takes it too; under them, so nothing above it sinks the click
 				Ui.new("TextButton", { Name = "Take", Parent = strip, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", Selectable = false, ZIndex = 5 }).Activated:Connect(take)
 				x += D.icon + (if pocket then 6 else 12)
 				if line.nextTool then
@@ -335,7 +396,8 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 					x += D.icon * 0.5 + (if pocket then 6 else 12)
 				end
 				local pair = pocket and nextTile ~= nil
-				Ui.comic({ Parent = strip, Position = UDim2.new(0, x, 0.05, 0), Size = UDim2.new(1, -x - (if pair then x elseif pocket then 4 else 14), 0.55, 0), Text = if pair then "Wash" else line.text, TextScaled = pocket, TextWrapped = pocket, TextSize = if #line.text > 11 then math.floor(D.text * 0.8) else D.text, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }, if pocket then 2 else 3)
+				local say = line.say or line.text
+				Ui.comic({ Parent = strip, Position = UDim2.new(0, x, 0.05, 0), Size = UDim2.new(1, -x - (if pair then x elseif pocket then 4 else 14), 0.55, 0), Text = if pair then "Wash" else say, TextScaled = pocket, TextWrapped = pocket, TextSize = if #say > 11 then math.floor(D.text * 0.8) else D.text, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }, if pocket then 2 else 3)
 				stripBar = Ui.bar(strip, UDim2.new(1, -x - (if pair then x elseif pocket then 18 else 30), 0, D.bar), UDim2.new(0, x, 0.64, 0), 6)
 			end
 			if animate and not pocket then
@@ -343,9 +405,22 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 				Ui.tw(stripScale, 0.25, { Scale = 1 }, Ui.BACK)
 			end
 		end
+		local input = game:GetService("UserInputService").PreferredInput
+		grabWanted = not hushed and (not line or heldTool ~= line.tool and heldTool ~= line.nextTool)
+		if grabWanted then
+			local touch = input == Enum.PreferredInput.Touch -- (one line there: a second pushes the goal off the screen)
+			grabTool, grabGuard = if line then line.tool else "bell", guard
+			grabText.Text = if input == Enum.PreferredInput.Gamepad then (if not line then "Press the " .. Input.label(Enum.KeyCode.ButtonSelect) .. " button to ring the bell!"
+					elseif line.tool == "hands" then "Press " .. Input.label(Enum.KeyCode.ButtonB) .. " to empty your hand!"
+					else "Press " .. Input.label(Enum.KeyCode.ButtonL1) .. " to get the tool!")
+				elseif not line then (if touch then "Ring it!" else "F to ring")
+				elseif line.tool == "hands" then (if touch then "Let go!" else "G to drop")
+				else (if touch then "Tap it!" else "Click to grab")
+		end
+		grabBox.Visible = grabWanted and not folded
 		if line and stripBar then
 			stripBar.set(if line.done then 1 else line.score / 100, animate)
-			stripTile.set(if heldTool == line.tool then "held" else "next")
+			stripTile.set(if heldTool == line.tool then "held" elseif not hushed or line.tool == hushTool then "next" else nil)
 			if nextTile then
 				nextTile.set(if heldTool == line.nextTool then "held" else nil)
 			end
@@ -362,18 +437,6 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			return
 		end
 		listSig = sig
-		local jobs = Orders.jobs(info.order)
-		-- Keep unrelated treatment names out of the wash instructions.
-		local washing = nowAt and string.sub(lines[nowAt].key, 1, 4) == "wash"
-		local rest = if washing then {} else Orders.notAsked(info.order, Orders.kit)
-		local names = {}
-		for _, item in rest do table.insert(names, Ui.translate(item)) end
-		local none = if #names == 0 then "" else Ui.format("NotNeeded", "No need for: %s", table.concat(names, ", "))
-		restText.Text = if pocket then none else (if #jobs == 1 then Ui.translate("Just this one job.") else Ui.format("Jobs", "Just these %d jobs.", #jobs)) .. " " .. none
-		restBox.Visible = restText.Text ~= "" and not folded
-		if pocket then
-			restBox.Size = UDim2.new(1, -8, 0, 0)
-		end
 		for _, c in list:GetChildren() do
 			if c:IsA("GuiObject") then
 				c:Destroy()
@@ -399,8 +462,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			end)
 			if l.guards then
 				for n, g in l.guards do
-					local chip = Ui.guard(row, g, h * 0.62, h * 0.8, nil, 4)
-					chip.LayoutOrder = n
+					Ui.guard(row, g, h * 0.62, h * 0.8, nil, 4).LayoutOrder = n
 				end
 			else
 				local cell = Ui.frame({ Parent = row, LayoutOrder = 1, Size = UDim2.fromOffset(h * 0.84, h * 0.84), ZIndex = 4 })
@@ -410,7 +472,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 				end
 			end
 			if not pocket then
-				Ui.text({ Parent = row, LayoutOrder = 8, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = l.text, TextSize = 20, TextColor3 = C.paper, ZIndex = 4 })
+				Ui.text({ Parent = row, LayoutOrder = 8, Size = UDim2.fromScale(0, 1), AutomaticSize = Enum.AutomaticSize.X, Text = l.text, TextSize = math.max(20, Ui.playFloor), TextColor3 = C.paper, ZIndex = 4 })
 			end
 			if l.done then
 				local cell = Ui.frame({ Parent = row, LayoutOrder = 9, Size = UDim2.fromOffset(h * 0.7, h * 0.7), ZIndex = 5 })
@@ -437,7 +499,8 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		end
 		local now, tool = Orders.nextStep(state, o, result.steps, held)
 		local before = #lines
-		lines, nowAt, heldTool = linesOf(state, o, result.steps, held), nil, held
+		lines, api.progress = linesOf(state, o, result.steps, held)
+		nowAt, heldTool = nil, held
 		if animate and #lines > before and before > 0 then
 			Ui.sfx("towel", 0.5, 1.4) -- they just got thirsty
 		end
@@ -458,7 +521,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		return tool, now == nil
 	end
 
-	local function setTimer(left: number, patience: number)
+	local function setTimer(left: number, patience: number, thirsty: boolean?)
 		local zone = Patience.zone(left)
 		if zone ~= zoneNow then
 			for z, mood in moods do
@@ -472,7 +535,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		end
 		spent.Size = UDim2.fromScale(1 - left, 1)
 		zoneNow = zone
-		local secs = Patience.untilNext(left, patience)
+		local secs = Patience.untilNext(left, patience, thirsty)
 		worth.Text = Patience.LABEL[zone] .. (if secs then string.format("  %d:%02d", math.ceil(secs) // 60, math.ceil(secs) % 60) else "")
 	end
 
@@ -483,7 +546,8 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		price.Text = Ui.money(o.price or 0)
 		local hood = Config.hoodFor(o.hood)
 		hoodRow.Text = if not hood then "" elseif pocket then hood.name else Config.hoodLine(o.hood) :: string
-		lines, ticked, stripSig, listSig, hint = {}, {}, "", "", nil
+		lines, ticked, stripSig, listSig, hint, grabWanted = {}, {}, "", "", nil, false
+		api.progress = nil
 		buildPictures(o, info.seed)
 		score(o, 0, false, "hands")
 		strip.Visible = #lines > 0 -- the head may still be on its way
@@ -526,7 +590,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 				fold()
 			end
 		elseif not newInfo then
-			api.guard = nil
+			api.guard, api.due, api.progress = nil, nil, nil
 			if wasShown then
 				flyOut(function()
 					holder.Visible = false
@@ -544,30 +608,50 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		end
 	end
 
-	-- a long order shrinks to end above what sits under it (playtest r1)
-	local fit = Ui.scaleOf(holder)
+	-- a long order on a desktop shrinks to end above what sits under it (playtest r1), as far as it can still be read; then it scrolls
 	local area = parent :: GuiObject
 	local function refit()
 		local k = holder.AbsoluteSize.X / fit.Scale / holder.Size.X.Offset
-		local natural = holder.AbsoluteSize.Y / fit.Scale
-		local room = area.AbsoluteSize.Y - (topY + below) * k -- from where it rests: it is measured while still sliding in
-		if natural > 0 then
-			fit.Scale = math.clamp(room / natural, 0.57, 1)
+		local natural = rows.AbsoluteContentSize.Y / fit.Scale / k + GAP.top + GAP.bottom
+		local room = area.AbsoluteSize.Y / k - topY - below
+		if k > 0 and room > 0 then
+			fit.Scale = math.clamp(room / natural, 0.8, 1)
+			holder.Size = UDim2.fromOffset(holder.Size.X.Offset, math.min(math.ceil(natural), room / fit.Scale))
+			showBar()
 		end
 	end
 	if not pocket then
-		holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
+		rows:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(refit)
 		area:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
 	end
 
-	-- every frame: the guard that fits the hair under the clippers (nil = not over hair)
+	-- every frame: the level that fits the hair under the scissors (nil = not over hair)
+	-- It has to stay the same for a moment: rubbing over a fade line rebuilt the strip several times a second.
 	function api.point(guard: number?)
-		if guard ~= hint then
-			hint = guard
+		if guard ~= newHint then
+			newHint, hintAt = guard, os.clock()
+		end
+		if newHint ~= hint and os.clock() - hintAt > 0.25 then
+			hint = newHint
 			if info and #lines > 0 then
 				drawStrip(false)
 			end
 		end
+	end
+
+	-- every frame. on: a lesson is pointing, so nothing here asks for a press, but the tile of `tool` (the one it points at).
+	function api.quiet(on: boolean, tool: string?)
+		if on ~= hushed or tool ~= hushTool then
+			hushed, hushTool = on, tool
+			showBar()
+			if info and #lines > 0 then
+				drawStrip(false)
+			end
+		end
+	end
+
+	function api.tile(tool: string): GuiButton? -- the ticket's own tile for it, when that is on screen
+		return if stripTile and stripId == tool and not (pocket and holder.CanvasPosition.Y > 20) and stripTile.button.Parent then stripTile.button else nil
 	end
 
 	-- every 0.4 s: steps and patience. Returns the tool to grab next and whether everything is ticked off.
@@ -590,7 +674,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			lastScored = info.order
 			refreshBrows(ctx.order)
 		end
-		setTimer(math.clamp(ctx.patience or 1, 0, 1), ctx.order.patience or 100)
+		setTimer(math.clamp(ctx.patience or 1, 0, 1), ctx.order.patience or 100, ctx.thirsty)
 		return tool, done
 	end
 
@@ -600,6 +684,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			return
 		end
 		tucked = on
+		showBar()
 		-- The folded-away order is still Visible during a visit to the counter.
 		tab.button.Selectable = not on
 		if stripTile then

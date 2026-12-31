@@ -1,4 +1,4 @@
--- Gesture: strikes the hand signs of shared/Gestures. ALT or the thumbs-up button opens the wheel, a number key or a
+-- Gesture: strikes the hand signs of shared/Gestures. The . key or the thumbs-up button opens the wheel, a number key or a
 -- click picks one, the glove holds it up for a moment and goes back to what it did. A tool in that glove is tucked away
 -- meanwhile. The pointing finger stays up, follows the cursor and pokes the customer. hand.sign = the sign a glove makes now:
 -- init.client keeps such a hand off the customer, Reactions has them answer.
@@ -191,7 +191,7 @@ local function highlight(i)
 	title.Text = if g then g.name else "Hand signs"
 	local input = UserInputService.PreferredInput
 	hint.Text = if g and locked(g) then "Fancy sign" elseif input == Enum.PreferredInput.Gamepad then "A Pick   B Back"
-		elseif input == Enum.PreferredInput.Touch then "Tap a sign" else "Click or 1–9"
+		elseif input == Enum.PreferredInput.Touch then "Tap a sign" else "Click or press 1 to 9"
 	for index, b in buttons do
 		local paid = locks[index] and locks[index].Visible
 		b.BackgroundColor3 = if index == i then C.star elseif paid then C.steel else C.glass
@@ -299,6 +299,7 @@ function Gesture.toggle()
 		for i, lock in locks do
 			lock.Visible = locked(Gestures.LIST[i])
 		end
+		PassKeys.offered("handSigns")
 		-- Active even between signs, so Input.overButton parks the hand over the whole wheel.
 		mount = Ui.frame({ Name = "Signs", Parent = gui, Active = true, AnchorPoint = MID, Size = UDim2.fromOffset(480, 480) })
 		wheel.Parent = mount

@@ -130,7 +130,7 @@ local function leak(d)
 	Kit.emitter(drip, "dot", {
 		Texture = Kit.SPARKLE, Color = ColorSequence.new(C(160, 210, 255)), Size = NumberSequence.new(0.2), Rate = 1.3,
 		Lifetime = NumberRange.new(0.82), Speed = NumberRange.new(0), Acceleration = Vector3.new(0, -40, 0),
-		EmissionDirection = Enum.NormalId.Bottom, LightEmission = 0.4, LightInfluence = 0.5, Squash = NumberSequence.new(-1.5),
+		EmissionDirection = Enum.NormalId.Bottom, LightEmission = 0.4, LightInfluence = 0.5, -- (round, facing you: squashed it lay flat, like a coin facing the ceiling)
 	})
 	local bucket = CFrame.new(lx, 0, lz)
 	cyl(d, "Bucket", 1.3, 1.2, bucket * CFrame.new(0, 0.6, 0), C(160, 165, 168), M.Metal)
@@ -142,7 +142,7 @@ local function leak(d)
 	cyl(d, "Puddle", 2.4, 0.03, CFrame.new(lx - 1.1, 0.015, lz + 0.8), C(140, 175, 200), M.Glass, { Transparency = 0.35, Reflectance = 0.3 })
 	local signCF = CFrame.new(6.2, 0, 5.8) * CFrame.Angles(0, 0.35, 0)
 	for _, s in { -1, 1 } do
-		local panel = box(d, "WetFloorSign", Vector3.new(1.1, 2, 0.06), signCF * CFrame.new(0, 1, s * 0.25) * CFrame.Angles(s * 0.24, 0, 0) * CFrame.Angles(0, if s > 0 then math.pi else 0, 0), C(250, 205, 40))
+		local panel = box(d, "WetFloorSign", Vector3.new(1.1, 2, 0.06), signCF * CFrame.new(0, 1, s * 0.25) * CFrame.Angles(-s * 0.24, 0, 0) * CFrame.Angles(0, if s > 0 then math.pi else 0, 0), C(250, 205, 40))
 		Kit.text(panel, "CAUTION\nWET FLOOR\n(always)", { color = BLACK, font = F.GothamBlack, pad = 0.2 })
 	end
 end
@@ -547,8 +547,8 @@ local function dressStylish(d, ctx)
 			Kit.light(globe, "PointLight", C(255, 205, 160), 10, 0.7)
 		end
 		local art = picture(d, Kit.mirrorCF(cx - 6.4, 9.2, 0.1), 1.9, 2.6, BRASS, M.Metal, CREAM, nil)
-		box(d, "ArtShape", Vector3.new(1.3, 1, 0.02), art.CFrame * CFrame.new(0, -0.6, -0.04), ({ TERRA, SAGE, ROSE })[i])
-		disc(d, "ArtShape", 1.3, 0.02, art.CFrame * CFrame.new(0, -0.1, -0.045), ({ TERRA, SAGE, ROSE })[i])
+		box(d, "ArtShape", Vector3.new(1.3, 1, 0.02), art.CFrame * CFrame.new(0, -0.6, -0.04), ({ TERRA, SAGE, ROSE })[(i - 1) % 3 + 1])
+		disc(d, "ArtShape", 1.3, 0.02, art.CFrame * CFrame.new(0, -0.1, -0.045), ({ TERRA, SAGE, ROSE })[(i - 1) % 3 + 1])
 		disc(d, "ArtDot", 0.45, 0.02, art.CFrame * CFrame.new(0.45, 0.85, -0.05), C(220, 170, 70))
 		Kit.plant(d, Vector3.new(cx - 6.5, 0, 8.4), 1, TERRA, M.Plaster, "snake", C(70, 120, 70))
 		-- back view: opal pendant (fill) and a macrame hanging plant
@@ -1057,7 +1057,8 @@ local ShopTiers = {
 		lighting = {
 			ambient = C(100, 85, 72), outdoor = C(130, 110, 90), exposure = 0.15, diffuse = 0.6, specular = 1,
 			tint = C(255, 238, 214), saturation = 0.16, contrast = 0.12,
-			bloom = { 0.3, 24, 1.7 }, haze = { 0.14, 0.8, C(240, 205, 160) },
+			dim = -0.5, -- all that marble and cream washed out without it
+			bloom = { 0.12, 20, 2.3 }, haze = { 0.14, 0.8, C(240, 205, 160) },
 		},
 		partition = aquarium,
 		dress = dressLuxury,

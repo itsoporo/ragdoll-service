@@ -299,7 +299,7 @@ function Faces.warp(t)
 		local r = sqrt(ex * ex + ey * ey + ez * ez)
 		if tag == "lid" then
 			local a, flat = math.deg(math.atan2(ey, -ez)), sqrt(ey * ey + ez * ez)
-			local upper = a > 0 or a < -170
+			local upper = if a > 0 then a < 175 else a < -170 -- the last rows wrap round the back: upper's to -172, lower's to +177
 			local b = math.deg(math.asin(clamp(ex / r, -1, 1))) -- across the lid, + = outer corner
 			local turn = if upper then f.tilt * clamp(b / 60, -1, 1) - f.hood else f.low
 			if a > 0 and f.lash > 0 then -- the edge flares into one solid lash, swept up at the outer corner (separate points looked torn)

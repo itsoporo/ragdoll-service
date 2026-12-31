@@ -8,7 +8,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Gestures = require(ReplicatedStorage.Shared.Gestures)
 local Passes = require(script.Parent.Passes)
 local R = require(ReplicatedStorage.Shared.ReactionRules)
+local SalonEvents = require(ReplicatedStorage.Shared.SalonEvents)
 local Room = require(script.Parent.Room)
+local NosePlugs = require(script.Parent.NosePlugs)
 local Meta = require(script.Parent.Meta) -- grudges live in profile.meta beside the regulars (one memory)
 
 local Reactions = {}
@@ -45,6 +47,30 @@ local function minServed(s): number
 	return m or 0
 end
 
+-- What the day's event says about one of these, or nil.
+local function today(s, key: string)
+	local event = SalonEvents.byId(s.shared.event or "")
+	return if event then event[key] else nil
+end
+
+-- Everybody who holds a grudge against somebody here: {owner, g}. had = {[name] = true}: those who were in today already.
+local function grudges(s, had)
+	local pool = {}
+	for p in s.present do
+		for _, g in (profiles[p] and Meta.memory(profiles[p]).grudges) or {} do
+			if not (had and had[g.name]) then
+				table.insert(pool, { owner = p.UserId, g = g })
+			end
+		end
+	end
+	return pool
+end
+
+-- Is there anything for this event to work with here? (server/Shift.setEvent)
+function Reactions.fits(s, event): boolean
+	return (not event.grudgeChance or #grudges(s) > 0) and (not event.sneezeBoost or (minServed(s) >= R.GATE.sneeze and not NosePlugs.active(s)))
+end
+
 local function rec(c)
 	local r = c.react
 	if not r then
@@ -67,8 +93,14 @@ end
 -- Keep already earned reaction tips and their per-customer limits across a solo rejoin.
 function Reactions.restore(c, player: Player, saved)
 	local r = rec(c)
-	r.bonus, r.boops, r.dizzyTimes = saved.bonus, saved.boops, saved.dizzyTimes
+	r.bonus, r.boops, r.dizzyTimes, r.surprise = saved.bonus, saved.boops, saved.dizzyTimes, saved.surprise
 	r.slappers[player.UserId] = saved.slapped
+end
+
+-- What a surprise paid (server/Surprises): beside the capped bonus, and like it paid at Finish.
+function Reactions.tip(c, amount: number)
+	local r = rec(c)
+	r.surprise = (r.surprise or 0) + amount
 end
 
 local function level(c): number
@@ -98,7 +130,7 @@ local function resolve(chair: number, c, r, a)
 		else
 			fire(c, chair, "steadied", { bonus = add })
 		end
-	elseif a.k == "sneeze" and not a.blessed then
+	elseif a.k == "sneeze" and not a.blessed and not NosePlugs.active(c.salon) then -- (plugged halfway: it fizzles out)
 		fire(c, chair, "achoo", { of = a.id })
 	end
 end
@@ -113,15 +145,17 @@ local function step(chair: number, c, dt: number)
 			resolve(chair, c, r, a)
 		end
 		return
+	elseif c.surprise and c.surprise.at then -- one thing at a time
+		return
 	end
-	local n, lv = served(c), level(c)
+	local n, lv, boost = served(c), level(c), today(c.salon, "sneezeBoost") or 1
 	if n >= R.GATE.squirm and t >= r.nextSquirm then
 		local lead, dur = R.lead(R.SQUIRM.lead, lv), R.SQUIRM.dur
 		local id = fire(c, chair, "squirm", { lead = lead, dur = dur, amp = R.amp(lv) })
 		r.active = { k = "squirm", id = id, startAt = t + lead, endsAt = t + lead + dur, holders = {}, workers = {} }
 		r.nextSquirm = t + lead + dur + r.clock:NextNumber(R.SQUIRM.gap[1], R.SQUIRM.gap[2]) * r.gapMod
-	elseif n >= R.GATE.sneeze and r.tickle >= R.SNEEZE.tickle
-		and rng:NextNumber() < dt * R.SNEEZE.perSec * R.sneezeScale(c.salon.shared.furniture.places) -- owner's purifiers in a shared shop
+	elseif n >= R.GATE.sneeze and not NosePlugs.active(c.salon) and r.tickle >= R.SNEEZE.tickle / boost and not (c.order.guide or c.order.lent) -- (its CLICK! circle would compete with the lesson's)
+		and rng:NextNumber() < dt * R.SNEEZE.perSec * boost * R.sneezeScale(c.salon.shared.furniture.places) -- owner's purifiers in a shared shop
 	then
 		r.tickle = 0
 		local lead = R.lead(R.SNEEZE.lead, lv)
@@ -132,24 +166,26 @@ local function step(chair: number, c, dt: number)
 end
 
 -- Called by Shift.spawnCustomer before the order is sent: intensity from experience, maybe a grudge regular.
-function Reactions.decorate(s, order)
+-- vip = the Daily VIP: comes as themselves.
+function Reactions.decorate(s, order, vip: boolean?)
 	local n = if order.tutorial then 0 else minServed(s) -- the tutorial customer only giggles and boops
 	order.react = { served = n, level = R.level(n) }
-	if order.tutorial then
+	if order.tutorial or vip then
 		return
 	end
-	local pool = {}
-	for p in s.present do
-		for _, g in (profiles[p] and Meta.memory(profiles[p]).grudges) or {} do
-			table.insert(pool, { owner = p.UserId, g = g })
-		end
+	-- the day they all come back: each of them once, and not in place of a lesson or a quick visit (what they say hides what is wanted)
+	local chance = today(s, "grudgeChance")
+	local pool = grudges(s, if chance then s.shift.had else nil)
+	if order.guide or order.services[1].kind ~= "haircut" then
+		chance = nil
 	end
-	if #pool == 0 or rng:NextNumber() >= R.GRUDGE.chance then
+	if #pool == 0 or rng:NextNumber() >= (chance or R.GRUDGE.chance) then
 		return
 	end
 	local pick = pool[rng:NextInteger(1, #pool)]
 	local g = pick.g
 	order.name = g.name
+	s.shift.had[g.name] = true
 	for _, key in { "skin", "hair", "eyes" } do
 		local ok, col = pcall(Color3.fromHex, g[key] or "")
 		if ok and order.look then
@@ -175,7 +211,7 @@ function Reactions.onReact(player: Player, chair: number, c, op)
 			say(c, chair, R.pick(rng, R.LINES.blessed))
 		end
 	elseif k == "held" then
-		if a and a.k == "squirm" and a.id == clean.id and t >= a.startAt - 0.3 then
+		if a and a.k == "squirm" and a.id == clean.id and t >= a.startAt + R.SQUIRM.dur * R.SQUIRM.holdFrac then
 			a.holders[player.UserId] = true
 			if c.helpers then
 				c.helpers[player] = "held" -- holding the head for a partner earns the full co-op share (Shift keeps it without a quarter of the work)
@@ -239,10 +275,11 @@ end
 -- Shift.finish, after scoring and before paying: bonus tips, new grudges, forgiven regulars.
 function Reactions.onFinish(chair: number, c, result)
 	local r = rec(c)
-	if r.bonus > 0 and not result.unpaid then
-		result.tip += r.bonus
-		result.cash += r.bonus
-		result.reactionBonus = r.bonus
+	local bonus = r.bonus + (r.surprise or 0)
+	if bonus > 0 and not result.unpaid then
+		result.tip += bonus
+		result.cash += bonus
+		result.reactionBonus = bonus
 	end
 	local order = c.order
 	local function profileOf(uid)
@@ -253,7 +290,7 @@ function Reactions.onFinish(chair: number, c, result)
 		end
 		return nil
 	end
-	if c.state.slaps > 0 and order.look and not order.regular then -- regulars keep their own grudges (Meta.luau)
+	if c.state.slaps > 0 and order.look and not order.regular and not order.vip then -- regulars keep their own grudges (Meta.luau); a VIP forgets
 		local g = { name = order.name, skin = order.look.skin:ToHex(), hair = order.look.hair:ToHex(), eyes = order.look.eyes:ToHex() }
 		for uid in r.slappers do
 			local prof = profileOf(uid)

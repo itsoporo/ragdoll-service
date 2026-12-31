@@ -34,7 +34,7 @@ loaded["client/Quality"] = { tier = "high", yieldSlice = function() end, isFocus
 	get = function(k) return if k == "plugs" then 56 elseif k == "beads" then 42 else { 112, 22, 7 } end }
 loaded["client/Sfx"] = { play = function() end }
 loaded["shared/Net"] = { get = function() return { Op = { Parent = {} } } end }
-for _, name in { "Body", "Voice", "Shed", "Brows", "SoftBody", "Lumps" } do -- the rest of CustomerView is not asked for anything
+for _, name in { "Body", "Voice", "Shed", "Brows", "SoftBody", "Lumps", "PlugsWear" } do -- the rest of CustomerView is not asked for anything
 	loaded["client/" .. name] = {}
 end
 local Config = requireShim(find("shared/Config"))

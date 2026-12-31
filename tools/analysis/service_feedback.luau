@@ -13,11 +13,11 @@ local function salon()
 	local modules = {
 		WaitForChild = function(self, name) return self[name] or {} end,
 		Sfx = { play = noop, loop = noop, loopLevel = noop }, Fx = { burst = noop },
-		Grip = { init = noop }, Input = {}, HUD = { toast = noop }, CameraRig = { shake = noop },
-		ToolDefs = { DEFS = { clippers = {}, handtrimmer = {}, scissors = {} }, state = function() return { bites = 1 } end },
+		Grip = { init = noop }, Input = {}, HUD = { toast = noop, teaching = noop }, CameraRig = { shake = noop, bob = noop },
+		ToolDefs = { DEFS = { safetyscissors = {}, scissors = {}, barberscissors = {}, proscissors = {} }, state = function() return { bites = 1 } end },
 	}
 	local services = {
-		ReplicatedStorage = { WaitForChild = function() return shared end }, Players = { LocalPlayer = { UserId = 1 } },
+		ReplicatedStorage = { WaitForChild = function() return shared end }, Players = { LocalPlayer = { UserId = 1 } }, SoundService = { FindFirstChild = noop },
 		Workspace = { BulkMoveTo = function(_, parts, cfs)
 			for i, p in parts do p.CFrame = cfs[i] end
 		end },
@@ -54,6 +54,7 @@ local function salon()
 		end,
 		Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, k) return k end }) end }),
 		os = { clock = function() return s.t end },
+		math = setmetatable({ random = function(a) return a or 0 end }, { __index = math }),
 		task = { defer = noop, delay = noop, wait = function(dt) s.t += dt end },
 	}, { __index = getfenv() })
 	function s.load(name)
@@ -64,42 +65,38 @@ local function salon()
 	return s
 end
 
-check("D1: a sneeze under a running blade leaves at most one guard-sized spot through recoil", function()
-	for _, id in { "clippers", "handtrimmer", "scissors" } do
-		local s = salon()
-		local tools = s.load("Tools")
-		tools.popText = noop
-		local reactions = s.load("Reactions")
-		local hand = { held = { id = id, parts = {} }, wasTouching = true }
-		local view = {
-			order = {}, visit = 1, cf = CFrame.identity, state = { hair = table.create(48, 1), minLen = 0 },
-			headPosition = function() return Vector3.zero end, boneIndex = {}, decoded = { points = { noseTip = Vector3.zero } },
-			_world = identity, _impulse = noop, _burst = noop, express = noop, vocal = noop,
-			setHairGuide = noop, setMakeupGuide = noop, setBrowGuide = noop, hairTargetAt = noop,
-			hairSnip = function() error("scissors or trimmer swept the moving head") end,
-			hairCells = function(_, at, radius)
-				assert(radius <= 0.15)
-				return { at.X }
-			end,
-			apply = function(self, op) return State.apply(self.state, op) end,
-		}
-		local sent = {}
-		tools.init({ sendOnly = function(_, op) table.insert(sent, op) end })
-		reactions.init({ view })
-		reactions.onServer(1, { k = "sneeze", id = 1, lead = 1 })
-		view.reaction.lastActive = hand
-		for i = 1, 48 do
-			if i == 31 then reactions.onServer(1, { k = "achoo" }) end
-			local p = Vector3.new(i, 0, 0)
-			tools.use({ hand = hand, view = view, chair = 1, tip = p, hit = { pos = p, tag = "scalp" }, using = true, guard = 2, dt = 1 / 30 })
-			s.t += 1 / 30
-		end
-		tools.flush()
-		local guarded = id ~= "scissors"
-		assert(#sent == (if guarded then 1 else 0))
-		if guarded then assert(#sent[1].cells == 1 and sent[1].cells[1] == 1 and sent[1].len == Config.GUARDS[2]) end
-		for i, len in view.state.hair do
-			assert(len == (if i == 1 and guarded then Config.GUARDS[2] else 1))
+check("D1: scissors held still through a sneeze cut nothing; moved, they keep cutting through the wind-up but not in the kick back", function()
+	for _, id in Config.LADDERS.cut do
+		for _, resting in { true, false } do
+			local s = salon()
+			s.modules.Hands = { hitstop = noop }
+			local tools = s.load("Tools")
+			tools.popText = noop
+			local reactions = s.load("Reactions")
+			local jaws = { bites = 0 }
+			s.modules.ToolDefs.state = function() return jaws end
+			local hand = { held = { id = id, parts = {} }, wasTouching = true }
+			local view = {
+				order = { services = {} }, visit = 1, cf = CFrame.identity, state = { hair = table.create(48, 1), minLen = 0 },
+				headPosition = function() return Vector3.zero end, boneIndex = {}, decoded = { points = { noseTip = Vector3.zero } },
+				_world = identity, _impulse = noop, _burst = noop, express = noop, vocal = noop, push = noop, _goals = noop,
+				setHairGuide = noop, setHairPick = noop, hairTargetAt = noop, setMakeupGuide = noop, setBrowGuide = noop, setDotGuide = noop,
+				hairSnip = function(_, at) return { [0.2] = { at.X } } end,
+				apply = function(self, op) return State.apply(self.state, op) end,
+			}
+			tools.init({ sendOnly = noop, event = noop, toast = noop })
+			reactions.init({ view })
+			reactions.onServer(1, { k = "sneeze", id = 1, lead = 1 })
+			for i = 1, 48 do
+				if i == 31 then reactions.onServer(1, { k = "achoo" }) end
+				local p = Vector3.new(i, 0, 0)
+				jaws.bites = i -- a bite every frame
+				tools.use({ hand = hand, view = view, chair = 1, tip = p, hit = { pos = p, normal = Vector3.yAxis, tag = "scalp" }, using = true, resting = resting, dt = 1 / 30 })
+				s.t += 1 / 30
+			end
+			tools.flush()
+			assert(view.state.hair[20] == (if resting then 1 else 0.2), if resting then "the wind-up swept the head under the blade" else "the wind-up stopped a moving blade")
+			assert(view.state.hair[40] == 1, "the kick back was traced as a stroke")
 		end
 	end
 end)
@@ -126,6 +123,72 @@ check("D3: popping keeps the fingers visible even at maximum close-up", function
 	view.t += 1
 	hands.fadeGhost(hand, 0.85, 1, view.t < view.poppingUntil)
 	assert(part.LocalTransparencyModifier == 0.85, "the normal close-up fade returns")
+end)
+
+check("D5: the blue glow fades with the rubbing and is gone once the job is ticked", function()
+	local s = salon()
+	s.modules.Quality = { tier = "high" } -- the only one with the glow
+	local shown = {}
+	local st = { mask = {}, pimples = {}, blackheads = {}, pores = {}, poreAt = {}, cellAt = {}, cream = {}, face = {} }
+	for i = 1, 40 do
+		st.pores[i], st.poreAt[i], st.cellAt[i], st.face[i] = 4, i, i, i
+	end
+	st.blackheads[1], st.cellAt[41] = { v = 41, out = false }, 41
+	local view = setmetatable({ state = st, t = 1, dotsOn = true, suckP = {}, squeeze = {}, lumps = { wantCells = { 50 } },
+		skin = { setDots = function(_, cells, level) shown = {} for _, c in cells do shown[c] = level[c] end end } }, s.load("CustomerView"))
+	view:_dots(1)
+	assert(shown[1] == 1 and shown[41] == 1, "all of it to do")
+	view.suckP[1] = 0.8
+	st.pores[1] = 0
+	view:_dots(1)
+	assert(shown[1] > 0.5 and shown[1] < 1 and shown[41] < 1, "going, not gone")
+	for _ = 1, 4 do view:_dots(1) end
+	assert(shown[1] == nil and shown[2] == 1 and math.abs(shown[41] - 0.2) < 0.01, "gone, and the spot being worked on nearly")
+	for i = 1, 34 do st.pores[i] = 0 end
+	for _ = 1, 4 do view:_dots(1) end
+	assert(next(shown) == nil and view.dotLevel == nil, "ticked: no blue left")
+	view:wantCream(function() return 0.5 end)
+	view:_dots(1)
+	assert(math.abs(shown[50] - 0.6) < 0.01, "half rubbed in")
+	for i = 1, 24 do st.cream[i] = true end
+	for _ = 1, 4 do view:_dots(1) end
+	assert(next(shown) == nil, "moisturized: no blue left")
+end)
+
+check("D6: the cream on the fingers fades as it is rubbed in, is gone just when that spot counts, and is back for the next one", function()
+	local s = salon()
+	s.modules.ToolDefs.CREAM_CLEAR, s.modules.ToolDefs.DEFS.cream = 0.4, {}
+	s.modules.Hands = { hitstop = noop }
+	local tools = s.load("Tools")
+	tools.popText = noop
+	tools.init({ sendOnly = noop, send = noop, event = noop, toast = noop })
+	local ball, state = { Name = "body", Transparency = 0.4 }, { cream = {}, mask = {}, pores = {}, face = table.create(40, 1) }
+	local view = setmetatable({
+		state = state, visit = 1, reaction = {}, pores = { top = 0 }, order = { services = {} }, headPosition = function() return Vector3.zero end,
+		faceCells = function(_, at) return if at.X < 50 then { 1, 2, 3 } else { 4, 5 } end,
+		apply = function(self, op) return State.apply(self.state, op) end,
+	}, { __index = function() return noop end })
+	local hand = { held = { id = "cream", parts = {} }, heldModel = { GetChildren = function() return { { Name = "Pivot", Transparency = 1 }, ball } end } }
+	local function frame(x, using)
+		local p = Vector3.new(x, 0, 0)
+		tools.use({ hand = hand, view = view, chair = 1, tip = p, hit = { pos = p, normal = Vector3.yAxis, tag = "face" }, using = using, dt = 1 / 60 })
+		s.t += 1 / 60
+	end
+	frame(0, false)
+	assert(ball.Transparency == 0.4, "see-through, and there to be found, before the first touch")
+	local was, steps = 0.4, 0
+	for i = 1, 60 do
+		frame(i * 0.05, true)
+		assert((ball.Transparency == 1) == (state.cream[1] and state.cream[2] and state.cream[3] or false), "gone exactly when the spot counts")
+		assert(ball.Transparency >= was, "only ever fainter on one spot")
+		steps += if ball.Transparency > was then 1 else 0
+		was = ball.Transparency
+	end
+	assert(was == 1 and steps > 5, "faded away, not switched off")
+	frame(100, true)
+	assert(ball.Transparency < 1, "a bare spot: a new one")
+	for _ = 1, 30 do frame(3, false) end
+	assert(math.abs(ball.Transparency - 0.4) < 1e-6, "off the skin it is whole again")
 end)
 
 check("D4: the popped spot gets two perpendicular white strips after the burst", function()
@@ -186,7 +249,7 @@ check("E1: a late hair redraw cannot undo fresh work after the flash", function(
 	state.hair[cell] = 0.2
 	local drawn = {}
 	local view = {
-		state = state, express = noop, _layStrip = noop, gemBits = {}, brows = { _refresh = noop },
+		state = state, express = noop, _layStrip = noop, _dropSheet = noop, gemBits = {}, brows = { _refresh = noop },
 		lumps = { sync = noop }, shed = { sync = noop },
 		hair = { state = state, refresh = function(self) table.insert(drawn, self.state.hair[cell]) end },
 	}

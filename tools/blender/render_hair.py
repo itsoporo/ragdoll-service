@@ -1,9 +1,9 @@
 """Hair, tutorial glow, head and neck from the four chair views, drawn from what the game's own Luau builds.
 
-    python tools/blender/render_hair.py [sheet ...] [--out folder] [--size px]     sheets: tutorial head tiers styles cuts (default: all)
+    python tools/blender/render_hair.py [sheet ...] [--out folder] [--size px]     sheets: tutorial head tiers styles cuts clip hats (default: all)
 
 Writes design/png/18_hair_<sheet>.jpg and prints the triangle counts. Needs what render_faces.py needs. The camera is the
-stylist's (Config.EYE), the glow is drawn at the brightest moment of its pulse.
+stylist's (Config.EYE), the glow stands still, as with reduced motion.
 """
 import os, re, subprocess, sys
 
@@ -30,6 +30,11 @@ SHEETS = {   # columns, [(what the dump builds, views)]
         (BROWN, (180, 60, 30), (35, 25, 20), (200, 150, 70), (150, 150, 155), (120, 70, 40), BROWN, (240, 220, 150), (60, 35, 25)))]),
     "cuts": (6, [one(c, (VIEWS[0], VIEWS[1], VIEWS[2]), cut=c, upTo=99, style="classic") for c in
                  ("buzz", "lowfade", "highfade", "taper", "mohawk", "burstfade", "curtains")]),
+    # does it cut into the face, ears, glasses, cape or hat (tools/analysis/hair_clip.py has the numbers)
+    "clip": (6, [one(s + (", half " + c if c and not u else ", " + c if c else ""), VIEWS[:3], style=s, cut=c, upTo=u, seed=100 + 211 * i, scale=k, glasses=("round", "square")[i % 2], hair=h)
+                 for i, (s, k, h) in enumerate((("long", (1, 1, 1), BROWN), ("curly", (0.9, 1.08, 0.92), (120, 50, 30)), ("mullet", (1.12, 0.94, 1.08), (200, 150, 70)), ("bowl", (0.95, 0.95, 1.08), (60, 35, 25))))
+                 for c, u in (("", -99), ("trim", 0), ("lowfade", 99))]),
+    "hats": (6, [one("VIP day %d%s" % (day, ", " + c if c else ""), VIEWS[:3], vip=day, cut=c, upTo=99 if c else -99) for day in range(1, 8) for c in ("", "lowfade")]),
 }
 
 
@@ -42,7 +47,7 @@ def render(path, out, size, specs):    # inside Blender
     world = np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]], float)   # Roblox (x, y, z) -> Blender (-x, z, y)
     nums = lambda line, w, t=float: np.array(line.split(), t).reshape(-1, w)
 
-    def material(name, image=None, glow=False):
+    def material(name, image=None):
         m = bpy.data.materials.new(name)
         m.use_nodes = True
         nt = m.node_tree
@@ -54,17 +59,6 @@ def render(path, out, size, specs):    # inside Blender
         else:
             tex.layer_name = "Col"
         nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-        if glow:    # Neon: unlit, see-through
-            em, clear, mix = (nt.nodes.new("ShaderNode" + n) for n in ("Emission", "BsdfTransparent", "MixShader"))
-            mul = nt.nodes.new("ShaderNodeMixRGB")
-            mul.blend_type, mul.inputs[0].default_value = "MULTIPLY", 1
-            mul.inputs[2].default_value = (*(np.array(glow[:3]) ** 2.2), 1)
-            nt.links.new(tex.outputs["Color"], mul.inputs[1])
-            nt.links.new(mul.outputs[0], em.inputs[0])
-            mix.inputs[0].default_value = glow[3]
-            nt.links.new(clear.outputs[0], mix.inputs[1])
-            nt.links.new(em.outputs[0], mix.inputs[2])
-            nt.links.new(mix.outputs[0], nt.nodes["Material Output"].inputs[0])
         return m
 
     def mesh(P, N, T, mat):
@@ -104,7 +98,6 @@ def render(path, out, size, specs):    # inside Blender
     sc.view_settings.view_transform = "Standard"
 
     lines, n = iter(open(path).read().split("\n")), 0
-    neon = eval(next(lines))
     for line in lines:
         if not line.startswith("head"):
             continue
@@ -116,10 +109,10 @@ def render(path, out, size, specs):    # inside Blender
         made = [ob]
         me.uv_layers.new().data.foreach_set("uv", (UV[T.ravel()] * [1, -1] + [0, 1]).ravel())
         for line in lines:
-            if line not in ("part", "glow"):
+            if line != "part":
                 break
             P, N, C, T = nums(next(lines), 3), nums(next(lines), 3), nums(next(lines), 3), nums(next(lines), 3, int)
-            me, ob = mesh(P, N, T, material("flat", glow=line == "glow" and neon))
+            me, ob = mesh(P, N, T, material("flat"))
             made.append(ob)
             me.color_attributes.new("Col", "FLOAT_COLOR", "POINT").data.foreach_set(
                 "color", np.concatenate([C ** 2.2, np.ones((len(C), 1))], 1).ravel().astype(np.float32))
@@ -143,9 +136,6 @@ def main():
     read = lambda *p: open(os.path.join(rf.ROOT, *p), encoding="utf-8").read()
     script = "\nlocal ROUND = {%s}\n" % ", ".join("%s = %s" % m for m in re.findall(r"(\w+) = \{ maxSteps.*?roundHead = (\w+)", read("src", "client", "Quality.luau")))
     script += read("tools", "blender", "hair_dump.luau")
-    lit = re.search(r"GLOW_LIT = .*?Color3\.fromRGB\((\d+), (\d+), (\d+)\)$", read("src", "client", "Hair.luau"), re.M)
-    clear = re.search(r"glow\.part\.Transparency = ([\d.]+) - ([\d.]+) \* beat", read("src", "client", "Hair.luau"))
-    neon = [int(x) / 255 for x in lit.groups()] + [1 - float(clear[1]) + float(clear[2])]
     exe = opt("--blender", sorted(glob.glob(r"C:\Program Files\Blender Foundation\Blender [4-9].*\blender.exe"))[-1])
     font = ImageFont.truetype("arialbd.ttf", max(13, size // 24))
     for sheet in [a for a in args if a in SHEETS] or SHEETS:
@@ -156,7 +146,6 @@ def main():
         for l in text.split("\n"):
             if l.startswith("head"):
                 print("  %-30s head %5s, hair %5s triangles in %3s strands, %s cells missed by the clippers" % tuple(l.split("\t")[1:]))
-        open(path, "w").write(repr(neon) + "\n" + text)
         tmp = os.path.join(rf.GEN, "hair_" + sheet)
         for f in glob.glob(tmp + "_*.png"):
             os.remove(f)

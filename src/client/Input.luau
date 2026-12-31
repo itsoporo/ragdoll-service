@@ -22,6 +22,7 @@ Input.zooming = false
 Input.zoomHold = false
 Input.jumped = false -- true for the frame the aim teleported (touch-down): Hands should glide, not swing
 Input.twoThumb = false
+Input.popping = false -- empty hands and a pimple to get (init.client): a finger works up and to the left of itself, to see the spot
 Input.left, Input.away, Input.up = 0, 0, 0 -- this frame's walk: radians round the customer to the left, share of the camera's range back, radians higher
 Input.stick = Vector2.zero -- the phone's look stick, held by its thumb: right and up are positive
 Input.step = 0 -- -1 or 1 on the frame a key or stick is pushed left or right: at the counter, the next bench that way
@@ -55,7 +56,7 @@ local function fire(name)
 		task.spawn(fn)
 	end
 end
-Input.fire = fire -- run an action's handlers from UI (e.g. the touch "Hold head" button)
+Input.fire = fire -- run an action's handlers from UI (e.g. the touch HEAD button)
 
 local function action(name, kind, bindings)
 	local a = Instance.new("InputAction")
@@ -83,22 +84,21 @@ local stickAction = action("AimStick", Enum.InputActionType.Direction2D, { { Key
 local swingAction = action("Swing", Bool, { { KeyCode = K.ButtonL3 } })
 local useAction = action("Use", Bool, { { KeyCode = K.MouseLeftButton }, { KeyCode = K.ButtonR2 } })
 local zoomAction = action("Zoom", Bool, { { KeyCode = K.MouseRightButton }, { KeyCode = K.ButtonL2 } })
-action("Swap", Bool, { { KeyCode = K.Tab }, { KeyCode = K.ButtonY } })
-action("Station", Bool, { { KeyCode = K.Q }, { KeyCode = K.R }, { KeyCode = K.ButtonL1 } }) -- to the counter with the tools, and back
+action("Swap", Bool, { { KeyCode = K.R }, { KeyCode = K.ButtonY } }) -- the other hand
+action("Station", Bool, { { KeyCode = K.Q }, { KeyCode = K.ButtonL1 } }) -- to the counter with the tools, and back
 action("BenchLeft", Bool, { { KeyCode = K.DPadLeft } }) -- (keyboard and sticks: Input.step)
 action("BenchRight", Bool, { { KeyCode = K.DPadRight } })
 action("Drop", Bool, { { KeyCode = K.G }, { KeyCode = K.ButtonB } })
 action("Finish", Bool, { { KeyCode = K.F }, { KeyCode = K.ButtonSelect } })
-action("Chair", Bool, { { KeyCode = K.C } })
 action("GuardCycle", Bool, { { KeyCode = K.ButtonX } })
 action("Steady", Bool, { { KeyCode = K.H }, { KeyCode = K.ButtonR1 } }) -- hold the head / let go
-action("Gesture", Bool, { { KeyCode = K.LeftAlt }, { KeyCode = K.DPadDown } }) -- the row of hand signs (every letter is a tool's; Space was hit by accident)
+action("Gesture", Bool, { { KeyCode = K.Period }, { KeyCode = K.DPadDown } }) -- the row of hand signs (every letter is a tool's; Space was hit by accident)
 action("Fringe", Bool, { { KeyCode = K.LeftShift }, { KeyCode = K.ButtonA } }) -- hold the hair back / let it fall
 action("Rewind", Bool, { { KeyCode = K.E } }) -- pad: R3, then the REWIND key. L3 is Swing.
 action("Focus", Bool, { { KeyCode = K.ButtonR3 } }) -- the keys of the HUD, with the d-pad (client/PadFocus)
 action("FoldTicket", Bool, { { KeyCode = K.DPadUp } })
 for i, key in { K.One, K.Two, K.Three, K.Four, K.Five, K.Six, K.Seven } do -- 6-7: makeup swatches only
-	action("Guard" .. i, Bool, { { KeyCode = key } })
+	action("Key" .. i, Bool, { { KeyCode = key } })
 end
 for _, k in Config.TOOL_KEYS do -- one key per slot (G is Drop above): init.client takes the best tool of it
 	if k[1] ~= "hands" and not Config.TOOL_BY_ID[k[1]].after then
@@ -119,6 +119,12 @@ binding(watchMove, { KeyCode = K.Thumbstick2 })
 watchMove.Parent, watchContext.Parent = watchContext, folder
 function Input.watch(on: boolean)
 	watchContext.Enabled = on
+end
+
+-- Watching, with no menu over the salon but the watching itself.
+local function walking(): boolean
+	local only = next(blockers)
+	return watchContext.Enabled and only == "modal" and next(blockers, only) == nil
 end
 
 function Input.on(name: string, fn: () -> ())
@@ -184,6 +190,10 @@ end)
 ----------------------------------------------------------------------------------------------------
 -- Touch: the first finger that lands on the scene (not on a button) owns the aim.
 local TOUCH_OFFSET = 56 -- px (logical points on phones, ~9 mm): aim this far above a moving finger
+-- Where to hold a finger so that the popping hand works at p: the inverse of the offset in Input.update.
+function Input.under(p: Vector2): Vector2
+	return p + Vector2.new(TOUCH_OFFSET, math.min(TOUCH_OFFSET, math.max(0, workspace.CurrentCamera.ViewportSize.Y - p.Y) * 0.375)) -- 0.6 / 1.6
+end
 local TOUCH_SLOP = 10 -- px of movement before the offset eases in (taps and holds act right under the finger)
 local finger = nil -- {io, start: Vector2, pos: Vector2, moved: boolean, offset: 0..1, sampled: boolean}
 local pair = nil -- {[InputObject] = Vector2}: neither aims nor uses
@@ -204,7 +214,7 @@ local function touchPos(io: InputObject): Vector2
 end
 
 UserInputService.TouchStarted:Connect(function(io, processed)
-	if processed or pair or not context.Enabled then
+	if processed or pair or not (context.Enabled or walking()) then
 		return
 	end
 	local pos = touchPos(io)
@@ -226,7 +236,11 @@ UserInputService.TouchMoved:Connect(function(io)
 		local x2, y2, gap2 = pairShape()
 		dragged, lifted, pinched = dragged + x2 - x, lifted + y2 - y, pinched + gap - gap2
 	elseif finger and finger.io == io then
-		finger.pos = touchPos(io)
+		local pos = touchPos(io)
+		if not context.Enabled then -- watching: there are no hands to aim, so one finger looks round as well
+			dragged, lifted = dragged + pos.X - finger.pos.X, lifted + pos.Y - finger.pos.Y
+		end
+		finger.pos = pos
 		if (finger.pos - finger.start).Magnitude > TOUCH_SLOP then
 			finger.moved = true
 		end
@@ -279,12 +293,12 @@ function Input.update(dt: number, canSwing: boolean?)
 	if not context.Enabled then
 		Input.using, Input.zooming, rawUse, blockUse = false, false, false, false
 		Input.left, Input.up, Input.away, Input.step, Input.edge, pushed = 0, 0, 0, 0, 0, 0
-		local only = next(blockers) -- a menu over the watched salon (lobby, pad, upgrade) stops the walk too
-		if watchContext.Enabled and only == "modal" and next(blockers, only) == nil then
+		if walking() then -- (a menu over the watched salon: lobby, pad, upgrade)
 			local walk = watchMove:GetState()
-			if typeof(walk) == "Vector2" and walk.Magnitude > 0.15 then
-				Input.left, Input.up = -walk.X * WALK * dt, walk.Y * TILT * dt
-			end
+			walk = if typeof(walk) == "Vector2" and walk.Magnitude > 0.15 then walk else Vector2.zero
+			Input.left, Input.up = dragged / vp.Y * 2.4 - walk.X * WALK * dt, lifted / vp.Y * 1.6 + walk.Y * TILT * dt
+			Input.away = pinched / vp.Y * 1.8 -- (a phone has no keys: drag round them, pinch nearer or further)
+			dragged, lifted, pinched = 0, 0, 0
 		end
 		return
 	end
@@ -302,7 +316,8 @@ function Input.update(dt: number, canSwing: boolean?)
 		local e = finger.offset * finger.offset * (3 - 2 * finger.offset)
 		-- A fixed lift left the bottom strip unreachable. Fade it out near the bottom edge.
 		local lift = math.min(TOUCH_OFFSET, math.max(0, vp.Y - finger.pos.Y) * 0.6)
-		local p = finger.pos - Vector2.new(0, lift * e)
+		-- popping is all about the one spot: from the touch on, the hands are clear of the finger, not only once it moves
+		local p = finger.pos - (if Input.popping then Vector2.new(TOUCH_OFFSET, lift) else Vector2.new(0, lift * e))
 		cursor = Vector2.new(math.clamp(p.X, 0, vp.X), math.clamp(p.Y, 0, vp.Y))
 	end
 	if tap and not pad then
@@ -379,15 +394,33 @@ function Input.inPlay(): boolean
 	return context.Enabled
 end
 
+-- What is printed on a button of the pad in use.
+local XBOX = {
+	[K.ButtonA] = "A", [K.ButtonB] = "B", [K.ButtonX] = "X", [K.ButtonY] = "Y", [K.ButtonL1] = "LB", [K.ButtonR1] = "RB", [K.ButtonL2] = "LT", [K.ButtonR2] = "RT", [K.ButtonSelect] = "View",
+}
+local PLAYSTATION = {
+	[K.ButtonA] = "Cross", [K.ButtonB] = "Circle", [K.ButtonX] = "Square", [K.ButtonY] = "Triangle", [K.ButtonL1] = "L1", [K.ButtonR1] = "R1", [K.ButtonL2] = "L2", [K.ButtonR2] = "R2", [K.ButtonSelect] = "Touchpad",
+}
+function Input.label(code: Enum.KeyCode): string
+	local sony = UserInputService:GetStringForKeyCode(K.ButtonA) == "ButtonCross"
+	if sony and UserInputService:GetStringForKeyCode(code) == "ButtonShare" then
+		return "Share"
+	end
+	return (if sony then PLAYSTATION else XBOX)[code]
+end
+
 -- What the controls are called on this device, for hints.
 function Input.names(): { hold: string, fringe: string, swap: string, drag: string, click: string, station: string, look: string }
 	local pref = UserInputService.PreferredInput
 	if pref == Enum.PreferredInput.Touch then
-		return { hold = "Hold head", fringe = "Hold hair", swap = "the two hands", drag = "Drag", click = "a tap", station = "TOOLS", look = "the stick" }
+		return { hold = "HEAD", fringe = "HAIR", swap = "the two hands", drag = "Drag", click = "a tap", station = "TOOLS", look = "the stick" }
 	elseif pref == Enum.PreferredInput.Gamepad then
-		return { hold = "RB", fringe = "A", swap = "Y", drag = "Hold RT and move", click = "a tap of RT", station = "LB", look = "the right stick" }
+		return {
+			hold = Input.label(K.ButtonR1), fringe = Input.label(K.ButtonA), swap = Input.label(K.ButtonY), drag = "Hold " .. Input.label(K.ButtonR2) .. " and move",
+			click = "a tap of " .. Input.label(K.ButtonR2), station = Input.label(K.ButtonL1), look = "the right stick",
+		}
 	end
-	return { hold = "H", fringe = "SHIFT", swap = "TAB", drag = "Drag", click = "a click", station = "Q", look = "A / D and W / S" }
+	return { hold = "H", fringe = "SHIFT", swap = "R", drag = "Drag", click = "a click", station = "Q", look = "A / D and W / S" }
 end
 
 -- What to draw on a keycap for an action: the pad's own button (Ui.keycap shows its picture), or `key` for everybody else.

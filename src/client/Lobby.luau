@@ -5,7 +5,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SocialService = game:GetService("SocialService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared:WaitForChild("Config"))
 local Modes = require(Shared:WaitForChild("Modes"))
 local Net = require(Shared:WaitForChild("Net"))
 
@@ -57,6 +56,15 @@ function Lobby.stream(userId: number): number?
 	return member and member.stream
 end
 
+-- Something only this client knows, for the funnels: server/Analytics has the list of keys and checks what it can.
+function Lobby.hint(key: string, arg: any?, visit: number?)
+	if not Lobby.watch then
+		task.spawn(function()
+			Net.get().Shop:FireServer(key, Lobby.stream(player.UserId), arg, visit)
+		end)
+	end
+end
+
 -- Two stylists can paint the same cell before either hears the other. Replay absolute colours and brow edits
 -- in server order, including our own. Repeating an additive op (a rub, a slap...) would count it twice.
 function Lobby.acceptOp(info, op, userId, seq, visit): boolean
@@ -74,12 +82,12 @@ function Lobby.hosting(): boolean
 	return not Lobby.watch and host ~= nil and host.id == player.UserId
 end
 
--- The chair this player is kept to (nil = any), and the one they start at.
-function Lobby.station(learning: boolean?): (number?, number)
+-- The chair this player is kept to (nil = not on the crew list), and the one they start at.
+function Lobby.station(): (number?, number)
 	for _, p in Lobby.crew() do
 		if p.id == player.UserId then
 			local kept = Modes.station(Lobby.mode(), p.seat)
-			return kept, kept or (if learning then 1 else math.min(p.seat, #Config.CHAIRS))
+			return kept, kept
 		end
 	end
 	return nil, 1
@@ -112,6 +120,9 @@ function Lobby.friends(): string?
 		return why -- a guest's friends would end up in a salon of their own
 	end
 	ok = pcall(SocialService.PromptGameInvite, SocialService, player, options)
+	if ok then
+		Lobby.hint("invite")
+	end
 	return if ok then nil else "Couldn't open the invite. Tell them your code instead."
 end
 

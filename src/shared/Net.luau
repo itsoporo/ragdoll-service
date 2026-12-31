@@ -5,7 +5,8 @@ local RunService = game:GetService("RunService")
 local Net = {}
 local cached
 
-local KINDS = { Op = "RemoteEvent", Hands = "UnreliableRemoteEvent", Look = "UnreliableRemoteEvent", Shop = "RemoteEvent", Request = "RemoteFunction", Gift = "RemoteFunction", Redeem = "RemoteFunction" }
+local KINDS = { Op = "RemoteEvent", Hands = "UnreliableRemoteEvent", Look = "UnreliableRemoteEvent", Shop = "RemoteEvent", Request = "RemoteFunction", Gift = "RemoteFunction", Redeem = "RemoteFunction",
+	Staff = "RemoteFunction", Daily = "RemoteFunction", After = "RemoteFunction", AfterHit = "RemoteEvent", Plugs = "RemoteFunction" }
 
 function Net.get()
 	if cached then

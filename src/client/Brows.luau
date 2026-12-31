@@ -160,7 +160,8 @@ function Brows:_shape(side: number)
 			local tint = self.color:Lerp(Color3.new(1, 1, 1), 0.07 + 0.07 * math.noise(c * 0.83 + side * 9, r * 0.37) + 0.02 * r)
 			if value == 2 then
 				tint = tint:Lerp(PENCIL, 0.45)
-			elseif value == 1 and self.guide and self.guide[BrowCut.cell(side, math.clamp(c, 1, COLS), math.clamp(r, 1, ROWS))] then
+			end
+			if value ~= 0 and self.guide and self.guide[BrowCut.cell(side, math.clamp(c, 1, COLS), math.clamp(r, 1, ROWS))] then
 				tint = tint:Lerp(GUIDE, 0.6)
 			end
 			col[v] = tint
@@ -229,10 +230,11 @@ function Brows:_mesh(side: number, live: boolean)
 		frozen = if live then nil else MeshBuilder.freeze(Content.fromObject(em))
 		if not frozen then
 			em = MeshBuilder.compact(em)
+			assert(em, "no memory for the fixed-size copy")
 		end
 		part = AssetService:CreateMeshPartAsync(frozen or Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
 	end)
-	if not built or frozen then
+	if em and (not built or frozen) then
 		em:Destroy()
 	end
 	if not built then
@@ -292,17 +294,18 @@ function Brows:_refresh(side: number)
 	local s = self.sides[side]
 	if s.blocks then
 		for col, p in s.blocks do
-			local n, sum, drawn = 0, 0, false
+			local n, sum, drawn, cut = 0, 0, false, false
 			for row = 1, ROWS do
 				local value = self:_value(side, col, row)
 				if value ~= 0 then
 					n, sum, drawn = n + 1, sum + row, drawn or value == 2
+					cut = cut or (value == 1 and self.guide ~= nil and self.guide[BrowCut.cell(side, col, row)] == true)
 				end
 			end
 			local c, out, up, d = section(self.shapes[side], (col - 0.5) / COLS)
 			local shape = self.shapes[side]
 			p.Transparency = if n == 0 then 1 else 0
-			p.Color = if drawn then self.color:Lerp(PENCIL, 0.45) else self.color
+			p.Color = if cut then self.color:Lerp(GUIDE, 0.6) elseif drawn then self.color:Lerp(PENCIL, 0.45) else self.color
 			p.Size = Vector3.new((shape.outer - shape.inner).Magnitude / COLS, math.max(0.02, up.Magnitude * 1.8 * n / ROWS), d * 1.5)
 			local at = c + up * (if n > 0 then (sum / n - (ROWS + 1) / 2) / (ROWS / 2) else 0)
 			s.offsets = s.offsets or {}
@@ -382,7 +385,7 @@ function Brows:setGuide(slits)
 	self.slits = slits
 	self.guide = if slits then BrowCut.target(slits) else nil
 	for side, s in self.sides do
-		if s.made and s.made.mesh then -- (blocks and frozen brows carry no tint)
+		if s.blocks or (s.made and s.made.mesh) then -- (frozen brows carry no tint)
 			self:_refresh(side)
 		end
 	end

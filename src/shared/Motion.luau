@@ -382,6 +382,18 @@ function Motion.leave(i: number, chairId: string?, who: string?)
 	return plan
 end
 
+-- Somebody the salon never served (client/Montage): stands at points[1], turned to `yaw`, until t = 0, then goes along the points.
+function Motion.stroll(points: { Vector3 }, secs: number, who: string?, yaw: number)
+	local w = walk(points, secs, styleFor(who), { yaw = yaw, x = APART }, nil)
+	local plan = { total = secs, walk = w }
+	function plan.sample(t: number, o)
+		clear(o)
+		stride(w, max(t, 0), o)
+		o.done = t >= secs
+	end
+	return plan
+end
+
 ----------------------------------------------------------------------------------------------------
 -- In the line outside: small acts, alone and with whoever sits beside you
 

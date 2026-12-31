@@ -211,5 +211,21 @@ for _, who in PEOPLE do
 			part(rawget(pc.part, "em"), if pc.part.Name == "Beard" then V3.zero else pc.offset.Position) -- a beard has bones: its points are where they belong
 		end
 	end
+	if who.plugs then -- the golden nose plugs (render_faces.py --plugs)
+		loaded["client/NosePlugs"] = { left = function() return 60 end }
+		local gold = requireShim(find("shared/MeshData")).decode(requireShim(find("shared/meshes/NosePlug")))
+		local view = { decoded = d, bones = {} }
+		for i in d.bones do
+			view.bones[i] = { dl = CF.new(0, 0, 0) }
+		end
+		local wear = requireShim(find("client/PlugsWear")).new(view)
+		for side, cf in wear:frames() do
+			local pos, nrm = {}, {}
+			for i, p in gold.positions do
+				pos[i], nrm[i] = cf * (p * wear.scale[side]), cf:VectorToWorldSpace(gold.normals[i])
+			end
+			part({ attr = { Vertex = pos, Normal = nrm, Color = gold.colors }, face = { v = gold.tris } }, V3.zero)
+		end
+	end
 	print("end")
 end

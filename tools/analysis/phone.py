@@ -6,12 +6,13 @@ import sys
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 modules = {
-    "client": "Ui Phone PadLayout HUD HudIcons HudTools ToolIcon HudBoombox HudPause Input Intro HudArt HudTitle HudDay HudCash HudShop HudCover PageTurn HudLobby HudPores HudSlip ViewPad TouchKeys MetaUI StylistCard Gesture",
-    "shared": "Config Repairs Modes Codes MetaConfig JewelryList Patience Reading Stylist Gestures",
+    "client": "Ui Phone PadLayout HUD HudIcons HudTools ToolIcon HudBoombox HudPause Input Intro Montage Puppet LapseFx HudArt HudBoards HudTitle HudTour HudDay HudCash HudShop HudCover PageTurn HudLobby HudPores HudSlip ViewPad TouchKeys MetaUI StylistCard Gesture",
+    "shared": "Chairs Street Config Repairs Modes Codes MetaConfig JewelryList Patience Reading Stylist Gestures Lapse BodyPose Motion Orders",
 }
 out = here / ".gen" / "phone.gen.luau"
-modules["client"] += " HudBuild HudGifts HudReel Station HudGift HudCodes"
-modules["shared"] += " Furnishings DecorList ReactionRules"
+modules["client"] += " HudBuild HudGifts HudReel Station HudGift HudCodes HudStaff CardTrim HudStarter"
+modules["client"] += " HudDaily HudAfter HudDry HudVip Reward NosePlugs HudPlugs HudStay"
+modules["shared"] += " Daily AfterHours CardStyle Taste Furnishings DecorList Pets SalonEvents Vip ReactionRules"
 out.parent.mkdir(exist_ok=True)
 measure = "--fonts" in sys.argv
 with out.open("w", encoding="utf-8") as run:
@@ -21,9 +22,13 @@ with out.open("w", encoding="utf-8") as run:
         for name in names.split():
             src = (root / "src" / folder / (name + ".luau")).read_text(encoding="utf-8")
             run.write(f'{name} = [====[{src}]====],\n')
+    loading = (root / "src/first/Loading.client.luau").read_text(encoding="utf-8")
+    run.write(f"Loading = [====[{loading}]====],\n")
+    art = (root / "src/first/LoadingArt.luau").read_text(encoding="utf-8")
+    run.write(f"LoadingArt = [====[{art}]====],\n")
     run.write("}\n")
     types = (here / "selftest.luau").read_text(encoding="utf-8")
-    run.write("local REAL = (function()\n" + types[:types.index("local RNGmt")] + "return { Vector3 = V3, CFrame = CF }\nend)()\n")
+    run.write("local REAL = (function()\n" + types[:types.index("local function typeofShim")] + "return { Vector3 = V3, CFrame = CF, Random = RandomShim }\nend)()\n")
     preview = (root / "tools/art/preview.luau").read_text(encoding="utf-8")
     run.write(preview[:preview.index("for _, shot in SHOTS do")])
     run.write((here / "phone.luau").read_text(encoding="utf-8"))

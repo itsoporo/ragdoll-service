@@ -8,21 +8,6 @@ env.workspace = { CurrentCamera = camera }
 env.os = { clock = function() return clock end }
 env.math = setmetatable({ noise = function() return 0 end }, { __index = math })
 env.task = { spawn = function(f, ...) f(...) end, delay = function() end, wait = function() end, defer = function() end }
-loaded["client/ClipperModel"] = { modelled = function() return false end, ready = function() return true end, load = function() end }
-local made = {}
-local function thing()
-	local p = { Transparency = 0, Material = "SmoothPlastic", Shape = "Block" }
-	function p.Destroy() end
-	function p.SetAttribute() end
-	return p
-end
-local plainNew = env.Instance.new
-env.Instance = { new = function(class)
-	if class ~= "Part" then return plainNew(class) end
-	local p = thing()
-	table.insert(made, p)
-	return p
-end }
 local Config, Orbit, CameraRig = requireShim(find("shared/Config")), requireShim(find("shared/Orbit")), requireShim(find("client/CameraRig"))
 local Gestures = requireShim(find("shared/Gestures"))
 local PoreStream = requireShim(find("client/PoreStream"))
@@ -89,7 +74,37 @@ local function drawn(h, g, parts)
 		end
 	end
 	for _, p in soft do table.insert(parts, p) end
-	return { P = P, N = N, C = C, T = T, parts = parts, see = 1 - (g.ghost or 0) }
+	return { P = P, N = N, C = C, T = T, parts = parts, see = 1 - (g.ghost or 0), hand = #handD.positions }
+end
+
+-- The shipped mesh of a held tool, resting, at `cf`: ToolData's.
+local TOOLS = data("ToolData").tools
+local function toolMesh(id, cf, see, stroke)
+	local def, P, N, C, T = DEFS[id], {}, {}, {}, {}
+	local function add(d, name, tris, tint)
+		local joint = def.joints and def.joints[name]
+		local to, new = if joint then cf * loaded["client/ToolModels"].motion(joint, stroke or joint.rest) else cf, {}
+		for _, t in tris do
+			local out = {}
+			for i, v in t do
+				if not new[v] then
+					local c = d.colors[v]
+					table.insert(P, to * d.positions[v])
+					table.insert(N, turned(to, d.normals[v]))
+					table.insert(C, C3.new(c.R * tint[1], c.G * tint[2], c.B * tint[3]))
+					new[v] = #P
+				end
+				out[i] = new[v]
+			end
+			table.insert(T, out)
+		end
+	end
+	local tool = TOOLS[def.heldModel or def.model]
+	local d = MD.decode(data(tool.set))
+	for name, part in tool.parts do
+		for _, g in part.groups do add(d, name, table.move(d.tris, g[2], g[3], 1, {}), { 1, 1, 1 }) end
+	end
+	return { P = P, N = N, C = C, T = T, parts = {}, see = see }
 end
 
 local function playing(s)
@@ -98,17 +113,14 @@ local function playing(s)
 	camera.ViewportSize = { X = pl.size[1], Y = pl.size[2] }
 	local orbit = math.rad(pl.orbit or 0)
 	CameraRig.setDistance(pl.distance or 0.5)
-	CameraRig.move(orbit - CameraRig.orbit(), 0)
+	CameraRig.move(orbit - CameraRig.orbit(), 0, 0)
 	for i, g in pl.hands do
 		local h = Hands.new(g.left, if g.remote then C3.fromRGB(110, 200, 255) else nil)
 		h.remote = g.remote
 		list[i] = h
 		if g.tool then
 			h.pose = DEFS[g.tool].pose
-			table.clear(made)
-			local m = { PivotTo = function() end, GetPivot = function() return h.cf end, GetDescendants = function() return {} end }
-			DEFS[g.tool].build(m)
-			g.parts = table.clone(made)
+			local m = { Name = g.tool, PivotTo = function() end, GetPivot = function() return h.cf end, GetDescendants = function() return {} end }
 			Hands.attachTool(h, m, DEFS[g.tool].grip)
 		else
 			h.pose = if g.gesture then "sign_" .. g.gesture else g.pose or "hover"
@@ -155,14 +167,16 @@ local function playing(s)
 				if g.at then
 					local hit = onHead(vec(g.at))
 					normal = turned(seat, hit.normal)
-					point = seat * hit.pos + normal * ((if pl.using then 0.02 else 0.35) + (if hit.tag == "scalp" then 0.25 else 0))
+					point = seat * hit.pos + normal * ((if pl.using then (if def then def.gap else 0.02) else 0.35) + math.max(if hit.tag == "scalp" then 0.25 else 0, if def and def.lift and pl.using then def.lift(2) else 0))
 				else
 					point, normal = seat * vec(g.spot), V3.yAxis
 				end
 				local n = if normal.Y < -0.4 then (normal + V3.yAxis).Unit else normal
-				local reach = point - shoulder
-				local rot3 = CF.lookAlong(V3.zero, (reach - n * reach:Dot(n)).Unit, n)
-				if def and def.aside then rot3 = Hands.pointing(h, def.tip, PoreStream.lean(camera.CFrame, g.left, point - seat * HEAD, normal), camera.CFrame.UpVector) end
+				local reach, up = point - shoulder, camera.CFrame.UpVector
+				local fwd = reach - n * reach:Dot(n) + (up - n * up:Dot(n)) * reach.Magnitude * 0.5
+				local rot3 = if def and def.points then Hands.level(reach, if def.bottle then normal else nil) else CF.lookAlong(V3.zero, fwd.Unit, n)
+				if def and def.dip then rot3 = Hands.along(h, fwd, n, def.dip) end
+				if def and def.aside then rot3 = Hands.pointing(h, def.tip, PoreStream.lean(from, g.left, point - seat * HEAD, normal), from.UpVector) end
 				local work = if def then Hands.workOffset(h, nil, def.tip) else Hands.workOffset(h, "IndexTip")
 				target = CF.new(point - (rot3 * work)) * rot3
 			end
@@ -177,12 +191,8 @@ local function playing(s)
 	for _, st in hair.strands do hair:_draw(st, P, N, C) end
 	h1.extras[1] = moved({ attr = { Vertex = P, Normal = N, Color = C }, face = hair.mesh.face }, h1.head)
 	for i, g in pl.hands do
-		local h, parts = list[i], {}
-		local at = if g.tool then home * Hands.toolCFrame(h) else nil
-		for _, p in g.parts or {} do
-			table.insert(parts, { shape = SHAPE[p.Shape] or "box", size = p.Size, cf = at * p.CFrame, color = p.Color, material = p.Material, alpha = 1 - (1 - p.Transparency) * (1 - (g.toolGhost or 0)) })
-		end
-		out[i] = drawn(h, g, parts)
+		table.insert(out, drawn(list[i], g, {}))
+		if g.tool then table.insert(out, toolMesh(g.tool, home * Hands.toolCFrame(list[i]), 1 - (g.toolGhost or 0), g.stroke)) end
 	end
 	local eye = home * camera.CFrame
 	return out, { eye = eye.Position, look = eye * V3.new(0, 0, -5), fov = camera.FieldOfView }

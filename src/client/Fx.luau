@@ -53,6 +53,10 @@ local KINDS = {
 	tooth = { n = 3,
 		{ art = "glint", share = 1, life = { 0.4, 0.7 }, speed = { 0.4, 1 }, spread = 40, size = sized(0.22, GROW_OUT), drag = 3, tilt = 20, glow = 0.4 },
 	},
+	-- a highlight on fresh skin, one at a time (its gold rim is what shows on a pale face)
+	gloss = { n = 1,
+		{ art = "glint", fix = 1, life = { 0.5, 0.65 }, size = sized(0.52, GROW_OUT), tilt = 10, spin = { 20, 50 }, glow = 0.4, front = 0.5 },
+	},
 	-- the finished customer
 	shine = { n = 14,
 		{ art = "ring", fix = 1, life = { 0.55, 0.55 }, size = { 0, 0.8, 1, 3.6 }, fade = { 0, 0.25, 0.6, 0.5, 1, 1 }, color = C(255, 232, 150) },

@@ -15,13 +15,14 @@ local Quality = {}
 
 -- maxSteps: spring substeps per frame. The 1/120 step itself stays: the stiff eye/lid springs (12-14 Hz,
 -- zeta 1) go unstable under semi-implicit Euler above ~1/100, so low tiers run slow-mo after a hitch instead.
--- hairGrid: undercoat columns, rows on the scalp, rows hanging free; strand rings, points per ring, share of strands (Hair).
+-- hairGrid: undercoat columns, rows on the scalp, rows hanging free; strand rings, points per ring, share of strands (Hair). One mesh
+-- takes 20000 triangles, and every head on screen shares one memory budget: hairFar is for the chairs the player is not at.
 -- plugs: pore plugs in the air at once, beads: pellets in the vacuum's chamber (PoreStream).
 -- fx: share of a burst's particles, and how many may be in the air while they are drawn as billboards (Fx).
 -- offscreen: "sim" = full rate, "slow" = 20 Hz with 2 substeps and no soft body, "frozen" = no work at all.
 local KNOBS = {
-	high = { maxSteps = 12, offscreen = "sim", hairGrid = { 112, 20, 3, 12, 7, 1.6 }, roundHead = true, fineSoft = true, plugs = 56, beads = 42, fx = { count = 1, sprites = 48 }, shadows = true, smallLights = true, particleScale = 1, bloom = true },
-	mid = { maxSteps = 8, offscreen = "slow", hairGrid = { 88, 13, 3, 8, 5, 1.2 }, roundHead = false, fineSoft = false, plugs = 32, beads = 28, fx = { count = 0.7, sprites = 28 }, shadows = true, smallLights = true, particleScale = 1, bloom = true },
+	high = { maxSteps = 12, offscreen = "sim", hairGrid = { 112, 20, 3, 12, 5, 3 }, hairFar = { 112, 20, 3, 12, 5, 2.1 }, roundHead = true, fineSoft = true, plugs = 56, beads = 42, fx = { count = 1, sprites = 48 }, shadows = true, smallLights = true, particleScale = 1, bloom = true },
+	mid = { maxSteps = 8, offscreen = "slow", hairGrid = { 88, 13, 3, 8, 4, 1.5 }, roundHead = false, fineSoft = false, plugs = 32, beads = 28, fx = { count = 0.7, sprites = 28 }, shadows = true, smallLights = true, particleScale = 1, bloom = true },
 	low = { maxSteps = 5, offscreen = "frozen", hairGrid = { 56, 10, 2, 6, 3, 1 }, roundHead = false, fineSoft = false, plugs = 14, beads = 14, fx = { count = 0.4, sprites = 14 }, shadows = false, smallLights = false, particleScale = 0.35, bloom = false },
 }
 local ORDER = { "low", "mid", "high" }
@@ -33,7 +34,7 @@ local SLICE = 0.004 -- seconds of build work per frame before yieldSlice() waits
 Quality.tier = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then "mid" else "high"
 local changed = Instance.new("BindableEvent")
 Quality.changed = changed.Event -- (tier) fires after the tier changes
-local cap = "high" -- lowered for good when an editable create fails
+local cap = Quality.tier -- touch never goes above mid: high holds two customers at once, which its memory may not fit. Low for good when an editable create fails
 local override: string? = nil
 
 function Quality.get(name: string): any

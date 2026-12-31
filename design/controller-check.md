@@ -24,7 +24,7 @@ Use saves at different unlock levels to cover replacements. For each tool, compa
 
 | Station | Check on the customer |
 | --- | --- |
-| Left | Spray Bottle, then Safety Scissors and Kitchen Scissors on damp hair. Test Hand Trimmer and Electric Clippers at each X guard. Cut the marked line with Brow Trimmer, then fill with Brow Pencil. |
+| Left | Spray Bottle, then Safety, Kitchen, Barber and Pro Scissors on damp hair. Cut the marked line with Brow Trimmer, then fill with Brow Pencil. |
 | Right | Wave Hot Towel, then hold steady. Scrub with Foam and sweep with Rinse Bottle. Rub in Face Cream, then target individual dots with Tweezers and Skin Vacuum. |
 | Right | Paint Clay Mask or apply Nose Strips. Wait for drying, drop with B, then grab an edge with RT and peel slowly. |
 | Right | Scrub back and forth with Toothbrush. Use X to cycle shades on Lipstick, Blush and Eyeshadow and fill narrow edges while zoomed. |

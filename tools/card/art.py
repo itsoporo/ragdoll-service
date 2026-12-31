@@ -1,4 +1,4 @@
-"""The drawings of the stylist card and the ten badges: glossy rubber shapes with a fat ink rim, as SVG text."""
+"""The drawings of the stylist card and the badges: glossy rubber shapes with a fat ink rim, as SVG text."""
 import math
 
 INK, PAPER, WHITE = "#2A2140", "#F7F4EC", "#FFFFFF"
@@ -94,13 +94,13 @@ def eyes(cx, cy, gap, r, look=(0, 0)):
     return out
 
 
-def hand(tr, fingers, thumb, cuff=True):
+def hand(tr, fingers, thumb, cuff=True, tone="glove"):
     """Open glove, palm centre at 0,0; fingers = tips, thumb = (corner, tip)."""
     # the limbs' gradient is fixed to the picture (y 90..430), so the hand is drawn there and moved back
     def P(p):
         return f"{p[0] + 200} {p[1] + 300}"
-    s = [l(f"M{P((-34, -20))}L{P(fingers[0])}", 58, "glove"), l(f"M{P((8, -30))}L{P(fingers[1])}", 60, "glove"), l(f"M{P((44, -14))}L{P(fingers[2])}", 54, "glove"),
-         l(f"M{P((-30, 40))}Q{P(thumb[0])} {P(thumb[1])}", 56, "glove"), l(f"M{P((-14, 14))}L{P((18, 14))}", 128, "glove")]
+    s = [l(f"M{P((-34, -20))}L{P(fingers[0])}", 58, tone), l(f"M{P((8, -30))}L{P(fingers[1])}", 60, tone), l(f"M{P((44, -14))}L{P(fingers[2])}", 54, tone),
+         l(f"M{P((-30, 40))}Q{P(thumb[0])} {P(thumb[1])}", 56, tone), l(f"M{P((-14, 14))}L{P((18, 14))}", 128, tone)]
     out = ink(*s)
     for (bx, by), (tx, ty) in zip(((-34, -20), (8, -30), (44, -14)), fingers):
         out += gloss(f"M{P((bx + (tx - bx) * 0.62 - 12, by + (ty - by) * 0.62))}L{P((tx - 12, ty + 4))}", 12, 0.55)
@@ -118,7 +118,7 @@ def scissors(tr, spread=17):
     return g(tr, out, ink(f(ell(0, 0, 13), "star"), o=7))
 
 
-# ---------------------------------------------------------------------------------------------- the ten badges, 512 x 512
+# ---------------------------------------------------------------------------------------------- the badges, 512 x 512
 def coin(rim, field, inner, rays=True):
     hi, base, lo = TONES[field]
     r = ""
@@ -207,8 +207,162 @@ def chain_reaction():
     return coin("cuff", "glove", shop("translate(160 222) rotate(-6) scale(0.74)", "teal", "") + shop("translate(352 222) rotate(6) scale(0.74)", "red", "") + links)
 
 
-BADGES = [("first_snip", first_snip), ("five_alive", five_alive), ("week_one", week_one), ("hand_slipped", hand_slipped), ("pop_star", pop_star),
-          ("hundred_heads", hundred_heads), ("best_buds", best_buds), ("till_tycoon", till_tycoon), ("grand_opening", grand_opening), ("chain_reaction", chain_reaction)]
+def sparks(*at):
+    return ink(*[f(star(x, y, r, 0.42, 4), "cream") for x, y, r in at], o=7)
+
+
+def on_the_board():
+    face = lambda x, y, tone: ink(f(ell(x, y, 25), tone), o=6) + dot(x - 8, y - 3, 4) + dot(x + 8, y - 3, 4) + line(f"M{x - 8} {y + 8}q8 7 16 0", 5)
+    rows = "".join(ink(f(rect(150, y, 212, 58, 18), "cream"), o=7) + face(184, y + 29, t) + line(f"M222 {y + 22}h{w}M222 {y + 39}h{w - 34}", 9) for y, t, w in ((168, "star", 108), (240, "sky", 90), (312, "cuff", 72)))
+    board = ink(f(rect(122, 130, 268, 264, 30), "wood"), o=11) + gloss("M148 154h64", 11, 0.45)
+    pin = ink(f("M256 150l-10 -34h20Z", "steel"), o=6) + ink(f(ell(256, 108, 34), "red"), o=9) + gloss("M240 100q6 -14 20 -16", 9, 0.8)
+    return coin("cuff", "sky", g("rotate(-5 256 262)", board, rows, pin) + sparks((396, 156, 24), (112, 364, 20)))
+
+
+def podium():
+    step = lambda x, y, h, tone, n: ink(f(rect(x, y, 100, h, 14), tone), o=10) + word(x + 50, y + 74, n, 72, "url(#cream)", 7)
+    steps = step(106, 300, 130, "steel", "2") + step(306, 328, 102, "cuff", "3") + step(206, 248, 182, "star", "1")
+    winner = ink(f(star(256, 166, 80, 0.55), "star"), o=11) + gloss("M230 138l14 -30", 10, 0.8) + eyes(256, 162, 21, 15, (0.1, 0.1)) + line("M236 190q20 20 40 0", 8)
+    return coin("star", "glove", steps + winner + sparks((124, 180, 24), (390, 204, 28)))
+
+
+def number_one():
+    handles = "".join(f'<path d="{d}" fill="none" stroke="{INK}" stroke-width="46" stroke-linecap="round"/><path d="{d}" fill="none" stroke="url(#starU)" stroke-width="26" stroke-linecap="round"/>' for d in ("M182 168C94 160 104 268 204 272", "M330 168C418 160 408 268 308 272"))
+    cup = ink(f(rect(232, 296, 48, 70, 10), "gold"), f(rect(190, 352, 132, 38, 14), "gold"), f(rect(168, 386, 176, 44, 16), "wood"), o=10) + ink(f("M168 138H344C340 250 312 312 256 312C200 312 172 250 168 138Z", "star"), o=11)
+    return coin("star", "red", handles + cup + gloss("M194 164q4 66 30 100", 14, 0.75) + word(262, 258, "1", 120, "url(#cream)", 8) + sparks((256, 92, 30), (122, 108, 20), (392, 112, 22), (400, 340, 18)))
+
+
+def better_together():
+    left = hand("translate(158 312) rotate(-14) scale(0.74)", ((-76, -150), (4, -178), (76, -142)), ((-108, 20), (-120, -52)))
+    right = g("translate(512 0) scale(-1 1)", hand("translate(158 312) rotate(-14) scale(0.74)", ((-76, -150), (4, -178), (76, -142)), ((-108, 20), (-120, -52)), tone="teal"))
+    love = ink(f(heart(256, 156, 62), "red"), o=10) + gloss("M216 138q6 -22 24 -26", 10, 0.8)
+    return coin("teal", "pink", left + right + love + sparks((148, 126, 22), (372, 134, 22)))
+
+
+def salon_pet():
+    """Biscuit the spaniel halfway through his appointment: ears in rollers, not impressed."""
+    coat = "".join(f'<linearGradient id="{n}" x1="0" y1="0" x2="0.25" y2="1"><stop offset="0" stop-color="{a}"/><stop offset="0.42" stop-color="{b}"/><stop offset="1" stop-color="{c}"/></linearGradient>' for n, a, b, c in (("fur", "#FFCB7C", "#E8A551", "#BC7434"), ("ear", "#E08E57", "#B86633", "#8C4722")))
+    def roller(tr, w, r, hair, dark):
+        ends = ink(f(rect(-w, -r, 2 * w, 2 * r, 11), "cuff"), o=9) + "".join(dot(x, y, 5, "#A83A22") for x in (-w + 15, w - 15) for y in (-r * 0.42, r * 0.42))
+        k = w - 33
+        return g(tr, ends, ink(f(f"M{-k} {-r - 5}Q0 {-r - 13} {k} {-r - 5}Q{k + 9} 0 {k} {r + 5}Q0 {r + 13} {-k} {r + 5}Q{-k - 9} 0 {-k} {-r - 5}Z", hair), o=8), line(f"M{-k * 0.42} {-r + 4}q-7 {r - 4} 0 {2 * r - 8}M{k * 0.42} {-r + 4}q7 {r - 4} 0 {2 * r - 8}", 6, dark), gloss(f"M{-k + 6} {-r + 7}q-4 8 -3 {r * 0.7}", 7, 0.5))
+    cape = ink(f("M120 520C140 420 206 386 280 380C356 376 430 420 450 520Z", "glove"), o=11) + line("M226 428q-16 22 -20 60M336 424q16 22 20 60", 7, TONES["glove"][2]) + gloss("M168 432q10 -12 24 -19", 10, 0.55)
+    neck = ink(f("M216 280C226 330 216 360 212 392C250 410 326 406 350 384C342 330 346 290 340 230Z", "fur"), o=10)
+    collar = ink(l("M204 392Q280 424 356 386", 24, "cream"), o=9)
+    far = ink(f(ell(168, 186, 23, 27), WHITE), o=8) + dot(176, 196, 9) + ink(f("M144 186C146 150 190 150 192 186Z", "fur"), o=7)
+    jaw = ink(f("M130 296C126 340 176 354 226 330L236 286Z", "cream"), o=9)
+    head = ink(f("M352 300C378 220 350 132 268 130C214 130 186 162 184 206C200 300 260 350 352 300Z", "fur"),
+               f("M183 206C166 226 140 214 112 212C82 214 74 246 82 276C90 318 132 330 166 314C204 326 252 316 256 268C252 230 216 220 206 150C190 162 183 186 183 206Z", "cream"), o=10)
+    mouth = line("M252 290q16 4 20 24", 9) + "".join(dot(x, y, 5, "#A98F68") for x, y in ((190, 262), (210, 278), (186, 286)))
+    tooth = f'<path d="M150 328Q150 310 158 300Q170 310 172 325Z" fill="{WHITE}"/>' + line("M150 325Q150 310 158 300Q170 310 173 324", 7)
+    nose = ink(f("M76 214C80 188 126 186 138 204C142 228 116 244 98 244C82 242 74 230 76 214Z", "ink"), o=6) + dot(98, 206, 7, WHITE, 0.9)
+    eye = ink(f(ell(240, 212, 31, 32), WHITE), o=9) + dot(259, 221, 16) + dot(253, 216, 5, WHITE) + ink(f("M205 214C204 164 276 160 276 206Q240 204 205 214Z", "fur"), o=8)
+    ear = ink(f("M300 186C322 144 384 152 402 194C418 214 406 232 416 252C428 282 400 300 394 338L324 350C320 318 284 306 288 270C274 246 280 208 300 186Z", "ear"), o=10) + line("M318 232q-10 44 20 92M348 206q-4 60 14 112M380 214q24 46 0 98", 7, "#7E3D1C") + gloss("M326 184q20 -12 40 2", 10, 0.4)
+    return coin("teal", "sky", coat + cape + neck + collar + g("translate(18 14) rotate(11 280 300) scale(0.93)", far, jaw, head, mouth, tooth, nose, eye, ink(l("M196 150Q206 112 238 120", 15, "#B0602F"), o=8), roller("translate(318 116) rotate(16)", 66, 23, "fur", "#A8652F"), ear, roller("translate(352 354) rotate(-18)", 80, 25, "ear", "#7E3D1C")))
+
+
+def s_grade():
+    """The grade itself, and it knows: a fat gold S with its hair done, comb still in."""
+    d = "M352 192C330 142 176 138 172 218C168 292 348 262 346 346C344 432 182 428 158 362"
+    quiff = ink(f("M182 170C140 152 146 98 196 98C202 58 270 44 306 70C340 90 330 124 304 126C322 138 314 164 288 160C256 152 214 154 182 170Z", "red"), o=11) + line("M200 138C214 112 244 102 278 106M238 142C252 130 268 126 286 128", 7, TONES["red"][2]) + gloss("M212 100q18 -18 42 -22", 11, 0.55)
+    comb = g("translate(306 78) rotate(28)", ink(f(rect(-30, -34, 92, 24, 10), "sky"), *[f(rect(-24 + i * 18, -14, 9, 34, 4), "sky") for i in range(5)], o=8) + gloss("M-10 -23h48", 6, 0.8))
+    lids = "".join(f'<path d="M{x - 31} 214A31 31 0 0 1 {x + 31} 214Z" fill="{TONES["star"][1]}" stroke="{INK}" stroke-width="9" stroke-linejoin="round"/>' for x in (194, 266))
+    face = eyes(230, 214, 36, 27, (0.35, 0.3)) + lids + line("M206 274q32 20 54 -8", 10)
+    return coin("glove", "teal", g("translate(33 32) scale(0.89)", ink(l(d, 72, "star"), o=12) + gloss("M330 380q-22 22 -58 26", 12, 0.6) + quiff + comb + face) + sparks((106, 292, 26), (412, 268, 20)))
+
+
+def first_slap():
+    """There was a fly. There still is: the hand print is where it used to sit."""
+    limbs = ((52, "M-34 -20L-70 -138"), (54, "M8 -30L6 -166"), (48, "M44 -14L74 -130"), (50, "M-30 40Q-96 26 -114 -40"), (122, "M-14 14L18 14"))
+    mark = f'<g transform="translate(206 262) rotate(-14) scale(0.92)" opacity="0.8">' + "".join(line(d, w, PAPER) for w, d in limbs) + "</g>"
+    wing = lambda tr: g(tr, ink(f("M0 0C-34 -46 -40 -128 0 -140C42 -130 36 -46 0 0Z", "sky"), o=9) + line("M0 -26L-4 -104M4 -50L16 -94", 6, TONES["sky"][2]) + gloss("M-16 -84q-2 -22 6 -36", 8, 0.8))
+    legs = ink(l("M250 330Q218 350 212 388", 13, "ink"), l("M290 350Q276 382 284 412", 13, "ink"), l("M336 346Q356 372 354 406", 13, "ink"), o=5)
+    body = ink(f(ell(318, 316, 74, 60), "glove"), o=11) + line("M330 262q26 48 0 106M362 276q16 38 2 78", 8, TONES["glove"][2])
+    head = ink(f(ell(238, 262, 62, 56), "ink"), o=10)
+    face = "".join(ink(f(ell(x, 238, r, r + 5), "cream"), o=8) + dot(x - 8, 250, 13) + dot(x - 12, 247, 4, WHITE) + f'<path d="M{x - r - 3} 236A{r + 3} {r + 8} 0 0 1 {x + r + 3} 236Z" fill="url(#red)" stroke="{INK}" stroke-width="8" stroke-linejoin="round"/>' for x, r in ((206, 32), (268, 36)))
+    grin = line("M212 294q30 16 52 -8", 9, WHITE)
+    return coin("cuff", "green", mark + g("translate(54 48) scale(0.88)", wing("translate(316 270) rotate(12)"), wing("translate(340 280) rotate(52)"), legs, body, head, face, grin))
+
+
+def walk_in():
+    """No appointment, badly overdue: a heap of hair on two legs strolls in off the doormat."""
+    mat = g("translate(256 418) rotate(-3)", ink(f(rect(-150, -18, 300, 42, 14), "teal"), o=9) + line("M-120 2h240", 6, TONES["teal"][0]))
+    legs = ink(l("M222 330L188 388", 26, "skin"), l("M292 330L326 372", 26, "skin"), o=9) + ink(f("M202 376L214 408Q180 420 138 412Q134 388 172 382Z", "red"), f("M312 352L346 366Q340 398 312 420Q292 414 300 388Z", "red"), o=9)
+    hair = ink(f("M250 96C262 70 292 66 304 82C290 84 284 92 286 102C352 112 384 168 380 226C382 270 396 296 408 312C390 320 372 318 360 310C360 330 350 346 336 354C324 350 314 342 308 332C298 350 282 360 266 364C254 356 246 346 242 334C228 350 210 356 192 354C184 344 180 332 180 320C164 330 142 330 124 320C140 300 142 270 140 232C136 162 178 106 250 96Z", "wood"), o=11)
+    strands = line("M238 122C196 138 172 178 172 226M300 124C334 142 350 180 350 222M352 262q4 22 14 34M176 266q-2 22 -10 36M246 296q-2 20 -8 32M306 294q2 18 8 30", 8, TONES["wood"][2]) + gloss("M202 138q14 -14 30 -20", 12, 0.5)
+    fringe = ink(f("M176 214C190 168 220 146 262 142C304 146 334 168 344 212C330 210 322 204 316 196C308 212 296 218 282 220C276 212 272 204 270 196C260 212 246 220 230 222C224 214 220 208 218 200C208 212 194 216 176 214Z", "wood"), o=7) + line("M252 160q-22 12 -30 30M282 160q20 10 28 28", 7, TONES["wood"][0])
+    face = eyes(258, 230, 36, 29, (-0.3, 0.05)) + line("M228 280q30 26 60 0", 10)
+    return coin("sky", "star", mat + legs + g("translate(26 14) scale(0.9)", hair, strands, face, g("translate(0 -22)", fringe)) + sparks((112, 176, 22), (410, 190, 24)))
+
+
+# After Hours: bronze (wood), silver (steel) and gold rims, Fly Swat then Wig Rescue
+def fly(tr, tone="green", out=False):
+    """Head up, 200 wide; out = it has met the glove."""
+    wings = "".join(ink(f(f"M{m * 16} -6C{m * 40} -86 {m * 116} -84 {m * 112} -30C{m * 106} 12 {m * 50} 22 {m * 16} -6Z", "sky"), o=9) + gloss(f"M{m * 64} -50q{m * 16} -8 {m * 26} 2", 8, 0.8) for m in (-1, 1))
+    legs = ink(*[l(f"M{m * 34} {y}Q{m * 74} {y + 4} {m * 78} {y + 30}", 11, "ink") for m in (-1, 1) for y in (12, 46)], o=5)
+    body = ink(f(ell(0, 40, 48, 62), tone), o=10) + line("M-40 32q40 20 80 0M-38 62q38 20 76 0", 8, TONES[tone][2])
+    head = ink(f(ell(0, -38, 54, 46), "ink"), o=9)
+    if out:
+        face = "".join(ink(f(ell(x, -46, 27), "cream"), o=7) + line(f"M{x - 11} -57l22 22M{x + 11} -57l-22 22", 9) for x in (-28, 28)) + line("M-16 -10q16 -12 32 0", 8, WHITE)
+    else:
+        face = eyes(0, -46, 28, 25, (0.1, 0.25)) + line("M-14 -10h28", 8, WHITE)
+    return g(tr, legs, wings, body, head, face)
+
+
+def buzz_kill():
+    bang = f'<path d="{star(256, 262, 196, 0.72, 11, 8)}" fill="{WHITE}" opacity="0.85"/>'
+    return coin("wood", "cuff", bang + fly("translate(256 262) rotate(160) scale(1.42)", "green", True) + sparks((120, 168, 24), (398, 156, 20)))
+
+
+def slap_happy():
+    swish = "".join(line(f"M{x} {y}q{-12 * m} 30 0 62", 12, WHITE, 0.95) for x, y, m in ((112, 330, 1), (400, 330, -1)))
+    palm = hand("translate(252 316) rotate(2) scale(1.0)", ((-76, -150), (4, -178), (76, -142)), ((-108, 20), (-120, -52)))
+    grin = eyes(252, 302, 27, 19, (0, -0.2)) + ink(f("M222 330Q252 340 282 330Q276 368 252 368Q228 368 222 330Z", "red"), o=6)
+    return coin("steel", "teal", swish + palm + grin + fly("translate(116 206) rotate(-34) scale(0.62)", "green", True) + fly("translate(404 222) rotate(38) scale(0.62)", "pink", True))
+
+
+def no_flies():
+    head = ink(f(ell(150, 316, 24, 30), "skin"), f(ell(362, 316, 24, 30), "skin"), f("M160 270C160 190 352 190 352 270C356 390 330 440 256 440C182 440 156 390 160 270Z", "skin"), o=10)
+    hair = ink(f("M150 282C140 190 200 150 262 152C330 152 372 196 362 282C344 262 336 246 330 230C290 246 220 246 184 226C178 246 168 266 150 282Z", "cuff"), o=10) + gloss("M190 200q20 -22 48 -26", 11, 0.55)
+    calm = line("M196 306q20 14 40 0M276 306q20 14 40 0", 10) + ink(f(ell(256, 334, 18, 14), "skin"), o=5) + line("M218 376q38 34 76 0", 10) + dot(192, 350, 14, "#FF8F6B", 0.6) + dot(320, 350, 14, "#FF8F6B", 0.6)
+    away = fly("translate(110 226) rotate(-48) scale(0.52)", "green", True) + fly("translate(256 116) rotate(8) scale(0.48)", "pink", True) + fly("translate(402 226) rotate(48) scale(0.52)", "glove", True)
+    return coin("star", "navy", away + g("translate(20 42) scale(0.92)", head + hair + calm) + sparks((168, 146, 20), (346, 146, 20)))
+
+
+def wig(tr, tone):
+    """A bob without anybody in it, 220 wide, the crown of the head at 0,0."""
+    hair = ink(f("M-104 96C-128 10 -96 -84 0 -88C96 -84 128 10 104 96C84 112 62 100 60 74C58 40 52 26 40 10C10 24 -30 22 -52 4C-60 28 -60 44 -60 74C-62 100 -84 112 -104 96Z", tone), o=10)
+    return g(tr, hair, line("M-84 74C-92 20 -76 -30 -40 -52M84 74C92 20 76 -30 40 -52M4 -62q-8 26 -2 54", 8, TONES[tone][2]), gloss("M-62 -34q18 -26 44 -32", 12, 0.6))
+
+
+def dummy(tr):
+    """A shop-window head on its stand: smooth, patient, top of the head at 0,0."""
+    stand = ink(f(rect(-20, 186, 40, 60, 8), "wood"), f(rect(-72, 232, 144, 36, 14), "wood"), o=9)
+    face = ink(f("M-74 60C-78 -26 78 -26 74 60C76 142 44 196 0 196C-44 196 -76 142 -74 60Z", "cream"), o=10)
+    return g(tr, stand, face, line("M-46 84q16 -14 32 0M14 84q16 -14 32 0", 9), line("M-18 148q18 12 36 0", 9), gloss("M-52 40q4 -18 14 -28", 9, 0.9))
+
+
+def hair_borne():
+    feather = lambda m: g(f"translate({256 + m * 76} 244) scale({m} 1) rotate(-12)", ink(f("M-10 34C6 -30 60 -76 118 -78C112 -56 104 -46 92 -38C104 -38 108 -36 114 -34C104 -14 92 -8 78 -4C86 0 90 2 94 6C70 34 28 46 -10 34Z", "cream"), o=10) + line("M22 10Q50 -20 84 -34M36 20Q56 6 74 -2", 7, TONES["cream"][2]))
+    puff = "".join(line(f"M{x} {y}v{h}", 13, WHITE, 0.9) for x, y, h in ((190, 388, 40), (256, 372, 62), (322, 388, 40)))
+    return coin("wood", "sky", puff + feather(-1) + feather(1) + wig("translate(256 262) rotate(-6) scale(0.94)", "red") + sparks((186, 122, 20), (330, 118, 24)))
+
+
+def wig_wrangler():
+    return coin("steel", "red", dummy("translate(256 236) scale(0.96)") + wig("translate(256 262) scale(0.92)", "sky") + wig("translate(260 198) rotate(5) scale(0.8)", "star") + wig("translate(252 142) rotate(-6) scale(0.66)", "wood") + sparks((118, 330, 24), (396, 322, 20), (394, 150, 22)))
+
+
+def big_wig():
+    curls = [(172, 268, 38), (340, 268, 38), (170, 200, 42), (342, 200, 42), (196, 134, 42), (316, 134, 42), (256, 104, 48)]
+    tower = ink(f("M150 292C130 180 176 84 256 84C336 84 382 180 362 292C330 250 300 236 256 236C212 236 182 250 150 292Z", "pink"), *[f(ell(x, y, r), "pink") for x, y, r in curls], o=11)
+    rolls = "".join(line(f"M{x - r * 0.45:.0f} {y + 4}a{r * 0.45:.0f} {r * 0.45:.0f} 0 1 1 {r * 0.5:.0f} {r * 0.42:.0f}", 8, TONES["pink"][2]) for x, y, r in curls) + line("M256 160v64M222 172q-8 30 -18 60M290 172q8 30 18 60", 8, TONES["pink"][2])
+    crown = g("translate(256 74) scale(0.72)", ink(f("M-58 34L-70 -34L-30 -6L0 -52L30 -6L70 -34L58 34Z", "star"), o=11) + dot(0, 12, 10, TONES["red"][1]))
+    return coin("star", "green", g("translate(46 62) scale(0.82)", dummy("translate(256 226) scale(0.92)") + tower + rolls + crown) + sparks((104, 144, 24), (410, 148, 24), (118, 366, 18), (398, 366, 18)))
+
+
+BADGES = [("on_the_board", on_the_board), ("podium", podium), ("number_one", number_one), ("better_together", better_together), ("salon_pet", salon_pet), ("s_grade", s_grade), ("first_slap", first_slap), ("walk_in", walk_in), ("first_snip", first_snip), ("five_alive", five_alive), ("week_one", week_one), ("hand_slipped", hand_slipped), ("pop_star", pop_star),
+          ("hundred_heads", hundred_heads), ("best_buds", best_buds), ("till_tycoon", till_tycoon), ("grand_opening", grand_opening), ("chain_reaction", chain_reaction),
+          ("buzz_kill", buzz_kill), ("slap_happy", slap_happy), ("no_flies", no_flies), ("hair_borne", hair_borne), ("wig_wrangler", wig_wrangler), ("big_wig", big_wig)]
 
 
 # ---------------------------------------------------------------------------------------------- the card

@@ -8,7 +8,7 @@ local State = {}
 State.MAX_CELLS = 200
 -- Score points lost per reported mistake kind (unknown kinds cost DEFAULT_MISTAKE).
 State.MISTAKES = { nick = 3, drop = 3, wrongtool = 5, splash = 4, pinch = 5, eye = 4, ouch = 15, hot = 5 }
-State.MASK_SET = 8 -- seconds after the last brush stroke until a mask is set (peeling earlier tears it)
+State.MASK_SET = 4 -- seconds after the last brush stroke until a mask is set (peeling earlier tears it)
 State.MAX_GEMS = 12
 State.MIN_RUB = 0.01 -- a brush or massage op below this does nothing (Tools never sends one), so it cannot pass for help
 State.DEFAULT_MISTAKE = 5
@@ -17,24 +17,24 @@ State.LAYERS = { wash = true, mask = true, cream = true }
 -- Per-player ops/second the server accepts for ops that always change state (no progress cap), so one client
 -- can't spam mistakes/slaps to zero the team's score or flood every client with bumps. Burst = 2x.
 -- Honest client: bump every 0.15 s, slap at most every 0.6 s, spin per key press, mistakes rare.
-State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2, pop = 4, suck = 6, massage = 5, sweep = 12, strip = 2, tug = 12 }
+State.OP_RATE = { bump = 10, spin = 10, slap = 2, mistake = 2, pop = 6, suck = 14, massage = 5, sweep = 30, strip = 2, tug = 12 }
 -- Cells per second one player may change (burst = 1 s worth): a hand sweeps, it cannot do a whole head in one packet.
-State.CELL_RATE = { cut = 200, paint = 1500, makeup = 700, brow = 400, vac = 560 }
+State.CELL_RATE = { cut = 550, paint = 1500, makeup = 700, brow = 400, vac = 700 }
 -- The pore field: small plugs on the nose, the cheeks beside it, between the brows and on the chin, pulled by dragging the vacuum over them. Every pore holds
 -- `layers` plugs; a layer has to be clear before the next one comes up. `rate` = plugs a second on each layer (x `steamed` after a
 -- hot towel) from under a nozzle of `radius` studs, `reach` wider with every layer; the last `finale` of a layer all come at once, from wherever they are.
-State.VAC = { radius = 0.16, reach = 0.2, layers = 4, rate = { 120, 150, 185, 230 }, steamed = 1.5, finale = 30 }
+State.VAC = { radius = 0.24, reach = 0.2, layers = 4, rate = { 155, 195, 240, 300 }, steamed = 1.5, finale = 120 }
 -- The skin ladder (Config.LADDERS.skin) below and above the vacuum. The hand tools empty a whole pore at once: `rate` pores a second
--- (x VAC.steamed) within `radius` studs; the vacuum follows VAC. out, pop = seconds held on a blackhead, a pimple. The clay mask is
+-- (x VAC.steamed) within `radius` studs, and once only `finish` of the field is left, the rest from anywhere at three times that; the vacuum follows VAC. out, pop = seconds held on a blackhead, a pimple. The clay mask is
 -- not here: it pulls what lies under it when it is peeled (State.apply).
 State.SKIN = {
-	cream = { radius = 0.2, rate = 12, out = 0.9, pop = 1.8 },
-	extractor = { radius = 0.13, rate = 16, out = 0.3, pop = 0.7 },
-	suction = { radius = State.VAC.radius, out = 0.2, pop = 0.35 },
+	cream = { radius = 0.2, rate = 17, finish = 0.46, out = 0.25, pop = 0.9 },
+	extractor = { radius = 0.22, rate = 25, finish = 0.46, out = 0.16, pop = 0.6 },
+	suction = { radius = State.VAC.radius, out = 0.12, pop = 0.35 },
 }
 -- The nose strip (unlock "strips"): goes over the nose and the cheeks beside it, sets for `set` seconds, then comes off from either end and
 -- takes every pore and blackhead under it along, whole. halfWidth in studs. Not a rung of the ladder: it only reaches what it covers.
-State.STRIP = { set = 4, halfWidth = 0.6 }
+State.STRIP = { set = 2, halfWidth = 0.6 }
 -- Its outline on the base head at x: from y to y, or nil beside it. A bow tie: taller on the nose, rounded ends short of the eyes and the lip.
 function State.stripSpan(x: number): (number?, number?)
 	local ax, W, round = math.abs(x), State.STRIP.halfWidth, 0.1
@@ -54,19 +54,20 @@ local function alongStrip(p: Vector3): number?
 	return if y0 and p.Z < -0.7 and p.Y >= y0 and p.Y <= y1 then 0.5 + p.X / (2 * State.STRIP.halfWidth) else nil
 end
 State.alongStrip = alongStrip
--- The cutting ladder (clippers mow instead: Tools). One bite takes the hair within `radius` studs of the tip. Scissors: long hair
--- ends where the blades close, short hair loses `trim`, and both stop at the length that was ordered (but see OVERCUT), so no guard to learn yet.
--- The trimmer: straight down to the guard. beat = bites a second while the button is held.
+-- The cutting ladder, all scissors. One bite takes the hair within `radius` studs of the tip: long hair ends where the blades close, short
+-- hair loses `trim`, and both stop at the length that was ordered there (but see OVERCUT). beat = bites a second while the button is held.
 State.CUT = {
-	safetyscissors = { radius = 0.29, trim = 0.3, beat = 3.4 },
-	scissors = { radius = 0.31, trim = 0.45, beat = 4 },
-	handtrimmer = { radius = 0.26, beat = 4.6 },
+	safetyscissors = { radius = 0.42, trim = 0.42, beat = 4.2 },
+	scissors = { radius = 0.46, trim = 0.54, beat = 4.9 },
+	barberscissors = { radius = 0.52, trim = 0.72, beat = 5.9 },
+	proscissors = { radius = 0.6, trim = 0.95, beat = 7.2 },
 }
 -- After the first days the scissors no longer stop for good at the ordered length (Shift sets order.overcut from day `from` on). They still
--- never pass it while anything under the blades is too long. Once nothing is, bite number `warn` in a row warns, and from the one after
--- `grace` on (most of a second later) each takes `step` more, down to `depth` too short. `forget` = seconds without such a bite after which the count starts over.
-State.OVERCUT = { from = 3, warn = 2, grace = 4, step = 0.1, depth = 0.2, forget = 1.5 }
--- One bite on hair. run = {n, at}, kept by the caller; useful = it took off hair that was too long.
+-- never pass it while anything under the blades is too long. Once nothing is, bite number `warn` in a row warns, and `grace` seconds
+-- later, however fast the blades are, each takes `step` more, down to `depth` too short:
+-- one every `gap` seconds at most and `radius` wide, so a better pair is not a harsher one. `forget` = seconds without such a bite after which the count starts over.
+State.OVERCUT = { from = 4, warn = 2, grace = 0.85, gap = 0.29, radius = 0.35, step = 0.1, depth = 0.2, forget = 1.5 }
+-- One bite on hair. run = {n, at, warned = when, cut = when}, kept by the caller; useful = it took off hair that was too long.
 -- Returns "warn", "cut" (take a step too much) or nil (nothing happens).
 function State.overBite(run, now: number, useful: boolean): string?
 	local O = State.OVERCUT
@@ -77,15 +78,23 @@ function State.overBite(run, now: number, useful: boolean): string?
 		return nil
 	end
 	run.n, run.at = run.n + 1, now
-	return if run.n == O.warn then "warn" elseif run.n > O.grace then "cut" else nil
+	if run.n == O.warn then
+		run.warned = now
+		return "warn"
+	end
+	if run.n > O.warn and now - run.warned >= O.grace and now - (run.cut or 0) >= O.gap then
+		run.cut = now
+		return "cut"
+	end
+	return nil
 end
 -- The sweeping ladder: hair on the clothes within `radius` studs is gone after `time` seconds in the stroke or the wind. The
 -- pressure blower goes off all at once. hands = before there is a brush.
 State.SWEEP = {
 	hands = { radius = 0.4, time = 0.6 },
 	hairbrush = { radius = 0.65, time = 0.25 },
-	fan = { radius = 0.55, time = 0.65 },
-	leafblower = { radius = 0.9, time = 0.45 },
+	fan = { radius = 1.2, time = 0.3 },
+	leafblower = { radius = 1.8, time = 0.12 },
 	airblower = { radius = 1.5 },
 }
 State.MAX_PORES = 288 -- Pores.luau has room for so many in the skin image
@@ -261,6 +270,19 @@ local function eachPlug(state, f)
 	end
 end
 
+-- Blackheads and plugged pores still in, and whether so few are left that the job is done: nobody hunts for the last dots.
+-- (Under a quarter too: an untouched face with only a handful of blackheads is not clean.)
+function State.dotsLeft(state): (number, boolean)
+	local n = 0
+	for _, b in state.blackheads do
+		n += if b.out then 0 else 1
+	end
+	for _, plugs in state.pores do
+		n += if plugs > 0 then 1 else 0
+	end
+	return n, n < 15 and n * 4 < #state.blackheads + #state.pores
+end
+
 -- Spots, plugs and pores left, and how many of them lie under a mask that is still on.
 function State.plugsLeft(state): (number, number)
 	local n, under = 0, 0
@@ -269,6 +291,18 @@ function State.plugsLeft(state): (number, number)
 		under += if not state.peeled and state.mask[state.cellAt[v]] then 1 else 0
 	end)
 	return n, under
+end
+
+-- The face cells of everything plugsLeft counts: where the cream or the tweezers still have to go. bare = not those under a mask that is on.
+function State.plugCells(state, bare: boolean?): { number }
+	local out = {}
+	eachPlug(state, function(v)
+		local c = state.cellAt[v]
+		if not (bare and not state.peeled and state.mask[c]) then
+			table.insert(out, c)
+		end
+	end)
+	return out
 end
 
 -- What a strip put on now would hold: the pores and blackheads under it that still have something in them.
@@ -291,9 +325,16 @@ function State.mayStrip(state): boolean
 	return #pores + #heads > 0
 end
 
--- A peeled mask may go on again if it tore or something is left to pull.
+-- A peeled mask may go on again if it tore, something is left to pull, or it covered too little to be ticked off (Orders.DONE).
 function State.mayRecoat(state): boolean
-	return state.peeled ~= false and (state.peeled < 0.95 or State.plugsLeft(state) > 0)
+	if state.peeled == false then
+		return false
+	end
+	local n = 0
+	for _ in state.mask do
+		n += 1
+	end
+	return state.peeled < 0.95 or n < 0.6 * #state.face or State.plugsLeft(state) > 0
 end
 
 -- Plugs still in the fullest pore: VAC.layers on the first layer, 1 on the last, 0 = done. Only the fullest pores are pulled.
@@ -326,15 +367,52 @@ local function pickCells(rng: Random, head, pool: { number }, count: number, min
 	return out
 end
 
--- A pimple sits where the stylist can see and pinch it: not edge-on, behind the nose, in an eye socket or under a moustache.
-local function pimpleSpot(p: Vector3, n: Vector3, coveredChin: boolean): boolean
+-- A pimple sits where the stylist can see and pinch it: not edge-on, behind the nose, in an eye socket, on a brow,
+-- or under facial hair (only when the customer actually has a moustache or beard).
+local function pimpleBeardBlocked(beard: string?, p: Vector3, n: Vector3): boolean
+	if not beard then
+		return false
+	end
+	local y, z, ax = p.Y, p.Z, math.abs(p.X)
+	if CHIN_BEARD[beard] and y <= 2.62 then
+		return true
+	end
+	local stache = ax < 0.52 and y > 2.45 and y < 2.76 and z < -0.65
+	if beard == "moustache" or beard == "handlebar" then
+		return stache
+	elseif beard == "goatee" then
+		return stache or (ax < 0.34 and y < 2.44 and z < -0.5)
+	elseif beard == "chinstrap" then
+		local under = n.Y < -0.45 and y > 1.85
+		local strap = math.abs(n.X) > 0.78 and z > -0.35 and z < 0.2
+		return y < 2.95 and z < 0.3 and (under or strap)
+	end
+	-- full / stubble: lower face, cheeks below cheekbones, sideburns, upper lip
+	if stache then
+		return true
+	end
+	local u = math.clamp((0.5 - ax) / 0.5, 0, 1)
+	local cheek = y < 2.76 - 0.25 * u * u * (3 - 2 * u) and z < 0.3
+	local burns = ax > 0.8 and y < 3.05 and z > -0.4 and z < 0.25
+	return cheek or burns
+end
+
+local function pimpleSpot(p: Vector3, n: Vector3, beard: string?, browPts: { Vector3 }?): boolean
 	local x, y = math.abs(p.X), p.Y
-	return n.Z < -0.6
-		and (not coveredChin or y > 2.62)
-		and y < 3.62 and (y < 3.36 or x < 0.22) -- below the hairline, between the brows
+	if not (n.Z < -0.6
+		and not pimpleBeardBlocked(beard, p, n)
+		and y < 3.30 -- clear of hairline and eyebrow arch
 		and not (x < 0.38 and y > 2.55 and y < 3.05)
 		and not (x < 0.66 and y > 2.78 and y < 3.36)
-		and not (x < 0.46 and y > 2.36 and y < 2.62)
+		and not (x < 0.46 and y > 2.36 and y < 2.62)) then
+		return false
+	end
+	for _, bp in browPts or {} do
+		if (p - bp).Magnitude < 0.16 then
+			return false
+		end
+	end
+	return true
 end
 
 function State.new(head, order, seed: number)
@@ -356,14 +434,22 @@ function State.new(head, order, seed: number)
 	-- a nose strip that is on: {side = the end it is peeled from (-1, 1; 0 = nobody has yet), p = how far 0..1, pores, heads = what it holds}
 	state.strip = false
 
-	-- Pimples on plain face skin, blackheads on and around the nose.
+	-- Pimples on plain face skin (never on brows, hairline, or facial hair the customer actually has), blackheads on and around the nose.
 	local pimples, pores = hasService(order, "pimples"), hasService(order, "pores")
-	local coveredChin = (pimples or pores) and CHIN_BEARD[looks.beard] == true
-		and Faces.traits(looks, order.look, name).beard ~= nil
+	local beard = if pimples or pores then Faces.traits(looks, order.look, name).beard else nil
+	local coveredChin = CHIN_BEARD[beard] == true
+	local browPts = {}
+	if pimples then
+		for v, tag in head.tags do
+			if tag == "brow" then
+				table.insert(browPts, head.positions[v])
+			end
+		end
+	end
 	local plain, nosey = {}, {}
 	for _, v in state.face do
 		local tag = head.tags[v]
-		if tag == "face" and pimpleSpot(head.positions[v], head.normals[v], coveredChin) then
+		if tag == "face" and pimpleSpot(head.positions[v], head.normals[v], beard, browPts) then
 			table.insert(plain, v)
 		end
 		if tag == "nose" and head.normals[v].Y > -0.2 then -- not the underside: the stylist looks down and a moustache hides it
@@ -393,13 +479,14 @@ function State.new(head, order, seed: number)
 	state.pores = table.create(#state.poreAt, State.VAC.layers) -- [pore] = plugs left in it, 0 clear
 
 	state.teeth, state.teeth0 = {}, {}
-	local dirty = hasService(order, "teeth")
+	local ordered = hasService(order, "teeth")
+	local dirty = ordered or order.lent == "toothbrush" -- (Shared.Taste: something to brush)
 	for _, n in state.toothIds do
 		local s = if dirty then rng:NextNumber(0.6, 1) else rng:NextNumber(0, 0.15)
 		state.teeth[n], state.teeth0[n] = s, s
 	end
 	state.food = nil
-	if dirty and #state.toothIds > 0 and rng:NextNumber() < 0.6 then
+	if ordered and #state.toothIds > 0 and rng:NextNumber() < 0.6 then
 		state.food = state.toothIds[rng:NextInteger(1, #state.toothIds)]
 	end
 
@@ -486,7 +573,7 @@ function State.workIn(state, op): number
 			n += math.max((state.pores[c] or 0) - op.left, 0)
 		elseif state.face[c] then
 			local layer = if op.t == "makeup" then state.makeup[op.kind] else state[op.layer]
-			n += if (op.again and state.peeled) or layer[c] ~= (if op.t == "makeup" then op.color else true) then 1 else 0
+			n += if (op.again and op.layer == "mask" and state.peeled) or layer[c] ~= (if op.t == "makeup" then op.color else true) then 1 else 0
 		end
 	end
 	return n
@@ -535,6 +622,9 @@ function State.apply(state, op): boolean
 		return changed
 	elseif t == "paint" then
 		local changed = false
+		if not op.again and ((op.layer == "mask" and state.peeled) or (op.layer == "wash" and state.rinsed)) then
+			return false -- a stroke that was under way when a partner took it off: only a deliberate new one (again) brings it back
+		end
 		if op.again and op.layer == "mask" and state.peeled then -- a new coat
 			state.mask, state.peeled, changed = {}, false, true
 		end

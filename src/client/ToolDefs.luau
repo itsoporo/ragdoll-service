@@ -1,9 +1,9 @@
 -- ToolDefs: what every tool looks like, how it sits in the hand and on the bench, and how it moves while it is used (client
--- only). The rungs of the upgrade ladders are modelled (ToolModels, ClipperModel); the others are built here from Parts. All list their
--- moving parts the same way (`joints`, drawn exploded on design/png/15, 24-26 and 31) and one driver, ToolDefs.step, animates them,
--- for your own hands and for a partner's: all it needs to know is whether the tool is being used. Key frames: design/png/32-34.
+-- only). All are modelled (ToolModels); the Parts here only stand in for the towel until its mesh is
+-- there. All list their moving parts the same way (`joints`, drawn exploded on design/png/15, 24-26 and design/art/bench_tools/25-28)
+-- and one driver, ToolDefs.step, animates them, for your own hands and for a partner's: all it needs to know is whether the tool is
+-- being used. Key frames: design/png/32-34.
 local ToolModels = require(script.Parent:WaitForChild("ToolModels"))
-local ClipperModel = require(script.Parent:WaitForChild("ClipperModel"))
 local PoreStream = require(script.Parent:WaitForChild("PoreStream"))
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local State = require(Shared:WaitForChild("CustomerState"))
@@ -33,86 +33,22 @@ local function add(model, shape, size, cf, color, material, extra)
 	return p
 end
 
-local BALL, CYL, BLOCK = Enum.PartType.Ball, Enum.PartType.Cylinder, Enum.PartType.Block
-local NEON, METAL, GLASS = Enum.Material.Neon, Enum.Material.Metal, Enum.Material.Glass
+local BALL, BLOCK = Enum.PartType.Ball, Enum.PartType.Block
 local C = Color3.fromRGB
 local function at(x, y, z)
 	return CFrame.new(x, y, z)
 end
-local UPCYL = CFrame.Angles(0, 0, math.pi / 2) -- cylinder axis X -> Y
-local FWDCYL = CFrame.Angles(0, math.pi / 2, 0) -- cylinder axis X -> Z
--- Grip helpers. Grip space = rig.json Grip attachment on the Palm (right hand, palm -Y, fingers -Z).
-local function aim(dir: Vector3, up: Vector3?)
-	return CFrame.lookAlong(Vector3.zero, dir.Unit, up or Vector3.yAxis)
-end
--- tripod pen grip: shaft rests in the thumb-index web and points forward-down past the fingertips
-local PENCIL = CFrame.new(-0.12, 0.05, 0) * aim(Vector3.new(-0.25, -0.55, -0.8)) * CFrame.new(0, 0, 0.15)
 
 local DEFS = {}
 -- def fields: build(model) -> parts table | grip (tool pivot in hand-grip space) | tip (tool space) |
--- rest (pivot on the bench spot) | stays = it stays there and something else goes into the hand (bench = the def of what stays) | pose | gap (hover distance from the surface while touching) | points = held like a pistol, barrel along the arm | aside(eye, left, from the head's middle, normal) = the direction it points in, instead of along the skin
+-- rest (pivot on the bench spot) | stays = it stays there and something else goes into the hand (bench = the def of what stays) | pose | gap (hover distance from the surface while touching) | points = held like a pistol, barrel along the arm | bottle = and its nozzle turns to face the skin (Hands.level) | dip = lies along the skin, nose this many radians into it (Hands.along) | lift() = drawn this much farther off the skin than it works at | aside(eye, left, from the head's middle, normal) = the direction it points in, instead of along the skin
 -- joints[name] = moving parts of that name (as in ToolData): { kind = "turn" (degrees) | "slide" (studs), at, axis, range, rest }
+-- works = the part Tools changes by hand, tint = { part, its colour until one is chosen }: parts[works], parts.colorParts
 -- load() = build has to wait for this (yields), unless ready() | play(move, s) poses them: move(name, amount), s = the driver's state (ToolDefs.step). beat = strokes a second while used
 local PI2 = 2 * math.pi
 local function shuttle(s, hz: number): number -- back and forth while the motor runs, 0..1
 	return 0.5 + 0.5 * math.sin(s.t * PI2 * hz) * s.on
 end
-DEFS.clippers = {
-	pose = "grip_motor",
-	grip = at(-0.235, -0.063, 0.04) * aim(Vector3.new(-1, -0.109, -0.093)),
-	tip = Vector3.new(0, -0.05, -0.72),
-	rest = at(0, 0.16, 0.12), -- parked with the short comb
-	gap = 0.02,
-	load = ClipperModel.load,
-	ready = ClipperModel.ready,
-	build = function(m)
-		if ClipperModel.modelled() then
-			return ClipperModel.fill(m, CFrame.identity)
-		end
-		add(m, BLOCK, Vector3.new(0.34, 0.3, 1.0), at(0, 0, -0.1), C(40, 170, 170))
-		add(m, BALL, Vector3.new(0.34, 0.3, 0.34), at(0, 0, 0.4), C(40, 170, 170))
-		add(m, BLOCK, Vector3.new(0.36, 0.06, 0.5), at(0, 0.16, -0.1), C(255, 220, 80)) -- racing stripe
-		add(m, BLOCK, Vector3.new(0.4, 0.12, 0.14), at(0, -0.02, -0.65), C(200, 205, 215), METAL)
-		for i = -2, 2 do
-			add(m, BLOCK, Vector3.new(0.05, 0.08, 0.1), at(i * 0.075, -0.06, -0.74), C(230, 230, 240), METAL).Name = "cutter"
-		end
-		add(m, BLOCK, Vector3.new(0.12, 0.05, 0.14), at(0, 0.2, -0.318), C(255, 240, 201)).Name = "switch"
-		add(m, CYL, Vector3.new(0.3, 0.08, 0.08), FWDCYL + Vector3.new(0, 0, 0.62), C(30, 30, 30))
-		local light = add(m, BALL, Vector3.new(0.08, 0.08, 0.08), at(0.1, 0.16, 0.2), C(90, 255, 120), NEON)
-		-- clip-on guard comb under the blades: taller = longer cut (resized for the chosen guard while held)
-		local guard = add(m, BLOCK, Vector3.new(0.42, 0.1, 0.3), at(0, -0.13, -0.6), C(40, 40, 50), nil, { Transparency = 0.25 })
-		return { light = light, guard = guard }
-	end,
-	joints = {
-		cutter = { kind = "slide", at = { 0, -0.06, -0.74 }, axis = { 1, 0, 0 }, range = { -0.024, 0.024 }, rest = 0.5 }, -- half a tooth each way
-		switch = { kind = "slide", at = { 0, 0.2, -0.318 }, axis = { 0, 0, 1 }, range = { 0, -0.036 }, rest = 0 },
-	},
-	idle = 0.5, -- the motor hums for as long as they are held
-	play = function(move, s)
-		move("cutter", shuttle(s, 13))
-		move("switch", math.min(1, s.on * 2))
-	end,
-}
-DEFS.spray = {
-	pose = "grip_clippers",
-	grip = aim(Vector3.new(0, -0.3, -1), Vector3.new(-1, 0, 0)),
-	tip = Vector3.new(0, 0.55, -0.35),
-	rest = at(0, 0.45, 0),
-	gap = 0.9,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.7, 0.45, 0.45), UPCYL + Vector3.new(0, 0, 0), C(120, 200, 255), GLASS, { Transparency = 0.3 })
-		add(m, CYL, Vector3.new(0.2, 0.4, 0.4), UPCYL + Vector3.new(0, -0.25, 0), C(80, 160, 240))
-		add(m, BLOCK, Vector3.new(0.2, 0.22, 0.5), at(0, 0.45, -0.1), C(250, 250, 250))
-		add(m, BLOCK, Vector3.new(0.08, 0.22, 0.08), at(0, 0.28, -0.25), C(250, 90, 140)).Name = "trigger"
-		add(m, CYL, Vector3.new(0.12, 0.08, 0.08), FWDCYL + Vector3.new(0, 0.5, -0.38), C(40, 40, 40))
-		return {}
-	end,
-	joints = { trigger = { kind = "turn", at = { 0, 0.38, -0.24 }, axis = { 1, 0, 0 }, range = { 0, -32 }, rest = 0 } },
-	up = 25, down = 7, -- one pull a press
-	play = function(move, s)
-		move("trigger", s.on)
-	end,
-}
 local towels = setmetatable({}, { __mode = "k" })
 DEFS.towel = {
 	ready = ToolModels.towelReady,
@@ -120,7 +56,7 @@ DEFS.towel = {
 	pose = "massage_knead",
 	grip = at(0, 0.12, 0.05),
 	tip = Vector3.new(0, -0.1, -0.35),
-	rest = at(0, 0.12, 0),
+	rest = at(0, 0.184, 0),
 	gap = 0.06,
 	build = function(m)
 		local bones = ToolModels.towel(m)
@@ -141,205 +77,9 @@ DEFS.towel = {
 		move("flap", 0.35 + 0.35 * math.sin(s.t * 9) * s.on)
 	end,
 }
--- Nose strips: the box stays on the bench, what you take is one strip, flat under the fingers.
-local stripBox = {
-	pose = "massage_knead",
-	grip = at(0, 0.12, 0.05),
-	tip = Vector3.new(0, -0.1, -0.5),
-	rest = at(0, 0.17, 0) * CFrame.Angles(0, 0.25, 0),
-	gap = 0.05,
-	build = function(m)
-		add(m, BLOCK, Vector3.new(0.78, 0.34, 0.5), at(0, 0, 0), C(150, 232, 212))
-		add(m, BLOCK, Vector3.new(0.8, 0.07, 0.52), at(0, 0.15, 0), C(255, 150, 190))
-		add(m, BLOCK, Vector3.new(0.5, 0.01, 0.1), at(0, 0.187, 0), C(60, 50, 80)) -- the slot, and the next one looking out of it
-		add(m, BLOCK, Vector3.new(0.42, 0.2, 0.015), at(0, 0.26, 0) * CFrame.Angles(0.3, 0, 0), C(255, 255, 255))
-		add(m, BALL, Vector3.new(0.17, 0.17, 0.17), at(0, -0.04, 0.24), C(255, 206, 170)) -- a nose with a strip on it
-		add(m, BLOCK, Vector3.new(0.34, 0.07, 0.02), at(0, -0.03, 0.325), C(255, 255, 255))
-		return {}
-	end,
-}
-DEFS.strip = {
-	bench = stripBox,
-	stays = true,
-	pose = stripBox.pose, grip = stripBox.grip, tip = stripBox.tip, rest = stripBox.rest, gap = stripBox.gap,
-	build = function(m)
-		add(m, BLOCK, Vector3.new(0.8, 0.012, 0.24), at(0, -0.1, -0.5), C(252, 252, 252))
-		add(m, BLOCK, Vector3.new(0.34, 0.014, 0.34), at(0, -0.1, -0.5), C(252, 252, 252)) -- taller over the nose
-		for _, x in { -0.43, 0.43 } do
-			add(m, BLOCK, Vector3.new(0.07, 0.013, 0.24), at(x, -0.1, -0.5), C(150, 232, 212))
-		end
-		return {}
-	end,
-}
-DEFS.foam = {
-	pose = "grip_clippers",
-	grip = aim(Vector3.new(0, -0.3, -1), Vector3.new(-1, 0, 0)),
-	tip = Vector3.new(0, 0.55, -0.4),
-	rest = at(0, 0.4, 0),
-	gap = 0.25,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.7, 0.42, 0.42), UPCYL, C(255, 170, 210))
-		add(m, CYL, Vector3.new(0.12, 0.44, 0.44), UPCYL + Vector3.new(0, 0.1, 0), C(255, 255, 255))
-		add(m, CYL, Vector3.new(0.2, 0.12, 0.12), UPCYL + Vector3.new(0, 0.45, 0), C(235, 235, 240)).Name = "pump"
-		add(m, BLOCK, Vector3.new(0.14, 0.1, 0.4), at(0, 0.55, -0.18), C(255, 255, 255)).Name = "pump"
-		local bubble = add(m, BALL, Vector3.new(0.16, 0.16, 0.16), at(0, 0.56, -0.42), C(255, 255, 255), nil, { Transparency = 0.2, Name = "pump" })
-		return { bubble = bubble }
-	end,
-	joints = { pump = { kind = "slide", at = { 0, 0.55, 0 }, axis = { 0, 1, 0 }, range = { 0, -0.13 }, rest = 0 } },
-	beat = 2.5, jaw = "pump", -- as often as a held can puffs (Tools "autopump")
-	play = function(move, s)
-		move("pump", s.shut)
-	end,
-}
-DEFS.rinse = {
-	pose = "grip_clippers",
-	grip = aim(Vector3.new(-0.7, -0.5, -0.5)),
-	tip = Vector3.new(0, -0.05, -0.75),
-	rest = at(0, 0.16, 0),
-	gap = 0.7,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.75, 0.2, 0.2), FWDCYL + Vector3.new(0, 0, -0.1), C(200, 205, 215), METAL)
-		add(m, CYL, Vector3.new(0.1, 0.42, 0.42), FWDCYL + Vector3.new(0, 0, -0.55), C(200, 205, 215), METAL)
-		add(m, CYL, Vector3.new(0.02, 0.36, 0.36), FWDCYL + Vector3.new(0, 0, -0.61), C(120, 200, 255), NEON)
-		add(m, CYL, Vector3.new(0.5, 0.12, 0.12), FWDCYL + Vector3.new(0, -0.05, 0.45), C(60, 120, 220))
-		add(m, BLOCK, Vector3.new(0.1, 0.05, 0.42), at(0, -0.14, 0), C(250, 90, 80)).Name = "lever"
-		return {}
-	end,
-	joints = { lever = { kind = "turn", at = { 0, -0.12, -0.2 }, axis = { 1, 0, 0 }, range = { 22, 0 }, rest = 0 } },
-	play = function(move, s)
-		move("lever", s.on)
-	end,
-}
-DEFS.toothbrush = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, -0.06, -0.85),
-	rest = at(0, 0.06, 0),
-	gap = 0.02,
-	build = function(m)
-		add(m, BLOCK, Vector3.new(0.1, 0.07, 1.1), at(0, 0, -0.25), C(90, 190, 255))
-		add(m, BLOCK, Vector3.new(0.11, 0.1, 0.22), at(0, -0.06, -0.72), C(255, 255, 255)).Name = "bristles"
-		add(m, BLOCK, Vector3.new(0.115, 0.045, 0.1), at(0, -0.09, -0.72), C(120, 230, 200)).Name = "bristles"
-		return {}
-	end,
-	joints = { bristles = { kind = "slide", at = { 0, -0.06, -0.72 }, axis = { 0, 0, 1 }, range = { -0.045, 0.045 }, rest = 0.5 } },
-	play = function(move, s)
-		move("bristles", shuttle(s, 9))
-	end,
-}
-DEFS.lipstick = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.5),
-	rest = at(0, 0.3, 0) * CFrame.Angles(math.pi / 2, 0, 0),
-	gap = 0.01,
-	color = true,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.4, 0.16, 0.16), FWDCYL + Vector3.new(0, 0, 0), C(230, 185, 60), METAL)
-		local bullet = add(m, CYL, Vector3.new(0.2, 0.12, 0.12), FWDCYL + Vector3.new(0, 0, -0.3), C(205, 30, 60))
-		local nub = add(m, BALL, Vector3.new(0.12, 0.12, 0.12), at(0, 0, -0.4), C(205, 30, 60))
-		bullet.Name, nub.Name = "bullet", "bullet"
-		return { colorParts = { bullet, nub } }
-	end,
-	joints = { bullet = { kind = "slide", at = { 0, 0, -0.3 }, axis = { 0, 0, 1 }, range = { 0.19, 0 }, rest = 1 } },
-	play = function(move, s) -- twists up when it is taken
-		move("bullet", math.min(1, s.held / 0.4))
-	end,
-}
-DEFS.blush = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.85),
-	rest = at(0, 0.1, 0),
-	gap = 0.03,
-	color = true,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.8, 0.1, 0.1), FWDCYL + Vector3.new(0, 0, -0.05), C(40, 40, 40))
-		add(m, BLOCK, Vector3.new(0.14, 0.14, 0.12), at(0, 0, -0.5), C(230, 185, 60), METAL)
-		local head = add(m, BALL, Vector3.new(0.32, 0.32, 0.4), at(0, 0, -0.7), C(255, 110, 180))
-		head.Name = "head"
-		return { colorParts = { head } }
-	end,
-	joints = { head = { kind = "turn", at = { 0, 0, -0.5 }, axis = { 0, 1, 0 }, range = { -20, 20 }, rest = 0.5 } },
-	play = function(move, s)
-		move("head", shuttle(s, 2.2))
-	end,
-}
-DEFS.shadow = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.8),
-	rest = at(0, 0.06, 0),
-	gap = 0.01,
-	color = true,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.85, 0.07, 0.07), FWDCYL + Vector3.new(0, 0, -0.1), C(250, 250, 250))
-		local head = add(m, CYL, Vector3.new(0.2, 0.11, 0.11), FWDCYL + Vector3.new(0, 0, -0.62), C(125, 40, 110)) -- (a Ball is as big as its smallest side)
-		head.Name = "head"
-		return { colorParts = { head } }
-	end,
-	joints = { head = { kind = "turn", at = { 0, 0, -0.52 }, axis = { 0, 1, 0 }, range = { -22, 22 }, rest = 0.5 } },
-	play = function(move, s)
-		move("head", shuttle(s, 2.8))
-	end,
-}
-DEFS.trimmer = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.82),
-	rest = at(0, 0.09, 0),
-	gap = 0.01,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.85, 0.16, 0.16), FWDCYL + Vector3.new(0, 0, -0.05), C(255, 120, 90))
-		add(m, BALL, Vector3.new(0.16, 0.16, 0.16), at(0, 0, 0.37), C(255, 120, 90))
-		add(m, CYL, Vector3.new(0.06, 0.18, 0.18), FWDCYL + Vector3.new(0, 0, -0.42), C(255, 220, 80))
-		add(m, BLOCK, Vector3.new(0.07, 0.05, 0.3), at(0, 0, -0.6), C(200, 205, 215), METAL)
-		add(m, BLOCK, Vector3.new(0.05, 0.1, 0.05), at(0, 0, -0.78), C(230, 230, 240), METAL).Name = "blade" -- narrow: one stroke, one slit
-		return {}
-	end,
-	joints = { blade = { kind = "slide", at = { 0, 0, -0.78 }, axis = { 0, 1, 0 }, range = { -0.03, 0.03 }, rest = 0.5 } },
-	idle = 0.5,
-	play = function(move, s)
-		move("blade", shuttle(s, 13))
-	end,
-}
-DEFS.browpencil = {
-	pose = "grip_suction_wand",
-	grip = PENCIL,
-	tip = Vector3.new(0, 0, -0.8),
-	rest = at(0, 0.05, 0),
-	gap = 0.01,
-	build = function(m)
-		add(m, CYL, Vector3.new(1.0, 0.08, 0.08), FWDCYL + Vector3.new(0, 0, -0.1), C(110, 70, 50))
-		add(m, CYL, Vector3.new(0.1, 0.09, 0.09), FWDCYL + Vector3.new(0, 0, 0.42), C(230, 185, 60), METAL)
-		add(m, CYL, Vector3.new(0.12, 0.05, 0.05), FWDCYL + Vector3.new(0, 0, -0.66), C(225, 180, 130))
-		add(m, BALL, Vector3.new(0.05, 0.05, 0.12), at(0, 0, -0.74), C(60, 40, 35))
-		return {}
-	end,
-}
-DEFS.cup = {
-	pose = "hold_glass",
-	grip = aim(Vector3.new(0, 0, -1), Vector3.new(-1, 0, 0)) * at(0, 0, 0.05),
-	tip = Vector3.new(0, 0.3, -0.15),
-	rest = at(0, 0.3, 0),
-	gap = 0.1,
-	build = function(m)
-		add(m, CYL, Vector3.new(0.55, 0.4, 0.4), UPCYL, C(255, 255, 255), nil, { Transparency = 0.55 }) -- the level shows through
-		add(m, CYL, Vector3.new(0.12, 0.42, 0.42), UPCYL + Vector3.new(0, 0.05, 0), C(80, 170, 255))
-		local water = add(m, CYL, Vector3.new(0.03, 0.36, 0.36), UPCYL + Vector3.new(0, 0.24, 0), C(90, 180, 255), GLASS, { Name = "water" })
-		return { water = water }
-	end,
-	joints = { water = { kind = "slide", at = { 0, 0.24, 0 }, axis = { 0, 1, 0 }, range = { -0.46, 0 }, rest = 1 } },
-	down = 1,
-	play = function(move, s) -- s.level: what is left in your own cup (Tools); a partner's just drains while it is tipped
-		move("water", s.level or math.max(0, 1 - s.t / 3))
-	end,
-	-- The back bench already has a water cooler (World and its Scenery replacement).
-}
-
 
 ----------------------------------------------------------------------------------------------------
--- The modelled ladders: where they sit and what moves comes from ToolData, only the motion is written here.
+-- The modelled tools: where they sit and what moves comes from ToolData, only the motion is written here.
 local function snips(move, s)
 	move("bladeA", s.shut)
 	move("bladeB", s.shut)
@@ -349,33 +89,27 @@ local function modelled(id: string, model: string, def)
 	local held = if on.held then ToolModels.info(on.held) else on
 	def.model, def.heldModel, def.stays = model, on.held, on.held ~= nil
 	def.pose, def.grip, def.tip, def.gap, def.rest, def.joints = held.pose, held.grip, held.tip, held.gap, on.rest, ToolModels.joints(on.held or model)
-	def.points = def.pose == "hold_glass" or def.pose == "grip_post"
+	def.points = id ~= "cup" and (def.pose == "hold_glass" or def.pose == "grip_post" or def.bottle)
 	DEFS[id] = def
 	return def
 end
 modelled("safetyscissors", "safetyscissors", { beat = State.CUT.safetyscissors.beat, jaw = "bladeA", play = snips })
 modelled("scissors", "kitchenscissors", { beat = State.CUT.scissors.beat, jaw = "bladeA", play = snips })
-modelled("handtrimmer", "handtrimmer", {
-	beat = State.CUT.handtrimmer.beat, jaw = "lever",
-	play = function(move, s)
-		move("lever", s.shut)
-		move("spring", s.shut)
-		move("cutter", 0.5 + 0.5 * math.sin(s.phase * PI2 * 2)) -- over and back twice a squeeze, and centred again at its end
-	end,
-})
+modelled("barberscissors", "barberscissors", { beat = State.CUT.barberscissors.beat, jaw = "bladeA", play = snips })
+modelled("proscissors", "proscissors", { beat = State.CUT.proscissors.beat, jaw = "bladeA", play = snips })
 modelled("hairbrush", "hairbrush", {
 	play = function(move, s)
 		move("bristles", shuttle(s, 3))
 	end,
 })
 modelled("fan", "fan", {
-	up = 3, down = 0.9, spin = 5, -- turns a second at full speed; it coasts down
+	up = 8, down = 0.9, spin = 5, -- turns a second at full speed; it coasts down
 	play = function(move, s)
 		move("rotor", s.turns)
 	end,
 })
 modelled("leafblower", "leafblower", {
-	up = 2.5, down = 0.8, spin = 3.4,
+	up = 10, down = 0.8, spin = 3.4,
 	play = function(move, s)
 		move("button", if s.using then 1 else 0)
 		move("impeller", s.turns)
@@ -389,10 +123,10 @@ modelled("airblower", "airblower", {
 		move("nozzle", s.kick)
 	end,
 })
-modelled("cream", "creamjar", {})
+modelled("cream", "creamjar", {}).tip = Vector3.new(0, -0.18, -0.26) -- the underside of DOLLOP: it lies on the skin, not in it
 modelled("maskbrush", "maskspreader", {
 	decor = function(m, spot) -- the tub stays on the bench
-		ToolDefs.fill(m, "masktub", spot * at(0.225, 0, 0.16))
+		ToolDefs.fill(m, "masktub", spot * at(0.225, 0.08, 0.16))
 	end,
 	play = function(move, s) -- the clay presses flat against the spreader and springs back (further in it comes out underneath)
 		move("clay", s.on * (0.25 + 0.2 * math.sin(s.t * 11)))
@@ -423,7 +157,69 @@ local wand = modelled("suction", "vacwand", {
 		move("button", if s.using then 1 else 0)
 	end,
 })
+machine.rest = CFrame.new(0, 0, 0.19) * machine.rest -- the deepest thing on the bench: clear of the riser
 wand.stays, wand.rest = true, machine.rest
+modelled("spray", "spray", {
+	bottle = true,
+	up = 25, down = 7, -- one pull a press
+	play = function(move, s)
+		move("trigger", s.on)
+	end,
+})
+modelled("foam", "foam", {
+	bottle = true,
+	lift = function(): number -- the knuckles clear the nose
+		return 0.15
+	end,
+	beat = 2.5, jaw = "pump", works = "bubble", -- as often as a held can puffs (Tools "autopump")
+	play = function(move, s)
+		move("pump", s.shut)
+		move("bubble", s.shut)
+	end,
+})
+modelled("rinse", "rinse", {
+	aside = PoreStream.lean,
+	play = function(move, s)
+		move("lever", s.on)
+	end,
+})
+modelled("strip", "stripbox", {}) -- the box stays on the bench, what you take is one strip, flat under the fingers
+modelled("toothbrush", "toothbrush", {
+	play = function(move, s)
+		move("bristles", shuttle(s, 9))
+	end,
+})
+modelled("lipstick", "lipstick", {
+	color = true, tint = { "bullet", C(205, 30, 60) },
+	play = function(move, s) -- twists up when it is taken
+		move("bullet", math.min(1, s.held / 0.4))
+	end,
+})
+modelled("blush", "blush", {
+	color = true, tint = { "head", C(255, 110, 180) },
+	play = function(move, s)
+		move("head", shuttle(s, 2.2))
+	end,
+})
+modelled("shadow", "shadow", {
+	color = true, tint = { "head", C(125, 40, 110) },
+	play = function(move, s)
+		move("head", shuttle(s, 2.8))
+	end,
+})
+modelled("trimmer", "trimmer", {
+	idle = 0.5,
+	play = function(move, s)
+		move("blade", shuttle(s, 13))
+	end,
+})
+modelled("browpencil", "browpencil", {})
+modelled("cup", "cup", {
+	down = 1, works = "water",
+	play = function(move, s) -- s.level: what is left in your own cup (Tools); a partner's just drains while it is tipped
+		move("water", s.level or math.max(0, 1 - s.t / 3))
+	end,
+})
 
 ToolDefs.DEFS = DEFS
 function ToolDefs.def(id: string)
@@ -561,7 +357,19 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Building
+-- The cream on the fingertips: bigger than the modelled dab (creamdollop), which was hidden behind them. Diameter, then where.
+local DOLLOP = { { 0.36, at(0.03, -0.06, -0.27) }, { 0.29, at(-0.13, -0.06, -0.17) }, { 0.27, at(0.15, -0.05, -0.14) }, { 0.2, at(-0.04, -0.01, -0.41) } }
+
+ToolDefs.CREAM_CLEAR = 0.4 -- see-through from the start; Tools fades it from here as it is rubbed in
+
 function ToolDefs.fill(model: Model, id: string, to: CFrame?)
+	if id == "creamdollop" and model.PrimaryPart then
+		for _, b in DOLLOP do
+			local ball = add(model, BALL, Vector3.one * b[1], model.PrimaryPart.CFrame * b[2], C(255, 253, 246))
+			ball.Name, ball.Transparency = "body", ToolDefs.CREAM_CLEAR
+		end
+		return true
+	end
 	local from = ToolModels.build(id) -- may yield
 	local root = model.PrimaryPart
 	if not root and not (to and model.Parent) then -- destroyed while the mesh was on its way: a better rung took its place on the bench
@@ -600,6 +408,24 @@ function ToolDefs.build(id: string, held: boolean?, ready: ((Model) -> ())?): (M
 	m.PrimaryPart = pivot
 	local parts = {}
 	local which = if held and def.heldModel then def.heldModel else def.model
+	if def.works then
+		parts[def.works] = Instance.new("Part") -- until the mesh is there
+	end
+	local function filled(): boolean
+		if not ToolDefs.fill(m, which) then
+			return false
+		end
+		parts.colorParts = {}
+		for _, p in m:GetChildren() do
+			if p.Name == def.works then
+				parts[p.Name] = p
+			elseif def.tint and p.Name == def.tint[1] then
+				p.Color = def.tint[2]
+				table.insert(parts.colorParts, p)
+			end
+		end
+		return true
+	end
 	local function make()
 		local cf = pivot.CFrame
 		m:PivotTo(CFrame.identity) -- it may already lie on its bench
@@ -630,10 +456,10 @@ function ToolDefs.build(id: string, held: boolean?, ready: ((Model) -> ())?): (M
 			end
 		end)
 	elseif ToolModels.ready(which) then
-		ToolDefs.fill(m, which)
+		filled()
 	else
 		task.spawn(function()
-			if ToolDefs.fill(m, which) and ready then
+			if filled() and ready then
 				ready(m)
 			end
 		end)

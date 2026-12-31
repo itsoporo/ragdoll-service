@@ -1,5 +1,5 @@
--- Decide which action owns a stroke before the glove springs move. A press on the head grabs now (always with the left
--- hand, whichever is working), and the same press dragged turns it. A press beside the head winds up: sweeping into them while held slaps (as does a flick).
+-- Decide which action owns a stroke before the glove springs move. A left-hand press on the head grabs now (the right
+-- hand never does), and the same press dragged turns it. A press beside the head winds up: sweeping into them while held slaps (as does a flick).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Swing = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Swing"))
 local Input = require(script.Parent:WaitForChild("Input"))
@@ -56,7 +56,7 @@ local function grabSpot(view, hit, ray)
 	end
 	if Grip.canHold(hit) and hit.tag ~= "nose" and hit.tag ~= "ear"
 		and not view:pimpleAt(hit.pos, 0.25) and not view:blackheadAt(hit.pos, 0.25)
-		and not (next(view.state.mask) and not view.state.peeled) and not (view.state.food and view:toothAt(hit.pos, 0.22)) then
+		and not (next(view.state.mask) and not view.state.peeled) and not view:foodAt(hit.pos) then
 		return hit
 	end
 	return nil
@@ -119,14 +119,13 @@ function HandInput.step(hand, other, view, ray, hit, pressed, blocked, jumped, d
 	elseif grip == "drag" then
 		Grip.steer(hand, dt)
 	end
-	local holder = if hand.left then hand else other
-	if pressed and not working and not blocked and view and not hand.held and not holder.held and not hand.grip and not other.grip then
+	if pressed and hand.left and not working and not blocked and view and not hand.held and not hand.grip and not other.grip then
 		local at = grabSpot(view, hit, ray)
 		if at then
-			holdHead(holder, view, at)
-			if holder.grip then
-				Grip.adopt(holder)
-				firstGrip = { hand = holder, hold = holder.grip, at = point, hit = at }
+			holdHead(hand, view, at)
+			if hand.grip then
+				Grip.adopt(hand)
+				firstGrip = { hand = hand, hold = hand.grip, at = point, hit = at }
 			end
 		end
 	end

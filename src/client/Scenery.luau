@@ -259,6 +259,8 @@ local function buildProp(pieces: { any }, mine: number, decodeSet: (string) -> a
 	return into
 end
 
+local TRIES = 3 -- for a prop or the shell, 3 s apart; then it keeps its plain parts
+
 -- Swaps in the props of the tier on screen and of the decor that stands in the salon; called again when decor is added.
 local function furnish()
 	local mine, tier, room = run, shown, folder
@@ -289,11 +291,12 @@ local function furnish()
 		return setData
 	end
 	local decor = salon:WaitForChild("Decor")
+	local failed = {} -- [key] = times: memory is short while the customers are being built
 	while true do
 		local key, pieces = nil, {}
 		for _, p in list do
 			local k = p.decor or p.name
-			if not props[k] and (key == nil or key == k) and (not p.decor or decor:FindFirstChild(k)) and not fixed[Repairs.PROPS[k] or ""] then
+			if not props[k] and (failed[k] or 0) < TRIES and (key == nil or key == k) and (not p.decor or decor:FindFirstChild(k)) and not fixed[Repairs.PROPS[k] or ""] then
 				key = k
 				table.insert(pieces, p)
 			end
@@ -313,7 +316,12 @@ local function furnish()
 			return
 		end
 		if not built then
-			break
+			failed[key] = (failed[key] or 0) + 1
+			task.wait(3)
+			if run ~= mine then
+				return
+			end
+			continue
 		end
 		if fixed[Repairs.PROPS[key] or ""] or (pieces[1].decor and not decor:FindFirstChild(key)) then -- gone while it was being built
 			built:Destroy()
@@ -370,15 +378,25 @@ local function show(tier: number)
 		return
 	end
 	local shop = require(module) :: any
-	local store, room = Instance.new("Folder"), Instance.new("Model")
-	local ok, parts = pcall(templates, store, mine, shop)
-	if not ok then
-		warn("[Scenery]", parts)
-	end
-	if not ok or not parts or run ~= mine then
+	local store, room, ok, parts
+	for try = 1, TRIES do
+		store = Instance.new("Folder")
+		ok, parts = pcall(templates, store, mine, shop)
+		if not ok then
+			warn("[Scenery]", parts)
+		end
+		if ok and parts and run == mine then
+			break
+		end
 		store:Destroy()
-		return
+		if try < TRIES and run == mine then
+			task.wait(3)
+		end
+		if try == TRIES or run ~= mine then
+			return
+		end
 	end
+	room = Instance.new("Model")
 	room.Name = "SalonScenery"
 	for _, p in shop.place do
 		local part = parts[p[1]]:Clone()

@@ -39,12 +39,19 @@ local MAKEUP_LABEL = { lips = "Lipstick", blush = "Blush", shadow = "Eyeshadow" 
 -- Tuned so pay tracks time spent (design/reviews/repeatable-r0.md; harder styles no longer lower $/min).
 local PRICE = { haircut = 18, wash = 8, pores = 10, pimples = 10, mask = 11, moisturize = 6, teeth = 11, makeup = 6, massage = 7, brows = 9 }
 local SWEEP_PAY = 2 -- on top of a haircut, once the salon has a brush and sweeps up after itself
-local STYLE_EXTRA = { trim = 0, buzz = 0, lowfade = 4, taper = 5, highfade = 8, mohawk = 11, burstfade = 14, curtains = 12 }
+local STYLE_EXTRA = { trim = 0, buzz = 0, lowfade = 6, taper = 6, highfade = 12, mohawk = 18, burstfade = 24, curtains = 20 }
 -- Seconds of patience per service: a haircut takes about 3x a skin step.
 local PATIENCE_BASE = 60 -- a plain cut is green for 86 s: a newcomer with the first scissors ends in the yellow, not in the red
 local PATIENCE = { haircut = 55, makeup = 12 } -- every other kind 22
 Orders.STARS = { 88, 72, 55, 35 } -- total needed for 5, 4, 3, 2 stars
 Orders.TIP_STARS = 4 -- a tip is for really good work only: below this there is none, whatever else would have added to it
+-- The first days: about one customer in four has no haircut, only one quick service (to: the last such day). By the close of day `by`
+-- the first face service bought has been asked for on its own.
+Orders.QUICK = { from = 2, by = 3, to = 5, cut = 0.75 }
+-- What Orders.generate takes as `cut`: the share of customers with a haircut on one of those days, else nil. sure = this one has one (the VIP).
+function Orders.cutShare(day: number, sure: boolean?): number?
+	return if day < Orders.QUICK.from or day > Orders.QUICK.to then nil elseif sure then 1 else Orders.QUICK.cut
+end
 local MOOD = { chill = 1.1, ticklish = 1.0, sleepy = 0.9, chatty = 1.0, vip = 1.35 }
 local PERSONALITIES = { "chill", "ticklish", "sleepy", "chatty", "vip" }
 
@@ -60,7 +67,7 @@ local OPEN = {
 	ticklish = { "Hee hee, be gentle!", "Okay, but please don't tickle my ears.", "I'm VERY ticklish. Just so you know." },
 	sleepy = { "*yawn*", "Mmm... wake me when it's fresh.", "Sorry, I napped in the lobby." },
 	chatty = { "Oh my gosh, hi! My cousin's dog's groomer says you're the best.", "Okay so, long story short:", "You will NOT believe my week. Anyway!" },
-	vip = { "Darling.", "I have a gala in forty minutes.", "My agent booked me here, so impress me." },
+	vip = { "Good evening.", "I have a gala in forty minutes.", "My agent booked me here, so impress me." },
 }
 local CUT_LINES = {
 	trim = { "Just a trim. My hair is touching my opinions.", "A simple trim, please. Short, tidy, no surprises.", "Trim it all round. My hat stopped fitting." },
@@ -104,27 +111,67 @@ local function pick(rng: Random, list)
 	return list[rng:NextInteger(1, #list)]
 end
 
-function Orders.line(rng: Random, key): string
-	return pick(rng, Orders.LINES[key])
+local ABOUT_HAIR = { "hair", "the cut", "my head", "a hat" }
+-- noCut: nothing about a haircut, they did not have one.
+function Orders.line(rng: Random, key, noCut: boolean?): string
+	local list = {}
+	for _, text in Orders.LINES[key] do
+		local hair = false
+		for _, word in if noCut then ABOUT_HAIR else {} do
+			hair = hair or string.find(string.lower(text), word, 1, true) ~= nil
+		end
+		if not hair then
+			table.insert(list, text)
+		end
+	end
+	return pick(rng, list)
+end
+local function noCut(services): boolean -- (of an order, or the steps of a result)
+	for _, s in services do
+		if s.kind == "haircut" then
+			return false
+		end
+	end
+	return true
 end
 
 -- What they say when their timer enters a zone (nil: nothing), and about the finished work.
 function Orders.zoneLine(rng: Random, order, zone: string): string?
-	return if zone == "green" then nil else Orders.line(rng, if zone == "red" then "hurry" elseif order.personality == "sleepy" then "sleepy" else "impatient")
+	return if zone == "green" then nil else Orders.line(rng, if zone == "red" then "hurry" elseif order.personality == "sleepy" then "sleepy" else "impatient", noCut(order.services))
 end
 function Orders.verdict(rng: Random, result): string
-	return Orders.line(rng, if result.stars >= Orders.TIP_STARS and result.tipShare == 0 then "late" else result.stars)
+	return Orders.line(rng, if result.stars >= Orders.TIP_STARS and result.tipShare == 0 then "late" else result.stars, noCut(result.steps))
 end
 
 local SKIN = { Color3.fromRGB(255, 220, 185), Color3.fromRGB(240, 195, 150), Color3.fromRGB(210, 160, 115),
-	Color3.fromRGB(170, 115, 75), Color3.fromRGB(120, 80, 50), Color3.fromRGB(85, 55, 35), Color3.fromRGB(180, 230, 140),
+	Color3.fromRGB(170, 115, 75), Color3.fromRGB(120, 80, 50), Color3.fromRGB(85, 55, 35),
 	Color3.fromRGB(250, 228, 212), Color3.fromRGB(232, 178, 138), Color3.fromRGB(198, 134, 88), Color3.fromRGB(150, 96, 58),
 	Color3.fromRGB(102, 64, 40), Color3.fromRGB(66, 42, 28), Color3.fromRGB(224, 170, 150) }
 local HAIR = { Color3.fromRGB(35, 25, 20), Color3.fromRGB(90, 55, 30), Color3.fromRGB(200, 150, 70), Color3.fromRGB(240, 220, 150),
 	Color3.fromRGB(180, 60, 30), Color3.fromRGB(150, 150, 155), Color3.fromRGB(90, 140, 255), Color3.fromRGB(255, 100, 190) }
+Orders.SKIN, Orders.HAIR = SKIN, HAIR -- (client/Montage casts its crowd from them)
 local EYES = { Color3.fromRGB(70, 45, 25), Color3.fromRGB(60, 120, 200), Color3.fromRGB(60, 150, 80), Color3.fromRGB(40, 40, 40) }
 local SHIRT = { Color3.fromRGB(255, 90, 90), Color3.fromRGB(90, 200, 255), Color3.fromRGB(255, 210, 60), Color3.fromRGB(150, 110, 255),
 	Color3.fromRGB(90, 220, 140), Color3.fromRGB(255, 150, 60), Color3.fromRGB(245, 245, 245) }
+
+-- Rare visitors, known by their skin: green sneezes like a cannon (client/Reactions), blue wants the lot and tips to match.
+Orders.RARE = {
+	green = { chance = 0.04, skin = Color3.fromRGB(180, 230, 140), line = "Ah... ahh... careful, I sneeze HARD!", notice = "RARE green customer: monster sneezes! Time the nose tap." },
+	blue = { chance = 0.04, skin = Color3.fromRGB(110, 170, 255), line = "I want the works today, and I tip HUGE!", notice = "RARE blue customer: a huge order and a triple tip!" },
+}
+local BLUE_EXTRAS, BLUE_TIP = 5, 3
+function Orders.rare(order): string?
+	if order.grudge then -- they keep their skin on an ordinary order
+		return nil
+	end
+	local skin = order.look and order.look.skin
+	for kind, r in Orders.RARE do
+		if skin == r.skin then
+			return kind
+		end
+	end
+	return nil
+end
 
 -- First customer of a new profile (design/reviews/intuitive-r0.md): a scripted trim, no thirst.
 local function tutorialOrder()
@@ -169,8 +216,9 @@ local function hoodPatience(level: number?): number
 end
 
 -- level: the room's franchise level (Config.hoodFor); kept as order.hood, so a customer keeps the rule they came in with.
--- off: services nobody may ask for ({[kind] = true}, Config.SWITCHES).
-function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: boolean?, level: number?, off: { [string]: boolean }?)
+-- off: services nobody may ask for ({[kind] = true}, Config.SWITCHES). cut: Orders.cutShare; whoever has none then wants one quick thing.
+-- want: a service everybody asks for today (SalonEvents.wanted), but for those quick ones.
+function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: boolean?, level: number?, off: { [string]: boolean }?, cut: number?, want: string?)
 	if first then
 		return tutorialOrder()
 	end
@@ -197,14 +245,17 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 
 	local hood = Config.hoodFor(level)
 	local personality = if hood and rng:NextNumber() < 0.5 then hood.who else pick(rng, PERSONALITIES)
+	local roll, green, blue = rng:NextNumber(), Orders.RARE.green.chance, Orders.RARE.blue.chance
+	local rare = if roll < green then "green" elseif roll < green + blue and #extras >= 2 then "blue" else nil
 	local chosen = {}
-	local wantCut = #extras == 0 or rng:NextNumber() < 0.85
+	local wantCut = rare == "blue" or #extras == 0 or rng:NextNumber() < (cut or 0.85)
+	local quick = cut ~= nil and not wantCut
 	local style = if wantCut then pick(rng, styles) else nil
 	-- Newest unlocks show up more often so fresh services get used.
 	if wantCut and #styles > 1 and rng:NextNumber() < 0.35 then
 		style = styles[#styles]
 	end
-	local nExtra = if #extras == 0 then 0 else rng:NextInteger(if wantCut then 0 else 1, math.min(3, #extras))
+	local nExtra = if #extras == 0 then 0 elseif rare == "blue" then math.min(BLUE_EXTRAS, #extras) else rng:NextInteger(if wantCut then 0 else 1, math.min(if quick then 1 else 3, #extras))
 	local pool = table.clone(extras)
 	-- unlocked, not just the kit: in co-op the franchise owner may have left with it
 	if hood and unlocked[hood.kit] and rng:NextNumber() < 0.5 then
@@ -216,13 +267,20 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 			nExtra = math.max(0, nExtra - 1)
 		end
 	end
+	local wanted = if want and not quick then table.find(pool, want) else nil
+	if wanted then
+		chosen[table.remove(pool, wanted) :: string] = true
+		nExtra = math.max(0, nExtra - 1)
+	end
 	for _ = 1, nExtra do
 		local k = table.remove(pool, rng:NextInteger(1, #pool))
 		chosen[k] = true
 	end
 
 	local services, parts, price = {}, {}, 0
-	table.insert(parts, pick(rng, OPEN[personality]))
+	if rare or not quick then -- (a quick one says at once what it is: the speech bubble has no room for more)
+		table.insert(parts, if rare then Orders.RARE[rare].line else pick(rng, OPEN[personality]))
+	end
 	if style then
 		table.insert(services, { kind = "haircut", style = style, label = Orders.STYLES[style] })
 		price += PRICE.haircut + STYLE_EXTRA[style]
@@ -270,10 +328,10 @@ function Orders.generate(rng: Random, unlocked: { [string]: boolean }, first: bo
 
 	return {
 		name = pick(rng, FIRST) .. " " .. pick(rng, LAST),
-		line = table.concat(parts, " ") .. pick(rng, CLOSE),
+		line = if rare == "blue" then parts[1] else table.concat(parts, " ") .. pick(rng, CLOSE), -- the ticket lists a blue order
 		personality = personality,
 		look = {
-			skin = pick(rng, SKIN),
+			skin = if rare then Orders.RARE[rare].skin else pick(rng, SKIN),
 			hair = pick(rng, HAIR),
 			eyes = pick(rng, EYES),
 			shirt = pick(rng, SHIRT),
@@ -320,9 +378,11 @@ function Orders.cleanFresh(list, unlocked)
 end
 
 -- The purchase the next customer asks for: the first in line that is not about a switched-off service (those wait).
-function Orders.nextFresh(list, off): string?
+-- alone: the first that can be a visit of its own, a service without a haircut.
+function Orders.nextFresh(list, off, alone: boolean?): string?
 	for _, id in list or {} do
-		if not Config.hides(Config.UNLOCK_BY_ID[id], off) then
+		local u = Config.UNLOCK_BY_ID[id]
+		if not Config.hides(u, off) and (not alone or PRICE[u.services[1]] ~= nil) then
 			return id
 		end
 	end
@@ -330,20 +390,22 @@ function Orders.nextFresh(list, off): string?
 end
 
 -- The visit after a purchase: a short order built around what was just bought (order.guide starts the HUD's how-to).
-function Orders.withFresh(order, rng: Random, unlocked, unlockId: string)
+-- day: up to Orders.QUICK.by a new service comes without a haircut.
+function Orders.withFresh(order, rng: Random, unlocked, unlockId: string, day: number?)
 	local u = Config.UNLOCK_BY_ID[unlockId]
 	local kind = u and (u.services[1] or u.job) -- job: a new tool for a service they already sell
 	if not kind then
 		return
 	end
 	local style = if Orders.STYLES[kind] then kind else nil
-	for _, s in order.services do
+	local alone = day ~= nil and day <= Orders.QUICK.by and PRICE[u.services[1]] ~= nil
+	for _, s in if alone then {} else order.services do
 		style = style or (if s.kind == "haircut" then s.style else nil)
 	end
 	if not PRICE[kind] or kind == "haircut" then -- the cooler sells no service: without a cut there would be nothing to do or pay for but the water
 		style = style or "trim"
 	end
-	local services, parts, price, patience = {}, { pick(rng, OPEN[order.personality]) }, 0, PATIENCE_BASE
+	local services, parts, price, patience = {}, if alone then {} else { pick(rng, OPEN[order.personality]) }, 0, PATIENCE_BASE
 	if style then
 		table.insert(services, { kind = "haircut", style = style, label = Orders.STYLES[style] })
 		table.insert(parts, pick(rng, CUT_LINES[style]))
@@ -414,8 +476,8 @@ function Orders.hairTarget(style: string, _headLocalPos: Vector3, normal: Vector
 		return 0.2
 	elseif style == "lowfade" then
 		return fade(lat, -0.35, 0.0, 0.05, 0.6)
-	elseif style == "taper" then
-		return fade(lat, -0.4, -0.1, 0.2, 0.6)
+	elseif style == "taper" then -- the top stays as it came: only the neck and round the ears are cut
+		return if lat < -0.1 then fade(lat, -0.4, -0.1, 0.2, 0.4) else 1
 	elseif style == "highfade" then
 		return fade(lat, 0.05, 0.45, 0.05, 0.6)
 	elseif style == "mohawk" then
@@ -430,55 +492,125 @@ function Orders.hairTarget(style: string, _headLocalPos: Vector3, normal: Vector
 end
 
 -- Hair against its goal: 1 = still too long, 0 = right, -1 = too short. The ticket's red dots and the glow on the head agree,
--- and the score with them: right hair earns everything, hair SPOILT or more off earns nothing.
+-- and the score with them: right hair earns everything, hair SPOILT or more off earns nothing. high = the goal is a range (hairPlan).
 local RIGHT, SPOILT = 0.12, 0.25
-function Orders.lengthOff(len: number, goal: number): number
-	local d = len - goal
-	return if d > RIGHT then 1 elseif d < -RIGHT then -1 else 0
+function Orders.lengthOff(len: number, goal: number, high: number?): number
+	return if len - (high or goal) > RIGHT then 1 elseif len - goal < -RIGHT then -1 else 0
 end
 
--- Each haircut in clipper steps, longest guard first (a short one run over the top cannot be taken back): the guards and where they go.
+-- The length at a point, and the shortest and longest asked for right beside it (BLEND radians of turn, about a scalp cell). Anything between
+-- those is right there: a mohawk goes from its shortest level to its longest in half the width of the scissors, and nobody hits 0.31 in that.
+local BLEND = 0.08
+function Orders.hairRange(style: string, normal: Vector3): (number, number, number)
+	local at = Orders.hairTarget(style, Vector3.zero, normal)
+	local low, high = at, at
+	local a = normal:Cross(if math.abs(normal.Y) < 0.9 then Vector3.yAxis else Vector3.xAxis).Unit
+	local b = normal:Cross(a)
+	for k = 0, 7 do
+		local t = k * math.pi / 4
+		local near = Orders.hairTarget(style, Vector3.zero, (normal + (a * math.cos(t) + b * math.sin(t)) * BLEND).Unit)
+		low = math.min(low, near)
+		high = if near < 1 then math.max(high, near) else high -- (1: left as it came, which is no level to cut to)
+	end
+	return at, low, high
+end
+
+local plans = setmetatable({}, { __mode = "k" })
+-- hairRange of every scalp cell: { at, low, high }, each [cell] = length. The ticket, the glow, the scissors and the grade all go by it.
+function Orders.hairPlan(head, scalp: { number }, style: string)
+	local of = plans[head] or {}
+	plans[head] = of
+	if not of[style] then
+		local plan = { at = {}, low = {}, high = {} }
+		for c, v in scalp do
+			plan.at[c], plan.low[c], plan.high[c] = Orders.hairRange(style, head.normals[v])
+		end
+		of[style] = plan
+	end
+	return of[style]
+end
+
+-- Each haircut in clipper steps, counting up from the shortest guard: the guards and where they go. A short one run over hair that still
+-- waits for its own guard spares it (Orders.asksGuard, client/Tools levelBite).
 Orders.GUARD_STEPS = {
 	trim = { { guards = { 3 }, place = "all over" } },
 	buzz = { { guards = { 2 }, place = "all over" } },
-	lowfade = { { guards = { 4 }, place = "on top" }, { guards = { 3, 2 }, place = "blend down" }, { guards = { 1 }, place = "at the neck" } },
-	taper = { { guards = { 4 }, place = "on top" }, { guards = { 3, 2 }, place = "at the neck" } }, -- too thin a blend to be a step
-	highfade = { { guards = { 4 }, place = "on top" }, { guards = { 3, 2 }, place = "blend down" }, { guards = { 1 }, place = "the sides" } },
-	mohawk = { { guards = { 4 }, place = "the strip" }, { guards = { 3, 2 }, place = "blend down" }, { guards = { 1 }, place = "the sides" } },
-	burstfade = { { guards = { 4 }, place = "most of it" }, { guards = { 3, 2 }, place = "blend down" }, { guards = { 1 }, place = "by the ears" } },
-	curtains = { { guards = { 4 }, place = "on top" }, { guards = { 3 }, place = "blend down" }, { guards = { 2 }, place = "at the neck" } },
+	lowfade = { { guards = { 1 }, place = "at the neck" }, { guards = { 2, 3 }, place = "the middle" }, { guards = { 4 }, place = "on top" } },
+	taper = { { guards = { 2, 3 }, place = "at the neck" } },
+	highfade = { { guards = { 1 }, place = "the sides" }, { guards = { 2, 3 }, place = "the middle" }, { guards = { 4 }, place = "on top" } },
+	mohawk = { { guards = { 1 }, place = "the sides" }, { guards = { 2, 3 }, place = "the middle" }, { guards = { 4 }, place = "the strip" } },
+	burstfade = { { guards = { 1 }, place = "by the ears" }, { guards = { 2, 3 }, place = "the middle" }, { guards = { 4 }, place = "most of it" } },
+	curtains = { { guards = { 2 }, place = "at the neck" }, { guards = { 3 }, place = "the middle" }, { guards = { 4 }, place = "on top" } },
 }
-local STRAY = 0.2 -- this share of a patch may still be too long (as Orders.DONE): nobody hunts for the last hairs
-
--- How far a haircut is: its GUARD_STEPS, each {guards, place, guard = the one to use now, score = 0..100, done}.
-function Orders.guardSteps(state, style: string)
-	local total, long = table.create(#Config.GUARDS, 0), table.create(#Config.GUARDS, 0)
-	local head, hair0 = state.head, state.hair0
-	for c, v in state.scalp do
-		if not hair0 or hair0[c] > 0 then
-			local target = Orders.hairTarget(style, head.positions[v], head.normals[v])
-			local g = Orders.nearestGuard(target)
-			total[g] += 1
-			long[g] += if Orders.lengthOff(state.hair[c], target) == 1 then 1 else 0
-		end
-	end
-	local out = {}
-	for i, step in Orders.GUARD_STEPS[style] or {} do
-		local n, left, use = 0, 0, nil
-		for _, g in step.guards do
-			n += total[g]
-			left += long[g]
-			if not use and long[g] > STRAY * total[g] then
-				use = g
+-- Does the haircut on this order have a patch for this guard?
+function Orders.asksGuard(order, guard: number): boolean
+	for _, s in order.services do
+		for _, step in if s.kind == "haircut" then Orders.GUARD_STEPS[s.style] or {} else {} do
+			if table.find(step.guards, guard) then
+				return true
 			end
 		end
-		local share = if n > 0 then left / n else 0
-		out[i] = { guards = step.guards, place = step.place, guard = use or step.guards[1], score = 100 * (1 - share), done = share <= STRAY }
+	end
+	return false
+end
+local STRAY = 0.2 -- this share of a patch may still be too long (as Orders.DONE): nobody hunts for the last hairs
+local STRAY_OF = { mohawk = 0.35 } -- its narrow strip and steep edge are the hardest to get clean
+
+-- The haircut per clipper guard, in cells: cells = its patch (0: this cut has no use for it), good = what the score gives for them,
+-- short = what it takes off for hair cut too short, long = those still too long. done = the ticket's tick, spoilt = too much is too short.
+-- The score is the sum of good over the sum of cells, so the bars under the guards and the grade are one number.
+function Orders.guardProgress(state, style: string)
+	local out = {}
+	for g in Config.GUARDS do
+		out[g] = { cells = 0, good = 0, short = 0, long = 0, done = false, spoilt = false }
+	end
+	local hair0, plan = state.hair0, Orders.hairPlan(state.head, state.scalp, style)
+	for c, target in plan.at do
+		local h0, low, high = if hair0 then hair0[c] else 1, plan.low[c], plan.high[c]
+		-- bald-patch cells (Shared.Looks) can't be cut; hair the cut leaves alone (target 1) counts only once somebody cut it
+		-- (0.6: what a taper asked of the top before; a visit saved half way through that one is not spoilt)
+		if h0 > 0 and (target < 1 or state.hair[c] < math.min(h0, 0.6, low) - RIGHT) then
+			local p, len = out[Orders.nearestGuard(target)], state.hair[c]
+			local off = len - math.clamp(len, low, high)
+			local good = 1 - math.clamp((math.abs(off) - RIGHT) / (SPOILT - RIGHT), 0, 1)
+			p.cells += 1
+			p.good += good
+			p.short += if off < 0 then 1 - good else 0
+			p.long += if Orders.lengthOff(len, low, high) == 1 then 1 else 0
+		end
+	end
+	local stray = STRAY_OF[style] or STRAY
+	for _, p in out do
+		p.done = p.cells > 0 and p.long <= stray * p.cells
+		p.spoilt = p.short > stray * p.cells
+		if p.done then -- what a style forgives beyond the usual share costs no grade either, so a finished cut scores Orders.DONE in all of them
+			p.good = math.min(p.cells - p.short, p.good + math.min(p.long, (stray - STRAY) * p.cells))
+		end
 	end
 	return out
 end
 
--- The guard the ticket asks for now: its first step that is not done (nobody in the chair yet: its first).
+-- How far a haircut is: its GUARD_STEPS, each {guards, place, guard = the one to use now, score = 0..100, done}.
+function Orders.guardSteps(state, style: string, progress: any?)
+	progress = progress or Orders.guardProgress(state, style)
+	local out, stray = {}, STRAY_OF[style] or STRAY
+	for i, step in Orders.GUARD_STEPS[style] or {} do
+		local n, left, use = 0, 0, nil
+		for _, g in step.guards do
+			local p = progress[g]
+			n += p.cells
+			left += p.long
+			if not use and p.long > stray * p.cells then
+				use = g
+			end
+		end
+		local share = if n > 0 then left / n else 0
+		out[i] = { guards = step.guards, place = step.place, guard = use or step.guards[1], score = 100 * (1 - share), done = share <= stray }
+	end
+	return out
+end
+
+-- The level the ticket asks for now: its first step that is not done (nobody in the chair yet: its first).
 function Orders.guardFor(state, style: string): number
 	for _, step in if state then Orders.guardSteps(state, style) else {} do
 		if not step.done then
@@ -491,7 +623,9 @@ end
 -- Nothing left to do. A haircut goes by its guards, not its score: the top of a fade alone scores over 80, and hair cut too short
 -- is a low score no tool brings back.
 local function finished(state, s, score: number): boolean
-	if s.kind ~= "haircut" then
+	if s.kind == "makeup" then
+		return next(Orders.makeupLeft(state, s.style, s.color)) == nil
+	elseif s.kind ~= "haircut" then
 		return score >= Orders.DONE and not (s.kind == "pores" and state.strip)
 	end
 	for _, step in Orders.guardSteps(state, s.style) do
@@ -560,30 +694,61 @@ function Orders.uses(state, order, id: string): boolean
 	return false
 end
 
+local function makeupScore(state, kind: string, color: number): number
+	local zone, layer = state.zones[kind], state.makeup[kind]
+	if #zone == 0 then
+		return if next(layer) then 1 else 0
+	end
+	local inZone = {}
+	local good = 0
+	for _, c in zone do
+		inZone[c] = true
+		if layer[c] == color then
+			good += 1
+		end
+	end
+	local spill = 0
+	for c in layer do
+		if not inZone[c] then
+			spill += 1
+		end
+	end
+	return math.clamp(good / #zone / 0.8 - 0.5 * spill / #zone, 0, 1)
+end
+-- The face cells still to paint, {[cell] = true}: empty once it scores 100. The stripes on the face are exactly these, and the ticket
+-- ticks the job off when there are none.
+function Orders.makeupLeft(state, kind: string, color: number): { [number]: boolean }
+	local left = {}
+	if makeupScore(state, kind, color) < 0.995 then
+		for _, c in state.zones[kind] do
+			left[c] = if state.makeup[kind][c] ~= color then true else nil
+		end
+	end
+	return left
+end
+
 local function stepScore(state, order, s): number
 	local head = state.head
 	if s.kind == "haircut" then
 		if #state.scalp == 0 then
 			return 0
 		end
-		local sum, n, hair0 = 0, 0, state.hair0
-		for c, v in state.scalp do
-			if not hair0 or hair0[c] > 0 then -- bald-patch cells (Shared.Looks) can't be cut: not part of the job
-				local target = Orders.hairTarget(s.style, head.positions[v], head.normals[v])
-				sum += 1 - math.clamp((math.abs(state.hair[c] - target) - RIGHT) / (SPOILT - RIGHT), 0, 1)
-				n += 1
-			end
+		local sum, n = 0, 0
+		for _, p in Orders.guardProgress(state, s.style) do
+			sum += p.good
+			n += p.cells
 		end
 		return if n > 0 then sum / n else 1
 	elseif s.kind == "sweep" then
 		-- 90% off counts as all of it, once half of the cut is done: nothing to brush off yet is no work done
+		-- (a finished cut drops no more hair, however little it took: then only what lies there counts)
 		local fell, loose = State.litter(state)
 		local cut
 		for _, o in order.services do
 			cut = cut or (if o.kind == "haircut" then o else nil)
 		end
 		local due = -state.fell0
-		for c, v in state.scalp do
+		for c, v in if finished(state, cut, 0) then {} else state.scalp do
 			due += math.max(0, state.hair0[c] - Orders.hairTarget(cut.style, head.positions[v], head.normals[v]))
 		end
 		if fell <= 0.01 then
@@ -602,6 +767,9 @@ local function stepScore(state, order, s): number
 		return coverage(state.cream, #state.face)
 	elseif s.kind == "pores" then
 		-- half for the big blackheads, half for the field of small pores (90% of it counts as all: no hunting for the last one)
+		if select(2, State.dotsLeft(state)) then
+			return 1
+		end
 		local n = 0
 		for _, b in state.blackheads do
 			n += if b.out then 1 else 0
@@ -615,7 +783,7 @@ local function stepScore(state, order, s): number
 		end
 		local sum = 0
 		for _, p in state.pimples do
-			sum += p.popped or 0
+			sum += if p.popped then 1 else 0 -- gone is done: it cannot be popped again, however hard it was
 		end
 		return sum / #state.pimples
 	elseif s.kind == "teeth" then
@@ -631,26 +799,7 @@ local function stepScore(state, order, s): number
 	elseif s.kind == "brows" then
 		return BrowCut.score(state.brow, s.slits)
 	elseif s.kind == "makeup" then
-		local zone = state.zones[s.style]
-		local layer = state.makeup[s.style]
-		if #zone == 0 then
-			return if next(layer) then 1 else 0
-		end
-		local inZone = {}
-		local good = 0
-		for _, c in zone do
-			inZone[c] = true
-			if layer[c] == s.color then
-				good += 1
-			end
-		end
-		local spill = 0
-		for c in layer do
-			if not inZone[c] then
-				spill += 1
-			end
-		end
-		return math.clamp(good / #zone / 0.8 - 0.5 * spill / #zone, 0, 1)
+		return makeupScore(state, s.style, s.color)
 	end
 	return 0
 end
@@ -695,9 +844,13 @@ function Orders.toolsFor(state, s): ({ string }, number)
 end
 
 Orders.DONE = 80 -- a step this good is ticked off
--- Does the clipper guard (1-5) set how short this tool cuts? Scissors stop at the ordered length by themselves.
+function Orders.creamed(state): boolean
+	return coverage(state.cream, #state.face) * 100 >= Orders.DONE
+end
+-- Every pair of scissors lets the player pick how short it cuts (the level, 1-5: Config.GUARDS).
+Orders.LEVELLED = { safetyscissors = true, scissors = true, barberscissors = true, proscissors = true }
 function Orders.guarded(tool: string?): boolean
-	return tool == "clippers" or (State.CUT[tool] ~= nil and State.CUT[tool].trim == nil)
+	return tool ~= nil and Orders.LEVELLED[tool] == true
 end
 -- Will this tool do for that job too? Any rung of its ladder does, and so do bare hands on a pimple.
 local function alsoDoes(tool: string?, kind: string): boolean
@@ -705,21 +858,42 @@ local function alsoDoes(tool: string?, kind: string): boolean
 	return ladder ~= nil and table.find(ladder, tool) ~= nil or (kind == "pimples" and tool == "hands") or (kind == "pores" and tool == "strip")
 end
 Orders.alsoDoes = alsoDoes
--- The step of score().steps to do next, as (index, its tool): what the tool in hand is for, else a job half done, a thirsty
--- customer, then ticket order. nil = all ticked off.
+-- The step of score().steps to do next, as (index, its tool): a thirsty customer (their clock runs faster), what the tool in
+-- hand is for, a job half done, then ticket order. nil = all ticked off.
 function Orders.nextStep(state, order, steps, held: string?): (number?, string?)
 	local best, bestTool, bestRank = nil, nil, 0
 	for i, s in Orders.jobs(order) do
 		if not finished(state, s, steps[i].score) then
 			local tools, at = Orders.toolsFor(state, s)
 			local same = alsoDoes(held, s.kind)
-			local rank = if held and held ~= "hands" and (same or table.find(tools, held)) then 4 elseif at > 1 then 3 elseif s.kind == "thirst" then 2 else 1
+			local rank = if s.kind == "thirst" then 5 elseif held and held ~= "hands" and (same or table.find(tools, held)) then 4 elseif at > 1 then 3 else 1
 			if rank > bestRank then
 				best, bestTool, bestRank = i, if same and at == 1 then held else tools[at], rank
 			end
 		end
 	end
 	return best, bestTool
+end
+
+-- For the bell's "are you sure?": a job still open, one never started first. Its name (nil = none) and whether it was started.
+function Orders.unfinished(state, order): (string?, boolean)
+	local steps, name = Orders.score(state, order, 0).steps, nil
+	for i, s in Orders.jobs(order) do
+		if not finished(state, s, steps[i].score) then
+			local touched = steps[i].score > 0
+			if s.kind == "haircut" then -- (hair that already suits the style scores without a single snip)
+				touched = false
+				for c, v in state.hair do
+					touched = touched or v < (if state.hair0 then state.hair0[c] else 1) - 0.005
+				end
+			end
+			if not touched then
+				return s.label, false
+			end
+			name = name or s.label
+		end
+	end
+	return name, true
 end
 
 -- What a customer says walking in: their first sentence, or two short ones. The ticket shows the rest in pictures.
@@ -740,9 +914,15 @@ local function hoodTip(hood, state, stars: number, gems: number, inTime: boolean
 		+ (if hood.press then (if stars == 5 then 1 else -0.5) else 0)
 end
 
--- What the n-th slap costs: the first (often accidental) one less, except on Tilly, whose free one the client keeps to itself.
+-- What n slaps take off the score: the first (often accidental) one less, except on Tilly, whose free one the client keeps to itself.
+-- Never more than SLAP_MAX: good work under a lot of slaps is still good work.
+Orders.SLAP_MAX = 35
+local function slapsCost(n: number, tutorial: boolean?): number
+	return if n <= 0 then 0 else math.min((if tutorial then 10 else 6) + 10 * (n - 1), Orders.SLAP_MAX)
+end
+-- What the n-th of them adds to that (0 = the most is reached).
 function Orders.slapCost(n: number, tutorial: boolean?): number
-	return if n == 1 and not tutorial then 6 else 10
+	return slapsCost(n, tutorial) - slapsCost(n - 1, tutorial)
 end
 
 -- waitSeconds = effective waiting (the server drains it faster while the customer is thirsty).
@@ -781,11 +961,12 @@ function Orders.score(state, order, waitSeconds: number)
 	end
 
 	local slaps = state.slaps -- the client sends a session's first slap as a free bump (init.client send)
-	local slapCost = if slaps > 0 then Orders.slapCost(1, order.tutorial) + 10 * (slaps - 1) else 0
-	local total = 0.8 * accuracy + 0.2 * waitScore - slapCost - penalty - damage
-	local lost = {} -- the lines under the scores: what came off the total, and for what
+	local slapCost, earned = slapsCost(slaps, order.tutorial), 0.8 * accuracy + 0.2 * waitScore
+	local total = earned - slapCost - penalty - damage
+	local lost, room = {}, math.floor(earned + 0.5) -- the lines under the scores: what came off the total, and for what; together never more than there was
 	for _, l in { { if slaps == 1 then "1 slap" else slaps .. " slaps", slapCost }, { "Slips", penalty }, { "Not ordered", damage } } do
-		local points = math.floor(l[2] + 0.5)
+		local points = math.min(math.floor(l[2] + 0.5), room)
+		room -= points
 		if points > 0 then
 			table.insert(lost, { label = l[1], points = points })
 		end
@@ -804,6 +985,9 @@ function Orders.score(state, order, waitSeconds: number)
 	local rule = if hood then hoodTip(hood, state, stars, gems, zone == "green") else 1
 	local tipShare = if stars >= Orders.TIP_STARS then Patience.TIP[zone] else 0
 	local tip = math.floor((math.floor(order.price * (total / 100) ^ 2 * mood * rule) + 2) * tipShare)
+	if Orders.rare(order) == "blue" then
+		tip *= BLUE_TIP
+	end
 	return {
 		steps = steps,
 		accuracy = math.floor(accuracy + 0.5),
@@ -886,6 +1070,37 @@ function Orders.selfTest()
 		end
 	end
 	local cut = { { kind = "haircut", style = "lowfade", label = "Low Fade" } }
+	do -- rare customers: seldom, told apart by skin, and the blue one asks for more and tips more
+		local all = { starter = true }
+		for _, u in Config.UNLOCKS do
+			all[u.id] = true
+		end
+		local green, blue, mostBlue, mostPlain = 0, 0, 0, 0
+		for seed = 1, 600 do
+			local o = Orders.generate(Random.new(seed), all, false)
+			local kind = Orders.rare(o)
+			if kind == "green" then
+				green += 1
+			elseif kind == "blue" then
+				blue += 1
+				mostBlue = math.max(mostBlue, #o.services)
+			else
+				mostPlain = math.max(mostPlain, #o.services)
+			end
+		end
+		assert(green > 0 and blue > 0 and green + blue < 100, "rare means rare")
+		assert(mostBlue > mostPlain, "a blue customer asks for more")
+		local function tipOf(skin)
+			local order = { services = cut, price = 30, personality = "chill", patience = 100, look = { skin = skin } }
+			local state = State.new(head, order, 42)
+			for c, v in state.scalp do
+				state.hair[c] = math.min(state.hair0[c], Orders.hairTarget("lowfade", head.positions[v], head.normals[v]))
+			end
+			return Orders.score(state, order, 20).tip
+		end
+		local plain = tipOf(SKIN[1])
+		assert(plain > 0 and tipOf(Orders.RARE.blue.skin) == plain * BLUE_TIP and tipOf(Orders.RARE.green.skin) == plain, "blue tips triple")
+	end
 
 	local perfect = run(cut, perfectCut("lowfade"))
 	assert(perfect.total >= 95 and perfect.stars == 5, "perfect cut should score high, got " .. perfect.total)
@@ -947,6 +1162,30 @@ function Orders.selfTest()
 		State.apply(state, { t = "slap", at = Vector3.zero, v = Vector3.zero })
 	end)
 	assert(math.abs(perfect.total - slappedOnce.total - 6) <= 1, "first slap should cost 6")
+	do -- slaps stop costing at SLAP_MAX, the till says how many there were, and no line takes off more than was there
+		for n, cost in { 6, 10, 10, 9, 0, 0 } do
+			assert(Orders.slapCost(n) == cost, "slap " .. n)
+		end
+		assert(Orders.slapCost(1, true) == 10 and Orders.slapCost(4, true) == 5 and Orders.slapCost(5, true) == 0, "Tilly's")
+		local function beaten(n, good, slips)
+			return run(cut, function(state, o)
+				if good then
+					perfectCut("lowfade")(state, o)
+				end
+				state.slaps, state.penalty = n, slips
+			end)
+		end
+		local many = beaten(25, true, 0)
+		assert(many.total == beaten(4, true, 0).total and math.abs(perfect.total - many.total - 35) <= 1, "25 slaps cost 35")
+		assert(#many.lost == 1 and many.lost[1].label == "25 slaps" and many.lost[1].points == 35, "the capped number, the real count")
+		assert(many.tip >= 0 and many.cash >= 0, "and they still pay")
+		local worst = beaten(999, false, 999)
+		local off = 0
+		for _, l in worst.lost do
+			off += l.points
+		end
+		assert(worst.total == 0 and off <= math.floor(0.8 * worst.accuracy + 0.2 * worst.wait + 1) and worst.tip == 0 and worst.cash >= 0, "never below nothing")
+	end
 	-- Bald-patch cells (hair0 = 0) are left out of the haircut score and of unordered-cut damage.
 	local balding = run(cut, function(state, o)
 		perfectCut("lowfade")(state, o)
@@ -957,8 +1196,17 @@ function Orders.selfTest()
 		state.fell0 = 0
 	end)
 	assert(balding.total >= perfect.total - 1, "bald cells should not cost score, got " .. balding.total)
+	do -- a cut that is finished as they walk in (a regular's, hardly grown): nothing falls, so nothing is left to sweep
+		local _, state = run(cut, perfectCut("lowfade"))
+		for c in state.hair do
+			state.hair[c] = math.min(state.hair0[c], state.hair[c] + 0.1)
+		end
+		state.hair0 = table.clone(state.hair)
+		State.clean(state)
+		assert(Orders.nextStep(state, { services = cut }, Orders.score(state, { services = cut, price = 30 }, 0).steps) == nil, "nothing to cut, nothing to sweep: the bell")
+	end
 	local wrongStyle = run(cut, perfectCut("mohawk"))
-	assert(wrongStyle.total < 60, "wrong style should not pass, got " .. wrongStyle.total)
+	assert(wrongStyle.total < 65 and wrongStyle.tip == 0, "wrong style should not pass, got " .. wrongStyle.total)
 	-- What the ticket points at next.
 	do
 		local jobs = { cut[1], { kind = "wash", label = "Face Wash" }, { kind = "makeup", style = "blush", color = 2, label = "Blush: Bubblegum" } }
@@ -975,7 +1223,7 @@ function Orders.selfTest()
 		assert(nextFor(nil) == "1safetyscissors" and nextFor(nil, "scissors") == "1scissors", "ticket order first")
 		assert(nextFor(perfectCut("lowfade", true), "hairbrush") == "4hairbrush" and Orders.toolsFor(select(2, run(jobs)), SWEEP)[1] == "hands", "no brush yet: by hand")
 		Orders.kit = { starter = true, kitchen = true, handtrim = true, fan = true }
-		assert(nextFor(nil) == "1handtrimmer", "the best tool of the ladder")
+		assert(nextFor(nil) == "1barberscissors", "the best tool of the ladder")
 		assert(nextFor(perfectCut("lowfade", true), "fan") == "4fan" and nextFor(perfectCut("lowfade", true)) == "2foam", "sweeping comes last, or when the tool is in hand")
 		Orders.kit = { starter = true }
 		assert(nextFor(nil, "foam") == "2foam" and nextFor(nil, "blush") == "3blush", "the tool in hand picks its job")
@@ -990,7 +1238,7 @@ function Orders.selfTest()
 		local function browTool(held)
 			return select(2, Orders.nextStep(browState, browJob, Orders.score(browState, browJob, 0).steps, held))
 		end
-		assert(browTool() == "trimmer" and browTool("clippers") == "trimmer", "slits take the trimmer")
+		assert(browTool() == "trimmer" and browTool("proscissors") == "trimmer", "slits take the trimmer")
 		local spotty = { services = { { kind = "pores" }, { kind = "pimples" } }, price = 10, personality = "chill" }
 		local spots = State.new(head, spotty, 42)
 		local function skinTool(held)
@@ -1008,11 +1256,25 @@ function Orders.selfTest()
 		State.apply(spots, { t = "paint", layer = "mask", cells = everywhere })
 		assert(skinTool() == "1hands", "peel it")
 		State.apply(spots, { t = "peel", q = 0.5 })
+		spots.mask[everywhere[next(everywhere)]] = nil -- (a cell the mask had not reached)
 		local left = State.plugsLeft(spots)
 		assert(left > 0 and left < 0.7 * (#spots.pores + #spots.pimples + #spots.blackheads) and State.mayRecoat(spots) and skinTool() == "1maskbrush", "a torn mask leaves some: once more")
 		assert(not State.apply(spots, { t = "paint", layer = "mask", cells = everywhere }), "a stroke that was under way when it came off is no new coat")
+		assert(spots.peeled == 0.5, "nor does it bring the old one back")
+		local soapy = State.new(head, spotty, 42)
+		local half = {}
+		for c in soapy.face do
+			table.insert(half, c)
+		end
+		local late = { t = "paint", layer = "wash", cells = { table.remove(half) } }
+		assert(State.apply(soapy, { t = "paint", layer = "wash", cells = half }) and State.apply(soapy, { t = "rinse" }), "washed")
+		assert(not State.apply(soapy, late) and soapy.rinsed, "late foam does not undo the rinse")
+		late.again = true
+		assert(State.apply(soapy, late) and not soapy.rinsed, "more soap on purpose does")
 		assert(State.apply(spots, { t = "paint", layer = "mask", cells = everywhere, again = true }) and State.apply(spots, { t = "peel", q = 1 }), "second coat")
-		assert(State.plugsLeft(spots) == 0 and skinTool() == "0" and not State.mayRecoat(spots), "a set mask pulls everything under it")
+		assert(State.plugsLeft(spots) == 0 and #State.plugCells(spots) == 0 and skinTool() == "0" and not State.mayRecoat(spots), "a set mask pulls everything under it")
+		spots.mask = { [1] = true }
+		assert(State.mayRecoat(spots), "a mask that hardly covered anything may go on again")
 		Orders.kit = { skinvac = true }
 		assert(Orders.toolsFor(spots, spotty.services[2])[1] == "suction", "the vacuum does everything")
 		Orders.kit = { starter = true }
@@ -1032,20 +1294,21 @@ function Orders.selfTest()
 				end
 			end
 			for c, v in st.scalp do
-				local g = Orders.nearestGuard(Orders.hairTarget(style, head.positions[v], head.normals[v]))
-				assert(named[g], style .. " needs a guard the ticket leaves out: " .. g)
+				local target = Orders.hairTarget(style, head.positions[v], head.normals[v])
+				local g = Orders.nearestGuard(target)
+				assert(named[g] or target == 1, style .. " needs a guard the ticket leaves out: " .. g)
 				if st.hair0[c] == 0 then
 					st.hair[c] = 0
 				end
 			end
-			local last = 6
+			local last = 0
 			for i in Orders.GUARD_STEPS[style] do
 				for _ = 1, #Config.GUARDS do
 					local step = Orders.guardSteps(st, style)[i]
 					if step.done then
 						break
 					end
-					assert(step.guard < last, style .. ": longest guard first")
+					assert(step.guard > last and Orders.asksGuard(job, step.guard) and not Orders.asksGuard(job, 5), style .. ": shortest guard first")
 					last = step.guard
 					for c, v in st.scalp do
 						if Orders.nearestGuard(Orders.hairTarget(style, head.positions[v], head.normals[v])) == step.guard then
@@ -1069,10 +1332,14 @@ function Orders.selfTest()
 		local state = State.new(head, thirsty, 42)
 		local i, tool = Orders.nextStep(state, thirsty, Orders.score(state, thirsty, 0).steps)
 		assert(i == 3 and tool == "cup", "water before anything new")
+		assert(select(2, Orders.nextStep(state, thirsty, Orders.score(state, thirsty, 0).steps, "proscissors")) == "cup", "water comes before the job in hand")
+		local open, started = Orders.unfinished(state, thirsty)
+		assert(open and not started, "nobody has touched them: not started")
 		perfectCut("lowfade")(state)
 		state.watered = true
 		assert(Orders.nextStep(state, thirsty, Orders.score(state, thirsty, 0).steps) == nil, "nothing left: ring the bell")
-		assert(Orders.hello("Darling. High fade! Skin on the sides, party on top.") == "Darling. High fade!", "a short hello")
+		assert(Orders.unfinished(state, thirsty) == nil, "nothing to ask about")
+		assert(Orders.hello("Good evening. High fade! Skin on the sides, party on top.") == "Good evening. High fade!", "a short hello")
 	end
 
 	local slow = run(cut, perfectCut("lowfade"), 200)
@@ -1087,7 +1354,12 @@ function Orders.selfTest()
 	assert(slow.stars == 4, "an empty timer is never five stars")
 	local said = Random.new(1)
 	assert(table.find(Orders.LINES.late, Orders.verdict(said, red)) and table.find(Orders.LINES[5], Orders.verdict(said, green)), "and they say why")
-	assert(Orders.zoneLine(said, { personality = "vip" }, "green") == nil and Orders.zoneLine(said, { personality = "vip" }, "red"), "a word when a zone starts")
+	assert(Orders.zoneLine(said, { personality = "vip" }, "green") == nil and Orders.zoneLine(said, { personality = "vip", services = cut }, "red"), "a word when a zone starts")
+	for _ = 1, 60 do -- nobody thanks for a haircut they did not have
+		for _, text in { Orders.verdict(said, { stars = said:NextInteger(1, 5), tipShare = 1, steps = { { kind = "pimples" } } }), Orders.zoneLine(said, { personality = "chill", services = { { kind = "pimples" } } }, if said:NextNumber() < 0.5 then "red" else "yellow") :: string } do
+			assert(not string.find(string.lower(text), "hair") and not string.find(text, "the cut"), "no haircut: " .. text)
+		end
+	end
 
 	-- Unordered haircut damage on a skin-only order.
 	local skin = { { kind = "pores", label = "Pore Cleaning" } }
@@ -1114,6 +1386,20 @@ function Orders.selfTest()
 		suckAll(state)
 		State.apply(state, vacuum(state, 0.5))
 	end), run(skin)
+	local nearly = run(skin, function(state)
+		suckAll(state)
+		local op = vacuum(state, 1)
+		table.remove(op.cells) -- (the test head has only a few pores)
+		State.apply(state, op)
+	end)
+	assert(nearly.accuracy == 100, "a dot left over counts as clean")
+	local rough = run({ { kind = "pimples", label = "Pimples" } }, function(state)
+		assert(#state.pimples > 0, "there is something to pop")
+		for i in state.pimples do
+			State.apply(state, { t = "pop", i = i, q = 0.15 })
+		end
+	end)
+	assert(rough.accuracy == 100, "a pimple popped too hard is still popped")
 	assert(none.accuracy == 0 and bigOnly.accuracy == 50 and half.accuracy > 60 and half.accuracy < 95, "blackheads are half the job, the field the other")
 	local ps = select(2, run(skin, function(state)
 		State.apply(state, { t = "vac", cells = { 1, 3 }, left = 3 })
@@ -1232,7 +1518,8 @@ function Orders.selfTest()
 	for i = 2, #Config.UNLOCKS do
 		assert(Config.UNLOCKS[i].price > Config.UNLOCKS[i - 1].price, "unlock prices should rise")
 		local gap = Config.UNLOCKS[i].day - Config.UNLOCKS[i - 1].day
-		assert(gap == (if Config.UNLOCKS[i].id == "kitchen" then 0 else 1), "something new on the truck every day") -- (the strips and the kitchen scissors share one)
+		local id = Config.UNLOCKS[i].id
+		assert(gap == (if id == "pimples" or id == "mohawk" then 0 else 1), "something new on the truck every day") -- (the first two evenings bring two)
 	end
 	-- Ladders: the rungs of a ladder are sold in order, and there is a tool for every job from its first day.
 	for name, list in Config.LADDERS do
@@ -1243,10 +1530,10 @@ function Orders.selfTest()
 	end
 	assert(Config.owns(Config.TOOL_BY_ID.cream, { pores = true }), "the first rung comes with the job")
 	for _, t in Config.TOOLS do
-		assert(Config.owns(t, { starter = true }) == (t.id == "safetyscissors"), "a new salon has two hands and the safety scissors, not " .. t.id)
+		assert(Config.owns(t, { starter = true }) == (t.id == "safetyscissors" or t.id == "spray"), "a new salon has two hands, the safety scissors and the spray bottle, not " .. t.id)
 		assert(table.find(Config.UNLOCK_BY_ID[t.unlock].tools, t.id), t.id .. " is sold by " .. t.unlock)
 	end
-	assert(Config.rung("clippers", { starter = true }) == "handtrimmer" and Config.rung("scissors", { starter = true, kitchen = true }) == "scissors"
+	assert(Config.rung("proscissors", { starter = true }) == "safetyscissors" and Config.rung("scissors", { starter = true, kitchen = true }) == "scissors"
 		and Config.usable(Config.TOOL_BY_ID.hairbrush, { brush = true }) and not Config.usable(Config.TOOL_BY_ID.hairbrush, { brush = true, airblower = true }), "one tool of a slot on the bench")
 	for i, t in Config.SHOP_TIERS do
 		local u = Config.UNLOCK_BY_ID[t.from]
@@ -1267,12 +1554,71 @@ function Orders.selfTest()
 		assert(not Config.supplies(saved)[1].stock, u.id .. " is not on the truck before the close of day " .. u.day)
 		saved.day += 1
 		local truck = Config.supplies(saved)
-		assert(truck[1].item == u and truck[1].stock and (i == #Config.UNLOCKS or (truck[2].item == Config.UNLOCKS[i + 1] and not truck[2].stock)), "tonight's kit, then tomorrow's")
-		saved.unlocked[u.id] = true
-		local next = Config.UNLOCKS[i + 1]
+		local next, other = Config.UNLOCKS[i + 1], truck[2].item
+		assert(truck[1].item == u and truck[1].stock and (not next or Config.waitsFor(next, saved.unlocked) or other == next and truck[2].stock), "tonight's kit, or the one behind it")
+		assert(not other.services or Config.waitsFor(other, saved.unlocked) == nil, "nothing on offer that waits")
+		Config.take(saved, u.id)
+		assert(saved.early == nil, "in order nothing is early")
 		assert(not next or next.day - Config.startDay(saved.unlocked, 0) <= 1, "an old save waits a day at most for " .. (next or u).id)
 	end
 	assert(#Config.supplies(saved) == 3 and Config.supplies(saved)[1].item.kind == "chair", "all unlocked: chair, cape and decor are left")
+
+	-- Two to choose from: whichever is picked, no evening ever has more than strict order had by then, and nothing comes before what it needs.
+	for _, off in { {}, { pimples = true }, { pores = true } } do
+		for try = 1, 40 do
+			local prof = { unlocked = if try % 4 == 0 then Orders.newSalon(try // 4) else { starter = true }, decor = {}, day = 1, off = off }
+			local strict = table.clone(prof.unlocked)
+			local function count(set)
+				local n = 0
+				for _ in set do
+					n += 1
+				end
+				return n
+			end
+			for day = 2, 32 do
+				prof.day = day
+				for _, u in Config.UNLOCKS do -- everything the old rule would have sold by tonight
+					strict[u.id] = if strict[u.id] or not Config.hides(u, off) and Config.inStock(u, day, off) then true else nil
+				end
+				while true do
+					local offers = Config.offers(prof)
+					if #offers == 0 then
+						break
+					end
+					local sale = Config.supplies(prof)[1].stock
+					assert(sale == (count(prof.unlocked) < count(strict)), "as many as in order, never more, never fewer")
+					assert(not sale or Config.sellDay(offers[1], prof) == day, "tonight")
+					if not sale then
+						break
+					end
+					local u = offers[if try % 3 == 0 then #offers else math.random(#offers)]
+					for _, id in u.tools do
+						local t = Config.TOOL_BY_ID[id]
+						assert(not t.after or Config.owns(Config.TOOL_BY_ID[t.after], prof.unlocked), "an upgrade before what it replaces: " .. id)
+					end
+					assert(not u.job or u.job == "haircut" or prof.unlocked[u.job], "a tool before its service: " .. u.id)
+					Config.take(prof, u.id)
+					for id in prof.early or {} do
+						assert(Config.missingBefore(Config.UNLOCK_BY_ID[id], prof.unlocked, off), "no longer early: " .. id)
+					end
+				end
+			end
+			assert(#Config.offers(prof) == 0 and prof.early == nil and Config.saleDay(prof) == 0, "all of them in the end, and no debt left")
+		end
+	end
+	do
+		local prof = { unlocked = { starter = true, brush = true, pimples = true, cooler = true, mohawk = true }, decor = {}, day = 5 }
+		assert(Config.offers(prof)[1].id == "kitchen" and Config.offers(prof)[2].id == "pores", "two to choose from")
+		Config.take(prof, "pores")
+		assert(prof.early.pores and Config.offers(prof)[1].id == "kitchen" and Config.offers(prof)[2].id == "strips", "the other one stays, the next slides in")
+		assert(Config.supplies(prof)[1].stock and Config.saleDay(prof) == 4, "one was still due from the evening before")
+		Config.take(prof, "strips")
+		assert(Config.saleDay(prof) == 5 and not Config.supplies(prof)[1].stock and not Config.supplies(prof)[2].stock and Config.supplies(prof)[1].day == 5, "that was it for tonight, the one passed over too")
+		assert(Config.sellDay(Config.UNLOCK_BY_ID.kitchen, prof) == 5 and Config.sellDay(Config.UNLOCK_BY_ID.makeup, prof) == 21, "the label on a locked tool")
+		Config.take(prof, "kitchen")
+		assert(prof.early == nil and Config.saleDay(prof) == 6, "back in step")
+		assert(Config.waitsFor(Config.UNLOCK_BY_ID.mask, prof.unlocked).id == "clay" and Config.waitsFor(Config.UNLOCK_BY_ID.mask, prof.unlocked, { pores = true }) == nil, "a switched-off service holds nothing up")
+	end
 
 	-- Switched-off services: never asked for, never sold, and the campaign goes on without them (and picks them up when they are back on).
 	for _, off in { { pimples = true }, { pores = true }, { pimples = true, pores = true } } do
@@ -1286,7 +1632,7 @@ function Orders.selfTest()
 			if not u.services then
 				break
 			elseif truck[1].stock then
-				assert(Config.missingBefore(u, skipper.unlocked, off) == nil, u.id .. " waits for something that is not sold")
+				assert(Config.waitsFor(u, skipper.unlocked, off) == nil, u.id .. " waits for something that is not sold")
 				skipper.unlocked[u.id], gaps = true, 0
 			else
 				gaps += 1
@@ -1354,6 +1700,20 @@ function Orders.selfTest()
 		Config.SFX[id] = asset
 	end
 
+	-- An "ow" is not the same recording every time (OOF removed, so 3+ unique clips per voice across _ouch.._ouch_5).
+	for _, voice in { "squeaky", "bubbly", "gruff", "nasal" } do
+		local heard, n = {}, 0
+		for i = 1, 5 do
+			local id = Config.SFX[voice .. "_ouch" .. (if i > 1 then "_" .. i else "")]
+			if id and id ~= "" then
+				assert(not heard[id], voice .. " repeats an ouch clip")
+				heard[id] = true
+				n += 1
+			end
+		end
+		assert(n >= 3, voice .. " needs at least three different ouches")
+	end
+
 	-- Tips are for really good work: none under TIP_STARS, always one from there on, and the pay does not depend on it.
 	local tipped, dry = 0, 0
 	for wait = 0, 200, 5 do
@@ -1386,26 +1746,37 @@ function Orders.selfTest()
 	-- Tutorial: a trim to the ordered length scores 5 stars, the first slap is free.
 	local tut = Orders.generate(rng, all, true)
 	assert(tut.tutorial and tut.services[1].style == "trim" and not tut.canThirst, "tutorial order")
+	for id in Orders.LEVELLED do
+		assert(State.CUT[id] and table.find(Config.LADDERS.cut, id), id .. " is no pair of scissors")
+	end
+	assert(Orders.guarded("safetyscissors") and Orders.guarded("scissors") and not Orders.guarded(nil), "every pair of scissors uses length levels")
 	for style, list in Orders.GUARD_STEPS do -- what comes up in the hand is what the ticket says, step after step
 		local fs = State.new(head, { services = { { kind = "haircut", style = style } } }, 5)
-		assert(Orders.guardFor(nil, style) == list[1].guards[1] and Orders.guardFor(fs, style) == Orders.guardSteps(fs, style)[1].guard, style .. ": first guard")
+		assert(Orders.guardFor(nil, style) == list[1].guards[1], style .. ": first level")
+		for _, step in Orders.guardSteps(fs, style) do
+			if not step.done then -- (this head has no hair for some)
+				assert(Orders.guardFor(fs, style) == step.guard, style .. ": first level with hair")
+				break
+			end
+		end
 		for _ = 1, 9 do
 			local use = Orders.guardFor(fs, style)
 			for c, v in fs.scalp do
-				if Orders.nearestGuard(Orders.hairTarget(style, head.positions[v], head.normals[v])) == use then
+				local target = Orders.hairTarget(style, head.positions[v], head.normals[v])
+				if target < 1 and Orders.nearestGuard(target) == use then -- (1: left as it came)
 					fs.hair[c] = math.min(fs.hair[c], Config.GUARDS[use])
 				end
 			end
 		end
 		local r = Orders.score(fs, { services = { { kind = "haircut", style = style, label = "" } }, price = 30, personality = "chill" }, 0)
-		assert(r.steps[1].score == 100, style .. ": the ticket's guards, each on its own patch, are a perfect cut, got " .. r.steps[1].score)
+		assert(r.steps[1].score == 100, style .. ": every patch at its length is a perfect cut, got " .. r.steps[1].score)
 	end
 	local tState = State.new(head, tut, 1)
 	local allCells = {}
 	for c in tState.scalp do
 		table.insert(allCells, c)
 	end
-	State.apply(tState, { t = "cut", cells = allCells, len = Config.GUARDS[Orders.guardFor(tState, "trim")] })
+	State.apply(tState, { t = "cut", cells = allCells, len = Config.GUARDS[3] })
 	assert(Orders.score(tState, tut, 10).accuracy >= 75, "Tilly may leave before anybody has swept")
 	sweepAll(tState)
 	assert(Orders.score(tState, tut, 10).stars == 5, "Tilly's trim should be 5 stars")
@@ -1448,6 +1819,46 @@ function Orders.selfTest()
 		end
 	end
 
+	-- The first days: about one in four wants one quick thing and no haircut, only what is on sale; the days after are as ever.
+	do
+		local early = { starter = true, brush = true, pimples = true }
+		for day = Orders.QUICK.from, Orders.QUICK.to do
+			early.pores = day == 5 or nil
+			local quick = 0
+			for seed = 1, 400 do
+				local q = Orders.generate(Random.new(seed), early, false, 0, {}, Orders.cutShare(day))
+				if noCut(q.services) then
+					quick += 1
+					local kind = q.services[1].kind
+					assert(#q.services == 1 and early[kind] and #Orders.jobs(q) == 1, "one quick thing, and nothing to sweep")
+					assert(Orders.rare(q) or q.personality == "vip" or q.price == math.floor(PRICE[kind] * Config.SHOP_TIERS[Config.tierFor(early)].pay + 0.5), "at its own price")
+					assert(q.patience == PATIENCE_BASE + 22, "and its own patience")
+					local asked = false
+					for _, text in EXTRA_LINES[kind] do
+						asked = asked or string.sub(text, 1, #string.match(text, "^[^%.!%?]+") :: number) == string.sub(Orders.hello(q.line), 1, #string.match(text, "^[^%.!%?]+") :: number)
+					end
+					assert(asked or Orders.rare(q), "they say what they came for: " .. Orders.hello(q.line))
+				end
+			end
+			assert(quick >= 70 and quick <= 135, "about one in four on day " .. day .. ", got " .. quick .. " of 400")
+			for seed = 1, 50 do
+				assert(not noCut(Orders.generate(Random.new(seed), early, false, 0, {}, Orders.cutShare(day, true)).services), "a VIP has a haircut")
+				assert(not noCut(Orders.generate(Random.new(seed), { starter = true, brush = true }, false, 0, {}, Orders.cutShare(day)).services), "nothing to ask for but a cut")
+				assert(not noCut(Orders.generate(Random.new(seed), { starter = true, pimples = true }, false, 0, { pimples = true }, Orders.cutShare(day)).services), "switched off")
+			end
+		end
+		for seed = 1, 50 do
+			local a, b = Orders.generate(Random.new(seed), all), Orders.generate(Random.new(seed), all, false, 0, nil, Orders.cutShare(Orders.QUICK.to + 1))
+			assert(a.line == b.line and a.price == b.price, "later days as ever")
+			local lesson = Orders.generate(Random.new(seed), early, false, 0, {}, Orders.cutShare(2))
+			Orders.withFresh(lesson, rng, early, "pimples", 2)
+			assert(#lesson.services == 1 and lesson.services[1].kind == "pimples" and lesson.guide == "pimples" and lesson.price == PRICE.pimples * Config.SHOP_TIERS[Config.tierFor(early)].pay // 1, "the first pimple visit is only that")
+			Orders.withFresh(lesson, rng, early, "brush", 2)
+			assert(lesson.services[1].kind == "haircut", "a brush needs a haircut")
+		end
+		assert(Orders.nextFresh({ "brush", "mohawk", "cooler", "pimples" }, {}, true) == "pimples" and Orders.nextFresh({ "brush", "cooler" }, {}, true) == nil and Orders.nextFresh({ "pimples" }, { pimples = true }, true) == nil, "a visit of its own")
+	end
+
 	-- Neighbourhoods: every franchise level, at every step of its unlock row and with its kit gone (the owner left a co-op
 	-- room), only rolls orders the room can do; its kit and temperament show; the first salon rolls as if there were none.
 	local function rolls(level, owned)
@@ -1473,7 +1884,7 @@ function Orders.selfTest()
 					assert(id == "hands" or Config.owns(Config.TOOL_BY_ID[id], owned), hood.name .. " points at a tool nobody owns: " .. id)
 				end
 			end
-			assert(#h.services >= 1 and #h.services <= 6 and h.hood == level and (can.thirst or not h.canThirst), "bad order in " .. hood.name)
+			assert(#h.services >= 1 and #h.services <= (if Orders.rare(h) == "blue" then 8 else 6) and h.hood == level and (can.thirst or not h.canThirst), "bad order in " .. hood.name)
 			kits += if has then 1 else 0
 			who += if h.personality == hood.who then 1 else 0
 		end

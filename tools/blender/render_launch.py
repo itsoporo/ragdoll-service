@@ -72,10 +72,10 @@ def dump(names, more=(), edit=lambda s: s, keys=("customers", "gloves")):     # 
     import luau_body
     read = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
     paths = glob.glob(os.path.join(ROOT, "src", "shared", "**", "*.luau"), recursive=True)
-    paths += [os.path.join(ROOT, "src", "client", n + ".luau") for n in ("Variety", "Skin", "Hair", "Accessories", "MeshBuilder", "Quality", "Sfx", *more)]
+    paths += [os.path.join(ROOT, "src", "client", n + ".luau") for n in ("Variety", "Skin", "Hair", "Accessories", "VipWear", "MeshBuilder", "Quality", "Sfx", *more)]
     src = ['["%s"] = [====[%s]====],' % (os.path.relpath(p, os.path.join(ROOT, "src")).replace("\\", "/")[:-5], read(p)) for p in paths]
     tools = read("src", "client", "ToolDefs.luau")
-    clip = tools[tools.index("DEFS.clippers = {"):tools.index("DEFS.spray = {")]
+    clip = tools[tools.index("DEFS.clippers = {"):tools.index("local towels = ")]
     rooms = sorted({SCENES[n]["room"] for n in names} - {0})
     scenes = [{k: SCENES[n][k] for k in keys} for n in names]
     gen = os.path.join(ROOT, "tools", "analysis", ".gen", "launch.gen.luau")

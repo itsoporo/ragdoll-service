@@ -7,8 +7,9 @@ local Patience = require(script.Parent.Patience)
 local Stylist = {}
 
 -- time = seconds with the shop open. earned = every dollar into the till. best = best review in %. bestDay = $ of the best day.
--- hairs = tufts cut. oops = nicks, drops, spills and the like. walkouts = served in the red (saved under the old name: they used to storm out).
-local COUNTERS = { "time", "earned", "tips", "best", "bestDay", "fives", "slaps", "hairs", "pops", "drinks", "oops", "walkouts" }
+-- team = customers served along with another player. place = best leaderboard place (Config.BADGES).
+-- fly, wig = best round of the After Hours games (Shared.AfterHours). hairs = tufts cut. oops = nicks, drops, spills and the like. walkouts = served in the red (saved under the old name: they used to storm out).
+local COUNTERS = { "time", "earned", "tips", "best", "bestDay", "fives", "slaps", "hairs", "pops", "drinks", "oops", "walkouts", "team", "place", "fly", "wig" }
 
 -- Titles by card rank; color = the card itself.
 Stylist.RANKS = {
@@ -80,13 +81,15 @@ function Stylist.onOp(prof, op, work: number)
 		life.hairs += work
 	elseif op.t == "peel" then
 		life.pops += work
+	elseif op.free then
+		life.slaps += 1 -- the unpunished first slap of a session travels as a bump
 	elseif COUNT_OP[op.t] then
 		life[COUNT_OP[op.t]] += 1
 	end
 end
 
--- A customer paid: cash = all this player got out of it, tip = the part that was tip.
-function Stylist.onServed(prof, result, helped: boolean?, cash: number, tip: number)
+-- A customer paid: cash = all this player got out of it, tip = the part that was tip, team = somebody else worked on them too.
+function Stylist.onServed(prof, result, helped: boolean?, cash: number, tip: number, team: boolean?)
 	local life = Stylist.life(prof)
 	life.earned += cash
 	life.tips += tip
@@ -94,6 +97,7 @@ function Stylist.onServed(prof, result, helped: boolean?, cash: number, tip: num
 		life.best = math.max(life.best, result.total)
 		life.fives += if result.stars >= 5 then 1 else 0
 		life.walkouts += if Patience.zone(result.patience or 1) == "red" then 1 else 0
+		life.team += if team then 1 else 0
 	end
 end
 
@@ -115,6 +119,11 @@ function Stylist.stats(prof)
 	s.days = math.max(0, (prof.day or 1) - 1) -- profile.day = the day they are on
 	s.franchise = prof.franchise or 0
 	s.tier = if s.franchise > 0 then #Config.SHOP_TIERS else Config.tierFor(prof.unlocked)
+	s.joined = 1 -- whoever has a profile is here
+	s.pets = 0
+	for _ in prof.pets or {} do
+		s.pets += 1
+	end
 	s.friends = 0
 	for id, level in (type(prof.meta) == "table" and prof.meta.book) or {} do -- a gold stamp in the book stays, hearts can go down again
 		s.friends += if level == 2 and string.sub(id, 1, 4) == "reg_" then 1 else 0
@@ -126,11 +135,23 @@ function Stylist.has(stats, badge): boolean
 	return stats[badge.stat] >= badge.n
 end
 
+function Stylist.badge(id)
+	for _, b in Config.BADGES do
+		if b.id == id then return b end
+	end
+	return nil
+end
+
+-- One-off achievements and leaderboard positions make more sense as instructions.
+function Stylist.progress(stats, badge): number?
+	return if badge.n > 1 and badge.stat ~= "place" then math.min(badge.n, math.floor(stats[badge.stat])) else nil
+end
+
 -- The card's rank number, and its title. Only ever goes up. frac = way to the next title (1 = the last one), next = its number.
 function Stylist.rank(stats)
 	local n = math.floor(stats.stars) + 10 * stats.days + 100 * stats.franchise
 	for _, b in Config.BADGES do
-		n += if Stylist.has(stats, b) then 25 else 0
+		n += if b.stat ~= "joined" and Stylist.has(stats, b) then 25 else 0 -- (turning up is no rank: everybody starts at 0)
 	end
 	local i = 1
 	while Stylist.RANKS[i + 1] and n >= Stylist.RANKS[i + 1].at do
@@ -167,6 +188,18 @@ function Stylist.selfTest()
 	s = Stylist.stats(p)
 	assert(s.hairs == 7 and s.slaps == 1 and s.earned == 49 and s.tips == 10 and s.bestDay == 49, "counted")
 	assert(s.best == 97 and s.fives == 1, "a partner's customer and an unpaid one are not your review")
+	Stylist.onServed(p, { stars = 3, total = 60 }, true, 0, 0, true)
+	s = Stylist.stats(p)
+	assert(s.team == 1 and s.place == 0 and s.pets == 0, "one customer as a team, no pet yet")
+	Stylist.onOp(p, { t = "bump" }, 0)
+	assert(Stylist.stats(p).slaps == 1, "a nudge is no slap")
+	Stylist.onOp(p, { t = "bump", free = true }, 0)
+	assert(Stylist.stats(p).slaps == 2, "the free slap is one")
+	Stylist.onServed(p, { stars = 5, total = 100 }, false, 0, 0)
+	assert(not Stylist.has(Stylist.stats(p), { stat = "best", n = 100 }), "a partner's S is not yours")
+	Stylist.onServed(p, { stars = 5, total = 100 }, true, 0, 0)
+	assert(Stylist.has(Stylist.stats(p), { stat = "best", n = 100 }), "an S")
+	assert(Stylist.stats({ pets = { biscuit = true, pip = true } }).pets == 2, "pets are counted")
 	-- stamps
 	local ids = {}
 	for _, b in Config.BADGES do
@@ -175,11 +208,12 @@ function Stylist.selfTest()
 		ids[b.id] = true
 	end
 	assert(Stylist.has(s, Config.BADGES[2]) and not Stylist.has(s, Config.BADGES[1]), "five stars, nobody counted as served")
+	assert(Stylist.progress({ pops = 37.5 }, { stat = "pops", n = 100 }) == 37 and not Stylist.progress({ place = 2 }, { stat = "place", n = 3 }), "places are not a counter")
 	-- ranks go up in order, and the last one is the end
 	for i = 2, #Stylist.RANKS do
 		assert(Stylist.RANKS[i].at > Stylist.RANKS[i - 1].at, "rank order")
 	end
-	s.stars, s.days, s.franchise, s.fives = 0, 0, 0, 0
+	s.stars, s.days, s.franchise, s.fives, s.slaps = 0, 0, 0, 0, 0
 	local r = Stylist.rank(s)
 	assert(r.n == 0 and r.index == 1 and r.frac == 0 and r.next == Stylist.RANKS[2].at, "first day")
 	s.stars = 1e5

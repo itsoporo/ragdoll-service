@@ -30,6 +30,8 @@ local Lumps = require(script.Parent:WaitForChild("Lumps"))
 local Brows = require(script.Parent:WaitForChild("Brows"))
 local Pores = require(script.Parent:WaitForChild("Pores"))
 local NoseStrip = require(script.Parent:WaitForChild("NoseStrip"))
+local PlugsWear = require(script.Parent:WaitForChild("PlugsWear"))
+local MaskSheet = require(script.Parent:WaitForChild("MaskSheet"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local CustomerView = {}
@@ -83,7 +85,7 @@ local RIG_POSES = {
 	knocked_back = { Chest = { r = { 20, 0, 0 }, p = { 0, 0, 0.15 } }, Neck = { r = { 12, 0, 0 } }, Head = { r = { 22, 0, 8 } }, Jaw = { r = { -26, 0, 0 } }, Tongue1 = { r = { 10, 0, 0 } }, Tongue2 = { r = { 15, 0, 0 } }, EyeL = { r = { 24, 25, 0 } }, EyeR = { r = { -10, -25, 0 } }, EarL = { r = { 0, 0, -22 } }, EarR = { r = { 0, 0, 22 } }, BrowL = { p = { 0, 0.14, 0 } }, BrowR = { p = { 0, 0.14, 0 } }, LidUpperL = { r = { 14, 0, 0 } }, LidUpperR = { r = { 14, 0, 0 } }, MouthCornerL = { p = { 0.05, 0.02, 0 } }, MouthCornerR = { p = { -0.05, 0.02, 0 } } },
 	relaxed_massage = { Chest = { r = { 5, 0, 0 } }, Head = { r = { 8, 0, 12 } }, Jaw = { r = { -4, 0, 0 } }, LidUpperL = { r = { -76, 0, 0 } }, LidUpperR = { r = { -76, 0, 0 } }, LidLowerL = { r = { 10, 0, 0 } }, LidLowerR = { r = { 10, 0, 0 } }, BrowL = { r = { 0, 0, 8 }, p = { 0, 0.05, 0 } }, BrowR = { r = { 0, 0, -8 }, p = { 0, 0.05, 0 } }, MouthCornerL = { p = { 0, 0.07, 0 } }, MouthCornerR = { p = { 0, 0.07, 0 } }, CheekL = { p = { 0, 0.03, 0 } }, CheekR = { p = { 0, 0.03, 0 } } },
 	mouth_wide_open = { Head = { r = { 14, 0, 0 } }, Jaw = { r = { -34, 0, 0 } }, LipUpper = { p = { 0, 0.05, 0 } }, Tongue2 = { r = { 8, 0, 0 } }, BrowL = { p = { 0, 0.08, 0 } }, BrowR = { p = { 0, 0.08, 0 } }, MouthCornerL = { p = { -0.02, 0.02, 0 } }, MouthCornerR = { p = { 0.02, 0.02, 0 } }, EyeL = { r = { -10, 0, 0 } }, EyeR = { r = { -10, 0, 0 } } },
-	drinking = { Head = { r = { 16, 0, 0 } }, Jaw = { r = { -6, 0, 0 } }, LipUpper = { p = { 0, 0, -0.07 } }, LipLower = { p = { 0, 0, -0.07 } }, MouthCornerL = { p = { 0.13, 0, -0.03 } }, MouthCornerR = { p = { -0.13, 0, -0.03 } }, EyeL = { r = { -22, 0, 0 } }, EyeR = { r = { -22, 0, 0 } }, LidUpperL = { r = { -26, 0, 0 } }, LidUpperR = { r = { -26, 0, 0 } }, CheekL = { p = { 0.03, 0, -0.04 } }, CheekR = { p = { -0.03, 0, -0.04 } } },
+	drinking = { Head = { r = { 16, 0, 0 } }, Jaw = { r = { -6, 0, 0 } }, LipUpper = { p = { 0, 0, -0.07 } }, LipLower = { p = { 0, 0, -0.07 } }, MouthCornerL = { p = { 0.13, 0, -0.03 } }, MouthCornerR = { p = { -0.13, 0, -0.03 } }, LidUpperL = { r = { -38, 0, 0 } }, LidUpperR = { r = { -38, 0, 0 } }, CheekL = { p = { 0.03, 0, -0.04 } }, CheekR = { p = { -0.03, 0, -0.04 } } },
 	pop_wince = { Head = { r = { -6, 12, 5 } }, Jaw = { r = { -5, 0, 0 } }, Nose = { p = { 0, 0.05, 0.02 } }, LipUpper = { p = { 0, 0.06, 0 } }, LidUpperL = { r = { -78, 0, 0 } }, LidUpperR = { r = { -78, 0, 0 } }, LidLowerL = { r = { 26, 0, 0 } }, LidLowerR = { r = { 26, 0, 0 } }, BrowL = { r = { 0, 0, 16 }, p = { 0, -0.04, 0 } }, BrowR = { r = { 0, 0, -16 }, p = { 0, -0.04, 0 } }, CheekL = { p = { 0, 0.07, -0.02 } }, CheekR = { p = { 0, 0.07, -0.02 } }, MouthCornerL = { p = { -0.07, -0.03, 0 } }, MouthCornerR = { p = { 0.07, -0.03, 0 } } },
 	-- massage melt: everything sags, lids heavy, head lolls (blended by view.melt on top of any expression)
 	melted = { Chest = { r = { 8, 0, 0 } }, Neck = { r = { 10, 0, 6 } }, Head = { r = { 14, 0, 16 } }, Jaw = { r = { -10, 0, 0 } }, LipLower = { p = { 0, -0.04, 0 } }, LidUpperL = { r = { -70, 0, 0 } }, LidUpperR = { r = { -70, 0, 0 } }, LidLowerL = { r = { 12, 0, 0 } }, LidLowerR = { r = { 12, 0, 0 } }, CheekL = { p = { 0, -0.05, 0.02 } }, CheekR = { p = { 0, -0.05, 0.02 } }, MouthCornerL = { p = { 0.02, -0.06, 0 } }, MouthCornerR = { p = { -0.02, -0.06, 0 } }, BrowL = { r = { 0, 0, 10 }, p = { 0, 0.04, 0 } }, BrowR = { r = { 0, 0, -10 }, p = { 0, 0.04, 0 } }, EarL = { r = { 0, 0, -12 } }, EarR = { r = { 0, 0, 12 } } },
@@ -184,6 +186,9 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	-- the skin wobbles (SoftBody). Rays test `query`. Only those last two use editable memory.
 	local query, idToIndex = MeshBuilder.query(decoded)
 	made.query = query
+	if not query then
+		return nil -- no memory for the rays: stop before building the rest of them
+	end
 	Quality.yieldSlice()
 	local body = Body.new(look, info.seed or 1, room:GetAttribute("Chair"), room:GetAttribute("Cape"), decoded.looks.woman)
 	made.body = body
@@ -248,13 +253,10 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	if skin then
 		Variety.paint(skin, decoded, state, look) -- shirt pattern, bald-patch skin, stubble
 	end
-	local hair = Hair.new(decoded, state, look, rng)
+	local hair = not spare and Hair.new(decoded, state, look, rng, Quality.isFocus(chairIndex)) or nil
 	made.hair = hair
 	if not hair and #state.scalp > 0 and not spare then
 		return nil
-	end
-	if hair and order.tutorial and not spare then
-		hair:addGlow()
 	end
 	Quality.yieldSlice()
 
@@ -272,7 +274,7 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 	end
 
 	local self = setmetatable({
-		state = state, order = order, chair = chairIndex, decoded = decoded,
+		state = state, order = order, chair = chairIndex, decoded = decoded, seed = info.seed or 1,
 		build = build, face = face, pieces = made.pieces, mesh = query, idToIndex = idToIndex, part = build.part, skin = skin, hair = hair, body = body, model = model,
 		personality = order.personality or "chill",
 		seat = Config.CHAIRS[chairIndex] or CFrame.new(chairIndex * 20, 2.6, 0),
@@ -317,7 +319,8 @@ local function create(chairIndex: number, info, made, spare: boolean?)
 		end
 	end
 	self.lumps = Lumps.new(self, skin == nil, hair == nil)
-	self.extras = Accessories.new(self) -- glasses, earrings, beard (nil if none)
+	self.extras = Accessories.new(self, info.hat) -- glasses, earrings, beard (nil if none)
+	self.plugs = PlugsWear.new(self)
 	model.Parent = Workspace
 	self.conn = RunService.PreSimulation:Connect(function(dt)
 		self:_tick(dt)
@@ -368,6 +371,9 @@ end
 
 -- The chair in view runs every frame; the others follow Quality "offscreen" (full, 20 Hz, or frozen).
 function CustomerView:_tick(dt: number)
+	if self.resting then -- (client/AfterHours, while its result is up)
+		return
+	end
 	local m = self.motion -- (Gait) on the way in or out, or in the line outside
 	local mode = if Quality.isFocus(self.chair) or (m and m.outside) then "sim" else Quality.get("offscreen")
 	if m and mode == "frozen" then
@@ -493,14 +499,53 @@ function CustomerView:_layStrip()
 		self.strip = nil
 	end
 	if self.state.strip then
+		local held = self.state.strip
 		task.spawn(function() -- yields
-			local strip = NoseStrip.new(self)
-			if strip and (self.dead or strip.held ~= self.state.strip) then
-				strip:destroy()
-			else
-				self.strip = strip
+			for _ = 1, 5 do -- no memory for it: a moment later there may be
+				local strip = NoseStrip.new(self)
+				if strip and (self.dead or strip.held ~= self.state.strip) then
+					strip:destroy()
+				else
+					self.strip = strip
+				end
+				if strip then
+					return
+				end
+				task.wait(1)
+				if self.dead or self.state.strip ~= held then
+					return
+				end
 			end
 		end)
+	end
+end
+
+-- The mask as a sheet, made while it dries. One try for each coat: without it Skin peels the picture.
+function CustomerView:_makeSheet()
+	self.sheetTried = true
+	local run = (self.sheetRun or 0) + 1
+	self.sheetRun = run
+	task.spawn(function() -- yields
+		self.skin:prepBare()
+		local sheet = if self.sheetRun == run and not self.dead then MaskSheet.new(self) else nil
+		if self.sheetRun == run and not self.dead then
+			self.sheet = sheet
+			self.skin.bare = if sheet then self.skin.bare else nil
+		elseif sheet then
+			sheet:destroy()
+		end
+	end)
+end
+
+function CustomerView:_dropSheet()
+	self.sheetRun, self.sheetTried = (self.sheetRun or 0) + 1, false
+	if self.sheet then
+		self.sheet:destroy()
+		self.sheet = nil
+	end
+	if self.skin then
+		self.skin.bare = nil
+		self.skin:unlift()
 	end
 end
 
@@ -706,10 +751,14 @@ function CustomerView:_targets(dt: number)
 			elseif n == "Jaw" then
 				tr += Vector3.new(-flap * 0.2 - (if p == "sleepy" then self.droop * 0.12 else 0), 0, 0)
 			elseif n == "EyeL" or n == "EyeR" then
-				local dd = headLocal - e.pos
-				local yaw = atan2(-dd.X, -dd.Z)
-				local pitch = atan2(dd.Y, Vector2.new(dd.X, dd.Z).Magnitude) - self.droop * 0.3
-				tr += Vector3.new(pitch, yaw, 0)
+				if self.expr == "drink" then
+					tr += Vector3.new(-self.droop * 0.3, 0, 0) -- no cross-eyed focus on the cup rim
+				else
+					local dd = headLocal - e.pos
+					local yaw = atan2(-dd.X, -dd.Z)
+					local pitch = atan2(dd.Y, Vector2.new(dd.X, dd.Z).Magnitude) - self.droop * 0.3
+					tr += Vector3.new(pitch, yaw, 0)
+				end
 			elseif n == "LidUpperL" or n == "LidUpperR" then
 				tr = tr:Lerp(Vector3.new(LID_CLOSED, 0, 0), lid)
 			elseif n == "LidLowerL" or n == "LidLowerR" then
@@ -739,14 +788,19 @@ function CustomerView:_step(dt: number)
 	elseif self.steady or self:isStill() or (self.work or 0) > 0.5 then
 		kMul, cMul = STEADY_K, STEADY_C
 	end
+	local braced = self.t < (self.braceUntil or 0)
 	for _, e in self.primary do
-		e.vr += fling * PUSH_SHARE[e.name] + ((e.tr - e.xr) * (e.k * kMul) - e.vr * (e.c * cMul)) * dt
-		e.xr += e.vr * dt
-		e.xr, e.vr = clampVec(e.xr, e.vr, e.lim)
-		if e.plim then
-			e.vp += ((e.tp - e.xp) * (e.k * kMul) - e.vp * (e.c * cMul)) * dt
-			e.xp += e.vp * dt
-			e.xp, e.vp = clampVec(e.xp, e.vp, e.plim)
+		if braced then
+			e.vr, e.vp = ZERO, ZERO
+		else
+			e.vr += fling * PUSH_SHARE[e.name] + ((e.tr - e.xr) * (e.k * kMul) - e.vr * (e.c * cMul)) * dt
+			e.xr += e.vr * dt
+			e.xr, e.vr = clampVec(e.xr, e.vr, e.lim)
+			if e.plim then
+				e.vp += ((e.tp - e.xp) * (e.k * kMul) - e.vp * (e.c * cMul)) * dt
+				e.xp += e.vp * dt
+				e.xp, e.vp = clampVec(e.xp, e.vp, e.plim)
+			end
 		end
 	end
 	local W = ZERO
@@ -918,6 +972,7 @@ function CustomerView:_bits(dt: number)
 			visible = k < 1
 			slide = 0.34 * k * k
 		end
+		visible = visible and not (self.sheet and self.sheet.shown and self:maskOver(v)) -- (the sheet has it)
 		if visible and not (st.strip and State.alongStrip(st.head.positions[v])) then -- (it would poke through the paper)
 			local n = N[v] or Vector3.zAxis
 			local world = self:_world(self.dom[v]) * CFrame.fromMatrix(P[v] + (if self.soft then self.soft:offset(v) else ZERO) + n * (slide - 0.03), n, n:Cross(Vector3.yAxis).Unit)
@@ -1052,6 +1107,7 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 		self.soft:step(math.min(dt, maxSteps * DT), soft and not (self.motion and self.motion.root)) -- asleep on the way
 	end
 	if self.hair then
+		self.hair:damp((self.hairWetUntil or 0) > os.clock())
 		self.hair:update(dt, self:_world(self.iHead))
 	end
 	self.shed:update(dt)
@@ -1060,7 +1116,11 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	if self.extras then
 		self.extras:update(dt)
 	end
+	self.plugs:update()
 	self:_bits(dt)
+	if self.skin and (self.dotsOn or self.dotLevel) then
+		self:_dots(dt)
+	end
 	if self.pores then
 		self.pores:update(dt)
 	end
@@ -1069,6 +1129,18 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 		if self.strip.gone then
 			self.strip = nil
 		end
+	end
+	if self.sheet then
+		self.sheet:update(dt)
+		if self.sheet.gone then
+			self.sheet = nil
+		end
+	elseif self.skin and not self.sheetTried and next(self.state.mask) and not self.state.peeled
+		and self:maskSetFraction() >= 0.5 and Quality.isFocus(self.chair) then
+		self:_makeSheet()
+	end
+	if self.gloss then
+		self:_glossUp()
 	end
 	if self.skin then
 		self.skin:update(dt)
@@ -1124,10 +1196,19 @@ function CustomerView:apply(op): boolean
 		end
 	end
 	if self.skin and SKIN_OPS[t] then
-		if t == "peel" then
+		if t == "peel" and self.sheet then
+			self.sheet:off()
+		elseif t == "peel" then
+			self:_dropSheet()
 			self.skin:startPeel()
 		end
+		if t == "peel" and self.t > 0 then -- (0: it happened before this view was there)
+			self.gloss, self.glossAt = 0, self.t + 0.8
+		end
 		self.skin:sync()
+	end
+	if t == "makeup" and self.makeupWant then
+		self:_drawMakeupGuide()
 	end
 	if SKIN_OPS[t] or t == "cut" then
 		self.lumps:sync()
@@ -1135,7 +1216,7 @@ function CustomerView:apply(op): boolean
 	if CONTACT[t] then
 		self:_touched()
 	end
-	if t == "makeup" and op.kind == "shadow" then
+	if t == "makeup" and op.kind == "shadow" or t == "paint" and op.layer ~= "wash" then -- (mask or cream: it went through the frames)
 		self:takeOffGlasses()
 	end
 
@@ -1200,7 +1281,7 @@ function CustomerView:apply(op): boolean
 		task.delay(0.15, self.vocal, self, if q >= 0.9 then "ooh" elseif q < 0.5 then "ouch" else "happy", 0.8)
 		self:express("wince", 0.5, if q >= 0.9 then "happy" elseif q >= 0.5 then "relaxed" else "annoyed", if q >= 0.9 then 2.2 else 1)
 		-- everything the mask pulled comes out with it
-		for list, anim in { blackheads = self.suckAnim, pimples = self.popAnim } do
+		for list, anim in { blackheads = if self.sheet then {} else self.suckAnim, pimples = self.popAnim } do
 			for i, was in stuck[list] do
 				if was and (st[list][i].out or st[list][i].popped) then
 					anim[i] = self.t
@@ -1214,10 +1295,15 @@ function CustomerView:apply(op): boolean
 					table.insert(cells, i)
 				end
 			end
-			self.pores:pull(cells)
+			self.pores:pull(cells, self.sheet ~= nil) -- (they hang on the sheet)
 		end
 	elseif t == "paint" and op.layer == "mask" then
 		self.maskT = self.t
+		if self.sheet and self.sheet.offAt then
+			self.sheetTried = false -- the last one is still falling
+		else
+			self:_dropSheet()
+		end
 	elseif t == "brush" then
 		self:express("bite", 0.8)
 		if stainBefore and stainBefore > 0 and st.teeth[op.tooth] <= 0 then
@@ -1355,8 +1441,9 @@ end
 
 -- What a snip at a world point leaves: {[new length] = cells}. trim = what hair that is already short loses (nil = all),
 -- then nothing goes below the `least` length; scissors stop at what was ordered. over = go on that much further (State.OVERCUT).
-function CustomerView:hairSnip(worldPos: Vector3, radius: number, trim: number?, least: number, over: number?): { [number]: { number } }
-	local floors = if trim then self:_goals() else nil
+-- free = down to `least` whatever was ordered (Orders.LEVELLED).
+function CustomerView:hairSnip(worldPos: Vector3, radius: number, trim: number?, least: number, over: number?, free: boolean?): { [number]: { number } }
+	local floors = if trim and not free then self:_goals() else nil
 	if over then
 		if not floors then
 			return {} -- no haircut ordered: every snip is one too many already
@@ -1448,8 +1535,27 @@ function CustomerView:_nearest(list, flag: string, worldPos: Vector3, radius: nu
 	return best
 end
 
+function CustomerView:hasPimple(): boolean
+	for _, p in self.state.pimples do
+		if not p.popped then
+			return true
+		end
+	end
+	return false
+end
+
+-- The first pimple still to pop, where it is now (the lesson's ring goes round it).
+function CustomerView:pimplePosition(): Vector3?
+	for _, p in self.state.pimples do
+		if not p.popped then
+			return self:_world(self.dom[p.v]) * self.decoded.positions[p.v]
+		end
+	end
+	return nil
+end
+
 function CustomerView:pimpleAt(worldPos: Vector3, radius: number): number?
-	return self:_nearest(self.state.pimples, "popped", worldPos, radius + 0.05, 0.03)
+	return self:_nearest(self.state.pimples, "popped", worldPos, radius + 0.14, 0.03) -- (a generous catch: a pimple is a small thing to hit)
 end
 
 function CustomerView:blackheadAt(worldPos: Vector3, radius: number): number?
@@ -1480,6 +1586,28 @@ function CustomerView:teethNear(worldPos: Vector3, view: CFrame): { number }
 		end
 	end
 	return out
+end
+
+-- The mask is off: a gloss runs over the fresh skin, from the forehead down to the chin, with a chime. Once for each peel.
+local GLOSS = { Vector3.new(0.45, 3.5, -0.8), Vector3.new(0.05, 3.5, -1), Vector3.new(0.62, 2.85, -0.8), Vector3.new(0, 2.95, -1.1), Vector3.new(-0.42, 3.45, -0.8),
+	Vector3.new(0.35, 2.4, -0.9), Vector3.new(-0.58, 2.85, -0.8), Vector3.new(0, 2.2, -0.9) }
+function CustomerView:_glossUp()
+	local sheet, n = self.sheet, self.gloss
+	if n == 0 and (if sheet then not sheet.thrownAt or self.t < sheet.thrownAt + 0.15 else self.t < self.glossAt) then
+		return -- (still in front of the face)
+	elseif n == 0 then
+		self.glossAt = self.t
+		Sfx.play("chandelier_chime", self:headPosition(), 0.6, 1.15)
+	elseif self.t < self.glossAt + n * 0.07 then
+		return
+	end
+	n += 1
+	local v = self.state.face[self.skin:nearestCell(GLOSS[n])]
+	self:_burst("gloss", self.decoded.positions[v], self.decoded.normals[v] or Vector3.zAxis, self.dom[v], 1)
+	if n == 3 or n == 6 then
+		Sfx.play("ding", self:headPosition(), 0.25, if n == 3 then 1.6 else 2)
+	end
+	self.gloss = if n < #GLOSS then n else nil
 end
 
 function CustomerView:mouthPosition(): Vector3
@@ -1563,6 +1691,13 @@ function CustomerView:isStill(): boolean
 	return self.t < (self.stillUntil or 0)
 end
 
+-- A strip is being pulled off their nose: neck and head freeze where they are. Any give moves the strip under the fingers, which
+-- moves the pull, which moves the head again.
+function CustomerView:brace()
+	self:holdStill()
+	self.braceUntil = self.t + 0.25
+end
+
 function CustomerView:setSqueeze(i: number, pressure: number)
 	if not self.state.pimples[i] then
 		return
@@ -1577,7 +1712,7 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Extras for Tools (not in the original contract; see ARCHITECTURE.md "Service feel")
 
--- Hatch the ordered makeup zone in its colour, so "eyeshadow goes here" needs no words. kind nil = off.
+-- Stripe what is left of the ordered makeup zone, so "eyeshadow goes here" needs no words. kind nil = off.
 function CustomerView:handprint(at: Vector3)
 	if self.skin then
 		self.skin:handprint(if at.X < 0 then -1 else 1)
@@ -1591,21 +1726,39 @@ end
 -- Photo time: no red "still too long" tint and no makeup stripes until posing(false).
 function CustomerView:posing(on: boolean)
 	if on then
-		self:setHairGuide(false)
-		self:setMakeupGuide(nil)
-		self:setBrowGuide(false)
+		self:clearGuides()
+		if self.hair then
+			self.hair:recentre()
+		end
 	end
 	self.isPosing = on
+end
+
+-- Every hint of what is left to do goes, at once: a photo may follow, or this view may not be drawn again for a while.
+function CustomerView:clearGuides()
+	self:setHairGuide(false)
+	self:setMakeupGuide(nil)
+	self:setBrowGuide(false)
+	self.dotsOn, self.dotLevel = false, nil
+	if self.skin then
+		self.skin:setDots({})
+		self.skin:update(0)
+	end
 end
 
 -- The cover photo shows the face: foam and mask still on come off this client's picture. Call it once the visit is scored.
 function CustomerView:tidy()
 	local st = self.state
 	st.rinsed, st.peeled = true, st.peeled or 0
+	self:_dropSheet()
+	self.gloss = nil
 	if self.skin then
 		self.skin.peelY, self.skin.peelManual = nil, nil
 		self.skin:sync()
 		self.skin:update(0) -- draw it now
+	end
+	if self.hair then
+		self.hair:recentre()
 	end
 	self.lumps:sync()
 end
@@ -1617,16 +1770,113 @@ function CustomerView:setBrowGuide(on: boolean)
 	end
 end
 
+function CustomerView:setDotGuide(on: boolean)
+	-- shortcut: "high" only, the glow freezes phones ~100 ms a pick-up (Skin.setDots redraws the whole face); paint it in bands to give it back
+	self.dotsOn = on and not self.isPosing and Quality.tier == "high"
+end
+
+-- Where cream still has to go (every frame it is held): left(cell) = 1 bare .. 0 rubbed in.
+function CustomerView:wantCream(left: (number) -> number)
+	if self.isPosing then
+		return
+	elseif self.skin and Quality.tier == "high" then
+		self.creamLeft, self.creamAt = left, self.t
+	else
+		self.lumps:want(left)
+	end
+end
+
+-- The blue glow on what is still to do: it fades with the rubbing, and what is done goes out in under half a second.
+local DOT_STEP = 0.12 -- the image is redrawn no more often than this
+function CustomerView:_dots(dt: number)
+	self.dotClock = (self.dotClock or DOT_STEP) + dt
+	if self.dotClock < DOT_STEP then
+		return
+	end
+	self.dotClock = 0
+	local st, goal = self.state, {}
+	if self.dotsOn then
+		local cleared = select(2, State.dotsLeft(st))
+		for _, c in State.plugCells(st, true) do
+			goal[c] = 1
+		end
+		for i, b in st.blackheads do
+			local c = st.cellAt[b.v]
+			if goal[c] and not b.out then
+				goal[c] = 1 - (self.suckP[i] or 0)
+			end
+		end
+		if cleared then -- ticked off: the few still in there are nobody's job
+			table.clear(goal)
+		end
+		for i, p in st.pimples do
+			local c = st.cellAt[p.v]
+			if not p.popped and not (st.mask[c] and not st.peeled) then
+				goal[c] = 1 - (self.squeeze[i] or 0)
+			end
+		end
+		if self.creamLeft and self.t - self.creamAt < 0.2 and not Orders.creamed(st) then
+			for _, c in self.lumps.wantCells do
+				goal[c] = math.max(goal[c] or 0, self.creamLeft(c))
+			end
+		end
+	end
+	local was, now, cells, changed = self.dotLevel or {}, {}, {}, false
+	for c, g in goal do
+		now[c] = math.max(math.ceil(g * 5) / 5, (was[c] or 0) - 0.34)
+	end
+	for c, k in was do
+		if not goal[c] and k > 0.34 then
+			now[c] = k - 0.34
+		end
+		changed = changed or now[c] ~= k
+	end
+	for c, k in now do
+		changed = changed or was[c] ~= k
+		if k > 0 then
+			table.insert(cells, c)
+		end
+	end
+	if changed then
+		self.skin:setDots(cells, now)
+	end
+	self.dotLevel = if next(now) then now else nil
+end
+
 function CustomerView:setMakeupGuide(kind: string?, color: number?)
 	if self.isPosing then
 		return
 	end
 	local key = if kind then kind .. tostring(color) else nil
-	if not self.skin or key == self.makeupGuide then
+	if key == self.makeupGuide then
 		return
 	end
-	self.makeupGuide = key
-	self.skin:setGuide(if kind then self.state.zones[kind] else nil, if color then Orders.MAKEUP[color].color else nil)
+	self.makeupGuide, self.makeupWant = key, if kind then { kind, color } else nil
+	self:_drawMakeupGuide()
+end
+
+function CustomerView:_drawMakeupGuide()
+	local want = self.makeupWant
+	local kind, color = if want then want[1] else nil, if want then want[2] else nil
+	local left = if want then Orders.makeupLeft(self.state, kind, color) else nil
+	if self.skin then
+		self.skin:setGuide(kind, if want then self.state.zones[kind] else nil, left)
+	else
+		self.lumps:setGuide(left)
+	end
+end
+
+-- The middle of what is still to paint, one cheek or eye after the other; nil = nothing left.
+function CustomerView:makeupPosition(kind: string, color: number): Vector3?
+	local sides, P = { { ZERO, 0 }, { ZERO, 0 } }, self.decoded.positions
+	for c in Orders.makeupLeft(self.state, kind, color) do
+		local v = self.state.face[c]
+		local s = sides[if kind == "lips" or P[v].X < 0 then 1 else 2]
+		s[1] += self:_world(self.dom[v]) * P[v]
+		s[2] += 1
+	end
+	local s = if sides[1][2] > 0 then sides[1] else sides[2]
+	return if s[2] > 0 then s[1] / s[2] else nil
 end
 
 -- A sound from this customer's mouth, in their own voice. kind = a ReactionRules.VOICE key.
@@ -1639,6 +1889,11 @@ function CustomerView:_toothSparkle(n: number, count: number)
 	if c then
 		self:_burst("tooth", Vector3.new(c.X, c.Y, self.toothFront[n] - 0.02), Vector3.new(0, 0.3, -1).Unit, self.toothBone[n], count)
 	end
+end
+
+-- Is this point on the mouth of somebody with food stuck in there? The lips hide it: a bare hand there opens the mouth, it does not pinch.
+function CustomerView:foodAt(worldPos: Vector3): boolean
+	return self.state.food ~= nil and (worldPos - self:mouthPosition()).Magnitude < 0.65
 end
 
 function CustomerView:toothPosition(n: number): Vector3?
@@ -1671,38 +1926,47 @@ function CustomerView:tugFood(worldPos: Vector3?)
 	self.foodTug = worldPos
 end
 
--- The ordered length of every scalp cell; nil if no haircut was ordered.
-function CustomerView:_goals(): { number }?
-	if not self.guideTargets then
-		for _, s in self.order.services do
-			if s.kind == "haircut" then
-				local P, N = self.decoded.positions, self.decoded.normals
-				self.guideTargets = {}
-				for cell, v in self.state.scalp do
-					self.guideTargets[cell] = Orders.hairTarget(s.style, P[v], N[v])
-				end
-				break
-			end
-		end
-	end
-	return self.guideTargets
-end
-
--- While clippers/scissors are out: tint hair longer than the ordered style red, shorter blue. On Tilly the red also glows.
-function CustomerView:setHairGuide(on: boolean)
-	if not self.hair then
-		return
-	end
-	if not self.isPosing then
-		self.hair:setGuide(if on then self:_goals() else nil)
-	end
-end
-
--- Target length at a scalp vertex for the ordered style (nil if no haircut was ordered).
-function CustomerView:hairTargetAt(vertex: number): number?
+-- The ordered length of every scalp cell, and the shortest and longest that will do; nil if no haircut was ordered.
+function CustomerView:_goals(): ({ number }?, { number }?, { number }?)
 	for _, s in self.order.services do
 		if s.kind == "haircut" then
-			return Orders.hairTarget(s.style, self.decoded.positions[vertex], self.decoded.normals[vertex])
+			local plan = Orders.hairPlan(self.state.head, self.state.scalp, s.style) -- as the score reads it, not this face's morph
+			return plan.at, plan.low, plan.high
+		end
+	end
+	return nil
+end
+
+-- While scissors are out: tint hair longer than the ordered style red, shorter blue. What is too long also glows.
+function CustomerView:setHairGuide(on: boolean)
+	if self.isPosing then
+		return
+	end
+	local goals, low, high
+	if on then
+		goals, low, high = self:_goals()
+	end
+	if self.hair then
+		self.hair:setGuide(goals, low, high)
+	else
+		self.lumps:setGoals(high)
+	end
+end
+
+-- The level on the scissors: the patches it cuts glow in its colour, nothing else does. nil = scissors without levels.
+function CustomerView:setHairPick(guard: number?)
+	local hair = self.hair
+	if not hair or self.isPosing then
+		return
+	end
+	hair:setPick(guard, guard and require(script.Parent:WaitForChild("Ui")).GUARD[guard])
+end
+
+-- Orders.hairRange at a scalp vertex for the ordered style (nil if no haircut was ordered).
+function CustomerView:hairTargetAt(vertex: number): (number?, number?, number?)
+	for _, s in self.order.services do
+		if s.kind == "haircut" then
+			return Orders.hairRange(s.style, self.state.head.normals[vertex])
 		end
 	end
 	return nil
@@ -1728,12 +1992,6 @@ function CustomerView:wipe(layer: string, cells: { number }, radiusScale: number
 	end
 end
 
-function CustomerView:smear(cells: { number })
-	if self.skin then
-		self.skin:smearOn(cells)
-	end
-end
-
 function CustomerView:wetAt(worldPos: Vector3, radiusScale: number, amount: number)
 	local at = self:_invOf(self.iHead) * worldPos
 	self.lumps:splash(at, 0.18 * radiusScale)
@@ -1749,8 +2007,13 @@ function CustomerView:markAt(worldPos: Vector3, radiusScale: number, amount: num
 	end
 end
 
-function CustomerView:peelTo(frac: number?)
-	if self.skin then
+-- The mask peeled this far by a hand at this world point; nil = it drops back.
+function CustomerView:peelTo(frac: number?, hand: Vector3?)
+	if self.sheet and frac then
+		self.sheet:pull(frac, hand)
+	elseif self.sheet then
+		self.sheet:lay()
+	elseif self.skin then
 		self.skin:peelTo(frac)
 	end
 end
@@ -1773,6 +2036,9 @@ function CustomerView:destroy()
 	self.brows:destroy()
 	if self.strip then
 		self.strip:destroy()
+	end
+	if self.sheet then
+		self.sheet:destroy()
 	end
 	if self.extras then
 		self.extras:destroy()

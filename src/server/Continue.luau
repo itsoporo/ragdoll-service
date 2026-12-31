@@ -4,6 +4,7 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local State = require(Shared.CustomerState)
 local Motion = require(Shared.Motion)
 local Config = require(Shared.Config)
+local SalonEvents = require(Shared.SalonEvents)
 local Room = require(script.Parent.Room)
 
 local Continue = {}
@@ -46,9 +47,9 @@ function Continue.capture(player: Player, profile)
 	end
 	local tl = s.tally[player]
 	local record = {
-		version = 1, day = shift.n, size = shift.size, spawned = shift.spawned, tier = shift.tier,
+		version = 1, day = shift.n, size = shift.size, spawned = shift.spawned, tier = shift.tier, vip = shift.vip,
 		tally = if tl then table.clone(tl) else { cash = 0, served = 0, stars = 0, visits = {} },
-		rest = math.max(0, s.stoneAt - t),
+		rest = math.max(0, s.stoneAt - t), event = s.shared.event, had = table.clone(shift.had),
 	}
 	record.tally.visits = table.clone(record.tally.visits)
 	if sitting then
@@ -59,9 +60,9 @@ function Continue.capture(player: Player, profile)
 		record.chair = {
 			order = packOrder(c.order), seed = c.seed, state = State.snapshot(c.state), meta = meta, fresh = c.fresh,
 			drained = c.drained, thirstAt = c.thirstAt, thirsty = c.thirsty, zone = c.zone,
-			work = c.work[player], helper = c.helpers[player], age = math.max(0, t - c.arriveAt),
+			work = c.work[player], gone = c.work.gone, helper = c.helpers[player], age = math.max(0, t - c.arriveAt),
 			working = c.workAt and t - c.workAt, mask = c.maskAt and t - c.maskAt, strip = c.stripAt and t - c.stripAt,
-			reaction = r and { bonus = r.bonus, boops = r.boops, dizzyTimes = r.dizzyTimes, slapped = r.slappers[player.UserId] },
+			reaction = r and { bonus = r.bonus, boops = r.boops, dizzyTimes = r.dizzyTimes, surprise = r.surprise, slapped = r.slappers[player.UserId] },
 		}
 	end
 	return record
@@ -98,7 +99,7 @@ local function decode(record, s, p, head, visit)
 		salon = s, visit = visit, seed = a.seed, order = order, state = state, fresh = a.fresh, meta = meta,
 		drained = a.drained, thirstAt = a.thirstAt, thirsty = a.thirsty, zone = a.zone,
 		walkAt = t - Motion.IN, arriveAt = t - a.age, waiting = "cover", continued = true,
-		work = { [p] = a.work }, helpers = { [p] = a.helper }, stuck = {},
+		work = { [p] = a.work, gone = a.gone }, helpers = { [p] = a.helper }, stuck = {},
 		workAt = a.working and t - a.working, maskAt = a.mask and t - a.mask, stripAt = a.strip and t - a.strip,
 	}, stoneAt
 end
@@ -109,7 +110,11 @@ function Continue.restore(record, s, player: Player, head, visit: number)
 		warn("[Continue] incompatible solo visit", c)
 		return nil
 	end
-	s.shift = { n = record.day, size = record.size, spawned = record.spawned, tier = record.tier, chairs = 1, open = true }
+	s.shift = { n = record.day, size = record.size, spawned = record.spawned, tier = record.tier, chairs = 1, open = true, vip = record.vip == true or nil,
+		had = if type(record.had) == "table" then record.had else {} }
+	if SalonEvents.byId(record.event or "") then
+		Room.set(s, "event", record.event) -- the day goes on as it opened
+	end
 	s.tally[player], s.stoneAt, s.chairs[1] = record.tally, stoneAt, c
 	if c then
 		Room.loading(s, true) -- no credit for work time on the title or while the head loads

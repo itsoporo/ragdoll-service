@@ -37,17 +37,16 @@ local function template(name: string, silhouette: string, build: string, key: st
 		local b = MeshBuilder.build(data, { name = if name == "BodyData" then "CustomerBody" else "CustomerCape", static = true, tris = data.tris })
 		if not b then
 			return nil
-		end
-		if templates[key] then -- build yields: another chair got there first
+		elseif b.mesh then -- not frozen: kept, it would hold memory the customers need all session
 			b.part:Destroy()
-			if b.mesh then
-				b.mesh:Destroy()
-			end
+			b.mesh:Destroy()
+		elseif templates[key] then -- build yields: another chair got there first
+			b.part:Destroy()
 		else
 			if count >= KEEP then -- customers hold clones, which share the frozen mesh
 				templates, count = {}, 0
 			end
-			templates[key] = { part = b.part, bones = data.bones, net = data.net, keep = b.mesh, cloth = Clippings.cloth(data, name == "CapeData") }
+			templates[key] = { part = b.part, bones = data.bones, net = data.net, cloth = Clippings.cloth(data, name == "CapeData") }
 			count += 1
 		end
 	end

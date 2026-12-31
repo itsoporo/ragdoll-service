@@ -2,12 +2,12 @@
 -- EditableMesh MeshParts (earrings are two Parts). They ride their bone each frame (update) and
 -- glasses fly off with real client physics when the customer is slapped or bumped hard (hit). Not queried by
 -- raycasts. Owned by the Variety work; CustomerView calls new/update/hit/destroy. Sheet: design/png/05_variety.png.
-local AssetService = game:GetService("AssetService")
 local Workspace = game:GetService("Workspace")
 
 local Variety = require(script.Parent:WaitForChild("Variety"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local VipWear = require(script.Parent:WaitForChild("VipWear"))
 
 local Accessories = {}
 Accessories.__index = Accessories
@@ -76,49 +76,16 @@ local function build(m, name: string)
 	if #m.tris == 0 then
 		return nil
 	end
-	local ok, em = pcall(AssetService.CreateEditableMesh, AssetService)
-	if not ok or not em then
+	local ok, b = pcall(MeshBuilder.build, {
+		positions = m.pos, normals = m.nrm, uvs = table.create(#m.pos, Vector2.zero), colors = m.col, tris = m.tris, tags = {}, skin = {}, bones = {},
+	}, { name = name, rigid = true, static = true }) -- accessories never deform
+	if not ok or not b then
 		return nil -- memory budget: skip the accessory
 	end
-	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
-	for _, p in m.pos do
-		lo, hi = lo:Min(p), hi:Max(p)
-	end
-	local center = (lo + hi) * 0.5
-	local okBuild = pcall(function()
-		local vid, nid, cid = {}, {}, {}
-		for i, p in m.pos do
-			vid[i], nid[i], cid[i] = em:AddVertex(p - center), em:AddNormal(m.nrm[i]), em:AddColor(m.col[i], 1)
-		end
-		for _, t in m.tris do
-			local f = em:AddTriangle(vid[t[1]], vid[t[2]], vid[t[3]])
-			em:SetFaceNormals(f, { nid[t[1]], nid[t[2]], nid[t[3]] })
-			em:SetFaceColors(f, { cid[t[1]], cid[t[2]], cid[t[3]] })
-		end
-	end)
-	local okPart, part
-	if okBuild then
-		local frozen = MeshBuilder.freeze(Content.fromObject(em)) -- accessories never deform
-		okPart, part = pcall(AssetService.CreateMeshPartAsync, AssetService, frozen or Content.fromObject(em), {
-			CollisionFidelity = Enum.CollisionFidelity.Box,
-		})
-		if okPart and part and frozen then
-			em:Destroy()
-			em = nil
-		end
-	end
-	if not (okPart and part) then
-		if em then
-			em:Destroy()
-		end
-		return nil
-	end
-	part.Name = name
+	local part = b.part
 	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
 	part.DoubleSided = true
-	part.Color = Color3.new(1, 1, 1) -- vertex colours multiply it
-	part.Material = Enum.Material.SmoothPlastic
-	return { part = part, mesh = em, offset = CFrame.new(center) }
+	return { part = part, mesh = b.mesh, offset = CFrame.new(b.center) }
 end
 
 local function darker(c: Color3, k: number): Color3
@@ -227,7 +194,7 @@ end
 -- One fat clay roll under the nose, following the (stretched) face from the philtrum to past the mouth corners.
 -- The face mesh has only a row or two of cells there: raising those left two black shards on the cheeks.
 local STACHE = { moustache = true, handlebar = true, goatee = true, full = true }
-local function moustacheMesh(d, kind: string, hair: Color3)
+local function moustacheMesh(d, kind: string, hair: Color3, grand: boolean) -- grand = the Daily VIP's
 	local B, near = d.base or d, {}
 	for v, tag in d.tags do
 		local b = B.positions[v]
@@ -261,12 +228,12 @@ local function moustacheMesh(d, kind: string, hair: Color3)
 		return z
 	end
 	local pts, radii = {}, {}
-	local N = 8 -- rings each side
+	local N = if grand then 14 else 8 -- rings each side
 	for i = -N, N do
 		local u = abs(i) / N
 		local curl = if kind == "handlebar" then max(0, u / 0.3 - 7 / 3) ^ 2 else 0 -- the last 30% turns up
-		local x = (if kind == "handlebar" then 0.5 else 0.43) * u * (if i < 0 then -1 else 1)
-		local y = 2.645 - 0.075 * u * u + 0.2 * curl -- the upper lip ends at 2.57
+		local x = (if grand then 0.72 elseif kind == "handlebar" then 0.5 else 0.43) * u * (if i < 0 then -1 else 1)
+		local y = 2.645 - 0.075 * u * u + (if grand then 0.34 else 0.2) * curl -- the upper lip ends at 2.57
 		local at, n, w = Vector3.zero, Vector3.zero, 0
 		for _, v in near do
 			local b = B.positions[v]
@@ -275,7 +242,7 @@ local function moustacheMesh(d, kind: string, hair: Color3)
 			n += d.normals[v] * k
 			w += k
 		end
-		local r = 0.068 * (1 - u ^ 3) * (0.8 + min(0.2, u)) + 0.008
+		local r = (if grand then 0.1 else 0.068) * (1 - u ^ 3) * (0.8 + min(0.2, u)) + (if grand then 0.016 else 0.008)
 		local p = at / w + n.Unit * (r * 0.6 + 0.06 * curl)
 		table.insert(pts, V(p.X, p.Y, min(p.Z, front(p.X, p.Y) - r * 0.5, front(p.X, p.Y - r * 0.6) - r * 0.3)))
 		table.insert(radii, r)
@@ -296,7 +263,7 @@ local function beardMeshes(view, d, kind: string, look)
 	end
 	local out, zone, key = {}, {}, {}
 	if STACHE[kind] and not lips then
-		local roll = moustacheMesh(d, kind, look.hair)
+		local roll = moustacheMesh(d, kind, look.hair, d.looks.vip ~= nil)
 		if roll then
 			roll.bone = view.iHead
 			table.insert(out, roll)
@@ -370,7 +337,8 @@ end
 
 ----------------------------------------------------------------------------------------------------
 
-function Accessories.new(view)
+-- hatOn = the Daily VIP still wears their hat (client/VipWear).
+function Accessories.new(view, hatOn: boolean?)
 	local d = view.decoded
 	local t = d and d.looks
 	if not t then
@@ -379,7 +347,8 @@ function Accessories.new(view)
 	local self = setmetatable({ view = view, pieces = {}, parts = {}, cfs = {} }, Accessories)
 	local look = view.order.look
 	local L = landmarks(d)
-	local knocked = (view.state.slaps or 0) > 0 -- late joiner: already on the floor somewhere
+	local st = view.state
+	local knocked = (st.slaps or 0) > 0 or st.strip or st.peeled or next(st.mask) ~= nil or next(st.cream) ~= nil -- late joiner: already on the floor somewhere
 	local function add(piece, bone, kind)
 		if piece then
 			piece.bone, piece.kind = piece.bone or bone, kind
@@ -418,6 +387,10 @@ function Accessories.new(view)
 			end
 		end
 	end
+	if t.vip then
+		self.vip = VipWear.new(view, { newMesh = newMesh, vert = vert, quad = quad, tube = tube, build = build }, t.vip, L,
+			knocked or next(view.state.makeup.shadow) ~= nil, hatOn == true, add)
+	end
 	if #self.pieces == 0 then
 		return nil
 	end
@@ -426,14 +399,14 @@ function Accessories.new(view)
 end
 
 -- Ride the posed bones (call after CustomerView's kinematics each frame).
-function Accessories:update(_dt: number)
+function Accessories:update(dt: number)
 	local view, parts, cfs = self.view, self.parts, self.cfs
 	table.clear(parts)
 	table.clear(cfs)
 	for _, pc in self.pieces do
 		if not pc.off then
 			table.insert(parts, pc.part)
-			table.insert(cfs, (if pc.bone then view:_world(pc.bone) else view.cf) * pc.offset) -- no bone: a skinned beard
+			table.insert(cfs, if pc.at then pc.at(dt) else (if pc.bone then view:_world(pc.bone) else view.cf) * pc.offset) -- no bone: a skinned beard
 		end
 	end
 	if #parts > 0 then
@@ -449,6 +422,13 @@ local function fling(pc, vel: Vector3, spin: number)
 	part.AssemblyLinearVelocity = vel
 	part.AssemblyAngularVelocity = V(r:NextNumber(-1, 1), r:NextNumber(-1, 1), r:NextNumber(-1, 1)) * spin
 	Sfx.play("whoosh", part.Position, 0.5, 1.1 + r:NextNumber() * 0.3)
+end
+
+-- The VIP's hat: off when they sit, on again as they leave. Nothing for anybody else.
+function Accessories:hat(on: boolean)
+	if self.vip then
+		self.vip:wear(on)
+	end
 end
 
 -- The customer whips them off themselves (eye work is impossible under dark lenses). True if there was one to take off.
@@ -479,6 +459,9 @@ function Accessories:hit(kind: string, at: Vector3, vel: Vector3)
 end
 
 function Accessories:destroy()
+	if self.vip then
+		self.vip:destroy()
+	end
 	for _, pc in self.pieces do
 		pc.part:Destroy()
 		if pc.mesh then

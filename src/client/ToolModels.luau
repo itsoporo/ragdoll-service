@@ -1,4 +1,4 @@
--- ToolModels: the modelled tools of the upgrade ladders (sweep, cut, skin; client only). Data and its contract: the header of
+-- ToolModels: the modelled tools, the dishes they lie on and the Time Stone (client only). Data and its contract: the header of
 -- Shared.meshes.ToolData. ToolDefs puts them on the benches and in the hands and animates them.
 --   ToolModels.build(id) -> model, parts      yields unless ready(id); PrimaryPart "Pivot" at the tool-space origin, moving
 --                                             parts at rest. parts[name] = { BasePart, ... }
@@ -151,6 +151,22 @@ local function template(id: string): Model
 	local model = Instance.new("Model")
 	model.Name = id
 	local ok, done = pcall(meshes, t, model)
+	for _ = 1, 2 do -- mesh memory runs short for some seconds while the shop loads
+		if ok and done then
+			break
+		end
+		model:ClearAllChildren()
+		building = false -- the other tools are not held up meanwhile
+		task.wait(3)
+		while building do
+			task.wait()
+		end
+		if templates[id] then
+			return templates[id]
+		end
+		building = true
+		ok, done = pcall(meshes, t, model)
+	end
 	if not (ok and done) then
 		warn("[ToolModels] no mesh for " .. id .. ", using parts", if ok then "" else done)
 		model:ClearAllChildren()
@@ -189,6 +205,22 @@ end
 
 function ToolModels.ready(id: string): boolean
 	return templates[id] ~= nil
+end
+
+-- The round stands World makes, as saucers of the same colour and size. Yields; without the mesh the plain stand stays.
+function ToolModels.dish(stand: BasePart)
+	local mesh = template("dish"):FindFirstChild("body")
+	if not stand.Parent or not mesh or not mesh:IsA("MeshPart") then
+		return
+	end
+	local part = mesh:Clone()
+	local grow = Vector3.new(stand.Size.Y / part.Size.X, 1, stand.Size.Y / part.Size.X) -- (a cylinder lies on its side)
+	part.Size *= grow
+	part.PivotOffset = CFrame.new(part.PivotOffset.Position * grow)
+	part.Name, part.Color, part.CanCollide = stand.Name, stand.Color, stand.CanCollide
+	part:PivotTo(CFrame.new(stand.Position - Vector3.yAxis * stand.Size.X / 2))
+	part.Parent = stand.Parent
+	stand:Destroy()
 end
 
 -- Each well gets a single low-detail frozen mesh. Reuse the loader lock so only one editable
@@ -280,7 +312,7 @@ function ToolModels.prepareDock(entry, id: string)
 	if id == "vacwand" then
 		entry.dock.Size *= 0.82
 		entry.dock.PivotOffset = CFrame.new(entry.dock.PivotOffset.Position * 0.82)
-		entry.dockCF = entry.spot * CFrame.new(0, 0.117, 0.545)
+		entry.dockCF = entry.spot * CFrame.new(0, 0.182, 0.545)
 	end
 	if not entry.heldBy and not entry.returning then
 		ToolModels.park(entry, true)

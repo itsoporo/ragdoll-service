@@ -7,6 +7,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
+local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Sheet = require(script.Parent:WaitForChild("HudLobby")).sheet
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
@@ -111,6 +112,7 @@ local function page(face, s)
 	end
 	-- suggestions as you type, drawn again in place (a new page would take the focus from the box)
 	local row = Ui.frame({ Name = "Suggestions", Parent = face, Position = UDim2.fromOffset(32, if touch then 300 else 216), Size = if touch then UDim2.fromOffset(left, 208) else UDim2.fromOffset(696, 56), ZIndex = 4 })
+	local find
 	function s.chips()
 		if not row.Parent then
 			return
@@ -137,7 +139,11 @@ local function page(face, s)
 				n += 1
 			end
 		end
-		if n == 0 then
+		if n == 0 and t ~= "" and UserInputService.PreferredInput ~= Enum.PreferredInput.KeyboardAndMouse then -- a phone's or console's keyboard has no Enter to speak of
+			Sheet.key(row, "Find", "FIND", 0, 0, left, if touch then 100 else 56, function()
+				find()
+			end)
+		elseif n == 0 then
 			Sheet.words(row, if t == "" then "Type a username." else Ui.format("Lookup", "Press Enter to look up \"%s\".", typed.Text), 0, 0, if touch then left else 696, if touch then 100 else 56, 22, { AutoLocalize = t == "", TextColor3 = C.muted })
 		end
 	end
@@ -149,9 +155,12 @@ local function page(face, s)
 			return
 		end
 		s.typed = t
+		if s.who and string.lower(t) ~= string.lower(s.who.name) then
+			s.who = nil -- typing somebody else: never send it to the one picked before
+		end
 		s.chips()
 	end)
-	local function find()
+	function find()
 		local t = typed.Text
 		if t == "" or busy then
 			return
@@ -210,6 +219,9 @@ local function page(face, s)
 		if busy or not s.who or not s.gift then
 			Sheet.tell(if s.who then "Pick a gift." else "Pick who it is for.")
 			return
+		elseif not price(s.gift, s) then
+			Sheet.tell("The price is not in yet. Try again in a moment.")
+			return
 		end
 		busy = true
 		Sheet.tell("One moment...")
@@ -219,7 +231,7 @@ local function page(face, s)
 			busy = false
 			if ok == true then
 				Sheet.tell(Ui.format("Confirm", "Confirm with Roblox to send it to %s.", to.display), true)
-				MarketplaceService:PromptProductPurchase(me, product)
+				Lobby.hint("prompt", "gift") -- (the server opens the window: it has to hear how it closes)
 			elseif Sheet.current() == s then
 				Sheet.tell(why or "That didn't work. Try again.")
 			end
@@ -240,6 +252,7 @@ function HudGift.open()
 	end
 	local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local s = Sheet.open("Gift", "SEND A GIFT", page, { touch = touch, wide = if touch then 1100 else 760, high = if touch then 564 else 560, people = {} })
+	Lobby.hint("offer", "gift")
 	s.people = people(s)
 	s.chips()
 	if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then

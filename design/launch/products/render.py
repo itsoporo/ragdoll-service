@@ -10,7 +10,7 @@ from PIL import Image
 OUT = Path(__file__).resolve().parent
 PASSES = OUT.parent / "v2" / "passes"
 sys.path.insert(0, str(OUT.parents[2] / "tools" / "card"))
-from art import INK, PAPER, WHITE, coin, defs, dot, ell, f, g, gloss, heart, ink, line, rect, star
+from art import INK, PAPER, WHITE, coin, defs, dot, ell, eyes, f, g, gloss, heart, ink, line, rect, star
 
 
 def shape(path, tone, rim=8):
@@ -151,6 +151,26 @@ def salon_safe():
     return coin("gold", "navy", safe + crown + loot + sparkle(393, 150, 26) + sparkle(100, 218, 20))
 
 
+def nose_plugs():
+    # A contented customer, close up: the nose is the biggest thing on the face, and both nostrils are corked.
+    # The plugs stand upright, apart and bright: splayed or dark they read as a moustache at 50 px.
+    face = ink(f(ell(84, 250, 26, 36), "skin"), f(ell(428, 250, 26, 36), "skin"),
+               f("M92 226C92 66 420 66 420 226C426 366 372 432 256 432C140 432 86 366 92 226Z", "skin"), o=10)
+    face += gloss("M120 206Q128 148 176 126", 12, 0.75)
+    face += dot(126, 318, 23, "#FF8F6B", 0.6) + dot(386, 318, 23, "#FF8F6B", 0.6)
+    face += eyes(256, 172, 56, 31, (0.1, 0.35))
+    face += line("M166 134Q186 114 214 122M346 134Q326 114 298 122", 11)
+    face += line("M212 402Q256 424 300 402", 10)
+    nose = ink(f(ell(178, 274, 50, 44), "skin"), f(ell(334, 274, 50, 44), "skin"), f(ell(256, 254, 80, 70), "skin"), o=9)
+    nose += gloss("M208 236Q218 206 246 200", 14, 0.95)
+    for x in (200, 312):
+        plug = paint(ell(0, 0, 38, 21), INK)
+        plug += shape("M-24 -2Q-24 -12 0 -12Q24 -12 24 -2V52Q24 76 0 76Q-24 76 -24 52Z", "star", 8)
+        plug += gloss("M-11 8v32", 9, 0.95)
+        nose += g(f"translate({x} 298)", plug)
+    return coin("gold", "glove", g("translate(15 17) scale(.94)", face + nose))
+
+
 def bow():
     # Twin loops, fishtail ends and a gold knot. The whole bow stays inside the coin.
     tail = "M-8 0Q-33 30 -101 52L-61 51L-52 78Q-19 62 0 20Z"
@@ -201,7 +221,8 @@ if __name__ == "__main__":
     names = [draw.__name__ for draw in cash]
     for draw in cash:
         (OUT / f"{draw.__name__}.png").write_bytes(render(draw()))
+    (OUT / "nose_plugs.png").write_bytes(render(nose_plugs()))  # for the whole salon, so it has no gift version
     for folder, keys in ((OUT, names), (PASSES, passes)):
         for key in keys:
             (OUT / f"gift_{key}.png").write_bytes(gift((folder / f"{key}.png").read_bytes()))
-    proof([names, ["gift_" + key for key in names], ["gift_" + key for key in passes]])
+    proof([names + ["nose_plugs"], ["gift_" + key for key in names], ["gift_" + key for key in passes]])

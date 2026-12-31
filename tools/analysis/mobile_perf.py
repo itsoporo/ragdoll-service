@@ -19,6 +19,7 @@ def main():
     quality = (src / "client/Quality.luau").read_text(encoding="utf-8")
     grids = re.findall(r"hairGrid\s*=\s*(\{[\d.,\s]+\})", quality)
     assert len(grids) == 3, "check Quality.KNOBS"
+    grids += re.findall(r"hairFar\s*=\s*(\{[\d.,\s]+\})", quality)  # last: the chairs the player is not at
     script.append("local grids = {" + ",".join(grids) + "}")
     script.append(Path(__file__).with_suffix(".luau").read_text(encoding="utf-8"))
     print("Luau CLI, table-based datatype shims and fake engine calls. Times and heap sizes apply only to this runner.")

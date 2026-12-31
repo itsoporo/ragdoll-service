@@ -2,22 +2,20 @@
 
     python tools/hud/heads.py <out dir> [--blender path/to/blender.exe]      (needs tools/analysis/bin/luau.exe, see check.ps1)
 
-Per view (front, side): skin_, eyes_, iris_, lips_, lids_, brow_ (one head for all: FACE) and, front, chin_ (the skin without the neck), hair_<haircut>, own_<hairstyle they
-came with>, beard_<kind>, glasses_<kind>; side: map_<haircut> (the hair painted in the colour of the clipper guard each part needs). White
-layers take the customer's colour. zones.json = where on the map each guard's patch sits. All pictures of a view share one canvas, so they stack.
+Per picture (front): skin_, eyes_, iris_, lips_, lids_, brow_ (one head for all: FACE) and chin_ (the skin without the neck), hair_<haircut>, own_<hairstyle they
+came with>, beard_<kind>, glasses_<kind>. White
+layers take the customer's colour. All pictures of a view share one canvas, so they stack.
 """
-import glob, json, os, subprocess, sys
+import glob, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 STYLES = ["trim", "buzz", "lowfade", "highfade", "taper", "mohawk", "burstfade", "curtains"]
 OWN = ["classic", "long", "curly", "spiky", "crown", "horseshoe", "rattail", "mullet", "quiff", "bowl"]     # Shared.Looks.HAIR
 GLASSES = ["round", "square", "shades"]
 BEARDS = ["moustache", "handlebar", "goatee", "full", "chinstrap", "stubble"]      # of Shared.Looks; goatee and full without their moustache
-GUARDS = [0.05, 0.2, 0.4, 0.6, 0.8]                                     # Config.GUARDS
-GUARD_COLORS = ["#F7F4EC", "#9BE04A", "#FF7A59", "#F0559B", "#4C7DF0"]      # the snap-on guards of design/gen_clippers.py; Ui.GUARD
 HAIR = (35, 25, 20)                                                    # of the one who sits for the pictures
-# view -> turn, studs across the picture, height of its middle. Side: from behind their ear, where every fade is. Front: room for the biggest hair.
-VIEWS = {"front": (0, 3.9, 3.09), "side": (-118, 2.95, 3.05)}
+# view -> turn, studs across the picture, height of its middle. Front: room for the biggest hair.
+VIEWS = {"front": (0, 3.9, 3.09)}
 PX = 640
 NECK, JAW = (1.66, 0), (2.3, 0.6)     # skin is drawn above this height, + studs per stud towards the back: the end of the bust, the line under the chin
 # the face that stands for everybody (fields of Faces.traits): a round jaw, a small nose, lids at rest, a little smile, no marks of anybody's own
@@ -110,20 +108,10 @@ def render(path, out):
             nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
             if value.name == "stubble":
                 nt.links.new(t.outputs["Alpha"], b.inputs["Alpha"])
-        elif kind in ("vertex", "guards"):
+        elif kind == "vertex":
             t = nt.nodes.new("ShaderNodeVertexColor")
             t.layer_name = "Col"
-            last = t.outputs["Color"]
-            if kind == "guards":                                    # length -> the guard nearest to it, with a crisp border
-                r = nt.nodes.new("ShaderNodeValToRGB")
-                r.color_ramp.interpolation = "CONSTANT"
-                for i, c in enumerate(GUARD_COLORS):
-                    e = r.color_ramp.elements[i] if i < 2 else r.color_ramp.elements.new(1)
-                    e.position = 0 if i == 0 else (GUARDS[i - 1] + GUARDS[i]) / 2
-                    e.color = (*lin(c), 1)
-                nt.links.new(last, r.inputs["Fac"])
-                last = r.outputs["Color"]
-            nt.links.new(last, b.inputs["Base Color"])
+            nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
         else:
             b.inputs["Base Color"].default_value = (*value, 1)
         if above:                                                   # nothing below the plane
@@ -181,7 +169,6 @@ def render(path, out):
     for kind, h in glasses.items():
         (P, N, C, T), = h["extra"]
         parts["glasses_" + kind] = mesh(P, N, T, C ** 2.2 * 0.62)      # white frames, dark lenses
-    guard = lambda l: np.abs(np.array(GUARDS)[None] - l[:, None]).argmin(1)
     for style, h in [("hair_" + k, h) for k, h in heads.items()] + [("own_" + k, h) for k, h in own.items()]:
         P, N, _, T = h["hair"]
         length = []
@@ -190,8 +177,6 @@ def render(path, out):
             length.append((w * h["len"]).sum(1) / w.sum(1))
         length = np.concatenate(length)
         parts[style] = mesh(P, N, T, np.repeat((0.3 + 0.35 * np.clip(length / 0.4, 0, 1))[:, None], 3, 1))
-        if style.startswith("hair_"):
-            parts["map_" + style[5:]] = mesh(P, N, T, np.repeat(length[:, None], 3, 1))
 
     def light(loc, energy, size):
         d = bpy.data.lights.new("l", "SUN")
@@ -245,8 +230,7 @@ def render(path, out):
         shoot("lids", view, ("lids",), {"lids": white}, body)
         shoot("brow", view, ("brow",), {"brow": white}, body)
     shoot("chin", "front", ("skin", "lids"), {"skin": chin, "lids": white}, ("eyes", "iris"))
-    zones = {}
-    vert, bands = material("vertex"), material("guards")
+    vert = material("vertex")
     for kind in BEARDS[:-1]:
         shoot("beard_" + kind, "front", ("beard_" + kind,), {"beard_" + kind: vert}, body)
     shoot("beard_stubble", "front", ("skin",), {"skin": stubble}, ("eyes", "iris", "lips"))
@@ -254,25 +238,8 @@ def render(path, out):
         shoot("glasses_" + kind, "front", ("glasses_" + kind,), {"glasses_" + kind: vert}, body)
     for style in OWN:
         shoot("own_" + style, "front", ("own_" + style,), {"own_" + style: vert}, body)
-    for style, h in heads.items():
+    for style in heads:
         shoot("hair_" + style, "front", ("hair_" + style,), {"hair_" + style: vert}, body)
-        shoot("map_" + style, "side", ("map_" + style,), {"map_" + style: bands}, body)
-        # where each guard's patch is on the map: the middle of its cells that face the camera
-        turn, wide, mid = VIEWS["side"]
-        a = np.radians(turn)
-        C, g = (h["cells"] - [0, mid, 0.1]) @ world.T, guard(h["len"])
-        right, toward = np.array([np.cos(a), np.sin(a), 0]), np.array([np.sin(a), -np.cos(a), 0])
-        out_ = C / np.linalg.norm(C, axis=1)[:, None]
-        rows = []
-        for k in range(5):
-            sel = (g == k) & (out_ @ toward > 0.15)
-            if sel.sum() >= 4:
-                flat = np.stack([C @ right / wide + 0.5, 0.5 - C[:, 2] / wide], 1)
-                here = flat[sel]
-                spot = here[np.argmin(np.linalg.norm(here - here.mean(0), axis=1))]
-                rows.append([k + 1, round(float(spot[0]), 3), round(float(spot[1]), 3), int((g == k).sum())])
-        zones[style] = rows
-    json.dump(zones, open(os.path.join(out, "zones.json"), "w"), indent=1)
 
 
 if __name__ == "__main__":

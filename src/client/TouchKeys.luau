@@ -36,8 +36,7 @@ local function btn(props)
 	s.Color = INK
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	local p = Instance.new("UIPadding", b)
-	local inset = if props.Name == "Rewind" then 1 else 6
-	p.PaddingLeft, p.PaddingRight = UDim.new(0, inset), UDim.new(0, inset)
+	p.PaddingLeft, p.PaddingRight = UDim.new(0, 3), UDim.new(0, 3) -- "TOOLS" needs 46 of the 56
 	return Ui.fitTranslation(b, { Size = b.Size })
 end
 
@@ -47,24 +46,27 @@ column.Size = UDim2.fromScale(1, 1)
 column.Parent = gui
 local columnScale = Instance.new("UIScale")
 columnScale.Parent = gui
-local steadyBtn = btn({ Name = "Steady", Text = "Hold head", Parent = column })
+local steadyBtn = btn({ Name = "Steady", Text = "HEAD", Parent = column })
 local signsBtn = btn({ Name = "Signs", Text = "", Parent = column })
 Art.put({ Parent = signsBtn, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 0.82), ZIndex = signsBtn.ZIndex + 1 }, "thumb", function()
 	signsBtn.Text = "Signs"
 end)
-local fringeBtn = btn({ Name = "Fringe", Text = "Hold hair", Visible = false, Parent = column })
-local toolsBtn = btn({ Name = "Tools", Text = "Tools", BackgroundColor3 = Ui.C.glove, Parent = column })
+local fringeBtn = btn({ Name = "Fringe", Text = "HAIR", Visible = false, Parent = column })
+local toolsBtn = btn({ Name = "Tools", Text = "TOOLS", BackgroundColor3 = Ui.C.glove, Parent = column })
 local back = Icons.back(toolsBtn, 26)
 Phone.key(steadyBtn, 1, 2)
 Phone.key(fringeBtn, 2, 2)
 Phone.key(signsBtn, 2, 0)
 
-local rewindBtn = btn({ Name = "Rewind", Text = "Rewind", Visible = false, BackgroundColor3 = Color3.fromRGB(110, 230, 150), Parent = column })
-
+local rewindBtn = btn({ Name = "Rewind", Text = "", Visible = false, Parent = column })
+local rewindWord = "" -- only if its picture is missing
+local rewindArt = Art.put({ Parent = rewindBtn, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(34, 34), ZIndex = rewindBtn.ZIndex + 1 }, "turnleft", function()
+	rewindWord = "REWIND"
+end)
 Phone.key(rewindBtn, 3, 2)
 rewindBtn.TextSize = 12
 
-TouchKeys.button = toolsBtn -- the tutorial rings it
+TouchKeys.button, TouchKeys.hold = toolsBtn, steadyBtn -- the tutorial rings them
 
 function TouchKeys.layout()
 	column.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -97,13 +99,15 @@ end
 -- counter = turned to the counter, stone = seconds until the Time Stone works again (nil = no key for it).
 function TouchKeys.set(holding: boolean, hair: boolean, fringe: boolean, counter: boolean, stone: number?)
 	rewindBtn.Visible = stone ~= nil and not counter
-	rewindBtn.Text = if stone and stone > 0 then tostring(stone) else "Rewind"
-	steadyBtn.Text = if holding then "Let go" else "Hold head"
-	fringeBtn.Text = if hair then "Let go" else "Hold hair"
+	local cooling = stone ~= nil and stone > 0
+	rewindBtn.Text = if cooling then tostring(stone) else rewindWord
+	rewindArt.Visible = not cooling
+	steadyBtn.BackgroundColor3 = if holding then Ui.C.star else Ui.C.white
+	fringeBtn.BackgroundColor3 = if hair then Ui.C.star else Ui.C.white
 	fringeBtn.Visible = (fringe or hair) and not counter
 	steadyBtn.Visible, signsBtn.Visible = not counter, not counter
 	back.Visible = counter
-	toolsBtn.Text = if counter then "" else "Tools"
+	toolsBtn.Text = if counter then "" else "TOOLS"
 end
 
 return TouchKeys

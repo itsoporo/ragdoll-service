@@ -1,5 +1,5 @@
 -- HudCover: results as the cover of GLOSSIP (UI_SPEC 6.16): cover photo and "before" polaroid (ViewportFrames),
--- headline, pull-quote, stars, grade stamp, tip flag, plus the till receipt with the scores and NEXT CUSTOMER / SAVE COVER.
+-- headline, pull-quote, stars, grade stamp, tip flag, plus the till receipt with the scores and SKIP ANIMATION (then NEXT CUSTOMER) / SAVE COVER.
 -- The review is told in this order: a percentage per service, what slaps and slips cost, the total, what they say, the pay, and a tip if there is one.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -7,6 +7,7 @@ local GuiService = game:GetService("GuiService")
 local AssetService = game:GetService("AssetService")
 
 local Orders = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Orders"))
+local SalonEvents = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SalonEvents"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
@@ -43,6 +44,16 @@ function Cover.snapshot(model: Instance?): Model?
 			end
 		end
 	end
+	local waited = false
+	local function freeze(content: Content): Content?
+		local copy = MeshBuilder.freeze(content)
+		if not copy and not waited then -- no room for the copy just now: once more, a beat later
+			waited = true
+			task.wait(0.2)
+			copy = MeshBuilder.freeze(content)
+		end
+		return copy
+	end
 	local frozenSkin: Content? -- one image on every piece of the head
 	for _, d in clone:GetDescendants() do
 		if not d:IsA("MeshPart") then
@@ -53,14 +64,14 @@ function Cover.snapshot(model: Instance?): Model?
 		end
 		local tex = d.TextureContent
 		if tex.SourceType == Enum.ContentSourceType.Object then
-			frozenSkin = frozenSkin or MeshBuilder.freeze(tex)
+			frozenSkin = frozenSkin or freeze(tex)
 			tex = frozenSkin or tex
 			d.TextureContent = tex
 		end
 		if d.MeshContent.SourceType == Enum.ContentSourceType.Object then
 			local done, err = pcall(function()
 				local centre = (d.MeshContent.Object :: any):GetCenter()
-				local mesh = MeshBuilder.freeze(d.MeshContent)
+				local mesh = freeze(d.MeshContent)
 				assert(mesh, "could not freeze the mesh")
 				local np = AssetService:CreateMeshPartAsync(mesh)
 				np.Name, np.Color, np.Material, np.DoubleSided = d.Name, d.Color, d.Material, d.DoubleSided
@@ -74,6 +85,10 @@ function Cover.snapshot(model: Instance?): Model?
 			end)
 			if not done then
 				warn("[Cover] photo is missing", d.Name, err)
+				if d.Name == "Hair" then -- the paper silhouette is better than a bald customer
+					clone:Destroy()
+					return nil
+				end
 			end
 			d:Destroy() -- a part that could not be frozen is dropped rather than drawn as a box
 		end
@@ -127,7 +142,7 @@ end
 
 Cover.photo = photo -- the Book reprints kept covers with it
 
--- H: {gui, pocket, profile(), onNext()}
+-- H: {gui, pocket, profile(), onNext(), last() -> that was the last customer of the day}
 function Cover.new(H)
 	local pocket = H.pocket
 	local api = { open = false }
@@ -200,7 +215,7 @@ function Cover.new(H)
 			end
 		end
 
-		root = Ui.frame({ Name = "Results", Parent = H.gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.45, ZIndex = 50 }) -- dims the HUD under the buttons
+		root = Ui.frame({ Name = "Results", Parent = H.gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.ink, BackgroundTransparency = if pocket then 1 else 0.45, ZIndex = 50 }) -- dims the HUD under the buttons (a phone's stopped at the safe area)
 		local flash = Ui.frame({ Parent = root, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.white, BackgroundTransparency = 0, ZIndex = 99 })
 		go(flash, 0.25, { BackgroundTransparency = 1 })
 
@@ -324,7 +339,7 @@ function Cover.new(H)
 		local paid = math.max(0, (result.cash or 0) - (result.tip or 0))
 		local tipped = result.tip or 0
 		local lines, lost = {}, result.lost or {}
-		local lh = if pocket then math.clamp(194 // math.max(1, #steps + #lost) - 2, 14, 25) else 44
+		local lh = if pocket then math.clamp((if result.vip then 169 else 194) // math.max(1, #steps + #lost) - 2, 14, 25) else 44
 		local function line(text: string, color: Color3?)
 			local holder = Ui.frame({ Parent = rbody, LayoutOrder = 2 + #lines, Size = UDim2.new(1, 0, 0, lh), Visible = false, ZIndex = 54 })
 			local service = Ui.text({ Parent = holder, Position = UDim2.fromOffset(lh + 6, 0), Size = UDim2.new(1, -lh - (if pocket then 56 else 76), 1, 0), Text = text, TextColor3 = color, TextSize = if pocket then 13 else 20, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 54 })
@@ -349,23 +364,45 @@ function Cover.new(H)
 		payLine.AutoLocalize = false
 		local tipLine = rline("", F.till, if pocket then 17 else 22, C.starInk, 52)
 		tipLine.AutoLocalize = false
-		payLine.Visible, tipLine.Visible = false, false
+		Ui.fitLabel(tipLine)
+		local vipLine = rline("", F.till, if pocket then 17 else 22, C.stamp, 53) -- the Daily VIP pays the lot again (server/Vip)
+		vipLine.AutoLocalize = false
+		Ui.fitLabel(vipLine)
+		payLine.Visible, tipLine.Visible, vipLine.Visible = false, false, false
 		if result.unpaid then
 			rline(string.upper(result.unpaid), F.print, if pocket then 15 else 19, C.stamp, 55)
 		end
 		local balanceNow = data.cash or 0
-		local balance = rline("= " .. Ui.money(math.max(0, balanceNow - (result.cash or 0))), F.till, if pocket then 23 else 34, C.tealLo, 60)
+		local gained = (result.cash or 0) + (if result.vipAway then 0 else result.vip or 0) -- (away: into their own salon's till)
+		local balance = rline("= " .. Ui.money(math.max(0, balanceNow - gained)), F.till, if pocket then 23 else 34, C.tealLo, 60)
 		if pocket then Ui.fitLabel(balance) end
 		local banked = false
 
-		-- buttons: pinned to the right edge (centre offsets fell off screen on viewports narrower than 16:9)
-		local nextKey = Ui.key({
-			Parent = root, Size = if pocket then UDim2.fromOffset(260, 72) else UDim2.fromOffset(330, 86), AnchorPoint = Vector2.new(1, 1),
-			Position = if pocket then UDim2.new(1, -16, 1, -100) else UDim2.new(1, -110, 0.5, 400), text = "NEXT CUSTOMER", textSize = if pocket then 22 else 26, ZIndex = 70,
-			onClick = function()
+		local landed, since = false, 0 -- since: when it was hurried, then when it landed
+		local function hurry() -- to the end of the show, at once
+			if skip then
+				return
+			end
+			skip, since = true, os.clock()
+			for obj, anim in pending do
+				anim.tween:Cancel()
+				go(obj, 0, anim.goal)
+			end
+		end
+		local function press() -- one key: to the end of the show, then on
+			if not landed and not skip then
+				hurry()
+			elseif os.clock() - since > (if landed then 0.4 else 2) then -- (a press meant for SKIP must not go on; a show that broke must not hold them)
 				api.close()
 				H.onNext()
-			end,
+			end
+		end
+
+		-- buttons: pinned to the right edge (centre offsets fell off screen on viewports narrower than 16:9)
+		local nextKey = Ui.key({
+			Name = "Next", Parent = root, Size = if pocket then UDim2.fromOffset(260, 72) else UDim2.fromOffset(330, 86), AnchorPoint = Vector2.new(1, 1),
+			Position = if pocket then UDim2.new(1, -16, 1, -100) else UDim2.new(1, -110, 0.5, 400), text = "SKIP ANIMATION", textSize = if pocket then 22 else 26, ZIndex = 70,
+			onClick = press,
 		})
 		if not pocket then
 			Ui.keycap(root, Ui.forPad(Enum.KeyCode.ButtonA, "SPACE"), UDim2.new(1, -98, 0.5, 340), 70, Vector2.new(0, 0.5), 70)
@@ -374,16 +411,53 @@ function Cover.new(H)
 			Parent = root, Size = if pocket then UDim2.fromOffset(180, 68) else UDim2.fromOffset(240, 62), AnchorPoint = Vector2.new(1, 1),
 			Position = if pocket then UDim2.new(1, -56, 1, -18) else UDim2.new(1, -200, 0.5, 490), text = "SAVE COVER", textSize = if pocket then 17 else 20, variant = "paper", ZIndex = 70,
 		})
+		local saving = false
+		local function saved(words: string) -- how it went, on the key itself; it can be pressed again
+			saving = false
+			saveKey.label.Text = words
+		end
 		saveKey.button.Activated:Connect(function()
+			if saving then
+				return
+			end
+			saving = true
+			saveKey.label.Text = "SAVING..."
 			local CaptureService = game:GetService("CaptureService")
-			pcall(function()
+			local taken, expired = false, false
+			local function try(fn)
+				local ok, err = pcall(fn)
+				if not ok then
+					warn("[HudCover] save failed:", err)
+					saved("NOT SAVED. TRY AGAIN")
+				end
+				return ok
+			end
+			local asked = try(function()
 				CaptureService:CaptureScreenshot(function(contentId)
-					pcall(function()
-						CaptureService:PromptSaveCapturesToGallery({ contentId }, function() end)
+					if expired then
+						return
+					end
+					taken = true
+					try(function()
+						CaptureService:PromptSaveCapturesToGallery({ contentId }, function(results)
+							local _, kept = next(results or {}) -- {[contentId] = they said yes}
+							saved(if kept then "SAVED!" else "NOT SAVED. TRY AGAIN")
+						end)
 					end)
 				end)
 			end)
+			if asked then
+				task.delay(10, function() -- a screenshot that fails never calls back
+					if not taken then
+						expired = true
+						saved("NOT SAVED. TRY AGAIN")
+					end
+				end)
+			end
 		end)
+
+		Ui.pop(nextKey.button, 0.6, 0.2)
+		Ui.pop(saveKey.button, 0.6, 0.28)
 
 		local smoke = Ui.frame({ Parent = face, Size = UDim2.fromScale(1, 1), ZIndex = 61 })
 		local function slam(mark, pitch, big)
@@ -417,21 +491,19 @@ function Cover.new(H)
 			pause(if big then 0.33 else 0.09)
 		end
 
-		-- any input completes the sequence instantly; SPACE / ENTER / A also mean NEXT once it has landed
-		local landed = false
+		-- a double tap anywhere completes the sequence instantly; SPACE / ENTER / A press the key
+		local twice = Ui.twice()
 		table.insert(conns, UserInputService.InputBegan:Connect(function(input)
+			if GuiService.MenuIsOpen or UserInputService:GetFocusedTextBox() then
+				return -- typing in the chat is no key press here
+			end
 			local kc = input.KeyCode
-			if landed and (kc == Enum.KeyCode.Space or kc == Enum.KeyCode.Return or (kc == Enum.KeyCode.ButtonA and not GuiService.SelectedObject)) then
-				api.close()
-				H.onNext()
+			if kc == Enum.KeyCode.Space or kc == Enum.KeyCode.Return or (kc == Enum.KeyCode.ButtonA and not GuiService.SelectedObject) then
+				press()
 				return
 			end
-			if not skip and input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Focus then
-				skip = true
-				for obj, anim in pending do
-					anim.tween:Cancel()
-					go(obj, 0, anim.goal)
-				end
+			if not skip and input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Focus and twice() then
+				hurry()
 			end
 		end))
 
@@ -469,7 +541,7 @@ function Cover.new(H)
 			for i, l in lines do
 				l.holder.Visible = true
 				if l.points then
-					l.label.Text = "-" .. l.points
+					l.label.Text = "-" .. l.points .. "%" -- (of the score, like the lines above: not money)
 					if not skip then
 						Ui.sfx("drop", 0.4)
 					end
@@ -521,6 +593,10 @@ function Cover.new(H)
 			pause(0.55)
 			if tipped > 0 then
 				tipLine.Visible, tipLine.Text = true, Ui.format("Tip", "TIP  +%s", Ui.money(tipped))
+				local event = SalonEvents.byId(result.event or "")
+				if event and (result.eventTip or 0) > 0 then -- how much of it the day's event added
+					tipLine.Text ..= "  (" .. Ui.translate(event.badge) .. " +" .. Ui.money(result.eventTip) .. ")"
+				end
 				tip.Visible = true
 				tip.Size = UDim2.fromOffset(150 * K, 0)
 				go(tip, 0.25, { Size = UDim2.fromOffset(150 * K, 90 * K) }, Ui.BACK)
@@ -529,12 +605,22 @@ function Cover.new(H)
 				end
 				pause(0.3)
 			end
-			local from = math.max(0, balanceNow - (result.cash or 0))
+			if result.vip then
+				vipLine.Visible, vipLine.Text = true, Ui.format("VipPay", "VIP PAYS 2x  +%s", Ui.money(result.vip))
+				Ui.pop(vipLine, 0.7)
+				if not skip then
+					Ui.sfx("register", 0.8, 1.2)
+				end
+				pause(0.5)
+			end
+			local from = math.max(0, balanceNow - gained)
 			run(0.4, function(a)
 				balance.Text = "= " .. Ui.money(from + (balanceNow - from) * a)
 			end)
 			banked = true
-			landed = true
+			landed, since = true, os.clock()
+			nextKey.label.Text = if H.last() then "CLOSE UP" else "NEXT CUSTOMER"
+			Ui.beckon(nextKey)
 			table.clear(pending)
 			PadFocus.menu(root, nil, nextKey.button)
 		end)

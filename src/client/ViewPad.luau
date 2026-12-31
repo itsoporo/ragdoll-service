@@ -22,7 +22,7 @@ local function arrows(parent, size, color, inset)
 end
 
 -- One finger or the mouse on `button`: moved(position) while it is down (GUI pixels), let go = moved(nil).
-local function drag(button: GuiButton, conns, moved: (Vector2?) -> ())
+function ViewPad.drag(button: GuiObject, conns, moved: (Vector2?) -> ())
 	local held: InputObject? = nil
 	local function at(io: InputObject): Vector2
 		return Vector2.new(io.Position.X, io.Position.Y)
@@ -46,6 +46,26 @@ local function drag(button: GuiButton, conns, moved: (Vector2?) -> ())
 	end))
 end
 
+-- A thumb stick H across (the builder walks with one too). moved(v): right and forward are +, zero when let go.
+function ViewPad.stick(parent: Instance, H: number, conns, moved: (Vector2) -> ()): GuiButton
+	local base = Ui.new("TextButton", { Name = "Stick", Parent = parent, Size = UDim2.fromOffset(H, H), BackgroundColor3 = C.ink, BackgroundTransparency = 0.72, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 4 }, { Ui.corner(ROUND), Ui.stroke(3) })
+	for _, side in { "left", "right" } do
+		Ui.glyph(base, side, 16, C.paper, UDim2.fromScale(if side == "left" then 0.12 else 0.88, 0.5), 5)
+	end
+	arrows(base, 16, C.paper, 10)
+	local cap = Ui.circle(base, 50, C.glove, UDim2.fromScale(0.5, 0.5), 3, 7)
+	ViewPad.drag(base, conns, function(p)
+		local v = Vector2.zero
+		if p then
+			v = (p - base.AbsolutePosition - base.AbsoluteSize / 2) / (base.AbsoluteSize.X * 0.36)
+			v = if v.Magnitude > 1 then v.Unit else v
+		end
+		cap.Position = UDim2.fromScale(0.5 + v.X * 0.3, 0.5 + v.Y * 0.3)
+		moved(Vector2.new(v.X, -v.Y))
+	end)
+	return base
+end
+
 function ViewPad.new(parent: Instance, touch: boolean, pocket: boolean)
 	local conns = {}
 	local H = if pocket then 96 else 200
@@ -55,7 +75,7 @@ function ViewPad.new(parent: Instance, touch: boolean, pocket: boolean)
 	arrows(bar, if pocket then 14 else 24, C.ink, if pocket then 6 else 10)
 	local rail = Ui.frame({ Parent = bar, AnchorPoint = MID, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 10, 1, if pocket then -56 else -82), BackgroundColor3 = C.paper, BackgroundTransparency = 0.35, ZIndex = 5 }, { Ui.corner(ROUND), Ui.stroke(2) })
 	local knob, tilt = Icons.head(rail, if pocket then 26 else 40, UDim2.fromScale(0.5, 0.5))
-	drag(bar, conns, function(p)
+	ViewPad.drag(bar, conns, function(p)
 		if p then
 			CameraRig.setHeight(1 - (p.Y - rail.AbsolutePosition.Y) / math.max(rail.AbsoluteSize.Y, 1))
 		end
@@ -77,21 +97,10 @@ function ViewPad.new(parent: Instance, touch: boolean, pocket: boolean)
 	end))
 
 	if touch then
-		local base = Ui.new("TextButton", { Name = "Stick", Parent = frame, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.fromOffset(H, H), BackgroundColor3 = C.ink, BackgroundTransparency = 0.72, Text = "", AutoButtonColor = false, Selectable = false, ZIndex = 4 }, { Ui.corner(ROUND), Ui.stroke(3) })
-		for _, side in { "left", "right" } do
-			Ui.glyph(base, side, 16, C.paper, UDim2.fromScale(if side == "left" then 0.12 else 0.88, 0.5), 5)
-		end
-		arrows(base, 16, C.paper, 10)
-		local cap = Ui.circle(base, 50, C.glove, UDim2.fromScale(0.5, 0.5), 3, 7)
-		drag(base, conns, function(p)
-			local v = Vector2.zero
-			if p then
-				v = (p - base.AbsolutePosition - base.AbsoluteSize / 2) / (base.AbsoluteSize.X * 0.36)
-				v = if v.Magnitude > 1 then v.Unit else v
-			end
-			cap.Position = UDim2.fromScale(0.5 + v.X * 0.3, 0.5 + v.Y * 0.3)
-			Input.stick = Vector2.new(v.X, -v.Y)
+		local base = ViewPad.stick(frame, H, conns, function(v)
+			Input.stick = v
 		end)
+		base.AnchorPoint, base.Position = Vector2.new(1, 1), UDim2.fromScale(1, 1)
 	end
 
 	frame.Destroying:Connect(function()

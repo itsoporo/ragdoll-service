@@ -296,6 +296,16 @@ function Pores:shade(x0: number, y0: number, x1: number, y1: number, out: buffer
 	end
 end
 
+-- The mask over them is gone, without the skin being drawn again.
+function Pores:unmask()
+	for i, s in self.spots do
+		if s.hidden then
+			s.hidden = false
+			self:_draw(i)
+		end
+	end
+end
+
 function Pores:flush()
 	if self.dirty and self.buf then
 		self.dirty = false
@@ -359,8 +369,9 @@ function Pores:pluck(tip: Vector3, dt: number, T): ({ number }, boolean)
 	for _, plugs in st.pores do
 		left += if plugs > 0 then 1 else 0
 	end
-	self.budget = math.min(self.budget + dt * T.rate * (if st.steamed then V.steamed else 1), 9)
-	local near = self:near(tip, if left <= V.finale then T.radius * 1.8 else T.radius, true) -- no hunting for the last few
+	local last = left <= #st.pores * T.finish -- the job is all but ticked: no hunting for the rest
+	self.budget = math.min(self.budget + dt * T.rate * (if last then 3 else 1) * (if st.steamed then V.steamed else 1), 16)
+	local near = self:near(tip, if last then math.huge else T.radius, true)
 	if #near == 0 then
 		self.budget = math.min(self.budget, 1)
 		return {}, false

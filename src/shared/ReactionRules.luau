@@ -23,7 +23,13 @@ function R.lead(base: number, level: number): number
 end
 
 R.SQUIRM = { lead = 1.0, dur = 2.4, gap = { 16, 30 }, holdFrac = 0.4, steadyDamp = 0.15 }
-R.SNEEZE = { lead = 1.6, grace = 0.3, tickle = 160, perSec = 0.35, blockRadius = 0.45, dropLevel = 0.5 }
+-- hitAt / window: the ring on the nose closes at hitAt of the wind-up, and a tap within `window` seconds of that plugs it
+R.SNEEZE = { lead = 1.6, grace = 0.3, tickle = 160, perSec = 0.35, hitAt = 0.75, window = 0.3, dropLevel = 0.5 }
+-- A tap `t` seconds into a wind-up of `lead`: "early", "good" or "late".
+function R.sneezeTap(t: number, lead: number): string
+	local d = t - lead * R.SNEEZE.hitAt
+	return if d < -R.SNEEZE.window then "early" elseif d > R.SNEEZE.window then "late" else "good"
+end
 -- Clean air: each placed purifier (layout.places of shared/Furnishings) cuts the sneeze chance by `per`, at most `cap`.
 -- No humidifier or heater pieces exist; fans don't count (they stir the clippings up).
 R.AIR = { per = 0.15, cap = 0.3 }
@@ -49,7 +55,7 @@ R.GIGGLE = { rate = { ticklish = 1.4, chatty = 0.6, chill = 0.5, vip = 0.35, sle
 R.BOOP = { radius = 0.24, maxSpeed = 7, free = 3, cooldown = 0.7 }
 R.SWAT = { decay = 0.07, lead = 0.75, reach = 1.8, force = 45, cooldown = 6 }
 R.CHOMP = { after = 0.9, lead = 0.6, release = 1.3, bite = { 1.2, 2.4 }, tug = 30, cooldown = 4 }
-R.GRUDGE = { chance = 0.25, keep = 5, forgiveStars = 4, trustSecs = 25, dodgeRadius = 1.9, dodgeSpeed = 14, dodgeCooldown = 1.1 }
+R.GRUDGE = { chance = 0.25, keep = 5, forgiveStars = 4, trustSecs = 25, dodgeRadius = 1.9, dodgeSpeed = 20, dodgeCooldown = 6 }
 R.STEADY_RADIUS = 1.5 -- a co-op partner's bare hand this close to the head holds it still
 R.BONUS = { bless = 3, held = 2, teamwork = 4, boop = 1, cap = 12 } -- tip dollars, capped per customer
 
@@ -79,6 +85,12 @@ function R.voiceWins(kind: string, current: string?, age: number): boolean
 	end
 	local new, old = R.VOICE[kind].rank, R.VOICE[current].rank
 	return new > old or (new == old and new >= 3 and age > 0.4) -- a fresh slap restarts the "ow"
+end
+
+R.PAIN_PITCH = { 0.86, 0.98 } -- each "ow" is this much below the customer's own pitch, never above the recording: a high one is disturbing
+-- Which of `n` clips next: any but the `last` one (nil = none yet).
+function R.nextClip(n: number, last: number?): number
+	return if last and n > 1 then (last - 1 + math.random(1, n - 1)) % n + 1 else math.random(1, n)
 end
 
 -- Head data space (design/rig.json): customer faces -Z.
@@ -166,6 +178,7 @@ function R.selfTest()
 	assert(R.level(0) == 0 and R.level(R.RAMP * 2) == 1, "level clamps")
 	assert(R.lead(1, 0) > R.lead(1, 1) and R.amp(0) < R.amp(1), "newcomers get longer, softer reactions")
 	assert(R.sanitize({ t = "react", k = "bless", id = 4 }).id == 4, "valid op passes")
+	assert(R.sneezeTap(0.2, 1.6) == "early" and R.sneezeTap(1.2, 1.6) == "good" and R.sneezeTap(1.9, 1.6) == "late", "the nose tap has a window")
 	for k in R.RELAY do
 		assert(R.KINDS[k], k .. " is relayed but never let in")
 	end
@@ -177,6 +190,14 @@ function R.selfTest()
 	assert(R.voiceWins("ouch", "line", 0) and not R.voiceWins("giggle", "line", 9), "only pain interrupts a sentence")
 	assert(not R.voiceWins("ouch", "scream", 0.1) and R.voiceWins("ouch", "scream", 1), "pain restarts, but not at once")
 	assert(R.voiceWins("hum", nil, 0) and not R.voiceWins("hum", "babble", 9), "idle noise never cuts in")
+	local heard, last = {}, nil
+	for _ = 1, 200 do
+		local k = R.nextClip(4, last)
+		assert(k ~= last and k >= 1 and k <= 4, "never the same scream twice in a row")
+		heard[k], last = true, k
+	end
+	assert(#heard == 4 and R.nextClip(1, 1) == 1, "every scream gets its turn")
+	assert(R.PAIN_PITCH[1] < R.PAIN_PITCH[2] and R.PAIN_PITCH[2] <= 1, "no squeaky ow")
 	assert(R.airy("scrap_filter") and not R.airy("tin_whisk"), "purifiers clean the air, fans don't")
 	assert(R.sneezeScale(nil) == 1 and R.sneezeScale({ a = { id = "tin_whisk" } }) == 1, "no purifier, no change")
 	assert(math.abs(R.sneezeScale({ a = { id = "scrap_filter" } }) - 0.85) < 1e-9, "one purifier")

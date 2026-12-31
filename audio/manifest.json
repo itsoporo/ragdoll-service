@@ -853,5 +853,47 @@
     "loop": false,
     "prompt": "Cartoon magic upgrade: a cauldron bubbles and brews, bubbling faster with a rising shimmering whoosh for the first half, then a soft pop and a bright shiny sparkle, glittering chimes twinkling out. Playful, clean, crisp, no voice, no music",
     "id": ""
+  },
+  "phone_ring": {
+    "file": "audio/phone_ring.mp3",
+    "seconds": 0.42,
+    "loop": false,
+    "prompt": "Early 2000s flip phone ringtone, one short cheerful electronic trill of quick high beeps, tiny phone speaker, toy-like, close, dry, no voices, no music bed (trimmed and levelled)",
+    "id": "126845569154277"
+  },
+  "phone_open": {
+    "file": "audio/phone_open.mp3",
+    "seconds": 0.22,
+    "loop": false,
+    "prompt": "Plastic flip phone snapped open: one crisp springy plastic hinge click, then a tiny soft pick-up beep, close-mic, dry, no voices, no music (trimmed and levelled)",
+    "id": "130000576637774"
+  },
+  "phone_talk": {
+    "file": "audio/phone_talk.mp3",
+    "seconds": 0.71,
+    "loop": false,
+    "prompt": "Muted trumpet with a plunger mute playing quick comic wah-wah-wah notes in uneven rhythm, heard through a tiny tinny telephone earpiece, thin, buzzy, bandpassed, instrument only, no human voice, no words (trimmed and levelled)",
+    "id": "122337991890315"
+  },
+  "phone_smack": {
+    "file": "audio/phone_smack.mp3",
+    "seconds": 0.26,
+    "loop": false,
+    "prompt": "Rubber gloved hand swats a plastic toy phone: one punchy comic smack with a hollow plastic knock, instant attack, close, dry, no voices, no music (trimmed and levelled)",
+    "id": "84360145353133"
+  },
+  "phone_clatter": {
+    "file": "audio/phone_clatter.mp3",
+    "seconds": 0.42,
+    "loop": false,
+    "prompt": "Small plastic flip phone dropped on a hard tile floor: a sharp clack, a smaller bounce a third of a second later, then a short skid, close, dry, no voices, no music (trimmed and levelled)",
+    "id": "126204704775885"
+  },
+  "phone_shut": {
+    "file": "audio/phone_shut.mp3",
+    "seconds": 0.31,
+    "loop": false,
+    "prompt": "Plastic flip phone snapped shut: one firm plastic clap, then a tiny low hang-up beep, close-mic, dry, no voices, no music (trimmed and levelled)",
+    "id": "79932134378727"
   }
 }

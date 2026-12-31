@@ -118,10 +118,10 @@ def spray(st):
 
 @item(floor=False, fill=0.88)
 def handtrim(st):
-    tool(st, "handtrimmer", roll=-32)
+    tool(st, "barberscissors", roll=-32)
     g = Geo()
     clippings(g, ((-1.35, 1.3), (-1.5, 0.75), (0.75, 1.45)), 1.6)
-    for s in (-1, 1):                                           # squeeze, squeeze
+    for s in (-1, 1):                                           # snip, snip
         for r in (0.30, 0.52):
             a = -0.55 + (0 if s > 0 else PI)
             g.ring(r, 0.04, x=0.25 + 0.75 * s, y=-0.6, z=-2, col=C["orange"], seg=10, a0=a - 0.2, a1=a + 1.2)
@@ -130,10 +130,10 @@ def handtrim(st):
 
 @item(floor=False, fill=0.90)
 def clippers(st):
-    tool(st, "clippers", roll=-32)
+    tool(st, "proscissors", roll=-32)
     g = Geo()
     clippings(g, ((-1.75, 1.3), (-1.9, 0.75), (0.75, 1.75)), 1.6)
-    for s in (-1, 1):                                           # bzzzz
+    for s in (-1, 1):                                           # snip, snip
         for r in (0.30, 0.52):
             a = -0.5 + (0 if s > 0 else PI)
             g.ring(r, 0.04, x=-0.35 + 0.7 * s, y=0.55 + 0.45 * s, z=-2, col=C["purple"], seg=10, a0=a + 0.4, a1=a + 1.6)
@@ -458,7 +458,7 @@ def piece(id, name, **view):
 
 piece("plant", "DecorPlant_clean", az=0, el=8, pen=0.72)
 piece("lavalamp", "DecorLavaLamp1_cheap", az=20)
-piece("luckycat", "DecorLuckyCat_clean", az=205)
+piece("luckycat", "DecorLuckyCat_clean", az=205, soft=True)
 piece("claw", "DecorClaw_all", az=205, el=8, pen=0.8)
 piece("jukebox", "DecorJukebox_all", az=205, el=8)
 piece("disco", "DecorDisco_all", floor=False)
@@ -831,6 +831,35 @@ def franchise(st):
                 g.ext([(0.10 * s - 0.1, 0), (0.10 * s + 0.1, 0), (0.22 * s + 0.1, -0.55), (0.22 * s, -0.45), (0.22 * s - 0.1, -0.55)], 0.03, z=-0.06, col=C["red"], b=0.005)
             g.ext([((0.32 if i % 2 else 0.26) * math.cos(i * PI / 12), (0.32 if i % 2 else 0.26) * math.sin(i * PI / 12)) for i in range(24)], 0.08, z=-0.10, col=C["gold"], mat="metal", b=0.02)
             g.disc(0.18, 0.05, z=-0.16, col=C["yellow"], seg=20)
+    st.geo(g)
+
+
+@item(floor=False, fill=0.94)
+def timestone(st):
+    """The green stone on a watch face, an arrow winding it back. (u, v) = right and up as seen: +X is the picture's left."""
+    g = Geo()
+    at = lambda r, a: (-r * math.cos(a), r * math.sin(a))
+    g.disc(1.45, 0.2, z=0.1, col=C["cream"], seg=40)
+    g.ring(1.45, 0.17, col=C["gold"], mat="metal", seg=40, side=10)
+    for i in range(12):
+        x, y = at(1.16, i * PI / 6)
+        g.ball(0.17 if i % 3 == 0 else 0.1, x=x, y=y, z=-0.04, col=C["dark"], n=3)
+    g.cyl(0.24, 0.34, y=1.72, col=C["gold"], mat="metal", seg=16)               # the winder
+    out = [at(0.95, PI / 2 + i * PI / 3) for i in range(6)]
+    top = [(x * 0.52, y * 0.52) for x, y in out]
+    shades = ("#8EFFD6", "#46D9AC", "#1FA880", "#178A6B", "#2BC095", "#6BF0C4")
+    for i in range(6):                                                           # six cut faces round a flat table
+        j = (i + 1) % 6
+        g.ext([out[i], out[j], top[j], top[i]], 0.3, z=-0.22, col=hexc(shades[i]), b=0.015)
+    g.ext(top, 0.3, z=-0.34, col=hexc("#5CEBBF"), b=0.03)
+    g.ext([(x * 0.34 + 0.16, y * 0.34 + 0.16) for x, y in top], 0.04, z=-0.52, col=C["white"], b=0.01)
+    arc = [(*at(1.92, a), -0.3) for a in np.linspace(math.radians(-50), math.radians(215), 18)]
+    g.tube(arc, 0.15, C["orange"], seg=10, sub=3)
+    a = math.radians(215)
+    tip, base = at(1.92, a + 0.38), [at(r, a - 0.04) for r in (1.48, 2.36)]
+    g.ext([base[0], base[1], tip], 0.24, z=-0.3, col=C["orange"], b=0.03)
+    star(g, *at(2.05, math.radians(50)), 0.26, z=-0.8)
+    star(g, *at(1.95, math.radians(255)), 0.19, z=-0.8)
     st.geo(g)
 
 

@@ -25,7 +25,7 @@ DECOR = ["DecorPlant_clean", "DecorLavaLamp1_cheap", "DecorLuckyCat_clean", "Dec
 def heads():
     read = lambda *p: open(os.path.join(TREE, *p), encoding="utf-8").read()
     paths = glob.glob(os.path.join(TREE, "src", "shared", "**", "*.luau"), recursive=True)
-    paths += [os.path.join(TREE, "src", "client", n + ".luau") for n in ("Variety", "Skin", "Hair", "Accessories", "MeshBuilder", "Quality", "Sfx")]
+    paths += [os.path.join(TREE, "src", "client", n + ".luau") for n in ("Variety", "Skin", "Hair", "Accessories", "VipWear", "MeshBuilder", "Quality", "Sfx")]
     src = ['["%s"] = [====[%s]====],' % (os.path.relpath(p, os.path.join(TREE, "src")).replace("\\", "/")[:-5], read(p)) for p in paths]
     runner = os.path.join(OUT, "heads.gen.luau")
     with open(runner, "w", encoding="utf-8", newline="\n") as f:
@@ -105,10 +105,10 @@ emit({ P = d.positions, N = d.normals, T = d.tris, tags = d.tags, ids = ids, w =
 
 
 def decor():
-    d = luau_body.dump("""local d = load("shared/MeshData").decode(load("shared/meshes/PropDataDecor"))
-local pieces = load("shared/meshes/PropData").pieces
+    d = luau_body.dump("""local pieces = load("shared/meshes/PropData").pieces
 for _, id in string.split("%s", " ") do
 	local P, N, C, T, M = {}, {}, {}, {}, {}
+	local d = load("shared/MeshData").decode(load("shared/meshes/" .. pieces[id].set))
 	for _, gr in pieces[id].groups do
 		for f = gr[2], gr[3] do
 			for k = 1, 3 do
@@ -141,7 +141,6 @@ def tools():
     rt.OUT = OUT
     for id, t in rt.shipped()[0].items():
         out[id] = (rt.posed(id, rt.rest(id)), t["icon"])
-    out["clippers"] = (rt.clippers({}, {}, "guard4"), (.6, 1.5, .5))
     for id, (path, eye) in out.items():
         q = dict(np.load(path))
         q["M"] = np.array(rt.MATS)[q["M"]]

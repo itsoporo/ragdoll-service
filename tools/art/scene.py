@@ -96,7 +96,7 @@ def _depth(nt):
     return c.outputs["View Z Depth"]
 
 
-def render(stage, path, az=0.0, el=0.0, roll=0.0, fill=0.86, shift=(0, 0), box=None, floor=True, sun=(-0.55, 0.9, -0.75), pen=1.0):
+def render(stage, path, az=0.0, el=0.0, roll=0.0, fill=0.86, shift=(0, 0), box=None, floor=True, sun=(-0.55, 0.9, -0.75), pen=1.0, soft=False):
     """Fits the stage into the frame, seen from az degrees to the side and el degrees up, and saves the passes as path.npz.
     fill = share of the frame used, box = part of the data space to fit instead of everything, pen = how thick the
     ink lines are."""
@@ -198,4 +198,7 @@ def render(stage, path, az=0.0, el=0.0, roll=0.0, fill=0.86, shift=(0, 0), box=N
         ground.visible_camera, solid.visible_camera = True, False
         shot("floor", "light", 32)
     os.remove(path + "_t.exr")
+    if soft:                                                       # one rounded skin: between two of its vertices the mean normal is short, and ink.py would draw a fold
+        n = out["nrm"][..., :3] * 2 - 1
+        out["nrm"][..., :3] = n / np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6) / 2 + 0.5
     np.savez_compressed(path + ".npz", scale=scale / SS, pen=pen, **out)

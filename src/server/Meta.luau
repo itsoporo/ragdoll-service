@@ -3,10 +3,12 @@
 -- Remotes (in ReplicatedStorage.Remotes, created here):
 --   MetaRequest RemoteFunction (kind, arg): "get" -> {meta, day}; "buy"/"equip" (itemId) -> ok, message;
 --     "wear" ({id, left, off}) -> ok, message: a piece of jewellery on (off) one hand;
---     "board" ("global"|"week"|"friends") -> {{name, value, me}} | nil, "offline"
---   MetaEvent RemoteEvent server->client: ("visit", summary) after each finish you helped with.
+--     "pair" (true/false) -> ok, message: the host's matching gloves on or off (server/PairGloves);
+--     "board" ("global"|"week"|"friends"|"daily"|"time"|"earned"|"served"|"rating") -> {{name, username?, value, id, plus?}} | nil, "offline"
+--   MetaEvent RemoteEvent server->client: ("visit", summary) after each finish you helped with; ("pair", name) = that host's gloves come in a pair.
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
+local MemoryStoreService = game:GetService("MemoryStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserService = game:GetService("UserService")
 
@@ -14,12 +16,14 @@ local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
 local Orders = require(Shared.Orders)
 local MC = require(Shared.MetaConfig)
+local Stylist = require(Shared.Stylist)
 local Furnishings = require(Shared.Furnishings)
 local State = require(Shared.CustomerState)
 local Patience = require(Shared.Patience)
 local Net = require(Shared.Net)
 local Save = require(script.Parent.Save)
 local Passes = require(script.Parent.Passes)
+local PairGloves = require(script.Parent.PairGloves)
 local Analytics = require(script.Parent.Analytics)
 
 local Meta = {}
@@ -68,7 +72,7 @@ end
 
 local function setEquipAttribute(player: Player, meta)
 	-- For co-op display of other players' cosmetics (MetaUI).
-	player:SetAttribute("MetaEquip", MC.equipString(meta))
+	player:SetAttribute("MetaEquip", MC.equipString(MC.dressed(meta, PairGloves.worn(player), player:GetAttribute("Staff"))))
 end
 
 local function showProfile(player: Player, prof)
@@ -110,6 +114,8 @@ end
 -- Leaderboards: OrderedDataStores keyed by UserId (also registrable as the platform Friends/Global board).
 local LB_FLUSH = 60
 local LB_CACHE = 60
+local LB_SLOW = 300 -- the daily and all-time boards: the round in Meta.start reads them that often anyway
+local LB_APART = 15 -- seconds between those reads: the sorted-read budget is a handful a minute
 local allTime, weekName
 local function openStars() -- tried again before each use: data stores may be down when the server starts
 	if not allTime and game.PlaceId ~= 0 then
@@ -120,7 +126,7 @@ local function openStars() -- tried again before each use: data stores may be do
 end
 local pending = {} -- [userId] = {total = lifetime stars, weeks = {[week] = stars earned in it, not on the board yet}}
 local boardCache = {} -- [key] = {t, list}
-local names = {} -- [userId] = display name
+local names = {} -- [userId] = {display name, username}
 
 local function weekStore(week: number)
 	if not allTime then
@@ -162,26 +168,159 @@ local function flush(uid: number?)
 	end
 end
 
+-- The title screen's boards. The all-time ones are the best any of your saves has reached (shared/Stylist counts them);
+-- the daily one adds up what went into your tills since midnight UTC.
+local EVER = { time = "FloppySalon_PlayTime", earned = "FloppySalon_Earned", served = "FloppySalon_Served", rating = "FloppySalon_Rating" }
+local EVER_EVERY = 5 -- rounds of LB_FLUSH between writes of those: the write budget
+local watched = {} -- [Player] = {prof, earned = life.earned when last looked at, at = the day of that look, days = {[day] = earned in it, not on the board yet}, best = {kind = score, over their slots}, written = the same, as the board has it}
+local stores = {}
+local function ordered(name: string, scope: string?)
+	local key = name .. (scope or "")
+	if not stores[key] and game.PlaceId ~= 0 then
+		local ok, store = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, name, scope)
+		stores[key] = if ok then store else nil
+	end
+	return stores[key]
+end
+local function dayStore(day: number?)
+	return ordered("FloppySalon_DayCash", "d" .. (day or today()))
+end
+
+-- What the salon they have open (w.prof) earned since the last look: money of that day, the loop below looks again right at midnight.
+local function look(w)
+	if w.prof then
+		local earned = Stylist.life(w.prof).earned
+		w.days[w.at] = (w.days[w.at] or 0) + earned - w.earned
+		w.earned = earned
+	end
+	w.at = today()
+end
+
+local function scores(w)
+	for kind, score in if w.prof then MC.boardScores(Stylist.stats(w.prof)) else {} do
+		w.best[kind] = math.max(w.best[kind] or 0, score)
+	end
+end
+
+-- prof = nil: their salon is closing, what it earned stays in line for the boards.
+local function watch(player: Player, prof)
+	local w = watched[player] or { days = {}, best = {}, written = {} }
+	watched[player] = w
+	look(w)
+	if w.prof ~= prof then
+		scores(w)
+		w.prof = if prof and not prof.demo then prof else nil -- test slots and filming stay off the boards
+		w.earned = if w.prof then Stylist.life(prof).earned else 0 -- (another save slot starts from where it is)
+	end
+end
+
+-- Shift is about to hand this profile over (another slot, leaving): the last look at it.
+function Meta.detach(player: Player, prof)
+	watch(player, prof)
+	watch(player, nil)
+end
+
+local function post(uid: number, w, ever: boolean)
+	local key = tostring(uid)
+	for day in table.clone(w.days) do
+		local n = math.floor(w.days[day] or 0) -- (as it is now: another post of theirs may have been quicker)
+		local daily = n > 0 and dayStore(day)
+		if daily then
+			w.days[day] -= n
+			if not pcall(daily.IncrementAsync, daily, key, n) then
+				w.days[day] = (w.days[day] or 0) + n
+			end
+		end
+		if day < today() and w.days[day] == 0 then
+			w.days[day] = nil
+		end
+	end
+	if ever then
+		scores(w)
+	end
+	for kind, score in if ever then table.clone(w.best) else {} do
+		local store = score > (w.written[kind] or 0) and ordered(EVER[kind])
+		if store and pcall(store.UpdateAsync, store, key, function(old)
+			return if score > (old or 0) then score else nil
+		end) then
+			w.written[kind] = score
+		end
+	end
+end
+
+-- They have left the game, their salon is closed (Meta.detach): what is still in line goes to the boards.
+function Meta.left(player: Player)
+	local w = watched[player]
+	watched[player] = nil
+	if w then
+		task.spawn(post, player.UserId, w, true)
+	end
+end
+
 local function nameOf(ids)
 	local missing = {}
 	for _, id in ids do
 		if not names[id] then
 			local p = Players:GetPlayerByUserId(id)
 			if p then
-				names[id] = p.DisplayName
+				names[id] = { p.DisplayName, p.Name }
 			else
 				table.insert(missing, id)
 			end
 		end
 	end
-	if #missing > 0 then
-		local ok, infos = pcall(UserService.GetUserInfosByUserIdsAsync, UserService, missing)
+	for i = 1, #missing, 50 do -- in batches: one that fails costs only its own names, and is asked again with the next board
+		local ok, infos = pcall(UserService.GetUserInfosByUserIdsAsync, UserService, table.move(missing, i, math.min(i + 49, #missing), 1, {}))
 		if ok and type(infos) == "table" then
 			for _, info in infos do
-				names[info.Id] = info.DisplayName
+				names[info.Id] = { info.DisplayName, info.Username }
 			end
 		end
 	end
+end
+
+-- Roblox Plus can only be asked of a player who is here, so the boards remember who had it when last seen.
+local PLUS_KEPT = 45 * 86400 -- MemoryStore's longest: a lapsed subscription or a deleted account drops off by itself
+local plus = {} -- [userId] = {has it, when this server last knew}
+local plusMap
+local function plusStore()
+	if not plusMap and game.PlaceId ~= 0 then
+		local ok, map = pcall(MemoryStoreService.GetHashMap, MemoryStoreService, "FloppySalon_Plus")
+		plusMap = if ok then map else nil
+	end
+	return plusMap
+end
+
+local function notePlus(player: Player)
+	local uid, has = player.UserId, player.HasRobloxSubscription == true
+	local old = plus[uid]
+	plus[uid] = { has, os.clock() }
+	local map = (not old or old[1] ~= has) and plusStore()
+	if map then
+		task.spawn(function()
+			if has then
+				pcall(map.SetAsync, map, tostring(uid), true, PLUS_KEPT)
+			else
+				pcall(map.RemoveAsync, map, tostring(uid))
+			end
+		end)
+	end
+end
+
+local function hasPlus(uid: number): boolean
+	local known = plus[uid]
+	if known and os.clock() - known[2] < 600 then
+		return known[1]
+	end
+	local map = plusStore()
+	if not map then
+		return false
+	end
+	local ok, value = pcall(map.GetAsync, map, tostring(uid))
+	if ok then
+		plus[uid] = { value == true, os.clock() }
+	end
+	return ok and value == true
 end
 
 -- Top entries of a store: {{userId, value}} or nil.
@@ -219,13 +358,26 @@ local function friendSet(player: Player)
 	return set
 end
 
-local function board(player: Player, kind: string)
+-- The leaderboard stamps: the best place a player has had on a title-screen board (Config.BADGES, stat "place").
+local function placed(rows)
+	for p, prof in ctx.profiles do
+		for i, r in rows do
+			if r[1] == p.UserId and not prof.demo then
+				local life = Stylist.life(prof)
+				life.place = math.max(life.place, if i == 1 then 3 elseif i <= 3 then 2 else 1)
+			end
+		end
+	end
+end
+
+-- fresh = read the store even if the list is still good (the round in Meta.start). player is only needed for "friends".
+local function board(player: Player?, kind: string, fresh: boolean?)
 	if not openStars() then
 		return nil, "offline"
 	end
 	local key = if kind == "friends" then "f" .. player.UserId else kind
 	local cached = boardCache[key]
-	if cached and os.clock() - cached.t < LB_CACHE then
+	if cached and not fresh and os.clock() - cached.t < (if kind == "week" or kind == "friends" then LB_CACHE else LB_SLOW) then
 		return cached.list
 	end
 	local rows
@@ -234,6 +386,10 @@ local function board(player: Player, kind: string)
 		rows = store and top(store, 25)
 	elseif kind == "global" then
 		rows = top(allTime, 25)
+	elseif kind == "daily" then
+		rows = top(dayStore(), 25)
+	elseif EVER[kind] then
+		rows = top(ordered(EVER[kind]), 25)
 	else
 		-- shortcut: friends from the global top 100 plus you; the platform Friends view (Creator Hub) covers everyone.
 		local all = top(allTime, 100)
@@ -259,6 +415,9 @@ local function board(player: Player, kind: string)
 	if not rows then
 		return nil, "offline"
 	end
+	if kind == "daily" or EVER[kind] then
+		placed(rows)
+	end
 	local ids = {}
 	for _, r in rows do
 		table.insert(ids, r[1])
@@ -266,7 +425,8 @@ local function board(player: Player, kind: string)
 	nameOf(ids)
 	local list = {}
 	for _, r in rows do
-		table.insert(list, { name = names[r[1]] or ("Player " .. r[1]), value = r[2], id = r[1] })
+		local who = names[r[1]] or { "Player " .. r[1] }
+		table.insert(list, { name = who[1], username = who[2], value = r[2], id = r[1], plus = hasPlus(r[1]) or nil })
 	end
 	boardCache[key] = { t = os.clock(), list = list }
 	return list
@@ -281,7 +441,7 @@ end
 
 -- Called by Shift after the customer record is built, before it is announced. May turn it into a regular.
 function Meta.onSpawn(c, head)
-	if not ctx or not head or c.order.tutorial or c.order.grudge or c.order.guide then
+	if not ctx or not head or c.order.tutorial or c.order.grudge or c.order.guide or c.order.vip then
 		return
 	end
 	local hosts = {}
@@ -506,8 +666,17 @@ local function onRequest(player: Player, kind, arg)
 		return ok, message
 	elseif kind == "equip" then
 		local it = type(arg) == "string" and MC.ITEM_BY_ID[arg]
-		if not it or it.occupies or not MC.owns(meta, arg) then
+		local passed = it and it.pass and Passes.owns(player, it.pass) -- (may yield, like the box above)
+		if it and it.staff then passed = player:GetAttribute("Staff") == true end
+		if ctx.profiles[player] ~= prof then
+			return nil, "Still loading"
+		elseif it and it.pass and passed == nil then
+			return false, "Roblox isn't answering. Try again soon."
+		elseif not it or it.occupies or not (passed or MC.owns(meta, arg)) then
 			return false, "You don't own that yet"
+		end
+		if it.slot ~= "tool" then
+			PairGloves.wear(player, false) -- what they pick themselves goes on their hands
 		end
 		if it.slot == "glove" then
 			meta.pickedLilac = if arg == MC.DEFAULT_EQUIP.glove then true else nil
@@ -534,13 +703,23 @@ local function onRequest(player: Player, kind, arg)
 		setEquipAttribute(player, meta)
 		showProfile(player, prof)
 		return true, if arg.off == true then it.name .. " is off" else "Wearing " .. it.name
+	elseif kind == "pair" then
+		return PairGloves.wear(player, arg == true)
 	elseif kind == "board" then
-		if arg ~= "global" and arg ~= "week" and arg ~= "friends" then
+		if arg ~= "global" and arg ~= "week" and arg ~= "friends" and arg ~= "daily" and not (type(arg) == "string" and EVER[arg]) then
 			return nil, "Unknown board"
 		end
 		return board(player, arg)
 	end
 	return nil, "Unknown request"
+end
+
+-- The owner's test salon (server/OwnerTools): this glove on their hands. Its pass is simulated there.
+function Meta.dress(player: Player, id: string)
+	local meta = ensure(ctx.profiles[player])
+	PairGloves.wear(player, false)
+	meta.equip.glove = id
+	setEquipAttribute(player, meta)
 end
 
 local function remote(class: string, name: string)
@@ -568,27 +747,60 @@ function Meta.start(context)
 		task.spawn(flush, p.UserId)
 	end)
 	Passes.start()
+	PairGloves.start({ profiles = ctx.profiles, changed = function(p)
+		setEquipAttribute(p, ensure(ctx.profiles[p]))
+	end, ask = function(p, name)
+		metaEvent:FireClient(p, "pair", name)
+	end })
 	-- Equip attribute once the profile has loaded (Shift loads it).
 	task.spawn(function()
 		while true do
 			for p, prof in ctx.profiles do
+				if p.Parent then
+					watch(p, prof)
+					notePlus(p)
+				end
 				if ready[prof] ~= "equipped" then
 					setEquipAttribute(p, ensure(prof))
 					ready[prof] = "equipped"
 					task.spawn(checkBox, p, prof)
 				end
+				local glove = MC.ITEM_BY_ID[prof.meta.equip.glove]
+				if glove.staff then
+					setEquipAttribute(p, prof.meta)
+				elseif glove.pass and Passes.known(p, glove.pass) == false then -- a pass they no longer have. While Roblox does not say, it stays on.
+					prof.meta.equip.glove = MC.DEFAULT_EQUIP.glove
+					setEquipAttribute(p, prof.meta)
+					showProfile(p, prof)
+				end
 			end
-			task.wait(2)
+			task.wait(math.min(2, 86400 - os.time() % 86400)) -- (a look right at midnight: MC.dayOf)
 		end
 	end)
 	task.spawn(function()
+		local round = 0
 		while true do
 			task.wait(LB_FLUSH)
 			flush()
+			for p, w in table.clone(watched) do
+				post(p.UserId, w, round % EVER_EVERY == 0)
+			end
+			if round % EVER_EVERY == 0 then -- who stands where, whether or not anybody opened a board
+				task.spawn(function() -- (beside the round: the next one must not wait for it)
+					for _, kind in { "daily", "time", "earned", "served", "rating" } do
+						board(nil, kind, true)
+						task.wait(LB_APART)
+					end
+				end)
+			end
+			round += 1
 		end
 	end)
 	game:BindToClose(function()
 		flush()
+		for p, w in table.clone(watched) do
+			post(p.UserId, w, true)
+		end
 	end)
 end
 

@@ -15,7 +15,7 @@ read = lambda *p: open(os.path.join(ROOT, *p), encoding="utf-8").read()
 def names():
     """{id: name} of everything Shared.Config and Shared.Repairs sell, so a new item without a picture stops the build."""
     text = read("src", "shared", "Config.luau")
-    out = {"franchise": "Franchise Licence"}
+    out = {"franchise": "Franchise Licence", "timestone": "Time Stone"}
     for block in ("UNLOCKS", "DECOR", "GEAR"):
         body = re.search(r"\nConfig\.%s = \{\n(.*?)\n\}" % block, text, re.S).group(1)
         out.update((i, n) for i, n, rest in re.findall(r'\{ id = "(\w+)", name = "([^"]+)",(.*)\}', body) if block == "UNLOCKS" or "price = 0," not in rest)

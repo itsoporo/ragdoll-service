@@ -1,6 +1,6 @@
 -- MetaUI: the "Salon Life" book (regulars, collection, goals + streak, leaderboards, cosmetics shop), visit
 -- notes, and the cosmetics themselves (glove or skin colour and pattern via vertex colours, jewellery (Jewelry), tool skins). Plain and self-contained so a redesign can restyle it; logic stays server-side.
--- MetaUI.init({hands = {right = hand, left = hand}}) after Hands.new and Tools.buildStations.
+-- MetaUI.init({hands = {right = hand, left = hand}, customers = {[chair] = info}}) after Hands.new and Tools.buildStations.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -37,6 +37,7 @@ local opened = nil -- the page that was last sprung open
 local counter -- the STYLE page's right-hand side: {frame, view, name, about, left, right, buy}
 local tabButtons = {}
 local hands = {}
+local customers = {} -- [chair] = who is there now (init.client's own table)
 
 local function rgb(t)
 	return if t then C(t[1], t[2], t[3]) else nil
@@ -119,7 +120,7 @@ local function row(label: string, right: string?, onClick, swatch: Color3?, righ
 		key = Ui.key({ Parent = f, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, -1), Size = UDim2.fromOffset(118, 44), text = right, textSize = 15, onClick = onClick })
 	elseif right then
 		text({
-			Parent = f, Text = right, Size = UDim2.new(0, 120, 1, 0), Position = UDim2.new(1, -128, 0, 0), FontFace = Ui.F.till,
+			Parent = f, Text = right, RichText = true, Size = UDim2.new(0, 120, 1, 0), Position = UDim2.new(1, -128, 0, 0), FontFace = Ui.F.till,
 			TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = rightColor or INK, TextSize = 17,
 		})
 	end
@@ -134,18 +135,15 @@ local function note(s: string, color: Color3?)
 		Phone.tell(Ui.translate(s))
 		return
 	end
-	local l = Ui.aside({ Parent = notes, Text = s, TextColor3 = if color then color:Lerp(Ui.C.white, 0.5) else nil, TextSize = if notes.Size.X.Offset < 250 then 13 else 20, LayoutOrder = nextOrder() })
+	local l = Ui.aside({ Parent = notes, Text = s, TextColor3 = if color then color:Lerp(Ui.C.white, 0.5) else nil, TextSize = if notes.Size.X.Offset < 250 then 15 else 25, LayoutOrder = nextOrder() })
 	task.delay(math.max(6, Reading.seconds(s)), function() -- (they come several at a time)
 		l:Destroy()
 	end)
 end
 
+-- One glyph, faded for the empty ones: the font's hollow heart is bigger than its filled one. RichText only.
 local function hearts(n: number): string
-	return string.rep("♥", n) .. string.rep("♡", MC.HEARTS_MAX - n)
-end
-
-local function clock(seconds: number): string
-	return string.format("%dh %02dm", seconds // 3600, (seconds % 3600) // 60)
+	return string.rep("♥", n) .. '<font transparency="0.7">' .. string.rep("♥", MC.HEARTS_MAX - n) .. "</font>"
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -155,14 +153,14 @@ local render = {}
 function render.goals(m)
 	local now = workspace:GetServerTimeNow() // 1 -- (not the device's clock: the server counts the days)
 	local day = MC.dayOf(now)
-	heading("Daily goals  (new in " .. clock(86400 - now % 86400) .. ")")
+	local left = 86400 - now % 86400
+	heading("TODAY  ·  " .. (if left >= 3600 then left // 3600 .. "h" else math.ceil(left / 60) .. "m"))
 	for _, g in m.daily.goals do
 		row(Ui.translate(MC.goalText(g)) .. "  " .. g.c .. "/" .. g.n, if g.done then "Done!" else "$" .. g.r, nil, nil, if g.done then GOLD else nil, true)
 	end
 	local s = MC.streakNow(m, day)
-	line(string.format("Streak: %d day%s (best %d). Finish all daily goals each day to keep it; +$%d per streak day.",
-		s, if s == 1 then "" else "s", m.streak.best, MC.STREAK_BONUS), MUTED)
-	heading("Weekly goals  (reset Monday)")
+	line(if m.streak.last == day then "Streak " .. s else string.format("Streak %d  ·  finish all 3 for +$%d", s, MC.STREAK_BONUS * math.min(s + 1, 7)), MUTED) -- (what MC.updateStreak pays)
+	heading("THIS WEEK")
 	for _, g in m.weekly.goals do
 		row(Ui.translate(MC.goalText(g)) .. "  " .. g.c .. "/" .. g.n, if g.done then "Done!" else "$" .. g.r, nil, nil, if g.done then GOLD else nil, true)
 	end
@@ -198,18 +196,28 @@ function render.regulars(m)
 	end
 end
 
--- Cover wall: a finale's before and after, photographed again from the saved numbers (once per session, off to the side
+-- Cover wall: a finale's before and after, photographed again from the saved numbers (each time the book is opened, off to the side
 -- where no chair stands) and printed as a GLOSSIP spread.
 local STUDIO = 40 -- a "chair" 800 studs away
 local shots = {} -- [regular id] = {of = cover, before = {model}, after = ...}; false while developing
+local developing = false -- one at a time: each is a whole customer in memory
+local closings = 0 -- times the book was closed: a photo started before that is not for it any more
 
-local function develop(reg, cover)
+-- A phone has no memory for a photo's customer beside a real one: the cover stays paper until the salon is empty.
+local function paperOnly(): boolean
+	return next(customers) ~= nil and game:GetService("UserInputService").PreferredInput == Enum.PreferredInput.Touch
+end
+
+local function develop(reg, cover, opening: number)
 	local CustomerView = require(script.Parent:WaitForChild("CustomerView"))
 	local Cover = require(script.Parent:WaitForChild("HudCover"))
 	local State = require(Shared:WaitForChild("CustomerState"))
 	local head = require(Shared:WaitForChild("MeshData")).decode(require(Shared:WaitForChild("meshes"):WaitForChild("HeadData")))
 	local out = { of = cover }
 	for _, which in { "before", "after" } do
+		if closings ~= opening or paperOnly() then
+			break
+		end
 		local order = { name = reg.name, look = MC.look(reg), personality = reg.personality, services = { { kind = "haircut", style = cover.style } } }
 		local s = State.new(head, order, MC.lookSeed(reg))
 		s.hair = MC.decodeHair(cover[which], #s.scalp) or s.hair
@@ -220,13 +228,18 @@ local function develop(reg, cover)
 		end
 		local ok, view = pcall(CustomerView.new, STUDIO, { order = order, seed = MC.lookSeed(reg), state = State.snapshot(s) })
 		if ok and view then
-			view:express(if which == "after" then "happy" else "idle", 60)
-			for _ = 1, 40 do -- hair grows in and the face settles
-				view:_frame(1 / 30, 4, false)
-				task.wait()
-			end
-			out[which] = { model = Cover.snapshot(view.model) }
+			local posed, err = pcall(function()
+				view:express(if which == "after" then "happy" else "idle", 60)
+				for _ = 1, 40 do -- hair grows in and the face settles
+					view:_frame(1 / 30, 4, false)
+					task.wait()
+				end
+				out[which] = { model = Cover.snapshot(view.model) }
+			end)
 			view:destroy()
+			if not posed then
+				warn("[MetaUI] cover photo failed:", err)
+			end
 		end -- out of mesh budget: the photo shows the paper silhouette
 	end
 	return out
@@ -242,10 +255,21 @@ local function coverWall(m)
 		if cover then
 			any = true
 			local got = shots[reg.id]
-			if got == nil or (got and (got.of.after ~= cover.after or got.of.before ~= cover.before)) then
+			if got ~= false and paperOnly() then
+				got = got or {}
+			elseif got == nil or (got and (got.of.after ~= cover.after or got.of.before ~= cover.before)) then
 				shots[reg.id] = false
+				local opening = closings
 				task.spawn(function()
-					local ok, res = pcall(develop, reg, cover)
+					while developing do
+						task.wait(0.1)
+					end
+					developing = true
+					local ok, res = pcall(develop, reg, cover, opening)
+					developing = false
+					if closings ~= opening then
+						return
+					end
 					shots[reg.id] = if ok then res else { of = cover }
 					if not ok then
 						warn("[MetaUI] cover photo failed:", res)
@@ -274,15 +298,14 @@ local function coverWall(m)
 		end
 	end
 	if not any then
-		line("Empty frames. Follow a regular's story to the big day and the cover hangs here.", MUTED)
+		line("No covers yet", MUTED)
 	end
 end
 
 function render.book(m)
 	coverWall(m)
 	for _, page in MC.BOOK do
-		local got, gold = MC.bookCount(m, page, 1), MC.bookCount(m, page, 2)
-		heading(string.format("%s  %d/%d  (gold %d)", page.name, got, #page.entries, gold))
+		heading(string.format("%s  %d/%d", page.name, MC.bookCount(m, page, 1), #page.entries))
 		local grid = make("Frame", { Parent = content, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = nextOrder() })
 		make("UIGridLayout", { Parent = grid, CellSize = UDim2.new(0.5, -4, 0, 24), CellPadding = UDim2.fromOffset(6, 4), SortOrder = Enum.SortOrder.LayoutOrder })
 		for i, e in page.entries do
@@ -293,10 +316,10 @@ function render.book(m)
 		end
 		local function reward(r, level, label)
 			local it = MC.ITEM_BY_ID[r.item]
-			line(Ui.format("Reward", "%s %s: $%d + %s", if m.paid[page.id .. level] then "✓" else "→", label, r.cash, Ui.translate(it and it.name or r.item)),
+			line((if m.paid[page.id .. level] then "✓ " else "") .. Ui.format("PageReward", "%s: $%d + %s", label, r.cash, Ui.translate(it and it.name or r.item)),
 				if m.paid[page.id .. level] then GOLD else MUTED).AutoLocalize = false
 		end
-		reward(page.reward, 1, Ui.translate("Complete the page"))
+		reward(page.reward, 1, Ui.translate("All"))
 		reward(page.goldReward, 2, Ui.format("AllGold", "All gold (%s)", Ui.translate(page.gold)))
 	end
 end
@@ -338,7 +361,7 @@ end
 -- STYLE: one shelf at a time. A row only puts its thing on the counter (right): there it turns, on the hand or the tools it is for,
 -- with its price. Nothing is bought or put on anywhere else. Jewellery has a key for each hand.
 local SECTIONS = {
-	{ id = "hands", name = "HANDS", { "Skin", "skin" }, { "Glove", "glove" }, { "Pattern", "pattern" } },
+	{ id = "hands", name = "HANDS", { "Skin", "skin" }, { "Glove", "glove" }, { "Matching pairs", "pair" }, { "Pattern", "pattern" } },
 	{ id = "wrist", name = "WRIST", { "Watches", "watch" }, { "Bracelets", "bracelet" }, { "Hand chains", "handChain" }, { "Mitts", "mitt" } },
 	{ id = "rings", name = "RINGS", { "Rings", "ring" } },
 	{ id = "tools", name = "TOOLS", { "Tool Skin", "tool" } },
@@ -347,9 +370,39 @@ local shelf = { shown = nil, keys = {}, rows = {}, piece = nil } -- the section 
 local ABOUT = { glove = "Glove colour", pattern = "Pattern on the glove", tool = "For all your tools" }
 local model -- (below) what the counter shows for a colour, a pattern or a tool skin
 
+-- Gloves that come with a pass (MetaConfig `pass`): the attributes server/Passes sets say whose they are.
+local function owns(m, id: string): boolean
+	if MC.ITEM_BY_ID[id].staff then return player:GetAttribute("Staff") == true end
+	local pass = MC.ITEM_BY_ID[id].pass
+	return if pass then PassKeys.has(pass) else MC.owns(m, id)
+end
+-- Is this what is on their hands? A borrowed pair (server/PairGloves) covers their own gloves.
+local function wearing(m, it): boolean
+	return m.equip[it.slot] == it.id and not (it.id == MC.DEFAULT_EQUIP.glove and not m.pickedLilac) and not (it.slot == "glove" and player:GetAttribute("PairGlove"))
+end
+-- The shelf has other things on it now, or other words.
+local function restock()
+	shelf.shown = nil
+	if state.tab == "style" then
+		MetaUI.refresh()
+	end
+end
+
 local function handsOf(m, id: string): (boolean, boolean)
 	local slot = MC.ITEM_BY_ID[id].slot
 	return m.equip[slot .. "L"] == id, m.equip[slot .. "R"] == id
+end
+
+-- The open book covers the notes on a phone: a refusal stands in the name's place for a while.
+local function refuse(words: string)
+	local token = {}
+	counter.told = token
+	counter.name.Text, counter.name.TextColor3 = Ui.translate(words), C(200, 60, 60)
+	task.delay(3, function()
+		if counter.told == token then
+			counter.name.Text, counter.name.TextColor3 = MC.ITEM_BY_ID[shelf.piece].name, INK
+		end
+	end)
 end
 
 local function ask(kind: string, arg)
@@ -358,6 +411,8 @@ local function ask(kind: string, arg)
 		note(tostring(msg or (if ok then "Done!" else "Can't do that yet")), if ok then INK else C(200, 60, 60))
 		if ok then
 			MetaUI.fetch()
+		elseif counter.frame.Visible and shelf.piece then
+			refuse(tostring(msg or "Can't do that yet"))
 		end
 	end)
 end
@@ -370,11 +425,11 @@ local function layCounter(m)
 		name, make = model(it, m.equip)
 	end
 	Jewelry.show(counter.view, name, make)
-	counter.name.Text = it.name
-	counter.about.Text = if it.occupies then it.rarity .. ". " .. it.about elseif it.skin then "Bare hands" else ABOUT[it.slot]
-	local owned = MC.owns(m, id)
+	counter.told, counter.name.Text, counter.name.TextColor3 = nil, it.name, INK
+	counter.about.Text = if it.occupies then it.rarity .. ". " .. it.about elseif it.skin then "Bare hands" elseif it.pass or it.staff then "With its own pattern" else ABOUT[it.slot]
+	local owned = owns(m, id)
 	if not it.occupies and owned then
-		local worn = m.equip[it.slot] == id and not (id == MC.DEFAULT_EQUIP.glove and not m.pickedLilac)
+		local worn = wearing(m, it)
 		counter.left.button.Visible, counter.right.button.Visible, counter.buy.button.Visible = false, false, true
 		counter.buy.label.Text = if worn then "WEARING" else "WEAR"
 		counter.buy.set(if worn then "paper" else "glove")
@@ -390,8 +445,8 @@ local function layCounter(m)
 	end
 	counter.buy.button.Visible = not owned
 	local early = not it.book and (it.served or 0) > state.served
-	counter.buy.label.Text = if it.book then "BOOK REWARD" elseif early then "SERVE " .. it.served .. " FIRST" else "BUY $" .. it.price
-	counter.buy.set(if it.book or early then "off" else "stamp")
+	counter.buy.label.Text = if it.staff then "JOIN FROM TITLE" elseif it.pass then PassKeys.price(it.pass, restock) or "..." elseif it.book then "BOOK REWARD" elseif early then "SERVE " .. it.served .. " FIRST" else "BUY $" .. it.price
+	counter.buy.set(if it.staff or it.book or early then "off" else "stamp")
 end
 
 -- What the keys say. The list itself stays: a purchase must not lose your place in it, nor a gamepad its key.
@@ -399,12 +454,12 @@ local function labelShelf(m)
 	shelf.cash.Text = Ui.money(state.cash)
 	for id, key in shelf.keys do
 		local it = MC.ITEM_BY_ID[id]
-		local owned, worn = MC.owns(m, id), m.equip[it.slot] == id
+		local owned, worn = owns(m, id), m.equip[it.slot] == id and not (it.slot == "glove" and player:GetAttribute("PairGlove"))
 		if it.occupies then
 			local left, right = handsOf(m, id)
 			worn = left or right
 		end
-		key.label.Text = if worn then "Wearing" elseif owned then (if it.occupies then "Yours" else "Wear") elseif it.book then "Book reward"
+		key.label.Text = if worn and owned then "Wearing" elseif owned then (if it.occupies then "Yours" else "Wear") elseif it.staff then "Staff" elseif it.pass then PassKeys.price(it.pass, restock) or "..." elseif it.book then "Book reward"
 			elseif (it.served or 0) > state.served then "Serve " .. it.served else "$" .. it.price
 		key.set(if worn or shelf.piece == id then "paper" else "glove")
 		shelf.rows[id].BackgroundColor3 = if shelf.piece == id then Ui.C.note else Ui.C.white
@@ -415,11 +470,17 @@ local function labelShelf(m)
 end
 
 function render.style(m)
-	local bar = make("Frame", { Parent = content, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 48), LayoutOrder = nextOrder() })
+	local compact = gui.ScreenInsets == Enum.ScreenInsets.CoreUISafeInsets
+	local bar = make("Frame", { Parent = content, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, if compact then 44 else 48), LayoutOrder = nextOrder() })
 	make("UIListLayout", { Parent = bar, FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
 	shelf.shown, shelf.keys, shelf.rows, shelf.piece = state.section, {}, {}, nil
 	local _
-	_, shelf.cash = Art.count({ Name = "Cash", Parent = content, Size = UDim2.fromOffset(136, 48), art = "coin", text = "", title = "Cash", body = "Your till. Customers, tips and goals fill it." })
+	-- (on a phone it sits on the counter's picture: a row of its own pushed the shelf off the page)
+	local old = counter.frame:FindFirstChild("Cash")
+	if old then
+		old:Destroy()
+	end
+	_, shelf.cash = Art.count({ Name = "Cash", Parent = if compact then counter.frame else content, Position = UDim2.fromOffset(4, 0), Size = UDim2.fromOffset(if compact then 110 else 136, 48), art = "coin", text = "", ZIndex = 5, title = "Cash", body = "Your till. Customers, tips and goals fill it." })
 	_.LayoutOrder = nextOrder()
 	for i, section in SECTIONS do
 		local k = Ui.key({ Parent = bar, Size = UDim2.new(0.25, -5, 0, 44), text = section.name, textSize = 15, variant = if state.section == section.id then "paper" else "glove",
@@ -437,20 +498,41 @@ function render.style(m)
 				shelf.shown = nil
 				MetaUI.refresh()
 			end)
-			line(if box then "Jewelry Box: a ring and a wrist piece on each hand." else "One wrist piece and one ring at a time, on the hand you like. A hand chain or mitt takes both places.", MUTED)
+			line(if box then "Both hands!" else "One wrist piece, one ring", MUTED)
 			if price then
-				row("Jewelry Box: fill both hands", price, function()
+				PassKeys.offered("jewelryBox")
+				row("Wear on both hands", price, function()
 					PassKeys.buy("jewelryBox")
 				end)
 			end
+		end
+		local lent = section.id == "hands" and MC.ITEM_BY_ID[player:GetAttribute("PairOffer") or ""]
+		if lent then -- the host's matching gloves (server/PairGloves)
+			local on = player:GetAttribute("PairGlove") ~= nil
+			line("The host's gloves come in a pair. The other one is yours to wear while you work here.", MUTED)
+			row(Ui.format("PairRow", "%s, from %s", Ui.translate(lent.name), player:GetAttribute("PairHost") or "?"), if on then "TAKE OFF" else "WEAR", function()
+				ask("pair", not on)
+			end, rgb(lent.rgb), nil, true)
 		end
 		for _, group in section do
 			if type(group) ~= "table" then
 				continue
 			end
+			if group[2] == "pair" then
+				if not PassKeys.has("matchingGloves") and not PassKeys.price("matchingGloves", restock) then
+					continue -- not for sale
+				end
+				PassKeys.offered("matchingGloves")
+			end
 			heading(group[1])
+			if group[2] == "pair" then
+				line("Wear one, and everybody who works in your salon may wear the other. One purchase, every design.", MUTED)
+			end
 			for _, it in MC.ITEMS do
-				if (if it.occupies then it.kind elseif it.skin then "skin" else it.slot) == group[2] then
+				if it.pass == Config.STARTER.pass and not PassKeys.has(it.pass) and not PassKeys.price(it.pass, restock) then
+					continue
+				end
+				if (if it.occupies then it.kind elseif it.skin then "skin" elseif it.pass == "matchingGloves" then "pair" else it.slot) == group[2] then
 					local swatch = rgb(it.rgb) or rgb(it.base) or rgb(it.b)
 					local frame, key = row(it.name, "", function()
 						if shelf.piece ~= it.id then
@@ -518,7 +600,10 @@ end
 local function patternColor(pattern, base: Color3, p: Vector3, i: number, finger: number?): Color3
 	local kind = pattern.kind
 	local accent = rgb(pattern.accent) or C(255, 255, 255)
-	if kind == "stripes" then
+	if kind == "barber" then -- slanting: white, red, white, blue
+		local band = math.floor((p.Z + p.X * 0.7 + 4) / 0.11) % 4
+		return if band == 1 then accent elseif band == 3 then rgb(pattern.accent2) else base
+	elseif kind == "stripes" then
 		return if math.floor((p.Z + 4) / 0.14) % 2 == 0 then accent else base
 	elseif kind == "polka" then
 		local q = Vector3.new(p.X % 0.2 - 0.1, p.Y % 0.2 - 0.1, p.Z % 0.2 - 0.1)
@@ -541,6 +626,8 @@ local function painter(equip, P, left: boolean?, partnerRGB)
 	local glove, pattern = MC.ITEM_BY_ID[equip.glove], MC.ITEM_BY_ID[equip.pattern]
 	if glove.skin then
 		pattern = MC.ITEM_BY_ID[MC.DEFAULT_EQUIP.pattern] -- bare hands are bare
+	elseif glove.kind then
+		pattern = glove -- its own
 	end
 	local base = rgb(pattern.base) or rgb(partnerRGB) or rgb(glove.rgb) or C(154, 123, 255)
 	return function(i: number): Color3
@@ -585,7 +672,7 @@ local function skinModel(model: Instance, equip)
 	local skin = MC.ITEM_BY_ID[equip.tool]
 	local locked = model:FindFirstChild("LockTag") ~= nil
 	for _, p in model:GetDescendants() do
-		if p:IsA("BasePart") and p.Name ~= "Pivot" and p.Name ~= "Plug" and not string.find(p.Name, "^guard") then -- clipper guards and what the vacuum caught keep their colours
+		if p:IsA("BasePart") and p.Name ~= "Pivot" and p.Name ~= "Plug" then -- what the vacuum caught keeps its colours
 			if p:GetAttribute("MetaBase") == nil then
 				p:SetAttribute("MetaBase", p:GetAttribute("Color0") or p.Color)
 				p:SetAttribute("MetaMat", p:GetAttribute("Material0") or p.Material.Name)
@@ -638,7 +725,7 @@ workspace:WaitForChild("SalonTools").DescendantAdded:Connect(function(d)
 end)
 
 -- On the counter: a hand as it would look with `it` and whatever else is worn, or a few of the salon's own tools in that skin.
-local SHOWN = { "scissors", "safetyscissors", "clippers", "handtrimmer", "hairbrush" }
+local SHOWN = { "scissors", "safetyscissors", "proscissors", "barberscissors", "hairbrush" }
 model = function(it, worn)
 	if it.slot == "tool" then
 		return it.id, function()
@@ -663,8 +750,9 @@ model = function(it, worn)
 		end
 	end
 	local equip = table.clone(worn)
-	if it.slot == "pattern" and MC.ITEM_BY_ID[equip.glove].skin then
-		equip.glove = MC.DEFAULT_EQUIP.glove -- there is nothing to draw on a bare hand
+	local under = MC.ITEM_BY_ID[equip.glove]
+	if it.slot == "pattern" and (under.skin or under.kind) then
+		equip.glove = MC.DEFAULT_EQUIP.glove -- there is nothing to draw on a bare hand, nor on a glove with its own pattern
 	end
 	equip[it.slot] = it.id
 	return equip.glove .. "/" .. equip.pattern, function()
@@ -692,6 +780,7 @@ local function applyCosmetics()
 	if not m then
 		return
 	end
+	m = MC.dressed(m, player:GetAttribute("PairGlove"), player:GetAttribute("Staff"))
 	local key = MC.equipString(m)
 	if key == appliedKey then
 		return
@@ -749,6 +838,22 @@ function MetaUI.fetch()
 	end)
 end
 
+-- The host's gloves come in a pair: said once a visit, on a note that goes away by itself (MetaUI.cardNote = StylistCard.note, set by init). Nothing happens to anybody's hands without WEAR.
+local function offerPair(host)
+	local words = Ui.format("PairOffer", "%s shares matching gloves with you. Wear them?", tostring(host))
+	for _ = 1, 120 do -- (not over a title, a cover or a card: the note waits for a calm moment)
+		local lent = MC.ITEM_BY_ID[player:GetAttribute("PairOffer") or ""]
+		if not lent or player:GetAttribute("PairGlove") then
+			return
+		elseif not panel.Visible and MetaUI.cardNote(words, "WEAR", Ui.format("PairWear", "WEAR  %s", Ui.translate(lent.name)), rgb(lent.rgb):Lerp(Ui.C.white, 0.6), function()
+			ask("pair", true)
+		end) then
+			return
+		end
+		task.wait(1)
+	end
+end
+
 local function onVisit(s)
 	if type(s) ~= "table" then
 		return
@@ -759,7 +864,7 @@ local function onVisit(s)
 			note("New regular: " .. tostring(r.name) .. "! They'll remember this visit.", C(200, 60, 120))
 		else
 			local d = tonumber(r.delta) or 0
-			note(string.format("%s  %s  (%s%d)", tostring(r.name), hearts(math.clamp(tonumber(r.hearts) or 0, 0, MC.HEARTS_MAX)), if d >= 0 then "+" else "", d), C(200, 60, 120))
+			note(string.format("%s  ♥ %d/%d  (%s%d)", tostring(r.name), math.clamp(tonumber(r.hearts) or 0, 0, MC.HEARTS_MAX), MC.HEARTS_MAX, if d >= 0 then "+" else "", d), C(200, 60, 120))
 		end
 		if r.cover then
 			note("Your before and after is on the cover wall: open the BOOK!", GOLD)
@@ -778,6 +883,13 @@ local function onVisit(s)
 	end
 	if type(s.streak) == "table" then
 		note(string.format("All daily goals done! Streak %d  +$%d", tonumber(s.streak.n) or 0, tonumber(s.streak.bonus) or 0), GOLD)
+	end
+	local paid = if type(s.streak) == "table" then tonumber(s.streak.bonus) or 0 else 0
+	for _, g in s.goals or {} do
+		paid += tonumber(g.reward) or 0
+	end
+	if paid > 0 then
+		require(script.Parent:WaitForChild("Reward")).collect("coin", workspace.CurrentCamera.ViewportSize * Vector2.new(0.5, 0.36), paid)
 	end
 	for _, st in s.stamps or {} do
 		note((if st.gold then "Gold stamp: " else "Book stamp: ") .. tostring(st.name))
@@ -804,7 +916,7 @@ local function onArrival(info)
 	elseif rec.slaps > 0 then
 		note(reg.name .. " is back. They remember the slap.", C(200, 60, 60))
 	else
-		note("Regular: " .. reg.name .. "  " .. hearts(rec.hearts), C(200, 60, 120))
+		note(string.format("Regular: %s  ♥ %d/%d", reg.name, rec.hearts, MC.HEARTS_MAX), C(200, 60, 120))
 	end
 end
 
@@ -850,13 +962,13 @@ local function build()
 		Ui.scaleOf(panel):SetAttribute("Rest", zoom)
 		Ui.scaleOf(panel).Scale = zoom
 		for _, k in tabButtons do
-			k.button.Size = UDim2.fromOffset(math.min(146, (panel.Size.X.Offset - 52 - 32 - (if pocket then 44 else 0)) / 5), 48)
+			k.button.Size = UDim2.fromOffset(math.min(146, (panel.Size.X.Offset - 52 - 32 - (if pocket then 44 else 0)) / 5), if pocket then 44 else 48)
 			k.label.TextSize = if pocket then 13 else 19
 		end
 		-- a phone has no height for the title: the tabs take its place beside the close key
-		head = if pocket then 70 else 134
+		head = if pocket then 56 else 134
 		title.Visible, rule.Visible = not pocket, not pocket
-		tabs.Position = UDim2.fromOffset(26, if pocket then 10 else 72)
+		tabs.Position = UDim2.fromOffset(26, if pocket then 6 else 72)
 		content.Position = UDim2.fromOffset(18, head)
 		content.Size = UDim2.new(content.Size.X.Scale, content.Size.X.Offset, 1, -head - 16)
 		-- the counter: the piece, its name, what it is (where there is room), the keys
@@ -867,7 +979,8 @@ local function build()
 		counter.name.Position, counter.name.Size = UDim2.new(0, 0, 1, -(28 + about + 50)), UDim2.new(1, 0, 0, 26)
 		counter.about.Position, counter.about.Size, counter.about.Visible = UDim2.new(0, 0, 1, -(about + 52)), UDim2.new(1, 0, 0, about), not pocket
 		-- on a phone the panel fills the height: the key goes inside the corner, not over the screen edge
-		closeKey.button.Position = if pocket then UDim2.new(1, -34, 0, 30) else UDim2.new(1, -6, 0, 6)
+		closeKey.button.Position = if pocket then UDim2.new(1, -30, 0, 26) else UDim2.new(1, -6, 0, 6)
+		closeKey.button.Size = UDim2.fromOffset(if pocket then 46 else 56, if pocket then 46 else 56)
 		-- beside the face, under the toasts (HUD)
 		notes.Position, notes.Size = if pocket then UDim2.new(1, -92, 0, 196) else UDim2.new(1, -216, 0, 420), UDim2.fromOffset(if pocket then 190 else 320, 0)
 	end
@@ -916,7 +1029,7 @@ local function build()
 	local side = make("Frame", { Name = "Counter", Parent = face, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -26, 0, 134), Size = UDim2.new(0, 226, 1, -150), Visible = false })
 	counter = { frame = side }
 	counter.view = make("ViewportFrame", { Parent = side, BackgroundColor3 = C(52, 46, 66), Size = UDim2.new(1, 0, 1, -96), Ambient = C(150, 150, 160), LightColor = C(255, 250, 240), LightDirection = Vector3.new(-0.4, -1, -0.6) }, { corner(4), Ui.stroke(2) })
-	counter.name = text({ Parent = side, FontFace = Ui.F.print, TextSize = 20, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
+	counter.name = Ui.fitLabel(text({ Parent = side, FontFace = Ui.F.print, TextSize = 20, TextWrapped = false }))
 	counter.about = text({ Parent = side, TextSize = 15, TextColor3 = MUTED, TextYAlignment = Enum.TextYAlignment.Top })
 	local function wear(left: boolean)
 		return function()
@@ -929,22 +1042,40 @@ local function build()
 	counter.right = Ui.key({ Name = "Right", Parent = side, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.new(0.5, -4, 0, 44), text = "RIGHT", textSize = 15, onClick = wear(false) })
 	counter.buy = Ui.key({ Name = "Buy", Parent = side, AnchorPoint = Vector2.new(0, 1), Position = low, Size = UDim2.new(1, 0, 0, 44), textSize = 17, onClick = function()
 		local it, m = MC.ITEM_BY_ID[shelf.piece], state.meta
-		if not MC.owns(m, it.id) then
-			ask("buy", it.id)
-		elseif m.equip[it.slot] ~= it.id or (it.id == MC.DEFAULT_EQUIP.glove and not m.pickedLilac) then
+		if not owns(m, it.id) then
+			if it.pass == Config.STARTER.pass then -- all that is in the pack is on its own sheet
+				require(script.Parent:WaitForChild("HudStarter")).open()
+			elseif it.pass then
+				PassKeys.buy(it.pass)
+			else
+				ask("buy", it.id)
+			end
+		elseif not wearing(m, it) then
 			ask("equip", it.id)
 		end
 	end })
-	PassKeys.changed("jewelryBox", function()
-		shelf.shown = nil
-		if state.tab == "style" then
-			MetaUI.refresh()
-		end
-	end)
+	for _, pass in { "jewelryBox", "matchingGloves", Config.STARTER.pass } do
+		PassKeys.changed(pass, restock)
+	end
+	for _, name in { "PairOffer", "PairGlove", "Staff" } do
+		player:GetAttributeChangedSignal(name):Connect(function()
+			applyCosmetics()
+			restock()
+		end)
+	end
 
 	panel:GetPropertyChangedSignal("Visible"):Connect(function()
 		backdrop.Visible = panel.Visible
 		gui.DisplayOrder = if panel.Visible then 7 else 4 -- over the touch buttons while open, under them otherwise
+		if not panel.Visible then -- the photos are taken again next time: whole heads are too much to keep behind a closed book
+			closings += 1
+			table.clear(shots)
+			for _, card in content:GetChildren() do
+				if card.Name == "Cover" then
+					card:Destroy()
+				end
+			end
+		end
 		if not panel.Visible and returnToPause then
 			local done = returnToPause
 			returnToPause = nil
@@ -986,6 +1117,7 @@ end
 
 function MetaUI.init(opts)
 	opts = opts or {}
+	customers = opts.customers or customers
 	for _, h in (opts.hands or {}) do
 		table.insert(hands, h)
 	end
@@ -1022,6 +1154,8 @@ function MetaUI.init(opts)
 			ev.OnClientEvent:Connect(function(kind, payload)
 				if kind == "visit" then
 					onVisit(payload)
+				elseif kind == "pair" then
+					offerPair(payload)
 				end
 			end)
 		end

@@ -1,9 +1,11 @@
 -- Intro: the title's scene. The shop from the street (shared/Street), customers waiting in line on the chairs outside, and on
 -- Play the camera that follows the first of them in. All of it is this client's own and gone once the stylist is at work.
+-- A new salon gets a look at how it ended up a wreck first (Intro.montage, client/Montage). Both are skipped by the SKIP key bottom right, or by a double tap anywhere.
 -- Between two days it comes back for a moment when the front was repaired or renovated: before, dust, after (Intro.reveal).
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -13,6 +15,7 @@ local Repairs = require(Shared:WaitForChild("Repairs"))
 local Street = require(Shared:WaitForChild("Street"))
 local CustomerView = require(script.Parent:WaitForChild("CustomerView"))
 local Gait = require(script.Parent:WaitForChild("Gait"))
+local Montage = require(script.Parent:WaitForChild("Montage"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 local Seat = require(script.Parent:WaitForChild("Seat"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
@@ -33,6 +36,9 @@ local building = false -- one of the extras is on its way
 local taken = {} -- [seat] = the view of a real customer, or true while it is being built
 local light
 local onLeaf = {} -- pictures on the doors: { part, leaf, cf from that leaf's middle }
+local montage = nil -- { done, show, salon, open = where the doors swing to } during Intro.montage
+local visiting = false -- Intro.visit
+local pictured = false -- the front has had its pictures (or will not get them)
 
 local function swing()
 	for i, cf in Street.leaves(open) do
@@ -65,7 +71,7 @@ local function turn(street: Folder, pole: { Part }, fine: boolean?)
 	for i, p in pole do
 		colors[i] = p.Color
 	end
-	while folder == street do
+	while folder == street and not street:GetAttribute("Shut") do
 		task.wait(if fine then 0.22 elseif math.random() < 0.25 then 1.1 else 0.09)
 		step += if fine or math.random() < 0.7 then 1 else -1
 		for i, p in pole do
@@ -107,6 +113,7 @@ local function build(tier: number, fixed: { [string]: boolean })
 		else
 			p.CFrame = a.cf
 		end
+		p.Name = a.art -- (client/Montage puts them up one by one)
 	end
 	swing()
 	folder.Parent = workspace
@@ -148,8 +155,9 @@ function Intro.waits(n: number): boolean
 	return view ~= nil and view ~= true and not view.dead and view.motion ~= nil and view.motion.kind == "wait"
 end
 
+local full = false -- one of these did not fit: trying again every half second would starve the shop's own meshes
 local function fill(real: () -> number?)
-	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+	if full or UserInputService.PreferredInput == Enum.PreferredInput.Touch then
 		return -- a phone keeps its memory for the customers who really come
 	end
 	for n = 1, #Street.SEATS do
@@ -157,16 +165,17 @@ local function fill(real: () -> number?)
 		for _ in extras do
 			others = others and others + 1
 		end
-		if not active or playing or not others or others >= ROOM[Quality.tier] then
+		if not active or playing or montage or not others or others >= ROOM[Quality.tier] then
 			return
 		elseif taken[n] == nil and extras[n] == nil then
 			local order = Orders.generate(Random.new(), { starter = true }, false)
 			building = true
-			local ok, view = pcall(CustomerView.new, 1, { order = order, seed = math.random(1, 2 ^ 30) }) -- yields
+			local ok, view = pcall(CustomerView.new, 1, { order = order, seed = math.random(1, 2 ^ 30) }, true) -- yields; spare: nobody touches them
 			building = false
 			if not ok or not view then
+				full = true
 				return
-			elseif not active or playing or taken[n] ~= nil then -- meanwhile
+			elseif not active or playing or montage or taken[n] ~= nil then -- meanwhile
 				view:destroy()
 			else
 				extras[n] = view
@@ -176,26 +185,46 @@ local function fill(real: () -> number?)
 	end
 end
 
+-- The customers who are here anyway.
+local function present()
+	local list = {}
+	for _, from in { taken, extras } do
+		for _, view in from do
+			if view ~= true then
+				table.insert(list, view)
+			end
+		end
+	end
+	return list
+end
+
 -- The title goes up. real() = how many real customers there are, nil while they are still being built: they come first.
-function Intro.start(real: () -> number?)
-	active = true
+-- fresh() = this salon never served anybody: Play will show the montage, so its cast gets ready.
+function Intro.start(real: () -> number?, fresh: (() -> boolean)?)
+	active, open = true, 0 -- (a second start finds the last flight's doors open)
 	task.spawn(function()
 		local salon = workspace:WaitForChild("Salon", 30)
 		if not (active and salon) then
 			return
 		end
 		build(shopState(salon))
-		task.spawn(StreetArt.load)
+		task.spawn(function()
+			StreetArt.load()
+			pictured = true
+		end)
 		local changed = {}
 		for _, name in { "Tier", "Fixed" } do
 			table.insert(changed, salon:GetAttributeChangedSignal(name):Connect(function()
-				if active then
+				if active and not montage then
 					build(shopState(salon))
 				end
 			end))
 		end
 		while active and not playing do
 			fill(real)
+			if fresh and real() and fresh() and not playing then
+				Montage.rehearse(present)
+			end
 			task.wait(0.5)
 		end
 		while active do
@@ -207,12 +236,17 @@ function Intro.start(real: () -> number?)
 	end)
 end
 
+function Intro.dressed(): boolean -- (client/Boot)
+	return pictured
+end
+
 function Intro.active(): boolean
 	return active
 end
 
 local function finish()
 	active = false
+	Montage.dismiss() -- (somebody may have got ready for nothing)
 	Intro.free()
 	table.clear(taken)
 	if folder then
@@ -229,32 +263,110 @@ local function finish()
 	was.done()
 end
 
--- A screen over everything on which any key, click or tap ends `state` early.
-local function skippable(state)
+-- The key bottom right skips at once (or, when `firm`, stays hidden briefly and must be held to skip).
+local MONTAGE_GRACE = 5 -- seconds before the montage's hold-to-skip button appears
+local HOLD_SKIP = 1.5 -- seconds to hold it to skip the montage
+
+local function skipKey(state)
+	local key = Ui.new("TextButton", { Name = "Skip", Parent = state.gui, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -72, 1, -62), Size = UDim2.fromOffset(200, 52),
+		BackgroundColor3 = Ui.C.ink, BackgroundTransparency = 0.25, AutoButtonColor = false, Text = "", ZIndex = 5 }, { Ui.corner(14) })
+	Ui.text({ Name = "Label", Parent = key, Size = UDim2.fromScale(1, 1), Text = "SKIP", TextSize = 24, TextColor3 = Ui.C.paper, ZIndex = 7 }, { Ui.outline(2) })
+	Ui.text({ Name = "SkipHint", Parent = state.gui, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -72, 1, -32), Size = UDim2.fromOffset(200, 24),
+		Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "or press A twice" else "or double tap anywhere", TextSize = 16, TextColor3 = Ui.C.paper, ZIndex = 7 }, { Ui.outline(2) })
+	key.Activated:Connect(function()
+		if not state.over then
+			state.skip = true
+		end
+	end)
+end
+
+-- Hard-to-skip control for the opening montage: appears after MONTAGE_GRACE seconds and must be held for HOLD_SKIP seconds.
+local function firmKey(state)
+	local key = Ui.new("TextButton", { Name = "Skip", Parent = state.gui, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -72, 1, -48), Size = UDim2.fromOffset(180, 48),
+		BackgroundColor3 = Ui.C.ink, BackgroundTransparency = 0.25, AutoButtonColor = false, ClipsDescendants = true, Text = "", Visible = false, ZIndex = 5 }, { Ui.corner(12) })
+	local fill = Ui.frame({ Name = "Fill", Parent = key, Size = UDim2.fromScale(0, 1), BackgroundColor3 = Ui.C.paper, BackgroundTransparency = 0.65, ZIndex = 6 }, { Ui.corner(12) })
+	state.skipLabel = Ui.text({ Name = "Label", Parent = key, Size = UDim2.fromScale(1, 1), Text = "HOLD TO SKIP", TextSize = 18, TextColor3 = Ui.C.paper, ZIndex = 7 }, { Ui.outline(2) })
+	state.skipBtn, state.skipFill, state.hold = key, fill, 0
+	state.conns = state.conns or {}
+	local function holds(input): boolean
+		local t = input.UserInputType
+		return t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch or input.KeyCode == Enum.KeyCode.ButtonA
+	end
+	local function press(input)
+		if not state.over and key.Visible and not GuiService.MenuIsOpen and holds(input) then
+			state.holding = true
+		end
+	end
+	local function release(input)
+		if holds(input) then
+			state.holding = false
+		end
+	end
+	table.insert(state.conns, key.InputBegan:Connect(press))
+	table.insert(state.conns, UserInputService.InputBegan:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.ButtonA then -- a pad has no pointer on the key
+			press(input)
+		end
+	end))
+	table.insert(state.conns, key.InputEnded:Connect(release))
+	table.insert(state.conns, UserInputService.InputEnded:Connect(release))
+end
+
+local function firmStep(state, dt: number)
+	if not state.skipBtn then
+		return
+	end
+	local ready = os.clock() - (state.start or 0) >= MONTAGE_GRACE
+	state.skipBtn.Visible = ready
+	state.skipLabel.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then "HOLD A TO SKIP" else "HOLD TO SKIP"
+	if GuiService.MenuIsOpen then
+		state.holding = false
+	end
+	if ready and state.holding then		state.hold = (state.hold or 0) + dt
+	else
+		state.hold = math.max(0, (state.hold or 0) - dt * 3)
+	end
+	state.skipFill.Size = UDim2.fromScale(math.clamp(state.hold / HOLD_SKIP, 0, 1), 1)
+	if state.hold >= HOLD_SKIP then
+		state.skip = true
+	end
+end
+
+-- A screen over everything that ends `state` early: a double tap (click, key or button) anywhere, and on a slow one the skip key too.
+-- firm = true: no double tap, delayed hold-to-skip button only.
+local function skippable(state, slow: boolean?, firm: boolean?)
 	local gui = Ui.new("ScreenGui", { Name = "SalonIntro", ResetOnSpawn = false, DisplayOrder = 7, ScreenInsets = Enum.ScreenInsets.None, Parent = Players.LocalPlayer.PlayerGui })
 	state.gui = gui
 	light = Ui.frame({ Parent = gui, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(255, 240, 206), BackgroundTransparency = 1 })
-	Ui.text({
-		Parent = gui, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -28), Size = UDim2.fromOffset(320, 30), TextSize = 20, TextColor3 = Ui.C.paper,
-		Text = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then "tap to skip" else "press anything to skip",
-	}, { Ui.outline(2) })
+	if firm then
+		firmKey(state)
+		return
+	end
+	if slow then
+		skipKey(state)
+	else
+		Ui.text({
+			Parent = gui, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -28), Size = UDim2.fromOffset(320, 30), TextSize = 20, TextColor3 = Ui.C.paper,
+			Text = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then "double tap to skip" else "press twice to skip",
+		}, { Ui.outline(2) })
+	end
+	local twice = Ui.twice()
 	local conn
 	conn = UserInputService.InputBegan:Connect(function(input)
 		local t = input.UserInputType
-		local on = not state.over
-		if on and os.clock() - state.start > 0.25 and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch
-			or t == Enum.UserInputType.Keyboard or string.find(t.Name, "Gamepad")) then
+		if not state.over and not GuiService.MenuIsOpen and not UserInputService:GetFocusedTextBox() and (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch
+			or t == Enum.UserInputType.Keyboard or string.find(t.Name, "Gamepad")) and twice() then
 			state.skip = true
 		end
-		if not on or state.skip then
+		if state.over or state.skip then
 			conn:Disconnect()
 		end
 	end)
 end
 
--- A show that takes the whole screen (Intro.reveal, client/Upgrade): papers and keys go until Intro.unstage, and any press sets state.skip.
+-- A show that takes the whole screen (Intro.reveal, client/Upgrade): papers and keys go until Intro.unstage, and a double tap sets state.skip.
 -- state.start = when it began (os.clock).
-function Intro.stage(state)
+function Intro.stage(state, slow: boolean?, firm: boolean?)
 	state.hidden = {}
 	for _, g in Players.LocalPlayer.PlayerGui:GetChildren() do
 		if g:IsA("ScreenGui") and g.Enabled then
@@ -262,29 +374,109 @@ function Intro.stage(state)
 			table.insert(state.hidden, g)
 		end
 	end
-	skippable(state)
+	skippable(state, slow, firm)
 end
 
 function Intro.unstage(state)
 	state.over = true
+	for _, c in state.conns or {} do
+		c:Disconnect()
+	end
 	state.gui:Destroy()
 	for _, g in state.hidden or {} do
 		g.Enabled = true
 	end
 end
 
--- Play: the camera goes in after the first in line; any key, click or tap skips it. done() = the stylist is at the chair.
-function Intro.play(done: () -> ())
+-- Play: the camera goes in after the first in line. done() = the stylist is at the chair. skipped = they already skipped the wreck.
+-- flown = seconds of the flight the montage has shown already.
+function Intro.play(done: () -> (), skipped: boolean?, flown: number?)
 	if not active or playing then
 		done()
 		return
 	end
-	playing = { start = os.clock(), done = done }
-	skippable(playing)
+	playing = { start = os.clock() - (flown or 0), done = done, skip = skipped }
+	skippable(playing, true)
 	for _, view in extras do
 		if view.motion then
 			view.motion.watch = taken[1] ~= true and taken[1] or nil -- there goes the first one
 		end
+	end
+end
+
+-- Before a new salon opens: how it got here (client/Montage). begin() = the first in line may get up; done(skipped, flown) = go on.
+function Intro.montage(done: (boolean?, number?) -> (), begin: () -> ())
+	local salon = workspace:FindFirstChild("Salon")
+	if not active or playing or montage or not salon or (salon:GetAttribute("Tier") or 1) > 1 then
+		done()
+		return
+	end
+	montage = { done = done, salon = salon, open = 0, start = os.clock(), hold = 0 }
+	Intro.stage(montage, true, true)
+	local started, show = pcall(Montage.start, {
+		gui = montage.gui, begin = begin,
+		build = function(fixed) -- nil = the front as it really is
+			montage.real = fixed == nil
+			if fixed then
+				build(1, fixed)
+			else
+				build(shopState(salon))
+			end
+			return folder
+		end,
+		swing = function(to: number, now: boolean)
+			montage.open = to
+			if now then
+				open = to
+				swing()
+			end
+		end,
+	})
+	if not started then -- a film that cannot start must not hold a new player back
+		warn("[Intro]", show)
+		Sfx.hush(false)
+		local fine, why = pcall(function() -- (what stopped the film may stop this too)
+			require(script.Parent:WaitForChild("World")).pretend(nil) -- (it may have got this far)
+			if montage.real == false then
+				build(shopState(salon))
+			end
+		end)
+		if not fine then
+			warn("[Intro]", why)
+		end
+		Intro.unstage(montage)
+		montage = nil
+		done()
+		return
+	end
+	montage.show = show
+	Montage.rehearse(present)
+end
+
+local function montageFrame(camera: Camera, dt: number)
+	firmStep(montage, dt)
+	local ok, more = true, false
+	if not montage.skip then
+		ok, more = pcall(montage.show.frame, montage.show, camera, dt)
+		if not ok then
+			warn("[Intro]", more) -- the game goes on without it
+		end
+	end
+	if not ok or not more then
+		local state = montage
+		montage = nil
+		local fine, why = pcall(function()
+			state.show:destroy(state.skip)
+			if not state.real then
+				build(shopState(state.salon))
+			end
+		end)
+		if not fine then
+			warn("[Intro]", why) -- never leave a player with every screen hidden
+			Sfx.hush(false)
+		end
+		Intro.unstage(state)
+		state.done(state.skip, if ok and not state.skip then Montage.FLOWN else nil)
 	end
 end
 
@@ -316,13 +508,13 @@ local function dust(): Part
 end
 
 -- The next day begins: if the front got better since this player last saw it, they see it happen first. done() = go on. Yields.
-local BEFORE, SWAP, AFTER = 0.2, 0.32, 0.85 -- seconds: the dust starts, the front changes in it, the end
+local BEFORE, SWAP, AFTER = 0.2, 0.32, 1.5 -- seconds: the dust starts, the front changes in it, the end
 local preparing = false
 function Intro.reveal(done: () -> ())
 	local salon = workspace:FindFirstChild("Salon")
 	if preparing or showing then
 		return -- asked twice
-	elseif active or not salon or not seen then
+	elseif visiting or active or not salon or not seen then -- (gone to the title: nobody is looking, but the day must still be asked for)
 		done()
 		return
 	end
@@ -332,7 +524,11 @@ function Intro.reveal(done: () -> ())
 		task.wait()
 	end
 	local tier, fixed = shopState(salon)
-	if not better(seen, tier, fixed) then
+	if visiting then -- (to the title meanwhile: Intro.visit has built the front as it is)
+		preparing = false
+		done()
+		return
+	elseif not better(seen, tier, fixed) then
 		seen, preparing = { tier = tier, fixed = fixed }, false
 		done()
 		return
@@ -347,6 +543,11 @@ function Intro.reveal(done: () -> ())
 	asked = os.clock()
 	while not loaded and os.clock() - asked < 2 do
 		task.wait()
+	end
+	if visiting then
+		preparing = false
+		done()
+		return
 	end
 	local now = { start = os.clock(), done = done, tier = tier, fixed = fixed }
 	Intro.stage(now)
@@ -373,6 +574,32 @@ local function revealFrame()
 	end
 end
 
+-- The title's view: standing in the street, breathing.
+local function stand(camera: Camera)
+	local t = os.clock()
+	camera.CFrame = Street.CAMERA * CFrame.new(math.sin(t * 0.5) * 0.06, math.sin(t * 0.8) * 0.04, 0)
+	camera.FieldOfView = Street.FOV
+end
+
+-- The title gone back to mid-shift (House Rules, the closing card): the front again, until PUNCH IN.
+function Intro.visit(on: boolean)
+	local salon = workspace:FindFirstChild("Salon")
+	if on and salon and not active and not visiting then
+		visiting, open = true, 0 -- (the flight left the doors open)
+		build(shopState(salon))
+		task.spawn(StreetArt.load)
+		RunService:BindToRenderStep("SalonVisit", Enum.RenderPriority.Camera.Value + 2, function()
+			stand(workspace.CurrentCamera) -- after the game's own step, which still holds the chair's view
+		end)
+	elseif not on and visiting then
+		visiting = false
+		RunService:UnbindFromRenderStep("SalonVisit")
+		folder:Destroy()
+		folder = nil
+		StreetArt.drop()
+	end
+end
+
 -- Every frame, after CameraRig.update.
 function Intro.update(dt: number)
 	local camera = workspace.CurrentCamera
@@ -384,7 +611,9 @@ function Intro.update(dt: number)
 			want = 1
 		end
 	end
-	if playing and camera.CFrame.Position.Z > -30 then
+	if montage then
+		want = montage.open
+	elseif playing and camera.CFrame.Position.Z > -30 then
 		want = 1
 	end
 	if folder and math.abs(want - open) > 1e-3 then
@@ -400,11 +629,14 @@ function Intro.update(dt: number)
 	if not active then
 		return
 	end
+	if montage then
+		montageFrame(camera, dt)
+		if montage then
+			return
+		end -- (over: this very frame is the flight's, or the stylist's view would flash up)
+	end
 	if not playing then
-		-- the title: standing there, breathing
-		local t = os.clock()
-		camera.CFrame = Street.CAMERA * CFrame.new(math.sin(t * 0.5) * 0.06, math.sin(t * 0.8) * 0.04, 0)
-		camera.FieldOfView = Street.FOV
+		stand(camera) -- the title
 		return
 	end
 	local t = os.clock() - playing.start

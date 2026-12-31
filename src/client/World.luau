@@ -14,6 +14,7 @@ local Repairs = require(Shared:WaitForChild("Repairs"))
 local Kit = require(script.Parent:WaitForChild("Kit"))
 local Tiers = require(script.Parent:WaitForChild("ShopTiers"))
 local Decor = require(script.Parent:WaitForChild("Decor"))
+local ToolModels = require(script.Parent:WaitForChild("ToolModels"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local World = {}
@@ -115,7 +116,7 @@ local function buildDoorAndWindows(m, S)
 	box(m, "DoorFrame", Vector3.new(7.6, 0.8, 0.5), CFrame.new(door.X, 10.4, zd + 0.2), trim, tmat)
 	for _, k in { -1, 1 } do -- double doors: glass panes in a frame, push bar
 		local cx = door.X + k * 1.5
-		box(m, "Door", Vector3.new(2.9, 9.9, 0.12), CFrame.new(cx, 4.95, zd + 0.12), S.glass, M.Glass, { Transparency = 0.2 })
+		box(m, "Door", Vector3.new(2.9, 9.9, 0.12), CFrame.new(cx, 4.95, zd + 0.12), S.glass, M.SmoothPlastic, { Transparency = 0.2, CastShadow = false }) -- (Material.Glass drew jagged shadow lines across the panes)
 		Kit.frame(m, "DoorRail", CFrame.new(cx, 4.95, zd + 0.15), 2.6, 9.6, 0.15, 0.2, trim, tmat)
 		box(m, "DoorHandle", Vector3.new(0.15, 1.6, 0.15), CFrame.new(door.X + k * 0.4, 4.2, zd + 0.35), S.handle, M.Metal)
 	end
@@ -313,7 +314,9 @@ local function buildStation(parent, S, i: number)
 	end
 	for _, t in Config.TOOLS do
 		if not t.after then -- (an upgrade takes the stand of the tool it replaces)
-			cyl(m, "Stand_" .. t.id, 0.95, 0.08, Config.toolCFrame(i, t) * CFrame.new(0, 0.04, 0), B.stand)
+			-- (the riser is 0.8 deep)
+			local stand = cyl(m, "Stand_" .. t.id, if t.slot > 6 then 0.76 else 0.95, 0.08, Config.toolCFrame(i, t) * CFrame.new(0, 0.04, 0), B.stand)
+			task.spawn(ToolModels.dish, stand)
 		end
 	end
 	return m
@@ -350,7 +353,7 @@ local function applyLighting(L, seconds: number)
 	-- soft fill instead of strong lamps: looks the same with and without the engine's high-quality pipeline (Kit.light)
 	set(Lighting, {
 		Ambient = L.ambient:Lerp(C(255, 255, 255), 0.08), OutdoorAmbient = L.outdoor, Brightness = 1,
-		ExposureCompensation = 0, EnvironmentDiffuseScale = L.diffuse, EnvironmentSpecularScale = math.min(L.specular, 0.35),
+		ExposureCompensation = L.dim or 0, EnvironmentDiffuseScale = L.diffuse, EnvironmentSpecularScale = math.min(L.specular, 0.35),
 	})
 	set(effect("ColorCorrectionEffect"), { TintColor = L.tint:Lerp(C(255, 255, 255), 0.35), Saturation = L.saturation, Contrast = math.min(L.contrast, 0.06), Brightness = L.brightness or 0 })
 	set(effect("BloomEffect"), { Intensity = L.bloom[1], Size = L.bloom[2], Threshold = L.bloom[3] })
@@ -498,7 +501,9 @@ local function apply(want)
 	if want.tier ~= current.tier then
 		local first = current.tier == 0 or want.instant
 		if not first then
-			World.changed("renovate", want.tier, Config.SHOP_TIERS[want.tier].name)
+			if want.tier > current.tier then -- (down: the owner of a better one left)
+				World.changed("renovate", want.tier, Config.SHOP_TIERS[want.tier].name)
+			end
 			dust()
 			task.wait(0.9) -- swap at peak dust
 		end
@@ -607,6 +612,18 @@ local function flickerLoop()
 				f.part.Color = if on then f.on else f.off
 			end
 		end
+	end
+end
+
+-- client/Montage shows the shop on another day: with only these repairs done. nil = damage and light as they really are.
+function World.pretend(fixed: { [string]: boolean }?)
+	if current.tier == 0 then
+		return
+	end
+	root:SetAttribute("Pretend", if fixed then true else nil)
+	dress(current.tier, fixed or current.fixed)
+	if not fixed then
+		applyLighting(Tiers[current.tier].lighting, 0)
 	end
 end
 

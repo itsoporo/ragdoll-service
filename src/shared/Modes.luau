@@ -5,8 +5,8 @@ local Config = require(script.Parent.Config)
 local Modes = {}
 
 Modes.LIST = { -- what the host can pick
-	{ id = "coop", name = "Co-op", max = 4, about = "Everybody on the same customer. Four stylists, eight hands." },
-	{ id = "compete", name = "Compete", max = #Config.CHAIRS, about = "The same customer for each of you, a station each. Best cut wins." },
+	{ id = "coop", name = "Co-op", max = 4, about = "CO-OP: same customer" },
+	{ id = "compete", name = "Compete", max = #Config.CHAIRS, about = "COMPETE: a chair each" },
 }
 Modes.BY_ID = {}
 for _, m in Modes.LIST do
@@ -14,9 +14,9 @@ for _, m in Modes.LIST do
 end
 Modes.BY_ID.shop = Modes.BY_ID.coop -- alone (also old saves and analytics): shown as what a guest would join
 
--- The chair somebody is kept to (nil = any). seat = their number in the salon, 1 = who came first.
-function Modes.station(mode: string, seat: number): number?
-	return if mode == "coop" then 1 elseif mode == "compete" then seat else nil
+-- The chair somebody is kept to. seat = their number in the salon, 1 = who came first.
+function Modes.station(mode: string, seat: number): number
+	return if mode == "compete" then seat else 1
 end
 
 -- Compete: puts rows ({id, total 0..100, secs, out = why there is no cut: never started, or the stylist left}) best first and returns the winner's id, nil for a draw.
@@ -39,12 +39,12 @@ function Modes.rank(rows)
 end
 
 function Modes.selfTest()
-	assert(Modes.station("shop", 1) == nil and Modes.station("coop", 4) == 1 and Modes.station("compete", 2) == 2, "stations")
+	assert(Modes.station("shop", 3) == 1 and Modes.station("coop", 4) == 1 and Modes.station("compete", 2) == 2, "stations")
 	assert(Modes.BY_ID.shop == Modes.BY_ID.coop and #Modes.LIST == 2, "alone shows as Co-op, and nobody picks it")
 	for _, m in Modes.LIST do
 		for seat = 1, m.max do
 			local at = Modes.station(m.id, seat)
-			assert(at == nil or Config.CHAIRS[at], m.id .. " has a chair for everybody it lets in")
+			assert(Config.CHAIRS[at], m.id .. " has a chair for everybody it lets in")
 		end
 	end
 	local function rows(...)

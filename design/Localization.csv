@@ -1,16 +1,22 @@
 Key,Context,Example,Source
 Salon.AllGold,,,All gold ({1})
 Salon.Balance,,,you have {1}
+Salon.BellUnfinished,,,Are you sure? You haven't finished {1}. Ring again to send them away.
+Salon.BellUnstarted,,,Are you sure? You haven't started on {1}. Ring again to send them away.
 Salon.Chair,,,Chair {1:int}: {2}
 Salon.Confirm,,,Confirm with Roblox to send it to {1}.
 Salon.Cooldown,,,The Time Stone needs {1:int} more seconds.
 Salon.Countdown,,,next day in {1:int}
 Salon.Create,,,NEW SALON IN SAVE 0{1:int}?
+Salon.CreateCoop,,,NEW SALON IN CO-OP SAVE 0{1:int}?
+Salon.CrewGoal,,,CREW {1:int}/{2:int}
+Salon.CrewTurn,,,CREW {1:int}/{2:int}: HELP OUT!
 Salon.Customer,,,{1} is waiting
 Salon.Day,,,DAY {1:int}
 Salon.DayProgress,,,Day {1:int}   {2:int}/{3:int}   ${4:int}/{5:int}
-Salon.DecorTip,,,+${1:int} TIP at 4+ stars
+Salon.Tips,,,+${1:int} tips
 Salon.Delete,,,DELETE SAVE 0{1:int}?
+Salon.DeleteCoop,,,DELETE CO-OP SAVE 0{1:int}?
 Salon.Dots,,,{1:int} dots left
 Salon.Empty,,,Chair {1:int} (empty)
 Salon.Franchise,,,"+ {1:int}% PAY FOREVER, unlocks reset"
@@ -20,33 +26,32 @@ Salon.GoalBonus,,,GOAL!  +{1}
 Salon.GoalShort,,,{1} short of the goal
 Salon.GrandOpening,,,Turn {1} into the {2}.
 Salon.Here,,,here: {1}
-Salon.Hidden,,,No. {1:int} is switched off in the House Rules
-Salon.Jobs,,,Just these {1:int} jobs.
+,,,Off in House Rules
 Salon.Look,,,LOOK  {1}
 Salon.Looking,,,Looking for {1}...
 Salon.Lookup,,,"Press Enter to look up ""{1}""."
 Salon.Mood,,,{1}.  +{2:int}% patience
 Salon.MoreNames,,,"{1}, {2} and {3:int} more"
+Salon.MyRank,,,YOU: #{1:int}
 Salon.Next,,,"next up: {1}, {2}"
+Salon.NextTwo,,,next up: {1} or {2}
 Salon.NextRank,,,{1} more to {2}
-Salon.NotNeeded,,,No need for: {1}
-Salon.Number,,,No. {1:int}
-Salon.Orders,,,+ {1} orders
+Salon.Patience,,,+{1:int}% patience
 Salon.Own,,,goes to your own salon: {1}
 Salon.Paint,,,{1} and war paint
 Salon.Pay,,,pay  {1}
 Salon.Playing,,,Now playing: {1} (put on by {2})
 Salon.Rank,,,RANK {1}
 Salon.Rarity,,,{1}: chance of each one below
-Salon.Reward,,,{1} {2}: ${3:int} + {4}
+Salon.PageReward,,,{1}: ${2:int} + {3}
 Salon.Rewind,,,{1} turned back time!
 Salon.RewindTime,,,+ REWIND {1:int} SECONDS
-Salon.Roster,,,Stylists  ·  {1}
 Salon.Rule,,,Next: {1}
 Salon.Salon,,,{1}'s salon
-Salon.SalonInfo,,,Day {1:int} · {2} · {3} · {4}
+Salon.SalonCrew,,,Day {1:int} · {2} · {3} · {4:int} playing together
+Salon.SalonSolo,,,Day {1:int} · {2} · Solo
+Salon.SaveEmpty,,,Save 0{1:int} is empty now.
 Salon.SaveSummary,,,"{1}, day {2:int}, {3}"
-Salon.Section,,,No. {1:int} · {2}
 Salon.Send,,,SEND TO {1}
 Salon.Shock,,,"{1}'S
 SHOCK
@@ -55,20 +60,56 @@ Salon.Short,,,{1} short
 Salon.ShowCard,,,{1} shows you their stylist card!
 Salon.Slot,,,Day {1:int} · {2}
 Salon.StampProgress,,, ({1} of {2})
+,,,+${cash:int} for you
+,,,4-star customers
+,,,CREW GOAL
+,,,Crew goal done!
+,,,Crew goal done: +${cash:int} into your own salon's till!
+,,,Crew goal done: +${cash:int}!
+,,,Crew goal today: {stars:int}+ stars x{count:int}.
+,,,Crew goal today: {stars:int}+ stars x{count:int}. Help with one of them for +${cash:int}!
+,,,help out next time
+,,,paid once a day
 Salon.Stamps,,,{1:int} of {2:int} stamps. Tap one to see how to earn it.
+Salon.PinStamp,,,{1:int} of {2:int} stamps. Select a locked stamp to pin it.
+Salon.PinnedStamp,,,{1} pinned. Select again to unpin.
+,,,PINNED STAMP
+,,,STAMP EARNED!
+,,,Tap again to pin it.
+,,,Couldn't update the pin. Try again.
 Salon.Station,,,You're on chair {1:int} in this salon.
 Salon.Step,,,step {1:int} of {2:int}
 Salon.Stone,,,Rewind {1:int} seconds.
 Salon.Story,,,Story {1:int}/{2:int}
-Salon.Stylists,,,{1:int} stylists
-Salon.Supply,,,{1} PROFESSIONAL BEAUTY SUPPLY
-Salon.Swipe,,,{1:int} / {2:int} · swipe the page
 Salon.Till,,,in your till: {1}
 Salon.Tip,,,TIP  +{1}
-Salon.Tomorrow,,,First up tomorrow: {1}!
-Salon.Turn,,,p. {1:int} · turn the page
+,,,BETTER!
+,,,Faster cuts
+,,,The price is not in yet. Try again in a moment.
+,,,Gifts are off in a test slot.
+,,,Hold them still!
+,,,Press H to hold their head!
+,,,Tap HEAD!
+,,,Press RB to hold their head!
+,,,Ring it!
+,,,F to ring
+,,,New job!
+,,,Click to grab
+,,,Tap it!
+,,,G to drop
+,,,Let go!
+Salon.NextFirst,,,First up next salon day: {1}!
+Salon.Punched,,,"Punch card, day {1:int} of 7: {2}"
+Salon.PunchedAway,,,"Punch card, day {1:int} of 7: {2}, for your own salon."
+Salon.GoalStreak,,,Streak: {1:int}
+Salon.PresentFrom,,,From {1}
+Salon.PresentDecor,,,{1} is yours. Choose Decorate to place it.
+Salon.PresentTreat,,,A pet treat! Your happy pet found this: {1}
+Salon.PresentCash,,,{1} for your till.
+Salon.VipPay,,,VIP PAYS 2x  +{1}
 Salon.Visits,,,Visits: {1:int}
 Salon.Waiting,,, · {1:int} more waiting
+Salon.ReadyCount,,,waiting for {1:int}/{2:int}
 Salon.Watching,,,You are watching {1}'s salon
 Salon.Winner,,,{1} WINS!
 ,,,(you)
@@ -88,7 +129,6 @@ Salon.Winner,,,{1} WINS!
 ,,,+{bonus:int}% patience
 ,,,+{rate:int}% CASH
 ,,,1 dot left
-,,,1 stylist
 ,,,2 on my slap-o-meter.
 ,,,4 more for {price}
 ,,,5 stars
@@ -115,6 +155,7 @@ all hair"
 ,,,All of it.
 ,,,All ticked off? Tap DONE!
 ,,,All warmed up: the skin work is easier now.
+,,,ALL YOURS!
 ,,,Already fixed
 ,,,Already owned
 ,,,Already yours
@@ -128,12 +169,14 @@ all hair"
 ,,,Anyway!
 ,,,Apricot
 ,,,BEAST MODE HAIR!
+,,,Biscuit
 ,,,BLACKHEADS
 ,,,BLUSH
 ,,,BRICK IS BACK.
 ,,,"BRICK IS BACK. Gently, please. Hee."
 ,,,BRICK McFLEX.
 ,,,BRICK McFLEX. I bench press sofas. Also I'm extremely ticklish. Hee. Don't.
+,,,Bristle
 ,,,BROW PENCIL
 ,,,BROW TRIMMER
 ,,,BRUSH
@@ -200,7 +243,6 @@ GET 1 SIDE FREE!"
 ,,,Buzz Cut
 ,,,Buzz it all.
 ,,,Buzz it all. Make me aerodynamic.
-,,,Bzzzz!
 ,,,CHAIR {chair:int}
 ,,,CLAY MASK
 ,,,CODE
@@ -242,7 +284,6 @@ Pass for all saves."
 ,,,Clean around the ears like a fresh lawn.
 ,,,Clear test slot {slot:int} and start the lesson again?
 ,,,"Click the {tool:translate} on the right, or press {key}."
-,,,"Clip UPWARD, against the grain: downward strokes skip hairs. Flick up fast to blend."
 ,,,Close the shop on 7 days.
 ,,,"Clown cheeks! Lighter, moving swirls."
 ,,,Co-op
@@ -250,12 +291,14 @@ Pass for all saves."
 ,,,Co-op: everybody works on this customer.
 ,,,Codes work in your own saved salon.
 ,,,Coffee.
-,,,Colour it in!
+,,,Paint the lips!
+,,,Paint the cheeks!
+,,,Paint above the eyes!
 ,,,Common
 ,,,Compete
 ,,,Compete: you stay at your own chair.
 ,,,Compete: your station is chair {chair:int}.
-,,,Complete the page
+,,,All
 ,,,Confetti Line
 ,,,Continuum
 ,,,Coral
@@ -274,7 +317,21 @@ Pass for all saves."
 ,,,Couldn't reach the register. Try again!
 ,,,Couldn't reach the salon. Try again!
 ,,,Couldn't reach your save. Try again.
-,,,Couldn't sync with the salon. Customers will appear when they arrive.
+,,,Each box has one pet you don't have yet. These are your chances.
+,,,Gala
+,,,Let it out
+,,,LET OUT
+,,,Miso
+,,,Mousse
+,,,NEW PET!
+,,,Not enough cash for the Pet Box.
+,,,Pet Box
+,,,Pet Box: one pet you don't have yet
+,,,PETS
+,,,Pip
+,,,Prism
+,,,PUT AWAY
+,,,Still loading your salon...
 ,,,Court Band
 ,,,Cover Graffiti
 ,,,"Cover the dots, then let it dry pale."
@@ -294,11 +351,11 @@ Pass for all saves."
 ,,,DAY {day:int}  ·  {cash}
 ,,,DECOR
 ,,,Daily goal done: {goal:translate}  +${reward:int}
-,,,Daily goals  (new in {time})
+,,,TODAY  ·  {time}
 ,,,Damp hair: scissors take off more for a while.
-,,,"Darling, the usual."
-,,,"Darling, the usual. Perfection, please."
-,,,Darling.
+,,,The usual.
+,,,"The usual. Perfection, please."
+,,,Good evening.
 ,,,Data noted.
 ,,,Decorating is unavailable right now.
 ,,,Deep Clean
@@ -307,7 +364,7 @@ Pass for all saves."
 ,,,Did you hear about {other}? No? Well. I can't say. But I will. Next time.
 ,,,Did you just SLAP me?!
 ,,,Disco Balls
-,,,Do a fair share of the work on a customer to ring for them.
+,,,Help out first!
 ,,,"Do a fair share of the work on {customer} first, then ring."
 ,,,Do {count:int} great {service:translate}
 ,,,"Don't fuss, I've been fired out of a cannon."
@@ -321,7 +378,7 @@ Pass for all saves."
 ,,,Drop the brush. Pinch an edge and pull slowly.
 ,,,Duet
 ,,,Dusty Piano
-,,,ELECTRIC CLIPPERS
+,,,BARBER SCISSORS
 ,,,EVERYONE.
 ,,,EYEBROW SLITS
 ,,,EYESHADOW
@@ -329,15 +386,15 @@ Pass for all saves."
 ,,,Earn ${amount:int}
 ,,,Earn {count:int} stars
 ,,,Eastlight
-,,,Electric Clippers
+,,,Barber Scissors
 ,,,Empty hand: {control:translate} on their head holds it still.
 ,,,Empty hands: grab an end and drag it slowly across the nose.
-,,,Empty hands: hold on a pimple and ease off to stay in the green.
+,,,Empty hands: press and hold on a pimple until it pops.
 ,,,Empty hands: slow circles on the hair.
 ,,,Epic
 ,,,Equipped {item:translate}
 ,,,Everybody is waiting for you! The bell rings in {seconds:int} seconds.
-,,,"Everybody on the same customer. Four stylists, eight hands."
+,,,CO-OP: same customer
 ,,,Everyone here is looking at your card!
 ,,,Everyone knows you slapped me.
 ,,,Everyone knows you slapped me. Because I told them. Twice.
@@ -404,7 +461,6 @@ Pass for all saves."
 ,,,Free membership for you.
 ,,,Fresh Paint
 ,,,Fresh enough for the cannon!
-,,,"Fresh from the steamer: wave it to cool, then press it still on the face."
 ,,,Friend tip +${amount:int}
 ,,,Fringe in the way? {key}: your other hand holds it back.
 ,,,Full Till
@@ -463,7 +519,7 @@ GRANNY!"
 ,,,HAIRCUTS
 ,,,HALF TIP  {time}
 ,,,HAND FAN
-,,,HAND TRIMMER
+,,,PRO SCISSORS
 ,,,HEAD MASSAGE
 ,,,HEAT
 ,,,HIGH FADE
@@ -473,11 +529,10 @@ GRANNY!"
 ,,,Haircut
 ,,,Haircuts
 ,,,Hand Fan
-,,,Hand Trimmer
+,,,Pro Scissors
 ,,,Hand-Carved Wood
 ,,,Happy? Tap DONE! to reveal.
 ,,,Harbour Link
-,,,Hardly anything is done: finish now and you earn $0. Ring again to finish anyway.
 ,,,Harp and Bubbles
 ,,,Have a pony.
 ,,,He has never said that about anything.
@@ -509,15 +564,13 @@ GRANNY!"
 ,,,Hmph. Good thing I wear a helmet.
 ,,,Hmph. The pony stays with me.
 ,,,Hold and move over the hair. Bigger bites than the old ones!
-,,,Hold and move: every squeeze cuts down to the guard. The ticket shows which: Tap a guard to change it.
 ,,,Hold and rub over the hair on their clothes. Walk round them for the rest.
 ,,,Hold and rub the whole face. Skip the eyes!
-,,,Hold and sweep over the hair. Tap a guard to change the guard.
 ,,,Hold at the mouth to tip it. Slowly!
 ,,,Hold it on their clothes. Mind the face. Or don't.
 ,,,Hold the fan over the hair on their clothes.
 ,,,"Hold them on the dots, all over the nose and beside it."
-,,,"Holding still! Work on with the other hand. {hold} lets go, {swap} goes to the holding hand to tilt the head."
+,,,"Holding still! {hold} lets go, {swap} swaps hands."
 ,,,Holds a grudge: you slapped them
 ,,,Holo Pearl
 ,,,Hot Rod Flames
@@ -669,7 +722,6 @@ GRANNY!"
 ,,,Just as I foresaw.
 ,,,Just as I foresaw. Mostly.
 ,,,Just so you know.
-,,,Just this one job.
 ,,,"Just this, please: {order:translate}."
 ,,,KITCHEN SCISSORS
 ,,,Keep that part of the salon free
@@ -884,7 +936,6 @@ GRANNY!"
 ,,,Nothing left to pull out there.
 ,,,Now I'll know you.
 ,,,Now he's a very fluffy cloud.
-,,,"Now let it set: wait until it goes pale and matte, then peel from an edge."
 ,,,Now snip!
 ,,,Number two all over.
 ,,,Number two all over. I want to feel the wind.
@@ -920,7 +971,7 @@ GRANNY!"
 ,,,"Oops, that was an eyebrow! Nobody ordered that."
 ,,,"Oops, that was an eyebrow! The brow pencil draws it back in."
 ,,,Open Orbit
-,,,Open test slot 1–4 first.
+,,,Open test slot 1 to 4 first.
 ,,,Open your first franchise.
 ,,,Opening save 0{slot:int}...
 ,,,Or a very fuzzy upper lip.
@@ -928,7 +979,6 @@ GRANNY!"
 ,,,Our mum is going to ask questions.
 ,,,Our mum saw my {style:translate}.
 ,,,Our mum saw my {style:translate}. We were grounded. Please fix it.
-,,,Out of cream: dip your fingers in the jar.
 ,,,Outside the lines!
 ,,,"Ow, times three."
 ,,,Own every unlock first
@@ -938,23 +988,64 @@ GRANNY!"
 ,,,PORE CARE
 ,,,PORES EMPTIED
 ,,,PORES TO GO
-,,,POUR
 ,,,PRESSURE BLOWER
 ,,,Paint it on!
 ,,,Paint the mask!
 ,,,Patch Holes
 ,,,Pearl Veil
 ,,,Peel!
+,,,PEEL!
+,,,DRYING
 ,,,Peer-reviewed perfection.
 ,,,Perfect.
 ,,,Perfect. I'm putting this in the book.
 ,,,"Perfection, please."
 ,,,Pick a gift.
+,,,New haircut
+,,,on the truck
+,,,LENT
+,,,{tool:translate} · on loan
+,,,On loan: {tool:translate}!
+,,,Try it!
+,,,Rub the teeth. It's just for fun!
+,,,Rub the stripy lips. It's just for fun!
+,,,Rub the face. It's just for fun!
+,,,Like it?
+,,,Nice peel!
+,,,They still want a trim! Grab your scissors!
+,,,They still want a haircut! Grab your scissors!
+,,,They still want a trim! Click the Spray Bottle!
+,,,"They still want a trim! Tap TOOLS, then the Spray Bottle!"
+,,,They still want a trim! Press LB for the Spray Bottle!
+,,,They still want a haircut! Click the Spray Bottle!
+,,,"They still want a haircut! Tap TOOLS, then the Spray Bottle!"
+,,,They still want a haircut! Press LB for the Spray Bottle!
+,,,They are thirsty!
+,,,Press LB for your scissors!
+,,,Wait until the mud turns pale!
+,,,"Drop the brush, then peel slowly!"
+,,,"Press B to drop it, then hold RT and peel!"
+,,,Paint the face. It's just for fun!
+,,,Now the real job!
+,,,{item:translate}: on the truck after day {day:int}.
+,,,That spot is done! Move on.
+,,,Spray once more!
+,,,Spray {n:int} more times!
+,,,1 MORE SPRAY!
+,,,{n:int} MORE SPRAYS!
+,,,"Wave it to cool, then press it on!"
+,,,Pull the leaf out with an empty hand!
+,,,"Wait until it turns pale, then peel slowly."
+,,,Now try on your own!
+,,,Do it quickly and earn a big tip!
+,,,{item:translate} comes on a later truck
+,,,Sparkling!
 ,,,Pick somebody and a gift.
 ,,,Pick who it is for.
 ,,,Pimple Pop
 ,,,Pimple Popping
-,,,Pinch the EDGE of the mask to start peeling.
+,,,Put on more soap first!
+,,,All clean!
 ,,,Plain
 ,,,Playing {song}
 ,,,Please and thank you!
@@ -1046,7 +1137,7 @@ everything must go (especially hair)"
 ,,,SIMPLE TRIM
 ,,,SKIN
 ,,,SKIN VACUUM
-,,,SLAP! The customer will remember that... (-{cost:int})
+,,,SLAP! The customer will remember that... (-{cost:int}%)
 ,,,SPA
 ,,,SPRAY BOTTLE
 ,,,SQUEAKY CLEAN!
@@ -1123,7 +1214,6 @@ everything must go (especially hair)"
 ,,,Splendid.
 ,,,Splendid. You may bask in my approval.
 ,,,Spray Bottle
-,,,Squeeze!
 ,,,Starting save 0{slot:int}...
 ,,,Stick it on!
 ,,,Still damp! Wait until it is white and stiff.
@@ -1132,14 +1222,15 @@ everything must go (especially hair)"
 ,,,Still paused. Open the pause menu to resume.
 ,,,Still wet! Wait until the mask goes pale and matte.
 ,,,Stop wiggling!
-,,,Streak: {days:int} day (best {best:int}). Finish all daily goals each day to keep it; +${reward:int} per streak day.
-,,,Streak: {days:int} days (best {best:int}). Finish all daily goals each day to keep it; +${reward:int} per streak day.
+,,,Streak {days:int}
+,,,Streak {days:int}  ·  finish all 3 for +${reward:int}
 ,,,"Strip down the middle, bald on the sides."
 ,,,"Strip down the middle, bald on the sides. My band needs this."
 ,,,Striped Cape
 ,,,Studio Figaro
 ,,,Studio Salon
 ,,,"Subtle, like a ninja."
+,,,Suds
 ,,,Sunny
 ,,,"Sup, barber."
 ,,,Sweep the water over the foam.
@@ -1150,6 +1241,7 @@ everything must go (especially hair)"
 ,,,TEST SLOT {slot:int}: nothing here saves.
 ,,,THE SALON EVERYONE'S TALKING ABOUT · No. {issue:int}
 ,,,TOOTHBRUSH
+,,,Truffle
 ,,,TWEEZERS
 ,,,Take my money!
 ,,,Tall.
@@ -1166,6 +1258,8 @@ everything must go (especially hair)"
 ,,,Teeth Cleaning
 ,,,Thank you! ${cash:int} is in your own salon's till.
 ,,,Thank you! ${cash:int} is in your till.
+,,,"Thank you! Your new gloves are under STYLE, and ${cash:int} is in your own salon's till."
+,,,"Thank you! Your new gloves are under STYLE, and ${cash:int} is in your till."
 ,,,Thanks!
 ,,,Thanks.
 ,,,That code doesn't work.
@@ -1179,9 +1273,7 @@ everything must go (especially hair)"
 ,,,That salon has closed.
 ,,,That salon is on a private server you can't enter.
 ,,,That salon is open. Switch to another save first.
-,,,That spinach is stuck! Pinch it out with your bare fingers.
 ,,,That spot doesn't fit
-,,,That spot is done! Keep snipping there and it gets too short.
 ,,,"That was a SLAP! Customers hate it. Free this time, the next one costs you."
 ,,,That went everywhere except my mouth! Grab another cup.
 ,,,That's how you know it's science.
@@ -1206,7 +1298,7 @@ everything must go (especially hair)"
 ,,,The pencil fills gaps: draw where hair is missing.
 ,,,The pony stays with me.
 ,,,The salon changed.
-,,,"The same customer for each of you, a station each. Best cut wins."
+,,,COMPETE: a chair each
 ,,,The seagulls laughed at my hair.
 ,,,The spirits and I agree: you're the best barber in this dimension.
 ,,,The spirits approve!
@@ -1286,6 +1378,7 @@ everything must go (especially hair)"
 ,,,Unlock {item:translate} first
 ,,,Unlocked {item:translate}!
 ,,,Unlocked!
+,,,Velvet
 ,,,VIP customer
 ,,,Vault
 ,,,Velvet Throne
@@ -1349,6 +1442,8 @@ everything must go (especially hair)"
 ,,,Wow... I look like a main character.
 ,,,Wrestled a goose at the park.
 ,,,Wrestled a goose at the park. The goose wants a rematch.
+,,,You don't have that pet yet.
+,,,You have every pet!
 ,,,YOU WIN!
 ,,,You
 ,,,You already have the {item:translate}
@@ -1404,7 +1499,6 @@ everything must go (especially hair)"
 ,,,all of them: {amount}
 ,,,any day now?
 ,,,as a mime.
-,,,chair {chair:int}: open
 ,,,comes back soon
 ,,,comes tomorrow
 ,,,deliberating.
@@ -1454,7 +1548,7 @@ everything must go (especially hair)"
 ,,,{customer} couldn't make it in. Sending the next customer.
 ,,,{customer} had to go. ${cash:int} for the work so far.
 ,,,{done:int} of {count:int} done
-,,,{drag:translate} to tilt. Use {hold} to let go or {swap} to swap hands.
+,,,{drag:translate} to tilt. {hold} lets go.
 ,,,{item:translate} added! +${tip:int} tips
 ,,,{item:translate} bought! Your partner's {other:translate} stays out while they are here.
 ,,,{item:translate} can't come before the close of day {day:int}
@@ -1485,3 +1579,954 @@ everything must go (especially hair)"
 ,,,{tool:translate} · locked
 ,,,"{tool:translate} · supply truck, end of day {day:int}"
 ,,,{tool:translate}: not needed on this order.
+,,,"Ah... ahh... careful, I sneeze HARD!"
+,,,RARE green customer: monster sneezes! Time the nose tap.
+,,,"I want the works today, and I tip HUGE!"
+,,,RARE blue customer: a huge order and a triple tip!
+,,,AH-CHOOOOO!!!
+,,,LEADERBOARDS
+,,,MAIN MENU
+,,,TODAY
+,,,PLAYED
+,,,MONEY
+,,,CUSTOMERS
+,,,RATING
+,,,Money made today. It starts over at midnight UTC.
+,,,Longest time with the shop open.
+,,,Most money ever made.
+,,,Most customers ever served.
+,,,"Best average stars, from 50 customers up."
+,,,Fetching the board...
+,,,Leaderboards appear in the published game.
+,,,No one yet. Be the first!
+,,,DAMP HAIR
+,,,+40% SNIP
+,,,DAMP! SCISSORS +40%
+,,,Boop the nose!
+,,,Click their nose!
+,,,Tap their nose!
+,,,"Left stick to the nose, then RT!"
+,,,Get the scissors!
+,,,Click the scissors!
+,,,Tap TOOLS. Then tap the scissors!
+,,,"Press LB, point at them, then RT!"
+,,,Cut the hair!
+,,,Hold and rub the red hair!
+,,,Rub the red hair!
+,,,Hold RT on the red hair!
+,,,Look around!
+,,,Press A or D!
+,,,Push the stick!
+,,,Move the right stick!
+,,,Copy the picture!
+,,,Cut all the red hair!
+,,,Some hair is still red. Look behind them too! Ring again to send them away.
+,,,Cut the red hair
+,,,the middle
+,,,All done?
+,,,Click DONE!
+,,,Tap DONE!
+,,,Press the View button!
+,,,Cut!
+,,,Spray!
+,,,Spray to cut faster!
+,,,Spray first!
+,,,Click the Spray Bottle!
+,,,"Press LB, point at it, then RT!"
+,,,Grab your scissors!
+,,,Click the hair until it is wet!
+,,,Tap the hair until it is wet!
+,,,Press RT until the hair is wet!
+,,,Now cut!
+,,,Wet hair cuts faster!
+,,,Hot towel!
+,,,Too hot!
+,,,Wave it until the gauge is green!
+,,,Hold it still on their face!
+,,,Hold and rub the hair!
+,,,"With RT, hold and rub the hair!"
+,,,Too short here! Use the blinking number.
+,,,Pick the length!
+,,,Cut what glows!
+,,,Hold and rub the hair that glows!
+,,,"With RT, hold and rub the hair that glows!"
+,,,Watch the bars!
+,,,A full green bar is done!
+,,,Fill every bar!
+,,,Now the next number that blinks!
+,,,Click the number that blinks!
+,,,Tap the number that blinks!
+,,,Press X for the number that blinks!
+,,,IN USE
+,,,TAKE
+,,,LOOK!
+,,,level
+,,,TOO SHORT HERE!
+,,,Oops! They did not ask for a haircut.
+,,,Paint!
+,,,Paint mud on the dots. Let it dry!
+,,,Put the brush down. Pull the edge slowly!
+,,,Stick it!
+,,,Put it on the nose!
+,,,Wait until it is white and stiff!
+,,,Pull it off slowly with an empty hand!
+,,,Hold them on the dots!
+,,,"With RT, hold them on the dots!"
+,,,Vacuum!
+,,,Rub it on the dots!
+,,,Soap!
+,,,"Rub soap on the face, not the eyes!"
+,,,Rinse!
+,,,Pour water on the soap!
+,,,Cream!
+,,,Rub cream on the dots!
+,,,Hold a pimple with an empty hand!
+,,,"With RT, hold a pimple with an empty hand!"
+,,,Paint the whole face. Let it dry!
+,,,Brush!
+,,,Rub the teeth. Pull leaves out by hand!
+,,,Draw slow circles with an empty hand!
+,,,Rub until the stripes are gone!
+,,,Cut a line!
+,,,Pull across the red part!
+,,,Water!
+,,,Hold the cup to their mouth!
+,,,"With RT, hold the cup to their mouth!"
+,,,Rub the hair off their clothes!
+,,,Whoosh!
+,,,Hold the fan on their clothes!
+,,,"With RT, hold the fan on their clothes!"
+,,,"Blow their clothes, not the face!"
+,,,Bang!
+,,,Click their clothes!
+,,,Tap their clothes!
+,,,Press RT on their clothes!
+,,,Click the {tool:translate}!
+,,,"Tap TOOLS, then the {tool:translate}!"
+,,,CLICK!
+,,,TAP!
+,,,RUB!
+,,,HOLD!
+,,,PULL!
+,,,nose plugged!
+,,,WAIT...
+,,,PRESS {key}!
+,,,move hand
+,,,VIEW!
+,,,Press {key} to get the tool!
+,,,Press {key} to empty your hand!
+,,,Press the {key} button to ring the bell!
+,,,Hold {key} and move
+,,,a tap of {key}
+,,,"{fold}  put the drawer away first
+Sticks  move and look
+{far} / {near}  zoom
+{pick}  pick a piece"
+,,,too soon!
+,,,too late!
+,,,Tap the scissors!
+,,,Day {1:int}
+,,,DAY
+,,,MONTH
+,,,YEAR
+,,,This used to be one of the busiest salons of the century.
+,,,Then came THE haircut.
+,,,It closed.
+,,,It closed. For years.
+,,,Only the cat stayed.
+,,,So I bought it.
+,,,"I'm fixing it up myself, one customer at a time."
+,,,OPEN
+,,,CLOSED
+,,,SOLD
+,,,GRAND REOPENING
+,,,Splash! Hold the cup at their mouth.
+,,,Wait!
+,,,WAIT
+,,,Put the brush down. Pull the mud off slowly!
+,,,Get the cream!
+,,,The skin is soft. Rub cream on the dots!
+,,,Paint mud on all the dots!
+,,,Paint mud on the whole face!
+,,,SKIP
+,,,HOLD TO SKIP
+,,,HOLD A TO SKIP
+,,,Open DECORATE!
+,,,or double tap anywhere
+,,,or press A twice
+,,,SOLO
+,,,CO-OP
+,,,TEST ONLY • UNSAVED
+,,,Pull the leaf out!
+,,,KNOCK AGAIN
+,,,Your next customer comes when the others finish.
+,,,That salon has closed. You're back in yours.
+,,,{player} left. This is your salon now.
+,,,{player} left. This is {host}'s salon now.
+,,,TIMER PAUSED
+,,,Stay in the green for a PERFECT POP!
+,,,Off to {player}'s salon...
+,,,Roblox won't play that sound in this game. Try another!
+,,,Your last visit is still being saved. One moment...
+,,,"Couldn't load your salon. It is safe, trying again..."
+,,,SURE?
+,,,END CO-OP
+,,,END CO-OP?
+,,,"You go back to your own salon. The others stay here, and one of them becomes the host."
+,,,GO BACK
+,,,LEAVE
+,,,FIND
+,,,On the Board
+,,,Get your name on a leaderboard.
+,,,Podium Material
+,,,Reach the top three of a leaderboard.
+,,,Top of the Shop
+,,,Reach first place on a leaderboard.
+,,,Better Together
+,,,Serve 5 customers with another player.
+,,,Salon Pet
+,,,Get your first salon pet.
+,,,S-Tier Stylist
+,,,Get an S grade: a perfect 100%.
+,,,There Was a Fly
+,,,Slap your first customer. Blame the fly.
+,,,Walk-In
+,,,Walk into the salon. No appointment needed.
+Salon.BuyFancyCard,,,GET FANCY CARD  ·  {1}
+Salon.BuyPack,,,GET IT  ·  {1}
+Salon.PairOffer,,,{1} shares matching gloves with you. Wear them?
+Salon.PairWear,,,WEAR  {1}
+Salon.PairRow,,,"{1}, from {2}"
+,,,STARTER PACK
+,,,ONE PER PLAYER
+,,,Salon cash
+,,,Barber Pole
+,,,Barber Pole gloves
+,,,for the salon you play now
+,,,"only in this pack, in all your saves"
+,,,Only if you like it. You can find it again in Cash by Post.
+,,,"It's yours. The gloves are in the book, under STYLE."
+,,,NO THANKS
+,,,DONE
+,,,FANCY CARD
+,,,DECORATE
+,,,TRY THEM ON
+,,,PICK A BORDER AND A SEAL
+,,,Everybody who looks at your card sees them. Stamps and ranks are still earned.
+,,,"One purchase, every border and seal, in all your saves."
+,,,Couldn't save that. Try again.
+,,,No border
+,,,No seal
+,,,Candy Stripe
+,,,Sunset
+,,,Bubble Bath
+,,,Picnic Stitch
+,,,Heart
+,,,Flower
+,,,Paw
+,,,Bow
+,,,Moon
+,,,Matching pairs
+,,,Polka Pals
+,,,Twinkle Twins
+,,,Two of a Kind
+,,,With its own pattern
+,,,"Wear one, and everybody who works in your salon may wear the other. One purchase, every design."
+,,,The host's gloves come in a pair. The other one is yours to wear while you work here.
+,,,WEAR
+,,,TAKE OFF
+,,,You match!
+,,,Your own gloves are back on
+,,,That pair is not here any more
+,,,Not for salon cash
+,,,Roblox isn't answering. Try again soon.
+,,,Staff
+,,,Staff Stripes
+,,,Equipped Staff Stripes
+,,,JOIN FROM TITLE
+,,,Group reward: free $150
+,,,Join our group for perks
+,,,Factorial Studios
+,,,Join Factorial Studios
+,,,From Factorial Studios
+,,,Group reward claimed
+,,,"Perks: Staff gloves, +10% punch card"
+,,,"Join Factorial Studios, one time"
+,,,Checking membership...
+,,,Check membership
+,,,You can still play
+,,,Waiting for group approval
+,,,Still syncing. Retry or rejoin the game.
+,,,Join closed or unavailable
+,,,Timed out. Tap to retry.
+,,,Roblox is busy. Try again later.
+,,,Couldn't verify. Tap to retry.
+,,,Couldn't confirm. Tap to retry.
+,,,"Wait a few seconds, then retry."
+,,,Wrapping your group reward...
+,,,Open your group reward
+,,,Opening...
+,,,"$150, one time only"
+,,,Group reward already claimed
+,,,"$150 one time, already yours"
+,,,OPENING...
+,,,PUNCHED
+,,,PUNCH CARD
+,,,Daily goals
+,,,Gift box stamp
+,,,Free gift box
+,,,First shift of the day
+,,,Miss a day? Your card waits.
+,,,Nothing on the doorstep today.
+,,,Regulars who like you sometimes leave a present.
+,,,Your punch card starts after your first day.
+,,,The door is stuck. Try again in a moment!
+,,,Won this at the stunt show. It only exploded once.
+,,,A biscuit for the little one. I tested it. Crunchy.
+,,,Goose-wrestling winnings. Don't tell the goose.
+,,,Everybody is talking about it. I made sure of that.
+,,,Your pet told me a secret. This is for keeping mine.
+,,,I found this and I know exactly who dropped it.
+,,,"I fell asleep on this in the shop, so I had to buy it."
+,,,For the pet. Best nap partner I ever had. Zzz.
+,,,Chapter ten: the barber finds some money.
+,,,The yacht had no room for it. Neither yacht.
+,,,"My butler's finest. For the animal, not for you."
+,,,Some pocket change. I believe that is the word.
+,,,I foresaw this in your salon. Now it has to be true.
+,,,The spirits say your pet is hungry. So does your pet.
+,,,The cards promised you a small fortune. Very small.
+,,,I carried this here with ONE finger. Hee.
+,,,PROTEIN. For the pet. Tiny gains are still gains.
+,,,Found it under a sofa I was lifting.
+,,,It no longer glows. That is how you know it is safe.
+,,,My own recipe! The fur stays on. Probably.
+,,,My research grant. The research was mostly soup.
+,,,One regular gift from one regular adult.
+,,,For the animal. We also like snacks. I mean I do.
+,,,"This is my adult salary. I counted it twice, both of me."
+Salon.AfterBest,,,your best: {1:int}
+Salon.AfterBuy,,,PLAY  ·  {1}
+Salon.AfterRebuy,,,PLAY AGAIN  ·  {1}
+Salon.AfterMore,,,{1:int} more for {2}
+Salon.AfterNext,,,{1} at {2:int}
+,,,PLAY MINIGAME
+,,,MINIGAME
+,,,Win more stamps!
+,,,Get another play
+Salon.AfterUses,,,Uses 1 play · new play every {1:int} salon days
+Salon.AfterFree,,,Free again in {1:int} salon days
+Salon.AfterWait,,,FREE MINIGAME AGAIN IN {1:int} SALON DAYS
+,,,Free again next salon day
+,,,NEXT
+,,,GOT IT!
+,,,Happy faces mean good work!
+,,,Today's cash. Fill the bar for a bonus!
+,,,"Your goals, awards and what comes next."
+Salon.TourStamps,,,Stamps open gifts in DECORATE. You have {1:int}.
+,,,NEXT goes to the supply truck!
+,,,Buy something new for the salon here!
+,,,NEXT DAY opens the salon again.
+,,,INVITE friends to play together!
+,,,"DECORATE: open gifts, then place them."
+,,,Play a quick minigame to win a stamp!
+,,,FLY SWAT
+,,,WIG RESCUE
+,,,"Slap the flies, not the customer."
+,,,Catch the wigs on the two heads.
+,,,BRONZE
+,,,SILVER
+,,,GOLD
+,,,GOLD!
+,,,GET READY
+,,,GO!
+,,,TIME!
+,,,NEW BEST!
+,,,ALL THREE MEDALS!
+,,,PLAY AGAIN
+,,,ONE MOMENT...
+Salon.AfterWin,,,Score {1:int} to win a gift box stamp!
+,,,3 stamps open a free gift box. The decor inside makes customers more patient!
+,,,+1 gift box stamp! 3 stamps open a free gift box.
+,,,No minigame play left for tonight.
+,,,The next day is about to start. Play after it!
+,,,Thank you! You can play the minigame again.
+,,,The minigame starts when the day is done.
+,,,This device is out of memory for that game. Close other apps and try again.
+,,,CLOSE DAY
+,,,The day is already done.
+,,,Buzz Kill
+,,,Slap Happy
+,,,No Flies on Me
+,,,Hairborne
+,,,Wig Wrangler
+,,,Big Wig
+,,,Score 6 in one round of Fly Swat.
+,,,Score 12 in one round of Fly Swat.
+,,,Score 16 in one round of Fly Swat.
+,,,Score 6 in one round of Wig Rescue.
+,,,Score 11 in one round of Wig Rescue.
+,,,Score 15 in one round of Wig Rescue.
+,,,Cash by Post
+,,,BASE RATE
+,,,BEST VALUE
+,,,Extra cash per Robux compared with the Tip Jar. You can also earn cash by playing.
+,,,SEND A GIFT
+,,,UNAVAILABLE
+,,,MY SALONS
+,,,DELETE SAVE
+,,,START IT
+,,,MY OWN SALON
+,,,OPEN THE SALON
+,,,SAVES
+,,,INVITE
+,,,ON THE TRUCK
+,,,ORDER
+,,,GIFT BOXES
+,,,NOT SOLD HERE
+,,,Couldn't reach the salon
+,,,Unavailable right now.
+,,,CUT
+,,,SPOTS
+,,,CREAM
+,,,TIME
+,,,TOTAL
+,,,"Its cash, tools, regulars and decorations go with it. This can't be undone."
+,,,"Everything in it goes, and you leave the salon you share. This can't be undone."
+,,,KEEP IT
+,,,"It starts from day 1, and takes you out of the salon you share."
+,,,It starts from day 1. Your other saves stay as they are.
+,,,LOCKED
+,,,Not on sale yet
+,,,New salon
+,,,RESUME
+,,,CURRENT
+,,,START
+,,,Opening another save takes you out of the salon you share.
+,,,Finding your saves...
+,,,TRY AGAIN
+,,,PLAY CURRENT SAVE
+,,,CHOOSE A SAVE
+,,,JOIN A SALON
+,,,YOU'RE WORKING ON A CUSTOMER
+,,,NEXT CUSTOMER
+,,,SKIP ANIMATION
+,,,RESTART NOW
+,,,ROBLOX FRIENDS
+,,,YOUR CODE
+,,,NEW CODE
+,,,Only they can let people in and change how you work together. What you earn here goes into your own save.
+,,,"The money, supplies and day here are theirs, shared with you. Only they spend, let people in or change how you work together."
+,,,CANCEL REQUEST
+,,,ENTER CODE
+,,,SPECTATE
+,,,INVITE FRIENDS
+,,,WORK TOGETHER
+,,,GUEST
+,,,Friend's code
+,,,JOIN
+,,,Money goes to your friend. Your salons are safe.
+,,,ON THIS SERVER
+,,,Nobody else is at work on this server right now.
+,,,WATCH
+,,,SPECTATE SALONS
+,,,BACK TO MINE
+,,,COMPETE
+,,,SCORES
+,,,THE SCORES
+,,,OK
+,,,WHO DID IT BETTER?
+,,,X: answer
+,,,D-PAD UP: answer
+,,,CANCEL
+,,,JOIN REQUEST
+,,,DECLINE
+,,,ACCEPT
+,,,SUPPLY TRUCK
+,,,NEXT DAY
+,,,BEST CUSTOMER
+,,,BOOKED
+,,,COME BACK TOMORROW
+,,,NEXT SALON DAY
+,,,VIP visit!
+,,,for your first shift
+,,,STREAK
+,,,DAILY GOALS
+,,,FLOP
+,,,ROUGH
+,,,OKAY
+,,,FRESH
+,,,FAB
+,,,PERFECT
+,,,TIP
+,,,TILL
+,,,NOBODY WAS SLAPPED. ALLEGEDLY.
+,,,SPACE
+,,,SAVE COVER
+,,,SAVING...
+,,,SAVED!
+,,,NOT SAVED. TRY AGAIN
+,,,CLOSE UP
+,,,Franchise Licence
+,,,sold at closing time
+,,,franchise maxed out
+,,,own every page first
+,,,after the cheaper ones
+,,,OWNED
+,,,The Catalogue
+,,,CHOOSE A FRIEND AND A GIFT
+,,,FOR A FRIEND
+,,,Who is it for?
+,,,Nobody yet
+,,,Type a username.
+,,,Pick a gift
+,,,PICK SOMEBODY
+,,,PICK A GIFT
+,,,BACK
+,,,Cash
+,,,"Your till. Customers, tips and goals fill it."
+,,,ODDS
+,,,"One decoration, any design:"
+,,,FREE
+,,,Place it
+,,,Keep it for later
+,,,More boxes
+,,,WHAT'S INSIDE
+,,,Put it here
+,,,No room to turn it here
+,,,That one belongs to somebody else here
+,,,Decorations
+,,,Patience
+,,,Big steps
+,,,Small steps
+,,,How far a piece jumps on the grid
+,,,How to build
+,,,3 stamps open a free gift box!
+,,,Your decor is here. Pick a piece!
+,,,Click to place it. Q and R turn it.
+,,,"Drag it into place, then tap the tick."
+Salon.BuildPlacePad,,,{1} puts it down. {2} and {3} turn it.
+,,,Click a piece to move or store it.
+,,,Tap a piece to move or store it.
+Salon.BuildMovePad,,,"{1} folds the drawer. {2} picks, {3} stores."
+,,,Close the builder when done.
+,,,Gift boxes
+,,,New decorations
+,,,Fold away
+,,,Open a gift box!
+,,,None of those
+,,,Any rarity
+,,,Turn left
+,,,Turn right
+,,,Put it away
+,,,Connection lost. Try again.
+,,,PAUSING…
+,,,TIMER RUNNING
+,,,Resume
+,,,Back to work
+,,,Everything waits until you do.
+,,,The clock keeps running while you share a salon.
+,,,Decorate
+,,,Move your furniture and open gift boxes.
+,,,Style
+,,,"Gloves, jewellery and tool skins."
+,,,House rules
+,,,"Sound, controls and comfort settings."
+,,,Spectate
+,,,Look in on another salon on this server.
+,,,"Ask friends in, or join theirs."
+,,,Redeem a promo code.
+,,,SALON MENU
+,,,GOAL
+,,,NOW
+,,,PUNCH IN
+,,,ENTER
+,,,CONTINUE
+,,,FRIENDS
+,,,KEEP COMING BACK? FAVORITE AND LIKE THE GAME!
+,,,first day on the job!
+,,,ON
+,,,OFF
+,,,SALON · SPA · SLAPSTICK
+,,,Pimple popping
+,,,Keeps pimple orders from customers.
+,,,Pore cleaning
+,,,"nose dots, strips, skin vacuum"
+,,,GROSS BITS
+,,,Skin care gets close-up. Switch off anything you would rather not see.
+,,,You can change this any time in the House Rules.
+,,,HOUSE RULES
+,,,Steady hands
+,,,"less wobble, easier aim"
+,,,Hold to zoom
+,,,"off: press to zoom, again to leave"
+,,,Two-thumb controls
+,,,"drag aims, USE button works"
+,,,Camera distance
+,,,SOUND EFFECTS
+,,,Effects volume
+,,,Voice volume
+,,,Customer voices
+,,,"off: bubbles only, no talking"
+,,,Room hum
+,,,"fan, buzzing light, flies, drips"
+,,,ADD SONG
+,,,MUSIC
+,,,Music volume
+,,,"PLAY hears it now, its name mutes it."
+,,,MUTED
+,,,PLAY
+,,,CLOSE
+,,,FEWER
+,,,ALL TOOLS
+,,,DROP
+,,,Empty hands
+,,,LET GO
+,,,HOLD
+,,,PULL
+,,,RUB
+,,,TAP
+,,,CLICK
+,,,POP!
+,,,CLEAN!
+,,,WARM
+,,,HOT
+,,,SLOW
+,,,TEAR
+,,,DONE!
+,,,YOU
+,,,turn
+,,,up / down
+,,,zoom spot
+,,,zoom
+,,,hold head
+,,,"walk, high / low"
+,,,swap hand
+,,,fold order
+,,,hold hair
+,,,hold + flick
+,,,USE
+,,,ZOOM
+,,,TOOLS
+,,,REWIND
+,,,SIGNS
+,,,Strike a hand sign at your customer.
+,,,+ CASH
+,,,SHOP
+,,,no timer while you learn
+,,,< left hand
+,,,right hand >
+,,,Shop open
+,,,Avg. rating
+,,,Five-star jobs
+,,,Best review
+,,,Best day
+,,,Tufts cut
+,,,Days closed
+,,,Pimples popped
+,,,Kept waiting
+,,,Drinks served
+,,,Finding the card...
+,,,SHOW ALL
+,,,SENT!
+,,,They just left
+,,,MY CARD
+,,,CARD
+,,,LOOK
+,,,Not connected yet
+,,,THIS WEEK
+,,,Regulars remember you
+,,,???  Not met yet
+,,,Holds a grudge
+,,,You slapped them. They come back armoured until a gentle 4+ star visit.
+,,,Cover wall
+,,,No covers yet
+,,,All time
+,,,This week
+,,,Friends
+,,,Loading stars leaderboard...
+,,,HANDS
+,,,WRIST
+,,,Hand chains
+,,,RINGS
+,,,Tool Skin
+,,,Glove colour
+,,,Pattern on the glove
+,,,For all your tools
+,,,Bare hands
+,,,WEARING
+,,,BOOK REWARD
+,,,Book reward
+,,,Wearing
+,,,Wear
+,,,Yours
+,,,Both hands!
+,,,"One wrist piece, one ring"
+,,,Wear on both hands
+,,,Loading your salon book...
+,,,BOOK
+,,,SALON LIFE
+,,,Right stick scrolls     B back
+,,,GOALS
+,,,REGULARS
+,,,BOARDS
+,,,STYLE
+,,,LEFT
+,,,RIGHT
+,,,HEAD
+,,,HAIR
+,,,double tap to skip
+,,,press twice to skip
+,,,"Round tips, bright handles. Barely legal as a tool."
+,,,Sweeps the hair off their lap. A tidy cut pays $2 more.
+,,,"Hot, folded, steaming. Pores surrender."
+,,,"Bigger bites, straight from the drawer. Smells of parsley."
+,,,"Longer blades, bigger snips. Buzz cuts and low fades too."
+,,,"Gold trim. The fastest, widest snip in town."
+,,,Waft the clippings off. Very regal.
+,,,Clears a cape in seconds. Cheeks may flap.
+,,,One blast. Never find the hair again.
+,,,"Paint it on, let it set, peel it all out at once."
+,,,"Stick it on, let it set, peel it off. Then look underneath."
+,,,"Pluck, pluck, pluck. Dots gone, one pinch at a time."
+,,,Three thousand thwops of suction. Does everything.
+,,,"Foam, then rinse. For faces that fell asleep in a sandbox."
+,,,A pencil that went to finishing school.
+,,,A cream that rubs the polka dots off a nose.
+,,,Thirsty customers lose patience faster. Give them a drink!
+,,,Daylight above the ears. Sharp enough to slice bread.
+,,,Tall. Majestic. Like a startled rooster. Bands love it.
+,,,Speed lines for the face. Steady hands sold separately.
+,,,For people who had spinach. For a week.
+,,,A sunrise over the ears.
+,,,Finish with a head rub. They've earned it.
+,,,"Cherry, Bubblegum, Plum, Gold. Make it pop!"
+,,,It's 1997 and you're in a boy band.
+,,,"Leafy, judgemental, very good for business."
+,,,Goo goes up. Goo comes down. Customers relax.
+,,,"Waves at everyone. Brings luck, allegedly."
+,,,Tasteful prints of tasteful haircuts.
+,,,Glowing scissors above every mirror. Very rock.
+,,,Nobody has ever won. Nobody will stop trying.
+,,,Plays three songs. All bangers.
+,,,For when the fade is that good.
+,,,Trickle trickle. Instant spa.
+,,,Grand. Mostly played by elbows.
+,,,A golden glove. Bow before it.
+,,,Four legs. All the same length. Luxury!
+,,,Padded. Nobody has asked for a cushion since.
+,,,"Red leather, chrome, a lever that goes pssht."
+,,,Everyone who sits here starts saying 'we'.
+,,,"Finally, a cape. No more bath towel."
+,,,Slimming. Also hides the clippings.
+,,,Hair slides right off. So do phones.
+,,,Weighs nine pounds. They tip like royalty.
+,,,"Hair, cans, a banana peel. The roach says goodbye."
+,,,"Lights, sign and barber pole that stay on. No more buzzing."
+,,,Paints over FLOP. The one with the tongue will be missed.
+,,,Customers stop losing shoes out front.
+,,,Real wall where the cardboard was.
+,,,Pipes that hold water without tape. Mostly.
+,,,See the whole face. In one piece!
+,,,Sunny yellow over whatever that was.
+,,,Retire the bucket. It has seen enough.
+,,,Tiles. All of them. Even the corner ones.
+,,,"Glass, instead of tape and hope."
+,,,It was starting to say hello.
+,,,"WASD  move
+Drag  look round
+Wheel  zoom
+Click a piece  turn, move or store it
+Tab  fold the drawer"
+,,,"Stick  move
+Drag  look round
+Pinch  zoom and twist
+Tap a piece  turn, move or store it
+Drag the piece in hand  move it"
+,,,STYLIST: “IT'S A LOOK.”
+,,,Checking your last gift. Try again in a minute.
+,,,"Your last gift like this is still on its way. Try again soon, or rejoin to start over."
+,,,WARNING VIP
+,,,DAILY VIP
+,,,Mind the hat.
+,,,I pay double for greatness.
+,,,The opera starts at eight.
+,,,Dazzle me.
+,,,The VIP paid you double: +${cash:int} into your own salon's till!
+,,,Tap a sign
+,,,Click or press 1 to 9
+,,,A sneeze is coming! Hit the nose when the circles meet!
+,,,"Next time hit the nose when the circles meet, for a tip."
+,,,ACHOO!
+,,,TOO SHORT!
+,,,RIIIP!
+,,,ONE-PIECE PEEL!
+,,,PERFECT POP!
+,,,on top
+,,,at the neck
+,,,the sides
+,,,the strip
+,,,most of it
+,,,by the ears
+,,,R3   menu + tools
+,,,R3   back
+,,,D-pad or {left} / {right} to move     {select} select     {back} back
+,,,D-pad   benches      {take}   take      {back}   back
+,,,torn...
+,,,peeled
+,,,Fancy sign
+,,,A Pick   B Back
+Salon.OpenAll,,,OPEN ALL ({1:int})
+,,,Open all free boxes
+,,,NEW!
+,,,Looking for the keys...
+,,,Waking up the stylists...
+,,,Finding your salon...
+,,,Putting up the walls...
+,,,Seating the customers...
+,,,We're open!
+,,,Hair grows back. Reviews don't.
+,,,Ears are not part of the haircut.
+,,,A crooked fringe is just modern art.
+,,,Floppy hands are a feature.
+,,,Never sneeze while holding the clippers.
+,,,"If the customer squeaks, stop cutting."
+,,,The customer is always right. The haircut leans left.
+,,,Nobody has ever asked for a bigger pimple.
+,,,Revenge of the One-Stars
+,,,ONE-STAR
+,,,Old grudges come back for a redo.
+,,,Wigpocalypse
+,,,WIG RAIN
+,,,Catch falling wigs in After Hours.
+,,,The Great Achoo
+,,,Customers sneeze twice as often.
+,,,Billionaire in Disguise
+,,,SECRET VIP
+,,,Spot the undercover daily VIP.
+,,,Oops! All Elbows
+,,,ELBOWS
+,,,Arms are 50% floppier.
+,,,The Forbidden Guacamole
+,,,GUAC
+,,,Try painting and peeling a clay mask.
+,,,Disco Dentist
+,,,DISCO
+,,,Tooth gems earn double tips.
+,,,One Brain Cell
+,,,Earn 20% extra tips in Co-op.
+,,,Lord of the Flies
+,,,GOLD FLY
+,,,Swat the golden fly in After Hours.
+,,,GOLDEN FLY!
+,,,Golden fly on the nose: cash once a day!
+,,,I am a totally normal customer.
+Salon.AfterGold,,,Golden fly! +{1} cash!
+,,,Something is in there!
+,,,Hold it and pull it out!
+,,,Clonk? What was that?
+,,,"Careful, I store things in there."
+,,,Did you hit something?
+,,,My remote! I looked everywhere!
+,,,So that's why the TV was on.
+,,,"Oh good, lunch."
+,,,They took a call!
+,,,Click the phone to smack it away!
+,,,Tap the phone to smack it away!
+,,,"Left stick to the phone, then RT!"
+,,,SMACK!
+,,,HELLO?!
+,,,CLACK!
+,,,"Hold on, I have to take this."
+,,,It's my mother. HELLO?
+,,,Shh. Important call.
+,,,Hey! I was on hold!
+,,,My mother heard that!
+,,,I had one minute left!
+,,,Wow. It flies.
+,,,"No, YOU hang up."
+,,,Sorry about that. Wrong number.
+,,,Mother says hello.
+,,,Gum in the hair!
+,,,I was saving that for later.
+,,,Is it strawberry? It's strawberry.
+,,,That's not mine. I chew mint.
+,,,Can I have it back?
+,,,"Good as new. The gum, I mean."
+,,,Not one hair lost. Wow.
+,,,Gum!
+,,,SOAP!
+,,,RINSE!
+,,,GUMMED UP!
+,,,SOAP IT FIRST!
+,,,SLIPPERY! PULL IT!
+,,,Slippery!
+,,,Almost!
+,,,Hold and rub soap on it!
+,,,"Hold RT, rub with the stick!"
+,,,Hold the water on it!
+,,,"Left stick to it, hold RT!"
+,,,CLEAN PULL!
+,,,TOO LATE!
+,,,My scalp waved goodbye.
+,,,Fine. It's a hat now.
+,,,SURPRISES
+,,,LOST PROPERTY
+,,,PHONE CALL
+,,,GUM
+,,,Surprise!
+,,,I was saving that.
+,,,That is not my size.
+,,,Where's the other one?
+,,,Fine. It lives there now.
+Salon.PlugsBuyShort,,,"Nose Plugs, 30 min: {1}"
+Salon.PlugsMinutes,,,{1} MIN
+,,,"Watch an ad: Nose Plugs, no sneezing for 30 minutes"
+,,,Nose Plugs are in: no sneezing for {minutes:int} min!
+,,,The Nose Plugs are out. Sneezes are back!
+,,,"The ad did not finish, so no Nose Plugs this time."
+,,,Nose Plugs
+,,,No sneezing for 30 minutes.
+,,,Playtime gift
+,,,Play 15 minutes a day and it is yours.
+,,,Opening the ad…
+,,,SLAP! The customer will remember that...
+,,,Hold it and drag it out!
+,,,"Left stick to it, hold RT, pull!"
+,,,Keep pulling!
+,,,"Do not let go, it is coming!"
+,,,There is more!
+,,,Hold the next one and pull!
+,,,Hold the next one and drag!
+,,,My head feels so light!
+,,,Any loose change in there?
+,,,Keep the rest. For next time.
+,,,SHLOOP!
+,,,CLINK!
+,,,PULL IT OUT!
+,,,FREE MINIGAME AGAIN NEXT SALON DAY
+,,,"Everybody in the salon hears it. Mute it for yourself with ""Boombox songs"" in House Rules."
+,,,FREE GIFT BOX
+,,,{count:int} box ready
+,,,{count:int} boxes ready
+,,,All opened!
+,,,Earn 3 stamps
+,,,{cash} + 2x VIP
+,,,Next: {name}
+,,,Peel it!
+,,,{key}: DROP
+,,,RIGHT STICK
+,,,A OR D
+,,,PRESS H
+,,,SOAP
+,,,SMACK
+,,,VIP
+,,,"Surprise! It was me, {name}!"
+,,,GLOSSIP
+,,,5-STAR SPOT
+,,,PERFECT CUT = COVER STAR
+,,,WALL OF SHAME
+,,,SALON DISASTER
+,,,NO DISASTERS... YET
+,,,1-STAR HALL OF INFAMY
+,,,Salon Visit

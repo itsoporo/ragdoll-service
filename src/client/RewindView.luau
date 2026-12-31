@@ -13,6 +13,8 @@ local STEPS = 3 -- at most two in-between draws and the restored hair
 -- Everything but the hair, at once.
 local function redraw(view)
 	local st, skin, pores = view.state, view.skin, view.pores
+	view:_dropSheet()
+	view.gloss = nil
 	if skin then
 		skin.peelY, skin.peelManual = nil, nil
 		for _, layer in { "wash", "mask", "cream", "makeup" } do

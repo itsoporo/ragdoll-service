@@ -11,6 +11,7 @@ local Looks = require(Shared:WaitForChild("Looks"))
 local Data1 = require(script.Parent:WaitForChild("HudData1"))
 local Data2 = require(script.Parent:WaitForChild("HudData2"))
 local Data3 = require(script.Parent:WaitForChild("HudData3"))
+local Plugs = require(script.Parent:WaitForChild("PlugsData")) -- (tools/hud/plugs.py)
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
@@ -25,7 +26,7 @@ local queue = {}
 local working = false
 
 local function make(name: string): Content
-	local d = Data1[name] or Data2[name] or Data3[name]
+	local d = Data1[name] or Data2[name] or Data3[name] or Plugs[name]
 	if not d then
 		return false :: any -- no picture of this one: the caller's plain drawing
 	end
@@ -82,6 +83,11 @@ local function get(name: string, done: (any) -> ())
 		table.insert(queue, name)
 		work()
 	end
+end
+
+-- Is every picture asked for so far up, or given up on? (client/Boot)
+function Art.idle(): boolean
+	return next(waiting) == nil
 end
 
 -- Pictures nobody needs for now (the title's): what still shows them keeps them alive.
@@ -175,7 +181,19 @@ end
 
 local PATCH = { goatee = true, full = true, chinstrap = true } -- on the chin; with a moustache of its own over it, but for the strap
 
--- The goal: their face (seed: it has their beard and glasses) with the ordered haircut (nil = the hair they came with) and
+-- The levels of each haircut (all of Orders.GUARD_STEPS) and where they go on the portrait: {level, x, y}.
+Art.PINS = {
+	trim = { { 3, 0.5, 0.25 } },
+	buzz = { { 2, 0.5, 0.27 } },
+	lowfade = { { 1, 0.23, 0.69 }, { 2, 0.17, 0.5 }, { 3, 0.83, 0.5 }, { 4, 0.5, 0.24 } },
+	taper = { { 2, 0.23, 0.69 }, { 3, 0.17, 0.5 } },
+	highfade = { { 1, 0.17, 0.56 }, { 2, 0.23, 0.34 }, { 3, 0.77, 0.34 }, { 4, 0.5, 0.24 } },
+	mohawk = { { 1, 0.17, 0.57 }, { 2, 0.25, 0.37 }, { 3, 0.75, 0.37 }, { 4, 0.5, 0.24 } },
+	burstfade = { { 1, 0.17, 0.54 }, { 2, 0.23, 0.33 }, { 3, 0.77, 0.33 }, { 4, 0.5, 0.24 } },
+	curtains = { { 2, 0.23, 0.69 }, { 3, 0.17, 0.5 }, { 4, 0.5, 0.24 } },
+}
+
+-- The goal: their face (seed: it has their beard and glasses) with the ordered haircut and its levels (nil = the hair they came with) and
 -- make-up (paint = {lips, blush, shadow = Color3}).
 function Art.face(box: Instance, order, seed: number, style: string?, paint, z: number, plain: () -> ())
 	local look = order.look
@@ -206,29 +224,13 @@ function Art.face(box: Instance, order, seed: number, style: string?, paint, z: 
 	if traits.glasses and not paint.shadow then -- as in Accessories: off for the eyes. Under the hair: the arms go behind it
 		layer(box, "glasses_" .. traits.glasses.kind .. "_front", traits.glasses.color, z + 2)
 	end
-	layer(box, (if style then "hair_" .. style else "own_" .. traits.hair) .. "_front", look.hair, z + 2)
+	layer(box, (if style and style ~= "taper" then "hair_" .. style else "own_" .. traits.hair) .. "_front", look.hair, z + 2)
 	layer(box, "brow_front", look.hair:Lerp(Color3.new(), 0.25), z + 3) -- over any fringe: they make the expression
-end
-
--- The same head from the side as a map of the haircut: every patch in the colour of its guard, with the number on it.
--- set(guard) enlarges the number of the guard in use; a thin blend shows its number only then.
-function Art.map(box: Instance, look, style: string, px: number, z: number)
-	layer(box, "skin_side", look.skin, z)
-	layer(box, "eyes_side", nil, z + 1)
-	layer(box, "map_" .. style .. "_side", nil, z + 1)
-	local pins = {}
-	for _, p in Data1.pins[style] do
-		local pin = Ui.circle(box, px, Ui.GUARD[p[1]], UDim2.fromScale(p[2], p[3]), 0, if p[4] then z + 4 else z + 3)
-		Ui.stroke(math.max(2, px // 12)).Parent = pin -- ink: guard 1 is nearly white
-		Ui.comic({ Parent = pin, Size = UDim2.fromScale(1, 1), Text = tostring(p[1]), TextSize = math.floor(px * 0.72), ZIndex = z + 4 }, if px > 26 then 3 else 2)
-		pin.Visible = not p[4]
-		pins[p[1]] = { pin = pin, scale = Ui.scaleOf(pin), thin = p[4] }
-	end
-	return function(guard: number?)
-		for g, p in pins do
-			p.pin.Visible = g == guard or not p.thin
-			Ui.tw(p.scale, 0.15, { Scale = if g == guard and not p.thin then 1.3 else 1 }, Ui.BACK)
-		end
+	local px = math.max(15, math.floor(box.Size.X.Offset * 0.14))
+	for _, p in Art.PINS[style] or {} do
+		local pin = Ui.circle(box, px, Ui.GUARD[p[1]], UDim2.fromScale(p[2], p[3]), if px > 26 then 2 else 1, z + 4)
+		pin.Name = "Level" .. p[1]
+		Ui.comic({ AutoLocalize = false, Parent = pin, Size = UDim2.fromScale(1, 1), Text = tostring(p[1]), TextSize = math.floor(px * 0.8), ZIndex = z + 5 }, if px > 26 then 3 else 2)
 	end
 end
 

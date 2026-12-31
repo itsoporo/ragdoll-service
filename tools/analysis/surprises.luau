@@ -1,0 +1,1301 @@
+-- Surprises, server and client (run by selftest.luau, which hands over its fakes as `kit`). The rules' own test: Shared.Surprises.selfTest.
+local kit = ...
+local check, run, count, seated = kit.check, kit.run, kit.count, kit.seated
+local Rules = kit.loaded["shared/Surprises"]
+-- A surprise of our own, so that nothing here depends on the real ones.
+local Stub = { id = "stub", ready = true, weight = 1, every = 0.1, secs = 30, bonus = { found = 0.15 }, cost = { found = 1 }, props = {}, says = { start = { "Oh?" }, found = { "Ah!" } },
+	steps = { { title = "Look!", text = "Pull it out.", empty = true } } }
+function Stub.new() return { over = false } end
+function Stub.act(state, a)
+	if a.k ~= "done" or state.over then
+		return false
+	end
+	state.over = true
+	return true
+end
+function Stub.done(state) return if state.over then "found" else nil end
+
+-- Everybody eligible gets it, as soon as they are cut; the real list is put back afterwards.
+local function with(f)
+	return function()
+		local chance, start, late, list = Rules.CHANCE, Rules.START, Rules.LATE, Rules.LIST
+		Rules.CHANCE, Rules.START, Rules.LATE, Rules.LIST, Rules.BY_ID.stub = 1, { -9, -9 }, 9, { Stub }, Stub
+		local ok, err = xpcall(f, debug.traceback)
+		Rules.CHANCE, Rules.START, Rules.LATE, Rules.LIST, Rules.BY_ID.stub = chance, start, late, list, nil
+		assert(ok, err)
+	end
+end
+local function salon(day, restless, n)
+	table.clear(kit.sleepers)
+	local room = kit.newRoom(nil, restless)
+	room.day = day
+	room.start()
+	local who = {}
+	for i = 1, n or 1 do
+		who[i] = room.join(i)
+	end
+	run(14)
+	return room, who, room.Room.of(who[1]).chairs[1]
+end
+local function said(p, k) -- the last such message, and how many
+	local last, n = nil, 0
+	for _, m in p.got do
+		if m[1] == "surprise" and m[3].k == k then
+			last, n = m[3], n + 1
+		end
+	end
+	return last, n
+end
+local at = 0
+local function snip(room, p)
+	at += 1
+	room.op(p, 1, { t = "cut", cells = { at }, len = 0.9 })
+end
+local function free(room, p, on)
+	room.op(p, 1, { t = "surprise", k = "free", on = on })
+end
+local function act(room, p, a)
+	room.op(p, 1, { t = "surprise", k = "act", a = a })
+end
+
+check("server/Surprises: only from day 4, only with free hands, only while cutting", with(function()
+	local _, _, early = salon(3)
+	assert(not early.surprise, "day 3")
+	local room, who, c = salon(4, false, 2)
+	assert(c.surprise and seated(who[1], 1).surprise == nil, "planned, and nobody is told yet")
+	run(5)
+	assert(not said(who[1], "due"), "not before the first snip")
+	snip(room, who[1])
+	snip(room, who[1])
+	run(1)
+	assert(select(2, said(who[1], "due")) == 1 and said(who[2], "due").id == "stub" and not c.surprise.at, "told once, waits for their hands")
+	free(room, who[1], true)
+	snip(room, who[1])
+	run(1)
+	assert(not c.surprise.at, "the partner is in a lesson")
+	run(2)
+	free(room, who[2], true)
+	run(3)
+	assert(not c.surprise.at, "nobody is cutting")
+	free(room, who[1], "yes")
+	snip(room, who[1])
+	run(1)
+	assert(not c.surprise.at, "true, or it is a no")
+	free(room, who[1], true)
+	act(room, who[1], { k = "done" })
+	snip(room, who[1])
+	run(1)
+	assert(c.surprise.at and said(who[1], "start").seed == said(who[2], "start").seed and not c.surprise.state.over, "the same for both, and no move counted before it began")
+	assert(c.surprise.cell == at, "where the scissors were")
+end))
+
+check("server/Surprises: how far the haircut must be, and too late", with(function()
+	for _, case in { { 2, 9, true, false }, { -9, -9, false, false }, { -9, 9, true, true } } do
+		Rules.START, Rules.LATE = { case[1], case[1] }, case[2]
+		local room, who, c = salon(4)
+		snip(room, who[1])
+		free(room, who[1], true)
+		for _ = 1, 4 do
+			snip(room, who[1])
+			run(0.6)
+		end
+		assert((c.surprise ~= nil) == case[3] and (c.surprise ~= nil and c.surprise.at ~= nil) == case[4], "from " .. case[1] .. ", late " .. case[2])
+	end
+end))
+
+check("server/Surprises: the server checks, pays and remembers; the timer waits; a latecomer sees it", with(function()
+	local room, who, c = salon(6, true, 2)
+	local host, mate = who[1], who[2]
+	snip(room, host)
+	free(room, host, true)
+	free(room, mate, true)
+	snip(room, host)
+	run(1)
+	local start = said(host, "start")
+	assert(start and #start.teach == 2 and start.visit == c.visit, "both have yet to learn it")
+	local drained = c.drained
+	run(6)
+	assert(c.drained == drained and not (c.react and c.react.active), "no timer, no squirm, no sneeze")
+	for _, bad in { "done", {}, { k = "win", bonus = 500 }, { k = "done", p = 7 } } do
+		act(room, mate, bad)
+	end
+	run(0.5)
+	assert(c.surprise and select(2, said(mate, "state")) == 1 and not said(host, "state") and not said(host, "act"), "a wrong move is put right, a broken one is nothing")
+	local late = room.join(3)
+	assert(seated(late, 1).surprise.k == "start" and seated(late, 1).surprise.t > 6, "in the middle of it")
+	act(room, mate, { k = "done", bonus = 500 })
+	assert(said(host, "act").a.k == "done" and said(host, "act").a.bonus == nil and not said(mate, "act"), "the others see it")
+	run(1)
+	assert(c.state.penalty == 1 and c.state.slaps == 0 and c.state.mistakes == 0, "a point off, and no slap")
+	local bonus = math.ceil(c.order.price * Stub.bonus.found - 1e-6)
+	local over = said(host, "end")
+	assert(over.outcome == "found" and over.bonus == bonus and bonus > 0 and not c.surprise, "paid by the server's own count")
+	assert(host.profile.surprises.stub and mate.profile.surprises.stub, "met")
+	act(room, mate, { k = "done" })
+	run(5)
+	assert(c.state.penalty == 1 and c.react.surprise == bonus and select(2, said(host, "end")) == 1, "once")
+	assert(c.drained > drained, "the timer runs on")
+	c.react.bonus = 0
+	local result = { tip = 0, cash = 10, stars = 5 }
+	c.order.look = nil
+	room.reactions.onFinish(1, c, result)
+	assert(result.tip == bonus and result.cash == 10 + bonus and result.reactionBonus == bonus, "in the tip")
+end))
+
+check("server/Surprises: out of time, turned back, broken: over, nothing paid, the customer stays", with(function()
+	for _, how in { "late", "rewind", "broken" } do
+		local room, who, c = salon(4)
+		local p = who[1]
+		snip(room, p)
+		free(room, p, true)
+		snip(room, p)
+		run(1)
+		assert(c.surprise.at, how)
+		if how == "late" then
+			run(Stub.secs + 1)
+			assert(said(p, "end").outcome == "late" and said(p, "end").bonus == 0)
+		elseif how == "rewind" then
+			p.profile.timeStone = true
+			assert(room.request(p, "rewind", 1))
+			assert(said(p, "end").outcome == nil)
+		else
+			local real = Stub.done
+			Stub.done = function() error("bug") end
+			run(1)
+			Stub.done = real
+			assert(said(p, "end").outcome == nil)
+		end
+		assert(c.state.penalty == 0, "and costs nothing: " .. how)
+		assert(not c.surprise and not c.done and not p.profile.surprises, "the lesson comes again: " .. how)
+		local drained = c.drained
+		run(12)
+		snip(room, p)
+		run(1)
+		assert(c.drained > drained and not c.surprise, "one a customer: " .. how)
+	end
+end))
+
+check("server/OwnerTools: every surprise on demand, on a plain haircut, ready or not", function()
+	table.clear(kit.sleepers)
+	local room = kit.newRoom(nil, nil, kit.store())
+	room.start()
+	local p = room.alone(7)
+	local function dev(kind)
+		run(0.6)
+		return room.request(p, "dev", kind, room.Room.of(p).stream[p])
+	end
+	assert(dev("start"))
+	run(3)
+	for _, def in Rules.LIST do
+		local prof = room.profiles[p]
+		prof.surprises = { [def.id] = true }
+		assert(dev("surprise:" .. def.id), def.id)
+		run(3)
+		local c = room.Room.of(p).chairs[1]
+		assert(not c.order.guide and not c.order.lent and not prof.fresh and c.order.services[1].kind == "haircut" and c.surprise.forced)
+		snip(room, p)
+		free(room, p, true)
+		snip(room, p)
+		run(1)
+		local start = said(p, "start")
+		assert(start.id == def.id and start.visit == c.visit and start.teach[1] == p.UserId, "with its lesson: " .. def.id)
+	end
+end)
+
+check("client/Surprises: free hands, lesson, a move, the end, a rebuilt head, a customer who leaves, a smack", with(function()
+	local sent, lessons, pops, folders, clock = {}, {}, {}, {}, 0
+	local input = { pointer = Vector2.zero, inPlay = function() return true end }
+	local camera = { ViewportSize = Vector2.new(1000, 1000), FieldOfView = 60, CFrame = CFrame.new(0, 0, 0), WorldToViewportPoint = function(_, p)
+		return Vector3.new(500 + p.X * 100, 500 - p.Y * 100, p.Z), true
+	end }
+	local infos, views, shared = {}, {}, { paused = false }
+	local function wait(t)
+		return function(_, name)
+			return t[name] or error("no " .. name)
+		end
+	end
+	local function instance()
+		local f = { gone = false }
+		function f.Destroy() f.gone = true end
+		table.insert(folders, f)
+		return f
+	end
+	local mods = {
+		HUD = { surprise = function(steps, point) table.insert(lessons, { steps = steps, point = point }) end },
+		Lobby = { shared = shared }, Input = input, MeshBuilder = {}, Quality = {}, Sfx = { play = function() end }, Fx = { burst = function() end },
+		Tools = { popText = function(_, text) table.insert(pops, text) end },
+	}
+	local moves = {}
+	local module = {}
+	module.__index = module
+	function module.start(ctx)
+		return setmetatable({ ctx = ctx }, module)
+	end
+	function module:hand(ray, pressed)
+		if ray and pressed then
+			self.ctx:act({ k = "done" })
+			return Vector3.zero, "point"
+		end
+		return nil
+	end
+	function module:onAct(a, mine) table.insert(moves, { a, mine }) end
+	function module:point() return "there", 1, "PULL", 1 end
+	function module:cancel() self.ctx.view.cancelled = true end
+	mods.surprises = { WaitForChild = wait({ Stub = module }) }
+	mods.WaitForChild = wait(mods)
+	local rules = { Surprises = Rules, MeshData = {}, Swing = kit.loaded["shared/Swing"] }
+	local env = setmetatable({
+		script = { Parent = mods }, require = function(m) return m end, workspace = { CurrentCamera = camera }, Enum = { KeyCode = {} }, os = { clock = function() return clock end },
+		task = { spawn = function(f, ...) f(...) end }, warn = error, Instance = { new = instance },
+		game = { GetService = function(_, name)
+			return if name == "Players" then { LocalPlayer = { UserId = 1 } } else { WaitForChild = function() return { WaitForChild = wait(rules) } end }
+		end },
+	}, { __index = getfenv() })
+	local S = setfenv(assert(loadstring(kit.client, "=client/Surprises")), env)()
+	S.init({ infos = infos, view = function(chair) return views[chair] end, send = error, sendOnly = function(chair, op, visit)
+		table.insert(sent, { op = op, visit = visit })
+	end })
+	local function frames(free)
+		for _ = 1, 5 do
+			clock += 0.2
+			S.frame(0.2, 1, free)
+		end
+	end
+	local function newView()
+		return { headPosition = function() return Vector3.zero end }
+	end
+	infos[1], views[1] = { visit = 5 }, newView()
+	S.onServer(1, { k = "due", visit = 5, id = "stub" })
+	frames(false)
+	assert(#sent == 0, "nothing to say yet")
+	frames(true)
+	assert(#sent == 1 and sent[1].op.on == true and sent[1].visit == 5, "free, said once")
+	frames(false)
+	assert(#sent == 2 and sent[2].op.on == false, "and busy again")
+	S.onServer(1, { k = "start", visit = 5, id = "stub", seed = 1, cell = 1, t = 0, state = { over = false }, teach = { 1 } })
+	frames(true)
+	assert(#sent == 2 and #lessons == 1 and lessons[1].steps[1].key == "surprise" and lessons[1].point() == "there", "the lesson")
+	assert(not Stub.steps[1].key, "the list is not touched")
+	local old = views[1]
+	views[1] = newView()
+	frames(true)
+	assert(old.cancelled and folders[1].gone and not folders[2].gone and #lessons == 1, "on the new head, still the same one")
+	local palm = {}
+	assert(S.hand(1, nil, false, 0.1, palm) == nil and not S.holding(1))
+	assert(S.hand(1, {}, true, 0.1, palm) and palm.wish == "point" and S.holding(1) and sent[3].op.a.k == "done" and moves[1][2] == true, "predicted and sent")
+	assert(S.hand(1, {}, false, 0.1, palm) == Vector3.zero and palm.wish == "point", "the rest of that press is not for the face")
+	frames(true)
+	assert(not S.holding(1) and palm.wish == nil, "let go when nobody asks the hand")
+	S.onServer(1, { k = "end", visit = 5, outcome = "found", bonus = 4 })
+	assert(pops[1] == "+$4" and #lessons == 2 and lessons[2].steps == nil, "paid, and the lesson is over")
+	frames(true)
+	assert(folders[2].gone and views[1].cancelled and not S.hand(1, {}, true, 0.1, palm), "cleared away")
+	-- one that comes with the customer (a latecomer), whose customer then goes
+	infos[1], views[1] = { visit = 6, surprise = { k = "start", visit = 6, id = "stub", seed = 1, cell = 1, t = 9, state = { over = false }, teach = {} } }, newView()
+	frames(true)
+	assert(infos[1].surprise == nil and not folders[3].gone and #lessons == 2, "no lesson for whoever knows it")
+	S.onServer(1, { k = "act", visit = 6, a = { k = "done" }, state = { over = true } })
+	assert(moves[#moves][2] == false and S.hand(1, {}, true, 0.1, palm), "a partner's move")
+	infos[1] = nil
+	frames(true)
+	assert(folders[3].gone and views[1].cancelled, "gone with them")
+
+	-- a swing at a thing 5 studs away in the middle of the screen, 0.5 studs round
+	infos[1], views[1] = { visit = 7, surprise = { k = "start", visit = 7, id = "stub", seed = 1, cell = 1, t = 9, state = { over = false }, teach = {} } }, newView()
+	frames(true)
+	local thing, any, smacks, glove = nil, nil, 0, {}
+	function module:smackable() return thing, 0.5, any end
+	function module:smack(v, g)
+		smacks += 1
+		assert(v.X > 0 and g == glove, "which way, and with which glove")
+	end
+	local function swing(y, strikeAt, busy) -- across the screen from the left; the head is met at frame strikeAt
+		clock += 1
+		input.pointer = Vector2.new(100, y)
+		S.smack(1, nil, glove, true, 1 / 60)
+		local slaps = 0
+		for i = 1, 8 do
+			clock += 1 / 60
+			input.pointer = Vector2.new(100 + i * 110, y)
+			local strike = if i == strikeAt then { v = Vector3.new(9, 0, 0) } else nil
+			local eaten = S.smack(1, strike, glove, busy == true, 1 / 60)
+			slaps += if strike and not eaten then 1 else 0
+		end
+		return slaps
+	end
+	assert(swing(500, 4) == 1 and smacks == 0 and not S.holding(1), "nothing there: a slap is a slap")
+	thing = Vector3.new(0, 0, 5)
+	assert(swing(500) == 0 and smacks == 1 and S.holding(1), "a swing right through it")
+	assert(swing(500, 3) == 0 and smacks == 2, "one that meets the face on the way is for the thing, and no slap")
+	assert(swing(500, 7) == 0 and smacks == 3, "or behind it")
+	assert(swing(100, 4) == 1 and smacks == 3, "far past it: that one was for the face")
+	any = true
+	assert(swing(100, 4) == 0 and smacks == 4 and swing(100) == 0 and smacks == 4, "unless it takes every slap; a swing that meets neither is nothing")
+	any, smacks = nil, 3
+	assert(swing(500, nil, true) == 0 and smacks == 3, "a busy hand swings at nothing")
+	glove.held = {}
+	assert(swing(500) == 0 and smacks == 3, "nor does a tool")
+	glove.held, input.using = nil, true
+	clock += 1
+	for _, x in { 300, 310, 330, 480, 530 } do
+		clock += 1 / 60
+		input.pointer = Vector2.new(x, 500)
+		S.smack(1, nil, glove, false, 1 / 60)
+	end
+	assert(smacks == 4, "a held sweep into it")
+	S.onServer(1, { k = "end", visit = 7, outcome = "found", bonus = 0 })
+	glove.wish = "point"
+	assert(S.hand(1, nil, false, 0.1, glove) == nil and glove.wish == nil, "over: the glove is its own again")
+	assert(S.smack(1, {}, glove, false, 1 / 60) and not S.holding(1), "the rest of that swing slaps nobody, also once it is over")
+end))
+
+check("Phone call, server: a smack costs one point once, is no slap, and pays nothing; sitting it out pays a little", function()
+	local Phone = Rules.BY_ID.phone
+	assert(Phone.ready and not Rules.BY_ID.lice and not Rules.BY_ID.gum.ready and not Rules.BY_ID.property.ready, "the only one that comes by itself")
+	for _, smack in { true, false } do
+		table.clear(kit.sleepers)
+		local room = kit.newRoom(nil, nil, kit.store())
+		room.start()
+		local p = room.alone(7)
+		run(0.6)
+		assert(room.request(p, "dev", "start", room.Room.of(p).stream[p]))
+		run(3)
+		assert(room.request(p, "dev", "surprise:phone", room.Room.of(p).stream[p]), "from the owner's test keys")
+		run(3)
+		local c = room.Room.of(p).chairs[1]
+		snip(room, p)
+		free(room, p, true)
+		snip(room, p)
+		run(1)
+		assert(said(p, "start").id == "phone" and said(p, "start").teach[1] == p.UserId)
+		local before = c.state.penalty
+		if smack then
+			act(room, p, { k = "smack" })
+			act(room, p, { k = "smack" })
+			run(0.5)
+			act(room, p, { k = "smack" })
+		else
+			run(24)
+		end
+		run(0.5)
+		local over = said(p, "end")
+		assert(over.outcome == (if smack then "smacked" else "done") and (over.bonus > 0) == not smack, tostring(over.outcome))
+		assert(c.state.penalty - before == (if smack then 1 else 0) and c.state.slaps == 0 and c.state.mistakes == 0 and c.state.redness == 0, "a point, never a slap")
+		assert(not c.surprise and not c.done and room.profiles[p].surprises.phone, "the haircut goes on")
+	end
+end)
+
+check("Phone call, client: rings, swings, takes a click or a slap once, flies, comes back if refused, leaves nothing behind", function()
+	local Phone = Rules.BY_ID.phone
+	local shared, clock, heard, pops, shaken = kit.loaded, 100, {}, {}, 0
+	local user, gui = { PreferredInput = "mouse" }, { ReducedMotionEnabled = false }
+	local function wait(t)
+		return function(_, name)
+			return t[name] or error("no " .. name)
+		end
+	end
+	local rules = { BodyPose = shared["shared/BodyPose"], Config = shared["shared/Config"], PhoneMotion = shared["shared/PhoneMotion"] }
+	local client = {
+		CameraRig = { shake = function() shaken += 1 end }, Fx = { burst = function() end }, Input = { haptic = function() end },
+		Sfx = { play = function(name, at)
+			assert(typeof(at) == "Vector3" and (rules.Config.SFX[name] or "") ~= "", name)
+			heard[name] = (heard[name] or 0) + 1
+			return { Destroy = function() heard.cut = name end }
+		end },
+		Tools = { popText = function(at, text) pops[text] = (pops[text] or 0) + 1 end }, Voice = { say = function() heard.voice = (heard.voice or 0) + 1 end },
+	}
+	client.WaitForChild = wait(client)
+	local camera = { CFrame = rules.Config.CHAIRS[2] * CFrame.new(0, 2, -5) }
+	local env = setmetatable({
+		script = { Parent = { Parent = client } }, require = function(m) return m end, os = { clock = function() return clock end }, workspace = { CurrentCamera = camera },
+		Enum = { Material = { Neon = "neon" }, PreferredInput = { KeyboardAndMouse = "mouse" } },
+		game = { GetService = function(_, name)
+			return if name == "GuiService" then gui elseif name == "UserInputService" then user else { WaitForChild = function() return { WaitForChild = wait(rules) } end }
+		end },
+	}, { __index = getfenv() })
+	local module = setfenv(assert(loadstring(kit.phone, "=client/surprises/Phone")), env)()
+
+	local function customer(x)
+		local view = {
+			iChest = 1, iNeck = 2, iHead = 3, bones = {}, boneIndex = { BrowL = 4, BrowR = 5 }, cf = rules.Config.CHAIRS[2], expr = "idle", reaction = {},
+			state = { scalp = { 1 } }, decoded = { positions = { Vector3.new(x, 3, 0) } }, body = { rig = { arms = {} } }, under = 0,
+		}
+		for i = 1, 5 do
+			view.bones[i] = { dl = CFrame.identity, tr = Vector3.zero, tp = Vector3.zero }
+		end
+		for _, s in { "L", "R" } do
+			view.body.rig.arms[s] = { p = Vector3.zero, v = Vector3.zero }
+		end
+		function view:express(name) self.expr = name end
+		function view:lookAt(at) assert(at.Magnitude < 1e3) end
+		function view:headPosition() return self.cf * Vector3.new(0, 3, 0) end
+		view.first = function() view.under += 1 end
+		view.onTargets = view.first
+		return view
+	end
+	local function call(x, teach, t)
+		local view = customer(x)
+		local ctx = { view = view, cell = 1, t = t or 0, chair = 2, state = Phone.new(), teach = teach, def = Phone, acts = 0, props = {} }
+		function ctx:prop(name)
+			local part = { Size = Vector3.one, PivotOffset = CFrame.new(0, 0.1, 0) }
+			function part:PivotTo(cf) self.cf = cf end
+			self.props[string.match(name, ":(.+)$")] = part
+			return part
+		end
+		local it
+		function ctx:act(a)
+			if not Phone.act(self.state, a, self.t) then
+				return false
+			end
+			self.acts += 1
+			it:onAct(a, true)
+			return true
+		end
+		it = module.start(ctx)
+		local function go(secs)
+			for _ = 1, math.floor(secs * 60 + 0.5) do
+				ctx.t += 1 / 60
+				clock += 1 / 60
+				for _, e in view.bones do
+					e.tr, e.tp = if e == view.bones[3] then Vector3.new(0, 0, math.rad(7)) else Vector3.zero, Vector3.zero -- (the talking face tips the head)
+				end
+				view.onTargets(1 / 60)
+				it:update(1 / 60)
+			end
+		end
+		return it, ctx, view, go
+	end
+	local function at(p) -- a ray through a spot, from the front
+		return { ClosestPoint = function(_, q) return Vector3.new(p.X, p.Y, q.Z) end }
+	end
+
+	for _, x in { 1, -1 } do -- either ear, sat out
+		heard, pops = {}, {}
+		local it, ctx, view, go = call(x)
+		go(0.3)
+		assert(it:point() == nil and it:smackable() == nil and it:hand(at(it:middle()), true, 0.1) == nil, "not before it is up")
+		go(2)
+		assert(heard.phone_ring == 3 and heard.phone_open == 1 and it:point(), "three rings, and they pick up")
+		go(1.2)
+		local own = if x > 0 then "R" else "L"
+		local rig = view.body.rig
+		assert(rig.free.arms[own] and not rig.free.arms[if x > 0 then "L" else "R"] and rig.arms[own].p.X * x > 0, "the arm on that side")
+		assert((it:middle() - view.cf.Position).X * x > 0 and view.bones[3].tr.Y * x > math.rad(30), "the ear with the phone swings to the front")
+		assert(view.bones[3].tr.Z * x < -math.rad(20), "and is tipped to the phone, whatever the face does")
+		assert(view.under > 0 and view.reaction.settleUntil and pops["HELLO?!"] == 1 and view.expr == "talk")
+		it.quiet, view.steady = 0.15, true
+		go(1 / 60)
+		assert(math.abs(view.bones[3].tr.Y) < math.rad(8), "held, they hardly swing")
+		view.steady = nil
+		camera.CFrame = view.cf * CFrame.new(5 * x, 2, -1)
+		go(2.6)
+		assert(it.facing == "swing_side", "the stylist walked round to the phone")
+		camera.CFrame = view.cf * CFrame.new(-5 * x, 2, 1)
+		go(2.6)
+		assert(it.facing == "swing_back", "and behind them")
+		camera.CFrame = view.cf * CFrame.new(0, 2, -5)
+		go(15.3)
+		assert(heard.whoosh == 8 and heard.voice == 8 and heard.phone_talk == 8 and heard.phone_shut == 1 and rig.free, "eight swings, and shut")
+		go(0.9)
+		assert(rig.free == nil and ctx.props.body.Transparency == 1 and it:finish("done") < 0.2 and ctx.acts == 0, "and away")
+		it:cancel()
+		assert(view.onTargets == view.first)
+	end
+
+	for _, how in { "click", "slap", "touch" } do
+		heard, pops, shaken = {}, {}, 0
+		local it, ctx, view, go = call(1, true)
+		go(4)
+		user.PreferredInput = if how == "touch" then "touch" else "mouse"
+		local where = it:middle()
+		if how == "slap" then
+			local thing, r, any = it:smackable()
+			assert(thing == where and r > 0 and any == true, "every slap is for the phone")
+			it:smack(Vector3.new(20, 0, 0), {})
+		else
+			local off = where + Vector3.new(0, 0.7, 0) -- just beside it: a thumb is no mouse
+			assert((it:hand(at(off), false, 0.1) ~= nil) == (how == "touch"), "how close")
+			if how == "click" then
+				local spot, pose = it:hand(at(where), true, 0.1)
+				assert(spot == where and rules.BodyPose and pose == "slap_follow_through")
+			end
+		end
+		assert(ctx.acts == 1 and pops["SMACK!"] == 1 and shaken == 1 and heard.phone_smack == 1 and heard.cut == "phone_talk" and not heard.slap, "a smack: " .. how)
+		assert(view.reaction.settleUntil >= clock + 0.6 - 1e-6 and it:smackable() == nil and it:point() == nil and not it:hand(at(where), true, 0.1), "once, and no slap behind it")
+		it:smack(Vector3.new(20, 0, 0), {})
+		assert(it:finish("smacked") == 2.7 and ctx.acts == 1)
+		go(1)
+		assert(pops["CLACK!"] == 1 and heard.phone_clatter == 1 and ctx.props.body.cf.Y < 1.2, "on the floor")
+		go(1.3)
+		assert(heard.phone_clatter == 2 and view.body.rig.free == nil and view.bones[4].tr.Magnitude < 1e-6, "the arm is down, the brows too")
+		go(0.4)
+		assert(ctx.props.light.Transparency == 1 and pops["SMACK!"] == 1)
+		it:cancel()
+		view.onTargets(0.1)
+		assert(view.onTargets == view.first)
+	end
+
+	-- the server says no: it is at the ear again. Somebody who comes late rings nothing. Reactions that start later stay underneath
+	heard = {}
+	local it, ctx, view, go = call(1, false, 6)
+	go(0.5)
+	assert(not heard.phone_ring and not heard.phone_open, "missed the ringing")
+	it:smack(Vector3.zero, {})
+	go(0.1)
+	ctx.state = Phone.new()
+	it:onAct(nil, true)
+	go(0.1)
+	assert(it:point() and view.body.rig.free, "back at the ear")
+	local later = 0
+	view.onTargets = function() later += 1 end
+	go(0.1)
+	assert(later > 1 and view.onTargets == it.pose, "on top again")
+	view.motion = {}
+	view.body.rig.free = "theirs"
+	it:cancel()
+	assert(view.body.rig.free == "theirs", "whoever walks off has their own arms")
+	view.body = nil -- (a bust without a body)
+	it, ctx, view, go = call(1)
+	view.body = nil
+	go(3)
+	it:smack(Vector3.zero, {})
+	go(3)
+	it:cancel()
+end)
+
+
+check("Gum, server: soap, pull, rinse, each in its turn and in its own time; scissors never have it out", function()
+	local Gum = Rules.BY_ID.gum
+	table.clear(kit.sleepers)
+	local room = kit.newRoom(nil, nil, kit.store())
+	room.start()
+	local p = room.alone(7)
+	run(0.6)
+	assert(room.request(p, "dev", "start", room.Room.of(p).stream[p]))
+	run(3)
+	assert(room.request(p, "dev", "surprise:gum", room.Room.of(p).stream[p]), "from the owner's test keys, ready or not")
+	run(3)
+	local c = room.Room.of(p).chairs[1]
+	snip(room, p)
+	free(room, p, true)
+	snip(room, p)
+	run(1)
+	assert(said(p, "start").id == "gum" and said(p, "start").teach[1] == p.UserId)
+	local before = c.state.penalty
+	run(8)
+	for step, k in Gum.WORK do
+		run(3)
+		for _, a in { { k = k, p = 1 }, { k = "snip" }, { k = "warn" }, { k = Gum.WORK[step % 3 + 1], p = 0.05 } } do
+			act(room, p, a)
+			run(0.2)
+		end
+		assert(c.surprise and c.surprise.state.step == step and c.surprise.state.p == 0, "one click, a snip or the wrong step never does it: " .. k)
+		local n = 0
+		while c.surprise and c.surprise.state.step == step and n < 100 do -- somebody who asks for more than there is, ten times a second
+			run(0.1)
+			n += 1
+			local done = c.surprise and c.surprise.state.p or 1
+			act(room, p, { k = k, p = math.min(1, done + 0.2) })
+			act(room, p, { k = k, p = math.min(1, done + 0.02) })
+		end
+		assert(n > Gum.SECS[step] * 10 * 0.85 and n < 100, k .. ": the server's own seconds: " .. n / 10)
+	end
+	run(0.5)
+	local over = said(p, "end")
+	assert(over.outcome == "clean" and over.bonus > 0, tostring(over.outcome))
+	assert(c.state.penalty == before and c.state.slaps == 0 and not c.surprise and not c.done and Gum.cost == nil, "no points off")
+end)
+
+check("Gum, client: soap, a long pull and water with lent bottles or their own, scissors that stick, a partner, 48 points for a finger, nothing left behind", function()
+	local Gum = Rules.BY_ID.gum
+	local rng = { NextInteger = function() return 1 end }
+	local shared, clock, heard, pops, looped, felt = kit.loaded, 100, {}, {}, false, {}
+	local late -- {what to call once a bottle has loaded}
+	local input = { pointer = Vector2.zero, aim = Vector2.zero, haptic = function(name) felt[name] = (felt[name] or 0) + 1 end }
+	local function wait(t)
+		return function(_, name)
+			return t[name] or error("no " .. name)
+		end
+	end
+	local client = {
+		CameraRig = { shake = function() end, bob = function() end }, Fx = { burst = function(_, at) assert(typeof(at) == "Vector3") end }, Input = input,
+		Hands = {
+			attachTool = function(h, model) h.tool = model end, hitstop = function() end, toolCFrame = function(h) assert(h.tool) return CFrame.new(0.5, 4.5, -1.5) end,
+		},
+		ToolDefs = {
+			def = function(id) return { tip = Vector3.zero, pose = "grip_" .. id } end,
+			build = function(id, held, ready)
+				local bubble = { Name = "bubble", Clone = function() return {} end }
+				local m = { id = id, cf = CFrame.identity, FindFirstChild = function(self, name) return if self.full and id == "foam" and name == "bubble" then bubble else nil end }
+				function m:GetChildren() return if self.full then { bubble, {} } else { {} } end
+				function m:PivotTo(cf) self.cf = cf end
+				function m:GetPivot() return self.cf end
+				function m:Destroy() self.dead = true end
+				m.full = not late
+				if late then
+					table.insert(late, function() m.full = true ready(m) end)
+				end
+				return m, {}
+			end,
+		},
+		Sfx = {
+			play = function(name, at) assert(typeof(at) == "Vector3" and shared["shared/Config"].SFX[name], name) heard[name] = (heard[name] or 0) + 1 end,
+			loop = function(name, on) assert(shared["shared/Config"].SFX[name], name) looped = if on then name else false end, loopLevel = function() end,
+		},
+		Tools = { popText = function(_, text) pops[text] = (pops[text] or 0) + 1 end },
+	}
+	client.WaitForChild = wait(client)
+	local rules = { CustomerState = shared["shared/CustomerState"] }
+	local eye, size = Vector3.new(0, 4, -6), Vector2.new(1280, 720)
+	local camera = { CFrame = CFrame.lookAt(eye, Vector3.new(0, 4, 0)), ViewportSize = size, FieldOfView = 50 }
+	local function perStud(deep) return camera.ViewportSize.Y / (2 * deep * math.tan(math.rad(camera.FieldOfView / 2))) end
+	function camera:WorldToViewportPoint(p)
+		local q = self.CFrame:PointToObjectSpace(p)
+		local k = perStud(-q.Z)
+		return Vector3.new(self.ViewportSize.X / 2 + q.X * k, self.ViewportSize.Y / 2 - q.Y * k, -q.Z)
+	end
+	function camera:ViewportPointToRay(x, y)
+		local k = perStud(1)
+		return { Origin = self.CFrame.Position, Direction = self.CFrame:VectorToWorldSpace(Vector3.new((x - self.ViewportSize.X / 2) / k, (self.ViewportSize.Y / 2 - y) / k, -1).Unit) }
+	end
+	local env = setmetatable({
+		script = { Parent = { Parent = client } }, require = function(m) return m end, os = { clock = function() return clock end }, workspace = { CurrentCamera = camera },
+		game = { GetService = function(_, name)
+			return if name == "GuiService" then { ReducedMotionEnabled = false } else { WaitForChild = function() return { WaitForChild = wait(rules) } end }
+		end },
+	}, { __index = getfenv() })
+	local module = setfenv(assert(loadstring(kit.gum, "=client/surprises/Gum")), env)()
+
+	local function salon(style)
+		heard, pops, felt = {}, {}, {}
+		local view = {
+			iNeck = 1, iHead = 2, bones = { { pos = Vector3.new(0, 1.5, 0), tr = Vector3.zero }, { pos = Vector3.new(0, 2, 0), tr = Vector3.zero } }, headC = Vector3.new(0, 3, 0),
+			state = { scalp = {}, hair = {} }, decoded = { positions = {}, normals = {} }, reaction = {}, faces = {}, depth = 0.4,
+			order = { look = { hair = Color3.fromRGB(1, 2, 3) }, services = { { kind = "haircut", style = style } } },
+		}
+		for a = 0, 330, 15 do
+			for b = 10, 80, 7 do
+				local x, y = math.rad(a), math.rad(b)
+				local n = Vector3.new(math.cos(x) * math.cos(y), math.sin(y), math.sin(x) * math.cos(y))
+				table.insert(view.decoded.normals, n)
+				table.insert(view.decoded.positions, view.headC + n * 1.3)
+				view.state.scalp[#view.decoded.normals], view.state.hair[#view.decoded.normals] = #view.decoded.normals, 1
+			end
+		end
+		function view:_world() return CFrame.identity end
+		function view:hairDepth() return self.depth end
+		function view:headPosition() return self.headC end
+		function view:express(name) self.faces[name] = true end
+		function view:lookAt() end
+		function view:holdStill() self.still = true end
+		function view:vocal(name) assert(shared["shared/Config"].SFX["gruff_" .. name] or name == "happy", name) end
+		function view:push(at, v) assert(typeof(at) == "Vector3" and v == v) self.pushed = true end
+		view.first = function() end
+		view.onTargets = view.first
+		local ctx = { view = view, t = 1, chair = 1, state = Gum.new(rng), def = Gum, parts = {}, folder = {}, acts = {}, actedAt = -10 }
+		function ctx:prop(name)
+			local part = { Size = Vector3.new(0.5, 1, 0.4), PivotOffset = CFrame.new(0, -0.1, 0) }
+			table.insert(self.parts, part)
+			return part
+		end
+		local it
+		function ctx:act(a)
+			if clock - self.actedAt < Gum.every - 1e-6 or not Gum.act(self.state, a, self.t) then
+				return false
+			end
+			self.actedAt = clock
+			self.acts[a.k] = (self.acts[a.k] or 0) + 1
+			it:onAct(a, true)
+			return true
+		end
+		it = module.start(ctx)
+		local glove, was = {}, false
+		local function step(down, dt)
+			dt = dt or 1 / 60
+			clock += dt
+			ctx.t += dt
+			glove.lent = nil
+			input.using = down
+			local at, pose = it:hand(if down and not glove.held then {} else nil, down and not was, dt, glove)
+			was = down
+			assert(at == nil or type(pose) == "string")
+			assert((glove.lent ~= nil) == (glove.tool ~= nil and glove.held == nil), "a bottle in the glove is a lent one")
+			for _, e in view.bones do
+				e.tr = Vector3.zero
+			end
+			view.onTargets(dt)
+			it:update(dt)
+			for _, part in ctx.parts do
+				local p = part.CFrame.Position -- (the lather has no Size of its own: see put)
+				assert(p.Magnitude < 60 and part.Size.Magnitude < 10, "a part got lost") -- (also for nan)
+			end
+			return at
+		end
+		local function aim(p)
+			input.pointer = Vector2.new(p.X, p.Y)
+			input.aim = input.pointer
+		end
+		local function onGum() aim(camera:WorldToViewportPoint(it.at)) end
+		-- presses on it and moves so many studs a second (to and fro: rub), until this step is over or secs have gone; how long it took
+		local function drag(speed, secs, dt, rub)
+			onGum()
+			local step0, from, k, t = ctx.state.step, input.pointer, perStud((it.at - eye):Dot(camera.CFrame.LookVector)), 0
+			while t < secs and ctx.state.over == "" and ctx.state.step == step0 do
+				t += dt or 1 / 60
+				local x = if rub then 0.15 * math.sin(t * speed / 0.15) else speed * t
+				aim(from + Vector2.new(x * k, if rub then 0 else -x * k * 0.2))
+				step(true, dt)
+			end
+			return t
+		end
+		return it, ctx, view, step, drag, onGum, glove
+	end
+	local function rest(step, secs, dt)
+		for _ = 1, math.ceil(secs * 60) do
+			step(false, dt)
+		end
+	end
+
+	for _, dt in { 1 / 60, 1 / 20 } do -- all of it, as it is meant
+		local it, ctx, view, step, drag, onGum, glove = salon()
+		rest(step, 0.5)
+		local where, _, word, n = it:point()
+		assert(where == it.at and word == "SOAP" and n == 1)
+		assert(it.tools[1].model.Parent == ctx.folder and it.tools[3].model.Parent == nil and (it.tools[1].at - it.at).Magnitude < 1.3, "the soap hangs there")
+		onGum()
+		step(true)
+		step(true)
+		assert(glove.lent == "foam" and glove.tool == it.tools[1].model and looped == "foam_loop" and view.still and it:point() == nil and select(4, it:point()) == 1)
+		step(false)
+		assert(glove.tool == nil and not looped, "let go: it goes back")
+		local won = ctx.state.p
+		local t = drag(2, 9, dt, true)
+		assert(ctx.state.step == 2 and won < 0.1 and t > Gum.SECS[1] * 0.85 and t < Gum.SECS[1] * 1.6, "soap: " .. t)
+		assert(pops["SLIPPERY! PULL IT!"] == 1 and glove.tool == nil and not looped and it.lather[1].part.Size.X > 0.05, "it foams, and the soap goes home")
+		for _ = 1, 60 do
+			step(true) -- still the same press
+		end
+		assert(ctx.state.p == 0 and not it.hold, "one press, one step")
+		step(false)
+		assert(select(3, it:point()) == "PULL" and select(4, it:point()) == 2 and glove.lent == nil)
+
+		onGum()
+		step(true)
+		assert(select(4, it:point()) == 4 and it:point() ~= it.at, "the arrow says which way")
+		step(false)
+		t = drag(1.2, 1.2, dt)
+		assert(looped == "mask_spread" and it.tense > 0.2 and it.off.Magnitude > 0.4, "it stretches")
+		step(false)
+		step(false, 0.1)
+		local p = ctx.state.p
+		assert(not looped and p > 0.1 and p < 0.4, "let go: nothing lost")
+		rest(step, 1)
+		assert(ctx.state.p == p and it.off.Magnitude > 0.05, "it hangs where it was left")
+		t = drag(1.2, 12, dt)
+		assert(ctx.state.step == 3 and t > (1 - p) * Gum.SECS[2] - 0.35 and t < Gum.SECS[2] + 0.8, "about four seconds, however fast: " .. t)
+		assert(pops["CLEAN PULL!"] == 1 and heard.mask_peel == 2 and heard.pop == 1 and not looped and felt.popPerfect == 1 and view.pushed, "two strands snap, then the big one")
+		assert(ctx.parts[3].Transparency == 0, "a pink smear")
+		rest(step, 1.5)
+		assert(ctx.parts[1].CFrame.Position.Y < 0.5 and ctx.parts[2].Transparency == 1 and ctx.parts[4].Transparency == 1, "on the floor, without a hair")
+
+		assert(select(3, it:point()) == "RINSE" and select(4, it:point()) == 3 and it.tools[3].model.Parent == ctx.folder and it.tools[1].model.Parent == nil)
+		local v = camera:WorldToViewportPoint(it.tools[3].at) -- a press on the bottle does as well, but wets nothing yet
+		input.pointer = Vector2.new(v.X, v.Y)
+		input.aim = input.pointer
+		step(true)
+		assert(glove.lent == "rinse")
+		step(false)
+		t = drag(0, 9, dt)
+		assert(ctx.state.over == "clean" and t > Gum.SECS[3] * 0.8 and t < Gum.SECS[3] + 0.5 and it:point() == nil, "water: " .. t)
+		step(true)
+		assert(it:finish("clean") < 2 and pops["SQUEAKY CLEAN!"] == 1 and glove.tool == nil and not looped)
+		rest(step, 0.2)
+		assert(ctx.parts[3].Transparency == 1 and it.tools[3].model.Parent == nil, "nothing left to see")
+		it:cancel()
+		assert(view.onTargets == view.first and it.tools[1].model.dead and it.tools[3].model.dead)
+	end
+
+	for step0, k in Gum.WORK do -- clicks, taps, a flick and an early release: every step stays where it is, and nothing that was won is lost
+		local it, ctx, _, step, drag, onGum = salon()
+		ctx.state.step, ctx.t = step0, 30
+		it:onAct(nil, true)
+		for _ = 1, 8 do
+			onGum()
+			step(true)
+			step(true)
+			step(false)
+			step(false, 0.3)
+		end
+		assert(ctx.state.step == step0 and ctx.state.p < 0.35 and ctx.state.over == "", "clicks do next to nothing: " .. k .. ctx.state.p)
+		local p = ctx.state.p
+		drag(12, 0.15)
+		step(false)
+		rest(step, 0.5)
+		assert(ctx.state.step == step0 and ctx.state.p < p + 0.13, "nor does a flick: " .. k)
+		p = ctx.state.p
+		drag(1, 0.8, nil, step0 ~= 2)
+		step(false)
+		rest(step, 0.5)
+		assert(ctx.state.step == step0 and ctx.state.p > p and it.p == ctx.state.p and it:point() ~= nil, "let go early: " .. k)
+		it:cancel()
+	end
+
+	do -- held still, soap works too, only slower (whoever cannot rub); two at once are no quicker than the rules
+		local it, _, _, _, drag = salon()
+		local t = drag(0, 20)
+		assert(t > 4 and t < 6, "held still: " .. t)
+		it:cancel()
+		local state, now = Gum.new(rng), 20
+		while state.over == "" do
+			now += 0.05
+			Gum.act(state, { k = Gum.WORK[state.step], p = math.min(1, state.p + 0.02) }, now)
+		end
+		assert(now - 20 > 7.8 * 0.85, "four hands: " .. now - 20)
+	end
+
+	do -- scissors: they stick in it, and that is all they ever do
+		local it, ctx, view, step, _, onGum, glove = salon()
+		glove.held, glove.tool = { id = "scissors" }, {}
+		input.pointer = Vector2.new(5, 5)
+		step(true)
+		onGum()
+		step(true)
+		step(false)
+		assert(not pops["GUMMED UP!"], "a stroke that began elsewhere runs past it")
+		for _ = 1, 6 do
+			step(true)
+			assert(view.reaction.settleUntil > clock and ctx.parts[7].Transparency == 0, "a string of gum")
+			rest(step, 1)
+		end
+		assert(pops["GUMMED UP!"] == 3 and pops["SOAP IT FIRST!"] == 3 and next(ctx.acts) == nil and ctx.state.step == 1 and ctx.state.p == 0 and glove.tool, "never cut")
+		assert(ctx.parts[7].Transparency == 1)
+		it:cancel()
+		assert(glove.tool, "their own scissors stay in the hand")
+	end
+
+	for i, id in { "foam", "", "rinse", "spray" } do -- bottles of their own
+		if id ~= "" then
+			local it, ctx, _, step, drag, _, glove = salon()
+			ctx.state.step = if i == 1 then 1 else 3
+			it:onAct(nil, true)
+			glove.held, glove.tool = { id = id }, { own = true }
+			step(false)
+			assert(select(4, it:point()) == (if i == 1 then 5 else 6) and not it.tools[ctx.state.step].model.Parent, "none hangs there")
+			drag(2, 9, nil, true)
+			assert((ctx.state.step == 2 or ctx.state.over == "clean") and glove.tool.own, id)
+			it:cancel()
+		end
+	end
+
+	do -- the bottles load late, or never: a bare hand does. And the other hand takes over: neither glove keeps one
+		late = {}
+		local it, ctx, _, step, drag, onGum, glove = salon()
+		onGum()
+		step(true)
+		assert(it.hold and glove.lent == nil and it.tools[1].model.Parent == nil)
+		late[1]()
+		step(true)
+		assert(glove.lent == "foam" and #it.lather > 0)
+		local other = {}
+		it:hand({}, false, 1 / 60, other)
+		assert(other.tool == it.tools[1].model and glove.tool == nil)
+		it:hand(nil, false, 1 / 60, other)
+		assert(other.tool == nil and not looped)
+		it:cancel()
+		late[2]() -- (after it is all over)
+		late = nil
+	end
+
+	do -- a partner: the wad follows their hand and ours waits; both at once with the soap; and the head is built again half way
+		local it, ctx, view, step, drag, onGum = salon()
+		local function theirs(a)
+			assert(Gum.act(ctx.state, a, ctx.t))
+			it:onAct(a, false)
+		end
+		theirs({ k = "soap", p = 0.07 })
+		onGum()
+		step(true)
+		assert(it.hold and it.p >= 0.07, "two bars of soap")
+		step(false)
+		ctx.state.p, ctx.state.at, ctx.state.room = 0.95, ctx.t, 0.08
+		theirs({ k = "soap", p = 1 })
+		assert(it.step == 2 and it.lather and pops["SLIPPERY! PULL IT!"] == 1)
+		theirs({ k = "pull", p = 0.07, at = it:seat() + Vector3.new(1, 0.5, 0) })
+		for _ = 1, 20 do
+			step(false)
+		end
+		assert(it.p == 0.07 and it.off.X > 0.8, "their pull")
+		onGum()
+		assert(step(true) and not it.hold, "it is theirs")
+		step(false)
+		rest(step, 0.6)
+		onGum()
+		step(true)
+		assert(it.hold, "and now ours")
+		ctx.state.p, ctx.state.at, ctx.state.room = 0.95, ctx.t, 0.08
+		theirs({ k = "pull", p = 1, at = it:seat() })
+		assert(it.step == 3 and not it.hold and not looped and it.falls)
+		it:cancel()
+		local again = module.start(ctx)
+		again:update(1 / 60)
+		assert(again.step == 3 and ctx.parts[8].Transparency == 1 and ctx.parts[10].Transparency == 0, "no gum on the new head, but the smear")
+		again:cancel()
+	end
+
+	do -- the server says no: as it has it
+		local it, ctx, _, step, drag = salon()
+		drag(2, 9, nil, true)
+		step(false)
+		drag(1, 1)
+		ctx.state = Gum.new(rng)
+		it:onAct(nil, true)
+		step(false)
+		step(false)
+		assert(it.step == 1 and it.p == 0 and not it.falls and it:point() ~= nil, "back to the soap")
+		it:cancel()
+	end
+
+	do -- far away on a phone: a finger 24 points beside it still has it; it rides down with the hair; late, it stays
+		local it, ctx, view, step, _, onGum = salon()
+		camera.ViewportSize, camera.CFrame = Vector2.new(844, 390), CFrame.lookAt(eye * 3, Vector3.new(0, 4, 0))
+		onGum()
+		input.pointer += Vector2.new(23.5, 0)
+		assert(step(true) and it.hold, "48 points across")
+		step(false)
+		onGum()
+		input.pointer += Vector2.new(60, 0)
+		assert(not step(true), "no more than that")
+		step(false)
+		local high = it.high
+		view.depth = 0.1
+		for cell in view.state.hair do
+			view.state.hair[cell] = 0.2
+		end
+		for _ = 1, 60 do
+			step(false)
+		end
+		assert(it.high < high - 0.25, "cut under it")
+		assert(it:finish("late") < 1.5 and pops["TOO LATE!"] == 1)
+		for _ = 1, 80 do
+			step(false)
+		end
+		assert(ctx.parts[1].Transparency == 1)
+		it:cancel()
+	end
+end)
+
+
+check("Lost property, server: clicks and scissors get nothing out, three pulls do, and it pays a little", function()
+	local Lost = Rules.BY_ID.property
+	assert(Lost.ready == false, "only from the test keys until the owner has tried it")
+	for _, all in { true, false } do
+		table.clear(kit.sleepers)
+		local room = kit.newRoom(nil, nil, kit.store())
+		room.start()
+		local p = room.alone(7)
+		run(0.6)
+		assert(room.request(p, "dev", "start", room.Room.of(p).stream[p]))
+		run(3)
+		assert(room.request(p, "dev", "surprise:property", room.Room.of(p).stream[p]), "from the owner's test keys, ready or not")
+		run(3)
+		local c = room.Room.of(p).chairs[1]
+		snip(room, p)
+		free(room, p, true)
+		snip(room, p)
+		run(1)
+		assert(said(p, "start").id == "property" and said(p, "start").teach[1] == p.UserId)
+		local before = c.state.penalty
+		run(10)
+		for i = 1, 3 do
+			act(room, p, { k = "pull", i = i, p = 1, at = Vector3.zero })
+			run(0.2)
+			act(room, p, { k = "snip", i = i, p = 0.1 })
+			run(0.2)
+		end
+		room.op(p, 1, { t = "cut", cells = { 1, 2, 3, 4, 5, 6, 7, 8 }, len = 0 })
+		run(0.2)
+		assert(c.surprise and Lost.count(c.surprise.state) == 0 and c.surprise.state.p[1] == 0, "a click, a snip and a shave: all still in there")
+		for i = 1, if all then 3 else 1 do
+			local n = 0
+			while c.surprise and c.surprise.state.p[i] < 1 and n < 100 do -- more than there is, ten times a second
+				run(0.1)
+				n += 1
+				local was = c.surprise.state.p[i]
+				act(room, p, { k = "pull", i = i, p = math.min(1, was + 0.2), at = Vector3.zero })
+				act(room, p, { k = "pull", i = i, p = math.min(1, was + 0.045), at = Vector3.zero })
+			end
+			assert(n > Lost.SECS * 10 * 0.8 and n < 60, "the server's own seconds: " .. n / 10)
+			if not (all and i == 3) then
+				local line
+				for _, m in p.got do
+					line = if m[1] == "say" then m else line
+				end
+				assert(line and table.find(Lost.says[Lost.ITEMS[c.surprise.state.item[i]]], line[3]), "a word for each")
+			end
+		end
+		run(if all then 0.5 else 62)
+		local over = said(p, "end")
+		assert(over.outcome == (if all then "found" else "some") and over.bonus > 0 and over.bonus <= Rules.pay(Lost, "found", nil, c.order.price), tostring(over.outcome))
+		assert(all or over.bonus < Rules.pay(Lost, "found", nil, c.order.price), "a third of the way, a third of the money")
+		assert(c.state.penalty == before and c.state.slaps == 0 and not c.surprise and not c.done, "no points off")
+	end
+end)
+
+check("Lost property, client: hold and drag, no click, no blade, a partner, 48 points for a finger, nothing left behind", function()
+	local Lost = Rules.BY_ID.property
+	local rng = { NextInteger = function(_, _, to) return to end } -- (as they lie in ITEMS)
+	local shared, clock, heard, pops, looped, felt, bits = kit.loaded, 100, {}, {}, false, {}, 0
+	local input = { pointer = Vector2.zero, aim = Vector2.zero, using = false, haptic = function(name) felt[name] = (felt[name] or 0) + 1 end }
+	local gui = { ReducedMotionEnabled = false }
+	local function wait(t)
+		return function(_, name)
+			return t[name] or error("no " .. name)
+		end
+	end
+	local client = {
+		CameraRig = { shake = function() felt.shake = (felt.shake or 0) + 1 end, bob = function() end }, Input = input, Hands = { hitstop = function() end },
+		Fx = { burst = function(kind, at, n) assert(typeof(at) == "Vector3") bits += if kind == "hair" then n else 0 end },
+		Sfx = {
+			play = function(name, at) assert(typeof(at) == "Vector3" and (shared["shared/Config"].SFX[name] or "") ~= "", name) heard[name] = (heard[name] or 0) + 1 end,
+			loop = function(_, on) looped = on end, loopLevel = function() end,
+		},
+		Tools = { popText = function(_, text) pops[text] = (pops[text] or 0) + 1 end },
+	}
+	client.WaitForChild = wait(client)
+	local meshes = { LostProperty = assert(shared["shared/meshes/LostProperty"]) }
+	meshes.WaitForChild = wait(meshes)
+	local rules = { CustomerState = shared["shared/CustomerState"], meshes = meshes }
+	local eye = Vector3.new(0, 4, -6)
+	local camera = { CFrame = CFrame.lookAt(eye, Vector3.new(0, 4, 0)), ViewportSize = Vector2.new(1280, 720), FieldOfView = 50 }
+	local function perStud(deep) return camera.ViewportSize.Y / (2 * deep * math.tan(math.rad(camera.FieldOfView / 2))) end
+	function camera:WorldToViewportPoint(p)
+		local q = self.CFrame:PointToObjectSpace(p)
+		local k = perStud(-q.Z)
+		return Vector3.new(self.ViewportSize.X / 2 + q.X * k, self.ViewportSize.Y / 2 - q.Y * k, -q.Z)
+	end
+	function camera:ViewportPointToRay(x, y)
+		local k = perStud(1)
+		return { Origin = self.CFrame.Position, Direction = self.CFrame:VectorToWorldSpace(Vector3.new((x - self.ViewportSize.X / 2) / k, (self.ViewportSize.Y / 2 - y) / k, -1).Unit) }
+	end
+	local env = setmetatable({
+		script = { Parent = { Parent = client } }, require = function(m) return m end, os = { clock = function() return clock end }, workspace = { CurrentCamera = camera },
+		game = { GetService = function(_, name)
+			return if name == "GuiService" then gui else { WaitForChild = function() return { WaitForChild = wait(rules) } end }
+		end },
+	}, { __index = getfenv() })
+	local module = setfenv(assert(loadstring(kit.property, "=client/surprises/Property")), env)()
+
+	local function salon(given)
+		heard, pops, felt, bits = {}, {}, {}, 0
+		local view = {
+			iNeck = 1, iHead = 2, bones = { { pos = Vector3.new(0, 1.5, 0), tr = Vector3.zero }, { pos = Vector3.new(0, 2, 0), tr = Vector3.zero } }, headC = Vector3.new(0, 3, 0),
+			state = { scalp = {}, hair = {} }, decoded = { positions = {}, normals = {} }, reaction = {}, faces = {}, depth = 0.4, pushed = 0, tugged = 0,
+			order = { look = { hair = Color3.fromRGB(1, 2, 3) } },
+		}
+		for a = 0, 330, 15 do
+			for b = 10, 80, 7 do
+				local x, y = math.rad(a), math.rad(b)
+				local n = Vector3.new(math.cos(x) * math.cos(y), math.sin(y), math.sin(x) * math.cos(y))
+				table.insert(view.decoded.normals, n)
+				table.insert(view.decoded.positions, view.headC + n * 1.3)
+				view.state.scalp[#view.decoded.normals], view.state.hair[#view.decoded.normals] = #view.decoded.normals, 1
+			end
+		end
+		view.hair = { hit = function() return nil end, blow = function() view.tugged += 1 end }
+		function view:_world() return CFrame.identity end
+		function view:hairDepth() return self.depth end
+		function view:headPosition() return self.headC end
+		function view:express(name) self.faces[name] = true end
+		function view:lookAt() end
+		function view:vocal() end
+		function view:holdStill() end
+		function view:push() self.pushed += 1 end
+		view.first = function() end
+		view.onTargets = view.first
+		local ctx = { view = view, t = 1, chair = 1, state = given or Lost.new(rng), def = Lost, parts = {}, acts = 0, actedAt = -10 }
+		function ctx:prop(name)
+			local part = { Size = Vector3.new(0.5, 1, 0.4), PivotOffset = CFrame.new(0, 0.3, 0), name = name }
+			table.insert(self.parts, part)
+			return part
+		end
+		local it
+		function ctx:act(a)
+			if clock - self.actedAt < Lost.every - 1e-6 or not Lost.act(self.state, a, self.t) then
+				return false
+			end
+			self.actedAt = clock
+			self.acts += 1
+			it:onAct(a, true)
+			return true
+		end
+		it = module.start(ctx)
+		local glove, was = {}, false
+		local function step(down, dt)
+			dt = dt or 1 / 60
+			clock += dt
+			ctx.t += dt
+			input.using = down
+			local at, pose = it:hand(if down and not glove.held then {} else nil, down and not was, dt, glove)
+			was = down
+			assert(at == nil or pose == "pinch")
+			for _, e in view.bones do
+				e.tr = Vector3.zero
+			end
+			view.onTargets(dt)
+			view.leans = view.bones[2].tr.Magnitude
+			assert(view.leans < 0.6, "not off its neck")
+			it:update(dt)
+			for _, part in ctx.parts do
+				assert(part.CFrame.Position.Magnitude < 30 and part.Size.Magnitude < 10, "a part got lost") -- (also for nan)
+			end
+			return at
+		end
+		local function aim(p)
+			input.pointer = Vector2.new(p.X, p.Y)
+			input.aim = input.pointer
+		end
+		-- takes hold of one and drags that way (studs on the screen), until it is out or secs have gone; how long it took
+		local function drag(i, way, secs, dt)
+			aim(camera:WorldToViewportPoint(it.things[i].at))
+			local from, k, t = input.pointer, perStud((it.things[i].at - eye):Dot(camera.CFrame.LookVector)), 0
+			step(false, 0.1)
+			while t < secs and ctx.state.p[i] < 1 do
+				t += dt or 1 / 60
+				local far = math.min(t * 3, 1)
+				aim(from + Vector2.new(way.X, -way.Y) * (far * k))
+				step(true, dt)
+			end
+			return t
+		end
+		return it, ctx, view, step, drag, aim, glove
+	end
+
+	for _, calm in { false, true } do
+		gui.ReducedMotionEnabled = calm
+		for _, dt in { 1 / 60, 1 / 20 } do -- all three, up, aside and even down over the face
+			local it, ctx, view, step, drag = salon()
+			for n, way in { Vector2.new(0, 0.7), Vector2.new(-0.7, 0.1), Vector2.new(0.2, -0.7) } do
+				local where, _, word, lesson = it:point()
+				assert(where and word == "PULL" and lesson == (if n == 1 then 1 else 3), "a ring round the next one")
+				drag(n, way, 0.8, dt)
+				assert(looped and view.leans > 0.02 and select(4, it:point()) == 2 and it.things[n].off:Dot(it.things[n].out) > 0, "it creaks, the head comes along, out of the hair it goes")
+				step(false)
+				step(false, 0.1)
+				step(false, 0.1)
+				local won = ctx.state.p[n]
+				assert(not looped and won > 0.1 and won < 0.5, "let go: still in there, nothing lost")
+				local took = drag(n, way, 6, dt)
+				assert(ctx.state.p[n] == 1 and took > (1 - won) * Lost.SECS - 0.1 and took < Lost.SECS + 1, "its own pace: " .. took)
+				assert(pops["SHLOOP!"] == n and pops[n .. "/3"] == 1 and view.pushed == n and it.things[n].fly and not looped, "out it pops")
+				step(true)
+				step(false)
+			end
+			assert(bits >= 48 and heard.pop == 3 and heard.boing == 1 and heard.chomp == 1 and felt.shake == 3 and view.faces.wince and view.faces.openwide)
+			assert((view.tugged > 0) == not calm, "the hair is tugged along")
+			assert(it:point() == nil and it:finish("found") == 2.6 and pops["SHLOOP!"] == 3)
+			for _ = 1, 170 do
+				step(false)
+			end
+			for _, part in ctx.parts do
+				assert(part.Transparency == 1, "all gone: " .. part.name)
+			end
+			it:cancel()
+			it:cancel()
+			assert(view.onTargets == view.first)
+		end
+	end
+	gui.ReducedMotionEnabled = false
+
+	do -- clicks, a press that does not move, a flick
+		local it, ctx, _, step, drag, aim = salon()
+		ctx.t = 30
+		for i = 1, 3 do
+			for _ = 1, 6 do
+				aim(camera:WorldToViewportPoint(it.things[i].at))
+				step(true)
+				step(false)
+				step(false, 0.15)
+			end
+			for _ = 1, 60 do
+				step(true)
+			end
+			assert(select(3, it:point()) == "PULL" and select(4, it:point()) == 2, "held still: the ring shows where to drag it")
+			step(false)
+			drag(i, Vector2.new(9, 0), 0.1)
+			step(false)
+			step(false, 0.2)
+		end
+		for i = 1, 3 do
+			assert(ctx.state.p[i] < 0.1, "clicks and flicks do nothing")
+		end
+		it:cancel()
+	end
+
+	do -- scissors: a clink at most, however long they rub
+		local it, ctx, view, step, _, aim, glove = salon()
+		for id in rules.CustomerState.CUT do
+			glove.held = { id = id }
+			for i = 1, 3 do
+				aim(camera:WorldToViewportPoint(it.things[i].at))
+				for _ = 1, 90 do
+					step(true)
+					assert(view.reaction.settleUntil > clock, "the blades stay shut on it")
+				end
+				step(false)
+			end
+		end
+		assert(ctx.acts == 0 and Lost.count(ctx.state) == 0 and pops["CLINK!"] >= 12 and pops["CLINK!"] <= 24 and pops["PULL IT OUT!"], "still in there")
+		aim(Vector2.new(5, 5))
+		step(false, 0.5)
+		step(true)
+		assert(view.reaction.settleUntil < clock, "elsewhere they cut as always")
+		it:cancel()
+	end
+
+	do -- a partner; then the server says no; then a far phone, a cut, the end of the time
+		local it, ctx, view, step, drag, aim = salon()
+		local a = { k = "pull", i = 2, p = 0.1, at = Vector3.new(0.1, 0.2, 0) }
+		Lost.act(ctx.state, a, ctx.t)
+		it:onAct(a, false)
+		step(false)
+		assert(it.things[2].p == 0.1 and it.things[2].tense > 0, "their pull")
+		aim(camera:WorldToViewportPoint(it.things[2].at))
+		assert(step(true) and not it.hold, "it is theirs")
+		step(false)
+		drag(1, Vector2.new(-0.7, 0), 6)
+		assert(ctx.state.p[1] == 1, "ours meanwhile")
+		step(false)
+		ctx.state = Lost.new(rng)
+		it:onAct(nil, true)
+		step(false)
+		assert(it.things[1].p == 0 and not it.things[1].fly and ctx.parts[1].Transparency == 0, "it did not count: back in there")
+
+		camera.ViewportSize, camera.CFrame = Vector2.new(844, 390), CFrame.lookAt(eye * 3, Vector3.new(0, 4, 0))
+		local spot = camera:WorldToViewportPoint(it.things[3].at)
+		aim(spot - Vector3.new(23.5, 0, 0))
+		assert(it:touched(0.45) == it.things[3], "48 points across")
+		aim(spot - Vector3.new(60, 0, 0))
+		assert(not it:touched(0.45))
+		local high = it.things[3].high
+		view.depth = 0
+		for cell in view.state.hair do
+			view.state.hair[cell] = 0
+		end
+		for _ = 1, 60 do
+			step(false)
+		end
+		assert(it.things[3].high < high - 0.3 and ctx.parts[1].Transparency == 0, "bald under it: it stands on the skin")
+		it:finish("late")
+		for _ = 1, 60 do
+			step(false)
+		end
+		for _, part in ctx.parts do
+			assert(part.Transparency == 1)
+		end
+		it:cancel()
+		-- somebody who comes in the middle sees what is left
+		it, ctx = salon({ item = { 1, 2, 3 }, p = { 1, 0.4, 0 }, room = { 0, 0, 0 }, at = { 0, 0, 0 } })
+		assert(ctx.parts[1].Transparency == 1 and it.things[2].off.Magnitude > 0 and it:point() == it.things[2].at)
+		it:cancel()
+	end
+end)

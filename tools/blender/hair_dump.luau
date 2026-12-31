@@ -1,14 +1,15 @@
 -- For render_hair.py: the head, hair and glow the game's own code builds for each of PEOPLE, clipped by the same brush as the
 -- game's clippers. Runs after the stand-ins at the top of faces_dump.luau.
 local Quality = loaded["client/Quality"]
+loaded["client/Hair"] = nil
+services.GuiService = { ReducedMotionEnabled = true } -- the glow stands still: the same picture every time
 local Orders, State, MeshData = requireShim(find("shared/Orders")), requireShim(find("shared/CustomerState")), requireShim(find("shared/MeshData"))
 local Variety, Skin, Hair = requireShim(find("client/Variety")), requireShim(find("client/Skin")), requireShim(find("client/Hair"))
 local MeshBuilder = requireShim(find("client/MeshBuilder"))
 local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
-services.GuiService = { ReducedMotionEnabled = false }
 
 local bust = { neck = 0, torso = 1, collar = 1 }
-local function part2(kind: string, em, at, colors)
+local function part2(kind: string, em, at)
 	print(kind)
 	local pos = table.create(#em.attr.Vertex)
 	for i, p in em.attr.Vertex do
@@ -16,18 +17,27 @@ local function part2(kind: string, em, at, colors)
 	end
 	print(vec(pos))
 	print(vec(em.attr.Normal))
-	print(vec(em.attr.Color or colors))
+	print(vec(em.attr.Color))
 	print(faces(em.face.v))
 end
 
 for _, who in PEOPLE do
 	Quality.tier = who.tier or "high"
 	local order = Orders.generate(RandomShim.new(1), {}, true) -- Tilly
+	local seed = who.seed or 328 -- (Shift's Tilly)
+	if who.vip then -- the Daily VIP of that day, in the hat
+		local Vip = requireShim(find("shared/Vip"))
+		order = { name = "", look = { scale = V3.one }, line = "", personality = "chill", price = 1, services = {} }
+		Vip.dress(order, who.vip, "")
+		seed = Vip.seed(who.vip)
+	end
 	local look = order.look
+	if who.scale then
+		look.scale = V3.new(table.unpack(who.scale))
+	end
 	if who.hair then
 		look.hair = C3.fromRGB(table.unpack(who.hair))
 	end
-	local seed = 328 -- (Shift's Tilly)
 	local state = State.new(head, order, seed)
 	if who.style ~= "" then -- another starting cut on the same head; nobody is bald
 		for i in state.hair do
@@ -47,6 +57,11 @@ for _, who in PEOPLE do
 		d.looks = table.clone(d.looks)
 		d.looks.hair = who.style
 	end
+	if who.glasses or who.vip then
+		d.looks = table.clone(d.looks)
+		d.looks.glasses = if who.glasses then { kind = who.glasses, color = C3.new(0.1, 0.1, 0.12) } else d.looks.glasses
+		d.looks.beard, d.looks.earrings = nil, nil
+	end
 	local skin = Skin.new(d, state, look, RandomShim.new(seed))
 	Variety.paint(skin, d, state, look)
 	local rest = {}
@@ -60,7 +75,7 @@ for _, who in PEOPLE do
 	if ROUND[Quality.tier] then
 		drawn, rest = MeshBuilder.rounded(d, rest)
 	end
-	local hair = Hair.new(d, state, look, RandomShim.new(seed), false)
+	local hair = Hair.new(d, state, look, RandomShim.new(seed), true)
 	local goals = {}
 	for cell, v in state.scalp do
 		goals[cell] = Orders.hairTarget(if who.cut ~= "" then who.cut else "buzz", d.positions[v], d.normals[v])
@@ -74,10 +89,10 @@ for _, who in PEOPLE do
 		local call = 0
 		em.BatchSetValues = function(_, ids, list)
 			local first = list[1]
-			local kind = if typeofShim(first) == "Color3" then "Color" elseif call % 3 == 1 then "Normal" else "Vertex"
-			call += 1
-			if em.glows then
-				kind = if typeofShim(first) == "Color3" then "Color" else "Vertex"
+			local kind = "Color"
+			if typeofShim(first) ~= "Color3" then -- Hair:_redraw writes the points, then their normals
+				kind = if call % 2 == 1 then "Normal" else "Vertex"
+				call += 1
 			end
 			for i, id in ids do
 				index[kind][id] = list[i]
@@ -86,9 +101,6 @@ for _, who in PEOPLE do
 	end
 	set(mesh)
 	if who.glow then
-		hair:addGlow()
-		hair.glow.mesh.glows = true
-		set(hair.glow.mesh)
 		hair.part.Parent = "model"
 		hair:setGuide(goals)
 	end
@@ -131,7 +143,34 @@ for _, who in PEOPLE do
 		hair:press(at)
 	end
 	if who.glow then
-		hair:_flushGlow()
+		hair.beatAt = 0
+		hair:update(0, CF.identity)
+	end
+	local worn = {}
+	if who.glasses or who.vip then
+		local Accessories = requireShim(find("client/Accessories"))
+		Accessories.update = function() end
+		local view = { seed = seed, decoded = d, order = order, state = state, hair = hair, iHead = 1, boneIndex = {}, bones = {}, seat = CF.identity, _world = function() return CF.identity end }
+		for i, b in d.bones do
+			view.boneIndex[b.name], view.bones[i] = i, { insts = {} }
+		end
+		local extras = Accessories.new(view, who.vip ~= nil)
+		local function wear(pc, cf)
+			local em, at, normal = rawget(pc.part, "em"), {}, {}
+			for i, p in em.attr.Vertex do
+				at[i], normal[i] = cf * p, cf * em.attr.Normal[i] - cf.Position
+			end
+			table.insert(worn, { attr = { Vertex = at, Normal = normal, Color = em.attr.Color }, face = em.face })
+		end
+		for _, pc in extras.pieces do
+			if pc.kind ~= "hat" and pc.part.Name ~= "Beard" then
+				wear(pc, pc.offset)
+			end
+		end
+		if who.vip then
+			hair:tuck(extras.vip.brim)
+			wear(extras.vip.hat, extras.vip.on * extras.vip.hat.offset)
+		end
 	end
 	print("head", who.name, #rest, #hair.mesh.face.v, #hair.strands, left)
 	print(vec(drawn.positions))
@@ -142,9 +181,8 @@ for _, who in PEOPLE do
 		return string.format("%02x%02x%02x", string.byte(r), string.byte(g), string.byte(b))
 	end)))
 	part2("part", hair.mesh, hair.center)
-	if who.glow then
-		local white = table.create(#hair.glow.mesh.attr.Vertex, C3.new(1, 1, 1))
-		part2("glow", hair.glow.mesh, hair.center, white)
+	for _, em in worn do
+		part2("part", em, V3.zero)
 	end
 	for _, name in { "BodyData", "CapeData" } do
 		local b = MeshData.decode(requireShim(find("shared/meshes/" .. name)))

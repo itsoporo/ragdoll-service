@@ -6,6 +6,7 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local Phone = {}
 local C = Ui.C
 local WIDTH = 184
+local UNDER = 44 -- below the gauge, or two lines of a count
 Phone.width = WIDTH
 Phone.signs = false
 Phone.door = false
@@ -37,7 +38,8 @@ function Phone.tray(parent, height: number)
 	})
 end
 
--- The wallet, one hint, one notice or the current tool reading share the space under the four menu keys.
+-- The wallet, one hint, one notice and the current tool reading share the space under the four menu keys. A notice beats the hint and
+-- a tool's count; under a gauge or a count the hint goes on.
 -- Long notices turn a page at a word boundary. Never shrink the type or stack more lines over a button.
 local function pages(text: string, width: number)
 	local lines, line = {}, ""
@@ -83,12 +85,13 @@ function Phone.teach(text: string?)
 	hint = if text then message(text, C.note) else nil
 end
 
-function Phone.showCard(name, look)
-	card = { name = Ui.format("Look", "LOOK  %s", name), look = look, time = 6 }
+-- label = what the key says instead of LOOK and the name.
+function Phone.showCard(name, look, label: string?)
+	card = { name = label or Ui.format("Look", "LOOK  %s", name), look = look, time = 6 }
 end
 
 -- A conservative projected head radius, in the camera's device-safe pixels. At a close-up keep a notice
--- pending until it can be read. A tool reading belongs to the current stroke and wins over a notice.
+-- pending until it can be read. A tool reading belongs to the current stroke and shows even then.
 function Phone.clear(camera, head: Vector3?, edge: number): boolean
 	if not head then
 		return true
@@ -100,6 +103,11 @@ function Phone.clear(camera, head: Vector3?, edge: number): boolean
 	local vp = camera.ViewportSize
 	local radius = 1.35 * vp.Y / (2 * math.tan(math.rad(camera.FieldOfView / 2)) * math.max(0.1, p.Z))
 	return p.X + radius < vp.X - edge
+end
+
+local crew = { text = nil, color = C.star }
+function Phone.crew(text: string?, color: Color3) -- the crew goal: takes turns with the day under the cash
+	crew = { text = text, color = color }
 end
 
 function Phone.panel(root, wallet, cash, buy)
@@ -118,6 +126,9 @@ function Phone.panel(root, wallet, cash, buy)
 		AutoLocalize = false, TextScaled = true, TextColor3 = C.star, ZIndex = 5 })
 	local label = Ui.aside({ Name = "Notice", AutoLocalize = false, Parent = panel, Text = "", TextSize = 14, ZIndex = 7 })
 	label.AutomaticSize, label.Size = Enum.AutomaticSize.None, UDim2.fromScale(1, 1)
+	local under = Ui.aside({ Name = "Under", AutoLocalize = false, Parent = panel, Text = "", TextSize = 14, ZIndex = 7 }) -- the words below a gauge or a count
+	under.AutomaticSize, under.Position, under.Size = Enum.AutomaticSize.None, UDim2.fromOffset(0, UNDER), UDim2.new(1, 0, 1, -UNDER)
+	under.TextYAlignment = Enum.TextYAlignment.Top
 	local look = Ui.key({ Parent = panel, Name = "Look", autoLocalize = false, Size = UDim2.fromOffset(WIDTH, 44), textSize = 14, ZIndex = 8,
 		onClick = function()
 			local show = card and card.look
@@ -144,12 +155,14 @@ function Phone.panel(root, wallet, cash, buy)
 			needle.BackgroundColor3 = if p > hi then C.sore else C.white
 		end
 	end
-	local lastDay, lastCash, lastN
+	local lastDay, lastCash, lastN, lastCrew
 	return function(dt, day, clear, reading, watching, hideLesson, atBench)
 		if day and day.open then
-			if day ~= lastDay or day.cash ~= lastCash or day.done ~= lastN then
-				goal.Text = Ui.format("DayProgress", "Day %d   %d/%d   $%d/%d", day.n, day.done, day.size, day.cash, day.target)
-				lastDay, lastCash, lastN = day, day.cash, day.done
+			local turn = if crew.text and os.clock() % 8 >= 5 then crew else nil
+			if day ~= lastDay or day.cash ~= lastCash or day.done ~= lastN or turn ~= lastCrew then
+				goal.TextColor3 = if turn then turn.color else C.star
+				goal.Text = if turn then turn.text else Ui.format("DayProgress", "Day %d   %d/%d   $%d/%d", day.n, day.done, day.size, day.cash, day.target)
+				lastDay, lastCash, lastN, lastCrew = day, day.cash, day.done, turn
 			end
 		elseif lastDay then
 			goal.Text, lastDay = "", nil
@@ -165,19 +178,22 @@ function Phone.panel(root, wallet, cash, buy)
 		look.button.Visible = showCard
 		wallet.Visible = not (reading or m or showCard or gauge.Visible)
 		label.Visible = not wallet.Visible and not showCard
-		label.TextYAlignment = if gauge.Visible then Enum.TextYAlignment.Top else Enum.TextYAlignment.Center
-		if gauge.Visible then
-			label.Text, label.TextColor3 = gaugeLabel, C.white
-		elseif reading then
-			label.Text, label.TextColor3 = reading, C.star
-		elseif showCard then
+		local title = if gauge.Visible then gaugeLabel elseif notice then nil else reading
+		under.Visible = title ~= nil and m ~= nil
+		label.TextYAlignment = if gauge.Visible or under.Visible then Enum.TextYAlignment.Top else Enum.TextYAlignment.Center
+		if title then
+			label.Text, label.TextColor3 = title, if gauge.Visible then C.white else C.star
+		end
+		if showCard then
 			look.label.Text = card.name
 			card.time -= dt
 			if card.time <= 0 then
 				card = nil
 			end
 		elseif m then
-			local rows = math.clamp(math.floor(panel.AbsoluteSize.Y / (17 * math.max(panel.AbsoluteSize.X, 1) / WIDTH)), 2, 4)
+			local body = if title then under else label
+			local height = panel.AbsoluteSize.Y * WIDTH / math.max(panel.AbsoluteSize.X, 1) - (if title then UNDER else 0)
+			local rows = math.clamp(height // 17, 2, 4)
 			local duration = Reading.seconds(m.text)
 			local count = math.ceil(#m.lines / rows)
 			local page = math.floor(m.elapsed / math.max(2.5, duration / count)) + 1
@@ -187,8 +203,8 @@ function Phone.panel(root, wallet, cash, buy)
 					notice = nil
 				end
 			end
-			label.TextColor3 = m.color or C.white
-			label.Text = table.concat(m.lines, "\n", (page - 1) * rows + 1, math.min(page * rows, #m.lines))
+			body.TextColor3 = m.color or C.white
+			body.Text = table.concat(m.lines, "\n", (page - 1) * rows + 1, math.min(page * rows, #m.lines))
 			m.elapsed += dt
 		end
 	end, squeeze, panel

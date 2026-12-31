@@ -11,7 +11,7 @@ local Spectate = require(ReplicatedStorage.Shared.Spectate)
 local Room = { all = {}, profiles = {} } -- all[id] = salon; profiles = Shift's [Player] = profile
 
 -- Alone and in co-op the salon is its owner's save: till, supplies, upgrades and day. These are theirs for everybody in it.
-local SALON = { "cash", "day", "unlocked", "fresh", "decor", "repairs", "chair", "cape", "franchise", "furniture", "placed", "stamps", "buildRevision" }
+local SALON = { "cash", "day", "unlocked", "early", "fresh", "decor", "repairs", "chair", "cape", "franchise", "furniture", "placed", "stamps", "pets", "pet", "buildRevision" }
 
 local remotes
 local at = {} -- [Player] = the salon they work in
@@ -47,9 +47,10 @@ function Room.new()
 		stoneAt = 0, -- when somebody here can use a Time Stone again (server/Rewind)
 		memoryAt = 0, -- when to say so again: an empty salon with no reason given looks broken
 		lastChair = {}, -- [Player] = chair they last worked at
+		lent = {}, -- [Player] = {host, yes}: what they said to the host's matching gloves, this visit (server/PairGloves)
 		-- One day of the campaign, shared: the furthest day of anyone here (as the best chair and shop are). Whoever served somebody
 		-- moves on by one day of their own. At closing time everybody gets their summary and the supply truck.
-		shift = { n = 1, open = false, size = 0, spawned = 0, tier = 1, chairs = 1, nextAt = 0 },
+		shift = { n = 1, open = false, size = 0, spawned = 0, tier = 1, chairs = 1, nextAt = 0, had = {} },
 		reading = {}, -- [Player] = ticket of the scorecard still open (Compete)
 		shopping = {}, -- [Player] = true from closing time until they asked for the next day (Request "nextShift")
 		tally = {}, -- [Player] = this shift's numbers for the summary
@@ -84,6 +85,7 @@ function Room.face(player: Player)
 		return prof
 	end
 	local out = table.clone(prof)
+	out.resume = nil -- a half-finished solo day stays on the server (Save)
 	for _, k in SALON do
 		out[k] = theirs[k]
 	end
@@ -197,7 +199,8 @@ function Room.tell(s, ...)
 end
 
 -- Something about the salon as a whole, kept for whoever looks at it later and sent to whoever does now: Shop("room", key, value).
--- In use: "look", "mode", "crew", "song" (server/Boombox). The place for what is still to come (where the furniture stands).
+-- In use: "look", "mode", "crew", "song" (server/Boombox), "furniture", "pet" (the host's, out in the salon), "goal" (server/CrewGoal),
+-- "event" (the day's, server/Shift.setEvent), "plugs" (server/NosePlugs).
 function Room.set(s, key: string, value)
 	s.shared[key] = value
 	Room.tell(s, "room", key, value)
@@ -263,7 +266,7 @@ function Room.leave(player: Player)
 		return nil
 	end
 	at[player] = nil
-	s.stream[player], s.reading[player] = nil, nil
+	s.stream[player], s.reading[player], s.lent[player] = nil, nil, nil
 	s.present[player], s.playing[player], s.seat[player] = nil, nil, nil
 	table.remove(s.crew, table.find(s.crew, player))
 	if #s.crew == 0 then

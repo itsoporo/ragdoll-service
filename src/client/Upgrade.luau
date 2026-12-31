@@ -257,7 +257,9 @@ local function begin(job): boolean
 		return workspace:Raycast(from, (to - from) * 1.12, params) == nil -- (with room behind the camera)
 	end), mid)
 	now.from, lastSpot = lastSpot, nil
-	mine[job.id] = "shown"
+	if mine[job.id] then
+		mine[job.id] = "shown"
+	end
 	Intro.stage(now)
 	Input.setEnabled(false, "upgrade")
 	hooks.stage(true)
@@ -392,9 +394,17 @@ function Upgrade.look(look, before)
 	end
 	if id or now or #queue > 0 then
 		table.insert(queue, { look = look, id = id })
+		if id and mine[id] == "theirs" then
+			mine[id] = nil -- nobody here waits to hear how it went
+		end
 	else
 		hooks.apply(look)
 	end
+end
+
+-- Somebody else in this salon is buying `id` (Shop "bought", ahead of the new look): the same show here.
+function Upgrade.partner(id: string)
+	mine[id] = "theirs"
 end
 
 -- Around the request that buys `id`: ask before it; done after it, which waits until the screen is back and says whether there was a show.
