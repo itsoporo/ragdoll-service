@@ -26,6 +26,7 @@ local Hands = require(script:WaitForChild("Hands"))
 local Tools = require(script:WaitForChild("Tools"))
 local Counter = require(script:WaitForChild("Counter"))
 local HudVip = require(script:WaitForChild("HudVip"))
+local DrinkGauge = require(script:WaitForChild("DrinkGauge"))
 local VipEntrance = require(script:WaitForChild("VipEntrance"))
 local Upgrade = require(script:WaitForChild("Upgrade"))
 local Ui = require(script:WaitForChild("Ui"))
@@ -171,7 +172,7 @@ local function send(chair: number, op)
 	sendOnly(chair, op)
 	Surprises.stroke(chair, op)
 end
-Surprises.init({ infos = infos, view = seatedView, send = send, sendOnly = sendOnly })
+Surprises.init({ infos = infos, view = seatedView, coming = function(chair) return views[chair] end, send = send, sendOnly = sendOnly })
 
 local function currentChair()
 	return CameraRig.chair()
@@ -1410,6 +1411,7 @@ end)
 ----------------------------------------------------------------------------------------------------
 -- Aim: camera ray -> customer (hover above, touch when using) -> plane at customer depth -> station tools
 local workingUntil = 0 -- a tool is on the customer: they hold still for it
+local surprised = false -- a surprise has the hand (Surprises.hand)
 local lap = false -- a bare hand is rubbing hair off the clothes: the camera bends over
 local lastAimAt = -10 -- the title, a cover or a reveal has had the cursor since
 local lastAim = Vector2.zero
@@ -1491,8 +1493,10 @@ local function aimFrame(dt)
 			hit = cloth
 		end
 	end
+	local sip = if view and not away and active.held and active.held.id == "cup" then Tools.sipHit(view, origin, dir, active.sipping) else nil
+	hit, active.sipping = sip or hit, sip ~= nil
 	-- the lap is at the bottom edge. Bare hands look down once they rub there: a tool put down must not drop the view
-	if not view or away or active.held or active.grip or view.shed.lying == 0 or (hit and hit.tag ~= "cloth" and not Input.using) then
+	if not view or away or active.held or active.grip or surprised or view.shed.lying == 0 or (hit and hit.tag ~= "cloth" and not Input.using) then
 		lap = false
 	elseif hit and hit.tag == "cloth" and Input.using then
 		lap = true
@@ -1523,7 +1527,13 @@ local function aimFrame(dt)
 	holdSpot = if view and not active.held and Grip.canHold(hit) then hit else nil
 	-- an empty hand on a nose strip has hold of that, not of the face behind it
 	local free = if using and not away and not active.held and not active.grip then ray else nil
-	local tug = Tools.tugStrip(view, chair, free, pressed, dt) or Tools.tugMask(view, chair, free, dt) or Surprises.hand(chair, free, pressed, dt, active)
+	local tug = Tools.tugStrip(view, chair, free, pressed, dt) or Tools.tugMask(view, chair, if surprised then nil else free, dt) -- (a pull across the mask does not peel it)
+	surprised = false
+	if not tug then
+		tug = Surprises.hand(chair, free, pressed, dt, active)
+		surprised = tug ~= nil
+	end
+	Input.pulling = tug ~= nil
 	local fresh = os.clock() - lastAimAt > 0.3 -- first frame at the chair: the cursor did not travel here, it was somewhere else
 	lastAimAt = os.clock()
 	local jumped = Input.jumped or fresh
@@ -1736,6 +1746,7 @@ local function aimFrame(dt)
 		using = using,
 		pressed = pressed,
 		tugging = tug ~= nil,
+		sipping = active.sipping and hit ~= nil,
 		resting = mouseSpeed < 0.05,
 		guard = guard,
 		color = colorIndex,
@@ -2126,6 +2137,8 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 
 	local covered = modalUp or Lobby.watch or Intro.active() or (CameraRig.revealing() and not CameraRig.following()) or HudBuild.isOpen() or AfterHours.isOpen()
 	HudVip.update(dt, if covered then nil else infos)
+
+	DrinkGauge.frame(if covered then nil else seatedView(currentChair()), active.held ~= nil and active.held.id == "cup")
 
 	-- speech bubbles follow heads
 	for _, b in bubbles do

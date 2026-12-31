@@ -152,6 +152,9 @@ foreach ($m in "server/Save", "server/Purchases", "server/GiftShop", "server/Pro
 foreach ($m in "BuildCam", "HudReel", "HudGifts", "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobby", "HudBoombox", "HudBoards", "HudDaily", "HudTitle", "HudShop", "HudTour", "HudDay", "Grip", "HandInput", "Tools") {
     [void]$sb.AppendLine("$m = [==[" + [IO.File]::ReadAllText("$root/src/client/$m.luau") + "]==],")
 }
+foreach ($m in @{ Init = "init.client"; Surprises = "Surprises"; Gum = "surprises/Gum"; Property = "surprises/Property" }.GetEnumerator()) {
+    [void]$sb.AppendLine("$($m.Key) = [==[" + [IO.File]::ReadAllText("$root/src/client/$($m.Value).luau") + "]==],")
+}
 [void]$sb.AppendLine("tests = [==[" + [IO.File]::ReadAllText("$here/controller.luau") + "`n" + [IO.File]::ReadAllText("$here/hand_traces.luau") + "]==] }")
 [void]$sb.AppendLine("local HANDS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Hands.luau") + "]==]")
 [void]$sb.AppendLine("local CLIENT_LOBBY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Lobby.luau") + "]==]")

@@ -2,8 +2,8 @@
 -- Rules only, for the server and every client alike (design/SURPRISES.md; what it should be: design/art/surprises/gum/DESIGN.md).
 -- Its looks and hands: client/surprises/Gum.
 local Gum = {
-	-- THE SWITCH: true = it comes to customers by itself. false = only from the test keys (pause, TEST, CUSTOMERS, SURPRISES), until the owner has tried it.
-	ready = false,
+	-- THE SWITCH: true = it comes to customers by itself. false = only from the test keys (pause, TEST, CUSTOMERS, SURPRISES).
+	ready = true,
 	WORK = { "soap", "pull", "rinse" }, -- the steps, in this order
 	SECS = { 2, 4.2, 1.6 }, -- seconds of work each one takes, however fast the hand is. The server keeps to it, too
 
@@ -13,6 +13,7 @@ local Gum = {
 	secs = 60, -- then it is over ("late": no bonus). The customer's timer stands still until then
 	bonus = { clean = 0.2 }, -- [outcome] = share of the order's price
 	props = { "GumWad:gum", "GumWad:hair", "GumStrand" },
+	lends = { "foam", "rinse" }, -- tools it brings along (client/ToolModels): they are built before it may start
 	steps = { -- the lesson, for whoever has not met it; empty = done with an empty hand
 		{ title = "Gum!", text = "Hold and rub soap on it!", pad = "Hold RT, rub with the stick!", empty = true },
 		{ title = "Slippery!", text = "Hold it and pull it out!", touch = "Hold it and drag it out!", pad = "Left stick to it, hold RT, pull!", empty = true },

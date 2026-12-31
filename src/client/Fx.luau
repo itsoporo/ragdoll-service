@@ -81,6 +81,16 @@ local KINDS = {
 	spray = { n = 24, -- (a sneeze)
 		{ art = "drop", share = 1, life = { 0.45, 0.85 }, speed = { 3, 8 }, spread = 38, size = { 0, 0.09, 0.3, 0.16, 1, 0.04 }, pull = 20, drag = 1.5, along = true },
 	},
+	-- the Water Cup: what runs off its rim, what the mouth sends back, and what trickles down the chin and the clothes
+	pour = { n = 3,
+		{ art = "drop", share = 1, life = { 0.12, 0.22 }, speed = { 2.5, 4 }, spread = 7, size = { 0, 0.13, 0.5, 0.2, 1, 0.12 }, pull = 9, along = true, front = 0.15 },
+	},
+	gush = { n = 10,
+		{ art = "drop", share = 1, life = { 0.35, 0.6 }, speed = { 1.5, 4 }, spread = 75, size = { 0, 0.07, 0.3, 0.17, 1, 0.05 }, fade = FADE_LATE, pull = 14, drag = 1, along = true, front = 0.2 },
+	},
+	trickle = { n = 4,
+		{ art = "drop", share = 1, life = { 0.8, 1.3 }, speed = { 0.4, 1 }, spread = 40, size = { 0, 0.07, 0.2, 0.14, 1, 0.08 }, fade = { 0, 0.1, 0.6, 0.25, 1, 1 }, pull = 6, drag = 3, along = true, front = 0.4 },
+	},
 	foam = { n = 8,
 		{ art = "foam", share = 0.6, life = { 0.4, 0.8 }, speed = { 0.4, 1.3 }, spread = 180, size = { 0, 0.05, 0.3, 0.2, 1, 0.24 }, fade = FADE_LATE, tilt = 180, spin = { -40, 40 } },
 		{ art = "bubble", share = 0.5, life = { 0.7, 1.4 }, speed = { 0.5, 1.4 }, spread = 70, size = { 0, 0.05, 0.3, 0.17, 1, 0.22 }, pull = -0.8, drag = 1, tilt = 12 },

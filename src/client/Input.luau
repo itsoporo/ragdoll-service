@@ -22,6 +22,7 @@ Input.zooming = false
 Input.zoomHold = false
 Input.jumped = false -- true for the frame the aim teleported (touch-down): Hands should glide, not swing
 Input.twoThumb = false
+Input.pulling = false -- the hand has hold of something (init.client, every frame): a second finger or a palm on the scene does not take that press
 Input.popping = false -- empty hands and a pimple to get (init.client): a finger works up and to the left of itself, to see the spot
 Input.left, Input.away, Input.up = 0, 0, 0 -- this frame's walk: radians round the customer to the left, share of the camera's range back, radians higher
 Input.stick = Vector2.zero -- the phone's look stick, held by its thumb: right and up are positive
@@ -221,7 +222,9 @@ UserInputService.TouchStarted:Connect(function(io, processed)
 	if overButton(pos - GuiService:GetGuiInset()) then
 		return
 	end
-	if finger then
+	if finger and Input.pulling then
+		return
+	elseif finger then
 		pair, finger = { [finger.io] = finger.pos, [io] = pos }, nil
 		tapped, paired, pendingJump = nil, true, true
 		return
@@ -286,6 +289,7 @@ function Input.update(dt: number, canSwing: boolean?)
 	local camera = workspace.CurrentCamera
 	local vp = camera.ViewportSize
 	Input.jumped, pendingJump = pendingJump, false
+	Input.pulling = false
 	Input.pairing, paired = pair ~= nil or paired, false
 	local tap = tapped
 	tapped = nil

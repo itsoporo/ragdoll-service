@@ -1267,7 +1267,7 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 
 Something silly in the middle of a haircut, from day 4. The whole contract, who owns which file and how to add one: [SURPRISES.md](SURPRISES.md).
 Rules `Shared.Surprises` and `Shared.surprises.*`; `server/Surprises` starts, checks and pays (`c.surprise`, op `{t = "surprise"}`, Shop
-`"surprise"`, `profile.surprises`); `client/Surprises` runs `client/surprises/*`. Built: the phone call (its motion: `Shared.PhoneMotion`, pure); the gum and the lost property, both switched off until the owner has tried them.
+`"surprise"`, `profile.surprises`); `client/Surprises` runs `client/surprises/*`. Built: the phone call (its motion: `Shared.PhoneMotion`, pure); the gum and the lost property (each has its switch: `ready` in its rules file).
 
 ## Release art references
 

@@ -191,6 +191,47 @@ check("D6: the cream on the fingers fades as it is rubbed in, is gone just when 
 	assert(math.abs(ball.Transparency - 0.4) < 1e-6, "off the skin it is whole again")
 end)
 
+check("D7: the cup finds the mouth from anywhere on the face, follows the head, and a miss only pauses the drink", function()
+	local s = salon()
+	s.modules.ToolDefs.DEFS.cup = { grip = CFrame.identity }
+	s.modules.Hands = { hitstop = noop, toolCFrame = identity }
+	local tools = s.load("Tools")
+	local sent, events, toasts = {}, {}, 0
+	tools.init({ sendOnly = noop, send = function(_, op) table.insert(sent, op.t) end, event = function(e) table.insert(events, e) end, toast = function() toasts += 1 end })
+	local mouth, head = Vector3.new(0, 2.5, -1), CFrame.identity -- (they look along -Z)
+	local view = setmetatable({
+		visit = 1, iHead = 1, state = {}, reaction = {}, pores = { top = 0 }, order = { services = {} },
+		mouthPosition = function() return head * mouth end, headPosition = function() return Vector3.new(0, 3, 0) end,
+		_world = function() return head end, raycast = function() return { pos = Vector3.zero, vertex = 1, tag = "nose" } end,
+	}, { __index = function() return noop end })
+	local eye = Vector3.new(0, 3, -6)
+	local function aim(x, y, sipping) return tools.sipHit(view, eye, Vector3.new(x, y, -1) - eye, sipping) end
+	for _, at in { { 0, 2.5 }, { 0.8, 3 }, { -0.8, 3 }, { 0, 3.4 }, { 0, 1.6 } } do -- lips, cheeks, brow, under the chin
+		local hit = assert(aim(at[1], at[2]), "missed the mouth from the face")
+		assert(hit.pos == mouth and hit.tag == "mouth")
+	end
+	assert(not aim(0, 1) and aim(0, 1, true) and not aim(0, 0, true), "holds on longer than it catches, not for ever")
+	assert(not tools.sipHit(view, Vector3.new(0, 3, 6), Vector3.new(0, 0, -1)), "not through the back of the head")
+	head = CFrame.new(0.3, 0.2, 0)
+	assert(aim(0, 2.5).pos == head * mouth, "the cup stays on a moving mouth")
+
+	local hand = { held = { id = "cup", parts = {}, model = { GetPivot = identity } } }
+	local function hold(secs, sipping, using)
+		for _ = 1, secs * 60 do
+			tools.use({ hand = hand, view = view, chair = 1, tip = mouth, hit = if sipping then aim(0, 2.5) else nil, sipping = sipping, using = using, dt = 1 / 60 })
+			s.t += 1 / 60
+		end
+	end
+	hold(1, true, true)
+	assert(#sent == 0, "not in one gulp")
+	hold(6, false, true)
+	hold(0.5, false, false)
+	assert(#sent == 0 and toasts > 0 and toasts <= 2, "spilling is no mistake and no drink")
+	hold(1.5, true, true)
+	assert(#sent == 1 and sent[1] == "water", "the same cup is enough")
+	assert(events[1] == "water" and events[2] == "cupdone" and #events == 2, "and it goes back by itself, once")
+end)
+
 check("D4: the popped spot gets two perpendicular white strips after the burst", function()
 	local s = salon()
 	local view = setmetatable({
@@ -265,4 +306,67 @@ check("E1: a late hair redraw cannot undo fresh work after the flash", function(
 	end
 	rewind.play(view, snap, Config.TIME_STONE.show)
 	assert(drawn[1] > 0.2 and drawn[1] < 1 and drawn[#drawn] == 0.4 and state.hair[cell] == 0.4)
+end)
+
+check("D9: the Water Cup pours and slops at the mouth, makes them splutter on the cheek, and stops with the water", function()
+	for _, missed in { false, true } do
+		local s = salon()
+		local seen, sounds, sent = {}, {}, {}
+		s.modules.Fx.burst = function(kind) seen[kind] = (seen[kind] or 0) + 1 end
+		s.modules.Sfx.play = function(name) sounds[name] = (sounds[name] or 0) + 1 end
+		s.modules.ToolDefs.DEFS.cup = { grip = CFrame.identity }
+		s.modules.Hands = { hitstop = noop, toolCFrame = identity }
+		local tools = s.load("Tools")
+		tools.popText = noop
+		tools.init({ sendOnly = noop, send = function(_, op) sent[op.t] = true end, event = noop, toast = noop })
+		local mouth, sloshed = Vector3.zero, 0
+		local view = setmetatable({
+			state = {}, visit = 1, cf = CFrame.identity, reaction = {}, order = { services = {} },
+			mouthPosition = function() return mouth end, headPosition = function() return mouth end, slosh = function() sloshed += 1 end,
+		}, { __index = function() return noop end })
+		local entry = { id = "cup", parts = {}, model = { GetPivot = identity } }
+		tools.onGrab(entry)
+		local tip = Vector3.new(if missed then 3 else 0.2, 0, 0)
+		local function frame()
+			tools.use({ hand = { held = entry }, view = view, chair = 1, tip = tip, hit = { pos = tip, normal = Vector3.yAxis, tag = if missed then "face" else "lip" }, sipping = not missed, using = true, dt = 1 / 60 })
+			s.t += 1 / 60
+		end
+		for _ = 1, 1200 do frame() end
+		assert(sloshed > 0 and (seen.spray ~= nil) == missed and (sounds.spill_splash ~= nil) == missed, "a splutter only when it misses")
+		assert((seen.pour ~= nil and sounds.gulp ~= nil) == not missed and (sent.water == true) == not missed, "it goes in at the mouth only")
+		local was = sloshed
+		table.clear(seen)
+		for _ = 1, 120 do frame() end
+		assert(missed or next(seen) == nil and sloshed == was, "an empty cup has nothing left to pour")
+	end
+end)
+
+check("D8: what the drink gauge shows goes up with every swallow, stands still on a miss and is full when they are", function()
+	local s = salon()
+	s.modules.ToolDefs.DEFS.cup = { grip = CFrame.identity }
+	s.modules.Hands = { hitstop = noop, toolCFrame = identity }
+	local tools = s.load("Tools")
+	tools.init({ sendOnly = noop, send = noop, event = noop, toast = noop })
+	local view = setmetatable({ visit = 1, state = {}, reaction = {}, order = { services = {} }, cf = CFrame.identity,
+		mouthPosition = function() return Vector3.zero end, headPosition = function() return Vector3.zero end }, { __index = function(_, k) return if k == "drink" then nil else noop end })
+	local entry = { id = "cup", parts = {}, model = { GetPivot = identity } }
+	tools.onGrab(entry)
+	local function hold(secs, sipping)
+		for _ = 1, secs * 60 do
+			s.t += 1 / 60
+			local was = view.drink and view.drink.drunk or 0
+			tools.use({ hand = { held = entry }, view = view, chair = 1, tip = Vector3.zero, sipping = sipping, using = true, dt = 1 / 60 })
+			assert(if sipping then view.drink.drunk >= was else view.drink.drunk == was)
+		end
+		return view.drink
+	end
+	local d = hold(1, true)
+	local half = d.drunk
+	assert(half > 0.2 and half < 0.9 and d.sipAt == s.t and not d.missAt, "drinking")
+	d = hold(1, false)
+	assert(d.drunk == half and d.missAt == s.t and not d.sipAt and not d.said, "missing")
+	d = hold(4, true)
+	assert(d.said and d.drunk >= 0.98, "full")
+	tools.onGrab(entry)
+	assert(d.drunk == 0 and not d.said and not d.sipAt, "a new cup starts empty")
 end)

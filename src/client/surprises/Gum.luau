@@ -193,15 +193,16 @@ local function onSheet(p: Vector2, deep: number): Vector3
 	return ray.Origin + ray.Direction * (deep / math.max(ray.Direction:Dot(camera.CFrame.LookVector), 0.05))
 end
 
--- Is the cursor on it (or on a bottle)? Measured on the screen: however far away it is, a finger can hit it.
-function Gum:touched(studs: number, at: Vector3?): boolean
+-- Is the cursor on it (or on a bottle)? Measured on the screen: however far away it is, a finger can hit it. from = not the finger, but
+-- Input.aim: a tool in the hand works up there, clear of a moving finger.
+function Gum:touched(studs: number, at: Vector3?, from: Vector2?): boolean
 	local camera = workspace.CurrentCamera
 	local v = camera:WorldToViewportPoint(at or self.at)
 	if v.Z <= 0 then
 		return false
 	end
 	local px = studs * camera.ViewportSize.Y / (2 * v.Z * math.tan(math.rad(camera.FieldOfView / 2)))
-	return (Vector2.new(v.X, v.Y) - pointer()).Magnitude <= math.max(px, FINGER)
+	return (Vector2.new(v.X, v.Y) - (from or pointer())).Magnitude <= math.max(px, FINGER)
 end
 
 -- Held in front of the face, not inside it: along the line of sight to this side of the head.
@@ -328,10 +329,17 @@ function Gum:hand(ray: Ray?, pressed: boolean, dt: number, glove): (Vector3?, st
 		self.last = nil -- (put down in between: that was no rub)
 	end
 	self.own = held ~= nil and OWN[self.step][held] == true
+	local tool = self.tools[self.step]
+	if held and pressed and not self.own and ctx.state.over == "" and tool and tool.at and self:touched(REACH, tool.at) then
+		Tools.drop(glove) -- the scissors go home, and this press takes the bottle
+		self.fetch = true
+		return tool.at, "rest_open"
+	end
+	pressed, self.fetch = pressed or self.fetch == true, nil
 	if ctx.state.over ~= "" or not ray then
 		self.wait = false
 		if held and Input.using and ctx.state.over == "" then
-			if self.own and self:touched(REACH) then
+			if self.own and (self:touched(REACH) or self:touched(REACH, nil, Input.aim)) then
 				self:work(dt)
 				return nil
 			elseif pressed and State.CUT[held] and self.step < 3 and self:touched(NICK) then
@@ -346,7 +354,6 @@ function Gum:hand(ray: Ray?, pressed: boolean, dt: number, glove): (Vector3?, st
 		end
 		self.wait = false
 	end
-	local tool = self.tools[self.step]
 	if not self.hold then
 		if not pressed or not (self:touched(REACH) or tool and tool.at and self:touched(REACH, tool.at)) then
 			return nil
@@ -374,7 +381,7 @@ function Gum:pour(dt: number, glove, tool): (Vector3, string?)
 	local aside = onSheet(Input.aim, self.hold.deep) - self.at
 	local at = self.at + (if aside.Magnitude > 0.45 then aside.Unit * 0.45 else aside)
 	at += if self.step == 1 then -camera.LookVector * 0.12 else camera.UpVector * 0.25 - camera.LookVector * 0.4
-	if self:touched(REACH * 1.5) then
+	if self:touched(REACH * 1.5) or self:touched(REACH * 1.5, nil, Input.aim) then
 		local tip = if self.lentTo then (Hands.toolCFrame(glove) * CFrame.new(tool.def.tip)).Position else at
 		self:work(dt, tip)
 	else

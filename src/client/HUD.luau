@@ -355,7 +355,7 @@ end
 -- glove and button (a gamepad's): the picture beside them.
 local K = Enum.KeyCode
 local FIRST = {
-	{ key = "boop", title = "Boop the nose!", text = "Click their nose!", touch = "Tap their nose!", pad = "Left stick to the nose, then RT!", mouse = true, button = K.ButtonR2 },
+	{ key = "boop", title = "Boop the nose!", empty = true, text = "Click their nose!", touch = "Tap their nose!", pad = "Left stick to the nose, then RT!", mouse = true, button = K.ButtonR2 },
 	{ key = "grab:safetyscissors", title = "Get the scissors!", text = "Click the scissors!", touch = "Tap the scissors!", pad = "Press LB, point at them, then RT!", mouse = true, button = K.ButtonL1 },
 	{ key = "cut", title = "Cut the hair!", text = "Hold and rub the red hair!", touch = "Rub the red hair!", pad = "Hold RT on the red hair!", mouse = true, button = K.ButtonR2, till = "quarter" },
 	-- aside: a detour once a quarter is cut (sprayProgress), how day 1 introduces the bottle; it waits until the hair is wet, or the cut is done.
@@ -374,8 +374,8 @@ local function pickStep(id: string, name: string, title: string?, done: string?)
 end
 local bell = table.clone(FIRST[#FIRST])
 -- kind: the job (Orders.score step) this note waits on being ticked off; without, its first event does
-local function useStep(key: string, title: string, text: string, kind: string?)
-	return { key = key, title = title, text = text, touch = (text:gsub("Click", "Tap")), pad = (text:gsub("Click", "Press RT on"):gsub("^Hold ", "With RT, hold ")), mouse = true, kind = kind, button = K.ButtonR2 }
+local function useStep(key: string, title: string, text: string, kind: string?, done: string?)
+	return { key = key, done = done, title = title, text = text, touch = (text:gsub("Click", "Tap")), pad = (text:gsub("Click", "Press RT on"):gsub("^Hold ", "With RT, hold ")), mouse = true, kind = kind, button = K.ButtonR2 }
 end
 local function dots() -- what the towel or the strip leaves in the skin
 	return pickStep("cream", "Face Cream", "Get the cream!", "pores"), useStep("vac", "Cream!", "Rub cream on the dots!", "pores"), bell
@@ -395,11 +395,11 @@ end
 -- Mud on, mud dry, mud off. job = the ticket's job that says when enough is on.
 local function mud(job: string, paint: string)
 	local on = useStep("mask", "Paint!", paint)
-	on.till = job
+	on.till, on.done = job, job
 	return pickStep("maskbrush", "Clay Mask"), on, waitStep("dry", "Wait until the mud turns pale!"), peelStep("Peel!", job), bell
 end
 local soap = useStep("wash", "Soap!", "Rub soap on the face, not the eyes!")
-soap.till = "wash"
+soap.till, soap.done = "wash", "wash"
 -- From day 2 on every haircut lesson opens with these two. wet: nobody is moved on past them until the hair is wet (sprayProgress).
 local SPRAY, WET = table.clone(FIRST[4]), table.clone(FIRST[5])
 SPRAY.title, SPRAY.aside, SPRAY.wet, WET.aside, WET.wet = "Spray first!", nil, true, nil, true
@@ -430,17 +430,17 @@ local GUIDES = {
 	brush = mop("hairbrush", "Brush", "Sweep!", "Rub the hair off their clothes!"),
 	mohawk = cutLesson("safetyscissors", "Scissors", "Get the scissors!"),
 	kitchen = cutLesson("scissors", "Kitchen Scissors"),
-	hottowel = { pickStep("towel", "Hot Towel"), { key = "cool", title = "Too hot!", text = "Wave it until the gauge is green!", till = "cool" }, useStep("towel", "Hot towel!", "Hold it still on their face!"), dots() },
+	hottowel = { pickStep("towel", "Hot Towel"), { key = "cool", title = "Too hot!", text = "Wave it until the gauge is green!", till = "cool" }, useStep("towel", "Hot towel!", "Hold it still on their face!", nil, "pores"), dots() },
 	handtrim = cutLesson("barberscissors", "Barber Scissors"),
 	clippers = cutLesson("proscissors", "Pro Scissors"),
 	fan = mop("fan", "Hand Fan", "Whoosh!", "Hold the fan on their clothes!"),
 	leafblower = mop("leafblower", "Leaf Blower", "Whoosh!", "Blow their clothes, not the face!"),
 	airblower = mop("airblower", "Pressure Blower", "Bang!", "Click their clothes!"),
 	clay = { mud("pores", "Paint mud on all the dots!") },
-	strips = { pickStep("strip", "Nose Strips"), useStep("strip", "Stick it!", "Put it on the nose!"), waitStep("stiff", "Wait until it is white and stiff!"), useStep("tug", "Peel!", "Pull it off slowly with an empty hand!"), dots() },
+	strips = { pickStep("strip", "Nose Strips"), useStep("strip", "Stick it!", "Put it on the nose!", nil, "pores"), waitStep("stiff", "Wait until it is white and stiff!"), useStep("tug", "Peel!", "Pull it off slowly with an empty hand!"), dots() },
 	tweezers = { pickStep("extractor", "Tweezers"), useStep("vac", "Pluck!", "Hold them on the dots!", "pores"), bell },
 	skinvac = { pickStep("suction", "Skin Vacuum"), useStep("vac", "Vacuum!", "Rub it on the dots!", "pores"), bell },
-	wash = { pickStep("foam", "Foam"), soap, pickStep("rinse", "Rinse Bottle"), useStep("rinse", "Rinse!", "Pour water on the soap!", "wash"), bell },
+	wash = { pickStep("foam", "Foam"), soap, pickStep("rinse", "Rinse Bottle", nil, "wash"), useStep("rinse", "Rinse!", "Pour water on the soap!", "wash"), bell },
 	pores = { pickStep("cream", "Face Cream"), useStep("vac", "Cream!", "Rub cream on the dots!", "pores"), bell },
 	pimples = { useStep("pop", "Pop it!", "Hold a pimple with an empty hand!", "pimples"), bell },
 	mask = { mud("mask", "Paint mud on the whole face!") },
@@ -555,6 +555,11 @@ local function skipNote()
 	local s = TUTORIAL[tutorial.step]
 	if s and (s.aside or s.wet) then
 		sprayTold()
+	end
+	for _, step in TUTORIAL do
+		if step.key == "makeup" and step.kind then
+			told(step.style .. "Seen")
+		end
 	end
 	if TUTORIAL == FIRST and callbacks.skipTutorial then
 		callbacks.skipTutorial()
@@ -726,7 +731,8 @@ function HUD.event(name: string)
 	if not tutorial.active then
 		return
 	end
-	-- Doing a later step's work skips the notes before it. Walking about or holding their head proves nothing about the steps it jumps over.
+	-- Doing a later step's work skips the notes before it, never work that is not done: taking or using another tool leaves the lesson where
+	-- it is (tutorialProgress moves it on), and taking a tool skips nothing but what is only there to read. Walking about or holding their head proves nothing about the steps it jumps over.
 	local at = tutorial.step
 	if name ~= "walk" and name ~= "hold" then
 		for i = tutorial.step, #TUTORIAL do
@@ -735,8 +741,13 @@ function HUD.event(name: string)
 				break
 			end
 		end
+		local took = string.sub(name, 1, 5) == "grab "
 		for i = tutorial.step, if name == "finish" then 0 else at - 1 do
-			if TUTORIAL[i].wet then -- scissors taken, or already cutting: the spraying still comes first
+			local s = TUTORIAL[i]
+			if not (s.wet or s.secs or not took and string.sub(s.key, 1, 5) == "grab:"
+				or name == "peel" and (s.key == "mask" or s.key == "dry") or name == "cut" and s.key == "boop") then -- (it only peels once it was on and dry)
+				return
+			elseif s.wet then -- scissors taken, or already cutting: the spraying still comes first
 				if i > tutorial.step then
 					goTo(i)
 				end
@@ -774,6 +785,7 @@ end
 
 -- A surprise's own lesson (client/Surprises) goes before whatever else is on. point() -> where (world), radius, word, step.
 -- Nil: it is over, and the lesson it pushed aside comes back if that customer is still here.
+HUD.reaching = false -- a surprise is on the customer here, to be reached for (client/Surprises, every frame)
 function HUD.surprise(steps: any?, point: any?)
 	local was = tutorial.surprise
 	if was then
@@ -934,7 +946,8 @@ local function tutorialProgress(ctx)
 		return
 	end
 	local later = tutorial.later
-	if later and not tutorial.parched and ctx.view and ctx.order and (ctx.view == later.view or later.steps.quarter) then
+	local on = tutorial.active and TUTORIAL[tutorial.step]
+	if later and not tutorial.parched and (not on or on == bell or on.secs or on.real or CUTTING[on.key]) and ctx.view and ctx.order and (ctx.view == later.view or later.steps.quarter) then
 		local cut, now = Orders.score(ctx.view.state, ctx.order, 0).steps[1].score, os.clock()
 		if not later.from then
 			later.from, later.best, later.at = cut, cut, now
@@ -971,9 +984,6 @@ local function tutorialProgress(ctx)
 		startTutorial({ makeupSteps(ctx.held.id) }) -- the first time with each of the three
 	end
 	local s = tutorial.active and TUTORIAL[tutorial.step]
-	if s and s.key == "makeup" and s.kind and not profile[s.style .. "Seen"] then
-		told(s.style .. "Seen")
-	end
 	if s and s.secs and os.clock() - tutorial.shownAt > s.secs then -- only something to read
 		goTo(tutorial.step + 1)
 		return
@@ -991,7 +1001,11 @@ local function tutorialProgress(ctx)
 			best = if next(Orders.makeupLeft(ctx.view.state, s.style, color)) then 0 else 100
 		end
 		if best >= Orders.DONE or kind == "thirst" and ctx.view.state.watered then -- (they drank before they asked: no such job)
+			if s.key == "makeup" and not profile[s.style .. "Seen"] then
+				told(s.style .. "Seen")
+			end
 			goTo(tutorial.step + 1)
+			return
 		elseif s.key == "peel" and State.mayRecoat(ctx.view.state) then -- it tore: a new coat
 			goTo(tutorial.step - 2)
 		end
@@ -1027,9 +1041,9 @@ local function tutorialProgress(ctx)
 			done = not ctx.view.state.strip or strip ~= nil and strip:setness() >= 1
 		elseif s.till == "cool" then
 			done = tutorial.heat ~= nil and tutorial.heat <= 0.7
-		elseif s.till == "coat" then -- (on loan, no job to measure it by) the whole face, or as much as they felt like: it has set
+		elseif s.till == "coat" then -- (on loan, no job to measure it by) the whole face: a dab that dried is not a mask
 			local state = ctx.view.state
-			done = select(2, Orders.toolsFor(state, { kind = "mask" })) == 2 or next(state.mask) ~= nil and ctx.view:maskSetFraction() >= 1
+			done = select(2, Orders.toolsFor(state, { kind = "mask" })) == 2
 		elseif s.till == "level" then -- the first bar is full
 			for _, p in L.slip and L.slip.progress or {} do
 				done = done or p.done
@@ -1037,7 +1051,7 @@ local function tutorialProgress(ctx)
 		elseif s.till == "pores" then -- (toolsFor may name the tweezers or the vacuum instead of the mud)
 			local n, under = State.plugsLeft(ctx.view.state)
 			done = n == 0 or under > 0.9 * n
-		else
+		elseif s.till ~= "quarter" then
 			for _, job in Orders.jobs(ctx.order) do
 				done = done or job.kind == s.till and select(2, Orders.toolsFor(ctx.view.state, job)) == 2 -- enough on: hands next
 			end
@@ -1072,6 +1086,16 @@ end
 local EMPTY = { peel = true, tug = true, massage = true, pop = true }
 local NO_TOOL = { boop = true, hold = true, walk = true, finish = true, dry = true, over = true, surprise = true }
 -- The tool a lesson asks to grab: this step's own, or the one its work is done with if that was put down (or swapped for one that is no use here).
+-- Is what they hold as good for this step's own job (tweezers where the lesson says cream)? The ticket's next tool may be for another one.
+local function doesStep(held: string, s): boolean
+	local state, order = cur.view and cur.view.state, cur.info and cur.info.order
+	for _, job in if state and order and held == L.nextTool then Orders.jobs(order) else {} do
+		if job.kind == (s.kind or s.till) and (not s.style or job.style == s.style) and (Orders.alsoDoes(held, job.kind) or table.find((Orders.toolsFor(state, job)), held)) then
+			return true
+		end
+	end
+	return false
+end
 local function lessonTool(): string?
 	local s = tutorial.active and TUTORIAL[tutorial.step]
 	if not s then
@@ -1088,7 +1112,7 @@ local function lessonTool(): string?
 			at -= 1
 			grab = if TUTORIAL[at] then TUTORIAL[at].key else nil
 		until not grab or string.sub(grab, 1, 5) == "grab:"
-		if not grab or held and (slotOf("grab:" .. held) == slotOf(grab) or (s.kind or s.till) and held == L.nextTool) then
+		if not grab or held and (slotOf("grab:" .. held) == slotOf(grab) or doesStep(held, s)) then
 			return nil
 		end
 	end
@@ -2553,7 +2577,7 @@ function HUD.update(dt, ctx)
 	end
 	if L.panel then
 		local visible = if Input.preferred() == Enum.PreferredInput.Gamepad then PadFocus.onHud() else CameraRig.view() == "front"
-		L.panel.set(visible, if ctx.held then ctx.held.id else "hands", if tutorial.quiet then lesson or ((EMPTY[step.key] or step.empty) and "hands" or nil) elseif ctx.order then L.nextTool else nil, L.needs, ctx.gripping)
+		L.panel.set(visible, if ctx.held then ctx.held.id else "hands", if tutorial.quiet then lesson or ((EMPTY[step.key] or step.empty) and ctx.held and "hands" or nil) elseif ctx.order then L.nextTool else nil, L.needs, ctx.gripping)
 	end
 	if L.bellScale then -- everything ticked off: the bell is what is left to do
 		L.bellScale.Scale = if L.allDone and ctx.order and (not tutorial.quiet or step.key == "finish") then 1.06 + 0.06 * math.sin(t * 7) else 1
@@ -2666,7 +2690,7 @@ function HUD.update(dt, ctx)
 			lift = math.max(lift, L.legend.AbsoluteSize.Y / uiScale + 30)
 		end
 		local free = HUD.settled() and not (away or modalOn or tutorial.active or Lobby.watch or Phone.signs or Phone.door)
-		L.stay(free)
+		L.stay(free and not (isTouch and HUD.reaching)) -- (on a phone it lies over what is stuck in the right side of the hair)
 		L.plugs(free,
 			ctx.order ~= nil and not (ctx.order.guide or ctx.order.lent), tray, isTouch and not HUD.settings.twoThumb, lift) -- (server/Reactions: when they sneeze)
 	end

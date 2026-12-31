@@ -321,3 +321,271 @@ check("input: pinch cancels a first-finger grab, wheel notches add once, HUD scr
 	mouse:frame(1/60, 685, 390)
 	assert(mouse.m.Input.away == 0)
 end)
+
+-- A surprise on the head, worked through everything between the finger and the server: Input, the claim on the press as init.client has
+-- it (its own lines, cut out of the file), HandInput, client/Surprises and the surprise itself, from the start camera on a phone.
+local function cutOut(from, to)
+	local a = assert(string.find(src.Init, from, 1, true), from)
+	return string.sub(src.Init, a, assert(string.find(src.Init, to, a, true), to) - 1)
+end
+local function haul(id, device, w, h)
+	local m, action, user, gui, hud, _, new = setup()
+	local input, camera, env = m.Input, m.env.workspace.CurrentCamera, m.env
+	local Config, Orbit, Rules, State = loaded["shared/Config"], loaded["shared/Orbit"], loaded["shared/Surprises"].BY_ID[id], loaded["shared/CustomerState"]
+	local now, top, chair = 10, 58, Config.CHAIRS[1]
+	local function noop() end
+	local t = { m = m, user = user, action = action, pops = {}, glove = { left = true }, sent = {}, down = nil }
+	env.os, env.warn = { clock = function() return now end }, function(...) error(table.concat({ ... }, " ")) end
+	user.PreferredInput = device
+	function gui:GetGuiInset() return Vector2.new(0, top) end
+	camera.ViewportSize, camera.FieldOfView = Vector2.new(w, h), 70
+	camera.CFrame = Orbit.eye(chair, 0, 0, 0) * CFrame.new(0, 0, Orbit.back(Orbit.START, 0, 0))
+	local focal = h / (2 * math.tan(math.rad(35)))
+	function camera:WorldToViewportPoint(p)
+		local q = self.CFrame:PointToObjectSpace(p)
+		return Vector3.new(w / 2 - q.X / q.Z * focal, h / 2 + q.Y / q.Z * focal, -q.Z)
+	end
+	function camera:ViewportPointToRay(x, y)
+		return { Origin = self.CFrame.Position, Direction = self.CFrame:VectorToWorldSpace(Vector3.new(x - w / 2, h / 2 - y, -focal).Unit) }
+	end
+	input.haptic = noop
+	m.Hands = { calm = noop, hitstop = noop, attachTool = function(g, model) g.tool = model end, toolCFrame = function() return CFrame.new(chair * Vector3.new(0, 4, -1)) end }
+	m.CameraRig = { shake = noop, bob = noop, turning = noop, lookDown = function(on) t.bent = on end, eyeCFrame = function() return camera.CFrame end }
+	m.Fx, m.Sfx, m.HUD = { burst = noop }, { play = noop, loop = noop, loopLevel = noop }, { surprise = noop }
+	m.Tools = { popText = function(_, text) t.pops[text] = true end, tugStrip = noop, tugMask = function(view, _, ray) -- (as Tools has it: no press needed, only a finger on it)
+		local hit = ray and t.masked and view:raycast(ray.Origin, ray.Direction * 30)
+		t.peeled = t.peeled or hit and hit.tag == "face" and hit.pos.Y < view:headPosition().Y + 0.3
+	end }
+	m.ToolDefs = { def = function() return { tip = Vector3.zero, pose = "grip" } end, build = function()
+		return { GetChildren = function() return { {}, {} } end, FindFirstChild = noop, PivotTo = noop, GetPivot = function() return CFrame.identity end, Destroy = noop }
+	end }
+	local function thing()
+		return { Size = Vector3.one, PivotOffset = CFrame.identity, Clone = thing }
+	end
+	m.ToolModels = { build = function() return { Destroy = noop } end, ready = function() return true end }
+	m.MeshBuilder, m.Quality = { build = function() return { part = thing() } end }, {}
+	local client, inner = env.script.Parent, {}
+	local mesh = assert(loadstring(src.LostProperty, "=LostProperty"))()
+	loaded["shared/meshes"] = { WaitForChild = function() return mesh end } -- (nothing is drawn here: one mesh will do for all)
+	for _, name in { "Grip", "HandInput", "Surprises" } do
+		m[name] = setfenv(assert(loadstring(src[name], "=" .. name)), env)()
+	end
+	for _, name in { "Gum", "Property" } do
+		local module = setfenv(assert(loadstring(src[name], "=" .. name)), setmetatable({ script = { Parent = { Parent = client } } }, { __index = env }))()
+		inner[name] = { start = function(ctx)
+			t.it = module.start(ctx)
+			return t.it
+		end }
+	end
+	m.surprises = { WaitForChild = function(_, name) return inner[name] end }
+
+	local view = { iNeck = 1, iHead = 2, bones = { { pos = Vector3.new(0, 1.5, 0), tr = Vector3.zero }, { pos = Vector3.new(0, 2, 0), tr = Vector3.zero } }, headC = Vector3.new(0, 2.9, 0),
+		state = { scalp = {}, hair = {}, mask = {} }, decoded = { positions = {}, normals = {} }, reaction = {}, order = {}, shed = { lying = 0 },
+		hairDepth = function() return 0.3 end, blackheadAt = noop, pimpleAt = noop, foodAt = noop }
+	for _, name in { "express", "lookAt", "holdStill", "vocal", "push" } do view[name] = noop end
+	for a = 0, 330, 15 do
+		for b = 10, 80, 7 do
+			local x, y = math.rad(a), math.rad(b)
+			local n = Vector3.new(math.cos(x) * math.cos(y), math.sin(y), math.sin(x) * math.cos(y))
+			table.insert(view.decoded.normals, n)
+			table.insert(view.decoded.positions, view.headC + n)
+			view.state.scalp[#view.decoded.normals], view.state.hair[#view.decoded.normals] = #view.decoded.normals, 1
+		end
+	end
+	function view:_world() return chair end
+	function view:headPosition() return chair * self.headC end
+	function view:raycast(origin, dir)
+		local d, delta = dir.Unit, self:headPosition() - origin
+		local along = d:Dot(delta)
+		local p = origin + d * along
+		if (p - self:headPosition()).Magnitude > 1 then
+			return if p.Y < chair.Y + 1.8 then { pos = p, normal = -d, tag = "cloth", vertex = 1 } else nil
+		end
+		return { pos = p, normal = -d, tag = "face", vertex = 1 }
+	end
+
+	local S, other, was = m.Surprises, {}, false
+	t.state = Rules.new({ NextInteger = function(_, _, to) return to end })
+	S.init({ infos = { { visit = 1, order = {} } }, view = function() return view end, coming = function() return view end, send = error,
+		sendOnly = function(_, op) if op.k == "act" then table.insert(t.sent, op.a) end end })
+	S.onServer(1, { k = "start", visit = 1, id = id, seed = 1, cell = 1, t = 0, state = t.state, teach = {} })
+	local claim = setmetatable({ Tools = m.Tools, Surprises = S, Input = input, HandInput = m.HandInput, Hands = m.Hands, CameraRig = m.CameraRig, State = State,
+		surprised = false, lap = false, lastAimAt = now, otherHand = function() return other end, holdHead = function() t.grabbed = true end }, { __index = env })
+	local frame = setfenv(assert(loadstring("local active, view, chair, camera, ray, hit, using, pressed, away, dt = ...\nlocal entry\n"
+		.. cutOut("\tif not view or away or active.held or active.grip", "\tlocal atBench")
+		.. cutOut("\tlocal free = if using", "\t-- A bench press owns") .. "\nreturn tug, using", "=init")), claim)
+	function t:frame(dt)
+		dt = dt or 1 / 60
+		now += dt
+		input.update(dt)
+		local pressed = input.using and not was
+		was = input.using
+		local ray = camera:ViewportPointToRay(input.aim.X, input.aim.Y)
+		local tug, using = frame(self.glove, view, 1, camera, ray, view:raycast(ray.Origin, ray.Direction * 30), input.using, pressed, false, dt)
+		S.frame(dt, 1, true)
+		return tug, using
+	end
+	function t:run(secs)
+		for _ = 1, math.ceil(secs * 60) do self:frame() end
+	end
+	-- a finger: put down or moved there (viewport points), nil = lifted
+	function t:touch(p, io)
+		local at = p and p - Vector2.new(0, top)
+		if io then
+			io.Position = at
+			user.TouchMoved.fire(io)
+		elseif p then
+			io = { Position = at }
+			user.TouchStarted.fire(io, false)
+		end
+		return io
+	end
+	function t:lift(io) user.TouchEnded.fire(io) end
+	function t:on(i) -- the thing on the screen
+		local v = camera:WorldToViewportPoint(if i then self.it.things[i].at else self.it.at)
+		return Vector2.new(v.X, v.Y)
+	end
+	t.view, t.other = view, other
+	t:run(0.2)
+	assert(t.it and m.HUD.reaching, "it is on the head, and the HUD makes room")
+	return t
+end
+local PHONES = { { 568, 320 }, { 844, 390 }, { 932, 430 } }
+-- One finger takes hold beside the middle and drags. Half way another lands and moves, then the first lifts and comes back.
+local function pull(t, i, way, p, done)
+	local function drag(secs, meddle)
+		local from = t:on(i) + Vector2.new(if way.X > 0 then -20 else 20, 0)
+		local io, palm = t:touch(from), nil
+		assert(t:frame() and not t.grabbed, "24 points beside its middle: the finger has it, not the head behind it")
+		local k = 0
+		while k < secs and not done() do
+			k += 1 / 60
+			t:touch(from + way * math.min(1, k * 4), io)
+			if meddle and k > 0.3 then
+				palm = t:touch(Vector2.new(60 + 90 * k, 200), palm)
+			end
+			local tug, using = t:frame()
+			assert((tug or done()) and not using and t.m.Input.left == 0 and t.m.Input.up == 0 and t.m.Input.away == 0 and not t.m.Input.pairing, "the press is the pull's: no camera, no other tool")
+			assert(not t.bent and not t.peeled and not t.grabbed, "the view stays, the mask too")
+		end
+		t:lift(io)
+		if palm then t:lift(palm) end
+	end
+	drag(0.9, true)
+	t:run(0.6)
+	local won = p()
+	assert(won > 0.1 and won < 1, "lifted: nothing lost " .. won)
+	t:run(1)
+	assert(p() == won, "nor later")
+	drag(9)
+	assert(done(), "out")
+	t:run(0.1)
+end
+
+check("touch: lost property comes out with one finger, on every phone, from beside it, with a palm on the glass", function()
+	for _, size in PHONES do
+		local t = haul("property", "Touch", size[1], size[2])
+		t.masked, t.view.shed.lying = true, 5
+		for i, way in { Vector2.new(-70, 10), Vector2.new(20, size[2] * 0.7), Vector2.new(70, -30) } do
+			pull(t, i, way, function() return t.state.p[i] end, function() return t.state.p[i] >= 1 end)
+		end
+		assert(loaded["shared/Surprises"].BY_ID.property.count(t.state) == 3 and #t.sent > 30)
+		local a, b = t:touch(Vector2.new(100, 200)), nil
+		t:frame()
+		b = t:touch(Vector2.new(200, 200))
+		t:frame()
+		assert(t.m.Input.pairing, "with nothing in hand two fingers look round as ever")
+		t:lift(a)
+		t:lift(b)
+	end
+end)
+
+check("touch: gum is soaped, pulled and rinsed with one finger, by the lent bottles or the player's own", function()
+	for _, size in PHONES do
+		for _, own in { false, true } do
+			local t = haul("gum", "Touch", size[1], size[2])
+			t.masked, t.view.shed.lying = true, 5
+			local state = t.state
+			local function rub(step, id, low) -- low = the finger goes that far under the gum: a bottle works above a moving finger
+				t.glove.held = if own then { id = id } else nil
+				for round = 1, 2 do
+					local before, io, k = state.p, t:touch(t:on() + Vector2.new(0, if own then low else 0)), 0
+					t:frame()
+					while k < (if round == 1 then 0.6 else 9) and state.step == step and state.over == "" do
+						k += 1 / 60
+						t:touch(t:on() + Vector2.new(14 * math.sin(k * 12), low), io)
+						t:frame()
+					end
+					t:lift(io)
+					t:run(0.4)
+					assert(round == 2 or state.step == step and state.p > before, "some of it, and it stays: " .. id .. " " .. low)
+				end
+				assert(state.step ~= step or state.over ~= "", id .. " " .. low)
+				t.glove.held = nil
+			end
+			rub(1, "foam", if own then 56 else 0)
+			pull(t, nil, Vector2.new(80, 30), function() return state.p end, function() return state.step == 3 end)
+			rub(3, "rinse", if own then 0 else 56)
+			assert(state.over == "clean" and not t.peeled and not t.bent)
+		end
+	end
+end)
+
+check("touch: blades catch on a surprise where they cut, above the finger", function()
+	for id, word in { gum = "GUMMED UP!", property = "CLINK!" } do
+		local t = haul(id, "Touch", 844, 390)
+		t.glove.held, t.glove.tool = { id = "scissors" }, {}
+		local at = t:on(if id == "gum" then nil else 2)
+		local io = t:touch(at + Vector2.new(-90, 56))
+		if id == "gum" then -- (only a press that starts on it)
+			t:lift(io)
+			t:run(0.1)
+			io = t:touch(at)
+			t:frame()
+		end
+		for k = 1, 30 do
+			t:touch(at + Vector2.new(if id == "gum" then 0 else -90 + 3 * k, 56), io)
+			t:frame()
+		end
+		assert(t.pops[word] and #t.sent == 0, word)
+	end
+end)
+
+check("two thumbs and pad: the same pulls with USE and with RT", function()
+	for _, device in { "Touch", "Gamepad" } do
+		for _, id in { "property", "gum" } do
+			local t = haul(id, device, 844, 390)
+			local use, state, io = t.action("Use"), t.state, nil
+			t.m.Input.twoThumb = device == "Touch"
+			if id == "gum" then
+				state.step = 2
+				t.it:onAct(nil, true)
+			end
+			local thing = if id == "gum" then nil else 3
+			local function aim(p) -- the glove goes there
+				for _ = 1, 90 do
+					if device == "Touch" then
+						io = t:touch(p + Vector2.new(0, 56), io)
+						t:touch(p + Vector2.new(12, 56), io)
+						t:touch(p + Vector2.new(0, 56), io)
+					else
+						local way = p - t.m.Input.aim
+						t.action("AimStick").state = if way.Magnitude < 4 then Vector2.zero else Vector2.new(way.X, -way.Y).Unit * 0.5
+					end
+					t:frame()
+				end
+			end
+			local function out() return if thing then state.p[3] >= 1 else state.step == 3 end
+			aim(t:on(thing))
+			assert(#t.sent == 0, "aiming alone pulls nothing")
+			use.state = true
+			assert(t:frame(), "held: " .. id .. " " .. device)
+			local to = t:on(thing) + Vector2.new(80, 0)
+			for _ = 1, 5 do
+				if not out() then aim(to) end
+			end
+			assert(out(), id .. " " .. device)
+		end
+	end
+end)
+loaded["shared/meshes"] = nil

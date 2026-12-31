@@ -145,7 +145,7 @@ local function step(chair: number, c, dt: number)
 			resolve(chair, c, r, a)
 		end
 		return
-	elseif c.surprise and c.surprise.at then -- one thing at a time
+	elseif c.surprise and c.surprise.holds then -- one thing at a time
 		return
 	end
 	local n, lv, boost = served(c), level(c), today(c.salon, "sneezeBoost") or 1

@@ -4,13 +4,14 @@ The scissors hit something hard. A TV remote, half a sandwich or a tiny shoe is 
 
 **Built on 2026-12-31, and not quite as below.** The owner asked for things that always show, that no scissors can cut and that are fun to pull. What the
 game does is in `src/shared/surprises/Property.luau` (rules) and `src/client/surprises/Property.luau` (looks, hands); from here on this file is the first
-draft, right only for the meshes. What changed:
+draft, right only for the meshes. On for everybody since 2026-12-31 (`ready`). What changed:
 
 - All three things at once, 1.3 times as big, at fixed places on top of the head (left, middle, right), never where the last snip was.
 - A pull is time and not distance: hold, drag any way, 2.2 seconds each. The server holds everybody to that pace. Letting go keeps what was won.
 - The hair holds on with three locks that let go one by one; the head leans along; creaks, shaking, then the pop and the thing flies off.
 - Scissors on one: CLINK!, nothing is cut there and nothing is lost.
-- 20% of the price for all three, less for some of them. Out of time (60 s) the rest sinks back.
+- They are in the hair already when the customer comes in, and stay until somebody pulls them out or rings DONE. The timer only waits while somebody pulls.
+- 20% of the price for all three, less for some of them (paid at DONE).
 
 `hairstyles.png` and `phone_size.png` (`tools/blender/render_property_styles.py`) show them on every hairstyle; `studio_*.jpg` are from the game.
 

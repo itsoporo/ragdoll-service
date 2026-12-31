@@ -209,11 +209,11 @@ function Phone:noises(from: number, to: number)
 		end
 	end
 	if at(Motion.ANSWER) then
-		Sfx.play("phone_open", self.cf.Position, 0.8)
+		Sfx.play("phone_open", self.cf.Position, 1.6)
 	elseif at(Motion.CALL) then
 		Tools.popText(view:headPosition() + Vector3.new(0, 1.3, 0), "HELLO?!")
 	elseif at(Motion.DONE + 0.38) then
-		Sfx.play("phone_shut", self.cf.Position, 0.7)
+		Sfx.play("phone_shut", self.cf.Position, 1.2)
 	end
 	for i = 0, Motion.SWINGS - 1 do
 		local start = Motion.CALL + i * Motion.EACH
@@ -224,7 +224,7 @@ function Phone:noises(from: number, to: number)
 			settle(view, 0.35)
 		elseif at(start + Motion.BACK) then
 			settle(view, 0.45)
-			self.line = Sfx.play("phone_talk", self.cf.Position, 0.4, 0.9 + 0.08 * (i % 4)) -- the other end answers
+			self.line = Sfx.play("phone_talk", self.cf.Position, 0.6, 0.9 + 0.08 * (i % 4)) -- the other end answers
 		end
 	end
 end
@@ -233,10 +233,10 @@ end
 function Phone:clatter(from: number, to: number)
 	local p = self.cf.Position
 	if from < Motion.LAND and to >= Motion.LAND then
-		Sfx.play("phone_clatter", p, 1)
+		Sfx.play("phone_clatter", p, 1.4)
 		Tools.popText(p + Vector3.new(0, 0.6, 0), "CLACK!")
 	elseif from < Motion.HOP and to >= Motion.HOP then
-		Sfx.play("phone_clatter", p, 0.4, 1.3)
+		Sfx.play("phone_clatter", p, 0.6, 1.3)
 	end
 end
 
@@ -285,8 +285,9 @@ function Phone:smacked(mine: boolean)
 	end
 	self.from = Config.CHAIRS[self.ctx.chair]:ToObjectSpace(self.cf)
 	local at = self:middle()
-	Sfx.play("phone_smack", at, 1)
-	Sfx.play("whoosh", at, 0.6, 1.4)
+	Sfx.play("phone_smack", at, 1.8)
+	Sfx.play("drop", at, 0.9, 1.7) -- (its body: the smack alone is one click of 20 ms)
+	Sfx.play("whoosh", at, 0.25, 1.4) -- (quiet: at 0.6 it covered the smack)
 	Fx.burst("stars", at, 6)
 	Tools.popText(at, "SMACK!")
 	if mine then

@@ -3,7 +3,7 @@ local kit = ...
 local check, run, count, seated = kit.check, kit.run, kit.count, kit.seated
 local Rules = kit.loaded["shared/Surprises"]
 -- A surprise of our own, so that nothing here depends on the real ones.
-local Stub = { id = "stub", ready = true, weight = 1, every = 0.1, secs = 30, bonus = { found = 0.15 }, cost = { found = 1 }, props = {}, says = { start = { "Oh?" }, found = { "Ah!" } },
+local Stub = { id = "stub", ready = true, weight = 1, every = 0.1, secs = 30, bonus = { found = 0.15 }, cost = { found = 1 }, props = {}, lends = { "foam" }, says = { start = { "Oh?" }, found = { "Ah!" } },
 	steps = { { title = "Look!", text = "Pull it out.", empty = true } } }
 function Stub.new() return { over = false } end
 function Stub.act(state, a)
@@ -197,7 +197,7 @@ check("server/OwnerTools: every surprise on demand, on a plain haircut, ready or
 		free(room, p, true)
 		snip(room, p)
 		run(1)
-		local start = said(p, "start")
+		local start = if def.sits then seated(p, 1).surprise else said(p, "start")
 		assert(start.id == def.id and start.visit == c.visit and start.teach[1] == p.UserId, "with its lesson: " .. def.id)
 	end
 end)
@@ -208,7 +208,7 @@ check("client/Surprises: free hands, lesson, a move, the end, a rebuilt head, a 
 	local camera = { ViewportSize = Vector2.new(1000, 1000), FieldOfView = 60, CFrame = CFrame.new(0, 0, 0), WorldToViewportPoint = function(_, p)
 		return Vector3.new(500 + p.X * 100, 500 - p.Y * 100, p.Z), true
 	end }
-	local infos, views, shared = {}, {}, { paused = false }
+	local infos, views, shared, built = {}, {}, { paused = false }, {}
 	local function wait(t)
 		return function(_, name)
 			return t[name] or error("no " .. name)
@@ -222,6 +222,7 @@ check("client/Surprises: free hands, lesson, a move, the end, a rebuilt head, a 
 	end
 	local mods = {
 		HUD = { surprise = function(steps, point) table.insert(lessons, { steps = steps, point = point }) end },
+		ToolModels = { ready = function(id) return built[id] end, build = function(id) built[id] = true return { Destroy = function() end } end },
 		Lobby = { shared = shared }, Input = input, MeshBuilder = {}, Quality = {}, Sfx = { play = function() end }, Fx = { burst = function() end },
 		Tools = { popText = function(_, text) table.insert(pops, text) end },
 	}
@@ -252,7 +253,8 @@ check("client/Surprises: free hands, lesson, a move, the end, a rebuilt head, a 
 		end },
 	}, { __index = getfenv() })
 	local S = setfenv(assert(loadstring(kit.client, "=client/Surprises")), env)()
-	S.init({ infos = infos, view = function(chair) return views[chair] end, send = error, sendOnly = function(chair, op, visit)
+	local walking = {}
+	S.init({ infos = infos, view = function(chair) return views[chair] end, coming = function(chair) return walking[chair] or views[chair] end, send = error, sendOnly = function(chair, op, visit)
 		table.insert(sent, { op = op, visit = visit })
 	end })
 	local function frames(free)
@@ -266,6 +268,7 @@ check("client/Surprises: free hands, lesson, a move, the end, a rebuilt head, a 
 	end
 	infos[1], views[1] = { visit = 5 }, newView()
 	S.onServer(1, { k = "due", visit = 5, id = "stub" })
+	assert(built.foam, "what it lends is there before it says its hands are free")
 	frames(false)
 	assert(#sent == 0, "nothing to say yet")
 	frames(true)
@@ -299,6 +302,26 @@ check("client/Surprises: free hands, lesson, a move, the end, a rebuilt head, a 
 	infos[1] = nil
 	frames(true)
 	assert(folders[3].gone and views[1].cancelled, "gone with them")
+
+	-- one that comes in with them: on their head on the way in, hands off and no lesson until they sit and nothing else is open
+	Stub.sits = true
+	local n, made = #lessons, #folders
+	infos[1], views[1], walking[1] = { visit = 8, order = {}, surprise = { k = "start", visit = 8, id = "stub", seed = 1, cell = 1, t = 0, state = { over = false }, teach = { 1 } } }, nil, newView()
+	frames(true)
+	assert(#folders == made + 1 and not folders[#folders].gone and #lessons == n and not S.hand(1, {}, true, 0.1, palm), "seen on the way in, and no more")
+	views[1] = walking[1]
+	frames(true)
+	infos[1].told = true
+	frames(false)
+	assert(#folders == made + 1 and #lessons == n, "a menu first")
+	frames(true)
+	assert(#lessons == n + 1 and lessons[#lessons].steps and S.hand(1, {}, true, 0.1, palm), "then the lesson, on the same head")
+	infos[1], walking[1] = { visit = 9, order = { vip = 1 }, surprise = { k = "start", visit = 9, id = "stub", seed = 1, cell = 1, t = 0, state = { over = false }, teach = {} } }, newView()
+	views[1] = nil
+	frames(true)
+	assert(#folders == made + 1, "a VIP takes the hat off first")
+	infos[1], walking[1], Stub.sits = nil, nil, nil
+	frames(true)
 
 	-- a swing at a thing 5 studs away in the middle of the screen, 0.5 studs round
 	infos[1], views[1] = { visit = 7, surprise = { k = "start", visit = 7, id = "stub", seed = 1, cell = 1, t = 9, state = { over = false }, teach = {} } }, newView()
@@ -351,7 +374,7 @@ end))
 
 check("Phone call, server: a smack costs one point once, is no slap, and pays nothing; sitting it out pays a little", function()
 	local Phone = Rules.BY_ID.phone
-	assert(Phone.ready and not Rules.BY_ID.lice and not Rules.BY_ID.gum.ready and not Rules.BY_ID.property.ready, "the only one that comes by itself")
+	assert(Phone.ready and not Rules.BY_ID.lice, "it comes by itself")
 	for _, smack in { true, false } do
 		table.clear(kit.sleepers)
 		local room = kit.newRoom(nil, nil, kit.store())
@@ -566,6 +589,7 @@ end)
 
 check("Gum, server: soap, pull, rinse, each in its turn and in its own time; scissors never have it out", function()
 	local Gum = Rules.BY_ID.gum
+	assert(Gum.ready, "it comes by itself")
 	table.clear(kit.sleepers)
 	local room = kit.newRoom(nil, nil, kit.store())
 	room.start()
@@ -606,6 +630,56 @@ check("Gum, server: soap, pull, rinse, each in its turn and in its own time; sci
 	assert(c.state.penalty == before and c.state.slaps == 0 and not c.surprise and not c.done and Gum.cost == nil, "no points off")
 end)
 
+check("Gum, server: comes by itself to salons without foam or rinse, alone and in co-op, and nobody gets one in Compete", with(function()
+	local Gum = Rules.BY_ID.gum
+	Rules.LIST = { Gum }
+	for _, n in { 1, 2 } do
+		local room, who, c = salon(4, false, n)
+		assert(room.Room.of(who[1]).mode == (if n == 1 then "shop" else "coop"), "test setup")
+		assert(c.surprise and not c.surprise.forced and c.surprise.def == Gum, "rolled")
+		snip(room, who[1])
+		run(1)
+		for _, p in who do
+			assert(not p.profile.unlocked.wash, "nobody owns the bottles")
+			free(room, p, true)
+		end
+		snip(room, who[1])
+		run(1)
+		for _, p in who do
+			assert(said(p, "start").id == "gum")
+		end
+		local turn = 0
+		while c.surprise and turn < 200 do -- by turns
+			run(0.1)
+			turn += 1
+			local state = c.surprise and c.surprise.state
+			if state then
+				act(room, who[turn % n + 1], { k = Gum.WORK[state.step], p = math.min(1, state.p + 0.02) })
+			end
+		end
+		for _, p in who do
+			assert(said(p, "end").outcome == "clean" and said(p, "end").bonus > 0, "soaped, pulled and rinsed with what is lent")
+		end
+		assert(room.request(who[1], "finish", 1))
+		run(30)
+		local nextOne = room.Room.of(who[1]).chairs[1]
+		assert(nextOne and nextOne ~= c and nextOne.surprise and nextOne.surprise.def == Gum and nextOne.surprise.state == nil, "and the next customer has a new one")
+	end
+	table.clear(kit.sleepers)
+	local room = kit.newRoom(nil, false)
+	room.day = 4
+	room.start()
+	local host = room.join(1)
+	room.join(2)
+	assert(room.lobby(host, "mode", "compete"))
+	run(60)
+	local s = room.Room.of(host)
+	assert(s.mode == "compete" and next(s.chairs), "test setup")
+	for _, c in s.chairs do
+		assert(not c.surprise, "a duel is about the score")
+	end
+end))
+
 check("Gum, client: soap, a long pull and water with lent bottles or their own, scissors that stick, a partner, 48 points for a finger, nothing left behind", function()
 	local Gum = Rules.BY_ID.gum
 	local rng = { NextInteger = function() return 1 end }
@@ -642,7 +716,7 @@ check("Gum, client: soap, a long pull and water with lent bottles or their own, 
 			play = function(name, at) assert(typeof(at) == "Vector3" and shared["shared/Config"].SFX[name], name) heard[name] = (heard[name] or 0) + 1 end,
 			loop = function(name, on) assert(shared["shared/Config"].SFX[name], name) looped = if on then name else false end, loopLevel = function() end,
 		},
-		Tools = { popText = function(_, text) pops[text] = (pops[text] or 0) + 1 end },
+		Tools = { popText = function(_, text) pops[text] = (pops[text] or 0) + 1 end, drop = function(h) h.held, h.tool = nil, nil end },
 	}
 	client.WaitForChild = wait(client)
 	local rules = { CustomerState = shared["shared/CustomerState"] }
@@ -666,12 +740,12 @@ check("Gum, client: soap, a long pull and water with lent bottles or their own, 
 	}, { __index = getfenv() })
 	local module = setfenv(assert(loadstring(kit.gum, "=client/surprises/Gum")), env)()
 
-	local function salon(style)
+	local function salon(kept) -- kept = the glove of the last one
 		heard, pops, felt = {}, {}, {}
 		local view = {
 			iNeck = 1, iHead = 2, bones = { { pos = Vector3.new(0, 1.5, 0), tr = Vector3.zero }, { pos = Vector3.new(0, 2, 0), tr = Vector3.zero } }, headC = Vector3.new(0, 3, 0),
 			state = { scalp = {}, hair = {} }, decoded = { positions = {}, normals = {} }, reaction = {}, faces = {}, depth = 0.4,
-			order = { look = { hair = Color3.fromRGB(1, 2, 3) }, services = { { kind = "haircut", style = style } } },
+			order = { look = { hair = Color3.fromRGB(1, 2, 3) }, services = { { kind = "haircut" } } },
 		}
 		for a = 0, 330, 15 do
 			for b = 10, 80, 7 do
@@ -709,7 +783,7 @@ check("Gum, client: soap, a long pull and water with lent bottles or their own, 
 			return true
 		end
 		it = module.start(ctx)
-		local glove, was = {}, false
+		local glove, was = kept or {}, false
 		local function step(down, dt)
 			dt = dt or 1 / 60
 			clock += dt
@@ -887,6 +961,61 @@ check("Gum, client: soap, a long pull and water with lent bottles or their own, 
 		end
 	end
 
+	do -- one gum after another in the same salon: soap and water are there each time, however the last one ended and whatever is in the hand
+		local glove, old = {}, nil
+		local function take(tool, step)
+			local at = camera:WorldToViewportPoint(tool.at)
+			input.pointer = Vector2.new(at.X, at.Y)
+			input.aim = input.pointer
+			step(true) -- (with a tool in hand: puts that away)
+			step(true)
+			return glove.lent == tool.id and glove.tool == tool.model and not glove.held
+		end
+		for _, ends in { "clean", "late", "rewound with the soap in hand", "rewound with the water in hand", "clean" } do
+			for _, held in { "", "scissors", "foam", "rinse", "comb" } do
+				if held ~= "" then
+					glove.held, glove.tool = { id = held }, { own = true }
+				end
+				local it, ctx, _, step, drag = salon(glove)
+				local how = ends .. ", " .. held
+				rest(step, 0.5)
+				local soap, water = it.tools[1], it.tools[3]
+				assert(soap.model ~= old and not soap.model.dead and not water.model.dead, "a pair of its own")
+				if held == "foam" then
+					assert(not soap.model.Parent, "they have some in hand")
+					glove.held, glove.tool = nil, nil -- and put it down
+					rest(step, 0.5)
+				end
+				assert(soap.model.Parent == ctx.folder and soap.at, "the soap hangs there: " .. how)
+				assert(take(soap, step), "one press takes it: " .. how)
+				if ends ~= "rewound with the soap in hand" then
+					step(false)
+					drag(2, 9, nil, true)
+					step(false)
+					drag(1.2, 9)
+					step(false)
+					if held ~= "" then
+						glove.held, glove.tool = { id = "scissors" }, { own = true }
+					end
+					rest(step, 1)
+					assert(ctx.state.step == 3 and water.model.Parent == ctx.folder and water.at, "the water hangs there: " .. how)
+					assert(take(water, step), "and one press takes that: " .. how)
+				end
+				if ends == "clean" then
+					step(false)
+					drag(0, 9)
+					assert(ctx.state.over == "clean")
+				end
+				if ends == "clean" or ends == "late" then
+					it:finish(ends)
+				end
+				it:cancel()
+				assert(glove.tool == nil and glove.lent == nil and soap.model.dead and water.model.dead and not looped, "nothing left in the glove")
+				old = soap.model
+			end
+		end
+	end
+
 	do -- the bottles load late, or never: a bare hand does. And the other hand takes over: neither glove keeps one
 		late = {}
 		local it, ctx, _, step, drag, onGum, glove = salon()
@@ -987,7 +1116,18 @@ end)
 
 check("Lost property, server: clicks and scissors get nothing out, three pulls do, and it pays a little", function()
 	local Lost = Rules.BY_ID.property
-	assert(Lost.ready == false, "only from the test keys until the owner has tried it")
+	assert(Lost.ready, "it comes by itself")
+	local chance, list = Rules.CHANCE, Rules.LIST
+	Rules.CHANCE, Rules.LIST = 1, { Lost }
+	local rolled, why = xpcall(function()
+		local _, who, c = salon(4, false, 2)
+		for _, p in who do
+			assert(said(p, "start").id == "property" and said(p, "start").visit == c.visit and not said(p, "due"), "everybody is told as the customer comes")
+		end
+		assert(c.surprise.at and not c.surprise.holds)
+	end, debug.traceback)
+	Rules.CHANCE, Rules.LIST = chance, list
+	assert(rolled, why)
 	for _, all in { true, false } do
 		table.clear(kit.sleepers)
 		local room = kit.newRoom(nil, nil, kit.store())
@@ -999,13 +1139,14 @@ check("Lost property, server: clicks and scissors get nothing out, three pulls d
 		assert(room.request(p, "dev", "surprise:property", room.Room.of(p).stream[p]), "from the owner's test keys, ready or not")
 		run(3)
 		local c = room.Room.of(p).chairs[1]
-		snip(room, p)
-		free(room, p, true)
-		snip(room, p)
-		run(1)
-		assert(said(p, "start").id == "property" and said(p, "start").teach[1] == p.UserId)
-		local before = c.state.penalty
-		run(10)
+		local there = seated(p, 1).surprise
+		assert(there and there.k == "start" and there.id == "property" and there.teach[1] == p.UserId, "in their hair before any snip, and before anybody's hands are free")
+		assert(room.request(p, "seated", c.visit))
+		local before, drained = c.state.penalty, c.drained
+		run(90)
+		assert(c.surprise and c.drained > drained and not c.surprise.holds, "the timer runs, and nothing sinks back")
+		local late = room.join(3)
+		assert(seated(late, 1).surprise.k == "start", "whoever comes to look sees them too")
 		for i = 1, 3 do
 			act(room, p, { k = "pull", i = i, p = 1, at = Vector3.zero })
 			run(0.2)
@@ -1023,6 +1164,10 @@ check("Lost property, server: clicks and scissors get nothing out, three pulls d
 				local was = c.surprise.state.p[i]
 				act(room, p, { k = "pull", i = i, p = math.min(1, was + 0.2), at = Vector3.zero })
 				act(room, p, { k = "pull", i = i, p = math.min(1, was + 0.045), at = Vector3.zero })
+				if n == 5 then
+					run(0.2)
+					assert(c.surprise.holds, "the timer waits while somebody pulls")
+				end
 			end
 			assert(n > Lost.SECS * 10 * 0.8 and n < 60, "the server's own seconds: " .. n / 10)
 			if not (all and i == 3) then
@@ -1033,7 +1178,19 @@ check("Lost property, server: clicks and scissors get nothing out, three pulls d
 				assert(line and table.find(Lost.says[Lost.ITEMS[c.surprise.state.item[i]]], line[3]), "a word for each")
 			end
 		end
-		run(if all then 0.5 else 62)
+		if all then
+			run(0.5)
+		else
+			drained = c.drained
+			run(70)
+			assert(c.surprise and c.drained > drained, "the others stay in there, on the customer's own time")
+			c.surprise.held, c.surprise.pulledAt = Lost.secs, room.Room.now(c.salon)
+			run(0.5)
+			assert(not c.surprise.holds, "nobody stops the clock for ever")
+			room.Surprises.rewound(1, c)
+			assert(c.surprise, "the Time Stone leaves them in")
+			room.Surprises.leave(1, c)
+		end
 		local over = said(p, "end")
 		assert(over.outcome == (if all then "found" else "some") and over.bonus > 0 and over.bonus <= Rules.pay(Lost, "found", nil, c.order.price), tostring(over.outcome))
 		assert(all or over.bonus < Rules.pay(Lost, "found", nil, c.order.price), "a third of the way, a third of the money")
@@ -1297,5 +1454,79 @@ check("Lost property, client: hold and drag, no click, no blade, a partner, 48 p
 		it, ctx = salon({ item = { 1, 2, 3 }, p = { 1, 0.4, 0 }, room = { 0, 0, 0 }, at = { 0, 0, 0 } })
 		assert(ctx.parts[1].Transparency == 1 and it.things[2].off.Magnitude > 0 and it:point() == it.things[2].at)
 		it:cancel()
+	end
+end)
+
+check("Phone call: a click, a tap, RT, a held sweep, a flick and a partner's smack each sound once, through client/Surprises", function()
+	local shared, def, clock = kit.loaded, Rules.BY_ID.phone, 100
+	local Config = shared["shared/Config"]
+	for _, how in { "click", "tap", "pad", "sweep", "flick", "partner", "only the end" } do
+		local heard, sent, user = {}, 0, { PreferredInput = if how == "tap" then "touch" elseif how == "pad" then "gamepad" else "mouse" }
+		local function wait(t)
+			return function(_, name)
+				return t[name] or error("no " .. name)
+			end
+		end
+		local function thing()
+			local part = { Size = Vector3.one, PivotOffset = CFrame.identity }
+			function part.PivotTo() end
+			function part.Clone() return thing() end
+			function part.Destroy() end
+			return part
+		end
+		local mods = {
+			HUD = { surprise = function() end }, Lobby = { shared = {} }, Quality = {}, ToolModels = {}, CameraRig = { shake = function() end }, Fx = { burst = function() end },
+			Input = { pointer = Vector2.zero, inPlay = function() return true end, haptic = function() end }, Voice = { say = function() end }, Tools = { popText = function() end },
+			MeshBuilder = { build = function() return { part = thing() } end },
+			Sfx = { play = function(name, at, volume)
+				assert((Config.SFX[name] or "") ~= "" and typeof(at) == "Vector3" and volume > 0, name)
+				heard[name] = (heard[name] or 0) + 1
+				return { Destroy = function() assert(name == "phone_talk", "cut off: " .. name) end }
+			end },
+		}
+		mods.WaitForChild = wait(mods)
+		local rules = { Surprises = Rules, MeshData = { decode = function() return { tris = {}, tags = {} } end }, Swing = shared["shared/Swing"], BodyPose = shared["shared/BodyPose"],
+			Config = Config, PhoneMotion = shared["shared/PhoneMotion"], meshes = { WaitForChild = function() return {} end } }
+		local env = setmetatable({
+			script = { Parent = mods }, require = function(m) return m end, warn = function(...) error(table.concat({ ... }, " ")) end, os = { clock = function() return clock end },
+			workspace = { CurrentCamera = { ViewportSize = Vector2.new(1000, 1000), FieldOfView = 60, CFrame = Config.CHAIRS[1] * CFrame.new(0, 2, -5),
+				WorldToViewportPoint = function() return Vector3.new(500, 500, 5), true end } },
+			Enum = { KeyCode = {}, Material = {}, PreferredInput = { KeyboardAndMouse = "mouse" } }, Instance = { new = thing }, task = { spawn = function(f, ...) f(...) end },
+			game = { GetService = function(_, name)
+				return if name == "Players" then { LocalPlayer = { UserId = 1 } } elseif name == "GuiService" then {} elseif name == "UserInputService" then user
+					else { WaitForChild = function() return { WaitForChild = wait(rules) } end }
+			end },
+		}, { __index = getfenv() })
+		local inner = setmetatable({ script = { Parent = { Parent = mods } } }, { __index = env })
+		mods.surprises = { WaitForChild = wait({ Phone = setfenv(assert(loadstring(kit.phone, "=client/surprises/Phone")), inner)() }) }
+		local S = setfenv(assert(loadstring(kit.client, "=client/Surprises")), env)()
+		local view = { iHead = 1, bones = { { dl = CFrame.identity, tr = Vector3.zero } }, boneIndex = {}, cf = Config.CHAIRS[1], expr = "idle", state = { scalp = { 1 } },
+			decoded = { positions = { Vector3.new(1, 3, 0) } }, headPosition = function() return Config.CHAIRS[1] * Vector3.new(0, 3, 0) end, express = function() end, lookAt = function() end }
+		S.init({ infos = { { visit = 5 } }, view = function() return view end, send = error, sendOnly = function(_, op) sent += if op.k == "act" then 1 else 0 end })
+		local function frames(secs)
+			for _ = 1, math.floor(secs * 60 + 0.5) do
+				clock += 1 / 60
+				S.frame(1 / 60, 1, true)
+			end
+		end
+		S.onServer(1, { k = "start", visit = 5, id = "phone", seed = 1, cell = 1, t = 0, state = def.new(), teach = {} })
+		frames(4.2)
+		assert(heard.phone_ring == 3 and heard.phone_open == 1 and heard.phone_talk == 1 and not heard.phone_smack, "rings, opens, the other end talks")
+		local glove, ray = {}, { ClosestPoint = function(_, q) return q + Vector3.new(0, if how == "tap" or how == "pad" then 0.7 else 0, 0) end }
+		if how == "flick" then
+			assert(S.smack(1, { v = Vector3.new(9, 0, 0) }, glove, false, 1 / 60))
+		elseif how == "partner" then
+			S.onServer(1, { k = "act", visit = 5, a = { k = "smack" }, state = { smacked = true } })
+		elseif how ~= "only the end" then
+			assert(S.hand(1, ray, how ~= "sweep", 1 / 60, glove))
+		end
+		if how ~= "only the end" then
+			assert(heard.phone_smack == 1, "at once, not when the server answers: " .. how)
+			frames(0.2)
+		end
+		S.onServer(1, { k = "end", visit = 5, outcome = "smacked", bonus = 0 })
+		frames(3)
+		assert(heard.phone_smack == 1 and heard.phone_clatter == 2 and not heard.phone_shut and heard.phone_talk == 1, "one smack, then the floor: " .. how)
+		assert(sent == (if how == "partner" or how == "only the end" then 0 else 1), how)
 	end
 end)

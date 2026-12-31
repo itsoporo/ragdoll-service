@@ -2,7 +2,9 @@
 -- true state, checks every move against the surprise's own rules, holds the customer's timer meanwhile and pays. Called from Shift.
 -- Goes out as Shop("surprise", chair, {k, visit, ...}): "due" (get it ready, and say when your hands are free), "start", "act" (somebody
 -- else's move), "state" (yours did not count: this is how it is), "end" (outcome = nil: called off).
--- c.surprise, from the roll until it is over = {def, seed, from, base, free, acted, due?, cutAt?, cell?, forced?, at?, state?}
+-- One with `sits` (the lost property) is there from the start: it comes in with them, holds the timer only while somebody is at it, and stays until DONE.
+-- c.surprise, from the roll until it is over = {def, seed, from, base, free, acted, due?, cutAt?, cell?, forced?, at?, state?, holds?, and with
+-- sits: pulledAt?, held = seconds it has held the timer, last?, spoke?}
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Net = require(Shared.Net)
 local Orders = require(Shared.Orders)
@@ -13,6 +15,8 @@ local Room = require(script.Parent.Room)
 local Surprises = {}
 
 local rng = Random.new()
+local LINGER = 4 -- sits: seconds the timer still waits after a move
+local SPEAK = 4 -- sits: seconds after they sat down, so their hello can be read first
 
 local function cutScore(c): number
 	for _, s in Orders.score(c.state, c.order, 0).steps do
@@ -25,10 +29,14 @@ end
 
 local function plan(c, def, from: number, forced: boolean?)
 	c.surprise = { def = def, seed = rng:NextInteger(1, 2 ^ 30), from = from, base = cutScore(c), forced = forced, free = {}, acted = {} }
+	if def.sits then
+		local x = c.surprise
+		x.state, x.at, x.due, x.cell, x.held = def.new(Random.new(x.seed)), Room.now(c.salon), true, 1, 0
+	end
 end
 
 -- Shift.spawnCustomer, once somebody has a chair.
-function Surprises.roll(s, c)
+function Surprises.roll(s, chair: number, c)
 	if s.mode == "compete" or c.fresh or not Rules.eligible(c.order, s.shift.n) or rng:NextNumber() >= Rules.CHANCE then
 		return
 	end
@@ -36,10 +44,13 @@ function Surprises.roll(s, c)
 	if def then
 		s.lastSurprise = def.id
 		plan(c, def, rng:NextNumber(Rules.START[1], Rules.START[2]))
+		if def.sits then
+			Room.tell(s, "surprise", chair, Surprises.info(c))
+		end
 	end
 end
 
--- The owner's test salon (OwnerTools): this one, at the next snip, whatever the day and whether it is ready or not.
+-- The owner's test salon (OwnerTools): this one, at the next snip (sits: at once, the caller tells everybody), whatever the day and whether it is ready or not.
 function Surprises.force(c, id: string)
 	plan(c, Rules.BY_ID[id], 0, true)
 end
@@ -108,6 +119,24 @@ local function finish(chair: number, c, outcome: string, part: number?)
 	c.surprise = nil
 end
 
+-- Time was turned back. What they came in with is still in there, and what came out of it stays out.
+function Surprises.rewound(chair: number, c)
+	if c.surprise and not c.surprise.def.sits then
+		Surprises.cancel(chair, c)
+	end
+end
+
+-- Shift.conclude, before the bonus is counted: with sits, whatever they did of it is paid at the bell.
+function Surprises.leave(chair: number, c)
+	local x = c.surprise
+	if x and x.def.sits then
+		local outcome, part = x.def.done(x.state, x.def.secs)
+		if outcome then
+			finish(chair, c, outcome, part)
+		end
+	end
+end
+
 -- Nobody who works here is in a lesson, a menu or a minigame: they said so themselves (client/Surprises), and silence is a no.
 local function everybodyFree(s, x): boolean
 	local any = false
@@ -124,7 +153,20 @@ end
 
 local function step(s, chair: number, c, t: number)
 	local x = c.surprise
-	if x.at then
+	if x.def.sits then
+		x.holds = x.pulledAt ~= nil and t - x.pulledAt < LINGER and x.held < x.def.secs
+		x.held += if x.holds then t - (x.last or t) else 0
+		x.last = t
+		if not (x.spoke or x.pulledAt or c.waiting) and t - c.arriveAt >= SPEAK then
+			x.spoke = true
+			say(c, chair, "start")
+		end
+		local outcome, part = x.def.done(x.state, 0)
+		if outcome then
+			finish(chair, c, outcome, part)
+		end
+		return
+	elseif x.at then
 		local outcome, part = x.def.done(x.state, t - x.at)
 		if outcome or t - x.at >= x.def.secs then
 			finish(chair, c, outcome or "late", part)
@@ -146,7 +188,7 @@ local function step(s, chair: number, c, t: number)
 			return
 		end
 	end
-	x.state, x.at = x.def.new(Random.new(x.seed)), t
+	x.state, x.at, x.holds = x.def.new(Random.new(x.seed)), t, true
 	Room.tell(s, "surprise", chair, Surprises.info(c))
 	say(c, chair, "start")
 end
@@ -161,7 +203,7 @@ function Surprises.tick(s, chair: number, c, t: number): boolean
 		warn("[Surprises]", err)
 		Surprises.cancel(chair, c)
 	end
-	return c.surprise ~= nil and c.surprise.at ~= nil
+	return c.surprise ~= nil and c.surprise.holds == true
 end
 
 -- {t = "surprise"} from Shift.onOp: the salon, the chair and the customer have been checked.
@@ -182,7 +224,7 @@ function Surprises.onOp(player: Player, chair: number, c, op)
 			ok, line = x.def.act(x.state, a, t - x.at)
 		end
 		if ok then
-			x.acted[player] = t
+			x.acted[player], x.pulledAt = t, t
 		end
 		for _, p in if ok then Room.viewers(s) else { player } do
 			if not ok or p ~= player then

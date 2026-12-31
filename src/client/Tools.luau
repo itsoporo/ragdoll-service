@@ -686,7 +686,7 @@ local coat = { again = false, foam = false } -- this customer got a second coat 
 local pick = { active = false, start = nil }
 local mk = { still = 0, done = {}, view = nil, zoneSets = nil }
 local brow = { last = nil, best = 0, done = false } -- slits: where the blade was, best score so far
-local cup = { level = 1, tilt = 0, drunk = 0, spill = 0, splashed = false, said = false }
+local cup = { level = 1, tilt = 0, drunk = 0, spill = 0, said = false } -- drunk: 0..1 of the cup, never goes back; spill: since the last word about it
 local strip = { view = nil, side = 1, base = 0, x = 0, p = 0, sent = 0, sentAt = 0 } -- the pull on a nose strip that is under way (view = nil: none)
 local pinch = { soft = nil, view = nil } -- bare-hand pinch-and-stretch of the jelly face (view.soft)
 -- The SoftBody the local hand is stretching, or nil (sent in the hands stream; co-op pinches yield to it).
@@ -700,7 +700,8 @@ function Tools.onGrab(entry)
 		towel.temp, towel.press = 1, 0
 		hooks.toast("Wave it to cool, then press it on!", "wait")
 	elseif id == "cup" then
-		cup.level, cup.tilt, cup.drunk, cup.spill, cup.splashed, cup.said = 1, 0, 0, 0, false, false
+		cup.level, cup.tilt, cup.drunk, cup.spill, cup.said = 1, 0, 0, 0, false
+		cup.sipAt, cup.missAt = nil, nil
 	elseif id == "airblower" then
 		hooks.toast("One press. Everything goes.")
 	elseif id == "lipstick" then
@@ -1399,7 +1400,23 @@ local function dampMeter(view)
 end
 
 ----------------------------------------------------------------------------------------------------
--- ctx = {hand, view, chair, order, hit, tip, using, pressed, guard, color, dt}
+local SIP = { catch = 1.2, keep = 1.7 } -- studs from the mouth to the cursor's line: the face, and how far it may wander off once there
+-- The cup finds the mouth by itself: the hit to use instead of the one under the cursor, or nil (too far off, or their back is turned).
+-- It is on the mouth, not on the skin under the cursor, so it goes along as the head tips back to drink.
+function Tools.sipHit(view, origin: Vector3, dir: Vector3, sipping: boolean?)
+	local mouth, face = view:mouthPosition(), view:_world(view.iHead).LookVector
+	local to, ahead = mouth - origin, dir.Unit
+	if (to - ahead * math.max(0, to:Dot(ahead))).Magnitude > (if sipping then SIP.keep else SIP.catch) or face:Dot(to.Unit) > 0.35 then
+		return nil
+	end
+	local hit = view:raycast(mouth + face * 2, face * -4)
+	if hit then
+		hit.pos, hit.normal, hit.tag, hit.dist = mouth, face, "mouth", to.Magnitude -- (not the tip of a big nose)
+	end
+	return hit
+end
+
+-- ctx = {hand, view, chair, order, hit, tip, using, pressed, guard, color, dt}; sipping = hit is Tools.sipHit's
 function Tools.use(ctx)
 	local hand, view, chair, dt = ctx.hand, ctx.view, ctx.chair, ctx.dt
 	local entry = hand.held
@@ -1448,6 +1465,7 @@ function Tools.use(ctx)
 		mk.still = 0
 		rinse.frac, rinse.dry = 0, 0 -- no stale meter or splash penalty after a rewind or chair change
 		coat.again, coat.foam = false, false
+		cup.level, cup.drunk, cup.spill, cup.said = 1, 0, 0, false
 	end
 	if brow.last and not (touching and (FACE_TAGS[hit.tag] or EYE_TAGS[hit.tag])) then
 		browLifted(view)
@@ -2085,12 +2103,16 @@ function Tools.use(ctx)
 			end
 		end
 	elseif id == "cup" then
-		-- just hold: the cup tips as far as they can gulp and no further, so it only spills away from the mouth
+		-- just hold: the cup tips as far as they can gulp and no further, so it only spills away from the mouth. What is spilled
+		-- is not missing from the cup: a miss only pauses the drink
 		local water = entry.parts.water
 		ToolDefs.state(entry.model).level = cup.level
+		if view then
+			view.drink = cup -- DrinkGauge shows it
+		end
 		local threshold = 0.18 + (1 - cup.level) * 0.55 -- where the water reaches the rim
-		local SIP = 0.36 -- a second
-		cup.tilt = math.clamp(cup.tilt + (if ctx.using then dt * 0.6 else -dt * 1.4), 0, threshold + SIP / 2.4)
+		local GULP = 0.36 -- a second
+		cup.tilt = math.clamp(cup.tilt + (if ctx.using then dt * 1.2 else -dt * 1.4), 0, threshold + GULP / 2.4)
 		hand.toolGrip = DEFS.cup.grip * CFrame.Angles(-cup.tilt * 1.7, 0, 0)
 		if water then
 			water.Transparency = if cup.level > 0.02 then 0.2 else 1
@@ -2099,42 +2121,59 @@ function Tools.use(ctx)
 			local flow = math.max(0, cup.tilt - threshold) * 2.4
 			if flow > 0 then
 				local poured = 2 * flow * dt -- a cup is gone in a second and a half
-				cup.level = math.max(0, cup.level - poured)
-				local mouth = view and view:mouthPosition()
-				if view and mouth and (ctx.tip - mouth).Magnitude < 0.9 then
-					cup.drunk += poured
+				if view and ctx.sipping then
+					local mouth = view:mouthPosition()
+					cup.level = math.max(0, cup.level - poured)
+					cup.drunk = 1 - cup.level
+					cup.sipAt, cup.missAt = os.clock(), nil
+					view:holdStill()
 					view:express("drink", 0.4)
 					view.cupAt = entry.model:GetPivot().Position -- their hand comes up to help
 					if every("gulp", 0.9) then
 						play("gulp", mouth, 0.45)
 						haptic("soft")
 					end
+					loop("rinse_loop", mouth, 0.25, 1.25)
+					if every("pour", 0.05) then
+						local rim = ctx.tip + Vector3.new(0, 0.12, 0)
+						Fx.burst("pour", rim, 2, mouth - rim)
+					end
+					if every("slosh", 0.2) then
+						view:slosh(7) -- more than they can swallow
+					end
 				else
 					cup.spill += poured
-					Fx.burst("water", ctx.tip, 3, Hands.toolCFrame(hand).LookVector)
+					cup.missAt, cup.sipAt = os.clock(), nil
+					if every("pour", 0.05) then -- (one a frame left no room for the splutter: Quality's fx.sprites)
+						Fx.burst("water", ctx.tip, 3, Hands.toolCFrame(hand).LookVector)
+					end
+					loop("rinse_loop", ctx.tip, 0.25, 1.25)
 					if view and hit and FACE_TAGS[hit.tag] and every("pourwet", 0.2) then
 						view:wetAt(hit.pos, 1.8, 0.8)
 						view:express("surprised", 0.4)
 					end
+					if view and hit and every("splutter", 2) then -- (hit: it lands on them, not on the floor)
+						Fx.burst("spray", view:mouthPosition(), 14, view.cf.LookVector)
+						view:slosh(8)
+						play("spill_splash", hit.pos, 0.6)
+						view:vocal("gasp", 0.6)
+						view:express("surprised", 0.6)
+					end
 				end
 			end
-			if cup.spill > 0.3 and not cup.splashed and view then
-				cup.splashed = true
-				mistake(view, chair, "splash", "Splash! Hold the cup at their mouth.")
+			if cup.spill > 0.3 and view and every("spilled", 4) then
+				cup.spill = 0
+				hooks.toast("Splash! Hold the cup at their mouth.")
 			end
 			if cup.level <= 0.01 and not cup.said then
 				cup.said = true
-				if cup.drunk >= 0.55 then
-					if state and not state.watered then
-						hooks.send(chair, { t = "water" })
-						hooks.event("water")
-						hooks.toast("Ahh, refreshing!")
-						haptic("thud")
-					end
-					hooks.event("cupdone") -- the cup goes back by itself
-				else
-					hooks.toast("That went everywhere except my mouth! Grab another cup.")
+				if state and not state.watered then
+					hooks.send(chair, { t = "water" })
+					hooks.event("water")
+					hooks.toast("Ahh, refreshing!")
+					haptic("thud")
 				end
+				hooks.event("cupdone") -- the cup goes back by itself
 			end
 		end
 	end

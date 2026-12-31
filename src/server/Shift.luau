@@ -778,7 +778,7 @@ spawnCustomer = function(s, i: number, instant: boolean?)
 		end
 	end
 	seat(s, i, order, seed, thirst(order), fresh, nil, nil, instant)
-	Surprises.roll(s, s.chairs[i])
+	Surprises.roll(s, i, s.chairs[i])
 end
 
 local function seated(s, c)
@@ -836,6 +836,7 @@ local function conclude(s, chair: number, c, result, ringer: Player?)
 	result.line = if c.order.tutorial and result.stars >= 4
 		then "WOW! Everyone at school is getting this cut."
 		else Orders.verdict(rng, result)
+	Surprises.leave(chair, c)
 	Reactions.onFinish(chair, c, result)
 	if c.order.disguise and not result.unpaid then
 		result.line = "Surprise! It was me, " .. c.order.disguise .. "!"
@@ -1887,7 +1888,7 @@ local function onRequest(player: Player, kind, arg, visit)
 	elseif kind == "rewind" then -- the Time Stone on the chair they are at
 		local ok, why = Rewind.use(s, player, int(arg, 1, #Config.CHAIRS) and arg, visit, profiles, head)
 		if ok then
-			Surprises.cancel(arg, s.chairs[arg])
+			Surprises.rewound(arg, s.chairs[arg])
 			Room.tell(s, "rewind", arg, info(s.chairs[arg]), player.DisplayName, player.UserId)
 		end
 		return ok, why

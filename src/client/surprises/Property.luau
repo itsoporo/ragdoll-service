@@ -33,7 +33,7 @@ local SPOTS = { Vector3.new(-0.64, 0.74, -0.2).Unit, Vector3.new(0, 0.96, -0.28)
 local BACK = Vector3.zAxis -- of the head: the front of each thing looks the other way
 local RAYS = { { 0, 0 }, { 0.12, 0.06 }, { -0.12, -0.06 }, { -0.05, 0.14 }, { 0.06, -0.13 } }
 local NOISE = { remote = { "pick", 0.7, 1.4 }, sandwich = { "chomp", 0.6, 1 }, shoe = { "boing", 0.5, 1.5 } } -- as it comes out
-local GOOD, TOUGH, BAD = Color3.fromRGB(255, 230, 90), Color3.fromRGB(190, 225, 255), Color3.fromRGB(255, 110, 110)
+local GOOD, TOUGH = Color3.fromRGB(255, 230, 90), Color3.fromRGB(190, 225, 255)
 local G = Vector3.new(0, -26, 0)
 local FLOOR, REST, GONE = 0.2, 0.7, 0.25 -- height it lies at; seconds it lies there, and takes to go
 
@@ -167,9 +167,10 @@ local function onSheet(p: Vector2, deep: number): Vector3
 	return ray.Origin + ray.Direction * (deep / math.max(ray.Direction:Dot(camera.CFrame.LookVector), 0.05))
 end
 
--- Which one is under the cursor? Measured on the screen: however far away they are, a finger can hit them.
-function Property:touched(studs: number)
-	local camera, p = workspace.CurrentCamera, pointer()
+-- Which one is under the cursor? Measured on the screen: however far away they are, a finger can hit them. from = not the finger, but
+-- Input.aim: a tool in the hand works up there, clear of a moving finger.
+function Property:touched(studs: number, from: Vector2?)
+	local camera, p = workspace.CurrentCamera, from or pointer()
 	local best, near = nil, math.huge
 	for _, o in self.things do
 		local v = if stuck(o) then camera:WorldToViewportPoint(o.at) else nil
@@ -215,7 +216,7 @@ function Property:hand(ray: Ray?, pressed: boolean, dt: number, glove): (Vector3
 	if not ray then
 		self:letGo()
 		if glove.held and State.CUT[glove.held.id] and Input.using then
-			local o = self:touched(NICK)
+			local o = self:touched(NICK, Input.aim)
 			if o then
 				self:clink(o, pressed)
 			end
@@ -571,7 +572,6 @@ function Property:finish(outcome: string): number
 		return 2.6
 	end
 	self.sinkAt = self.ctx.t -- they keep the rest
-	Tools.popText(self.view:headPosition() + Vector3.new(0, 1.6, 0), "TOO LATE!", BAD)
 	return 1.6
 end
 

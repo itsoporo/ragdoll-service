@@ -434,6 +434,7 @@ for _, path in paths do
 end
 
 if PAD_SOURCES then
+	PAD_SOURCES.LostProperty = SOURCES["shared/meshes/LostProperty"]
 	local run = setfenv(assert(loadstring(PAD_SOURCES.tests, "=controller")), makeEnv(root))
 	run(PAD_SOURCES, check, loaded)
 end
@@ -4121,6 +4122,7 @@ do
 			room.staff = siblings.Staff
 			siblings.Vip = load("Vip", VIP_SOURCE)
 			siblings.Surprises = load("Surprises", SURPRISES_SOURCE)
+			room.Surprises = siblings.Surprises
 			for _, ask in { "due", "must" } do
 				local real = siblings.Vip[ask]
 				siblings.Vip[ask] = function(s, ...) -- room.vip = the Daily VIP comes here too

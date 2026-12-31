@@ -11,7 +11,7 @@ modules = {
 }
 out = here / ".gen" / "phone.gen.luau"
 modules["client"] += " HudBuild HudGifts HudReel Station HudGift HudCodes HudStaff CardTrim HudStarter"
-modules["client"] += " HudDaily HudAfter HudDry HudVip Reward NosePlugs HudPlugs HudStay"
+modules["client"] += " HudDaily HudAfter HudDry HudVip Reward NosePlugs HudPlugs HudStay DrinkGauge"
 modules["shared"] += " Daily AfterHours CardStyle Taste Furnishings DecorList Pets SalonEvents Vip ReactionRules"
 out.parent.mkdir(exist_ok=True)
 measure = "--fonts" in sys.argv

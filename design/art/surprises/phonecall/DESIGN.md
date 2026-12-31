@@ -195,13 +195,13 @@ The six `phone_*` are its own (ElevenLabs sound effects, 2026-12-31; files, prom
 | When | Sound |
 | --- | --- |
 | ring, at 0, 0.8 and 1.6 s | `phone_ring` 0.55 |
-| lid opens | `phone_open` 0.8 |
+| lid opens | `phone_open` 1.6 |
 | each swing | `whoosh` 0.3, 0.8 |
-| the head goes back: the other end answers | `phone_talk` 0.4, 0.9 to 1.14 (a muted trumpet in a tiny earpiece); a smack cuts it off |
-| smack | `phone_smack` 1 and `whoosh` 0.6, 1.4. Not `slap`: that sound means a slap |
-| first landing | `phone_clatter` 1, at the phone |
-| second landing | `phone_clatter` 0.4, 1.3 |
-| they shut it themselves | `phone_shut` 0.7 |
+| the head goes back: the other end answers | `phone_talk` 0.6, 0.9 to 1.14 (a muted trumpet in a tiny earpiece); a smack cuts it off |
+| smack | `phone_smack` 1.8 with `drop` 0.9, 1.7 for its body, and `whoosh` 0.25, 1.4 (louder, it covers the smack). Not `slap`: that sound means a slap |
+| first landing | `phone_clatter` 1.4, at the phone |
+| second landing | `phone_clatter` 0.6, 1.3 |
+| they shut it themselves | `phone_shut` 1.2 |
 
 ## The phone
 

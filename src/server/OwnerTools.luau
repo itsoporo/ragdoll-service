@@ -279,7 +279,7 @@ OwnerTools.actions = {
 	end,
 }
 
--- "surprise:gum": a plain haircut with that one at the first snips, met for the first time again.
+-- "surprise:gum": a plain haircut with that one at the first snips (the lost property: in their hair already), met for the first time again.
 for _, def in SurpriseList do
 	OwnerTools.actions["surprise:" .. def.id] = function(p, s, prof, ctx)
 		prof.noTutorial, prof.served, prof.spraySeen = true, math.max(prof.served, 5), true

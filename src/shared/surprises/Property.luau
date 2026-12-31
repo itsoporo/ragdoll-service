@@ -2,14 +2,15 @@
 -- Rules only, for the server and every client alike (design/SURPRISES.md; what it should be: design/art/surprises/lostproperty/DESIGN.md).
 -- Its looks and hands: client/surprises/Property.
 local Property = {
-	-- THE SWITCH: true = it comes to customers by itself. false = only from the test keys (pause, TEST, CUSTOMERS, SURPRISES), until the owner has tried it.
-	ready = false,
+	-- THE SWITCH: true = it comes to customers by itself. false = only from the test keys (pause, TEST, CUSTOMERS, SURPRISES).
+	ready = true,
 	SECS = 2.2, -- seconds of holding and pulling each one takes, however fast the hand is. The server keeps to it, too
 
 	id = "property", name = "Lost property",
 	weight = 1, -- how often it is picked, beside the others
+	sits = true, -- they come in with these in their hair, and keep what nobody pulls out until DONE
 	every = 0.1, -- fewest seconds between two moves of one player
-	secs = 60, -- then it is over. The customer's timer stands still until then
+	secs = 60, -- the most it may hold the customer's timer in all: that only waits while somebody pulls. These are never too late
 	bonus = { found = 0.2, some = 0.2 }, -- [outcome] = share of the order's price (some: a third of it for each one that came out)
 	props = { "LostProperty:remote", "LostProperty:sandwich", "LostProperty:shoe", "GumStrand" }, -- (the strand is the hair that holds on)
 	steps = { -- the lesson, for whoever has not met it; empty = done with an empty hand
@@ -17,14 +18,13 @@ local Property = {
 		{ title = "Keep pulling!", text = "Do not let go, it is coming!", empty = true },
 		{ title = "There is more!", text = "Hold the next one and pull!", touch = "Hold the next one and drag!", pad = "Left stick to it, hold RT, pull!", empty = true },
 	},
-	says = { -- what the customer says as it starts, as each thing comes out, and at each outcome
-		start = { "Clonk? What was that?", "Careful, I store things in there.", "Did you hit something?" },
+	says = { -- what the customer says once they sit, as each thing comes out, and at each outcome
+		start = { "Careful, I store things in there.", "Is something stuck in my hair?" },
 		remote = { "My remote! I looked everywhere!", "So that's why the TV was on." },
 		sandwich = { "Oh good, lunch.", "I was saving that." },
 		shoe = { "That is not my size.", "Where's the other one?" },
 		found = { "My head feels so light!", "Any loose change in there?" },
 		some = { "Keep the rest. For next time." },
-		late = { "Fine. It lives there now." },
 	},
 	ITEMS = { "remote", "sandwich", "shoe" },
 	ROOM = 0.15, -- how much of the way a pull may be ahead of the server's clock (messages bunch up). Waiting never earns more than this
@@ -65,7 +65,7 @@ function Property.act(state, a, t: number): (boolean, string?)
 	return true, if p >= 1 and Property.count(state) < #state.p then Property.ITEMS[state.item[i]] else nil -- (after the last one they say `found`)
 end
 
--- The outcome once it is over, and how much of it was done (0 to 1, nil = all); nil while it goes on.
+-- The outcome once it is over, and how much of it was done (0 to 1, nil = all); nil while it goes on. At DONE the server asks with t = secs.
 function Property.done(state, t: number): (string?, number?)
 	local n = Property.count(state)
 	if n == #state.p then
@@ -110,7 +110,7 @@ function Property.selfTest()
 		assert(not Property.act(state, { k = "pull", i = i, p = 1 }, t + 9), "once is enough")
 		if i == 1 then
 			local outcome, part = Property.done(state, Property.secs)
-			assert(outcome == "some" and math.abs(part - 1 / 3) < 1e-6, "out of time: paid for what came out")
+			assert(outcome == "some" and math.abs(part - 1 / 3) < 1e-6, "DONE: paid for what came out")
 		end
 	end
 	assert(Property.done(state, 1) == "found" and Property.done(Property.new(rng), 99) == nil and not Property.cost, "and it never costs a point")

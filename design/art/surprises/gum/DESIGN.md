@@ -3,7 +3,7 @@
 A wad of gum is stuck in the hair. **Soap it, pull it out, rinse the pink smear off.** Scissors never get it out: they only get gummed up
 (the owner, 2026-12-31: "impossible to snip, satisfying to pull out").
 Fits the contract in `design/SURPRISES.md`: rules in `src/shared/surprises/Gum.luau`, looks and hands in `src/client/surprises/Gum.luau`.
-Both are built and checked headlessly. `ready` in the rules file is the switch: false = only from the test keys. `SECS` there is the pace.
+Both are built and checked headlessly. `ready` in the rules file is the switch, on since 2026-12-31; false = only from the test keys. `SECS` there is the pace.
 What has not been seen or felt in the game is listed at the end.
 
 | file | what |
@@ -39,7 +39,8 @@ camera and lie 0.44 studs or more behind the hairline. Height: the highest hair 
 One press, one step: what is still held when a step ends has to be let go first. Letting go early loses nothing.
 
 **Soap and water are lent.** In their step they hang beside the gum, on the side away from the head, nozzle towards it. A press on the gum or on the bottle
-takes it, letting go puts it back. They are the salon's own `foam` and `rinse` models. A bottle of the player's own does it as well: `foam` for the soap,
+takes it, letting go puts it back. A press on the bottle with the scissors (or any other tool) in hand puts that away and takes the bottle.
+Every gum brings a new pair, with or without the lesson, and none starts before both are built (`lends`). They are the salon's own `foam` and `rinse` models. A bottle of the player's own does it as well: `foam` for the soap,
 `rinse` or `spray` for the water; then none hangs there. If a model has not loaded, the bare hand does it.
 
 **The pull.** `p += clamp((drag - 0.08) / 0.42, 0, 1) * dt / 4.2`, drag in studs from where it was taken hold of, any direction. There is no "too fast" any more:

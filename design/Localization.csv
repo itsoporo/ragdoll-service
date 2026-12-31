@@ -578,6 +578,10 @@ GRANNY!"
 ,,,How will I look surprised now?!
 ,,,Hydrate {count:int} thirsty customers
 ,,,Hydrated and ready!
+,,,HYDRATION
+,,,GLUG GLUG!
+,,,MISSED!
+,,,HYDRATED!
 ,,,I WON THE FLEX-OFF.
 ,,,I WON THE FLEX-OFF. I thanked you in my speech. And my protein shake.
 ,,,I also missed my bus.
@@ -1275,7 +1279,6 @@ everything must go (especially hair)"
 ,,,That salon is open. Switch to another save first.
 ,,,That spot doesn't fit
 ,,,"That was a SLAP! Customers hate it. Free this time, the next one costs you."
-,,,That went everywhere except my mouth! Grab another cup.
 ,,,That's how you know it's science.
 ,,,The Dump
 ,,,The Golden Glove
@@ -2424,9 +2427,8 @@ Salon.OpenAll,,,OPEN ALL ({1:int})
 Salon.AfterGold,,,Golden fly! +{1} cash!
 ,,,Something is in there!
 ,,,Hold it and pull it out!
-,,,Clonk? What was that?
 ,,,"Careful, I store things in there."
-,,,Did you hit something?
+,,,Is something stuck in my hair?
 ,,,My remote! I looked everywhere!
 ,,,So that's why the TV was on.
 ,,,"Oh good, lunch."
@@ -2478,7 +2480,6 @@ Salon.AfterGold,,,Golden fly! +{1} cash!
 ,,,I was saving that.
 ,,,That is not my size.
 ,,,Where's the other one?
-,,,Fine. It lives there now.
 Salon.PlugsBuyShort,,,"Nose Plugs, 30 min: {1}"
 Salon.PlugsMinutes,,,{1} MIN
 ,,,"Watch an ad: Nose Plugs, no sneezing for 30 minutes"

@@ -749,7 +749,8 @@ function CustomerView:_targets(dt: number)
 				local follow = (if p == "sleepy" then 0.12 else 0.3) * still
 				tr += Vector3.new(aimPitch * follow + chinUp + (if talking then sin(t * 5) * 0.03 else 0), aimYaw * follow * 1.2, 0)
 			elseif n == "Jaw" then
-				tr += Vector3.new(-flap * 0.2 - (if p == "sleepy" then self.droop * 0.12 else 0), 0, 0)
+				tr += Vector3.new(-flap * 0.2 - (if p == "sleepy" then self.droop * 0.12 else 0)
+					- (if self.expr == "drink" then 0.09 * math.max(0, sin(t * 7)) else 0), 0, 0) -- (a swallow every 0.9 s, as the gulps are heard)
 			elseif n == "EyeL" or n == "EyeR" then
 				if self.expr == "drink" then
 					tr += Vector3.new(-self.droop * 0.3, 0, 0) -- no cross-eyed focus on the cup rim
@@ -1327,6 +1328,8 @@ function CustomerView:apply(op): boolean
 		self.melt = math.min(1, self.melt + 0.25)
 		self:express("relaxed", 2.5)
 	elseif t == "water" then
+		self:slosh(12) -- (the last mouthful: partners and spectators see it too)
+		Sfx.play("spill_splash", self:mouthPosition(), 0.4, 1.2)
 		self:express("drink", 1.4, "happy", 1)
 	elseif t == "massage" then
 		self.melt = math.min(1, self.melt + 0.05 + op.amt)
@@ -1998,6 +2001,16 @@ function CustomerView:wetAt(worldPos: Vector3, radiusScale: number, amount: numb
 	if self.skin then
 		self.skin:wet(self.skin:nearestCell(at), radiusScale, amount)
 	end
+end
+
+-- Water comes back out of the mouth: n drops off the lips, the rest down the chin and the clothes.
+function CustomerView:slosh(n: number)
+	local head, mouth = self:_world(self.iHead), self:mouthPosition()
+	local out = head.LookVector
+	local chin = mouth - head.UpVector * 0.3
+	Fx.burst("gush", mouth + out * 0.08, n, out + head.UpVector * 0.5)
+	Fx.burst("trickle", chin + out * 0.08, n * 0.6, out - Vector3.yAxis)
+	self:wetAt(chin, 2, 0.6)
 end
 
 -- Temporary red mark (suction hickey) at a world point.

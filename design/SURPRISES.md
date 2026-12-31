@@ -5,9 +5,9 @@ Checked headlessly; not played yet.
 
 | id | what | rules (pure) | looks and hands |
 | --- | --- | --- | --- |
-| `property` (built, switched off) | a remote, a sandwich and a tiny shoe stick out of the hair: pull them out; scissors only clink on them | `src/shared/surprises/Property.luau` | `src/client/surprises/Property.luau` |
+| `property` (built) | a remote, a sandwich and a tiny shoe stick out of the hair: pull them out; scissors only clink on them | `src/shared/surprises/Property.luau` | `src/client/surprises/Property.luau` |
 | `phone` (built) | they take a call and keep swinging that side at you: smack it away | `src/shared/surprises/Phone.luau` | `src/client/surprises/Phone.luau` |
-| `gum` (built, switched off) | soap it, pull it out, rinse the smear off; scissors only get gummed up | `src/shared/surprises/Gum.luau` | `src/client/surprises/Gum.luau` |
+| `gum` (built) | soap it, pull it out, rinse the smear off; scissors only get gummed up | `src/shared/surprises/Gum.luau` | `src/client/surprises/Gum.luau` |
 
 The lice party is out of the game for now (the user, 2026-12-31): not in the list, no placeholder, no copy. Its design, art and mesh wait in
 `design/art/surprises/liceparty` and `Shared.meshes.Lice`. To bring it back: two new files, a line in `Shared.Surprises.LIST`, a key in HudPause.
@@ -17,8 +17,8 @@ Each agent owns the two files of its row, its meshes and its Blender script, and
 Shift, Reactions, Rewind's request, Continue, Save, OwnerTools, HUD, HudPause and init.client) should need no changes.
 
 **When it is finished set `ready = true` in the rules file.** Until then only the owner's test keys start it:
-pause menu, TEST, CUSTOMERS, SURPRISES. The gum and the lost property are finished but wait for the owner to try them: `ready` in
-`src/shared/surprises/Gum.luau` and `Property.luau` is the switch. That menu seats a plain haircut and starts it at the first snips, always with its lesson.
+pause menu, TEST, CUSTOMERS, SURPRISES. The gum and the lost property are on since
+2026-12-31. That menu seats a plain haircut and starts it at the first snips (the lost property: at once), always with its lesson.
 
 ## When one comes
 
@@ -32,6 +32,11 @@ While it runs the customer's timer stands still (at most `secs`), and there are 
 It is over when `done` says so, or after `secs` ("late", no bonus). It is called off without a bonus on DONE, when they leave, on a rewind,
 and when the salon, the slot or the head goes. Not saved: a customer who is continued has none, but keeps a bonus already earned.
 
+**With `sits = true` (the lost property)** it is there from the start: in their hair as they walk in, for everybody who sees them, with no waiting for a snip or
+for free hands. The lesson comes once they sit and the player has nothing else open. The timer runs as always and stands still only while somebody is
+at it (4 s after each move, `secs` in all); squirms and sneezes wait for those moments only. It never runs out: `done` is asked with t = 0, and once with t = `secs`
+at DONE, which pays for what was done by then. The Time Stone leaves it as it is. Device without room for the props: it does not show there, and does no harm.
+
 ## Rules file (shared, runs on the server and on every client)
 
 - `ready`, `weight`, `every` (fewest seconds between two moves of one player), `secs` (60 at most).
@@ -39,6 +44,7 @@ and when the salon, the slot or the head goes. Not saved: a customer who is cont
 - `cost = { outcome = points }`, optional: whole points off the score, 3 at most, taken once by the server when it ends that way. They show under
   "Slips" on the receipt; it is no slap and no mistake. `late` costs nothing.
 - `props`: names in `Shared.meshes`, or `"Mesh:tag"` for one tagged piece of a mesh (`"LostProperty:shoe"`, `"PhoneCall:lid"`).
+- `lends`, optional: ids of tools it brings along (the gum: soap and water). Their models are built before it may start, so they are there from the first frame.
 - `steps`: the lesson. `title`, `text` (ten words at most), optional `touch`, `pad`, and `empty = true` for a step done with an empty hand (whoever
   holds a tool is first shown how to put it down). Such a step gets the pictures of the mouse button and of RT by itself: leave `button` and
   `mouse` out.

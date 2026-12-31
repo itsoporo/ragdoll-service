@@ -15,6 +15,7 @@ local Lobby = require(Client:WaitForChild("Lobby"))
 local MeshBuilder = require(Client:WaitForChild("MeshBuilder"))
 local Quality = require(Client:WaitForChild("Quality"))
 local Sfx = require(Client:WaitForChild("Sfx"))
+local ToolModels = require(Client:WaitForChild("ToolModels"))
 local Tools = require(Client:WaitForChild("Tools"))
 
 local Surprises = {}
@@ -26,7 +27,7 @@ local NEAR = 1.25 -- of its size: how close a swing must come
 local HOLD = 0.2 -- seconds a hand stays where a surprise had it, however short the press
 local SPENT = 0.5 -- seconds after a smack in which the same swing slaps nobody
 
-local hooks -- {infos, view = function(chair), send = function(chair, op), sendOnly = function(chair, op, visit)}
+local hooks -- {infos, view = function(chair): once they sit, coming = the same, also on their way in, send = function(chair, op), sendOnly = function(chair, op, visit)}
 local runs = {} -- [chair] = the one going on there: what its module gets as ctx
 local due = {} -- [chair] = {visit, id, ready?, said?, saidAt}
 local grab -- {at, pose, till, asked}: where a surprise had the hand last. It keeps it for the rest of that press, also once it is over
@@ -77,6 +78,9 @@ local function build(d)
 		if not template(name) then
 			return -- never ready: the server gives this customer none
 		end
+	end
+	for _, id in Rules.BY_ID[d.id].lends or {} do
+		ToolModels.build(id):Destroy() -- (yields the first time; from then on it is there at once)
 	end
 	d.ready = true
 end
@@ -222,6 +226,9 @@ local function begin(chair: number, m)
 	for _, name in run.def.props do -- (came in the middle of it: they were never announced here)
 		run.waiting = run.waiting or props[name] == nil
 	end
+	for _, id in run.def.lends or {} do
+		run.waiting = run.waiting or not ToolModels.ready(id)
+	end
 	if run.waiting then
 		task.spawn(function()
 			build({ id = m.id })
@@ -281,7 +288,7 @@ function Surprises.hand(chair: number, ray: Ray?, pressed: boolean, dt: number, 
 		grab = nil
 	end
 	local at, pose
-	if run and not run.over and run.it and not run.view.dead then
+	if run and not run.over and run.it and not run.view.dead and hooks.view(chair) then
 		run.asked = true
 		at, pose = Surprises.call(run, "hand", ray, pressed, dt, glove)
 		run.held, run.glove = at ~= nil, glove
@@ -386,8 +393,12 @@ function Surprises.frame(dt: number, here: number, free: boolean)
 			hooks.sendOnly(chair, { t = "surprise", k = "free", on = on }, d.visit)
 		end
 	end
+	HUD.reaching = false
 	for chair, run in runs do
 		local info, view = hooks.infos[chair], hooks.view(chair)
+		if run.def.sits and info and not info.order.vip then -- (a VIP takes the hat off first, as they sit)
+			view = hooks.coming(chair)
+		end
 		if not info or info.visit ~= run.visit or info.served then
 			stop(chair)
 			continue
@@ -418,8 +429,9 @@ function Surprises.frame(dt: number, here: number, free: boolean)
 			Surprises.call(run, "hand", nil, false, dt, glove)
 		end
 		run.asked = false
+		HUD.reaching = HUD.reaching or chair == here and run.it ~= nil and not run.over
 		Surprises.call(run, "update", dt)
-		if run.teach and not run.taught and run.it and chair == here and not Lobby.watch then
+		if run.teach and not run.taught and run.it and chair == here and not Lobby.watch and (not run.def.sits or free and info.told and not run.over) then -- (told: they sit, and the ticket is up)
 			lesson(run)
 		end
 	end

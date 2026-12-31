@@ -853,6 +853,17 @@ local function audit(d, desktop)
 		local before = checked
 		for _, g in roots do walk(g, 0, 0, w, h, 1) end
 		assert(checked - before >= minimum, scene .. " missing controls: " .. (checked - before))
+		-- What a surprise puts on the head at the start camera (design/art/surprises/lostproperty/phone_size.png), from the middle of the screen in
+		-- screen heights: the lost things, the gum and the bottle beside it on either side. No key within a finger (24 points) of them. (Status and Spectators let a touch
+		-- through, StayGift is away then: HUD.reaching.) On the smallest phone a tall head comes close to the ticket and the card key: there only the middle is free.
+		if not desktop and (scene:find("^foam") or scene:find("^proscissors") or scene == "lesson") then
+			for _, at in { {-0.18, 0.36}, {0, 0.25}, {0, 0.205}, {0.17, 0.305}, {0.206, 0.28}, {-0.09, 0.3}, {0.09, 0.3}, {-0.25, 0.3}, {0.25, 0.3} } do
+				local x, y, r = w/2 + at[1] * d[2], at[2] * d[2] - d[4], if w < 600 then 4 else 24
+				for _, a in boxes do
+					assert(a[5] == "Spectators" or a[5] == "Status" or a[5] == "StayGift" or x+r <= a[1] or x-r >= a[3] or y+r <= a[2] or y-r >= a[4], string.format("%dx%d %s: %s (%d,%d,%d,%d) over a surprise at %d,%d", w, h, scene, a[5], a[1], a[2], a[3], a[4], x, y))
+				end
+			end
+		end
 	end
 	-- The builder with the real catalogue, rules, boxes and keys. No room geometry is drawn here.
 	local loose = { env.Vector3, env.CFrame }
@@ -1390,6 +1401,11 @@ local function audit(d, desktop)
 			player:SetAttribute("StayAt", 100000 + 754)
 			HUD.update(0.1, ctx)
 			assert(find(ui, "StayGift").Visible, "no playtime gift with " .. id)
+			HUD.reaching = true
+			HUD.update(0.1, ctx)
+			assert(desktop or not find(ui, "StayGift").Visible, "the gift over what is in the hair")
+			HUD.reaching = false
+			HUD.update(0.1, ctx)
 			check(id .. ", Compete", screens, 14)
 			Lobby.mode, Lobby.crew, Lobby.many = mode, crewOf, manyOf
 			HUD.bindChairs({ [2] = { order = { name = "Bo" } } }, {}) -- (solo, somebody left in another chair)
@@ -1622,6 +1638,73 @@ local function audit(d, desktop)
 			view.hairWetUntil = nil
 			HUD.endTutorial()
 		end
+		-- the wrong tool taken by accident, or theirs put down, in the middle of any lesson: the note stays and points back at the right one
+		do
+			local L, tools, steps, toolOf = HUD.lesson, loaded.Orders.toolsFor, nil, nil
+			local next0, also, set = loaded.Orders.nextStep, loaded.Orders.alsoDoes, view.maskSetFraction
+			local seed, owned = 5000, { starter = true }
+			mask = 0 -- (that job is not done)
+			for _, u in loaded.Config.UNLOCKS do owned[u.id] = true end
+			HUD.setUnlocked(owned)
+			loaded.Orders.toolsFor = function() return { "proscissors" }, 1 end -- (the ticket itself asks for the scissors)
+			loaded.Orders.nextStep = function() return 1, "proscissors" end
+			loaded.Orders.alsoDoes = function() return false end
+			local cases = {}
+			for name in L.guides do table.insert(cases, { guide = name }) end
+			for name in L.loans do table.insert(cases, { lent = name }) end
+			table.insert(cases, { guide = "wash", lent = "toothbrush" }) -- what they bought and a loan in one visit
+			table.insert(cases, { first = true })
+			for _, case in cases do
+				seed += 1
+				HUD.endTutorial()
+				local order = { name = "Lee", price = 10, guide = case.guide, lent = case.lent, services = { { kind = "haircut", style = "trim", label = "Trim" } } }
+				view.hairWetUntil, view.state.mask = os.clock() + 9999, {}
+				HUD.setCustomer({ seed = seed, order = order }, view, 1)
+				ctx.order, ctx.held = order, nil
+				local own = case.guide and L.guides[case.guide]
+				steps = if case.first then L.first elseif own and (own.afterCut or own.quarter) then own else L.steps()
+				L.set(steps)
+				toolOf = nil
+				for i, s in ipairs(steps) do
+					toolOf = s.key:match("^grab:(.+)") or toolOf
+					local work = not s.key:find("^grab:") and not s.secs and not s.wet and not s.aside and s.key ~= "finish"
+					if work and not (toolOf and toolOf:find("scissors")) then
+						for _, wrong in { "proscissors", "spray", "cream", "cup", "none" } do
+							if wrong ~= "none" and toolOf and loaded.Config.TOOL_KEY[wrong] == loaded.Config.TOOL_KEY[toolOf] then continue end
+							L.go(i)
+							local key = steps[i].key
+							ctx.held = if wrong == "none" then nil else { id = wrong }
+							if wrong ~= "none" then HUD.event("grab:" .. wrong) end
+							scored = 20
+							view.maskSetFraction = function() return if key == "dry" then 0 else 1 end -- (a dab that has dried)
+							view.state.mask = if key == "mask" then { true } else {}
+							view.state.strip = if case.guide == "strips" then true else nil
+							HUD.update(0.5, ctx)
+							HUD.update(0.5, ctx)
+							local say = `{case.guide or case.lent or "first"} + {case.lent or ""} step {i} ({key}), took {wrong}`
+							assert(L.state.active and L.steps()[L.state.step].key == key, say .. ": now at " .. tostring(L.state.active and L.steps()[L.state.step].key))
+							if toolOf and not L.noPointer[key] and not ({ peel = 1, tug = 1, massage = 1, pop = 1 })[key] then
+								assert(HUD.nextTool() == loaded.Config.rung(toolOf, loaded.Orders.kit), say .. ": points at " .. tostring(HUD.nextTool()))
+							end
+						end
+					end
+				end
+			end
+			-- nor does the loan's own work finish the wash before it
+			seed += 1
+			local order = { name = "Lee", price = 10, guide = "wash", lent = "toothbrush", services = { { kind = "wash", label = "Face Wash" } } }
+			HUD.setCustomer({ seed = seed, order = order }, view, 1)
+			ctx.order = order
+			HUD.event("grab:foam")
+			HUD.event("grab:toothbrush")
+			HUD.event("brush")
+			assert(L.steps()[L.state.step].key == "wash", "brushing teeth is not soap: " .. L.steps()[L.state.step].key)
+			HUD.endTutorial()
+			view.hairWetUntil, view.state.mask, view.maskSetFraction, scored = nil, {}, set, 20
+			view.state.strip = nil
+			loaded.Orders.toolsFor, loaded.Orders.nextStep, loaded.Orders.alsoDoes = tools, next0, also
+			HUD.setUnlocked({ starter = true, cooler = true })
+		end
 		-- thirsty in the middle of a cut: the cup, then back to the same note. Skipped: it does not come back.
 		lesson = { seed = 1020, order = { name = "Lee", price = 10, guide = "mohawk", services = { { kind = "haircut", style = "trim", label = "Trim" } } } }
 		HUD.setCustomer(lesson, view, 1)
@@ -1654,7 +1737,7 @@ local function audit(d, desktop)
 		ctx.order, ctx.held, ctx.color, taught = HUD.order, { id = "blush" }, 2, nil
 		for _ = 1, 3 do HUD.update(0.5, ctx) end
 		says("Paint the cheeks! Rub until the stripes are gone!")
-		assert(profile.blushSeen and not profile.lipsSeen, "blush is the one that was explained")
+		assert(not profile.blushSeen, "only begun: not saved as taught")
 		assert(find(ui.Parent, "RingWord").Text == "TAP!", "the wrong colour: the ring is on the right one")
 		ctx.color = 4
 		HUD.update(0.5, ctx)
@@ -1665,6 +1748,7 @@ local function audit(d, desktop)
 		cheeks = {}
 		HUD.update(0.5, ctx)
 		assert(not HUD.teaching(), "done")
+		assert(profile.blushSeen and not profile.lipsSeen, "blush is the one that was explained")
 		cheeks, taught = { true }, nil
 		HUD.update(0.5, ctx)
 		assert(not taught, "blush is explained once")
@@ -3053,4 +3137,47 @@ do -- a ticket too long for its place has a scroll bar that follows it and can b
 	see(400)
 	assert(bar.Thumb.Position.Y.Scale == 0.5, "the thumb is not at the foot")
 	print("ticket scroll bar ok")
+end
+
+do -- the drink gauge above their head: fills with each swallow, says so when it misses and stands still, pops when full
+	local at = V2.new(400, 300)
+	at.Z = 3
+	local room = new("Folder")
+	env.workspace = { Terrain = room, CurrentCamera = { ViewportSize = V2.new(800, 600), FieldOfView = 70, WorldToViewportPoint = function() return at end } }
+	services.GuiService.ReducedMotionEnabled = false
+	local plain3 = env.Vector3
+	env.Vector3 = REAL.Vector3
+	local rig = requireShim(node("CameraRig"))
+	local side, dings, sfx = rig.view, 0, requireShim(node("Sfx"))
+	local ding = sfx.play
+	rig.view = function() return "front" end
+	sfx.play = function() dings += 1 end
+	local gauge, drink = requireShim(node("DrinkGauge")), { drunk = 0 }
+	local view = { headPosition = noop }
+	local function gui() return find(room, "Box").Parent end
+	local function word(secs, held)
+		run(secs)
+		gauge.frame(view, held ~= false)
+		return if gui().Enabled then find(room, "Word").Text else nil
+	end
+	gauge.frame(view, false)
+	assert(not room:FindFirstChild("DrinkGauge"), "no cup, no gauge")
+	view.drink = drink
+	assert(word(1) == "HYDRATION")
+	drink.drunk, drink.sipAt = 0.4, env.os.clock()
+	assert(word(0.1) == "GLUG GLUG!" and find(room, "Fill").Size.X.Scale == 0.4, "it does not follow the drink")
+	drink.sipAt, drink.missAt = nil, env.os.clock()
+	local wet = find(room, "Fill").BackgroundColor3
+	assert(word(0.1) == "MISSED!" and find(room, "Fill").Size.X.Scale == 0.4 and find(room, "Fill").BackgroundColor3 ~= wet, "a miss looks like a drink")
+	assert(word(1) == "HYDRATION" and dings == 0)
+	assert(word(0.1, false) == nil and word(0.1) == "HYDRATION", "it stays when the cup is put down")
+	drink.drunk, drink.said = 0.99, true
+	assert(word(0.01) == "HYDRATED!" and find(room, "Fill").Size.X.Scale == 1 and dings == 1 and find(room, "Box").UIScale.Scale > 1, "no pop")
+	assert(word(0.6, false) == "HYDRATED!", "gone with the cup") -- (it drops by itself after 0.6 s)
+	assert(word(1, false) == nil and word(1) == nil and dings == 1, "it never goes away")
+	drink.drunk, drink.said = 0, false
+	at.Y = 60 -- a close-up
+	assert(word(0.1) == "HYDRATION" and gui().StudsOffset.Y < 0, "off the top of the screen")
+	rig.view, sfx.play, env.Vector3 = side, ding, plain3
+	print("drink gauge ok")
 end
