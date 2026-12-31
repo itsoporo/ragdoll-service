@@ -663,7 +663,7 @@ local function onRequest(player: Player, kind, arg)
 			showProfile(player, prof)
 			task.spawn(Save.save, player, prof)
 		end
-		return ok, message
+		return ok, message, if ok then nil else price
 	elseif kind == "equip" then
 		local it = type(arg) == "string" and MC.ITEM_BY_ID[arg]
 		local passed = it and it.pass and Passes.owns(player, it.pass) -- (may yield, like the box above)

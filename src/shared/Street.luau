@@ -8,6 +8,7 @@ local Repairs = require(script.Parent:WaitForChild("Repairs"))
 local Street = {}
 
 local V, C = Vector3.new, Color3.fromRGB
+local FRONT = -21.6 -- face of the wall
 
 Street.DOOR = V(0, 0, -21.4) -- in the shop front
 Street.INSIDE = V(0, 0, -19.2) -- just past the room's own door
@@ -23,6 +24,7 @@ for _, seat in Street.SEATS do
 	seat.at += V(0, -Chairs.get(seat.chair).floor, 0)
 end
 
+Street.POLE = V(4.35, 6.025, FRONT - 0.6) -- the barber's pole: the middle of its glass
 Street.BOARD = CFrame.new(2.1, 0, -27.6) * CFrame.Angles(0, 0.12, 0) -- the A-board, clear of the way in
 
 -- Per shop tier: wall, plinth, trim, awning stripe, door.
@@ -33,7 +35,6 @@ local LOOK = {
 	{ wall = C(38, 92, 78), base = C(24, 52, 48), trim = C(220, 176, 84), stripe = C(24, 72, 62), door = C(220, 176, 84), metal = true },
 }
 local CREAM, STONE, KERB, ROAD = C(250, 242, 222), C(188, 184, 178), C(222, 218, 208), C(84, 84, 98)
-local FRONT = -21.6 -- face of the wall
 
 function Street.look(tier: number)
 	return LOOK[tier] or LOOK[1]
@@ -80,14 +81,14 @@ function Street.parts(tier: number, withoutSeats: boolean?)
 	box(V(6.4, 10.6, 0.05), V(0, 5.3, -21.05), C(255, 236, 190), "Neon") -- the light inside
 	box(V(4.6, 0.06, 2.4), V(0, 0.03, -23.2), L.stripe, "Fabric") -- doormat
 	-- barber's pole
-	local pole = V(4.35, 0, FRONT - 0.6)
+	local pole = V(Street.POLE.X, 0, Street.POLE.Z)
 	for i = 0, 7 do
 		cyl(0.62, 0.42, pole + V(0, 4.6 + i * 0.4, 0), ({ CREAM, C(214, 62, 66), CREAM, C(70, 104, 190) })[i % 4 + 1], "SmoothPlastic")
-		k.parts[#k.parts].pole = i -- client/Intro turns it
+		k.parts[#k.parts].pole = true -- stands in until client/Intro has the turning mesh (meshes/BarberPole)
 	end
 	cyl(0.8, 0.3, pole + V(0, 4.3, 0), L.trim, "Metal")
 	cyl(0.8, 0.3, pole + V(0, 7.75, 0), L.trim, "Metal")
-	ball(0.72, pole + V(0, 8.1, 0), CREAM, "SmoothPlastic")
+	ball(0.72, pole + V(0, 8.1, 0), C(255, 238, 204), "Neon") -- a lamp
 	-- a bush by the door
 	cyl(1.7, 1.5, V(-4.9, 0.75, FRONT - 1.4), C(196, 108, 78), "SmoothPlastic")
 	for _, b in { { -4.9, 2.4, 0, 2.2 }, { -5.5, 2.1, -0.4, 1.5 }, { -4.3, 2.2, -0.3, 1.6 }, { -4.9, 3.5, 0.1, 1.6 } } do
@@ -178,6 +179,14 @@ function Street.art(tier: number, fixed: { [string]: boolean }?)
 	return out
 end
 
+-- How far the barber's pole has turned about +Y after t seconds, in radians: its stripes climb. With the old wiring (not `fine`) it
+-- hiccups now and then: it sticks, slips back a little and catches up, all in one smooth move.
+local TURN, HICCUP, SLIP = 1.5, 6, 1.1 -- radians a second; seconds from one hiccup to the next, and how long one lasts
+function Street.poleTurn(t: number, fine: boolean?): number
+	local late = t % HICCUP - (HICCUP - SLIP)
+	return -TURN * t + (if fine or late < 0 then 0 else math.sin(late / SLIP * math.pi) ^ 2)
+end
+
 -- Both door leaves in the shop front, `open` = 0..1 (they swing inwards).
 function Street.leaves(open: number): { CFrame }
 	local out = {}
@@ -224,6 +233,15 @@ function Street.selfTest(eyes: { CFrame }?)
 		end
 		assert(sale >= 5, "nobody knows why there is a line")
 	end
+	local back = 0
+	for i = 1, 60 * 12 do -- the pole: always up when it is fine, a hiccup now and then when it is not, never a jump
+		local a, b = (i - 1) / 60, i / 60
+		assert(Street.poleTurn(b, true) < Street.poleTurn(a, true), "the pole goes down")
+		local step = Street.poleTurn(b) - Street.poleTurn(a)
+		assert(math.abs(step) < 0.08, "the pole jumps")
+		back += if step > 0 then 1 else 0
+	end
+	assert(back > 20 and back < 120, "the old wiring's hiccups: " .. back)
 	local last = Street.DOOR.X + 3.4
 	for i, seat in Street.SEATS do
 		assert(seat.at.X - 1.6 > last and seat.at.Z + 1.7 < FRONT, "seat " .. i .. " stands in the wall, the door or its neighbour")

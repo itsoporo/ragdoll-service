@@ -180,6 +180,21 @@ for _, who in PEOPLE do
 	print((string.gsub(buffer.tostring(skin.base), "(.)(.)(.).", function(r, g, b)
 		return string.format("%02x%02x%02x", string.byte(r), string.byte(g), string.byte(b))
 	end)))
+	if who.grow then -- nobody has cut it for months (client/Puppet)
+		for i, p in hair:grown(who.grow) do
+			hair.mesh.attr.Vertex[i] = p - hair.center
+		end
+	end
+	if who.snow then -- (client/Montage)
+		local V, N, C, T, at = {}, {}, {}, {}, hair.pos[1] + V3.new(0, 0.3, -0.6)
+		for i = 0, 16 do for j = 0, 32 do
+			local a, b = i / 16 * math.pi, j / 16 * math.pi
+			local n = V3.new(math.sin(a) * math.cos(b), math.cos(a), math.sin(a) * math.sin(b))
+			table.insert(V, at + V3.new(n.X * 1.05, n.Y * 0.55, n.Z * 1.1)) table.insert(N, n) table.insert(C, C3.new(0.95, 0.97, 1))
+			if i < 16 and j < 32 then local v = i * 33 + j + 1 table.insert(T, { v, v + 1, v + 33 }) table.insert(T, { v + 1, v + 34, v + 33 }) end
+		end end
+		part2("part", { attr = { Vertex = V, Normal = N, Color = C }, face = { v = T } }, V3.zero)
+	end
 	part2("part", hair.mesh, hair.center)
 	for _, em in worn do
 		part2("part", em, V3.zero)

@@ -22,6 +22,7 @@ local Art = require(script.Parent:WaitForChild("HudArt"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local PassKeys = require(script.Parent:WaitForChild("PassKeys"))
 local PadLayout = require(script.Parent:WaitForChild("PadLayout"))
+local CashPrompt = require(script.Parent:WaitForChild("CashPrompt"))
 local Phone = require(script.Parent:WaitForChild("Phone"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Jewelry = require(script.Parent:WaitForChild("Jewelry"))
@@ -43,15 +44,15 @@ local function rgb(t)
 	return if t then C(t[1], t[2], t[3]) else nil
 end
 
-local function call(kind: string, arg)
+local function call(kind: string, arg): (any, any, any)
 	if not req then
 		return nil, "Not connected yet"
 	end
-	local ok, a, b = pcall(req.InvokeServer, req, kind, arg)
+	local ok, a, b, c = pcall(req.InvokeServer, req, kind, arg)
 	if not ok then
 		return nil, "Couldn't reach the salon"
 	end
-	return a, b
+	return a, b, c
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -407,7 +408,8 @@ end
 
 local function ask(kind: string, arg)
 	task.spawn(function()
-		local ok, msg = call(kind, arg)
+		local ok, msg, short = call(kind, arg)
+		msg = if ok then msg else CashPrompt.offer(short) or msg
 		note(tostring(msg or (if ok then "Done!" else "Can't do that yet")), if ok then INK else C(200, 60, 60))
 		if ok then
 			MetaUI.fetch()

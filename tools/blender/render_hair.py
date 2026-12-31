@@ -1,6 +1,6 @@
 """Hair, tutorial glow, head and neck from the four chair views, drawn from what the game's own Luau builds.
 
-    python tools/blender/render_hair.py [sheet ...] [--out folder] [--size px]     sheets: tutorial head tiers styles cuts clip hats (default: all)
+    python tools/blender/render_hair.py [sheet ...] [--out folder] [--size px]     sheets: tutorial head tiers styles cuts clip hats grown (default: all)
 
 Writes design/png/18_hair_<sheet>.jpg and prints the triangle counts. Needs what render_faces.py needs. The camera is the
 stylist's (Config.EYE), the glow stands still, as with reduced motion.
@@ -30,6 +30,8 @@ SHEETS = {   # columns, [(what the dump builds, views)]
         (BROWN, (180, 60, 30), (35, 25, 20), (200, 150, 70), (150, 150, 155), (120, 70, 40), BROWN, (240, 220, 150), (60, 35, 25)))]),
     "cuts": (6, [one(c, (VIEWS[0], VIEWS[1], VIEWS[2]), cut=c, upTo=99, style="classic") for c in
                  ("buzz", "lowfade", "highfade", "taper", "mohawk", "burstfade", "curtains")]),
+    # uncut for months: the regular of the opening film (client/Puppet), roots on the scalp
+    "grown": (6, [one(s + " x1.7", VIEWS[:3], style=s, grow=1.7, snow=True, hair=(200, 150, 70)) for s in ("classic", "long", "curly", "spiky", "horseshoe", "mullet", "rattail", "quiff", "bowl")]),
     # does it cut into the face, ears, glasses, cape or hat (tools/analysis/hair_clip.py has the numbers)
     "clip": (6, [one(s + (", half " + c if c and not u else ", " + c if c else ""), VIEWS[:3], style=s, cut=c, upTo=u, seed=100 + 211 * i, scale=k, glasses=("round", "square")[i % 2], hair=h)
                  for i, (s, k, h) in enumerate((("long", (1, 1, 1), BROWN), ("curly", (0.9, 1.08, 0.92), (120, 50, 30)), ("mullet", (1.12, 0.94, 1.08), (200, 150, 70)), ("bowl", (0.95, 0.95, 1.08), (60, 35, 25))))
@@ -38,7 +40,7 @@ SHEETS = {   # columns, [(what the dump builds, views)]
 }
 
 
-def render(path, out, size, specs):    # inside Blender
+def render(path, out, size, specs, wide):    # inside Blender
     import bpy
     import numpy as np
     from mathutils import Vector
@@ -85,7 +87,7 @@ def render(path, out, size, specs):    # inside Blender
     sc.world.node_tree.nodes["Background"].inputs[0].default_value = (0.6, 0.78, 0.85, 1)
     sc.world.node_tree.nodes["Background"].inputs[1].default_value = 0.7
     cam = bpy.data.cameras.new("c")
-    cam.angle = np.radians(50)
+    cam.angle, cam.shift_y = np.radians(72 if wide else 50), 0.1 if wide else 0
     eye = bpy.data.objects.new("c", cam)
     eye.location = (0, -4.6, 4.6)
     eye.rotation_euler = (Vector((0, -4.6, 4.6)) - Vector((0, 0, 2.75))).to_track_quat("Z", "Y").to_euler()
@@ -150,7 +152,7 @@ def main():
         for f in glob.glob(tmp + "_*.png"):
             os.remove(f)
         r = subprocess.run([exe, "--background", "--factory-startup", "--python-exit-code", "1", "--python", os.path.abspath(__file__), "--", path, tmp, str(size),
-                            repr([[y for _, y in v] for _, v in shots])], capture_output=True, text=True)
+                            repr([[y for _, y in v] for _, v in shots]), str(sheet == 'grown')], capture_output=True, text=True)
         if r.returncode:
             raise SystemExit(r.stdout[-3000:] + r.stderr[-3000:])
         cells = [(i, w["name"] + ", " + v, y) for i, (w, views) in enumerate(shots) for v, y in views]
@@ -168,6 +170,6 @@ def main():
 if __name__ == "__main__":
     if "--" in sys.argv:
         a = sys.argv[sys.argv.index("--") + 1:]
-        render(a[0], a[1], int(a[2]), eval(a[3]))
+        render(a[0], a[1], int(a[2]), eval(a[3]), a[4] == 'True')
     else:
         main()

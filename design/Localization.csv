@@ -13,6 +13,7 @@ Salon.CrewGoal,,,CREW {1:int}/{2:int}
 Salon.CrewTurn,,,CREW {1:int}/{2:int}: HELP OUT!
 Salon.Customer,,,{1} is waiting
 Salon.Day,,,DAY {1:int}
+Salon.BuyFor,,,BUY {1}
 Salon.DayProgress,,,Day {1:int}   {2:int}/{3:int}   ${4:int}/{5:int}
 Salon.Tips,,,+${1:int} tips
 Salon.Delete,,,DELETE SAVE 0{1:int}?
@@ -33,6 +34,7 @@ Salon.Lookup,,,"Press Enter to look up ""{1}""."
 Salon.Mood,,,{1}.  +{2:int}% patience
 Salon.MoreNames,,,"{1}, {2} and {3:int} more"
 Salon.MyRank,,,YOU: #{1:int}
+Salon.NeedPack,,,Need {1} more. {2} adds {3}.
 Salon.Next,,,"next up: {1}, {2}"
 Salon.NextTwo,,,next up: {1} or {2}
 Salon.NextRank,,,{1} more to {2}
@@ -48,6 +50,7 @@ Salon.Rewind,,,{1} turned back time!
 Salon.RewindTime,,,+ REWIND {1:int} SECONDS
 Salon.Rule,,,Next: {1}
 Salon.Salon,,,{1}'s salon
+Salon.Kick,,,KICK {1}?
 Salon.SalonCrew,,,Day {1:int} · {2} · {3} · {4:int} playing together
 Salon.SalonSolo,,,Day {1:int} · {2} · Solo
 Salon.SaveEmpty,,,Save 0{1:int} is empty now.
@@ -88,7 +91,7 @@ Salon.Tip,,,TIP  +{1}
 ,,,The price is not in yet. Try again in a moment.
 ,,,Gifts are off in a test slot.
 ,,,Hold them still!
-,,,Press H to hold their head!
+,,,"Click HOLD HEAD, or press H!"
 ,,,Tap HEAD!
 ,,,Press RB to hold their head!
 ,,,Ring it!
@@ -570,6 +573,8 @@ GRANNY!"
 ,,,Hold it on their clothes. Mind the face. Or don't.
 ,,,Hold the fan over the hair on their clothes.
 ,,,"Hold them on the dots, all over the nose and beside it."
+,,,HOLD HEAD
+,,,Squirmy customer! {hold} holds their head still.
 ,,,"Holding still! {hold} lets go, {swap} swaps hands."
 ,,,Holds a grudge: you slapped them
 ,,,Holo Pearl
@@ -1224,6 +1229,7 @@ everything must go (especially hair)"
 ,,,Still damp! Wait until it is white and stiff.
 ,,,Still here?
 ,,,Still loading
+,,,Paused: nobody touched anything for a while.
 ,,,Still paused. Open the pause menu to resume.
 ,,,Still wet! Wait until the mask goes pale and matte.
 ,,,Stop wiggling!
@@ -1615,9 +1621,9 @@ everything must go (especially hair)"
 ,,,Tap TOOLS. Then tap the scissors!
 ,,,"Press LB, point at them, then RT!"
 ,,,Cut the hair!
-,,,Hold and rub the red hair!
-,,,Rub the red hair!
-,,,Hold RT on the red hair!
+,,,Hold and drag over the red hair!
+,,,Drag over the red hair!
+,,,Hold RT and move over the red hair!
 ,,,Look around!
 ,,,Press A or D!
 ,,,Push the stick!
@@ -1647,13 +1653,13 @@ everything must go (especially hair)"
 ,,,Too hot!
 ,,,Wave it until the gauge is green!
 ,,,Hold it still on their face!
-,,,Hold and rub the hair!
-,,,"With RT, hold and rub the hair!"
+,,,Hold and drag over the hair!
+,,,"With RT, hold and move over the hair!"
 ,,,Too short here! Use the blinking number.
 ,,,Pick the length!
 ,,,Cut what glows!
-,,,Hold and rub the hair that glows!
-,,,"With RT, hold and rub the hair that glows!"
+,,,Hold and drag over the hair that glows!
+,,,"With RT, hold and move over the hair that glows!"
 ,,,Watch the bars!
 ,,,A full green bar is done!
 ,,,Fill every bar!
@@ -1677,7 +1683,8 @@ everything must go (especially hair)"
 ,,,Hold them on the dots!
 ,,,"With RT, hold them on the dots!"
 ,,,Vacuum!
-,,,Rub it on the dots!
+,,,Hold and drag it over the dots!
+,,,"With RT, hold and move it over the dots!"
 ,,,Soap!
 ,,,"Rub soap on the face, not the eyes!"
 ,,,Rinse!
@@ -1710,6 +1717,10 @@ everything must go (especially hair)"
 ,,,CLICK!
 ,,,TAP!
 ,,,RUB!
+,,,DRAG!
+,,,MOVE!
+,,,POUR!
+,,,PAINT!
 ,,,HOLD!
 ,,,PULL!
 ,,,nose plugged!
@@ -1776,6 +1787,11 @@ Sticks  move and look
 ,,,SURE?
 ,,,END CO-OP
 ,,,END CO-OP?
+,,,KICK
+,,,They go to their own salon and keep what they earned. You get a new code: without it they can't come back.
+,,,{player} was removed.
+,,,{host} removed you from their salon.
+,,,Only {player} can do that.
 ,,,"You go back to your own salon. The others stay here, and one of them becomes the host."
 ,,,GO BACK
 ,,,LEAVE
@@ -2489,7 +2505,7 @@ Salon.AfterGold,,,Golden fly! +{1} cash!
 ,,,PHONE CALL
 ,,,GUM
 ,,,Surprise!
-,,,I was saving that.
+,,,I was gonna eat that later!
 ,,,That is not my size.
 ,,,Where's the other one?
 Salon.PlugsBuyShort,,,"Nose Plugs, 30 min: {1}"
@@ -2543,3 +2559,28 @@ Salon.PlugsMinutes,,,{1} MIN
 ,,,NO DISASTERS... YET
 ,,,1-STAR HALL OF INFAMY
 ,,,Salon Visit
+,,,I'm Fringe. It's all clean. Mostly.
+,,,Tap something. It won't bite. I asked it.
+,,,Pick something. It won't bite. I asked it.
+,,,Back again! So am I.
+,,,Fresh stock. The truck is less fresh.
+,,,I braked for you. The boxes didn't.
+,,,"Sold! Careful, it's new."
+,,,Good pick. I was getting attached.
+,,,Nothing tonight. I just like parking here.
+,,,Same time tomorrow!
+,,,UPDATE 1
+,,,NEW
+,,,BETTER
+,,,Fringe's supply van: buy tools after closing
+,,,"Lost things in hair, even round the back"
+,,,A spray bottle beside the scissors
+,,,HOLD HEAD button on PC
+,,,The shift pauses when everyone is away
+,,,Hosts can remove a guest
+,,,Mud masks dry 50% faster
+,,,Peel masks and strips from where you grab
+,,,The camera lifts to show what's in the hair
+,,,Decorating grid stops at doors and windows
+,,,Short on cash? The shop offers the right pack
+,,,OPEN ALL for several gift boxes

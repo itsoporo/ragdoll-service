@@ -28,7 +28,10 @@ local Counter = require(script:WaitForChild("Counter"))
 local HudVip = require(script:WaitForChild("HudVip"))
 local DrinkGauge = require(script:WaitForChild("DrinkGauge"))
 local VipEntrance = require(script:WaitForChild("VipEntrance"))
+local CashPrompt = require(script:WaitForChild("CashPrompt"))
 local Upgrade = require(script:WaitForChild("Upgrade"))
+local Truck = require(script:WaitForChild("Truck"))
+local TruckShop = require(script:WaitForChild("TruckShop"))
 local Ui = require(script:WaitForChild("Ui"))
 local HUD = require(script:WaitForChild("HUD"))
 local Music = require(script:WaitForChild("Music"))
@@ -853,7 +856,20 @@ end
 Input.on("Finish", finish)
 HUD.on("finish", finish)
 local buying = false -- one at a time: a second press landed before the camera had moved
-HUD.on("buy", function(id)
+CashPrompt.lesson = HUD.lesson
+-- A refusal: if only cash was missing, Roblox's window for the pack that covers it, and why.
+local function refused(message, short: number?)
+	local line = CashPrompt.offer(short)
+	HUD.toast(line or tostring(message), if line then "error" else nil, line ~= nil)
+end
+HUD.on("short", function(short: number) -- the licence: nothing is asked of the server
+	if Lobby.hosting() then
+		task.spawn(refused, "Need $" .. short .. " more", short)
+	else
+		HUD.toast("Need $" .. short .. " more")
+	end
+end)
+HUD.on("buy", function(id, touring: boolean?)
 	if buying then
 		return
 	end
@@ -861,7 +877,7 @@ HUD.on("buy", function(id)
 	task.spawn(function()
 		Upgrade.ask(id)
 		local tier = workspace.Salon:GetAttribute("Tier")
-		local ok, success, message = pcall(net.Request.InvokeServer, net.Request, "buy", id)
+		local ok, success, message, short = pcall(net.Request.InvokeServer, net.Request, "buy", id)
 		if ok and success then
 			Sfx.play("register", nil, 0.9)
 		end
@@ -869,8 +885,10 @@ HUD.on("buy", function(id)
 		task.delay(0.4, function() -- (the rest of a double tap)
 			buying = false
 		end)
-		if ok then
-			HUD.toast(tostring(message or (if success then "Unlocked!" else "Can't buy that yet")))
+		if ok and not success then
+			refused(message or "Can't buy that yet", if touring then nil else short)
+		elseif ok then
+			HUD.toast(tostring(message or "Unlocked!"))
 			local here = workspace.Salon:GetAttribute("Tier")
 			if shown and here ~= tier then
 				HUD.toast("Renovated! Welcome to " .. Config.SHOP_TIERS[here].name)
@@ -946,9 +964,11 @@ for _, kind in { "nextCustomer", "nextShift", "franchise", "skipTutorial" } do
 	local function ask()
 		local visit = if kind == "nextCustomer" and infos[1] then infos[1].visit else nil
 		task.spawn(function()
-			local ok, success, message = pcall(net.Request.InvokeServer, net.Request, kind, visit)
+			local ok, success, message, short = pcall(net.Request.InvokeServer, net.Request, kind, visit)
 			if not ok then
 				HUD.toast("Couldn't reach the salon. Try again!")
+			elseif message and not success then
+				refused(message, short)
 			elseif message then
 				HUD.toast(tostring(message))
 			end
@@ -1272,7 +1292,7 @@ local function onShop(kind, a, b, c, d)
 			HUD.crew(b)
 		elseif a == "event" then -- (the day's banner tells: HudDay)
 			Hands.event(b)
-		elseif a == "plugs" then -- (client/NosePlugs reads it)
+		elseif a == "plugs" or a == "idle" then -- (client/NosePlugs and client/HudPause read them)
 		elseif a == "after" then -- (client/AfterHours reads the scores as it draws them)
 		elseif a == "spectators" then -- who watches us work: their heads go when they do (Hands.spectator)
 			Hands.spectators(b)
@@ -1999,6 +2019,15 @@ end)
 local function screenFree(): boolean
 	return not (modalUp or Lobby.shared.paused or Intro.active() or Upgrade.showing() or HudBuild.isOpen() or AfterHours.isOpen())
 end
+require(script:WaitForChild("Idle")).start({
+	busy = function()
+		return CameraRig.revealing() or Upgrade.showing() or (Intro.active() and not HUD.titled())
+	end,
+	free = function()
+		return not (modalUp or Intro.active() or Upgrade.showing() or HudBuild.isOpen() or AfterHours.isOpen())
+	end,
+	open = HUD.pause,
+})
 local function showHands(on: boolean)
 	for _, h in hands do
 		Hands.show(h, on and not modalUp)
@@ -2029,15 +2058,21 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	local here = currentChair()
 	Counter.show(here, if Lobby.watch or modalUp then "front" else CameraRig.view(), kit, profile, HUD.settled())
 	CameraRig.setCrowded(leavers[here] ~= nil or (infos[here] ~= nil and not seated(here)))
-	CameraRig.update(dt)
+	CameraRig.update(dt, Surprises.inHair(here))
 	keepDistance()
 	if Intro.active() then
 		Intro.update(dt)
 	end
 	Upgrade.update()
+	if not (HudBuild.isOpen() or AfterHours.isOpen()) then -- (from the closing card, with the truck still outside)
+		Truck.update(dt) -- after Upgrade: no frame of the salon between its show and the counter
+		if not (Upgrade.showing() or Intro.active()) then -- what is bought hops off once they are back to see it
+			TruckShop.update(dt)
+		end
+	end
 
 	local parked, view, chair, strike, workPoint
-	if Intro.active() or Upgrade.showing() or AfterHours.isOpen() or CameraRig.following() or (modalUp and infos[here] and infos[here].waiting == "cover") then
+	if Intro.active() or Upgrade.showing() or AfterHours.isOpen() or CameraRig.following() or workspace:FindFirstChild("SupplyTruck") or (modalUp and infos[here] and infos[here].waiting == "cover") then
 		chair = currentChair()
 		Reticle.update(nil)
 	elseif CameraRig.revealing() then

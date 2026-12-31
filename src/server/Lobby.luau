@@ -460,6 +460,28 @@ function REQUESTS.leave(player: Player)
 	return true
 end
 
+-- user id of a guest -> ok, text. They go as if they had left. Only the salon's code leads to its door, so the one they may
+-- know dies: they are back only if the host invites them again (and opens).
+function REQUESTS.kick(player: Player, id)
+	local s = Room.of(player)
+	if s.host ~= player then
+		return false, "Only " .. s.host.DisplayName .. " can do that."
+	end
+	for _, guest in s.crew do
+		if guest ~= player and guest.UserId == id then
+			if s.code then
+				task.spawn(retire, s.code.text)
+				s.code = nil
+			end
+			withdraw(guest) -- (no other salon opens to them on their way out)
+			answer(guest, true, player.DisplayName .. " removed you from their salon.") -- true: whatever sheet they have open closes
+			Shift.move(guest, Room.new())
+			return true, guest.DisplayName .. " was removed."
+		end
+	end
+	return false, "They are gone already."
+end
+
 -- -> {{id, host, uid, people, mode, tier, day}} every other salon that is at work
 function REQUESTS.salons(player: Player)
 	local list = {}

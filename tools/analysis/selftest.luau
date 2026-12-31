@@ -142,6 +142,9 @@ local function c3(r, g, b)
 	return setmetatable({ R = r or 0, G = g or 0, B = b or 0 }, C3mt)
 end
 C3mt = shimType("Color3", {}, {
+	ToHex = function(a)
+		return string.format("%02x%02x%02x", math.round(a.R * 255), math.round(a.G * 255), math.round(a.B * 255))
+	end,
 	Lerp = function(a, b, t)
 		return c3(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t)
 	end,
@@ -490,6 +493,45 @@ check("shared/MeshData: a rigid shell shares one immutable root influence", func
 	assert(table.isfrozen(rootWeight) and table.isfrozen(rootWeight.ids) and table.isfrozen(rootWeight.weights))
 	for _, s in d.skin do
 		assert(s == rootWeight)
+	end
+end)
+
+check("shared/Street and meshes/BarberPole: turned by poleTurn, the stripes climb", function()
+	local d, Street = MeshData.decode(requireShim(find("shared/meshes/BarberPole"))), requireShim(find("shared/Street"))
+	-- the stripe seen at height y, straight from the street (-Z), once the drum has turned by `turn`
+	local function seen(y: number, turn: number): string
+		local a = math.pi - turn -- (angles from +Z towards +X)
+		local p = V3.new(math.sin(a), 0, math.cos(a))
+		for _, t in d.tris do
+			if d.tags[t[1]] == "stripes" then
+				local inside = true
+				for k = 1, 3 do
+					local u, v = d.positions[t[k]], d.positions[t[k % 3 + 1]]
+					-- on the drum laid flat round p
+					local function flat(q) return math.atan2(q.X * p.Z - q.Z * p.X, q:Dot(p)), q.Y - y end
+					local ux, uy = flat(u)
+					local vx, vy = flat(v)
+					inside = inside and math.abs(ux) < 1 and ux * vy - uy * vx >= -1e-7
+				end
+				if inside then return d.colors[t[1]]:ToHex() end
+			end
+		end
+		error("a hole in the pole at " .. y)
+	end
+	local kinds, n = {}, 0
+	for i = -30, 30 do
+		local y = i * 0.05 + 0.007
+		local was = seen(y, 0)
+		n += if kinds[was] then 0 else 1
+		kinds[was] = true
+		if y < 1.2 then -- a quarter of a turn on, the same colour is a quarter of the pitch higher
+			local t = math.pi / 2 / -Street.poleTurn(1, true)
+			assert(seen(y + 0.4, Street.poleTurn(t, true)) == was, "the stripes do not climb at " .. y)
+		end
+	end
+	assert(n == 3, "red, white and blue: " .. n)
+	for v, p in d.positions do -- the light on the glass is in front of the drum, on the street's side
+		assert(d.tags[v] == "stripes" or (p.Z < 0 and math.sqrt(p.X * p.X + p.Z * p.Z) > 0.32), "the sheen is in the pole")
 	end
 end)
 
@@ -1219,6 +1261,74 @@ local function checkStrip(NoseStrip, State, head, d, order, seed, who)
 	return most
 end
 
+-- Taken hold of anywhere on its rim, as seen from the player's camera, and dragged any way: the mask comes off from there, the fingers are
+-- there, and a drag from the middle goes the way it is dragged.
+local function checkGrab(MaskSheet, sh, who)
+	local Orbit = loaded["shared/Orbit"]
+	local eye = (Orbit.eye(CF.identity, 0, 0, 0) * CF.new(0, 0, Orbit.back(Orbit.START, 0, 0))).Position
+	local function onGlass(p) -- as Tools.tugMask has the cursor: on a plane in front of the nose
+		return eye + (p - eye) * ((-1.2 - eye.Z) / (p.Z - eye.Z))
+	end
+	local function skinAt(g) -- the bone nearest to an angle
+		local best, off = nil, math.huge
+		for k in sh.used do
+			local d = (MaskSheet.angles(sh.rest[k]) - g).Magnitude
+			if d < off then
+				best, off = sh.rest[k], d
+			end
+		end
+		return best
+	end
+	local mid = sh.lo + sh.size / 2
+	local function peel(p, drag, then_)
+		local part = {}
+		local sheet = setmetatable({ sh = sh, p = 0, shown = false, built = { part = part },
+			view = { iHead = 1, _invOf = function() return CF.identity end, skin = { lift = function() end } } }, MaskSheet)
+		sheet:pull(0, onGlass(p), p)
+		sheet:pull(0.04, onGlass(p) + V3.new(drag.X, drag.Y, 0) * 0.1, p)
+		assert(sheet.shown, who .. ": it does not follow the hand")
+		if then_ then -- let go of when hardly begun, and taken hold of somewhere else
+			sheet.p = 0.1
+			sheet:pull(nil)
+			sheet:pull(0.1, onGlass(then_), then_)
+			assert(sheet.p == 0.1, who .. ": a touch without a drag starts it over")
+			sheet:pull(0.1, onGlass(then_) + V3.new(drag.X, drag.Y, 0) * -0.1, then_)
+		end
+		local at, hold = MaskSheet.pose(sh, 0.12, { fold = 2.2, lean = 0, pull = 0 })
+		local sum, n = V2.new(0, 0), 0
+		for k in sh.used do
+			if at[k] then
+				sum, n = sum + sh.g[k], n + 1
+			end
+		end
+		return (sum / math.max(n, 1) - mid) / sh.size * 2, sheet.grip, hold
+	end
+	for name, way in { left = V2.new(1, 0), right = V2.new(-1, 0), top = V2.new(0, 1), bottom = V2.new(0, -1), ["top left"] = V2.new(0.7, 0.7), ["bottom right"] = V2.new(-0.7, -0.7) } do
+		local rim, far = nil, -math.huge -- the outermost spot that way which the camera sees
+		for _, g in sh.spots do
+			local d = (g - mid):Dot(way) - 0.4 * math.abs((g - mid):Dot(V2.new(-way.Y, way.X)))
+			if math.abs(g.X) < 1 and d > far then
+				rim, far = g, d
+			end
+		end
+		local p = skinAt(rim)
+		for to, drag in { inward = -way, outward = way, along = V2.new(-way.Y, way.X), back = V2.new(way.Y, -way.X) } do
+			local from, grip = peel(p, drag)
+			assert(from:Dot(way) > 0.35 and from:Dot(way) > 1.2 * math.abs(from:Dot(V2.new(-way.Y, way.X))), `{who}: held at the {name}, dragged {to}, it comes off from {from.X}, {from.Y}`)
+			local jump = (onGlass(grip) - onGlass(p)).Magnitude
+			assert(jump < 0.75, `{who}: held at the {name}, dragged {to}, the fingers jump {jump} studs`)
+		end
+	end
+	local left, right = skinAt(mid - V2.new(1, 0)), skinAt(mid + V2.new(1, 0))
+	assert(peel(left, V2.new(1, 0)).X < -0.35 and peel(left, V2.new(1, 0), right).X > 0.35, who .. ": taken hold of on the other side, it goes on from the first")
+	for turn = 0, 7 do
+		local a = turn * math.pi / 4
+		local drag = V2.new(math.cos(a), math.sin(a))
+		local from = peel(skinAt(mid), drag)
+		assert(from:Dot(drag) < -0.35, `{who}: dragged towards {drag.X}, {drag.Y} from the middle, it comes off from {from.X}, {from.Y}`)
+	end
+end
+
 -- The clay mask as a sheet on a morphed head: within its triangles on every phone, clear of the skin, and in one piece from whichever
 -- side it is pulled. The rays are answered here by the head's own triangles, sorted by direction.
 local function checkMask(MaskSheet, State, head, d, order, seed, who)
@@ -1282,6 +1392,7 @@ local function checkMask(MaskSheet, State, head, d, order, seed, who)
 			end
 			assert(math.abs(sum - 1) < 0.01, who .. ": weights")
 		end
+		checkGrab(MaskSheet, sh, who)
 		for turn = 0, 7 do
 			local a = turn * math.pi / 4
 			local u = V2.new(math.cos(a), math.sin(a))
@@ -1715,6 +1826,62 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		end
 		fakes.Quality.get = usual
 	end)
+	check("client/Puppet: hair nobody cuts gets longer and its roots stay on the scalp, in every style and on every head", function()
+		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
+		local usual, copy, make, freeze = fakes.Quality.get, fakes.AssetService.CreateEditableMeshAsync, fakes.AssetService.CreateMeshPartAsync, fakes.MeshBuilder.freeze
+		fakes.Body, fakes.HudCover = {}, {}
+		local Puppet = client(PUPPET_SOURCE, "=client/Puppet")
+		fakes.AssetService.CreateEditableMeshAsync = function()
+			return { BatchSetValues = function(em, _, list) em.points = table.clone(list) end, Destroy = function() end }
+		end
+		fakes.MeshBuilder.freeze = function(em) return { points = em.points } end
+		fakes.AssetService.CreateMeshPartAsync = function(_, mesh)
+			local p = { points = mesh.points, Destroy = function() end }
+			p.Clone = function() return table.clone(p) end
+			return p
+		end
+		for i, grid in { { 112, 20, 3, 12, 5, 3 }, { 56, 10, 2, 6, 3, 1 } } do -- the finest and the coarsest
+			fakes.Quality.get = function() return grid end
+			for j, style in { "classic", "long", "curly", "spiky", "horseshoe", "mullet", "rattail", "quiff", "bowl" } do
+				local seed = 40 + i * 131 + j * 17
+				local order = Orders.generate(RandomShim.new(seed), {}, true)
+				order.look.scale = V3.new(0.9 + j % 3 * 0.11, 1.08 - j % 2 * 0.14, 0.92 + i * 0.08)
+				local state, d = State.new(head, order, seed), Variety.morph(head, seed, order.look, order.name)
+				d.looks = table.clone(d.looks)
+				d.looks.hair = style
+				for cell in state.hair do state.hair[cell] = 1 end
+				local hair = assert(Hair.new(d, state, order.look, RandomShim.new(seed)))
+				local where = `{style}, {grid[1]} columns`
+				local own, at = { Name = "Hair" }, CF.new(hair.center)
+				local one = setmetatable({ model = {}, parts = { { part = own, at = at } }, mould = { long = Puppet.lengths(hair) } }, Puppet)
+				assert(#one.mould.long == 3, where .. ": no longer hair")
+				local reach = 0
+				for _, k in { 1.2, 1.45, 1.7 } do
+					one:grow(k)
+					local now = one:hair()
+					assert(now.part ~= own and now.part.Size == nil, where .. ": the whole mesh is stretched, scalp and all")
+					for v = 1, hair.A * hair.rows do
+						assert((now.at * now.part.points[v] - hair.pos[v]).Magnitude < 1e-4, where .. ": the coat left the scalp")
+					end
+					local sum = 0
+					for _, st in hair.strands do
+						local root, tip = V3.zero, now.at * now.part.points[st.at + hair.S * hair.M + 1]
+						for m = 1, hair.M do
+							root += now.at * now.part.points[st.at + m] / hair.M
+							assert((now.at * now.part.points[st.at + m] - st.line[0]).Magnitude <= k * (hair.pos[st.at + m] - st.line[0]).Magnitude + 1e-4, where .. ": a root left the scalp")
+						end
+						assert((root - st.line[0]).Magnitude < 0.15, `{where}: a root is {(root - st.line[0]).Magnitude} studs off at {k}`)
+						sum += (tip - st.line[0]).Magnitude
+					end
+					assert(sum > reach, where .. ": it does not grow")
+					reach = sum
+				end
+				one:grow(1)
+				assert(one:hair().part == own and one:hair().at == at, where .. ": the first cut does not come back")
+			end
+		end
+		fakes.Quality.get, fakes.AssetService.CreateEditableMeshAsync, fakes.AssetService.CreateMeshPartAsync, fakes.MeshBuilder.freeze = usual, copy, make, freeze
+	end)
 	check("client/Skin: the makeup stripes are on every spot the ticket still counts, and on no other", function()
 		fakes.Variety = Variety
 		local image = buffer.create(512 * 512 * 4)
@@ -1834,6 +2001,26 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 			assert(score == 0 and not done, "the wrong color")
 			score, done = paint(all)
 			assert(done and score == Orders.DONE, `{kind} over the whole face is done, and a bit messy: {score}`)
+		end
+	end)
+	check("client/Skin: a painted mask without a sheet peels off from the side it is pulled at", function()
+		fakes.Variety = Variety
+		local Skin = client(SKIN_SOURCE, "=client/Skin")
+		for _, c in { { V2.new(1, 0.4), 1, 0, 100 }, { V2.new(-1, 0.4), -1, 0, -300 }, { V2.new(0.4, -1), 0, 1, 50 }, { V2.new(0.4, 1), 0, -1, -250 } } do
+			local drawn
+			local skin = setmetatable({ box = { mask = { 100, 50, 300, 250 } }, _dirty = function(_, x0, y0, x1, y1) drawn = { x0, y0, x1, y1 } end }, Skin)
+			skin:peelTo(0, c[1])
+			assert(skin.peelU == c[2] and skin.peelV == c[3] and skin.peelY == c[4], "it starts at that edge")
+			skin:peelTo(0.1, c[1])
+			assert(skin.peelY > c[4] and drawn[1] < drawn[3] and drawn[2] < drawn[4] and (drawn[3] - drawn[1]) * (drawn[4] - drawn[2]) < 0.2 * 200 * 200, "a narrow band is drawn")
+			skin:startPeel()
+			assert(skin.peelU == c[2] and skin.peelV == c[3], "the rest goes the same way")
+			skin:_peelAt(1)
+			for x = 100, 300, 200 do
+				for y = 50, 250, 200 do
+					assert(x * skin.peelU + y * skin.peelV < skin.peelY, "a corner stays on")
+				end
+			end
 		end
 	end)
 	check("client/Skin: a plug that comes out takes only its own dot along", function()
@@ -4140,6 +4327,7 @@ do
 		}
 		siblings.Analytics = load("Analytics", ANALYTICS_SOURCE)
 		siblings.Room = load("Room", ROOM_SOURCE)
+		siblings.Room.IDLE = math.huge -- (nobody's client reports in here: only the test of that pause wants it)
 		siblings.Continue = load("Continue", CONTINUE_SOURCE)
 		siblings.Rewind = load("Rewind", REWIND_SOURCE)
 		siblings.Boombox = load("Boombox", BOOMBOX_SOURCE)
@@ -5277,6 +5465,7 @@ do
 			assert(room.request(p, lesson, true) and test[lesson], "each kind of makeup is explained once")
 		end
 		assert(room.request(p, "closingSeen", true) and test.closingSeen and not room.request(p, "closingSeen", 1))
+		assert(room.request(p, "truckSeen", true) and test.truckSeen)
 		assert(#room.lobby(p, "slots").list == 8 and room.lobby(p, "slot", 8))
 		assert(room.profiles[p].testSlot == 8 and not dev("moreSlots"))
 		assert(room.request(p, "builderSeen", true) and room.profiles[p].builderSeen)
@@ -5342,6 +5531,143 @@ do
 		assert(room.request(p, "pause", true, s.stream[p]))
 		local q = room.join(3)
 		assert(not s.pausedAt and not room.request(p, "pause", true, s.stream[p]) and not room.request(q, "pause", true, s.stream[q]))
+	end)
+	check("server/Room: a salon pauses itself once everybody in it has left the controls alone, and anybody resumes it", function()
+		table.clear(sleepers)
+		local room = newRoom(nil, true)
+		room.start()
+		local Room = room.Room
+		Room.IDLE = 50
+		local p = room.join(1)
+		local s = Room.of(p)
+		local function awake(...)
+			for _, who in { ... } do room.marker(who, "awake") end
+		end
+		local function sit(...)
+			for _ = 1, 20 do
+				awake(...)
+				run(1)
+				local c = s.chairs[1]
+				if c and c.waiting then room.request(p, "seated", c.visit) end
+				if c and not c.waiting and not c.done and Room.now(s) > c.arriveAt then return c end
+			end
+			error("nobody sat down")
+		end
+		local c = sit(p)
+		awake(p)
+		run(45)
+		assert(not s.shared.paused, "not yet")
+		awake(p)
+		run(45)
+		assert(not s.shared.paused, "a touch starts the wait again")
+		run(8)
+		assert(s.shared.paused and s.shared.idle and s.pausedAt, "alone and away: paused, with the reason")
+		local t, drain = Room.now(s), c.drained
+		run(200)
+		assert(Room.now(s) == t and c.drained == drain, "nothing runs meanwhile")
+		assert(room.request(p, "pause", true, s.stream[p]) and s.shared.idle, "the sheet's own request changes nothing")
+		assert(room.request(p, "pause", false, s.stream[p]) and not s.shared.paused and not s.shared.idle)
+		run(45)
+		assert(not s.shared.paused, "a full wait again after resuming")
+		assert(room.request(p, "pause", true, s.stream[p]) and not s.shared.idle, "their own pause gives no reason")
+		run(100)
+		assert(s.shared.paused and not s.shared.idle and room.request(p, "pause", false, s.stream[p]))
+		-- in company: only when it is all of them
+		local q = room.join(2)
+		sit(p, q)
+		for _ = 1, 12 do
+			awake(q)
+			run(10)
+		end
+		assert(not s.shared.paused, "one of two is working")
+		assert(not room.request(p, "pause", true, s.stream[p]), "and nobody stops the clock on a partner")
+		run(52)
+		assert(s.shared.paused and s.shared.idle, "both away")
+		assert(room.request(q, "pause", false, s.stream[q]) and not s.shared.paused, "the guest resumes for both")
+		run(52)
+		assert(s.shared.idle)
+		local r = room.join(3)
+		assert(not s.shared.paused and not s.shared.idle and not s.pausedAt, "whoever comes in finds a running salon")
+		sit(r)
+		run(52)
+		assert(s.shared.idle and room.request(p, "nextCustomer", 0) ~= nil and not s.shared.paused, "a key under another screen counts as coming back")
+		for _ = 1, 6 do
+			awake(r)
+			run(10)
+		end
+		assert(not s.shared.paused)
+		room.quit(r)
+		run(1)
+		assert(s.shared.idle, "the only one at work left: the others are away")
+		room.quit(q)
+		assert(s.shared.paused and room.request(p, "pause", false, s.stream[p]) and not s.shared.paused, "alone again, and still able to resume")
+		-- never between days, nor in Compete
+		s.shift.open = false
+		s.shift.nextAt = math.huge
+		s.shopping[p] = true
+		run(120)
+		assert(not s.shared.paused, "closing time waits by itself")
+		s.shift.open, s.mode = true, "compete"
+		assert(Room.asleep(s) and not Room.pause(s, true, true) and not s.shared.paused, "Compete never stops")
+		s.mode, s.wanted = "shop", "compete"
+		assert(not Room.pause(s, true, true))
+		s.wanted, s.playing[p] = nil, nil
+		assert(not Room.asleep(s), "nobody pressed Play: the title")
+	end)
+	check("client/Idle: any key, finger, mouse or stick reports in, a few seconds apart; a worn stick does not", function()
+		local clock, loop, began, changed, sent, idle = 0, nil, nil, nil, 0, {}
+		local Lobby, Input = { shared = {} }, { using = false, left = 0, up = 0 }
+		local modules = { Lobby = Lobby, Input = Input,
+			HudPause = { idle = function(free, back) table.insert(idle, { free, back }) end },
+			Net = { get = function() return { Shop = { FireServer = function(_, key) assert(key == "awake"); sent += 1 end } } end } }
+		local place = { WaitForChild = function(at, name) return modules[name] or at end }
+		local keys = setmetatable({}, { __index = function(_, k) return k end })
+		local uis = { InputBegan = { Connect = function(_, f) began = f end }, InputChanged = { Connect = function(_, f) changed = f end } }
+		local fn = assert(loadstring(IDLE_SOURCE, "=client/Idle"))
+		setfenv(fn, setmetatable({
+			game = { GetService = function(_, name) return if name == "UserInputService" then uis else place end },
+			script = { Parent = place }, require = function(m) return m end, os = { clock = function() return clock end },
+			Enum = { KeyCode = keys, UserInputType = keys },
+			task = { spawn = function(f) loop = coroutine.create(f); assert(coroutine.resume(loop)) end, wait = function() coroutine.yield() end },
+		}, { __index = getfenv() }))
+		local film, free = false, true
+		fn().start({ busy = function() return film end, free = function() return free end, open = nop })
+		local function secs(n)
+			sent = 0
+			for _ = 1, n do
+				clock += 1
+				assert(coroutine.resume(loop))
+			end
+			return sent
+		end
+		local function io(kind, key, size) return { UserInputType = kind, KeyCode = key, Position = { Magnitude = size or 0 } } end
+		secs(6)
+		assert(secs(60) == 0, "nobody there: silence")
+		began(io("Keyboard", "W"))
+		assert(secs(1) == 1, "reported within a second")
+		for _ = 1, 20 do
+			changed(io("MouseMovement", "Unknown"))
+			clock += 1
+			assert(coroutine.resume(loop))
+		end
+		assert(sent <= 6 and sent >= 4, "one report every five seconds")
+		secs(6)
+		changed(io("Gamepad1", "Thumbstick1", 0.1))
+		changed(io("Accelerometer", "Unknown", 9))
+		assert(secs(6) == 0, "a worn stick and a phone on a table are nobody")
+		changed(io("Gamepad1", "Thumbstick1", 0.6))
+		assert(secs(6) == 1)
+		Input.using = true
+		assert(secs(10) == 2, "a tool held still")
+		Input.using, film = false, true
+		assert(secs(10) == 2, "a film asks for nothing")
+		film = false
+		secs(6)
+		assert(#idle == 0)
+		Lobby.shared.idle = true
+		began(io("Touch", "Unknown"))
+		secs(2)
+		assert(#idle == 2 and idle[1][1] and idle[1][2] and not idle[2][2], "the sheet hears who is back")
 	end)
 	check("server/Continue: same solo visit on rejoin, no early payout, no offline work credit and no second bell", function()
 		cloud, down = { u_7 = { day = 3 } }, false
@@ -5453,9 +5779,14 @@ do
 			local x = c.surprise
 			assert(c.continued and c.seed == seed and x and x.def.id == "property" and s.shift.had.surprise == seed, "still in there")
 			assert(seated(p, 1).surprise.id == "property", "and they are told")
-			for i = 1, 3 do
-				x.state.p[i] = 1
-			end
+			local turn = p.profile.propertyTurn
+			assert(turn and s.shift.had.propertyTurn == turn and x.state.item == (turn - 1) % 3 + 1 and x.state.place == (turn - 1) % 7 + 1)
+			room.quit(p)
+			run(3)
+			room, p, s, c = rejoin()
+			x = c.surprise
+			assert(x and p.profile.propertyTurn == turn and x.state.item == (turn - 1) % 3 + 1 and x.state.place == (turn - 1) % 7 + 1, "same object in the same place after reconnecting")
+			x.state.p = 1
 			run(1)
 			assert(not c.surprise and s.shift.had.surprise == true and c.react.surprise > 0, "paid")
 			room.quit(p)
@@ -8268,6 +8599,41 @@ do
 		run(30 * 60 + 5)
 		assert(not room.lobby(other, "join", new.text) and room.lobby(guest, "code").text ~= new.text, "a code does not last for ever")
 	end)
+	check("server/Lobby: the host kicks a guest, who needs a new invitation to come back", function()
+		table.clear(sleepers)
+		table.clear(codes)
+		local room = newRoom()
+		room.start()
+		local host, guest, other, stranger = room.join(1), room.join(2), room.join(3), room.alone(4)
+		run(12)
+		local s, code = room.Room.of(host), room.lobby(host, "code")
+		assert(seated(guest, 1), "in the middle of a customer")
+		local cash = room.profiles[guest].cash
+		for _, bad in { 1, 4, 99, "2", {}, 0 / 0 } do
+			assert(not room.lobby(host, "kick", bad), "not themselves, nobody from elsewhere, no nonsense")
+		end
+		run(5)
+		assert(not room.lobby(host, "kick") and not room.lobby(guest, "kick", 3) and not room.lobby(guest, "kick", 1) and not room.lobby(stranger, "kick", 2) and #s.crew == 3, "only the host")
+		assert(room.lobby(host, "kick", 2), "out")
+		local own = room.Room.of(guest)
+		assert(own ~= s and own.host == guest and own.playing[guest] and latest(guest, "enter")[2].id == own.id and not latest(guest, "enter")[2].watch, "at work in a salon of their own")
+		assert(string.find(latest(guest, "lobby", "answer")[4], "removed you") and room.profiles[guest].cash >= cash, "told why, with their money")
+		assert(#s.crew == 2 and s.host == host and s.chairs[1] and not s.chairs[1].done and seated(other, 1), "the others work on")
+		assert(not room.lobby(host, "kick", 2), "gone already")
+		run(1)
+		assert(not room.lobby(guest, "join", code.text) and not codes[code.text] and room.Room.of(guest) == own, "the old invitation is dead")
+		local new = room.lobby(host, "code")
+		assert(new.text ~= code.text and room.lobby(guest, "join", new.text) and room.Room.of(guest) == own, "a new one gets them to the door")
+		assert(reply(room, host, guest, true) and room.Room.of(guest) == s, "and the host opens it")
+		-- in Compete their chair goes with them and the others finish the round
+		assert(room.lobby(host, "modeNow", "compete"))
+		run(12)
+		local seat = s.seat[guest]
+		assert(s.mode == "compete" and s.chairs[seat], "a chair each")
+		assert(room.lobby(host, "kick", 2) and (not s.chairs[seat] or s.chairs[seat].done) and s.chairs[s.seat[host]], "only their own customer leaves")
+		run(12)
+		assert(seated(guest, 1), "and they have customers of their own")
+	end)
 	check("server/Lobby: a full salon takes nobody, and leaving it opens one of your own", function()
 		table.clear(sleepers)
 		local room = newRoom()
@@ -9340,6 +9706,7 @@ do
 		assert(dev("pin") and room.card(p, "get", 7).pin)
 		-- closing time
 		assert(dev("closing") and not s.shift.open and latest(p, "summary")[2].pin, "with the pinned stamp")
+		assert(dev("truckFirst") and not test.truckSeen and not s.shift.open and dev("truckAgain") and test.truckSeen and not s.shift.open)
 		assert(dev("choices") and #Config.offers(test) == 2 and test.day > Config.saleDay(test) and test.cash >= 5000)
 		for _, game in { "fly", "wig" } do
 			assert(dev(game))

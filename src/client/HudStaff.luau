@@ -1,5 +1,6 @@
 -- One optional title gift. The prompt and any pending request outlive title rebuilds, never the other way round.
 local Groups = game:GetService("GroupService")
+local TeleportService = game:GetService("TeleportService")
 local player = game:GetService("Players").LocalPlayer
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
@@ -11,6 +12,7 @@ local refresh, busy, notice, joined, pending
 local card -- the one on the title: what is in the gift flies out of it
 local PERKS = "Perks: Staff gloves, +10% punch card"
 local CHECK = "Check membership"
+local ASKED = "GroupAsked" -- a teleport setting: lasts the visit, a trip to a friend's server included
 
 local function copy()
 	local gift, staff = player:GetAttribute("StaffGift"), player:GetAttribute("Staff")
@@ -50,7 +52,7 @@ local function begin(text, seconds)
 	return token
 end
 
-local function press()
+local function press(quiet: boolean?) -- quiet: nobody pressed, so a no or a failure leaves no words behind
 	local action = copy()
 	if not action or busy then return end
 	if player:GetAttribute("TestingSalon") and action ~= "open" then -- (OwnerTools' made-up present opens; nobody joins or is looked up)
@@ -59,6 +61,7 @@ local function press()
 		return
 	end
 	if action == "join" then
+		TeleportService:SetTeleportSetting(ASKED, true)
 		local token = begin("Join Factorial Studios", 90)
 		local ok, status = pcall(function() return Groups:PromptJoinAsync(game.CreatorId) end)
 		if busy ~= token then return end
@@ -72,6 +75,7 @@ local function press()
 		else
 			notice = "Join closed or unavailable"
 		end
+		if quiet and action == "join" then notice = nil end
 	end
 	if action ~= "join" then
 		local token = begin(if action == "open" then "Opening..." else "Checking membership...", 16)
@@ -91,8 +95,9 @@ local function press()
 	draw()
 end
 
+-- free(): nothing but the title is on screen. Two seconds of that and Roblox's join prompt comes up by itself, once a visit.
 -- A gift button beside MY CARD (badge: something to get). It opens the card with the words; the card is what asks and opens.
-function HudStaff.mount(canvas, root, pocket, boards, conns)
+function HudStaff.mount(canvas, root, pocket, boards, conns, free: () -> boolean, news)
 	local px = UDim2.fromOffset
 	local side = if pocket then 68 else 72 -- MY CARD's height (client/StylistCard)
 	local icon = Ui.key({ Name = "StaffIcon", Parent = if pocket then canvas else root, AnchorPoint = Vector2.new(0, 1),
@@ -147,9 +152,12 @@ function HudStaff.mount(canvas, root, pocket, boards, conns)
 			lid.Position = UDim2.fromScale(0.5, if up then 0.3 else 0.5)
 			lid.Rotation = if up then -12 else 0
 		end
-		boards.NextSelectionLeft = if icon.button.Visible then icon.button else nil
-		icon.button.NextSelectionRight, key.button.NextSelectionRight = boards, boards
-		icon.button.NextSelectionUp = if key.button.Visible then key.button else nil
+		boards.NextSelectionLeft = news -- the row: gift, "i" (client/HudNews), then the boards
+		news.NextSelectionLeft = if icon.button.Visible then icon.button else nil
+		news.NextSelectionRight, key.button.NextSelectionRight = boards, boards
+		icon.button.NextSelectionRight = news
+		local above = if key.button.Visible then key.button else nil
+		icon.button.NextSelectionUp, news.NextSelectionUp, boards.NextSelectionUp = above, above, above
 		key.button.NextSelectionDown = icon.button
 	end
 	table.insert(conns, icon.button.Activated:Connect(function()
@@ -166,6 +174,22 @@ function HudStaff.mount(canvas, root, pocket, boards, conns)
 	end
 	table.insert(conns, { Disconnect = function() if refresh == show then refresh = nil end end })
 	show()
+	task.spawn(function()
+		local calm = 0
+		while true do
+			task.wait(0.5)
+			if refresh ~= show or TeleportService:GetTeleportSetting(ASKED) then return end -- (the title went, or they were asked)
+			calm = if copy() == "join" and not player:GetAttribute("TestingSalon") and free() then calm + 1 else 0
+			if calm >= 4 then
+				press(true)
+				if refresh == show and (joined or pending or player:GetAttribute("Staff")) then
+					shown = true -- the reward they joined for
+					show()
+				end
+				return
+			end
+		end
+	end)
 end
 
 return HudStaff

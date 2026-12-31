@@ -290,7 +290,7 @@ function Pores:shade(x0: number, y0: number, x1: number, y1: number, out: buffer
 			s.r, s.g, s.b = readu8(out, o), readu8(out, o + 1), readu8(out, o + 2)
 			local li = y // 2 * (SIZE // 2) + x // 2
 			-- under foam, or a mask not peeled this far
-			s.hidden = readu8(skin.wash, li) > 90 or (readu8(skin.mask, li) > 90 and not (skin.peelY and y < skin.peelY))
+			s.hidden = readu8(skin.wash, li) > 90 or (readu8(skin.mask, li) > 90 and not (skin.peelY and x * skin.peelU + y * skin.peelV < skin.peelY))
 			self:_draw(i)
 		end
 	end

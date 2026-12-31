@@ -1192,7 +1192,7 @@ check("Gum, client: soap, a long pull and water with lent bottles or their own, 
 end)
 
 
-check("Lost property, server: clicks and scissors get nothing out, three pulls do, and it pays a little", function()
+check("Lost property, server: clicks and scissors get nothing out, a full pull pays by item, a partial pull at the bell pays nothing", function()
 	local Lost = Rules.BY_ID.property
 	assert(Lost.ready, "it comes by itself")
 	local chance, list = Rules.CHANCE, Rules.LIST
@@ -1206,7 +1206,7 @@ check("Lost property, server: clicks and scissors get nothing out, three pulls d
 	end, debug.traceback)
 	Rules.CHANCE, Rules.LIST = chance, list
 	assert(rolled, why)
-	for _, all in { true, false } do
+	for _, full in { true, false } do
 		table.clear(kit.sleepers)
 		local room = kit.newRoom(nil, nil, kit.store())
 		room.start()
@@ -1218,60 +1218,63 @@ check("Lost property, server: clicks and scissors get nothing out, three pulls d
 		run(3)
 		local c = room.Room.of(p).chairs[1]
 		local there = seated(p, 1).surprise
+		local testProfile = room.Room.profiles[p] -- the owner's temporary slot, separate from the save they opened
 		assert(there and there.k == "start" and there.id == "property" and there.teach[1] == p.UserId, "in their hair before any snip, and before anybody's hands are free")
 		assert(room.request(p, "seated", c.visit))
 		local before, drained = c.state.penalty, c.drained
 		run(90)
 		assert(c.surprise and c.drained > drained and not c.surprise.holds, "the timer runs, and nothing sinks back")
 		local late = room.join(3)
-		assert(seated(late, 1).surprise.k == "start", "whoever comes to look sees them too")
-		for i = 1, 3 do
-			act(room, p, { k = "pull", i = i, p = 1, at = Vector3.zero })
-			run(0.2)
-			act(room, p, { k = "snip", i = i, p = 0.1 })
-			run(0.2)
-		end
+		assert(seated(late, 1).surprise.k == "start", "whoever comes to look sees it too")
+		local itemId = Lost.ITEMS[c.surprise.state.item]
+		act(room, p, { k = "pull", p = 1, at = Vector3.zero })
+		run(0.2)
+		act(room, p, { k = "pull", p = 0.2, at = Vector3.zero })
+		run(0.2)
+		act(room, p, { k = "snip", p = 0.1 })
+		run(0.2)
 		room.op(p, 1, { t = "cut", cells = { 1, 2, 3, 4, 5, 6, 7, 8 }, len = 0 })
 		run(0.2)
-		assert(c.surprise and Lost.count(c.surprise.state) == 0 and c.surprise.state.p[1] == 0, "a click, a snip and a shave: all still in there")
-		for i = 1, if all then 3 else 1 do
-			local n = 0
-			while c.surprise and c.surprise.state.p[i] < 1 and n < 100 do -- more than there is, ten times a second
-				run(0.1)
-				n += 1
-				local was = c.surprise.state.p[i]
-				act(room, p, { k = "pull", i = i, p = math.min(1, was + 0.2), at = Vector3.zero })
-				act(room, p, { k = "pull", i = i, p = math.min(1, was + 0.045), at = Vector3.zero })
-				if n == 5 then
-					run(0.2)
-					assert(c.surprise.holds, "the timer waits while somebody pulls")
-				end
-			end
-			assert(n > Lost.SECS * 10 * 0.8 and n < 60, "the server's own seconds: " .. n / 10)
-			if not (all and i == 3) then
-				local line
-				for _, m in p.got do
-					line = if m[1] == "say" then m else line
-				end
-				assert(line and table.find(Lost.says[Lost.ITEMS[c.surprise.state.item[i]]], line[3]), "a word for each")
+		assert(c.surprise and c.surprise.state.p == 0, "a click, a snip and a shave: still in there")
+		local n = 0
+		while c.surprise and c.surprise.state.p < 1 and n < (if full then 100 else 10) do -- more than there is, ten times a second
+			run(0.1)
+			n += 1
+			local was = c.surprise.state.p
+			act(room, p, { k = "pull", p = math.min(1, was + 0.2), at = Vector3.zero })
+			act(room, p, { k = "pull", p = math.min(1, was + 0.045), at = Vector3.zero })
+			if n == 5 then
+				run(0.2)
+				assert(c.surprise.holds, "the timer waits while somebody pulls")
 			end
 		end
-		if all then
+		if full then
+			assert(n > Lost.SECS * 10 * 0.8 and n < 60, "the server's own seconds: " .. n / 10)
 			run(0.5)
+			local over = said(p, "end")
+			local pay = Rules.pay(Lost, itemId, nil, c.order.price)
+			assert(over.outcome == itemId and over.bonus == pay and pay > 0, tostring(over.outcome))
+			local line
+			for _, m in p.got do
+				line = if m[1] == "say" then m else line
+			end
+			assert(line and table.find(Lost.says[itemId], line[3]), "a word for the " .. itemId)
+			assert(testProfile.surprises and testProfile.surprises.property, "met")
 		else
+			assert(c.surprise and c.surprise.state.p > 0.1 and c.surprise.state.p < 1, "partially pulled")
 			drained = c.drained
 			run(70)
-			assert(c.surprise and c.drained > drained, "the others stay in there, on the customer's own time")
+			assert(c.surprise and c.drained > drained, "left in there, on the customer's own time")
 			c.surprise.held, c.surprise.pulledAt = Lost.secs, room.Room.now(c.salon)
 			run(0.5)
 			assert(not c.surprise.holds, "nobody stops the clock for ever")
 			room.Surprises.rewound(1, c)
-			assert(c.surprise, "the Time Stone leaves them in")
+			assert(c.surprise, "the Time Stone leaves it in")
 			room.Surprises.leave(1, c)
+			local over = said(p, "end")
+			assert(over.outcome == "late" and over.bonus == 0, tostring(over.outcome))
+			assert(not (testProfile.surprises and testProfile.surprises.property), "late leaves the lesson for next time")
 		end
-		local over = said(p, "end")
-		assert(over.outcome == (if all then "found" else "some") and over.bonus > 0 and over.bonus <= Rules.pay(Lost, "found", nil, c.order.price), tostring(over.outcome))
-		assert(all or over.bonus < Rules.pay(Lost, "found", nil, c.order.price), "a third of the way, a third of the money")
 		assert(c.state.penalty == before and c.state.slaps == 0 and not c.surprise and not c.done, "no points off")
 	end
 end)
@@ -1298,25 +1301,28 @@ check("Gum and lost property, server: moves that a shaky connection bunches up a
 		end
 		assert(c.surprise.at, id)
 		run(5)
-		for i = 1, 3 do -- made 0.1 s apart, but every second one comes along with the one after it
+		local outcome = if id == "gum" then "clean" else def.ITEMS[c.surprise.state.item]
+		for i = 1, if id == "gum" then 3 else 1 do -- made 0.1 s apart, but every second one comes along with the one after it
 			local secs, moves = if id == "gum" then def.SECS[i] else def.SECS, 0
 			while moves * 0.1 < secs do
 				run(0.2)
 				for _ = 1, 2 do
 					moves += 1
-					act(room, p, { k = if id == "gum" then def.WORK[i] else "pull", i = i, p = math.min(1, moves * 0.1 / secs), at = Vector3.zero })
+					act(room, p, if id == "gum"
+						then { k = def.WORK[i], p = math.min(1, moves * 0.1 / secs) }
+						else { k = "pull", p = math.min(1, moves * 0.1 / secs), at = Vector3.zero })
 				end
 			end
 		end
 		run(0.5)
 		assert(not said(p, "state"), id .. ": none refused")
-		assert(said(p, "end").outcome == (if id == "gum" then "clean" else "found"), id)
+		assert(said(p, "end").outcome == outcome, id)
 	end
 end)
 
-check("Lost property, client: hold and drag, no click, no blade, a partner, 48 points for a finger, nothing left behind", function()
+check("Lost property, client: hold and drag, no click, no blade, backside blocked, partner handoff, authoritative correction, nothing left behind", function()
 	local Lost = Rules.BY_ID.property
-	local rng = { NextInteger = function(_, _, to) return to end } -- (as they lie in ITEMS)
+	local rng = { NextInteger = function(_, _, to) return to end }
 	local shared, clock, heard, pops, looped, felt, bits = kit.loaded, 100, {}, {}, false, {}, 0
 	local input = { pointer = Vector2.zero, aim = Vector2.zero, using = false, haptic = function(name) felt[name] = (felt[name] or 0) + 1 end }
 	local gui = { ReducedMotionEnabled = false }
@@ -1358,8 +1364,9 @@ check("Lost property, client: hold and drag, no click, no blade, a partner, 48 p
 	}, { __index = getfenv() })
 	local module = setfenv(assert(loadstring(kit.property, "=client/surprises/Property")), env)()
 
-	local function salon(given)
+	local function salon(turn, given)
 		heard, pops, felt, bits = {}, {}, {}, 0
+		camera.ViewportSize, camera.CFrame = Vector2.new(1280, 720), CFrame.lookAt(eye, Vector3.new(0, 4, 0))
 		local view = {
 			iNeck = 1, iHead = 2, bones = { { pos = Vector3.new(0, 1.5, 0), tr = Vector3.zero }, { pos = Vector3.new(0, 2, 0), tr = Vector3.zero } }, headC = Vector3.new(0, 3, 0),
 			state = { scalp = {}, hair = {} }, decoded = { positions = {}, normals = {} }, reaction = {}, faces = {}, depth = 0.4, pushed = 0, tugged = 0,
@@ -1385,7 +1392,7 @@ check("Lost property, client: hold and drag, no click, no blade, a partner, 48 p
 		function view:push() self.pushed += 1 end
 		view.first = function() end
 		view.onTargets = view.first
-		local ctx = { view = view, t = 1, chair = 1, state = given or Lost.new(rng), def = Lost, parts = {}, acts = 0, actedAt = -10 }
+		local ctx = { view = view, t = 1, chair = 1, state = given or Lost.new(rng, turn), def = Lost, parts = {}, acts = 0, actedAt = -10 }
 		function ctx:prop(name)
 			local part = { Size = Vector3.new(0.5, 1, 0.4), PivotOffset = CFrame.new(0, 0.3, 0), name = name }
 			table.insert(self.parts, part)
@@ -1427,12 +1434,12 @@ check("Lost property, client: hold and drag, no click, no blade, a partner, 48 p
 			input.pointer = Vector2.new(p.X, p.Y)
 			input.aim = input.pointer
 		end
-		-- takes hold of one and drags that way (studs on the screen), until it is out or secs have gone; how long it took
-		local function drag(i, way, secs, dt)
-			aim(camera:WorldToViewportPoint(it.things[i].at))
-			local from, k, t = input.pointer, perStud((it.things[i].at - eye):Dot(camera.CFrame.LookVector)), 0
+		-- takes hold of the thing and drags that way (studs on the screen), until it is out or secs have gone; how long it took
+		local function drag(way, secs, dt)
+			aim(camera:WorldToViewportPoint(it.thing.at))
+			local from, k, t = input.pointer, perStud((it.thing.at - eye):Dot(camera.CFrame.LookVector)), 0
 			step(false, 0.1)
-			while t < secs and ctx.state.p[i] < 1 do
+			while t < secs and ctx.state.p < 1 do
 				t += dt or 1 / 60
 				local far = math.min(t * 3, 1)
 				aim(from + Vector2.new(way.X, -way.Y) * (far * k))
@@ -1443,81 +1450,96 @@ check("Lost property, client: hold and drag, no click, no blade, a partner, 48 p
 		return it, ctx, view, step, drag, aim, glove
 	end
 
+	local noise = { remote = "pick", sandwich = "chomp", shoe = "boing" }
 	for _, calm in { false, true } do
 		gui.ReducedMotionEnabled = calm
-		for _, dt in { 1 / 60, 1 / 20 } do -- all three, up, aside and even down over the face
-			local it, ctx, view, step, drag = salon()
-			for n, way in { Vector2.new(0, 0.7), Vector2.new(-0.7, 0.1), Vector2.new(0.2, -0.7) } do
-				local where, _, word, lesson = it:point()
-				assert(where and word == "PULL" and lesson == (if n == 1 then 1 else 3), "a ring round the next one")
-				drag(n, way, 0.8, dt)
-				assert(looped and view.leans > 0.02 and select(4, it:point()) == 2 and it.things[n].off:Dot(it.things[n].out) > 0, "it creaks, the head comes along, out of the hair it goes")
+		for _, dt in { 1 / 60, 1 / 20 } do -- remote (front), sandwich (back), shoe (side)
+			for turn, way in { Vector2.new(0, 0.7), Vector2.new(-0.7, 0.1), Vector2.new(0.2, -0.7) } do
+				local it, ctx, view, step, drag = salon(turn)
+				local id = Lost.ITEMS[ctx.state.item]
+				assert(#ctx.parts == 4 and it.thing.id == id, "one item and three hair locks")
+				if turn == 2 then
+					local where, _, word, lesson, away = it:point()
+					assert(where == it.thing.at and word == "PULL" and lesson == 3 and away, "backside: walk round first")
+					camera.CFrame = CFrame.lookAt(Vector3.new(0, 4.5, 6), Vector3.new(0, 3.5, 0))
+					step(false)
+				end
+				local where, _, word, lesson, away = it:point()
+				assert(where == it.thing.at and word == "PULL" and lesson == 1 and not away, "a ring round it")
+				drag(way, 0.8, dt)
+				assert(looped and view.leans > 0.02 and select(4, it:point()) == 2 and it.thing.off:Dot(it.thing.out) > 0, "it creaks, the head comes along, out of the hair it goes")
 				step(false)
 				step(false, 0.1)
 				step(false, 0.1)
-				local won = ctx.state.p[n]
+				local won = ctx.state.p
 				assert(not looped and won > 0.1 and won < 0.5, "let go: still in there, nothing lost")
-				local took = drag(n, way, 6, dt)
-				assert(ctx.state.p[n] == 1 and took > (1 - won) * Lost.SECS - 0.1 and took < Lost.SECS + 1, "its own pace: " .. took)
-				assert(pops["SHLOOP!"] == n and pops[n .. "/3"] == 1 and view.pushed == n and it.things[n].fly and not looped, "out it pops")
-				step(true)
-				step(false)
+				local took = drag(way, 6, dt)
+				assert(ctx.state.p == 1 and took > (1 - won) * Lost.SECS - 0.1 and took < Lost.SECS + 1, "its own pace: " .. took)
+				assert(Lost.done(ctx.state, 1) == id and pops["SHLOOP!"] == 1 and view.pushed == 1 and it.thing.fly and not looped, "out it pops")
+				assert(bits >= 16 and heard.pop == 1 and heard[noise[id]] == 1 and felt.shake == 1 and view.faces.wince and view.faces.openwide, id)
+				assert((view.tugged > 0) == not calm, "the hair is tugged along")
+				assert(it:point() == nil and it:finish(id) == 2.6 and pops["SHLOOP!"] == 1)
+				for _ = 1, 170 do
+					step(false)
+				end
+				for _, part in ctx.parts do
+					assert(part.Transparency == 1, "all gone: " .. part.name)
+				end
+				it:cancel()
+				it:cancel()
+				assert(view.onTargets == view.first)
 			end
-			assert(bits >= 48 and heard.pop == 3 and heard.boing == 1 and heard.chomp == 1 and felt.shake == 3 and view.faces.wince and view.faces.openwide)
-			assert((view.tugged > 0) == not calm, "the hair is tugged along")
-			assert(it:point() == nil and it:finish("found") == 2.6 and pops["SHLOOP!"] == 3)
-			for _ = 1, 170 do
-				step(false)
-			end
-			for _, part in ctx.parts do
-				assert(part.Transparency == 1, "all gone: " .. part.name)
-			end
-			it:cancel()
-			it:cancel()
-			assert(view.onTargets == view.first)
 		end
 	end
 	gui.ReducedMotionEnabled = false
 
+	do -- backside item cannot be touched, pulled or clinked through the head
+		local it, ctx, view, step, _, aim, glove = salon(2)
+		assert(it:behind(it.thing) and not it:touched(0.45), "hidden behind the head")
+		aim(camera:WorldToViewportPoint(it.thing.at))
+		assert(not step(true) and not it.hold and ctx.acts == 0 and ctx.state.p == 0, "no grab through the head")
+		step(false)
+		glove.held = { id = "scissors" }
+		for _ = 1, 20 do
+			step(true)
+		end
+		assert(not pops["CLINK!"] and not view.reaction.settleUntil, "no clink through the head")
+		it:cancel()
+	end
+
 	do -- clicks, a press that does not move, a flick
-		local it, ctx, _, step, drag, aim = salon()
+		local it, ctx, _, step, drag, aim = salon(1)
 		ctx.t = 30
-		for i = 1, 3 do
-			for _ = 1, 6 do
-				aim(camera:WorldToViewportPoint(it.things[i].at))
-				step(true)
-				step(false)
-				step(false, 0.15)
-			end
-			for _ = 1, 60 do
-				step(true)
-			end
-			assert(select(3, it:point()) == "PULL" and select(4, it:point()) == 2, "held still: the ring shows where to drag it")
+		for _ = 1, 6 do
+			aim(camera:WorldToViewportPoint(it.thing.at))
+			step(true)
 			step(false)
-			drag(i, Vector2.new(9, 0), 0.1)
-			step(false)
-			step(false, 0.2)
+			step(false, 0.15)
 		end
-		for i = 1, 3 do
-			assert(ctx.state.p[i] < 0.1, "clicks and flicks do nothing")
+		for _ = 1, 60 do
+			step(true)
 		end
+		assert(select(3, it:point()) == "PULL" and select(4, it:point()) == 2, "held still: the ring shows where to drag it")
+		step(false)
+		drag(Vector2.new(9, 0), 0.1)
+		step(false)
+		step(false, 0.2)
+		assert(ctx.state.p < 0.1, "clicks and flicks do nothing")
 		it:cancel()
 	end
 
 	do -- scissors: a clink at most, however long they rub
-		local it, ctx, view, step, _, aim, glove = salon()
+		local it, ctx, view, step, _, aim, glove = salon(1)
 		for id in rules.CustomerState.CUT do
 			glove.held = { id = id }
-			for i = 1, 3 do
-				aim(camera:WorldToViewportPoint(it.things[i].at))
-				for _ = 1, 90 do
-					step(true)
-					assert(view.reaction.settleUntil > clock, "the blades stay shut on it")
-				end
-				step(false)
+			aim(camera:WorldToViewportPoint(it.thing.at))
+			for _ = 1, 90 do
+				step(true)
+				assert(view.reaction.settleUntil > clock, "the blades stay shut on it")
 			end
+			step(false)
 		end
-		assert(ctx.acts == 0 and Lost.count(ctx.state) == 0 and pops["CLINK!"] >= 12 and pops["CLINK!"] <= 24 and pops["PULL IT OUT!"], "still in there")
+		assert(ctx.acts == 0 and ctx.state.p == 0 and pops["CLINK!"] >= 4 and pops["CLINK!"] <= 8 and pops["PULL IT OUT!"], "still in there")
 		aim(Vector2.new(5, 5))
 		step(false, 0.5)
 		step(true)
@@ -1525,31 +1547,45 @@ check("Lost property, client: hold and drag, no click, no blade, a partner, 48 p
 		it:cancel()
 	end
 
-	do -- a partner; then the server says no; then a far phone, a cut, the end of the time
-		local it, ctx, view, step, drag, aim = salon()
-		local a = { k = "pull", i = 2, p = 0.1, at = Vector3.new(0.1, 0.2, 0) }
-		Lost.act(ctx.state, a, ctx.t)
+	do -- partner handoff, authoritative refusal, far phone, cut under it, end of time
+		local it, ctx, view, step, drag, aim = salon(1)
+		local a = { k = "pull", p = 0.1, at = Vector3.new(0.1, 0.2, 0) }
+		assert(Lost.act(ctx.state, a, ctx.t))
 		it:onAct(a, false)
 		step(false)
-		assert(it.things[2].p == 0.1 and it.things[2].tense > 0, "their pull")
-		aim(camera:WorldToViewportPoint(it.things[2].at))
+		assert(it.thing.p == 0.1 and it.thing.tense > 0, "their pull")
+		aim(camera:WorldToViewportPoint(it.thing.at))
 		assert(step(true) and not it.hold, "it is theirs")
 		step(false)
-		drag(1, Vector2.new(-0.7, 0), 6)
-		assert(ctx.state.p[1] == 1, "ours meanwhile")
+		for _ = 1, 40 do -- past THEIRS
+			step(false)
+		end
+		aim(camera:WorldToViewportPoint(it.thing.at))
+		assert(step(true) and it.hold, "now ours")
+		-- partner pulls further than us: they take it over and clear our hold
+		local further = { k = "pull", p = math.min(1, it.thing.p + 0.1), at = Vector3.new(0, 0.6, 0) }
+		assert(Lost.act(ctx.state, further, ctx.t + 0.5))
+		it:onAct(further, false)
+		assert(not it.hold and not looped and it.thing.p == further.p, "further partner keeps it")
 		step(false)
-		ctx.state = Lost.new(rng)
+		for _ = 1, 40 do
+			step(false)
+		end
+		drag(Vector2.new(-0.7, 0), 6)
+		assert(ctx.state.p == 1, "ours finishes it")
+		step(false)
+		ctx.state = Lost.new(rng, 1)
 		it:onAct(nil, true)
 		step(false)
-		assert(it.things[1].p == 0 and not it.things[1].fly and ctx.parts[1].Transparency == 0, "it did not count: back in there")
+		assert(it.thing.p == 0 and not it.thing.fly and ctx.parts[1].Transparency == 0, "it did not count: back in there")
 
 		camera.ViewportSize, camera.CFrame = Vector2.new(844, 390), CFrame.lookAt(eye * 3, Vector3.new(0, 4, 0))
-		local spot = camera:WorldToViewportPoint(it.things[3].at)
+		local spot = camera:WorldToViewportPoint(it.thing.at)
 		aim(spot - Vector3.new(23.5, 0, 0))
-		assert(it:touched(0.45) == it.things[3], "48 points across")
+		assert(it:touched(0.45) == it.thing, "48 points across")
 		aim(spot - Vector3.new(60, 0, 0))
 		assert(not it:touched(0.45))
-		local high = it.things[3].high
+		local high = it.thing.high
 		view.depth = 0
 		for cell in view.state.hair do
 			view.state.hair[cell] = 0
@@ -1557,7 +1593,7 @@ check("Lost property, client: hold and drag, no click, no blade, a partner, 48 p
 		for _ = 1, 60 do
 			step(false)
 		end
-		assert(it.things[3].high < high - 0.3 and ctx.parts[1].Transparency == 0, "bald under it: it stands on the skin")
+		assert(it.thing.high < high - 0.3 and ctx.parts[1].Transparency == 0, "bald under it: it stands on the skin")
 		it:finish("late")
 		for _ = 1, 60 do
 			step(false)
@@ -1566,21 +1602,24 @@ check("Lost property, client: hold and drag, no click, no blade, a partner, 48 p
 			assert(part.Transparency == 1)
 		end
 		it:cancel()
-		-- somebody who comes in the middle sees what is left
-		it, ctx = salon({ item = { 1, 2, 3 }, p = { 1, 0.4, 0 }, room = { 0, 0, 0 }, at = { 0, 0, 0 } })
-		assert(ctx.parts[1].Transparency == 1 and it.things[2].off.Magnitude > 0 and it:point() == it.things[2].at)
+		-- somebody who comes in the middle sees it partially out, or already gone
+		it, ctx = salon(1, { item = 2, place = 1, p = 0.4, room = 0, at = 0 })
+		assert(ctx.parts[1].Transparency == 0 and it.thing.id == "sandwich" and it.thing.off.Magnitude > 0 and it:point() == it.thing.at)
+		it:cancel()
+		it, ctx = salon(1, { item = 2, place = 1, p = 1, room = 0, at = 0 })
+		assert(ctx.parts[1].Transparency == 1 and it:point() == nil)
 		it:cancel()
 		-- a late refusal of an older move puts it back in there although the last one counted: the server's next word takes it out
-		it, ctx, view, step = salon()
-		ctx.state.p[1] = 0.9
+		it, ctx, view, step = salon(1)
+		ctx.state.p = 0.9
 		it:onAct(nil, true)
 		step(false)
-		ctx.state.p[1] = 1
+		ctx.state.p = 1
 		it:onAct(nil, true)
 		for _ = 1, 170 do
 			step(false)
 		end
-		assert(it.things[1].gone and ctx.parts[1].Transparency == 1 and it:point() == it.things[2].at, "out on the server, out here")
+		assert(it.thing.gone and ctx.parts[1].Transparency == 1 and it:point() == nil, "out on the server, out here")
 		it:cancel()
 	end
 end)

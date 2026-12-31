@@ -777,7 +777,7 @@ function M.owns(meta, id: string): boolean
 	return it ~= nil and not it.staff and (it.price == 0 or meta.owned[id] == true)
 end
 
--- served = customers so far: jewellery comes in as the salon gets known. -> ok, message, price
+-- served = customers so far: jewellery comes in as the salon gets known. -> ok, message, price (refused: the cash that is missing, 0 if it is something else)
 function M.canBuy(meta, cash: number, id, served: number?): (boolean, string, number)
 	local it = type(id) == "string" and M.ITEM_BY_ID[id]
 	if not it then
@@ -796,7 +796,7 @@ function M.canBuy(meta, cash: number, id, served: number?): (boolean, string, nu
 		return false, "In stock once you have served " .. it.served .. " customers", 0
 	end
 	if cash < it.price then
-		return false, "Need $" .. (it.price - cash) .. " more", 0
+		return false, "Need $" .. (it.price - cash) .. " more", it.price - cash
 	end
 	return true, "Bought " .. it.name .. "!", it.price
 end

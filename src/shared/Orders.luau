@@ -41,7 +41,7 @@ local PRICE = { haircut = 18, wash = 8, pores = 10, pimples = 10, mask = 11, moi
 local SWEEP_PAY = 2 -- on top of a haircut, once the salon has a brush and sweeps up after itself
 local STYLE_EXTRA = { trim = 0, buzz = 0, lowfade = 6, taper = 6, highfade = 12, mohawk = 18, burstfade = 24, curtains = 20 }
 -- Seconds of patience per service: a haircut takes about 3x a skin step.
-local PATIENCE_BASE = 60 -- a plain cut is green for 86 s: a newcomer with the first scissors ends in the yellow, not in the red
+local PATIENCE_BASE = 60 -- a plain cut is green for 69 s: a newcomer with the first scissors ends in the yellow, not in the red
 local PATIENCE = { haircut = 55, makeup = 12 } -- every other kind 22
 Orders.STARS = { 88, 72, 55, 35 } -- total needed for 5, 4, 3, 2 stars
 Orders.TIP_STARS = 4 -- a tip is for really good work only: below this there is none, whatever else would have added to it
@@ -1389,7 +1389,7 @@ function Orders.selfTest()
 	local slow = run(cut, perfectCut("lowfade"), 200)
 	assert(slow.total <= 82, "slow service should lose the wait score, got " .. slow.total)
 	-- the timer: nothing lost in the green, half the tip in the yellow, none in the red, and the work is always paid
-	local green, yellow, red = run(cut, perfectCut("lowfade"), 74), run(cut, perfectCut("lowfade"), 76), run(cut, perfectCut("lowfade"), 121)
+	local green, yellow, red = run(cut, perfectCut("lowfade"), 59), run(cut, perfectCut("lowfade"), 61), run(cut, perfectCut("lowfade"), 121)
 	assert(green.tip == perfect.tip and green.total == perfect.total, "the whole green zone is the same")
 	assert(yellow.stars == 5 and yellow.tip > 0 and yellow.tip <= green.tip / 2, "yellow: half a tip")
 	for _, late in { red, slow, (run(cut, perfectCut("lowfade"), 1e6)) } do
@@ -1990,7 +1990,7 @@ function Orders.selfTest()
 		state.penalty = 10
 	end
 	assert(tipIn(1, 20, sixGems).tip > 1.5 * tipIn(0, 20, sixGems).tip and tipIn(1).tip == perfect.tip, "Glitter Mile: gems tip")
-	assert(tipIn(2, 74).tip > 1.9 * tipIn(0, 74).tip and tipIn(2, 76).tip == tipIn(0, 76).tip, "Rush Street: the green zone")
+	assert(tipIn(2, 59).tip > 1.9 * tipIn(0, 59).tip and tipIn(2, 61).tip == tipIn(0, 61).tip, "Rush Street: the green zone")
 	assert(tipIn(3, 20, rubbed).tip > 1.4 * tipIn(0, 20, rubbed).tip and tipIn(3).tip == perfect.tip, "Nap Quarter: massage tips")
 	assert(tipIn(4, 20, nicked).total == tipIn(0, 20, nicked).total - 10 and tipIn(4).tip == perfect.tip, "Razor Alley: slips cost double")
 	assert(tipIn(5).stars == 5 and tipIn(5).tip > 1.9 * perfect.tip, "Critics' Row: five stars double it")

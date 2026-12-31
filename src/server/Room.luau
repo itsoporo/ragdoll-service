@@ -9,6 +9,7 @@ local Modes = require(ReplicatedStorage.Shared.Modes)
 local Spectate = require(ReplicatedStorage.Shared.Spectate)
 
 local Room = { all = {}, profiles = {} } -- all[id] = salon; profiles = Shift's [Player] = profile
+Room.IDLE = 50 -- seconds without a key, click or finger from anybody here: the salon pauses itself
 
 -- Alone and in co-op the salon is its owner's save: till, supplies, upgrades and day. These are theirs for everybody in it.
 local SALON = { "cash", "day", "unlocked", "early", "fresh", "decor", "repairs", "chair", "cape", "franchise", "furniture", "placed", "stamps", "pets", "pet", "buildRevision" }
@@ -33,6 +34,7 @@ function Room.new()
 		viewers = table.freeze({}), -- snapshot, including spectators. Replaced only on a change of audience.
 		seat = {}, -- [Player] = lowest free number when they came (Modes.station: their chair in Compete)
 		stream = {}, -- [Player] = hands stream, nil while away
+		touched = {}, -- [Player] = os.clock() when they last did anything at all (client/Idle)
 		playing = {}, -- [Player] = true once they pressed Play: until somebody has, customers wait in line outside
 		mode = "shop", -- Modes.BY_ID id: "shop" alone, else what the host picked
 		wanted = nil, -- the mode the host picked, until the customers of the old one are gone
@@ -140,6 +142,9 @@ local function pace(s)
 	elseif not empty and s.pausedAt then
 		s.lost += os.clock() - s.pausedAt
 		s.pausedAt = nil
+		for p in s.present do -- (or it would pause again at once)
+			s.touched[p] = os.clock()
+		end
 		-- The HUD uses local seconds. Correct it after a pause or a restored
 		-- customer's loading screen, when only the salon clock stood still.
 		local rest = s.stoneAt - Room.now(s)
@@ -200,21 +205,45 @@ end
 
 -- Something about the salon as a whole, kept for whoever looks at it later and sent to whoever does now: Shop("room", key, value).
 -- In use: "look", "mode", "crew", "song" (server/Boombox), "furniture", "pet" (the host's, out in the salon), "goal" (server/CrewGoal),
--- "event" (the day's, server/Shift.setEvent), "plugs" (server/NosePlugs).
+-- "event" (the day's, server/Shift.setEvent), "plugs" (server/NosePlugs), "paused", "idle" (true: it paused itself).
 function Room.set(s, key: string, value)
 	s.shared[key] = value
 	Room.tell(s, "room", key, value)
 end
 
-function Room.pause(s, on: boolean)
-	if on and (#s.crew ~= 1 or s.mode == "compete" or s.wanted == "compete") then
+-- idle = nobody here touches anything: the only pause there is in company. Any one of them ends it.
+function Room.pause(s, on: boolean, idle: boolean?)
+	if on and ((#s.crew ~= 1 and not idle) or s.mode == "compete" or s.wanted == "compete") then
 		return false
 	end
 	if (s.shared.paused == true) ~= on then
+		if idle or s.shared.idle then
+			Room.set(s, "idle", if on then idle else nil) -- (before "paused": the sheet says why)
+		end
 		Room.set(s, "paused", on)
 		pace(s)
 	end
 	return true
+end
+
+-- Their client says somebody is at the controls.
+function Room.touch(player: Player)
+	local s = at[player]
+	if s then
+		s.touched[player] = os.clock()
+	end
+end
+
+-- Has everybody here left the controls alone for Room.IDLE, and at least one of them pressed Play?
+function Room.asleep(s): boolean
+	local playing = false
+	for p in Room.here(s) do
+		if os.clock() - s.touched[p] < Room.IDLE then
+			return false
+		end
+		playing = playing or s.playing[p] == true
+	end
+	return playing
 end
 
 local function rollCall(s)
@@ -232,7 +261,7 @@ end
 
 function Room.join(s, player: Player)
 	at[player] = s
-	s.present[player] = true
+	s.present[player], s.touched[player] = true, os.clock()
 	table.insert(s.crew, player)
 	if #s.crew > 1 then
 		s.shift.shared = true -- this day's work belongs to the room
@@ -267,7 +296,7 @@ function Room.leave(player: Player)
 	end
 	at[player] = nil
 	s.stream[player], s.reading[player], s.lent[player] = nil, nil, nil
-	s.present[player], s.playing[player], s.seat[player] = nil, nil, nil
+	s.present[player], s.playing[player], s.seat[player], s.touched[player] = nil, nil, nil, nil
 	table.remove(s.crew, table.find(s.crew, player))
 	if #s.crew == 0 then
 		s.gone, s.host = true, nil

@@ -1040,6 +1040,13 @@ local function tick(s, dt: number)
 		return
 	end
 	local shift, chairs = s.shift, s.chairs
+	local waiting = false -- somebody in a chair whose clock runs: without one there is nothing to pause
+	for _, c in if shift.open then chairs else {} do
+		waiting = waiting or not (c.done or c.waiting)
+	end
+	if waiting and Room.asleep(s) and Room.pause(s, true, true) then
+		return
+	end
 	for p in if shift.open then s.playing else {} do -- time spent running the shop: not the title, not the evening's shopping
 		if here[p] then
 			Stylist.life(profiles[p]).time += dt
@@ -1420,7 +1427,7 @@ local function buyDecor(s, player: Player, prof, d)
 		return false, "Renovate to " .. Config.SHOP_TIERS[d.tier].name .. " first"
 	end
 	if prof.cash < d.price then
-		return false, "Need $" .. (d.price - prof.cash) .. " more"
+		return false, "Need $" .. (d.price - prof.cash) .. " more", d.price - prof.cash
 	end
 	prof.cash -= d.price
 	prof.decor[d.id] = true
@@ -1439,7 +1446,7 @@ local function buyGear(s, player: Player, prof, g)
 		return false, "Get the " .. Config.GEAR[g.kind][own.index + 1].name .. " first"
 	end
 	if prof.cash < g.price then
-		return false, "Need $" .. (g.price - prof.cash) .. " more"
+		return false, "Need $" .. (g.price - prof.cash) .. " more", g.price - prof.cash
 	end
 	prof.cash -= g.price
 	prof[g.kind] = g.id
@@ -1453,13 +1460,13 @@ local function buyGear(s, player: Player, prof, g)
 end
 
 local function buyRepair(s, player: Player, prof, r)
-	local ok, line = Repairs.buy(prof, r.id, Config.tierFor(prof.unlocked))
+	local ok, line, short = Repairs.buy(prof, r.id, Config.tierFor(prof.unlocked))
 	if ok then
 		Room.profile(player)
 		task.spawn(Save.save, player, prof)
 		refreshShop(s)
 	end
-	return ok, line
+	return ok, line, short
 end
 
 local function buyStone(player: Player, prof)
@@ -1470,7 +1477,7 @@ local function buyStone(player: Player, prof)
 	elseif owns == nil or profiles[player] ~= prof then
 		return false, "Roblox isn't answering. Try again in a moment." -- (maybe they have the pass)
 	elseif prof.cash < stone.price then
-		return false, "Need $" .. (stone.price - prof.cash) .. " more"
+		return false, "Need $" .. (stone.price - prof.cash) .. " more", stone.price - prof.cash
 	end
 	prof.cash -= stone.price
 	prof.timeStone = true
@@ -1479,6 +1486,7 @@ local function buyStone(player: Player, prof)
 	return true, "The " .. stone.name .. " is yours!"
 end
 
+-- Returns whether, what to tell them, and the cash that is missing if nothing else is in the way (client/CashPrompt).
 local function buy(s, player: Player, id)
 	local prof = profiles[player]
 	if id == Config.TIME_STONE.id then -- from the catalogue, any time, like the licence
@@ -1511,7 +1519,7 @@ local function buy(s, player: Player, id)
 		return false, u.name .. " can't come before the close of day " .. day
 	end
 	if prof.cash < u.price then
-		return false, "Need $" .. (u.price - prof.cash) .. " more"
+		return false, "Need $" .. (u.price - prof.cash) .. " more", u.price - prof.cash
 	end
 	prof.cash -= u.price
 	Config.take(prof, id)
@@ -1542,7 +1550,7 @@ local function franchise(s, player: Player)
 	end
 	local fee = F.fee * (level + 1)
 	if prof.cash < fee then
-		return false, "Need $" .. (fee - prof.cash) .. " more"
+		return false, "Need $" .. (fee - prof.cash) .. " more", fee - prof.cash
 	end
 	prof.cash -= fee
 	prof.franchise = level + 1
@@ -1789,7 +1797,7 @@ local function onRequest(player: Player, kind, arg, visit)
 		end
 		prof[kind] = arg
 		return true
-	elseif kind == "voices" or kind == "ambient" or kind == "zoomHold" or kind == "cheatClosed" or kind == "builderSeen" or kind == "starterSeen" or kind == "closingSeen" or kind == "spraySeen" or kind == "lipsSeen" or kind == "blushSeen" or kind == "shadowSeen" then -- House Rules and help seen; saved with the account
+	elseif kind == "voices" or kind == "ambient" or kind == "zoomHold" or kind == "cheatClosed" or kind == "builderSeen" or kind == "starterSeen" or kind == "closingSeen" or kind == "truckSeen" or kind == "spraySeen" or kind == "lipsSeen" or kind == "blushSeen" or kind == "shadowSeen" then -- House Rules and help seen; saved with the account
 		if not prof or type(arg) ~= "boolean" then
 			return false
 		end
@@ -1841,7 +1849,7 @@ local function onRequest(player: Player, kind, arg, visit)
 			return false, "The salon changed."
 		end
 		local had = prof.cash
-		local ok, reply = Furnishings.request(prof, s.shared.furniture, player.UserId, arg, Gifts.dice(player, arg, decorRng), Gifts.allowed(player))
+		local ok, reply, short = Furnishings.request(prof, s.shared.furniture, player.UserId, arg, Gifts.dice(player, arg, decorRng), Gifts.allowed(player))
 		if ok then
 			if arg.action ~= "open" then
 				furnish(s)
@@ -1856,7 +1864,7 @@ local function onRequest(player: Player, kind, arg, visit)
 			end
 			Room.profile(player)
 		end
-		return ok, reply
+		return ok, reply, short
 	elseif kind == "dev" then
 		return Shift.dev(player, arg, visit)
 	elseif kind == "pause" then
@@ -1864,7 +1872,11 @@ local function onRequest(player: Player, kind, arg, visit)
 			return false
 		end
 		return Room.pause(s, arg)
-	elseif kind ~= "seated" and (s.shared.paused or (s.loading and kind ~= "stuck")) then
+	end
+	if s.shared.idle and kind ~= "seated" and kind ~= "stuck" then -- (those two the client sends by itself)
+		Room.pause(s, false) -- a key pressed under the pause nobody asked for: they are back
+	end
+	if kind ~= "seated" and (s.shared.paused or (s.loading and kind ~= "stuck")) then
 		return nil, "Resume the salon first."
 	elseif kind == "finish" then
 		return finish(s, player, arg, visit)
@@ -1885,18 +1897,18 @@ local function onRequest(player: Player, kind, arg, visit)
 		return true
 	elseif kind == "buy" or kind == "franchise" then
 		local was = prof.cash
-		local ok, message
+		local ok, message, short
 		if kind == "buy" then
-			ok, message = buy(s, player, arg)
+			ok, message, short = buy(s, player, arg)
 		else
-			ok, message = franchise(s, player)
+			ok, message, short = franchise(s, player)
 		end
 		if ok and prof.cash < was then
 			Analytics.event(player, "Bought")
 			if kind == "buy" then Analytics.service(player, arg, 1) end
 		end
 		Analytics.cash(player, prof.cash - was, prof.cash, "Shop", if kind == "buy" then arg else kind) -- the till only moves on a sale
-		return ok, message
+		return ok, message, short
 	elseif kind == "rewind" then -- the Time Stone on the chair they are at
 		local ok, why = Rewind.use(s, player, int(arg, 1, #Config.CHAIRS) and arg, visit, profiles, head)
 		if ok then
@@ -2148,7 +2160,11 @@ function Shift.start()
 	end)
 	remotes.Request.OnServerInvoke = onRequest
 	remotes.Shop.OnServerEvent:Connect(function(p, key, stream, chair, visit)
-		if type(key) == "string" and #key <= 10 and allow(p, "marker", 1, 10) then
+		if key == "awake" then -- (client/Idle, every 5 s at the most)
+			if allow(p, "awake", 1, 3) then
+				Room.touch(p)
+			end
+		elseif type(key) == "string" and #key <= 10 and allow(p, "marker", 1, 10) then
 			if Analytics.REPEATS[key] and not allow(p, key, 1 / 15, if key == "offer" then 5 else 2) then return end
 			pcall(Analytics.ui, p, Room.of(p), key, stream, chair, visit)
 		end

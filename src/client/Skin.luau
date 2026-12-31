@@ -753,13 +753,29 @@ function Skin:startPeel()
 	if b and self.peelManual then
 		self.peelT = 0.6 -- the finishing op takes over from a hand-driven peel and whips the rest off
 	elseif b and not self.peelY then
-		self.peelY, self.peelT = b[2], 0
+		self.peelU, self.peelV, self.peelY, self.peelT = 0, 1, b[2], 0
 	end
 	self.peelManual = nil
 end
 
--- Hand-driven peel: frac 0..1 of the mask lifted from the top edge down (visual only until the peel op).
-function Skin:peelTo(frac: number?)
+-- Peeled = where x * peelU + y * peelV < peelY, in pixels. This much is off: from its first edge on, or all of it at 1. Draws what changed.
+function Skin:_peelAt(frac: number)
+	local b, u, v = self.box.mask, self.peelU, self.peelV
+	local first, last = min(b[1] * u, b[3] * u) + min(b[2] * v, b[4] * v), max(b[1] * u, b[3] * u) + max(b[2] * v, b[4] * v)
+	local now = first + (last - first + 8) * frac
+	local prev = self.peelY or first
+	local from, to = min(prev, now) - 6, max(prev, now) + 8
+	self.peelY = now
+	if v ~= 0 then
+		self:_dirty(b[1], min(from * v, to * v), b[3], max(from * v, to * v))
+	else
+		self:_dirty(min(from * u, to * u), b[2], max(from * u, to * u), b[4])
+	end
+end
+
+-- Hand-driven peel: frac 0..1 of the mask lifted (visual only until the peel op). way = towards where, X to the head's +X and Y up.
+-- shortcut: straight across or down only, so a frame redraws a narrow band; tilt it if phones without a sheet can redraw the whole mask.
+function Skin:peelTo(frac: number?, way: Vector2?)
 	local b = self.box.mask
 	if not b then
 		return
@@ -771,10 +787,13 @@ function Skin:peelTo(frac: number?)
 		end
 		return
 	end
-	local prev = self.peelY or b[2]
+	if not self.peelManual then
+		local across = way ~= nil and math.abs(way.X) > math.abs(way.Y)
+		self.peelU, self.peelV = if across then math.sign(way.X) else 0, if across then 0 elseif way and way.Y > 0 then -1 else 1
+		self.peelY = nil
+	end
 	self.peelManual = true
-	self.peelY = b[2] + (b[4] - b[2] + 8) * clamp(frac, 0, 1)
-	self:_dirty(b[1], min(prev, self.peelY) - 6, b[3], max(prev, self.peelY) + 8)
+	self:_peelAt(clamp(frac, 0, 1))
 end
 
 -- The face as it is under the mask, drawn ahead of time (yields): MaskSheet takes the painted mask off the skin in the one frame it
@@ -950,6 +969,7 @@ function Skin:_composite(x0, y0, x1, y1, bare: boolean?)
 	local base, region, toothBuf, blushBuf = self.base, self.region, self.tooth, self.blush
 	local wash, mask, cream, mkA, mkC = self.wash, self.mask, self.cream, self.mkA, self.mkC
 	local teeth, red, marks, peelY = self.state.teeth or {}, self.redness * 0.55, self.marks, self.peelY
+	local peelU, peelV = self.peelU, self.peelV
 	local wetBuf, grill = self.wetBuf, self.grill
 	-- mask colour: glossy wet green while setting, pale matte (with hairline cracks) once set
 	local set = self.maskStep / 5
@@ -1032,16 +1052,17 @@ function Skin:_composite(x0, y0, x1, y1, bare: boolean?)
 					if set >= 1 and cracked(x, y) then -- dried hairline cracks
 						mr, mg, mb = mr * 0.8, mg * 0.85, mb * 0.8
 					end
+					local off = if peelY then x * peelU + y * peelV - peelY else 0
 					if peelY then
-						if y < peelY then
+						if off < 0 then
 							k = 0
-						elseif y < peelY + 6 then -- curled lifted edge
+						elseif off < 6 then -- curled lifted edge
 							mr, mg, mb = 0.78, 0.94, 0.82
 						end
 					end
 					local n = 0.94 + 0.06 * hash(x, y)
 					r, g, b = r + (mr * n - r) * k, g + (mg * n - g) * k, b + (mb * n - b) * k
-					if peelY and y < peelY and y >= peelY - 4 then -- shadow under the peeling sheet
+					if off < 0 and off >= -4 then -- shadow under the peeling sheet
 						r, g, b = r * 0.85, g * 0.85, b * 0.85
 					end
 				end
@@ -1099,7 +1120,7 @@ function Skin:_glow(x0, y0, x1, y1, out: buffer, strength: number)
 				if wash then
 					k *= 1 - readu8(wash, i) / 255
 				end
-				if mask and not (self.peelY and y < self.peelY) then
+				if mask and not (self.peelY and x * self.peelU + y * self.peelV < self.peelY) then
 					k *= 1 - readu8(mask, i) / 255
 				end
 				local r, g, b = readu8(out, o), readu8(out, o + 1), readu8(out, o + 2)
@@ -1190,12 +1211,9 @@ function Skin:update(dt: number)
 		end
 	end
 	if self.peelY and not self.peelManual then
-		local b = self.box.mask
 		self.peelT += dt
 		local t = min(self.peelT / 0.9, 1)
-		local prev = self.peelY
-		self.peelY = b[2] + (b[4] - b[2] + 8) * (1 - (1 - t) * (1 - t))
-		self:_dirty(b[1], prev - 6, b[3], self.peelY + 8)
+		self:_peelAt(1 - (1 - t) * (1 - t))
 		if t >= 1 then
 			self.peelY = nil
 			self:_rebuild("mask")

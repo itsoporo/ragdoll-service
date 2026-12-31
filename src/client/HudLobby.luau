@@ -647,6 +647,30 @@ local function togetherPage(page, s)
 		armed(key(page, "Stop", "LEAVE", 564, 420, 310, 96, leave, "off"), "stamp")
 		return
 	end
+	local out = s.kick and Lobby.member(s.kick)
+	if out and hosting then
+		words(page, Ui.format("Kick", "KICK %s?", out.name), 40, 160, W - 80, 80, 48, { AutoLocalize = false, FontFace = F.print, TextXAlignment = Enum.TextXAlignment.Center })
+		words(page, "They go to their own salon and keep what they earned. You get a new code: without it they can't come back.", 194, 270, 700, 110, 28, { TextColor3 = C.muted, TextXAlignment = Enum.TextXAlignment.Center })
+		s.first = key(page, "Stay", "GO BACK", 214, 420, 310, 96, function()
+			s.kick = nil
+			fill()
+		end, "paper").button
+		armed(key(page, "Kick", "KICK", 564, 420, 310, 96, function()
+			ask("kick", out.id, function(ok, text)
+				if sheet == s then
+					s.kick = nil
+					if ok then
+						s.code = nil
+						getCode(s, false)
+					end
+					fill()
+				end
+				tell(text)
+			end)
+		end, "off"), "stamp")
+		return
+	end
+	s.kick = nil -- (they left by themselves)
 	-- left: getting people in
 	if hosting then
 		local friends = key(page, "Friends", "ROBLOX FRIENDS", 40, 116, 452, 88, HudLobby.friends)
@@ -672,7 +696,7 @@ local function togetherPage(page, s)
 	key(page, "Code", if knock then "CANCEL REQUEST" else "ENTER CODE", if hosting then 274 else 40, 352, if hosting then 218 else 452, 78, if knock then cancelKnock else enterCode, if knock then "stamp" else "paper")
 	Ui.frame({ Parent = page, Position = UDim2.fromOffset(507, 120), Size = UDim2.fromOffset(3, 310), BackgroundColor3 = C.paper2, ZIndex = 4 })
 	-- right: how you work, and with whom
-	local hint = words(page, "", 526, 202, 522, 64, 24)
+	local hint = words(page, "", 526, 202, 522, if hosting and #crew > 1 then 36 else 64, 24) -- (the KICK keys are taller on a small phone)
 	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then Ui.fitLabel(hint) end
 	local function describe(m)
 		hint.AutoLocalize = false
@@ -701,10 +725,24 @@ local function togetherPage(page, s)
 		end
 		highlight(k.button, function(over) describe(if over then m else now) end)
 	end
-	local here = box(page, 526, 272, 522, 66, C.white)
-	local roster = Ui.text({ Parent = here, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -32, 1, 0), AutoLocalize = false, Text = HudLobby.names(true), TextSize = 25, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
-	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
-		Ui.fitLabel(roster)
+	if hosting and #crew > 1 then -- each guest is a key: who they are, and KICK
+		local wide = (522 - (#crew - 2) * 10) / (#crew - 1)
+		for i = 2, #crew do
+			local p = crew[i]
+			local k = key(page, "Kick" .. p.id, "KICK", 526 + (i - 2) * (wide + 10), 256, wide, 70, function()
+				s.kick = p.id
+				fill()
+			end, "paper")
+			k.label.Position, k.label.Size, k.label.TextSize, k.label.TextColor3 = UDim2.fromScale(0, 0.52), UDim2.fromScale(1, 0.42), 21, C.stamp
+			local who = name(k.face, p.name, 0, 0, wide, 23)
+			who.Position, who.Size, who.TextXAlignment, who.ZIndex = UDim2.new(0, 8, 0.06, 0), UDim2.new(1, -16, 0.46, 0), Enum.TextXAlignment.Center, 9
+		end
+	else
+		local here = box(page, 526, 272, 522, 66, C.white)
+		local roster = Ui.text({ Parent = here, Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -32, 1, 0), AutoLocalize = false, Text = HudLobby.names(true), TextSize = 25, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5 })
+		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+			Ui.fitLabel(roster)
+		end
 	end
 	key(page, "Visit", "SPECTATE", 526, 352, if #crew > 1 then 254 else 522, 78, function()
 		HudLobby.salons()

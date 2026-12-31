@@ -347,7 +347,7 @@ function Slots.selfTest()
 	pack = Slots.clean(pack)
 	assert(pack.passes.starterPack and pack.bought["2"] == starter.cash and not pack.bought["3"], "kept")
 	assert(Slots.settingsOf({ card = "candy,heart", starterSeen = true }).card == "candy,heart" and Slots.settingsOf({ card = "crown", starterSeen = 1 }).card == nil, "a card style there is")
-	assert(Slots.settingsOf({ closingSeen = true }).closingSeen == nil and Slots.settingsOf({ builderSeen = true }).builderSeen == nil and Slots.settingsOf({ spraySeen = true }).spraySeen == nil, "tours are per save slot, not account-wide")
+	assert(Slots.settingsOf({ closingSeen = true }).closingSeen == nil and Slots.settingsOf({ truckSeen = true }).truckSeen == nil and Slots.settingsOf({ builderSeen = true }).builderSeen == nil and Slots.settingsOf({ spraySeen = true }).spraySeen == nil, "tours are per save slot, not account-wide")
 
 	-- a receipt bought in slot 2 and delivered again while slot 3 is open
 	local two, three = { cash = 10 }, { cash = 0 }

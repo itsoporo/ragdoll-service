@@ -54,6 +54,7 @@ src/client/Prefs.luau Music.luau                                 [settings]  wha
 src/server/Passes.luau Rewind.luau Boombox.luau PairGloves.luau src/client/PassKeys.luau RewindView.luau HudBoombox.luau HudStarter.luau   [passes]   the Time Stone, the boombox, matching gloves, the Starter Pack
 src/shared/BrowCut.luau src/client/Brows.luau                    [brows]    eyebrow slits
 src/client/Pores.luau PoreStream.luau HudPores.luau              [pores]    the vacuum's pore field  design/png/31_pore_pop.jpg
+src/shared/TruckRide.luau Fringe.luau src/client/Truck.luau TruckShop.luau   [truck]   the supply truck outside at closing time, contract in design/TRUCK.md
 src/client/NoseStrip.luau                                        [pores]    the peel-off nose strip  design/png/40_nose_strip.jpg
 src/client/MaskSheet.luau HudDry.luau                            [mask]     the clay mask, peeled off in one piece; the drying gauge
 src/shared/BodyPose.luau src/shared/Cloth.luau src/client/Body.luau src/shared/meshes/BodyData.luau   [body]  design/png/07..11
@@ -386,6 +387,8 @@ At YEAR 10 every sound is cut and it is silent for almost half a second. The reg
 `tools/analysis/phone.py` plays the film and checks all of that, and that a skip at any moment puts everything back.
 The dark card before it waits for the cast (`PATIENCE`, 1.2 s at most; `Quality.hurry` builds faster behind it), and a tap ends it at once.
 There is one night, so nothing flashes. No EditableMesh beyond the frozen heads of `Puppet.mould`.
+The hair of puppet 1 grows by swapping frozen meshes (`Puppet.lengths`, `Hair:grown`: each lock longer from its own root). Never resize a
+hair part: the scalp side grows too and it comes off the head. Sheet: `python tools/blender/render_hair.py grown`.
 
 ## Voice (client)
 One mouth per customer: use `view:vocal(kind, volume?, pitch?)` for reactions and `Voice.say(view, text, seconds)` for
@@ -457,7 +460,7 @@ switches to two-thumb), `Input.jumped`, `Input.haptic(name)`, `Input.fire(action
 `Station` (Q, R, LB). `CameraRig.setZoom(point, amount, face?, pinned?)` debounces the fine tools' own
 close-up and latches its focus; pinned (the player's zoom) comes and goes at once. `view:setSqueeze` limits both gloves to 32% transparency during a pop
 and for 0.35 s after the last pressure. The tool fades to 25%. A slow mouse gets the steady hand springs and the hover gap grows with mouse speed. New client modules:
-`Reticle` (depth ring), `TouchKeys` (the phone's TOOLS / HEAD / HAIR / Signs keys; HEAD and HAIR are yellow while held), `Antics` (clap, high-five, boop,
+`Reticle` (depth ring), `TouchKeys` (the phone's TOOLS / HEAD / HAIR / Signs keys; HEAD and HAIR are yellow while held; with a mouse HUD has its own HOLD HEAD key, `L.steady`), `Antics` (clap, high-five, boop,
 ear tug, bench clutter). The first slap per session is sent as a bump (init.client `send`).
 
 ## Reactions: customers fight back
@@ -499,7 +502,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   nil until the pass is for sale, and no key to buy it is drawn then.
   Opening the book early still triggers the saved outfit check. A profile change during verification cancels the pending purchase or change of hand.
   A failed purchase recheck clears a previous negative answer so the next check asks Roblox again.
-- **Staff** (`HudStaff`, `server/Staff`). The optional title card prompts for `game.CreatorId` on the client. The server checks
+- **Staff** (`HudStaff`, `server/Staff`). The optional title card prompts for `game.CreatorId` on the client. The same prompt comes up
+  by itself once a visit (a teleport setting), for a non-member with a customer behind them, after two seconds of nothing but the title. The server checks
   `GetGroupsAsync` on load, on request and every two minutes. Roblox can delay membership changes. The server's `Staff` attribute
   gates Staff Stripes and the stylist tag. The same check gives 10% extra daily cash. Test salons have no real claim (`Staff.test` only sets the attributes).
   A punch and its closing save wait up to 12 seconds for membership. On timeout or error, the account gets base pay and
@@ -628,7 +632,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - `python tools/analysis/hair_clip.py` measures hair going through ears, brows, face, glasses, capes and hats; run it after changing a grid or a style.
 - `Quality.roundHead` (high): `MeshBuilder.rounded` draws scalp and neck with four times the triangles (10100 -> 13900 for the frozen head pieces).
   Cells, rays and scores still use HeadData as it is.
-- Sheets: `python tools/blender/render_hair.py [tutorial head tiers styles cuts clip hats]` -> `design/png/18_hair_*.jpg`, built by Hair.luau itself; prints triangle counts.
+- Sheets: `python tools/blender/render_hair.py [tutorial head tiers styles cuts clip hats grown]` -> `design/png/18_hair_*.jpg`, built by Hair.luau itself; prints triangle counts.
 - **Mouth**: the jaw's skin weights follow the smile line and the opening is an oval; the corner bones ride on half the jaw's movement
   (`e.corner`, `e.ride` in CustomerView). Weights and mouth UVs are baked by `tools/blender/build_head.py`; vertex order did not change.
 - **Text**: paper with text on it is not rotated and small text sits on plates instead of outlines: both were what made the UI look blurred.
@@ -746,7 +750,8 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - **Closing time**: `endShift` pays the bonus, moves everybody who served somebody to their next day, saves, and sends `summary`. If a worker leaves after all visits finish but before multiplayer closing, exit settles that worker once.
   A closed shift skips this exit payment, including during the last solo reveal.
   During shutdown the server pays unfinished chairs to their crews before closing any remaining profile. Client:
-  `HudDay.card` (page 1 the day, with tiles for the best customer, who is booked, the daily goals or streak and what is on the truck; page 2 the truck from
+  `HudDay.card` (page 1 the day, with tiles for the best customer, who is booked, the daily goals or streak and what is on the truck; then the real truck outside,
+  `client/Truck` and `client/TruckShop`, first the long way (`profile.truckSeen`); if it cannot be built, the paper page 2 from
   `Config.supplies(profile)`, and what the first customer tomorrow wants). The truck sells unlocks after their `day` has closed.
   The first customer of the next day wants the new service (`profile.fresh`). The catalogue also takes orders for the franchise licence and Time Stone during the day.
 - **Solo**: the last bell settles the job, day and bonus together. The slot keeps the paid closing card in `profile.truck` through purchases until NEXT DAY.
@@ -782,6 +787,8 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
 - **Playing it**: with an empty hand press anywhere on a mask that has set, and drag any way (`Tools.tugMask`): 2.6 studs of drag take all of it off, in 1.2 s at the least (`PEEL_SECS`, the vacuum too). Dragging faster than 9 studs/s
   tears it (0.25 off `q` each time). Let go and the flap stays where it is. Off, it dangles from the fingers until you let go (1.2 s at the most), then it is tossed. The op is still one `{t="peel", q}`
   at the end, so partners and spectators see the whole peel in one go, with the sheet held under the nose.
+- **Where it lets go** (2026-12-31, `MaskSheet.toward`): at the spot on the skin that was taken hold of (`peelTo(frac, hand, grab)`, not the cursor's plane in front of the nose). Near the rim the drag only
+  tilts the line, even when it goes outwards; in the middle the drag decides alone. Peeled less than 0.15 and taken hold of elsewhere, it starts over from there. The op carries no side: partners see it start at the top.
 - **Drawing** (`MaskSheet.luau`): when half set, rays from the middle of the head sample the painted skin into one skinned mesh (two sides, a rim, what it pulls out of the pores on its
   underside). Bones lie on a lattice of angles; `MaskSheet.pose` bends them round the line where it lets go. No mesh is edited after that: a frame writes bones that moved, an idle one nothing.
   Budget `MAX_TRIS` 7000 (self-check, 7 faces painted all over: 5939 high, 4352 mid, 2718 low by `Quality.tier`).
@@ -792,7 +799,7 @@ the game's own Luau (`tools/blender/luau_body.py`), so they show the real poses.
   reads the view: partners see it too.
 - **Glasses** come off for a mask or cream, as for a strip (`CustomerView:apply`; `Accessories.new` for a late joiner).
 - **Cream** never runs out (2026-12-30, players found the refill annoying). Unrubbed pores show as softly glowing blue dots, nothing else is drawn.
-- Without a sheet (no skin image, no memory for a mesh, a dab of a mask) `view.sheet` is nil and the painted mask slides off as before (`Skin.peelY`).
+- Without a sheet (no skin image, no memory for a mesh, a dab of a mask) `view.sheet` is nil and the painted mask slides off (`Skin.peelY`), from the nearest of the four sides.
 
 ## Tool ladders and hair on the clothes (2026-12-23, not yet run in Studio)
 The [tool upgrade overview](png/art/tool_ladders_v2/00_overview.png) and [12 hand-tool reference sheets](png/art/tool_ladders_v2/README.md) cover every entry in `Config.LADDERS`. Use the second edition for silhouettes and finishes. It retains the [first edition’s](png/art/tool_ladders/README.md) grip-space dimensions, moving groups and triangle targets. W4 shows one blast per press. The current models and gameplay are unchanged.
@@ -1025,6 +1032,9 @@ Sheets 14-16 and 18 (`python tools/blender/render_walk.py`) are drawn from the g
 ## Cash for Robux (2026-12-23, never bought for real yet)
 - **`Config.CASH_PACKS`**: four developer products (universe 10793284830). The cash amounts are here; the Robux prices live on Roblox and the client
   asks for them (`GetProductInfoAsync`). Nothing random is sold, and cash does not skip days: kit stays day-gated.
+- **`client/CashPrompt`**: a key priced in cash, pressed while only the cash is missing, opens Roblox's window for the smallest pack that covers it (`Config.cashPack`).
+  The server's refusal carries the missing amount as a third reply (`buy`, `franchise`, `furnish`, Meta `buy`), so a new thing for sale must return it too. Never in
+  Compete, a lesson, a test slot or while watching. It orders nothing: the key is pressed again once the cash is in.
 - **`server/Purchases`** owns `ProcessReceipt`, bound in `Shift.start` before anything yields (without a callback Roblox closes receipts unpaid).
   The account (`a_<userId>`) keeps each purchase id in `receipts` with the cash it bought per slot in one write. Retries keep the slot open when processing started.
   Even after 100 newer purchases an old id stays paid. The slot takes its cash once (see "Several salons
@@ -1146,6 +1156,8 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   Both the guest's `knock` and `answer` come over Shop in order. A typed code or cancellation supersedes outstanding invite lookups and pending retries.
   The host must answer before the deadline even between sweeps.
   If all candidates are taken, code creation fails and leaves those codes alone.
+- **Kick**: `LobbyRequest ("kick", userId)`, host only (INVITE FRIENDS: each guest is a KICK key, then a confirm). It is the guest's own leave (`Shift.move` to a new salon) and the
+  salon's code dies, the only way to its door; they are back only with the new code and the host's ACCEPT. Moderators' `/kick` (off the server) is separate: design/ADMIN.md.
 - **Watching**: `LobbyRequest ("salons")`, `("watch", id | nil)`. Nothing is sent about a salon nobody looks at. A watcher gets no books (`shift`), sends nothing, and is sent home when it closes.
   While watching, a stylist stays in the crew without a hands `stream`. The other clients drop those hands, including unfinished builds.
   Returning starts a new stream. Both BACK TO MINE and the watched salon closing restore the home snapshot and any open end-of-day card.
@@ -1193,6 +1205,10 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - Pause opens `client/HudBuild.open(onClose?)` and stays paused until the callback. Returns false if unavailable. `close()` and
   `isOpen()` are also public. PadFocus handles navigation and Back. Prev and Next cycle through fitting free spots in a live room
   preview. Floor, counter and ceiling turn in quarters. Wall art stays flush and can tilt six degrees either way.
+- `client/BuildCam.grid` draws the grid and its backing on one fixed-size sheet. It projects `Furnishings.LO` and `HI` onto
+  the sheet, then subtracts `blocked.wall` boxes that cross the current wall. Each remaining rectangle clips the same offset
+  canvas, including the placement cells. This keeps the snap lines aligned over the door and beside windows even when
+  the roof is hidden. Only the grid display changes. `Furnishings.check` still decides if the piece fits.
 - `client/DecorView` reads `Shared.meshes.decor.<id>`, one MeshData v1 module per design. Tag the moving triangles separately and
   add top-level `motion = {piece, kind, axis, pivot, speed, amplitude?, slide?}`. Vectors are three-number arrays in model space,
   speed is radians/second. Spin turns continuously. Swing, flicker and screen use a sine with amplitude in radians, or studs for
@@ -1248,7 +1264,10 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   `Shop("stoneRest", seconds)` updates any remaining cooldown on the HUD.
   The clock waits for the existing seated acknowledgement. Rewind history and in-flight animations start fresh.
 - The **pause key** opens `client/HudPause`. `Request("pause", boolean, stream)` checks the current stylist and salon.
-  Only a solo stylist outside Compete can stop the clock. A second stylist automatically resumes it. Hands, work, bells and
+  Only a solo stylist outside Compete can stop the clock. A second stylist automatically resumes it.
+  **Idle pause**: `client/Idle` sends `Shop("awake")` at most every 5 s while there is any input (or a film or reveal has the screen). When nobody working in the salon
+  has for `Room.IDLE` (50 s) and a customer's clock runs, the server pauses it, co-op too, never Compete, and sets `shared.idle`. The clients open the pause sheet with the reason.
+  Anybody there resumes it for all: RESUME, or any input or request under another screen. Hands, work, bells and
   rewinds stop during pause. `MetaUI.openHands(onClose)` opens Style. `HudBuild.open(onClose)` opens Decorate.
   Both return to the menu with the timer held. House Rules returns to live play. Spectate Salons opens the existing list.
   Watching uses the salon's existing away clock and Back to Mine returns to work.

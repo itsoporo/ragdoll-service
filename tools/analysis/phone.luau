@@ -186,6 +186,12 @@ local function audit(d, desktop)
 		end
 		step(0.1)
 		assert(nose.Visible and find(nose, "Price").Visible and not left.Visible, "nothing to buy")
+		local swell = nose.kids[1]:FindFirstChildOfClass("UIScale")
+		load("HudPlugs").sneeze("sneeze", 1.6)
+		step(0.1)
+		assert(swell.Scale > 1.1, "the bubble swells with the sneeze")
+		step(2)
+		assert(swell.Scale == 1, "and shrinks back")
 		loaded.PassKeys.buy = function(pass) asked += if pass == "nosePlugs" then 1 else 0 end
 		click(ui, "Plugs")
 		step(0.1)
@@ -281,6 +287,7 @@ local function audit(d, desktop)
 	local net = { Op = { Parent = remote }, Shop = { OnClientEvent = signal() } }
 	local prompts, checks, opens, response = 0, 0, 0, nil
 	player.props.Staff, player.props.StaffGift = false, "none"
+	services.TeleportService = { GetTeleportSetting = noop, SetTeleportSetting = noop }
 	services.GroupService = { PromptJoinAsync = function()
 		prompts += 1
 		assert(response, "prompt unavailable")
@@ -328,7 +335,7 @@ local function audit(d, desktop)
 	end }
 	local profile = { day = 5, served = 12, stars = 47, off = {}, unlocked = {starter = true}, decor = {}, cash = 92875 }
 	loaded = {
-		MeshBuilder = {}, Sfx = { play = noop, has = noop, loop = noop, loopLevel = noop }, PadFocus = { menu = noop, shortcut = noop, onHud = noop }, PadHints = {}, Music = { song = noop, rush = noop },
+		MeshBuilder = {}, Sfx = { play = noop, has = noop, loop = noop, loopLevel = noop }, PadFocus = { menu = noop, alone = function() return false end, shortcut = noop, onHud = noop }, PadHints = {}, Music = { song = noop, rush = noop },
 		PassKeys = { has = function() return false end, price = function() return "R$ 399" end, offered = noop, changed = function() return {Disconnect = noop} end }, Tools = {}, ToolDefs = {def = noop},
 		Street = {}, StreetArt = {}, Seat = {at = noop}, CustomerView = {}, Gait = {}, FxArt = {},
 		Logo = { new = noop, unpack = noop }, CardData = { sprites = {} }, CardData2 = { sprites = {} }, Hands = {}, Jewelry = {show = noop}, Quality = { tier = "high" }, Reactions = {},
@@ -567,6 +574,24 @@ local function audit(d, desktop)
 						assert(math.abs(gap - lesson.ring.Size.X.Offset / 2) < 40, say .. ": the arrow points past the ring")
 					end
 					assert(HUD.teaching() == (s.key ~= "over"), say .. ": other prompts are not held back")
+					if held == "right" and how == "in front" then -- the word under the ring is what the hand does with this tool
+						local pad = services.UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+						local drag = if pad then "MOVE!" else "DRAG!"
+						local want = if s.key == "cut" or s.key == "check" then drag
+							elseif s.key == "mask" then "PAINT!" elseif s.key == "rinse" then "POUR!"
+							elseif s.key == "wash" or s.key == "cream" then "RUB!"
+							elseif s.key == "vac" then ({ tweezers = "HOLD!", skinvac = drag })[case.name] or "RUB!"
+							elseif s.key == "sweep" then ({ brush = "RUB!", fan = "HOLD!", leafblower = "HOLD!", airblower = if desktop then "CLICK!" else "TAP!" })[case.name]
+							else nil
+						if want and not (pad and case.name == "airblower") then -- (the shim has no names for a pad's buttons)
+							assert(lesson.word.Text == want, say .. ": the ring says " .. lesson.word.Text .. ", not " .. want)
+						end
+						if s.key == "cut" or s.key == "glow" or s.key == "rest" or s.key == "check" then
+							for _, words in { s.title, s.text, s.touch or s.text, s.pad or s.text, lesson.word.Text } do
+								assert(not words:lower():find("%f[%a]rub"), say .. ": scissors do not rub: " .. words)
+							end
+						end
+					end
 					assert(not lesson.spray.Visible, say .. ": the spray bottle has a second ring")
 					local grabBox = find(ui, "Grab")
 					assert(s.key == "over" or not (grabBox and grabBox.Visible), say .. ": the ticket asks for a click too")
@@ -721,6 +746,23 @@ local function audit(d, desktop)
 			assert(left(root.Swap) + root.Swap.Size.X.Offset < left(key) - 20, "swap covers " .. key.Name)
 		end
 		assert(left(root.Tray) + root.Tray.Size.X.Offset < left(root.Swap) - 37, "tray covers swap")
+		-- HOLD HEAD: the phone's HEAD key for a mouse, over the Time Stone's key or in its place
+		local steady, holds = root.Steady, 0
+		loaded.Input.on("Steady", function() holds += 1 end)
+		click(root, "Steady")
+		assert(holds == 1 and steady.Face.Label.Text == "HOLD HEAD" and find(steady, "Keycap"), "HOLD HEAD fires Steady and shows its key")
+		local function bottom(key) return key.Position.Y.Offset end
+		for _, stone in {0, false} do
+			ctx.stone, ctx.headHeld = stone or nil, stone == 0
+			HUD.update(0.1, ctx)
+			assert(steady.Visible and (steady.Face.BackgroundColor3 == loaded.Ui.C.star) == (stone == 0), "HOLD HEAD is yellow while held")
+			assert(left(steady) > w/s/2 + 0.24 * h/s and left(steady) + steady.Size.X.Offset < edge, "HOLD HEAD over the customer or the bell")
+			assert(left(root.Swap) + root.Swap.Size.X.Offset < left(steady) - 20, "HOLD HEAD over the hands key")
+			local under = if stone then root.Rewind else root.Station
+			assert(under.Visible and bottom(steady) < bottom(under) - under.Size.Y.Offset - 20, "HOLD HEAD over " .. under.Name)
+		end
+		ctx.stone, ctx.headHeld = 0, nil
+		HUD.update(0.1, ctx)
 		for _, a in inputs.SalonContext.kids do
 			for _, b in a.kids do
 				assert(b.KeyCode ~= Enum.KeyCode.LeftBracket and b.KeyCode ~= Enum.KeyCode.RightBracket, a.Name)
@@ -731,6 +773,7 @@ local function audit(d, desktop)
 		click(panel, "AllTools")
 		local panelBottom = panel.Position.Y.Offset + panel.Size.Y.Offset + all.Position.Y.Offset + all.Size.Y.Offset
 		assert(panelBottom < h/s + bell.Position.Y.Offset - bell.Size.Y.Offset * 1.2, "tool grid covers bell")
+		assert(panelBottom < h/s + bottom(steady) - steady.Size.Y.Offset - 20 or left(panel) > left(steady) + steady.Size.X.Offset, "tool grid covers HOLD HEAD")
 		click(panel, "Fold")
 		assert(not panel.Tools.Visible, "tool tab no longer folds")
 		local gauge = pg.SalonOverlay.Squeeze
@@ -743,7 +786,7 @@ local function audit(d, desktop)
 		away = true
 		HUD.update(0.1, ctx)
 		assert(root.Station.Face.Customer.Visible and not root.Station.Face.Label.Visible, "customer icon at bench")
-		assert(root.Drop.Visible and not root.Rewind.Visible, "release at the bench")
+		assert(root.Drop.Visible and not root.Rewind.Visible and not steady.Visible, "release at the bench")
 		assert(left(root.BenchLeft) + root.BenchLeft.Size.X.Offset < left(root.Drop) - 20 and
 			left(root.Drop) + root.Drop.Size.X.Offset < left(root.BenchRight), "release covers a bench key")
 		click(root, "Drop")
@@ -766,6 +809,15 @@ local function audit(d, desktop)
 		warning()
 		if h == 720 then -- (mouse and gamepad; half a minute, so on one size only)
 			local who = person()
+			local lesson, asks = HUD.lesson, nil -- "Hold them still!" rings the HOLD HEAD key, not the head
+			for i, s in ipairs(lesson.first) do asks = if s.key == "hold" then i else asks end
+			lesson.set(lesson.first)
+			lesson.go(asks)
+			HUD.update(0, {order = order, view = who})
+			HUD.update(0, {order = order, view = who})
+			local mid = steady.AbsolutePosition + steady.AbsoluteSize / 2
+			assert(math.abs(lesson.ring.Position.X.Offset - mid.X) < 1 and math.abs(lesson.ring.Position.Y.Offset - mid.Y) < 1 and lesson.word.Text == "CLICK!", "the lesson rings HOLD HEAD")
+			HUD.endTutorial()
 			walkGuides(who, {order = order, view = who}, {order = order, seed = 124})
 		end
 		print(string.format("%dx%d laptop HUD at %.2f", w, h, s))
@@ -865,6 +917,7 @@ local function audit(d, desktop)
 			local horizontal = list and list.FillDirection == Enum.FillDirection.Horizontal
 			for _, c in o.kids do
 				if not c.Visible or c.ClassName:sub(1, 2) == "UI" then continue end
+				if scene:find("^news ") and id == "Title" and c.Name ~= "NewsShade" then continue end
 				local at = if list then (if horizontal then V2.new(cursor, 0) else V2.new(0, cursor)) else nil
 				walk(c, x, y, dx, dy, s, scroll, at)
 				if list then
@@ -1148,10 +1201,20 @@ local function audit(d, desktop)
 	HUD.toast("The salon is still loading")
 	HUD.toast("This is a long title notice that should stay clear of the clock and the Roblox menu.")
 	check("title", {modal, pg.StylistCard}, 4)
+	local news = find(modal, "WhatsNew")
+	local cardEnabled = pg.StylistCard.Enabled
+	assert(news.Visible)
+	click(modal, "WhatsNew")
+	local sheet = find(modal, "NewsShade")
+	assert(not pg.StylistCard.Enabled)
+	assert(find(sheet, "Heading").Text == "UPDATE 1")
+	check("news all", {modal}, 3)
+	click(sheet, "CloseNews")
+	assert(pg.StylistCard.Enabled == cardEnabled)
 	local staff = find(modal, "StaffGift")
 	assert(not staff.Visible and find(modal, "Leaderboards").NextSelectionLeft == find(modal, "StaffIcon"), "the card waits for the gift button")
 	click(modal, "StaffIcon")
-	assert(staff.Visible)
+	assert(staff.Visible and news.Visible)
 	check("title with staff card", {modal, pg.StylistCard}, 4)
 	assert(staff.Face.Label.Text == "Group reward: free $150" and prompts == 0)
 	click(modal, "StaffGift") -- API error
@@ -1394,6 +1457,30 @@ local function audit(d, desktop)
 			click(lobby, "Resume")
 			run(0.2)
 			assert(not held)
+			do -- the salon paused itself (server/Room.asleep)
+				local pause, shared = load("HudPause"), loaded.Lobby.shared
+				shared.idle, shared.paused, held, many = true, true, true, true
+				pause.idle(false, false, HUD.pause)
+				assert(held and not Lobby.up(), "no room for the sheet, nobody back")
+				pause.idle(false, true, HUD.pause)
+				run(0.2)
+				assert(not held, "back at the controls under another screen")
+				held = true
+				pause.idle(true, false, HUD.pause)
+				run(0.2)
+				local sheet = Lobby.sheet.current()
+				assert(sheet.name == "Pause" and sheet.side.Text == "TIMER PAUSED" and string.find(sheet.status.Text, "nobody touched", 1, true), "the pause sheet says why, in company too")
+				check("idle pause", {lobby}, 8)
+				click(lobby, "Resume")
+				run(0.2)
+				assert(not held and not Lobby.up(), "one of them resumes")
+				pause.idle(true, false, HUD.pause)
+				held, shared.idle, shared.paused = "untouched", nil, false
+				pause.refresh()
+				run(0.2)
+				assert(held == "untouched" and not Lobby.up() and not pause.held(), "a partner resumed: the sheet goes by itself")
+				held, many = false, false
+			end
 			mockOwner = { slot = 1, cash = 10000, day = 2, passes = { timeStone = true } }
 			click(ui, "SettingsKey")
 			run(0.2)
@@ -1646,6 +1733,13 @@ local function audit(d, desktop)
 		HUD.setCustomer(lesson, view, 1)
 		ctx.order, taught = HUD.order, nil
 		HUD.update(0.5, ctx)
+		local tools = find(ui, "Now")
+		assert(tools.spray and tools.proscissors and find(tools, "Guard1"), "haircut must keep both tools and the level")
+		assert(tools.spray.Size.X.Offset >= 44 and tools.spray.Size.Y.Offset >= 44, "small spray bottle")
+		click(tools, "spray")
+		assert(picked == "spray", "the second tool must take the bottle")
+		click(tools, "proscissors")
+		assert(picked == "proscissors", "can switch straight back to scissors")
 		scored = 38
 		HUD.update(0.5, ctx)
 		assert(not taught and not profile.spraySeen, "too early: " .. tostring(taught))
@@ -1703,10 +1797,10 @@ local function audit(d, desktop)
 		HUD.event("grab:spray")
 		HUD.event("spray")
 		HUD.event("grab:safetyscissors")
-		says("Cut! Hold and rub") -- (nothing has levels here)
+		says("Cut! Hold and drag") -- (nothing has levels here)
 		scored = 45
 		HUD.update(0.5, ctx)
-		says("Cut! Hold and rub")
+		says("Cut! Hold and drag")
 		HUD.endTutorial()
 		-- the mask is off: over to the haircut, unless it is done or the mask tore
 		local real, mask = loaded.Orders.score, 100
@@ -1834,13 +1928,13 @@ local function audit(d, desktop)
 		ctx.order, ctx.held, view.state.watered = HUD.order, { id = "safetyscissors" }, nil
 		view.hairWetUntil = os.clock() + 99
 		for _ = 1, 3 do HUD.update(0.5, ctx) end
-		says("Cut! Hold and rub")
+		says("Cut! Hold and drag")
 		ctx.order.thirsty = true
 		HUD.update(0.5, ctx)
 		says("They are thirsty!")
 		view.state.watered = true
 		for _ = 1, 3 do HUD.update(0.5, ctx) end
-		says("Cut! Hold and rub")
+		says("Cut! Hold and drag")
 		view.state.watered = nil
 		HUD.update(0.5, ctx)
 		says("They are thirsty!")
@@ -2143,6 +2237,14 @@ local function audit(d, desktop)
 	note("Keep going!")
 	away = wasAway
 	HUD.surprise(nil)
+	note("Paint!")
+	away = false
+	HUD.surprise({{key = "surprise", title = "Walk round them!", text = "Press A or D!", touch = "Push the stick!", walk = true}},
+		function() return spot3(w / 2, h / 2, 3), 0.45, "PULL", 3, true end)
+	note("Walk round them!")
+	assert(word.Visible and (word.Text == "HOLD!" or word.Text == "A OR D!" or word.Text == "RIGHT STICK!"), "rear item must point to the orbit control, got " .. word.Text)
+	HUD.surprise(nil)
+	away = wasAway
 	note("Paint!")
 	HUD.surprise({{key = "surprise", title = "Gum in the hair!", text = "Peel it off slowly."}}, function() return nil end)
 	note("Gum in the hair!")
@@ -2784,6 +2886,18 @@ local function audit(d, desktop)
 	Lobby.together()
 	check("invite", {lobby}, 7)
 	assert(find(lobby, "SalonCode").AutoLocalize == false, "invite code sent to text capture")
+	loaded.Lobby.member = function(id) return crew[id] end
+	local four = crew
+	crew = {four[1], {id = 2, name = string.rep("W", 20)}, four[3], four[4]}
+	Lobby.sheet.fill()
+	click(lobby, "Kick2")
+	check("kick a guest", {lobby}, 3)
+	click(lobby, "Kick")
+	assert(sent ~= "kick2", "a double tap kicked a guest")
+	click(lobby, "Stay")
+	assert(find(lobby, "Kick4"), "thought better of it")
+	crew = four
+	Lobby.sheet.fill()
 	Lobby.sheet.current().switch = load("Modes").BY_ID.compete
 	Lobby.sheet.fill()
 	check("change mode", {lobby}, 3)
@@ -2888,7 +3002,8 @@ local function audit(d, desktop)
 		return p
 	end
 	loaded.MeshData = { decode = function() return { tris = {} } end }
-	loaded.MeshBuilder = { build = function() return { part = block(V(1.3, 1.8, 1.1)) } end }
+	loaded.MeshBuilder = { build = function(_, o) local p = block(V(1.3, 1.8, 1.1)) p.Name = o and o.name or "Mesh" return { part = p } end }
+	loaded.BarberPole = {}
 	loaded.PropDataLuckyCat, loaded.PropData = {}, { pieces = { DecorLuckyCat_clean = { groups = { { 1, 1 }, { 1, 2, 2 } } }, DecorLuckyCat_dump = { groups = { { 1, 1 }, { 1, 2, 2 } } } } }
 	loaded.ToolModels = { build = function() return block(V(1, 1, 1)) end }
 	local hurried = false
@@ -2920,13 +3035,13 @@ local function audit(d, desktop)
 	loaded.Puppet = { recolour = function(mould, tone)
 		for _, m in crowd do assert(m.tone ~= tone, "a skin the cast has already") end
 		table.insert(mould.skins, tone)
-	end, mould = function(view) return { uses = 0, skins = {}, model = { Destroy = noop }, look = view.order.look } end, new = function(mould, _, _, k)
+	end, mould = function(view) return { crown = V(0, 4, 0.4), uses = 0, skins = {}, model = { Destroy = noop }, look = view.order.look } end, new = function(mould, _, _, k)
 		local hair = { part = block(V(2, 1.6, 2)), at = env.CFrame.new(0, 3.4, 0) }
 		local one = { mould = mould, tone = mould.skins[(k - 1) % (#mould.skins + 1)] or mould.look.skin, look = { hair = env.Color3.new() }, o = {}, model = {}, worn = 0, body = { setOut = noop, rig = { arms = { R = { W = V(0, 1, -1), fingers = V(0, 0, -1), palm = V(0, -1, 0) } } } } }
 		function one:step(_, root) self.at, self.steps, hair.part.CFrame = root, (self.steps or 0) + 1, root * hair.at end
 		function one:snap(root) self.at, self.snaps = root, (self.snaps or 0) + 1 end
 		function one:show(parent) self.model.Parent = parent end
-		function one:grow(k) self.long, hair.from = k, hair.at end
+		function one:grow(k) self.long = k end
 		function one:wear(p) p:Destroy() self.worn += 1 end
 		function one:bare() self.worn = 0 end
 		function one:hair() return hair end
@@ -2967,6 +3082,40 @@ local function audit(d, desktop)
 		for _, k in env.workspace.kids do assert(k.Name ~= "Montage", "the film stays " .. where) end
 		assert(pretends == nil and not hushed and next(loops) == nil and not pg:FindFirstChild("SalonIntro") and not pg:FindFirstChild("SalonIntroWords") and not hurried, "not everything is put back " .. where)
 		assert(not cut or next(sounding) == nil, "it goes on sounding " .. where)
+	end
+	-- the barber's pole: the drum in place of the flat bands turns every frame, but not with the lamps off or with Reduced Motion
+	do
+		film()
+		local street, moving = nil, 0
+		for _, k in env.workspace.kids do street = if k.Name == "Street" then k else street end
+		local function turned(): number
+			local was, n = {}, 0
+			for _, p in street.kids do was[p] = p.CFrame end
+			advance(0.1)
+			for p, cf in was do n += if p.Parent == street and p.CFrame ~= cf then 1 else 0 end
+			return n
+		end
+		street:SetAttribute("Shut", nil)
+		moving = turned()
+		assert(moving == 1, "one part turns, not " .. moving)
+		street:SetAttribute("Shut", true)
+		advance(0.1)
+		assert(turned() == 0, "the pole of a shut shop turns")
+		street:SetAttribute("Shut", nil)
+		services.GuiService.ReducedMotionEnabled = true
+		advance(0.1)
+		assert(turned() == 0, "the pole turns with Reduced Motion")
+		services.GuiService.ReducedMotionEnabled = nil
+		advance(0.1)
+		assert(turned() == 1, "the pole stays stuck")
+		intro.update(0.016)
+		advance(5) -- wait for the film's hold-to-skip control to accept the press
+		intro.update(0.016)
+		assert(pg.SalonIntro.Skip.Visible, "the film has no skip key after the pole")
+		pg.SalonIntro.Skip.InputBegan.fire({ UserInputType = Enum.UserInputType.Touch, KeyCode = Enum.KeyCode.Unknown })
+		intro.update(1.6)
+		intro.update(0.016)
+		assert(ran == true, "the film goes on after the pole")
 	end
 	-- the dark card before the film: words in the middle, clear of the top bar; it goes by itself soon after 1.2 s even if nobody is ready, and at a tap
 	local cast = loaded.CustomerView.new

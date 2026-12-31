@@ -1,5 +1,5 @@
--- Lost property: a TV remote, half a sandwich and a tiny shoe are stuck in the hair. Hold one with an empty hand and drag: the hair holds on, the head
--- comes along, everything creaks and shakes, and out it pops. Scissors only clink on them.
+-- Lost property: a TV remote, half a sandwich or a tiny shoe is stuck somewhere in the hair. Hold it with an empty hand and drag: the hair holds on, the
+-- head comes along, everything creaks and shakes, and out it pops. Scissors only clink on it.
 -- What it looks like and what the hands do (design/SURPRISES.md, design/art/surprises/lostproperty/DESIGN.md).
 -- Its rules, and how long a pull takes: Shared.surprises.Property. The pull is the gum's (Gum.luau) without its "too fast".
 local GuiService = game:GetService("GuiService")
@@ -19,7 +19,7 @@ local Tools = require(Client:WaitForChild("Tools"))
 local Property = {}
 Property.__index = Property
 
-local SIZE = 1.3 -- of the meshes: they must read on a phone 390 points high
+local SIZE = 1.1 -- of the meshes: they must read on a phone 390 points high
 local LIFT = 0.12 -- studs they stand out of the hair further than the mesh's own mark (`found`)
 local DEAD, FULL = 0.08, 0.5 -- studs of drag, in any direction: nothing yet, and as hard as it goes
 local REACH, NICK = 0.45, 0.3 -- studs round the middle of what shows that a press may land in: a hand, and scissors
@@ -28,9 +28,6 @@ local THEIRS = 0.5 -- seconds after a partner's last move in which that one is t
 local CLINK = 0.6 -- seconds between two clinks of a blade that keeps rubbing
 local TUGS = 3 -- locks that hold on; one lets go at each third of the way
 
--- The way out of the head at each place: all three stand up over the hair from every side.
-local SPOTS = { Vector3.new(-0.64, 0.74, -0.2).Unit, Vector3.new(0, 0.96, -0.28).Unit, Vector3.new(0.64, 0.74, -0.2).Unit }
-local BACK = Vector3.zAxis -- of the head: the front of each thing looks the other way
 local RAYS = { { 0, 0 }, { 0.12, 0.06 }, { -0.12, -0.06 }, { -0.05, 0.14 }, { 0.06, -0.13 } }
 local NOISE = { remote = { "pick", 0.7, 1.4 }, sandwich = { "chomp", 0.6, 1 }, shoe = { "boing", 0.5, 1.5 } } -- as it comes out
 local GOOD, TOUGH = Color3.fromRGB(255, 230, 90), Color3.fromRGB(190, 225, 255)
@@ -55,44 +52,44 @@ function Property.start(ctx)
 	local look = view.order and view.order.look
 	local self = setmetatable({
 		ctx = ctx, view = view, hair = look and look.hair or Color3.fromRGB(90, 60, 40), calm = GuiService.ReducedMotionEnabled,
-		things = {}, clinkAt = -10, clinks = 0, kickAt = -10,
+		clinkAt = -10, clinks = 0, kickAt = -10,
 	}, Property)
 	local function piece(name: string)
 		local part = ctx:prop(name)
 		return { part = part, size = part.Size, off = part.PivotOffset.Position * -1 }
 	end
-	for i, want in SPOTS do
-		local best, near = 1, -2
-		for cell, v in scalp do
-			local d = N[v].Unit:Dot(want)
-			if d > near then
-				best, near = cell, d
-			end
+	local want = ctx.def.PLACES[state.place]
+	local best, near = 1, -2
+	for cell, v in scalp do
+		local d = N[v].Unit:Dot(want)
+		if d > near then
+			best, near = cell, d
 		end
-		local id = ctx.def.ITEMS[state.item[i]]
-		local spec = SPECS[id]
-		local thing = {
-			i = i, id = id, cell = best, base = P[scalp[best]], out = N[scalp[best]].Unit, near = {}, piece = piece("LostProperty:" .. id), locks = {},
-			lo = Vector3.new(table.unpack(spec.lo)) * SIZE, hi = Vector3.new(table.unpack(spec.hi)) * SIZE, found = spec.found * SIZE,
-			p = state.p[i], off = Vector3.zero, v = Vector3.zero, tense = 0, theirsAt = -10, gone = state.p[i] >= 1,
-		}
-		thing.way = (thing.out * 0.6 + want * 0.4 + Vector3.yAxis * 0.35).Unit
-		thing.dir = thing.way
-		thing.reach = thing.found - thing.lo.Y -- how much of it is in the hair
-		thing.tugs = math.floor(thing.p * TUGS + 1e-6)
-		for cell, v in scalp do
-			if (P[v] - thing.base).Magnitude < 0.5 then
-				table.insert(thing.near, cell)
-			end
-		end
-		for k = 1, TUGS do
-			thing.locks[k] = piece("GumStrand")
-			thing.locks[k].part.Color = self.hair
-		end
-		self.things[i] = thing
-		thing.high = self:height(thing)
-		thing.off = self:slack(thing)
 	end
+	local id = ctx.def.ITEMS[state.item]
+	local spec = SPECS[id]
+	local thing = {
+		id = id, cell = best, base = P[scalp[best]], out = N[scalp[best]].Unit, near = {}, piece = piece("LostProperty:" .. id), locks = {},
+		lo = Vector3.new(table.unpack(spec.lo)) * SIZE, hi = Vector3.new(table.unpack(spec.hi)) * SIZE, found = spec.found * SIZE,
+		p = state.p, off = Vector3.zero, v = Vector3.zero, tense = 0, theirsAt = -10, gone = state.p >= 1,
+		side = math.sign(want.X), back = Vector3.new(-want.X, 0, if want.Z > 0.3 then -want.Z else 0.7).Unit, -- its front looks the other way: at whoever stands on that side
+	}
+	thing.way = (thing.out * 0.6 + want * 0.4 + Vector3.yAxis * 0.7).Unit
+	thing.dir = thing.way
+	thing.reach = thing.found - thing.lo.Y -- how much of it is in the hair
+	thing.tugs = math.floor(thing.p * TUGS + 1e-6)
+	for cell, v in scalp do
+		if (P[v] - thing.base).Magnitude < 0.5 then
+			table.insert(thing.near, cell)
+		end
+	end
+	for k = 1, TUGS do
+		thing.locks[k] = piece("GumStrand")
+		thing.locks[k].part.Color = self.hair
+	end
+	self.thing = thing
+	thing.high = self:height(thing)
+	thing.off = self:slack(thing)
 	self.pose = function(dt: number)
 		if self.under then
 			self.under(dt)
@@ -112,7 +109,7 @@ function Property:layer()
 end
 
 ----------------------------------------------------------------------------------------------------
--- Where they are
+-- Where it is
 
 function Property:head(): CFrame
 	return self.view:_world(self.view.iHead)
@@ -127,7 +124,7 @@ function Property:height(o): number
 	if sum ~= o.sum then
 		o.sum = sum
 		local top = view:hairDepth(view.state.scalp[o.cell])
-		local lay = frame(o.base, o.out, BACK)
+		local lay = frame(o.base, o.out, o.back)
 		for _, r in if view.hair then RAYS else {} do
 			local at = view.hair:hit(lay * Vector3.new(r[1], 1.5, r[2]), -o.out)
 			top = if at then math.max(top, (at - o.base):Dot(o.out)) else top
@@ -167,22 +164,27 @@ local function onSheet(p: Vector2, deep: number): Vector3
 	return ray.Origin + ray.Direction * (deep / math.max(ray.Direction:Dot(camera.CFrame.LookVector), 0.05))
 end
 
--- Which one is under the cursor? Measured on the screen: however far away they are, a finger can hit them. from = not the finger, but
+-- The head is between it and the camera: it cannot be seen there, nor touched through the head.
+function Property:behind(o): boolean
+	local eye, mid = workspace.CurrentCamera.CFrame.Position, self.view:headPosition()
+	local way = o.at - eye
+	local near = (mid - eye):Dot(way) / math.max(way:Dot(way), 1e-6) -- where on the way to it the head's middle is passed (1 = it is this side of it)
+	return near < 1 and (eye + way * near - mid).Magnitude < (self:head() * self:seat(o) - mid).Magnitude
+end
+
+-- Is it under the cursor? Measured on the screen: however far away it is, a finger can hit it. from = not the finger, but
 -- Input.aim: a tool in the hand works up there, clear of a moving finger.
 function Property:touched(studs: number, from: Vector2?)
 	local camera, p = workspace.CurrentCamera, from or pointer()
-	local best, near = nil, math.huge
-	for _, o in self.things do
-		local v = if stuck(o) then camera:WorldToViewportPoint(o.at) else nil
-		if v and v.Z > 0 then
-			local px = studs * camera.ViewportSize.Y / (2 * v.Z * math.tan(math.rad(camera.FieldOfView / 2)))
-			local far = (Vector2.new(v.X, v.Y) - p).Magnitude
-			if far <= math.max(px, FINGER) and far < near then
-				best, near = o, far
-			end
+	local o = self.thing
+	local v = if stuck(o) and not self:behind(o) then camera:WorldToViewportPoint(o.at) else nil
+	if v and v.Z > 0 then
+		local px = studs * camera.ViewportSize.Y / (2 * v.Z * math.tan(math.rad(camera.FieldOfView / 2)))
+		if (Vector2.new(v.X, v.Y) - p).Magnitude <= math.max(px, FINGER) then
+			return o
 		end
 	end
-	return best
+	return nil
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -202,8 +204,8 @@ function Property:letGo()
 		hush(self)
 		local o = hold.o
 		if stuck(o) then
-			if o.p > self.ctx.state.p[o.i] then
-				self.due = { k = "pull", i = o.i, p = o.p, at = self:slack(o), till = self.ctx.t + 0.5 } -- (two moves need a moment in between)
+			if o.p > self.ctx.state.p then
+				self.due = { k = "pull", p = o.p, at = self:slack(o), till = self.ctx.t + 0.5 } -- (two moves need a moment in between)
 			end
 			Sfx.play("squeeze", o.at, 0.3, 0.9)
 		end
@@ -266,7 +268,7 @@ function Property:hand(ray: Ray?, pressed: boolean, dt: number, glove): (Vector3
 		Input.haptic("tick")
 		self.view:express(if o.p > 0.7 then "openwide" else "wince", 0.5)
 	end
-	if hold.pull > 0 and ctx:act({ k = "pull", i = o.i, p = o.p, at = o.dir * slid(o) }) then -- (as often as the rules let it)
+	if hold.pull > 0 and ctx:act({ k = "pull", p = o.p, at = o.dir * slid(o) }) then -- (as often as the rules let it)
 		self.due = nil
 	end
 	return o.grip, "pinch"
@@ -301,7 +303,7 @@ function Property:popped(o, mine: boolean)
 	end
 	local head, at, t = self:head(), o.at, self.ctx.t
 	local eye = (workspace.CurrentCamera.CFrame.Position - at) * Vector3.new(1, 0, 1)
-	local side = head:VectorToWorldSpace(Vector3.new(if SPOTS[o.i].X ~= 0 then math.sign(SPOTS[o.i].X) else if o.dir.X < 0 then -1 else 1, 0, 0))
+	local side = head:VectorToWorldSpace(Vector3.new(o.side, 0, 0))
 	o.fly = { at = o.cf.Position, turn = o.cf.Rotation, from = t, v = Vector3.new(0, 7.5, 0) + side * 3 + (if eye.Magnitude > 0.1 then eye.Unit * 2 else Vector3.zero) }
 	o.p, self.kickAt = 1, t
 	hush(self)
@@ -315,7 +317,6 @@ function Property:popped(o, mine: boolean)
 	Fx.burst("steam", at, 5, out, self.hair:Lerp(Color3.new(1, 1, 1), 0.6))
 	Fx.burst("stars", at, 12)
 	Tools.popText(at + Vector3.new(0, 0.5, 0), "SHLOOP!", GOOD)
-	Tools.popText(self.view:headPosition() + Vector3.new(0, 2.3, 0), self.ctx.def.count(self.ctx.state) .. "/" .. #self.things, GOOD)
 	self.view.stillUntil = 0 -- (held still, the head would swallow the recoil)
 	self.view:push(at, out * -9)
 	self.view:express("surprised", 0.6, "happy", 1.2)
@@ -328,21 +329,21 @@ function Property:popped(o, mine: boolean)
 end
 
 function Property:onAct(a, mine: boolean)
-	local state = self.ctx.state
+	local state, o = self.ctx.state, self.thing
 	if not a then -- one of ours did not count: as the server has it
 		self.due = nil
-		for _, o in self.things do
-			o.p = state.p[o.i]
-			if o.p < 1 then
-				o.fly, o.gone = nil, false
-			else -- (an older refusal had put it back in there)
-				self:popped(o, false)
-			end
+		o.p = state.p
+		if o.p < 1 then
+			o.fly, o.gone = nil, false
+		else -- (an older refusal had put it back in there)
+			self:popped(o, false)
 		end
 		return
 	end
-	local o = self.things[a.i]
 	if not mine then
+		if self.due and a.p >= self.due.p then
+			self.due = nil -- a partner already sent this much progress
+		end
 		o.theirsAt, o.theirs = self.ctx.t, a.at
 		if a.at and a.at.Magnitude > 0.01 then
 			o.dir = a.at.Unit
@@ -358,7 +359,8 @@ function Property:onAct(a, mine: boolean)
 	end
 end
 
-function Property:point(): (Vector3?, number?, string?, number?)
+-- away = it is on the far side of the head: walk round first.
+function Property:point(): (Vector3?, number?, string?, number?, boolean?)
 	local ctx, hold = self.ctx, self.hold
 	if hold and stuck(hold.o) then
 		if hold.pull > 0.4 then
@@ -368,10 +370,10 @@ function Property:point(): (Vector3?, number?, string?, number?)
 		local x = right:Dot(hold.o.at - self.view:headPosition())
 		return hold.o.at + (right * (if x < 0 then -0.9 else 0.9) + Vector3.new(0, 0.25, 0)), 0.3, "PULL", 2
 	end
-	for _, o in self.things do
-		if stuck(o) and ctx.t - o.theirsAt >= THEIRS then
-			return o.at, REACH, "PULL", if ctx.def.count(ctx.state) > 0 then 3 else 1
-		end
+	local o = self.thing
+	if stuck(o) and ctx.t - o.theirsAt >= THEIRS then
+		local away = self:behind(o)
+		return o.at, REACH, "PULL", if away then 3 else 1, away
 	end
 	return nil
 end
@@ -387,14 +389,13 @@ function Property:lean()
 		return
 	end
 	local turn, lift = Vector3.zero, Vector3.zero
-	for _, o in self.things do
-		if o.tense > 0.01 and stuck(o) then
-			turn += Vector3.new(o.tense * 0.12, 0, 0) -- (tipped back a little: straight up there is nothing to turn)
-			lift += o.dir * (o.tense * 0.1)
-			turn += (self:seat(o) - neck.pos).Unit:Cross(o.dir) * (o.tense * (if self.calm then 0.08 else 0.22 + 0.2 * o.p))
-			if not self.calm then
-				turn += Vector3.new(0, 0, math.sin(self.ctx.t * 42) * 0.035 * o.tense * o.p)
-			end
+	local o = self.thing
+	if o.tense > 0.01 and stuck(o) then
+		turn += Vector3.new(o.tense * 0.12, 0, 0) -- (tipped back a little: straight up there is nothing to turn)
+		lift += o.dir * (o.tense * 0.1)
+		turn += (self:seat(o) - neck.pos).Unit:Cross(o.dir) * (o.tense * (if self.calm then 0.08 else 0.22 + 0.2 * o.p))
+		if not self.calm then
+			turn += Vector3.new(0, 0, math.sin(self.ctx.t * 42) * 0.035 * o.tense * o.p)
 		end
 	end
 	for i, share in { [view.iNeck] = 0.4, [view.iHead] = 0.6 } do
@@ -418,11 +419,11 @@ local function put(piece, cf: CFrame, scale: Vector3, shown: boolean)
 	piece.part.CFrame = cf * CFrame.new(piece.off * scale) -- (PivotTo has the mesh's own middle only at its own size)
 end
 
-local function lock(piece, a: Vector3, b: Vector3, shown: boolean)
+local function lock(piece, a: Vector3, b: Vector3, back: Vector3, shown: boolean)
 	local long = (b - a).Magnitude
 	shown = shown and long > 0.06
 	local wide = math.max(0.11, 0.2 * math.sqrt(0.2 / math.max(long, 0.2)))
-	put(piece, if shown then frame(a, b - a, BACK) else CFrame.new(a), Vector3.new(wide, math.max(long, 0.05), wide), shown)
+	put(piece, if shown then frame(a, b - a, back) else CFrame.new(a), Vector3.new(wide, math.max(long, 0.05), wide), shown)
 end
 
 -- Up in an arc, over and over, once more off the floor, flat on its back, and away.
@@ -453,7 +454,7 @@ function Property:flying(o)
 	o.cf, o.at = cf, cf.Position
 	put(o.piece, cf, Vector3.one * (SIZE * math.max(size, 0.01)), not o.gone)
 	for _, l in o.locks do
-		lock(l, at, at, false)
+		lock(l, at, at, o.back, false)
 	end
 	if o.gone then
 		o.fly = nil
@@ -461,35 +462,31 @@ function Property:flying(o)
 end
 
 function Property:draw()
-	local ctx, head = self.ctx, self:head()
-	local t = ctx.t
-	for _, o in self.things do
-		if o.fly then
-			self:flying(o)
-			continue
-		end
-		local seat = self:seat(o)
-		local shake = if self.calm then 0 else math.sin(t * 57 + o.i) * o.tense * (0.2 + 0.8 * o.p)
-		local sway = 0
-		if not self.calm and o.tense < 0.05 then -- "over here": a wiggle, one after the other
-			local u = (t + o.i * 0.55) % 1.65
-			sway = if u < 0.45 then math.sin(u / 0.45 * 2 * math.pi) * 0.14 else 0
-		end
-		local sink = if self.sinkAt then ramp(0, 0.4, t - self.sinkAt) else 0
-		local lay = frame(seat + o.off - o.way * (sink * (o.hi.Y - o.found + LIFT + 0.3)), o.way + o.off * 0.7, BACK) * CFrame.Angles(shake * 0.05, 0, sway + shake * 0.09)
-		local cf = lay * CFrame.new(shake * 0.02, LIFT - o.found, 0)
-		o.cf = head * cf
-		o.grip = o.cf.Position
-		o.at = head * (lay * Vector3.new((o.lo.X + o.hi.X) / 2, (o.hi.Y - o.found + LIFT) / 2, 0))
-		local shown = not o.gone and sink < 1
-		put(o.piece, o.cf, Vector3.new(1 - 0.04 * o.tense, 1 + 0.08 * o.tense, 1 - 0.04 * o.tense) * SIZE, shown)
-		local root = frame(seat, o.out, BACK)
-		local held = o.found - 0.06
-		for k, l in o.locks do -- left, right and in front of it
-			local x = if k == 1 then o.lo.X * 0.85 elseif k == 2 then o.hi.X * 0.85 else (o.lo.X + o.hi.X) / 2
-			local z = if k == 3 then o.lo.Z * 0.9 else 0
-			lock(l, head * (root * Vector3.new(x * 1.15, -0.06, z * 1.3)), head * (cf * Vector3.new(x, held, z)), shown and k > o.tugs and o.off.Magnitude > 0.04)
-		end
+	local o, head, t = self.thing, self:head(), self.ctx.t
+	if o.fly then
+		return self:flying(o)
+	end
+	local seat = self:seat(o)
+	local shake = if self.calm then 0 else math.sin(t * 57) * o.tense * (0.2 + 0.8 * o.p)
+	local sway = 0
+	if not self.calm and o.tense < 0.05 then -- "over here": a wiggle
+		local u = t % 1.65
+		sway = if u < 0.45 then math.sin(u / 0.45 * 2 * math.pi) * 0.14 else 0
+	end
+	local sink = if self.sinkAt then ramp(0, 0.4, t - self.sinkAt) else 0
+	local lay = frame(seat + o.off - o.way * (sink * (o.hi.Y - o.found + LIFT + 0.3)), o.way + o.off * 0.7, o.back) * CFrame.Angles(shake * 0.05, 0, sway + shake * 0.09)
+	local cf = lay * CFrame.new(shake * 0.02, LIFT - o.found, 0)
+	o.cf = head * cf
+	o.grip = o.cf.Position
+	o.at = head * (lay * Vector3.new((o.lo.X + o.hi.X) / 2, (o.hi.Y - o.found + LIFT) / 2, 0))
+	local shown = not o.gone and sink < 1
+	put(o.piece, o.cf, Vector3.new(1 - 0.04 * o.tense, 1 + 0.08 * o.tense, 1 - 0.04 * o.tense) * SIZE, shown)
+	local root = frame(seat, o.out, o.back)
+	local held = o.found - 0.06
+	for k, l in o.locks do -- left, right and in front of it
+		local x = if k == 1 then o.lo.X * 0.85 elseif k == 2 then o.hi.X * 0.85 else (o.lo.X + o.hi.X) / 2
+		local z = if k == 3 then o.lo.Z * 0.9 else 0
+		lock(l, head * (root * Vector3.new(x * 1.15, -0.06, z * 1.3)), head * (cf * Vector3.new(x, held, z)), o.back, shown and k > o.tugs and o.off.Magnitude > 0.04)
 	end
 end
 
@@ -502,15 +499,14 @@ function Property:update(dt: number)
 		self.due = nil
 	end
 	local step = math.min(dt, 0.1)
-	for _, o in self.things do
-		if not stuck(o) then
-			o.tense = 0
-			continue
-		end
-		local mine = self.hold ~= nil and self.hold.o == o
+	local o = self.thing
+	if not stuck(o) then
+		o.tense = 0
+	else
+		local mine = self.hold ~= nil
 		local theirs = not mine and t - o.theirsAt < THEIRS
-		if not mine and not (self.due and self.due.i == o.i) then
-			o.p = state.p[o.i]
+		if not mine and not self.due then
+			o.p = state.p
 		end
 		o.high += (self:height(o) - o.high) * math.min(1, dt * 10)
 		local pull = if mine then self.hold.pull elseif theirs then 1 else 0
@@ -553,8 +549,6 @@ function Property:update(dt: number)
 	self.glint = (self.glint or 0.3) - dt
 	if self.glint <= 0 and not self.sinkAt then
 		self.glint = 0.8
-		self.turn = (self.turn or 0) % #self.things + 1
-		local o = self.things[self.turn]
 		if stuck(o) and o.tense < 0.05 then
 			Fx.burst("sparkle", o.at, 2)
 		end
@@ -567,13 +561,11 @@ end
 function Property:finish(outcome: string): number
 	self.hold, self.due = nil, nil
 	hush(self)
-	if outcome == "found" then
-		for _, o in self.things do
-			self:popped(o, false) -- (if its last move never got here)
-		end
+	if self.ctx.def.bonus[outcome] then
+		self:popped(self.thing, false) -- (if its last move never got here)
 		return 2.6
 	end
-	self.sinkAt = self.ctx.t -- they keep the rest
+	self.sinkAt = self.ctx.t -- they keep it
 	return 1.6
 end
 
@@ -582,9 +574,7 @@ function Property:cancel()
 	if self.view.onTargets == self.pose then
 		self.view.onTargets = self.under
 	end
-	for _, o in self.things do
-		o.tense = 0 -- (somebody may have layered on top of it since)
-	end
+	self.thing.tense = 0 -- (somebody may have layered on top of it since)
 end
 
 return Property

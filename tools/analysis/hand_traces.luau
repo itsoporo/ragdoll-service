@@ -328,7 +328,7 @@ local function cutOut(from, to)
 	local a = assert(string.find(src.Init, from, 1, true), from)
 	return string.sub(src.Init, a, assert(string.find(src.Init, to, a, true), to) - 1)
 end
-local function haul(id, device, w, h)
+local function haul(id, device, w, h, turn)
 	local m, action, user, gui, hud, _, new = setup()
 	local input, camera, env = m.Input, m.env.workspace.CurrentCamera, m.env
 	local Config, Orbit, Rules, State = loaded["shared/Config"], loaded["shared/Orbit"], loaded["shared/Surprises"].BY_ID[id], loaded["shared/CustomerState"]
@@ -351,7 +351,9 @@ local function haul(id, device, w, h)
 	input.haptic = noop
 	m.Hands = { calm = noop, hitstop = noop, attachTool = function(g, model) g.tool = model end, toolCFrame = function() return CFrame.new(chair * Vector3.new(0, 4, -1)) end }
 	m.CameraRig = { shake = noop, bob = noop, turning = noop, lookDown = function(on) t.bent = on end, eyeCFrame = function() return camera.CFrame end }
-	m.Fx, m.Sfx, m.HUD = { burst = noop }, { play = noop, loop = noop, loopLevel = noop }, { surprise = noop }
+	m.Fx, m.Sfx, m.HUD = { burst = noop }, { play = noop, loop = noop, loopLevel = noop }, {
+		surprise = function(steps, point) t.hints, t.point = steps, point end,
+	}
 	m.Tools = { popText = function(_, text) t.pops[text] = true end, tugStrip = noop, tugMask = function(view, _, ray) -- (as Tools has it: no press needed, only a finger on it)
 		local hit = ray and t.masked and view:raycast(ray.Origin, ray.Direction * 30)
 		t.peeled = t.peeled or hit and hit.tag == "face" and hit.pos.Y < view:headPosition().Y + 0.3
@@ -405,8 +407,8 @@ local function haul(id, device, w, h)
 	end
 
 	local S, other, was = m.Surprises, {}, false
-	t.state = Rules.new({ NextInteger = function(_, _, to) return to end })
-	S.init({ infos = { { visit = 1, order = {} } }, view = function() return view end, coming = function() return view end, send = error,
+	t.state = Rules.new({ NextInteger = function(_, _, to) return to end }, turn)
+	S.init({ infos = { { visit = 1, order = {}, told = true } }, view = function() return view end, coming = function() return view end, send = error,
 		sendOnly = function(_, op) if op.k == "act" then table.insert(t.sent, op.a) end end })
 	S.onServer(1, { k = "start", visit = 1, id = id, seed = 1, cell = 1, t = 0, state = t.state, teach = {} })
 	local claim = setmetatable({ Tools = m.Tools, Surprises = S, Input = input, HandInput = m.HandInput, Hands = m.Hands, CameraRig = m.CameraRig, State = State,
@@ -441,8 +443,8 @@ local function haul(id, device, w, h)
 		return io
 	end
 	function t:lift(io) user.TouchEnded.fire(io) end
-	function t:on(i) -- the thing on the screen
-		local v = camera:WorldToViewportPoint(if i then self.it.things[i].at else self.it.at)
+	function t:on() -- the thing on the screen
+		local v = camera:WorldToViewportPoint((self.it.thing or self.it).at)
 		return Vector2.new(v.X, v.Y)
 	end
 	t.view, t.other = view, other
@@ -452,9 +454,9 @@ local function haul(id, device, w, h)
 end
 local PHONES = { { 568, 320 }, { 844, 390 }, { 932, 430 } }
 -- One finger takes hold beside the middle and drags. Half way another lands and moves, then the first lifts and comes back.
-local function pull(t, i, way, p, done)
+local function pull(t, way, p, done)
 	local function drag(secs, meddle)
-		local from = t:on(i) + Vector2.new(if way.X > 0 then -20 else 20, 0)
+		local from = t:on() + Vector2.new(if way.X > 0 then -20 else 20, 0)
 		local io, palm = t:touch(from), nil
 		assert(t:frame() and not t.grabbed, "24 points beside its middle: the finger has it, not the head behind it")
 		local k = 0
@@ -483,13 +485,14 @@ local function pull(t, i, way, p, done)
 end
 
 check("touch: lost property comes out with one finger, on every phone, from beside it, with a palm on the glass", function()
-	for _, size in PHONES do
-		local t = haul("property", "Touch", size[1], size[2])
+	local Lost = loaded["shared/Surprises"].BY_ID.property
+	for k, size in PHONES do
+		local turn, way = ({ 1, 3, 5 })[k], ({ Vector2.new(-70, 10), Vector2.new(20, size[2] * 0.7), Vector2.new(70, -30) })[k]
+		local t = haul("property", "Touch", size[1], size[2], turn)
 		t.masked, t.view.shed.lying = true, 5
-		for i, way in { Vector2.new(-70, 10), Vector2.new(20, size[2] * 0.7), Vector2.new(70, -30) } do
-			pull(t, i, way, function() return t.state.p[i] end, function() return t.state.p[i] >= 1 end)
-		end
-		assert(loaded["shared/Surprises"].BY_ID.property.count(t.state) == 3 and #t.sent > 30)
+		local item = Lost.ITEMS[t.state.item]
+		pull(t, way, function() return t.state.p end, function() return t.state.p >= 1 end)
+		assert(Lost.done(t.state, 1) == item and #t.sent > 10, item)
 		local a, b = t:touch(Vector2.new(100, 200)), nil
 		t:frame()
 		b = t:touch(Vector2.new(200, 200))
@@ -498,6 +501,27 @@ check("touch: lost property comes out with one finger, on every phone, from besi
 		t:lift(a)
 		t:lift(b)
 	end
+	-- backside item (turn 2, sandwich at PLACES[2]) cannot be grabbed or pulled through the head from the front camera
+	local back = haul("property", "Touch", 844, 390, 2)
+	local _, _, _, lesson, away = back.it:point()
+	assert(back.it:behind(back.it.thing) and away and lesson == 3, "walk round first")
+	assert(back.hints and #back.hints == 1 and back.hints[1].title == Lost.steps[3].title and select(5, back.point()), "returning players get the walk-around hint")
+	local io = back:touch(back:on())
+	local tug = back:frame()
+	back:touch(back:on() + Vector2.new(80, 0), io)
+	back:frame()
+	back:lift(io)
+	assert(not tug and back.grabbed and #back.sent == 0 and back.state.p == 0, "cannot pull backside item through the head")
+	-- once the camera walks round behind them, one finger pulls it out
+	back.grabbed = false
+	local camera = back.m.env.workspace.CurrentCamera
+	local Orbit, chair = loaded["shared/Orbit"], loaded["shared/Config"].CHAIRS[1]
+	camera.CFrame = Orbit.eye(chair, math.pi, 0, 0) * CFrame.new(0, 0, Orbit.back(Orbit.START, 0, 0))
+	back:run(0.1)
+	assert(not back.it:behind(back.it.thing) and select(4, back.it:point()) == 1)
+	assert(not back.hints, "once visible, the old pull tutorial stays dismissed")
+	pull(back, Vector2.new(70, -20), function() return back.state.p end, function() return back.state.p >= 1 end)
+	assert(Lost.done(back.state, 1) == "sandwich", "sandwich pulled from behind")
 end)
 
 check("touch: gum is soaped, pulled and rinsed with one finger, by the lent bottles or the player's own", function()
@@ -524,7 +548,7 @@ check("touch: gum is soaped, pulled and rinsed with one finger, by the lent bott
 				t.glove.held = nil
 			end
 			rub(1, "foam", if own then 56 else 0)
-			pull(t, nil, Vector2.new(80, 30), function() return state.p end, function() return state.step == 3 end)
+			pull(t, Vector2.new(80, 30), function() return state.p end, function() return state.step == 3 end)
 			rub(3, "rinse", if own then 0 else 56)
 			assert(state.over == "clean" and not t.peeled and not t.bent)
 		end
@@ -533,9 +557,9 @@ end)
 
 check("touch: blades catch on a surprise where they cut, above the finger", function()
 	for id, word in { gum = "GUMMED UP!", property = "CLINK!" } do
-		local t = haul(id, "Touch", 844, 390)
+		local t = haul(id, "Touch", 844, 390, if id == "property" then 1 else nil)
 		t.glove.held, t.glove.tool = { id = "scissors" }, {}
-		local at = t:on(if id == "gum" then nil else 2)
+		local at = t:on()
 		local io = t:touch(at + Vector2.new(-90, 56))
 		if id == "gum" then -- (only a press that starts on it)
 			t:lift(io)
@@ -554,14 +578,13 @@ end)
 check("two thumbs and pad: the same pulls with USE and with RT", function()
 	for _, device in { "Touch", "Gamepad" } do
 		for _, id in { "property", "gum" } do
-			local t = haul(id, device, 844, 390)
+			local t = haul(id, device, 844, 390, if id == "property" then 1 else nil)
 			local use, state, io = t.action("Use"), t.state, nil
 			t.m.Input.twoThumb = device == "Touch"
 			if id == "gum" then
 				state.step = 2
 				t.it:onAct(nil, true)
 			end
-			local thing = if id == "gum" then nil else 3
 			local function aim(p) -- the glove goes there
 				for _ = 1, 90 do
 					if device == "Touch" then
@@ -575,12 +598,12 @@ check("two thumbs and pad: the same pulls with USE and with RT", function()
 					t:frame()
 				end
 			end
-			local function out() return if thing then state.p[3] >= 1 else state.step == 3 end
-			aim(t:on(thing))
+			local function out() return if id == "property" then state.p >= 1 else state.step == 3 end
+			aim(t:on())
 			assert(#t.sent == 0, "aiming alone pulls nothing")
 			use.state = true
 			assert(t:frame(), "held: " .. id .. " " .. device)
-			local to = t:on(thing) + Vector2.new(80, 0)
+			local to = t:on() + Vector2.new(80, 0)
 			for _ = 1, 5 do
 				if not out() then aim(to) end
 			end

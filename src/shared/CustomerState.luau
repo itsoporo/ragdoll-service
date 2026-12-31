@@ -8,7 +8,7 @@ local State = {}
 State.MAX_CELLS = 200
 -- Score points lost per reported mistake kind (unknown kinds cost DEFAULT_MISTAKE).
 State.MISTAKES = { nick = 3, drop = 3, wrongtool = 5, splash = 4, pinch = 5, eye = 4, ouch = 15, hot = 5 }
-State.MASK_SET = 4 -- seconds after the last brush stroke until a mask is set (peeling earlier tears it)
+State.MASK_SET = 4 / 1.5 -- 50% faster drying after the last brush stroke (peeling earlier tears it)
 State.MAX_GEMS = 12
 State.MIN_RUB = 0.01 -- a brush or massage op below this does nothing (Tools never sends one), so it cannot pass for help
 State.DEFAULT_MISTAKE = 5

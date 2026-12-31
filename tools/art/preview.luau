@@ -223,8 +223,10 @@ local task = {
 	cancel = function(job) job.off = true end,
 	wait = function(t)
 		local co = coroutine.running()
-		delay(math.max(t or 0, 1 / 60), function() resume(co) end)
+		t = math.max(t or 0, 1 / 60)
+		delay(t, function() resume(co) end)
 		coroutine.yield()
+		return t
 	end,
 }
 task.defer = task.spawn

@@ -131,11 +131,14 @@ local function sanitize(data)
 	p.day = if type(data.day) == "number" and data.day >= 1 then math.floor(data.day) else Config.startDay(p.unlocked, p.served)
 	-- tours are per save slot so fresh/reset slots replay them; old saves past day 1 skip re-showing the closing tour
 	p.closingSeen = if data.closingSeen == true or (data.closingSeen == nil and p.day > 1) then true else nil
+	p.truckSeen = if data.truckSeen == true then true else nil -- the supply truck's long arrival
 	p.builderSeen = if data.builderSeen == true then true else nil
 	for _, lesson in { "spraySeen", "lipsSeen", "blushSeen", "shadowSeen" } do
 		p[lesson] = if data[lesson] == true then true else nil
 	end
 	p.surprises = Surprises.cleanSeen(data.surprises)
+	local turn = data.propertyTurn
+	p.propertyTurn = if type(turn) == "number" and turn % 1 == 0 and turn > 0 and turn < 1e9 then turn else nil
 	p.poor = Orders.cleanPoor(data.poor)
 	p.firstBox = if data.firstBox == true then true else nil
 	local truck = data.truck -- the closing card, never a payment instruction

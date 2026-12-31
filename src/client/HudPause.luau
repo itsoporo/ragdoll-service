@@ -11,6 +11,7 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local Sheet = HudLobby.sheet
 local HudPause = {}
 local WIDE, HIGH, MAIN = 600, 446, 430 --a small card: rows of 79 so that its keys stay 44 px on the smallest phone; MAIN = the first page
+local IDLE = "Paused: nobody touched anything for a while."
 local active
 
 local function stream()
@@ -29,7 +30,7 @@ local function resume(menu)
 		return
 	end
 	active = nil
-	if menu.solo then
+	if menu.solo or Lobby.shared.idle then
 		task.spawn(function()
 			-- A quick close can beat the pause reply. Remote calls are sent in order.
 			for _ = 1, 3 do
@@ -72,6 +73,7 @@ local GROUPS = {
 	closing = {
 		{ "close", "CLOSE DAY NOW", "salon" }, { "closing", "CLOSING CARD", "salon" }, { "choices", "TWO SHOP CHOICES", "salon" },
 		{ "pin", "PIN A STAMP", "card" }, { "fly", "FLY SWAT", "salon" }, { "wig", "WIG RESCUE", "salon" },
+		{ "truckFirst", "TRUCK FIRST VISIT", "salon" }, { "truckAgain", "TRUCK AGAIN", "salon" },
 	},
 	salon = {
 		{ "top", "TOP SALON", "salon" }, { "drip", "BUCKET DRIP", "salon" }, { "pet", "NEXT PET", "salon" },
@@ -237,6 +239,9 @@ local function page(parent, s)
 		if Lobby.shared.testSlot then
 			s.status.Text = "TEST SLOT " .. Lobby.shared.testSlot .. ": nothing here saves."
 		end
+		if Lobby.shared.idle then
+			s.status.Text = IDLE
+		end
 		return
 	end
 	if menu.page == "start" or menu.page == "reset" then
@@ -344,7 +349,7 @@ function HudPause.open(rules, title)
 		return
 	end
 	local solo = not Lobby.many() and Lobby.mode() ~= "compete"
-	local menu = { token = stream(), rules = rules, title = title, solo = solo, pending = solo }
+	local menu = { token = stream(), rules = rules, title = title, solo = solo, pending = solo, paused = Lobby.shared.idle == true }
 	active = menu
 	draw(menu, "main")
 	task.delay(0.1, function()
@@ -407,10 +412,36 @@ function HudPause.decorate(rules)
 	end
 end
 
+-- The salon paused itself (server/Room.asleep). Once a second while it does: the sheet comes up as soon as there is room for it;
+-- under another screen, whoever is back at the controls resumes just by that.
+function HudPause.idle(free: boolean, back: boolean, open: () -> ())
+	if active then
+		return
+	elseif free and not HudLobby.up() then
+		open()
+		if active then
+			active.auto = true
+		end
+	elseif back then
+		task.spawn(request, "pause", false, stream())
+	end
+end
+
 function HudPause.refresh()
 	if active then
+		local idle = Lobby.shared.idle == true
+		local up = Sheet.current() ~= nil and Sheet.current().menu == active
+		if not idle and active.auto then -- somebody else is back
+			active.auto = nil
+			if up then
+				HudPause.enter()
+				return
+			end
+		elseif not idle and up and Sheet.current().status.Text == IDLE then
+			Sheet.tell("")
+		end
 		if Lobby.many() then
-			active.paused, active.pending, active.dev = false, false, nil
+			active.paused, active.pending, active.dev = idle, false, nil
 			if active.page ~= "main" then
 				draw(active, "main")
 				return

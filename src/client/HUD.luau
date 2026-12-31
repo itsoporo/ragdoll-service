@@ -53,7 +53,7 @@ end
 -- shortcut: folded away until opened again, for this visit; save it with the profile if players ask
 local folded = { ticket = false, tools = false }
 
-local callbacks = {} -- tool(id, guard), buy(id), settings(s), finish(), chair(i), nextShift(), franchise(), skipTutorial(), play(go): Play pressed, go() = open the salon
+local callbacks = {} -- tool(id, guard), buy(id, touring), settings(s), finish(), chair(i), nextShift(), franchise(), short(cash missing), skipTutorial(), play(go): Play pressed, go() = open the salon
 function HUD.on(name, fn)
 	callbacks[name] = fn
 end
@@ -320,6 +320,7 @@ local function asideAt(): (number, number) -- from the right edge, from the top
 end
 local function placeToasts()
 	local beside = L.toasts.Parent == L.root
+	L.toasts.ZIndex = if beside then 30 else 95 -- (over the catalogue)
 	if pocket then
 		-- The title clock reaches into the upper right. Stay left of it and
 		-- below the Roblox buttons. In play, Phone.panel takes over.
@@ -328,7 +329,6 @@ local function placeToasts()
 			L.toasts.AnchorPoint = Vector2.zero
 			L.toasts.Position = UDim2.fromOffset(10, 1)
 			L.toasts.Size = UDim2.new(0.5, 92, 0, 0)
-			L.toasts.ZIndex = 95
 			return
 		end
 	end
@@ -359,12 +359,12 @@ local K = Enum.KeyCode
 local FIRST = {
 	{ key = "boop", title = "Boop the nose!", empty = true, text = "Click their nose!", touch = "Tap their nose!", pad = "Left stick to the nose, then RT!", mouse = true, button = K.ButtonR2 },
 	{ key = "grab:safetyscissors", title = "Get the scissors!", text = "Click the scissors!", touch = "Tap the scissors!", pad = "Press LB, point at them, then RT!", mouse = true, button = K.ButtonL1 },
-	{ key = "cut", title = "Cut the hair!", text = "Hold and rub the red hair!", touch = "Rub the red hair!", pad = "Hold RT on the red hair!", mouse = true, button = K.ButtonR2, till = "quarter" },
+	{ key = "cut", title = "Cut the hair!", text = "Hold and drag over the red hair!", touch = "Drag over the red hair!", pad = "Hold RT and move over the red hair!", mouse = true, button = K.ButtonR2, till = "quarter" },
 	-- aside: a detour once a quarter is cut (sprayProgress), how day 1 introduces the bottle; it waits until the hair is wet, or the cut is done.
 	{ key = "grab:spray", title = "Spray to cut faster!", text = "Click the Spray Bottle!", touch = "Tap TOOLS, then the Spray Bottle!", pad = "Press LB, point at it, then RT!", mouse = true, button = K.ButtonL1, aside = true },
 	{ key = "spray", title = "Spray!", text = "Click the hair until it is wet!", touch = "Tap the hair until it is wet!", pad = "Press RT until the hair is wet!", mouse = true, button = K.ButtonR2, aside = true },
 	{ key = "grab:safetyscissors", title = "Now cut!", text = "Grab your scissors!", pad = "Press LB for your scissors!", mouse = true, button = K.ButtonL1, aside = true },
-	{ key = "hold", title = "Hold them still!", text = "Press H to hold their head!", touch = "Tap HEAD!", pad = "Press RB to hold their head!", keys = { "H" }, button = K.ButtonR1 },
+	{ key = "hold", title = "Hold them still!", text = "Click HOLD HEAD, or press H!", touch = "Tap HEAD!", pad = "Press RB to hold their head!", keys = { "H" }, button = K.ButtonR1 },
 	{ key = "walk", title = "Look around!", text = "Press A or D!", touch = "Push the stick!", pad = "Move the right stick!", keys = { "A", "D" }, button = K.Thumbstick2 },
 	{ key = "check", title = "Copy the picture!", text = "Cut all the red hair!" },
 	{ key = "finish", title = "All done?", text = "Click DONE!", touch = "Tap DONE!", pad = "Press the View button!", keys = { "F" }, glove = "DONE!", button = K.ButtonSelect },
@@ -376,8 +376,9 @@ local function pickStep(id: string, name: string, title: string?, done: string?)
 end
 local bell = table.clone(FIRST[#FIRST])
 -- kind: the job (Orders.score step) this note waits on being ticked off; without, its first event does
-local function useStep(key: string, title: string, text: string, kind: string?, done: string?)
-	return { key = key, done = done, title = title, text = text, touch = (text:gsub("Click", "Tap")), pad = (text:gsub("Click", "Press RT on"):gsub("^Hold ", "With RT, hold ")), mouse = true, kind = kind, button = K.ButtonR2 }
+-- word: under the ring, where the job is done another way with this tool (JOBS)
+local function useStep(key: string, title: string, text: string, kind: string?, done: string?, word: string?)
+	return { key = key, done = done, word = word, title = title, text = text, touch = (text:gsub("Click", "Tap")), pad = (text:gsub("Click", "Press RT on"):gsub("^Hold ", "With RT, hold "):gsub("drag", "move")), mouse = true, kind = kind, button = K.ButtonR2 }
 end
 local function dots() -- what the towel or the strip leaves in the skin
 	return pickStep("cream", "Face Cream", "Get the cream!", "pores"), useStep("vac", "Cream!", "Rub cream on the dots!", "pores"), bell
@@ -386,8 +387,8 @@ end
 local function waitStep(till: string, text: string)
 	return { key = "dry", title = "Wait!", text = text, till = till }
 end
-local function mop(id: string, name: string, title: string, text: string) -- sweeping is for after the haircut: the notes wait for it
-	return { pickStep(id, name), useStep("sweep", title, text, "sweep"), bell, afterCut = true }
+local function mop(id: string, name: string, title: string, text: string, word: string?) -- sweeping is for after the haircut: the notes wait for it
+	return { pickStep(id, name), useStep("sweep", title, text, "sweep", nil, word), bell, afterCut = true }
 end
 local function peelStep(title: string, job: string?)
 	local s = useStep("peel", title, "Drop the brush, then peel slowly!", job)
@@ -408,11 +409,11 @@ SPRAY.title, SPRAY.aside, SPRAY.wet, WET.aside, WET.wet = "Spray first!", nil, t
 -- New scissors or first multi-level cut: wet the hair first. With levels (Orders.LEVELLED): pick one, cut what glows, and what the bars under the cards say.
 local function cutLesson(id: string, name: string, title: string?)
 	if not Orders.guarded(id) then
-		return { SPRAY, WET, pickStep(id, name, title), useStep("cut", "Cut!", "Hold and rub the hair!", "haircut"), bell }
+		return { SPRAY, WET, pickStep(id, name, title), useStep("cut", "Cut!", "Hold and drag over the hair!", "haircut"), bell }
 	end
 	local level = useStep("level", "Pick the length!", "Click the number that blinks!")
 	level.pad = "Press X for the number that blinks!"
-	local glow = useStep("glow", "Cut what glows!", "Hold and rub the hair that glows!")
+	local glow = useStep("glow", "Cut what glows!", "Hold and drag over the hair that glows!")
 	glow.till = "level"
 	return {
 		SPRAY, WET, pickStep(id, name, title), level, glow,
@@ -429,19 +430,19 @@ local function makeupSteps(id: string)
 	return pickStep(id, Config.TOOL_BY_ID[id].name), use
 end
 local GUIDES = {
-	brush = mop("hairbrush", "Brush", "Sweep!", "Rub the hair off their clothes!"),
+	brush = mop("hairbrush", "Brush", "Sweep!", "Rub the hair off their clothes!", "RUB"),
 	mohawk = cutLesson("safetyscissors", "Scissors", "Get the scissors!"),
 	kitchen = cutLesson("scissors", "Kitchen Scissors"),
 	hottowel = { pickStep("towel", "Hot Towel"), { key = "cool", title = "Too hot!", text = "Wave it until the gauge is green!", till = "cool" }, useStep("towel", "Hot towel!", "Hold it still on their face!", nil, "pores"), dots() },
 	handtrim = cutLesson("barberscissors", "Barber Scissors"),
 	clippers = cutLesson("proscissors", "Pro Scissors"),
-	fan = mop("fan", "Hand Fan", "Whoosh!", "Hold the fan on their clothes!"),
-	leafblower = mop("leafblower", "Leaf Blower", "Whoosh!", "Blow their clothes, not the face!"),
+	fan = mop("fan", "Hand Fan", "Whoosh!", "Hold the fan on their clothes!", "HOLD"),
+	leafblower = mop("leafblower", "Leaf Blower", "Whoosh!", "Blow their clothes, not the face!", "HOLD"),
 	airblower = mop("airblower", "Pressure Blower", "Bang!", "Click their clothes!"),
 	clay = { mud("pores", "Paint mud on all the dots!") },
 	strips = { pickStep("strip", "Nose Strips"), useStep("strip", "Stick it!", "Put it on the nose!", nil, "pores"), waitStep("stiff", "Wait until it is white and stiff!"), useStep("tug", "Peel!", "Pull it off slowly with an empty hand!"), dots() },
-	tweezers = { pickStep("extractor", "Tweezers"), useStep("vac", "Pluck!", "Hold them on the dots!", "pores"), bell },
-	skinvac = { pickStep("suction", "Skin Vacuum"), useStep("vac", "Vacuum!", "Rub it on the dots!", "pores"), bell },
+	tweezers = { pickStep("extractor", "Tweezers"), useStep("vac", "Pluck!", "Hold them on the dots!", "pores", nil, "HOLD"), bell },
+	skinvac = { pickStep("suction", "Skin Vacuum"), useStep("vac", "Vacuum!", "Hold and drag it over the dots!", "pores", nil, "DRAG"), bell },
 	wash = { pickStep("foam", "Foam"), soap, pickStep("rinse", "Rinse Bottle", nil, "wash"), useStep("rinse", "Rinse!", "Pour water on the soap!", "wash"), bell },
 	pores = { pickStep("cream", "Face Cream"), useStep("vac", "Cream!", "Rub cream on the dots!", "pores"), bell },
 	pimples = { useStep("pop", "Pop it!", "Hold a pimple with an empty hand!", "pimples"), bell },
@@ -594,7 +595,7 @@ end
 -- Every tutorial note can be skipped: Tilly notifies the server, guide lessons simply dismiss.
 local function skipNote()
 	local s = TUTORIAL[tutorial.step]
-	if s and (s.aside or s.wet) then
+	if s and s.key ~= "surprise" and (s.aside or s.wet) then
 		sprayTold()
 	end
 	for _, step in TUTORIAL do
@@ -699,9 +700,15 @@ function HUD.settled(): boolean
 	return (profile.served or 0) >= SETTLED
 end
 
+local function openShop(id: string?)
+	L.toasts.Parent = modal -- the answer to an order has to be readable over the book
+	placeToasts()
+	L.shop.show(id)
+end
+
 function HUD.showStone()
 	if HUD.settled() and L.shop and not L.shop.open and not Lobby.watch then
-		L.shop.show(Config.TIME_STONE.id)
+		openShop(Config.TIME_STONE.id)
 	end
 end
 
@@ -1173,6 +1180,11 @@ function HUD.teaching(): boolean
 	return tutorial.quiet == true and tutorial.active
 end
 
+-- A lesson of any kind is on for the customer here: nothing is offered for Robux meanwhile (client/CashPrompt).
+function HUD.lesson(): boolean
+	return cur.info ~= nil and (tutorial.active or cur.info.order.tutorial == true)
+end
+
 -- What the tool panel shows (HudTools): true = the tools of every job on the ticket, and the one a lesson asks to grab; false = what is
 -- no use on it; nil = would do as well.
 local function ticketTools(ctx): { [string]: boolean }
@@ -1210,10 +1222,10 @@ local function screenCentre(obj: GuiObject): Vector2
 	return obj.AbsolutePosition - overlay.AbsolutePosition + obj.AbsoluteSize / 2
 end
 
--- How a step's job is done, and where on the customer: the ring goes round exactly that.
+-- How a step's job is done, and where on the customer: the ring goes round exactly that. No word: one press does it.
 local JOBS = {
-	boop = { "nose", 0.3 }, cut = { "hair", 1, "RUB" }, sweep = { "clothes", 1.7, "RUB" }, spray = { "hair", 1 }, massage = { "hair", 1, "RUB" },
-	wash = { "face", 0.9, "RUB" }, rinse = { "face", 0.9, "RUB" }, mask = { "face", 0.9, "RUB" }, towel = { "face", 0.9, "HOLD" }, peel = { "face", 0.9, "PEEL" },
+	boop = { "nose", 0.3 }, cut = { "hair", 1, "DRAG" }, sweep = { "clothes", 1.7 }, spray = { "hair", 1 }, massage = { "hair", 1, "RUB" },
+	wash = { "face", 0.9, "RUB" }, rinse = { "face", 0.9, "POUR" }, mask = { "face", 0.9, "PAINT" }, towel = { "face", 0.9, "HOLD" }, peel = { "face", 0.9, "PEEL" },
 	cream = { "face", 0.9, "RUB" }, vac = { "nose", 0.45, "RUB" }, strip = { "nose", 0.45 }, tug = { "nose", 0.45, "PULL" }, brush = { "mouth", 0.35, "RUB" }, water = { "mouth", 0.35, "HOLD" },
 	makeup = { "makeup", 0.4, "RUB" }, brow = { "brow", 0.45, "PULL" }, pop = { "pimple", 0.2, "HOLD" },
 }
@@ -1290,13 +1302,6 @@ local function tutorialTarget(ctx): (Vector2?, number?, string?)
 	if not front then -- the work is on the customer
 		return button(back, K.ButtonL1)
 	end
-	if s.key == "surprise" then
-		local at, r, word = tutorial.surprise.point()
-		if not at then
-			return nil
-		end
-		return world(at, r, word or press, true)
-	end
 	local view = ctx.view
 	local head = view and view:headPosition()
 	local function round(): (Vector2?, number?, string?) -- walk about
@@ -1309,11 +1314,20 @@ local function tutorialTarget(ctx): (Vector2?, number?, string?)
 		end
 		return world(head, 1.3, if pad then "RIGHT STICK" else "A OR D", true)
 	end
-	if s.key == "walk" then
+	if s.key == "surprise" then
+		local at, r, word, _, behind = tutorial.surprise.point()
+		if behind then
+			return round()
+		elseif not at then
+			return nil
+		end
+		return world(at, r, word or press, true)
+	elseif s.key == "walk" then
 		return round()
 	elseif s.key == "hold" then
-		if isTouch and seen(TouchKeys.hold) then -- (an if-expression would pass on the first value only)
-			return button(TouchKeys.hold)
+		local key = if isTouch then TouchKeys.hold else L.steady and L.steady.button
+		if key and seen(key) then -- (an if-expression would pass on the first value only)
+			return button(key)
 		elseif not head then
 			return nil
 		end
@@ -1351,7 +1365,10 @@ local function tutorialTarget(ctx): (Vector2?, number?, string?)
 		elseif where == "makeup" then view:makeupPosition(s.style, want or ctx.color or 1) or view:mouthPosition()
 		else where == "pimple" and view:pimplePosition() or head + view.cf.LookVector + Vector3.new(0, if where == "brow" then 0.4 elseif where == "nose" then -0.15 else -0.2, 0)
 	local leaf = s.key == "brush" and not ctx.held and view:foodPosition() -- the spinach in their teeth
-	local spot, radius, word = world(leaf or at, job[2], if leaf then "PULL" else job[3] or press, true)
+	local spot, radius, word = world(leaf or at, job[2], if leaf then "PULL" else s.word or job[3] or press, true)
+	if pad and word == "DRAG" then
+		word = "MOVE" -- (a stick drags nothing)
+	end
 	if spot and s.key == "pop" and isTouch and Input.popping then
 		spot = Input.under(spot) -- the ring is for the finger, the hand works beside it
 	end
@@ -1662,7 +1679,7 @@ end
 -- Key legend (desktop / gamepad), until it is crossed out: a sticky note. The mouse one has only what no button on the screen shows.
 -- Third field "held": shown only while holding a tool.
 local LEGEND = {
-	mouse = { { { "A", "D" }, "turn" }, { { "W", "S" }, "up / down" }, { { "RMB" }, "zoom" }, { { "H" }, "hold head" } },
+	mouse = { { { "A", "D" }, "turn" }, { { "W", "S" }, "up / down" }, { { "RMB" }, "zoom" } },
 	pad = {
 		{ { K.Thumbstick1 }, "move hand" }, { { K.ButtonR2 }, "use" }, { { K.Thumbstick2 }, "walk, high / low" }, { { K.ButtonL1 }, "tools" }, { { K.ButtonL2 }, "zoom spot" }, { { K.ButtonY }, "swap hand" }, { { K.ButtonR1 }, "hold head" },
 		{ { K.DPadDown }, "signs" }, { { K.DPadUp }, "fold order" }, { { K.ButtonA }, "hold hair" }, { { K.ButtonL3 }, "hold + flick" },
@@ -1797,6 +1814,7 @@ local function build()
 	if L.shop then
 		L.shop.destroy()
 		L.cashShop.destroy()
+		L.toasts:Destroy() -- (over the book they are not on this paper)
 	end
 	if L.cover then
 		L.cover.destroy()
@@ -1869,6 +1887,14 @@ local function build()
 		L.back = Icons.back(L.station.face, if pocket then 32 else 44)
 		L.stone = stationKey("Rewind", if pocket then -102 else -282, if pocket then 86 else 150, "REWIND", if pad then Enum.KeyCode.ButtonR3 else Input.cap("Rewind", "E"))
 		L.stone.button.Position -= UDim2.fromOffset(0, if pocket then 62 else 104)
+		if mouse then -- the phone's HEAD key (placed in HUD.update: the Time Stone's key may stand under it)
+			L.steady = stationKey("Steady", -282, 150, "HOLD HEAD", "H")
+			if pocket then
+				L.steady.button.Size = UDim2.fromOffset(56, 44)
+				L.steady.label.TextSize = 13
+				Ui.keycap(L.steady.button, "H", UDim2.fromOffset(2, 0), 24, Vector2.new(0.5, 0.5), 10)
+			end
+		end
 		local swap = stationKey("Swap", if pocket then -102 else -472, if pocket then 76 else 108, "", Input.cap("Swap", "R"))
 		L.hands = handKey(swap)
 		if not pocket then -- (a short window has no room over the hands key: the . key and the d-pad still open the row)
@@ -1930,7 +1956,7 @@ local function build()
 	local icon = if pocket then UDim2.fromOffset(44, 44) else UDim2.fromOffset(66, 66)
 	local shopKey = Art.button({ Name = "ShopKey", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = if pocket then UDim2.new(1, -56, 0, 6) else UDim2.new(1, -112, 0, PadLayout.headerY), Size = icon, art = "shop", text = "SHOP", ZIndex = 4, onClick = function()
 		if L.shop and not L.shop.open then
-			L.shop.show()
+			openShop()
 		end
 	end }).button
 	L.later = { cashKey, shopKey } -- (applyDim)
@@ -2041,7 +2067,17 @@ local function build()
 				callbacks.franchise()
 			end
 		end,
-		onClose = function() end,
+		short = function(cash)
+			if callbacks.short then
+				callbacks.short(cash)
+			end
+		end,
+		onClose = function()
+			if not L.title and not Lobby.watch then
+				L.toasts.Parent = L.root
+				placeToasts()
+			end
+		end,
 	})
 	L.cashShop = CashShop.new({ gui = modal, pocket = pocket, profile = function()
 		return profile
@@ -2283,6 +2319,9 @@ end
 mainMenu = function(fresh: boolean?)
 	if L.title or Lobby.watch then
 		return
+	end
+	if L.summary then
+		L.summary.home()
 	end
 	L.held = require(script.Parent:WaitForChild("HudPause")).hold()
 	L.fresh = fresh
@@ -2568,6 +2607,11 @@ function HUD.foldTicket()
 	end
 end
 
+-- The pause key, pressed by the salon itself (client/Idle).
+function HUD.pause()
+	require(script.Parent:WaitForChild("HudPause")).open(openRules, mainMenu)
+end
+
 -- The finished customer turns before the camera: nothing over them. showResult follows.
 -- Is the title up (or gone back to)?
 function HUD.titled(): boolean
@@ -2659,6 +2703,16 @@ function HUD.update(dt, ctx)
 			L.stone.set(if stoneText == "REWIND" then "glove" else "off")
 		end
 		L.stone.button.SelectionOrder = if stoneText == "REWIND" then -2 else 0 -- before the pause key: R3 is the picture on it
+	end
+	if L.steady then
+		local key, stone = L.steady, ctx.stone ~= nil
+		key.button.Visible = not away
+		key.face.BackgroundColor3 = if ctx.headHeld then C.star else C.glove
+		if pocket then
+			Phone.key(key.button, if stone then 3 else 1, 2)
+		else
+			key.button.Position = UDim2.new(1, -282, 1, if stone then -232 else -128)
+		end
 	end
 	if nh and not pocket and nh:GetAttribute("away") ~= away then
 		nh:SetAttribute("away", away)
@@ -2867,7 +2921,14 @@ function HUD.showSummary(summary)
 	setModal(true)
 	L.toasts.Parent = modal -- "Need $5 more" has to be readable over the card
 	placeToasts()
+	local function seen(name: string)
+		profile[name] = true -- (the server's copy is the one that is kept)
+		task.spawn(pcall, function()
+			require(Shared:WaitForChild("Net")).get().Request:InvokeServer(name, true)
+		end)
+	end
 	L.summary = Day.card({
+		Truck = require(script.Parent:WaitForChild("Truck")), TruckShop = require(script.Parent:WaitForChild("TruckShop")),
 		marker = callbacks.marker,
 		gui = modal, pocket = pocket, data = summary,
 		profile = function()
@@ -2879,9 +2940,9 @@ function HUD.showSummary(summary)
 		ready = function()
 			return readyFor
 		end,
-		buy = function(id)
+		buy = function(id, touring)
 			if callbacks.buy then
-				callbacks.buy(id)
+				callbacks.buy(id, touring)
 			end
 		end,
 		onDecorate = function()
@@ -2895,10 +2956,10 @@ function HUD.showSummary(summary)
 			end
 		end,
 		onToured = function()
-			profile.closingSeen = true -- (the server's copy is the one that is kept)
-			task.spawn(pcall, function()
-				require(Shared:WaitForChild("Net")).get().Request:InvokeServer("closingSeen", true)
-			end)
+			seen("closingSeen")
+		end,
+		onTruckSeen = function()
+			seen("truckSeen")
 		end,
 		busy = function()
 			return decorating

@@ -21,6 +21,7 @@ local Input = require(script.Parent:WaitForChild("Input"))
 local Tools = require(script.Parent:WaitForChild("Tools"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local HUD = require(script.Parent:WaitForChild("HUD"))
+local HudPlugs = require(script.Parent:WaitForChild("HudPlugs"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local Reactions = {}
@@ -514,6 +515,9 @@ function Reactions.onServer(chair: number, ev)
 	local s = get(view)
 	local k, now = ev.k, os.clock()
 	local head = view:headPosition()
+	if k == "sneeze" or k == "achoo" or k == "blessed" then
+		HudPlugs.sneeze(k, ev.lead or R.SNEEZE.lead)
+	end
 	if k == "squirm" then
 		s.squirm = { id = ev.id, t0 = now, lead = ev.lead or 1, dur = ev.dur or 2, amp = ev.amp or s.amp, held = 0 }
 		view:vocal("hum", 0.6, 1.2)

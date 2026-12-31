@@ -10,6 +10,7 @@ local HudBoards = require(script.Parent:WaitForChild("HudBoards"))
 local HudBoombox = require(script.Parent:WaitForChild("HudBoombox"))
 local HudDaily = require(script.Parent:WaitForChild("HudDaily"))
 local HudLobby = require(script.Parent:WaitForChild("HudLobby"))
+local HudNews = require(script.Parent:WaitForChild("HudNews"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local Logo = require(script.Parent:WaitForChild("Logo"))
 local Music = require(script.Parent:WaitForChild("Music"))
@@ -148,7 +149,13 @@ function Title.new(H)
 	end)
 	boards.label.TextSize = if pocket then 14 else 28
 	boards.button.NextSelectionRight, friends.button.NextSelectionLeft = friends.button, boards.button
-	require(script.Parent:WaitForChild("HudStaff")).mount(left, root, pocket, boards.button, conns)
+	local news = HudNews.mount(left, root, pocket)
+	require(script.Parent:WaitForChild("HudStaff")).mount(left, root, pocket, boards.button, conns, function()
+		local me = Players.LocalPlayer
+		return (H.profile().served or 0) > 0 -- (0: not here yet, or a newcomer on the way to the film and the lesson)
+			and not me:GetAttribute("Loading") and not me:GetAttribute("Knocking") and not GuiService.MenuIsOpen
+			and not HudLobby.up() and not HudBoards.up() and not news.up() and PadFocus.alone(root)
+	end, news.button)
 	HudDaily.mount(right, pocket, at, punch.button, conns)
 	local partners = Ui.plate({ Name = "Partners", AutoLocalize = false, Parent = right, AnchorPoint = Vector2.new(1, 0), Position = at(1156, 858, 436, 348), Text = "", TextSize = if pocket then 12 else 22, Visible = false, ZIndex = 88 })
 
@@ -179,6 +186,7 @@ function Title.new(H)
 
 	function api.destroy() -- the layout changed under it (window resized, phone rotated): HUD builds a new one
 		api.open = false
+		news.close()
 		for _, c in conns do
 			c:Disconnect()
 		end
@@ -191,6 +199,7 @@ function Title.new(H)
 			return
 		end
 		punched = true
+		news.close()
 		api.open = false
 		for _, c in conns do
 			c:Disconnect()
@@ -221,9 +230,15 @@ function Title.new(H)
 		end)
 	end
 	api.punch = punchIn
-	punch.button.Activated:Connect(H.choose)
+	punch.button.Activated:Connect(function()
+		if not news.up() then H.choose() end
+	end)
 	table.insert(conns, UserInputService.InputBegan:Connect(function(input, processed)
 		local kc = input.KeyCode
+		if news.up() then
+			if not processed then news.key(kc) end
+			return
+		end
 		if processed or HudLobby.up() or HudBoards.up() then
 			return -- typing a code, picking a save or reading the boards
 		elseif kc == Enum.KeyCode.Return or kc == Enum.KeyCode.KeypadEnter or (kc == Enum.KeyCode.ButtonA and not GuiService.SelectedObject) then

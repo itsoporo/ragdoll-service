@@ -66,6 +66,16 @@ local function onScreen(o: Instance): boolean
 	return at ~= nil
 end
 
+-- Is this menu on screen with no other one, on any device?
+function PadFocus.alone(root: GuiObject): boolean
+	for _, m in menus do
+		if m.root ~= root and onScreen(m.root) then
+			return false
+		end
+	end
+	return onScreen(root)
+end
+
 local function available(o: GuiObject?): boolean
 	return o ~= nil and o.Selectable and o.Interactable and onScreen(o)
 end

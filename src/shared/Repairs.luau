@@ -90,14 +90,14 @@ function Repairs.patience(owned: { [string]: any }?): number
 	return 1 + n * Repairs.PATIENCE
 end
 
--- Pays for a repair out of a profile. Returns whether, and what to tell the player.
-function Repairs.buy(profile, id: string, tier: number): (boolean, string)
+-- Pays for a repair out of a profile. Returns whether, what to tell the player, and the cash that is missing.
+function Repairs.buy(profile, id: string, tier: number): (boolean, string, number?)
 	local r = Repairs.BY_ID[id]
 	if Repairs.fixed(tier, profile.repairs)[id] then
 		return false, "Already fixed"
 	end
 	if profile.cash < r.price then
-		return false, "Need $" .. (r.price - profile.cash) .. " more"
+		return false, "Need $" .. (r.price - profile.cash) .. " more", r.price - profile.cash
 	end
 	profile.cash -= r.price
 	profile.repairs = profile.repairs or {}

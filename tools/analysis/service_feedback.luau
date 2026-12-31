@@ -13,7 +13,7 @@ local function salon()
 	local modules = {
 		WaitForChild = function(self, name) return self[name] or {} end,
 		Sfx = { play = noop, loop = noop, loopLevel = noop }, Fx = { burst = noop },
-		Grip = { init = noop }, Input = {}, HUD = { toast = noop, teaching = noop }, CameraRig = { shake = noop, bob = noop },
+		Grip = { init = noop }, Input = {}, HUD = { toast = noop, teaching = noop }, HudPlugs = { sneeze = noop }, CameraRig = { shake = noop, bob = noop },
 		ToolDefs = { DEFS = { safetyscissors = {}, scissors = {}, barberscissors = {}, proscissors = {} }, state = function() return { bites = 1 } end },
 	}
 	local services = {
@@ -97,6 +97,52 @@ check("D1: scissors held still through a sneeze cut nothing; moved, they keep cu
 			tools.flush()
 			assert(view.state.hair[20] == (if resting then 1 else 0.2), if resting then "the wind-up swept the head under the blade" else "the wind-up stopped a moving blade")
 			assert(view.state.hair[40] == 1, "the kick back was traced as a stroke")
+		end
+	end
+end)
+
+-- a camera straight in front of the face; the ray goes through this point of the glass Tools has there
+local function rayAt(x, y)
+	return { Origin = Vector3.new(x, y, -6), Direction = Vector3.new(0, 0, 1) }
+end
+
+check("mask peel: the sheet is told the spot on the skin that was taken hold of, for as long as it is held", function()
+	local s = salon()
+	s.modules.Hands = { hitstop = noop }
+	local tools = s.load("Tools")
+	tools.init({ send = noop, sendOnly = noop, event = noop, toast = noop })
+	local told = {}
+	local view = {
+		order = { services = {} }, state = { mask = { true }, peeled = false }, iHead = 1, _world = identity, maskSetFraction = function() return 1 end,
+		raycast = function(_, from) return { tag = "face", pos = Vector3.new(from.X, from.Y - 0.2, -0.4), normal = -Vector3.zAxis } end,
+		foodAt = noop, faceCells = function() return { 1 } end, holdStill = noop, setHairGuide = noop, setHairPick = noop, hairTargetAt = noop,
+		setMakeupGuide = noop, setBrowGuide = noop, setDotGuide = noop, headPosition = function() return Vector3.zero end, mouthPosition = function() return Vector3.new(0, 9, 0) end, foodPosition = noop, peelTo = function(_, frac, hand, grab) table.insert(told, { frac, hand, grab }) end,
+	}
+	tools.use({ hand = {}, view = view, chair = 1, tip = Vector3.zero, using = false, dt = 1 / 60 })
+	table.clear(told)
+	for i = 0, 5 do
+		tools.tugMask(view, 1, rayAt(-0.8 + i * 0.05, 2.9), 1 / 60)
+	end
+	assert(#told == 6, "told " .. #told .. " times")
+	for _, t in told do
+		assert(t[3] and (t[3] - Vector3.new(-0.8, 2.7, -0.4)).Magnitude < 1e-6, "not where it was taken hold of")
+	end
+end)
+
+check("nose strip: held at an end that end comes off, held in the middle the drag says which", function()
+	for _, c in { { -0.5, 1, -1 }, { 0.5, -1, 1 }, { 0.05, 1, -1 }, { -0.05, -1, 1 }, { 0.05, -1, 1 } } do -- where, which way, the end
+		local s = salon()
+		s.modules.Hands = { hitstop = noop }
+		local tools = s.load("Tools")
+		tools.init({ send = noop, sendOnly = noop, event = noop, toast = noop })
+		local ends = {}
+		local view = { state = { strip = { side = 0, p = 0 } }, iHead = 1, _world = identity, brace = noop, apply = function(_, op) table.insert(ends, op.side) end }
+		for i = 0, 12 do
+			tools.tugStrip(view, 1, rayAt(c[1] + c[2] * i * 0.03, 2.8), i == 0, 1 / 60)
+		end
+		assert(#ends > 3, "it does not follow the hand")
+		for _, side in ends do
+			assert(side == c[3], `held at {c[1]}, dragged {c[2]}: the end at {side} comes off`)
 		end
 	end
 end)

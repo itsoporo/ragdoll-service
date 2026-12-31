@@ -94,7 +94,7 @@ end
 
 -- Opens a box ("open") or lets a pet out ("pet", id nil = put it away). Called by Furnishings.request, which has checked the
 -- revision; the same promise: no yields, the price and the pet change together, maps are replaced on write.
-function Pets.request(p, arg, rng, buys: boolean?): (boolean, string?)
+function Pets.request(p, arg, rng, buys: boolean?): (boolean, string?, number?)
 	local owned = p.pets or {}
 	if arg.action == "pet" then
 		if arg.id ~= nil and not (type(arg.id) == "string" and owned[arg.id]) then
@@ -107,7 +107,7 @@ function Pets.request(p, arg, rng, buys: boolean?): (boolean, string?)
 	elseif #left(owned) == 0 then
 		return false, "You have every pet!"
 	elseif (p.cash or 0) < Pets.BOX.price then
-		return false, "Not enough cash for the Pet Box."
+		return false, "Not enough cash for the Pet Box.", Pets.BOX.price - (p.cash or 0)
 	end
 	local won = Pets.draw(rng, owned) :: string
 	owned = table.clone(owned)

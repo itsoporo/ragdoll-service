@@ -317,6 +317,16 @@ Config.SFX = {
 	lapse_party = "", -- poppers and paper
 	lapse_tada = "", -- 2 s: open again
 
+	-- The supply truck (client/Truck). Until a sound is uploaded the ones in its STAND_IN are heard.
+	truck_loop = "", -- loop: a small, slightly wheezy engine
+	truck_horn = "", -- two short toots
+	truck_brake = "106408218482869", -- tires skidding across the asphalt
+	truck_select = "96633377592895", -- one plastic click when a different item is selected
+	truck_knock = "", -- two knocks on thin metal
+	shutter_up = "", -- slats rattling, 0.8 s
+	shutter_stop = "", -- a metal clunk
+	fringe_talk = "", -- a muffled murmur through hair, 0.5 s
+
 	-- Customer voices (client/Voice.luau): <voice>_<kind>. An empty id falls back to Roblox text-to-speech.
 	squeaky_babble = "125213140396738",
 	squeaky_babble_2 = "125150168250797",
@@ -668,6 +678,16 @@ Config.CASH_PACKS = {
 Config.CASH_BY_PRODUCT = {}
 for _, p in Config.CASH_PACKS do
 	Config.CASH_BY_PRODUCT[p.product] = p
+end
+
+-- The smallest pack that covers what is missing; the largest if none does (client/CashPrompt). The list goes up in cash.
+function Config.cashPack(short: number)
+	for _, p in Config.CASH_PACKS do
+		if p.cash >= short then
+			return p
+		end
+	end
+	return Config.CASH_PACKS[#Config.CASH_PACKS]
 end
 
 -- The Starter Pack (server/Purchases, client/Offers): cash and a pair of gloves (MetaConfig, pass = "starterPack"), once per account. A

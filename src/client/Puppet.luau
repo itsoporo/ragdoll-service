@@ -2,9 +2,11 @@
 -- (Puppet.mould): its head, face and hair as frozen content, which costs no editable memory. Every puppet is a clone of such a
 -- head on a real Body in a shirt of its own, moved by the same plans (shared/Motion) and the same rig (shared/BodyPose) as a
 -- customer. No jelly, no hair physics, no rays: they are only there to be seen.
+local AssetService = game:GetService("AssetService")
 local Orders = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Orders"))
 local Body = require(script.Parent:WaitForChild("Body"))
 local Cover = require(script.Parent:WaitForChild("HudCover"))
+local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 
 local Puppet = {}
@@ -13,6 +15,7 @@ Puppet.__index = Puppet
 local FACES = { "idle", "happy", "annoyed", "surprised" }
 local SKIP = { CustomerBody = true, CustomerCape = true, Phone = true }
 local TINTED = { Hair = true, BrowL = true, BrowR = true, Beard = true, FacialHair = true }
+local GROWN = { 1.2, 1.45, 1.7 } -- the lengths of hair nobody has cut (Hair:grown), each a frozen mesh of its own
 local SIZE = 512 -- of client/Skin's image; its `region` buffer (1 = skin, 2 = lip, 3 = lid) is half as wide
 
 local function bend(at: Vector3, turn: Vector3): CFrame
@@ -74,8 +77,43 @@ local function tint(hair: Color3, k: number): (Color3, Color3)
 	return c, Color3.new(math.min(c.R / math.max(hair.R, 0.01), 1), math.min(c.G / math.max(hair.G, 0.01), 1), math.min(c.B / math.max(hair.B, 0.01), 1))
 end
 
--- A head to make puppets of, out of a CustomerView, which stays as it was. nil if it does not work out. Yields.
-function Puppet.mould(view)
+-- The same hair, longer and longer: { k, part, at = where it is in the space of the head }. It costs an editable copy for a moment; without
+-- the memory for one, fewer of them or none. Yields.
+function Puppet.lengths(hair)
+	local list = {}
+	local ok, em = pcall(AssetService.CreateEditableMeshAsync, AssetService, Content.fromObject(hair.mesh))
+	if not ok or not em then
+		return list
+	end
+	local fine, err = pcall(function()
+		for _, k in GROWN do
+			Quality.yieldSlice()
+			local points, lo, hi = hair:grown(k), Vector3.one * math.huge, -Vector3.one * math.huge
+			for _, p in points do
+				lo, hi = lo:Min(p), hi:Max(p)
+			end
+			local center = (lo + hi) * 0.5 -- (a MeshPart is centred on the mesh bounds)
+			for v, p in points do
+				points[v] = p - center
+			end
+			em:BatchSetValues(hair.vid, points)
+			local mesh = assert(MeshBuilder.freeze(Content.fromObject(em)), "no memory for longer hair")
+			local part = AssetService:CreateMeshPartAsync(mesh, { CollisionFidelity = Enum.CollisionFidelity.Box })
+			part.Name, part.Material, part.DoubleSided = "Hair", hair.part.Material, true
+			part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+			table.insert(list, { k = k, part = part, at = CFrame.new(center) })
+		end
+	end)
+	if not fine then
+		warn("[Puppet]", err)
+	end
+	em:Destroy()
+	return list
+end
+
+-- A head to make puppets of, out of a CustomerView, which stays as it was. grows = its hair can get longer than it is (Puppet:grow).
+-- nil if it does not work out. Yields.
+function Puppet.mould(view, grows: boolean?)
 	if not view.body then
 		return nil
 	end
@@ -118,7 +156,10 @@ function Puppet.mould(view)
 		end
 	end
 	local look, looks, skin = view.order.look, view.decoded.looks, view.skin
+	local hair = view.hair
 	return {
+		crown = hair and hair.pos[1], -- the whorl, in the space of the head: whatever grows, this stays
+		long = if grows and hair and not hair.under then Puppet.lengths(hair) else {}, -- (under a hat it lies flat)
 		model = model, faces = faces, at = at, seed = view.seed, look = look, woman = looks.woman, uses = 0, skins = {},
 		skin = skin and { base = skin.base, region = skin.region, tone = look.skin, lipTone = looks.lipTone or 0.5 }, -- (plain buffers: no editable memory)
 	}
@@ -212,16 +253,28 @@ function Puppet:snap(root: CFrame, o, face: string, calm: boolean?)
 	self:step(0, root, o, face, calm)
 end
 
--- How much hair: 1 = as they came, 0 = none at all, more = nobody has cut it for months. Seen from the next step on.
+-- How much hair: 1 = as they came, 0 = none at all, more = nobody has cut it for months (the nearest length the head was made with).
+-- Seen from the next step on.
 function Puppet:grow(k: number)
-	for _, p in self.parts do
-		if p.part.Name == "Hair" then
-			p.size, p.from = p.size or p.part.Size, p.from or p.at
-			p.part.LocalTransparencyModifier = if k > 0 then 0 else 1
-			p.part.Size = p.size * math.max(k, 0.1)
-			p.at = p.from * CFrame.new(0, p.size.Y * 0.35 * (k - 1), 0) -- (it stays off the eyes)
-		end
+	local p = self:hair()
+	if not p then
+		return
 	end
+	self.own = self.own or { k = 1, part = p.part, at = p.at }
+	local want = self.own
+	for _, long in self.mould.long do
+		want = if math.abs(long.k - k) < math.abs(want.k - k) then long else want
+	end
+	if want.k ~= (p.k or 1) then
+		if p.part == self.own.part then
+			p.part.Parent = nil
+		else
+			p.part:Destroy()
+		end
+		p.k, p.at, p.part = want.k, want.at, if want == self.own then want.part else want.part:Clone()
+		p.part.Color, p.part.Parent = self.own.part.Color, self.model
+	end
+	p.part.LocalTransparencyModifier = if k > 0 then 0 else 1
 end
 
 -- Something on their head, `at` in the space of the head, until Puppet:bare.

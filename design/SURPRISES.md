@@ -5,7 +5,7 @@ Checked headlessly; not played yet.
 
 | id | what | rules (pure) | looks and hands |
 | --- | --- | --- | --- |
-| `property` (built) | a remote, a sandwich and a tiny shoe stick out of the hair: pull them out; scissors only clink on them | `src/shared/surprises/Property.luau` | `src/client/surprises/Property.luau` |
+| `property` (built) | Pull out one remote, sandwich or tiny shoe. Scissors clink on it. | `src/shared/surprises/Property.luau` | `src/client/surprises/Property.luau` |
 | `phone` (built) | they take a call and keep swinging that side at you: smack it away | `src/shared/surprises/Phone.luau` | `src/client/surprises/Phone.luau` |
 | `gum` (built) | soap it, pull it out, rinse the smear off; scissors only get gummed up | `src/shared/surprises/Gum.luau` | `src/client/surprises/Gum.luau` |
 
@@ -41,6 +41,12 @@ and when the salon, the slot or the head goes. Not saved: a customer who is cont
 for free hands. The lesson comes once they sit and the player has nothing else open. The timer runs as always and stands still only while somebody is
 at it (4 s after each move, `secs` in all); squirms and sneezes wait for those moments only. It never runs out: `done` is asked with t = 0, and once with t = `secs`
 at DONE, which pays for what was done by then. The Time Stone leaves it as it is. Device without room for the props: it does not show there, and does no harm.
+
+The salon owner's slot keeps `propertyTurn`. Each new lost-property customer advances both the three-item list and the seven
+scalp positions. The first is in front, the next behind. The two cycles give 21 combinations. The guaranteed visit stores
+its turn in `shift.had.propertyTurn` so a rejoin keeps the same object and location. Owner tests have a separate counter.
+Everyone sees the same scalar progress `state.p`. Only a complete pull pays, and the item's name selects the customer's line.
+An item behind the head prompts the player to walk around before grabbing it.
 
 ## Rules file (shared, runs on the server and on every client)
 

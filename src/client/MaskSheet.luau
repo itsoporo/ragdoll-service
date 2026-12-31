@@ -3,12 +3,13 @@
 -- Tools then show the flat peel they always had).
 -- Contract:
 --   MaskSheet.shape(cast, lo, hi, fine, plugs) -> decoded, sh     pure: the painted part of the face as a skinned sheet; sh = its lattice
+--   MaskSheet.toward(spots, grab, drag) -> unit                   pure: which way to peel what covers these spots, taken hold of here and dragged so
 --   MaskSheet.aim(sh, u, grab)                                    pure: which way it is peeled (u, unit) and the spot it is held at, both in
 --                                                                 angles as seen from the middle of the head (MaskSheet.angles)
 --   MaskSheet.pose(sh, p, bend) -> { CFrame | false }, Vector3    pure: where each lattice point goes, peeled this far; false = still stuck.
 --                                                                 And where the fingers are
 --   MaskSheet.new(view) -> sheet | nil                            yields
---   sheet:pull(frac, hand)     peeled this far by a hand at this world point; nil = let go
+--   sheet:pull(frac, hand, grab)   peeled this far by a hand at this world point; nil = let go. grab = the point of the skin it took hold of
 --   sheet:lay()                all of it back on the face (the wand let go too early)
 --   sheet:off()                the op came: whatever is left rips off, it dangles, then it is thrown
 --   sheet:carry(hand)          while it dangles: from here. nil = throw it now
@@ -39,6 +40,8 @@ local GRIP = 0.7 -- studs from that line the fingers have hold of it at the most
 local CURL = 0.5 -- studs of sheet that bend where it lets go
 local ROLL, SAG = 0.45, 0.25 -- beyond that a flap rolls on (radians a stud), and droops when it is pulled sideways
 local BOW = 0.1 -- how far the line where it lets go runs ahead under the fingers
+local WAYS, NEAR = 32, 14 -- directions to choose from, and how much more the spot that was taken hold of counts than the way it is dragged
+local AGAIN, APART = 0.15, 0.35 -- peeled no further than this, taken hold of this far (radians) from there: it starts over from the new spot
 local HOLD, THROW = 1.2, 0.85 -- seconds dangling from the fingers at the most, seconds falling
 local C, V = Color3.fromRGB, Vector3.new
 local WHITE, RIM, BACK = C(255, 255, 255), C(201, 233, 199), C(206, 228, 186)
@@ -297,6 +300,34 @@ local function frame(n: Vector3, along: Vector3): (Vector3, Vector3)
 	return u:Cross(n), u
 end
 
+-- It lets go along a line that starts at the far end from u, and the hand has to be at that end: near the rim the drag only tilts the
+-- line, in the middle it decides alone. As seen from the front: the cheeks turn away long before the mask ends beside the ears.
+function MaskSheet.toward(spots, grab: Vector2, drag: Vector2): Vector2
+	local flat, at, deep, least = {}, outward(grab.X, grab.Y), {}, 0.5
+	for i, g in spots do
+		flat[i] = outward(g.X, g.Y)
+	end
+	for i = 0, WAYS - 1 do
+		local u = V(cos(i * 2 * math.pi / WAYS), sin(i * 2 * math.pi / WAYS), 0)
+		local first, last = math.huge, -math.huge
+		for _, p in flat do
+			local s = p:Dot(u)
+			first, last = min(first, s), max(last, s)
+		end
+		deep[i] = max(0, at:Dot(u) - first) / max(last - first, 1e-3) -- how far behind the hand it would start, 0..1
+		least = min(least, deep[i])
+	end
+	local best, most = nil, -math.huge
+	for i = 0, WAYS - 1 do
+		local u = Vector2.new(cos(i * 2 * math.pi / WAYS), sin(i * 2 * math.pi / WAYS))
+		local good = max(0, u:Dot(drag)) - NEAR * (1 - 2 * least) ^ 2 * deep[i] -- (pulled outwards it comes off all the same)
+		if good > most then
+			best, most = u, good
+		end
+	end
+	return best
+end
+
 function MaskSheet.aim(sh, u: Vector2, grab: Vector2)
 	local mid = sh.lo + sh.size / 2
 	sh.u, sh.normal = u, outward(mid.X, mid.Y)
@@ -385,7 +416,9 @@ function MaskSheet.pose(sh, p: number, bend): ({ any }, Vector3)
 			out[k] = CFrame.fromMatrix(at, y:Cross(n), y * ca - n * sa, n * ca + y * sa) * sh.back[k]
 		end
 	end
-	local off = min(front - sh.first, GRIP / sh.reach)
+	local rim = sh.s[sh.edge]
+	front = max(front, rim)
+	local off = min(front - rim, GRIP / sh.reach)
 	return out, (place(sh.line + u * (front - off), off, sh.lineLat))
 end
 
@@ -512,33 +545,40 @@ function MaskSheet:_head(world: Vector3): Vector3
 	return self.view:_invOf(self.view.iHead) * world
 end
 
--- Which way: from the side of the mask that was taken hold of, and with the pull.
+-- Which way: from the spot that was taken hold of, and with the pull.
 function MaskSheet:_start(drag: Vector2)
 	local sh = self.sh
-	local grab = self.grab
-	local off = (grab - (sh.lo + sh.size / 2)) / sh.size * 2
-	off = if off.Magnitude > 1 then off.Unit else off
-	local u = (if drag.Magnitude > 0.02 then drag.Unit * 0.75 else Vector2.zero) - off
-	MaskSheet.aim(sh, if u.Magnitude > 0.3 then u.Unit else Vector2.new(0, -1), grab)
-	self.shown, self.grip = true, sh.rest[sh.edge]
-	self.built.part.Transparency = 0
-	self.view.skin:lift()
+	MaskSheet.aim(sh, MaskSheet.toward(sh.spots, self.grab, if drag.Magnitude > 0.02 then drag.Unit else Vector2.zero), self.grab)
+	self.p, self.flap, self.again, self.grip = 0, nil, false, sh.rest[sh.edge]
+	if not self.shown then
+		self.shown = true
+		self.built.part.Transparency = 0
+		self.view.skin:lift()
+	end
 end
 
-function MaskSheet:pull(frac: number?, hand: Vector3?)
+function MaskSheet:pull(frac: number?, hand: Vector3?, grab: Vector3?)
 	if self.offAt then
 		return
 	end
+	local fresh = not self.held
 	self.held = frac ~= nil
 	if not frac or not hand then
 		return
 	end
 	local h = self:_head(hand)
-	if not self.shown then
+	if fresh and grab then
+		local g = MaskSheet.angles(self:_head(grab)) -- (not the hand's: that is in front of the face, and seen from above it looks higher)
+		self.again = self.shown and self.p < AGAIN and (g - self.grab).Magnitude > APART
+		if self.again or not self.shown then
+			self.grab, self.from = g, h
+		end
+	end
+	if not self.shown or self.again then
 		self.from = self.from or h
 		self.grab = self.grab or MaskSheet.angles(h)
 		local drag = Vector2.new(h.X - self.from.X, h.Y - self.from.Y)
-		if drag.Magnitude > 0.07 or frac > 0.06 then
+		if drag.Magnitude > 0.07 or frac > 0.06 and not self.shown then
 			self:_start(drag)
 		end
 	end
@@ -557,7 +597,7 @@ function MaskSheet:off()
 		return
 	end
 	if not self.shown then -- a partner's: nobody here saw it begin
-		self.grab = self.sh.lo + self.sh.size * Vector2.new(0.5, 0.95)
+		self.grab = self.sh.lo + self.sh.size * Vector2.new(0.5, 0.95) -- (the op does not say where from)
 		self:_start(Vector2.zero)
 	end
 	self.offAt, self.goal, self.laying = self.view.t, 1, false

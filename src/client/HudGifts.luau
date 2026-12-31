@@ -159,7 +159,7 @@ local function pets(face, H)
 	local all, short = next(chances) == nil, Pets.BOX.price - (profile.cash or 0)
 	HudGifts.purse(face, profile, 126, 8)
 	local can = sold and not all and short <= 0
-	local buy = H.key(face, "PetBox", if all then "ALL YOURS!" elseif sold then Ui.money(Pets.BOX.price) else "NOT SOLD HERE", 322, 8, 252, 60, if can then "glove" else "off", function() H.open(Pets.BOX.id) end)
+	local buy = H.key(face, "PetBox", if all then "ALL YOURS!" elseif sold then Ui.money(Pets.BOX.price) else "NOT SOLD HERE", 322, 8, 252, 60, if can then "glove" elseif sold and not all then "short" else "off", function() H.open(Pets.BOX.id) end)
 	if sold and not all then
 		buy.label.TextSize = 26
 		local present = wrapped(buy.face, "pet", 48, 25, 58, 12)
@@ -198,7 +198,7 @@ local function pets(face, H)
 	return first or back.button
 end
 
--- Every free box at once: on the Ribbon Box's card, and under a prize.
+-- Every free box at once: beside the counter's title, and under a prize.
 local function openAll(H, parent, free: number, x: number, y: number, w: number, h: number, size: number)
 	local made = H.key(parent, "OpenAll", "", x, y, w, h, "glove", H.openAll)
 	made.label.AutoLocalize, made.label.Text, made.label.TextSize = false, Ui.format("OpenAll", "OPEN ALL (%d)", math.min(free, F.ALL)), size
@@ -212,6 +212,9 @@ local function shop(face, H)
 	local free = F.free(profile)
 	View.prepare(oddsPages(profile.pets)[oddsAt].items) -- ODDS is a tap away
 	HudGifts.purse(face, profile, 312, 8)
+	if free > 1 then -- (in the header: the smallest phone has no height left for a row of its own)
+		openAll(H, face, free, 160, 8, 144, 60, 20)
+	end
 	local all = H.key(face, "Details", "", 520, 8, 132, 60, "paper", function() H.go("details") end)
 	Art.put({ Parent = all.face, Position = px(10, 9), Size = px(36, 36), ZIndex = 12 }, "info")
 	all.label.Text, all.label.Position, all.label.Size = "ODDS", px(48, 0), UDim2.new(1, -56, 1, 0)
@@ -222,8 +225,7 @@ local function shop(face, H)
 		local card = Ui.frame({ Name = "Card" .. i, Parent = face, Position = px(16 + (i - 1) * 179, 80), Size = px(171, 236), BackgroundColor3 = C.wax, ZIndex = 4 }, { Ui.corner(18), Ui.stroke(3) })
 		local pet = box == Pets.BOX
 		local gives = box.id == "ribbon" and free > 0
-		local many = gives and free > 1 -- (OPEN ALL sits above FREE: the box makes room)
-		local present = wrapped(card, box.id, if pet then 86 elseif many then 54 else 64, if pet then 86 elseif many then 52 else 104, if pet then 150 elseif many then 88 else 124, 5)
+		local present = wrapped(card, box.id, if pet then 86 else 64, if pet then 86 else 104, if pet then 150 else 124, 5)
 		if not pet then
 			local ask = H.key(card, "Info" .. i, "", 105, 6, 60, 60, "paper", function() end)
 			local show = Ui.tip(ask.button, box.name, "One decoration, any design:", nil, odds(box))
@@ -232,7 +234,7 @@ local function shop(face, H)
 		end
 		-- (the pets have a page: theirs, the ones to come with their chances, and the box)
 		local can = pet or gives or (sold and (profile.cash or 0) >= box.price)
-		local k = H.key(card, if pet then "Pets" else "Box" .. i, if pet then "PETS" elseif gives then "FREE" elseif sold then Ui.money(box.price) else "NOT SOLD HERE", 10, 168, 151, 60, if can then "glove" else "off", function()
+		local k = H.key(card, if pet then "Pets" else "Box" .. i, if pet then "PETS" elseif gives then "FREE" elseif sold then Ui.money(box.price) else "NOT SOLD HERE", 10, 168, 151, 60, if can then "glove" elseif sold then "short" else "off", function()
 			if pet then
 				H.go("pets")
 			else
@@ -263,9 +265,6 @@ local function shop(face, H)
 			k.button[signal]:Connect(function()
 				peek(on)
 			end)
-		end
-		if many then
-			openAll(H, card, free, 10, 102, 151, 60, 20)
 		end
 		if H.fresh then
 			Ui.pop(card, 0.7, i * 0.06)
@@ -384,7 +383,8 @@ function HudGifts.draw(root: GuiObject, width: number, height: number, H)
 	Ui.scaleOf(holder).Scale = if phone
 		then math.clamp(math.min((width - 12) / 746, (height - 4) / 348), 0.5, 1.35)
 		else math.clamp(math.min(width * 0.62 / 746, height * 0.6 / 348), 0.5, 1.1)
-	H.label(face, if H.page == "details" then "WHAT'S INSIDE" elseif H.page == "pets" then "PETS" else "GIFT BOXES", 18, 8, if H.page == "pets" then 106 else 292, 60, 34, font.print, C.ink, LEFT)
+	local many = H.page == "shop" and F.free(H.profile) > 1 -- (OPEN ALL is beside the title)
+	Ui.fitLabel(H.label(face, if H.page == "details" then "WHAT'S INSIDE" elseif H.page == "pets" then "PETS" else "GIFT BOXES", 18, 8, if H.page == "pets" then 106 elseif many then 134 else 292, 60, 34, font.print, C.ink, LEFT))
 	if H.fresh then
 		Ui.pop(holder, 0.8)
 	end

@@ -465,13 +465,14 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Rubber key (every button). p: Parent, Size (offset), Position, AnchorPoint, Rotation, Name, text, textSize, font,
--- variant ("glove"|"stamp"|"paper"|"off"), round, onClick, silent, ZIndex, labelStroke
+-- variant ("glove"|"stamp"|"paper"|"off"|"short"), round, onClick, silent, ZIndex, labelStroke
 local VARIANT = {
 	glove = { face = C.glove, base = C.gloveLo, gloss = C.gloveHi, label = C.ink },
 	stamp = { face = C.stamp, base = rgb(158, 52, 70), gloss = rgb(236, 140, 155), label = C.paper },
 	paper = { face = C.paper, base = rgb(181, 170, 142), label = C.ink },
 	off = { face = rgb(201, 196, 214), base = rgb(164, 159, 181), gloss = rgb(222, 219, 232), label = rgb(109, 104, 128) },
 }
+VARIANT.short = VARIANT.off -- not enough cash: as grey, but it can be pressed and a pad gets to it (client/CashPrompt)
 
 function Ui.key(p)
 	local z = p.ZIndex or 3

@@ -1258,6 +1258,7 @@ function CustomerView:apply(op): boolean
 			self:_dropSheet()
 			self.skin:startPeel()
 		end
+		self.flatPeel = if t == "peel" then nil else self.flatPeel
 		if t == "peel" and self.t > 0 then -- (0: it happened before this view was there)
 			self.gloss, self.glossAt = 0, self.t + 0.8
 		end
@@ -2097,14 +2098,32 @@ function CustomerView:markAt(worldPos: Vector3, radiusScale: number, amount: num
 	end
 end
 
--- The mask peeled this far by a hand at this world point; nil = it drops back.
-function CustomerView:peelTo(frac: number?, hand: Vector3?)
+-- The mask peeled this far by a hand at this world point, which took hold of the skin at `grab`; nil = it drops back.
+function CustomerView:peelTo(frac: number?, hand: Vector3?, grab: Vector3?)
 	if self.sheet and frac then
-		self.sheet:pull(frac, hand)
+		self.sheet:pull(frac, hand, grab)
 	elseif self.sheet then
 		self.sheet:lay()
-	elseif self.skin then
-		self.skin:peelTo(frac)
+	elseif self.skin and not (frac and hand) then
+		self.skin:peelTo(nil)
+		self.flatPeel = nil
+	elseif self.skin then -- no sheet: the painted mask slides off, from the same side
+		local inv, flat = self:_invOf(self.iHead), self.flatPeel
+		local h = inv * hand
+		if not flat or not flat.way and flat.held ~= grab then -- (let go of before it began: from the new spot)
+			flat = { held = grab, from = h, grab = MaskSheet.angles(inv * (grab or hand)), spots = {} }
+			for cell in self.state.mask do
+				table.insert(flat.spots, MaskSheet.angles(self.decoded.positions[self.state.face[cell]]))
+			end
+			self.flatPeel = flat
+		end
+		local drag = Vector2.new(h.X - flat.from.X, h.Y - flat.from.Y)
+		if not flat.way and (drag.Magnitude > 0.07 or frac > 0.06) then
+			flat.way = MaskSheet.toward(flat.spots, flat.grab, if drag.Magnitude > 0.02 then drag.Unit else Vector2.zero)
+		end
+		if flat.way then
+			self.skin:peelTo(frac, flat.way)
+		end
 	end
 end
 

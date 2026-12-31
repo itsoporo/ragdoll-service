@@ -27,11 +27,32 @@ local function cutScore(c): number
 	return 100
 end
 
+-- The salon takes one turn per arrival, shared by all chairs. Keep the guaranteed
+-- customer's turn across a rejoin, and keep the owner's test salon separate.
+local function propertyTurn(c, forced: boolean?): number
+	local s = c.salon
+	local profile = not forced and Room.profiles[s.host]
+	if not profile then
+		s.testPropertyTurn = (s.testPropertyTurn or 0) + 1
+		return s.testPropertyTurn
+	end
+	local had = s.shift.had
+	if c.continued and had.surprise == c.seed and type(had.propertyTurn) == "number" and had.propertyTurn % 1 == 0 and had.propertyTurn > 0 then
+		return had.propertyTurn
+	end
+	profile.propertyTurn = (profile.propertyTurn or 0) + 1
+	if had.surprise == c.seed then
+		had.propertyTurn = profile.propertyTurn
+	end
+	return profile.propertyTurn
+end
+
 local function plan(c, def, from: number, forced: boolean?)
 	c.surprise = { def = def, seed = rng:NextInteger(1, 2 ^ 30), from = from, base = cutScore(c), forced = forced, free = {} }
 	if def.sits then
 		local x = c.surprise
-		x.state, x.at, x.due, x.cell, x.held = def.new(Random.new(x.seed)), Room.now(c.salon), true, 1, 0
+		local turn = if def.id == "property" then propertyTurn(c, forced) else nil
+		x.state, x.at, x.due, x.cell, x.held = def.new(Random.new(x.seed), turn), Room.now(c.salon), true, 1, 0
 	end
 end
 

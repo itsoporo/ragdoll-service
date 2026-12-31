@@ -895,5 +895,19 @@
     "loop": false,
     "prompt": "Plastic flip phone snapped shut: one firm plastic clap, then a tiny low hang-up beep, close-mic, dry, no voices, no music (trimmed and levelled)",
     "id": "79932134378727"
+  },
+  "truck_brake": {
+    "file": "audio/truck_brake.mp3",
+    "seconds": 1.52,
+    "loop": false,
+    "prompt": "Close up tire screech of a little delivery van drifting sideways on dry asphalt, single continuous rubber skid, fast attack, gritty tire chatter, arcs smoothly down in pitch to a funny abrupt stop. Isolated clean game sound effect, no engine, no horns, no music, no voices.",
+    "id": "106408218482869"
+  },
+  "truck_select": {
+    "file": "audio/truck_select.mp3",
+    "seconds": 0.25,
+    "loop": false,
+    "prompt": "One crisp playful tactile plastic button clack with a tiny springy upward rubber pop on the attack. Short soft toy shop UI selection tick, warm, immediate, satisfying, dry isolated single hit. No music, voice, or reverb.",
+    "id": "96633377592895"
   }
 }

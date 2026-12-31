@@ -1,5 +1,6 @@
 -- HudDay: the campaign on paper. The pill (money of the day's goal, one dot per customer), the calendar page that drops in when a
--- day opens, and the closing card: page 1 is what the day was worth, page 2 the supply truck.
+-- day opens, and the closing card: page 1 is what the day was worth, then the supply truck: the real one outside (client/Truck,
+-- client/TruckShop), or page 2 where that cannot come.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
@@ -158,7 +159,8 @@ end
 -- Closing time. H: {gui, pocket, data = {n, cash, bonus, target, hit, visits, best = {name, total, stars}}, profile(), buy(id), onNext(), onClose(),
 -- onDecorate(), onAfter() (After Hours), busy() -> the card waits under something, opensAt() -> os.clock() time at which the next day starts by itself (a partner is waiting) | nil,
 -- ready() -> {n, of} of the salon who asked for the next day | nil,
--- onToured() -> the tour of the card was read or skipped (profile.closingSeen)}
+-- onToured() -> the tour of the card was read or skipped (profile.closingSeen), onTruckSeen() -> so was the truck's long arrival (profile.truckSeen),
+-- Truck, TruckShop = the modules; nil = the paper page only}
 -- The tour: {page, parts of the card it points at, words, key of words that count the gift stamps}. A part that is not on today's card is passed over; the minigame key comes last, and is not there before.
 local TOUR = {
 	{ 1, { "faces" }, "Happy faces mean good work!" },
@@ -183,6 +185,54 @@ local function afterWords(profile): (string, string, boolean)
 	return Ui.translate("MINIGAME"), if wait > 1 then Ui.format("AfterFree", "Free again in %d salon days", wait) else Ui.translate("Free again next salon day"), false
 end
 
+-- Follow the van to the right. The stagger is in screen rows, so a notch or a
+-- UI scale can't leave a slit of the old camera showing during the handoff.
+local function departure()
+	local order = { 1, 3, 0, 4, 2, 6, 5, 7 }
+	local travel, stagger, hold = 0.3, 0.022, 0.5
+	local duration = travel + (#order - 1) * stagger
+	local screen, rows = nil, {}
+	local function cover(left: number)
+		if left > duration or GuiService.ReducedMotionEnabled then return end
+		if not screen then
+			screen = Ui.new("ScreenGui", {
+				Name = "TruckWipe", ScreenInsets = Enum.ScreenInsets.None, ClipToDeviceSafeArea = false,
+				DisplayOrder = 65, ResetOnSpawn = false, Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui"),
+			})
+			for i in order do
+				local row = Ui.frame({ Name = "Strip", Parent = screen, Size = UDim2.new(1, 4, 1 / #order, 2),
+					BackgroundColor3 = if i % 2 == 0 then C.ink else C.quote })
+				rows[i] = row
+			end
+		end
+		for i, row in rows do
+			local k = math.clamp((duration - left - order[i] * stagger) / travel, 0, 1)
+			local x = (1 - (1 - k) ^ 4) - 1 -- (exactly 0 once there) Quart out: thrown in, lands softly
+			row.Position = UDim2.new(x, 4 * x - 2, (i - 1) / #order, -1)
+		end
+	end
+	local function finish(reveal: boolean)
+		if not screen then return end -- skipped before the strips, or Reduced Motion
+		local old = screen
+		if reveal and not GuiService.ReducedMotionEnabled then
+			cover(0)
+			for i, row in rows do
+				task.delay(hold + order[i] * stagger, function()
+					if row.Parent then
+						Ui.tw(row, travel, { Position = UDim2.new(1, 2, (i - 1) / #order, -1) }, Enum.EasingStyle.Quart, Ui.IN) -- winds up and flicks off
+					end
+				end)
+			end
+			task.delay(hold + duration + 0.05, function() old:Destroy() end)
+		else
+			old:Destroy()
+		end
+		screen = nil
+		table.clear(rows)
+	end
+	return cover, finish
+end
+
 function Day.card(H)
 	local d, pocket = H.data, H.pocket
 	local api = { open = true }
@@ -191,6 +241,11 @@ function Day.card(H)
 	local conns = {}
 	local parts = {} -- what the tour points at, as it stands now
 	local tour, toured = nil, H.profile().closingSeen == true -- tour = its next step, while it runs
+	local Truck, Goods = H.Truck, H.TruckShop
+	local cover, finishWipe = departure()
+	local out = nil -- the truck outside is up instead of page 2: "coming", "open" or "leaving"
+	local calling, visited = false, false -- NEXT was pressed and it is still being built; it was open tonight
+	local go -- NEXT on page 1 (below)
 	local cash = tonumber(d.cash) or 0
 	local target, bonus = tonumber(d.target) or 0, tonumber(d.bonus) or 0
 	-- under the toasts (30), which answer a purchase; a button, so nothing behind it takes a tap
@@ -300,7 +355,7 @@ function Day.card(H)
 		local h = if pocket then 186 else 400
 		local row = Ui.frame({ Parent = body, Position = UDim2.fromOffset(0, if pocket then 38 else 78), Size = UDim2.new(1, 0, 0, h), ZIndex = 3 }, { Ui.list(gap, true, Enum.HorizontalAlignment.Center) })
 		parts.crates = if #list > 0 then row else nil
-		local first
+		local first, poor -- the first key they can pay for, and the first they cannot
 		local now = {}
 		for i, s in list do
 			local it = s.item
@@ -319,16 +374,11 @@ function Day.card(H)
 			if s.stock then
 				Ui.fitLabel(Ui.text({ Parent = inside, Position = UDim2.fromOffset(6, y + (if pocket then 20 else 38)), Size = UDim2.new(1, -12, 0, if pocket then 36 else 78), AutoLocalize = false, Text = Shop.adds(it), TextSize = if pocket then 17 else 24, TextColor3 = C.tealLo, TextWrapped = true, ZIndex = 3 }))
 				local short = it.price - money
-				local k = Ui.key({ Name = it.id, Parent = inside, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then -6 else -16), Size = UDim2.fromOffset(w - (if pocket then 16 else 40), if pocket then 68 else 72), text = Ui.money(it.price), textSize = if pocket then 20 else 32, variant = if short > 0 then "off" else "stamp", ZIndex = 4, onClick = function()
-					H.buy(it.id)
+				local k = Ui.key({ Name = it.id, Parent = inside, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if pocket then -6 else -16), Size = UDim2.fromOffset(w - (if pocket then 16 else 40), if pocket then 68 else 72), text = Ui.money(it.price), textSize = if pocket then 20 else 32, variant = if short > 0 then "short" else "stamp", ZIndex = 4, onClick = function()
+					H.buy(it.id, tour ~= nil)
 				end })
-				if short > 0 then -- the key only wobbles: the server's answer says how much more it takes
-					k.button.Activated:Connect(function()
-						H.buy(it.id)
-					end)
-				end
-				first = first or (short <= 0 and k.button)
-				focus = if short <= 0 and it.id == was then k.button else focus
+				first, poor = first or (short <= 0 and k.button), poor or k.button
+				focus = if it.id == was then k.button else focus
 			else
 				calendar(inside, if pocket then 60 else 120, s.day, UDim2.new(0.5, 0, 1, if pocket then -10 else -24), Vector2.new(0.5, 1), 4)
 			end
@@ -344,7 +394,7 @@ function Day.card(H)
 			Ui.text({ Parent = body, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = if pocket then UDim2.fromOffset(186, 60) else UDim2.fromOffset(660, 84), TextWrapped = pocket, AutoLocalize = false, Text = Ui.format("NextFirst", "First up next salon day: %s!", Ui.translate(new.name)), TextSize = if pocket then 17 else 30, TextColor3 = C.tealLo, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
 		end
 		nextKey("NEXT DAY", goNext)
-		advance.button.NextSelectionUp = first or invite.button
+		advance.button.NextSelectionUp = first or poor or invite.button
 		if was then
 			GuiService.SelectedObject = focus or first or advance.button
 		end
@@ -504,7 +554,7 @@ function Day.card(H)
 			}, { Ui.corner(ROUND), Ui.stroke(2), Ui.pad(10, 0, 10, 0) })
 			Ui.fitLabel(pill)
 		end
-		nextKey("NEXT", supplies)
+		nextKey("NEXT", function() go() end)
 		task.spawn(function()
 			task.wait(0.5 * pace)
 			for i, stars in visits do
@@ -565,6 +615,9 @@ function Day.card(H)
 				return
 			end
 			at += 1
+			while TOUR[at] and TOUR[at][1] == 2 and Truck and Truck.ready() do -- (those two are about the paper page: Fringe says it outside)
+				at += 1
+			end
 			local s = TOUR[at]
 			if not s then
 				done()
@@ -606,11 +659,112 @@ function Day.card(H)
 		PadFocus.menu(guide.root, done, guide.next.button)
 	end
 
+	-- From the truck to page 1. It stays where it is, open, unless it has just driven off.
+	local function toPaper()
+		finishWipe(false)
+		out, ready, shownAt = nil, false, os.clock()
+		holder:SetAttribute("Truck", nil)
+		holder.Visible, shade.BackgroundTransparency = true, 0.45
+		closing(true)
+	end
+	local function call() -- build it and load it; costs nothing when it is there
+		local ok, why = pcall(function()
+			Truck.prepare()
+			Goods.stock(H.profile())
+		end)
+		if not ok then
+			warn("[HudDay]", why)
+			Truck = nil -- the paper page sells the same
+		end
+	end
+	local function drive()
+		local at = H.opensAt()
+		local kind = if H.profile().truckSeen or (at and at - os.clock() < 20) then "short" else "full"
+		page, out = 2, "coming"
+		holder.Visible, shade.BackgroundTransparency = false, 1
+		if Truck.open(kind, function()
+			out, shownAt = "open", os.clock()
+			if kind == "full" and H.onTruckSeen then
+				H.onTruckSeen()
+			end
+			Goods.show(H.profile())
+			holder:SetAttribute("Truck", true)
+			if not visited and H.marker then
+				H.marker("truck")
+			end
+			visited = true
+		end) then
+			return
+		end
+		page, out = 1, nil
+		holder.Visible, shade.BackgroundTransparency = true, 0.45
+		supplies()
+	end
+	function go()
+		if Truck then
+			if calling then
+				return
+			end
+			call()
+		end
+		if not Truck then
+			supplies()
+			return
+		end
+		calling = true
+		task.spawn(function()
+			local asked = os.clock()
+			while api.open and not Truck.ready() and os.clock() - asked < 1.5 do
+				task.wait()
+			end
+			calling = false
+			if api.open and page == 1 and not HudLobby.up() and not (H.busy and H.busy()) then -- (else they went on to something else meanwhile)
+				drive()
+			end
+		end)
+	end
+	local function depart() -- NEXT DAY at the counter
+		if out ~= "open" or ready then
+			return
+		end
+		ready = true
+		holder:SetAttribute("Truck", nil)
+		task.delay(5, function() -- still here: the request may have been lost
+			if api.open and out == "leaving" then
+				toPaper()
+			end
+			ready = false
+		end)
+		if Lobby.many() then -- the others still shop, and so may this one
+			H.onNext()
+			return
+		end
+		out = "leaving"
+		Goods.hide()
+		Truck.leave(function()
+			finishWipe(true)
+			Goods.stop()
+			H.onNext()
+		end, cover)
+	end
+
+	function api.home() -- the title comes up: its street is where the truck stands
+		if Truck then
+			Goods.stop()
+			Truck.stop()
+		end
+		if api.open and out then
+			toPaper()
+		end
+	end
 	function api.refresh() -- the profile changed: new cash, maybe one crate less
 		if api.open then
 			paintDecorate()
+			if Truck then
+				Goods.refresh(H.profile())
+			end
 		end
-		if api.open and page == 2 then
+		if api.open and page == 2 and not out then
 			supplies()
 		elseif api.open then
 			if repin then repin() end
@@ -622,7 +776,12 @@ function Day.card(H)
 			return
 		end
 		api.open = false
+		finishWipe(false)
 		holder:SetAttribute("Truck", nil)
+		if Truck then
+			Goods.stop()
+			Truck.stop()
+		end
 		for _, c in conns do
 			c:Disconnect()
 		end
@@ -644,7 +803,9 @@ function Day.card(H)
 			if tour then
 				tour()
 			elseif page == 1 then
-				supplies()
+				go()
+			elseif out then
+				depart()
 			else
 				goNext()
 			end
@@ -656,11 +817,23 @@ function Day.card(H)
 	if not toured then
 		explain()
 	end
+	if Truck then -- after the card: of two menus on screen the last one has the pad (client/PadFocus)
+		Goods.build(H.gui, H, {
+			back = function()
+				if out == "open" then
+					Goods.hide()
+					toPaper()
+				end
+			end,
+			next = depart,
+		})
+		call()
+	end
 	task.spawn(function()
 		while api.open do
 			local at = H.opensAt()
-			if at and page == 1 and not tour and at - os.clock() < 30 then
-				supplies() -- the next day is coming: nobody misses the truck
+			if at and page == 1 and not tour and not visited and at - os.clock() < 30 then
+				go() -- the next day is coming: nobody misses the truck
 			end
 			if after.button.Parent then
 				paintAfter()
@@ -672,6 +845,9 @@ function Day.card(H)
 				text = if at then who .. "\n" .. text else who
 			end
 			wait.Text = text
+			if Truck then
+				Goods.waiting(text)
+			end
 			task.wait(0.25)
 		end
 	end)

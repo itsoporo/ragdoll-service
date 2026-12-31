@@ -4,7 +4,7 @@ local Patience = {}
 
 Patience.CLOCK = 1.5 -- the whole timer, in order.patience
 Patience.THIRSTY = 2.5 -- how much faster it runs while they are thirsty
-Patience.GREEN, Patience.YELLOW = 0.5, 0.2 -- each zone ends here, and the next one starts
+Patience.GREEN, Patience.YELLOW = 0.6, 0.2 -- each zone ends here, and the next one starts
 Patience.TIP = { green = 1, yellow = 0.5, red = 0 } -- share of the tip
 Patience.LABEL = { green = "FULL TIP", yellow = "HALF TIP", red = "NO TIP, STILL PAYS" }
 
@@ -35,10 +35,10 @@ end
 function Patience.selfTest()
 	assert(Patience.left(0, 100) == 1 and Patience.left(75, 100) == 0.5 and Patience.left(1e6, 100) == 0, "the timer runs down and stops at empty")
 	assert(math.abs(Patience.waited(Patience.left(60, 80), 80) - 60) < 1e-9, "there and back")
-	assert(Patience.zone(1) == "green" and Patience.zone(0.5) == "green" and Patience.zone(0.49) == "yellow" and Patience.zone(0.19) == "red" and Patience.zone(0) == "red")
-	assert(math.abs(Patience.untilNext(1, 100) - 75) < 1e-9 and math.abs(Patience.untilNext(0.4, 100) - 30) < 1e-9 and Patience.untilNext(0.1, 100) == nil, "the countdown on the ticket")
-	assert(math.abs(Patience.untilNext(1, 100, true) - 30) < 1e-9, "thirsty: the seconds really left")
-	assert(Patience.score(0.5) == 100 and Patience.score(0.25) == 50 and Patience.score(0) == 0, "the green zone costs nothing at all")
+	assert(Patience.zone(1) == "green" and Patience.zone(0.6) == "green" and Patience.zone(0.59) == "yellow" and Patience.zone(0.19) == "red" and Patience.zone(0) == "red")
+	assert(math.abs(Patience.untilNext(1, 100) - 60) < 1e-9 and math.abs(Patience.untilNext(0.4, 100) - 30) < 1e-9 and Patience.untilNext(0.1, 100) == nil, "the countdown on the ticket")
+	assert(math.abs(Patience.untilNext(1, 100, true) - 24) < 1e-9, "thirsty: the seconds really left")
+	assert(Patience.score(0.6) == 100 and Patience.score(0.3) == 50 and Patience.score(0) == 0, "the green zone costs nothing at all")
 end
 
 return Patience

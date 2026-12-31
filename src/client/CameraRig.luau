@@ -16,6 +16,7 @@ local yaw, yawVel, yawTarget = 0, 0, 0
 local orbit, orbitTarget = 0, 0 -- radians walked round the customer, to the left
 local distance, distanceTarget = Orbit.START, Orbit.START -- 0..1 of Orbit.FAR
 local tilt, tiltTarget = 0, 0 -- radians swung up (or down) about the customer's head
+local crown = 0 -- progress of the reversible camera lift for something caught in the hair
 local crowded = false
 local t = 0
 local shake = 0
@@ -42,7 +43,10 @@ end
 
 -- The stylist's eye: hands and shoulders hang from it. The camera itself may be up to Orbit.FAR behind (CameraRig.back).
 function CameraRig.eyeCFrame(): CFrame
-	return Orbit.eye(chairCF(chair), orbit, yaw + peek, tilt)
+	local eye = Orbit.eye(chairCF(chair), orbit, yaw + peek, tilt)
+	-- Shift the orbit centre and hand origin together. Turning to a bench still lands at bench height.
+	local lift = 0.85 * crown * crown * (3 - 2 * crown) * math.max(0, math.cos(yaw + peek))
+	return eye + Vector3.new(0, lift, 0)
 end
 
 function CameraRig.back(): number
@@ -234,8 +238,9 @@ function CameraRig.init()
 	camera.FieldOfView = BASE_FOV
 end
 
-function CameraRig.update(dt: number)
+function CameraRig.update(dt: number, inHair: boolean?)
 	t += dt
+	crown = math.clamp(crown + (if inHair then dt / 0.42 else -dt / 0.5), 0, 1)
 	camera.CameraType = Enum.CameraType.Scriptable
 
 	-- 2.4 Hz, zeta 0.88: a 90-degree turn settles in ~300 ms with no visible overshoot (sub-stepped, so the

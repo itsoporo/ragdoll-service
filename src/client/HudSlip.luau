@@ -32,7 +32,7 @@ local function linesOf(state, order, steps, held: string)
 			progress = Orders.guardProgress(state, s.style)
 			for n, g in Orders.guardSteps(state, s.style, progress) do
 				local guarded = Orders.guarded(tool)
-				table.insert(lines, { key = "cut" .. n, step = i, tool = tool, guards = guarded and g.guards or nil, guard = guarded and g.guard or nil, text = g.place, say = if guarded then nil else "Cut the red hair", score = g.score, done = g.done })
+				table.insert(lines, { key = "cut" .. n, step = i, tool = tool, extra = "spray", guards = guarded and g.guards or nil, guard = guarded and g.guard or nil, text = g.place, say = if guarded then nil else "Cut the red hair", score = g.score, done = g.done })
 			end
 		else
 			local color = s.color and Orders.MAKEUP[s.color]
@@ -93,7 +93,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	-- franchise neighbourhood and its house rule (phone: only the name)
 	local hoodRow = Ui.plate({ Name = "Hood", Parent = holder, LayoutOrder = 2, Size = UDim2.fromOffset(0, if pocket then 20 else 28), Visible = false, Text = "", TextSize = if pocket then 12 else 16, ZIndex = 3 })
 	local browChart = Ui.frame({ Name = "Brows", Parent = holder, LayoutOrder = 3, Visible = false, ZIndex = 3 })
-	-- the timer: the zones left to right, red, yellow, green; what is spent goes dark from the right
+	-- the timer: the zones left to right, red, yellow, green; the fill has a round end and shrinks over the dark track
 	local timer = Ui.frame({ Name = "Timer", Parent = holder, LayoutOrder = if pocket then -2 else 4, Size = UDim2.new(1, if pocket then -6 else -44, 0, D.timer), Active = not pocket, ZIndex = 5 })
 	local timerScale = Ui.scaleOf(timer)
 	local moods = {}
@@ -101,13 +101,27 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		moods[zone] = Ui.mug(timer, stars, D.timer, 1, 6)
 		moods[zone].BackgroundColor3 = Ui.ZONE[zone]
 	end
-	local track = Ui.frame({ Parent = timer, Position = UDim2.fromOffset(D.timer + 6, 0), Size = UDim2.new(1, -D.timer - 6, 1, 0), BackgroundColor3 = C.white, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(if pocket then 2 else 3) })
-	local Z, Y, G = Ui.ZONE, Patience.YELLOW, Patience.GREEN
-	Ui.new("UIGradient", { Parent = track, Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Z.red), ColorSequenceKeypoint.new(Y, Z.red), ColorSequenceKeypoint.new(Y + 0.001, Z.yellow),
-		ColorSequenceKeypoint.new(G, Z.yellow), ColorSequenceKeypoint.new(G + 0.001, Z.green), ColorSequenceKeypoint.new(1, Z.green),
-	}) })
-	local spent = Ui.frame({ Parent = track, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.ink, BackgroundTransparency = 0.25, ZIndex = 6 }, { Ui.corner(UDim.new(0.5, 0)) })
+	local track = Ui.frame({ Parent = timer, Position = UDim2.fromOffset(D.timer + 6, 0), Size = UDim2.new(1, -D.timer - 6, 1, 0), BackgroundColor3 = C.ink, BackgroundTransparency = 0.25, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(if pocket then 2 else 3) })
+	local Z = Ui.ZONE
+	local fill = Ui.frame({ Name = "Fill", Parent = track, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.white, ZIndex = 6 }, { Ui.corner(UDim.new(0.5, 0)) })
+	local zones = Ui.new("UIGradient", { Parent = fill })
+	local function level(left: number) -- the zones stay where they are on the track, whatever the fill's length
+		fill.Visible, fill.Size = left > 0, UDim2.fromScale(left, 1)
+		if left <= 0 then
+			return
+		end
+		local keys, color = { ColorSequenceKeypoint.new(0, Z.red) }, Z.red
+		for _, zone in { { Patience.YELLOW, Z.yellow }, { Patience.GREEN, Z.green } } do
+			local at = zone[1] / left
+			if at < 0.999 then
+				table.insert(keys, ColorSequenceKeypoint.new(at, color))
+				color = zone[2]
+				table.insert(keys, ColorSequenceKeypoint.new(at + 0.001, color))
+			end
+		end
+		table.insert(keys, ColorSequenceKeypoint.new(1, color))
+		zones.Color = ColorSequence.new(keys)
+	end
 	local worth = Ui.comic({ Parent = track, Size = UDim2.fromScale(1, 1), Text = "", TextSize = D.tip, ZIndex = 7 }, if pocket then 2 else 3)
 	local strip = Ui.frame({ Name = "Now", Parent = holder, LayoutOrder = if pocket then -1 else 5, Size = UDim2.new(1, if pocket then -52 else -44, 0, D.stripH), BackgroundColor3 = C.ink, BackgroundTransparency = 0.1, Active = not pocket, ZIndex = 5 }, { Ui.corner(UDim.new(0.5, 0)) })
 	local stripScale = Ui.scaleOf(strip)
@@ -134,7 +148,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	local hint: number? = nil -- the level for the hair under the scissors
 	local newHint: number?, hintAt = nil, 0 -- what is under them this moment, and since when
 	local stripSig, listSig = "", ""
-	local stripBar, stripTile, nextTile, stripId
+	local stripBar, stripTile, nextTile, stripId, nextId
 	local hushed, hushTool = false, nil -- api.quiet
 	local ticked = {} -- keys of the lines already done
 	local lastScored = nil
@@ -186,7 +200,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		end
 	end)
 	local function fitPhone()
-		holder.Size = if folded then UDim2.fromOffset(WIDE, if timer.Visible then 87 else 58)
+		holder.Size = if folded then UDim2.fromOffset(WIDE, strip.Size.Y.Offset + (if timer.Visible then 39 else 10))
 			else UDim2.new(0, WIDE + gutter, 1, -topY - below - railHeight)
 	end
 	function api.rail(many)
@@ -358,7 +372,12 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 					c:Destroy()
 				end
 			end
-			stripBar, stripTile, nextTile = nil, nil, nil
+			stripBar, stripTile, nextTile, stripId, nextId = nil, nil, nil, nil, nil
+			local cut = line and line.extra == "spray"
+			local stacked = pocket and cut
+			strip.Size = UDim2.new(1, if pocket then -52 else -44, 0, if stacked then 83 else D.stripH)
+			if pocket and folded then fitPhone() end
+			local toolY = if stacked then 24 else D.stripH / 2
 			local x = if pocket then 3 else D.stripH * 0.2
 			if not line then
 				Art.put({ Parent = strip, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, x, 0.5, 0), Size = UDim2.fromOffset(D.icon, D.icon), ZIndex = 6 }, "bell")
@@ -368,7 +387,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 				end)
 			else
 				stripId = line.tool
-				stripTile = ToolIcon.tile(strip, line.tool, D.icon, UDim2.new(0, x + D.icon / 2, 0.5, 0), 6, keys, true)
+				stripTile = ToolIcon.tile(strip, line.tool, D.icon, UDim2.fromOffset(x + D.icon / 2, toolY), 6, keys, true)
 				stripTile.button.Selectable = not tucked
 				local function take()
 					pick(line.tool, guard)
@@ -377,29 +396,38 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 				-- the rest of the strip (words) takes it too; under them, so nothing above it sinks the click
 				Ui.new("TextButton", { Name = "Take", Parent = strip, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", Selectable = false, ZIndex = 5 }).Activated:Connect(take)
 				x += D.icon + (if pocket then 6 else 12)
-				if line.nextTool then
+				nextId = line.nextTool or line.extra
+				if nextId then
 					-- On phones the two full-sized tap targets flank the name and progress bar.
-					local pos = if pocket then UDim2.new(1, -3 - D.icon / 2, 0.5, 0) else UDim2.new(0, x + 32 + D.icon / 2, 0.5, 0)
-					nextTile = ToolIcon.tile(strip, line.nextTool, D.icon, pos, 6, keys, true)
+					local gap = if cut then 0 else 32
+					local pos = if pocket then UDim2.new(1, -3 - D.icon / 2, 0, toolY) else UDim2.fromOffset(x + gap + D.icon / 2, toolY)
+					nextTile = ToolIcon.tile(strip, nextId, D.icon, pos, 6, keys, true)
 					nextTile.button.Selectable = not tucked
 					nextTile.button.Activated:Connect(function()
-						pick(line.nextTool)
+						pick(line.nextTool or line.extra)
 					end)
 					if not pocket then
-						Ui.glyph(strip, "right", 24, C.paper, UDim2.new(0, x + 10, 0.5, 0), 6)
-						x += 32 + D.icon + 12
+						if not cut then Ui.glyph(strip, "right", 24, C.paper, UDim2.new(0, x + 10, 0.5, 0), 6) end
+						x += gap + D.icon + 12
 					end
-				elseif guard then
-					Ui.guard(strip, guard, D.guard.X, D.guard.Y, UDim2.new(0, x, 0.5, -D.guard.Y / 2), 6)
+				end
+				if guard then
+					local pos = if stacked then UDim2.new(0.5, -D.guard.X / 2, 0, toolY - D.guard.Y / 2) else UDim2.fromOffset(x, toolY - D.guard.Y / 2)
+					Ui.guard(strip, guard, D.guard.X, D.guard.Y, pos, 6)
 					x += D.guard.X + (if pocket then 8 else 16)
 				elseif line.color then
 					Ui.circle(strip, D.icon * 0.5, line.color, UDim2.new(0, x + D.icon * 0.25, 0.5, 0), 3, 6)
 					x += D.icon * 0.5 + (if pocket then 6 else 12)
 				end
-				local pair = pocket and nextTile ~= nil
+				local pair = pocket and line.nextTool ~= nil
 				local say = line.say or line.text
-				Ui.comic({ Parent = strip, Position = UDim2.new(0, x, 0.05, 0), Size = UDim2.new(1, -x - (if pair then x elseif pocket then 4 else 14), 0.55, 0), Text = if pair then "Wash" else say, TextScaled = pocket, TextWrapped = pocket, TextSize = if #say > 11 then math.floor(D.text * 0.8) else D.text, TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }, if pocket then 2 else 3)
-				stripBar = Ui.bar(strip, UDim2.new(1, -x - (if pair then x elseif pocket then 18 else 30), 0, D.bar), UDim2.new(0, x, 0.64, 0), 6)
+				if stacked then x = 15 end
+				local words = Ui.comic({ Parent = strip, Position = if stacked then UDim2.fromOffset(x, 46) else UDim2.new(0, x, 0.05, 0),
+					Size = if stacked then UDim2.new(1, -2 * x, 0, 18) else UDim2.new(1, -x - (if pair then x elseif pocket then 4 else 14), 0.55, 0),
+					Text = if pair then "Wash" else say, TextScaled = pocket, TextWrapped = pocket, TextSize = if #say > 11 then math.floor(D.text * 0.8) else D.text,
+					TextXAlignment = if stacked then Enum.TextXAlignment.Center else LEFT, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6 }, if pocket then 2 else 3)
+				if cut then Ui.fitLabel(words) end
+				stripBar = Ui.bar(strip, UDim2.new(1, -x - (if pair then x elseif pocket then 18 else 30), 0, D.bar), if stacked then UDim2.fromOffset(x, 66) else UDim2.new(0, x, 0.64, 0), 6)
 			end
 			if animate and not pocket then
 				stripScale.Scale = 0.92
@@ -423,7 +451,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 			stripBar.set(if line.done then 1 else line.score / 100, animate)
 			stripTile.set(if heldTool == line.tool then "held" elseif not hushed or line.tool == hushTool then "next" else nil)
 			if nextTile then
-				nextTile.set(if heldTool == line.nextTool then "held" else nil)
+				nextTile.set(if heldTool == nextId then "held" elseif nextId == hushTool then "next" else nil)
 			end
 		end
 	end
@@ -534,7 +562,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 				Ui.tw(timerScale, 0.4, { Scale = 1 }, Ui.BACK)
 			end
 		end
-		spent.Size = UDim2.fromScale(1 - left, 1)
+		level(left)
 		zoneNow = zone
 		local secs = Patience.untilNext(left, patience, thirsty)
 		worth.Text = Patience.LABEL[zone] .. (if secs then string.format("  %d:%02d", math.ceil(secs) // 60, math.ceil(secs) % 60) else "")
@@ -652,7 +680,8 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	end
 
 	function api.tile(tool: string): GuiButton? -- the ticket's own tile for it, when that is on screen
-		return if stripTile and stripId == tool and not (pocket and holder.CanvasPosition.Y > 20) and stripTile.button.Parent then stripTile.button else nil
+		local tile = if stripId == tool then stripTile elseif nextId == tool then nextTile else nil
+		return if tile and not (pocket and holder.CanvasPosition.Y > 20) and tile.button.Parent then tile.button else nil
 	end
 
 	-- every 0.4 s: steps and patience. Returns the tool to grab next and whether everything is ticked off.

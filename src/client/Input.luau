@@ -425,7 +425,7 @@ function Input.names(): { hold: string, fringe: string, swap: string, drag: stri
 			click = "a tap of " .. Input.label(K.ButtonR2), station = Input.label(K.ButtonL1), look = "the right stick",
 		}
 	end
-	return { hold = "H", fringe = "SHIFT", swap = "R", drag = "Drag", click = "a click", station = "Q", look = "A / D and W / S" }
+	return { hold = "HOLD HEAD (H)", fringe = "SHIFT", swap = "R", drag = "Drag", click = "a click", station = "Q", look = "A / D and W / S" }
 end
 
 -- What to draw on a keycap for an action: the pad's own button (Ui.keycap shows its picture), or `key` for everybody else.

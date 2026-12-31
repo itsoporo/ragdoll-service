@@ -245,7 +245,7 @@ function Shop.adds(item): string -- the same line for a Config entry (unlock, ge
 end
 
 ----------------------------------------------------------------------------------------------------
--- H: {gui, pocket, profile(), buy(id), onClose()}
+-- H: {gui, pocket, profile(), buy(id), franchise(), short(cash missing for the licence), onClose()}
 function Shop.new(H)
 	local pocket = H.pocket
 	local api = { open = false }
@@ -357,10 +357,12 @@ function Shop.new(H)
 		local k
 		k = Ui.key({
 			Parent = parent, Size = size, Position = pos, AnchorPoint = anchor, text = "ORDER", textSize = if pocket then 24 else 22,
-			variant = if short > 0 then "off" else "stamp", ZIndex = z,
+			variant = if short > 0 then "short" else "stamp", ZIndex = z,
 			onClick = function()
 				if not it.u.franchise then
 					H.buy(it.u.id)
+				elseif it.u.price > (H.profile().cash or 0) then
+					H.short(it.u.price - (H.profile().cash or 0)) -- (not the order itself: the cash may land meanwhile, and nobody was asked yet)
 				elseif not sure then
 					local at = os.clock()
 					sure, k.label.Text = at, "SURE?"

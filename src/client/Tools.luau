@@ -1193,7 +1193,8 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- The nose strip. Pressed on with the tool; peeled with an empty hand: press on it (or on the flap) and drag towards the other end. It
--- goes as far as the drag does and no faster than STRIP_SPEED, and stays where it is when you let go.
+-- goes as far as the drag does and no faster than STRIP_SPEED, and stays where it is when you let go. Held near the middle, the drag says
+-- which end comes off.
 local STRIP_PULL, STRIP_SPEED = 1.3, 0.75 -- studs of drag for the whole strip; share of it a second at the most
 local STRIP_BATCH = 0.1 -- seconds between ops (State.OP_RATE.tug)
 
@@ -1260,6 +1261,15 @@ function Tools.tugStrip(view, chair: number, ray: Ray?, pressed: boolean, dt: nu
 		end
 		strip.x = at.X
 		return hold
+	end
+	if s.side == 0 and math.abs(strip.x) < State.STRIP.halfWidth / 2 then
+		if math.abs(at.X - strip.x) < 0.07 then
+			return glass * at
+		end
+		strip.side = if at.X < strip.x then 1 else -1
+		hold = if drawn then drawn:edge(strip.side) else hold
+	elseif s.side ~= 0 then
+		strip.side = s.side -- (a partner was first)
 	end
 	strip.p = math.max(strip.p, s.p) -- (a partner pulls at the same end)
 	local want = strip.base + math.max(0, (strip.x - at.X) * strip.side) / STRIP_PULL
@@ -1333,6 +1343,7 @@ function Tools.tugMask(view, chair: number, ray: Ray?, dt: number): Vector3?
 		for _, c in if hit and FACE_TAGS[hit.tag] and not view:foodAt(hit.pos) then view:faceCells(hit.pos, 0.25) else {} do
 			on = on or state.mask[c] == true
 		end
+		peel.grab = if on then hit.pos else nil
 		if not (on or flap and Vector2.new(at.X - flap.X, at.Y - flap.Y).Magnitude < 0.35) then
 			return nil
 		end
@@ -1344,7 +1355,7 @@ function Tools.tugMask(view, chair: number, ray: Ray?, dt: number): Vector3?
 	peel.last = at
 	peel.speed += (step / math.max(dt, 1e-3) - peel.speed) * math.min(1, dt * 14)
 	local speed = peel.speed
-	view:peelTo(peel.progress, glass * at)
+	view:peelTo(peel.progress, glass * at, peel.grab)
 	local hold = if view.sheet then view.sheet:edge() else glass * at
 	if speed > 9 then
 		if every("tear", 0.5) then
@@ -1805,7 +1816,7 @@ function Tools.use(ctx)
 						if view:maskSetFraction() >= 1 then
 							spot.mask += math.min(dt, 0.1) / PEEL_SECS -- how far, 0..1
 							hand.jitter = 0.02 + 0.05 * spot.mask
-							view:peelTo(0.6 * math.min(1, spot.mask), ctx.tip)
+							view:peelTo(0.6 * math.min(1, spot.mask), ctx.tip, hit.pos)
 							if spot.mask >= 1 then
 								spot.mask = 0
 								local sheet = view.sheet

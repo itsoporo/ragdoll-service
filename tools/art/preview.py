@@ -104,7 +104,7 @@ def lua(v):
 
 
 def run():
-    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudTour", "HudDay", "HudAfter", "Reward", "HudTitle", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3")}
+    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudTour", "HudDay", "HudAfter", "Reward", "HudTitle", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3", "PlugsData")}
     src["Phone"] = read("src", "client", "Phone.luau")
     src["HudCash"] = read("src", "client", "HudCash.luau")
     for n in ("Config", "Repairs", "MetaConfig", "JewelryList", "Faces", "Vip", "Looks", "Patience", "Reading", "Codes", "Modes", "AfterHours", "Stylist", "SalonEvents"):

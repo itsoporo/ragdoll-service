@@ -20,6 +20,35 @@ local SNIFF, POP, DONE = 0.25, 0.4, 0.95 -- seconds after Roblox says yes: plugs
 local GONE = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.499, 0), NumberSequenceKeypoint.new(0.5, 1), NumberSequenceKeypoint.new(1, 1) })
 local PINK = Color3.fromRGB(255, 217, 214)
 
+-- The bubble swells with a sneeze: "ah", "ahh", and the big one (client/Reactions passes on the server's events).
+local beats: { { number } } = {} -- { os.clock() it starts, how much bigger }
+
+function HudPlugs.sneeze(k: string, lead: number)
+	local now = os.clock()
+	if k == "sneeze" then
+		beats = { { now, 0.15 }, { now + lead / 2, 0.24 } }
+	elseif k == "achoo" then
+		beats = { { now, 0.4 } }
+	else -- plugged in time: no beat that has not started yet
+		for i = #beats, 1, -1 do
+			if beats[i][1] > now then
+				table.remove(beats, i)
+			end
+		end
+	end
+end
+
+local function swell(now: number): number
+	local most = 0
+	for _, beat in beats do
+		local t = now - beat[1]
+		if t > 0 and t < 0.5 then -- out fast, back slower
+			most = math.max(most, beat[2] * if t < 0.1 then t / 0.1 else (1 - (t - 0.1) / 0.4) ^ 2)
+		end
+	end
+	return 1 + most
+end
+
 -- Returns update(show, sale, tray, cell, lift), for every frame: show = there is a time for it; sale = they may be offered now; tray = the level cards are up;
 -- cell = the phone's cell beside Tools is free; lift = how much higher it stands on the wide layout.
 function HudPlugs.new(root: Instance, pocket: boolean)
@@ -29,7 +58,9 @@ function HudPlugs.new(root: Instance, pocket: boolean)
 	end
 
 	local b = Ui.new("TextButton", { Name = "Plugs", Parent = root, AnchorPoint = END, Size = UDim2.fromOffset(W * k, H * k), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Visible = false, ZIndex = 4 })
-	local body = Ui.frame({ Parent = b, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(1, 1), ZIndex = 4 })
+	local beat = Ui.frame({ Parent = b, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(1, 1), ZIndex = 4 })
+	local pulse = Ui.scaleOf(beat)
+	local body = Ui.frame({ Parent = beat, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromScale(1, 1), ZIndex = 4 })
 	local squash = Ui.scaleOf(body)
 	local blown = put(body, "blown", 30, 52, 60, 60, 4)
 	local plugs = { put(body, "plug", 20.7, 43, 17, 23.6, 6), put(body, "plug", 39.3, 43, 17, 23.6, 6) }
@@ -110,6 +141,7 @@ function HudPlugs.new(root: Instance, pocket: boolean)
 
 		if b.Visible then
 			b.Position = stall
+			pulse.Scale = if still then 1 else swell(now)
 			local up = if bought then math.min(t / SNIFF, 1) else 0 -- how far up the nose the plugs are
 			local popped, held = up == 1, not bought and (asking or coming)
 			if popped and blown.Visible then

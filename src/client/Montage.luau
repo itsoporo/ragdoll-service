@@ -160,7 +160,7 @@ local function head(mine: number, views)
 		table.insert(tones, view.order.look.skin)
 	end
 	used[view] = true
-	local ok, mould = pcall(Puppet.mould, view) -- yields
+	local ok, mould = pcall(Puppet.mould, view, #moulds == 0) -- yields (the first head is the one who waits: their hair grows)
 	if own then
 		view:destroy()
 	end
@@ -397,6 +397,8 @@ function Show:pose(one, at: Vector3, yaw: number, beat, face: string, far: numbe
 	one:show(self.folder)
 end
 
+local SNOW, SNOW_AT = V(2.1, 1.1, 2.2), V(0, 0.3, -0.6) -- the cap of it on a head, and where on the crown
+
 -- The one who waits: hair that nobody cuts, snow on it in the winter, less and less patience.
 function Show:wait(one, s)
 	one:bare()
@@ -405,12 +407,10 @@ function Show:wait(one, s)
 		return
 	end
 	one:grow(1 + 0.7 * math.min(1, s.age * 2.2))
-	local hair = s.season == "winter" and one:hair()
-	if hair then
-		local size = hair.part.Size
-		local cap = part(self.folder, "Snow", V(size.X * 0.96, size.Y * 0.5, size.Z * 0.96), CFrame.new(), C(244, 248, 255), "SmoothPlastic")
+	if s.season == "winter" and one:hair() then
+		local cap = part(self.folder, "Snow", SNOW, CFrame.new(), C(244, 248, 255), "SmoothPlastic")
 		Instance.new("SpecialMesh", cap).MeshType = Enum.MeshType.Sphere
-		one:wear(cap, hair.at * CFrame.new(0, size.Y * 0.42, 0))
+		one:wear(cap, CFrame.new(one.mould.crown + SNOW_AT)) -- (however wide and long the hair is)
 	end
 	local cross = s.unit ~= "DAY"
 	if s.me == "off" then -- enough
@@ -760,7 +760,7 @@ function Show:snip()
 	self.wig = { part = wig, from = hair.part.CFrame, born = os.clock() }
 	one:grow(0)
 	for x = -1, 1, 2 do -- what is left of it
-		one:wear(part(self.folder, "Tuft", V(1, 1, 1) * size.X * 0.42, CFrame.new(), color, "SmoothPlastic", "Ball"), hair.from * CFrame.new(x * size.X * 0.43, -size.Y * 0.08, size.Z * 0.1))
+		one:wear(part(self.folder, "Tuft", V(1, 1, 1) * size.X * 0.42, CFrame.new(), color, "SmoothPlastic", "Ball"), hair.at * CFrame.new(x * size.X * 0.43, -size.Y * 0.08, size.Z * 0.1))
 	end
 end
 

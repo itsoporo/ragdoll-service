@@ -1260,6 +1260,23 @@ function Hair:recentre()
 	self.part.CFrame *= CFrame.new(moved)
 end
 
+-- Where every point is when nobody has cut it for a while: each lock k times as long, from its own root. The undercoat and the roots stay on
+-- the scalp (the whole mesh made bigger came off the head), and a fringe grows out, not down into the eyes.
+function Hair:grown(k: number): { Vector3 }
+	local at, fringe = table.clone(self.pos), {}
+	for _, st in self.fringed do
+		fringe[st] = true
+	end
+	for _, st in self.strands do
+		local root = st.line[0]
+		for v = st.at + 1, st.at + (self.S + 1) * self.M do
+			local more = (at[v] - root) * (k - 1)
+			at[v] += if fringe[st] then Vector3.new(more.X * 0.6, max(more.Y, 0), more.Z * 0.6) else more
+		end
+	end
+	return at
+end
+
 -- Air catches it: the whole head of hair lifts and flutters for a moment. dir = world, power 0..1.
 function Hair:blow(dir: Vector3, power: number)
 	self.gust, self.gustDir = max(self.gust or 0, power), dir

@@ -30,7 +30,7 @@ local fingers, paired = {}, false -- [InputObject] = {start, pos, moved, grabbed
 local touched = nil -- where a finger last pointed
 local roofless, roof = false, {}
 local kick = 0 -- degrees of a punch still in the lens
-local grid = nil -- {sheet, edge, cells, lines, step, wide}
+local grid = nil -- one sheet, viewed through the parts of the surface that it overlaps
 local lit = nil -- Folder: everywhere the piece in hand can go
 local held = false -- a press that began on the picked piece drags it (handlers.grab, handlers.drop)
 BuildCam.walk = Vector2.zero -- the touch stick: right and ahead
@@ -334,9 +334,10 @@ local function openRoof(on: boolean)
 end
 
 -- The patch of grid round the piece in hand: a square of the cells it clicks to (its middle goes in the middle of one), light
--- lines on a dark see-through mat, so they read on any floor or wall. The cells under it are filled:
+-- lines on a dark see-through mat, so they read on any floor or wall, both fading out softly to the edge. The cells under it are filled:
 -- purple where it may stand, red where not.
-local REACH = 8 -- studs from the middle of the patch to its edge: a multiple of BOLD
+local REACH = 10 -- studs from the middle of the patch to its edge: a multiple of BOLD
+local SOLID = 4 -- studs from the middle where the fade begins
 local BOLD = 2 -- studs between the thick lines
 local PX = 40 -- pixels a stud
 local MAT = Color3.fromRGB(38, 20, 58)
@@ -348,33 +349,151 @@ local function flat(color: Color3, clear: number)
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 	return p
 end
+-- How much of the patch is left `off` studs from its middle: all of it as far as SOLID, nothing at REACH.
+local function left(off: number): number
+	local t = math.clamp((REACH - math.abs(off)) / (REACH - SOLID), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+local SPAN = 2 * REACH * PX
+-- Ease the last stud into the plaster as well as the normal fade at the
+-- perimeter. All the vertical strips in one window share the same sequence.
+local function opacity(pixel: number, top: number, bottom: number)
+	local k = math.clamp(math.min(pixel - top, bottom - pixel) / PX, 0, 1)
+	return left(pixel / PX - REACH) * k * k * (3 - 2 * k)
+end
+local function gradient(top: number, bottom: number)
+	local keys = { NumberSequenceKeypoint.new(0, 1) }
+	if top > 0 then table.insert(keys, NumberSequenceKeypoint.new(top / SPAN, 1)) end
+	for i = 1, 15 do
+		local y = top + (bottom - top) * i / 16
+		table.insert(keys, NumberSequenceKeypoint.new(y / SPAN, 1 - opacity(y, top, bottom)))
+	end
+	if bottom < SPAN then table.insert(keys, NumberSequenceKeypoint.new(bottom / SPAN, 1)) end
+	table.insert(keys, NumberSequenceKeypoint.new(1, 1))
+	return NumberSequence.new(keys)
+end
+
+-- Project the room onto the Front face of the sheet (right = -X, down = -Y).
+-- Cut the permanent fixtures out of the wall, leaving the area above the door.
+-- A blocked move still has the red Highlight on the piece itself.
+local function windows(cf: CFrame, wall: boolean)
+	local function project(lo: Vector3, hi: Vector3)
+		local a, b = cf:PointToObjectSpace(lo), cf:PointToObjectSpace(hi)
+		local function pixel(n: number)
+			return math.clamp(math.round((REACH - n) * PX), 0, SPAN)
+		end
+		return pixel(math.max(a.X, b.X)), pixel(math.max(a.Y, b.Y)), pixel(math.min(a.X, b.X)), pixel(math.min(a.Y, b.Y))
+	end
+	local rects = {}
+	local function add(l, t, r, b)
+		if l < r and t < b then
+			table.insert(rects, { l = l, t = t, r = r, b = b })
+		end
+	end
+	add(project(F.LO, F.HI))
+	if wall then
+		for _, box in F.blocked.wall do
+			local a, b = cf:PointToObjectSpace(box.lo), cf:PointToObjectSpace(box.hi)
+			if a.Z * b.Z > 0 then continue end -- this box is on another wall
+			local x0, y0, x1, y1 = project(box.lo, box.hi)
+			for i = #rects, 1, -1 do
+				local q = rects[i]
+				local l, r = math.max(x0, q.l), math.min(x1, q.r)
+				local t, bottom = math.max(y0, q.t), math.min(y1, q.b)
+				if l < r and t < bottom then
+					table.remove(rects, i)
+					add(q.l, q.t, l, q.b)
+					add(r, q.t, q.r, q.b)
+					add(l, q.t, r, t)
+					add(l, bottom, r, q.b)
+				end
+			end
+		end
+	end
+	return rects
+end
+
 local function patch(step: number)
 	local sheet = flat(GOOD, 1)
 	sheet.Name, sheet.Size = "SalonGrid", Vector3.new(2 * REACH, 2 * REACH, 0.05)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face, gui.SizingMode, gui.PixelsPerStud, gui.LightInfluence, gui.Parent = Enum.NormalId.Front, Enum.SurfaceGuiSizingMode.PixelsPerStud, PX, 0, sheet
+	local panes, lines, strips = {}, {}, {}
+	local across = gradient(0, SPAN)
 	local function plate(name: string, color: Color3, clear: number, z: number)
 		local f = Instance.new("Frame")
 		f.Name, f.AnchorPoint, f.Position, f.BorderSizePixel, f.ZIndex = name, Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), 0, z
-		f.BackgroundColor3, f.BackgroundTransparency, f.Parent = color, clear, gui
+		f.BackgroundColor3, f.BackgroundTransparency = color, clear
 		return f
 	end
-	plate("Mat", MAT, 0.45, 1).Size = UDim2.fromScale(1, 1)
-	local cells = plate("Cells", GOOD, 0.1, 2)
-	local lines = {}
-	for off = -REACH, REACH, step do
+	-- a strip right across at `off` studs from the middle, fading to both its ends and by how far out it lies
+	local function strip(off: number, down: boolean, width: number?)
 		local bold = off % BOLD == 0
-		for _, down in { true, false } do
-			local line = plate("Line", Color3.new(1, 1, 1), if bold then 0.2 else 0.65, 3)
-			local at = 0.5 + off / (2 * REACH)
-			line.Position = if down then UDim2.fromScale(at, 0.5) else UDim2.fromScale(0.5, at)
-			table.insert(lines, { frame = line, bold = bold, down = down })
+		local strength = if width then 0.55 elseif bold then 0.8 else 0.35
+		table.insert(strips, { at = (REACH + off) * PX, down = down, bold = bold, width = width, strength = strength })
+	end
+	local THIN = 0.25 -- studs: strips so narrow that no steps show in the fade
+	strip(0, true, 2 * SOLID * PX)
+	for off = SOLID + THIN / 2, REACH, THIN do
+		for _, side in { -off, off } do
+			strip(side, true, THIN * PX)
 		end
 	end
-	local edge = Instance.new("UIStroke")
-	edge.Color, edge.Parent = Color3.new(1, 1, 1), cells
+	for off = step - REACH, REACH - step, step do
+		strip(off, true)
+		strip(off, false)
+	end
+	-- Reuse these windows as the patch moves. Offset the full-size canvas inside
+	-- each one so the lines and the soft fade stay continuous across the joins.
+	local function clip(cf: CFrame, wall: boolean)
+		local rects = windows(cf, wall)
+		for i, q in rects do
+			if not panes[i] then
+				local mask, canvas = Instance.new("Frame"), Instance.new("Frame")
+				mask.Name, mask.BackgroundTransparency, mask.ClipsDescendants, mask.Parent = "GridClip", 1, true, gui
+				canvas.Name, canvas.BackgroundTransparency, canvas.Size, canvas.Parent = "Canvas", 1, UDim2.fromOffset(SPAN, SPAN), mask
+				local cells = plate("Cells", GOOD, 0.1, 2)
+				cells.Parent = canvas
+				local edge = Instance.new("UIStroke")
+				edge.Color, edge.Parent = Color3.new(1, 1, 1), cells
+				panes[i] = { mask = mask, canvas = canvas, cells = cells, edge = edge, made = {} }
+			end
+			local pane = panes[i]
+			pane.mask.Visible = true
+			pane.mask.Position, pane.mask.Size = UDim2.fromOffset(q.l, q.t), UDim2.fromOffset(q.r - q.l, q.b - q.t)
+			pane.canvas.Position = UDim2.fromOffset(-q.l, -q.t)
+			local t, b = if wall then q.t else 0, if wall then q.b else SPAN
+			if pane.top ~= t or pane.bottom ~= b then
+				pane.top, pane.bottom = t, b
+				pane.vertical = if wall then gradient(t, b) else across
+			end
+			-- Only build the strips that can show in this window, even at the widest zoom.
+			for j, s in strips do
+				local half = (s.width or 10) / 2
+				if s.at + half <= (if s.down then q.l else q.t) or s.at - half >= (if s.down then q.r else q.b) then continue end
+				local fade = pane.made[j]
+				if not fade then
+					local f = if s.width then plate("Mat", MAT, 0, 1) else plate("Line", Color3.new(1, 1, 1), 0, 3)
+					f.Position = if s.down then UDim2.fromScale(s.at / SPAN, 0.5) else UDim2.fromScale(0.5, s.at / SPAN)
+					fade = Instance.new("UIGradient")
+					fade.Rotation, fade.Parent = if s.down then 90 else 0, f
+					if s.width then
+						f.Size = UDim2.new(0, s.width, 1, 0)
+					else
+						table.insert(lines, { frame = f, bold = s.bold, down = s.down })
+					end
+					f.Parent, pane.made[j] = pane.canvas, fade
+				end
+				fade.Transparency = if s.down then pane.vertical else across
+				fade.Parent.BackgroundTransparency = 1 - s.strength * (if s.down then left(s.at / PX - REACH) else opacity(s.at, t, b))
+			end
+		end
+		for i = #rects + 1, #panes do
+			panes[i].mask.Visible = false
+		end
+	end
 	sheet.Parent = workspace
-	return { sheet = sheet, edge = edge, cells = cells, lines = lines, step = step, wide = 0 }
+	return { sheet = sheet, panes = panes, clip = clip, lines = lines, step = step, wide = 0 }
 end
 
 -- The lines are as thin on the screen from far as from near (a screen's own pixels: about 1 and 2 on a phone).
@@ -384,7 +503,10 @@ local function thin()
 	if grid.wide == wide then
 		return
 	end
-	grid.wide, grid.edge.Thickness = wide, 2 * wide
+	grid.wide = wide
+	for _, pane in grid.panes do
+		pane.edge.Thickness = 2 * wide
+	end
 	for _, l in grid.lines do
 		local w = if l.bold then 2 * wide else wide
 		l.frame.Size = if l.down then UDim2.new(0, w, 1, 0) else UDim2.new(1, 0, 0, w)
@@ -417,7 +539,11 @@ function BuildCam.grid(id: string?, turn: number?, to: string?, ok: boolean?, st
 	end
 	local up = if math.abs(normal.Y) > 0.5 then Vector3.zAxis else Vector3.yAxis
 	local middle = on(Vector3.new(round(at.X), round(at.Y), round(at.Z)), 0.1)
-	grid.sheet.CFrame = CFrame.lookAt(middle, middle + normal, up)
+	if grid.middle ~= middle or grid.normal ~= normal then
+		grid.middle, grid.normal, grid.wide = middle, normal, 0
+		grid.sheet.CFrame = CFrame.lookAt(middle, middle + normal, up)
+		grid.clip(grid.sheet.CFrame, site.mount == "wall")
+	end
 	-- the face is seen from its front: right is -X there, down is -Y
 	local spot, wide = grid.sheet.CFrame:PointToObjectSpace(mid), grid.sheet.CFrame:VectorToObjectSpace(size)
 	-- whole small cells, with about a quarter of a stud or more to see round the piece: first edge and length, from the sheet's corner
@@ -427,8 +553,10 @@ function BuildCam.grid(id: string?, turn: number?, to: string?, ok: boolean?, st
 	end
 	local x, w = reach(REACH - spot.X, math.abs(wide.X))
 	local y, h = reach(REACH - spot.Y, math.abs(wide.Y))
-	grid.cells.Position, grid.cells.Size = UDim2.fromOffset((x + w / 2) * PX, (y + h / 2) * PX), UDim2.fromOffset(w * PX, h * PX)
-	grid.cells.BackgroundColor3 = if ok then GOOD else BAD
+	for _, pane in grid.panes do
+		pane.cells.Position, pane.cells.Size = UDim2.fromOffset((x + w / 2) * PX, (y + h / 2) * PX), UDim2.fromOffset(w * PX, h * PX)
+		pane.cells.BackgroundColor3 = if ok then GOOD else BAD
+	end
 	thin()
 end
 
@@ -447,13 +575,14 @@ function BuildCam.zones(boxes, tag)
 	local breathe = TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 	local biggest = {} -- [surface] = {part, area}
 	for _, box in boxes do
-		local p = flat(GOOD, 0.3)
-		p.Material = Enum.Material.Neon
+		local wall = box.surface == "n" or box.surface == "w" or box.surface == "e"
+		local p = flat(GOOD, if wall then 0.72 else 0.3)
+		if not wall then p.Material = Enum.Material.Neon end
 		p.Size = (box.hi - box.lo):Max(Vector3.one * 0.04)
 		p.Position = (box.lo + box.hi) / 2 + (NORMAL[box.surface] or Vector3.yAxis) * 0.04
 		p.Parent = lit
 		if not GuiService.ReducedMotionEnabled then
-			TweenService:Create(p, breathe, { Transparency = 0.75 }):Play()
+			TweenService:Create(p, breathe, { Transparency = if wall then 0.9 else 0.75 }):Play()
 		end
 		local s = p.Size
 		local area = s.X * s.Y * s.Z / math.min(s.X, s.Y, s.Z)

@@ -124,7 +124,7 @@ Get-ChildItem src/shared -Recurse -Include *.luau | ForEach-Object {
     [void]$sb.AppendLine("[`"$rel`"] = [$eq[$src]$eq],")
 }
 [void]$sb.AppendLine("}")
-foreach ($m in "server/Save", "server/Purchases", "server/GiftShop", "server/PromoCodes", "server/Passes", "server/Gifts", "server/Meta", "server/PairGloves", "server/Cards", "server/AfterHours", "server/CrewGoal", "server/Vip", "server/Surprises", "server/Daily", "server/Reactions", "server/NosePlugs", "server/Room", "server/Continue", "server/OwnerTools", "server/Rewind", "server/Boombox", "server/Shift", "server/Lobby", "client/World", "client/Kit", "client/ShopTiers", "client/Decor", "client/Seat", "client/Jewelry", "client/Upgrade") {
+foreach ($m in "server/Save", "server/Purchases", "server/GiftShop", "server/PromoCodes", "server/Passes", "server/Gifts", "server/Meta", "server/PairGloves", "server/Cards", "server/AfterHours", "server/CrewGoal", "server/Vip", "server/Surprises", "server/Daily", "server/Reactions", "server/NosePlugs", "server/Room", "server/Continue", "server/OwnerTools", "server/Rewind", "server/Boombox", "server/Shift", "server/Lobby", "client/World", "client/Kit", "client/ShopTiers", "client/Decor", "client/Seat", "client/Jewelry", "client/Upgrade", "client/Idle") {
     [void]$sb.AppendLine("local $((Split-Path $m -Leaf).ToUpper())_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/$m.luau") + "]==]")
 }
 [void]$sb.AppendLine("local STAFF_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/server/Staff.luau") + "]==]")
@@ -149,7 +149,7 @@ foreach ($m in "server/Save", "server/Purchases", "server/GiftShop", "server/Pro
 [void]$sb.AppendLine("local PAD_SOURCES = {")
 [void]$sb.AppendLine("HudStaff = [==[" + [IO.File]::ReadAllText("$root/src/client/HudStaff.luau") + "]==],")
 [void]$sb.AppendLine("HudBuild = [==[" + [IO.File]::ReadAllText("$root/src/client/HudBuild.luau") + "]==],")
-foreach ($m in "BuildCam", "HudReel", "HudGifts", "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobby", "HudBoombox", "HudBoards", "HudDaily", "HudTitle", "HudShop", "HudTour", "HudDay", "Grip", "HandInput", "Tools") {
+foreach ($m in "CashPrompt", "BuildCam", "HudReel", "HudGifts", "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobby", "HudBoombox", "HudBoards", "HudDaily", "HudNews", "HudTitle", "HudShop", "HudTour", "HudDay", "Grip", "HandInput", "Tools") {
     [void]$sb.AppendLine("$m = [==[" + [IO.File]::ReadAllText("$root/src/client/$m.luau") + "]==],")
 }
 foreach ($m in @{ Init = "init.client"; Surprises = "Surprises"; Gum = "surprises/Gum"; Property = "surprises/Property" }.GetEnumerator()) {
@@ -160,6 +160,7 @@ foreach ($m in @{ Init = "init.client"; Surprises = "Surprises"; Gum = "surprise
 [void]$sb.AppendLine("local CLIENT_LOBBY_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Lobby.luau") + "]==]")
 [void]$sb.AppendLine("local BROWS_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Brows.luau") + "]==]")
 [void]$sb.AppendLine("local HAIR_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Hair.luau") + "]==]")
+[void]$sb.AppendLine("local PUPPET_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Puppet.luau") + "]==]")
 [void]$sb.AppendLine("local SKIN_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Skin.luau") + "]==]")
 [void]$sb.AppendLine("local PORES_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/Pores.luau") + "]==]")
 [void]$sb.AppendLine("local NOSESTRIP_SOURCE = [==[" + [IO.File]::ReadAllText("$root/src/client/NoseStrip.luau") + "]==]")
@@ -187,6 +188,13 @@ $runner = Join-Path $gen "selftest.gen.luau"
 [IO.File]::WriteAllText($runner, $sb.ToString())
 & "$bin/luau.exe" $runner
 if ($LASTEXITCODE -ne 0) { $failed += "selftest" }
+
+# 4. The supply truck: its arrival, and its counter with the closing card ----------------
+Write-Host "== truck"
+foreach ($t in "truck", "truck_shop") {
+    & python "$here/$t.py"
+    if ($LASTEXITCODE -ne 0) { $failed += $t }
+}
 
 Write-Host ""
 if ($failed.Count) {

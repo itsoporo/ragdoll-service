@@ -10,11 +10,13 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FxArt = require(Shared:WaitForChild("FxArt"))
+local MeshData = require(Shared:WaitForChild("MeshData"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local Repairs = require(Shared:WaitForChild("Repairs"))
 local Street = require(Shared:WaitForChild("Street"))
 local CustomerView = require(script.Parent:WaitForChild("CustomerView"))
 local Gait = require(script.Parent:WaitForChild("Gait"))
+local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
 local Montage = require(script.Parent:WaitForChild("Montage"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 local Seat = require(script.Parent:WaitForChild("Seat"))
@@ -65,17 +67,56 @@ local function part(parent: Instance, name: string, shape: string, size: Vector3
 	return p
 end
 
--- The barber's pole: its colours climb. With the old wiring it sticks, hiccups and slips back.
-local function turn(street: Folder, pole: { Part }, fine: boolean?)
-	local colors, step = {}, 0
-	for i, p in pole do
-		colors[i] = p.Color
+-- The barber's pole: a drum of slanted stripes (meshes/BarberPole) turning behind the light on its glass. Both are frozen and kept for the
+-- next street. Until they are there, or without the memory for them, the flat bands of shared/Street stand in, still.
+local drum: MeshPart?, sheen: MeshPart?
+local function poleMesh(tag: string): MeshPart?
+	local ok, made = pcall(function()
+		local d = MeshData.decode(require(Shared:WaitForChild("meshes"):WaitForChild("BarberPole")))
+		local tris = {}
+		for _, t in d.tris do
+			if d.tags[t[1]] == tag then
+				table.insert(tris, t)
+			end
+		end
+		return MeshBuilder.build(d, { name = "Street", tris = tris, rigid = true, static = true })
+	end)
+	if not ok or not made then
+		warn("[Intro] no barber's pole:", made)
+		return nil
+	elseif made.mesh then -- not frozen: it would hold memory the customers need
+		made.part:Destroy()
+		made.mesh:Destroy()
+		return nil
 	end
-	while folder == street and not street:GetAttribute("Shut") do
-		task.wait(if fine then 0.22 elseif math.random() < 0.25 then 1.1 else 0.09)
-		step += if fine or math.random() < 0.7 then 1 else -1
-		for i, p in pole do
-			p.Color = colors[(i - 1 - step) % 4 + 1]
+	made.part.CanQuery, made.part.CanTouch, made.part.CastShadow = false, false, false
+	return made.part
+end
+
+local function turn(street: Folder, bands: { Part }, fine: boolean?)
+	drum = drum or poleMesh("stripes") -- (yields)
+	sheen = sheen or poleMesh("sheen")
+	if folder ~= street or not drum then
+		return
+	end
+	local pole = drum:Clone()
+	pole:PivotTo(CFrame.new(Street.POLE))
+	pole.Parent = street
+	if sheen then
+		local shine = sheen:Clone()
+		shine.Transparency = 0.5
+		shine:PivotTo(CFrame.new(Street.POLE))
+		shine.Parent = street
+	end
+	for _, p in bands do
+		p:Destroy()
+	end
+	local t = 0
+	while folder == street do
+		local dt = task.wait()
+		if folder == street and not GuiService.ReducedMotionEnabled and not street:GetAttribute("Shut") then
+			t += dt
+			pole:PivotTo(CFrame.new(Street.POLE) * CFrame.Angles(0, Street.poleTurn(t, fine), 0))
 		end
 	end
 end
@@ -87,20 +128,17 @@ local function build(tier: number, fixed: { [string]: boolean })
 	end
 	folder = Instance.new("Folder")
 	folder.Name = "Street"
-	local pole = {}
+	local bands = {}
 	for _, p in Street.parts(tier, true) do
 		local made = part(folder, "Street", p.shape, p.size, p.cf, p.color, p.material)
 		if p.pole then
-			pole[p.pole + 1] = made
+			table.insert(bands, made)
 		end
 	end
 	for _, seat in Street.SEATS do
 		local model = Instance.new("Model")
 		model.Name, model.Parent = seat.chair, folder
 		Seat.at(model, seat.chair, seat.at)
-	end
-	if not GuiService.ReducedMotionEnabled then
-		task.spawn(turn, folder, pole, fixed.bulb)
 	end
 	for i, cf in Street.leaves(open) do
 		leaves[i] = part(folder, "Leaf", "box", Street.LEAF, cf, Street.look(tier).door, "WoodPlanks")
@@ -117,6 +155,7 @@ local function build(tier: number, fixed: { [string]: boolean })
 	end
 	swing()
 	folder.Parent = workspace
+	task.spawn(turn, folder, bands, fixed.bulb)
 end
 
 local function shopState(salon: Instance): (number, { [string]: boolean })

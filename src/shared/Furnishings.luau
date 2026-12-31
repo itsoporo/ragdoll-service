@@ -603,16 +603,16 @@ end
 
 -- Called under Shift's player, room and rate checks. No yields. Replace maps on write
 -- so an earlier save, room snapshot or queued request can't edit this revision.
--- buys = this player may buy random boxes (server/Gifts).
+-- buys = this player may buy random boxes (server/Gifts). A third reply is the cash that is missing, when nothing else is in the way.
 function F.request(p, layout, uid, arg, rng, buys: boolean?)
 	if type(arg) ~= "table" or arg.revision ~= (p.buildRevision or 0) then
 		return false, "Your collection changed. Try again."
 	end
 	local reply
 	if arg.action == "pet" or (arg.action == "open" and arg.box == Pets.BOX.id and arg.free ~= true) then
-		local ok, answer = Pets.request(p, arg, rng, buys)
+		local ok, answer, short = Pets.request(p, arg, rng, buys)
 		if not ok then
-			return false, answer
+			return false, answer, short
 		end
 		reply = answer
 	elseif arg.action == "open" then
@@ -626,7 +626,7 @@ function F.request(p, layout, uid, arg, rng, buys: boolean?)
 		elseif not buys then
 			return false, "Gift boxes aren't sold here."
 		elseif (p.cash or 0) < box.price then
-			return false, "Not enough cash for the " .. box.name .. "."
+			return false, "Not enough cash for the " .. box.name .. ".", box.price - (p.cash or 0)
 		end
 		-- all = every free box there is, never a paid one: then the reply is the list of what was in them
 		local all = arg.free == true and arg.all == true

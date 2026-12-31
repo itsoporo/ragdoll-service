@@ -224,6 +224,16 @@ OwnerTools.actions = {
 		return if prof.pin then nil else "Every stamp is earned."
 	end,
 	closing = function(p, s, prof, ctx) closing(p, s, prof, ctx) end,
+	truckFirst = function(p, s, prof, ctx)
+		prof.truckSeen = nil
+		Room.profile(p) -- (before the card, which loads the truck)
+		closing(p, s, prof, ctx)
+	end,
+	truckAgain = function(p, s, prof, ctx)
+		prof.truckSeen = true
+		Room.profile(p)
+		closing(p, s, prof, ctx)
+	end,
 	choices = function(p, s, prof, ctx) -- early enough for two offers, on a day that sells them
 		prof.unlocked, prof.early, prof.fresh = {}, nil, nil
 		for _, item in Config.UNLOCKS do

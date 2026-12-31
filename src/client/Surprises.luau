@@ -199,12 +199,17 @@ end
 
 local function lesson(run)
 	local steps = {}
-	for i, s in run.def.steps do
-		steps[i] = table.clone(s)
-		steps[i].key = "surprise"
+	for _, s in run.def.steps do
+		if not run.teach and not s.walk then continue end
+		local step = table.clone(s)
+		step.key = "surprise"
 		if s.empty then -- the press to show beside the words
-			steps[i].mouse, steps[i].button = true, Enum.KeyCode.ButtonR2
+			step.mouse, step.button = true, Enum.KeyCode.ButtonR2
+		elseif s.walk then
+			step.button = Enum.KeyCode.Thumbstick2
+			step.aside = run.teach -- detour in the full lesson, standalone for a returning player
 		end
+		table.insert(steps, step)
 	end
 	run.taught, run.lesson = true, true
 	HUD.surprise(steps, function()
@@ -357,6 +362,16 @@ function Surprises.smack(chair: number, strike, glove, busy: boolean, dt: number
 	return true
 end
 
+-- Only raise the view once the object actually exists, and release it on the pull, before the farewell animation.
+function Surprises.inHair(chair: number): boolean
+	local run = runs[chair]
+	if not run or run.id ~= "property" or not run.it or run.over or run.broken or run.view.dead then
+		return false
+	end
+	local item = run.it.thing
+	return item ~= nil and not item.fly and not item.gone
+end
+
 -- A surprise has the hand, or waits for a smack: nobody ducks from it, bites it or takes it for a boop.
 function Surprises.holding(chair: number): boolean
 	local run = runs[chair]
@@ -431,8 +446,22 @@ function Surprises.frame(dt: number, here: number, free: boolean)
 		run.asked = false
 		HUD.reaching = HUD.reaching or chair == here and run.it ~= nil and not run.over
 		Surprises.call(run, "update", dt)
-		if run.teach and not run.taught and run.it and chair == here and not Lobby.watch and (not run.def.sits or free and info.told and not run.over) then -- (told: they sit, and the ticket is up)
-			lesson(run)
+		if run.lesson and not run.teach then
+			if chair ~= here or not select(5, Surprises.call(run, "point")) then
+				endLesson(run)
+			end
+		elseif not run.taught and run.it and chair == here and not Lobby.watch and (not run.def.sits or free and info.told and not run.over) then
+			if run.teach then
+				lesson(run)
+			elseif run.id == "property" then
+				-- The head can still be bowing on the first seated frame.
+				run.lookUntil = run.lookUntil or run.t + 2
+				if select(5, Surprises.call(run, "point")) then
+					lesson(run)
+				elseif run.t >= run.lookUntil or run.held then
+					run.taught = true
+				end
+			end
 		end
 	end
 end

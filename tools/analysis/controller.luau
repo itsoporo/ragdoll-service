@@ -96,9 +96,17 @@ local function setup()
 	local beat, attributes = signal(), { Staff = false, StaffGift = "none" }
 	local services = {
 		Players = { LocalPlayer = { WaitForChild = function() return pg end, UserId = 1, GetAttribute = function(_, k) return attributes[k] end, GetAttributeChangedSignal = signal } },
+		GroupService = {}, TeleportService = { GetTeleportSetting = function(t, k) return t[k] end, SetTeleportSetting = function(t, k, v) t[k] = v end },
 		GuiService = gui, UserInputService = user, TextService = { GetTextSize = function(_, text, px) return Vector2.new(#text * px / 2, px) end }, ReplicatedStorage = storage, RunService = { Heartbeat = beat },
 		TweenService = { Create = function() return { Play = function() end, Cancel = function() end } end },
 	}
+	local market = { PromptProductPurchaseFinished = signal(), windows = {} }
+	services.MarketplaceService = market
+	function market:GetProductInfoAsync(product)
+		if market.down then error("outage") end
+		return { IsForSale = not market.closed, PriceInRobux = 49 }
+	end
+	function market:PromptProductPurchase(_, product) table.insert(market.windows, product) end
 	function data:GetService(n) return services[n] end
 	function gui:GetGuiInset() return Vector2.zero end
 	function gui:Select(root)
@@ -179,7 +187,9 @@ local function setup()
 	local function xy(x, y) return setmetatable({ X = { Offset = x, Scale = 0 }, Y = { Offset = y, Scale = 0 } }, dims) end
 	local env = setmetatable({
 		game = data, Instance = { new = new }, Enum = enum, UDim2 = { fromScale = xy, fromOffset = xy, new = xy },
-		UDim = { new = noop }, NumberSequence = { new = noop }, NumberSequenceKeypoint = { new = noop }, TweenInfo = { new = noop }, workspace = { GetServerTimeNow = function() return 100000 end, FindFirstChild = noop, CurrentCamera = { ViewportSize = hud.AbsoluteSize,
+		UDim = { new = noop }, NumberSequence = { new = function(keys) return { Keypoints = keys } end },
+		NumberSequenceKeypoint = { new = function(t, value) return { Time = t, Value = value } end },
+		TweenInfo = { new = noop }, workspace = { GetServerTimeNow = function() return 100000 end, FindFirstChild = noop, CurrentCamera = { ViewportSize = hud.AbsoluteSize,
 			WorldToViewportPoint = function() return Vector3.new(960, 540, 10) end,
 			ViewportPointToRay = function() return modules.look or { Origin = Vector3.new(-18, 9, -12.5), Direction = Vector3.new(0, -1, 0) } end } }, ColorSequence = { new = noop },
 		task = { cancel = noop, delay = function(_, f, ...) f(...) end, defer = function(f, ...) f(...) end,
@@ -187,10 +197,11 @@ local function setup()
 		script = { Parent = setmetatable({ WaitForChild = function(_, n) return assert(modules[n], n) end }, { __index = modules }) }, require = function(m) return m end,
 		RaycastParams = { new = function() return {} end },
 	}, { __index = getfenv() })
-	for _, name in { "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobby", "HudBoombox", "HudBoards", "HudDaily", "HudStaff", "HudTitle", "HudShop", "HudTour", "HudDay" } do
+	for _, name in { "Input", "PadLayout", "PadFocus", "HudTools", "Station", "HudLobby", "HudBoombox", "HudBoards", "HudDaily", "HudStaff", "HudNews", "HudTitle", "HudShop", "HudTour", "HudDay" } do
 		modules[name] = setfenv(assert(loadstring(src[name], "=" .. name)), env)()
 	end
-	modules.env = env
+	modules.env, modules.market = env, market
+	modules.CashPrompt = setfenv(assert(loadstring(src.CashPrompt, "=CashPrompt")), env)()
 	modules.actions = actions
 	for _, name in { "BuildCam", "HudReel", "HudGifts", "HudBuild" } do
 		modules[name] = setfenv(assert(loadstring(src[name], "=" .. name)), env)()
@@ -354,8 +365,22 @@ check("pad: title, separate card key, nested sheets, keyboard and Back", functio
 	local punch = gui.SelectedObject
 	assert(punch.Name == "PunchIn" and punch.NextSelectionDown.Name == "Friends")
 	local boards = punch.NextSelectionDown.NextSelectionLeft
-	assert(boards.NextSelectionLeft.Name == "StaffIcon" and boards.NextSelectionLeft.NextSelectionRight == boards)
+	assert(boards.NextSelectionLeft.Name == "WhatsNew" and boards.NextSelectionLeft.NextSelectionLeft.Name == "StaffIcon")
 	assert(not screen:FindFirstChild("Saves", true) and punch.NextSelectionLeft == card and card.NextSelectionRight == punch)
+	local news = screen:FindFirstChild("WhatsNew", true)
+	assert(news.Visible and boards.NextSelectionLeft == news)
+	gui.SelectedObject = news
+	step()
+	news.Activated.fire()
+	step()
+	assert(gui.SelectedObject.Name == "CloseNews")
+	press("Return")
+	assert(not m.HudLobby.up())
+	press("ButtonB")
+	step()
+	assert(not screen:FindFirstChild("NewsShade", true) and gui.SelectedObject == news)
+	gui.SelectedObject = punch
+	step()
 	punch.Activated.fire()
 	step()
 	assert(m.HudLobby.up() and not started)
@@ -411,6 +436,77 @@ check("pad: the punch card is above PUNCH IN, A on the present opens it, B goes 
 	step()
 	assert(not m.HudLobby.up() and gui.SelectedObject == card and not table.find(asked, "open"), "back where they were, nothing opened")
 	m.Net.get = real
+end)
+
+check("title: Roblox's join prompt comes up by itself once a visit, only over a bare title and never for members", function()
+	local function title(served)
+		local m, _, _, gui, _, screen, new = setup()
+		local groups, threads, seen, asked = m.env.game:GetService("GroupService"), {}, { prompts = 0, answer = "None" }, {}
+		groups.PromptJoinAsync = function()
+			seen.prompts += 1
+			return assert(seen.answer, "Roblox is down")
+		end
+		m.Net.get = function() return { Staff = { InvokeServer = function(_, action)
+			table.insert(asked, action)
+			m.attributes.Staff, m.attributes.StaffGift = true, "wrapped"
+			return "member"
+		end }, Daily = { InvokeServer = function() end } } end
+		m.env.task.delay = function() end -- (timeouts and the slide away)
+		m.env.task.spawn = function(f, ...)
+			local co = coroutine.create(f)
+			assert(coroutine.resume(co, ...))
+			table.insert(threads, co)
+		end
+		local function build()
+			return m.HudTitle.new({ gui = screen, profile = function() return { served = served } end, day = function() end, order = function() end, choose = function() end })
+		end
+		local function wait(halves)
+			for _ = 1, halves do
+				for _, co in table.clone(threads) do
+					if coroutine.status(co) == "suspended" then assert(coroutine.resume(co)) end
+				end
+			end
+			return seen.prompts
+		end
+		return m, wait, seen, asked, build, gui, screen, new, build()
+	end
+	local m, wait, seen, asked, build, gui, screen, new, api = title(3)
+	for _, name in { "Loading", "Knocking", "TestingSalon" } do
+		m.attributes[name] = true
+		assert(wait(10) == 0, name)
+		m.attributes[name] = nil
+	end
+	gui.MenuIsOpen = true
+	assert(wait(10) == 0, "the Roblox menu")
+	gui.MenuIsOpen = false
+	local sheet = new("Frame", { Parent = screen })
+	m.PadFocus.menu(sheet)
+	assert(wait(10) == 0, "a sheet")
+	sheet:Destroy()
+	assert(wait(3) == 0 and wait(1) == 1, "two calm seconds first")
+	api.destroy() -- the window was resized, or they went back to the title
+	build()
+	assert(wait(20) == 1 and #asked == 0, "once a visit, and a no is a no")
+	screen:FindFirstChild("StaffGift", true).Activated.fire()
+	assert(seen.prompts == 2, "their own press still asks")
+
+	for _, who in { { served = 0, staff = false }, { served = 3, staff = true }, { served = 3 } } do -- a newcomer, a member, no answer yet
+		m, wait = title(who.served)
+		m.attributes.Staff = who.staff
+		assert(wait(20) == 0)
+	end
+	m, wait, seen, asked, build, gui, screen, new, api = title(3)
+	api.punch()
+	assert(wait(20) == 0, "gone from the title")
+
+	m, wait, seen = title(3)
+	seen.answer = nil
+	assert(wait(20) == 1, "a failure is quiet and final")
+
+	m, wait, seen, asked, build, gui, screen = title(3)
+	seen.answer = "Joined"
+	assert(wait(4) == 1 and asked[1] == "check" and #asked == 1, "joined: the server looks again at once")
+	assert(screen:FindFirstChild("StaffGift", true).Visible, "and the reward is out")
 end)
 
 check("pad: first visit switches, House Rules toggles, sliders and long lists", function()
@@ -753,6 +849,67 @@ check("builder: a piece stands in the middle of a grid cell, over filled cells t
 	m.BuildCam.grid()
 end)
 
+check("builder: the whole faded grid stops at the room, door, reception board and side windows", function()
+	local m = setup()
+	local F, new, sheet = loaded["shared/Furnishings"], m.env.Instance.new, nil
+	m.env.Instance.new = function(class)
+		local o = new(class)
+		if class == "Part" then sheet = o end
+		return o
+	end
+	local function test(k, id, step, turn)
+		local site = F.site(k)
+		local wall = site.mount == "wall"
+		local ok = not F.check({ furniture = { [id] = 1 } }, F.layout({}, {}), 1, id, nil, k, turn)
+		m.BuildCam.grid(id, turn, k, ok, step)
+		local at, cf = site.at.Position, sheet.CFrame
+		local function point(x, y)
+			return cf:PointToWorldSpace(Vector3.new(sheet.Size.X / 2 - x / 40, sheet.Size.Y / 2 - y / 40, 0))
+		end
+		local visible = {}
+		for _, mask in sheet:FindFirstChild("SurfaceGui"):GetChildren() do
+			if not mask.Visible then continue end
+			assert(mask.ClipsDescendants and mask.Name == "GridClip")
+			local l, t = mask.Position.X.Offset, mask.Position.Y.Offset
+			local r, b = l + mask.Size.X.Offset, t + mask.Size.Y.Offset
+			local canvas = mask:FindFirstChild("Canvas")
+			assert(canvas.Position.X.Offset == -l and canvas.Position.Y.Offset == -t and canvas:FindFirstChild("Cells"), "grid moved inside its clip")
+			local p, q = point(l, t), point(r, b)
+			local lo, hi = p:Min(q), p:Max(q)
+			assert((lo:Min(F.LO) - F.LO).Magnitude < 0.001 and (hi:Max(F.HI) - F.HI).Magnitude < 0.001, k .. " spills outside the room")
+			for _, box in if wall then F.blocked.wall else {} do
+				local overlap = hi:Min(box.hi) - lo:Max(box.lo)
+				local across = if cf.LookVector.Z > 0.5 then overlap.X else overlap.Z
+				local depth = if cf.LookVector.Z > 0.5 then overlap.Z else overlap.X
+				assert(depth < -0.001 or across < 0.001 or overlap.Y < 0.001, k .. " covers a fixture")
+			end
+			for _, other in visible do
+				assert(r <= other.l or l >= other.r or b <= other.t or t >= other.b, k .. " doubles the backing")
+			end
+			table.insert(visible, { l = l, r = r, t = t, b = b })
+		end
+		local center = cf:PointToObjectSpace(at)
+		local x, y = (sheet.Size.X / 2 - center.X) * 40, (sheet.Size.Y / 2 - center.Y) * 40
+		for _, q in visible do
+			if q.l <= x and x <= q.r and q.t <= y and y <= q.b then return true end
+		end
+		return false
+	end
+	for _, step in { 0.5, 2 } do
+		for turn = 0, 2 do
+			for _, k in { "n0_25", "n-64_26", "n104_26", "w-10_22", "e16_18", "n20_26", "West3" } do
+				assert(test(k, "sunny_shelf", step, turn), k .. " lost its grid")
+			end
+			for _, k in { "n0_14", "n30_25", "e-24_15", "w4_15" } do
+				assert(not test(k, "sunny_shelf", step, turn), k .. " covers an opening")
+			end
+			assert(test("c-64_16", "rabbit_block", step, turn))
+		end
+	end
+	m.BuildCam.grid()
+	assert(not sheet.Parent, "the grid survived put-away")
+end)
+
 check("pad: the Pets page: see the odds, buy one, let it out and put it away", function()
 	local m, _, _, gui, _, _, _, step, press = setup()
 	local F, Pets, build = loaded["shared/Furnishings"], loaded["shared/Pets"], m.HudBuild
@@ -859,6 +1016,35 @@ check("pad: mode icons select the matching mode", function()
 	selected = nil
 	reach(gui, press, "Mode_coop").Activated.fire()
 	assert(selected == nil, "alone is Co-op already")
+end)
+
+check("pad: the host kicks a guest only after a confirm that starts on the safe key", function()
+	local m, _, _, gui, _, _, _, step, press = setup()
+	m.HudLobby.init({ hold = function() end, toast = function() end })
+	local crew, kicked = { { id = 1, name = "Me", seat = 1 }, { id = 2, name = "Pip", seat = 2 }, { id = 3, name = "Sam", seat = 3 } }, nil
+	m.Lobby.crew = function() return crew end
+	m.Lobby.member = function(id) for _, p in crew do if p.id == id then return p end end return nil end
+	m.Lobby.ask = function(kind, arg)
+		if kind == "kick" then
+			kicked = arg
+			table.remove(crew, 3)
+			return true, "Sam was removed."
+		end
+		return nil
+	end
+	m.HudLobby.together()
+	step()
+	reach(gui, press, "Kick3").Activated.fire()
+	assert(not kicked and gui.SelectedObject.Name == "Stay", "asked first, on GO BACK")
+	gui.SelectedObject.Activated.fire()
+	assert(not kicked)
+	reach(gui, press, "Kick3").Activated.fire()
+	reach(gui, press, "Kick").Activated.fire()
+	assert(kicked == 3)
+	reach(gui, press, "Kick2")
+	m.Lobby.hosting = function() return false end
+	m.HudLobby.refresh()
+	assert(not m.HudLobby.sheet.current().page:FindFirstChild("Kick2", true), "a guest has no such key")
 end)
 
 check("pad: a failed save switch can be retried, and only success punches in", function()
@@ -1000,6 +1186,121 @@ check("pad: an affordable supply upgrade can be ordered and focus returns after 
 	day.refresh()
 	step()
 	assert(Config.UNLOCK_BY_ID[gui.SelectedObject.Name], "still among the crates after buying one")
+end)
+
+check("client/CashPrompt: the smallest pack that covers it, one window at a time, never in Compete, a lesson or a test slot", function()
+	local packs = Config.CASH_PACKS
+	for i = 2, #packs do assert(packs[i].cash > packs[i - 1].cash, "the packs go up") end
+	for short, i in { [1] = 1, [250] = 1, [251] = 2, [700] = 2, [701] = 3, [2000] = 3, [2001] = 4, [5000] = 4, [9999] = 4 } do
+		assert(Config.cashPack(short) == packs[i], "$" .. short)
+		local m = setup()
+		local line = m.CashPrompt.offer(short)
+		assert(#m.market.windows == 1 and m.market.windows[1] == packs[i].product and line:find(packs[i].name, 1, true), "the window and its reason")
+	end
+	local m = setup()
+	local now, offer, windows, over = 100, m.CashPrompt.offer, m.market.windows, m.market.PromptProductPurchaseFinished
+	m.env.os = { clock = function() return now end }
+	assert(not offer(nil) and not offer(0) and #windows == 0, "something else was in the way")
+	m.market.down = true
+	assert(not offer(10) and #windows == 0, "no price: no window")
+	m.market.down, m.market.closed = nil, true
+	assert(not offer(10) and #windows == 0, "not for sale")
+	m.market.closed = nil
+	local mode = m.Lobby.mode
+	m.Lobby.mode = function() return "compete" end
+	assert(not offer(10))
+	m.Lobby.mode, m.Lobby.watch = mode, true
+	assert(not offer(10))
+	m.Lobby.watch, m.attributes.TestingSalon = nil, true
+	assert(not offer(10))
+	m.attributes.TestingSalon, m.CashPrompt.lesson = nil, function() return true end
+	assert(not offer(10) and #windows == 0)
+	m.CashPrompt.lesson = function() return false end
+	assert(offer(10) and not offer(10) and #windows == 1, "a double tap")
+	over.fire(1, windows[1], false)
+	assert(offer(10) and #windows == 2, "closed unpaid: another press may ask again")
+	over.fire(1, windows[1], true)
+	assert(not offer(10) and #windows == 2, "paid: the cash is on its way")
+	now += 16
+	assert(offer(10) and #windows == 3)
+end)
+
+check("server rules: missing cash is only told when nothing else is in the way", function()
+	local MC, Repairs, F, Pets = loaded["shared/MetaConfig"], loaded["shared/Repairs"], loaded["shared/Furnishings"], loaded["shared/Pets"]
+	local meta, early, plain = { owned = {} }, nil, nil
+	for _, it in MC.ITEMS do
+		if not (it.pass or it.staff or it.book or it.price == 0) then
+			if (it.served or 0) > 0 then early = early or it else plain = plain or it end
+		end
+	end
+	assert(select(3, MC.canBuy(meta, 0, early.id, 0)) == 0, "too early")
+	assert(select(3, MC.canBuy(meta, 0, early.id, early.served)) == early.price)
+	assert(select(3, MC.canBuy(meta, plain.price - 1, plain.id, 0)) == 1)
+	assert(select(3, Repairs.buy({ cash = 0 }, "mold", 1)) == Repairs.BY_ID.mold.price and not select(3, Repairs.buy({ cash = 0, repairs = { mold = true } }, "mold", 1)))
+	for box, price in { little = F.boxById.little.price, pet = Pets.BOX.price } do
+		local arg = { action = "open", box = box, revision = 0 }
+		local ok, _, short = F.request({ cash = 1 }, nil, 1, arg, nil, true)
+		assert(not ok and short == price - 1, box)
+		assert(not select(3, F.request({ cash = 1 }, nil, 1, arg, nil, false)), "not sold to them: " .. box)
+	end
+	local all = {}
+	for _, pet in Pets.items do all[pet.id] = true end
+	assert(not select(3, F.request({ cash = 1, pets = all }, nil, 1, { action = "open", box = "pet", revision = 0 }, nil, true)), "every pet")
+end)
+
+check("pad: a key they cannot afford yet can be reached and pressed: the truck, the licence, a gift box", function()
+	local m, _, _, gui, _, screen, _, step, press = setup()
+	local bought, touring
+	local profile = { unlocked = { starter = true }, day = 2, cash = 0, closingSeen = true }
+	m.HudDay.card({ gui = screen, data = { n = 1, visits = {}, served = 1 }, profile = function() return profile end,
+		buy = function(id, tour) bought, touring = id, tour end, onNext = function() end, opensAt = function() end, onClose = function() end })
+	step()
+	gui.SelectedObject.Activated.fire()
+	step()
+	local crate = gui.SelectedObject.NextSelectionUp
+	assert(crate.Selectable and Config.UNLOCK_BY_ID[crate.Name], "past the crates to INVITE")
+	crate.Activated.fire()
+	assert(bought == crate.Name and touring == false)
+
+	m, _, _, gui, _, screen, _, step, press = setup()
+	profile = { unlocked = {}, day = 60, cash = Config.FRANCHISE.fee - 40, served = 500 }
+	for _, u in Config.UNLOCKS do profile.unlocked[u.id] = true end
+	local short
+	local book = m.HudShop.new({ gui = screen, pocket = false, profile = function() return profile end, onClose = function() end,
+		buy = function() error("ordered") end, franchise = function() error("the unlocks were sold") end, short = function(n) short = n end })
+	book.show("franchise")
+	step()
+	reach(gui, press, "ORDER").Activated.fire()
+	assert(short == 40, "the licence says what is missing and orders nothing")
+
+	m, _, _, gui, _, screen, _, step, press = setup()
+	local F, build = loaded["shared/Furnishings"], m.HudBuild
+	profile = { builderSeen = true, cash = 1, stamps = 0, furniture = {}, placed = {}, pets = {} }
+	m.Lobby.shared, m.Lobby.id, m.attributes.GiftBoxes = { furniture = F.layout({}, {}) }, 8, true
+	local says = {}
+	local text = m.Ui.text
+	m.Ui.text = function(p)
+		says[p.Text or ""] = true
+		return text(p)
+	end
+	m.Net.get = function()
+		return { Request = { InvokeServer = function(_, _, arg)
+			return F.request(profile, nil, 1, arg, nil, true)
+		end } }
+	end
+	build.profile(profile)
+	assert(build.open())
+	step()
+	reach(gui, press, "GiftBoxes").Activated.fire()
+	step()
+	reach(gui, press, "Box1").Activated.fire()
+	step()
+	local need = F.boxById.little.price - 1
+	local pack = Config.cashPack(need)
+	assert(#m.market.windows == 1 and m.market.windows[1] == pack.product and profile.cash == 1, "one window, nothing taken")
+	local line = m.Ui.format("", "Need %s more. %s adds %s.", m.Ui.money(need), pack.name, m.Ui.money(pack.cash))
+	assert(says[line] and reach(gui, press, "Box1"), "the reason is on the counter, and they are still at it")
+	build.close()
 end)
 
 check("pad: a page drawn again keeps the pad where it was, and buttons go by the pad's own names", function()

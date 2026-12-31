@@ -11,8 +11,10 @@ local Config = require(Shared:WaitForChild("Config"))
 local F = require(Shared:WaitForChild("Furnishings"))
 local Net = require(Shared:WaitForChild("Net"))
 local R = require(Shared:WaitForChild("ReactionRules"))
+local Pets = require(Shared:WaitForChild("Pets"))
 local Art = require(script.Parent:WaitForChild("HudArt"))
 local Cam = require(script.Parent:WaitForChild("BuildCam"))
+local CashPrompt = require(script.Parent:WaitForChild("CashPrompt"))
 local Gifts = require(script.Parent:WaitForChild("HudGifts"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
@@ -763,11 +765,22 @@ draw = function(focus: string?)
 			end,
 			open = function(box, free)
 				local gift = { box = box, since = os.clock(), pets = profile.pets }
-				m.gift, m.notice = gift, nil
-				draw()
-				Ui.sfx("whoosh", 0.45)
+				local function show()
+					m.gift, m.notice = gift, nil
+					draw()
+					Ui.sfx("whoosh", 0.45)
+				end
+				local price = if box == Pets.BOX.id then Pets.BOX.price else F.boxById[box].price
+				local short = not free and (profile.cash or 0) < price -- no show for a box they cannot pay: the server says no
+				if not short then
+					show()
+				end
 				submit({ action = "open", box = box, free = free or nil }, nil, function(id)
 					gift.id = id
+					if short then -- (the cash landed just then)
+						gift.since = os.clock()
+						show()
+					end
 					end)
 			end,
 			openAll = function()
@@ -870,7 +883,7 @@ submit = function(arg, which: string?, done)
 	end
 	task.spawn(function()
 		local req = Net.get().Request
-		local called, ok, reply = pcall(req.InvokeServer, req, "furnish", arg, id)
+		local called, ok, reply, short = pcall(req.InvokeServer, req, "furnish", arg, id)
 		if menu ~= m then return end
 		m.pending, m.notice = false, nil
 		if called and ok then
@@ -882,6 +895,12 @@ submit = function(arg, which: string?, done)
 			m.gift = nil
 			m.notice = if called and type(reply) == "string" then reply else "Connection lost. Try again."
 			draw()
+			local said = m.notice
+			local line = called and not m.tour and CashPrompt.offer(short)
+			if line and menu == m and m.notice == said then
+				m.notice, m.offer = line, line
+				draw()
+			end
 		end
 	end)
 end
@@ -934,6 +953,9 @@ end
 
 function HudBuild.profile(p)
 	profile = p
+	if menu and menu.offer then -- the cash is in, or something else changed: what was missing is old news
+		menu.notice, menu.offer = if menu.notice == menu.offer then nil else menu.notice, nil
+	end
 	if menu then draw() end
 end
 
