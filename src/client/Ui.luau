@@ -655,6 +655,11 @@ function Ui.tip(over: GuiObject, title: string, body: string?, side: string?, dr
 	over.SelectionGained:Connect(function() show() end)
 	over.SelectionLost:Connect(hide)
 	over.Destroying:Connect(hide)
+	over:GetPropertyChangedSignal("Visible"):Connect(function() -- (a key that goes under a still mouse gets no MouseLeave)
+		if not over.Visible then
+			hide()
+		end
+	end)
 	over.TouchLongPress:Connect(function(_, state)
 		if state == Enum.UserInputState.Begin then
 			over:SetAttribute("Held", true)

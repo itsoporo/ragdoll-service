@@ -128,6 +128,23 @@ function BrowCut.near(slits): { [number]: boolean }
 	return out
 end
 
+-- The only shapes a brow can be given, as a list of cells, or nil: slit `k` of the order (the trimmer), one fixed gap in a brow (scissors: wider than
+-- a slit) or all of it (to = 2, the pencil). Players never say which cells, so nobody can draw in a brow (design/ARCHITECTURE.md).
+function BrowCut.preset(slits, to: number, side: number, k: number?): { number }?
+	local out = {}
+	if to == 2 then
+		for cell = (side - 1) * SIDE + 1, side * SIDE do
+			table.insert(out, cell)
+		end
+		return out
+	end
+	local asked = if k then { slits and slits[k] } else { { side = side, at = 0.44, slant = 0 }, { side = side, at = 0.56, slant = 0 } }
+	for cell in BrowCut.target(asked) do
+		table.insert(out, cell)
+	end
+	return if #out > 0 then out else nil
+end
+
 -- Has so much gone, or so far off, that the pencil has to draw some back in before the slits can be right?
 function BrowCut.slipped(brow: { number }, slits): boolean
 	local near, bare, stray = BrowCut.near(slits), 0, 0
@@ -296,6 +313,21 @@ function BrowCut.selfTest()
 	end
 	assert(score(slip, one) > 0.93 and score(slip, one) < 1 and not BrowCut.slipped(slip, one), "drawn back in, nearly forgiven")
 	assert(not BrowCut.takes(1, 2) and not BrowCut.takes(2, 2) and BrowCut.takes(2, 0) and not BrowCut.takes(0, 0) and not BrowCut.takes(nil, 0), "what changes a cell")
+
+	-- what the tools may do: the slit as ordered, one gap per brow that goes right through, a whole brow filled
+	local function preset(...)
+		local out = {}
+		for _, c in BrowCut.preset(...) :: { number } do
+			out[c] = true
+		end
+		return out
+	end
+	assert(score(shave(preset(two, 0, 1, 2), shave(preset(two, 0, 1, 1))), two) > 0.97 and not BrowCut.preset(one, 0, 1, 2) and not BrowCut.preset(nil, 0, 1, 1), "slits nobody ordered cannot be cut")
+	for side = 1, 2 do
+		local gap = BrowCut.patches(shave(preset(nil, 0, side)))
+		assert(#gap == 1 and gap[1].side == side and gap[1].through == 1 and gap[1].width > BrowCut.WIDTH, "the gap of the scissors")
+		assert(#BrowCut.preset(one, 2, side) == SIDE and BrowCut.at(BrowCut.preset(one, 2, side)[1]) == side, "the pencil fills one brow")
+	end
 
 	assert(BrowCut.harm(BrowCut.full()) == 0 and BrowCut.harm(shave(band(1, 1, COLS))) == 20 and BrowCut.harm(slip) < 8, "harm")
 	local again = BrowCut.decode(BrowCut.encode(slip))

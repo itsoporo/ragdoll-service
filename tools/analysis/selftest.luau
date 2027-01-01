@@ -1069,7 +1069,8 @@ end
 local function checkVacuum(Pores, PoreStream, State, head, d, order, parts, heard, Quality)
 	local V, state = State.VAC, State.new(head, order, 1)
 	local L = 256
-	local skin = { base = buffer.create(512 * 512 * 4), wash = buffer.create(L * L), mask = buffer.create(L * L), marks = 0, writes = 0 }
+	local skin = { base = buffer.create(512 * 512 * 4), foam = false, marks = 0, writes = 0 }
+	function skin:covered() return self.foam end
 	buffer.fill(skin.base, 0, 200)
 	skin.img = { WritePixelsBuffer = function() skin.writes += 1 end }
 	function skin:nearestCell() return 1 end
@@ -1086,12 +1087,12 @@ local function checkVacuum(Pores, PoreStream, State, head, d, order, parts, hear
 	pores:flush()
 	pores:flush()
 	assert(skin.writes == 1, "written once")
-	buffer.fill(skin.wash, 0, 255)
+	skin.foam = true
 	local patch = buffer.create(512 * 512 * 4)
 	buffer.fill(patch, 0, 180)
 	pores:shade(0, 0, 511, 511, patch)
 	assert(core(1) == 180, "not through the foam")
-	buffer.fill(skin.wash, 0, 0)
+	skin.foam = false
 	pores:shade(0, 0, 511, 511, patch)
 	assert(core(1) ~= 180, "back after the rinse")
 
@@ -1118,14 +1119,17 @@ local function checkVacuum(Pores, PoreStream, State, head, d, order, parts, hear
 	while not all do
 		view.t += 1 / 60
 		local top = pores.top
-		local cells, touching = pores:suck(tip, 1 / 60)
-		assert(#cells == 0 or touching)
+		local count, touching = pores:suck(tip, 1 / 60)
+		assert(count == 0 or touching)
+		local op = { t = "vac", amt = count, left = top - 1 }
+		local cells = State.pulled(state, op)
+		assert(#cells == count, "as many as the nozzle asks for")
 		for _, i in cells do
 			assert(state.pores[i] == top, "only the layer being cleared")
 		end
 		if #cells > 0 then
 			assert(#cells <= V.rate[V.layers + 1 - top] * 0.3, "no faster than the pressure builds")
-			assert(State.apply(state, { t = "vac", cells = cells, left = top - 1 }), "every plug offered can be pulled")
+			assert(State.apply(state, op), "every plug offered can be pulled")
 			pores:pull(cells)
 			assert(core(cells[1]) ~= 180, "an open hole")
 		end
@@ -1176,12 +1180,13 @@ local function checkVacuum(Pores, PoreStream, State, head, d, order, parts, hear
 	assert(rig.shown == 1, "emptied")
 	wand.Parent = nil
 	local late = State.restore(head, State.snapshot(State.new(head, order, 1)))
-	State.apply(late, { t = "vac", cells = { 1, 2 }, left = 2 })
+	State.apply(late, { t = "vac", amt = 2, left = 2 })
 	view.state = late
 	local joined = Pores.new(view, Pores.graft(d, late.poreAt))
 	assert(joined.top == 4 and joined.rest == #late.pores - 2, "whoever joins late picks up the same layer")
-	State.apply(late, { t = "vac", cells = { 3 }, left = 3 })
-	joined:pull({ 3 })
+	local third = State.pulled(late, { amt = 1, left = 3 })
+	State.apply(late, { t = "vac", amt = 1, left = 3 })
+	joined:pull(third)
 	for _ = 1, 60 do
 		view.t += 1 / 60
 		joined:update(1 / 60)
@@ -1205,14 +1210,16 @@ local function checkPluck(Pores, State, head, d, order, id)
 	function view:_pt(p) return p end
 	function view._world() return CF.identity end
 	local pores = Pores.new(view, Pores.graft(d, state.poreAt))
-	State.apply(state, { t = "vac", cells = { 1, 2 }, left = 2 })
-	pores:pull({ 1, 2 })
+	local two = State.pulled(state, { amt = 2, left = 2 })
+	State.apply(state, { t = "vac", amt = 2, left = 2 })
+	pores:pull(two)
 	local tip = pores.spots[1].pos
 	while State.poresLeft(state) > 0 do
 		view.t += 1 / 60
-		local cells = pores:pluck(tip, 1 / 60, T)
-		if #cells > 0 then
-			assert(State.apply(state, { t = "vac", cells = cells, left = 0 }), "every pore offered can be emptied")
+		local op = { t = "vac", amt = pores:pluck(tip, 1 / 60, T), left = 0 }
+		local cells = State.pulled(state, op)
+		if op.amt > 0 then
+			assert(#cells == op.amt and State.apply(state, op), "every pore offered can be emptied")
 			pores:pull(cells)
 		end
 		pores:update(1 / 60)
@@ -1283,7 +1290,7 @@ local function checkGrab(MaskSheet, sh, who)
 	local function peel(p, drag, then_)
 		local part = {}
 		local sheet = setmetatable({ sh = sh, p = 0, shown = false, built = { part = part },
-			view = { iHead = 1, _invOf = function() return CF.identity end, skin = { lift = function() end } } }, MaskSheet)
+			view = { iHead = 1, _invOf = function() return CF.identity end, skin = { drawn = { mask = 1 }, lift = function() end } } }, MaskSheet)
 		sheet:pull(0, onGlass(p), p)
 		sheet:pull(0.04, onGlass(p) + V3.new(drag.X, drag.Y, 0) * 0.1, p)
 		assert(sheet.shown, who .. ": it does not follow the hand")
@@ -1903,7 +1910,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 					order.services = { { kind = "makeup", style = kind, color = color, label = "" } }
 					local state = State.new(head, order, 5)
 					local skin = assert(Skin.new(Variety.morph(head, 5, order.look, order.name), state, order.look, RandomShim.new(1)))
-					local zone, owned = state.zones[kind], {}
+					local zone = state.zones[kind]
 					local where = `{kind} in {Orders.MAKEUP[color].name}`
 					local function look(when: string)
 						local left = Orders.makeupLeft(state, kind, color)
@@ -1932,7 +1939,6 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 									local striped = off > 0
 									seen, marked = seen + off, marked + (if striped then 1 else 0)
 									assert(striped == (due[c] == true), `{where}, {when}: cell {c} is {if due[c] then "to do and bare" else "done and striped"}`)
-									owned[c] = true
 								end
 							end
 						end
@@ -1941,74 +1947,124 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 						return left
 					end
 					look("untouched")
-					for _, c in zone do
-						assert(owned[c] or owned[buffer.readu16(skin.guide, (skin.cellY[c] // 2 * 256 + skin.cellX[c] // 2) * 2)], `{where}: cell {c} never gets a stripe`)
+					for _, shape in State.SHAPES[kind] do -- (a shape is painted whole, so the stripes have to cover the shape as drawn, not each cell)
+						local drawn, bare = 0, 0
+						for i = 0, 256 * 256 - 1 do
+							if buffer.readu8(skin.mkA, i) > 25 and buffer.readu8(skin.mkShape, i) == table.find({ "shadow", "blushL", "blushR", "lips" }, shape) then
+								drawn, bare = drawn + 1, bare + (if buffer.readu16(skin.guide, i * 2) == 0 then 1 else 0)
+							end
+						end
+						assert(drawn > 50 and bare < 0.05 * drawn, `{where}: {bare} of the {drawn} pixels of {shape} never get a stripe`)
 					end
-					State.apply(state, { t = "makeup", kind = kind, color = color % 7 + 1, cells = table.move(zone, 1, #zone // 2, 1, {}) })
-					skin:sync()
-					look("half in the wrong colour")
-					local cells = table.clone(zone)
-					for i = 1, #cells do -- spread about, so that neighbours of what is done are not
-						local j = 1 + i * 7919 % #cells
-						cells[i], cells[j] = cells[j], cells[i]
-					end
-					for i = 1, #cells, math.max(#cells // 6, 1) do
-						State.apply(state, { t = "makeup", kind = kind, color = color, cells = table.move(cells, i, math.min(#cells, i + math.max(#cells // 6, 1) - 1), 1, {}) })
+					local function paint(shape, c, amt)
+						State.apply(state, { t = "makeup", kind = shape, color = c, amt = amt })
 						skin:sync()
-						look(`from {i} of {#cells}`)
+						repeat skin:update(0) until not skin.fadeRow
+					end
+					for _, shape in State.SHAPES[kind] do -- one cheek after the other
+						paint(shape, color % 7 + 1, 0.5)
+						look(shape .. " half in the wrong colour")
+						for _, amt in { 0.3, 0.3, 0.3, 0.3 } do
+							paint(shape, color, amt)
+							look(`{shape} {amt} more`)
+						end
 					end
 					assert(next(look("painted")) == nil, where .. ": all painted, still striped")
 				end
 			end
 		end
 	end)
-	check("makeup: dabs on both cheeks or a smear over the whole face finish the blush, one cheek does not", function()
+	-- The age rating's "free-form user creation": no stroke may ever show where it was made. So whatever was rubbed on, every pixel of
+	-- the shape is as far along as all the others, and nothing beside it has changed.
+	check("client/Skin: half rubbed in is the whole shape, half as solid, never a part of it", function()
+		fakes.Variety = Variety
+		local image = buffer.create(512 * 512 * 4)
+		fakes.AssetService.CreateEditableImage = function()
+			return { Destroy = function() end, WritePixelsBuffer = function(_, at, size, buf)
+				for y = 0, size.Y - 1 do
+					buffer.copy(image, ((at.Y + y) * 512 + at.X) * 4, buf, y * size.X * 4, size.X * 4)
+				end
+			end }
+		end
+		local Skin = client(SKIN_SOURCE, "=client/Skin")
+		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
+		local order = Orders.generate(RandomShim.new(1), {}, true)
+		for _, c in { { "wash" }, { "mask" }, { "cream" }, { "lips", 1 }, { "blushL", 2 }, { "blushR", 3 }, { "shadow", 4 } } do
+			local name, color = c[1], c[2]
+			local state = State.new(head, order, 5)
+			local skin = assert(Skin.new(Variety.morph(head, 5, order.look, order.name), state, order.look, RandomShim.new(1)))
+			skin:update(0)
+			local function rub(amt): buffer
+				-- (what a modified client might add says nothing either)
+				State.apply(state, { t = if color then "makeup" else "paint", kind = name, layer = name, color = color, amt = amt, cells = { 1, 2, 3 } })
+				skin:sync()
+				repeat skin:update(0) until not skin.fadeRow
+				local copy = buffer.create(buffer.len(image))
+				buffer.copy(copy, 0, image)
+				return copy
+			end
+			local bare = buffer.create(buffer.len(image))
+			buffer.copy(bare, 0, image)
+			local some, half, full = rub(0.2), rub(0.3), rub(1)
+			local most, changed = 0, 0
+			for o = 0, 512 * 512 * 4 - 1 do
+				local a, z = buffer.readu8(bare, o), buffer.readu8(full, o)
+				changed += if a ~= z then 1 else 0
+				most = math.max(most, math.abs(a + (z - a) * 0.2 - buffer.readu8(some, o)), math.abs(a + (z - a) * 0.5 - buffer.readu8(half, o)))
+			end
+			assert(changed > 1000 and most <= 2.5, `{name}: {changed} bytes, off by up to {most}`)
+		end
+	end)
+	check("makeup: both cheeks finish the blush, one does not, another colour goes first, and an old save keeps its work", function()
 		local head = MeshData.decode(requireShim(find("shared/meshes/HeadData")))
 		local function fresh(kind)
 			local order = Orders.generate(RandomShim.new(1), {}, true)
 			order.services = { { kind = "makeup", style = kind, color = 2, label = "" } }
 			local state = State.new(head, order, 5)
-			return state, function(cells, color)
-				State.apply(state, { t = "makeup", kind = kind, color = color or 2, cells = cells })
+			return state, function(shape, amt, color)
+				State.apply(state, { t = "makeup", kind = shape, color = color or 2, amt = amt })
 				local steps = Orders.score(state, order, 0).steps
 				return steps[1].score, Orders.nextStep(state, order, steps) == nil, Orders.makeupLeft(state, kind, 2)
 			end
 		end
 		local state, paint = fresh("blush")
-		local function dab(x, y) -- a tap straight on the face there, as Tools paints it: inside the lines
-			local at
-			for _, v in state.face do
-				local p = head.positions[v]
-				if not at or (p.X - x) ^ 2 + (p.Y - y) ^ 2 + (p.Z + 1.1) ^ 2 < (at.X - x) ^ 2 + (at.Y - y) ^ 2 + (at.Z + 1.1) ^ 2 then at = p end
-			end
-			local cells = {}
-			for _, c in state.zones.blush do
-				if (head.positions[state.face[c]] - at).Magnitude <= 0.25 then table.insert(cells, c) end
-			end
-			return cells
-		end
-		local score, done, left
-		for _, y in { 2.78, 2.6 } do for _, x in { -0.33, -0.5 } do score, done, left = paint(dab(x, y)) end end
+		local score, done, left = paint("blushL", 1)
 		assert(score == 50 and not done, `one cheek: {score}`)
 		for c in left do assert(head.positions[state.face[c]].X >= 0, "the finished cheek still glows") end
-		for _, y in { 2.78, 2.6 } do for _, x in { 0.33, 0.5 } do score, done, left = paint(dab(x, y)) end end
-		assert(score == 100 and done and next(left) == nil, `four dabs a cheek: {score}`)
+		score, done, left = paint("blushR", 0.6)
+		assert(score == 80 and not done and next(left) ~= nil, `stripes left: {score}`)
+		score, done, left = paint("blushR", 0.6)
+		assert(score == 100 and done and next(left) == nil, `both: {score}`)
 		for _, kind in { "blush", "lips", "shadow" } do
 			state, paint = fresh(kind)
-			local all = {}
-			for c in state.face do all[c] = c end
-			score, done = paint(all, 3)
-			assert(score == 0 and not done, "the wrong color")
-			score, done = paint(all)
-			assert(done and score == Orders.DONE, `{kind} over the whole face is done, and a bit messy: {score}`)
+			for _, shape in State.SHAPES[kind] do
+				score, done = paint(shape, 1, 3)
+				assert(score == 0 and not done, "the wrong color")
+			end
+			for _, shape in State.SHAPES[kind] do
+				paint(shape, 0.5)
+				assert(math.abs(Orders.makeupLook(state.makeup[shape]) - 1) < 1e-6 and math.abs(state.makeup[shape][3] - 0.5) < 1e-6, "half one, half the other")
+				score, done = paint(shape, 0.5)
+				assert(next(state.makeup[shape]) == 2 and next(state.makeup[shape], 2) == nil, "nothing of it is left")
+			end
+			assert(done and score == 100, `{kind} painted over: {score}`)
 		end
+		local snap = State.snapshot(state)
+		assert(Orders.makeupLook(State.restore(head, snap).makeup.shadow) == 1, "there and back")
+		-- what a solo save held while strokes still painted cells
+		snap.makeup, snap.wash, snap.mask, snap.cream, snap.lips, snap.blush, snap.shadow = nil, {}, {}, {}, {}, {}, {}
+		for c = 1, #state.face do table.insert(snap.wash, c) end
+		for c = 1, 3 * #state.face // 8 do table.insert(snap.cream, c) end
+		for _, c in state.zones.lips do table.insert(snap.lips, { c, 5 }) end
+		local old = State.restore(head, snap)
+		assert(old.wash == 1 and old.mask == 0 and math.abs(old.cream - 0.5) < 0.01 and old.makeup.lips[5] == 1 and next(old.makeup.shadow) == nil, "an old save: as far along, not where")
 	end)
 	check("client/Skin: a painted mask without a sheet peels off from the side it is pulled at", function()
 		fakes.Variety = Variety
 		local Skin = client(SKIN_SOURCE, "=client/Skin")
 		for _, c in { { V2.new(1, 0.4), 1, 0, 100 }, { V2.new(-1, 0.4), -1, 0, -300 }, { V2.new(0.4, -1), 0, 1, 50 }, { V2.new(0.4, 1), 0, -1, -250 } } do
 			local drawn
-			local skin = setmetatable({ box = { mask = { 100, 50, 300, 250 } }, _dirty = function(_, x0, y0, x1, y1) drawn = { x0, y0, x1, y1 } end }, Skin)
+			local skin = setmetatable({ box = { face = { 100, 50, 300, 250 } }, drawn = { mask = 1 }, _dirty = function(_, x0, y0, x1, y1) drawn = { x0, y0, x1, y1 } end }, Skin)
 			skin:peelTo(0, c[1])
 			assert(skin.peelU == c[2] and skin.peelV == c[3] and skin.peelY == c[4], "it starts at that edge")
 			skin:peelTo(0.1, c[1])
@@ -2027,7 +2083,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 		fakes.Variety = Variety
 		local Skin = client(SKIN_SOURCE, "=client/Skin")
 		local function blank()
-			local s = setmetatable({ cellX = {}, cellY = {}, cellR = {}, region = buffer.create(256 * 256), dotted = {}, dirty = {} }, Skin)
+			local s = setmetatable({ cellX = {}, cellY = {}, cellR = {}, region = buffer.create(256 * 256), drawn = { wash = 0, mask = 0 }, dotted = {}, dirty = {} }, Skin)
 			buffer.fill(s.region, 0, 1)
 			for c = 1, 60 do -- a clump whose dots overlap, and one cell far off
 				s.cellX[c], s.cellY[c], s.cellR[c] = 100 + c * 37 % 61, 100 + c * 23 % 47, 4 + c % 9
@@ -2418,6 +2474,7 @@ if MeshData and Faces and SOURCES["shared/meshes/HeadData"] then
 end
 
 local Config, MC = loaded["shared/Config"], loaded["shared/MetaConfig"]
+Config.CALLS = false -- (nobody answers a phone in these salons; surprises.luau has it on where it matters)
 
 do
 	local F = loaded["shared/Furnishings"]
@@ -2710,7 +2767,7 @@ do
 					return tostring(clock) .. "-" .. guid .. "-" .. math.random()
 				end,
 			},
-			ReplicatedStorage = { Shared = { AfterHours = loaded["shared/AfterHours"], SaveLock = loaded["shared/SaveLock"], CoverWall = loaded["shared/CoverWall"], Orders = Orders, Config = Config, Repairs = loaded["shared/Repairs"], Slots = loaded["shared/Slots"], Stylist = loaded["shared/Stylist"], Furnishings = loaded["shared/Furnishings"], Surprises = loaded["shared/Surprises"] } },
+			ReplicatedStorage = { Shared = { AfterHours = loaded["shared/AfterHours"], SaveLock = loaded["shared/SaveLock"], CoverWall = loaded["shared/CoverWall"], Orders = Orders, Config = Config, Repairs = loaded["shared/Repairs"], Slots = loaded["shared/Slots"], Stylist = loaded["shared/Stylist"], Furnishings = loaded["shared/Furnishings"], Surprises = loaded["shared/Surprises"], Callers = loaded["shared/Callers"] } },
 			RunService = { IsStudio = function() return false end },
 		}
 		local fn = assert(loadstring(SAVE_SOURCE, "=server/Save"))
@@ -3469,7 +3526,7 @@ do
 		local A = dailyServer()
 		local p, prof = A.join()
 		local at, cash = stayed(A, p)
-		assert(at and not cash and prof.cash == 0, "not yet, whatever the client says")
+		assert(at and not cash and prof.cash == 0 and p.StayCash == GIFT, "not yet, whatever the client says; and it says what is in it")
 		run(600)
 		A.leave(p)
 		assert(cloud.a_7.stay.secs >= 600 and cloud.a_7.stay.secs < 620, "ten minutes kept: " .. cloud.a_7.stay.secs)
@@ -4085,7 +4142,7 @@ do
 		return nil
 	end
 	local function newRoom(job: string?, restless: boolean?, saves) -- optional real server/Reactions and server/Save
-		local players, folder, made, closing = {}, {}, { reads = {} }, signal() -- made.reads = when a board was read
+		local players, folder, made, closing = {}, {}, { reads = {}, batches = {}, budget = 1000 }, signal() -- made.reads = when a board was read, .batches = the keys of each friends read
 		local awards = {} -- attempts by this server only
 		local soundDelay = {}
 		local group = { owner = 7, calls = 0, members = {}, checks = 0 }
@@ -4111,7 +4168,7 @@ do
 			Furnishings = loaded["shared/Furnishings"], Pets = loaded["shared/Pets"],
 			Config = loaded["shared/Config"], Orders = Orders, Patience = loaded["shared/Patience"], BrowCut = loaded["shared/BrowCut"], CustomerState = State, SaveLock = loaded["shared/SaveLock"], Motion = loaded["shared/Motion"], Repairs = loaded["shared/Repairs"], Stylist = loaded["shared/Stylist"], Taste = loaded["shared/Taste"],
 			CoverWall = loaded["shared/CoverWall"], Gestures = loaded["shared/Gestures"], ReactionRules = loaded["shared/ReactionRules"], Codes = loaded["shared/Codes"], Modes = loaded["shared/Modes"], Slots = loaded["shared/Slots"], Daily = loaded["shared/Daily"],
-			CardStyle = loaded["shared/CardStyle"], MetaConfig = loaded["shared/MetaConfig"], Spectate = loaded["shared/Spectate"], AfterHours = loaded["shared/AfterHours"], CrewGoal = loaded["shared/CrewGoal"], Vip = loaded["shared/Vip"], Surprises = loaded["shared/Surprises"], Net = { get = function() return remotes end },
+			CardStyle = loaded["shared/CardStyle"], MetaConfig = loaded["shared/MetaConfig"], Spectate = loaded["shared/Spectate"], AfterHours = loaded["shared/AfterHours"], CrewGoal = loaded["shared/CrewGoal"], Vip = loaded["shared/Vip"], Surprises = loaded["shared/Surprises"], Callers = loaded["shared/Callers"], Net = { get = function() return remotes end },
 			MeshData = { decode = Orders.stubHead }, meshes = { WaitForChild = function() return {} end },
 		}
 		shared.SalonEvents = setmetatable({ forDay = function() -- made.event = the id of today's; none: ordinary days only
@@ -4142,6 +4199,16 @@ do
 					local new = f(old)
 					return if new == nil then old else new
 				end),
+				BatchGetAsync = function(_, keys)
+					assert(not boardsDown and #keys >= 1 and #keys <= 100, "outage, or more keys than Roblox takes")
+					made.budget -= #keys
+					table.insert(made.batches, #keys)
+					local got = {}
+					for _, id in keys do
+						got[id] = board[id] and { value = board[id] }
+					end
+					return got
+				end,
 				GetSortedAsync = function(_, _, size)
 					table.insert(made.reads, clock)
 					local page = {}
@@ -4174,7 +4241,7 @@ do
 				assert(not group.down and id == 1234, "group unavailable")
 				return { Id = id, Owner = group.owner and { Id = group.owner } }
 			end },
-			DataStoreService = { GetOrderedDataStore = openBoard },
+			DataStoreService = { GetOrderedDataStore = openBoard, GetRequestBudgetForRequestType = function() return made.budget end },
 			UserService = { GetUserInfosByUserIdsAsync = function(_, ids)
 				assert(not namesDown and #ids <= 50, "outage")
 				local infos = {}
@@ -4308,7 +4375,7 @@ do
 				},
 				os = { clock = function() return clock end, time = function() return epoch + math.floor(clock) end },
 				Random = RandomShim, Vector3 = V3, Color3 = C3, typeof = typeofShim,
-				Enum = { CreatorType = {Group = "group"}, PlayerPresence = { Connected = 1 }, InfoType = { Asset = "asset" }, ShowAdResult = { ShowCompleted = "seen" }, TeleportResult = { GameFull = "full", GameEnded = "ended", GameNotFound = "lost", Unauthorized = "private", Flooded = "busy", Failure = "failure" },
+				Enum = { CreatorType = {Group = "group"}, DataStoreRequestType = { OrderedRead = "orderedRead" }, PlayerPresence = { Connected = 1 }, InfoType = { Asset = "asset" }, ShowAdResult = { ShowCompleted = "seen" }, TeleportResult = { GameFull = "full", GameEnded = "ended", GameNotFound = "lost", Unauthorized = "private", Flooded = "busy", Failure = "failure" },
 					AnalyticsEconomyFlowType = { Source = "Source", Sink = "Sink" } },
 			}, { __index = _G }))
 			return fn()
@@ -4354,6 +4421,8 @@ do
 			siblings.Vip = load("Vip", VIP_SOURCE)
 			siblings.Surprises = load("Surprises", SURPRISES_SOURCE)
 			room.Surprises = siblings.Surprises
+			siblings.Callers = load("Callers", CALLERS_SOURCE)
+			room.Callers, room.Config = siblings.Callers, shared.Config -- (its own copy)
 			for _, ask in { "due", "must" } do
 				local real = siblings.Vip[ask]
 				siblings.Vip[ask] = function(s, ...) -- room.vip = the Daily VIP comes here too
@@ -4464,13 +4533,13 @@ do
 			end
 			return table.unpack(out, 1, out.n)
 		end
-		function room.meta(p, kind, arg)
+		function room.meta(p, kind, arg, friends)
 			if kind ~= "board" then
 				return folder.MetaRequest.OnServerInvoke(p, kind, arg)
 			end
 			local out -- a board may yield: it asks who has Plus
 			spawn(function()
-				out = table.pack(folder.MetaRequest.OnServerInvoke(p, kind, arg))
+				out = table.pack(folder.MetaRequest.OnServerInvoke(p, kind, arg, friends))
 			end)
 			for _ = 1, 50 do
 				if out then
@@ -5049,6 +5118,62 @@ do
 		rows = room.meta(p, "board", "earned")
 		assert(rows[1].id == 7 and rows[1].plus and not rows[2].plus, "only a Plus player gets the sign")
 	end)
+	check("server/Meta: a friends board has you and the friends who have played, whatever their place in the world", function()
+		table.clear(sleepers)
+		local world = { ["201"] = 5, ["202"] = 90, ["7"] = 10 }
+		for id = 1001, 1100 do
+			world[tostring(id)] = 1e6 + id -- a hundred strangers, all better
+		end
+		boards, boardsDown = { FloppySalon_PlayTime = world, FloppySalon_Stars = table.clone(world) }, false
+		local room = newRoom()
+		room.start()
+		local p, made = room.alone(7), room.trips
+		local played, asks = { 201, 202, 203 }, 0
+		p.GetFriendsWhoPlayedAsync = function()
+			asks += 1
+			return assert(played, "outage")
+		end
+		run(3)
+		local function ids(rows)
+			local out = {}
+			for _, r in rows do
+				table.insert(out, r.id)
+			end
+			return table.concat(out, " ")
+		end
+		for _, kind in { "time", "global" } do
+			local rows = room.meta(p, "board", kind, true)
+			assert(ids(rows) == "202 7 201" and rows[1].value == 90 and rows[1].name == "Display202" and rows[3].value == 5, kind .. ": " .. ids(rows))
+		end
+		local life = loaded["shared/Stylist"].life(p.profile)
+		assert(life.place == 0, "second among friends is no place on the world's board")
+		life.earned += 30 -- not on the board yet: your own row has it all the same, for today and ever
+		boards["FloppySalon_DayCash" .. "d" .. MC.dayOf(epoch + clock)] = { ["201"] = 20 }
+		local rows = room.meta(p, "board", "daily", true)
+		assert(ids(rows) == "7 201" and rows[1].value == 30, "today: " .. ids(rows))
+		assert(room.meta(p, "board", "earned", true)[1].id == 7)
+		assert(asks == 1 and #made.batches == 4 and made.batches[1] == 4, "one look at the friends list, one read a board")
+		room.meta(p, "board", "time", true)
+		assert(#made.batches == 4, "a board that was just read is read again")
+		-- what a client may send
+		assert(room.meta(p, "board", "friends", true) == nil and room.meta(p, "board", {}, true) == nil)
+		assert(room.meta(p, "board", "time", 1)[1].id == 1100, "only true means friends")
+		-- no answer, nothing left of this minute's reads, and more friends than one read takes
+		made.budget = 3
+		assert(room.meta(p, "board", "served", true) == nil and #made.batches == 4, "read past the budget")
+		made.budget = 1000
+		run(301)
+		played = nil
+		assert(room.meta(p, "board", "time", true) == nil, "a failed friends list")
+		played = table.create(150, 0)
+		for i = 1, 150 do
+			played[i] = 200 + i
+		end
+		assert(ids(room.meta(p, "board", "global", true)) == "202 7 201" and made.batches[5] == 100)
+		run(301)
+		played = {}
+		assert(ids(room.meta(p, "board", "global", true)) == "7", "no friends: you alone")
+	end)
 	check("server/Meta: the boards are read one at a time, and what the round read is what players get", function()
 		table.clear(sleepers)
 		boards, boardsDown = {}, false
@@ -5616,10 +5741,11 @@ do
 	end)
 	check("client/Idle: any key, finger, mouse or stick reports in, a few seconds apart; a worn stick does not", function()
 		local clock, loop, began, changed, sent, idle = 0, nil, nil, nil, 0, {}
+		local told, shop = {}, false
 		local Lobby, Input = { shared = {} }, { using = false, left = 0, up = 0 }
 		local modules = { Lobby = Lobby, Input = Input,
 			HudPause = { idle = function(free, back) table.insert(idle, { free, back }) end },
-			Net = { get = function() return { Shop = { FireServer = function(_, key) assert(key == "awake"); sent += 1 end } } end } }
+			Net = { get = function() return { Shop = { FireServer = function(_, key, on) if key == "inShop" then table.insert(told, on) else assert(key == "awake"); sent += 1 end end } } end } }
 		local place = { WaitForChild = function(at, name) return modules[name] or at end }
 		local keys = setmetatable({}, { __index = function(_, k) return k end })
 		local uis = { InputBegan = { Connect = function(_, f) began = f end }, InputChanged = { Connect = function(_, f) changed = f end } }
@@ -5631,7 +5757,7 @@ do
 			task = { spawn = function(f) loop = coroutine.create(f); assert(coroutine.resume(loop)) end, wait = function() coroutine.yield() end },
 		}, { __index = getfenv() }))
 		local film, free = false, true
-		fn().start({ busy = function() return film end, free = function() return free end, open = nop })
+		fn().start({ busy = function() return film end, free = function() return free end, open = nop, inShop = function() return shop end })
 		local function secs(n)
 			sent = 0
 			for _ = 1, n do
@@ -5668,6 +5794,12 @@ do
 		began(io("Touch", "Unknown"))
 		secs(2)
 		assert(#idle == 2 and idle[1][1] and idle[1][2] and not idle[2][2], "the sheet hears who is back")
+		assert(#told == 0, "no shop, no word")
+		shop = true
+		secs(3)
+		shop = false
+		secs(3)
+		assert(#told == 2 and told[1] == true and told[2] == false, "the shop is reported on a change only")
 	end)
 	check("server/Continue: same solo visit on rejoin, no early payout, no offline work credit and no second bell", function()
 		cloud, down = { u_7 = { day = 3 } }, false
@@ -6017,20 +6149,20 @@ do
 	end)
 	setfenv(assert(loadstring(SURPRISE_TESTS, "=surprises")), setmetatable({ CFrame = CF, Vector3 = V3, Vector2 = V2, Color3 = C3, typeof = typeofShim }, { __index = _G }))({
 		check = check, newRoom = newRoom, seated = seated, count = count, loaded = loaded, sleepers = sleepers, run = run,
-		client = CLIENT_SURPRISES_SOURCE, phone = CLIENT_PHONECALL_SOURCE, gum = CLIENT_GUM_SOURCE, property = CLIENT_PROPERTY_SOURCE, store = function()
+		client = CLIENT_SURPRISES_SOURCE, callers = CLIENT_CALLERS_SOURCE, sandwich = CLIENT_SANDWICH_SOURCE, phone = CLIENT_PHONECALL_SOURCE, gum = CLIENT_GUM_SOURCE, property = CLIENT_PROPERTY_SOURCE, store = function()
 			cloud, down = {}, false
 			return newServer()
 		end,
 	})
 	do -- Shared.Taste: a late tool lent to one customer of day 2
 		local OPS = { maskbrush = function()
-			return { t = "paint", layer = "mask", cells = { 1, 2, 3 } }
+			return { t = "paint", layer = "mask", amt = 0.1 }
 		end, toothbrush = function(c)
 			return { t = "brush", tooth = c.state.toothIds[1], amt = 0.3 }
 		end, lipstick = function()
-			return { t = "makeup", kind = "lips", color = 2, cells = { 1, 2, 3 } }
+			return { t = "makeup", kind = "lips", color = 2, amt = 0.1 }
 		end, cream = function()
-			return { t = "paint", layer = "cream", cells = { 1, 2, 3 } }
+			return { t = "paint", layer = "cream", amt = 0.1 }
 		end }
 		local function dayTwo(setup, saves)
 			table.clear(sleepers)
@@ -6099,7 +6231,7 @@ do
 				room.start()
 				local p = room.join(1)
 				run(12)
-				assert((room.Room.of(p).chairs[1].order.lent ~= nil) == (day == 2), "day " .. day)
+				assert((room.Room.of(p).chairs[1].order.lent ~= nil) == (day >= 2 and day <= loaded["shared/Taste"].LAST), "day " .. day)
 			end
 			-- Day 1's second customer (last of the shift) previews the clay mask, skipping Tilly.
 			do
@@ -6435,7 +6567,8 @@ do
 		end
 		assert(left == 4, "4 teeth's worth at once is the limit")
 	end)
-	check("server/Shift: anyone can shave a brow, the pencil needs the unlock, all of it syncs and scores", function()
+	check("server/Shift: a brow is only cut and filled by shapes made in advance, the pencil needs the unlock, all of it syncs", function()
+		local BrowCut = loaded["shared/BrowCut"]
 		table.clear(sleepers)
 		local room = newRoom()
 		room.start()
@@ -6446,16 +6579,26 @@ do
 		local function brow(p) -- as someone who joins now gets it
 			return room.request(p, "sync").chairs[1].state.brow
 		end
-		room.op(host, 1, { t = "brow", cells = { 0 }, to = 0 })
-		room.op(host, 1, { t = "brow", cells = { n + 1 }, to = 0 })
-		room.op(host, 1, { t = "brow", cells = { 5 }, to = 1 })
-		room.op(mate, 1, { t = "brow", cells = { 1, 2, 3, 999 }, to = 0 })
-		assert(n == 320 and brow(host) == whole, "bad brow ops are thrown away")
 		room.op(mate, 1, { t = "brow", cells = { 1, 2, 3 }, to = 0 })
-		room.op(host, 1, { t = "brow", cells = { 3 }, to = 2 })
+		room.op(mate, 1, { t = "brow", side = 3, to = 0 })
+		room.op(host, 1, { t = "brow", side = 1, to = 1 })
+		room.op(host, 1, { t = "brow", side = 1, slit = 3, to = 0 })
+		assert(n == 320 and brow(host) == whole, "bad brow ops are thrown away, cells of their own and slits nobody ordered too")
+		local function after(...) -- {to, side}: what the shapes alone make of it
+			local cells = BrowCut.full()
+			for _, op in { ... } do
+				for _, c in BrowCut.preset(nil, op[1], op[2]) do
+					cells[c] = if BrowCut.takes(cells[c], op[1]) then op[1] else cells[c]
+				end
+			end
+			return BrowCut.encode(cells)
+		end
+		room.op(mate, 1, { t = "brow", side = 1, to = 0, cells = { 1, 2, 3 } })
+		room.op(mate, 1, { t = "brow", side = 2, to = 0 })
+		room.op(host, 1, { t = "brow", side = 1, to = 2 })
 		local late = room.join(3)
 		run(1)
-		assert(brow(late) == "002" .. string.sub(whole, 4), "whoever joins late sees the cut")
+		assert(brow(late) ~= whole and brow(late) == after({ 0, 1 }, { 0, 2 }, { 2, 1 }), "whoever joins late sees the cut")
 		local locked = newRoom()
 		locked.start()
 		local starter = locked.join(4)
@@ -6467,10 +6610,10 @@ do
 			end
 			return n
 		end
-		locked.op(starter, 1, { t = "brow", cells = { 1, 2 }, to = 0 })
-		locked.op(starter, 1, { t = "brow", cells = { 3 }, to = 0 })
-		locked.op(starter, 1, { t = "brow", cells = { 1 }, to = 2 })
-		assert(locked.request(locked.join(5), "sync").chairs[1].state.brow == "000" .. string.sub(whole, 4), "the starter clippers shave, but the pencil has to be bought")
+		locked.op(starter, 1, { t = "brow", side = 1, to = 0 })
+		locked.op(starter, 1, { t = "brow", side = 2, to = 0 })
+		locked.op(starter, 1, { t = "brow", side = 1, to = 2 })
+		assert(locked.request(locked.join(5), "sync").chairs[1].state.brow == after({ 0, 1 }, { 0, 2 }), "the starter clippers shave, but the pencil has to be bought")
 		assert(said() == 1, "they notice, once per slip")
 	end)
 	check("server/Shift: the pore field syncs, bad vac ops are thrown away", function()
@@ -6486,18 +6629,25 @@ do
 		end
 		local whole = seated(host, chair).state.pores
 		assert(#whole >= 4 and whole == string.rep("4", #whole), "all plugged, four deep")
-		for _, cells in { { 0 }, { #whole + 1 }, { 1.5 }, {}, "all" } do
-			room.op(host, chair, { t = "vac", cells = cells, left = 3 })
+		for _, amt in { 0, #whole + 1, 1.5, 0 / 0, "all" } do
+			room.op(host, chair, { t = "vac", amt = amt, left = 3 })
 		end
 		for _, left in { -1, 4, 0.5, 0 / 0, "3" } do
-			room.op(host, chair, { t = "vac", cells = { 1 }, left = left })
+			room.op(host, chair, { t = "vac", amt = 1, left = left })
 		end
-		room.op(host, chair, { t = "vac", cells = { 1 } })
+		room.op(host, chair, { t = "vac", cells = { 1 }, left = 3 })
 		assert(pores(host) == whole, "bad vac ops are thrown away")
-		room.op(mate, chair, { t = "vac", cells = { 1, 3 }, left = 3 })
+		room.op(mate, chair, { t = "vac", amt = 2, left = 3, cells = { 1, 3 } })
 		local late = room.join(3)
 		run(1)
-		assert(pores(late) == "343" .. string.sub(whole, 4), "whoever joins late sees the same pores")
+		local plugs = {}
+		for i = 1, #whole do
+			plugs[i] = 4
+		end
+		for _, i in State.pulled({ pores = plugs }, { amt = 2, left = 3 }) do
+			plugs[i] = 3
+		end
+		assert(pores(late) == table.concat(plugs), "whoever joins late sees the same pores, and which ones is not up to the sender")
 	end)
 	check("server/Shift: a nose strip needs its unlock and time to set, a partner may finish it, latecomers see it half off", function()
 		table.clear(sleepers)
@@ -6638,18 +6788,32 @@ do
 		room.op(host, 1, { t = "cut", cells = table.move(cells, 101, 200, 1, {}), len = 0.05 })
 		run(2)
 		assert(select(2, State.litter(state(room.join(3)))) > 1, "but nobody sweeps ahead of the cut")
-		local paint = { t = "paint", layer = "mask", cells = { 1, 2, 3 } }
+		local paint = { t = "paint", layer = "mask", amt = 0.4, cells = { 1, 2, 3 }, at = { 0, 1 } }
 		room.op(host, 1, paint)
-		assert(next(state(host).mask) == nil, "no mask without the tub")
+		assert(state(host).mask == 0, "no mask without the tub")
 		host.profile.unlocked.clay = true -- the tub is the owner's: a guest's own would not count
 		room.join(4)
 		run(1)
+		for _, amt in { 0, -1, 0 / 0, "1", false, 1e-9 } do -- (1e-9: would keep a mask wet for ever)
+			room.op(host, 1, { t = "paint", layer = "mask", amt = amt })
+		end
+		room.op(host, 1, { t = "paint", layer = "mask", cells = { 1, 2, 3 } })
+		assert(state(host).mask == 0, "cells alone paint nothing")
+		table.clear(mate.got)
 		room.op(host, 1, paint)
+		local heard = 0
+		for _, m in mate.got do
+			if m.from == "Op" then
+				heard += 1
+				assert(m[2].t == "paint" and m[2].amt == 0.4 and not m[2].cells and not m[2].at, "nobody hears where it was rubbed")
+			end
+		end
+		assert(heard == 1 and state(host).mask == 0.4 and state(mate).mask == 0.4, "the same for everybody")
 		room.op(host, 1, { t = "peel", q = 1 }) -- still wet: the server calls it torn
 		assert(state(host).peeled == 0.5, "peeled too soon")
-		room.op(host, 1, { t = "paint", layer = "mask", cells = { 4 }, again = true })
+		room.op(host, 1, { t = "paint", layer = "mask", amt = 0.1, again = true })
 		local again = state(host)
-		assert(again.peeled == false and again.mask[4] and not again.mask[1], "a new coat")
+		assert(again.peeled == false and again.mask == 0.1, "a new coat")
 	end)
 	check("server/Shift: nobody comes for a service that anyone here has switched off", function()
 		local function all()
@@ -7002,18 +7166,14 @@ do
 		run(10)
 		local c = room.Room.of(p).chairs[1]
 		c.state = State.new(Orders.stubHead(), { services = { { kind = "pimples" } } }, 42)
-		local cells = {}
-		for i, spot in c.state.pimples do
-			cells[i] = c.state.cellAt[spot.v]
-		end
-		assert(#cells >= 3)
+		assert(#c.state.pimples >= 3)
 		room.op(p, 1, { t = "pop", i = 1, q = 1 })
-		room.op(p, 1, { t = "paint", layer = "mask", cells = cells })
+		room.op(p, 1, { t = "paint", layer = "mask", amt = 1 })
 		run(12)
 		assert(p.profile.life.pops == 1)
 		room.op(p, 1, { t = "peel", q = 1 })
 		room.op(p, 1, { t = "peel", q = 1 })
-		assert(p.profile.life.pops == #cells, "no missed or double-counted pops")
+		assert(p.profile.life.pops == #c.state.pimples, "no missed or double-counted pops")
 		assert(room.request(p, "rewind", 1) and p.profile.life.pops == 1, "only the direct pop stays")
 	end)
 	check("server/Cards: the work is counted, cards can be shown around, badges go out once", function()
@@ -7078,20 +7238,20 @@ do
 				prof.served, prof.day = 100, 8
 				prof.life.fives, prof.life.slaps, prof.life.pops, prof.life.earned = 1, 25, 100, 10000
 				prof.life.best = 100
-				prof.life.fly, prof.life.wig = 21, 19 -- (all three medals of each After Hours game)
+				prof.life.fly, prof.life.wig, prof.life.nap = 21, 19, 27 -- (all three medals of each After Hours game)
 				prof.meta.book.reg_gertrude = 2
 				prof.life.team, prof.life.place, prof.pets = 5, 3, { biscuit = true }
 				prof.life.drinks, prof.life.tips, prof.surprises = 25, 500, { phone = true, gum = true, property = true }
 				for _, u in Config.UNLOCKS do prof.unlocked[u.id] = true end
-				run(10)
-				assert(#room.awards == 28, "the Grand Spa counts before franchising")
+				run(14)
+				assert(#room.awards == #expected - 1, "the Grand Spa counts before franchising")
 				prof.cash = Config.FRANCHISE.fee
 				assert(room.request(p, "franchise"))
 			end
 			run(20)
 			table.sort(expected) -- (live, the franchise comes last)
 			table.sort(room.awards)
-			assert(#expected == 29 and table.concat(room.awards, " ") == table.concat(expected, " "), "one award per stamp: " .. table.concat(room.awards, " "))
+			assert(#expected == (if Config.AFTER.nap then 32 else 29) and table.concat(room.awards, " ") == table.concat(expected, " "), "one award per stamp: " .. table.concat(room.awards, " "))
 			room.quit(p)
 			run(5) -- the second server loads the first server's final save, with no badges owned
 		end
@@ -7600,10 +7760,10 @@ do
 		local function begin(room, p, own, game) -- {id, seed, game}, + go = when it starts, plan, mine = the round as their screen counts it
 			p.profile.afterFree = if own then p.profile.afterFree else 1 -- (own = with the play they have, and the game whose turn it is; else one on the house, of `game` or Fly Swat)
 			if not own then
-				p.profile.afterLast = if game == "wig" then "fly" else nil
+				p.profile.afterLast = Rules.ORDER[table.find(Rules.ORDER, game or "fly") - 1]
 			end
 			local r = assert(room.after(p, "start"))
-			r.go, r.plan = clock + Rules.LEAD, Rules.plan(r.game, r.seed)
+			r.go, r.plan = clock + Rules.LEAD, Rules.plan(r.game, r.seed, nil, r.easy)
 			r.mine = Rules.round(r.game, r.plan)
 			return r
 		end
@@ -7675,19 +7835,21 @@ do
 			run(5)
 			assert(s.shift.open and s.shift.n == 2 and not room.after(p, "start"))
 		end)
-		check("server/AfterHours: the day's event leaves the games their turns, and its golden fly pays once a real day", function()
+		check("server/AfterHours: a day about one of the games deals that one, and its golden fly pays once a real day", function()
 			local room, s, crew = salon(1)
 			local p = crew[1]
 			close(room, s, crew)
-			p.profile.plays = 8
-			for _, event in { "wigpocalypse", "flies" } do
+			p.profile.plays = 9
+			for event, game in { wigpocalypse = "wig", flies = "fly", elbows = "turns" } do
 				s.shared.event = event
-				for i = 1, 4 do
+				for i = 1, 3 do
+					local last = p.profile.afterLast
 					local r = begin(room, p, true)
-					assert(r.game == Rules.ORDER[(i - 1) % 2 + 1] and r.golden == (if event == "flies" and r.game == "fly" then true else nil), event)
+					assert(r.game == (if game == "turns" then Rules.gameFor({ afterLast = last }) else game) and r.golden == (if event == "flies" then true else nil), event)
 					run(30)
 				end
 			end
+			s.shared.event = "flies"
 			local before = epoch
 			for _, case in { "missed", "first", "again", "tomorrow" } do -- (each with a play of its own)
 				local swat, paid = case ~= "missed", case == "first" or case == "tomorrow"
@@ -7722,26 +7884,29 @@ do
 			local every = Config.AFTER.every
 			Config.AFTER.every = 2 -- the rule with a day between two plays, whatever the game is set to now
 			local host, mate = crew[1], crew[2]
+			local function turn(n) -- the nth game of somebody new
+				return Rules.ORDER[(n - 1) % #Rules.ORDER + 1]
+			end
 			local function no(p)
 				run(3)
 				local r, why = room.after(p, "start")
 				assert(not r and string.find(why, "No minigame play left"), tostring(why))
 			end
 			close(room, s, crew)
-			assert(begin(room, host, true).game == "fly")
+			assert(begin(room, host, true).game == turn(1))
 			assert(host.profile.afterFree == 0 and host.profile.afterWait == Config.AFTER.every, "spent as the round is dealt")
 			no(host)
 			assert(room.Room.of(host) == s and latest(host, "profile")[2].afterFree == 0, "and their screen knows")
 			evening(room, s, crew)
 			no(host) -- day 2
 			host.profile.plays = 1 -- a bought one
-			assert(begin(room, host, true).game == "wig" and host.profile.plays == 0, "a bought one: the other game")
+			assert(begin(room, host, true).game == turn(2) and host.profile.plays == 0, "a bought one: the other game")
 			no(host)
 			evening(room, s, crew)
-			assert(begin(room, host, true).game == "fly", "day 3: free again, and round again")
+			assert(begin(room, host, true).game == turn(3), "day 3: free again, and round again")
 			no(host)
 			assert(mate.profile.afterFree == 2, "the other one's plays wait for them")
-			assert(begin(room, mate, true).game == "fly" and begin(room, mate, true).game == "wig", "by turns in one evening, each player their own")
+			assert(begin(room, mate, true).game == turn(1) and begin(room, mate, true).game == turn(2), "by turns in one evening, each player their own")
 			no(mate)
 			-- a day on which nobody was served is no day
 			local wait = host.profile.afterWait
@@ -7858,6 +8023,132 @@ do
 			Rules.plan = deal
 			assert(ok, why)
 		end)
+		if Config.AFTER.nap then
+			local Nap = loaded["shared/NapRaid"]
+			-- Plays a round of it up to second `till`: pulls the thing that is out soonest, lets go at the warning (careful) or never; `late` =
+			-- seconds each message is on its way. What their screen counted is in r.mine.
+			local function raid(room, p, r, till, careful, late)
+				local mail = {}
+				local function act(x, y)
+					local t = clock - r.go
+					Rules.act(r.mine, t, x, y)
+					table.insert(mail, { clock + (late or 0), t, x, y })
+				end
+				while clock - r.go < till + (late or 0) do
+					local t = clock - r.go
+					while mail[1] and mail[1][1] <= clock do
+						local m = table.remove(mail, 1)
+						room.afterHit(p, r.id, m[2], m[3], m[4])
+					end
+					if t >= 0 and t < math.min(till, Nap.SECS) and not r.mine.over then
+						Nap.run(r.mine, t)
+						local hold = r.mine.hold
+						local asleep = Nap.asleep(r.plan, t) == "sleep"
+						if hold and careful and (not asleep or select(2, Nap.look(r.mine, hold.slot, t)) > Nap.LOUD - 0.1) then
+							act(hold.slot, 0)
+						elseif not hold and not r.mine.over and t >= r.mine.free and (asleep or not careful) then
+							local best = nil
+							for i, slot in r.mine.slots do
+								if (not careful or select(2, Nap.look(r.mine, i, t)) < 0.1) and (not best or slot.n < r.mine.slots[best].n) then
+									best = i
+								end
+							end
+							if best then
+								act(best, 1)
+							end
+						end
+					end
+					run(0.05)
+				end
+			end
+			check("server/AfterHours, Nap Raid: a play wins the medals and the stamp once; after it, it is free and never pays a stamp", function()
+				local room, s, crew = salon(1)
+				local p = crew[1]
+				assert(not room.after(p, "start", "again"), "the day is open")
+				close(room, s, crew)
+				local r = begin(room, p, true)
+				assert(r.game == "nap" and r.easy and not r.free and p.profile.afterFree == 0, "the first evening's first game, slow at first")
+				local had = p.profile.stamps or 0
+				raid(room, p, r, Nap.SECS + 1, true)
+				local sum = Nap.total(r.mine, Nap.SECS)
+				local got = room.after(p, "finish", r.id)
+				assert(got.score == sum and sum >= Rules.medals("nap")[1] and got.stamp and p.profile.stamps == had + 1 and p.profile.life.nap == sum, `a careful round: {got.score} of {sum}`)
+				local said = room.funnels[#room.funnels]
+				assert(said[1] == "NapRaid" and said[2] == sum and said[3].CustomField01 == "End - Time" and said[3].CustomField02 == "Round - 1", "the analytics")
+				local turn, best = Rules.gameFor(p.profile), sum
+				for i = 2, 4 do
+					run(2)
+					r = assert(room.after(p, "start", "again"))
+					assert(r.free and r.game == "nap" and not r.easy and p.profile.afterFree == 0 and Rules.gameFor(p.profile) == turn, "it takes no play and nobody's turn")
+					r.go, r.plan = clock + Rules.LEAD, Rules.plan("nap", r.seed)
+					r.mine = Rules.round("nap", r.plan)
+					raid(room, p, r, 14, true)
+					room.afterHit(p, r.id, 14, 0) -- on tiptoe
+					run(0.1)
+					got = room.after(p, "finish", r.id)
+					best = math.max(best, r.mine.score)
+					assert(got.score == r.mine.score and got.best == best and p.profile.life.nap == best and not got.stamp and p.profile.stamps == had + 1, "the best counts, no stamp")
+					said = room.funnels[#room.funnels]
+					assert(said[3].CustomField01 == "End - Tiptoed" and said[3].CustomField02 == "Round - " .. i)
+				end
+				run(2)
+				local no, why = room.after(p, "start")
+				assert(not no and string.find(why, "No minigame play left"), "the others still take a play")
+				local config = Config.AFTER
+				config.again = false -- (the one line that ends it)
+				run(2)
+				no, why = room.after(p, "start", "again")
+				config.again = true
+				assert(not no and string.find(why, "No minigame play left"), "switched off")
+			end)
+			check("server/AfterHours, Nap Raid: who never lets go wakes them and loses half; junk and old rounds count for nothing", function()
+				local room, s, crew = salon(1)
+				local p = crew[1]
+				close(room, s, crew)
+				local r = begin(room, p, false, "nap")
+				run(r.go - clock)
+				for _, junk in { 0 / 0, math.huge, -1, 4, 1.5, "1", {}, true } do
+					room.afterHit(p, r.id, 0.01, junk, 1)
+					room.afterHit(p, r.id, junk, 1, junk)
+					room.afterHit(p, r.id, 0.01, 1, junk)
+					run(0.06)
+				end
+				r = begin(room, p, false, "nap")
+				raid(room, p, r, 30, false)
+				assert(r.mine.over == "woke" and r.mine.stirs == Nap.STIRS)
+				local got = room.after(p, "finish", r.id)
+				assert(got.score == math.ceil(r.mine.score / 2), "half of it falls")
+				assert(room.funnels[#room.funnels][3].CustomField01 == "End - Woke")
+				room.afterHit(p, r.id, 31, 1, 1)
+				run(3)
+				r = begin(room, p, false, "nap")
+				raid(room, p, r, 5, true)
+				room.after(p, "finish", r.id) -- LEAVE in the middle: what is out is out
+				assert(room.funnels[#room.funnels][3].CustomField01 == "End - Left" and p.profile.life.nap >= r.mine.score)
+			end)
+			check("server/AfterHours, Nap Raid: letting go is worth what it was, however slow the message; only not for ever", function()
+				local room, s, crew = salon(1)
+				local p = crew[1]
+				close(room, s, crew)
+				local r = begin(room, p, false, "nap")
+				raid(room, p, r, Nap.SECS, true, Rules.LATE - 0.3)
+				assert(room.after(p, "finish", r.id).score == Nap.total(r.mine, Nap.SECS), "a slow line")
+				run(3)
+				r = begin(room, p, false, "nap")
+				run(r.go + 0.5 - clock)
+				room.afterHit(p, r.id, 0.5, 1, 1)
+				local eye
+				for _, e in r.plan.looks do
+					eye = eye or not e.fake and e
+				end
+				run(r.go + eye.t + Nap.GRACE + Rules.LATE + 1 - clock)
+				room.afterHit(p, r.id, eye.t - 0.1, 1, 0) -- "I let go in time", long after
+				run(0.6)
+				local score = room.after(p, "finish", r.id).score
+				assert(Nap.act(r.mine, 0.5, 1, 1))
+				assert(score == Nap.total(r.mine, clock - r.go), "too late to say so")
+			end)
+		end
 		check("server/AfterHours: four side by side in co-op and Compete; everybody sees the scores; the next day waits for nobody", function()
 			for _, mode in { "coop", "compete" } do
 				local room, s, crew = salon(if mode == "coop" then 4 else 2, mode)
@@ -8091,9 +8382,9 @@ do
 		local c = seated(b, 1)
 		local view = State.restore(Orders.stubHead(), c.state)
 		local lobby = room.client(b)
-		local blue = { t = "makeup", kind = "lips", cells = { 1 }, color = 2 }
-		local red = { t = "makeup", kind = "lips", cells = { 1 }, color = 3 }
-		State.apply(view, red) -- b saw their own colour before either echo came back
+		local blue = { t = "makeup", kind = "lips", amt = 0.6, color = 2 }
+		local red = { t = "makeup", kind = "lips", amt = 0.6, color = 3, now = { { 7, 1 } } }
+		State.apply(view, { t = "makeup", kind = "lips", amt = 0.6, color = 3 }) -- b saw their own colour before either echo came back
 		room.op(a, 1, blue)
 		room.op(b, 1, red)
 		assert(from(b, "Op") == 2)
@@ -8102,7 +8393,10 @@ do
 				State.apply(view, m[2])
 			end
 		end
-		assert(view.makeup.lips[1] == room.Room.of(a).chairs[1].state.makeup.lips[1], "last colour wins on both screens")
+		local theirs = room.Room.of(a).chairs[1].state.makeup.lips
+		assert(theirs[3] == 0.6 and math.abs(theirs[2] - 0.4) < 1e-6 and view.makeup.lips[3] == theirs[3] and view.makeup.lips[2] == theirs[2], "the last colour goes over the other on both screens")
+		assert(not theirs[7], "a client does not get to say what is on them")
+		assert(not lobby.acceptOp(c, blue, b.UserId, c.seq + 9, c.visit), "one colour only adds up: not twice")
 		assert(not lobby.acceptOp(c, { t = "massage" }, b.UserId, c.seq + 1, c.visit), "no second rub")
 		assert(not lobby.acceptOp(c, red, a.UserId, c.seq, c.visit), "snapshot covers this one")
 		assert(not lobby.acceptOp(c, red, a.UserId, c.seq + 1, -1), "different visit")
@@ -9668,11 +9962,11 @@ do
 		assert(dev("kit:spray") and s.chairs[1].order.guide == "spray" and s.chairs[1].order.services[1].kind == "haircut", "the spray lesson, on a haircut")
 		assert(dev("maskDry"))
 		local c = sat()
-		assert(next(c.state.mask) and room.Room.now(s) - c.maskAt > State.MASK_SET, "ready to peel")
+		assert(c.state.mask == 1 and room.Room.now(s) - c.maskAt > State.MASK_SET, "ready to peel")
 		assert(dev("maskWet"))
-		assert(not next(s.chairs[1].state.mask))
+		assert(s.chairs[1].state.mask == 0)
 		c = sat()
-		assert(next(c.state.mask) and room.Room.now(s) - c.maskAt < State.MASK_SET, "still drying")
+		assert(c.state.mask == 1 and room.Room.now(s) - c.maskAt < State.MASK_SET, "still drying")
 		assert(dev("cream") and s.chairs[1].order.services[1].kind == "moisturize" and not s.chairs[1].order.services[2])
 		-- the VIP pays double, into the test till only
 		assert(dev("vipPay"))
@@ -9917,6 +10211,18 @@ do
 		local seen = latest(fan, "enter")[2]
 		assert(seen.watch and seen.id == list[1].id and seen.chairs[1].seed == seated(star, 1).seed and hair(seen.chairs[1]) ~= hair(seated(star, 1)) and seen.seq >= 1, "all of it, as it is now")
 		assert(not seen.shift and not seen.summary, "but not the books")
+		assert(#(seen.shared.inShop or {}) == 0)
+		room.marker(star, "inShop", true)
+		assert(table.concat(latest(fan, "room", "inShop")[3], ",") == tostring(star.UserId), "their shop is open")
+		assert(room.lobby(fan, "watch") and room.lobby(fan, "watch", list[1].id) and latest(fan, "enter")[2].shared.inShop[1] == star.UserId, "also for whoever comes later")
+		room.marker(star, "inShop", "junk")
+		assert(#latest(fan, "room", "inShop")[3] == 0, "only true opens it")
+		for i = 1, 41 do
+			room.marker(star, "inShop", i % 2 == 1)
+		end
+		run(5)
+		room.marker(star, "inShop", false)
+		assert(from(fan, "Shop", 1) < 60 and #latest(fan, "room", "inShop")[3] == 0, "a flood is cut short")
 		local Spectate, seat = loaded["shared/Spectate"], loaded["shared/Config"].CHAIRS[1].Position
 		local cam = Spectate.encode(1, seat + V3.new(0, 4, -3), V3.new(0, 0, 1))
 		assert(table.concat(latest(star, "room", "spectators")[3], ",") == tostring(fan.UserId), "the stylist's eye counts one")
@@ -12676,6 +12982,11 @@ if FX_SOURCES then
 			end
 		end
 	end)
+end
+
+if NAP_SOURCES then
+	NAP_SOURCES.head = requireShim(find("shared/meshes/HeadData"))
+	setfenv(assert(loadstring(NAP_SOURCES.tests, "=nap_stage")), makeEnv(root))(NAP_SOURCES, check, loaded, V3, CF, RandomShim, makeEnv)
 end
 
 print(if failures == 0 then "selftest: all passed" else "selftest: " .. failures .. " failed")

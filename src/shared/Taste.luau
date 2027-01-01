@@ -7,6 +7,7 @@ local Taste = {}
 
 Taste.FIRST_DAY = 1
 Taste.DAY = 2
+Taste.LAST = if Config.CALLS then 3 else 2 -- (two phones ring for day 1's second customer, and maybe for day 2's: a day more to have it)
 Taste.CLOCK = 3 -- on this customer the timer runs for this many seconds after each bit of ordered work, and stands still otherwise
 
 -- unlock: what is teased. does: the one thing it may do here (no tooth gems: those are worth tips in some neighbourhoods).
@@ -37,11 +38,11 @@ function Taste.offer(profile, day: number, busy: boolean, last: boolean, owned, 
 		return nil
 	end
 	if day == Taste.FIRST_DAY then
-		if last and not Config.owns(Config.TOOL_BY_ID.maskbrush, owned) then
+		if not Config.CALLS and last and not Config.owns(Config.TOOL_BY_ID.maskbrush, owned) then
 			return "maskbrush"
 		end
 		return nil
-	elseif day ~= Taste.DAY then
+	elseif day < Taste.DAY or day > Taste.LAST then
 		return nil
 	end
 	local free, total = {}, 0
@@ -89,11 +90,11 @@ function Taste.selfTest()
 	end
 	assert(seen.maskbrush and seen.toothbrush and seen.lipstick and seen.cream, "each of them gets its turn")
 	assert(counts.maskbrush > counts.toothbrush and counts.maskbrush > counts.lipstick and counts.maskbrush > counts.cream, "the clay mask is offered most often")
-	assert(Taste.offer({}, 1, false, true, new, 1) == "maskbrush", "day 1 customer 2 previews the clay mask")
+	assert(Taste.offer({}, 1, false, true, new, 1) == (if Config.CALLS then nil else "maskbrush"), "day 1 customer 2 previews the clay mask, unless two phones ring")
 	assert(not Taste.offer({}, 1, false, false, new, 1), "day 1 earlier customer waits")
 	assert(not Taste.offer({}, 1, false, true, { starter = true, clay = true }, 1), "never lends mask if owned")
 	assert(not Taste.offer({ tasted = true }, 1, false, true, new, 1), "once on day 1 too")
-	assert(not Taste.offer({}, 3, false, true, new, 1), "fallback on day 2 only")
+	assert(not Taste.offer({}, Taste.LAST + 1, false, true, new, 1), "no later than that")
 	assert(not Taste.offer({ tasted = true }, 2, false, true, new, 1), "once")
 	assert(not Taste.offer({}, 2, true, false, new, 1) and Taste.offer({}, 2, true, true, new, 1), "a purchase goes first, the day's last customer has both")
 	for pick = 1, 12 do

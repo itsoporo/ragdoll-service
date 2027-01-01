@@ -9,6 +9,7 @@ local Gestures = require(ReplicatedStorage.Shared.Gestures)
 local Passes = require(script.Parent.Passes)
 local R = require(ReplicatedStorage.Shared.ReactionRules)
 local SalonEvents = require(ReplicatedStorage.Shared.SalonEvents)
+local Callers = require(ReplicatedStorage.Shared.Callers)
 local Room = require(script.Parent.Room)
 local NosePlugs = require(script.Parent.NosePlugs)
 local Meta = require(script.Parent.Meta) -- grudges live in profile.meta beside the regulars (one memory)
@@ -148,7 +149,7 @@ local function step(chair: number, c, dt: number)
 	elseif c.surprise and c.surprise.holds then -- one thing at a time
 		return
 	end
-	local n, lv, boost = served(c), level(c), today(c.salon, "sneezeBoost") or 1
+	local n, lv, boost = served(c), level(c), today(c.salon, "sneezeBoost") or Callers.get(c.order, "sneezeBoost") or 1
 	if n >= R.GATE.squirm and t >= r.nextSquirm then
 		local lead, dur = R.lead(R.SQUIRM.lead, lv), R.SQUIRM.dur
 		local id = fire(c, chair, "squirm", { lead = lead, dur = dur, amp = R.amp(lv) })
@@ -247,8 +248,10 @@ end
 -- Every applied op (Shift.onOp after State.apply): sneeze tickle, dizzy spin, slappers, who is working.
 function Reactions.observe(player: Player, chair: number, c, op)
 	local r, t = rec(c), op.t
-	if t == "cut" or (t == "makeup" and op.kind ~= "lips") then
+	if t == "cut" then
 		r.tickle += #op.cells
+	elseif t == "makeup" and op.kind ~= "lips" then
+		r.tickle += op.amt * #c.state.zones[op.kind]
 	elseif t == "slap" then
 		r.slappers[player.UserId] = true
 	elseif t == "spin" then

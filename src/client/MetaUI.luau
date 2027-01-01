@@ -44,11 +44,11 @@ local function rgb(t)
 	return if t then C(t[1], t[2], t[3]) else nil
 end
 
-local function call(kind: string, arg): (any, any, any)
+local function call(kind: string, ...): (any, any, any)
 	if not req then
 		return nil, "Not connected yet"
 	end
-	local ok, a, b, c = pcall(req.InvokeServer, req, kind, arg)
+	local ok, a, b, c = pcall(req.InvokeServer, req, kind, ...)
 	if not ok then
 		return nil, "Couldn't reach the salon"
 	end
@@ -159,7 +159,7 @@ function render.goals(m)
 	for _, g in m.daily.goals do
 		row(Ui.translate(MC.goalText(g)) .. "  " .. g.c .. "/" .. g.n, if g.done then "Done!" else "$" .. g.r, nil, nil, if g.done then GOLD else nil, true)
 	end
-	local s = MC.streakNow(m, day)
+	local s = m.streak.n
 	line(if m.streak.last == day then "Streak " .. s else string.format("Streak %d  ·  finish all 3 for +$%d", s, MC.STREAK_BONUS * math.min(s + 1, 7)), MUTED) -- (what MC.updateStreak pays)
 	heading("THIS WEEK")
 	for _, g in m.weekly.goals do
@@ -223,9 +223,7 @@ local function develop(reg, cover, opening: number)
 		local s = State.new(head, order, MC.lookSeed(reg))
 		s.hair = MC.decodeHair(cover[which], #s.scalp) or s.hair
 		if which == "after" and cover.lips then
-			for _, cell in s.zones.lips do
-				s.makeup.lips[cell] = 1
-			end
+			s.makeup.lips[1] = 1
 		end
 		local ok, view = pcall(CustomerView.new, STUDIO, { order = order, seed = MC.lookSeed(reg), state = State.snapshot(s) })
 		if ok and view then
@@ -341,7 +339,8 @@ function render.boards()
 	boardToken += 1
 	local token, kind = boardToken, state.board
 	task.spawn(function()
-		local list, err = call("board", kind)
+		local friends = kind == "friends"
+		local list, err = call("board", if friends then "global" else kind, friends)
 		if token ~= boardToken or not loading.Parent then
 			return -- tab changed or redrawn meanwhile
 		end

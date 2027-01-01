@@ -2,6 +2,7 @@
 -- back to the day's card, which waits underneath (HUD.setDecorating). The server deals each round, spends the play for it and keeps the score (server/AfterHours); what
 -- is counted here is only what is drawn until its answer comes.
 --   Fly Swat: a customer in our own chair (a real CustomerView, on this client alone), and flies that land on their face.
+--   Nap Raid: somebody asleep, with half the salon in their hair (client/NapStage).
 --   Wig Rescue: two dummy heads on our gloves, carried by the pointer. Heads and wigs are Blender meshes (tools/blender/build_wigs.py), frozen: no editable memory.
 -- Everything is built for the stage and freed by stop(), which may come at any moment: the next day opens, another salon, LEAVE.
 local GuiService = game:GetService("GuiService")
@@ -25,6 +26,7 @@ local HudLobby = require(script.Parent:WaitForChild("HudLobby"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local Lobby = require(script.Parent:WaitForChild("Lobby"))
 local MeshBuilder = require(script.Parent:WaitForChild("MeshBuilder"))
+local NapStage = require(script.Parent:WaitForChild("NapStage"))
 local PassKeys = require(script.Parent:WaitForChild("PassKeys"))
 local Quality = require(script.Parent:WaitForChild("Quality"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
@@ -38,7 +40,7 @@ local WHITE, BLACK, GOLD = Color3.new(1, 1, 1), Color3.new(), Ui.C.star
 local AIM_SPEED = 0.95 -- of the screen's height a second, with the stick or the keys
 
 local hooks -- {free() -> make room in memory, hands(playing), toast(text), profile()}
--- The game that is open: {game, ui, stage, film, phase, id, plan, round = Rules.round, best, t0 = os.clock() of GO, aim, strike, shown, opensAt, ready}
+-- The game that is open: {game, ui, stage, film, phase, id, plan, round = Rules.round, best, t0 = os.clock() of GO, aim, strike, shown, opensAt, ready, free = it takes no play, saying = until when big words stay up}
 -- phase: "intro", "ask" the server, "play" (from the 3, 2, 1 on), "over". shown = a card is up: the intro, or the result.
 -- stage = nil until it is built (while the intro is read). film = the intro's {view = ViewportFrame, world, hit(words), step(t, ...)}
 local run = nil
@@ -671,7 +673,10 @@ function wig.film(stage, film)
 	end
 end
 
-local GAMES = { fly = fly, wig = wig }
+-- each: build(r) -> stage | nil, free(stage), rest(stage), reset(stage, r), film(stage, film), frame(stage, r, dt, active, parked), and if there is
+-- something to press press(stage, r), release(stage, r); ending(stage, r) -> words, seconds, and ended(stage) -> a line for the result.
+local GAMES = { fly = fly, wig = wig, nap = NapStage }
+NapStage.palmAt = palmAt
 
 ----------------------------------------------------------------------------------------------------
 -- The pointer: mouse, finger, stick or WASD. Never arrow keys.
@@ -705,6 +710,19 @@ local function press()
 		GAMES[r.game].press(r.stage, r)
 	end
 end
+local function release()
+	local r = run
+	if r and r.stage and r.round and GAMES[r.game].release then
+		GAMES[r.game].release(r.stage, r)
+	end
+end
+-- TIPTOE OUT: the round ends with what they have (NapStage). Before GO there is only LEAVE.
+local function out()
+	local r = run
+	if r and r.phase == "play" and os.clock() >= r.t0 and GAMES[r.game].out then
+		GAMES[r.game].out(r.stage, r)
+	end
+end
 
 local function point(io: InputObject)
 	if run then
@@ -713,9 +731,22 @@ local function point(io: InputObject)
 end
 
 strike.Pressed:Connect(press)
+strike.Released:Connect(release)
 quit.Pressed:Connect(function()
-	AfterHours.leave()
+	local r = run
+	if r and GAMES[r.game].out and (r.phase == "over" or r.phase == "play" and os.clock() >= r.t0) then
+		out()
+	else
+		AfterHours.leave()
+	end
 end)
+UserInputService.InputEnded:Connect(function(io)
+	if io == finger or io.UserInputType == Enum.UserInputType.MouseButton1 then
+		finger = nil
+		release()
+	end
+end)
+UserInputService.WindowFocusReleased:Connect(release) -- (the button's end is never heard of)
 UserInputService.TouchMoved:Connect(function(io)
 	if io == finger then
 		point(io)
@@ -734,17 +765,24 @@ end
 
 local function finish(r)
 	r.phase = "over"
-	Sfx.play("bell", nil, 0.7)
-	r.ui.say(Ui.translate("TIME!"))
-	task.wait(0.5) -- (the last hits are on their way)
+	local words, secs = Ui.translate("TIME!"), 0.5 -- (the last hits are on their way)
+	if GAMES[r.game].ending then
+		words, secs = GAMES[r.game].ending(r.stage, r)
+		r.ui.raid(nil)
+	else
+		Sfx.play("bell", nil, 0.7)
+	end
+	r.ui.say(words)
+	task.wait(secs)
 	local answer = if run == r then invoke("finish", r.id) else nil
 	if run ~= r then
 		return
 	end
 	-- no answer: the server counts the round all the same
-	local score = Rules.total(r.round, Rules.SECS)
+	local score = Rules.total(r.round, Rules.secs(r.game))
 	answer = answer or { score = score, best = math.max(r.best, score), was = r.best }
 	r.best, r.shown = answer.best, true
+	answer.ended = if GAMES[r.game].ended then GAMES[r.game].ended(r.stage) else nil
 	GAMES[r.game].rest(r.stage)
 	hooks.hands(false)
 	r.ui.set(answer.score, r.best, 0)
@@ -765,7 +803,7 @@ local function ask(r)
 	if run ~= r then
 		return
 	end
-	local round, message = invoke("start")
+	local round, message = invoke("start", if r.free then "again" else nil)
 	if run ~= r then
 		return
 	elseif not round or round.game ~= r.game then
@@ -773,17 +811,31 @@ local function ask(r)
 		hooks.toast(message or "Couldn't reach the salon. Try again!")
 		return
 	end
-	r.id, r.plan = round.id, Rules.plan(round.game, round.seed, round.golden)
+	r.id, r.plan = round.id, Rules.plan(round.game, round.seed, round.golden, round.easy)
 	r.round = Rules.round(round.game, r.plan)
 	r.t0, r.phase = os.clock() + Rules.LEAD, "play"
+	r.saying = 0
 	GAMES[r.game].reset(r.stage, r)
+end
+
+-- The id of the day's event: it may be about one of the games (Shared.SalonEvents).
+local function event(): string?
+	return Lobby.shared.event
+end
+
+-- May Nap Raid be played without a play here? Its card says so when there was none left, and its result always.
+local function again(r): boolean
+	return r ~= nil and r.game == "nap" and Rules.again() and (r.free or r.id ~= nil)
 end
 
 -- START, and the result's key, which goes on to the next game's card: with a play to spend (the server has the last word on that).
 local function play()
 	local r = run
-	if r and r.shown and Rules.ready(hooks.profile()) then
-		if Rules.gameFor(hooks.profile()) ~= r.game then
+	if r and r.shown and again(r) then
+		r.free = true
+		task.spawn(ask, r)
+	elseif r and r.shown and Rules.ready(hooks.profile()) then
+		if Rules.gameFor(hooks.profile(), event()) ~= r.game then
 			AfterHours.stop()
 			AfterHours.open(r)
 			return
@@ -793,12 +845,12 @@ local function play()
 end
 
 -- What there is to play: {ready = a play (free or bought), count = how many are waiting, buy = the price of one with its Robux
--- sign | nil, paying = one is on its way, wait = salon days until the next free one}.
+-- sign | nil, paying = one is on its way, wait = salon days until the next free one, again = this one takes no play}.
 local function state()
 	local prof = hooks.profile()
 	local ready = Rules.ready(prof)
 	paying = paying and not ready
-	return { ready = ready, count = Rules.plays(prof), buy = if ready then nil else PassKeys.price("afterPlay", function() end), paying = paying, wait = Rules.wait(prof) }
+	return { ready = ready, count = Rules.plays(prof), buy = if ready then nil else PassKeys.price("afterPlay", function() end), paying = paying, wait = Rules.wait(prof), again = again(run) }
 end
 
 function AfterHours.isOpen(): boolean
@@ -823,13 +875,13 @@ end
 -- LEAVE, DONE and B: back to the card. What was scored so far is already counted.
 function AfterHours.leave()
 	local r = run
-	if r and r.phase == "play" then
+	if r and (r.phase == "play" or r.phase == "over" and not r.shown) then
 		task.spawn(invoke, "finish", r.id)
 	end
 	AfterHours.stop()
 end
 
--- The film's own half (Hands and viewport): glove(hand, pose) -> {model, palm = where its palm is on it}.
+-- The film's own half (Hands and viewport): glove(hand, pose) -> {model, palm = where its palm is on it, pinch = between its finger and thumb}.
 local function filmOf(view, hit)
 	local film = { view = view, hit = hit, world = Ui.new("WorldModel", { Parent = view }), next = 0, t0 = os.clock() }
 	view.CurrentCamera = Ui.new("Camera", { Parent = view, FieldOfView = 30 })
@@ -838,7 +890,7 @@ local function filmOf(view, hit)
 		local model = Ui.new("Model", { Parent = film.world })
 		Hands.preview(h, Hands.POSES[pose], IDENT, model)
 		model.WorldPivot = IDENT
-		return { model = model, palm = Hands.workOffset(h, "PalmContact") }
+		return { model = model, palm = Hands.workOffset(h, "PalmContact"), pinch = (Hands.workOffset(h, "IndexTip") + Hands.workOffset(h, "ThumbTip")) / 2 }
 	end
 	return film
 end
@@ -849,32 +901,36 @@ function AfterHours.open(H)
 		return
 	end
 	local offer = state()
-	if not offer.ready and Config.AFTER.product <= 0 then
+	local free = not offer.ready and Rules.again() -- nothing left to play: Nap Raid for the fun of it
+	if not offer.ready and not free and Config.AFTER.product <= 0 then
 		return -- (the card's key says when the next one comes)
 	end
-	local event = SalonEvents.byId(Lobby.shared.event or "")
-	local game = Rules.gameFor(hooks.profile())
+	local today = SalonEvents.byId(event() or "")
+	local game = if free then "nap" else Rules.gameFor(hooks.profile(), event())
 	local r = {
 		game = game, phase = "intro", shown = true, best = (hooks.profile().life or {})[game] or 0, aim = workspace.CurrentCamera.ViewportSize / 2,
-		opensAt = H.opensAt, ready = H.ready,
+		opensAt = H.opensAt, ready = H.ready, free = free,
 	}
 	run = r
 	r.ui = Hud.open({
-		game = game, best = r.best, leave = AfterHours.leave, play = play, golden = game == "fly" and event ~= nil and event.goldenFly == true,
+		game = game, best = r.best, leave = AfterHours.leave, play = play, golden = game == "fly" and today ~= nil and today.goldenFly == true, out = out,
 		buy = function()
 			PassKeys.buy("afterPlay")
 		end,
 		state = state,
 		press = function(io)
-			point(io)
 			if io.UserInputType == Enum.UserInputType.Touch then
+				if finger and GAMES[game].release then
+					return -- (one finger pulls: a second one is no new press)
+				end
 				finger = io
 			end
+			point(io)
 			press()
 		end,
 	})
 	GuiService.SelectedObject = nil -- (a pad was on the card's key)
-	if not offer.ready then
+	if not offer.ready and not free then
 		PassKeys.offered("afterPlay")
 	end
 	r.film = filmOf(r.ui.intro())
@@ -935,7 +991,7 @@ function AfterHours.frame(dt: number, active, parked)
 	if film and film.step and os.clock() >= film.next then
 		film.next = os.clock() + 1 / 30
 		-- (Reduced Motion: one still of it)
-		local ok, why = pcall(film.step, if GuiService.ReducedMotionEnabled then (if r.game == "fly" then 0.75 else 1.05) else os.clock() - film.t0, active, parked)
+		local ok, why = pcall(film.step, if GuiService.ReducedMotionEnabled then (if r.game == "fly" then 0.75 elseif r.game == "nap" then 1.3 else 1.05) else os.clock() - film.t0, active, parked)
 		if not ok then
 			warn("[AfterHours] the film stops:", why)
 		end
@@ -944,6 +1000,9 @@ function AfterHours.frame(dt: number, active, parked)
 		end
 	end
 	context.Enabled = not (r.shown or HudLobby.up() or GuiService.MenuIsOpen)
+	if r.phase == "play" and not context.Enabled then
+		release() -- (a menu came up over it)
+	end
 	local size = workspace.CurrentCamera.ViewportSize
 	if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
 		local mouse = UserInputService:GetMouseLocation()
@@ -959,11 +1018,14 @@ function AfterHours.frame(dt: number, active, parked)
 
 	if r.phase == "play" then
 		local t = os.clock() - r.t0
-		if t >= Rules.SECS then
+		local secs = Rules.secs(r.game)
+		if t >= secs or r.round.over then
 			task.spawn(finish, r)
 		else
-			r.ui.say(if t < 0 then tostring(math.ceil(-t)) elseif t < 0.7 then Ui.translate("GO!") else "", t < 0)
-			r.ui.set(math.max(0, r.round.score), r.best, math.min(Rules.SECS, Rules.SECS - t))
+			if os.clock() >= r.saying then
+				r.ui.say(if t < 0 then tostring(math.ceil(-t)) elseif t < 0.7 then Ui.translate("GO!") else "", t < 0)
+			end
+			r.ui.set(math.max(0, r.round.score), r.best, math.min(secs, secs - t))
 		end
 	end
 	r.ui.aim(if r.phase == "play" and r.game == "fly" and not touch() then r.aim else nil)

@@ -5,7 +5,9 @@
 -- (Shared.AfterHours.act), so only aimed play in its time and at a hand's pace adds up. A round counts when it is over: time up, LEAVE, or cut
 -- by the next day. Whoever disconnects or changes saves in the middle loses that round and nothing else. Whoever plays counts as
 -- still shopping (s.shopping), also after asking for the next day; the day's own deadline (Shift "nextShift") stands.
--- Remotes: After RemoteFunction ("start") -> {id, seed, game, golden = one fly is worth cash, once a real day (Shared.SalonEvents)} | nil, message;
+-- Nap Raid may also be played without a play, as often as they like (Config.AFTER.again): for the score and the medals, never for a gift box stamp.
+-- Remotes: After RemoteFunction ("start", "again" = Nap Raid without a play | nil) -> {id, seed, game, golden = one fly is worth cash, once a real day
+--          (Shared.SalonEvents), easy = their first Nap Raid, free = it took no play} | nil, message;
 --          ("finish", id) -> {score, best, was, stamp = a gift box stamp was won, gold = cash for the golden fly} | nil
 --          AfterHit RemoteEvent (id, seconds after GO, x, y): see Shared.AfterHours.act
 -- Everybody in the salon sees the scores of the rounds being played: Shop("room", "after", {{id = userId, score}} | nil).
@@ -27,7 +29,7 @@ local AfterHours = {}
 
 local STEP = 0.5 -- seconds between two looks at the rounds (and two score boards)
 local rng = Random.new()
-local rounds = {} -- [Player] = their last round: {id, s, prof, game, free = not a bought play, stamp, play = Shared.AfterHours.round, score = the final one, was, at = os.clock() of GO, done}
+local rounds = {} -- [Player] = their last round: {id, s, prof, game, free = a play, and not a bought one, stamp, nth = the evening's how manyeth Nap Raid, play = Shared.AfterHours.round, score = the final one, was, at = os.clock() of GO, done}
 local nextId = 0
 local buckets = setmetatable({}, { __mode = "k" }) -- [Player] = {ask, hit}
 
@@ -55,7 +57,7 @@ end
 local function round(player: Player, id)
 	local r = rounds[player]
 	if r and r.id == id and not r.done and Room.of(player) == r.s and Room.profiles[player] == r.prof and closed(player, r.s)
-		and os.clock() <= r.at + Rules.SECS + Rules.LATE then
+		and os.clock() <= r.at + Rules.secs(r.game) + Rules.LATE then
 		return r
 	end
 	return nil
@@ -101,10 +103,14 @@ local function over(player: Player, r)
 	-- shortcut: a bought play never wins a gift box stamp (gift boxes are random, so it would be a paid way to random items); before Config.AFTER.product
 	-- is priced, the rules card and the closing card must say so (client/HudAfter, client/HudDay)
 	r.stamp = r.free and r.score >= Rules.medals(r.game)[1]
+	if r.game == "nap" then
+		local ending = r.play.over
+		Analytics.nap(player, r.score, r.nth, if ending == "woke" then "Woke" elseif ending == "out" then "Tiptoed" elseif os.clock() - r.at >= Rules.secs("nap") then "Time" else "Left")
+	end
 	if r.stamp then
 		Furnishings.earn(r.prof, 1)
 	end
-	for i, e in r.play.plan do
+	for i, e in if r.game == "fly" then r.play.plan else {} do
 		if e.golden and (r.play.got[i] or 0) > 0 then
 			r.gold = payGold(player, r.prof)
 		end
@@ -127,29 +133,34 @@ local function onRequest(player: Player, kind, id)
 	end
 	if kind == "start" then
 		local s, prof = Room.of(player), Room.profiles[player]
-		if not (prof and closed(player, s)) then
+		local again = id == "again" and Rules.again()
+		local event = SalonEvents.byId(s and s.shared.event or "")
+		local game = if again then "nap" elseif prof then Rules.gameFor(prof, event and event.id) else nil
+		if not (prof and game and closed(player, s)) then
 			return nil, "The minigame starts when the day is done."
-		elseif not Rules.ready(prof) then
+		elseif not again and not Rules.ready(prof) then
 			return nil, "No minigame play left for tonight."
-		elseif s.shift.nextAt - Room.now(s) < Rules.LEAD + Rules.SECS then -- (the doors would cut the round, and the play is gone)
+		elseif s.shift.nextAt - Room.now(s) < Rules.LEAD + Rules.secs(game) then -- (the doors would cut the round, and the play is gone)
 			return nil, "The next day is about to start. Play after it!"
 		end
 		local last = rounds[player]
 		nextId += 1
-		local event = SalonEvents.byId(s.shared.event or "")
-		local game = Rules.gameFor(prof)
 		local golden = if game == "fly" and event and event.goldenFly then true else nil
+		local easy = if game == "nap" and (Stylist.life(prof).nap or 0) == 0 then true else nil
 		local seed = rng:NextInteger(1, 1e9)
 		rounds[player] = {
-			id = nextId, s = s, prof = prof, game = game, free = (prof.afterFree or 0) > 0, play = Rules.round(game, Rules.plan(game, seed, golden)), score = 0,
+			id = nextId, s = s, prof = prof, game = game, free = not again and (prof.afterFree or 0) > 0, play = Rules.round(game, Rules.plan(game, seed, golden, easy)), score = 0,
 			was = Stylist.life(prof)[game], at = os.clock() + Rules.LEAD,
+			day = s.shift.n, nth = (if last and last.s == s and last.day == s.shift.n then last.nth else 0) + (if game == "nap" then 1 else 0),
 		}
 		rounds[player].waiting = not s.shopping[player] or (last ~= nil and last.s == s and not last.done and last.waiting) -- asked for the next day already (or before a round they left without "finish"):
 		s.shopping[player] = true -- a partner's asking must not cut the round, and the play with it
-		Rules.spend(prof)
-		Room.profile(player)
-		task.spawn(Save.save, player, prof)
-		return { id = nextId, seed = seed, game = game, golden = golden }
+		if not again then
+			Rules.spend(prof, event and event.id)
+			Room.profile(player)
+			task.spawn(Save.save, player, prof)
+		end
+		return { id = nextId, seed = seed, game = game, golden = golden, easy = easy, free = if again then true else nil }
 	elseif kind == "finish" then
 		local r = rounds[player]
 		if not r or r.id ~= id then
@@ -164,9 +175,14 @@ local function onRequest(player: Player, kind, id)
 end
 
 local function onHit(player: Player, id, t, x, y)
-	local r = if allow(player, "hit", 6, 10) then round(player, id) else nil
+	local nap = rounds[player] and rounds[player].game == "nap" -- (every pull is two messages, and a lost one would be a hold that never ends)
+	local r = if allow(player, if nap then "pull" else "hit", if nap then 24 else 6, if nap then 40 else 10) then round(player, id) else nil
 	local late = if r and type(t) == "number" then os.clock() - r.at - t else nil
-	if late and late >= -Rules.EARLY and late <= Rules.LATE then
+	if late and r.game == "nap" then
+		-- letting go is not worth less because the message was slow: it then counts as late as it may be
+		local now = os.clock() - r.at
+		Rules.act(r.play, math.clamp(t, math.max(r.play.last, now - Rules.LATE), math.max(r.play.last, now + Rules.EARLY)), x, y)
+	elseif late and late >= -Rules.EARLY and late <= Rules.LATE then
 		Rules.act(r.play, t, x, y)
 	end
 end

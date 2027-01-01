@@ -58,6 +58,13 @@ SHOTS = [
       for n, w, h in (("", 1100, 750), ("_phone", 568, 262))],
     *[dict(name=f"after_intro_{game}{n}", after=game, intro=how, w=w, h=h, phone=bool(n), result=dict(score=0, best=9, was=9)) for game, how in (("fly", "play"), ("wig", "buy"))
       for n, w, h in (("", 1100, 750), ("_phone", 568, 262))],
+    *[dict(name=f"after_{what}nap{n}", after="nap", w=w, h=h, phone=bool(n), result=dict(score=8, best=12, was=5, ended="They woke up, and half of it fell. Tiptoe out in time!"), **more)
+      for what, more in (("", {}), ("intro_", dict(intro="again"))) for n, w, h in (("", 1100, 750), ("_phone", 568, 262))],
+    # the round itself, over tools/blender/render_nap_raid.py's picture of it when that is there
+    *[dict(name=f"nap_{state}{n}", after="nap", w=w, h=h, phone=phone, behind=f"launch_{behind}.png", result=dict(score=8, best=12, was=5), say=say,
+           raid=dict(on=True, state=state, u=.4, breath=.6, stirs=stirs, score=8, side=side, pick=pick, tight=tight))
+      for state, say, stirs, tight, n, w, h, phone, behind, side, pick in (("sleep", "", 0, .5, "", 1280, 720, False, "n_pull", 1, 1), ("tell", "STOP!", 1, 1, "", 1280, 720, False, "n_deep", 1, 3),
+        ("look", "CAUGHT!", 2, .8, "", 1280, 720, False, "n_peek", 1, 2), ("tell", "STOP!", 1, .9, "_phone", 667, 375, True, "n_phone", 1, 2), ("sleep", "", 1, .3, "_left", 667, 375, True, "n_left", -1, 1))],
     dict(name="after_flight", after="fly", at=2.95, w=1100, h=750, result=dict(score=28, best=28, was=0)),
     dict(name="after_ring_phone", after="fly", at=3.65, w=568, h=262, phone=True, result=dict(score=28, best=28, was=0)),
     dict(name="portraits", portraits=PEOPLE, cols=4, w=1820, h=1716, face=(9, 6, 246)),       # face = HudSlip's box
@@ -104,10 +111,10 @@ def lua(v):
 
 
 def run():
-    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudTour", "HudDay", "HudAfter", "Reward", "HudTitle", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3", "PlugsData")}
+    src = {n: read("src", "client", n + ".luau") for n in ("Ui", "HudShop", "HudTour", "HudDay", "HudAfter", "HudNap", "Reward", "HudTitle", "PageTurn", "CatalogueArt", "CatalogueData1", "CatalogueData2", "CatalogueData3", "CatalogueDataRepairs", "HudArt", "HudData1", "HudData2", "HudData3", "PlugsData")}
     src["Phone"] = read("src", "client", "Phone.luau")
     src["HudCash"] = read("src", "client", "HudCash.luau")
-    for n in ("Config", "Repairs", "MetaConfig", "JewelryList", "Faces", "Vip", "Looks", "Patience", "Reading", "Codes", "Modes", "AfterHours", "Stylist", "SalonEvents"):
+    for n in ("Config", "Repairs", "MetaConfig", "JewelryList", "Faces", "Vip", "Looks", "Patience", "Reading", "Codes", "Modes", "AfterHours", "NapRaid", "Stylist", "SalonEvents"):
         src[n] = read("src", "shared", n + ".luau")
     src["Orders"] = "return { STYLES = {}, KIND_LABEL = {}, KINDS = {}, nextFresh = function(list) return (list or {})[1] end }"                      # MetaConfig loads it, the day card uses nothing of it
     src["Furnishings"] = "return { free = function() return 0 end }"
@@ -342,6 +349,9 @@ def main():
         seen[name] = seen.get(name, -1) + 1
         w, h = (int(tree["Size"][k]) for k in (1, 3))
         im = Image.new("RGBA", (w * SS, h * SS), (112, 104, 118, 255))
+        behind = os.path.join(ROOT, "tools", "blender", "_out", next((s["behind"] for s in SHOTS if s["name"] == name and "behind" in s), "-"))
+        if os.path.exists(behind):
+            im = Image.open(behind).convert("RGBA").resize(im.size)
         im = Screen(images).draw(im, tree, (0, 0, w * SS, h * SS), SS)
         many = sum(1 for n, _ in frames if n == name) > 1
         im.convert("RGB").resize((w, h), Image.LANCZOS).save(os.path.join(OUT, name + ("_%d" % seen[name] if many else "") + ".png"))

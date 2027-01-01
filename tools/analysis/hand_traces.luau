@@ -27,7 +27,7 @@ local function trace(device, w, h)
 		m[name] = setfenv(assert(loadstring(src[name], "=" .. name)), m.env)()
 	end
 	local function bone() return { pos = Vector3.zero, xr = Vector3.zero } end
-	local view = { state = { slaps = 0, mask = {} }, order = {}, cf = CFrame.identity,
+	local view = { state = { slaps = 0, mask = 0 }, order = {}, cf = CFrame.identity,
 		iHead = 1, iNeck = 2, iJaw = 3, bones = { bone(), bone(), bone() }, dom = {}, headC = head,
 		_world = function() return CFrame.identity end, headPosition = function() return head end,
 		blackheadAt = noop, pimpleAt = noop, foodAt = noop, push = noop, express = noop }
@@ -382,7 +382,7 @@ local function haul(id, device, w, h, turn)
 	m.surprises = { WaitForChild = function(_, name) return inner[name] end }
 
 	local view = { iNeck = 1, iHead = 2, bones = { { pos = Vector3.new(0, 1.5, 0), tr = Vector3.zero }, { pos = Vector3.new(0, 2, 0), tr = Vector3.zero } }, headC = Vector3.new(0, 2.9, 0),
-		state = { scalp = {}, hair = {}, mask = {} }, decoded = { positions = {}, normals = {} }, reaction = {}, order = {}, shed = { lying = 0 },
+		state = { scalp = {}, hair = {}, mask = 0 }, decoded = { positions = {}, normals = {} }, reaction = {}, order = {}, shed = { lying = 0 },
 		hairDepth = function() return 0.3 end, blackheadAt = noop, pimpleAt = noop, foodAt = noop }
 	for _, name in { "express", "lookAt", "holdStill", "vocal", "push" } do view[name] = noop end
 	for a = 0, 330, 15 do

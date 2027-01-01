@@ -243,6 +243,7 @@ local function audit(d, desktop)
 			return answer
 		end
 		local function step(at)
+			player:SetAttribute("StayCash", 40)
 			player:SetAttribute("StayAt", at)
 			run(0.1)
 			HUD.update(0.1, ctx)
@@ -250,7 +251,12 @@ local function audit(d, desktop)
 		step(nil)
 		assert(not gift.Visible, "a gift the server knows nothing of")
 		step(100000 + 754)
-		assert(gift.Visible and find(gift, "Time").Text == "12:34" and find(gift, "Time").Visible and not gift.Selectable, "the countdown")
+		assert(gift.Visible and find(gift, "Time").Text == "12:34" and find(gift, "Amount").Text == "$40" and not find(gift, "Dot").Visible and not gift.Selectable, "the countdown and what is in it")
+		local settled = HUD.settled
+		HUD.settled = function() return false end
+		step(100000 + 754)
+		assert(gift.Visible, "no playtime gift before the shop: the second customer should see it")
+		HUD.settled = settled
 		click(ui, "StayGift")
 		assert(asked == 0, "opened before its time")
 		loaded.Lobby.watch = true
@@ -263,7 +269,7 @@ local function audit(d, desktop)
 		assert(not gift.Visible, "a gift over the bench")
 		loaded.CameraRig.view = view
 		step(100000)
-		assert(gift.Visible and gift.Selectable and not find(gift, "Time").Visible, "ready")
+		assert(gift.Visible and gift.Selectable and find(gift, "Time").Text == "CLAIM" and find(gift, "Dot").Visible and find(gift, "Card").BackgroundColor3 == loaded.Ui.C.star, "ready")
 		click(ui, "StayGift")
 		run(1)
 		step(100000)
@@ -272,7 +278,9 @@ local function audit(d, desktop)
 		click(ui, "StayGift")
 		click(ui, "StayGift")
 		assert(asked == 2, "a double press asks twice")
-		run(1)
+		run(0.5)
+		assert(gift.Visible and find(gift, "Amount").Text == "+$40" and not find(gift, "Time").Visible, "what it paid")
+		run(1.2)
 		step(nil)
 		assert(not gift.Visible, "opened, and still there")
 		run(6)
@@ -506,7 +514,7 @@ local function audit(d, desktop)
 		cam.ViewportSize = V2.new(w, h + d[4])
 	end
 	local function person()
-		return {state = {mask = {}}, headPosition = function() return spot3(w / 2, h / 2, 5.8) end, pimplePosition = function() return nil end,
+		return {state = {mask = 0}, headPosition = function() return spot3(w / 2, h / 2, 5.8) end, pimplePosition = function() return nil end,
 			mouthPosition = function() return spot3(w / 2, h / 2 + 20, 5) end, foodPosition = noop, makeupPosition = function() return spot3(w / 2, h / 2, 5) end, maskSetFraction = function() return 0 end,
 			cf = {LookVector = setmetatable({}, {__mul = function(a) return a end})}}
 	end
@@ -628,7 +636,7 @@ local function audit(d, desktop)
 			assert(find(ui, "Skip").Visible, "no SKIP under the last note")
 		end
 		local ready, enough, was = false, 2, { view.maskSetFraction, view.state }
-		view.state = { mask = { [1] = true }, strip = true }
+		view.state = { mask = 1, strip = true }
 		view.maskSetFraction = function() return if ready then 1 else 0.4 end
 		view.strip = { p = 0, setness = function() return if ready then 1 else 0.4 end }
 		loaded.Orders.toolsFor = function() return { "maskbrush", "hands" }, enough end
@@ -701,7 +709,7 @@ local function audit(d, desktop)
 		Card.place("game")
 		local kit = {starter = true, wash = true}
 		HUD.setUnlocked(kit)
-		local ctx = {view = {state = {mask = {}}}, order = order, held = {id = "foam"}, stone = 0}
+		local ctx = {view = {state = {mask = 0}}, order = order, held = {id = "foam"}, stone = 0}
 		HUD.setCustomer({order = order, seed = 123}, ctx.view, 1)
 		HUD.update(0.5, ctx)
 		run(1)
@@ -859,14 +867,14 @@ local function audit(d, desktop)
 				or scene == "decor help" or scene:find("slots$") or scene == "rules" or scene == "ask"
 				or scene == "stylist" or scene == "WRIST" or scene == "TOOLS" or scene == "result" or scene == "closing"
 				or scene == "cash" or scene == "starter pack" or scene == "fancy card" or scene == "truck" or scene == "invite" or scene == "invite guest"
-				or scene == "gift odds" or scene == "door" or scene == "join" or scene == "watch" or scene == "scores" or scene == "reveal")
+				or scene == "gift odds" or scene == "door" or scene == "join" or scene == "watch" or scene == "watch shop" or scene == "scores" or scene == "reveal")
 			if MEASURE and (keyLabel or fixed) and o.Text and #o.Text > 0 and not o.TextScaled and o.TextSize and dx > 0 and dy > 0 then
 				local pad = o.UIPadding
 				local width = dx/s - (if pad then pad.PaddingLeft.Offset + pad.PaddingRight.Offset else 0)
 				print("label", scene, o.FontFace and o.FontFace.file or "", o.TextSize, width, dy/s,
 					if keyLabel then "key" else "copy", if o.TextWrapped then "wrap" else "single", (o.Text:gsub("\n", "\f"):gsub("\t", " ")))
 			end
-			local hit = button and id ~= "Shade" and id ~= "DayShade" and id ~= "CashShade" and id ~= "Backdrop" and id ~= "Away" and id ~= "Sheet" and id ~= "Paper" and id ~= "Card"
+			local hit = button and id ~= "Shade" and id ~= "PhoneLeft" and id ~= "PhoneRight" and id ~= "DayShade" and id ~= "CashShade" and id ~= "Backdrop" and id ~= "Away" and id ~= "Sheet" and id ~= "Paper" and id ~= "Card"
 			hit = hit and not (id == "BookKey" and find(pg.MetaUI, "SalonLife").Visible) -- behind the open book and its backdrop
 			if hit or id == "Status" or id == "Slip" or id == "Choices" or id == "Spectators" then
 				local detail = string.format("%dx%d %s %s (%.1f,%.1f %.1fx%.1f)", w, h, scene, id, x, y, dx, dy)
@@ -1208,15 +1216,35 @@ local function audit(d, desktop)
 	local sheet = find(modal, "NewsShade")
 	assert(not pg.StylistCard.Enabled)
 	assert(find(sheet, "Heading").Text == "UPDATE 1")
-	check("news all", {modal}, 3)
+	check("news all", {modal}, 1) -- one page: its only key is the cross
 	click(sheet, "CloseNews")
 	assert(pg.StylistCard.Enabled == cardEnabled)
 	local staff = find(modal, "StaffGift")
-	assert(not staff.Visible and find(modal, "Leaderboards").NextSelectionLeft == find(modal, "StaffIcon"), "the card waits for the gift button")
+	assert(not staff.Visible, "the card waits for the gift button")
+	assert(find(modal, "Leaderboards").NextSelectionLeft == news and news.NextSelectionLeft == find(modal, "StaffIcon"), "the row: gift, i, boards")
 	click(modal, "StaffIcon")
 	assert(staff.Visible and news.Visible)
 	check("title with staff card", {modal, pg.StylistCard}, 4)
-	assert(staff.Face.Label.Text == "Group reward: free $150" and prompts == 0)
+	local function face(word, tag) -- the card's key, and what the gift button says
+		local icon = find(modal, "StaffIcon")
+		assert(find(staff, "Prize").Visible == (word ~= "") and find(staff, "Word").Text == word and find(icon, "Tag").Text == tag)
+		assert((icon.Face.BackgroundColor3 == loaded.Ui.C.star) == (tag == "CLAIM"), "gold only when it is theirs to open")
+	end
+	face("JOIN", "$150")
+	assert(find(staff, "Amount").Text == "$150" and find(staff, "Perks").Visible and prompts == 0)
+	local function shaken() -- the boxes, over one round
+		local most = 0
+		for _ = 1, 32 do
+			run(0.1)
+			most = math.max(most, math.abs(find(find(modal, "StaffIcon"), "GiftBox").Rotation))
+		end
+		return most > 0
+	end
+	assert(shaken(), "nothing moves on a reward to be had")
+	reduced = true
+	run(1)
+	assert(not shaken(), "a shake under Reduced Motion")
+	reduced = false
 	click(modal, "StaffGift") -- API error
 	response = Enum.GroupMembershipStatus.None
 	click(modal, "StaffGift") -- closed or ineligible
@@ -1226,13 +1254,31 @@ local function audit(d, desktop)
 	click(modal, "StaffGift")
 	assert(staff.Face.Label.Text == "Check membership" and prompts == 3 and checks == 2 and opens == 0)
 	player.props.Staff, player.props.StaffGift = true, "wrapped"
+	click(modal, "StaffIcon") -- away and back: drawn again
+	click(modal, "StaffIcon")
+	face("CLAIM", "CLAIM")
 	click(modal, "StaffGift")
 	click(modal, "StaffGift")
 	assert(opens == 1 and prompts == 3 and staff.Face.Label.Text == "Group reward claimed")
+	face("", "")
+	assert(staff.Visible, "it leaves without a move") -- (that second click put it away)
+	run(0.1)
+	click(modal, "StaffIcon") -- called back before it has gone: the old way out must not take it along
+	run(0.6)
+	assert(staff.Visible and staff.UIScale.Scale == 1, "a card that was called back is gone")
+	click(modal, "StaffIcon")
+	run(0.6)
+	assert(not staff.Visible and staff.UIScale.Scale == 1, "the card stays up")
 	local notices = find(modal, "Toasts")
 	assert(notices.Visible and #notices.kids == 2 and notices.Position.Y.Offset >= 0, "stacked or obscured title notices")
 	assert(notices.Position.X.Offset + notices.Size.X.Offset < 486 - 1920 * (390 / 1080) / 2, "title notice over clock")
 	assert(find(modal, "PunchCard").Visible and find(modal, "Present").Visible and dailySent[1] == "get", "punch card on the title")
+	local dot = find(find(modal, "PunchCard"), "Dot")
+	assert(dot.Visible, "a hole to punch and a present, and no dot")
+	local punchCard, tag = find(modal, "PunchCard"), find(modal, "Daily")
+	local gold, tagWord = loaded.Ui.C.star, tag:FindFirstChildOfClass("TextLabel")
+	assert(punchCard.Face.BackgroundColor3 == gold and punchCard.Face.Label.Text == "Free gift box" and tagWord.Text == "DAILY REWARDS", "today's prize is not on the card")
+	assert(find(find(modal, "Present"), "Dot").Visible and find(modal, "Present").Face.Label.Text == "CLAIM", "the present does not ask to be claimed")
 	env.Vector3, env.CFrame = REAL.Vector3, REAL.CFrame
 	click(modal, "PunchCard")
 	local translate = loaded.Ui.translate
@@ -1253,6 +1299,14 @@ local function audit(d, desktop)
 	click(lobby, "Close")
 	run(0.3)
 	assert(not find(modal, "Present").Visible and find(modal, "Title"), "back on the title, the present is gone")
+	assert(dot.Visible, "today's hole is still to punch")
+	daily.done = true
+	click(modal, "PunchCard")
+	run(0.3)
+	assert(not dot.Visible, "a dot with nothing to do")
+	assert(punchCard.Face.BackgroundColor3 ~= gold and tagWord.Text == "TOMORROW", "tomorrow's prize looks like today's")
+	daily.done = false
+	click(lobby, "Close")
 	daily.from = "reginald"
 	click(modal, "Present")
 	run(0.3)
@@ -1291,7 +1345,7 @@ local function audit(d, desktop)
 	assert(find(ui, "Spectators").Visible and find(find(ui, "Spectators"), "Count").Text == "12", "spectator eye")
 	check("lesson", {ui, pg.SalonTouch, pg.HandsTouch}, 8)
 	local steps = 0
-	local quarter = { view = { state = { mask = {} }, headPosition = function() return spot3(w / 2, h / 2, 5.8) end }, order = { tutorial = true, services = { { kind = "haircut", style = "trim", label = "Trim" } } } }
+	local quarter = { view = { state = { mask = 0 }, headPosition = function() return spot3(w / 2, h / 2, 5.8) end }, order = { tutorial = true, services = { { kind = "haircut", style = "trim", label = "Trim" } } } }
 	for key, title in SOURCES.HUD:match("local FIRST = (%b{})"):gmatch('key = "([^"]+)", title = "([^"]+)"') do
 		HUD.update(0.1, {})
 		local text = find(ui, "Notice").Text:gsub("\n", " ")
@@ -1810,7 +1864,7 @@ local function audit(d, desktop)
 			lesson = { seed = 993 + i, order = { name = "Lee", price = 10, services = { { kind = "haircut", style = "trim", label = "Trim" }, { kind = "mask", label = "Mask" } } } }
 			HUD.setCustomer(lesson, view, 1)
 			ctx.order, ctx.held, taught, scored, mask = HUD.order, nil, nil, case[1], case[2]
-			view.state.mask, view.state.peeled = { [1] = true }, false
+			view.state.mask, view.state.peeled = 1, false
 			HUD.update(0.5, ctx)
 			assert(not taught, "the mask is still on")
 			view.state.peeled = 1
@@ -1819,7 +1873,7 @@ local function audit(d, desktop)
 			assert(not case[3] or HUD.nextTool() == "spray", "peeled, hair dry: " .. tostring(HUD.nextTool()))
 			HUD.endTutorial()
 		end
-		view.state.mask, view.state.peeled = {}, nil
+		view.state.mask, view.state.peeled = 0, nil
 		-- the make-up on loan is on. What comes next is what the customer needs, not always the scissors: water when they are thirsty,
 		-- the bottle while the hair is dry; then on with the lesson where it was
 		mask = 100
@@ -1875,7 +1929,7 @@ local function audit(d, desktop)
 				seed += 1
 				HUD.endTutorial()
 				local order = { name = "Lee", price = 10, guide = case.guide, lent = case.lent, services = { { kind = "haircut", style = "trim", label = "Trim" } } }
-				view.hairWetUntil, view.state.mask = os.clock() + 9999, {}
+				view.hairWetUntil, view.state.mask = os.clock() + 9999, 0
 				HUD.setCustomer({ seed = seed, order = order }, view, 1)
 				ctx.order, ctx.held = order, nil
 				local own = case.guide and L.guides[case.guide]
@@ -1894,7 +1948,7 @@ local function audit(d, desktop)
 							if wrong ~= "none" then HUD.event("grab:" .. wrong) end
 							scored = 20
 							view.maskSetFraction = function() return if key == "dry" then 0 else 1 end -- (a dab that has dried)
-							view.state.mask = if key == "mask" then { true } else {}
+							view.state.mask = if key == "mask" then 1 else 0
 							view.state.strip = if case.guide == "strips" then true else nil
 							HUD.update(0.5, ctx)
 							HUD.update(0.5, ctx)
@@ -1917,7 +1971,7 @@ local function audit(d, desktop)
 			HUD.event("brush")
 			assert(L.steps()[L.state.step].key == "wash", "brushing teeth is not soap: " .. L.steps()[L.state.step].key)
 			HUD.endTutorial()
-			view.hairWetUntil, view.state.mask, view.maskSetFraction, scored = nil, {}, set, 20
+			view.hairWetUntil, view.state.mask, view.maskSetFraction, scored = nil, 0, set, 20
 			view.state.strip = nil
 			loaded.Orders.toolsFor, loaded.Orders.nextStep, loaded.Orders.alsoDoes = tools, next0, also
 			HUD.setUnlocked({ starter = true, cooler = true })
@@ -2120,7 +2174,7 @@ local function audit(d, desktop)
 	HUD.endTutorial()
 	-- the drying gauge beside the face: fills, says what to do, goes with the first pull, and stays clear of the notices
 	local dry, head = find(pg.SalonOverlay, "Drying"), view.headPosition
-	away, view.state.mask, view.headPosition = false, {true}, function() return spot3(w / 2, h / 2, 3) end
+	away, view.state.mask, view.headPosition = false, 1, function() return spot3(w / 2, h / 2, 3) end
 	for _, c in {{0, nil}, {0.5, "DRYING"}, {1, "PEEL!"}} do
 		set = c[1]
 		HUD.update(0.1, ctx)
@@ -2163,7 +2217,7 @@ local function audit(d, desktop)
 	view.sheet = {p = 0.1}
 	HUD.update(0.1, ctx)
 	assert(not dry.Visible, "the gauge stands in the way of the peel")
-	away, view.sheet, view.state.mask, view.headPosition = true, nil, {}, head
+	away, view.sheet, view.state.mask, view.headPosition = true, nil, 0, head
 	-- clay: the dots under the mud count, whatever better tool is owned
 	ctx.order = {guide = "clay", services = {{kind = "pores", label = "Pore Clean"}}}
 	HUD.setCustomer({order = ctx.order, seed = 13}, view, 1)
@@ -2441,6 +2495,31 @@ local function audit(d, desktop)
 			end
 			assert(list.Row1.Face.Image:find("AvatarHeadShot") and find(modal, "MyRank").Visible and find(modal, "MyRank").Text == "YOU: #14", "our own place")
 			assert(pg.StylistCard.Enabled == false, "MY CARD lies over the open board")
+			check("boards", {modal}, 7)
+			-- friends only: the same tabs, and a way to ask somebody in when nobody else is there
+			local sent, others, invited = nil, {}, 0
+			remote.MetaRequest.InvokeServer = function(_, what, kind, friends)
+				sent = {what, kind, friends}
+				return others
+			end
+			loaded.HudLobby.friends = function() invited += 1 end
+			click(modal, "FriendsOnly")
+			run(0.1)
+			assert(sent[2] == "daily" and sent[3] == true and find(modal, "InviteFriends"), "friends of the tab that is open")
+			click(modal, "InviteFriends")
+			assert(invited == 1)
+			others = {{id = 1, name = "Me", username = "me", value = 5}}
+			click(modal, "rating")
+			run(0.1)
+			assert(sent[2] == "rating" and sent[3] == true and list.Row1 and find(modal, "InviteFriends"), "you alone")
+			check("boards alone", {modal}, 8)
+			others[2] = {id = 9, name = "Casey", username = "casey", value = 3}
+			click(modal, "time")
+			run(0.1)
+			assert(list.Row2 and not find(modal, "InviteFriends") and not find(modal, "Words"), "a friend on the board")
+			click(modal, "FriendsOnly")
+			run(0.1)
+			assert(sent[2] == "time" and sent[3] == false, "back to everybody")
 		elseif scene == "cash" then load("HudCash").new(H).show()
 		elseif scene == "catalogue" then load("HudShop").new(H).show()
 		elseif scene == "result" then H.last = function() return w < 600 end load("HudCover").new(H).show({order = info.order, cash = 12345678, result = {total = 100, stars = 5, line = "Looks great!", cash = 29, tip = 5, vip = 12345678, steps = table.create(8, {label = "Pimple Popping", score = 100}), lost = table.create(3, {label = "Not ordered", points = 5})}})
@@ -2568,7 +2647,18 @@ local function audit(d, desktop)
 			run(0.6)
 			assert(find(after, "Number").Parent.Visible and find(after, "Number").Text == "x3", "plays that wait are counted")
 			check("closing with plays waiting", {modal}, 4)
+			local config = load("Config").AFTER
+			local nap, again = config.nap, config.again
 			profile.afterFree, profile.plays, profile.afterWait = nil, nil, 2
+			if nap and again then -- none left: Nap Raid can still be played, for nothing, and the key promises no stamp
+				run(0.6)
+				assert(after.Face.Label.Text == "NAP RAID" and after.Face.Note.Text == "Free! Beat your best score" and find(after, "Free").Visible, "the free minigame")
+				check("closing with the free minigame", {modal}, 4)
+				click(modal, "AfterHours")
+				assert(asked == 2, "the free minigame key")
+				asked = 1
+			end
+			config.again = false
 			run(0.6)
 			click(modal, "AfterHours")
 			assert(asked == 1 and after.Face.Note.Text == "Free again in 2 salon days", "a play that is not there")
@@ -2578,7 +2668,8 @@ local function audit(d, desktop)
 			assert(asked == 2 and after.Face.Note.Text == "Get another play", "a play to buy")
 			profile.plays = 1
 			run(0.6)
-			assert(after.Face.Note.Text == "Win more stamps!", "a play that was bought")
+			assert(after.Face.Note.Text == "Win more stamps!" and not find(after, "Free").Visible, "a play that was bought")
+			config.again = again
 			profile.afterWait, profile.plays, profile.afterFree, load("Config").AFTER.product = nil, nil, 1, product
 			run(0.6)
 		end
@@ -2723,9 +2814,46 @@ local function audit(d, desktop)
 		for k, v in o.props do if k ~= "Parent" then c[k] = v end end
 		return c
 	end
-	for _, kind in {"fly", "wig"} do
+	do -- two phones (client/HudCall): the longest lines there are, whoever was hung up on, and every moment of it
+		local picks, list = {}, load("Callers").LIST
+		local long = table.clone(list)
+		table.sort(long, function(a, b) return #a.line > #b.line end)
+		for n, at in {1, 2} do
+			local over = load("HudCall").open({lines = {long[1].line, long[2].line}, snub = at, secs = 8, pick = function(i) table.insert(picks, i) end, look = noop})
+			local screen = assert(pg.SalonCall, "its own screen")
+			check("call ring " .. n, {screen}, 0)
+			over.says(1)
+			check("call one " .. n, {screen}, 0)
+			over.says(2)
+			over.time(8, nil)
+			over.time(1.5, at)
+			run(1)
+			check("call both " .. n, {screen}, 0)
+			assert(not find(screen, "Ring").Visible and find(screen, "Ask").Visible and find(screen, "Snub"), "what to do, and who was hung up on")
+			click(screen, "PhoneLeft")
+			click(screen, "PhoneRight")
+			local root = find(screen, "Call")
+			for i = 1, 2 do -- clear of the other one and of the words in the middle, and in the picture
+				local b = find(root, "Bubble" .. i)
+				local wide = math.min(0.43 * root.Size.X.Offset, 420)
+				assert(b.Position.X.Scale * root.Size.X.Offset + wide / 2 <= (if i == 1 then root.Size.X.Offset / 2 else root.Size.X.Offset), `{w}x{h} call: bubble {i} is too wide`)
+				assert(b.Position.Y.Scale * root.Size.Y.Offset - b.Size.Y.Offset >= 0, `{w}x{h} call: bubble {i} sticks out at the top`)
+			end
+			over.word(at, "Coming NOW.")
+			over.word(3 - at, "Hello? HELLO?!")
+			over.closed()
+			over.crash(3 - at, "SPLASH!")
+			check("call picked " .. n, {screen}, 0)
+			over.word(3 - at, nil)
+			run(2)
+			over.close()
+			assert(not pg.SalonCall or not pg.SalonCall.Parent, "gone")
+		end
+		assert(table.concat(picks) == "1212", table.concat(picks))
+	end
+	for _, kind in load("AfterHours").ORDER do
 		local said = {}
-		local A = {game = kind, best = 12, leave = function() table.insert(said, "leave") end, play = function() table.insert(said, "play") end, buy = function() table.insert(said, "buy") end, press = noop}
+		local A = {game = kind, best = 12, leave = function() table.insert(said, "leave") end, play = function() table.insert(said, "play") end, buy = function() table.insert(said, "buy") end, press = noop, out = function() table.insert(said, "out") end}
 		local state = {ready = true, count = 2, wait = 2}
 		A.state = function() return state end
 		local over = load("HudAfter").open(A)
@@ -2790,7 +2918,42 @@ local function audit(d, desktop)
 			local left = root.Size.X.Offset / 2 - card.Size.X.Offset / 2 + title.Position.X.Offset - title.Size.X.Offset / 2
 			assert(left >= list.Position.X.Offset + list.Size.X.Offset, `{w}x{h} after {kind}: the title over the others' scores`)
 		end
-		apart("Score", "Result")
+		if kind ~= "nap" then apart("Score", "Result") end -- (that one's score is at the bottom, and hidden by now)
+		if kind == "nap" then
+			over.clear()
+			state = {ready = false, count = 0, wait = 1, again = true} -- (the free one again and again: no stamp, no play, and never "AGAIN IN 2 DAYS")
+			local mid, big = V2.new(w / 2, h * 0.58), h * 0.28 -- the sleeper's face, and half its width (tools/blender/render_nap_raid.py)
+			for _, side in {-1, 1} do
+				for n, s in {
+					{state = "sleep", u = 0.3, breath = 1, stirs = 0, score = 0},
+					{state = "tell", u = 0.5, breath = 0, stirs = 1, score = 8, pull = {at = mid + V2.new(side * h * 0.35, -h * 0.25), p = 0.6, tight = 0.5}},
+					{state = "look", u = 1, breath = 0, stirs = 2, score = 128, pull = {at = mid + V2.new(-side * h * 0.35, -h * 0.25), p = 1, tight = 1}},
+					{state = "look", u = 1, breath = 0, stirs = 3, score = 128, pull = {at = mid - V2.new(0, h * 0.25), p = 1, tight = 1}},
+				} do
+					s.on, s.side, s.cheek, s.pupil = n > 1, side, mid + V2.new(side * big, 0), V2.new(0, -1)
+					over.raid(s)
+					over.say("THEY WOKE UP!")
+					check("after nap " .. n, {screen}, 1)
+					assert(find(screen, "Leave").Visible == (n == 1) and find(screen, "Out").Visible == (n > 1), "one way out at a time")
+					apart("Score", "Out")
+					assert(find(screen, "Out").Size.X.Offset >= 180, "room for the way out")
+					local eye, scale = find(screen, "Eye"), loaded.Ui.scaleOf(root).Scale
+					local out = math.abs(eye.Position.X.Offset * scale - w / 2) - eye.Size.X.Offset * scale * 1.1 / 2
+					assert(out > big, `{w}x{h} nap: the eye over the face`)
+					assert((eye.BackgroundColor3 == loaded.Ui.C.star) == (s.state == "tell"), "the warning is to be seen")
+					local words = find(screen, "Big")
+					assert((words.Position.X.Offset + words.Size.X.Offset / 2) * scale <= w / 2 - big or words.Position.Y.Offset + words.Size.Y.Offset / 2 < 0, `{w}x{h} nap: the big words over the face`)
+				end
+			end
+			click(screen, "Out")
+			assert(table.remove(said) == "out", "the way out")
+			over.raid(nil)
+			over.result({score = 7, best = 40, was = 40, ended = "They woke up, and half of it fell. Tiptoe out in time!"})
+			over.wait("")
+			run(1)
+			check("after nap woke", {screen}, 2)
+			assert(find(screen, "Again").Face.Label.Text == "AGAIN" and find(screen, "Ended"), "the free round's result")
+		end
 		click(screen, "Again")
 		click(screen, "Done")
 		assert(table.concat(said, " ") == "leave play leave", table.concat(said, " "))
@@ -2977,7 +3140,15 @@ local function audit(d, desktop)
 	Lobby.push("asked", 2)
 	loaded.Lobby.watch = true
 	Lobby.refresh()
+	assert(not find(lobby, "InShop").Visible, "nobody is shopping")
 	check("watch", {lobby}, 3)
+	loaded.Lobby.shared.inShop = { crew[2].id }
+	Lobby.refresh()
+	assert(find(lobby, "InShop").Visible and find(find(lobby, "InShop"), "Words").Text:find(crew[2].name, 1, true), "who is in the shop")
+	check("watch shop", {lobby}, 3)
+	loaded.Lobby.shared.inShop = {}
+	Lobby.refresh()
+	assert(not find(lobby, "InShop").Visible, "out of the shop again")
 	-- The intro can be skipped anywhere. Its full-bleed ScreenGui uses the raw viewport for its label.
 	env.workspace.WaitForChild = noop
 	env.workspace.kids = {} -- the film builds its street into it

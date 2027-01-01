@@ -130,6 +130,7 @@ local function setup()
 	function ui.glyph(parent) return ui.frame({ Parent = parent }) end
 	function ui.text(p) return new("TextLabel", p) end
 	ui.comic, ui.plate = ui.text, ui.text
+	function ui.fitLabel(label) return label end
 	function ui.circle(parent) return ui.frame({ Parent = parent }) end
 	function ui.burst(parent) return { frame = ui.frame({ Parent = parent }) } end
 	function ui.dashed(parent) return ui.frame({ Parent = parent }) end
@@ -140,7 +141,7 @@ local function setup()
 	ui.note, ui.dymo = ui.card, function(parent) return ui.frame({ Parent = parent }) end
 	function ui.key(p)
 		local b = new("TextButton", { Name = p.Name or p.text, Parent = p.Parent })
-		local k = { button = b, face = ui.frame({ Parent = b }), label = {}, shake = noop, set = function(v) b.Selectable = v ~= "off" end }
+		local k = { button = b, face = ui.frame({ Parent = b }), base = ui.frame({ Parent = b }), label = {}, shake = noop, set = function(v) b.Selectable = v ~= "off" end }
 		k.set(p.variant)
 		if p.onClick then b.Activated:Connect(p.onClick) end
 		return k

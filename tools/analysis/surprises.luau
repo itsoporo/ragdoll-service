@@ -59,26 +59,31 @@ local function act(room, p, a)
 end
 
 -- Rules.SURE, with the real list and the real odds. ready = what changes before the day goes on. Returns how many had it.
-local function sureDay(n, ready)
+local function sureDay(n, ready, calls)
 	local got, day = 0, nil
+	kit.loaded["shared/Config"].CALLS = calls == true
 	local room, who = salon(Rules.SURE.day, true, n)
 	local s = room.Room.of(who[1])
 	day = s.shift
 	if ready then
 		ready(room, s, who)
 	end
+	kit.loaded["shared/Config"].CALLS = false
 	local visits = {}
 	for _ = 1, 400 do
 		for i, c in s.chairs do
-			if s.shift.n == Rules.SURE.day and not visits[c.visit] then
+			local rang = c.call ~= nil
+			if rang then -- (nobody answers: an ordinary customer)
+				room.request(who[1], "seated", c.visit)
+			elseif s.shift.n == Rules.SURE.day and not visits[c.visit] then
 				visits[c.visit] = true
 				got += if c.surprise then 1 else 0
 				if c.surprise then
 					local o = c.order
-					assert(c.surprise.def.id == "property" and not (o.guide or o.lent or o.tutorial), "the right one, and no lesson")
+					assert((calls or c.surprise.def.id == "property") and not (o.guide or o.lent or o.tutorial), "the right one, and no lesson")
 				end
 			end
-			if not c.done and not c.waiting then
+			if not c.done and not c.waiting and not rang then
 				for cell = 1, 60 do
 					c.work[who[1]] = (c.work[who[1]] or 0) + 1
 				end
@@ -107,6 +112,8 @@ check("server/Surprises: day 2 brings the lost property once, whatever they boug
 		for n = 1, 3 do
 			local got = sureDay(n)
 			assert(got == 1, n .. " here: " .. got)
+			got = sureDay(n, nil, true)
+			assert(got == 1, n .. " here, with two phones nobody answers: " .. got)
 			got = sureDay(n, function(room, s, who) -- in the middle of the day at the update: nobody had it, only the last one is still to come, and they just went shopping
 				s.shift.had.surprise = nil
 				s.shift.spawned = s.shift.size - 1
@@ -126,6 +133,319 @@ check("server/Surprises: day 2 brings the lost property once, whatever they boug
 			assert(got == 1, n .. " here, after a loan: " .. got)
 		end
 	end
+end)
+
+-- Two Phones (server/Callers, Shared.Callers) and the sandwich. Day `day`, its first customer served; returns whoever comes next, solo behind the cover.
+local function rings(day, n, before)
+	local Config = kit.loaded["shared/Config"]
+	local was = Config.CALLS
+	Config.CALLS = true
+	local room, who, c = salon(day, true, n)
+	assert(not c.call, "never the first of the day")
+	if before then
+		before(room, who, c)
+	end
+	c.order.fresh, c.workAt, c.work[who[1]] = nil, room.Room.now(c.salon) - 99, 99
+	room.request(who[1], "finish", 1)
+	room.request(who[1], "nextCustomer", c.visit)
+	run(if n then 12 else 1)
+	local nxt = room.Room.of(who[1]).chairs[1]
+	return room, who, nxt, function() Config.CALLS = was end
+end
+local function told(p, kind)
+	local last, times = nil, 0
+	for _, m in p.got do
+		if m[1] == kind then
+			last, times = m[3], times + 1
+		end
+	end
+	return last, times
+end
+local CallList = kit.loaded["shared/Callers"]
+
+check("server/Callers: two ring before the day's second customer, once, and the one you answer comes", function()
+	local room, who, c, back = rings(5)
+	local p, s = who[1], c.salon
+	assert(c.call and c.call[1] == "remote" and c.call[2] == "phone" and c.waiting == "cover" and not c.surprise, "the first call is always the same two")
+	assert(seated(p, 1).call[1] == "remote" and not seated(p, 1).call.till, "told with the customer")
+	for _, bad in { { t = "call" }, { t = "call", k = "pick" }, { t = "call", k = "pick", i = 3 }, { t = "call", k = "pick", i = "1" }, { t = "call", k = "pick", i = 1.5 } } do
+		room.op(p, 1, bad)
+	end
+	assert(c.call and not told(p, "call"), "junk answers nobody")
+	room.op(p, 1, { t = "call", k = "ring" })
+	room.op(p, 1, { t = "call", k = "pick", i = 1 })
+	local over = told(p, "call")
+	assert(not c.call and c.order.call == "remote" and over.i == 1 and over.id == "remote" and over.visit == c.visit, "answered")
+	assert(c.surprise.def.id == "property" and Rules.BY_ID.property.ITEMS[c.surprise.state.item] == "remote" and said(p, "start").id == "property", "and it is in their hair")
+	assert(p.profile.call.pick == "remote" and p.profile.call.snub == "phone" and p.profile.propertyTurn % 3 == 1, "remembered")
+	room.op(p, 1, { t = "call", k = "pick", i = 2 })
+	assert(c.order.call == "remote" and select(2, told(p, "call")) == 1, "the first answer counts")
+	room.request(p, "seated", c.visit)
+	run(1)
+	assert(told(p, "say") == CallList.BY_ID.remote.hello, "and says who it is")
+	c.workAt, c.work[p] = room.Room.now(s) - 99, 99
+	room.request(p, "finish", 1)
+	room.request(p, "nextCustomer", c.visit)
+	run(1)
+	assert(s.chairs[1] ~= c and not s.chairs[1].call, "once a day")
+	back()
+end)
+
+check("server/Callers: nobody answered: an ordinary customer, on the day of the sure surprise with that one", function()
+	for _, how in { "over", "late", "seated", "stroke" } do
+		local room, who, c, back = rings(2, nil, function(room, who, c) -- (nobody had the sure one yet: they came for something they bought)
+			c.surprise, c.salon.shift.had.surprise = nil, nil
+			who[1].profile.surprises = { property = true }
+		end)
+		local p = who[1]
+		assert(c.call and CallList.BY_ID[c.call[1]].surprise and CallList.BY_ID[c.call[2]].surprise, "both bring one")
+		if how ~= "seated" then
+			room.op(p, 1, { t = "call", k = "ring" })
+		end
+		if how == "over" then
+			room.op(p, 1, { t = "call", k = "over" })
+		elseif how == "late" then
+			run(CallList.SECS + CallList.GRACE - 1)
+			assert(c.call, "not before both hang up")
+			run(2)
+		elseif how == "seated" then
+			room.request(p, "seated", c.visit)
+		else
+			snip(room, p)
+		end
+		assert(not c.call and not c.order.call and told(p, "call").i == nil and not p.profile.call, how)
+		assert(c.surprise and c.surprise.def.id == "phone", "the sure one is one they have not met: " .. how)
+		back()
+	end
+end)
+
+check("server/Callers: together the phones ring first and they come in by the door; the first answer counts", function()
+	local room, who, c, back = rings(5, 2)
+	assert(c.call and not c.walkAt and not c.waiting and c.arriveAt == math.huge, "nobody in the chair yet")
+	room.op(who[2], 1, { t = "call", k = "over" })
+	assert(c.call, "one alone cannot hang up for both")
+	room.op(who[2], 1, { t = "call", k = "pick", i = 2 })
+	room.op(who[1], 1, { t = "call", k = "pick", i = 1 })
+	assert(c.order.call == "phone" and c.walkAt and told(who[1], "call").i == 2 and c.surprise.def.id == "phone", "the first one")
+	back()
+	room, who, c, back = rings(5, 2)
+	run(CallList.SECS + CallList.GRACE + 1)
+	assert(not c.call and c.walkAt and not c.order.call, "or nobody, and they come all the same")
+	back()
+end)
+
+check("server/Callers: what each of them brings, never before a VIP, a purchase or in Compete", function()
+	local room, who, c, back = rings(9)
+	local p, s = who[1], c.salon
+	local Callers = room.Callers
+	local function answer(id)
+		c.call, c.order.call, c.surprise, c.thirstAt, s.lastSurprise = { id, "gum", till = 0 }, nil, nil, nil, nil
+		Callers.close(1, c, 1)
+		return c
+	end
+	for _, caller in CallList.LIST do
+		answer(caller.id)
+		assert((c.surprise and c.surprise.def.id) == caller.surprise, caller.id)
+	end
+	answer("thirsty")
+	assert(c.thirstAt and c.thirstAt < c.order.patience * 0.2, "thirsty soon")
+	local Orders = kit.loaded["shared/Orders"]
+	local function tip(id, waited)
+		c.order.call = id
+		return Orders.score(c.state, c.order, waited)
+	end
+	local plain = tip(nil, 0)
+	assert(tip("rush", 0).tip >= plain.tip and tip("gum", 0).tip == plain.tip)
+	s.testCall = "sneezy"
+	c.order.call = nil
+	local call = Callers.offer(s, c)
+	assert(call[1] == "sneezy" and call[2] == "remote" and not s.testCall, "the test keys")
+	s.shift.had.call = nil
+	assert(Callers.due(s))
+	s.mode = "compete"
+	assert(not Callers.due(s), "not in Compete")
+	s.mode = nil
+	room.Config.CALLS = false
+	assert(not Callers.due(s), "the flag")
+	c.order.guide = "brush"
+	assert(not Callers.offer(s, c), "nothing else to learn")
+	back()
+end)
+
+-- client/Callers or client/Sandwich on a fake screen: w.frame(secs, parked, free) moves it on at 30 frames a second.
+local function stage(source, name)
+	local w = { sounds = {}, sent = {}, words = {}, gone = 0, infos = {}, views = {}, lobby = { shared = { paused = false } }, calm = false, free = true }
+	local camera = { ViewportSize = Vector2.new(1280, 720), FieldOfView = 60, CFrame = CFrame.new(0, 5, 0) }
+	local function thing(class)
+		return { ClassName = class, Pressed = { Connect = function(_, f) w.press = w.press or {} table.insert(w.press, f) end }, Destroy = function() w.gone += 1 end }
+	end
+	local function part()
+		return { Size = Vector3.one, PivotOffset = CFrame.identity, PivotTo = function(self, cf) self.at = cf end, Destroy = function() w.gone += 1 end }
+	end
+	local function glove(left)
+		return { left = left, pose = "rest_open", rig = { attach = { Grip = { bone = 1 } }, fk = { grip_post = { CFrame.identity } } } }
+	end
+	w.hands = { glove(true), glove(false) }
+	local any = setmetatable({}, { __index = function() return function() end end })
+	local mods = {
+		CameraRig = setmetatable({ eyeCFrame = function() return camera.CFrame end, shake = function() w.shook = true end }, { __index = any }),
+		Hands = setmetatable({ workOffset = function() return Vector3.zero end, gripCFrame = function(h) return h.goal or CFrame.identity end, slip = function(b) w.floppy = b end,
+			setTarget = function(h, cf) h.goal = cf end, shoulderFor = function() end }, { __index = any }),
+		Sfx = { play = function(s) w.sounds[s] = (w.sounds[s] or 0) + 1 end }, Fx = any, Lobby = w.lobby, Tools = { popText = function() end }, HudLobby = { up = function() return false end },
+		Input = { haptic = function() end }, Surprises = { prop = function() return if w.room == false then nil else { Clone = part } end },
+		HudCall = { open = function(H)
+			w.H = H
+			return { says = function(i) w.words[i] = H.lines[i] end, word = function(i, text) w.words[i] = text end, time = function() end, closed = function() w.shut = true end, crash = function(_, text) w.crash = text end, close = function() w.closed = true end }
+		end },
+	}
+	local shared = { Config = kit.loaded["shared/Config"], CallMotion = kit.loaded["shared/CallMotion"], Callers = kit.loaded["shared/Callers"] }
+	local function wait(t)
+		t.WaitForChild = function(_, n) return t[n] or error("no " .. n) end
+		return t
+	end
+	wait(mods) wait(shared)
+	local env = setmetatable({
+		script = { Parent = mods }, require = function(m) return m end, workspace = { CurrentCamera = camera }, task = { spawn = function(f, ...) f(...) end },
+		Instance = { new = thing }, Enum = { KeyCode = {}, InputActionType = {}, Material = {} },
+		game = { GetService = function(_, service)
+			return if service == "GuiService" then setmetatable({}, { __index = function(_, k) return k == "ReducedMotionEnabled" and w.calm end }) else wait({ Shared = shared, Inputs = {} })
+		end },
+	}, { __index = getfenv() })
+	local M = setfenv(assert(loadstring(source, "=" .. name)), env)()
+	w.M = M
+	function w.view()
+		return { model = {}, state = {}, cf = CFrame.new(0, 3, -6), headPosition = function() return Vector3.new(0, 5, -6) end, express = function() end, push = function() end, lookAt = function() w.longing = true end }
+	end
+	function w.frame(secs, parked, free)
+		for _ = 1, math.round(secs * 30) do
+			M.frame(1 / 30, parked, free)
+			M.draw()
+		end
+	end
+	M.init({
+		infos = w.infos, hands = w.hands, view = function(chair) return w.views[chair] end, chair = function() return 1 end, free = function() return w.free end, show = function(on) w.shown = on end, empty = function() w.emptied = true end,
+		send = function(_, op, visit) table.insert(w.sent, { op.k, op.i, visit }) end, changed = function() w.changed = true end, say = function(_, text) w.said = text end,
+	})
+	return w
+end
+
+check("client/Callers: both ring over an empty chair, a tap, the smack, the throw, and the one you told comes round; or nobody; or a partner first", function()
+	local Motion = kit.loaded["shared/CallMotion"]
+	local function ringing(calm)
+		local w = stage(kit.callers, "client/Callers")
+		w.calm = calm
+		w.infos[1], w.views[1] = { visit = 4, call = { "remote", "gum" }, waiting = "cover", order = {} }, w.view()
+		w.free = false
+		w.frame(0.2)
+		assert(w.views[1].resting and w.views[1].model.Parent == nil and not w.M.isOpen(), "out of the picture already, and the last ticket is read first")
+		w.free = true
+		w.frame(0.3)
+		assert(w.M.isOpen() and w.shown and w.emptied and w.sent[1][1] == "ring" and w.sent[1][3] == 4)
+		w.H.pick(1)
+		assert(#w.sent == 1, "a tap from the screen before does not count")
+		w.frame(1.6)
+		assert(w.words[1] and w.words[2] and w.sounds.phone_ring == 2 and w.sounds.phone_open == 2, "both shouted")
+		return w
+	end
+	for _, calm in { false, true } do
+		local w = ringing(calm)
+		w.H.pick(2)
+		w.H.pick(1)
+		assert(#w.sent == 2 and w.sent[2][1] == "pick" and w.sent[2][2] == 2 and w.shut, "the first tap only")
+		w.M.onServer(1, { visit = 4, i = 2, id = "gum" })
+		assert(w.changed and w.infos[1].order.call == "gum" and not w.infos[1].call)
+		w.frame(Motion.CRASH + 0.1)
+		assert(w.sounds.phone_smack == 1 and w.sounds.phone_clatter == 1 and w.crash and w.words[2] and not w.words[1], "smacked, thrown, hung up on")
+		assert(w.views[1].resting, "not before the phone is down")
+		w.frame(Motion.LENGTH.pick - Motion.CRASH)
+		assert(not w.M.isOpen() and w.closed and not w.shown and not w.views[1].resting and w.views[1].model.Parent and w.gone == 1, "here they are")
+		assert(#w.sent == 2)
+	end
+	local w = ringing()
+	w.lobby.shared.paused = true
+	w.frame(20)
+	w.H.pick(1)
+	assert(#w.sent == 1 and w.M.isOpen(), "a pause stops the clock and the phones")
+	w.lobby.shared.paused = false
+	w.frame(kit.loaded["shared/Callers"].SECS)
+	assert(w.sent[2][1] == "over" and #w.sent == 2, "nobody: said once")
+	w.M.onServer(1, { visit = 4 })
+	w.frame(Motion.LENGTH.off)
+	assert(not w.M.isOpen() and not w.infos[1].order.call and not w.views[1].resting)
+
+	w = ringing()
+	w.M.onServer(1, { visit = 4, i = 1, id = "remote" })
+	w.H.pick(2)
+	w.frame(Motion.LENGTH.pick + 0.1)
+	assert(#w.sent == 1 and not w.M.isOpen() and w.infos[1].order.call == "remote", "a partner was quicker")
+
+	w = ringing()
+	w.infos[1] = nil
+	w.frame(0.1)
+	assert(not w.M.isOpen() and w.closed and w.gone == 1, "the salon closed on it")
+
+	w = stage(kit.callers, "client/Callers")
+	w.room = false
+	w.infos[1], w.views[1] = { visit = 4, call = { "remote", "gum" }, waiting = "cover", order = {} }, w.view()
+	w.frame(0.2)
+	assert(#w.sent == 1 and w.sent[1][1] == "over" and not w.views[1].resting, "no room for the phones: an ordinary customer")
+end)
+
+check("client/Sandwich: out of her hair into the free glove and away; onto the cape with both hands full; gone with her", function()
+	local w
+	local function snack(parked, free)
+		w = stage(kit.sandwich, "client/Sandwich")
+		w.infos[1], w.views[1] = { visit = 1, order = { tutorial = true } }, w.view()
+		w.M.onServer(1, { visit = 1 })
+		w.frame(1.2, w.hands[parked], free)
+	end
+	for _, free in { true, false } do
+		snack(1, free)
+		assert(w.said and w.longing and w.sounds.suction_pop == 1, "it is out, and she wants it")
+		assert((w.hands[1].goal ~= nil) == free and (w.sounds.slap ~= nil) == free and (w.sounds.drop ~= nil) ~= free, "the glove, or the cape")
+		assert(not w.hands[2].goal, "never the hand with the scissors")
+		w.frame(3, w.hands[1], free)
+		assert(w.gone == 1, "and it is over")
+	end
+	snack(1, true)
+	w.hands[1].held = {}
+	w.frame(0.5, w.hands[1], true)
+	assert(w.gone == 0, "it falls out of a hand that takes something else")
+	w.infos[1] = nil
+	w.frame(0.1, w.hands[1], true)
+	assert(w.gone == 1)
+end)
+
+check("server/Callers: a call that was answered survives a rejoin", function()
+	local room, who, c, back = rings(5)
+	room.op(who[1], 1, { t = "call", k = "pick", i = 2 })
+	local s = c.salon
+	assert(s.shift.had.surprise == c.seed and c.surprise.def.id == "phone")
+	c.surprise, c.continued = nil, true -- (as server/Continue brings them back)
+	room.Surprises.roll(s, 1, c)
+	assert(c.surprise and c.surprise.def.id == "phone", "the same one again")
+	back()
+end)
+
+check("server/Surprises: Tilly's sandwich, after a few snips, once, and nothing is paid", function()
+	local Config = kit.loaded["shared/Config"]
+	local was = Config.SANDWICH
+	Config.SANDWICH = true
+	table.clear(kit.sleepers)
+	local room = kit.newRoom(nil, true)
+	room.start()
+	local p = room.alone(1, nil, nil, nil, nil, 0)
+	p.profile.served = 0
+	run(14)
+	local c = room.Room.of(p).chairs[1]
+	c.order.tutorial = true
+	for i = 1, Rules.SNACK * 3 do
+		assert((told(p, "sandwich") ~= nil) == (i > Rules.SNACK), "after " .. Rules.SNACK)
+		snip(room, p)
+		run(0.3)
+	end
+	assert(select(2, told(p, "sandwich")) == 1 and c.order.snack and not c.surprise and not c.thirsty, "once")
+	Config.SANDWICH = was
 end)
 
 check("server/Surprises: only from day 4, only with free hands, only while cutting", with(function()

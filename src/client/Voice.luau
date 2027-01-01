@@ -198,6 +198,20 @@ function Voice.react(view, kind: string, volume: number?, pitch: number?)
 	end)
 end
 
+-- The one scream there is: whoever is woken by Nap Raid (client/NapStage). Lower than it was recorded, never higher: a high one is disturbing.
+function Voice.yell(view)
+	if view.dead or not Sfx.voices then
+		return
+	end
+	local s = get(view)
+	local name = clipName(s, "scream")
+	if name then
+		begin(view, s, "scream", Sfx.player(vary(name)), 0.7, math.min(1, s.pitch) * 0.9, false)
+	else
+		Voice.react(view, "ouch")
+	end
+end
+
 -- A spoken line of about `seconds`: babble clips one after another, or the text itself in text-to-speech. The mouth starts
 -- with the sound; with no sound to be had it still moves for a bubble. text nil = idle chatter: dropped if they are busy
 -- or there is no sound for it, so nobody mouths silently.

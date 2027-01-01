@@ -302,6 +302,20 @@ function Analytics.visitOver(p)
 	end
 end
 
+-- Two Phones (server/Callers): CallOffered, CallPicked (and who) or CallIgnored; and the sandwich out of the first customer's hair.
+function Analytics.call(p, what: string, who: string?)
+	local a = sessions[p]
+	if a and a.prof then
+		custom(p, "Call" .. what, 1, dayText(a.number or 0), if who then "Caller - " .. who else nil)
+	end
+end
+function Analytics.snack(p)
+	local a = sessions[p]
+	if a and a.prof then
+		custom(p, "TillysSandwich", 1, dayText(a.number or 0))
+	end
+end
+
 -- How a knock at somebody's salon ended, for the guest.
 function Analytics.knock(p, result: string)
 	local a = sessions[p]
@@ -327,6 +341,11 @@ function Analytics.slots(p, what: string)
 		end
 		custom(p, "SavePicker", 1, "Result - " .. what)
 	end
+end
+
+-- A round of Nap Raid (server/AfterHours): value = the score, which round of that evening it was, and how it ended.
+function Analytics.nap(p, score: number, nth: number, ending: string)
+	custom(p, "NapRaid", score, "End - " .. ending, "Round - " .. (if nth > 9 then "10+" else tostring(nth)))
 end
 
 -- Which optional notes of the first lesson were really done, and where it was skipped: FirstVisit fills in whatever was jumped over.

@@ -1,15 +1,17 @@
 -- After Hours: a short game offered on the day's card once the salon is closed (server/AfterHours, client/AfterHours).
 -- The games take turns (gameFor). Everybody plays a round of their own, side by side, whatever the salon's mode.
 -- A round is a list worked out from a seed, the same on the server and on the client. The client only says what it did: a slap at a
--- point of the face, or where its two heads stood when a wig came down. `act` decides what that was, on both sides the same way: the
+-- point of the face, where its two heads stood when a wig came down, or that it pulled and let go (Shared.NapRaid). `act` decides what that was, on both sides the same way: the
 -- client's answer is only drawn, the server's counts. A slap on bare skin costs a point, a wig on the floor FLOOR:
 -- two heads swung about blindly catch almost half of them.
--- Best scores are the lifetime counters `fly` and `wig` (Shared.Stylist); the medals are stamps (Config.BADGES).
+-- Best scores are the lifetime counters `fly`, `wig` and `nap` (Shared.Stylist); the medals are stamps (Config.BADGES).
 local Config = require(script.Parent.Config)
+local NapRaid = require(script.Parent.NapRaid)
+local SalonEvents = require(script.Parent.SalonEvents)
 
 local AfterHours = {}
 
-AfterHours.SECS = 20
+AfterHours.SECS = 20 -- (Nap Raid takes longer: secs)
 AfterHours.LEAD = 3 -- seconds of "3, 2, 1" before it
 AfterHours.EARLY = 0.35 -- how far the client's clock may be ahead of the server's, and behind it: the message has to travel
 AfterHours.LATE = 1.5
@@ -31,11 +33,22 @@ AfterHours.GAMES = {
 	fly = { name = "FLY SWAT", how = "Slap the flies, not the customer." },
 	wig = { name = "WIG RESCUE", how = "Catch the wigs on the two heads." },
 }
+if Config.AFTER.nap then
+	AfterHours.GAMES.nap = { name = "NAP RAID", how = "Hold to pull. Let go when they stir!" }
+end
 AfterHours.STYLES = 4 -- looks a wig may come in (a phone draws fewer)
 
--- The next game of a profile: all of them in turn, whatever the day, its event or the salon. afterLast = the one dealt last, saved with the slot.
-AfterHours.ORDER = { "fly", "wig" }
-function AfterHours.gameFor(prof): string
+function AfterHours.secs(kind: string): number
+	return if kind == "nap" then NapRaid.SECS else AfterHours.SECS
+end
+
+-- The next game of a profile: the one the day's event is about (Shared.SalonEvents, its id), else all of them in turn. afterLast = the one dealt last, saved with the slot.
+AfterHours.ORDER = if Config.AFTER.nap then { "nap", "fly", "wig" } else { "fly", "wig" }
+function AfterHours.gameFor(prof, event: string?): string
+	local today = SalonEvents.byId(event or "")
+	if today and today.after then
+		return today.after
+	end
 	return AfterHours.ORDER[(table.find(AfterHours.ORDER, prof.afterLast) or 0) % #AfterHours.ORDER + 1]
 end
 
@@ -50,8 +63,12 @@ end
 function AfterHours.ready(prof): boolean
 	return AfterHours.plays(prof) > 0
 end
-function AfterHours.spend(prof) -- a free one first; the next game's turn comes with it
-	prof.afterLast = AfterHours.gameFor(prof)
+-- With none left there may still be Nap Raid for the fun of it.
+function AfterHours.again(): boolean
+	return Config.AFTER.nap and Config.AFTER.again
+end
+function AfterHours.spend(prof, event: string?) -- a free one first; the next game's turn comes with it
+	prof.afterLast = AfterHours.gameFor(prof, event)
 	if (prof.afterFree or 0) > 0 then
 		prof.afterFree -= 1
 	else
@@ -103,7 +120,11 @@ end
 -- fly: + spot (in SPOTS), track (1 or 2: the second fly joins halfway).
 -- wig: + x (-1..1 across the stage), air = seconds from the throw to the heads, style.
 -- golden: one of the flies, on the nose, is the day's golden one (server/AfterHours pays for it).
-function AfterHours.plan(kind: string, seed: number, golden: boolean?)
+-- nap: a plan of its own (Shared.NapRaid), easy = somebody's first round.
+function AfterHours.plan(kind: string, seed: number, golden: boolean?, easy: boolean?): any
+	if kind == "nap" then
+		return NapRaid.plan(seed, easy)
+	end
 	local rng = Random.new(seed)
 	local list = {}
 	local function points(): number
@@ -174,7 +195,10 @@ end
 
 -- A round in play: got = {[number in the plan] = its points, below 0 for a miss}, score = their sum (below 0 too), last = time of the last act, x = where
 -- the heads were then.
-function AfterHours.round(kind: string, plan)
+function AfterHours.round(kind: string, plan): any
+	if kind == "nap" then
+		return NapRaid.round(plan)
+	end
 	return { kind = kind, plan = plan, got = {}, score = 0, last = -1, x = nil }
 end
 
@@ -185,6 +209,10 @@ end
 -- What they did t seconds after GO. fly: a slap at (x, y) of the face. wig: the heads stood around x as a wig came down; every wig is asked
 -- about once. Returns the number in the plan (nil = a slap on nothing) and the points; no points = it does not count at all.
 function AfterHours.act(r, t: number, x: number, y: number?): (number?, number?)
+	if r.kind == "nap" then
+		NapRaid.act(r, t, x, y)
+		return nil, nil -- (what came of it is in r.log)
+	end
 	local fly = r.kind == "fly"
 	if not (number(t, AfterHours.SECS + 1) and number(x, 4) and (not fly or number(y, 4))) then
 		return nil, nil
@@ -229,6 +257,9 @@ end
 
 -- The score of a round that ended t seconds after GO: a wig nobody said anything about is on the floor.
 function AfterHours.total(r, t: number): number
+	if r.kind == "nap" then
+		return NapRaid.total(r, t)
+	end
 	local score = r.score
 	if r.kind == "wig" then
 		for i, e in r.plan do
@@ -242,6 +273,10 @@ function AfterHours.selfTest()
 	for kind in AfterHours.GAMES do
 		local medals, blind, lucky = AfterHours.medals(kind), 0, 0
 		assert(#medals == 3 and medals[1] < medals[2] and medals[2] < medals[3], kind .. ": bronze, silver, gold")
+		if kind == "nap" then
+			NapRaid.selfTest(medals)
+			continue
+		end
 		for seed = 1, 150 do
 			local plan, again = AfterHours.plan(kind, seed), AfterHours.plan(kind, seed)
 			local sum, on = 0, {}
@@ -329,7 +364,19 @@ function AfterHours.selfTest()
 		end
 	end
 	local n = Config.AFTER.every
-	assert(table.concat(played, " ") == `fly1 wig{1 + n} fly{1 + 2 * n} wig{1 + 3 * n}`, table.concat(played, " "))
+	for i, game in played do
+		assert(game == AfterHours.ORDER[(i - 1) % count + 1] .. 1 + (i - 1) * n, table.concat(played, " "))
+	end
+	assert(#played == 4)
+	for _, e in SalonEvents.LIST do
+		for _, last in AfterHours.ORDER do
+			prof = { afterLast = last, plays = 2 }
+			local turn, said = AfterHours.gameFor(prof), string.find(e.hook, "After Hours", 1, true) ~= nil
+			assert(said == (e.after ~= nil) and AfterHours.gameFor(prof, e.id) == (e.after or turn), e.id .. ": what it says is what they get")
+			AfterHours.spend(prof, e.id)
+			assert(prof.afterLast == (e.after or turn) and AfterHours.GAMES[prof.afterLast], "and the turns go on from there")
+		end
+	end
 	prof = { plays = 2 }
 	for day = 1, 50 do
 		AfterHours.dayDone(prof)

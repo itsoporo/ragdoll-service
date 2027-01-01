@@ -113,7 +113,7 @@ check("mask peel: the sheet is told the spot on the skin that was taken hold of,
 	tools.init({ send = noop, sendOnly = noop, event = noop, toast = noop })
 	local told = {}
 	local view = {
-		order = { services = {} }, state = { mask = { true }, peeled = false }, iHead = 1, _world = identity, maskSetFraction = function() return 1 end,
+		order = { services = {} }, state = { mask = 1, peeled = false }, iHead = 1, _world = identity, maskSetFraction = function() return 1 end,
 		raycast = function(_, from) return { tag = "face", pos = Vector3.new(from.X, from.Y - 0.2, -0.4), normal = -Vector3.zAxis } end,
 		foodAt = noop, faceCells = function() return { 1 } end, holdStill = noop, setHairGuide = noop, setHairPick = noop, hairTargetAt = noop,
 		setMakeupGuide = noop, setBrowGuide = noop, setDotGuide = noop, headPosition = function() return Vector3.zero end, mouthPosition = function() return Vector3.new(0, 9, 0) end, foodPosition = noop, peelTo = function(_, frac, hand, grab) table.insert(told, { frac, hand, grab }) end,
@@ -192,7 +192,7 @@ check("D5: the blue glow fades with the rubbing and is gone once the job is tick
 	local s = salon()
 	s.modules.Quality = { tier = "high" } -- the only one with the glow
 	local shown = {}
-	local st = { mask = {}, pimples = {}, blackheads = {}, pores = {}, poreAt = {}, cellAt = {}, cream = {}, face = {} }
+	local st = { mask = 0, pimples = {}, blackheads = {}, pores = {}, poreAt = {}, cellAt = {}, cream = 0, face = {} }
 	for i = 1, 40 do
 		st.pores[i], st.poreAt[i], st.cellAt[i], st.face[i] = 4, i, i, i
 	end
@@ -210,25 +210,25 @@ check("D5: the blue glow fades with the rubbing and is gone once the job is tick
 	for i = 1, 34 do st.pores[i] = 0 end
 	for _ = 1, 4 do view:_dots(1) end
 	assert(next(shown) == nil and view.dotLevel == nil, "ticked: no blue left")
-	view:wantCream(function() return 0.5 end)
+	view:wantCream(0.5)
 	view:_dots(1)
 	assert(math.abs(shown[50] - 0.6) < 0.01, "half rubbed in")
-	for i = 1, 24 do st.cream[i] = true end
+	st.cream = 0.8
 	for _ = 1, 4 do view:_dots(1) end
 	assert(next(shown) == nil, "moisturized: no blue left")
 end)
 
-check("D6: the cream on the fingers fades as it is rubbed in, is gone just when that spot counts, and is back for the next one", function()
+check("D6: the cream on the fingers fades as it is rubbed in, and is gone just when the face has had enough", function()
 	local s = salon()
 	s.modules.ToolDefs.CREAM_CLEAR, s.modules.ToolDefs.DEFS.cream = 0.4, {}
 	s.modules.Hands = { hitstop = noop }
 	local tools = s.load("Tools")
 	tools.popText = noop
 	tools.init({ sendOnly = noop, send = noop, event = noop, toast = noop })
-	local ball, state = { Name = "body", Transparency = 0.4 }, { cream = {}, mask = {}, pores = {}, face = table.create(40, 1) }
+	local ball, state = { Name = "body", Transparency = 0.4 }, { cream = 0, mask = 0, pores = {}, face = table.create(40, 1) }
 	local view = setmetatable({
 		state = state, visit = 1, reaction = {}, pores = { top = 0 }, order = { services = {} }, headPosition = function() return Vector3.zero end,
-		faceCells = function(_, at) return if at.X < 50 then { 1, 2, 3 } else { 4, 5 } end,
+
 		apply = function(self, op) return State.apply(self.state, op) end,
 	}, { __index = function() return noop end })
 	local hand = { held = { id = "cream", parts = {} }, heldModel = { GetChildren = function() return { { Name = "Pivot", Transparency = 1 }, ball } end } }
@@ -240,18 +240,128 @@ check("D6: the cream on the fingers fades as it is rubbed in, is gone just when 
 	frame(0, false)
 	assert(ball.Transparency == 0.4, "see-through, and there to be found, before the first touch")
 	local was, steps = 0.4, 0
-	for i = 1, 60 do
+	for i = 1, 400 do
 		frame(i * 0.05, true)
-		assert((ball.Transparency == 1) == (state.cream[1] and state.cream[2] and state.cream[3] or false), "gone exactly when the spot counts")
-		assert(ball.Transparency >= was, "only ever fainter on one spot")
+		assert((ball.Transparency == 1) == (state.cream == 1), "gone exactly when all of it is rubbed in")
+		assert(ball.Transparency >= was, "only ever fainter")
 		steps += if ball.Transparency > was then 1 else 0
 		was = ball.Transparency
 	end
 	assert(was == 1 and steps > 5, "faded away, not switched off")
-	frame(100, true)
-	assert(ball.Transparency < 1, "a bare spot: a new one")
 	for _ = 1, 30 do frame(3, false) end
 	assert(math.abs(ball.Transparency - 0.4) < 1e-6, "off the skin it is whole again")
+end)
+
+check("rubbing: one corner does as much as the whole face, no op says where, and makeup beside its shape costs a little but leaves no mark", function()
+	local function rub(id, step, tag, frames, start) -- back and forth for a second and a half
+		local s = salon()
+		s.modules.ToolDefs.DEFS[id] = {}
+		s.modules.Hands = { hitstop = noop, toolCFrame = identity }
+		local tools, sent, toasts, faces, slips = s.load("Tools"), {}, {}, {}, {}
+		tools.popText = noop
+		tools.init({ sendOnly = function(_, op) table.insert(sent, op) end, send = function(_, op) table.insert(slips, op) end, event = noop, toast = function(text) table.insert(toasts, text) end })
+		local state = { wash = 0, mask = 0, cream = 0, pores = {}, pimples = {}, blackheads = {}, face = table.create(40, 1),
+			zones = { lips = { 1 }, blush = { 2, 3 }, blushL = { 2 }, blushR = { 3 }, shadow = { 4 } }, makeup = { lips = {}, blushL = {}, blushR = {}, shadow = {} } }
+		for key, value in start or {} do
+			state[key] = value
+		end
+		local view = setmetatable({
+			state = state, visit = 1, reaction = {}, pores = { top = 0 }, order = { services = {} }, headPosition = function() return Vector3.zero end, mouthPosition = function() return Vector3.zero end,
+			cf = CFrame.identity,
+			faceCells = function(_, at) return if at.X < 0 then { 2 } elseif at.X > 20 then { 11, 12, 13, 14 } else { 1 } end,
+			express = function(_, face) table.insert(faces, face) end,
+			apply = function(self, op) return State.apply(self.state, op) end,
+		}, { __index = function() return noop end })
+		local hand = { held = { id = id, parts = {}, model = {} }, heldModel = { GetChildren = function() return {} end } }
+		for i = 1, frames or 90 do
+			local p = Vector3.new(step(i), 0, 0)
+			tools.use({ hand = hand, view = view, chair = 1, tip = p, hit = { pos = p, normal = Vector3.yAxis, tag = tag or "face" }, using = true, pressed = i == 1, color = 1, dt = 1 / 60 })
+			tools.flush()
+			s.t += 1 / 60
+		end
+		for _, op in sent do
+			for key in op do
+				assert(key == "t" or key == "layer" or key == "kind" or key == "color" or key == "amt", `{id} tells the server {key}`)
+			end
+			assert(op.amt >= State.MIN_RUB, "too little for the server")
+		end
+		return state, sent, toasts, faces, slips
+	end
+	local function corner(i) return 1 + 0.05 * (i % 2) end
+	local function across(i) return 1 + 0.05 * i end
+	local a, b = rub("maskbrush", corner), rub("maskbrush", across)
+	assert(a.mask > 0.02 and a.mask < 1 and b.mask > a.mask, `{a.mask}, {b.mask}`)
+	local lips, sent = rub("lipstick", across)
+	assert(#sent > 0 and lips.makeup.lips[1] == 1 and next(lips.makeup.blushL) == nil, "the lips, and only them")
+	local slow, drops = rub("maskbrush", function(i) return 1 + 0.01 * math.min(i, 60) end) -- 0.6 studs a second: less than MIN_RUB in a batch
+	local total = 0
+	for _, op in drops do
+		total += op.amt
+	end
+	assert(slow.mask > 0 and math.abs(total - slow.mask) <= State.MIN_RUB, `the server gets all of a slow stroke: {total} of {slow.mask}`)
+	local function still() return 1 end
+	local _, _, _, _, rinsed = rub("rinse", still, nil, 600, { wash = 1, rinsed = false })
+	assert(#rinsed == 1 and rinsed[1].t == "rinse", "a stream held still rinses too")
+	local state, _, toasts, faces, slips = rub("lipstick", function(i) return 30 + 0.05 * i end)
+	assert(#slips == 1 and slips[1].t == "mistake" and State.MISTAKES[slips[1].kind] == State.MISTAKES.nick, "a stroke beside the lips costs as much as a nick")
+	assert(#select(5, rub("lipstick", function() return 30 end)) == 0, "a dab beside them does not")
+	assert(#select(5, rub("lipstick", function(i) return 30 + 0.05 * i end, nil, 60 * 40)) == 3, "and it cannot drain the score")
+	for shape, coat in state.makeup do
+		assert(next(coat) == nil, "a mark on " .. shape)
+	end
+	assert(#toasts == 1 and toasts[1] == "Outside the lines!" and faces[1] == "annoyed", "told once, and they mind")
+end)
+
+check("brow tools: a pull opens the whole ordered slit, off it nothing happens, and no op names a cell", function()
+	local BrowCut = loaded["shared/BrowCut"]
+	local slits = { { side = 1, at = 0.5, slant = 0 } }
+	local function play(id, steps, brow, ordered) -- steps = { { col, row } }, one a frame
+		local s = salon()
+		local jaws = { bites = 0 }
+		s.modules.ToolDefs.DEFS[id], s.modules.ToolDefs.state = {}, function() return jaws end
+		s.modules.Hands = { hitstop = noop, toolCFrame = identity }
+		local tools, sent, toasts = s.load("Tools"), {}, {}
+		tools.popText = noop
+		tools.init({ sendOnly = function(_, op) table.insert(sent, op) end, send = noop, event = noop, toast = function(text) table.insert(toasts, text) end })
+		local state = { brow = brow or BrowCut.full(), hair = {}, minLen = 0 }
+		local view = setmetatable({
+			state = state, visit = 1, reaction = {}, pores = { top = 0 }, cf = CFrame.identity, soft = false, hairWetUntil = 0, headPosition = function() return Vector3.zero end,
+			order = { services = if ordered == false then {} else { { kind = "brows", slits = slits } } },
+			brows = { cellsAt = function(_, _, at) return { BrowCut.cell(1, at.X, at.Y) } end },
+			apply = function(self, op) return State.apply(self.state, op) end,
+		}, { __index = function() return noop end })
+		local hand = { held = { id = id, parts = {}, model = {} }, heldModel = { GetChildren = function() return {} end } }
+		for i, at in steps do
+			local p = Vector3.new(at[1], at[2], 0)
+			jaws.bites = i
+			tools.use({ hand = hand, view = view, chair = 1, tip = p, hit = { pos = p, normal = Vector3.yAxis, tag = "brow" }, using = true, pressed = i == 1, dt = 1 / 60 })
+			s.t += 1 / 60
+		end
+		tools.flush()
+		for _, op in sent do
+			for key in op do
+				assert(key == "t" or key == "to" or key == "side" or key == "slit", `{id} tells the server {key}`)
+			end
+		end
+		return state.brow, sent, toasts
+	end
+	local function pull(col, rows) -- upwards
+		local out = {}
+		for row = 1, rows do
+			out[row] = { col, row }
+		end
+		return out
+	end
+	local cut, sent = play("trimmer", pull(18, 5))
+	assert(#sent == 1 and sent[1].slit == 1 and BrowCut.score(cut, slits) > 0.97, "a pull a little off the middle cuts the slit as ordered")
+	assert(#select(2, play("trimmer", pull(16, 2))) == 0, "touching it is not a pull")
+	local whole, none, told = play("trimmer", pull(5, 5))
+	assert(#none == 0 and BrowCut.encode(whole) == BrowCut.encode(BrowCut.full()) and #told == 1, "beside it nothing is cut, and they are told")
+	local gap, snips = play("scissors", { { 3, 1 }, { 3, 2 }, { 30, 4 } }, nil, false)
+	assert(#snips == 1 and #BrowCut.patches(gap) == 1 and gap[BrowCut.cell(1, 3, 1)] == 1, "scissors leave one gap, always the same")
+	assert(#select(2, play("browpencil", { { 3, 1 } }, table.clone(gap))) == 0, "nothing to fill there")
+	local filled, rubs = play("browpencil", { { 16, 2 }, { 17, 2 } }, table.clone(gap))
+	assert(#rubs == 1 and not table.find(filled, 0), "the pencil fills all of it")
 end)
 
 check("D7: the cup finds the mouth from anywhere on the face, follows the head, and a miss only pauses the drink", function()

@@ -261,7 +261,7 @@ function Fringe.selfTest(): boolean
 			end
 			-- nothing of Fringe in front of the last thing on the counter, or behind it
 			for _, aspect in { 16 / 9, 19.5 / 9, 4 / 3 } do
-				local from, look = Ride.camera("short", 2, aspect)
+				local from, look = Ride.camera("short", 2, aspect, 1366)
 				local view = CFrame.lookAt(from, look)
 				local function across(at: Vector3): number
 					local q = view:PointToObjectSpace(stop + at)

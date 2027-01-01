@@ -8,8 +8,8 @@ local Stylist = {}
 
 -- time = seconds with the shop open. earned = every dollar into the till. best = best review in %. bestDay = $ of the best day.
 -- team = customers served along with another player. place = best leaderboard place (Config.BADGES).
--- fly, wig = best round of the After Hours games (Shared.AfterHours). hairs = tufts cut. oops = nicks, drops, spills and the like. walkouts = served in the red (saved under the old name: they used to storm out).
-local COUNTERS = { "time", "earned", "tips", "best", "bestDay", "fives", "slaps", "hairs", "pops", "drinks", "oops", "walkouts", "team", "place", "fly", "wig" }
+-- fly, wig, nap = best round of the After Hours games (Shared.AfterHours). hairs = tufts cut. oops = nicks, drops, spills and the like. walkouts = served in the red (saved under the old name: they used to storm out).
+local COUNTERS = { "time", "earned", "tips", "best", "bestDay", "fives", "slaps", "hairs", "pops", "drinks", "oops", "walkouts", "team", "place", "fly", "wig", "nap" }
 
 Stylist.SURPRISES = { "property", "phone", "gum" } -- the ids of Shared.Surprises.LIST
 

@@ -178,6 +178,8 @@ local TOUR = {
 local function afterWords(profile): (string, string, boolean)
 	if AfterRules.ready(profile) then
 		return Ui.translate("PLAY MINIGAME"), Ui.translate("Win more stamps!"), true
+	elseif AfterRules.again() then -- (client/AfterHours opens that one then)
+		return Ui.translate("NAP RAID"), Ui.translate("Free! Beat your best score"), true
 	elseif Config.AFTER.product > 0 then
 		return Ui.translate("PLAY MINIGAME"), Ui.translate("Get another play"), true
 	end
@@ -284,6 +286,8 @@ function Day.card(H)
 		end
 		local waiting = AfterRules.plays(H.profile())
 		after.count.Visible, after.number.Text = waiting > 1, "x" .. waiting
+		local free = waiting == 0 and AfterRules.again() -- that one wins no stamp
+		after.plus.Visible, after.stamp.Visible, after.zzz.Visible = not free, not free, free
 	end
 	local function afterKey(parent, props)
 		props.Name, props.Parent, props.onClick, props.autoLocalize = "AfterHours", parent, H.onAfter, false
@@ -293,8 +297,9 @@ function Day.card(H)
 		Ui.fitLabel(after.label)
 		after.note = Ui.text({ Name = "Note", AutoLocalize = false, Parent = after.face, Position = UDim2.fromScale(0.03, 0.6), Size = UDim2.fromScale(0.66, 0.32), FontFace = F.key, TextSize = if pocket then 14 else 18, ZIndex = 8 })
 		Ui.fitLabel(after.note)
-		Ui.comic({ AutoLocalize = false, Parent = after.face, Position = UDim2.fromScale(0.69, 0), Size = UDim2.fromScale(0.12, 1), Text = "+", TextColor3 = C.star, TextSize = if pocket then 36 else 50, ZIndex = 10 }, if pocket then 2 else 3)
-		Art.put({ Parent = after.face, AnchorPoint = MID, Position = UDim2.fromScale(0.88, 0.5), Size = UDim2.fromScale(0.2, 0.84), ZIndex = 9 }, "stamp")
+		after.zzz = Ui.comic({ Name = "Free", AutoLocalize = false, Parent = after.face, Position = UDim2.fromScale(0.69, 0), Size = UDim2.fromScale(0.3, 1), Text = "Zzz", TextColor3 = C.glass, TextSize = if pocket then 28 else 40, ZIndex = 10 }, if pocket then 2 else 3)
+		after.plus = Ui.comic({ AutoLocalize = false, Parent = after.face, Position = UDim2.fromScale(0.69, 0), Size = UDim2.fromScale(0.12, 1), Text = "+", TextColor3 = C.star, TextSize = if pocket then 36 else 50, ZIndex = 10 }, if pocket then 2 else 3)
+		after.stamp = Art.put({ Parent = after.face, AnchorPoint = MID, Position = UDim2.fromScale(0.88, 0.5), Size = UDim2.fromScale(0.2, 0.84), ZIndex = 9 }, "stamp")
 		local size = if pocket then 30 else 38 -- plays that were not used wait: how many
 		after.count = Ui.circle(after.button, size, C.stamp, UDim2.new(1, -8, 0, 4), 2, 12)
 		after.number = Ui.text({ Name = "Number", AutoLocalize = false, Parent = after.count, Size = UDim2.fromScale(1, 1), FontFace = F.key, TextSize = if pocket then 15 else 20, TextColor3 = C.white, ZIndex = 13 })
@@ -449,7 +454,7 @@ function Day.card(H)
 			table.insert(list, { "COME BACK TOMORROW", daily .. " + 2x VIP", "Next: " .. Ui.short(vip.name) })
 		end
 		if meta and #meta.daily.goals > 0 then
-			local n, done = MetaConfig.streakNow(meta, today), 0
+			local n, done = meta.streak.n, 0
 			for _, g in meta.daily.goals do
 				done += if g.done then 1 else 0
 			end

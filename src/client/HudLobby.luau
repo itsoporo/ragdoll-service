@@ -31,7 +31,7 @@ local SHORT = { haircut = "CUT", makeup = "MAKEUP", pimples = "SPOTS", moisturiz
 local HudLobby = {}
 
 local H -- {toast(text), hold(on): the game hears no keys, free(): nothing is being read or shown off, turn(dir): next chair}
-local gui, corner, bar, barWords
+local gui, corner, bar, barWords, barNote
 local sheet = nil -- the open one: {name, root, board, face, page, side, status, build(page, s), first, onClose, ...its own state}
 local busy = false -- a request is under way
 local knock = nil -- where we asked to come in: the line about it
@@ -898,7 +898,9 @@ local function buildBar()
 		Ui.glyph(k.face, side[1], 30, C.ink, nil, 12)
 	end
 	barWords = Ui.text({ AutoLocalize = false, Parent = bar, Position = UDim2.fromOffset(100, 0), Size = UDim2.fromOffset(478, 96), Text = "", TextColor3 = C.paper, TextSize = 27, TextWrapped = true, ZIndex = 4 })
-	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then Ui.fitLabel(barWords) end
+	Ui.fitLabel(barWords)
+	barNote = Ui.frame({ Name = "InShop", Parent = bar, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromOffset(0, -10), Size = UDim2.new(1, 0, 0, 48), BackgroundColor3 = C.ink, BackgroundTransparency = 0.12, Visible = false, ZIndex = 2 }, { Ui.corner(14) })
+	Ui.fitLabel(Ui.text({ Name = "Words", AutoLocalize = false, Parent = barNote, Position = UDim2.fromOffset(16, 4), Size = UDim2.new(1, -32, 1, -8), Text = "", TextColor3 = C.paper, TextSize = 27, ZIndex = 4 }))
 	key(bar, "Home", "BACK TO MINE", 680, 8, 188, 80, goHome).label.TextSize = 21
 end
 
@@ -1206,6 +1208,14 @@ function HudLobby.refresh()
 	bar.Visible = Lobby.watch
 	if Lobby.watch and host then
 		barWords.Text = Ui.format("Watching", "You are watching %s's salon", host.name) .. (if pad() then "\n" .. Ui.translate("LB / RB: chairs, B: back") else "")
+	end
+	local buyer = nil -- the first of them with a shop open
+	for _, p in Lobby.crew() do
+		buyer = buyer or (table.find(Lobby.shared.inShop or {}, p.id) and p.name)
+	end
+	barNote.Visible = buyer ~= nil
+	if buyer then
+		barNote.Words.Text = Ui.format("InShop", "%s is currently in the supply shop...", buyer)
 	end
 	if not Lobby.hosting() then
 		if not Lobby.watch then

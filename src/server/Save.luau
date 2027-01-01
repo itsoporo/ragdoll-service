@@ -15,6 +15,7 @@ local Repairs = require(ReplicatedStorage.Shared.Repairs)
 local Slots = require(ReplicatedStorage.Shared.Slots)
 local Stylist = require(ReplicatedStorage.Shared.Stylist)
 local Surprises = require(ReplicatedStorage.Shared.Surprises)
+local Callers = require(ReplicatedStorage.Shared.Callers)
 local Passes = require(script.Parent.Passes)
 
 local Save = {}
@@ -139,6 +140,7 @@ local function sanitize(data)
 	p.surprises = Surprises.cleanSeen(data.surprises)
 	local turn = data.propertyTurn
 	p.propertyTurn = if type(turn) == "number" and turn % 1 == 0 and turn > 0 and turn < 1e9 then turn else nil
+	p.call = Callers.clean(data.call)
 	p.poor = Orders.cleanPoor(data.poor)
 	p.firstBox = if data.firstBox == true then true else nil
 	local truck = data.truck -- the closing card, never a payment instruction

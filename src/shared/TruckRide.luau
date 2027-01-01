@@ -122,14 +122,21 @@ local DRIFT_LOOK_0, DRIFT_LOOK_1 = V(-26.0, 5.2, -45.5), V(2.5, 5.4, -35.5)
 local WINDOW = { V(0, 6, -22.4), V(0, 6.7, -31), 48 }
 local EYE, LOOK = V(0, 7, -22.4), V(0, 5.1, -31)
 
-local function browse(aspect: number): (Vector3, Vector3, number)
-	return EYE, LOOK, math.deg(2 * math.atan(math.max(7, 14.8 / aspect) / 2 / 7.9))
+-- How much of the truck the counter shot shows, studs at the counter. ROOMY = the whole window, its awning and Fringe with air round them.
+-- Small screens come closer, down to CLOSE, so that a place stays PLACE pixels wide for a finger and its label. (The eye cannot back off: the salon.)
+local ROOMY, CLOSE, PLACE = V(18.5, 9.6, 0), V(14.8, 7, 0), 100
+local SPACING, AWAY = 1.6, 7.9 -- studs from one place to the next, from the eye to the counter
+
+local function browse(aspect: number, across: number): (Vector3, Vector3, number)
+	local far = math.clamp((across * SPACING / PLACE - CLOSE.X) / (ROOMY.X - CLOSE.X), 0, 1)
+	local need = CLOSE:Lerp(ROOMY, far)
+	return EYE, LOOK, math.deg(2 * math.atan(math.max(need.Y, need.X / aspect) / 2 / AWAY))
 end
 
--- Eye, look, vertical field of view in degrees.
-function TruckRide.camera(kind: Kind, t: number, aspect: number): (Vector3, Vector3, number)
+-- Eye, look, vertical field of view in degrees. across = the screen's width in pixels.
+function TruckRide.camera(kind: Kind, t: number, aspect: number, across: number): (Vector3, Vector3, number)
 	if kind ~= "full" or t >= TruckRide.LENGTH.full then
-		return browse(aspect)
+		return browse(aspect, across)
 	end
 	local wide = math.max(1, 16 / 9 / aspect)
 	if t < CUT_WIN then
@@ -146,7 +153,7 @@ function TruckRide.camera(kind: Kind, t: number, aspect: number): (Vector3, Vect
 	if e == 0 then
 		return WINDOW[1], WINDOW[2], fov
 	end
-	local eye, look, open = browse(aspect)
+	local eye, look, open = browse(aspect, across)
 	return WINDOW[1]:Lerp(eye, e), WINDOW[2]:Lerp(look, e), fov + (open - fov) * e
 end
 
@@ -269,9 +276,9 @@ function TruckRide.selfTest(): boolean
 		local p = TruckRide.pose(mesh, "full", t)
 		assert(p.x == stop.X and p.z == stop.Z and p.yaw == 0, "it still moves at " .. t)
 	end
-	-- Leaving drives the rear bumper completely past ultrawide right edge (+18.5 at z=-40).
+	-- Leaving drives the rear bumper completely past ultrawide right edge (+27 at z=-41).
 	local exit = TruckRide.pose(mesh, "leave", L.leave)
-	assert(exit.x - 11.9 > 20, "leave does not clear the frame: rear bumper at " .. (exit.x - 11.9))
+	assert(exit.x - 11.9 > 27, "leave does not clear the frame: rear bumper at " .. (exit.x - 11.9))
 	local s = mesh.shutter
 	local y, z, turn = TruckRide.slat(mesh, 1, 0)
 	assert(math.abs(y - (s.bottom + s.bar + s.pitch)) < 1e-6 and z == s.z and turn == 0, "the lowest slat does not hang on the bar")
@@ -279,11 +286,23 @@ function TruckRide.selfTest(): boolean
 		y, z = TruckRide.slat(mesh, i, 1)
 		assert(y >= s.top - s.radius and z <= s.z and z >= s.z - 2 * s.radius, "slat " .. i .. " is not on the drum")
 	end
-	-- everything for sale is on the screen
-	for _, aspect in { 16 / 9, 19.5 / 9, 4 / 3 } do
-		local eye, look, fov = TruckRide.camera("short", 0, aspect)
+	-- everything for sale and Fringe's curls are on the screen; on a computer with air round them, and the window with its awning too
+	for _, size in { { 568, 320 }, { 667, 375 }, { 844, 390 }, { 1024, 768 }, { 1280, 720 }, { 1366, 768 }, { 1440, 900 }, { 2000, 1046 }, { 2560, 1440 }, { 3440, 1440 } } do
+		local aspect = size[1] / size[2]
+		local eye, look, fov = TruckRide.camera("short", 0, aspect, size[1])
 		local view = CFrame.lookAt(eye, look)
 		local tall = math.tan(math.rad(fov / 2))
+		local function seen(at: Vector3, part: number, what: string)
+			local p = view:PointToObjectSpace(stop + at)
+			assert(p.Z < 0 and math.abs(p.Y) <= -p.Z * tall * part and math.abs(p.X) <= -p.Z * tall * aspect * part, string.format("%s is at the edge of %dx%d", what, size[1], size[2]))
+		end
+		local roomy = size[1] >= 1280
+		for _, side in { -1.6, 1.6 } do
+			seen(V(mesh.seller[1] + side, mesh.seller[2] + 1.6, mesh.seller[3]), if roomy then 0.85 else 1, "Fringe's hair")
+			if roomy then
+				seen(V(mesh.shutter.x + side * 4.5, mesh.shutter.top + 0.5, mesh.shutter.z), 1, "the window")
+			end
+		end
 		for i, slot in mesh.slots do
 			for corner = 0, 7 do
 				local w, h, d = mesh.slot[1] * (corner % 2 - 0.5), math.min(mesh.slot[2], HIGH) * (corner // 2 % 2), mesh.slot[3] * (corner // 4 - 0.5)

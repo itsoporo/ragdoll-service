@@ -18,15 +18,17 @@ local opened = nil -- the present opened on this visit to the sheet
 local busy = false
 local refresh, stamp = nil, nil -- the title's: draw the small card again; punch today's hole in it
 
--- What moves for as long as it is there: a nudge now and then, a glow. wait = the rest between two.
-local function idle(obj: Instance, seconds: number, wait: number, goal)
+-- What moves for as long as it is there: a nudge now and then, a glow. wait = the rest between two. Returns it, to stop it sooner.
+local function idle(obj: Instance, seconds: number, wait: number, goal): Tween?
 	if not GuiService.ReducedMotionEnabled then
 		local t = TweenService:Create(obj, TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, wait), goal)
 		t:Play()
 		obj.Destroying:Connect(function()
 			t:Cancel()
 		end)
+		return t
 	end
+	return nil
 end
 
 -- Springs up in its turn, `at` seconds after the sheet came. The page is drawn again when the server answers: whoever is up stays up.
@@ -40,6 +42,7 @@ end
 -- A hole's or a present's worth goes to where it is kept.
 local function pay(got, from: GuiObject | Vector2, screen: Instance?)
 	local Reward = require(script.Parent:WaitForChild("Reward"))
+	Ui.sfx("register", 0.7)
 	if got.id then
 		Reward.collect("gift", from, 1, { screen = screen })
 	end
@@ -77,8 +80,17 @@ local function nameOf(id: string): string
 	return Ui.translate(if it then it.name else require(Shared:WaitForChild("Furnishings")).find(id).name)
 end
 
+-- A hole's prize in a word or three, without its name ("Midnight" says nothing by itself) or what comes on top.
+local PIECE = { ring = "New ring", watch = "New watch", bracelet = "New bracelet" }
+local function short(got): string
+	local it = got.id and MetaConfig.ITEM_BY_ID[got.id]
+	return if it then Ui.translate(PIECE[it.kind] or "New gloves")
+		elseif got.n then Ui.translate(if got.n > 1 then "Free gift box" else "Gift box stamp")
+		else Ui.money(got.cash)
+end
+
 local function worth(got): string
-	local text = if got.id then nameOf(got.id) elseif got.n then Ui.translate(if got.n > 1 then "Free gift box" else "Gift box stamp") else nil
+	local text = if got.id and MetaConfig.ITEM_BY_ID[got.id] then short(got) .. ": " .. nameOf(got.id) elseif got.id then nameOf(got.id) elseif got.n then short(got) else nil
 	local cash = got.cash and Ui.money(got.cash)
 	return if text and cash then text .. " + " .. cash else text or cash or ""
 end
@@ -86,7 +98,21 @@ end
 local function line(parent, text: string, x: number, y: number, w: number, h: number, size: number, props) -- one that is translated here and shrinks to fit
 	local p = props or {}
 	p.AutoLocalize = false
-	return Ui.fitLabel(Sheet.words(parent, text, x, y, w, h, size, p))
+	local label = Sheet.words(parent, text, x, y, w, h, size, p)
+	Ui.fitLabel(label)
+	return label
+end
+
+local function comic(label: TextLabel) -- an amount to look at: big, white, outlined
+	label.FontFace, label.TextColor3 = F.comic, C.white
+	Ui.outline(3).Parent = label
+end
+
+-- A hole's prize as a picture that fills `parent`.
+local function picture(parent: Instance, got, z: number)
+	for i, name in if got.id then { "gift_grand", "gift_grand_lid" } elseif got.n then { if got.n > 1 then "gift_grand" else "stamp", if got.n > 1 then "gift_grand_lid" else nil } else { "coin" } do
+		Art.put({ Parent = parent, Size = UDim2.fromScale(1, 1), ZIndex = z + i }, name)
+	end
 end
 
 local function openPresent()
@@ -138,10 +164,12 @@ local function doorstep(page, s)
 		wrapped.frame.Rotation = -5
 		idle(wrapped.frame, if busy then 0.07 else 0.16, if busy then 0 else 0.5, { Rotation = 6 })
 		idle(wrapped.lid, if busy then 0.07 else 0.32, if busy then 0 else 0.34, { Position = UDim2.fromScale(0.5, 0.45) })
-		line(box, who, 164, 16, 244, 76, 26, { FontFace = F.pen })
+		line(box, who, 164, 12, 244, 40, 26, { FontFace = F.pen })
+		line(box, Ui.translate("Cash? Decor? A pet treat?"), 164, 54, 244, 46, 21, { FontFace = F.key, TextColor3 = C.tealLo })
 		s.first = Sheet.key(box, "OpenPresent", if busy then "OPENING..." else "OPEN", 164, 112, 240, 78, openPresent, if busy then "off" else nil, true).button
 		return
 	end
+	Ui.burst(box, 124, C.star, UDim2.fromOffset(74, 74), Vector2.new(0.5, 0.5), 4)
 	if opened.kind == "decor" then
 		s.prize = require(script.Parent:WaitForChild("HudGifts")).picture(box, opened.id, UDim2.fromOffset(18, 18), UDim2.fromOffset(112, 112), 6)
 	else
@@ -158,41 +186,47 @@ local function doorstep(page, s)
 	line(box, Ui.translate(require(Shared:WaitForChild("Daily")).NOTES[from][opened.kind]), 146, 12, 262, 92, 24, { FontFace = F.pen })
 	line(box, who, 146, 104, 262, 30, 19, { TextColor3 = C.muted })
 	local what = worth(opened)
-	line(box, if opened.kind == "decor" then Ui.format("PresentDecor", "%s is yours. Choose Decorate to place it.", what)
+	local said = line(box, if opened.kind == "decor" then Ui.format("PresentDecor", "%s is yours. Choose Decorate to place it.", what)
 		elseif opened.kind == "treat" then Ui.format("PresentTreat", "A pet treat! Your happy pet found this: %s", what)
-		else Ui.format("PresentCash", "%s for your till.", what), 18, 140, 390, 58, 22, { FontFace = F.key, TextColor3 = C.tealLo })
+		else Ui.format("PresentCash", "%s for your till.", what), 18, 144, 390, 54, if opened.kind == "cash" then 34 else 22, { FontFace = F.key, TextColor3 = C.tealLo })
+	if opened.kind == "cash" then
+		comic(said)
+	end
 end
 
 local function page(face, s)
-	s.side.Text = "Miss a day? Your card waits."
+	s.side.Text = if view and not view.done then "Play now to get today's prize!" else "Miss a day? Your card waits."
 	if not view then
 		Sheet.words(face, if busy then "One moment..." else "Your punch card starts after your first day.", 40, 220, 1008, 80, 28, { TextXAlignment = MIDDLE })
 		return
 	end
 	s.since, s.bars = s.since or os.clock(), s.bars or {}
 	for i, prize in view.holes do
-		local punched, next = i <= view.punched, i == view.punched + 1 and not view.done
-		local cell = Sheet.box(face, 40 + (i - 1) * 146, 114, 132, 150, if punched then C.teal elseif next then C.wax else C.paper2)
+		local punched, next = i <= view.punched, i == view.punched + 1
+		local ready = next and not view.done
+		local cell = Sheet.box(face, 40 + (i - 1) * 146, 114, 132, 150, if punched then C.teal elseif ready then C.star elseif next then C.wax else C.paper2)
 		cell.Name = "Hole" .. i
 		enter(s, cell, 0.1 + 0.05 * i, 0)
-		line(cell, tostring(i), 10, 6, 30, 28, 22, { FontFace = F.key, TextColor3 = if punched then C.paper else C.muted })
+		line(cell, if next then Ui.translate(if ready then "TODAY" else "TOMORROW") else tostring(i), 10, 4, 112, 28, 22, { FontFace = F.key, TextColor3 = if punched then C.paper elseif next then C.ink else C.muted })
 		if punched then
 			Ui.circle(cell, 74, C.ink, UDim2.fromOffset(66, 62), 3, 5) -- the hole itself
 			Ui.glyph(cell, "tick", 40, C.paper, UDim2.fromOffset(66, 62), 6)
 			line(cell, Ui.translate("PUNCHED"), 6, 106, 120, 38, 20, { FontFace = F.key, TextColor3 = C.paper, TextXAlignment = MIDDLE })
 		else
-			local art = Art.put({ Parent = cell, Position = UDim2.fromOffset(32, 26), Size = UDim2.fromOffset(68, 68), ZIndex = 5 }, if i == HOLES then "gift_grand" elseif prize.kind == "cash" then "coin" else "stamp")
-			if i == HOLES then
-				Art.put({ Parent = art, Size = UDim2.fromScale(1, 1), ZIndex = 6 }, "gift_grand_lid")
-			end
-			if next then -- today's: it glows and gives a nudge
-				local glow = Ui.stroke(3, C.star)
+			local art = Ui.frame({ Parent = cell, Position = UDim2.fromOffset(32, 31), Size = UDim2.fromOffset(68, 68), ZIndex = 5 })
+			picture(art, prize, 5)
+			if ready then -- today's: it glows and gives a nudge
+				local glow = Ui.stroke(3, C.white)
 				glow.Parent = Ui.frame({ Name = "Glow", Parent = cell, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), ZIndex = 4 }, { Ui.corner(6) })
 				idle(glow, 0.7, 0, { Transparency = 0.8 })
 				art.Rotation = -6
 				idle(art, 0.18, 0.7, { Rotation = 8 })
 			end
-			line(cell, worth(prize), 6, 98, 120, 48, 20, { FontFace = F.key, TextColor3 = if next then C.gloveLo else C.ink, TextXAlignment = MIDDLE })
+			local money = prize.kind == "cash"
+			local label = line(cell, worth(prize), 6, 100, 120, 46, if money then (if ready then 40 else 32) else 20, { FontFace = F.key, TextXAlignment = MIDDLE })
+			if money then
+				comic(label)
+			end
 		end
 	end
 	line(face, Ui.translate("Daily goals"), 40, 278, 340, 34, 26, { FontFace = F.print })
@@ -245,7 +279,7 @@ end
 function HudDaily.got(v, got, away: boolean?): string?
 	view = v
 	draw()
-	if not got then
+	if not got or not v then
 		return nil
 	end
 	task.spawn(function()
@@ -268,7 +302,7 @@ function HudDaily.got(v, got, away: boolean?): string?
 	if away then
 		return Ui.format("PunchedAway", "Punch card, day %d of 7: %s, for your own salon.", got.hole, worth(got))
 	end
-	return Ui.format("Punched", "Punch card, day %d of 7: %s", got.hole, worth(got))
+	return Ui.format("Punched", "Daily reward, day %d of 7: %s! Tomorrow: %s", got.hole, worth(got), worth(v.holes[got.hole % HOLES + 1]))
 end
 
 -- PUNCH IN was pressed and the title is leaving: today's hole goes with the clock's ding.
@@ -280,45 +314,95 @@ function HudDaily.punch()
 	task.spawn(ask, "punch")
 end
 
--- The title's two keys, left of the clock. at(x, y, phoneX, phoneY) as in client/HudTitle; punch = the PUNCH IN button under them.
+-- The title's two keys, left of the clock: what the next punch pays (gold: today's, PUNCH IN takes it; paper: tomorrow's), and the present. at(x, y, phoneX, phoneY) as in client/HudTitle; punch = the PUNCH IN button under them.
 function HudDaily.mount(canvas, pocket: boolean, at, punch: TextButton, conns)
 	local px = UDim2.fromOffset
 	local wide, high = if pocket then 116 else 240, if pocket then 54 else 120
-	local card = Ui.key({ Name = "PunchCard", Parent = canvas, Position = at(911, 384, 300, 100), Size = px(wide, high), text = "PUNCH CARD", variant = "paper", font = F.comic, textSize = if pocket then 16 else 31, ZIndex = 88, onClick = function()
+	local card = Ui.key({ Name = "PunchCard", Parent = canvas, Position = at(911, 384, 300, 100), Size = px(wide, high), autoLocalize = false, variant = "paper", font = F.comic, textSize = if pocket then 27 else 50, labelStroke = if pocket then 2 else 4, ZIndex = 88, onClick = function()
 		HudDaily.open()
 	end })
 	Ui.fitLabel(card.label)
-	card.label.Position, card.label.Size = UDim2.new(0, 6, 0.2, 0), UDim2.new(1, -12, 0.42, 0)
+	card.label.Position, card.label.Size = UDim2.fromScale(0.32, if pocket then 0.13 else 0.19), UDim2.fromScale(0.65, if pocket then 0.58 else 0.5)
+	local prize = Ui.frame({ Name = "Prize", Parent = card.face, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.18, 0.42), Size = if pocket then px(27, 27) else px(56, 56), ZIndex = 90 })
 	-- the label rides the card's top edge, and moves with it
 	local tag = Ui.frame({ Name = "Daily", Parent = card.face, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, if pocket then 4 else 14), Size = if pocket then px(120, 23) else px(250, 46), BackgroundColor3 = C.cuff, ZIndex = 94 }, { Ui.corner(if pocket then 6 else 12), Ui.stroke(3) })
-	Ui.fitLabel(Ui.comic({ Parent = tag, Position = px(5, 0), Size = UDim2.new(1, -10, 1, 0), Text = "DAILY REWARDS", TextSize = if pocket then 16 else 32, ZIndex = 95 }, if pocket then 2 else 3))
+	local word = Ui.comic({ Parent = tag, Position = px(5, 0), Size = UDim2.new(1, -10, 1, 0), Text = "DAILY REWARDS", TextSize = if pocket then 16 else 32, ZIndex = 95 }, if pocket then 2 else 3)
+	Ui.fitLabel(word)
+	local function waits(parent, x: number, y: number) -- the dot on what is still to be had today
+		local dot = Ui.circle(parent, if pocket then 18 else 30, C.stamp, UDim2.new(1, x, 0, y), if pocket then 2 else 3, 96)
+		dot.Name = "Dot"
+		return dot
+	end
+	local dot = waits(tag, 3, -2)
 	local holes = {}
 	for i = 1, HOLES do
 		local size = if pocket then 7 else 20
-		holes[i] = Ui.circle(card.face, size, C.white, UDim2.fromScale((i - 0.5) / HOLES * 0.9 + 0.05, 0.79), 2, 92)
+		holes[i] = Ui.circle(card.face, size, C.white, UDim2.fromScale((i - 0.5) / HOLES * 0.9 + 0.05, if pocket then 0.83 else 0.79), 2, 92)
 	end
-	local gift = Ui.key({ Name = "Present", Parent = canvas, Position = at(966, 200, 420, 100), Size = if pocket then px(high, high) else px(130, 140), variant = "paper", ZIndex = 88, onClick = function()
+	local gift = Ui.key({ Name = "Present", Parent = canvas, Position = at(966, 200, 420, 100), Size = if pocket then px(high, high) else px(130, 140), text = "CLAIM", font = F.comic, textSize = if pocket then 17 else 36, labelStroke = if pocket then 2 else 4, variant = "paper", ZIndex = 88, onClick = function()
 		HudDaily.open(true)
 	end })
-	local present = Art.put({ Parent = gift.face, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.84, 0.84), ZIndex = 90 }, "gift_little", function(o)
+	local function gold(key, on: boolean)
+		key.face.BackgroundColor3, key.base.BackgroundColor3 = if on then C.star else C.paper, if on then C.starInk else C.paper2
+	end
+	gold(gift, true)
+	Ui.fitLabel(gift.label)
+	gift.label.Position, gift.label.Size = UDim2.fromScale(0.04, 0.66), UDim2.fromScale(0.92, 0.33)
+	waits(gift.face, -6, 4)
+	local present = Art.put({ Parent = gift.face, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.38), Size = UDim2.fromScale(0.7, 0.7), ZIndex = 90 }, "gift_little", function(o)
 		Ui.frame({ Parent = o, Position = UDim2.fromScale(0.12, 0.3), Size = UDim2.fromScale(0.76, 0.62), BackgroundColor3 = C.teal, ZIndex = 90 }, { Ui.corner(4), Ui.stroke(2) })
 	end)
 	Art.put({ Parent = present, Size = UDim2.fromScale(1, 1), ZIndex = 91 }, "gift_little_lid")
+	card.button.Visible, gift.button.Visible = false, false
 	present.Rotation = -6
-	idle(present, 0.16, 0.8, { Rotation = 7 })
+	idle(present, 0.16, 2.6, { Rotation = 7 })
 
+	local nudge: Tween?, drawn: string? = nil, nil
+	local function offer() -- what the card shows, and whether it can be had now
+		local ready, got = not view.done, view.holes[view.punched % HOLES + 1]
+		card.label.Text = short(got)
+		word.Text = if ready then "DAILY REWARDS" else "TOMORROW"
+		tag.BackgroundColor3 = if ready then C.cuff else C.teal
+		gold(card, ready)
+		local kind = tostring(ready) .. card.label.Text
+		if kind == drawn then
+			return
+		end
+		drawn = kind
+		if nudge then
+			nudge:Cancel()
+		end
+		prize:ClearAllChildren()
+		picture(prize, got, 90)
+		prize.Rotation = if ready then -6 else 0
+		nudge = if ready then idle(prize, 0.16, 2.6, { Rotation = 10 }) else nil
+	end
 	local function show()
 		local on = view ~= nil
-		card.button.Visible, gift.button.Visible = on, on and view.from ~= nil
+		local came = {} -- springs up when it comes, once it is in its place
+		for key, up in { [card] = on, [gift] = on and view.from ~= nil } do
+			if up and not key.button.Visible then
+				table.insert(came, key.button)
+			end
+			key.button.Visible = up
+		end
+		dot.Visible = on and not view.done
+		if on then
+			offer()
+		end
 		if pocket then -- on the note's top edge (118), the present beside it, left of the clock (470). A small phone's are taller: 44 points to press
+			card.button.AnchorPoint, gift.button.AnchorPoint = Vector2.zero, Vector2.zero -- (Ui.pop moves it to the middle)
 			local tall = math.clamp(math.ceil(44 * canvas.Size.Y.Offset / canvas.AbsoluteSize.Y), high, 68)
-			card.button.Position, card.button.Size = px(466 - tall - wide, 118 - tall), px(wide, tall)
+			card.button.Position, card.button.Size = px(466 - tall - wide, 108 - tall), px(wide, tall + 10) -- (10 more for a prize in two lines)
 			gift.button.Position, gift.button.Size = px(470 - tall, 118 - tall), px(tall, tall)
 		end
 		for i, hole in holes do
-			hole.BackgroundColor3 = if on and i <= view.punched then C.teal else C.white
+			hole.BackgroundColor3 = if on and i <= view.punched then C.teal elseif on and not view.done and i == view.punched + 1 then C.cuff else C.white
 		end
 		punch.NextSelectionUp = if on then card.button else nil
+		for _, button in came do
+			Ui.pop(button, 0.6)
+		end
 	end
 	card.button.NextSelectionDown, card.button.NextSelectionRight = punch, punch
 	gift.button.NextSelectionDown = if pocket then punch else card.button
@@ -333,7 +417,9 @@ function HudDaily.mount(canvas, pocket: boolean, at, punch: TextButton, conns)
 		if hole then
 			task.delay(0.25, function()
 				hole.BackgroundColor3 = C.teal
+				dot.Visible = false
 				Ui.pop(hole, 2)
+				Ui.pop(prize, 1.8)
 			end)
 		end
 	end

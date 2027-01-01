@@ -75,7 +75,7 @@ def dump(names, more=(), edit=lambda s: s, keys=("customers", "gloves")):     # 
     paths += [os.path.join(ROOT, "src", "client", n + ".luau") for n in ("Variety", "Skin", "Hair", "Accessories", "VipWear", "MeshBuilder", "Quality", "Sfx", *more)]
     src = ['["%s"] = [====[%s]====],' % (os.path.relpath(p, os.path.join(ROOT, "src")).replace("\\", "/")[:-5], read(p)) for p in paths]
     tools = read("src", "client", "ToolDefs.luau")
-    clip = tools[tools.index("DEFS.clippers = {"):tools.index("local towels = ")]
+    clip = tools[tools.index("DEFS.clippers = {"):tools.index("local towels = ")] if "DEFS.clippers = {" in tools else ""  # (they are a mesh now: client/ToolModels)
     rooms = sorted({SCENES[n]["room"] for n in names} - {0})
     scenes = [{k: SCENES[n][k] for k in keys} for n in names]
     gen = os.path.join(ROOT, "tools", "analysis", ".gen", "launch.gen.luau")

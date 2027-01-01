@@ -3,6 +3,7 @@ local Config = require(script.Parent.Config)
 local BrowCut = require(script.Parent.BrowCut)
 local State = require(script.Parent.CustomerState)
 local Patience = require(script.Parent.Patience)
+local Callers = require(script.Parent.Callers)
 
 local Orders = {}
 
@@ -636,16 +637,6 @@ local function finished(state, s, score: number): boolean
 	return true
 end
 
-local function coverage(set, total: number): number
-	if total == 0 then
-		return 0
-	end
-	local n = 0
-	for _ in set do
-		n += 1
-	end
-	return math.clamp(n / total / 0.75, 0, 1) -- 75% coverage counts as full (some skin is out of reach)
-end
 
 local SWEEP, WATER = { kind = "sweep", label = "Sweep Up" }, { kind = "thirst", label = "Water" }
 local SWEEP_WEIGHT = 0.25 -- of a service: loose hair costs a star on a plain haircut, not the visit
@@ -721,54 +712,34 @@ function Orders.uses(state, order, id: string): boolean
 	return false
 end
 
--- How much of a zone is enough. Each cheek counts by itself: a few dabs do it, and a sixth of those cells lie where no brush gets.
-local ENOUGH, CHEEK = 0.8, 0.6
-local MESS = 0.2 -- the most that paint outside the zone costs: it cannot be wiped off, so it must never keep the job from being done
--- 0..1 of the zone, and the cells still to paint.
-local function makeupCover(state, kind: string, color: number): (number, { [number]: boolean })
-	local layer, need = state.makeup[kind], if kind == "blush" then CHEEK else ENOUGH
-	local sides, left = { { n = 0, good = 0, left = {} }, { n = 0, good = 0, left = {} } }, {}
-	for _, c in state.zones[kind] do
-		local side = sides[if kind == "blush" and state.head.positions[state.face[c]].X >= 0 then 2 else 1]
-		side.n += 1
-		if layer[c] == color then
-			side.good += 1
-		else
-			side.left[c] = true
-		end
-	end
-	local sum, n = 0, 0
-	for _, side in sides do
-		if side.n > 0 then
-			sum, n = sum + math.min(1, side.good / (side.n * need)), n + 1
-			for c in if side.good < side.n * need then side.left else {} do
-				left[c] = true
-			end
-		end
-	end
-	return if n > 0 then sum / n else 0, left
-end
+-- Each cheek counts by itself.
 local function makeupScore(state, kind: string, color: number): number
-	local zone, layer = state.zones[kind], state.makeup[kind]
-	if #zone == 0 then
-		return if next(layer) then 1 else 0
+	local shapes, sum = State.SHAPES[kind], 0
+	for _, shape in shapes do
+		sum += state.makeup[shape][color] or 0
 	end
-	local inZone, spill = {}, 0
-	for _, c in zone do
-		inZone[c] = true
-	end
-	for c in layer do
-		if not inZone[c] then
-			spill += 1
+	return sum / #shapes
+end
+-- The face cells still to paint, {[cell] = how much is missing there, 0..1}: whole shapes, each gone once it is done. The stripes on the
+-- face are exactly these, and the ticket ticks the job off when there are none.
+function Orders.makeupLeft(state, kind: string, color: number): { [number]: number }
+	local left = {}
+	for _, shape in State.SHAPES[kind] do
+		local missing = 1 - (state.makeup[shape][color] or 0)
+		for _, c in if missing > 0 then state.zones[shape] else {} do
+			left[c] = missing
 		end
 	end
-	return makeupCover(state, kind, color) * (1 - math.min(MESS, 0.5 * spill / #zone))
-end
--- The face cells still to paint, {[cell] = true}: empty once enough of the zone is covered, whatever landed beside it. The stripes on the
--- face are exactly these, and the ticket ticks the job off when there are none. Blush: a cheek with enough on it has none left.
-function Orders.makeupLeft(state, kind: string, color: number): { [number]: boolean }
-	local _, left = makeupCover(state, kind, color)
 	return left
+end
+-- How solid a shape of makeup is, 0..1, and its colour: all that is on it, mixed.
+function Orders.makeupLook(coat: { [number]: number }): (number, Color3)
+	local sum, r, g, b = 0, 0, 0, 0
+	for color, share in coat do
+		local c = Orders.MAKEUP[color].color
+		sum, r, g, b = sum + share, r + c.R * share, g + c.G * share, b + c.B * share
+	end
+	return math.min(sum, 1), if sum > 0 then Color3.new(r / sum, g / sum, b / sum) else Color3.new()
 end
 
 local function stepScore(state, order, s): number
@@ -802,13 +773,13 @@ local function stepScore(state, order, s): number
 	elseif s.kind == "thirst" then
 		return if state.watered then 1 else 0
 	elseif s.kind == "wash" then
-		return coverage(state.wash, #state.face) * (if state.rinsed then 1 else 0.5)
+		return state.wash * (if state.rinsed then 1 else 0.5)
 	elseif s.kind == "mask" then
 		-- peel quality: set and in one piece = 1, torn or peeled wet = less
 		local q = if state.peeled then (tonumber(state.peeled) or 1) else 0
-		return coverage(state.mask, #state.face) * (0.6 + 0.4 * q)
+		return state.mask * (0.6 + 0.4 * q)
 	elseif s.kind == "moisturize" then
-		return coverage(state.cream, #state.face)
+		return state.cream
 	elseif s.kind == "pores" then
 		-- half for the big blackheads, half for the field of small pores (90% of it counts as all: no hunting for the last one)
 		if select(2, State.dotsLeft(state)) then
@@ -881,7 +852,7 @@ function Orders.toolsFor(state, s): ({ string }, number)
 		return { tool }, 1
 	end
 	local at = 1
-	if s.kind == "wash" and coverage(state.wash, #state.face) > 0.9 or s.kind == "mask" and not state.peeled and coverage(state.mask, #state.face) > 0.9 then
+	if s.kind == "wash" and state.wash > 0.9 or s.kind == "mask" and not state.peeled and state.mask > 0.9 then
 		at = 2
 	end
 	return SERVICE_TOOLS[s.kind], at
@@ -889,7 +860,7 @@ end
 
 Orders.DONE = 80 -- a step this good is ticked off
 function Orders.creamed(state): boolean
-	return coverage(state.cream, #state.face) * 100 >= Orders.DONE
+	return state.cream * 100 >= Orders.DONE
 end
 -- Every pair of scissors lets the player pick how short it cuts (the level, 1-5: Config.GUARDS).
 Orders.LEVELLED = { safetyscissors = true, scissors = true, barberscissors = true, proscissors = true }
@@ -1026,7 +997,7 @@ function Orders.score(state, order, waitSeconds: number)
 	local bling = if order.personality == "vip" or (hood and hood.gem) then 0.06 * gems else 0.04 * math.min(gems, 2) - 0.06 * math.max(0, gems - 2)
 	local mood = math.clamp((MOOD[order.personality] or 1) - 0.15 * slaps - 0.2 * state.redness + 0.2 * state.massage
 		+ (if state.steamed then 0.1 else 0) + bling, 0.5, 1.5)
-	local rule = if hood then hoodTip(hood, state, stars, gems, zone == "green") else 1
+	local rule = (if hood then hoodTip(hood, state, stars, gems, zone == "green") else 1) * Callers.tip(order.call, stars, zone == "green")
 	local tipShare = if stars >= Orders.TIP_STARS then Patience.TIP[zone] else 0
 	local tip = math.floor((math.floor(order.price * (total / 100) ^ 2 * mood * rule) + 2) * tipShare)
 	if Orders.rare(order) == "blue" then
@@ -1260,9 +1231,7 @@ function Orders.selfTest()
 			return (i or 0) .. (tool or "")
 		end
 		local function lathered(state)
-			for c in state.face do
-				state.wash[c] = 1
-			end
+			state.wash = 1
 		end
 		assert(nextFor(nil) == "1safetyscissors" and nextFor(nil, "scissors") == "1scissors", "ticket order first")
 		assert(nextFor(perfectCut("lowfade", true), "hairbrush") == "4hairbrush" and Orders.toolsFor(select(2, run(jobs)), SWEEP)[1] == "hands", "no brush yet: by hand")
@@ -1293,31 +1262,25 @@ function Orders.selfTest()
 		assert(skinTool() == "1cream" and skinTool("hands") == "1cream", "cream first")
 		Orders.kit = { pores = true, clay = true }
 		assert(skinTool() == "1maskbrush" and skinTool("cream") == "1cream", "then the mask")
-		local everywhere = {}
-		for c in spots.face do
-			everywhere[c] = c
-		end
-		State.apply(spots, { t = "paint", layer = "mask", cells = everywhere })
-		assert(skinTool() == "1hands", "peel it")
+		State.apply(spots, { t = "paint", layer = "mask", amt = 0.4 })
+		local all, under = State.plugsLeft(spots)
+		assert(skinTool() == "1maskbrush" and under > 0.35 * all and under < 0.65 * all, "a thin coat holds part of it")
+		State.apply(spots, { t = "paint", layer = "mask", amt = 0.5 })
+		assert(skinTool() == "1hands" and select(2, State.plugsLeft(spots)) == all, "peel it")
 		State.apply(spots, { t = "peel", q = 0.5 })
-		spots.mask[everywhere[next(everywhere)]] = nil -- (a cell the mask had not reached)
 		local left = State.plugsLeft(spots)
 		assert(left > 0 and left < 0.7 * (#spots.pores + #spots.pimples + #spots.blackheads) and State.mayRecoat(spots) and skinTool() == "1maskbrush", "a torn mask leaves some: once more")
-		assert(not State.apply(spots, { t = "paint", layer = "mask", cells = everywhere }), "a stroke that was under way when it came off is no new coat")
+		assert(not State.apply(spots, { t = "paint", layer = "mask", amt = 1 }), "a stroke that was under way when it came off is no new coat")
 		assert(spots.peeled == 0.5, "nor does it bring the old one back")
 		local soapy = State.new(head, spotty, 42)
-		local half = {}
-		for c in soapy.face do
-			table.insert(half, c)
-		end
-		local late = { t = "paint", layer = "wash", cells = { table.remove(half) } }
-		assert(State.apply(soapy, { t = "paint", layer = "wash", cells = half }) and State.apply(soapy, { t = "rinse" }), "washed")
+		local late = { t = "paint", layer = "wash", amt = 0.05 }
+		assert(State.apply(soapy, { t = "paint", layer = "wash", amt = 0.9 }) and State.apply(soapy, { t = "rinse" }), "washed")
 		assert(not State.apply(soapy, late) and soapy.rinsed, "late foam does not undo the rinse")
 		late.again = true
 		assert(State.apply(soapy, late) and not soapy.rinsed, "more soap on purpose does")
-		assert(State.apply(spots, { t = "paint", layer = "mask", cells = everywhere, again = true }) and State.apply(spots, { t = "peel", q = 1 }), "second coat")
+		assert(State.apply(spots, { t = "paint", layer = "mask", amt = 1, again = true }) and State.apply(spots, { t = "peel", q = 1 }), "second coat")
 		assert(State.plugsLeft(spots) == 0 and #State.plugCells(spots) == 0 and skinTool() == "0" and not State.mayRecoat(spots), "a set mask pulls everything under it")
-		spots.mask = { [1] = true }
+		spots.mask = 0.1
 		assert(State.mayRecoat(spots), "a mask that hardly covered anything may go on again")
 		Orders.kit = { skinvac = true }
 		assert(Orders.toolsFor(spots, spotty.services[2])[1] == "suction", "the vacuum does everything")
@@ -1413,11 +1376,7 @@ function Orders.selfTest()
 		end
 	end
 	local function vacuum(state, share: number) -- that share of the field
-		local cells = {}
-		for i = 1, math.floor(#state.pores * share) do
-			cells[i] = i
-		end
-		return { t = "vac", cells = cells, left = 0 }
+		return { t = "vac", amt = math.floor(#state.pores * share), left = 0 }
 	end
 	local clean = run(skin, function(state)
 		suckAll(state)
@@ -1433,7 +1392,7 @@ function Orders.selfTest()
 	local nearly = run(skin, function(state)
 		suckAll(state)
 		local op = vacuum(state, 1)
-		table.remove(op.cells) -- (the test head has only a few pores)
+		op.amt -= 1 -- (the test head has only a few pores)
 		State.apply(state, op)
 	end)
 	assert(nearly.accuracy == 100, "a dot left over counts as clean")
@@ -1446,12 +1405,14 @@ function Orders.selfTest()
 	assert(rough.accuracy == 100, "a pimple popped too hard is still popped")
 	assert(none.accuracy == 0 and bigOnly.accuracy == 50 and half.accuracy > 60 and half.accuracy < 95, "blackheads are half the job, the field the other")
 	local ps = select(2, run(skin, function(state)
-		State.apply(state, { t = "vac", cells = { 1, 3 }, left = 3 })
-		State.apply(state, { t = "vac", cells = { 3 }, left = 1 })
-		assert(State.poreTop(state) == 4 and not State.apply(state, { t = "vac", cells = { 1, 3 }, left = 3 }), "a partner's late op puts nothing back")
+		local three = State.pulled(state, { amt = 3, left = 3 })
+		assert(#three == 3 and State.apply(state, { t = "vac", amt = 2, left = 3 }) and State.apply(state, { t = "vac", amt = 1, left = 1 }), "two, then one of them deeper")
+		assert(state.pores[three[1]] == 1 and state.pores[three[2]] == 3 and State.poreTop(state) == 4, "always in the same order")
+		State.apply(state, { t = "vac", amt = #state.pores, left = 3 })
+		assert(state.pores[three[1]] == 1 and not State.apply(state, { t = "vac", amt = 2, left = 3 }), "a partner's late op puts nothing back")
 	end))
 	local late = State.restore(head, State.snapshot(ps))
-	assert(late.pores[1] == 3 and late.pores[2] == 4 and late.pores[3] == 1 and #late.pores == #ps.pores and late.poreAt[2] == ps.poreAt[2], "late joiners see the same field")
+	assert(table.concat(late.pores) == table.concat(ps.pores) and late.poreAt[2] == ps.poreAt[2], "late joiners see the same field")
 	assert(#select(2, run(cut)).pores == 0 and #State.restore(head, State.snapshot(select(2, run(cut)))).pores == 0, "no field unless ordered")
 	-- The nose strip: what is under it comes out whole as far as it is peeled, and nothing else does.
 	local tug = function(side, p)
@@ -1484,7 +1445,7 @@ function Orders.selfTest()
 	assert(not State.mayStrip(at) and State.restore(head, State.snapshot(at)).strip == false, "nothing left for another one")
 	assert(peeled.accuracy > 0 and Orders.score(at, { services = skin, price = 30, personality = "chill", patience = 100 }, 20).accuracy > peeled.accuracy, "the score counts what the strip pulled")
 	run({ { kind = "pores", label = "Pore Cleaning" }, { kind = "wash", label = "Face Wash" } }, function(state)
-		state.wash[next(state.face)] = true
+		state.wash = 0.1
 		assert(not State.mayStrip(state), "it does not stick to foam")
 	end)
 	local V, before = State.VAC, nil
@@ -1711,11 +1672,11 @@ function Orders.selfTest()
 		local order = { services = { cut, pop, pore }, price = 80, patience = 100, personality = "chill", guide = "clay" }
 		local state = State.new(head, order, 42)
 		state.hair[1] = 0.01
-		state.strip, state.cream[1] = { side = 0, p = 0, pores = {}, heads = {} }, true
+		state.strip, state.cream = { side = 0, p = 0, pores = {}, heads = {} }, 0.5
 		Orders.drop(order, { pores = true })
 		State.drop(state, order)
 		assert(#order.services == 2 and order.price == 60 and order.guide == nil and not string.find(order.line, "Pore"), "pores are off the order")
-		assert(#state.pimples > 0 and #state.pores == 0 and #state.poreAt == 0 and #state.blackheads == 0 and not state.strip and next(state.cream) == nil, "and off the face")
+		assert(#state.pimples > 0 and #state.pores == 0 and #state.poreAt == 0 and #state.blackheads == 0 and not state.strip and state.cream == 0, "and off the face")
 		assert(state.hair[1] == 0.01 and #State.restore(head, State.snapshot(state)).pimples == #state.pimples, "the work on the rest stays")
 		Orders.drop(order, { pimples = true, pores = true })
 		State.drop(state, order)
@@ -2000,13 +1961,7 @@ function Orders.selfTest()
 	local maskOrder = { { kind = "mask", label = "Face Mask" } }
 	local function masked(q)
 		return run(maskOrder, function(state)
-			local cells = {}
-			for c in state.face do
-				table.insert(cells, c)
-			end
-			for i = 1, #cells, 200 do
-				State.apply(state, { t = "paint", layer = "mask", cells = table.move(cells, i, math.min(#cells, i + 199), 1, {}) })
-			end
+			State.apply(state, { t = "paint", layer = "mask", amt = 1 })
 			State.apply(state, { t = "peel", q = q })
 		end)
 	end

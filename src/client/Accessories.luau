@@ -348,7 +348,7 @@ function Accessories.new(view, hatOn: boolean?)
 	local look = view.order.look
 	local L = landmarks(d)
 	local st = view.state
-	local knocked = (st.slaps or 0) > 0 or st.strip or st.peeled or next(st.mask) ~= nil or next(st.cream) ~= nil -- late joiner: already on the floor somewhere
+	local knocked = (st.slaps or 0) > 0 or st.strip or st.peeled or st.mask > 0 or st.cream > 0 -- late joiner: already on the floor somewhere
 	local function add(piece, bone, kind)
 		if piece then
 			piece.bone, piece.kind = piece.bone or bone, kind

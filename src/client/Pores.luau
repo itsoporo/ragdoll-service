@@ -3,10 +3,10 @@
 --   Pores.graft(decoded, spots) -> copy of decoded with a little pentagon lying on the skin per pore; `poreTris` go to
 --     whoever builds the soft face, `riders` tell SoftBody how they follow the jelly
 --   Pores.new(view, grafted?) -> pores | nil      nil when pores were not ordered; without `grafted` (no skin image) nothing is drawn
---   pores:suck(tip, dt) -> cells, touching        what the nozzle draws out this frame (see State.VAC); send it as a "vac" op with
+--   pores:suck(tip, dt) -> count, touching        how many the nozzle draws out this frame (see State.VAC); send it as a "vac" op with
 --                                                 left = pores.top - 1. touching = there is something under it, due or not
---   pores:pluck(tip, dt, T) -> cells, touching    the same for cream and tweezers: whole pores, left = 0
---   pores:pull(cells, strip?)                     after State.apply of a "vac" op: plugs stretch, snap and fly (PoreStream), holes stay
+--   pores:pluck(tip, dt, T) -> count, touching    the same for cream and tweezers: whole pores, left = 0
+--   pores:pull(cells, strip?)                     after State.apply of a "vac" op, with what State.pulled said before it: plugs stretch, snap and fly (PoreStream), holes stay
 --                                                 open and gleam for a moment; a layer that is clear lets the next one come up.
 --                                                 strip = the plugs left on a nose strip: nothing flies, the holes gape for a while
 --   pores:closeUp(hitPos) -> point?, amount       where the camera should be while there is work here (nil = nothing special)
@@ -288,9 +288,7 @@ function Pores:shade(x0: number, y0: number, x1: number, y1: number, out: buffer
 		if x and x >= x0 and x <= x1 and y >= y0 and y <= y1 then
 			local o = ((y - y0) * w + x - x0) * 4
 			s.r, s.g, s.b = readu8(out, o), readu8(out, o + 1), readu8(out, o + 2)
-			local li = y // 2 * (SIZE // 2) + x // 2
-			-- under foam, or a mask not peeled this far
-			s.hidden = readu8(skin.wash, li) > 90 or (readu8(skin.mask, li) > 90 and not (skin.peelY and x * skin.peelU + y * skin.peelV < skin.peelY))
+			s.hidden = skin:covered(x, y)
 			self:_draw(i)
 		end
 	end
@@ -313,58 +311,53 @@ function Pores:flush()
 	end
 end
 
--- Pores of the layer being cleared within `radius` of the nozzle, nearest first.
+-- How many pores of the layer being cleared lie within `radius` of the nozzle.
 -- whole = any pore that has something in it, whatever its layer.
-function Pores:near(worldPos: Vector3, radius: number, whole: boolean?): { number }
+function Pores:near(worldPos: Vector3, radius: number, whole: boolean?): number
 	local view, plugs, strip = self.view, self.view.state.pores, self.view.state.strip
 	table.clear(view.pts)
-	local out, dist = {}, {}
+	local n = 0
 	for i, s in self.spots do
 		if not (strip and s.covered) and (if whole then plugs[i] > 0 else plugs[i] == self.top and not self.rise[i]) then
 			local d = view:_pt(worldPos, view.dom[s.v]) - s.pos
 			local over = d:Dot(s.n)
 			local across = (d - s.n * over).Magnitude -- the nozzle hovers: only the distance along the skin counts
 			if across <= radius and (math.abs(over) < 0.2 or radius == math.huge) then
-				table.insert(out, i)
-				dist[i] = across
+				n += 1
 			end
 		end
 	end
-	table.sort(out, function(a, b)
-		return dist[a] < dist[b]
-	end)
-	return out
+	return n
 end
 
 -- The pressure builds between beats, so a crowded patch lets go in bursts; a nozzle that finds nothing keeps some for the next patch.
-function Pores:suck(tip: Vector3, dt: number): ({ number }, boolean)
+function Pores:suck(tip: Vector3, dt: number): (number, boolean)
 	if self.top == 0 then
-		return {}, false
+		return 0, false
 	end
 	local now = self.view.t
 	local rate = V.rate[V.layers + 1 - self.top] * (if self.view.state.steamed then V.steamed else 1)
 	self.budget = math.min(self.budget + dt * rate, rate * 0.3)
 	local near = self:near(tip, V.radius * (1 + V.reach * (V.layers - self.top)))
-	if #near == 0 and next(self.rise) == nil and self.rest > V.finale then
-		return {}, false
+	if near == 0 and next(self.rise) == nil and self.rest > V.finale then
+		return 0, false
 	end
 	if now < self.nextBeat then
-		return {}, true
+		return 0, true
 	end
-	if self.rest <= V.finale then -- no hunting for the last few
-		near = self:near(tip, math.huge)
-	end
-	local n = math.min(#near, floor(self.budget))
+	local all = self:near(tip, math.huge)
+	near = if self.rest <= V.finale then all else math.min(2 * near, all) -- no hunting for the last few. (Twice: they thin out everywhere, not just here)
+	local n = math.min(near, floor(self.budget))
 	if n == 0 then
-		return {}, true
+		return 0, true
 	end
 	self.budget -= n
 	self.nextBeat = now + BEAT
-	return table.move(near, 1, n, 1, {}), true
+	return n, true
 end
 
 -- The hand tools of the ladder (T = State.SKIN[id]) empty whole pores, a few at a time.
-function Pores:pluck(tip: Vector3, dt: number, T): ({ number }, boolean)
+function Pores:pluck(tip: Vector3, dt: number, T): (number, boolean)
 	local st, left = self.view.state, 0
 	for _, plugs in st.pores do
 		left += if plugs > 0 then 1 else 0
@@ -372,13 +365,13 @@ function Pores:pluck(tip: Vector3, dt: number, T): ({ number }, boolean)
 	local last = left <= #st.pores * T.finish -- the job is all but ticked: no hunting for the rest
 	self.budget = math.min(self.budget + dt * T.rate * (if last then 3 else 1) * (if st.steamed then V.steamed else 1), 16)
 	local near = self:near(tip, if last then math.huge else T.radius, true)
-	if #near == 0 then
+	if near == 0 then
 		self.budget = math.min(self.budget, 1)
-		return {}, false
+		return 0, false
 	end
-	local n = math.min(#near, floor(self.budget))
+	local n = math.min(near, floor(self.budget))
 	self.budget -= n
-	return table.move(near, 1, n, 1, {}), true
+	return n, true
 end
 
 function Pores:closeUp(hitPos: Vector3): (Vector3?, number)

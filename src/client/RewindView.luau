@@ -17,10 +17,8 @@ local function redraw(view)
 	view.gloss = nil
 	if skin then
 		skin.peelY, skin.peelManual = nil, nil
-		for _, layer in { "wash", "mask", "cream", "makeup" } do
-			skin:_rebuild(layer)
-		end
-		skin:sync()
+		skin.washed = 0
+		skin:sync(true)
 		for i, p in st.pimples do
 			if not p.popped and not skin.halos[i] then
 				view:_halo(i)
@@ -49,7 +47,7 @@ local function redraw(view)
 			view.gemBits[n] = nil
 		end
 	end
-	view.lumps.wiped = {}
+	view.lumps.washed = 0
 end
 
 -- Restore the authoritative state before yielding, even on a stalled phone. Only the drawing

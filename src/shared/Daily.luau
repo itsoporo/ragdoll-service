@@ -201,12 +201,12 @@ end
 function Daily.view(acc, userId: number, day: number, profile, meta, bonus: number)
 	local base = Config.dailyBonus(Config.tierFor(profile.unlocked))
 	local present = Daily.present(userId, day, acc.daily.gift, profile, meta, base)
-	local holes = {}
-	for i = 1, Daily.HOLES do
-		holes[i] = Daily.prize(i, day, base, bonus, meta)
+	local holes, punched, done = {}, Daily.punched(acc.daily, day), acc.daily.day >= day
+	for i = 1, Daily.HOLES do -- (the seventh's piece is that of the week it is punched in, at a hole a day)
+		holes[i] = Daily.prize(i, day + math.max(0, i - punched - (if done then 0 else 1)), base, bonus, meta)
 	end
-	return { day = day, punched = Daily.punched(acc.daily, day), done = acc.daily.day >= day, holes = holes, goals = meta.daily.goals,
-		streak = MetaConfig.streakNow(meta, day), first = base, firstDone = acc.paidDay >= day, from = present and present.from }
+	return { day = day, punched = punched, done = done, holes = holes, goals = meta.daily.goals,
+		streak = meta.streak.n, first = base, firstDone = acc.paidDay >= day, from = present and present.from }
 end
 
 function Daily.selfTest()
@@ -235,6 +235,12 @@ function Daily.selfTest()
 	assert(Daily.punch(acc, 2, 143, 20, 1.1, meta).cash == 44 and Daily.punch(acc, 2, 144, 20, 1, meta).n == 1)
 	local last = Daily.punch(acc, 2, 145, 20, 1, meta)
 	assert(last.hole == 7 and last.kind == "item" and last.id == Daily.PRIZES[MetaConfig.weekOf(145) % #Daily.PRIZES + 1], "this week's piece")
+	local six = account({ day = 144, n = 6 })
+	for day = 144, 151 do -- what the card promises for tomorrow is what tomorrow pays, also over the end of a week
+		six.daily.day, six.daily.n = day, 6
+		local shown = Daily.view(six, 7, day, prof, { owned = {}, regs = {}, daily = { goals = {} }, streak = { n = 0, last = 0 } }, 1)
+		assert(shown.done and shown.holes[7].id == Daily.punch(six, 2, day + 1, 20, 1, { owned = {} }).id, "the seventh hole's promise")
+	end
 	assert(Daily.punched(acc.daily, 145) == 7 and Daily.punched(acc.daily, 146) == 0, "a full card stays up until midnight")
 	Daily.claim(acc, 2, prof, meta)
 	Daily.claim(acc, 2, prof, meta)

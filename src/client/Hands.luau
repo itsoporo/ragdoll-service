@@ -912,9 +912,15 @@ end
 
 -- How floppy arms and wrists are on the salon's event of the day (Shared.SalonEvents, id or nil); what is aimed with stays put.
 Hands.floppy = 1
+local today = 1
 function Hands.event(id: string?)
 	local event = SalonEvents.byId(id or "")
-	Hands.floppy = event and event.floppyBoost or 1
+	today = event and event.floppyBoost or 1
+	Hands.floppy = today
+end
+-- ...or for one customer (buttered scissors: client/Callers).
+function Hands.slip(boost: number?)
+	Hands.floppy = math.max(today, boost or 1)
 end
 
 -- steady = accessibility mode: stiffer, better damped, less flop

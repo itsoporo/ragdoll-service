@@ -55,6 +55,8 @@ local Quality = require(script:WaitForChild("Quality"))
 local Lobby = require(script:WaitForChild("Lobby"))
 local HudBuild = require(script:WaitForChild("HudBuild"))
 local AfterHours = require(script:WaitForChild("AfterHours"))
+local Callers = require(script:WaitForChild("Callers"))
+local Sandwich = require(script:WaitForChild("Sandwich"))
 local DecorView = require(script:WaitForChild("DecorView"))
 local Pet = require(script:WaitForChild("Pet"))
 local CoverWall = require(script:WaitForChild("CoverWall"))
@@ -175,7 +177,7 @@ local function send(chair: number, op)
 	sendOnly(chair, op)
 	Surprises.stroke(chair, op)
 end
-Surprises.init({ infos = infos, view = seatedView, coming = function(chair) return views[chair] end, send = send, sendOnly = sendOnly })
+Surprises.init({ infos = infos, view = seatedView, coming = function(chair) return not Callers.hides(chair) and views[chair] or nil end, send = send, sendOnly = sendOnly })
 
 local function currentChair()
 	return CameraRig.chair()
@@ -944,13 +946,33 @@ AfterHours.init({
 	end,
 })
 HUD.on("after", AfterHours.open)
+Sandwich.init({ infos = infos, view = seatedView, chair = currentChair, say = say })
+Callers.init({
+	infos = infos, hands = { hands.left, hands.right }, chair = currentChair, empty = emptyHands, send = sendOnly,
+	view = function(chair)
+		return views[chair]
+	end,
+	free = function()
+		return not (modalUp or Lobby.shared.paused or Lobby.watch or Intro.active() or Upgrade.showing() or CameraRig.revealing() or Station.away())
+	end,
+	show = function(on)
+		for _, h in hands do
+			Hands.show(h, on or not modalUp)
+		end
+	end,
+	changed = function(chair)
+		if chair == currentChair() and seated(chair) then
+			refreshTicket()
+		end
+	end,
+})
 local metaUI = nil
 local StylistCard = require(script:WaitForChild("StylistCard"))
 HUD.on("modal", function(on)
 	modalUp = on
 	-- your own gloves stay out of the title, the cover and the time card
 	for _, h in hands do
-		Hands.show(h, not on or AfterHours.isOpen())
+		Hands.show(h, not on or AfterHours.isOpen() or Callers.isOpen())
 	end
 	TouchKeys.setHidden(on)
 	Gesture.cancel()
@@ -1202,6 +1224,8 @@ end
 local function enterSalon(e)
 	HudBuild.close()
 	AfterHours.stop()
+	Callers.stop()
+	Sandwich.stop()
 	Upgrade.stop()
 	HudPause.enter()
 	Lobby.enter(e)
@@ -1293,6 +1317,10 @@ local function onShop(kind, a, b, c, d)
 		elseif a == "event" then -- (the day's banner tells: HudDay)
 			Hands.event(b)
 		elseif a == "plugs" or a == "idle" then -- (client/NosePlugs and client/HudPause read them)
+		elseif a == "inShop" then
+			if Lobby.watch then
+				HudLobby.refresh()
+			end
 		elseif a == "after" then -- (client/AfterHours reads the scores as it draws them)
 		elseif a == "spectators" then -- who watches us work: their heads go when they do (Hands.spectator)
 			Hands.spectators(b)
@@ -1377,6 +1405,10 @@ local function onShop(kind, a, b, c, d)
 		Upgrade.partner(a)
 	elseif kind == "react" and type(a) == "number" and type(b) == "table" then
 		Reactions.onServer(a, b)
+	elseif kind == "call" and type(a) == "number" and type(b) == "table" then
+		Callers.onServer(a, b)
+	elseif kind == "sandwich" and type(a) == "number" and type(b) == "table" then
+		Sandwich.onServer(a, b)
 	elseif kind == "surprise" and type(a) == "number" and type(b) == "table" then
 		Surprises.onServer(a, b)
 	elseif kind == "rewind" then
@@ -2017,7 +2049,7 @@ end)
 
 -- for client/VipEntrance
 local function screenFree(): boolean
-	return not (modalUp or Lobby.shared.paused or Intro.active() or Upgrade.showing() or HudBuild.isOpen() or AfterHours.isOpen())
+	return not (modalUp or Lobby.shared.paused or Intro.active() or Upgrade.showing() or HudBuild.isOpen() or AfterHours.isOpen() or Callers.isOpen())
 end
 require(script:WaitForChild("Idle")).start({
 	busy = function()
@@ -2027,6 +2059,7 @@ require(script:WaitForChild("Idle")).start({
 		return not (modalUp or Intro.active() or Upgrade.showing() or HudBuild.isOpen() or AfterHours.isOpen())
 	end,
 	open = HUD.pause,
+	inShop = HUD.inShop,
 })
 local function showHands(on: boolean)
 	for _, h in hands do
@@ -2036,7 +2069,7 @@ end
 
 RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	dt = math.min(dt, 0.1)
-	HUD.setDecorating(HudBuild.isOpen() or AfterHours.isOpen())
+	HUD.setDecorating(HudBuild.isOpen() or AfterHours.isOpen() or Callers.isOpen())
 	local toPop = if active.held or active.grip or CameraRig.view() ~= "front" then nil else seatedView(currentChair())
 	Input.popping = toPop ~= nil and toPop:hasPimple()
 	Input.direct = active.held ~= nil and active.held.id == "blush"
@@ -2072,7 +2105,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	end
 
 	local parked, view, chair, strike, workPoint
-	if Intro.active() or Upgrade.showing() or AfterHours.isOpen() or CameraRig.following() or workspace:FindFirstChild("SupplyTruck") or (modalUp and infos[here] and infos[here].waiting == "cover") then
+	if Intro.active() or Upgrade.showing() or AfterHours.isOpen() or Callers.isOpen() or CameraRig.following() or workspace:FindFirstChild("SupplyTruck") or (modalUp and infos[here] and infos[here].waiting == "cover") then
 		chair = currentChair()
 		Reticle.update(nil)
 	elseif CameraRig.revealing() then
@@ -2115,9 +2148,13 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	local steady = HUD.settings.steady
 	Hands.setObstacle(view and view:headPosition(), 0.72, seatedView)
 	strike = AfterHours.frame(dt, active, parked) or strike
+	Callers.frame(dt)
+	Sandwich.frame(dt, parked, screenFree() and CameraRig.view() == "front" and not CameraRig.revealing())
 	-- a slow mouse (popping, fine work) gets a hand that does not flop; a slapped one still goes limp
 	Hands.step(active, dt, steady or (view ~= nil and mouseSpeed < 0.4 and active.t >= active.flopUntil), strike)
 	Hands.step(parked, dt, steady)
+	Callers.draw()
+	Sandwich.draw()
 	Hands.updateRemotes(dt, workPoint)
 	Scenery.step(dt)
 	remoteSoft()
@@ -2177,7 +2214,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 		end
 	end
 
-	local covered = modalUp or Lobby.watch or Intro.active() or (CameraRig.revealing() and not CameraRig.following()) or HudBuild.isOpen() or AfterHours.isOpen()
+	local covered = modalUp or Lobby.watch or Intro.active() or (CameraRig.revealing() and not CameraRig.following()) or HudBuild.isOpen() or AfterHours.isOpen() or Callers.isOpen()
 	HudVip.update(dt, if covered then nil else infos)
 
 	DrinkGauge.frame(if covered then nil else seatedView(currentChair()), active.held ~= nil and active.held.id == "cup")
@@ -2220,7 +2257,7 @@ RunService:BindToRenderStep("SalonClient", Enum.RenderPriority.Camera.Value + 1,
 	Pet.update(dt, HudBuild.isOpen() or Intro.active())
 	-- 20 Hz hands
 	sendAcc += dt
-	if sendAcc >= 0.05 and not Lobby.watch and not AfterHours.isOpen() then -- (partners see an empty chair, not somebody slapping it)
+	if sendAcc >= 0.05 and not Lobby.watch and not (AfterHours.isOpen() or Callers.isOpen()) then -- (partners see an empty chair, not somebody slapping it)
 		sendAcc = 0
 		local buf = encodeHands(currentChair())
 		local s = buffer.tostring(buf)

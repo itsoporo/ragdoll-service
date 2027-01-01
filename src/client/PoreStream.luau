@@ -24,7 +24,7 @@ PoreStream.PALETTE = { { LEMON, MINT, ORANGE }, { ROSE, SKY, LEMON }, { GRAPE, M
 local THICK, LONG = { 0.025, 0.028, 0.04, 0.032 }, { 0.1, 0.13, 0.16, 0.2 }
 PoreStream.STRETCH, PoreStream.FLY = 0.24, 0.32 -- seconds
 local STRETCH, FLY = PoreStream.STRETCH, PoreStream.FLY
-local REACH = 0.6 -- a wand further than this from a pore is not the one pulling it
+local REACH = 1.6 -- a wand further than this from a pore is not the one pulling it
 local BACK, FRONT, RADIUS = -0.18, -0.49, 0.15 -- the chamber along the wand
 local clamp, sin, min = math.clamp, math.sin, math.min
 

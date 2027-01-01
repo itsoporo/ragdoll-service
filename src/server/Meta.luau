@@ -4,7 +4,7 @@
 --   MetaRequest RemoteFunction (kind, arg): "get" -> {meta, day}; "buy"/"equip" (itemId) -> ok, message;
 --     "wear" ({id, left, off}) -> ok, message: a piece of jewellery on (off) one hand;
 --     "pair" (true/false) -> ok, message: the host's matching gloves on or off (server/PairGloves);
---     "board" ("global"|"week"|"friends"|"daily"|"time"|"earned"|"served"|"rating") -> {{name, username?, value, id, plus?}} | nil, "offline"
+--     "board" ("global"|"week"|"daily"|"time"|"earned"|"served"|"rating", friends: true = only you and your friends) -> {{name, username?, value, id, plus?}} | nil, "offline"?
 --   MetaEvent RemoteEvent server->client: ("visit", summary) after each finish you helped with; ("pair", name) = that host's gloves come in a pair.
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -125,7 +125,7 @@ local function openStars() -- tried again before each use: data stores may be do
 	return allTime
 end
 local pending = {} -- [userId] = {total = lifetime stars, weeks = {[week] = stars earned in it, not on the board yet}}
-local boardCache = {} -- [key] = {t, list}
+local boardCache = {} -- [kind] = {t, list}
 local names = {} -- [userId] = {display name, username}
 
 local function weekStore(week: number)
@@ -341,21 +341,65 @@ local function top(store, size: number)
 	return out
 end
 
-local function friendSet(player: Player)
-	local set = { [player.UserId] = true }
-	local ok, pages = pcall(Players.GetFriendsAsync, Players, player.UserId)
+local FRIENDS = 99 -- and you: as many as one BatchGetAsync takes. shortcut: anyone past the 99th is left out; read a second batch when somebody has that many.
+local circles = setmetatable({}, { __mode = "k" }) -- [Player] = {t, ids = friends who have played, boards = {[kind] = {t, list}}}
+local function circleOf(player: Player)
+	local c = circles[player]
+	if not c or os.clock() - c.t >= LB_SLOW then
+		local ok, ids = pcall(player.GetFriendsWhoPlayedAsync, player)
+		if not ok then
+			return nil
+		end
+		c = { t = os.clock(), ids = ids, boards = {} }
+		circles[player] = c
+	end
+	return c
+end
+
+-- Your own score as it is now: the store only hears of it every few minutes.
+local function current(player: Player, kind: string, stored: number): number
+	local w, e = watched[player], pending[player.UserId]
+	if kind == "week" then
+		return stored + (e and e.weeks[MC.weekOf(today())] or 0)
+	elseif not w then
+		return stored
+	elseif kind == "global" then
+		return math.max(stored, math.floor(w.prof and w.prof.stars or 0))
+	elseif kind == "daily" then
+		look(w)
+		return stored + math.floor(w.days[w.at] or 0)
+	end
+	scores(w)
+	return math.max(stored, w.best[kind] or 0)
+end
+
+-- You and your friends on one store, best first, like top(); nil when Roblox does not answer or this minute's reads are used up.
+local function among(player: Player, ids: { number }, kind: string, store)
+	local keys = { tostring(player.UserId) }
+	for i = 1, math.min(#ids, FRIENDS) do
+		table.insert(keys, tostring(ids[i]))
+	end
+	if DataStoreService:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.OrderedRead) < #keys then -- (every key counts as one read)
+		return nil
+	end
+	local ok, got = pcall(store.BatchGetAsync, store, keys)
 	if not ok then
-		return set
+		return nil
 	end
-	for _ = 1, 5 do -- shortcut: first 5 pages (~250 friends) only; fine for a salon board
-		for _, f in pages:GetCurrentPage() do
-			set[f.Id] = true
+	local rows = {}
+	for i, key in keys do
+		local value = if got[key] then got[key].value else 0
+		if i == 1 then
+			value = current(player, kind, value)
 		end
-		if pages.IsFinished or not pcall(pages.AdvanceToNextPageAsync, pages) then
-			break
+		if value > 0 then
+			table.insert(rows, { tonumber(key), value })
 		end
 	end
-	return set
+	table.sort(rows, function(a, b)
+		return a[2] > b[2]
+	end)
+	return rows
 end
 
 -- The leaderboard stamps: the best place a player has had on a title-screen board (Config.BADGES, stat "place").
@@ -370,52 +414,35 @@ local function placed(rows)
 	end
 end
 
--- fresh = read the store even if the list is still good (the round in Meta.start). player is only needed for "friends".
-local function board(player: Player?, kind: string, fresh: boolean?)
+-- fresh = read the store even if the list is still good (the round in Meta.start). friendsOf = only this player and their friends.
+local function board(kind: string, fresh: boolean?, friendsOf: Player?)
 	if not openStars() then
 		return nil, "offline"
 	end
-	local key = if kind == "friends" then "f" .. player.UserId else kind
-	local cached = boardCache[key]
-	if cached and not fresh and os.clock() - cached.t < (if kind == "week" or kind == "friends" then LB_CACHE else LB_SLOW) then
+	local circle = friendsOf and circleOf(friendsOf)
+	if friendsOf and not circle then
+		return nil
+	end
+	local cache = if circle then circle.boards else boardCache
+	local cached = cache[kind]
+	if cached and not fresh and os.clock() - cached.t < (if kind == "week" then LB_CACHE else LB_SLOW) then
 		return cached.list
 	end
-	local rows
+	local store
 	if kind == "week" then
-		local store = weekStore(MC.weekOf(today()))
-		rows = store and top(store, 25)
+		store = weekStore(MC.weekOf(today()))
 	elseif kind == "global" then
-		rows = top(allTime, 25)
+		store = allTime
 	elseif kind == "daily" then
-		rows = top(dayStore(), 25)
-	elseif EVER[kind] then
-		rows = top(ordered(EVER[kind]), 25)
+		store = dayStore()
 	else
-		-- shortcut: friends from the global top 100 plus you; the platform Friends view (Creator Hub) covers everyone.
-		local all = top(allTime, 100)
-		if all then
-			local friends = friendSet(player)
-			rows = {}
-			local mine = false
-			for _, r in all do
-				if friends[r[1]] then
-					table.insert(rows, r)
-					mine = mine or r[1] == player.UserId
-				end
-			end
-			local prof = ctx.profiles[player]
-			if not mine and prof then
-				table.insert(rows, { player.UserId, math.floor(prof.stars or 0) })
-				table.sort(rows, function(a, b)
-					return a[2] > b[2]
-				end)
-			end
-		end
+		store = ordered(EVER[kind])
 	end
+	local rows = store and (if circle then among(friendsOf, circle.ids, kind, store) else top(store, 25))
 	if not rows then
-		return nil, "offline"
+		return nil, if circle then nil else "offline"
 	end
-	if kind == "daily" or EVER[kind] then
+	if not circle and (kind == "daily" or EVER[kind]) then
 		placed(rows)
 	end
 	local ids = {}
@@ -424,11 +451,11 @@ local function board(player: Player?, kind: string, fresh: boolean?)
 	end
 	nameOf(ids)
 	local list = {}
-	for _, r in rows do
+	for i, r in rows do
 		local who = names[r[1]] or { "Player " .. r[1] }
-		table.insert(list, { name = who[1], username = who[2], value = r[2], id = r[1], plus = hasPlus(r[1]) or nil })
+		table.insert(list, { name = who[1], username = who[2], value = r[2], id = r[1], plus = i <= 25 and hasPlus(r[1]) or nil }) -- (one lookup each, in turn)
 	end
-	boardCache[key] = { t = os.clock(), list = list }
+	cache[kind] = { t = os.clock(), list = list }
 	return list
 end
 
@@ -567,11 +594,7 @@ function Meta.onFinish(c, result)
 	local hair = if cutStyle then MC.encodeHair(state.hair) else nil
 	local cover
 	if c.meta and c.meta.before and hair and result.stars >= 3 then
-		local n = 0
-		for _ in state.makeup.lips do
-			n += 1
-		end
-		cover = { before = c.meta.before, after = hair, style = cutStyle, lips = n > #state.zones.lips / 2, stars = result.stars }
+		cover = { before = c.meta.before, after = hair, style = cutStyle, lips = Orders.makeupLook(state.makeup.lips) > 0.5, stars = result.stars }
 	end
 
 	local day = today()
@@ -635,7 +658,7 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- Requests
-local function onRequest(player: Player, kind, arg)
+local function onRequest(player: Player, kind, arg, friends)
 	if not ctx or not allow(player) then
 		return nil, "Slow down"
 	end
@@ -706,10 +729,10 @@ local function onRequest(player: Player, kind, arg)
 	elseif kind == "pair" then
 		return PairGloves.wear(player, arg == true)
 	elseif kind == "board" then
-		if arg ~= "global" and arg ~= "week" and arg ~= "friends" and arg ~= "daily" and not (type(arg) == "string" and EVER[arg]) then
+		if arg ~= "global" and arg ~= "week" and arg ~= "daily" and not (type(arg) == "string" and EVER[arg]) then
 			return nil, "Unknown board"
 		end
-		return board(player, arg)
+		return board(arg, false, if friends == true then player else nil)
 	end
 	return nil, "Unknown request"
 end
@@ -788,7 +811,7 @@ function Meta.start(context)
 			if round % EVER_EVERY == 0 then -- who stands where, whether or not anybody opened a board
 				task.spawn(function() -- (beside the round: the next one must not wait for it)
 					for _, kind in { "daily", "time", "earned", "served", "rating" } do
-						board(nil, kind, true)
+						board(kind, true)
 						task.wait(LB_APART)
 					end
 				end)

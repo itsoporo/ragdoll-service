@@ -102,7 +102,7 @@ Salon.Tip,,,TIP  +{1}
 ,,,G to drop
 ,,,Let go!
 Salon.NextFirst,,,First up next salon day: {1}!
-Salon.Punched,,,"Punch card, day {1:int} of 7: {2}"
+Salon.Punched,,,"Daily reward, day {1:int} of 7: {2}! Tomorrow: {3}"
 Salon.PunchedAway,,,"Punch card, day {1:int} of 7: {2}, for your own salon."
 Salon.GoalStreak,,,Streak: {1:int}
 Salon.PresentFrom,,,From {1}
@@ -114,6 +114,7 @@ Salon.Visits,,,Visits: {1:int}
 Salon.Waiting,,, · {1:int} more waiting
 Salon.ReadyCount,,,waiting for {1:int}/{2:int}
 Salon.Watching,,,You are watching {1}'s salon
+Salon.InShop,,,{1} is currently in the supply shop...
 Salon.Winner,,,{1} WINS!
 ,,,(you)
 ,,,*sigh* Back to the drafts.
@@ -937,6 +938,7 @@ GRANNY!"
 ,,,Not done yet: {score:int}%. Cut the red patches!
 ,,,Not enough cash for the {box:translate}.
 ,,,Not for the wait.
+,,,Nobody ordered that.
 ,,,Not in a good way.
 ,,,Not in your first lesson.
 ,,,"Not literally slap, please."
@@ -978,7 +980,7 @@ GRANNY!"
 ,,,"Ooh, I look dangerous."
 ,,,"Ooh, and a little head massage?"
 ,,,"Oops, that was an eyebrow! Nobody ordered that."
-,,,"Oops, that was an eyebrow! The brow pencil draws it back in."
+,,,"Oops, that was an eyebrow! The brow pencil fills it back in."
 ,,,Open Orbit
 ,,,Open test slot 1 to 4 first.
 ,,,Open your first franchise.
@@ -1192,7 +1194,7 @@ everything must go (especially hair)"
 ,,,"Slap on a mask. Not literally slap, please."
 ,,,Sleepy customer
 ,,,Slightly better.
-,,,Slipped! The brow pencil draws hair back in.
+,,,Slipped! The brow pencil fills hair back in.
 ,,,Slit it!
 ,,,"Slit my eyebrow, just like in the picture."
 ,,,Slow down
@@ -1305,7 +1307,7 @@ everything must go (especially hair)"
 ,,,The goose wants a rematch.
 ,,,The hair came second on its own.
 ,,,"The parachute was optional, apparently."
-,,,The pencil fills gaps: draw where hair is missing.
+,,,The pencil fills gaps: rub where hair is missing.
 ,,,The pony stays with me.
 ,,,The salon changed.
 ,,,COMPETE: a chair each
@@ -1609,6 +1611,8 @@ everything must go (especially hair)"
 ,,,Fetching the board...
 ,,,Leaderboards appear in the published game.
 ,,,No one yet. Be the first!
+,,,FRIENDS ONLY
+,,,None of your friends are on this board yet. Invite them!
 ,,,DAMP HAIR
 ,,,+40% SNIP
 ,,,DAMP! SCISSORS +40%
@@ -1875,13 +1879,13 @@ Salon.PairRow,,,"{1}, from {2}"
 ,,,Staff Stripes
 ,,,Equipped Staff Stripes
 ,,,JOIN FROM TITLE
-,,,Group reward: free $150
+,,,Staff gloves
 ,,,Join our group for perks
 ,,,Factorial Studios
 ,,,Join Factorial Studios
 ,,,From Factorial Studios
 ,,,Group reward claimed
-,,,"Perks: Staff gloves, +10% punch card"
+,,,+10% punch card
 ,,,"Join Factorial Studios, one time"
 ,,,Checking membership...
 ,,,Check membership
@@ -1895,14 +1899,19 @@ Salon.PairRow,,,"{1}, from {2}"
 ,,,Couldn't confirm. Tap to retry.
 ,,,"Wait a few seconds, then retry."
 ,,,Wrapping your group reward...
-,,,Open your group reward
+,,,"Your group reward, one time"
 ,,,Opening...
-,,,"$150, one time only"
 ,,,Group reward already claimed
 ,,,"$150 one time, already yours"
 ,,,OPENING...
 ,,,PUNCHED
-,,,PUNCH CARD
+,,,TOMORROW
+,,,New ring
+,,,New watch
+,,,New bracelet
+,,,New gloves
+,,,Play now to get today's prize!
+,,,Cash? Decor? A pet treat?
 ,,,DAILY REWARDS
 ,,,Daily goals
 ,,,Gift box stamp
@@ -1998,6 +2007,28 @@ Salon.AfterWin,,,Score {1:int} to win a gift box stamp!
 ,,,Score 6 in one round of Wig Rescue.
 ,,,Score 11 in one round of Wig Rescue.
 ,,,Score 15 in one round of Wig Rescue.
+,,,NAP RAID
+,,,Hold to pull. Let go when they stir!
+,,,Free! Beat your best score
+,,,FREE! Play it as often as you like.
+,,,AGAIN
+,,,TOO TIGHT!
+,,,STOP!
+,,,CAUGHT!
+,,,TOO LOUD!
+,,,SNUCK OUT!
+,,,TIME! OUT WE GO!
+,,,THEY WOKE UP!
+,,,"They woke up, and half of it fell. Tiptoe out in time!"
+,,,Nobody woke up. All of it is out!
+,,,Soft Touch
+,,,Do Not Disturb
+,,,The Sandman
+,,,Score 9 in one round of Nap Raid.
+,,,Score 15 in one round of Nap Raid.
+,,,Score 20 in one round of Nap Raid.
+Salon.NapOut,,,"TIPTOE OUT, KEEP {1:int}"
+Salon.AfterMedals,,,"Medals at {1:int}, {2:int} and {3:int}!"
 ,,,Cash by Post
 ,,,BASE RATE
 ,,,BEST VALUE
@@ -2444,6 +2475,7 @@ Salon.OpenAll,,,OPEN ALL ({1:int})
 ,,,Disco Dentist
 ,,,DISCO
 ,,,Tooth gems earn double tips.
+,,,Only the red part of the brow!
 ,,,One Brain Cell
 ,,,Earn 20% extra tips in Co-op.
 ,,,Lord of the Flies
@@ -2517,6 +2549,7 @@ Salon.PlugsMinutes,,,{1} MIN
 ,,,Nose Plugs
 ,,,No sneezing for 30 minutes.
 ,,,Playtime gift
+,,,CLAIM
 ,,,Play 15 minutes a day and it is yours.
 ,,,Opening the ad…
 ,,,SLAP! The customer will remember that...
@@ -2584,3 +2617,44 @@ Salon.PlugsMinutes,,,{1} MIN
 ,,,Decorating grid stops at doors and windows
 ,,,Short on cash? The shop offers the right pack
 ,,,OPEN ALL for several gift boxes
+,,,Something in my hair just beeped.
+,,,I'm always on the other line.
+,,,I lost my gum. Near my head.
+,,,I sneeze at scissors. And Tuesdays.
+,,,My wedding is in four minutes!
+,,,"Five stars, I tip double. Four, I tell Mother."
+,,,I am so thirsty. Do you also cut hair?
+,,,I buttered the scissors. You're welcome.
+,,,"It beeped again. You heard that, right?"
+,,,My phone is on loud. Sorry in advance.
+,,,It was mint. I want it back.
+,,,Are those scissors? Oh no.
+,,,Hurry! They are playing the song!
+,,,Mother is waiting by the phone.
+,,,Not one drop since breakfast.
+,,,I used the good butter.
+,,,Tip x2 while the timer is green
+,,,5 stars: tip x2. Less: half the tip
+,,,Tip x2 in green
+,,,5 stars: tip x2
+,,,RING RING!
+,,,TAP A PHONE!
+,,,PICK A PHONE!
+,,,You hung up on me!
+,,,Coming NOW.
+,,,Hello? HELLO?!
+,,,Rude.
+,,,CRASH!
+,,,BOING!
+,,,SPLASH!
+,,,TWO PHONES
+,,,TILLY'S SANDWICH
+,,,TWO RING
+,,,HAIR BEEPS
+,,,OTHER LINE
+,,,LOST GUM
+,,,SNEEZES
+,,,WEDDING
+,,,TELLS MOTHER
+,,,THIRSTY
+,,,BUTTER

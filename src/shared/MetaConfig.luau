@@ -671,7 +671,7 @@ function M.progress(meta, stats)
 	return done
 end
 
--- Streak = consecutive days with every daily goal done. Returns the bonus cash when today completes it, else 0.
+-- Streak = days with every daily goal done. A missed day only pauses it: `n` never goes down (the age rating). Returns the bonus cash when today completes it, else 0.
 function M.updateStreak(meta, day: number): number
 	local s = meta.streak
 	if s.last == day or #meta.daily.goals == 0 then
@@ -682,14 +682,10 @@ function M.updateStreak(meta, day: number): number
 			return 0
 		end
 	end
-	s.n = if s.last == day - 1 then s.n + 1 else 1
+	s.n += 1
 	s.last = day
 	s.best = math.max(s.best, s.n)
 	return M.STREAK_BONUS * math.min(s.n, 7)
-end
-
-function M.streakNow(meta, day: number): number
-	return if meta.streak.last >= day - 1 then meta.streak.n else 0
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1169,7 +1165,8 @@ function M.selfTest()
 	assert(M.updateStreak(gm, 100) == M.STREAK_BONUS and M.updateStreak(gm, 100) == 0, "streak once a day")
 	gm.daily.day = 101
 	assert(M.updateStreak(gm, 101) == 2 * M.STREAK_BONUS and gm.streak.n == 2, "streak continues")
-	assert(M.streakNow(gm, 102) == 2 and M.streakNow(gm, 104) == 0, "streak breaks after a missed day")
+	gm.daily.day = 105
+	assert(M.updateStreak(gm, 105) == 3 * M.STREAK_BONUS and gm.streak.n == 3, "a missed day only pauses the streak")
 	assert(M.weekOf(4) == 1 and M.weekOf(3) == 0, "weeks start Monday")
 
 	-- cosmetics

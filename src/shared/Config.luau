@@ -700,10 +700,17 @@ end
 
 -- After Hours (Shared.AfterHours): one free play each `every` days of the salon, for each player and save slot; those not used wait, up to
 -- `keep` of them. A further one is a developer product; product = 0: not made yet, and nobody sees the offer. Bought plays are not limited.
-Config.AFTER = { every = 1, keep = 3, product = 0, cash = 0, plays = 1 }
+-- nap = Nap Raid is one of the games (Shared.NapRaid; false = the two others only). again = it may be played again and again for nothing, for
+-- the score and the medals: only a round on a play wins a gift box stamp.
+Config.AFTER = { every = 1, keep = 3, product = 0, cash = 0, plays = 1, nap = true, again = true }
 if Config.AFTER.product > 0 then
 	Config.CASH_BY_PRODUCT[Config.AFTER.product] = Config.AFTER
 end
+
+-- Two Phones (Shared.Callers): once a salon day two callers ring, and you choose who comes next. SANDWICH: half of one springs out of the very first
+-- customer's hair (server/Surprises.snack, client/Sandwich). False = neither ever happens.
+Config.CALLS = true
+Config.SANDWICH = true
 
 -- Nose Plugs (server/NosePlugs, client/NosePlugs): `plugs` seconds without a sneeze, for Robux or for watching a rewarded video ad. Both are this
 -- developer product; product = 0: not made yet, and nobody sees the offer outside Studio and the test slots. If you change `plugs`, change the words too.
@@ -837,5 +844,14 @@ Config.BADGES = {
 	{ id = "hydration", name = "Hydration Station", how = "Give 25 customers a drink of water.", stat = "drinks", n = 25, badge = "2856190178820461" },
 	{ id = "keep_the_change", name = "Keep the Change", how = "Earn $500 in tips.", stat = "tips", n = 500, badge = "3645388409341009" },
 }
+if Config.AFTER.nap then
+	for _, b in {
+		{ id = "soft_touch", name = "Soft Touch", how = "Score 9 in one round of Nap Raid.", stat = "nap", n = 9, badge = "" },
+		{ id = "do_not_disturb", name = "Do Not Disturb", how = "Score 15 in one round of Nap Raid.", stat = "nap", n = 15, badge = "" },
+		{ id = "sandman", name = "The Sandman", how = "Score 20 in one round of Nap Raid.", stat = "nap", n = 20, badge = "" },
+	} do
+		table.insert(Config.BADGES, b)
+	end
+end
 
 return Config

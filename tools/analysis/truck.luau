@@ -170,7 +170,7 @@ local function named(name, from)
 end
 local function shop(what) -- the open shop, however one got there
 	assert(opened == 1 and Truck.isOpen() and stages == 0, what .. ": not open once, or the screen is still hidden")
-	local eye, _, fov = Ride.camera("short", 2, 16 / 9)
+	local eye, _, fov = Ride.camera("short", 2, 16 / 9, 1600)
 	assert((camera.CFrame.Position - eye).Magnitude < 1e-6 and camera.FieldOfView == fov, what .. ": the camera is not at the counter")
 	local stop, s = Ride.stop(mesh), mesh.shutter
 	assert((named("Body").CFrame.Position - stop).Magnitude < 1e-6, what .. ": not parked")

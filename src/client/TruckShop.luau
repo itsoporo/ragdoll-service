@@ -358,6 +358,9 @@ local function lay()
 		return (v.X - corner.X) / size.X, (v.Y - corner.Y)
 	end
 	local unit = ui.back.button.AbsoluteSize.Y / ui.tall -- pixels
+	if not ui.pocket then -- a computer's safe area goes up behind Roblox's own keys
+		ui.cash.Position = UDim2.fromOffset(ui.edge, math.max(ui.edge, (GuiService.TopbarInset.Max.Y - corner.Y) / unit))
+	end
 	local width = (at(place(1, 2), REACH, 0, 0) - at(place(1, 2), -REACH, 0, 0)) * size.X / unit - 6 -- of a label
 	local function long(text: string, px: number): boolean
 		return (utf8.len(text) or #text) * px * 0.52 > width
@@ -572,7 +575,7 @@ function TruckShop.build(parent: GuiObject, H, hooks: { back: () -> (), next: ()
 	local root = Ui.frame({ Name = "TruckShop", Parent = parent, Size = UDim2.fromScale(1, 1), Visible = false, ZIndex = 21 })
 	ui = { root = root, pocket = pocket, keys = {}, tall = tall, edge = edge, plate = if pocket then 32 else 42, plateOf = if pocket then { tag = 20, text = 16 } else { tag = 30, text = 22 }, big = if pocket then 18 else 25, small = if pocket then 18 else 23, talk = if pocket then 20 else 30, tails = {} }
 	ui.row = Ui.frame({ Name = "Goods", Parent = root, Size = UDim2.fromScale(1, 1), ZIndex = 1 })
-	ui.cash = Ui.comic({ Name = "Cash", Parent = root, Position = UDim2.fromOffset(edge, if pocket then 4 else edge), Size = UDim2.fromOffset(if pocket then 170 else 300, if pocket then 42 else 76), AutoLocalize = false, Text = "", TextSize = if pocket then 32 else 60, TextColor3 = Color3.fromRGB(124, 245, 201), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 }, if pocket then 3 else 4)
+	ui.cash = Ui.comic({ Name = "Cash", Parent = root, Position = UDim2.fromOffset(edge, if pocket then 26 else edge), Size = UDim2.fromOffset(if pocket then 170 else 300, if pocket then 42 else 76), AutoLocalize = false, Text = "", TextSize = if pocket then 32 else 60, TextColor3 = Color3.fromRGB(124, 245, 201), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4 }, if pocket then 3 else 4)
 	ui.bubble = Ui.frame({ Name = "Bubble", Parent = root, AnchorPoint = Vector2.new(1, 1), Visible = false, ZIndex = 4 })
 	local thick = if pocket then 2 else 3
 	local function tail(size: number, z: number, border: UIStroke?)
@@ -705,6 +708,9 @@ function TruckShop.update(dt: number)
 		say("first")
 	elseif quiet and clock >= quiet then
 		ui.bubble.Visible, quiet = false, nil
+	elseif quiet and ui.pocket then -- the notices (HUD.toast) need the same strip of a phone: they go first
+		local notices = ui.root.Parent:FindFirstChild("Toasts")
+		ui.bubble.Visible = ui.line.Text ~= "" and not (notices and notices:FindFirstChildOfClass("Frame"))
 	end
 	local at = GuiService.SelectedObject
 	if focus and at and at:IsDescendantOf(ui.root) then -- (the salon show may be on first: then PadFocus comes back to the key it was on)

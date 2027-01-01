@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config)
+local CallRules = require(Shared.Callers)
 local CoverWall = require(Shared.CoverWall)
 local Furnishings = require(Shared.Furnishings)
 local Orders = require(Shared.Orders)
@@ -32,6 +33,7 @@ local AfterHours = require(script.Parent.AfterHours) -- the games between two da
 local Daily = require(script.Parent.Daily)
 local Vip = require(script.Parent.Vip) -- the Daily VIP
 local Surprises = require(script.Parent.Surprises) -- something silly in the middle of a haircut
+local Callers = require(script.Parent.Callers) -- two phones: who comes next
 local CrewGoal = require(script.Parent.CrewGoal) -- something to do together, while two or more share a salon
 local Purchases = require(script.Parent.Purchases)
 local Rewind = require(script.Parent.Rewind) -- the Time Stone
@@ -126,7 +128,7 @@ local function cellList(cells, n: number)
 end
 
 -- Returns a fresh op holding only validated fields, or nil.
-local function sanitize(op, st)
+local function sanitize(op, st, order)
 	if type(op) ~= "table" or type(op.t) ~= "string" then
 		return nil
 	end
@@ -137,19 +139,19 @@ local function sanitize(op, st)
 			return { t = t, cells = cells, len = op.len }
 		end
 	elseif t == "brow" then
-		local cells = cellList(op.cells, #st.brow)
-		if cells and (op.to == 0 or op.to == 2) then
-			return { t = t, cells = cells, to = op.to }
+		-- which of the shapes made in advance, never cells of their own; everybody else gets the cells
+		if (op.to == 0 or op.to == 2) and int(op.side, 1, 2) and (op.slit == nil or int(op.slit, 1, 2)) then
+			local cells = BrowCut.preset(BrowCut.slitsOf(order), op.to, op.side, op.slit)
+			return if cells then { t = t, cells = cells, to = op.to } else nil
 		end
 	elseif t == "vac" then
-		local cells = cellList(op.cells, #st.pores)
-		if cells and int(op.left, 0, State.VAC.layers - 1) then
-			return { t = t, cells = cells, left = op.left }
+		if int(op.amt, 1, #st.pores) and int(op.left, 0, State.VAC.layers - 1) then -- how many, never which (State.pulled)
+			return { t = t, amt = op.amt, left = op.left }
 		end
 	elseif t == "paint" then
-		local cells = cellList(op.cells, #st.face)
-		if cells and type(op.layer) == "string" and State.LAYERS[op.layer] then
-			return { t = t, layer = op.layer, cells = cells, again = if op.again == true and ((op.layer == "mask" and State.mayRecoat(st)) or (op.layer == "wash" and st.rinsed)) then true else nil }
+		-- how much was rubbed, never where: whatever else a client sends about a stroke ends here
+		if finite(op.amt) and op.amt >= State.MIN_RUB and type(op.layer) == "string" and State.LAYERS[op.layer] then
+			return { t = t, layer = op.layer, amt = math.min(op.amt, 1), again = if op.again == true and ((op.layer == "mask" and State.mayRecoat(st)) or (op.layer == "wash" and st.rinsed)) then true else nil }
 		end
 	elseif t == "sweep" then
 		if type(op.spots) ~= "table" or type(op.upto) ~= "table" or #op.spots < 1 or #op.spots > #st.swept then
@@ -167,9 +169,8 @@ local function sanitize(op, st)
 		end
 		return { t = t, spots = spots, upto = upto }
 	elseif t == "makeup" then
-		local cells = cellList(op.cells, #st.face)
-		if cells and type(op.kind) == "string" and State.MAKEUP_KINDS[op.kind] and int(op.color, 1, #Orders.MAKEUP) then
-			return { t = t, kind = op.kind, color = op.color, cells = cells }
+		if finite(op.amt) and op.amt >= State.MIN_RUB and type(op.kind) == "string" and State.MAKEUP[op.kind] and int(op.color, 1, #Orders.MAKEUP) then
+			return { t = t, kind = op.kind, color = op.color, amt = math.min(op.amt, 1) }
 		end
 	elseif t == "rinse" or t == "pick" or t == "water" or t == "towel" or t == "strip" then
 		return { t = t }
@@ -320,7 +321,8 @@ end
 
 local function info(c)
 	return { visit = c.visit, continued = c.continued, seq = opSeq, order = c.order, seed = c.seed, state = State.snapshot(c.state), patience = patienceFrac(c), thirsty = c.thirsty,
-		walk = if c.walkAt then Room.now(c.salon) - c.walkAt else -1, queue = c.queue, waiting = c.waiting, surprise = Surprises.info(c) } -- walk = seconds since they set off, -1 = still in line
+		walk = if c.walkAt then Room.now(c.salon) - c.walkAt else -1, queue = c.queue, waiting = c.waiting, surprise = Surprises.info(c),
+		call = c.call and { c.call[1], c.call[2], snub = c.call.snub } } -- walk = seconds since they set off, -1 = still in line
 end
 
 local function say(s, chair: number, text: string)
@@ -662,13 +664,18 @@ local function anyWantsTutorial(s): boolean
 	return false
 end
 
+-- What they say as they sit down.
+local function hello(c): string
+	return CallRules.get(c.order, "hello") or Orders.hello(c.order.line)
+end
+
 -- They set off: out of the line, or in by the door. Patience, orders and DONE wait until they sit (arriveAt).
 local function walkIn(s, i: number, c)
 	local secs = Motion.walkSecs(i, c.queue)
 	c.walkAt, c.arriveAt = Room.now(s), Room.now(s) + secs
 	task.delay(secs, function()
 		if s.chairs[i] == c and not c.done then
-			say(s, i, Orders.hello(c.order.line))
+			say(s, i, hello(c))
 		end
 	end)
 end
@@ -678,15 +685,24 @@ local function play(s, player: Player)
 	s.playing[player] = true
 	Analytics.day(player, s)
 	for i, c in s.chairs do
-		if not c.walkAt then
+		if not c.walkAt and not c.call then
 			walkIn(s, i, c)
 			Room.tell(s, "walk", i)
 		end
 	end
 end
 
--- Sits a customer in chair i. dry = when they get thirsty, as a part of their patience (nil = never); only, round = Compete.
-local function seat(s, i: number, order, seed: number, dry: number?, fresh, only: Player?, round, instant: boolean?)
+-- Two phones: one was answered (pick), or nobody was. Without a cover in front of the chair they come in by the door now.
+local function hungUp(s, i: number, c, pick: number?)
+	Callers.close(i, c, pick)
+	if not c.walkAt then
+		walkIn(s, i, c)
+		Room.tell(s, "walk", i)
+	end
+end
+
+-- Sits a customer in chair i. dry = when they get thirsty, as a part of their patience (nil = never); only, round = Compete; rings = two phones first.
+local function seat(s, i: number, order, seed: number, dry: number?, fresh, only: Player?, round, instant: boolean?, rings: boolean?)
 	nextVisit += 1
 	local c = {
 		salon = s, only = only, round = round, visit = nextVisit,
@@ -713,9 +729,10 @@ local function seat(s, i: number, order, seed: number, dry: number?, fresh, only
 		if i == 1 and #s.crew == 1 and not only and not order.tutorial then
 			c.waiting = "walk" -- even if the server's walk ends first, patience waits for this client
 		end
-		if not c.queue then
-			walkIn(s, i, c)
-		end
+	end
+	c.call = if rings then Callers.offer(s, c) else nil
+	if not (c.walkAt or c.queue or c.call) then
+		walkIn(s, i, c)
 	end
 	Room.tell(s, "customer", i, info(c))
 end
@@ -757,11 +774,12 @@ spawnCustomer = function(s, i: number, instant: boolean?)
 			break
 		end
 	end
-	local isVip, u, must = Vip.due(s, first or fresh ~= nil), union(s), Surprises.must(s)
+	local isVip, u, must = not s.testCall and Vip.due(s, first or fresh ~= nil), union(s), Surprises.must(s)
 	-- the mask day where nobody can paint one yet: a clay mask on loan, once, for the first with a haircut
 	local event = SalonEvents.byId(s.shared.event or "")
-	local lend = event ~= nil and event.maskTaste == true and not (first or fresh or isVip or must or u.mask or u.clay or s.shift.had.maskbrush)
-	local order = Orders.generate(rng, u, first, s.level, off, Orders.cutShare(s.shift.n, isVip or lend or must), SalonEvents.wanted(s.shared.event, u, off))
+	local lend = event ~= nil and event.maskTaste == true and not (s.testCall or first or fresh or isVip or must or u.mask or u.clay or s.shift.had.maskbrush)
+	local rings = Callers.due(s) and not (first or fresh or isVip or lend)
+	local order = Orders.generate(rng, u, first, s.level, off, Orders.cutShare(s.shift.n, isVip or lend or must or rings), SalonEvents.wanted(s.shared.event, u, off))
 	if fresh then
 		Orders.withFresh(order, rng, union(s), fresh.id, s.shift.n)
 	end
@@ -771,22 +789,27 @@ spawnCustomer = function(s, i: number, instant: boolean?)
 	local seed = if order.tutorial then 328 else vip or rng:NextInteger(1, 2 ^ 30) -- 328: a plain, friendly Tilly every time
 	s.shift.spawned += 1
 	local o = Room.owner(s)
-	if o and not first and not vip and not must then
+	if o and not first and not vip and not must and not rings then
 		order.lent = Taste.offer(profiles[o], s.shift.n, fresh ~= nil, s.shift.spawned >= s.shift.size, union(s), seed)
 		if lend and not order.lent and not order.guide and order.services[1].kind == "haircut" then
 			order.lent, s.shift.had.maskbrush = "maskbrush", true
 		end
 	end
-	seat(s, i, order, seed, thirst(order), fresh, nil, nil, instant)
-	Surprises.roll(s, i, s.chairs[i])
+	seat(s, i, order, seed, thirst(order), fresh, nil, nil, instant, rings)
+	if not s.chairs[i].call then -- (or once the phones are quiet)
+		Surprises.roll(s, i, s.chairs[i])
+	end
 end
 
 local function seated(s, c)
+	if c.call then -- (a partner came in, or their screen never showed it)
+		hungUp(s, 1, c)
+	end
 	if c.continued then
 		Room.loading(s, false)
 		say(s, 1, "Welcome back! " .. c.order.line)
 	elseif c.waiting == "cover" then
-		say(s, 1, Orders.hello(c.order.line))
+		say(s, 1, hello(c))
 		c.arriveAt = Room.now(s)
 	else
 		c.arriveAt = math.max(c.arriveAt, Room.now(s))
@@ -1123,6 +1146,8 @@ local function tick(s, dt: number)
 			if due and s.mode ~= "compete" and i <= active and t >= (s.nextAt[i] or 0) and shift.spawned < shift.size then
 				spawnCustomer(s, i)
 			end
+		elseif c.call and t >= c.call.till then
+			hungUp(s, i, c)
 		elseif not c.done and t >= c.arriveAt and not Rewind.held(c) then
 			Rewind.keep(c, t)
 			local held = Surprises.tick(s, i, c, t)
@@ -1170,6 +1195,12 @@ local function popped(state): number
 	return n
 end
 
+-- More than one colour on a shape of makeup.
+local function mixed(coat): boolean
+	local first = next(coat)
+	return first ~= nil and next(coat, first) ~= nil
+end
+
 local function onOp(player: Player, chair, op, visit)
 	local s = Room.of(player)
 	if not s or s.shared.paused or (s.loading and not s.playing[player]) or Room.away(s, player) then
@@ -1183,6 +1214,13 @@ local function onOp(player: Player, chair, op, visit)
 		return
 	end
 	local c = s.chairs[chair]
+	if c and c.call and c.visit == visit and type(op) == "table" and op.t == "call" then -- (before they are in the chair)
+		local over, pick = Callers.onOp(c, op)
+		if over then
+			hungUp(s, chair, c, pick)
+		end
+		return
+	end
 	if not c or c.visit ~= visit or c.done or (Room.now(s) < c.arriveAt and c.waiting ~= "cover") or Rewind.held(c) or (c.only and c.only ~= player) then
 		return
 	end
@@ -1191,7 +1229,7 @@ local function onOp(player: Player, chair, op, visit)
 	elseif type(op) == "table" and op.t == "surprise" then
 		return Surprises.onOp(player, chair, c, op)
 	end
-	local clean = sanitize(op, c.state)
+	local clean = sanitize(op, c.state, c.order)
 	if not clean then
 		return
 	end
@@ -1230,8 +1268,13 @@ local function onOp(player: Player, chair, op, visit)
 		return
 	end
 	local before = if clean.t == "peel" then popped(c.state) else nil
+	local coat = if clean.t == "makeup" then c.state.makeup[clean.kind] else nil
+	local two = coat ~= nil and mixed(coat)
 	if not State.apply(c.state, clean) then
 		return
+	end
+	if coat and (two or mixed(coat)) then
+		clean.now = State.mapToPairs(coat) -- the order of two colours matters, so everybody takes the server's result (Lobby.acceptOp)
 	end
 	if clean.free and not allow(player, "freeSlap", 0, 1) then
 		clean.free = nil -- one a session, as the client has it (init.client send)
@@ -1256,6 +1299,7 @@ local function onOp(player: Player, chair, op, visit)
 		if clean.t == "cut" then
 			Analytics.step(player, profiles[player], 3)
 			Surprises.onCut(chair, c, clean.cells)
+			Surprises.snack(chair, c)
 		end
 		if not c.workAt then
 			Analytics.fresh(s, c, 3)
@@ -2021,7 +2065,8 @@ local testHooks = {
 		Room.tell(s, "customer", 1, nil)
 		startShift(s, 1)
 	end,
-	customer = function(s)
+	customer = function(s, call) -- call = true or a caller's id: two phones first
+		s.testCall = call
 		refreshShop(s)
 		if not s.shift.open then
 			startShift(s, 1)
@@ -2056,8 +2101,8 @@ local testHooks = {
 	redraw = function(s) -- chair 1's customer was changed: the same person again, as they are now
 		Room.tell(s, "customer", 1, info(s.chairs[1]))
 	end,
-	coat = function(s, c, cells) -- a mask, as if somebody had just painted it on
-		local op = { t = "paint", layer = "mask", cells = cells }
+	coat = function(s, c) -- a mask, as if somebody had just painted it on
+		local op = { t = "paint", layer = "mask", amt = 1 }
 		State.apply(c.state, op)
 		c.maskAt = Room.now(s)
 		opSeq += 1
@@ -2163,6 +2208,10 @@ function Shift.start()
 		if key == "awake" then -- (client/Idle, every 5 s at the most)
 			if allow(p, "awake", 1, 3) then
 				Room.touch(p)
+			end
+		elseif key == "inShop" then -- (client/Idle, on a change, once a second at the most)
+			if allow(p, "inShop", 2, 5) then
+				Room.inShop(p, stream == true)
 			end
 		elseif type(key) == "string" and #key <= 10 and allow(p, "marker", 1, 10) then
 			if Analytics.REPEATS[key] and not allow(p, key, 1 / 15, if key == "offer" then 5 else 2) then return end

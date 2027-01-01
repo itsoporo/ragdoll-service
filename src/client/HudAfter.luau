@@ -7,6 +7,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Rules = require(Shared:WaitForChild("AfterHours"))
 local Art = require(script.Parent:WaitForChild("HudArt"))
+local HudNap = require(script.Parent:WaitForChild("HudNap"))
 local PadFocus = require(script.Parent:WaitForChild("PadFocus"))
 local Reward = require(script.Parent:WaitForChild("Reward"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
@@ -17,7 +18,7 @@ local LEFT, TOP, MID = Enum.TextXAlignment.Left, Vector2.new(0.5, 0), Vector2.ne
 local rgb = Color3.fromRGB
 -- name, metal, its light middle
 local MEDAL = { { "BRONZE", rgb(214, 146, 92), rgb(240, 186, 140) }, { "SILVER", rgb(176, 188, 208), rgb(226, 233, 243) }, { "GOLD", C.star, rgb(255, 228, 138) } }
-local TINT = { fly = rgb(170, 232, 214), wig = rgb(255, 196, 212) } -- behind the picture of each game
+local TINT = { fly = rgb(170, 232, 214), wig = rgb(255, 196, 212), nap = rgb(176, 184, 236) } -- behind the picture of each game
 
 local HudAfter = {}
 
@@ -40,6 +41,18 @@ local PICTURE = {
 		Art.put({ Parent = scene, AnchorPoint = MID, Position = px(46, 66), Size = px(66, 100), ZIndex = 3 }, "hands")
 		Art.put({ Parent = scene, AnchorPoint = MID, Position = px(46, 40), Size = px(78, 66), ImageColor3 = rgb(255, 150, 60), ZIndex = 4 }, "own_curly_front")
 	end,
+	nap = function(scene) -- a face asleep under a lot of hair, with something in it
+		local stick = Ui.frame({ Parent = scene, AnchorPoint = MID, Position = px(64, 26), Size = px(18, 44), Rotation = 16, BackgroundColor3 = C.ink, ZIndex = 3 }, { Ui.corner(5), Ui.stroke(2) })
+		for i, color in { C.stamp, C.star, C.glass } do
+			Ui.circle(stick, 7, color, px(9, 3 + i * 8), 0, 4)
+		end
+		oval(scene, 48, 76, 60, 58, rgb(255, 214, 176), 0, 4)
+		Art.put({ Parent = scene, AnchorPoint = MID, Position = px(48, 56), Size = px(90, 66), ImageColor3 = rgb(150, 96, 62), ZIndex = 5 }, "own_curly_front")
+		for _, x in { 37, 59 } do
+			Ui.frame({ Parent = scene, AnchorPoint = MID, Position = px(x, 82), Size = px(13, 4), BackgroundColor3 = C.ink, ZIndex = 6 }, { Ui.corner(2) })
+		end
+		Ui.comic({ Parent = scene, AutoLocalize = false, AnchorPoint = MID, Position = px(88, 42), Size = px(30, 30), Text = "Z", TextSize = 26, TextColor3 = C.glass, ZIndex = 7 })
+	end,
 }
 
 -- An earned medal: two ribbon tails, a toothed edge, the score it took, its name on a band.
@@ -57,9 +70,10 @@ local function medal(parent, i: number, n: number, at: UDim2)
 end
 
 -- H: {game, golden = the day's golden fly is among them (Shared.SalonEvents), best, leave(), press(io), play(), buy(), state() -> {ready = a play is there, count = how many, buy = the price of
--- one, paying, wait = salon days until the next free one}}. One at a time.
+-- one, paying, wait = salon days until the next free one, again = Nap Raid without a play}, out() = TIPTOE OUT}. One at a time.
 function HudAfter.open(H)
 	local rules, medals = Rules.GAMES[H.game], Rules.medals(H.game)
+	local raid, raidHud, side = H.game == "nap", nil, 1 -- side: see HudNap.frame
 	local mission = if H.golden then "Golden fly on the nose: cash once a day!" else rules.how
 	local gui = Ui.new("ScreenGui", {
 		Name = "SalonAfterHours", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, ClipToDeviceSafeArea = false,
@@ -112,11 +126,44 @@ function HudAfter.open(H)
 	local ring = Ui.frame({ Name = "Ring", Parent = gui, AnchorPoint = MID, Size = px(44, 44), Visible = false, ZIndex = 3 }, { Ui.corner(UDim.new(0.5, 0)), Ui.stroke(4, C.white) })
 
 	local ui = {}
+	if raid then
+		big.TextSize, big.TextWrapped = 58, true
+		raidHud = HudNap.new(root, function(at: Vector2): Vector2
+			local scale, p = Ui.scaleOf(root).Scale, here(at)
+			return Vector2.new(p.X.Offset / scale, p.Y.Offset / scale)
+		end, H.out)
+		-- Every frame of it (HudNap.frame), nil when it is over: from GO on the way out is its own key.
+		function ui.raid(s)
+			leave.button.Visible = s ~= nil and not s.on
+			if s then
+				if s.side ~= side then
+					side = s.side
+					place()
+				end
+				raidHud.frame(s)
+			else
+				raidHud.hide()
+			end
+		end
+	end
 	local result, wait, plays, stamps -- the card that is up, its line about the next day, the key that plays (playKey), and what flies over it (collect)
 	function place()
 		local w, h = root.Size.X.Offset, root.Size.Y.Offset
 		howBox.Size = px(math.min(460, w - 2 * 192), 44)
-		big.Position = UDim2.new(0.5, 0, 0, math.max(h * 0.45, 86 + 44 + 72))
+		if raid then -- all that happens is at the top: score and way out are at the bottom, beside the glove with the pile
+			local room = w * 0.76 - 8
+			local out = math.min(290, room - 380 - 10)
+			local from = if side > 0 then w * 0.24 else 8
+			bar.Parent.AnchorPoint, bar.Parent.Position = Vector2.new(0.5, 1), UDim2.new(0, from + 190, 1, -8)
+			raidHud.place(from + 390 + out / 2, out)
+			howBox.Position = UDim2.new(0.5, 0, 0, 12)
+			-- the big words: beside the face, which has to be watched
+			local free = w / 2 - h * 0.28 - 8
+			local wide = math.min(300, free)
+			big.Size, big.Position = px(wide, 150), px(math.min(w * 0.2, free - wide / 2), math.max(h * 0.42, 90 + 76))
+		else
+			big.Position = UDim2.new(0.5, 0, 0, math.max(h * 0.45, 86 + 44 + 72))
+		end
 		if result then
 			result.Position = UDim2.new(0.5, 0, 0, math.max(h * 0.5 + 34, 92 + 126))
 		end
@@ -209,6 +256,9 @@ function HudAfter.open(H)
 		place()
 		-- the name of the game on a ribbon, in the room the score bar leaves (narrow enough to pass between the others' scores)
 		bar.Parent.Visible = false
+		if raid then
+			raidHud.hide()
+		end
 		local banner = Ui.frame({ Name = "Banner", Parent = holder, AnchorPoint = MID, Position = px(290, -10), Size = px(370, 52), ZIndex = 4 })
 		for _, side in { 0, 1 } do
 			Ui.frame({ Parent = banner, AnchorPoint = Vector2.new(side, 0), Position = UDim2.new(side, 0, 0, 12), Size = px(50, 38), BackgroundColor3 = C.gloveLo }, { Ui.corner(6), Ui.stroke(3) })
@@ -223,7 +273,8 @@ function HudAfter.open(H)
 	-- The key that starts a round with the play they have, sells one, or is not there (then the card's line says when the next free one comes).
 	local function playKey(parent, name: string, words: string, offer: string, plain: string)
 		local k = Ui.key({ Name = name, Parent = parent, Position = px(16, 178), Size = px(322, 64), textSize = 26, font = F.key, autoLocalize = false, ZIndex = 4, onClick = function()
-			if H.state().ready then
+			local s = H.state()
+			if s.ready or s.again then
 				H.play()
 			else
 				H.buy()
@@ -231,9 +282,9 @@ function HudAfter.open(H)
 		end })
 		Ui.fitLabel(k.label)
 		plays = { key = k, paint = function(s)
-			k.button.Visible = s.ready or s.paying or s.buy ~= nil
-			k.set(if s.ready then "glove" elseif s.paying then "off" else "stamp")
-			k.label.Text = if s.ready then Ui.translate(words) .. (if s.count > 1 then "  x" .. s.count else "") elseif s.paying then Ui.translate("ONE MOMENT...") else Ui.format(offer, plain, s.buy or "")
+			k.button.Visible = s.ready or s.again or s.paying or s.buy ~= nil
+			k.set(if s.ready or s.again then "glove" elseif s.paying then "off" else "stamp")
+			k.label.Text = if s.again then Ui.translate(words) elseif s.ready then Ui.translate(words) .. (if s.count > 1 then "  x" .. s.count else "") elseif s.paying then Ui.translate("ONE MOMENT...") else Ui.format(offer, plain, s.buy or "")
 		end }
 		plays.paint(H.state())
 		return k
@@ -253,11 +304,16 @@ function HudAfter.open(H)
 		text(face, { Name = "Goal", Position = px(282, 42), Size = px(282, 62), Text = mission, FontFace = F.key, TextSize = 25, TextWrapped = true, ZIndex = 3 })
 		-- what it is for, with the stamp itself
 		local why = Ui.frame({ Name = "Why", Parent = face, Position = px(282, 112), Size = px(282, 56), BackgroundColor3 = C.star, ZIndex = 3 }, { Ui.corner(12), Ui.stroke(2.5) })
-		Art.put({ Parent = why, AnchorPoint = MID, Position = px(30, 28), Size = px(48, 48), Rotation = -8, ZIndex = 5 }, "stamp")
-		text(why, { Position = px(60, 3), Size = px(214, 50), AutoLocalize = false, Text = Ui.format("AfterWin", "Score %d to win a gift box stamp!", medals[1]), FontFace = F.key, TextSize = 21, TextWrapped = true, ZIndex = 5 })
+		local free = H.state().again -- (that one wins medals, and no stamp)
+		if free then
+			Ui.burst(why, 44, MEDAL[2][2], px(30, 28), MID, 5)
+		else
+			Art.put({ Parent = why, AnchorPoint = MID, Position = px(30, 28), Size = px(48, 48), Rotation = -8, ZIndex = 5 }, "stamp")
+		end
+		text(why, { Position = px(60, 3), Size = px(214, 50), AutoLocalize = false, Text = if free then Ui.format("AfterMedals", "Medals at %d, %d and %d!", medals[1], medals[2], medals[3]) else Ui.format("AfterWin", "Score %d to win a gift box stamp!", medals[1]), FontFace = F.key, TextSize = 21, TextWrapped = true, ZIndex = 5 })
 		-- under everything, on no background: what the stamps are good for
-		Ui.fitLabel(Ui.comic({ Name = "What", Parent = holder, Position = px(0, 288), Size = px(580, 24), Text = "3 stamps open a free gift box. The decor inside makes customers more patient!", TextSize = 22, ZIndex = 6 }))
-		Ui.fitLabel(Ui.comic({ Name = "Uses", Parent = holder, AutoLocalize = false, Position = px(0, 262), Size = px(580, 26), Text = Ui.format("AfterUses", "Uses 1 play · new play every %d salon days", Config.AFTER.every), TextSize = 22, ZIndex = 6 }))
+		Ui.fitLabel(Ui.comic({ Name = "What", Visible = not free, Parent = holder, Position = px(0, 288), Size = px(580, 24), Text = "3 stamps open a free gift box. The decor inside makes customers more patient!", TextSize = 22, ZIndex = 6 }))
+		Ui.fitLabel(Ui.comic({ Name = "Uses", Parent = holder, AutoLocalize = false, Position = px(0, 262), Size = px(580, 26), Text = if free then Ui.translate("FREE! Play it as often as you like.") else Ui.format("AfterUses", "Uses 1 play · new play every %d salon days", Config.AFTER.every), TextSize = 22, ZIndex = 6 }))
 		local start = playKey(face, "Start", "START", "AfterBuy", "PLAY  ·  %s")
 		local back = Ui.key({ Name = "Back", Parent = face, Position = px(350, 178), Size = px(214, 64), text = "BACK", textSize = 24, font = F.key, variant = "paper", ZIndex = 4, onClick = H.leave })
 		Ui.pop(holder, 0.7)
@@ -283,7 +339,7 @@ function HudAfter.open(H)
 		end)
 	end
 
-	-- The round is over. r = {score, best, was, stamp, gold = cash for the golden fly}: was = the best before it, stamp = it won a gift box stamp (server/AfterHours).
+	-- The round is over. r = {score, best, was, stamp, gold = cash for the golden fly, ended = how Nap Raid ended, in words}: was = the best before it, stamp = it won a gift box stamp (server/AfterHours).
 	function ui.result(r)
 		local holder, face = sheet("Result")
 		local scene = Ui.frame({ Name = "Scene", Parent = face, Position = px(16, 24), Size = px(212, 140), BackgroundColor3 = TINT[H.game], ZIndex = 3 }, { Ui.corner(14), Ui.stroke(3) })
@@ -354,7 +410,10 @@ function HudAfter.open(H)
 				end
 			end)
 		end
-		local again = playKey(face, "Again", "PLAY MINIGAME", "AfterBuy", "PLAY  ·  %s")
+		if r.ended then
+			Ui.fitLabel(Ui.comic({ Name = "Ended", Parent = holder, Position = px(0, if r.stamp then 300 else 262), Size = px(580, 30), Text = r.ended, TextSize = 24, ZIndex = 6 }))
+		end
+		local again = playKey(face, "Again", if H.state().again then "AGAIN" else "PLAY MINIGAME", "AfterBuy", "PLAY  ·  %s")
 		local done = Ui.key({ Name = "Done", Parent = face, Position = px(350, 178), Size = px(214, 64), text = "DONE", textSize = 24, font = F.key, variant = "paper", ZIndex = 4, onClick = H.leave })
 		Ui.pop(holder, 0.7)
 		focus(holder, again, done)
@@ -379,12 +438,12 @@ function HudAfter.open(H)
 	function ui.wait(words: string)
 		if plays then
 			local s = H.state()
-			local key = `{s.ready} {s.count} {s.paying} {s.buy}`
+			local key = `{s.ready} {s.again} {s.count} {s.paying} {s.buy}`
 			if plays.shown ~= key then
 				plays.shown = key
 				plays.paint(s)
 			end
-			if words == "" and not s.ready then
+			if words == "" and not s.ready and not s.again then
 				words = if s.wait > 1 then Ui.format("AfterWait", "FREE MINIGAME AGAIN IN %d SALON DAYS", s.wait) else Ui.translate("FREE MINIGAME AGAIN NEXT SALON DAY")
 			end
 		end
@@ -401,7 +460,7 @@ function HudAfter.open(H)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
-	ui.set(0, H.best, Rules.SECS)
+	ui.set(0, H.best, Rules.secs(H.game))
 	return ui
 end
 

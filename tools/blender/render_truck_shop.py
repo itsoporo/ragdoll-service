@@ -82,7 +82,7 @@ def main():
 
     truck = [(p + STOP, t, np.c_[lin(c[:, :3]), c[:, 3]], n) for p, t, c, n in rs.pose(luau_body.dump(rb.MESHES + rs.LUA)[-1], up=1, out=1)]
     import render_truck_ride as ride
-    pose = 'local F, R = load("shared/Fringe"), load("shared/TruckRide")\nlocal eye = R.camera("short", 2, 1.7)\nlocal s = F.state(%s)\nlocal at, long = F.pieces(s, 1, eye - R.stop(load("shared/meshes/SupplyTruck")), nil, 0, 0)\nemit({at = at, long = long, handA = s.fingers, handP = F.FIST, size = F.SIZE})'
+    pose = 'local F, R = load("shared/Fringe"), load("shared/TruckRide")\nlocal eye = R.camera("short", 2, 1.7, 1366)\nlocal s = F.state(%s)\nlocal at, long = F.pieces(s, 1, eye - R.stop(load("shared/meshes/SupplyTruck")), nil, 0, 0)\nemit({at = at, long = long, handA = s.fingers, handP = F.FIST, size = F.SIZE})'
     seller = {sold: ride.fringe(luau_body.dump(pose % ("1.6, { sold = .8 }" if sold else "1.6"), ["SupplyTruck", "FringeData"])[0], STOP) for sold in (False, True)}
     names = [s["name"] for s in shots]
     for s in shots:

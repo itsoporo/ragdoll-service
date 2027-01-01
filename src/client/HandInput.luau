@@ -56,7 +56,7 @@ local function grabSpot(view, hit, ray)
 	end
 	if Grip.canHold(hit) and hit.tag ~= "nose" and hit.tag ~= "ear"
 		and not view:pimpleAt(hit.pos, 0.25) and not view:blackheadAt(hit.pos, 0.25)
-		and not (next(view.state.mask) and not view.state.peeled) and not view:foodAt(hit.pos) then
+		and not (view.state.mask > 0 and not view.state.peeled) and not view:foodAt(hit.pos) then
 		return hit
 	end
 	return nil

@@ -24,7 +24,7 @@ UD2 = {
 	fromOffset = function(x, y) return UD2.new(0, x, 0, y) end,
 	fromScale = function(x, y) return UD2.new(x, 0, y, 0) end,
 }
-v2Mt = class("Vector2", nil, { __sub = function(a, b) return V2.new(a.X - b.X, a.Y - b.Y) end })
+v2Mt = class("Vector2", nil, { __sub = function(a, b) return V2.new(a.X - b.X, a.Y - b.Y) end, __add = function(a, b) return V2.new(a.X + b.X, a.Y + b.Y) end })
 V2 = { new = function(x, y) return setmetatable({ X = x or 0, Y = y or 0, Magnitude = math.sqrt((x or 0) ^ 2 + (y or 0) ^ 2) }, v2Mt) end }
 V2.zero = V2.new(0, 0)
 c3Mt = class("Color3", { Lerp = function(a, b, t) return C3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t) end })
@@ -293,7 +293,7 @@ local services = {
 	MarketplaceService = { PromptProductPurchaseFinished = signal() },
 	RunService = { PreRender = preRender, Heartbeat = preRender },
 	UserInputService = setmetatable({ GetPropertyChangedSignal = signal, InputBegan = signal(), InputEnded = signal(), InputChanged = signal() }, { __index = function(_, k) return if k == "TouchEnabled" then touch else nil end }),
-	GuiService = setmetatable({ GetPropertyChangedSignal = signal }, { __index = function(_, k) return if k == "ReducedMotionEnabled" then reduced else nil end }),
+	GuiService = setmetatable({ GetPropertyChangedSignal = signal, GetGuiInset = function() return V2.new(0, 0) end }, { __index = function(_, k) return if k == "ReducedMotionEnabled" then reduced else nil end }),
 	EncodingService = {
 		Base64Decode = function(_, text) return buffer.tostring(text) end,
 		DecompressBuffer = function(_, text) -- preview.py did it: PICTURES[data] = bytes in hex
@@ -466,15 +466,24 @@ for _, shot in SHOTS do
 		env.Instance = { new = function(kind)
 			local o = new(kind)
 			if kind == "ScreenGui" then
-				o.Size, o.BackgroundTransparency = UD2.fromScale(1, 1), 1
+				o.Size, o.BackgroundTransparency, o.AbsolutePosition = UD2.fromScale(1, 1), 1, V2.new(0, 0)
 			end
 			return o
 		end }
 		local over = requireShim(node("HudAfter")).open({ game = shot.after, best = shot.result.was, leave = function() end, play = function() end, buy = function() end, press = function() end,
-			state = function() return { ready = not shot.intro or shot.intro ~= "buy", count = 2, buy = "R$ 15", wait = 2 } end })
+			state = function() return { ready = not shot.intro or shot.intro ~= "buy", count = 2, buy = "R$ 15", wait = 2, again = shot.after == "nap" } end, out = function() end })
 		over.set(shot.result.score, shot.result.best, 0)
 		over.others({ { name = "Casey", score = 12 }, { name = "Alexandria", score = 21 }, { name = "Pip", score = 3 } })
-		if shot.intro then
+		if shot.raid then
+			local r, w, h = shot.raid, shot.w, shot.h
+			over.clear()
+			over.set(r.score, shot.result.best, 27)
+			r.cheek, r.pupil = V2.new(w / 2 + r.side * h * 0.3, h * 0.59), V2.new(-0.6, -0.6) -- (as client/NapStage has it: render_nap_raid.py says where)
+			r.pull = { at = V2.new(w / 2 + (r.pick - 2) * h * 0.44, h * 0.3), p = 0.6, tight = r.tight }
+			over.raid(r)
+			over.say(shot.say)
+			run(0.6)
+		elseif shot.intro then
 			over.intro()
 			over.wait("")
 			run(1)

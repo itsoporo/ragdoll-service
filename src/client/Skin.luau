@@ -1,6 +1,7 @@
 -- Skin: one 512x512 EditableImage per customer. A baked base (skin tone, blush, freckles, lips, stubble,
--- eyes/teeth colours) plus 256x256 coverage layers (foam, mask, cream, makeup) composited into dirty
--- rectangles only. Private to CustomerView.
+-- eyes/teeth colours) plus the 256x256 shapes of foam, mask, cream and makeup, composited into dirty
+-- rectangles only. The shapes are laid out once, when the customer is made, and never change: the state only says how solid
+-- each one is, all over, so nothing here knows where anybody rubbed. Private to CustomerView.
 local AssetService = game:GetService("AssetService")
 local GuiService = game:GetService("GuiService")
 local Quality = require(script.Parent:WaitForChild("Quality"))
@@ -22,11 +23,14 @@ local COLORS = {
 	tongue = C(236, 112, 124), tooth = C(252, 250, 240), blush = C(240, 110, 125), stain = C(196, 160, 70),
 }
 local MOUTH_DEEP = C(28, 5, 12)
-local MAKEUP = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Orders")).MAKEUP
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local CustomerState = require(Shared:WaitForChild("CustomerState"))
+local Orders = require(Shared:WaitForChild("Orders"))
 local EMPTY = table.freeze({})
 local MAKEUP_ALPHA = { lips = 0.88, blush = 0.38, shadow = 0.92 }
-local MAKEUP_REGION = { blush = 1, shadow = 1 } -- 1 = skin only; lipstick shows wherever it lands (a hidden smear cost score)
-local LAYERS = { "wash", "mask", "cream" }
+-- The shapes of makeup, as numbered in mkShape. _bake draws them from their outlines: discs round their cells left a torn edge.
+local SHAPES = { { "shadow", "shadow" }, { "blushL", "blush" }, { "blushR", "blush" }, { "lips", "lips" } } -- {shape, kind}
+local LAYERS = { "wash", "mask", "cream", "wet" }
 
 local function hash(x: number, y: number): number
 	local n = sin(x * 12.9898 + y * 78.233) * 43758.5453
@@ -171,8 +175,12 @@ function Skin:_bake(decoded, look, rng)
 
 	-- lips go on last, and only ever add: under the lip's roll the atlas folds over itself, and skin drawn there later left flecks
 	local lipDrawn, order, nearLip = buffer.create(SIZE * SIZE), {}, {}
+	local at, nearMakeup = self.state.makeupAt, {}
 	for i = 1, nv do
 		nearLip[i] = T[i] == "lip" or (T[i] == "face" and Variety.lip(BP[i], 0.01) > 0)
+		if at and (T[i] == "face" or T[i] == "nose") then
+			nearMakeup[i] = max(CustomerState.makeupDepth(at, BP[i])) > -0.15 -- (no triangle there is longer)
+		end
 	end
 	for pass = 1, 2 do
 		for _, t in decoded.tris do
@@ -204,6 +212,7 @@ function Skin:_bake(decoded, look, rng)
 			local lipTri = nearLip[a] or nearLip[b] or nearLip[c]
 			local wallA, wallB, wallC = T[a] == "mouth", T[b] == "mouth", T[c] == "mouth"
 			local lipCol = COLORS.lip
+			local madeUp = at and tri_region == 1 and (nearMakeup[a] or nearMakeup[b] or nearMakeup[c])
 			local tooth = if vTooth[a] == vTooth[b] and vTooth[b] == vTooth[c] then vTooth[a] else 0
 			local inv = 1 / area
 			local px0, px1 = max(0, floor(min(ax, bx, cx))), min(SIZE - 1, floor(max(ax, bx, cx)))
@@ -231,7 +240,14 @@ function Skin:_bake(decoded, look, rng)
 								local s = look.skin
 								r, g, bl = s.R + (lipCol.R - s.R) * lipTone * k, s.G + (lipCol.G - s.G) * lipTone * k, s.B + (lipCol.B - s.B) * lipTone * k
 								tri_region = if k > 0.5 then 2 else 1
+								self:_lay(4, px, py, k)
 							end
+						end
+						if madeUp then
+							local p = BP[a] * w0 + BP[b] * w1 + BP[c] * w2
+							local shadow, blush = CustomerState.makeupDepth(at, p)
+							self:_lay(1, px, py, clamp((shadow + 0.03) / 0.02, 0, 1))
+							self:_lay(if p.X < 0 then 2 else 3, px, py, clamp((blush + 0.04) / 0.12, 0, 1)) -- powder: soft all round
 						end
 						if tri_region == 3 then
 							lidBox[1], lidBox[2], lidBox[3], lidBox[4] = min(lidBox[1], px), min(lidBox[2], py), max(lidBox[3], px), max(lidBox[4], py)
@@ -303,15 +319,45 @@ function Skin.new(decoded, state, look, rng: Random)
 		state = state, look = look,
 		base = buffer.create(SIZE * SIZE * 4),
 		region = buffer.create(L * L), tooth = buffer.create(L * L), blush = buffer.create(L * L),
-		wash = buffer.create(L * L), mask = buffer.create(L * L), cream = buffer.create(L * L),
-		mkA = buffer.create(L * L), mkC = buffer.create(L * L * 3),
-		wetBuf = buffer.create(L * L), -- client-only look: soaked skin
-		wetBox = nil, wetClock = 0, wetRow = 0, wetAny = false, maskSet = 1, maskStep = 5, grill = false,
+		face = buffer.create(L * L), -- the whole face, as foam, mask, cream and water lie on it
+		mkA = buffer.create(L * L), mkShape = buffer.create(L * L),
+		washed = 0, wetness = 0, -- client-only looks: how much of the foam is rinsed off, how soaked the skin is
+		drawn = { wash = 0, mask = 0, cream = 0, wet = 0 }, -- how solid everything is in the image, makeup as [number in SHAPES] = {k, r, g, b}
+		maskSet = 1, maskStep = 5, grill = false,
 		toothBox = {}, box = {}, dotted = {}, dirty = {}, marks = {}, halos = {}, markClock = 0,
-		have = { wash = {}, mask = {}, cream = {}, makeup = {}, teeth = {} }, redness = 0,
+		stains = {}, redness = 0,
 	}, Skin)
 
 	local tagR = self:_bake(decoded, look, rng) -- yields in slices; the image is made after, so it can't leak
+
+	-- face cells -> pixel centres; brush radius from skin texel area per cell
+	self.cellX, self.cellY, self.cellPos = {}, {}, {}
+	for cell, v in state.face do
+		self.cellX[cell], self.cellY[cell] = uvToPx(decoded.uvs[v])
+		self.cellPos[cell] = decoded.positions[v]
+	end
+	-- Each cell paints out to its own neighbours: one radius per tag left bare scales on the chin and forehead (cells far
+	-- apart in the texture), one for the whole head painted the nose and lips (3 px per cell) four cells wide.
+	self.cellR = {}
+	local reach = {}
+	for _, t in decoded.tris do
+		for k = 1, 3 do
+			local a, b = t[k], t[k % 3 + 1]
+			local e = (decoded.uvs[a] - decoded.uvs[b]).Magnitude * SIZE
+			reach[a], reach[b] = max(reach[a] or 0, e), max(reach[b] or 0, e)
+		end
+	end
+	for cell, v in state.face do
+		self.cellR[cell] = clamp((reach[v] or 6) * 0.8, 3, 28)
+	end
+	self.r = clamp(tagR.face or 6, 2, 28) -- 512 px
+	for cell in state.face do
+		self:_stamp(cell)
+		if cell % 128 == 0 then
+			Quality.yieldSlice()
+		end
+	end
+	self:_grow("shadow", table.unpack(self.lidBox)) -- the lids are tinted with it
 
 	local okImg, img = pcall(AssetService.CreateEditableImage, AssetService, { Size = Vector2.new(SIZE, SIZE) })
 	if not okImg or not img then
@@ -320,29 +366,7 @@ function Skin.new(decoded, state, look, rng: Random)
 	self.img = img
 	local ok, err = pcall(function()
 		img:WritePixelsBuffer(Vector2.zero, Vector2.new(SIZE, SIZE), self.base) -- once, at creation
-
-		-- face cells -> pixel centres; brush radius from skin texel area per cell
-		self.cellX, self.cellY, self.cellPos = {}, {}, {}
-		for cell, v in state.face do
-			self.cellX[cell], self.cellY[cell] = uvToPx(decoded.uvs[v])
-			self.cellPos[cell] = decoded.positions[v]
-		end
-		-- Each cell paints out to its own neighbours: one radius per tag left bare scales on the chin and forehead (cells far
-		-- apart in the texture), one for the whole head painted the nose and lips (3 px per cell) four cells wide.
-		self.cellR = {}
-		local reach = {}
-		for _, t in decoded.tris do
-			for k = 1, 3 do
-				local a, b = t[k], t[k % 3 + 1]
-				local e = (decoded.uvs[a] - decoded.uvs[b]).Magnitude * SIZE
-				reach[a], reach[b] = max(reach[a] or 0, e), max(reach[b] or 0, e)
-			end
-		end
-		for cell, v in state.face do
-			self.cellR[cell] = clamp((reach[v] or 6) * 0.8, 3, 28)
-		end
-		self.r = clamp(tagR.face or 6, 2, 28) -- 512 px
-		self:sync()
+		self:sync(true)
 	end)
 	if not ok then
 		warn("[Skin] build failed:", err)
@@ -390,62 +414,58 @@ function Skin:_grow(name, x0, y0, x1, y1)
 	end
 end
 
--- Soft disc into a coverage layer (or makeup colour) around a face cell, restricted to a region.
-function Skin:_stamp(name, cell, color: Color3?, alpha: number, only: number?)
+-- Lays out a shape of makeup (its number in SHAPES), once: k = how much of it is on this pixel.
+function Skin:_lay(shape: number, px: number, py: number, k: number)
+	local i = (py // 2) * L + px // 2
+	local v = floor(k * 255 * MAKEUP_ALPHA[SHAPES[shape][2]])
+	if v > readu8(self.mkA, i) then
+		writeu8(self.mkA, i, v)
+		writeu8(self.mkShape, i, shape)
+		self:_grow(SHAPES[shape][1], px - 2, py - 2, px + 2, py + 2)
+	end
+end
+
+-- Lays out the face, once: a soft disc around each of its cells.
+function Skin:_stamp(cell)
 	local cx, cy = self.cellX[cell], self.cellY[cell]
 	if not cx then
 		return
 	end
-	local R = self.cellR[cell] * (if name == "makeup" and only == 1 then 1.25 else 1)
+	local R = self.cellR[cell]
 	local lx, ly, lr = cx * 0.5, cy * 0.5, R * 0.5
-	local buf = if name == "makeup" then self.mkA else self[name]
-	local region, mkC = self.region, self.mkC
-	local cr, cg, cb = 0, 0, 0
-	if color then
-		cr, cg, cb = floor(color.R * 255), floor(color.G * 255), floor(color.B * 255)
-	end
+	local face, region = self.face, self.region
 	for y = max(0, floor(ly - lr)), min(L - 1, math.ceil(ly + lr)) do
 		for x = max(0, floor(lx - lr)), min(L - 1, math.ceil(lx + lr)) do
 			local dx, dy = (x + 0.5 - lx) / lr, (y + 0.5 - ly) / lr
 			local d2 = dx * dx + dy * dy
 			if d2 < 1 then
 				local i = y * L + x
-				local rg = readu8(region, i)
-				if rg > 0 and (only == nil or rg == only) then
-					local v = floor(255 * alpha * min(1, (1 - d2) * 2.5))
-					if color then
-						local old = readu8(buf, i)
-						local k = v / 255
-						writeu8(mkC, i * 3, floor(readu8(mkC, i * 3) * (1 - k) + cr * k))
-						writeu8(mkC, i * 3 + 1, floor(readu8(mkC, i * 3 + 1) * (1 - k) + cg * k))
-						writeu8(mkC, i * 3 + 2, floor(readu8(mkC, i * 3 + 2) * (1 - k) + cb * k))
-						writeu8(buf, i, max(old, v))
-					elseif v > readu8(buf, i) then
-						writeu8(buf, i, v)
-					end
+				if readu8(region, i) > 0 then
+					writeu8(face, i, max(readu8(face, i), floor(255 * min(1, (1 - d2) * 2.5))))
 				end
 			end
 		end
 	end
-	self:_grow(name, cx - R - 1, cy - R - 1, cx + R + 1, cy + R + 1)
-	self:_dirty(cx - R - 1, cy - R - 1, cx + R + 1, cy + R + 1)
+	self:_grow("face", cx - R - 1, cy - R - 1, cx + R + 1, cy + R + 1)
 end
 
-local function makeupColor(_kind, value): Color3
-	local c = (MAKEUP[tonumber(value) or 1] or MAKEUP[1]).color
+-- A shape of makeup as it is drawn: {how solid 0..1, red, green, blue}.
+local function makeupLook(coat): { number }
+	local k, c = Orders.makeupLook(coat)
 	-- the salon's warm light eats blue (Sky turned grey-green on a face): cool colours give up red and green to match their swatch
-	local cool = c.B / math.max(c.R, c.G, c.B)
-	return Color3.new(c.R * (1 - 0.42 * cool), c.G * (1 - 0.26 * cool), c.B)
+	local cool = c.B / math.max(c.R, c.G, c.B, 0.01)
+	return { k, c.R * (1 - 0.42 * cool), c.G * (1 - 0.26 * cool), c.B }
 end
 
 -- "Paint here": soft blue and white stripes on the cells of a makeup zone that are in `left`, over whatever is there; nil clears them.
+-- They fade with what is missing there (left[cell] = 1 all .. 0).
 -- They lie in the glow (_glow), so they breathe with it.
--- Every pixel belongs to its nearest cell, so a cell's stripes go when that cell is painted, not when a neighbour's brush mark reaches it.
+-- Every pixel belongs to its nearest cell, so the stripes of one cheek stay when the other is done.
 -- Two cells on one pixel share it: striped until both are done.
-function Skin:setGuide(kind: string?, zone: { number }?, left: { [number]: boolean }?)
-	local X, Y, only = self.cellX, self.cellY, MAKEUP_REGION[kind]
+function Skin:setGuide(kind: string?, zone: { number }?, left: { [number]: number }?)
+	local X, Y = self.cellX, self.cellY
 	local function reach(c)
-		return self.cellR[c] * (if only == 1 then 1.25 else 1) -- (as _stamp paints it)
+		return self.cellR[c] * 1.25
 	end
 	local b, was = self.box.guide, self.guideLeft
 	if zone ~= self.guideZone then
@@ -460,8 +480,9 @@ function Skin:setGuide(kind: string?, zone: { number }?, left: { [number]: boole
 			for y = max(0, floor((cy - R) / 2)), min(L - 1, math.ceil((cy + R) / 2)) do
 				for x = max(0, floor((cx - R) / 2)), min(L - 1, math.ceil((cx + R) / 2)) do
 					local px, py, i = x * 2 + 1, y * 2 + 1, y * L + x
-					local d2, rg = (px - cx) ^ 2 + (py - cy) ^ 2, readu8(self.region, i)
-					if d2 < R * R and rg > 0 and (only == nil or rg == only) then
+					local d2 = (px - cx) ^ 2 + (py - cy) ^ 2
+					local shape = SHAPES[readu8(self.mkShape, i)]
+					if d2 < R * R and shape and shape[2] == kind then
 						local owner = buffer.readu16(self.guide, i * 2)
 						if owner == 0 or d2 < (px - X[owner]) ^ 2 + (py - Y[owner]) ^ 2 then
 							buffer.writeu16(self.guide, i * 2, c)
@@ -482,12 +503,12 @@ function Skin:setGuide(kind: string?, zone: { number }?, left: { [number]: boole
 		end
 	end
 	local shown = table.clone(left or EMPTY)
-	for c in left or EMPTY do
-		shown[self.guideShare[c] or c] = true
+	for c, missing in left or EMPTY do
+		shown[self.guideShare[c] or c] = missing
 	end
 	if zone == self.guideZone then
 		for _, c in zone or EMPTY do
-			if was[c] ~= shown[c] then
+			if (was[c] == nil) ~= (shown[c] == nil) then -- (the fading comes with the next breath)
 				local cx, cy, R = X[c], Y[c], reach(c)
 				self:_dirty(cx - R - 1, cy - R - 1, cx + R + 1, cy + R + 1)
 			end
@@ -557,96 +578,75 @@ function Skin:_glowOver()
 	self.glowBox = { x0, y0, x1, y1 }
 end
 
--- What a layer should show: rinsed foam and peeled masks stay in the state for scoring but are gone.
-local function visible(st, name)
-	if (name == "wash" and st.rinsed) or (name == "mask" and st.peeled) then
-		return EMPTY
+-- How solid everything should be drawn now: rinsed foam and peeled masks stay in the state for scoring but are gone.
+function Skin:_wanted(): { [any]: any }
+	local st = self.state
+	local want = {
+		wash = if st.rinsed then 0 else st.wash * (1 - self.washed),
+		mask = if self.peelY then self.drawn.mask elseif st.peeled then 0 else st.mask, -- (coming off: _peelAt draws that)
+		cream = st.cream,
+		wet = math.ceil(self.wetness * 4) / 4, -- dries in a few redraws
+	}
+	for i, s in SHAPES do
+		want[i] = makeupLook(st.makeup[s[1]])
 	end
-	return st[name] or EMPTY
+	return want
 end
 
-function Skin:_rebuild(name)
-	local b = self.box[name]
-	if b then
-		self:_dirty(b[1], b[2], b[3], b[4])
-	end
-	self.box[name] = nil
-	local st = self.state
-	if name == "makeup" then
-		buffer.fill(self.mkA, 0, 0)
-		table.clear(self.have.makeup)
-		for kind, cells in st.makeup do
-			for cell, value in cells do
-				self:_stamp("makeup", cell, makeupColor(kind, value), MAKEUP_ALPHA[kind] or 0.6, MAKEUP_REGION[kind])
-				self.have.makeup[kind .. cell] = value
-			end
-		end
-	else
-		buffer.fill(self[name], 0, 0)
-		local have = self.have[name]
-		table.clear(have)
-		for cell in visible(st, name) do
-			self:_stamp(name, cell, nil, 1)
-			have[cell] = true
+-- Starts drawing what has changed, as one rectangle round all of it. Every shape changes as a whole: a band of rows a frame, top to
+-- bottom, and until the band has passed a row keeps its old look (fadeRow, _composite). now = all in the next frame.
+function Skin:_fade(now: boolean?)
+	local want, was: { [any]: any }, x0: number, y0: number, x1: number, y1: number = self:_wanted(), self.drawn, SIZE, SIZE, -1, -1
+	local function add(b: { number }?)
+		if b then
+			x0, y0, x1, y1 = min(x0, max(0, floor(b[1]))), min(y0, max(0, floor(b[2]))), max(x1, min(SIZE - 1, math.ceil(b[3]))), max(y1, min(SIZE - 1, math.ceil(b[4])))
 		end
 	end
-end
-
--- Diff the state against what is drawn; stamp additions, rebuild a layer on removals.
-function Skin:sync()
-	local st = self.state
 	for _, name in LAYERS do
-		local want, have = visible(st, name), self.have[name]
-		local removed = false
-		for cell in have do
-			if not want[cell] then
-				removed = true
-				break
-			end
+		if want[name] ~= was[name] then
+			add(self.box.face)
 		end
-		if removed and name == "mask" and self.lifted and next(want) == nil then
-			self:_unmask()
-		elseif removed and not (name == "mask" and self.peelY) then
-			self:_rebuild(name)
-		else
-			for cell in want do
-				if not have[cell] then
-					have[cell] = true
-					self:_stamp(name, cell, nil, 1)
-				end
+	end
+	for i, s in SHAPES do
+		for k = 1, 4 do
+			if want[i][k] ~= (was[i] and was[i][k] or 0) then
+				add(self.box[s[1]])
 			end
 		end
 	end
+	self.drawn = want
+	if x1 < x0 then
+		return
+	elseif now then
+		self:_dirty(x0, y0, x1, y1)
+	else
+		self.was, self.fadeRow, self.fadeBox = was, y0, { x0, y0, x1, y1 }
+	end
+end
 
-	local mk, haveMk, count = st.makeup, self.have.makeup, 0
-	local removed = false
-	if mk then
-		for kind, cells in mk do
-			for cell, value in cells do
-				count += 1
-				local key = kind .. cell
-				if haveMk[key] ~= value then
-					if haveMk[key] ~= nil then
-						removed = true -- recolour: restamp cleanly
-					else
-						haveMk[key] = value
-						self:_stamp("makeup", cell, makeupColor(kind, value), MAKEUP_ALPHA[kind] or 0.6, MAKEUP_REGION[kind])
-					end
-				end
-			end
+-- Draws the state as it is: what was rubbed on fades in over the next frames (now = at once).
+function Skin:sync(now: boolean?)
+	local st = self.state
+	if self.lifted and st.peeled then
+		self:_unmask()
+	end
+	if st.rinsed then
+		self.washed = 0 -- a second lather starts full
+	end
+	self.stale = true
+	if now then
+		if self.fadeRow then -- the rows the last band has not reached
+			local b = self.fadeBox
+			self:_dirty(b[1], self.fadeRow, b[3], b[4])
+			self.was, self.fadeRow = nil, nil
 		end
-	end
-	local haveCount = 0
-	for _ in haveMk do
-		haveCount += 1
-	end
-	if removed or haveCount ~= count then
-		self:_rebuild("makeup")
+		self.stale = false
+		self:_fade(true)
 	end
 
 	for n, stain in st.teeth or {} do
-		if math.abs((self.have.teeth[n] or -1) - stain) > 0.01 then
-			self.have.teeth[n] = stain
+		if math.abs((self.stains[n] or -1) - stain) > 0.01 then
+			self.stains[n] = stain
 			local b = self.toothBox[n]
 			if b then
 				self:_dirty(b[1], b[2], b[3], b[4])
@@ -666,18 +666,6 @@ function Skin:sync()
 		end
 	end
 
-	-- eyelids take the eyeshadow as the arch above them fills in
-	local shades, lidColor = 0, nil
-	for _, c in mk and mk.shadow or EMPTY do
-		shades += 1
-		lidColor = c
-	end
-	local lid = floor(clamp(shades / max(#(st.zones and st.zones.shadow or EMPTY), 1) * 1.4, 0, 1) * 5)
-	if lid ~= (self.lidStep or 0) or lidColor ~= self.lidShade then
-		self.lidStep, self.lidShade = lid, lidColor
-		local b = self.lidBox
-		self:_dirty(b[1], b[2], b[3], b[4])
-	end
 
 	local red = clamp(tonumber(st.redness) or 0, 0, 1)
 	if math.abs(red - self.redness) > 0.03 then
@@ -749,10 +737,10 @@ function Skin:handprint(side: number)
 end
 
 function Skin:startPeel()
-	local b = self.box.mask
-	if b and self.peelManual then
+	local b = self.box.face
+	if self.peelManual then
 		self.peelT = 0.6 -- the finishing op takes over from a hand-driven peel and whips the rest off
-	elseif b and not self.peelY then
+	elseif self.drawn.mask > 0 and not self.peelY then
 		self.peelU, self.peelV, self.peelY, self.peelT = 0, 1, b[2], 0
 	end
 	self.peelManual = nil
@@ -760,7 +748,7 @@ end
 
 -- Peeled = where x * peelU + y * peelV < peelY, in pixels. This much is off: from its first edge on, or all of it at 1. Draws what changed.
 function Skin:_peelAt(frac: number)
-	local b, u, v = self.box.mask, self.peelU, self.peelV
+	local b, u, v = self.box.face, self.peelU, self.peelV
 	local first, last = min(b[1] * u, b[3] * u) + min(b[2] * v, b[4] * v), max(b[1] * u, b[3] * u) + max(b[2] * v, b[4] * v)
 	local now = first + (last - first + 8) * frac
 	local prev = self.peelY or first
@@ -776,13 +764,13 @@ end
 -- Hand-driven peel: frac 0..1 of the mask lifted (visual only until the peel op). way = towards where, X to the head's +X and Y up.
 -- shortcut: straight across or down only, so a frame redraws a narrow band; tilt it if phones without a sheet can redraw the whole mask.
 function Skin:peelTo(frac: number?, way: Vector2?)
-	local b = self.box.mask
-	if not b then
+	local b = self.box.face
+	if self.drawn.mask == 0 then
 		return
 	end
 	if not frac then
 		if self.peelManual then
-			self.peelManual, self.peelY = nil, nil
+			self.peelManual, self.peelY, self.stale = nil, nil, true
 			self:_dirty(b[1], b[2] - 8, b[3], b[4] + 8)
 		end
 		return
@@ -800,10 +788,7 @@ end
 -- lies down in its place. Kept up to date by update().
 local BARE_ROWS = 6
 function Skin:prepBare()
-	local b = self.box.mask
-	if not b then
-		return
-	end
+	local b = self.box.face
 	local x0, y0, x1, y1 = max(0, floor(b[1])), max(0, floor(b[2])), min(SIZE - 1, math.ceil(b[3])), min(SIZE - 1, math.ceil(b[4]))
 	local bare = { x0 = x0, y0 = y0, x1 = x1, y1 = y1, buf = buffer.create((x1 - x0 + 1) * (y1 - y0 + 1) * 4), ready = false }
 	self.bare = bare
@@ -836,40 +821,45 @@ function Skin:lift()
 	if bare and bare.ready then
 		self:_show(bare.x0, bare.y0, bare.x1, bare.y1, bare.buf)
 	else
-		self:_dirtyMask()
+		self:_dirtyFace()
 	end
 end
 
 function Skin:unlift()
 	if self.lifted then
 		self.lifted = false
-		self:_dirtyMask()
+		self:_dirtyFace()
 	end
 end
 
-function Skin:_dirtyMask()
-	local b = self.box.mask
-	if b then
-		self:_dirty(b[1], b[2], b[3], b[4])
-	end
+function Skin:_dirtyFace()
+	local b = self.box.face
+	self:_dirty(b[1], b[2], b[3], b[4])
 end
 
 -- The op came for a mask that a sheet has already taken off: nothing to draw but the pores it hid.
 function Skin:_unmask()
-	buffer.fill(self.mask, 0, 0)
-	table.clear(self.have.mask)
-	self.box.mask, self.lifted = nil, false
+	self.lifted, self.drawn.mask = false, 0
+	if self.was then
+		self.was.mask = 0
+	end
 	if self.pores then
 		self.pores:unmask()
 	end
 end
 
--- How thick the mask is painted at this point of the texture, 0..1.
+-- Is this pixel under foam, or under a mask that is not peeled this far?
+function Skin:covered(x: number, y: number): boolean
+	local k, d = readu8(self.face, y // 2 * L + x // 2), self.drawn
+	return k * d.wash > 90 or (k * d.mask > 90 and not (self.peelY and x * self.peelU + y * self.peelV < self.peelY))
+end
+
+-- How much of this point of the texture belongs to the mask's shape, 0..1.
 function Skin:maskAt(uv: Vector2): number
 	local px, py = uvToPx(uv)
 	local x, y = clamp(px / 2 - 0.5, 0, L - 1.001), clamp(py / 2 - 0.5, 0, L - 1.001)
 	local i, fx, fy = floor(y) * L + floor(x), x % 1, y % 1
-	local m = self.mask
+	local m = self.face
 	return ((readu8(m, i) * (1 - fx) + readu8(m, i + 1) * fx) * (1 - fy) + (readu8(m, i + L) * (1 - fx) + readu8(m, i + L + 1) * fx) * fy) / 255
 end
 
@@ -879,9 +869,8 @@ function Skin:setMaskSet(f: number)
 	self.maskSet = clamp(f, 0, 1)
 	if step ~= self.maskStep then
 		self.maskStep = step
-		local b = self.box.mask
-		if b then
-			self:_dirty(b[1], b[2], b[3], b[4])
+		if self.drawn.mask > 0 then
+			self:_dirtyFace()
 			self.sameBare = true -- only the mask looks different
 		end
 	end
@@ -891,7 +880,7 @@ end
 function Skin:_disc(buf, cell: number, radiusScale: number, v: number, mode: string, soft: boolean?)
 	local cx, cy = self.cellX[cell], self.cellY[cell]
 	if not cx then
-		return nil
+		return
 	end
 	local R = self.cellR[cell] * radiusScale
 	local lx, ly, lr = cx * 0.5, cy * 0.5, R * 0.5
@@ -920,31 +909,16 @@ function Skin:_disc(buf, cell: number, radiusScale: number, v: number, mode: str
 	if changed then -- (water runs over clean patches every frame)
 		self:_dirty(cx - R - 1, cy - R - 1, cx + R + 1, cy + R + 1)
 	end
-	return x0, y0, x1, y1
 end
 
--- Rinse water clearing foam ("wash"), cell by cell.
-function Skin:wipe(name: string, cells: { number }, radiusScale: number?)
-	local buf = self[name]
-	if not buf then
-		return
-	end
-	for _, c in cells do
-		self:_disc(buf, c, radiusScale or 1.2, 120, "sub")
-	end
+-- Rinse water: this much of the foam is gone, all over the face.
+function Skin:rinseTo(frac: number)
+	self.washed, self.stale = frac, true
 end
 
--- Soaked skin (spilled water, rinse): a shade darker, dries over ~9 s. The water itself is beads (Lumps:splash).
-function Skin:wet(cell: number?, radiusScale: number, amount: number)
-	if not cell then
-		return
-	end
-	local x0, y0, x1, y1 = self:_disc(self.wetBuf, cell, radiusScale, 255 * clamp(amount, 0, 1), "max")
-	if x0 then
-		self.wetAny = true
-		local b = self.wetBox
-		self.wetBox = if b then { min(b[1], x0), min(b[2], y0), max(b[3], x1), max(b[4], y1) } else { x0, y0, x1, y1 }
-	end
+-- Soaked skin (spilled water, rinse): the whole face a shade darker, dries over ~9 s. The water itself is beads (Lumps:splash).
+function Skin:wet(amount: number)
+	self.wetness, self.stale = max(self.wetness, amount), true
 end
 
 local scratch, scratchCount = {}, 0 -- [byteSize] = buffer, shared by every skin (composites never overlap)
@@ -967,10 +941,11 @@ function Skin:_composite(x0, y0, x1, y1, bare: boolean?)
 		end
 	end
 	local base, region, toothBuf, blushBuf = self.base, self.region, self.tooth, self.blush
-	local wash, mask, cream, mkA, mkC = self.wash, self.mask, self.cream, self.mkA, self.mkC
+	local face, mkA, mkShape = self.face, self.mkA, self.mkShape
+	local drawn, was, fadeRow = self.drawn, self.was, self.fadeRow
 	local teeth, red, marks, peelY = self.state.teeth or {}, self.redness * 0.55, self.marks, self.peelY
 	local peelU, peelV = self.peelU, self.peelV
-	local wetBuf, grill = self.wetBuf, self.grill
+	local grill = self.grill
 	-- mask colour: glossy wet green while setting, pale matte (with hairline cracks) once set
 	local set = self.maskStep / 5
 	local mR, mG, mB = 0.42 + (SET_R - 0.42) * set, 0.78 + (SET_G - 0.78) * set, 0.5 + (SET_B - 0.5) * set
@@ -981,11 +956,10 @@ function Skin:_composite(x0, y0, x1, y1, bare: boolean?)
 		end
 	end
 	local nm = #marks
-	local lidC, lidK = self.lidShade and makeupColor("shadow", self.lidShade), (self.lidStep or 0) * 0.184
+
 	local sR, sG, sB = COLORS.stain.R, COLORS.stain.G, COLORS.stain.B
 	-- coverage layers are half size: blend with the nearest neighbours (9:3:3:1) so brush edges are smooth, not stepped
-	local box, sx, sy = self.box, 0, 0
-	local masked = box.mask ~= nil and not (bare or self.lifted)
+	local sx, sy = 0, 0
 	local function up(buf, i)
 		local a, b, c, d = readu8(buf, i), readu8(buf, i + sx), readu8(buf, i + sy), readu8(buf, i + sx + sy)
 		return if a == b and a == c and a == d then a else (9 * a + 3 * b + 3 * c + d) // 16
@@ -994,13 +968,19 @@ function Skin:_composite(x0, y0, x1, y1, bare: boolean?)
 	for y = y0, y1 do
 		local row = (y // 2) * L
 		sy = if y % 2 == 0 then (if row > 0 then -L else 0) else (if row < L * (L - 1) then L else 0)
+		local look = if fadeRow and y >= fadeRow then was else drawn
+		local madeUp = look[1][1] + look[2][1] + look[3][1] + look[4][1] > 0
+		local washK, maskK, creamK, wetK = look.wash, if bare or self.lifted then 0 else look.mask, look.cream, look.wet
+		local onFace = washK > 0 or maskK > 0 or creamK > 0 or wetK > 0
+		local lid = look[1]
 		for x = x0, x1 do
 			sx = if x % 2 == 0 then (if x > 1 then -1 else 0) else (if x < SIZE - 1 then 1 else 0)
 			local bi = (y * SIZE + x) * 4
 			local r, g, b = readu8(base, bi) / 255, readu8(base, bi + 1) / 255, readu8(base, bi + 2) / 255
 			local li = row + x // 2
-			if lidC and readu8(region, li) == 3 then
-				r, g, b = r + (lidC.R - r) * lidK, g + (lidC.G - g) * lidK, b + (lidC.B - b) * lidK
+			if readu8(region, li) == 3 then -- the eyelids take the eyeshadow
+				local k = lid[1] * 0.92
+				r, g, b = r + (lid[2] - r) * k, g + (lid[3] - g) * k, b + (lid[4] - b) * k
 			elseif readu8(region, li) > 0 then
 				local rd = readu8(blushBuf, li) / 255 * red
 				for k = 1, nm do
@@ -1020,34 +1000,31 @@ function Skin:_composite(x0, y0, x1, y1, bare: boolean?)
 					rd = min(rd, 0.75)
 					r, g, b = r + (0.88 - r) * rd, g + (0.22 - g) * rd, b + (0.28 - b) * rd
 				end
-				local a = if box.makeup then up(mkA, li) else 0
+				local a = if madeUp then up(mkA, li) else 0
 				if a > 0 then
-					local k, ci = a / 255, li -- colour from the painted neighbour when only the blend reaches this pixel
-					if readu8(mkA, li) == 0 then
-						ci = if readu8(mkA, li + sx) > 0 then li + sx elseif readu8(mkA, li + sy) > 0 then li + sy else li + sx + sy
+					local who = readu8(mkShape, li) -- from the painted neighbour when only the blend reaches this pixel
+					if who == 0 then
+						who = max(readu8(mkShape, li + sx), readu8(mkShape, li + sy), readu8(mkShape, li + sx + sy))
 					end
-					r = r + (readu8(mkC, ci * 3) / 255 - r) * k
-					g = g + (readu8(mkC, ci * 3 + 1) / 255 - g) * k
-					b = b + (readu8(mkC, ci * 3 + 2) / 255 - b) * k
+					local m = look[who]
+					local k = a / 255 * m[1]
+					r, g, b = r + (m[2] - r) * k, g + (m[3] - g) * k, b + (m[4] - b) * k
 				end
-				local cr = if box.cream then up(cream, li) else 0
-				if cr > 0 then -- rubbed-in glow: lighten, warm, and a dewy speckle
-					local k = cr / 255 * (0.3 + (if hash(x // 2, y // 2) > 0.92 then 0.25 else 0))
+				local f = if onFace then up(face, li) / 255 else 0
+				if f > 0 and creamK > 0 then -- rubbed-in glow: lighten, warm, and a dewy speckle
+					local k = f * creamK * (0.3 + (if hash(x // 2, y // 2) > 0.92 then 0.25 else 0))
 					r, g, b = r + (1 - r) * k, g + (0.97 - g) * k, b + (0.9 - b) * k
 				end
-				local wt = readu8(wetBuf, li)
-				if wt > 0 then -- soaked: a shade darker (white specks on top of that read as grit)
-					local k = wt / 255
+				if f > 0 and wetK > 0 then -- soaked: a shade darker (white specks on top of that read as grit)
+					local k = f * wetK
 					r, g, b = r * (1 - 0.09 * k), g * (1 - 0.07 * k), b * (1 - 0.03 * k)
 				end
-				local f = if box.wash then up(wash, li) else 0
-				if f > 0 then
-					local k = f / 255 * 0.93
+				if f > 0 and washK > 0 then
+					local k = f * washK * 0.93
 					r, g, b = r + (0.98 - r) * k, g + (0.99 - g) * k, b + (1 - b) * k -- plain white: Lumps pile the lather on top
 				end
-				local m = if masked then up(mask, li) else 0
-				if m > 0 then
-					local k = m / 255 * 0.95
+				if f > 0 and maskK > 0 then
+					local k = f * maskK * 0.95
 					local mr, mg, mb = mR, mG, mB
 					if set >= 1 and cracked(x, y) then -- dried hairline cracks
 						mr, mg, mb = mr * 0.8, mg * 0.85, mb * 0.8
@@ -1098,7 +1075,7 @@ for i = 0, 11 do
 end
 -- Blend the glow over `out`, a rectangle of the image as it is without.
 function Skin:_glow(x0, y0, x1, y1, out: buffer, strength: number)
-	local dots, wash, mask = self.dots, self.box.wash and self.wash, self.box.mask and not self.lifted and self.mask
+	local dots, face, washK, maskK = self.dots, self.face, self.drawn.wash, if self.lifted then 0 else self.drawn.mask
 	local guide, left = self.guide, self.guideLeft
 	left = if left and next(left) then left else nil
 	local stripe = STRIPE + (strength - GLOW) / SWING * STRIPE_SWING
@@ -1110,18 +1087,19 @@ function Skin:_glow(x0, y0, x1, y1, out: buffer, strength: number)
 			local i = row + x // 2
 			local sx = if x % 2 == 0 then (if x > 1 then -1 else 0) else (if x < SIZE - 1 then 1 else 0)
 			local d = if dots then 9 * readu8(dots, i) + 3 * (readu8(dots, i + sx) + readu8(dots, i + sy)) + readu8(dots, i + sx + sy) else 0
-			local s = left and left[buffer.readu16(guide, i * 2)] and STRIPES[(x + y) % 12]
+			local missing = left and left[buffer.readu16(guide, i * 2)]
+			local s = missing and STRIPES[(x + y) % 12]
 			if d > 0 or s then
-				local k = if s then stripe else d / 4080 * strength
+				local k = if s then stripe * (0.75 + 0.25 * missing) else d / 4080 * strength -- (still there until it is done)
 				local tr, tg, tb = 90, 195, 255
 				if s then
 					tr, tg = 255 - 165 * s, 255 - 60 * s
 				end
-				if wash then
-					k *= 1 - readu8(wash, i) / 255
+				if washK > 0 then
+					k *= 1 - readu8(face, i) / 255 * washK
 				end
-				if mask and not (self.peelY and x * self.peelU + y * self.peelV < self.peelY) then
-					k *= 1 - readu8(mask, i) / 255
+				if maskK > 0 and not (self.peelY and x * self.peelU + y * self.peelV < self.peelY) then
+					k *= 1 - readu8(face, i) / 255 * maskK
 				end
 				local r, g, b = readu8(out, o), readu8(out, o + 1), readu8(out, o + 2)
 				writeu8(out, o, floor(r + (tr - r) * k))
@@ -1176,47 +1154,19 @@ function Skin:_breathe(dt: number)
 end
 
 function Skin:update(dt: number)
-	local wb = self.wetBox
-	if wb then -- drying: a few rows a frame, once round the soaked patch in half a second (all at once was a hitch)
-		local h = wb[4] - wb[2] + 1
-		self.wetClock = min(self.wetClock + dt * 2 * h, h)
-		local rows = floor(self.wetClock)
-		if rows > 0 then
-			self.wetClock -= rows
-			local buf, any = self.wetBuf, false
-			local y0 = if self.wetRow > wb[4] then wb[2] else max(self.wetRow, wb[2])
-			local y1 = min(y0 + rows - 1, wb[4])
-			for y = y0, y1 do
-				for x = wb[1], wb[3] do
-					local i = y * L + x
-					local v = readu8(buf, i)
-					if v > 0 then
-						writeu8(buf, i, max(0, v - 14))
-						any = true
-					end
-				end
-			end
-			if any then
-				self.wetAny = true
-				self:_dirty(wb[1] * 2, y0 * 2, wb[3] * 2 + 1, y1 * 2 + 1)
-			end
-			self.wetRow = y1 + 1
-			if y1 == wb[4] then -- once round: dry if nothing in it was wet
-				self.wetRow = 0
-				if not self.wetAny then
-					self.wetBox = nil
-				end
-				self.wetAny = false
-			end
-		end
+	if self.wetness > 0 then
+		self.wetness = max(0, self.wetness - dt * 0.11)
+		self.stale = self.stale or math.ceil(self.wetness * 4) / 4 ~= self.drawn.wet
 	end
 	if self.peelY and not self.peelManual then
 		self.peelT += dt
 		local t = min(self.peelT / 0.9, 1)
 		self:_peelAt(1 - (1 - t) * (1 - t))
 		if t >= 1 then
-			self.peelY = nil
-			self:_rebuild("mask")
+			self.peelY, self.drawn.mask, self.stale = nil, 0, true
+			if self.was then
+				self.was.mask = 0
+			end
 		end
 	end
 	if #self.marks > 0 then
@@ -1243,6 +1193,20 @@ function Skin:update(dt: number)
 		end
 	end
 	self.sameBare = false
+	if not self.fadeRow and self.stale then
+		self.stale = false
+		self:_fade()
+	end
+	if self.fadeRow then -- (all at once would be a hitch with every stroke)
+		local b: { number }, y0: number = self.fadeBox, self.fadeRow
+		local y1: number = min(b[4], y0 + max(1, (if Quality.tier == "low" then 6000 else 12000) // (b[3] - b[1] + 1)) - 1)
+		self.fadeRow = if y1 < b[4] then y1 + 1 else nil
+		self:_composite(b[1], y0, b[3], y1)
+		if self.bare then
+			self:_drawBare(b[1], y0, b[3], y1)
+		end
+		self.was = if self.fadeRow then self.was else nil
+	end
 	if self.under then
 		self:_breathe(dt)
 	end

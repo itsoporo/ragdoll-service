@@ -78,6 +78,7 @@ function cam.WorldToViewportPoint(_, p) -- counted from the corner of the device
 end
 local G, U = services.GuiService, services.UserInputService
 rawset(G, "GetGuiInset", function() return V2.new(0, cam.top) end)
+rawset(G, "TopbarInset", { Max = V2.new(0, 58) })
 local said, looked, goodsAt, folder = {}, nil, -1, nil
 local slow = false -- the meshes of the tools come later
 local late = {}
@@ -152,7 +153,7 @@ local function open(d)
 	touch, reduced = d.touch == true, false
 	U.PreferredInput = if d.pad then Enum.PreferredInput.Gamepad elseif touch then Enum.PreferredInput.Touch else Enum.PreferredInput.KeyboardAndMouse
 	cam.full, cam.side, cam.top, cam.ViewportSize = V2.new(d.w, d.h), d.side or 0, d.top, V2.new(d.w - 2 * (d.side or 0), d.h)
-	local eye, look, fov = Ride.camera("short", 2, d.w / d.h)
+	local eye, look, fov = Ride.camera("short", 2, cam.ViewportSize.X / d.h, cam.ViewportSize.X)
 	cam.CFrame, cam.FieldOfView = CF.lookAt(eye, look), fov
 	gui = new("Frame")
 	local w, h = d.w - 2 * (d.side or 0), if touch then d.h - d.top - (d.bottom or 0) else d.h
@@ -210,6 +211,7 @@ local SCREENS = {
 	{ w = 1024, h = 768, top = 58, touch = true }, { w = 1180, h = 820, top = 58, bottom = 20, touch = true }, { w = 1366, h = 1024, top = 58, bottom = 20, touch = true },
 	{ w = 1024, h = 768, top = 58 }, { w = 1280, h = 720, top = 58 }, { w = 1366, h = 768, top = 58 }, { w = 1397, h = 1075, top = 58 }, { w = 1920, h = 1080, top = 58 }, { w = 2560, h = 1080, top = 58 },
 	{ w = 1280, h = 720, top = 58, pad = true }, { w = 1920, h = 1080, top = 58, pad = true },
+	{ w = 1440, h = 900, top = 58 }, { w = 1536, h = 864, top = 58 }, { w = 2000, h = 1046, top = 58 }, { w = 2560, h = 1440, top = 58 }, { w = 3440, h = 1440, top = 58 },
 }
 local FULL = profileOf(3, 4, { cash = 130 }) -- both unlocks in stock, chair, cape, decoration, a repair
 assert(#Config.supplies(FULL) == 6, "six things")
@@ -261,6 +263,24 @@ for _, d in SCREENS do for _, p in { FULL, FEW } do
 	local face = { at.X - r, at.Y - d.top - r, at.X + r, at.Y - d.top + r, "Fringe's face" }
 	inside(line)
 	apart(line, face) apart(line, cash)
+	assert(cash[2] + d.top >= 57.9, screen .. ": the cash is behind Roblox's own keys")
+	do -- a notice, where client/HUD placeToasts has it
+		local low = (if touch then 1 else 106) * px
+		local toast = { if touch then 10 * px else right * 0.3, corner.Y + low, if touch then right * 0.5 + 102 * px else right * 0.7, corner.Y + low + (if touch then 24 else 40) * px, "a toast" }
+		apart(toast, face) apart(toast, cash)
+		if touch then -- they share the strip over the goods, one at a time
+			local notices = new("Frame")
+			notices.Name, notices.Parent = "Toasts", root.Parent
+			new("Frame").Parent = notices
+			step(0.1)
+			assert(not get("Bubble").Visible, screen .. ": she talks under a notice")
+			notices:Destroy()
+			step(0.1)
+			assert(get("Bubble").Visible, screen .. ": the notice took her words")
+		else
+			apart(line, toast)
+		end
+	end
 	assert(face[1] - line[3] < 40 * px and at.Y - d.top > line[2], screen .. ": the bubble is not by the head")
 	local tail = get("Tail")
 	assert(tail.AbsolutePosition.X + tail.AbsoluteSize.X > line[3] and tail.Rotation > 30 and tail.Rotation < 135, screen .. ": the tail points elsewhere: " .. tail.Rotation)

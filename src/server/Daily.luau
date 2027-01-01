@@ -150,8 +150,12 @@ local function open(player: Player)
 end
 
 ----------------------------------------------------------------------------------------------------
+local function stayCash(prof): number
+	return Config.STAY.times * Config.dailyBonus(Config.tierFor(prof.unlocked))
+end
+
 -- The playtime gift: Config.STAY.secs in the game on one UTC day, once a day for the account, whatever the slot or the server. The time is
--- kept here; the client only hears when it is ready (player attribute "StayAt", server time; nil = none today) and may say "open it".
+-- kept here; the client only hears when it is ready (player attribute "StayAt", server time; nil = none today) and what is in it ("StayCash"), and may say "open it".
 -- shortcut: the time so far goes into the account when they leave, so a server that crashes loses this visit's. Write it now and then if that hurts.
 local function stay(player: Player)
 	local prof, acc = Room.profiles[player], Save.record(player)
@@ -164,7 +168,9 @@ local function stay(player: Player)
 		stays[player] = t
 	end
 	t.day, t.seen = day, now
-	player:SetAttribute("StayAt", if acc.stayDay < day and real(player) then t.at else nil)
+	local offered = acc.stayDay < day and real(player) ~= nil
+	player:SetAttribute("StayCash", if offered then stayCash(prof) else nil)
+	player:SetAttribute("StayAt", if offered then t.at else nil)
 end
 
 -- -> the cash that was in it, or nil: not yet, had it, or the store does not answer (then it is booked by the next try or as they leave).
@@ -175,7 +181,7 @@ local function openStay(player: Player): number?
 		return nil
 	end
 	claiming[player] = true
-	local cash = Config.STAY.times * Config.dailyBonus(Config.tierFor(prof.unlocked))
+	local cash = stayCash(prof)
 	local ok, booked = pcall(Save.daily, player, day, cash, "stayDay")
 	claiming[player] = nil
 	if not ok or not booked then
@@ -227,7 +233,7 @@ function Daily.test(player: Player, act: string)
 		d.day, d.n, meta.streak.n, meta.streak.last = t.day, 6, 6, t.day
 	elseif act == "next" then
 		t.day += 1
-		meta.streak.n, meta.streak.last = MetaConfig.streakNow(meta, t.day) + 1, t.day
+		meta.streak.n, meta.streak.last = meta.streak.n + 1, t.day
 	elseif act == "present" then
 		MetaConfig.recordVisit(meta, MetaConfig.REGULARS[1], { stars = 5, slaps = 0 })
 		for _ = 1, 60 do -- (one day in three)

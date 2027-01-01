@@ -471,8 +471,8 @@ function MaskSheet.new(view)
 	local st, skin, d = view.state, view.skin, view.decoded
 	local P, T, UV = d.positions, d.tags, d.uvs
 	local lo, hi = Vector2.one * 9, Vector2.one * -9
-	for cell in st.mask do
-		local g = MaskSheet.angles(P[st.face[cell]])
+	for _, v in st.face do
+		local g = MaskSheet.angles(P[v])
 		lo, hi = lo:Min(g), hi:Max(g)
 	end
 	lo, hi = (lo - Vector2.one * 0.14):Max(Vector2.new(-1.75, -1.05)), (hi + Vector2.one * 0.14):Min(Vector2.new(1.75, 1.15))
@@ -552,7 +552,8 @@ function MaskSheet:_start(drag: Vector2)
 	self.p, self.flap, self.again, self.grip = 0, nil, false, sh.rest[sh.edge]
 	if not self.shown then
 		self.shown = true
-		self.built.part.Transparency = 0
+		self.thin = 1 - self.view.skin.drawn.mask -- as see-through as it is on the face
+		self.built.part.Transparency = self.thin
 		self.view.skin:lift()
 	end
 end
@@ -769,10 +770,10 @@ function MaskSheet:_loose(dt: number)
 			Sfx.play("whoosh", self.top, 0.35, 0.9)
 		end
 		if self.calm then
-			self.built.part.Transparency = smooth(f / 0.35)
+			self.built.part.Transparency = self.thin + (1 - self.thin) * smooth(f / 0.35)
 		else
 			cf = CFrame.new(self.throw * 3.4 * f + V(0, 1.8 * f - 8 * f * f, 0)) * cf * CFrame.fromAxisAngle(self.throw:Cross(Vector3.yAxis), -2.6 * f) * CFrame.Angles(0, 1.8 * f, 0)
-			self.built.part.Transparency = smooth((f - THROW + 0.25) / 0.25)
+			self.built.part.Transparency = self.thin + (1 - self.thin) * smooth((f - THROW + 0.25) / 0.25)
 		end
 	end
 	self.built.pivot(cf * CFrame.new(-self.pivotAt) * self.base)

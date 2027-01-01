@@ -12,6 +12,7 @@ Surprises.START = { 0.15, 0.55 } -- how much of the haircut is done by then: the
 Surprises.LATE = 0.85 -- ...and past this much it stays away
 Surprises.CUTTING = 1.5 -- it starts within so many seconds of a snip, never out of nowhere
 Surprises.SECS = 60 -- the longest any of them may hold the timer
+Surprises.SNACK = 6 -- strokes of the scissors into the very first haircut until the sandwich springs out (Config.SANDWICH)
 Surprises.SHARE = 0.35 -- the most any of them may pay, of the order's price
 
 Surprises.LIST = {

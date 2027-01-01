@@ -7,13 +7,17 @@ local State = {}
 
 State.MAX_CELLS = 200
 -- Score points lost per reported mistake kind (unknown kinds cost DEFAULT_MISTAKE).
-State.MISTAKES = { nick = 3, drop = 3, wrongtool = 5, splash = 4, pinch = 5, eye = 4, ouch = 15, hot = 5 }
+State.MISTAKES = { nick = 3, smear = 3, drop = 3, wrongtool = 5, splash = 4, pinch = 5, eye = 4, ouch = 15, hot = 5 }
 State.MASK_SET = 4 / 1.5 -- 50% faster drying after the last brush stroke (peeling earlier tears it)
 State.MAX_GEMS = 12
 State.MIN_RUB = 0.01 -- a brush or massage op below this does nothing (Tools never sends one), so it cannot pass for help
 State.DEFAULT_MISTAKE = 5
-State.MAKEUP_KINDS = { lips = true, blush = true, shadow = true }
+-- Foam, mask, cream and makeup are whole shapes made in advance: rubbing only makes one more solid, 0 = nothing .. 1 = done. Nobody says
+-- where on it they rubbed, so no player can draw (the age rating's "free-form user creation": design/ARCHITECTURE.md).
 State.LAYERS = { wash = true, mask = true, cream = true }
+State.SHAPES = { lips = { "lips" }, blush = { "blushL", "blushR" }, shadow = { "shadow" } } -- of each kind of makeup on the ticket
+State.MAKEUP = { lips = true, blushL = true, blushR = true, shadow = true }
+State.MASK_ENOUGH = 0.8 -- a mask this solid holds on to everything under it (and is ticked off: Orders.DONE)
 -- Per-player ops/second the server accepts for ops that always change state (no progress cap), so one client
 -- can't spam mistakes/slaps to zero the team's score or flood every client with bumps. Burst = 2x.
 -- Honest client: bump every 0.15 s, slap at most every 0.6 s, spin per key press, mistakes rare.
@@ -119,6 +123,16 @@ local function avg(list: { Vector3 }): Vector3?
 	return sum / #list
 end
 
+-- How far inside the eyeshadow and the blush a point of the head lies, in studs (below 0: outside). `at` = state.makeupAt. The zones and
+-- what Skin paints both come from here.
+function State.makeupDepth(at, p: Vector3): (number, number)
+	local eye, s = if p.X < 0 then at.eL else at.eR, at.spread
+	-- the arch above the eyelid, short of the brow and clear of the nose bridge, or both eyes join up like one brow
+	local shadow = math.min(math.abs(p.X) - s * 0.23, p.Y - eye.Y - s * 0.08, s * 0.49 - Vector2.new(p.X - eye.X, p.Y - eye.Y).Magnitude)
+	local cheekY = at.noseY - (eye.Y - at.noseY) * 0.1
+	return shadow, s * 0.3 - Vector2.new(p.X - eye.X * 1.15, p.Y - cheekY).Magnitude
+end
+
 -- Cell lists and makeup zones derived from the head data only (never sent over the network).
 local function derive(state, head)
 	state.head = head
@@ -152,29 +166,25 @@ local function derive(state, head)
 	state.spotOf = Clippings.map(head, state.scalp) -- [scalp cell] = where on the clothes its hair lands
 
 	-- Makeup zones (face-cell indices): lips by tag, shadow just above each eye, blush on the cheeks.
-	local zones = { lips = {}, blush = {}, shadow = {} }
+	local zones = { lips = {}, blush = {}, shadow = {}, blushL = {}, blushR = {} }
 	local eL, eR, noseC = avg(eyesL), avg(eyesR), avg(nose)
+	local at = if eL and eR and noseC then { eL = eL, eR = eR, noseY = noseC.Y, spread = (eR - eL).Magnitude } else nil
 	for c, v in state.face do
 		local p = head.positions[v]
 		if head.tags[v] == "lip" then
 			table.insert(zones.lips, c)
-		elseif eL and eR then
-			local spread = (eR - eL).Magnitude
-			local eye = if p.X < 0 then eL else eR
-			local d2 = Vector2.new(p.X - eye.X, p.Y - eye.Y).Magnitude
-			-- the arch above the eyelid, short of the brow (cells inside 0.3 sit behind the lid shell: no brush could reach them)
-			-- and clear of the nose bridge, or both eyes join up like one brow
-			if math.abs(p.X) > spread * 0.23 and p.Y > eye.Y + spread * 0.08 and d2 > spread * 0.3 and d2 < spread * 0.49 then
+		elseif at then
+			local eye = if p.X < 0 then at.eL else at.eR
+			local shadow, blush = State.makeupDepth(at, p)
+			if shadow > 0 and Vector2.new(p.X - eye.X, p.Y - eye.Y).Magnitude > at.spread * 0.3 then -- (closer sits behind the lid shell: no brush could reach it)
 				table.insert(zones.shadow, c)
-			elseif noseC then
-				local cheek = Vector2.new(eye.X * 1.15, noseC.Y - (eye.Y - noseC.Y) * 0.1)
-				if (Vector2.new(p.X, p.Y) - cheek).Magnitude < spread * 0.3 then
-					table.insert(zones.blush, c)
-				end
+			elseif blush > 0 then
+				table.insert(zones.blush, c)
+				table.insert(if p.X < 0 then zones.blushL else zones.blushR, c)
 			end
 		end
 	end
-	state.zones = zones
+	state.zones, state.makeupAt = zones, at
 end
 
 -- Where the pore field sits: vertices the stylist can see on the nose and the cheeks beside it, between the brows and on the chin, thinned
@@ -283,12 +293,17 @@ function State.dotsLeft(state): (number, boolean)
 	return n, n < 15 and n * 4 < #state.blackheads + #state.pores
 end
 
--- Spots, plugs and pores left, and how many of them lie under a mask that is still on.
+-- Does the mask hold plug i? A thin one leaves some, the same for everybody, spread over the whole face.
+local function held(state, i: number): boolean
+	return i * 0.618034 % 1 < state.mask / State.MASK_ENOUGH
+end
+
+-- Spots, plugs and pores left, and how many of them a mask that is still on holds.
 function State.plugsLeft(state): (number, number)
 	local n, under = 0, 0
-	eachPlug(state, function(v)
+	eachPlug(state, function(_, _, i)
 		n += 1
-		under += if not state.peeled and state.mask[state.cellAt[v]] then 1 else 0
+		under += if not state.peeled and held(state, i) then 1 else 0
 	end)
 	return n, under
 end
@@ -296,10 +311,9 @@ end
 -- The face cells of everything plugsLeft counts: where the cream or the tweezers still have to go. bare = not those under a mask that is on.
 function State.plugCells(state, bare: boolean?): { number }
 	local out = {}
-	eachPlug(state, function(v)
-		local c = state.cellAt[v]
-		if not (bare and not state.peeled and state.mask[c]) then
-			table.insert(out, c)
+	eachPlug(state, function(v, _, i)
+		if not (bare and not state.peeled and held(state, i)) then
+			table.insert(out, state.cellAt[v])
 		end
 	end)
 	return out
@@ -318,23 +332,16 @@ end
 
 -- May a strip go on? Not over another one, nor on foam or a mask, and only where there is something for it to pull.
 function State.mayStrip(state): boolean
-	if state.strip or (next(state.wash) ~= nil and not state.rinsed) or (next(state.mask) ~= nil and not state.peeled) then
+	if state.strip or (state.wash > 0 and not state.rinsed) or (state.mask > 0 and not state.peeled) then
 		return false
 	end
 	local pores, heads = State.underStrip(state)
 	return #pores + #heads > 0
 end
 
--- A peeled mask may go on again if it tore, something is left to pull, or it covered too little to be ticked off (Orders.DONE).
+-- A peeled mask may go on again if it tore, something is left to pull, or it was too thin to be ticked off.
 function State.mayRecoat(state): boolean
-	if state.peeled == false then
-		return false
-	end
-	local n = 0
-	for _ in state.mask do
-		n += 1
-	end
-	return state.peeled < 0.95 or n < 0.6 * #state.face or State.plugsLeft(state) > 0
+	return state.peeled ~= false and (state.peeled < 0.95 or state.mask < State.MASK_ENOUGH or State.plugsLeft(state) > 0)
 end
 
 -- Plugs still in the fullest pore: VAC.layers on the first layer, 1 on the last, 0 = done. Only the fullest pores are pulled.
@@ -429,7 +436,7 @@ function State.new(head, order, seed: number)
 	-- leave a first customer who can never be finished
 	state.minLen = order.minLen or 0
 	state.brow = BrowCut.full() -- cells of Shared.BrowCut
-	state.wash, state.mask, state.cream = {}, {}, {}
+	state.wash, state.mask, state.cream = 0, 0, 0 -- how solid, 0..1
 	state.rinsed, state.peeled = false, false
 	-- a nose strip that is on: {side = the end it is peeled from (-1, 1; 0 = nobody has yet), p = how far 0..1, pores, heads = what it holds}
 	state.strip = false
@@ -490,7 +497,7 @@ function State.new(head, order, seed: number)
 		state.food = state.toothIds[rng:NextInteger(1, #state.toothIds)]
 	end
 
-	state.makeup = { lips = {}, blush = {}, shadow = {} }
+	state.makeup = { lips = {}, blushL = {}, blushR = {}, shadow = {} } -- [shape] = {[colour] = its share 0..1}, all colours together 1 at most
 	state.massage = 0
 	state.steamed = false -- hot towel pressed on
 	state.gems = {} -- [tooth] = true
@@ -511,10 +518,10 @@ function State.drop(state, order)
 	if not hasService(order, "pores") then
 		state.blackheads, state.poreAt, state.pores, state.strip = {}, {}, {}, false
 		if not hasService(order, "mask") then
-			state.mask, state.peeled = {}, false
+			state.mask, state.peeled = 0, false
 		end
 		if not hasService(order, "moisturize") then
-			state.cream = {}
+			state.cream = 0
 		end
 	end
 end
@@ -523,7 +530,12 @@ local function wrap(a: number): number
 	return (a + math.pi) % (2 * math.pi) - math.pi
 end
 
--- How much a validated op would really change: cells for strokes, 1 for anything else.
+-- A coat of `was` after `amt` more rubbing.
+local function thicker(was: number, amt: number): number
+	local now = was + amt
+	return if now > 0.98 then 1 else now -- (a client adds it up in other steps than the server: both have to get to done)
+end
+
 -- The pores and blackheads that still hold something and that a tug to op.p takes out of the skin.
 local function tugged(state, op): ({ number }, { number })
 	local pores, heads, P = {}, {}, state.head.positions
@@ -544,7 +556,50 @@ local function tugged(state, op): ({ number }, { number })
 	return pores, heads
 end
 
+-- The pores a vac op empties: the next `amt` of one fixed shuffled order that hold more than `left`, wherever the tool is, so nobody can draw with
+-- them either. Not those under a nose strip.
+-- shortcut: two partners on different layers at once can end up a plug apart, a tenth of the field never counts (Orders.score).
+local poreOrder = {} -- [size of the field] = that order
+function State.pulled(state, op): { number }
+	local n, out = #state.pores, {}
+	local order = poreOrder[n]
+	if not order then
+		order = {}
+		for i = 1, n do
+			order[i] = i
+		end
+		table.sort(order, function(a, b)
+			return a * 0.618034 % 1 < b * 0.618034 % 1
+		end)
+		poreOrder[n] = order
+	end
+	for _, i in order do
+		if #out >= op.amt then
+			break
+		elseif state.pores[i] > op.left and not (state.strip and alongStrip(state.head.positions[state.poreAt[i]])) then
+			table.insert(out, i)
+		end
+	end
+	return out
+end
+
+-- How much a validated op would really change: cells for strokes, 1 for anything else. Rubbing counts as the part of its shape it adds
+-- (three quarters of the face is a whole layer's worth), so a partner's share of the tip and CELL_RATE weigh it like a haircut.
 function State.workIn(state, op): number
+	if op.t == "paint" then
+		local was = if op.again and op.layer == "mask" and state.peeled then 0 else state[op.layer]
+		return (thicker(was, op.amt) - was) * 0.75 * #state.face
+	elseif op.t == "makeup" then
+		local was = state.makeup[op.kind][op.color] or 0
+		return (thicker(was, op.amt) - was) * #state.zones[op.kind]
+	end
+	if op.t == "vac" then
+		local n = 0
+		for _, i in State.pulled(state, op) do
+			n += state.pores[i] - op.left
+		end
+		return n
+	end
 	if op.t == "tug" and state.strip then
 		local pores, heads = tugged(state, op)
 		local n = #heads
@@ -569,11 +624,6 @@ function State.workIn(state, op): number
 			n += if (state.hair[c] or 0) > math.max(op.len, state.minLen) then 1 else 0
 		elseif op.t == "brow" then
 			n += if BrowCut.takes(state.brow[c], op.to) then 1 else 0
-		elseif op.t == "vac" then
-			n += math.max((state.pores[c] or 0) - op.left, 0)
-		elseif state.face[c] then
-			local layer = if op.t == "makeup" then state.makeup[op.kind] else state[op.layer]
-			n += if (op.again and op.layer == "mask" and state.peeled) or layer[c] ~= (if op.t == "makeup" then op.color else true) then 1 else 0
 		end
 	end
 	return n
@@ -602,14 +652,11 @@ function State.apply(state, op): boolean
 		end
 		return changed
 	elseif t == "vac" then
-		local changed = false
-		for _, c in op.cells do
-			if (state.pores[c] or 0) > op.left then
-				state.pores[c] = op.left
-				changed = true
-			end
+		local pores = State.pulled(state, op)
+		for _, i in pores do
+			state.pores[i] = op.left
 		end
-		return changed
+		return #pores > 0
 	elseif t == "sweep" then
 		-- an amount, not "all of it": clients and server end up the same whichever way a sweep and a partner's cut cross
 		local changed = false
@@ -621,39 +668,35 @@ function State.apply(state, op): boolean
 		end
 		return changed
 	elseif t == "paint" then
-		local changed = false
 		if not op.again and ((op.layer == "mask" and state.peeled) or (op.layer == "wash" and state.rinsed)) then
 			return false -- a stroke that was under way when a partner took it off: only a deliberate new one (again) brings it back
 		end
 		if op.again and op.layer == "mask" and state.peeled then -- a new coat
-			state.mask, state.peeled, changed = {}, false, true
+			state.mask, state.peeled = 0, false
 		end
-		local set = state[op.layer]
-		for _, c in op.cells do
-			if state.face[c] and not set[c] then
-				set[c] = true
-				changed = true
-			end
+		local was = state[op.layer]
+		local now = thicker(was, op.amt)
+		if now == was then
+			return false
 		end
-		if changed and op.layer == "wash" then
+		state[op.layer] = now
+		if op.layer == "wash" then
 			state.rinsed = false
-		elseif changed and op.layer == "mask" then
-			state.peeled = false
 		end
-		return changed
+		return true
 	elseif t == "rinse" then
-		if next(state.wash) == nil or state.rinsed then
+		if state.wash == 0 or state.rinsed then
 			return false
 		end
 		state.rinsed = true
 		return true
 	elseif t == "peel" then
-		if next(state.mask) == nil or state.peeled then
+		if state.mask == 0 or state.peeled then
 			return false
 		end
 		local q = math.clamp(tonumber(op.q) or 1, 0, 1) -- peel quality: 1 = set and in one piece
-		eachPlug(state, function(v, list, i) -- what was under it comes off with it; a torn mask leaves some, the same for everybody
-			if state.mask[state.cellAt[v]] and (q >= 0.95 or i * 0.618034 % 1 < q) then
+		eachPlug(state, function(_, list, i) -- what was under it comes off with it; a torn mask leaves some, the same for everybody
+			if held(state, i) and (q >= 0.95 or i * 0.618034 % 1 < q) then
 				if list == "pores" then
 					state.pores[i] = 0
 				elseif list == "pimples" then
@@ -736,15 +779,31 @@ function State.apply(state, op): boolean
 		state.food = nil
 		return true
 	elseif t == "makeup" then
-		local layer = state.makeup[op.kind]
-		local changed = false
-		for _, c in op.cells do
-			if state.face[c] and layer[c] ~= op.color then
-				layer[c] = op.color
-				changed = true
+		local coat = state.makeup[op.kind]
+		if op.now then -- the server's word on a shape with two colours on it: {{colour, share}}
+			local changed, old = false, table.clone(coat)
+			table.clear(coat)
+			for _, pair in op.now do
+				coat[pair[1]] = pair[2]
+				changed = changed or math.abs((old[pair[1]] or 0) - pair[2]) > 1e-6
+				old[pair[1]] = nil
 			end
+			return changed or next(old) ~= nil
 		end
-		return changed
+		local was, others = coat[op.color] or 0, 0
+		local now = thicker(was, op.amt)
+		if now == was then
+			return false
+		end
+		coat[op.color] = nil
+		for _, share in coat do
+			others += share
+		end
+		for color, share in if others > 1 - now then table.clone(coat) else {} do -- the new colour takes their place bit by bit
+			coat[color] = if now < 1 then share * (1 - now) / others else nil
+		end
+		coat[op.color] = now
+		return true
 	elseif t == "massage" then
 		if state.massage >= 1 or op.amt < State.MIN_RUB then
 			return false
@@ -791,8 +850,14 @@ local function mapToPairs(map)
 	return out
 end
 
+State.mapToPairs = mapToPairs
+
 function State.snapshot(state)
 	local teeth, teeth0 = {}, {}
+	local makeup = {}
+	for shape, coat in state.makeup do
+		makeup[shape] = mapToPairs(coat)
+	end
 	for i, n in state.toothIds do
 		teeth[i], teeth0[i] = state.teeth[n], state.teeth0[n]
 	end
@@ -810,9 +875,9 @@ function State.snapshot(state)
 		swept = table.clone(state.swept),
 		fell0 = state.fell0,
 		brow = BrowCut.encode(state.brow),
-		wash = setToList(state.wash),
-		mask = setToList(state.mask),
-		cream = setToList(state.cream),
+		wash = state.wash,
+		mask = state.mask,
+		cream = state.cream,
 		rinsed = state.rinsed,
 		peeled = state.peeled,
 		strip = if state.strip then { side = state.strip.side, p = state.strip.p, pores = table.clone(state.strip.pores), heads = table.clone(state.strip.heads) } else false,
@@ -822,9 +887,7 @@ function State.snapshot(state)
 		teeth = teeth, -- ordered like the sorted tooth numbers
 		teeth0 = teeth0,
 		food = state.food or false,
-		lips = mapToPairs(state.makeup.lips),
-		blush = mapToPairs(state.makeup.blush),
-		shadow = mapToPairs(state.makeup.shadow),
+		makeup = makeup,
 		massage = state.massage,
 		steamed = state.steamed,
 		gems = setToList(state.gems),
@@ -845,11 +908,9 @@ function State.restore(head, snap)
 	state.minLen = snap.minLen or 0
 	state.swept, state.fell0 = table.clone(snap.swept), snap.fell0
 	state.brow = BrowCut.decode(snap.brow)
-	state.wash, state.mask, state.cream = {}, {}, {}
-	for _, layer in { "wash", "mask", "cream" } do
-		for _, c in snap[layer] do
-			state[layer][c] = true
-		end
+	for layer in State.LAYERS do
+		local was = snap[layer] -- a list of cells in an older save: how much of the face, never which part
+		state[layer] = if type(was) == "table" then math.min(1, #was / (0.75 * #state.face)) else was
 	end
 	state.rinsed, state.peeled = snap.rinsed, snap.peeled
 	state.pimples, state.blackheads = {}, {}
@@ -870,10 +931,21 @@ function State.restore(head, snap)
 		state.teeth[n], state.teeth0[n] = snap.teeth[i] or 0, snap.teeth0[i] or 0
 	end
 	state.food = snap.food or nil
-	state.makeup = { lips = {}, blush = {}, shadow = {} }
-	for kind, layer in state.makeup do
-		for _, pair in snap[kind] do
-			layer[pair[1]] = pair[2]
+	state.makeup = { lips = {}, blushL = {}, blushR = {}, shadow = {} }
+	for shape, coat in state.makeup do
+		for _, pair in snap.makeup and snap.makeup[shape] or {} do
+			coat[pair[1]] = pair[2]
+		end
+	end
+	if not snap.makeup then -- saved as {{cell, colour}}: the same, every shape takes the share of its cells
+		for kind, shapes in State.SHAPES do
+			for _, pair in snap[kind] or {} do
+				for _, shape in shapes do
+					if table.find(state.zones[shape], pair[1]) then
+						State.apply(state, { t = "makeup", kind = shape, color = pair[2], amt = 1 / (0.6 * #state.zones[shape]) })
+					end
+				end
+			end
 		end
 	end
 	for _, k in { "massage", "watered", "slaps", "redness", "mistakes", "penalty", "spin" } do

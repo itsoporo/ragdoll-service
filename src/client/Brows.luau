@@ -1,5 +1,5 @@
--- Brows: the two eyebrows as meshes of their own, one vertex per cell of Shared.BrowCut, so a slit opens exactly where the
--- blade crossed. The only place that knows what a brow looks like: whoever changes brow shapes or colours passes them in.
+-- Brows: the two eyebrows as meshes of their own, one vertex per cell of Shared.BrowCut, so a slit has the exact shape that was
+-- ordered. The only place that knows what a brow looks like: whoever changes brow shapes or colours passes them in.
 -- Contract (design/ARCHITECTURE.md):
 --   Brows.new(view, shapes?, color?)  shapes[side] = { stations = {{ c, n, up, d, skin }}, inner, outer }, side 1 = +X (stylist's
 --   left): centre line from the nose to the temple (data space), outward normal, half height as a vector, thickness, height of

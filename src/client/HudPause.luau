@@ -46,6 +46,14 @@ local function resume(menu)
 	end
 end
 
+local triedNap = -100 -- when TEST's NAP RAID was last pressed
+-- Is the closing card that is coming up the one it asked for? (client/HUD opens the game over it then)
+function HudPause.tryingNap(): boolean
+	local just = os.clock() - triedNap < 15
+	triedNap = -100
+	return just
+end
+
 -- The owner's test keys by page: {command of server/OwnerTools, label, where it shows (go, below); nil = stay on the page}.
 local GROUPS = {
 	time = {
@@ -56,9 +64,16 @@ local GROUPS = {
 		{ "customer", "RANDOM", "salon" }, { "lesson", "NEXT", "salon" }, { "teeth", "TEETH", "salon" },
 		{ "vip", "DAILY VIP", "salon" }, { "vipPay", "VIP 2X RECEIPT", "salon" }, { "crewNear", "CREW GOAL 2/3", "salon" },
 		{ "crewDone", "CREW GOAL DONE", "salon" }, { "surprises", "SURPRISES", "page" },
+		{ "calls", "TWO PHONES", "page" },
 	},
 	surprises = { -- (Shared.Surprises)
 		{ "surprise:property", "LOST PROPERTY", "salon" }, { "surprise:phone", "PHONE CALL", "salon" }, { "surprise:gum", "GUM", "salon" },
+		{ "sandwich", "TILLY'S SANDWICH", "salon" },
+	},
+	calls = { -- (Shared.Callers: that one rings, and another)
+		{ "call", "TWO RING", "salon" }, { "call:remote", "HAIR BEEPS", "salon" }, { "call:phone", "OTHER LINE", "salon" },
+		{ "call:gum", "LOST GUM", "salon" }, { "call:sneezy", "SNEEZES", "salon" }, { "call:rush", "WEDDING", "salon" },
+		{ "call:press", "TELLS MOTHER", "salon" }, { "call:thirsty", "THIRSTY", "salon" }, { "call:butter", "BUTTER", "salon" },
 	},
 	skin = {
 		{ "kit:pores", "BLACKHEADS", "salon" }, { "kit:strips", "PORE STRIP", "salon" }, { "pimples", "PIMPLES", "salon" },
@@ -73,6 +88,7 @@ local GROUPS = {
 	closing = {
 		{ "close", "CLOSE DAY NOW", "salon" }, { "closing", "CLOSING CARD", "salon" }, { "choices", "TWO SHOP CHOICES", "salon" },
 		{ "pin", "PIN A STAMP", "card" }, { "fly", "FLY SWAT", "salon" }, { "wig", "WIG RESCUE", "salon" },
+		{ "nap", "NAP RAID", "salon" }, -- (past the closing card, straight to the game's own: tryingNap)
 		{ "truckFirst", "TRUCK FIRST VISIT", "salon" }, { "truckAgain", "TRUCK AGAIN", "salon" },
 	},
 	salon = {
@@ -121,6 +137,7 @@ local function page(parent, s)
 			return
 		end
 		menu.busy = true
+		triedNap = if action == "nap" then os.clock() else -100
 		Sheet.tell("Checking access…")
 		task.spawn(function()
 			local data, message = request("dev", action, menu.token)

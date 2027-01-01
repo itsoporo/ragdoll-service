@@ -48,6 +48,23 @@ its turn in `shift.had.propertyTurn` so a rejoin keeps the same object and locat
 Everyone sees the same scalar progress `state.p`. Only a complete pull pays, and the item's name selects the customer's line.
 An item behind the head prompts the player to walk around before grabbing it.
 
+## Two Phones and Tilly's sandwich (2027-01-01, checked headlessly and rendered, never run in Studio)
+
+Switches: `Config.CALLS`, `Config.SANDWICH`. Test keys: pause, TEST, CUSTOMERS, TWO PHONES (any caller) and SURPRISES, TILLY'S SANDWICH.
+
+**Two Phones.** Once a salon day, before a plain haircut that is not the first (never a VIP, a purchase to try, or Compete), two phones ring and the
+player answers one. That caller comes with their twist; the other is thrown over the shoulder. `Shared.Callers` has the eight callers, `Shared.CallMotion` the
+timing and the poses (pure, rendered by `tools/blender/render_calls.py`), `server/Callers` decides, `client/Callers` plays it, `client/HudCall` draws the words.
+- The first pair ever is always the remote and the phone. After that: not the same pick twice in a row, unless nobody else fits.
+- While day 2's sure surprise is owed, only callers with a surprise ring, one not met yet first.
+- Whoever was hung up on rings again next time, with "You hung up on me!". Saved: `profile.call = {pick, snub}`; the order keeps `order.call`.
+- Nobody answered (8 s, and 6 s grace on the server): an ordinary customer, who still gets the ordinary roll or the sure surprise.
+- Together: everybody sees it over the empty chair, the first tap counts, one player alone cannot hang up.
+- With CALLS on, day 1 has no clay mask on loan; it can come on days 2 and 3.
+
+**The sandwich.** Six snips into the very first haircut half a sandwich springs out of the hair into the free glove, or onto the cape if that is busy.
+`server/Surprises.snack` and `client/Sandwich`. No pay, no lesson, nothing to do.
+
 ## Rules file (shared, runs on the server and on every client)
 
 - `ready`, `weight`, `every` (fewest seconds between two moves of one player; only their own device keeps to it, the server goes by `act`), `secs` (60 at most).

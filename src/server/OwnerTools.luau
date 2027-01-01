@@ -9,6 +9,7 @@ local Pets = require(Shared.Pets)
 local Slots = require(Shared.Slots)
 local Stylist = require(Shared.Stylist)
 local SurpriseList = require(Shared.Surprises).LIST
+local CallList = require(Shared.Callers).LIST
 local Room = require(script.Parent.Room)
 local Save = require(script.Parent.Save)
 local Passes = require(script.Parent.Passes)
@@ -109,9 +110,15 @@ local function newest(p: Player, s, prof, ctx, u): string?
 end
 
 -- Closing time after a good day's work. Like the first lesson, the card's tour is skipped: CLOSE DAY NOW in a reset test slot shows it.
-local function closing(p: Player, s, prof, ctx)
+-- after = the minigame dealt before the one to try: the day's event must not deal its own.
+local function closing(p: Player, s, prof, ctx, after: string?)
 	prof.noTutorial, prof.closingSeen, prof.served = true, true, math.max(prof.served, 5)
 	ctx.restart(s)
+	if after then
+		prof.afterLast = after
+		Room.set(s, "event", nil)
+		Room.profile(p) -- (before the card: NAP RAID goes straight on to the game)
+	end
 	s.tally[p] = { cash = 140, served = 3, stars = 14, visits = { 5, 4, 5 }, best = { name = "Gertrude", total = 97, stars = 5 } }
 	ctx.evening(s)
 end
@@ -122,13 +129,7 @@ local function mask(p: Player, s, prof, ctx, dry: boolean): string?
 		return why
 	end
 	local function coat(c)
-		local cells = {}
-		for cell, v in c.state.face do
-			if c.state.head.tags[v] ~= "lip" then
-				table.insert(cells, cell)
-			end
-		end
-		ctx.coat(s, c, cells)
+		ctx.coat(s, c)
 	end
 	if dry then
 		local c = s.chairs[1]
@@ -246,12 +247,13 @@ OwnerTools.actions = {
 		closing(p, s, prof, ctx)
 	end,
 	fly = function(p, s, prof, ctx)
-		prof.afterLast = "wig" -- (so it is this one's turn)
-		closing(p, s, prof, ctx)
+		closing(p, s, prof, ctx, if Config.AFTER.nap then "nap" else "wig")
 	end,
 	wig = function(p, s, prof, ctx)
-		prof.afterLast = "fly"
-		closing(p, s, prof, ctx)
+		closing(p, s, prof, ctx, "fly")
+	end,
+	nap = function(p, s, prof, ctx) -- (client/HudPause goes straight to its card)
+		closing(p, s, prof, ctx, "wig")
 	end,
 	top = function(_, _, prof) -- the Grand Spa with everything the shop sells, and one of every decoration to place
 		for _, item in Config.UNLOCKS do
@@ -286,6 +288,23 @@ OwnerTools.actions = {
 	end,
 }
 
+-- Two Phones: "call" = whoever would ring, "call:gum" = that one and another.
+OwnerTools.actions.call = function(_, s, prof, ctx, _, id)
+	prof.noTutorial, prof.served, prof.spraySeen, prof.fresh = true, math.max(prof.served, 5), true, nil
+	for _ = 1, 9 do -- (it takes somebody who comes for a haircut, with no lesson)
+		ctx.customer(s, id or true)
+		if s.chairs[1].call then
+			return nil
+		end
+	end
+	return "Nobody rang. Try again!"
+end
+for _, caller in CallList do
+	OwnerTools.actions["call:" .. caller.id] = function(p, s, prof, ctx, session)
+		return OwnerTools.actions.call(p, s, prof, ctx, session, caller.id)
+	end
+end
+
 -- "surprise:gum": a plain haircut with that one at the first snips (the lost property: in their hair already), met for the first time again.
 for _, def in SurpriseList do
 	OwnerTools.actions["surprise:" .. def.id] = function(p, s, prof, ctx)
@@ -302,6 +321,12 @@ for _, def in SurpriseList do
 		Surprises.force(c, def.id)
 		ctx.redraw(s)
 	end
+end
+-- Tilly's sandwich, out of anybody's hair.
+OwnerTools.actions.sandwich = function(p, s, prof, ctx)
+	OwnerTools.actions["surprise:gum"](p, s, prof, ctx)
+	s.chairs[1].surprise, s.chairs[1].testSnack = nil, true
+	ctx.redraw(s)
 end
 
 function OwnerTools.request(p: Player, command, stream, ctx, slot)

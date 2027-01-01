@@ -341,7 +341,7 @@ end
 local function film(kind, t: number)
 	local camera = workspace.CurrentCamera
 	local size = camera.ViewportSize
-	local eye, look, fov = TruckRide.camera(kind, t, size.X / math.max(1, size.Y))
+	local eye, look, fov = TruckRide.camera(kind, t, size.X / math.max(1, size.Y), size.X)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.CFrame, camera.Focus, camera.FieldOfView = CFrame.lookAt(eye, look), CF(look), fov
 end

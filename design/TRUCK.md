@@ -81,7 +81,7 @@ One continuous low hero drift approach (`0.0` to `2.3` s, no repeated driving or
 
 All four truck body corners stay on the asphalt (`z ∈ [-56.2, -30.0]`) throughout the drift. FOVs use the same width rule as browse on narrower screens.
 
-**Browse camera.** Eye (0, 7, -22.4), look (0, 5.1, -31). Vertical FOV = `2 * atan(max(7.0, 14.8 / aspect) / 2 / 7.9)`. That is 55.5 on 16:9, 47.8 on a 19.5:9 phone, 70.2 on a 4:3 tablet. All six places fit on each, with goods up to 3.2 studs high.
+**Browse camera.** Eye (0, 7, -22.4), look (0, 5.1, -31). Vertical FOV = `2 * atan(max(H, W / aspect) / 2 / 7.9)`. `W x H` is 18.5 x 9.6 studs (the window, its awning and Fringe with air round them), and comes down to 14.8 x 7 where a place would get under 100 pixels wide: `W = clamp(viewport width * 1.6 / 100, 14.8, 18.5)`, `H` with it. That is 66.7 on 16:9 computers and TVs, 62.6 on 21:9, 55.5 on a 667x375 phone, 76 on a 1024x768 tablet. The eye cannot back off: the salon is right behind it. All six places fit on each, with goods up to 3.2 studs high. (Until 2026-12-31 every screen had 14.8 x 7: too close on a laptop, the owner said.)
 
 ### Later visits, 2.0 s
 
@@ -128,12 +128,12 @@ order. They arrive on Quart Out and leave on Quart In; no edge band (the owner d
 | Mouse | Hover lifts it a little, click selects. |
 | Controller | `PadFocus.menu`. Left and right along the goods, down to BUY and NEXT DAY, B is BACK. No arrow keys. |
 
-Width from one place to the next, worked out from the numbers above: 90 px on a 667x375 phone, 111 on 844x390, 137 on a 1024x768 tablet, 183 on a 1366x768 laptop. The advised minimum is 48.
+Width from one place to the next, worked out from the numbers above: about 72 px on a 667x375 phone, 100 on a 1024x768 tablet, 118 on a 1366x768 laptop. The advised minimum is 48.
 
 **Selecting an item** adds a Roblox Highlight and replaces its price with BUY. The shop opens with nothing selected. Every
 item keeps its name, description and any service tag in view. Tapping the item only selects it.
 
-**Screen layout** keeps cash at top left and points the speech bubble at Fringe's face. BACK sits at bottom left on desktop.
+**Screen layout** keeps cash at top left, under Roblox's own keys, and on a phone under the strip of toasts too (Fringe's bubble waits while one is up). It points the speech bubble at Fringe's face. BACK sits at bottom left on desktop.
 On phones with enough space under Fringe, BACK moves beside NEXT DAY to leave the first item and its BUY button clear.
 
 **Buying** calls `H.buy(id)`, as today. The bought thing hops off, the slot shows SOLD, then the next item from `Config.supplies` hops on when the profile arrives. A purchase that changes the salon plays the existing salon show, then returns to the counter.
@@ -275,7 +275,7 @@ export type Pose = {
 TruckRide.LENGTH: { full: 4.2, short: 2.0, leave: 1.8 }
 TruckRide.stop(mesh): Vector3                                       -- where it parks
 TruckRide.pose(mesh, kind: Kind, t: number): Pose
-TruckRide.camera(kind: Kind, t: number, aspect: number): (Vector3, Vector3, number)   -- eye, look, vertical FOV
+TruckRide.camera(kind: Kind, t: number, aspect: number, across: number): (Vector3, Vector3, number)   -- eye, look, vertical FOV; across = viewport width, pixels
 TruckRide.slat(mesh, i: number, up: number): (number, number, number)                 -- y, z, turn about X
 TruckRide.cues(kind: Kind): { { at: number, sfx: string } }
 TruckRide.set(withHouses: boolean?): { { cf: CFrame, size: Vector3, color: Color3, material: string } }

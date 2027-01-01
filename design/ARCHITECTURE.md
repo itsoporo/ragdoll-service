@@ -127,9 +127,12 @@ or `nil`. `part` is Anchored, CanCollide false, not parented. `part.CFrame` plac
 - `state.scalp = {vertexIndex}`; `state.hair = {0..1}` per scalp cell (1 = long, 0 = bald).
   `state.hair0` = starting lengths (in the snapshot): `Looks.startHair(head, scalp, Faces.hair(...))`, 1 or 0 for bald-patch
   styles. Cells with `hair0 == 0` are excluded from haircut scoring; unordered-cut damage is `hair0 - hair`.
-- `state.face = {vertexIndex}` (paintable skin); `state.wash/mask/cream = {[faceCell]=true}`.
+- **Nobody draws on a face** (2026-12-31, the age rating's "free-form user creation"): foam, mask, cream and every shape of makeup are
+  laid out in advance (`Skin._stamp`, once per customer). Rubbing only makes the whole shape more solid, and no op, state or snapshot says
+  where it was rubbed. Keep it so: the tests in selftest ("half rubbed in is the whole shape") and service_feedback ("rubbing: one corner...") hold it.
+- `state.face = {vertexIndex}` (the skin of the face); `state.wash/mask/cream` = how solid, 0..1 (1 = what 75% of the cells used to be).
 - `state.pimples = { {v, popped} }`, `state.blackheads = { {v, out} }`, `state.teeth = { [n]=stain 0..1 }`,
-  `state.food = toothN|nil` (spinach: drawn by CustomerView from meshes/Spinach, always hanging from the upper row; `view:foodPosition()` = its middle), `state.makeup = {lips={[cell]=colorIndex}, blush={}, shadow={}}`,
+  `state.food = toothN|nil` (spinach: drawn by CustomerView from meshes/Spinach, always hanging from the upper row; `view:foodPosition()` = its middle), `state.makeup = {lips={[colorIndex]=share}, blushL={}, blushR={}, shadow={}}` (all shares of a shape together 1 at most; `State.SHAPES[kind]` = its shapes),
   `state.massage = 0..1`, `state.watered`, `state.slaps`, `state.redness`, `state.mistakes`, `state.spin` (radians).
 `State.apply(state, op) -> boolean changed`. `State.snapshot(state)`/`State.restore(head, snap)` for late joiners.
 Details fixed by the server agent (2026-12-23):
@@ -137,26 +140,26 @@ Details fixed by the server agent (2026-12-23):
 - `pimples[i] = {v=vertexIndex, popped=false|quality 0..1}`, `blackheads[i] = {v=vertexIndex, out=bool}`.
 - `teeth` is keyed by the tooth number from the tag (`tooth03` -> 3); `teeth0` = starting stains.
 - Extra fields: `rinsed` (wash foam rinsed off; new foam resets it), `peeled` (mask peeled; new mask resets it),
-  `mistakes` = count, `penalty` = score points lost, `zones = {lips, blush, shadow}` (face cells, makeup targets).
+  `mistakes` = count, `penalty` = score points lost, `zones = {lips, blush, blushL, blushR, shadow}` (face cells, makeup targets).
 - `makeup` colour = index into `Orders.MAKEUP`. `spin.angle` is absolute radians. `mistake.kind` is one of
-  `State.MISTAKES` (`nick drop wrongtool splash pinch eye ouch`). Head-local = mesh data space (bust origin).
+  `State.MISTAKES` (`nick smear drop wrongtool splash pinch eye ouch`). Head-local = mesh data space (bust origin).
 - Limits the server enforces: `cut.len` 0..1, `brush.amt` 0..0.5, `massage.amt` 0..0.05 (both: under `State.MIN_RUB` 0.01 is a no-op), `pop.q` 0..1,
   `|at|` <= 10, `|v|` <= 200. Ops need the matching unlock owned by any present player (cut: starter, towel: hottowel,
   wash/rinse: wash, mask/peel: clay or mask, cream: pores or mask, suck/vac: pores, strip/tug: strips, sweep: starter, pop: pimples, brush/pick: teeth, makeup, massage, water: cooler).
 
 Ops (`cells` = arrays of cell indices, max 200 per op):
 ```
-{t="cut", cells, len}          {t="paint", layer="wash"|"mask"|"cream", cells}
+{t="cut", cells, len}          {t="paint", layer="wash"|"mask"|"cream", amt=0..1}
 {t="rinse"} {t="peel"}         {t="suck", i}      {t="pop", i, q=0..1}
-{t="brush", tooth, amt}        {t="pick"}         {t="makeup", kind="lips"|"blush"|"shadow", color, cells}
+{t="brush", tooth, amt}        {t="pick"}         {t="makeup", kind="lips"|"blushL"|"blushR"|"shadow", color, amt}   -- + now = {{color, share}} from the server only
 {t="massage", amt}             {t="water"}        {t="slap", at=Vector3, v=Vector3}   -- head-local
 {t="bump", at, v}              {t="mistake", kind}  {t="spin", angle}
 {t="peel", q=0..1}             {t="towel"}        {t="gem", tooth}
-{t="vac", cells, left=0..3}    -- small pores (indices into state.pores) cleared by any skin tool down to `left` plugs (hand tools: 0); unlock pores
+{t="vac", amt, left=0..3}      -- how many small pores any skin tool clears down to `left` plugs (hand tools: 0), never which: State.pulled takes the next ones in a fixed shuffled order; unlock pores
 {t="strip"}                    -- a nose strip goes on (State.mayStrip); unlock strips
 {t="tug", side=-1|1, p=0..1}   -- peeled from the -X / +X end as far as p; 1 = off
 {t="sweep", spots, upto}       -- cut hair off the clothes, spot by spot, as far as it had fallen when the sender swept
-{t="brow", cells, to=0|2}      -- 0 shaves hair and pencil, 2 (pencil) fills shaved cells; only the pencil needs unlock brows
+{t="brow", to=0|2, side, slit?}   -- a shape made in advance (BrowCut.preset): to=0 + slit = that slit of the order, to=0 alone = the one gap scissors leave, to=2 = the pencil fills that brow. The server works out `cells` and relays those; cells from a client are ignored. Only the pencil needs unlock brows
 ```
 Service feel (2026-12-23): `peel.q` = peel quality (`state.peeled` holds it; server caps q at 0.5 when the
 mask was painted less than 0.75 x `State.MASK_SET` s ago); `towel` sets `state.steamed` (unlock hottowel; +0.1 tip
@@ -166,8 +169,8 @@ dislike). Mistake kind `hot` = 5. `Orders.generate(rng, unlocked, first)` with `
 tutorial order (`order.tutorial`, a `trim`; Shift uses it for chair 1 while any present player has
 served 0 and freezes its patience throughout the lesson).
 CustomerView extras for Tools: `setHairGuide(on)`, `setSuck(i,p)`, `tongueTo(pos?)`,
-`tugFood(pos?)`, `toothPosition(n)`, `maskSetFraction()`, `wipe(layer,cells)`,
-`wetAt(pos,r,amt)`, `markAt(pos,r,amt)`, `peelTo(frac?)`, `vocal(kind)`; `view.melt` (massage, drowsy).
+`tugFood(pos?)`, `toothPosition(n)`, `maskSetFraction()`, `rinseTo(frac)`,
+`soak(amt)` (both the whole face), `markAt(pos,r,amt)`, `peelTo(frac?)`, `vocal(kind)`; `view.melt` (massage, drowsy).
 `Orders.guardProgress(state, style)` = per guard what the score gives, what was cut too short and what is left; the haircut score is its sum.
 
 ## Orders
@@ -289,7 +292,8 @@ Sweep: `hairbrush`, `fan`, `leafblower`, `airblower`. Cut: `safetyscissors`, `ki
 ## Net
 `Net.get()` returns `{Op, Hands, Shop, Request}` from `ReplicatedStorage.Remotes` (server creates, client waits).
 - `Op` RemoteEvent. client->server `(chair, op, visit)`. server->whoever sees that salon `(chair, op, userId, seq, visit)`. The sender
-  skips its own echo except for makeup and brow edits, which replay in server order when two stylists touch the same cell.
+  skips its own echo except for brow edits, which replay in server order when two stylists touch the same cell, and makeup with two colours
+  on one shape: then the op carries the server's result (`now`) and everybody takes that. One colour only adds up, in any order.
   Each seated customer has a unique `visit` in their info. Keep it across snapshots of the same customer and with queued strokes.
   A chair number or seed can repeat. An op or request for an old visit cannot affect the next customer in that chair.
 - `Hands` UnreliableRemoteEvent, buffer <= 1000 bytes, 20 Hz. client->server `(buf, stream)`, server->others who see that salon `(userId, buf, stream)`.
@@ -487,7 +491,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   comes back as a fix-it order; the last cut is regrown into `state.hair` (never below the new target)),
   `Meta.onFinish(c, result)` before pay (adds `result.friendBonus` to cash/tip, regular reaction `result.line`; helpers
   get hearts, book stamps, goal/streak/page cash). Reactions skips grudges for `order.regular`.
-- Remotes (made by Meta in `Remotes`): `MetaRequest` RF `("get")`, `("buy"|"equip", itemId)`, `("wear", {id, left, off})`, `("board", "global"|"week"|"friends"|"daily"|"time"|"earned"|"served"|"rating")` -> `{{name, username?, value, id, plus?}}` (`plus` = had Roblox Plus when a server last saw them; MemoryStore `FloppySalon_Plus`, 45 days);
+- Remotes (made by Meta in `Remotes`): `MetaRequest` RF `("get")`, `("buy"|"equip", itemId)`, `("wear", {id, left, off})`, `("board", "global"|"week"|"daily"|"time"|"earned"|"served"|"rating", friends)` -> `{{name, username?, value, id, plus?}}` (`plus` = had Roblox Plus when a server last saw them; MemoryStore `FloppySalon_Plus`, 45 days);
   `MetaEvent` RE `("visit", summary)`. Player attribute `MetaEquip` = equipped ids (for showing cosmetics on co-op hands; `MetaConfig.parseEquip` reads it).
 - **Jewellery**: 50 pieces, `tools/blender/build_jewelry.py` (+ `jewelkit`, `hand_rig`) writes `Shared.meshes.jewelry.<id>` (format 1, tags `metal`/`soft`, bones = the
   glove's, watches also `Sweep` = the second hand) and `Shared.JewelryList` (names, prices, customers served first, from `design/art/accessories.json`). Do not edit either by hand.
@@ -502,7 +506,8 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   nil until the pass is for sale, and no key to buy it is drawn then.
   Opening the book early still triggers the saved outfit check. A profile change during verification cancels the pending purchase or change of hand.
   A failed purchase recheck clears a previous negative answer so the next check asks Roblox again.
-- **Staff** (`HudStaff`, `server/Staff`). The optional title card prompts for `game.CreatorId` on the client. The same prompt comes up
+- **Staff** (`HudStaff`, `server/Staff`). The optional title card prompts for `game.CreatorId` on the client. While the $150 is to be had the gift button
+  shows the amount and its box shakes every 3 s; gold and CLAIM only once it is theirs to open; a plain key after that. The same prompt comes up
   by itself once a visit (a teleport setting), for a non-member with a customer behind them, after two seconds of nothing but the title. The server checks
   `GetGroupsAsync` on load, on request and every two minutes. Roblox can delay membership changes. The server's `Staff` attribute
   gates Staff Stripes and the stylist tag. The same check gives 10% extra daily cash. Test salons have no real claim (`Staff.test` only sets the attributes).
@@ -522,12 +527,15 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   Its content is random, so it stays free: no price, no product. Never sell it.
 - **Playtime gift** (`Config.STAY`, `server/Daily`, `client/HudStay`; remote `Daily` "stay" -> cash): 15 minutes in the game on one UTC day open a golden box in
   the play HUD with twice the daily bonus in cash, once per account and day. The server keeps the time and only sends the moment it is ready (player attribute `StayAt`,
-  server time, nil = none today). `acc.stay` = {day, secs} is written when they leave (`Save.stayed`), the pay goes through `Save.daily` "stayDay". A box
+  server time, nil = none today) and the cash in it (`StayCash`), which stands on the card: dark with the countdown while it waits, gold with CLAIM when it is ready.
+  It shows from the second customer on. `acc.stay` = {day, secs} is written when they leave (`Save.stayed`), the pay goes through `Save.daily` "stayDay". A box
   that was ready at midnight waits; unfinished minutes start again. Hidden in lessons, menus, at the bench and while watching. None in a demo or test slot.
 - Leaderboards: OrderedDataStore `FloppySalon_Stars` (key = UserId string, lifetime stars; registrable in Creator Hub as the
   platform Friends/Global board) and `FloppySalon_WeekStars` scope `w<week>`; flushed every 60 s and on leave (a total never goes
   down, even if a lower-star slot earns stars before the write. Stars count in the week they were earned, however late the write). Silent when
   unpublished or failing.
+  `friends` = true (FRIENDS ONLY on the title's boards, Friends in the book) ranks the player and up to 99 friends who have played, straight from the same
+  store (`Player:GetFriendsWhoPlayedAsync` + one `BatchGetAsync`; every key costs one OrderedRead). Kept 5 minutes a player; gives no stamps; nil when over budget.
 
 ## Round 2 additions (2026-12-23, played)
 - **Working point.** `Tools.use(ctx)`: with a tool on the head `ctx.tip` is the cursor's surface point plus at most 0.06 stud of
@@ -538,9 +546,10 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
   on a fast crossing. An empty mouse hand can swing with the button up or starting down in clear air. A phone uses one finger and a pad uses L3 + stick.
   A tool, grip, clothes, HUD, jump, bench, pinch or press on the customer keeps the stroke out. `Tools.contact` takes the hit on that frame only, in the existing
   seat coordinates. `hand.swingUntil` is visual only. Glove speed alone never slaps. See `tools/analysis/hand_traces.luau` in the headless checks.
-- **Zones**: `zones.shadow` is the arch above the lid (the old zone sat behind the lid shell). A stroke touching a zone colours
-  only inside it. `view:setMakeupGuide(kind?, color?)` hatches the zone (Skin `setGuide`).
-- **Skin**: `cellR` = brush radius per tag; coverage is upsampled 2x; region 3 = eyelids (tinted as shadow fills in);
+- **Zones**: `zones.shadow` is the arch above the lid (the old zone sat behind the lid shell). A stroke touching a zone fades in
+  all of it (one cheek); one wholly outside leaves no mark, only the toast, the cross face and, after half a stud of rubbing there, the `smear` mistake (as much as a nick, 3 a customer at most). `view:setMakeupGuide(kind?, color?)` hatches the zone (Skin `setGuide`).
+- **Skin**: `cellR` = brush radius per tag; coverage is upsampled 2x; region 3 = eyelids (tinted with the shadow);
+  a change is drawn in a band of rows a frame (`_fade`), old look below the band, new above;
   `decoded.solid` (Variety) = flat eye colours at their own texels.
 - **Hair**: see round 8. `hair:depth(cell)`, `view:hairDepth(vertex)`. Colours are per vertex: short hair blends to skin, the cut
   guide tints red/blue. No moustache on lipstick orders.
@@ -557,7 +566,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **A lesson again**: under 55 (`Orders.RELEARN`, the 3-star line) at the same job twice in a row brings its lesson back once, with the next customer who wants it
   (`relesson` in HUD). The server counts in `profile.poor` for everybody who worked on the customer (`Orders.learn`); never in Compete. Pay does not change.
 - **Makeup lesson and stripes**: the first lipstick, blush and eyeshadow each start their own note (`makeupSteps` in HUD; `profile.lipsSeen` / `blushSeen` / `shadowSeen`). The stripes are
-  `Orders.makeupLeft`: the cells still to paint in the ordered colour, none once enough is covered (80% of the zone; blush 60% of each cheek, one cheek at a time), and only then the ticket ticks it off. Paint outside the zone takes at most a fifth off the score and never keeps the job open. `Skin:setGuide` gives every pixel to its nearest cell.
+  `Orders.makeupLeft`: the cells of every shape that is not solid yet in the ordered colour (one cheek at a time), fading with what is missing; only when there are none the ticket ticks it off. `Skin:setGuide` gives every pixel to its nearest cell.
 - **Tutorial glow**: on `order.tutorial` the hair that `Orders.lengthOff` calls too long pulses red in the hair mesh's own vertex colours (no second
   mesh). `setHairGuide` shows it, so it needs a cutting tool in hand. Colour edits: up to 30 a second on high, 10 on mid; on low and with reduced
   motion it stands still. Colours that did not change are not written. `selftest.luau` checks what lights up.
@@ -585,7 +594,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Low memory** (init.client `buildView`): the first failed build turns on `solo` for the session: only the chair in view is built, the others
   are shelved (state kept in `infos[i].state`, partner ops queue up). A failure in solo turns on `spare`: no jelly, and `Lumps` (plain parts, no
   editable budget) stands in for a skin image or hair that would not allocate. Without `spare`, a missing image or hair fails the build.
-- **Foam** is `Lumps` on every device: white balls on a spread of face cells, `view.lumps:wipe` while rinsing. The texture under it is flat white.
+- **Foam** is `Lumps` on every device: white balls on a spread of face cells, `view:rinseTo` while rinsing; they all grow and shrink together. The texture under it is flat white.
 - **Tilly**: `order.minLen` / `state.minLen`: the first customer's hair cannot be cut below the target.
 - **Pay**: goals pay `MetaConfig.GOAL_PAY` by shop tier; an unpaid visit earns no goals, stamps or bonus (`MetaConfig.visitStats`).
 - **Finale**: a regular's `finale` in MetaConfig turns the last beat into `finaleOrder` (a cut plus makeup or wash if the salon owns one). 3+ stars keeps `rec.cover` (hair
@@ -658,9 +667,10 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **Score**: `BrowCut.patches` finds the bare patches; each ordered slit takes its best one (goes right through x position x width x lean). Position is
   free up to 4 columns off and worth 0 at 11. Hair gone elsewhere costs 0.0125 a cell (a stray slit about 0.2), pencil at most 0.1. Brows nobody
   ordered cost up to 20 points off the total (`BrowCut.harm`).
-- **Tools**: `trimmer` (about 4 columns, the width asked for), scissors (a snip at a time), `browpencil`. Widths: `BrowCut.BLADE`. Scissors nick only when no brow cell is under the tip. A brow nobody ordered: the customer gasps and
+- **Tools**: `trimmer` (about 4 columns, the width asked for), scissors (one fixed gap a brow, wider than a slit), `browpencil`. Widths: `BrowCut.BLADE`. Scissors nick only when no brow cell is under the tip. A brow nobody ordered: the customer gasps and
   complains (`CustomerView:apply`, Shift `say`, `Orders.LINES.brow`), and `BrowCut.harm` comes off the score.
-  `browStroke` in Tools sweeps from the last tip position, so slips are the hand's own wobble.
+  `browStroke` in Tools: nobody draws in a brow. The trimmer opens the whole ordered slit once a pull has gone through 4 of its 5 rows (2 columns of slack), and does
+  nothing anywhere else; the pencil fills the whole brow it is on. `BrowCut.score` still judges position and lean, for what scissors do to an order.
 - **Drawing**: `Brows.new(view, shapes?, color?)` is the only place that knows brow geometry; contract at the top of the file. By default it measures the
   brow shells of `view.decoded`, so Variety's shapes carry over; those shells are no longer drawn but rays still hit them. One vertex per cell.
   Frozen unless brows were ordered; the first cut makes that brow editable. No memory for it = one little block per column.
@@ -670,7 +680,7 @@ ear tug, bench clutter). The first slap per session is sent as a bump (init.clie
 - **State**: `state.pores[i]` = plugs left in the pore, `State.VAC.layers` (4) .. 0, for the vertex `state.poreAt[i]` (nose and the cheeks beside it, between
   the brows, chin: 256, so 1024 plugs; a goatee, full beard or chinstrap leaves the chin out: 225), both empty unless pores were ordered. The spots follow from the head alone, so the snapshot only carries `pores = "4434..."`.
   `State.poresLeft(state)` counts plugs; `State.poreTop(state)` = the fullest pore = the layer being cleared (4 = first, 0 = done).
-- **Op** `vac` lowers its cells to `left` plugs, like a cut to a length: late or doubled ops from partners change nothing. Relayed and rate-capped in plugs
+- **Op** `vac` carries a count: server and clients lower that many pores to `left` plugs, in the same fixed shuffled order all over the field (`State.pulled`), so nobody can draw with the nozzle. Relayed and rate-capped in plugs
   (`CELL_RATE.vac`). `State.VAC` = nozzle radius and how much wider it gets per layer, plugs a second per layer, the bonus for a steamed face, the finale.
 - **Score**: half the `pores` step is the big blackheads, half the plugs; 90% of them counts as all of them.
 - **Drawing** (`Pores.luau`): the skin image has about 1 px per pore, so each pore is a pentagon lying on the skin, added to the `Face` and `Jelly` meshes only
@@ -1159,6 +1169,7 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 - **Kick**: `LobbyRequest ("kick", userId)`, host only (INVITE FRIENDS: each guest is a KICK key, then a confirm). It is the guest's own leave (`Shift.move` to a new salon) and the
   salon's code dies, the only way to its door; they are back only with the new code and the host's ACCEPT. Moderators' `/kick` (off the server) is separate: design/ADMIN.md.
 - **Watching**: `LobbyRequest ("salons")`, `("watch", id | nil)`. Nothing is sent about a salon nobody looks at. A watcher gets no books (`shift`), sends nothing, and is sent home when it closes.
+  `client/Idle` reports `Shop ("inShop", boolean)` when the catalogue or supply truck opens or closes. `Room.inShop` keeps the user ids in `shared.inShop`, and the line above the watch bar names the first one.
   While watching, a stylist stays in the crew without a hands `stream`. The other clients drop those hands, including unfinished builds.
   Returning starts a new stream. Both BACK TO MINE and the watched salon closing restore the home snapshot and any open end-of-day card.
 - **`LobbyRequest`** RemoteFunction (made by `Lobby.start`): every kind is documented at its function in server/Lobby.luau.
@@ -1222,7 +1233,7 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   Room key `pet` = the host's. `client/Pet` walks it along the wall behind the customer the viewer works on (or beside the bay, if furniture is in the way), from the server's clock, so nothing else is sent.
 
 ## After Hours (2026-12-30, checked headlessly, not yet run in Studio)
-- Optional 20 second games from the PLAY A MINIGAME FOR MORE STAMPS! key on the closing card (`AfterHours` in `HudDay`; what it says follows `Shared.AfterHours.ready` and `Config.AFTER`): each play deals the player's next game in `ORDER` (`gameFor`; slot field `afterLast`), so Fly Swat and Wig Rescue alternate, also within an evening, on event days and in other salons. They pay no
+- Optional 20 second games from the PLAY A MINIGAME FOR MORE STAMPS! key on the closing card (`AfterHours` in `HudDay`; what it says follows `Shared.AfterHours.ready` and `Config.AFTER`): each play deals the player's next game in `ORDER` (`gameFor`; slot field `afterLast`), so Nap Raid, Fly Swat and Wig Rescue take turns, also within an evening and in other salons; on a day whose event is about one of them (`SalonEvents`, `after`) every play is that one. They pay no
   cash. Rules, plan and medals: `Shared.AfterHours`; server: `server/AfterHours`; play: `client/AfterHours`, drawn over by `HudAfter`.
 - **Side by side in every mode**: each stylist plays a round of their own on their own screen, so Compete is not touched. Scores of rounds being
   played go to the salon as `Shop("room", "after", {{id, score}} | nil)`.
@@ -1232,7 +1243,7 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   can be carried, one answer per wig. A slap on bare skin costs a point and a wig on the floor two, so blind scripts end near 0
   (bronze by luck in under 1 round of 200; selftest "scripts that do not play"). A script that reads the plan and aims like a hand cannot be told from a good player.
 - A round counts when it is over: time up, LEAVE, or cut by the next day. `After("finish", id)` -> `{score, best, was}`. A disconnect or another slot in the
-  middle loses that round only. Bests are `life.fly` and `life.wig`; the six stamps are ordinary `Config.BADGES`.
+  middle loses that round only. Bests are `life.fly`, `life.wig` and `life.nap`; the nine stamps are ordinary `Config.BADGES`.
 - **The card's tour** (`HudDay.TOUR`): an account's first closing card explains its parts one at a time (NEXT, SKIP), DECORATE before the minigame key, which
   is hidden until then. Kept as the account setting `closingSeen`. It holds up nobody: the next day closes card and tour, and it comes again the next evening.
   Owner: RESET TEST SLOT, then CLOSE DAY NOW shows it; CLOSING CARD, FLY SWAT and WIG RESCUE skip it.
@@ -1242,6 +1253,15 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
   `afterFree` (free ones waiting), `afterWait` (days to the next), `plays` (bought and unused), `playsGot` (all bought plays ever booked). Paid plays pass through
   `acc.plays[slot]` like other purchases and are acknowledged only after they are saved. The server takes the play when it deals the round, never on the
   intro. `product = 0` hides every buying key. Test slots run out like any other.
+- **Nap Raid** (2027-01-01, headless only: `Shared.NapRaid`, `client/NapStage`, `client/HudNap`; `Config.AFTER.nap` switches all of it, the three stamps too). Somebody sleeps in the chair
+  with three things in their hair; hold pulls the one nearest to the pointer, letting go freezes. 45 s. Each slot goes deeper (bigger, slower, more points). Pulling in an open eye is a
+  stir, and so is a thing that comes out while the hair is tight; the third stir wakes them (the recorded scream, `Voice.yell`, used only here) and half the points fall. TIPTOE OUT
+  ends the round with what there is; time up does the same. The client sends when it pulled and let go (`AfterHit(id, t, slot, 1 | 0)`, slot 0 = out); `NapRaid.run` works out the
+  rest on both sides, no frames counted. A late "let go" counts as up to `LATE` old, never more. Every warning is also on the screen: the eye bubble (Z, yellow ?, open eye), three pips, the
+  bar on the thing. Somebody's first round has slow warnings, no false ones, and says STOP!
+  `Config.AFTER.again`: after a play of it, and from the closing card when no play is left, it can be played again and again (`After("start", "again")`): medals and best score, never a
+  gift box stamp, never a play. Event `NapRaid` (value = score; how it ended; which round of the evening). TEST: pause, TEST, CLOSING, NAP RAID.
+  Looks: `tools/blender/render_nap_raid.py`, then `tools/art/preview.py <folder> nap_sleep nap_tell nap_look` for the screen over it.
 - **Intro**: goal, reward, a looped how-to in a ViewportFrame, START and BACK. BACK costs nothing.
 - **`client/Reward`** is the shared collect animation (`pop`, `fly`, `ring`): icons pop in, fly to a counter and land with a ring.
 - **Nobody waits for a round**: the file never touches `s.shopping` or `nextAt`. The next day, another salon or another slot cuts it. Starting needs a
@@ -1290,6 +1310,9 @@ Look: `design/ui/UI_SPEC.md` section 0b. Variants and scores: `design/ui/png/hud
 Something silly in the middle of a haircut, from day 4. The whole contract, who owns which file and how to add one: [SURPRISES.md](SURPRISES.md).
 Rules `Shared.Surprises` and `Shared.surprises.*`; `server/Surprises` starts, checks and pays (`c.surprise`, op `{t = "surprise"}`, Shop
 `"surprise"`, `profile.surprises`); `client/Surprises` runs `client/surprises/*`. Built: the phone call (its motion: `Shared.PhoneMotion`, pure); the gum and the lost property (each has its switch: `ready` in its rules file).
+
+**Two Phones and the sandwich (2027-01-01):** ops `{t = "call", k = "ring" | "pick" | "over", i}`, Shop `"call"` `{visit, i, id}` and `"sandwich"` `{visit}`, Shift info
+`call` (with `snub`), `order.call`, `profile.call`. Files and rules: [SURPRISES.md](SURPRISES.md). Analytics: CallOffered, CallPicked, CallIgnored, TillysSandwich.
 
 ## Release art references
 

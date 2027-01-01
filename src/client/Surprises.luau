@@ -73,6 +73,8 @@ local function template(name: string): MeshPart?
 	return made.part
 end
 
+Surprises.prop = template -- for whoever else holds one (client/Callers, client/Sandwich, client/NapStage); copy it
+
 local function build(d)
 	for _, name in Rules.BY_ID[d.id].props do
 		if not template(name) then

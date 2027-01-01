@@ -65,11 +65,11 @@ function Lobby.hint(key: string, arg: any?, visit: number?)
 	end
 end
 
--- Two stylists can paint the same cell before either hears the other. Replay absolute colours and brow edits
--- in server order, including our own. Repeating an additive op (a rub, a slap...) would count it twice.
+-- Two stylists can work on the same brow cell, or the same makeup with two colours, before either hears the other. Replay those
+-- absolute results in server order, including our own. Repeating an additive op (a rub, a slap...) would count it twice.
 function Lobby.acceptOp(info, op, userId, seq, visit): boolean
 	return info ~= nil and info.visit == visit and type(op) == "table" and (not seq or seq > info.seq)
-		and (userId ~= player.UserId or op.t == "makeup" or op.t == "brow")
+		and (userId ~= player.UserId or (op.t == "makeup" and op.now ~= nil) or op.t == "brow")
 end
 
 -- More than one stylist in our own salon.

@@ -26,7 +26,7 @@ emit(Ride.set(false))
 emit({ P = st.positions, N = st.normals, C = st.colors, T = st.tris, tag = st.tags })
 local F, out = load("shared/Fringe"), {}
 for i, f in FRAMES do
-	local eye, look, fov = Ride.camera(f[1], f[2], f[3])
+	local eye, look, fov = Ride.camera(f[1], f[2], f[3], 1920)
 	local p = Ride.pose(raw, f[1], f[2])
 	local stop = Ride.stop(raw)
 	local trail = {}

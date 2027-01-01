@@ -901,7 +901,7 @@ local function trimNext(ctx): boolean
 	if not (state and ctx.order) or Lobby.watch or tutorial.active and TUTORIAL == FIRST then
 		return false
 	end
-	if next(state.mask) and not state.peeled then
+	if state.mask > 0 and not state.peeled then
 		tutorial.masked = ctx.view
 	end
 	if tutorial.masked ~= ctx.view or not state.peeled then
@@ -1074,7 +1074,7 @@ local function tutorialProgress(ctx)
 	end
 	-- not ready after all (painted again, a towel heated again): back to the note that says to wait
 	local before = tutorial.active and TUTORIAL[tutorial.step - 1]
-	if s and before and ctx.view and TUTORIAL[tutorial.step] == s and (s.key == "peel" and before.till == "dry" and next(ctx.view.state.mask) and not ctx.view.state.peeled and ctx.view:maskSetFraction() < 1
+	if s and before and ctx.view and TUTORIAL[tutorial.step] == s and (s.key == "peel" and before.till == "dry" and ctx.view.state.mask > 0 and not ctx.view.state.peeled and ctx.view:maskSetFraction() < 1
 		or s.key == "towel" and (tutorial.heat or 0) > 0.7) then
 		goTo(tutorial.step - 1)
 		return
@@ -2618,6 +2618,12 @@ function HUD.titled(): boolean
 	return L.title ~= nil
 end
 
+-- The catalogue is open, or they are at the supply truck (or its paper page): client/Idle tells the server.
+function HUD.inShop(): boolean
+	local card = modal:FindFirstChild("DayCard", true)
+	return L.shop ~= nil and L.shop.open or card ~= nil and card:GetAttribute("Truck") == true
+end
+
 function HUD.reveal()
 	revealing = true
 	if L.shop.open then
@@ -2808,9 +2814,9 @@ function HUD.update(dt, ctx)
 		if L.legend and L.legend.Visible and L.legend.AbsoluteSize.X > (gui.AbsoluteSize.X / uiScale / 2 - 500) * uiScale then -- a square screen: on top of the open key list
 			lift = math.max(lift, L.legend.AbsoluteSize.Y / uiScale + 30)
 		end
-		local free = HUD.settled() and not (away or modalOn or tutorial.active or Lobby.watch or Phone.signs or Phone.door)
-		L.stay(free and not (isTouch and HUD.reaching)) -- (on a phone it lies over what is stuck in the right side of the hair)
-		L.plugs(free,
+		local free = not (away or modalOn or tutorial.active or Lobby.watch or Phone.signs or Phone.door)
+		L.stay(free and not (isTouch and HUD.reaching)) -- (from the second customer on. On a phone it lies over what is stuck in the right side of the hair)
+		L.plugs(free and HUD.settled(),
 			ctx.order ~= nil and not (ctx.order.guide or ctx.order.lent), tray, isTouch and not HUD.settings.twoThumb, lift) -- (server/Reactions: when they sneeze)
 	end
 
@@ -2927,6 +2933,13 @@ function HUD.showSummary(summary)
 			require(Shared:WaitForChild("Net")).get().Request:InvokeServer(name, true)
 		end)
 	end
+	local function minigame()
+		if callbacks.after then
+			callbacks.after({
+				opensAt = function() return dayOpensAt end, ready = function() return readyFor end,
+			})
+		end
+	end
 	L.summary = Day.card({
 		Truck = require(script.Parent:WaitForChild("Truck")), TruckShop = require(script.Parent:WaitForChild("TruckShop")),
 		marker = callbacks.marker,
@@ -2948,13 +2961,7 @@ function HUD.showSummary(summary)
 		onDecorate = function()
 			require(script.Parent:WaitForChild("HudPause")).decorate(openRules)
 		end,
-		onAfter = function()
-			if callbacks.after then
-				callbacks.after({
-					opensAt = function() return dayOpensAt end, ready = function() return readyFor end,
-				})
-			end
-		end,
+		onAfter = minigame,
 		onToured = function()
 			seen("closingSeen")
 		end,
@@ -2976,6 +2983,9 @@ function HUD.showSummary(summary)
 			applyLayout() -- a rebuild that was waiting for the card
 		end,
 	})
+	if require(script.Parent:WaitForChild("HudPause")).tryingNap() then
+		minigame()
+	end
 end
 
 function HUD.gui()

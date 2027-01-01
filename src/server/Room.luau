@@ -53,6 +53,7 @@ function Room.new()
 		-- One day of the campaign, shared: the furthest day of anyone here (as the best chair and shop are). Whoever served somebody
 		-- moves on by one day of their own. At closing time everybody gets their summary and the supply truck.
 		shift = { n = 1, open = false, size = 0, spawned = 0, tier = 1, chairs = 1, nextAt = 0, had = {} },
+		inShop = {}, -- [Player] = true: their client has the catalogue open or stands at the supply truck (Room.inShop)
 		reading = {}, -- [Player] = ticket of the scorecard still open (Compete)
 		shopping = {}, -- [Player] = true from closing time until they asked for the next day (Request "nextShift")
 		tally = {}, -- [Player] = this shift's numbers for the summary
@@ -205,7 +206,7 @@ end
 
 -- Something about the salon as a whole, kept for whoever looks at it later and sent to whoever does now: Shop("room", key, value).
 -- In use: "look", "mode", "crew", "song" (server/Boombox), "furniture", "pet" (the host's, out in the salon), "goal" (server/CrewGoal),
--- "event" (the day's, server/Shift.setEvent), "plugs" (server/NosePlugs), "paused", "idle" (true: it paused itself).
+-- "event" (the day's, server/Shift.setEvent), "inShop" ({userId}, Room.inShop), "plugs" (server/NosePlugs), "paused", "idle" (true: it paused itself).
 function Room.set(s, key: string, value)
 	s.shared[key] = value
 	Room.tell(s, "room", key, value)
@@ -224,6 +225,22 @@ function Room.pause(s, on: boolean, idle: boolean?)
 		pace(s)
 	end
 	return true
+end
+
+-- Their client says it has a shop open, or not any more: only for the line above a spectator's bar (client/HudLobby).
+function Room.inShop(player: Player, on: boolean)
+	local s = at[player]
+	if not s or (s.inShop[player] == true) == on then
+		return
+	end
+	s.inShop[player] = on or nil
+	local ids = {}
+	for _, p in s.crew do
+		if s.inShop[p] then
+			table.insert(ids, p.UserId)
+		end
+	end
+	Room.set(s, "inShop", ids)
 end
 
 -- Their client says somebody is at the controls.
@@ -294,6 +311,7 @@ function Room.leave(player: Player)
 	if not s then
 		return nil
 	end
+	Room.inShop(player, false)
 	at[player] = nil
 	s.stream[player], s.reading[player], s.lent[player] = nil, nil, nil
 	s.present[player], s.playing[player], s.seat[player], s.touched[player] = nil, nil, nil, nil

@@ -16,7 +16,7 @@ function HudDry.reading(view): (number?, string?)
 		if strip.p == 0 and not strip.offAt then
 			return strip:setness(), "PULL!"
 		end
-	elseif next(st.mask) and not st.peeled and not (view.sheet and view.sheet.p > 0) and not (view.skin and view.skin.peelManual) then
+	elseif st.mask > 0 and not st.peeled and not (view.sheet and view.sheet.p > 0) and not (view.skin and view.skin.peelManual) then
 		local set = view:maskSetFraction()
 		return if set > 0.06 then set else nil, "PEEL!" -- (every stroke of the brush starts it again)
 	end

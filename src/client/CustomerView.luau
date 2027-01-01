@@ -1021,7 +1021,7 @@ function CustomerView:_bits(dt: number)
 			visible = k < 1
 			slide = 0.34 * k * k
 		end
-		visible = visible and not (self.sheet and self.sheet.shown and self:maskOver(v)) -- (the sheet has it)
+		visible = visible and not (self.sheet and self.sheet.shown) -- (the sheet has it)
 		if visible and not (st.strip and State.alongStrip(st.head.positions[v])) then -- (it would poke through the paper)
 			local n = N[v] or Vector3.zAxis
 			local skin = self:_world(self.dom[v]) * CFrame.fromMatrix(P[v] + (if self.soft then self.soft:offset(v) else ZERO), n, n:Cross(Vector3.yAxis).Unit)
@@ -1154,7 +1154,7 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 	end
 	if self.skin then
 		local st = self.state
-		self.skin:setMaskSet(if next(st.mask) and not st.peeled then (self.t - self.maskT) / State.MASK_SET else 1)
+		self.skin:setMaskSet(if st.mask > 0 and not st.peeled then (self.t - self.maskT) / State.MASK_SET else 1)
 	end
 	self:_place()
 	self:_kinematics()
@@ -1191,7 +1191,7 @@ function CustomerView:_frame(dt: number, maxSteps: number, soft: boolean)
 		if self.sheet.gone then
 			self.sheet = nil
 		end
-	elseif self.skin and not self.sheetTried and next(self.state.mask) and not self.state.peeled
+	elseif self.skin and not self.sheetTried and self.state.mask > 0 and not self.state.peeled
 		and self:maskSetFraction() >= 0.5 and Quality.isFocus(self.chair) then
 		self:_makeSheet()
 	end
@@ -1218,6 +1218,7 @@ function CustomerView:apply(op): boolean
 	end
 	local foodBefore = st.food
 	local stainBefore = if t == "brush" then st.teeth[op.tooth] else nil
+	local pulled = if t == "vac" then State.pulled(st, op) else nil
 	local stuck = if t == "peel" or t == "tug" then { pores = table.clone(st.pores), blackheads = {}, pimples = {} } else nil
 	for _, list in if stuck then { "blackheads", "pimples" } else {} do
 		for i, p in st[list] do
@@ -1305,7 +1306,7 @@ function CustomerView:apply(op): boolean
 		end)
 		self:express("surprised", 0.3, "happy", 0.6)
 	elseif t == "vac" then
-		self.pores:pull(op.cells)
+		self.pores:pull(pulled)
 		self:takeOffGlasses()
 	elseif t == "strip" then
 		self:_layStrip()
@@ -1813,7 +1814,7 @@ function CustomerView:tidy()
 	self.gloss = nil
 	if self.skin then
 		self.skin.peelY, self.skin.peelManual = nil, nil
-		self.skin:sync()
+		self.skin:sync(true)
 		self.skin:update(0) -- draw it now
 	end
 	if self.hair then
@@ -1834,8 +1835,8 @@ function CustomerView:setDotGuide(on: boolean)
 	self.dotsOn = on and not self.isPosing and Quality.tier == "high"
 end
 
--- Where cream still has to go (every frame it is held): left(cell) = 1 bare .. 0 rubbed in.
-function CustomerView:wantCream(left: (number) -> number)
+-- The face still wants cream (every frame it is held): left = 1 bare .. 0 rubbed in, all over.
+function CustomerView:wantCream(left: number)
 	if self.isPosing then
 		return
 	elseif self.skin and Quality.tier == "high" then
@@ -1870,13 +1871,13 @@ function CustomerView:_dots(dt: number)
 		end
 		for i, p in st.pimples do
 			local c = st.cellAt[p.v]
-			if not p.popped and not (st.mask[c] and not st.peeled) then
+			if not p.popped and not (st.mask > 0 and not st.peeled) then
 				goal[c] = 1 - (self.squeeze[i] or 0)
 			end
 		end
 		if self.creamLeft and self.t - self.creamAt < 0.2 and not Orders.creamed(st) then
 			for _, c in self.lumps.wantCells do
-				goal[c] = math.max(goal[c] or 0, self.creamLeft(c))
+				goal[c] = math.max(goal[c] or 0, self.creamLeft)
 			end
 		end
 	end
@@ -2053,31 +2054,28 @@ function CustomerView:hairTargetAt(vertex: number): (number?, number?, number?)
 	return nil
 end
 
--- Is this point of the face (a hit's vertex) under the mask?
+-- Is this point of the face (a hit's vertex) under a mask that holds everything? Through a thinner one dots still glow (State.plugCells), and tools reach them.
 function CustomerView:maskOver(vertex: number?): boolean
 	local st = self.state
-	return vertex ~= nil and not st.peeled and st.mask[st.cellAt[vertex]] == true
+	return vertex ~= nil and not st.peeled and st.mask >= State.MASK_ENOUGH and st.cellAt[vertex] ~= nil
 end
 
 function CustomerView:maskSetFraction(): number
 	return clamp((self.t - self.maskT) / State.MASK_SET, 0, 1)
 end
 
--- Client-only skin looks (each player paints their own; the state op is what scores).
-function CustomerView:wipe(layer: string, cells: { number }, radiusScale: number?)
+-- Client-only skin looks (each player sees their own; the state op is what scores). Both go for the whole face, wherever the water lands.
+function CustomerView:rinseTo(frac: number)
 	if self.skin then
-		self.skin:wipe(layer, cells, radiusScale)
+		self.skin:rinseTo(frac)
 	end
-	if layer == "wash" then
-		self.lumps:wipe(cells, radiusScale)
-	end
+	self.lumps:rinseTo(frac)
 end
 
-function CustomerView:wetAt(worldPos: Vector3, radiusScale: number, amount: number)
-	local at = self:_invOf(self.iHead) * worldPos
-	self.lumps:splash(at, 0.18 * radiusScale)
+function CustomerView:soak(amount: number)
+	self.lumps:splash()
 	if self.skin then
-		self.skin:wet(self.skin:nearestCell(at), radiusScale, amount)
+		self.skin:wet(amount)
 	end
 end
 
@@ -2088,7 +2086,10 @@ function CustomerView:slosh(n: number)
 	local chin = mouth - head.UpVector * 0.3
 	Fx.burst("gush", mouth + out * 0.08, n, out + head.UpVector * 0.5)
 	Fx.burst("trickle", chin + out * 0.08, n * 0.6, out - Vector3.yAxis)
-	self:wetAt(chin, 2, 0.6)
+	self.lumps:splash(self:_invOf(self.iHead) * chin, 0.36)
+	if self.skin then
+		self.skin:wet(0.6)
+	end
 end
 
 -- Temporary red mark (suction hickey) at a world point.
@@ -2112,8 +2113,8 @@ function CustomerView:peelTo(frac: number?, hand: Vector3?, grab: Vector3?)
 		local h = inv * hand
 		if not flat or not flat.way and flat.held ~= grab then -- (let go of before it began: from the new spot)
 			flat = { held = grab, from = h, grab = MaskSheet.angles(inv * (grab or hand)), spots = {} }
-			for cell in self.state.mask do
-				table.insert(flat.spots, MaskSheet.angles(self.decoded.positions[self.state.face[cell]]))
+			for _, v in self.state.face do
+				table.insert(flat.spots, MaskSheet.angles(self.decoded.positions[v]))
 			end
 			self.flatPeel = flat
 		end

@@ -134,8 +134,9 @@ while SHOTS[nextShot] and view.t < 60 do
 			nrm = nrm:Lerp(goal.n, 0.12).Unit
 		end
 		local left = pores.top - 1
-		local cells = pores:suck(at, 1 / 60)
-		if #cells > 0 and State.apply(state, { t = "vac", cells = cells, left = left }) then
+		local op = { t = "vac", amt = pores:suck(at, 1 / 60), left = left }
+		local cells = State.pulled(state, op)
+		if State.apply(state, op) then
 			pores:pull(cells)
 		end
 	elseif pores.top == 0 then

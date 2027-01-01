@@ -484,7 +484,7 @@ local function drawer(root, m, W, H, fresh)
 
 	local tabs = Ui.new("ScrollingFrame", {
 		Name = "Kinds", Parent = root, Position = px(side - 6, 6), Size = px(KEY + 12, H - 12 - 2 * KEY - 6 - 12), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollingDirection = Enum.ScrollingDirection.Y, BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0, CanvasPosition = m.scroll or Vector2.zero, ZIndex = 4,
+		ScrollingDirection = Enum.ScrollingDirection.Y, BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0, ScrollBarImageTransparency = 1, CanvasPosition = m.scroll or Vector2.zero, ZIndex = 4,
 	}, { Ui.list(6), Ui.pad(6) }) -- (room for the keys' outlines)
 	local function tab(i, name, art, cat)
 		local k = icon(tabs, "Kind_" .. name, 0, 0, art, if m.cat == cat then "glove" else "paper", string.upper(string.sub(name, 1, 1)) .. string.sub(name, 2), nil, function()

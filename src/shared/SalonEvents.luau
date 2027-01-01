@@ -21,6 +21,7 @@ export type Event = {
 	gemTipBonus: number?,
 	coopTipBonus: number?,
 	goldenFly: boolean?,
+	after: string?, -- the After Hours game it is about: that one is dealt today, whoever's turn it is (Shared.AfterHours)
 }
 
 local LIST: { Event } = {
@@ -34,6 +35,7 @@ local LIST: { Event } = {
 		id = "wigpocalypse", name = "Wigpocalypse", badge = "WIG RAIN", color = { 255, 133, 202 },
 		tagline = "Forecast calls for scattered bangs.",
 		hook = "Catch falling wigs in After Hours.",
+		after = "wig",
 	},
 	{
 		id = "achoo", name = "The Great Achoo", badge = "ACHOO!", color = { 103, 222, 201 },
@@ -76,6 +78,7 @@ local LIST: { Event } = {
 		tagline = "Something expensive just landed on his nose.",
 		hook = "Swat the golden fly in After Hours.",
 		goldenFly = true,
+		after = "fly",
 	},
 }
 SalonEvents.LIST = LIST

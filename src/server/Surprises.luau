@@ -9,6 +9,9 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local Net = require(Shared.Net)
 local Orders = require(Shared.Orders)
 local Rules = require(Shared.Surprises)
+local Callers = require(Shared.Callers)
+local Config = require(Shared.Config)
+local Analytics = require(script.Parent.Analytics)
 local Reactions = require(script.Parent.Reactions)
 local Room = require(script.Parent.Room)
 
@@ -56,31 +59,74 @@ local function plan(c, def, from: number, forced: boolean?)
 	end
 end
 
+-- Which one that is: with Two Phones on they may have had it on day 1, so it is the first they have not met.
+local function sureOne(s)
+	local owner = Room.owner(s)
+	local met = owner and Room.profiles[owner].surprises
+	for _, def in if Config.CALLS and met then Rules.LIST else {} do
+		if def.ready and not met[def.id] then
+			return def
+		end
+	end
+	return Rules.BY_ID[Rules.SURE.id]
+end
+
 -- The day of the sure one (Rules.SURE), and nobody had it yet. shift.had.surprise = the seed of whoever has it (a rejoin brings it back), true = done.
-local function owed(s): boolean
-	return s.shift.n == Rules.SURE.day and s.mode ~= "compete" and Rules.BY_ID[Rules.SURE.id].ready
+function Surprises.owed(s): boolean
+	return s.shift.n == Rules.SURE.day and s.mode ~= "compete" and not s.shift.had.surprise and sureOne(s).ready
 end
 
 -- The last customer of that day, and still owed: this one comes for a haircut with nothing on loan, a purchase waits a day (as Vip.must).
 function Surprises.must(s): boolean
-	return owed(s) and not s.shift.had.surprise and s.shift.spawned + 1 >= s.shift.size
+	return Surprises.owed(s) and s.shift.spawned + 1 >= s.shift.size
 end
 
 -- Shift.spawnCustomer, once somebody has a chair; and Shift.enter, for whoever still sat there when they left (only the sure one).
 function Surprises.roll(s, chair: number, c)
 	local had = s.shift.had
-	local sure = owed(s) and (not had.surprise or c.continued and had.surprise == c.seed)
+	local again = c.continued and had.surprise == c.seed
+	local sure = again or Surprises.owed(s)
 	if s.mode == "compete" or c.fresh or not Rules.eligible(c.order, if sure then Rules.DAY else s.shift.n)
 		or not sure and (c.continued or rng:NextNumber() >= Rules.CHANCE) then
 		return
 	end
-	local def = if sure then Rules.BY_ID[Rules.SURE.id] else Rules.pick(rng:NextNumber(), s.lastSurprise)
+	local def = if again and Callers.get(c.order, "surprise") then Rules.BY_ID[Callers.get(c.order, "surprise")]
+		elseif sure then sureOne(s) else Rules.pick(rng:NextNumber(), s.lastSurprise)
 	if def then
 		had.surprise = if sure then c.seed else had.surprise
 		s.lastSurprise = def.id
 		plan(c, def, rng:NextNumber(Rules.START[1], Rules.START[2]))
 		if def.sits and not c.continued then -- (a continued one is sent whole in a moment)
 			Room.tell(s, "surprise", chair, Surprises.info(c))
+		end
+	end
+end
+
+-- Two Phones: they said on the phone that they have this one (server/Callers). turn = which of the lost property, the next time round it is due.
+function Surprises.promise(s, chair: number, c, id: string, turn: number?)
+	local had, profile = s.shift.had, Room.profiles[s.host]
+	if turn and profile then
+		local items = #Rules.BY_ID.property.ITEMS
+		profile.propertyTurn = (profile.propertyTurn or 0) + (turn - 1 - (profile.propertyTurn or 0)) % items -- (plan takes one more)
+	end
+	had.surprise, s.lastSurprise = c.seed, id
+	plan(c, Rules.BY_ID[id], Rules.START[1])
+	if c.surprise.def.sits then
+		Room.tell(s, "surprise", chair, Surprises.info(c))
+	end
+end
+
+-- Tilly's sandwich: a few snips into the very first haircut half of one springs out of her hair. Only to laugh at: nothing to do, nothing paid.
+function Surprises.snack(chair: number, c)
+	if not (c.testSnack or Config.SANDWICH and c.order.tutorial) or c.order.snack then
+		return
+	end
+	c.snips = (c.snips or 0) + 1
+	if c.snips >= Rules.SNACK then
+		c.order.snack = true -- (saved with the visit: once)
+		Room.tell(c.salon, "sandwich", chair, { visit = c.visit })
+		for p in Room.here(c.salon) do
+			Analytics.snack(p)
 		end
 	end
 end

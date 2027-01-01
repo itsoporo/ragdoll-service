@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Callers = require(Shared:WaitForChild("Callers"))
 local Config = require(Shared:WaitForChild("Config"))
 local Orders = require(Shared:WaitForChild("Orders"))
 local BrowCut = require(Shared:WaitForChild("BrowCut"))
@@ -70,7 +71,7 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 	local holder = Ui.new("ScrollingFrame", {
 		Name = "Slip", Parent = parent, Position = REST, BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = 2,
 		Size = if pocket then UDim2.new(0, WIDE, 1, -topY - below) else UDim2.fromOffset(WIDE, 600), AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(),
-		ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 0, Active = pocket, Selectable = false,
+		ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 0, ScrollBarImageTransparency = 1 --[[ 0 thick still draws a hairline ]], Active = pocket, Selectable = false,
 	}, { rows, edge })
 	local fit = Ui.scaleOf(holder)
 	local bubble = Ui.frame({ Name = "Bubble", Parent = holder, LayoutOrder = 1, Size = UDim2.fromOffset(D.w, 326 * D.k), Active = not pocket, ZIndex = 3 }) -- Active: a click on it is not a stroke on the customer behind
@@ -574,7 +575,8 @@ function Slip.new(parent: Instance, pocket: boolean, topY: number, below: number
 		nameLabel.Text = if pocket and #name > 10 then string.match(name, "^%S+") or name else name
 		price.Text = Ui.money(o.price or 0)
 		local hood = Config.hoodFor(o.hood)
-		hoodRow.Text = if not hood then "" elseif pocket then hood.name else Config.hoodLine(o.hood) :: string
+		local said = Callers.get(o, if pocket then "brief" else "slip") -- what they promised on the phone goes before the neighbourhood's rule
+		hoodRow.Text = if said then Ui.translate(said) elseif not hood then "" elseif pocket then hood.name else Config.hoodLine(o.hood) :: string
 		lines, ticked, stripSig, listSig, hint, grabWanted = {}, {}, "", "", nil, false
 		api.progress = nil
 		buildPictures(o, info.seed)
